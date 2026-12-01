@@ -21,7 +21,9 @@ Usage:
 
 <host> is the name or id of a saved SSH host, as hatoba hosts --json lists
 them; <name> is the name of a saved SSH or Telnet host. Any other first word
-also opens Hatoba, but a word one letter off a command, such as exce, fails.
+also opens Hatoba, except that these fail with a hint: a word one letter off
+a command, such as exce, a word for what a command does, such as list or run,
+and an option that starts with --.
 In cp, one side is <host>:<path> and the other a local path. A remote path is
 from the home directory. A target that is a folder or ends with / gets the file
 under its own name. A file already at the target is replaced; on the host, the
@@ -142,16 +144,43 @@ pub const COMMANDS: &[&str] = &[
     "--version",
 ];
 
+/// Words that programs, coding agents above all, try in place of a command, with what to run
+/// instead. As a first word, each would open a terminal to a host of that name, which fails and
+/// stays open in Hatoba while the program gets no error to learn from.
+const GUESSES: &[(&[&str], &str)] = &[
+    (
+        &["list", "ls", "status", "servers"],
+        "To list the saved hosts: hatoba hosts",
+    ),
+    (
+        &["run", "execute", "shell", "cmd", "command"],
+        "To run a command on a host: hatoba exec <host> <command>",
+    ),
+    (
+        &["copy", "scp", "upload", "download"],
+        "To copy a file to or from a host: hatoba cp <source> <target>",
+    ),
+    (
+        &["memories", "remember"],
+        "For a host's memories: hatoba memory --host <host>",
+    ),
+    (
+        &["connect", "open", "login", "terminal"],
+        "To open a terminal in Hatoba: hatoba <name>",
+    ),
+    (&["version"], "For the version: hatoba --version"),
+];
+
 /// Reads the arguments after the program.
 pub fn parse(args: Vec<OsString>) -> Result<Command, String> {
     let Some(first) = args.first().and_then(|a| a.to_str()) else {
         return Ok(Command::Open(args));
     };
     if !COMMANDS.contains(&first) {
-        if let Some(command) = misspelled(first) {
-            return Err(format!("{first} is not a command. Did you mean {command}?"));
-        }
-        return Ok(Command::Open(args));
+        return match rejected(first) {
+            Some(message) => Err(message),
+            None => Ok(Command::Open(args)),
+        };
     }
     let rest = args[1..]
         .iter()
@@ -169,6 +198,34 @@ pub fn parse(args: Vec<OsString>) -> Result<Command, String> {
         "--version" => Ok(Command::Version),
         _ => Ok(Command::Help),
     }
+}
+
+/// Why a first word that is not a command fails instead of opening Hatoba, if it does: it is one
+/// letter off a command, one of the [`GUESSES`], or an option that starts with `--`, which `ssh`
+/// has none of.
+pub fn rejected(first: &str) -> Option<String> {
+    if let Some(command) = misspelled(first) {
+        return Some(format!("{first} is not a command. Did you mean {command}?"));
+    }
+    if let Some(hint) = guess(first) {
+        return Some(format!("{first} is not a command. {hint}"));
+    }
+    let option = first.strip_prefix("--").filter(|o| !o.is_empty())?;
+    Some(if COMMANDS.contains(&option) {
+        format!("{first} is not an option. Did you mean {option}?")
+    } else if let Some(hint) = guess(option) {
+        format!("{first} is not an option. {hint}")
+    } else {
+        format!("{first} is not an option")
+    })
+}
+
+/// What to run instead of `word`, when it is one of the [`GUESSES`].
+fn guess(word: &str) -> Option<&'static str> {
+    GUESSES
+        .iter()
+        .find(|(words, _)| words.contains(&word))
+        .map(|(_, hint)| *hint)
 }
 
 /// The command `word` is one letter off, by a typo or two letters swapped, as `exce` is from
@@ -489,6 +546,57 @@ mod tests {
             assert!(
                 matches!(parse_words(&[word]), Ok(Command::Open(_))),
                 "{word}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_word_for_what_a_command_does_names_the_command() {
+        for (words, command) in [
+            (&["list"][..], "hatoba hosts"),
+            (&["ls", "-la"], "hatoba hosts"),
+            (&["status"], "hatoba hosts"),
+            (&["run", "db", "uptime"], "hatoba exec <host> <command>"),
+            (&["scp", "a", "db:"], "hatoba cp <source> <target>"),
+            (&["memories"], "hatoba memory --host <host>"),
+            (&["connect", "db"], "hatoba <name>"),
+            (&["version"], "hatoba --version"),
+        ] {
+            let message = parse_words(words).unwrap_err();
+            assert!(
+                message.starts_with(&format!("{} is not a command. ", words[0])),
+                "{message}"
+            );
+            assert!(message.ends_with(command), "{message}");
+        }
+        // A user, an address or another case is a host.
+        for word in ["me@list", "list.example.com", "status:2222", "List"] {
+            assert!(
+                matches!(parse_words(&[word]), Ok(Command::Open(_))),
+                "{word}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_option_ssh_does_not_have_fails() {
+        assert_eq!(
+            parse_words(&["--hosts"]),
+            Err("--hosts is not an option. Did you mean hosts?".into())
+        );
+        assert_eq!(
+            parse_words(&["--list"]),
+            Err("--list is not an option. To list the saved hosts: hatoba hosts".into())
+        );
+        assert_eq!(
+            parse_words(&["--json", "db"]),
+            Err("--json is not an option".into())
+        );
+        // ssh's own options, and `--` alone, still open Hatoba.
+        for words in [&["-p", "2222", "db"][..], &["-v", "db"], &["--", "db"]] {
+            assert!(
+                matches!(parse_words(words), Ok(Command::Open(_))),
+                "{words:?}"
             );
         }
     }

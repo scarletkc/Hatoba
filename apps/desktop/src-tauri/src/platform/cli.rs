@@ -12,8 +12,10 @@
 //!   administrator, so macOS asks for one.
 //!
 //! On Linux and macOS the command's own commands run the executable in the foreground, which runs
-//! them before the app would start (`main.rs`). The Linux launcher lists them and is written again
-//! at every startup. The macOS one is written once, so it asks the executable which words they are.
+//! them before the app would start (`main.rs`), and so do the command lines it refuses, such as a
+//! misspelled command, so the terminal shows why. The Linux launcher lists the own commands and is
+//! written again at every startup. The macOS one is written once, so it asks the executable which
+//! words they are; for the words that fail, which can't be listed, both ask.
 
 use std::path::Path;
 
@@ -87,13 +89,15 @@ fn sh_quote(s: &str) -> String {
 
 /// A launcher that starts `exe` in the background with its arguments, so the terminal neither
 /// waits for Hatoba nor takes it down when it closes, unless they are one of the command's own
-/// commands (HOST-15).
+/// commands (HOST-15) or a command line it refuses. The own commands are listed, so they start
+/// `exe` once; for any other first word, the launcher asks `exe` whether it fails.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn detached_launcher(exe: &Path) -> String {
     let exe = sh_quote(&exe.to_string_lossy());
     format!(
-        "#!/bin/sh\n# {COMMENT}\n{}nohup {exe} \"$@\" >/dev/null 2>&1 &\n",
-        own_commands(&exe)
+        "#!/bin/sh\n# {COMMENT}\n{}{}nohup {exe} \"$@\" >/dev/null 2>&1 &\n",
+        own_commands(&exe),
+        runs_here(&exe)
     )
 }
 
@@ -107,12 +111,23 @@ fn own_commands(exe: &str) -> String {
     )
 }
 
+/// The lines of a launcher that ask `exe`, quoted for sh, whether the command runs the first word
+/// (`hatoba_cli::ASK`), and then run it in the foreground: one of its own commands (HOST-15), or
+/// one it refuses, whose message only the terminal shows.
+#[cfg_attr(windows, allow(dead_code))]
+fn runs_here(exe: &str) -> String {
+    format!(
+        "if {exe} {} \"$1\"; then\n  exec {exe} \"$@\"\nfi\n",
+        hatoba_cli::ASK
+    )
+}
+
 /// The macOS launcher, which opens the app bundle `app` with the arguments: `open -n` starts
 /// another copy, which hands them to the one already running. A development build has no bundle
 /// and starts `exe` in the background, as [`detached_launcher`] does. The command's own commands
-/// (HOST-15) run `exe` in the foreground. The launcher asks `exe` whether the first word is one
-/// (`hatoba_cli::ASK`) instead of listing them: it is not written again at startup, so a list
-/// would miss the commands a later version adds.
+/// (HOST-15), and the command lines it refuses, run `exe` in the foreground. The launcher asks
+/// `exe` which those are ([`runs_here`]) instead of listing the commands: it is not written again
+/// at startup, so a list would miss the commands a later version adds.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn macos_launcher(exe: &Path, app: Option<&Path>) -> String {
     let exe = sh_quote(&exe.to_string_lossy());
@@ -123,10 +138,7 @@ fn macos_launcher(exe: &Path, app: Option<&Path>) -> String {
         ),
         None => format!("nohup {exe} \"$@\" >/dev/null 2>&1 &"),
     };
-    format!(
-        "#!/bin/sh\n# {COMMENT}\nif {exe} {} \"$1\"; then\n  exec {exe} \"$@\"\nfi\n{open}\n",
-        hatoba_cli::ASK
-    )
+    format!("#!/bin/sh\n# {COMMENT}\n{}{open}\n", runs_here(&exe))
 }
 
 /// The `hatoba` that Git Bash and WSL run, which runs `exe` from the same folder. Git Bash turns
@@ -605,6 +617,11 @@ mod tests {
             "case \"$1\" in\n  hosts|exec|cp|memory|help|-h|--help|--version) \
              exec '/home/me/Apps/Hatoba.AppImage' \"$@\" ;;\nesac\n"
         ));
+        // Another word runs there too when the executable says the command refuses it.
+        assert!(launcher.contains(
+            "\nif '/home/me/Apps/Hatoba.AppImage' --own-command \"$1\"; then\n  \
+             exec '/home/me/Apps/Hatoba.AppImage' \"$@\"\nfi\nnohup "
+        ));
     }
 
     /// HOST-15: from Git Bash, the command's own commands get their arguments as typed.
@@ -643,11 +660,12 @@ mod tests {
         );
     }
 
-    /// HOST-13: sh runs the macOS launcher with stand-ins for `open` and for the executable, which
-    /// has a command the launcher never heard of, as after an update.
+    /// HOST-13: sh runs the macOS and Linux launchers with stand-ins for `open` and for the
+    /// executable, which runs a word the launchers never heard of, as a command that an update
+    /// adds or a misspelled one.
     #[cfg(unix)]
     #[test]
-    fn the_macos_launcher_runs_a_command_a_later_version_adds() {
+    fn the_launchers_run_the_words_the_executable_runs() {
         use std::process::Command;
 
         let dir = std::env::temp_dir().join(format!("hatoba o'launcher {}", std::process::id()));
@@ -703,6 +721,16 @@ mod tests {
             (Some(0), format!("{opened} db a  b\n"))
         );
         assert_eq!(run(&[]), (Some(0), format!("{opened}\n")));
+
+        // The Linux launcher asks the same about a word it doesn't list, and starts Hatoba in
+        // the background, with no output, for any other.
+        std::fs::write(&launcher, detached_launcher(&exe)).unwrap();
+        assert_eq!(
+            run(&["later", "a  b"]),
+            (Some(7), "exe later a  b\n".into())
+        );
+        assert_eq!(run(&["exec", "db"]), (Some(7), "exe exec db\n".into()));
+        assert_eq!(run(&["db", "a  b"]), (Some(0), String::new()));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
