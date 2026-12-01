@@ -2,7 +2,7 @@
 
 ## Opening hosts
 
-Settings → General → **Use the hatoba command in terminals** (off by default, kept per device) adds a `hatoba` command: on Windows in a `bin` folder beside Hatoba that goes on your `PATH`, on Linux at `~/.local/bin/hatoba`, and on macOS at `/usr/local/bin/hatoba` after macOS asks for an administrator's password. `hatoba <host name>` connects that saved SSH or Telnet host in Hatoba, and `hatoba user@host` or other `ssh` arguments, or `hatoba telnet <address> [<port>]`, connect as quick connect does. Hatoba comes to the front, and a launch while it is locked waits for the unlock.
+Settings → General → **Use the hatoba command in terminals** (off by default, kept per device) adds a `hatoba` command: on Windows in a `bin` folder beside Hatoba that goes on your `PATH`, on Linux at `~/.local/bin/hatoba`, and on macOS at `/usr/local/bin/hatoba` after macOS asks for an administrator's password. `hatoba <host name>` connects that saved SSH or Telnet host in Hatoba, and `hatoba user@host` or other `ssh` arguments, or `hatoba telnet <address> [<port>]`, connect as quick connect does. Hatoba comes to the front, and a launch while it is locked waits for the unlock. A misspelled command, or a word for what one of the commands below does, such as `hatoba list`, fails and names the command to use instead of opening Hatoba.
 
 ## Other programs
 

@@ -6,7 +6,7 @@
 //! copied. Any other command line opens Hatoba with its arguments (HOST-13).
 //!
 //! On Windows this runs as `hatoba.exe`, a console program beside the app, whose own executable
-//! has no console. Elsewhere the app's executable runs it before anything else ([`own_command`]).
+//! has no console. Elsewhere the app's executable runs it before anything else ([`runs_here`]).
 
 mod args;
 mod client;
@@ -34,16 +34,28 @@ pub fn own_command(first: Option<&OsStr>) -> bool {
         .is_some_and(|word| COMMANDS.contains(&word))
 }
 
-/// What the macOS launcher puts before the first word of its command line to ask the app's
-/// executable whether that word is one of this command's own ([`answer`]). That launcher is
-/// written once, so a list of the words in it would miss the commands a later version adds.
+/// Whether this command runs a command line, given without the program, in the terminal instead
+/// of opening Hatoba with it: one of its own commands, or a first word that fails, such as a
+/// misspelled command, whose message only the terminal can show.
+pub fn runs_here(first: Option<&OsStr>) -> bool {
+    own_command(first)
+        || first
+            .and_then(OsStr::to_str)
+            .is_some_and(|word| args::rejected(word).is_some())
+}
+
+/// What the macOS and Linux launchers put before the first word of their command line to ask the
+/// app's executable whether this command runs it ([`answer`]). The macOS launcher is written once,
+/// so a list of the words in it would miss the commands a later version adds, and the words that
+/// fail can't be listed.
 pub const ASK: &str = "--own-command";
 
 /// The exit status that answers a launcher, for a command line, given without the program, that
-/// starts with [`ASK`]: 0 when the word after it is one of this command's own, 1 when it is not.
+/// starts with [`ASK`]: 0 when this command runs the word after it ([`runs_here`]), 1 when Hatoba
+/// opens with it.
 pub fn answer(args: impl IntoIterator<Item = OsString>) -> Option<i32> {
     let mut args = args.into_iter();
-    (args.next()? == ASK).then(|| i32::from(!own_command(args.next().as_deref())))
+    (args.next()? == ASK).then(|| i32::from(!runs_here(args.next().as_deref())))
 }
 
 /// Runs a command line, given with the program first as `std::env::args_os` has it, and returns
@@ -62,14 +74,20 @@ pub fn run(app: &App, argv: impl IntoIterator<Item = OsString>) -> i32 {
 mod tests {
     use super::*;
 
-    /// HOST-13: the macOS launcher asks which words are the command's own.
+    /// HOST-13: the macOS and Linux launchers ask which words this command runs.
     #[test]
-    fn answers_whether_a_word_is_one_of_the_commands_own() {
+    fn answers_whether_this_command_runs_a_word() {
         let answer = |words: &[&str]| answer(words.iter().map(OsString::from));
         for command in COMMANDS {
             assert_eq!(answer(&[ASK, command]), Some(0), "{command}");
         }
-        for word in ["db", "Exec", "", ASK] {
+        // Words that fail run here too, so the terminal shows why.
+        for word in ["exce", "list", "--list"] {
+            assert_eq!(answer(&[ASK, word]), Some(0), "{word}");
+            assert!(runs_here(Some(OsStr::new(word))), "{word}");
+            assert!(!own_command(Some(OsStr::new(word))), "{word}");
+        }
+        for word in ["db", "Exec", "", "-p"] {
             assert_eq!(answer(&[ASK, word]), Some(1), "{word}");
         }
         assert_eq!(answer(&[ASK]), Some(1));
