@@ -12,7 +12,7 @@ use wiremock::matchers::{header, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zeroize::Zeroizing;
 
-use super::d1::{D1Backend, list_databases_at, verify_token_at};
+use super::d1::{D1Backend, PUSH_CONCURRENCY, list_databases_at, verify_token_at};
 use super::*;
 use crate::crypto::{KdfParams, auth_hash, random_key};
 use crate::error::Error;
@@ -337,22 +337,27 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         ])
         .await
         .unwrap();
-    assert_eq!(
-        results[0],
-        PushResult::Ok {
-            id: "a".into(),
-            revision: 1,
-            seq: 1
-        }
-    );
-    assert_eq!(
-        results[1],
-        PushResult::Ok {
-            id: "b".into(),
-            revision: 1,
-            seq: 2
-        }
-    );
+    let PushResult::Ok {
+        id: id_a,
+        revision: rev_a,
+        seq: seq_a,
+    } = &results[0]
+    else {
+        panic!("expected ok for a, got {:?}", results[0]);
+    };
+    let PushResult::Ok {
+        id: id_b,
+        revision: rev_b,
+        seq: seq_b,
+    } = &results[1]
+    else {
+        panic!("expected ok for b, got {:?}", results[1]);
+    };
+    assert_eq!((id_a.as_str(), *rev_a), ("a", 1));
+    assert_eq!((id_b.as_str(), *rev_b), ("b", 1));
+    let mut seqs = [*seq_a, *seq_b];
+    seqs.sort_unstable();
+    assert_eq!(seqs, [1, 2]);
     assert_eq!(
         fake.scalar("SELECT seq FROM meta").unwrap(),
         "2",
@@ -1116,4 +1121,139 @@ fn schema_matches_worker_migration_meta_and_items() {
     let d1_objects = schema_objects(&d1_db);
     assert_eq!(d1_objects.len(), 3);
     assert_eq!(d1_objects, schema_objects(&worker_db));
+}
+
+#[tokio::test]
+async fn push_parallel_preserves_request_order_for_mixed_outcomes() {
+    let (server, fake) = start().await;
+    let b = backend(&server);
+    b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
+        .await
+        .unwrap();
+    b.push(vec![
+        change("existing-ok", 0, Some("v1"), 1),
+        change("existing-conflict", 0, Some("v1"), 2),
+    ])
+    .await
+    .unwrap();
+
+    let big = "x".repeat(70 * 1024);
+    let mut batch = Vec::with_capacity(PUSH_CONCURRENCY * 2 + 4);
+    batch.push(change("existing-conflict", 0, Some("stale"), 10));
+    batch.push(change("too-big", 0, Some(&big), 11));
+    batch.push(change("missing", 5, Some("v1"), 12));
+    batch.push(change("existing-ok", 1, Some("v2"), 13));
+    for i in 0..(PUSH_CONCURRENCY * 2) {
+        batch.push(change(
+            &format!("new-{i:02}"),
+            0,
+            Some(&format!("env-{i}")),
+            20 + i as i64,
+        ));
+    }
+    let expected_ids: Vec<String> = batch.iter().map(|c| c.id.clone()).collect();
+
+    let results = b.push(batch).await.unwrap();
+    let got_ids: Vec<&str> = results.iter().map(PushResult::id).collect();
+    assert_eq!(got_ids, expected_ids);
+    assert!(matches!(
+        &results[0],
+        PushResult::Conflict { id, server } if id == "existing-conflict" && server.revision == 1
+    ));
+    assert_eq!(
+        results[1],
+        PushResult::Error {
+            id: "too-big".into(),
+            error: "too_large".into(),
+        }
+    );
+    assert_eq!(
+        results[2],
+        PushResult::Error {
+            id: "missing".into(),
+            error: "not_found".into(),
+        }
+    );
+    assert!(matches!(
+        &results[3],
+        PushResult::Ok { id, revision: 2, .. } if id == "existing-ok"
+    ));
+    for (i, res) in results[4..].iter().enumerate() {
+        assert!(matches!(
+            res,
+            PushResult::Ok { id, revision: 1, .. } if id == &format!("new-{i:02}")
+        ));
+    }
+    assert_eq!(
+        fake.scalar("SELECT COUNT(*) = COUNT(DISTINCT seq) FROM items")
+            .unwrap(),
+        "1"
+    );
+    assert_eq!(
+        fake.scalar("SELECT seq FROM meta"),
+        fake.scalar("SELECT MAX(seq) FROM items")
+    );
+}
+
+#[tokio::test]
+async fn push_preserves_order_for_duplicate_ids() {
+    let (server, fake) = start().await;
+    let b = backend(&server);
+    b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
+        .await
+        .unwrap();
+
+    let results = b
+        .push(vec![
+            change("dup", 0, Some("v1"), 1),
+            change("dup", 1, Some("v2"), 2),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(
+        results,
+        vec![
+            PushResult::Ok {
+                id: "dup".into(),
+                revision: 1,
+                seq: 1,
+            },
+            PushResult::Ok {
+                id: "dup".into(),
+                revision: 2,
+                seq: 2,
+            },
+        ]
+    );
+    assert_eq!(
+        fake.scalar("SELECT envelope FROM items WHERE id='dup'")
+            .as_deref(),
+        Some("v2")
+    );
+}
+
+#[tokio::test]
+async fn push_short_circuits_and_bounds_in_flight_on_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(cf_error(429, 971, "rate limited").insert_header("retry-after", "5"))
+        .mount(&server)
+        .await;
+    let b = backend(&server);
+    let batch: Vec<Change> = (0..(PUSH_CONCURRENCY * 3))
+        .map(|i| change(&format!("item-{i:02}"), 0, Some("env"), i as i64))
+        .collect();
+
+    let err = b.push(batch).await.unwrap_err();
+    assert!(matches!(
+        err,
+        Error::RateLimited {
+            retry_after_secs: Some(5)
+        }
+    ));
+    let sent = server.received_requests().await.unwrap().len();
+    assert!(
+        (1..=PUSH_CONCURRENCY).contains(&sent),
+        "expected between 1 and {PUSH_CONCURRENCY} requests before short-circuiting, got {sent}"
+    );
 }
