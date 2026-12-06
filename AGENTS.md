@@ -7,7 +7,8 @@ the assistant's prompts, docs and shipping. Those parts say "stated only here".
 
 Sessions that the owner runs follow all of it. An agent that works for an outside contributor
 follows [CONTRIBUTING.md](CONTRIBUTING.md) wherever it asks for more than this file: the pull
-request template, a linked issue, screenshots, branch names and the full set of checks. The
+request template, a linked issue, screenshots, branch names, the full set of checks, and a change
+that keeps to its issue. The
 [PR policy workflow](.github/workflows/pr-policy.yml) closes an outside pull request that lacks one
 of the first three.
 
@@ -49,8 +50,7 @@ of the first three.
   [Out of scope](docs/hatoba-spec.md#12-out-of-scope) lists what Hatoba doesn't do.
 - [Open a pull request](CONTRIBUTING.md#open-a-pull-request) lists what each change keeps to: UI
   from the shared components and design tokens, copy in the locale files, the spec and the other
-  docs updated with the behavior, a new migration for a schema change, and nothing beyond what was
-  asked for.
+  docs updated with the behavior, and a new migration for a schema change.
 - A change to UI, settings or a feature updates the built-in `hatoba` skill:
   [Keep the built-in skill current](docs/development.md#keep-the-built-in-skill-current).
 - A change to the `hatoba` command updates `HELP`, not the coding agents' skill:
@@ -146,6 +146,9 @@ every language, including strings the owner wrote earlier; layout and interactio
 two reasonable options to take. Don't hand these back as a list of uncertain spots, screenshots for
 the owner to judge, or a menu of options. When the owner asks "is this reasonable?" or "what do
 others do?", check comparable apps and come back with a decision.
+
+Fix a small problem you find outside the change along with it, and say what you fixed in the same
+line. Report a larger one and leave it alone.
 
 Ask the owner first about positioning copy and anything published under the owner's name, about
 departing from what comparable apps do in either direction, and about product scope: adding or
