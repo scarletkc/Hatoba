@@ -60,8 +60,8 @@ pub(super) fn list(vault: &Vault, host: &str, json: bool) -> Result<Listing, Str
 }
 
 /// What a listing with a memory read when needed says below it, on stderr.
-const READ_HINT: &str = "hatoba memory read --host <host> <name> prints the text of a memory \
-                         read when needed";
+const READ_HINT: &str = "For the text of a memory marked read when needed: hatoba memory read \
+                         --host <host> <name>";
 
 /// A memory in `hatoba memory --json`: its content, or its description for one read when needed.
 #[derive(Serialize)]

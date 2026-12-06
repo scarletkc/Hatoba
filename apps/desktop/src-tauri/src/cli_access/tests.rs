@@ -313,14 +313,19 @@ fn memory_commands_follow_the_memory_tools_rules() {
                  needed)\n  How db is deployed\n"
             ),
             notice: Some(
-                "hatoba memory read --host <host> <name> prints the text of a memory read when \
-                 needed"
+                "For the text of a memory marked read when needed: hatoba memory read --host \
+                 <host> <name>"
                     .into()
             ),
         }
     );
     let listing = memories::list(&v, "db", true).unwrap();
-    assert!(listing.notice.unwrap().starts_with("hatoba memory read"));
+    assert!(
+        listing
+            .notice
+            .unwrap()
+            .ends_with("hatoba memory read --host <host> <name>")
+    );
     let json: serde_json::Value = serde_json::from_str(&listing.text).unwrap();
     assert_eq!(
         json[1],
