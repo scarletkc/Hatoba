@@ -481,7 +481,13 @@ export function createAiFiles(ctx: AiMockCtx) {
             : null;
         const text = (key: string) => String(args[key] ?? "");
         return deps.memory(
-          { action: text("action"), scope: text("scope"), name: text("name"), content: text("content") },
+          {
+            action: text("action"),
+            scope: text("scope"),
+            name: text("name"),
+            description: text("description"),
+            content: text("content"),
+          },
           place,
         );
       }

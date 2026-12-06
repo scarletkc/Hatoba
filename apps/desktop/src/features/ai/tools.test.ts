@@ -400,6 +400,10 @@ describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)",
     expect(toolLabel(t, "run_command")).toBe("ai.tool.run_command");
     expect(toolLabel(t, "mcp__github__list_issues")).toBe('ai.tool.mcp:{"server":"github","tool":"list_issues"}');
     expect(toolLabel(t, "rm_rf")).toBe("rm_rf");
+    // A memory call is named by what it does.
+    for (const action of ["save", "read", "delete"])
+      expect(toolLabel(t, "memory", JSON.stringify({ action, name: "deploy" }))).toBe(`ai.tool.memory.${action}`);
+    expect(toolLabel(t, "memory")).toBe("ai.tool.memory");
   });
 });
 

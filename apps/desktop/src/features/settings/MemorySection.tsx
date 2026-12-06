@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  Badge,
   Button,
   ErrorText,
   FooterSpacer,
@@ -21,10 +22,13 @@ import {
 import { useAllHosts } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
+import { byteCount } from "@/lib/ai/instructions";
 import {
   cleanMemoryContent,
   cleanMemoryName,
   editedIds,
+  MEMORY_CONTENT_MAX_BYTES,
+  MEMORY_DESCRIPTION_MAX_CHARS,
   MEMORY_MAX_BYTES,
   MEMORY_NAME_MAX_CHARS,
   memoriesSize,
@@ -54,7 +58,9 @@ export interface MemorySwitch {
 const PROBLEM: Record<MemoryProblem, MessageKey> = {
   empty_name: "aiSettings.memory.err.empty_name",
   long_name: "aiSettings.memory.err.long_name",
+  long_description: "aiSettings.memory.err.long_description",
   empty_content: "aiSettings.memory.err.empty_content",
+  long_content: "aiSettings.memory.err.long_content",
   taken: "aiSettings.memory.err.taken",
   full: "aiSettings.memory.err.full",
 };
@@ -256,8 +262,9 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
                   <span className={s.text}>
                     <span className={s.nameLine}>
                       <span className={s.name}>{memory.name}</span>
+                      {memory.description && <Badge>{t("aiSettings.memory.onDemand")}</Badge>}
                     </span>
-                    <span className={s.description}>{memory.content}</span>
+                    <span className={s.description}>{memory.description || memory.content}</span>
                   </span>
                 </button>
                 <div className={s.actions}>
@@ -319,8 +326,9 @@ function MemoryDialog({
   onSaved: (saved: AiMemoryView, replaced: readonly string[]) => void;
 }) {
   const t = useT();
-  const ids = { form: useId(), name: useId(), content: useId() };
+  const ids = { form: useId(), name: useId(), description: useId(), content: useId() };
   const [name, setName] = useState(memory?.name ?? "");
+  const [description, setDescription] = useState(memory?.description ?? "");
   const [content, setContent] = useState(memory?.content ?? "");
   const [scope, setScope] = useState<MemoryScope>(memory ? memoryScope(memory) : "global");
   /** A rule the memory breaks, or what Rust answered. */
@@ -329,9 +337,20 @@ function MemoryDialog({
   const nf = new Intl.NumberFormat(t.locale);
   const replaced = editedIds(memories, memory?.id ?? null, scope, name);
   const others = memories.filter((m) => !replaced.includes(m.id) && memoryScope(m) === scope);
-  const used = memoriesSize([...others, { name: cleanMemoryName(name), content: cleanMemoryContent(content) }]);
+  const cleaned = {
+    name: cleanMemoryName(name),
+    description: cleanMemoryName(description),
+    content: cleanMemoryContent(content),
+  };
+  const described = cleaned.description !== "";
+  // The text of a memory with a description has a limit of its own; any other counts toward its scope's.
+  const [used, max] = described
+    ? [byteCount(cleaned.content), MEMORY_CONTENT_MAX_BYTES]
+    : [memoriesSize([...others, cleaned]), MEMORY_MAX_BYTES];
   const rule = problem && "rule" in problem ? problem.rule : null;
   const nameProblem = rule === "empty_name" || rule === "long_name" || rule === "taken";
+  const descriptionProblem = rule === "long_description" || (rule === "full" && described);
+  const contentProblem = !!problem && !nameProblem && !descriptionProblem;
 
   const scopes: MemoryScope[] = [
     "global",
@@ -347,15 +366,22 @@ function MemoryDialog({
 
   const save = async () => {
     if (saving) return;
-    const found = memoryProblem(memories, replaced, scope, name, content);
+    const found = memoryProblem(memories, replaced, scope, name, description, content);
     if (found) {
       setProblem({ rule: found });
-      document.getElementById(found === "empty_content" || found === "full" ? ids.content : ids.name)?.focus();
+      const field =
+        found === "long_description" || (found === "full" && described)
+          ? ids.description
+          : found === "empty_content" || found === "long_content" || found === "full"
+            ? ids.content
+            : ids.name;
+      document.getElementById(field)?.focus();
       return;
     }
     setSaving(true);
     try {
-      onSaved(await api.ai_memory_save({ id: memory?.id ?? null, name, content, ...scopeFields(scope) }), replaced);
+      const input = { id: memory?.id ?? null, name, description: described ? description : null, content };
+      onSaved(await api.ai_memory_save({ ...input, ...scopeFields(scope) }), replaced);
     } catch (e) {
       setProblem({ text: errorMessage(t, e) });
       setSaving(false);
@@ -365,7 +391,10 @@ function MemoryDialog({
   const message = !problem
     ? null
     : "rule" in problem
-      ? t(PROBLEM[problem.rule], { max: nf.format(MEMORY_MAX_BYTES), n: MEMORY_NAME_MAX_CHARS })
+      ? t(PROBLEM[problem.rule], {
+          max: nf.format(problem.rule === "long_content" ? MEMORY_CONTENT_MAX_BYTES : MEMORY_MAX_BYTES),
+          n: problem.rule === "long_description" ? MEMORY_DESCRIPTION_MAX_CHARS : MEMORY_NAME_MAX_CHARS,
+        })
       : problem.text;
 
   return (
@@ -420,6 +449,22 @@ function MemoryDialog({
               minWidth={220}
             />
           </FormRow>
+          <FormRow
+            label={t("aiSettings.memory.f.description")}
+            htmlFor={ids.description}
+            error={descriptionProblem ? message : null}
+          >
+            <TextField
+              id={ids.description}
+              value={description}
+              invalid={descriptionProblem}
+              placeholder={t("aiSettings.memory.f.descriptionPlaceholder")}
+              onChange={(e) => {
+                setDescription(e.target.value);
+                setProblem(null);
+              }}
+            />
+          </FormRow>
         </Group>
         <div className={s.stack}>
           <TextArea
@@ -428,16 +473,16 @@ function MemoryDialog({
             rows={6}
             value={content}
             aria-label={t("aiSettings.memory.f.content")}
-            aria-invalid={(!!problem && !nameProblem) || undefined}
+            aria-invalid={contentProblem || undefined}
             placeholder={t("aiSettings.memory.f.contentPlaceholder")}
             onChange={(e) => {
               setContent(e.target.value);
               setProblem(null);
             }}
           />
-          {problem && !nameProblem && <ErrorText className={s.problem}>{message}</ErrorText>}
-          <span className={cx(s.counter, used > MEMORY_MAX_BYTES && s.counterOver)}>
-            {t("aiSettings.memory.size", { n: nf.format(used), max: nf.format(MEMORY_MAX_BYTES) })}
+          {contentProblem && <ErrorText className={s.problem}>{message}</ErrorText>}
+          <span className={cx(s.counter, used > max && s.counterOver)}>
+            {t("aiSettings.memory.size", { n: nf.format(used), max: nf.format(max) })}
           </span>
         </div>
       </form>
