@@ -47,8 +47,7 @@ pub struct AiModel {
     pub name: String,
     pub context_window: Option<u64>,
     pub max_output_tokens: Option<u64>,
-    /// The thinking levels the model accepts, lowest first; empty for none, `None` when unknown
-    /// (the panel then offers Low to High).
+    /// Lowest first; empty for none, `None` when unknown (the panel then offers Low to High).
     pub efforts: Option<Vec<AiEffort>>,
     /// Whether the model supports adaptive thinking (Anthropic's model list or models.dev),
     /// `None` when unknown.
@@ -71,7 +70,7 @@ pub struct AiProviderView {
     pub updated_at: i64,
 }
 
-/// Where a ChatGPT provider's sign-in stands on this device. Its tokens never reach the WebView.
+/// Its tokens never reach the WebView.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AiChatgptStatus {
@@ -234,9 +233,8 @@ pub struct AiSettingsView {
     pub text_size: u32,
 }
 
-/// What `ai_settings_save` changes in `Settings.ai`, like [`SettingsPatch`]: a field left out keeps
-/// its stored value. `null` clears the default model, the search provider and the judge, and sets
-/// the default thinking level to Default.
+/// A field left out keeps its stored value. `null` clears the default model, the search
+/// provider and the judge, and sets the default thinking level to Default.
 #[derive(Debug, Clone, Default, Deserialize, Type)]
 #[serde(default)]
 pub struct AiSettingsPatch {
@@ -304,9 +302,8 @@ pub struct AiJudgeAnswer {
     pub probability: f64,
 }
 
-/// The verdict of the judge of Auto mode on a call: from `ai_judge`, and stored with the result of
-/// a call Auto decided, so history shows why it ran without the card or what concerned the judge.
-/// It never reaches the model.
+/// Stored with the result of a call Auto decided, so history shows why it ran without the
+/// card or what concerned the judge. It never reaches the model.
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 pub struct AiAutoVerdict {
     /// Empty when no judge was chosen.
@@ -346,13 +343,11 @@ pub enum AiAllowanceKind {
     Domain,
 }
 
-/// An AI approval saved on this device: never synced, kept until the user removes it. A command
-/// or tool approval names its host by `host_id`, or by `target` for a quick-connect tab or this
-/// computer's local tabs.
+/// Never synced, kept until the user removes it. A command or tool approval names its host
+/// by `host_id`, or by `target` for a quick-connect tab or this computer's local tabs.
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 pub struct AiAllowance {
     pub kind: AiAllowanceKind,
-    /// The saved host the approval is for.
     pub host_id: Option<String>,
     /// The quick-connect target (`user@host:port`) the approval is for, without a saved host,
     /// or `local` for this computer's local tabs. Approvals stay on the device, so `local`

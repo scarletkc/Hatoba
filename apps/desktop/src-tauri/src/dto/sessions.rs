@@ -214,9 +214,7 @@ pub enum DashboardHold {
     Passphrase,
     /// The server wants keyboard-interactive answers, such as a verification code.
     Prompt,
-    /// The server's host key is not trusted yet.
     HostKeyNew,
-    /// The server's host key differs from the trusted one.
     HostKeyChanged,
     /// The server rejected the saved credentials. Not tried again until **Retry**.
     SignInFailed,
@@ -373,7 +371,7 @@ pub struct ForwardView {
     /// a dynamic one.
     pub dest_host: String,
     pub dest_port: u16,
-    ///: starts whenever Hatoba connects to the host.
+    /// Starts whenever Hatoba connects to the host.
     pub auto_start: bool,
 }
 
@@ -392,7 +390,7 @@ pub struct ForwardInput {
     pub auto_start: bool,
 }
 
-/// One-off credentials for the connection a forward's start opens: used once, never stored.
+/// Used once, never stored.
 #[derive(Clone, Default, Deserialize, Type)]
 pub struct ForwardOptions {
     pub password: Option<String>,
@@ -425,7 +423,6 @@ pub struct FailedForwardView {
     pub error: crate::error::AppError,
 }
 
-///: a saved host's open connection, which its terminal tabs and forwards share.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct HostConnectionView {
     pub host_id: String,

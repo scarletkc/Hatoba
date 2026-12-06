@@ -57,7 +57,7 @@ pub enum ErrorCode {
     Ai,
     /// A downloaded update does not carry a valid signature from the release key.
     UpdateSignature,
-    ///: no editor opened the copy of a remote file.
+    /// No editor opened the copy of a remote file.
     Editor,
     Cancelled,
     Io,
@@ -80,13 +80,12 @@ pub enum SshErrorKind {
     Channel,
     Sftp,
     Cancelled,
-    ///: the proxy could not be reached.
     ProxyUnreachable,
-    ///: the proxy wants a username and password, or did not accept them.
+    /// The proxy wants a username and password, or did not accept them.
     ProxyAuth,
-    ///: the proxy did not open the connection to the server.
+    /// The proxy did not open the connection to the server.
     Proxy,
-    ///: the host or the device default names a proxy that was deleted.
+    /// The host or the device default names a proxy that was deleted.
     ProxyMissing,
     Other,
 }

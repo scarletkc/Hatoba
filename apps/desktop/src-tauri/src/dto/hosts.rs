@@ -19,11 +19,8 @@ pub struct VaultStatus {
     /// While throttled, the next attempt is allowed at this time.
     pub retry_at: Option<i64>,
     pub sync_kind: SyncKind,
-    /// Windows Hello or Touch ID is available on this device.
     pub biometric_available: bool,
-    /// Biometric unlock is enrolled for this vault.
     pub biometric_enabled: bool,
-    ///: a PIN is set on this device.
     pub pin_enabled: bool,
     /// The PIN also works after the app restarts.
     pub pin_persist: bool,
@@ -45,7 +42,6 @@ pub enum AuthKind {
 pub enum ProxyMode {
     /// This device's default proxy, if it has one.
     DeviceDefault,
-    /// No proxy.
     Direct,
     /// The saved proxy in `proxy_id`.
     Proxy,
@@ -65,8 +61,7 @@ pub struct HostView {
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// The place in the hosts page's custom order, shared with Telnet hosts: lower comes first, and
-    /// 0 (no place yet) after every place.
+    /// Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place.
     pub sort: i64,
     pub jump_host_id: Option<String>,
     /// With a jump host, the jump host's choice applies instead.
@@ -85,8 +80,7 @@ pub struct HostView {
     /// The host's terminals show the server's resource usage on this device.
     /// Device-local, like `last_connected_at`, and off until turned on.
     pub show_stats: bool,
-    /// The dashboard shows the host on this device. Device-local, like `last_connected_at`, and on
-    /// until turned off.
+    /// Device-local, like `last_connected_at`, and on until turned off.
     pub dashboard: bool,
     /// Environment variables the terminal asks the server to set.
     pub env: Vec<HostEnvVar>,
@@ -174,7 +168,7 @@ pub struct GroupView {
     pub name: String,
     pub parent_id: Option<String>,
     pub sort: i32,
-    /// The dashboard shows the group's hosts on this device. Device-local, and on until turned off.
+    /// Device-local, and on until turned off.
     pub dashboard: bool,
 }
 

@@ -33,21 +33,19 @@ pub enum PackageManager {
     Other,
 }
 
-/// Whether the Linux main window shows its painted chrome right now: off while maximized,
-/// fullscreen or tiled, and off without a compositor. The WebView mirrors it to
-/// `:root[data-floating]`; `window_floating` reports the same value.
+/// Off while maximized, fullscreen or tiled, and off without a compositor. The WebView mirrors it
+/// to `:root[data-floating]`; `window_floating` reports the same value.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "window://chrome")]
 pub struct WindowChromeEvent {
     pub floating: bool,
 }
 
-///: the close button asks whether to hide the window to the tray or quit.
+/// The close button asks whether to hide the window to the tray or quit.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "window://close-prompt")]
 pub struct ClosePromptEvent;
 
-///: the tray menu's **Update to vX.Y.Z** was clicked.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "tray://update")]
 pub struct TrayUpdateEvent;

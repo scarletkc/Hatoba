@@ -139,12 +139,10 @@ pub struct AiFileChange {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AiFileChangeState {
-    /// The call wrote the file.
     Written,
     /// The write failed after it may have begun, or its end was never recorded: the file may be
     /// cut short. It can be reverted like a written one.
     Unfinished,
-    /// The user reverted the change.
     Reverted,
     /// The 32 MB limit dropped what the file held before, so the change can no longer be
     /// reverted.
@@ -166,7 +164,6 @@ impl fmt::Debug for AiFileChange {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AiRevertFailure {
-    /// The conversation's tab is not connected.
     Disconnected,
     /// The tab is connected to another server than the one the call wrote on; `detail` names it.
     OtherServer,
@@ -259,9 +256,8 @@ pub struct AiTurnContext {
     pub session_id: Option<String>,
     /// MCP servers switched off for this conversation.
     pub disabled_mcp_servers: Vec<String>,
-    /// The conversation's permission mode on this device. The frontend applies it to each call; a
-    /// message sent in another mode than the model was last told of starts with a `permission_mode`
-    /// note (§13.5).
+    /// The frontend applies it to each call; a message sent in another mode than the model was
+    /// last told of starts with a `permission_mode` note (§13.5).
     pub permission_mode: AiPermissionMode,
     /// The attached terminal's screen as the panel read it for this message, while the tab is
     /// connected and **Send Terminal Screen** is on for the conversation. Only a stored message
@@ -280,7 +276,7 @@ pub struct AiLocalTab {
     pub kind: Option<LocalShellKind>,
 }
 
-/// What a `terminal_state` note shows. Its `Debug` leaves the text out, like every log.
+/// Its `Debug` leaves the text out, like every log.
 #[derive(Clone, Deserialize, Type, PartialEq, Eq)]
 pub struct AiScreen {
     /// The screen's last lines, or the whole screen while `alternate`.
@@ -471,8 +467,7 @@ impl fmt::Debug for AiToolResultInput {
     }
 }
 
-/// The change an `edit_file` or `write_file` call would make, for its approval card. The texts
-/// show CRLF line breaks as `\n`; `crlf` says the write keeps them as CRLF.
+/// The texts show CRLF line breaks as `\n`; `crlf` says the write keeps them as CRLF.
 #[derive(Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiFilePreview {
     /// The path the call names.

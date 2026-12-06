@@ -177,7 +177,6 @@ pub struct KdfFloor {
 }
 
 impl KdfFloor {
-    /// Production floor: the spec defaults, `m = 64 MiB, t = 3, p = 1`.
     pub const PRODUCTION: Self = Self {
         m_kib: 64 * 1024,
         t: 3,

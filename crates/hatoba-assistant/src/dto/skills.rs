@@ -148,8 +148,7 @@ pub enum DroppedFileRefusal {
     Unreadable,
 }
 
-/// A text file dropped on the AI panel, named by its base name only, never its path (a path can
-/// name the local user).
+/// Named by its base name only, never its path (a path can name the local user).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum DroppedFile {
@@ -173,7 +172,6 @@ pub struct AiHostEntry {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AiHostRefusal {
-    /// The tab is not connected.
     Disconnected,
     NotFound,
     /// Read: a directory. List: not a directory.

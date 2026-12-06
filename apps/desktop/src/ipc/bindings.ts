@@ -471,13 +471,11 @@ export const events = {
 
 /* Types */
 /**
- *  An AI approval saved on this device: never synced, kept until the user removes it. A command
- *  or tool approval names its host by `host_id`, or by `target` for a quick-connect tab or this
- *  computer's local tabs.
+ *  Never synced, kept until the user removes it. A command or tool approval names its host
+ *  by `host_id`, or by `target` for a quick-connect tab or this computer's local tabs.
  */
 export type AiAllowance = {
 	kind: AiAllowanceKind,
-	/**  The saved host the approval is for. */
 	host_id: string | null,
 	/**
 	 *  The quick-connect target (`user@host:port`) the approval is for, without a saved host,
@@ -500,9 +498,8 @@ export type AiAllowanceKind =
 export type AiAuthHeader = "x-api-key" | "authorization";
 
 /**
- *  The verdict of the judge of Auto mode on a call: from `ai_judge`, and stored with the result of
- *  a call Auto decided, so history shows why it ran without the card or what concerned the judge.
- *  It never reaches the model.
+ *  Stored with the result of a call Auto decided, so history shows why it ran without the
+ *  card or what concerned the judge. It never reaches the model.
  */
 export type AiAutoVerdict = {
 	/**  Empty when no judge was chosen. */
@@ -534,7 +531,7 @@ export type AiChatgptSignIn = {
 	first_sign_in: boolean,
 };
 
-/**  Where a ChatGPT provider's sign-in stands on this device. Its tokens never reach the WebView. */
+/**  Its tokens never reach the WebView. */
 export type AiChatgptStatus = 
 /**  Signed in, with plan use allowed. */
 "signed_in" | 
@@ -618,26 +615,19 @@ export type AiFileChange = {
 	state: AiFileChangeState,
 };
 
-export type AiFileChangeState = 
-/**  The call wrote the file. */
-"written" | 
+export type AiFileChangeState = "written" | 
 /**
  *  The write failed after it may have begun, or its end was never recorded: the file may be
  *  cut short. It can be reverted like a written one.
  */
-"unfinished" | 
-/**  The user reverted the change. */
-"reverted" | 
+"unfinished" | "reverted" | 
 /**
  *  The 32 MB limit dropped what the file held before, so the change can no longer be
  *  reverted.
  */
 "dropped";
 
-/**
- *  The change an `edit_file` or `write_file` call would make, for its approval card. The texts
- *  show CRLF line breaks as `\n`; `crlf` says the write keeps them as CRLF.
- */
+/**  The texts show CRLF line breaks as `\n`; `crlf` says the write keeps them as CRLF. */
 export type AiFilePreview = {
 	/**  The path the call names. */
 	path: string,
@@ -703,9 +693,7 @@ entries: AiHostEntry[];
 /**  Entries were left out: the listing passed its size limit. */
 cut: boolean } | { status: "refused"; reason: AiHostRefusal };
 
-export type AiHostRefusal = 
-/**  The tab is not connected. */
-"disconnected" | "not_found" | 
+export type AiHostRefusal = "disconnected" | "not_found" | 
 /**  Read: a directory. List: not a directory. */
 "wrong_kind" | 
 /**  A device, FIFO, socket or a symbolic link to nothing. */
@@ -793,10 +781,7 @@ export type AiModel = {
 	name: string,
 	context_window: number | null,
 	max_output_tokens: number | null,
-	/**
-	 *  The thinking levels the model accepts, lowest first; empty for none, `None` when unknown
-	 *  (the panel then offers Low to High).
-	 */
+	/**  Lowest first; empty for none, `None` when unknown (the panel then offers Low to High). */
 	efforts: AiEffort[] | null,
 	/**
 	 *  Whether the model supports adaptive thinking (Anthropic's model list or models.dev),
@@ -852,9 +837,7 @@ export type AiProviderView = {
 };
 
 /**  Why a revert did not happen, for the panel to say in the user's language. */
-export type AiRevertFailure = 
-/**  The conversation's tab is not connected. */
-"disconnected" | 
+export type AiRevertFailure = "disconnected" | 
 /**  The tab is connected to another server than the one the call wrote on; `detail` names it. */
 "other_server" | 
 /**  The user the tab is logged in as cannot write or delete the file. */
@@ -879,7 +862,7 @@ export type AiRevertFailure =
 /**  Anything else; `detail` says what. */
 "failed";
 
-/**  What a `terminal_state` note shows. Its `Debug` leaves the text out, like every log. */
+/**  Its `Debug` leaves the text out, like every log. */
 export type AiScreen = {
 	/**  The screen's last lines, or the whole screen while `alternate`. */
 	text: string,
@@ -908,9 +891,8 @@ export type AiSendStarted = {
 };
 
 /**
- *  What `ai_settings_save` changes in `Settings.ai`, like [`SettingsPatch`]: a field left out keeps
- *  its stored value. `null` clears the default model, the search provider and the judge, and sets
- *  the default thinking level to Default.
+ *  A field left out keeps its stored value. `null` clears the default model, the search
+ *  provider and the judge, and sets the default thinking level to Default.
  */
 export type AiSettingsPatch = {
 	default_model?: AiModelRef | null,
@@ -1066,9 +1048,8 @@ export type AiTurnContext = {
 	/**  MCP servers switched off for this conversation. */
 	disabled_mcp_servers: string[],
 	/**
-	 *  The conversation's permission mode on this device. The frontend applies it to each call; a
-	 *  message sent in another mode than the model was last told of starts with a `permission_mode`
-	 *  note (§13.5).
+	 *  The frontend applies it to each call; a message sent in another mode than the model was
+	 *  last told of starts with a `permission_mode` note (§13.5).
 	 */
 	permission_mode: AiPermissionMode,
 	/**
@@ -1266,12 +1247,12 @@ export type CliCommandView = {
 };
 
 /**
- * : the window's close button asks, hides the window to the system tray, or quits.
+ *  The window's close button asks, hides the window to the system tray, or quits.
  *  Without a tray it always quits.
  */
 export type CloseAction = "ask" | "tray" | "quit";
 
-/** : the close button asks whether to hide the window to the tray or quit. */
+/**  The close button asks whether to hide the window to the tray or quit. */
 export type ClosePromptEvent = null;
 
 export type CloudflareAccount = {
@@ -1370,11 +1351,7 @@ export type DashboardHold =
 /**  The key's passphrase is not saved, or the saved one is wrong. */
 "passphrase" | 
 /**  The server wants keyboard-interactive answers, such as a verification code. */
-"prompt" | 
-/**  The server's host key is not trusted yet. */
-"host_key_new" | 
-/**  The server's host key differs from the trusted one. */
-"host_key_changed" | 
+"prompt" | "host_key_new" | "host_key_changed" | 
 /**  The server rejected the saved credentials. Not tried again until **Retry**. */
 "sign_in_failed";
 
@@ -1451,10 +1428,7 @@ export type DeviceView = {
 	current: boolean,
 };
 
-/**
- *  A text file dropped on the AI panel, named by its base name only, never its path (a path can
- *  name the local user).
- */
+/**  Named by its base name only, never its path (a path can name the local user). */
 export type DroppedFile = { status: "ok"; name: string; text: string } | { status: "refused"; name: string; reason: DroppedFileRefusal };
 
 /**  Why a file dropped on the AI panel is not attached: the panel's own reasons. */
@@ -1506,7 +1480,7 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 "ai" | 
 /**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 
-/** : no editor opened the copy of a remote file. */
+/**  No editor opened the copy of a remote file. */
 "editor" | "cancelled" | "io" | "internal";
 
 /**
@@ -1551,7 +1525,7 @@ export type ForwardKind =
 /**  `ssh -D`: a SOCKS proxy on this computer, whose connections the server opens. */
 "dynamic";
 
-/**  One-off credentials for the connection a forward's start opens: used once, never stored. */
+/**  Used once, never stored. */
 export type ForwardOptions = {
 	password: string | null,
 	passphrase: string | null,
@@ -1576,7 +1550,7 @@ export type ForwardView = {
 	 */
 	dest_host: string,
 	dest_port: number,
-	/** : starts whenever Hatoba connects to the host. */
+	/**  Starts whenever Hatoba connects to the host. */
 	auto_start: boolean,
 };
 
@@ -1604,11 +1578,10 @@ export type GroupView = {
 	name: string,
 	parent_id: string | null,
 	sort: number,
-	/**  The dashboard shows the group's hosts on this device. Device-local, and on until turned off. */
+	/**  Device-local, and on until turned off. */
 	dashboard: boolean,
 };
 
-/** : a saved host's open connection, which its terminal tabs and forwards share. */
 export type HostConnectionView = {
 	host_id: string,
 	/**  The host's name when it connected. */
@@ -1679,10 +1652,7 @@ export type HostView = {
 	group_id: string | null,
 	tags: string[],
 	favorite: boolean,
-	/**
-	 *  The place in the hosts page's custom order, shared with Telnet hosts: lower comes first, and
-	 *  0 (no place yet) after every place.
-	 */
+	/**  Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place. */
 	sort: number,
 	jump_host_id: string | null,
 	/**  With a jump host, the jump host's choice applies instead. */
@@ -1705,10 +1675,7 @@ export type HostView = {
 	 *  Device-local, like `last_connected_at`, and off until turned on.
 	 */
 	show_stats: boolean,
-	/**
-	 *  The dashboard shows the host on this device. Device-local, like `last_connected_at`, and on
-	 *  until turned off.
-	 */
+	/**  Device-local, like `last_connected_at`, and on until turned off. */
 	dashboard: boolean,
 	/**  Environment variables the terminal asks the server to set. */
 	env: HostEnvVar[],
@@ -1828,26 +1795,26 @@ export type LocalPrefs = {
 	 *  device, since the right size depends on the screen.
 	 */
 	ui_zoom: number,
-	/** : the TCP reachability dots. */
+	/**  The TCP reachability dots. */
 	host_probe: boolean,
 	/**
 	 *  Check GitHub for a newer release once after the first unlock of each launch.
 	 *  On by default; the request carries no identifier.
 	 */
 	auto_update_check: boolean,
-	/** : the permission mode new conversations start in on this device. */
+	/**  The permission mode new conversations start in on this device. */
 	ai_permission_mode: AiPermissionMode,
-	/** : the user confirmed the first switch to bypass on this device. */
+	/**  The user confirmed the first switch to bypass on this device. */
 	ai_bypass_confirmed: boolean,
 	/**
-	 * : a system notification when a conversation finishes a turn or waits for approval
+	 *  A system notification when a conversation finishes a turn or waits for approval
 	 *  while the window is not focused.
 	 */
 	ai_notifications: boolean,
 	ai_panel_open: boolean,
 	/**  The AI panel's width in CSS pixels. */
 	ai_panel_width: number,
-	/** : the proxy that hosts set to the device default connect through, on this device. */
+	/**  The proxy that hosts set to the device default connect through, on this device. */
 	default_proxy_id: string | null,
 	/**
 	 *  The proxy that Hatoba's own connections (sync, the AI assistant and the update check) go
@@ -1857,7 +1824,7 @@ export type LocalPrefs = {
 	/**  0 never locks. */
 	auto_lock_minutes: number,
 	lock_on_sleep: boolean,
-	/** : disconnect the SSH sessions, and end the local shells, when the vault locks. */
+	/**  Disconnect the SSH sessions, and end the local shells, when the vault locks. */
 	lock_disconnects_sessions: boolean,
 	/**  0 never clears it. */
 	clipboard_clear_secs: number,
@@ -1867,9 +1834,9 @@ export type LocalPrefs = {
 	 *  otherwise.
 	 */
 	hosts_sort: HostsSort,
-	/**  The hosts page shows resource usage, which reads the listed hosts in the background. */
+	/**  Reads the listed hosts in the background. */
 	hosts_stats: boolean,
-	/** : the resource usage columns turned off. */
+	/**  The resource usage columns turned off. */
 	dashboard_hidden_columns: string[],
 	/**  1 to 60. */
 	dashboard_interval_secs: number,
@@ -1884,16 +1851,11 @@ export type LocalPrefs = {
 	 *  when the shell is gone.
 	 */
 	local_shell: string | null,
-	/**
-	 *  The program that edits remote files on this device; the app the system opens each kind of
-	 *  file with while `None`.
-	 */
+	/**  The app the system opens each kind of file with while `None`. */
 	sftp_editor: string | null,
 };
 
-export type LocalShellKind = 
-/**  A shell of macOS or Linux. */
-"unix" | 
+export type LocalShellKind = "unix" | 
 /**  PowerShell 7 or Windows PowerShell. */
 "powershell" | "cmd" | "git_bash" | "wsl";
 
@@ -1954,10 +1916,7 @@ export type McpPromptView = {
 };
 
 export type McpProxyInfo = {
-	/**
-	 *  The tool the call names, as `mcp_tool_info` gives a direct call's; null when the
-	 *  conversation has no tool of that name or its server was deleted.
-	 */
+	/**  Null when the conversation has no tool of that name or its server was deleted. */
 	tool: McpToolInfo | null,
 	/**  False when the call cannot run: it then gets its error result without asking. */
 	runs: boolean,
@@ -2111,9 +2070,7 @@ export type ProxyKind = "socks5" | "http";
 
 export type ProxyMode = 
 /**  This device's default proxy, if it has one. */
-"device_default" | 
-/**  No proxy. */
-"direct" | 
+"device_default" | "direct" | 
 /**  The saved proxy in `proxy_id`. */
 "proxy";
 
@@ -2132,10 +2089,7 @@ export type ProxyView = {
 	updated_at: number,
 };
 
-/**
- *  A target typed into the hosts search field (quick connect). It is never saved as a host; once
- *  connected it joins the device-local recent list.
- */
+/**  It is never saved as a host; once connected it joins the device-local recent list. */
 export type QuickTarget = {
 	/**  DNS name or IP address, IPv6 without brackets. */
 	address: string,
@@ -2350,14 +2304,12 @@ export type SkillView = {
 	updated_at: number,
 };
 
-export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth_failed" | "host_key_rejected" | "key_parse" | "disconnected" | "protocol" | "io" | "channel" | "sftp" | "cancelled" | 
-/** : the proxy could not be reached. */
-"proxy_unreachable" | 
-/** : the proxy wants a username and password, or did not accept them. */
+export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth_failed" | "host_key_rejected" | "key_parse" | "disconnected" | "protocol" | "io" | "channel" | "sftp" | "cancelled" | "proxy_unreachable" | 
+/**  The proxy wants a username and password, or did not accept them. */
 "proxy_auth" | 
-/** : the proxy did not open the connection to the server. */
+/**  The proxy did not open the connection to the server. */
 "proxy" | 
-/** : the host or the device default names a proxy that was deleted. */
+/**  The host or the device default names a proxy that was deleted. */
 "proxy_missing" | "other";
 
 /**  Device-local state of the home tab's GitHub star prompt, never synced. */
@@ -2399,7 +2351,6 @@ export type SyncStatus = {
 	database: string | null,
 	state: SyncState,
 	last_synced_at: number | null,
-	/**  Local changes not pushed yet. */
 	pending: number,
 	/**  Automatically resolved conflicts not reviewed yet. */
 	conflicts: number,
@@ -2491,11 +2442,11 @@ export type TerminalSettings = {
 	light_scheme: string | null,
 	cursor_style: CursorChoice,
 	scrollback: number,
-	/** : PuTTY-style right click, or a context menu. */
+	/**  PuTTY-style right click, or a context menu. */
 	right_click: RightClick,
 	confirm_multiline_paste: boolean,
 	/**
-	 * : show the rest of a matching command dimmed after the cursor at a shell prompt.
+	 *  Show the rest of a matching command dimmed after the cursor at a shell prompt.
 	 *  The suggestion list opens with its keys either way.
 	 */
 	suggest_commands: boolean,
@@ -2569,7 +2520,6 @@ export type TrayMenuInput = {
 	socks_proxy: string,
 };
 
-/** : the tray menu's **Update to vX.Y.Z** was clicked. */
 export type TrayUpdateEvent = null;
 
 export type UpdateCheck = {
@@ -2603,7 +2553,6 @@ export type UpgradeDefaults = {
 /**  What step 2 of an upgrade found, shown before anything is written. */
 export type UpgradePlan = {
 	worker: UpgradeWorkerAction,
-	/**  The database bound to the Worker. */
 	database_name: string | null,
 	/**  Migrations step 4 applies. */
 	migrations: number,
@@ -2611,7 +2560,6 @@ export type UpgradePlan = {
 	route: boolean,
 	/**  The version the Worker URL reports, when it answers. */
 	version: string | null,
-	/**  The version the upgrade deploys. */
 	bundled: string,
 };
 
@@ -2643,11 +2591,8 @@ export type VaultStatus = {
 	/**  While throttled, the next attempt is allowed at this time. */
 	retry_at: number | null,
 	sync_kind: SyncKind,
-	/**  Windows Hello or Touch ID is available on this device. */
 	biometric_available: boolean,
-	/**  Biometric unlock is enrolled for this vault. */
 	biometric_enabled: boolean,
-	/** : a PIN is set on this device. */
 	pin_enabled: boolean,
 	/**  The PIN also works after the app restarts. */
 	pin_persist: boolean,
@@ -2656,9 +2601,8 @@ export type VaultStatus = {
 };
 
 /**
- *  Whether the Linux main window shows its painted chrome right now: off while maximized,
- *  fullscreen or tiled, and off without a compositor. The WebView mirrors it to
- *  `:root[data-floating]`; `window_floating` reports the same value.
+ *  Off while maximized, fullscreen or tiled, and off without a compositor. The WebView mirrors it
+ *  to `:root[data-floating]`; `window_floating` reports the same value.
  */
 export type WindowChromeEvent = {
 	floating: boolean,
@@ -2666,7 +2610,6 @@ export type WindowChromeEvent = {
 
 export type WorkerUpdate = {
 	kind: WorkerUpdateKind,
-	/**  The version the Worker reports. */
 	version: string,
 	/**  The version "Update Worker" deploys; `None` in builds without the Worker bundle. */
 	bundled: string | null,
@@ -2680,10 +2623,7 @@ export type WorkerUpdateKind =
 /**  A newer `api` than this app speaks: sync is paused until Hatoba is updated. */
 "app_required";
 
-/**
- *  The interface zoom in effect. Also sent as `window://zoom` when the window moves to a screen
- *  that changes it.
- */
+/**  Also sent as `window://zoom` when the window moves to a screen that changes it. */
 export type ZoomView = {
 	/**  The zoom applied, in percent. */
 	zoom: number,

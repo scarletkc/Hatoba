@@ -54,8 +54,6 @@ export type { AiMockDeps };
  * It waits for every result, then answers from them. Other messages get a Markdown sample.
  * Keywords come from the typed text. A message without one gets an answer about what it carries:
  * pasted text and files with their size, else the terminal selection.
- * Before a request that would pass 90% of the model's context window, the turn compacts the
- * conversation first: a `summary` entry arrives and the context starts there.
  * `?ai=` demo values (comma-separated, shared with the Settings → AI mock):
  *   history    prefilled history: a pinned conversation, a compacted one near the context limit,
  *              one with tool calls in every state, and one on a host with no context window
@@ -77,14 +75,6 @@ export type { AiMockDeps };
  *   judgefail  the judge of Auto mode times out, so every card says it could not judge
  * In Auto mode the mock judge runs commands of reading words, and asks about `rm`, `restart`,
  * `install`, `curl`, redirection and the like unless the message names what the call works on.
- * A side question gets a short scripted answer, streamed slowly enough to stop: about the call whose
- * approval card waits, or else about the conversation. It stores nothing, and the turn goes on.
- * History search matches titles and the text of user, assistant and summary entries.
- * A fork copies a conversation into a new one, like Rust: Fork from Here on a message or under a
- * reply, or Fork in History.
- * Like Rust, a message that moves the conversation to another host or goes to another model
- * than the last reply is stored with Hatoba's note before it, which the panel shows as a
- * divider: open a conversation from history in a tab on another host, or pick another model.
  * Nothing here is secure; it never runs inside the Tauri app.
  */
 export function createAiMock(deps: AiMockDeps): AiApi {

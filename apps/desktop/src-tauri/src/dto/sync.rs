@@ -39,7 +39,6 @@ pub struct SyncStatus {
     pub database: Option<String>,
     pub state: SyncState,
     pub last_synced_at: Option<i64>,
-    /// Local changes not pushed yet.
     pub pending: u32,
     /// Automatically resolved conflicts not reviewed yet.
     pub conflicts: u32,
@@ -77,7 +76,6 @@ pub enum WorkerUpdateKind {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct WorkerUpdate {
     pub kind: WorkerUpdateKind,
-    /// The version the Worker reports.
     pub version: String,
     /// The version "Update Worker" deploys; `None` in builds without the Worker bundle.
     pub bundled: Option<String>,
@@ -317,7 +315,6 @@ pub enum UpgradeWorkerAction {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct UpgradePlan {
     pub worker: UpgradeWorkerAction,
-    /// The database bound to the Worker.
     pub database_name: Option<String>,
     /// Migrations step 4 applies.
     pub migrations: u32,
@@ -325,7 +322,6 @@ pub struct UpgradePlan {
     pub route: bool,
     /// The version the Worker URL reports, when it answers.
     pub version: Option<String>,
-    /// The version the upgrade deploys.
     pub bundled: String,
 }
 
