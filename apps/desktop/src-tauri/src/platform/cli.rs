@@ -113,11 +113,11 @@ fn own_commands(exe: &str) -> String {
 
 /// The lines of a launcher that ask `exe`, quoted for sh, whether the command runs the first word
 /// (`hatoba_cli::ASK`), and then run it in the foreground: one of its own commands (HOST-15), or
-/// one it refuses, whose message only the terminal shows.
+/// one it refuses, whose message only the terminal shows. A bare `hatoba` asks nothing.
 #[cfg_attr(windows, allow(dead_code))]
 fn runs_here(exe: &str) -> String {
     format!(
-        "if {exe} {} \"$1\"; then\n  exec {exe} \"$@\"\nfi\n",
+        "if [ -n \"$1\" ] && {exe} {} \"$1\"; then\n  exec {exe} \"$@\"\nfi\n",
         hatoba_cli::ASK
     )
 }
@@ -619,7 +619,7 @@ mod tests {
         ));
         // Another word runs there too when the executable says the command refuses it.
         assert!(launcher.contains(
-            "\nif '/home/me/Apps/Hatoba.AppImage' --own-command \"$1\"; then\n  \
+            "\nif [ -n \"$1\" ] && '/home/me/Apps/Hatoba.AppImage' --own-command \"$1\"; then\n  \
              exec '/home/me/Apps/Hatoba.AppImage' \"$@\"\nfi\nnohup "
         ));
     }
@@ -647,14 +647,16 @@ mod tests {
             ),
             "#!/bin/sh\n\
              # Hatoba command line launcher. Turn it off in Hatoba's settings, under General.\n\
-             if '/Applications/Hatoba.app/Contents/MacOS/Hatoba' --own-command \"$1\"; then\n  \
+             if [ -n \"$1\" ] && '/Applications/Hatoba.app/Contents/MacOS/Hatoba' --own-command \"$1\"; then\n  \
              exec '/Applications/Hatoba.app/Contents/MacOS/Hatoba' \"$@\"\n\
              fi\n\
              exec open -n -a '/Applications/Hatoba.app' --args \"$@\"\n"
         );
         // A development build has no bundle to open.
         let launcher = macos_launcher(Path::new("/src/target/debug/hatoba"), None);
-        assert!(launcher.contains("\nif '/src/target/debug/hatoba' --own-command \"$1\"; then\n"));
+        assert!(launcher.contains(
+            "\nif [ -n \"$1\" ] && '/src/target/debug/hatoba' --own-command \"$1\"; then\n"
+        ));
         assert!(
             launcher.ends_with("\nfi\nnohup '/src/target/debug/hatoba' \"$@\" >/dev/null 2>&1 &\n")
         );
@@ -687,7 +689,7 @@ mod tests {
         let exe = stand_in(
             "Hatoba",
             &format!(
-                r#"if [ "$1" = {} ]; then [ "$2" = later ]; exit; fi; echo "exe $*"; exit 7"#,
+                r#"if [ "$1" = {} ]; then [ -n "$2" ] || echo asked; [ "$2" = later ]; exit; fi; echo "exe $*"; exit 7"#,
                 hatoba_cli::ASK
             ),
         );
@@ -720,6 +722,7 @@ mod tests {
             run(&["db", "a  b"]),
             (Some(0), format!("{opened} db a  b\n"))
         );
+        // A bare `hatoba` opens Hatoba without asking.
         assert_eq!(run(&[]), (Some(0), format!("{opened}\n")));
 
         // The Linux launcher asks the same about a word it doesn't list, and starts Hatoba in

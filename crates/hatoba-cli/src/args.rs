@@ -23,7 +23,8 @@ Usage:
 them; <name> is the name of a saved SSH or Telnet host. Any other first word
 also opens Hatoba, except that these fail with a hint: a word one letter off
 a command, such as exce, a word for what a command does, such as list or run,
-and an option that starts with --.
+and an option that starts with --. A name of several words that starts with
+one of them opens in quotes, such as hatoba \"run box\".
 In cp, one side is <host>:<path> and the other a local path. A remote path is
 from the home directory. A target that is a folder or ends with / gets the file
 under its own name. A file already at the target is replaced; on the host, the
@@ -576,6 +577,13 @@ mod tests {
                 "{word}"
             );
         }
+        // Without the vault, a saved name of several words can't be told from a guess with
+        // arguments, so it opens in quotes.
+        assert!(matches!(
+            parse_words(&["status dashboard"]),
+            Ok(Command::Open(_))
+        ));
+        assert!(parse_words(&["status", "dashboard"]).is_err());
     }
 
     #[test]
