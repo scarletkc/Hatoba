@@ -1,5 +1,3 @@
-//! Integration tests against a real OpenSSH `sshd` (set `HATOBA_SSH_IT=1`): the AI assistant's
-//! `run_command` (AI-12), and what stopping it or its timeout leaves on the host (AI-18).
 #![cfg(unix)]
 
 mod common;
@@ -22,7 +20,6 @@ macro_rules! server {
     };
 }
 
-/// The host's processes whose command line is exactly `args`.
 fn processes(args: &str) -> Vec<String> {
     let out = Command::new("ps")
         .args(["-eo", "pid=,args="])
@@ -69,14 +66,12 @@ async fn a_command_runs_with_the_login_shell_and_keeps_its_output() {
         format!("{shell} {}\n", server.key_user)
     );
 
-    // The command gets an empty stdin, as `exec_output` without one gives it.
     let run = remote_command::run(&session, "cat; echo done", None, std::future::pending())
         .await
         .unwrap();
     assert_eq!(run.output.stdout, b"done\n");
 }
 
-/// AI-12: `workdir` is where the command starts: absolute, or from the home directory.
 #[tokio::test]
 async fn a_command_starts_in_workdir() {
     let server = server!();
@@ -99,7 +94,6 @@ async fn a_command_starts_in_workdir() {
     .await
     .unwrap();
     assert_eq!(run.output.stdout, b"home\n");
-    // A directory it cannot change to runs nothing.
     let run = remote_command::run(
         &session,
         "echo ran",
@@ -112,9 +106,9 @@ async fn a_command_starts_in_workdir() {
     assert!(run.output.stdout.is_empty());
 }
 
-/// AI-18: stopping a command ends it and every process it started: `sh -c` runs `sleep` as a
-/// child, and so does the login shell for `cd /tmp && sleep`, so ending only the process sshd
-/// started would leave `sleep` running.
+/// Stopping a command ends it and every process it started: `sh -c` runs `sleep` as a child, and
+/// so does the login shell for `cd /tmp && sleep`, so ending only the process sshd started would
+/// leave `sleep` running.
 #[tokio::test]
 async fn a_stopped_command_leaves_no_process_behind() {
     let server = server!();
@@ -148,7 +142,6 @@ async fn a_stopped_command_leaves_no_process_behind() {
     }
 }
 
-/// AI-12: a command whose timeout passes is ended the same way.
 #[tokio::test]
 async fn a_timed_out_command_leaves_no_process_behind() {
     let server = server!();
@@ -174,7 +167,6 @@ async fn a_timed_out_command_leaves_no_process_behind() {
     }
 }
 
-/// A command that ignores TERM gets KILL after the grace period.
 #[tokio::test]
 async fn a_command_that_ignores_term_is_killed() {
     let server = server!();
@@ -193,7 +185,6 @@ async fn a_command_that_ignores_term_is_killed() {
     assert!(processes("sleep 305").is_empty());
 }
 
-/// A stop before the command reached the host runs nothing.
 #[tokio::test]
 async fn a_stop_before_the_command_starts_runs_nothing() {
     let server = server!();
@@ -208,8 +199,6 @@ async fn a_stop_before_the_command_starts_runs_nothing() {
     assert!(!marker.exists());
 }
 
-/// A login shell that cannot run the script, here because sshd runs a command of its own, gets
-/// the command as it is, as before.
 #[tokio::test]
 async fn a_host_that_cannot_run_the_script_runs_the_command_as_it_is() {
     let Some(server) =
@@ -226,14 +215,12 @@ async fn a_host_that_cannot_run_the_script_runs_the_command_as_it_is() {
         assert_eq!(run.output.stdout, b"forced\n");
         assert_eq!(run.output.exit_status, Some(0));
     }
-    // Without the script, nothing can start the command in a directory.
     let refused = remote_command::run(&session, "echo asked", Some("/tmp"), std::future::pending())
         .await
         .unwrap_err();
     assert!(refused.message.contains("workdir"), "{}", refused.message);
 }
 
-/// What `run_streaming` sent, split into stdout and stderr.
 async fn received(mut rx: tokio::sync::mpsc::Receiver<Output>) -> (Vec<u8>, Vec<u8>) {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     while let Some(piece) = rx.recv().await {
@@ -245,7 +232,6 @@ async fn received(mut rx: tokio::sync::mpsc::Receiver<Output>) -> (Vec<u8>, Vec<
     (stdout, stderr)
 }
 
-/// HOST-15: `hatoba exec` gets the output while the command still runs, and keeps none of it.
 #[tokio::test]
 async fn streamed_output_arrives_while_the_command_runs() {
     let server = server!();
@@ -270,7 +256,6 @@ async fn streamed_output_arrives_while_the_command_runs() {
     assert_eq!(stderr, b"err\n");
 }
 
-/// The script's report on a stop is not passed on as output.
 #[tokio::test]
 async fn a_stopped_streamed_command_passes_on_only_its_own_output() {
     let server = server!();
@@ -289,7 +274,6 @@ async fn a_stopped_streamed_command_passes_on_only_its_own_output() {
     assert!(processes("sleep 306").is_empty());
 }
 
-/// HOST-15: a program that stops reading the output, as a pager does, does not hold up a stop.
 #[tokio::test]
 async fn a_stop_ends_a_streamed_command_whose_output_nobody_reads() {
     let server = server!();
@@ -307,7 +291,6 @@ async fn a_stop_ends_a_streamed_command_whose_output_nobody_reads() {
     assert_eq!(run.stopped, Some(Stopped::Ended));
 }
 
-/// Runs `command` as `run_as` and returns its stdout, failing on another exit status than 0.
 async fn as_root(session: &SshSession, run_as: &RunAs, command: &str) -> String {
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     let (run, (stdout, stderr)) = tokio::join!(
@@ -332,7 +315,6 @@ async fn as_root(session: &SshSession, run_as: &RunAs, command: &str) -> String 
     String::from_utf8(stdout).unwrap()
 }
 
-/// Runs `command` as `run_as` with `input` as its stdin, and returns its exit status and stdout.
 async fn with_stdin(
     session: &SshSession,
     run_as: &RunAs,
@@ -343,7 +325,6 @@ async fn with_stdin(
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     let feed = async move {
         for chunk in input.chunks(64 * 1024) {
-            // A command that does not read it all ends first.
             if in_tx.send(chunk.to_vec()).await.is_err() {
                 break;
             }
@@ -366,9 +347,6 @@ async fn with_stdin(
     (run.unwrap().output.exit_status, stdout)
 }
 
-/// HOST-15: a stdin takes a second session beside the command's. A host that allows one fails the
-/// command at once, and commands that pass theirs at the same time on a host that allows two take
-/// turns, instead of each holding one session and waiting for another.
 #[tokio::test]
 async fn stdin_commands_share_few_sessions() {
     let Some(server) = SshdServer::start_max_sessions(1) else {
@@ -409,8 +387,6 @@ async fn stdin_commands_share_few_sessions() {
     }
 }
 
-/// HOST-15: `hatoba exec` passes a stdin to the command, which ends where it does; a command that
-/// does not read it ends all the same.
 #[tokio::test]
 async fn a_stdin_reaches_the_command() {
     let server = server!();
@@ -435,9 +411,7 @@ async fn a_stdin_reaches_the_command() {
     );
 }
 
-/// HOST-15: `hatoba exec --sudo` and `hatoba cp --sudo` where sudo asks for no password, as on
-/// CI's runners: the command runs as root from the login user's home directory, a stop ends it,
-/// and a copy writes and reads a file that only root can. Skipped where sudo would ask.
+/// Runs where sudo asks for no password, as on CI's runners.
 #[tokio::test]
 async fn sudo_runs_the_command_and_the_copy_as_root() {
     let server = server!();
@@ -458,13 +432,11 @@ async fn sudo_runs_the_command_and_the_copy_as_root() {
         as_root(&session, &run_as, "id -u; pwd -P").await,
         format!("0\n{}\n", home.display())
     );
-    // A stdin reaches a command that runs as root, through a pipe only root can open.
     assert_eq!(
         with_stdin(&session, &run_as, "cat; id -u", b"in\n".to_vec()).await,
         (Some(0), b"in\n0\n".to_vec())
     );
 
-    // A stop ends a command that runs as root.
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     let (run, _) = tokio::join!(
         remote_command::run_streaming_as(
@@ -481,7 +453,6 @@ async fn sudo_runs_the_command_and_the_copy_as_root() {
     assert_eq!(run.unwrap().stopped, Some(Stopped::Ended));
     assert!(processes("sleep 307").is_empty());
 
-    // A copy into a folder that only root can open, and back.
     let locked = as_root(
         &session,
         &run_as,
@@ -553,7 +524,6 @@ async fn sudo_runs_the_command_and_the_copy_as_root() {
     let mode =
         std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&local).unwrap().permissions());
     assert_eq!(mode & 0o777, 0o600);
-    // A file that is not there leaves the local one as it was, and no part file.
     std::fs::write(&local, b"old").unwrap();
     assert!(matches!(
         download(format!("{locked}/missing")).await,

@@ -6,7 +6,6 @@ import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { RemoteEditEvent, RemoteEditView } from "@/ipc/types";
 
-/** SFTP-05: the remote files being edited in a local editor, by edit id. */
 interface EditsState {
   items: Record<string, RemoteEditView>;
   /** Conflicts whose question the user put off; one asks again once it is resolved and comes back. */
@@ -35,19 +34,16 @@ export const useEdits = create<EditsState>((set) => ({
     }),
 }));
 
-/** The edits opened from a tab, oldest first. */
 export function tabEdits(items: Record<string, RemoteEditView>, tabId: string): RemoteEditView[] {
   return Object.values(items)
     .filter((e) => e.tab_id === tabId)
     .sort((a, b) => a.edit_id.localeCompare(b.edit_id));
 }
 
-/** The copy's last save is not on the server. */
 export const unsent = (e: RemoteEditView) => e.state !== "saved";
 
 const isConnected = (tabId: string) => useTabs.getState().tabs.find((x) => x.id === tabId)?.status === "connected";
 
-/** The tab connected with a new session: saves that waited for it upload. */
 export function editSessionChanged(tabId: string, sessionId: string) {
   const items = useEdits.getState().items;
   if (Object.values(items).some((e) => e.tab_id === tabId))
@@ -74,7 +70,6 @@ export async function reopenEdit(edit: RemoteEditView) {
   }
 }
 
-/** Retry, or Overwrite after a conflict. A new conflict or failure shows on the edit itself. */
 export async function uploadEdit(edit: RemoteEditView, overwrite: boolean) {
   await api.sftp_edit_upload(edit.edit_id, overwrite).catch(() => {});
 }
@@ -87,22 +82,17 @@ export async function discardEdit(edit: RemoteEditView) {
   }
 }
 
-// ───────── Saves that did not upload: Upload or Discard ─────────
-
 export type UnsentChoice = "upload" | "discard";
 
 interface UnsentAsk {
   edits: RemoteEditView[];
-  /** The tab is connected, so the saves can upload now. */
   canUpload: boolean;
-  /** Hatoba quits after the answer. */
   quit: boolean;
   resolve(choice: UnsentChoice | null): void;
 }
 
 export const useUnsentAsk = create<{ pending: UnsentAsk | null }>(() => ({ pending: null }));
 
-/** Asks whether to upload or discard the saves of `edits` that did not upload; null keeps editing. */
 export function askUnsent(edits: RemoteEditView[], canUpload: boolean, quit = false): Promise<UnsentChoice | null> {
   useUnsentAsk.getState().pending?.resolve(null);
   return new Promise((resolve) =>
@@ -120,7 +110,6 @@ export function askUnsent(edits: RemoteEditView[], canUpload: boolean, quit = fa
   );
 }
 
-/** Stop Editing. A copy whose last save did not upload asks first. */
 export async function stopEditing(edit: RemoteEditView, connected: boolean) {
   let upload = true;
   if (unsent(edit)) {
@@ -135,8 +124,8 @@ export async function stopEditing(edit: RemoteEditView, connected: boolean) {
 }
 
 /**
- * Ends a closing tab's edits, after asking about saves that did not upload. False keeps the tab open:
- * the question was cancelled, or a save could not upload (a conflict asks then).
+ * False keeps the tab open: the question was cancelled, or a save could not upload (a conflict asks
+ * then).
  */
 export async function endTabEdits(tabId: string, connected: boolean): Promise<boolean> {
   const edits = tabEdits(useEdits.getState().items, tabId);
@@ -180,10 +169,7 @@ export async function settleHeld(edits: RemoteEditView[], choice: UnsentChoice) 
   );
 }
 
-/**
- * Quitting with files being edited, which the backend holds for this: asks about saves that did not
- * upload, then quits. Behind the lock screen they can only be discarded.
- */
+/** Behind the lock screen they can only be discarded. */
 export async function quitEditing() {
   const edits = Object.values(useEdits.getState().items);
   const changed = await Promise.all(edits.map((e) => unsent(e) || api.sftp_edit_changed(e.edit_id).catch(() => true)));

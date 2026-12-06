@@ -1,6 +1,3 @@
-//! The web tools: `web_search` (AI-14), through a search service or the chat provider's own
-//! search, and `fetch_url` (AI-15).
-
 mod fetch;
 mod native;
 mod search;

@@ -1,17 +1,12 @@
 import type { AiEntryView } from "@/ipc/types";
 
-/** What shows under a finished reply. */
 export interface ReplyEnd {
-  /** What Copy takes: the reply's Markdown, empty when it has no text. */
   text: string;
-  /** When its last assistant message or tool result was stored. */
   at: number;
 }
 
 export interface Replies {
-  /** Each reply by its last assistant entry, which shows the reply's time and Copy. */
   ends: Map<string, ReplyEnd>;
-  /** The last assistant entry of the reply at the end of the list, which a running turn may still add to. */
   open: string | null;
 }
 
@@ -22,12 +17,9 @@ interface Reply {
 }
 
 /**
- * The replies in a conversation, the assistant entries between two of the user's messages. Copy
- * takes their Markdown, joined by blank lines, without reasoning or tool calls. A message keeps its
- * leading indentation, which can make a code block, and loses only the blank lines around it.
- *
- * A call's result counts for its reply, even when sync stored it after the user's next message. Calls
- * and results pair as in Rust's `pair_results`: a call takes the first result with its ID stored after
+ * A message keeps its leading indentation, which can make a code block, and loses only the blank lines
+ * around it. A call's result counts for its reply, even when sync stored it after the user's next message.
+ * Calls and results pair as in Rust's `pair_results`: a call takes the first result with its ID stored after
  * it that no earlier call took, so a reused ID or a duplicate result doesn't move another reply's time.
  */
 export function replies(entries: AiEntryView[]): Replies {

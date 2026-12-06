@@ -15,19 +15,15 @@ import {
 } from "@/session/quickConnect";
 import s from "./HostsPage.module.css";
 
-/** Row id of the typed quick-connect target (HOST-12); saved hosts use their item ids. */
 export const TYPED_ROW = "quick:typed";
-/** Row id of a typed Telnet target (TELNET-05). */
 export const TELNET_ROW = "quick:telnet";
 export const SUGGESTIONS_ID = "recent-targets";
 
-/** A Connect row for a target that is not a saved host: the one typed, a recent one, or a typed Telnet target. */
 export type QuickRowItem =
   | {
       id: string;
       target: TypedTarget;
       telnet?: undefined;
-      /** Set when the target is in the recent list, so the row can remove it. */
       recent: QuickTarget | null;
     }
   | { id: string; target?: undefined; telnet: TelnetTarget; recent: null };
@@ -126,7 +122,6 @@ export const HostRow = memo(function HostRow({
   );
 });
 
-/** `user@host:port` in the address column's style. */
 export function TargetText({ target }: { target: TypedTarget }) {
   return (
     <span className={s.addr}>
@@ -137,7 +132,6 @@ export function TargetText({ target }: { target: TypedTarget }) {
   );
 }
 
-/** `telnet host:port` in the address column's style (TELNET-01). */
 export function TelnetText({ target }: { target: TelnetTarget }) {
   return (
     <span className={s.addr}>
@@ -158,7 +152,6 @@ interface QuickRowProps {
   onRemove: (target: QuickTarget) => void;
 }
 
-/** "Connect user@host:port" for a target that is not a saved host (HOST-12). */
 export function QuickRow({
   item,
   selected,
@@ -221,7 +214,6 @@ export function QuickRow({
   );
 }
 
-/** An ssh or telnet command quick connect cannot run, with the reason. It is not selectable. */
 export function ProblemRow({ problem }: { problem: QuickProblem }) {
   const t = useT();
   const text =
@@ -238,7 +230,6 @@ export function ProblemRow({ problem }: { problem: QuickProblem }) {
   );
 }
 
-/** A note above the typed target that it connects without the forwarding it asked for. It is not selectable. */
 export function NoticeRow() {
   const t = useT();
   return (
@@ -259,7 +250,6 @@ export interface SuggestionsProps {
   onRemove: (target: QuickTarget) => void;
 }
 
-/** Recent quick-connect targets under the empty search field (HOST-12). */
 export function RecentSuggestions({
   targets,
   active,

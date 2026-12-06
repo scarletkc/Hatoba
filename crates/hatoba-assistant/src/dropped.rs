@@ -1,10 +1,10 @@
-//! Text files dropped on the AI panel in the desktop app (AI-35). The app's webview takes file
-//! drops itself (the SFTP panel's uploads use the paths it hands over), so the WebView gets paths
-//! it cannot read. Rust records the paths of the window's most recent drop from the window's own
-//! drag-and-drop event, and `ai_read_dropped_files` reads only those, once each, so the command
-//! cannot read any other file. A file is read with the rules of the panel's File API path
-//! (`features/ai/attachments.ts`): UTF-8 text of at most 256 KB, images refused, and only its base
-//! name goes back, never its path.
+//! The app's webview takes file drops itself (the SFTP panel's uploads use the paths it
+//! hands over), so the WebView gets paths it cannot read. Rust records the paths of the
+//! window's most recent drop from the window's own drag-and-drop event, and
+//! `ai_read_dropped_files` reads only those, once each, so the command cannot read any
+//! other file. A file is read with the rules of the panel's File API path
+//! (`features/ai/attachments.ts`): UTF-8 text of at most 256 KB, images refused, and only
+//! its base name goes back, never its path.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,6 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::dto::{DroppedFile, DroppedFileRefusal};
 
-/// The largest file attached, in bytes (AI-35).
 pub const FILE_MAX_BYTES: u64 = 256 * 1024;
 
 /// Extensions of images, which attachments do not take yet (the panel's `IMAGE_EXT`).
@@ -20,17 +19,15 @@ const IMAGE_EXTENSIONS: [&str; 13] = [
     "png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "svg", "heic", "heif", "avif", "tif", "tiff",
 ];
 
-/// The paths of the window's most recent file drop that have not been read yet.
 #[derive(Default)]
 pub struct DroppedPaths(Mutex<Vec<PathBuf>>);
 
 impl DroppedPaths {
-    /// A drop on the window: its paths replace those of the drop before.
     pub fn record(&self, paths: &[PathBuf]) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = paths.to_vec();
     }
 
-    /// Forgets the recorded paths, so none outlives the unlocked vault.
+    /// So none outlives the unlocked vault.
     pub fn clear(&self) {
         self.0
             .lock()
@@ -38,8 +35,6 @@ impl DroppedPaths {
             .clear();
     }
 
-    /// The recorded paths `requested` names, which are then forgotten (each is read once).
-    /// `None`, and nothing forgotten, when any of them is not a path of the recorded drop.
     pub fn take(&self, requested: &[String]) -> Option<Vec<PathBuf>> {
         let mut recorded = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let wanted: Vec<PathBuf> = requested.iter().map(PathBuf::from).collect();
@@ -51,7 +46,6 @@ impl DroppedPaths {
     }
 }
 
-/// What follows the last `/` or `\` of the file's name, as the panel names files.
 pub fn base_name(path: &Path) -> String {
     let name = path
         .file_name()
@@ -71,7 +65,6 @@ fn is_image(name: &str) -> bool {
     })
 }
 
-/// Reads a dropped file as an attachment, or says why it is refused.
 pub fn read(path: &Path) -> DroppedFile {
     let name = base_name(path);
     let refused = |reason| DroppedFile::Refused {
@@ -108,8 +101,8 @@ pub fn read(path: &Path) -> DroppedFile {
     }
 }
 
-/// A file's bytes as an attachment's text (AI-35): UTF-8 without NUL bytes, its byte order mark
-/// left out, like the WebView's `TextDecoder`. `None` for anything else, which counts as binary.
+/// UTF-8 without NUL bytes, its byte order mark left out, like the WebView's `TextDecoder`.
+/// `None` for anything else, which counts as binary.
 pub fn text_of(bytes: Vec<u8>) -> Option<String> {
     if bytes.contains(&0) {
         return None;
@@ -125,7 +118,6 @@ pub fn text_of(bytes: Vec<u8>) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// A fresh directory under the system's temporary directory, removed when dropped.
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -183,15 +175,12 @@ mod tests {
         assert_eq!(dropped.take(&strings(&[&a])), None, "nothing was dropped");
 
         dropped.record(&[a.clone(), b.clone()]);
-        // A path that was not dropped refuses the whole request, which then takes nothing.
         assert_eq!(dropped.take(&strings(&[&a, &elsewhere])), None);
         assert_eq!(dropped.take(&strings(&[&a])), Some(vec![a.clone()]));
         assert_eq!(dropped.take(&strings(&[&a])), None, "read once");
-        // A newer drop replaces the paths of the one before.
         dropped.record(std::slice::from_ref(&elsewhere));
         assert_eq!(dropped.take(&strings(&[&b])), None);
         assert_eq!(dropped.take(&[]), Some(Vec::new()));
-        // The lock forgets the drop.
         dropped.clear();
         assert_eq!(dropped.take(&strings(&[&elsewhere])), None);
     }

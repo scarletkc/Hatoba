@@ -1,5 +1,3 @@
-//! Live SSH sessions, host-key verification (SSH-04) and interactive prompts (SSH-08).
-
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -28,7 +26,6 @@ use crate::state::{AppState, MutexExt, now_ms, state};
 use crate::terminal::SessionRegistry;
 use crate::{connection, sync};
 
-/// How long a host-key or 2FA prompt may stay unanswered before the connection gives up.
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(600);
 
 pub struct LiveSession {
@@ -36,26 +33,23 @@ pub struct LiveSession {
     pub shell: ShellHandle,
     link: Link,
     pub sftp: OnceCell<SftpClient>,
-    /// Resource usage sampling while the terminal shows it (TERM-12), with the id of its start.
+    /// Resource usage sampling while the terminal shows it, with the id of its start.
     stats: Mutex<Option<(u64, StatsHandle)>>,
 }
 
-/// What a terminal's shell runs on.
 enum Link {
-    /// A quick connection's own connection (HOST-12), which closes with the tab.
+    /// A quick connection's own connection, which closes with the tab.
     Own,
-    /// SSH-16: the saved host's connection, shared with its other tabs and its forwards, until the
-    /// tab leaves it.
+    /// The saved host's connection, shared with its other tabs and its forwards, until the tab
+    /// leaves it.
     Shared(Mutex<Option<connection::Tab>>),
 }
 
 impl LiveSession {
-    /// A terminal on its own connection.
     pub fn own(session: SshSession, shell: ShellHandle) -> Self {
         Self::with(session, shell, Link::Own)
     }
 
-    /// A terminal on the saved host's shared connection.
     pub fn shared(tab: connection::Tab, shell: ShellHandle) -> Self {
         let session = tab.connection().session.clone();
         Self::with(session, shell, Link::Shared(Mutex::new(Some(tab))))
@@ -80,7 +74,6 @@ impl LiveSession {
         }
     }
 
-    /// Stops the sampling started as `id`, unless a later one replaced it.
     pub fn stop_stats(&self, id: u64) {
         let mut stats = self.stats.lock_unpoisoned();
         if stats.as_ref().is_some_and(|(current, _)| *current == id) {
@@ -88,8 +81,6 @@ impl LiveSession {
         }
     }
 
-    /// Stops sampling and closes the shell and SFTP, which ends the tab's transfers. Its own
-    /// connection closes too; a shared one closes once nothing else is left on it.
     pub async fn close(&self) {
         self.stats.lock_unpoisoned().take();
         if let Some(sftp) = self.sftp.get() {
@@ -130,7 +121,6 @@ impl SshManager {
         self.sessions.take(id)
     }
 
-    /// SEC-03 "lock disconnects sessions": takes every session out, by id, for the lock to close.
     pub fn take_all(&self) -> Vec<(String, Arc<LiveSession>)> {
         self.sessions.take_all()
     }
@@ -162,29 +152,29 @@ impl SshManager {
     }
 }
 
-/// One-shot credentials for this connection only (SSH-03); never stored.
+/// One-shot credentials for this connection only; never stored.
 #[derive(Default)]
 pub struct Overrides {
     pub password: Option<Zeroizing<String>>,
     pub passphrase: Option<Zeroizing<String>>,
     /// Without a password given or saved, the host signs in as quick connect does: with the
-    /// server's keyboard-interactive prompts, or a password asked once (`hatoba exec`, HOST-15).
+    /// server's keyboard-interactive prompts, or a password asked once (`hatoba exec`).
     pub ask_password: bool,
 }
 
-/// What a connection asks the user in the window: to check a host key (SSH-04), or to answer the
-/// server's prompts (SSH-08). `target` is `host:port`, or `user@host:port` when it is known.
+/// What a connection asks the user in the window: to check a host key, or to answer the server's
+/// prompts. `target` is `host:port`, or `user@host:port` when it is known.
 pub enum Asking {
     HostKey { target: String },
     SignIn { target: String },
 }
 
 /// Called before each question a connection puts to the user, for someone who waits on it
-/// elsewhere (HOST-15).
+/// elsewhere.
 pub type OnAsk = Arc<dyn Fn(Asking) + Send + Sync>;
 
 /// Shows the text of a message the server sent while signing in, where the connection's output
-/// goes: the `hatoba` command prints it as `ssh` does (HOST-15).
+/// goes: the `hatoba` command prints it as `ssh` does.
 pub type OnBanner = Arc<dyn Fn(&str) + Send + Sync>;
 
 fn auth_method(
@@ -239,8 +229,7 @@ fn hop_target(host: &Host) -> (String, u16, String) {
     (host.address.clone(), host.port, host.username.clone())
 }
 
-/// The proxy a connection whose first hop chose `choice` goes through (SSH-13). A proxy that was
-/// deleted fails the connection instead of connecting around it.
+/// A proxy that was deleted fails the connection instead of connecting around it.
 pub fn resolve_proxy(vault: &Vault, choice: &HostProxy) -> AppResult<Option<ProxyConfig>> {
     let (id, missing) = match choice {
         HostProxy::Direct => return Ok(None),
@@ -263,13 +252,10 @@ pub fn resolve_proxy(vault: &Vault, choice: &HostProxy) -> AppResult<Option<Prox
     }))
 }
 
-/// The proxy of a connection to `host`: the choice of its first hop.
 pub fn connection_proxy(vault: &Vault, host: &Host) -> AppResult<Option<ProxyConfig>> {
     resolve_proxy(vault, &first_hop(vault, host).proxy)
 }
 
-/// Builds the connection config for `host`, resolving its ProxyJump chain (SSH-10) and the
-/// proxy of the first hop (SSH-13).
 pub fn build_config(
     vault: &Vault,
     host: &Host,
@@ -310,7 +296,6 @@ pub fn build_config(
     Ok(cfg)
 }
 
-/// TOFU host-key check backed by the synced `known_host` items (SSH-04).
 pub struct Verifier {
     pub app: AppHandle,
     pub session_id: Option<String>,
@@ -443,12 +428,10 @@ impl HostKeyVerifier for Verifier {
     }
 }
 
-/// keyboard-interactive / 2FA prompts relayed to the WebView (SSH-08), and the server's banners.
 pub struct Interactive {
     pub app: AppHandle,
     pub session_id: Option<String>,
     pub on_ask: Option<OnAsk>,
-    /// Shows the banners instead of the window.
     pub on_banner: Option<OnBanner>,
 }
 
@@ -540,8 +523,8 @@ impl KeyboardInteractive for Interactive {
 }
 
 /// Asks in the window for the sudo password of `target` (`user@host:port`) on the saved host
-/// `name`, for `hatoba exec --sudo` or `hatoba cp --sudo` (HOST-15); `wrong` says the last one
-/// given was wrong. `None` when the user cancels, or gives no answer within [`PROMPT_TIMEOUT`].
+/// `name`, for `hatoba exec --sudo` or `hatoba cp --sudo`; `wrong` says the last one given was
+/// wrong. `None` when the user cancels, or gives no answer within [`PROMPT_TIMEOUT`].
 pub async fn ask_sudo_password(
     app: &AppHandle,
     name: &str,
@@ -610,18 +593,14 @@ impl Drop for OpenPrompt {
     }
 }
 
-/// What stopped a connection made without the user (HOST-14): the host key it could not check,
-/// or a prompt the server wanted answered. Nothing is ever asked.
+/// What stopped a connection made without the user: the host key it could not check, or a prompt
+/// the server wanted answered. Nothing is ever asked.
 #[derive(Default)]
 pub struct Unattended {
     host_key: Mutex<Option<HostKeyPromptKind>>,
-    /// The hops connected to so far, the first one outermost.
     hops: AtomicUsize,
-    /// That hop's host key was trusted, so signing in to it began.
     signing_in: AtomicBool,
     prompted: AtomicBool,
-    /// One of the prompts was a lone password prompt at a hop that signs in with a saved
-    /// password.
     password_prompted: AtomicBool,
     /// Whether each hop, the first one outermost, signs in with a saved password, which answers
     /// the first lone password prompt itself.
@@ -629,12 +608,10 @@ pub struct Unattended {
 }
 
 impl Unattended {
-    /// The host key was not trusted yet (`New`) or differs from the trusted one (`Changed`).
     pub fn host_key(&self) -> Option<HostKeyPromptKind> {
         *self.host_key.lock_unpoisoned()
     }
 
-    /// The server asked for keyboard-interactive answers beyond the saved password (2FA).
     pub fn prompted(&self) -> bool {
         self.prompted.load(Ordering::Relaxed)
     }
@@ -670,7 +647,6 @@ impl Unattended {
     }
 }
 
-/// Accepts only host keys already trusted (SSH-04) and records any other, without asking.
 struct UnattendedVerifier {
     app: AppHandle,
     outcome: Arc<Unattended>,
@@ -743,9 +719,8 @@ impl KeyboardInteractive for UnattendedPrompts {
     }
 }
 
-/// Connects without the user (HOST-14): a host key that is not trusted yet and a prompt from
-/// the server both fail the connection, and the returned [`Unattended`] says which did. The
-/// server's banners go to `on_banner`.
+/// A host key that is not trusted yet and a prompt from the server both fail the connection, and
+/// the returned [`Unattended`] says which did. The server's banners go to `on_banner`.
 pub async fn connect_unattended(
     app: &AppHandle,
     mut cfg: ConnectConfig,
@@ -777,7 +752,6 @@ pub async fn connect_unattended(
     (result, outcome)
 }
 
-/// Connects to a saved host for a short task (key deploy, connection test).
 pub async fn connect_for_task(
     app: &AppHandle,
     state: &AppState,
@@ -795,7 +769,6 @@ pub async fn connect_for_task(
     connect_with(app, cfg, None).await
 }
 
-/// Every connection goes through here: terminals, quick connect, connection tests and tasks.
 pub async fn connect_with(
     app: &AppHandle,
     cfg: ConnectConfig,
@@ -804,8 +777,6 @@ pub async fn connect_with(
     connect_asking(app, cfg, session_id, None, None).await
 }
 
-/// [`connect_with`], calling `on_ask` before each question to the user, and showing the server's
-/// banners with `on_banner` rather than in the window.
 pub async fn connect_asking(
     app: &AppHandle,
     mut cfg: ConnectConfig,
@@ -834,9 +805,8 @@ pub async fn connect_asking(
     result
 }
 
-/// What the log says about a connection (SEC-04): the target, the user name and the kind of
-/// authentication, and on failure the kind of error. Never a password, key or prompt answer,
-/// and not the error's text, which can quote the server.
+/// The target, the user name and the kind of authentication, and on failure the kind of error.
+/// Never a password, key or prompt answer, and not the error's text, which can quote the server.
 struct Attempt {
     host: String,
     port: u16,
@@ -906,7 +876,6 @@ mod tests {
 
     use super::*;
 
-    /// A writer the test reads back.
     #[derive(Clone, Default)]
     struct Buffer(Arc<Mutex<Vec<u8>>>);
 
@@ -1080,7 +1049,6 @@ mod tests {
                 echo: false,
             }],
         };
-        // A jump host signing in with a saved password, then the destination with a key.
         let outcome = |at: usize| {
             let outcome = Arc::new(Unattended {
                 saved_password: vec![true, false],
@@ -1129,7 +1097,6 @@ mod tests {
         v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
             .unwrap();
 
-        // Cycle b -> a -> b: `first_hop` follows `a` then `b`, then stops at `b`.
         let a = v.put(None, jump_host("a", None)).unwrap();
         let b = v.put(None, jump_host("b", Some(&a))).unwrap();
         let mut ha = host_by_id(&v, &a);
@@ -1137,7 +1104,6 @@ mod tests {
         v.put(Some(&a), Item::Host(ha)).unwrap();
         assert_eq!(first_hop(&v, &host_by_id(&v, &b)).address, "b");
 
-        // Cycle h -> j1 -> j2 -> j1: stops at j2.
         let j1 = v.put(None, jump_host("j1", None)).unwrap();
         let j2 = v.put(None, jump_host("j2", Some(&j1))).unwrap();
         let mut hj1 = host_by_id(&v, &j1);
@@ -1146,7 +1112,6 @@ mod tests {
         let h_cycle = v.put(None, jump_host("leaf", Some(&j1))).unwrap();
         assert_eq!(first_hop(&v, &host_by_id(&v, &h_cycle)).address, "j2");
 
-        // Missing jump host: stops at the last existing hop.
         let j_ok = v
             .put(None, jump_host("j-ok", Some("missing-jump")))
             .unwrap();
@@ -1160,7 +1125,6 @@ mod tests {
             "h-direct-miss"
         );
 
-        // Chain more than 8 deep: stops after 8 jump hosts (d8).
         let mut prev: Option<String> = None;
         for i in (1..=9).rev() {
             let id = v
@@ -1178,7 +1142,6 @@ mod tests {
         v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
             .unwrap();
 
-        // Loop: returns Invalid("jump_host_id", "the jump host chain loops").
         let a = v.put(None, jump_host("a", None)).unwrap();
         let b = v.put(None, jump_host("b", Some(&a))).unwrap();
         let mut ha = host_by_id(&v, &a);
@@ -1188,7 +1151,6 @@ mod tests {
         assert_eq!(err.field.as_deref(), Some("jump_host_id"));
         assert!(err.detail.contains("loops"), "{}", err.detail);
 
-        // Missing jump host: returns Invalid("jump_host_id", "jump host not found").
         let j_ok = v
             .put(None, jump_host("j-ok", Some("missing-jump")))
             .unwrap();
@@ -1197,7 +1159,6 @@ mod tests {
         assert_eq!(err.field.as_deref(), Some("jump_host_id"));
         assert!(err.detail.contains("not found"), "{}", err.detail);
 
-        // Exactly 8 jump hosts succeeds; 9 jump hosts fails as a loop.
         let mut prev: Option<String> = None;
         for i in (1..=9).rev() {
             let id = v

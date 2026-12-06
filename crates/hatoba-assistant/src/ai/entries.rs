@@ -1,5 +1,3 @@
-//! A conversation's stored entries as the runtime reads and writes them, and its title (AI-23).
-
 use std::collections::HashMap;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus, fix_up_missing_results};
@@ -13,7 +11,6 @@ use crate::dto::AiEntryView;
 use crate::error::{AppError, AppResult};
 use crate::now_ms;
 
-/// A conversation's stored entries, decoded, oldest first. Unreadable entries are left out.
 pub(super) struct Entries {
     pub(super) ids: Vec<String>,
     pub(super) list: Vec<AiEntry>,
@@ -27,8 +24,6 @@ impl Entries {
         ))
     }
 
-    /// The entries from `entry_id` on, that entry included if it is stored. Earlier entries are
-    /// not read from the store.
     pub(super) fn load_from(v: &Vault, conversation_id: &str, entry_id: &str) -> AppResult<Self> {
         Ok(Self::decode(
             conversation_id,
@@ -36,8 +31,8 @@ impl Entries {
         ))
     }
 
-    /// The entries from `response` on, or all of them before it is known: the checks of an open
-    /// call read only the conversation's newest response and what follows it.
+    /// The checks of an open call read only the conversation's newest response and what follows
+    /// it.
     pub(super) fn load_open(
         v: &Vault,
         conversation_id: &str,
@@ -49,7 +44,6 @@ impl Entries {
         }
     }
 
-    /// The id of the newest response.
     pub(super) fn newest_response(&self) -> Option<String> {
         let at = self
             .list
@@ -79,8 +73,6 @@ impl Entries {
         entries
     }
 
-    /// Index of the first entry of the context (AI-21): at or after `context_start`, which
-    /// entry ids order.
     pub(super) fn context_from(&self, context_start: Option<&str>) -> usize {
         context_start.map_or(0, |start| {
             self.ids.partition_point(|id| id.as_str() < start)
@@ -95,7 +87,6 @@ impl Entries {
             .collect()
     }
 
-    /// The results stored after the newest response for its calls `call_ids`, oldest first.
     pub(super) fn newest_results(&self, call_ids: &[String]) -> Vec<AiEntryView> {
         let after = self
             .list
@@ -113,11 +104,9 @@ impl Entries {
     }
 }
 
-/// Stores a result for every stored call that has none (§13.1), a cancelled one unless `known`
-/// has it, and returns them.
 /// `known`: the results of calls that ran when the turn stopped: what a tool that had ended
-/// returned, or a cancelled result that says what the call may have done (a write that may have
-/// changed the file, a command that may still run).
+/// returned, or a cancelled result that says what the call may have done (a write that may
+/// have changed the file, a command that may still run).
 pub(super) fn cancel_open_calls(
     v: &mut Vault,
     conversation_id: &str,
@@ -153,9 +142,8 @@ pub fn find_conversation(v: &Vault, id: &str) -> AppResult<AiConversation> {
         .ok_or_else(|| AppError::not_found("conversation"))
 }
 
-/// AI-23: the title starts as the first line of the first message, cut to 60 characters. The
-/// blocks the message starts with (spec §13.3) are skipped, so the title is the first non-empty
-/// line the user typed, or the first attachment's name when nothing was typed (the panel sends
+/// The blocks the message starts with are skipped, so the title is the first non-empty line
+/// the user typed, or the first attachment's name when nothing was typed (the panel sends
 /// nothing without typed text, so that is only a fallback). Hatoba's notes never title it.
 pub(super) fn title_of(text: &str) -> String {
     let (blocks, typed) = leading_blocks(text);

@@ -39,16 +39,13 @@ import {
 } from "./skillsLogic";
 import s from "./SkillsSection.module.css";
 
-/** Create or edit one skill (AI-27). Saved straight to the backend, not with the pane. */
 export function SkillDialog({
   id,
   takenNames,
   onClose,
   onSaved,
 }: {
-  /** null creates a skill. */
   id: string | null;
-  /** The names of the other saved skills. */
   takenNames: string[];
   onClose: () => void;
   onSaved: (saved: SkillView) => void;
@@ -59,7 +56,6 @@ export function SkillDialog({
   const [loadError, setLoadError] = useState<unknown>(null);
   const [draft, setDraft] = useState<SkillDraft>(emptyDraft);
   const [initial, setInitial] = useState<SkillDraft>(emptyDraft);
-  /** Files whose text is shown; a new file starts open. */
   const [open, setOpen] = useState<Set<number>>(() => new Set());
   const [focusUid, setFocusUid] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -329,7 +325,6 @@ export function SkillDialog({
   );
 }
 
-/** One extra file: its path in a row, and its text below when the row is open. */
 function FileEditor({
   file,
   open,

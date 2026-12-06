@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** Strings for the `hosts` feature (list, editor, host import). Keys are prefixed with "hosts.". */
 export default defineMessages({
   "zh-CN": {
     "hosts.editHost": "编辑主机",
@@ -66,7 +65,6 @@ export default defineMessages({
     "hosts.noResults.body": "没有主机匹配“{q}”。",
     "hosts.noResults.clear": "清除搜索",
 
-    // quick connect (HOST-12)
     "hosts.quick.notSaved": "未保存",
     "hosts.quick.recent": "最近",
     "hosts.quick.recentTitle": "快速连接记录",
@@ -168,7 +166,6 @@ export default defineMessages({
     "hosts.notFound.title": "找不到这台主机",
     "hosts.notFound.body": "它可能已在另一台设备上被删除。",
 
-    // port forwarding (FWD-01, FWD-02)
     "hosts.fwd.count": "{n} 条",
     "hosts.fwd.empty": "还没有端口转发",
     "hosts.fwd.emptyBody": "经主机的 SSH 连接转发端口：本地（ssh -L）、远程（ssh -R），或者 SOCKS 代理（ssh -D）。",
@@ -215,7 +212,6 @@ export default defineMessages({
     "hosts.fwd.err.destRequired": "请输入目标地址。",
     "hosts.fwd.err.destPort": "目标端口必须是 1 到 65535 之间的整数。",
 
-    // environment variables (SSH-14)
     "hosts.edit.sec.env": "环境变量",
     "hosts.env.empty": "还没有环境变量。",
     "hosts.env.add": "添加变量",
@@ -412,7 +408,6 @@ export default defineMessages({
     "hosts.notFound.title": "Host not found",
     "hosts.notFound.body": "It may have been deleted on another device.",
 
-    // port forwarding (FWD-01, FWD-02)
     "hosts.fwd.count": "{n} forwards",
     "hosts.fwd.count_one": "{n} forward",
     "hosts.fwd.empty": "No port forwards yet",
@@ -462,7 +457,6 @@ export default defineMessages({
     "hosts.fwd.err.destRequired": "Enter a destination host.",
     "hosts.fwd.err.destPort": "The destination port must be a whole number from 1 to 65535.",
 
-    // environment variables (SSH-14)
     "hosts.edit.sec.env": "Environment Variables",
     "hosts.env.empty": "No environment variables.",
     "hosts.env.add": "Add Variable",
@@ -658,7 +652,6 @@ export default defineMessages({
     "hosts.notFound.title": "ホストが見つかりません",
     "hosts.notFound.body": "別のデバイスで削除された可能性があります。",
 
-    // port forwarding (FWD-01, FWD-02)
     "hosts.fwd.count": "{n} 件",
     "hosts.fwd.empty": "ポートフォワーディングがまだありません",
     "hosts.fwd.emptyBody":
@@ -709,7 +702,6 @@ export default defineMessages({
     "hosts.fwd.err.destRequired": "転送先ホストを入力してください。",
     "hosts.fwd.err.destPort": "転送先ポートは 1〜65535 の整数で指定してください。",
 
-    // environment variables (SSH-14)
     "hosts.edit.sec.env": "環境変数",
     "hosts.env.empty": "環境変数はまだありません。",
     "hosts.env.add": "変数を追加",
@@ -796,7 +788,6 @@ export default defineMessages({
     "hosts.noResults.body": "沒有符合「{q}」的主機。",
     "hosts.noResults.clear": "清除搜尋",
 
-    // quick connect (HOST-12)
     "hosts.quick.notSaved": "未儲存",
     "hosts.quick.recent": "最近",
     "hosts.quick.recentTitle": "快速連線記錄",
@@ -898,7 +889,6 @@ export default defineMessages({
     "hosts.notFound.title": "找不到這台主機",
     "hosts.notFound.body": "它可能已在另一台裝置上被刪除。",
 
-    // port forwarding (FWD-01, FWD-02)
     "hosts.fwd.count": "{n} 條",
     "hosts.fwd.empty": "還沒有連接埠轉送",
     "hosts.fwd.emptyBody": "經主機的 SSH 連線轉送連接埠：本機（ssh -L）、遠端（ssh -R），或者 SOCKS 代理（ssh -D）。",
@@ -945,7 +935,6 @@ export default defineMessages({
     "hosts.fwd.err.destRequired": "請輸入目標位址。",
     "hosts.fwd.err.destPort": "目標連接埠必須是 1 到 65535 之間的整數。",
 
-    // environment variables (SSH-14)
     "hosts.edit.sec.env": "環境變數",
     "hosts.env.empty": "還沒有環境變數。",
     "hosts.env.add": "新增變數",

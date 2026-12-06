@@ -3,13 +3,11 @@ use specta::Type;
 
 use super::LocalShellKind;
 
-// ───────────────────────── SSH ─────────────────────────
-
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct ConnectOptions {
     pub cols: u32,
     pub rows: u32,
-    /// `ask` auth (SSH-03): used once, never stored.
+    /// For `ask` auth: used once, never stored.
     pub password: Option<String>,
     /// For a passphrase-protected key whose passphrase isn't saved.
     pub passphrase: Option<String>,
@@ -28,7 +26,7 @@ pub enum SessionState {
 #[tauri_specta(event_name = "ssh://state")]
 pub struct SessionStateEvent {
     pub session_id: String,
-    /// `None` for a quick-connect session (HOST-12).
+    /// `None` for a quick-connect session.
     pub host_id: Option<String>,
     pub state: SessionState,
     /// The connection's round-trip time, once connected.
@@ -38,9 +36,6 @@ pub struct SessionStateEvent {
     pub exit_status: Option<u32>,
 }
 
-// ───────────────────────── Local terminals ─────────────────────────
-
-/// A shell this computer can run in a local tab (LOCAL-02).
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct LocalShellView {
     /// Stable on this device: `pwsh`, `powershell`, `cmd`, `git-bash` or `wsl:<distribution>` on
@@ -76,7 +71,7 @@ pub struct HostKeyPrompt {
     pub key_type: String,
     pub fingerprint: String,
     /// `new`: the first connection (TOFU). `changed`: the fingerprint differs from the saved one,
-    /// and the connection is blocked (SSH-04).
+    /// and the connection is blocked.
     pub kind: HostKeyPromptKind,
     pub known_fingerprint: Option<String>,
     pub known_key_type: Option<String>,
@@ -88,7 +83,6 @@ pub struct AuthPromptField {
     pub echo: bool,
 }
 
-/// A keyboard-interactive (2FA) prompt (SSH-08).
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "ssh://auth-prompt")]
 pub struct AuthPrompt {
@@ -97,11 +91,11 @@ pub struct AuthPrompt {
     pub name: String,
     pub instructions: String,
     pub prompts: Vec<AuthPromptField>,
-    /// The login password of a quick connection (HOST-12), asked like an "ask every time"
-    /// password (SSH-03) rather than as a server prompt; answered with one value.
+    /// The login password of a quick connection, asked like an "ask every time" password rather
+    /// than as a server prompt; answered with one value.
     pub password: bool,
-    /// The sudo password of the saved host `name`, for `hatoba exec --sudo` or `hatoba cp
-    /// --sudo` (HOST-15), asked like a password; answered with one value.
+    /// The sudo password of the saved host `name`, for `hatoba exec --sudo` or `hatoba cp --sudo`,
+    /// asked like a password; answered with one value.
     pub sudo: bool,
     /// The sudo password given before was wrong.
     pub wrong: bool,
@@ -118,8 +112,7 @@ pub struct AuthPrompt {
 #[tauri_specta(event_name = "ssh://auth-banner")]
 pub struct AuthBanner {
     pub request_id: String,
-    /// The terminal tab's session; `None` for a connection without a terminal, such as a port
-    /// forward's (FWD-05).
+    /// `None` for a connection without a terminal, such as a port forward's.
     pub session_id: Option<String>,
     /// `user@host:port` of the hop that sent it.
     pub target: String,
@@ -143,8 +136,7 @@ pub struct TestResult {
     pub error: Option<crate::error::AppError>,
 }
 
-/// One reading of a server's resource usage (TERM-12). Sizes are in bytes and rates in bytes
-/// per second; what the server did not report is `None`.
+/// Sizes are in bytes and rates in bytes per second; what the server did not report is `None`.
 #[derive(Debug, Clone, Serialize, Type, PartialEq)]
 pub struct ServerStatsView {
     /// Busy share of all CPUs since the previous reading, 0 to 100; `None` in the first one.
@@ -172,7 +164,7 @@ pub struct ServerStatsView {
     pub net_rx_total: Option<u64>,
     pub net_tx_total: Option<u64>,
     /// Every mounted filesystem that stores files, each device once, at most 32; only on the
-    /// dashboard (HOST-14), refreshed every fifth reading.
+    /// dashboard, refreshed every fifth reading.
     pub mounts: Vec<MountView>,
 }
 
@@ -188,20 +180,23 @@ pub struct MountView {
     pub available: u64,
 }
 
-/// Streamed on the channel of `ssh_stats_start` (TERM-12).
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StatsEvent {
-    /// A reading, one per interval.
-    Stats { stats: Box<ServerStatsView> },
+    Stats {
+        stats: Box<ServerStatsView>,
+    },
     /// The server runs neither Linux nor macOS; the last event. `system` is its name, such as
     /// `FreeBSD`, or empty when unknown.
-    Unsupported { system: String },
+    Unsupported {
+        system: String,
+    },
     /// Sampling stopped on its own (the script failed or the connection ended); the last event.
-    Ended { error: crate::error::AppError },
+    Ended {
+        error: crate::error::AppError,
+    },
 }
 
-/// What command suggestions take from the server of an SSH tab (TERM-16).
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ServerSuggestionsView {
     /// The shell's own history, newest first, each command once: the login shell's history first.
@@ -210,31 +205,25 @@ pub struct ServerSuggestionsView {
     pub commands: Vec<String>,
 }
 
-// ───────────────────────── Dashboard (HOST-14) ─────────────────────────
-
-/// Why the dashboard does not sign in to a host on its own: the connection needs the user.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DashboardHold {
-    /// The host or a jump host asks for its password on every connection (SSH-03).
+    /// The host or a jump host asks for its password on every connection.
     Password,
     /// The key's passphrase is not saved, or the saved one is wrong.
     Passphrase,
-    /// The server wants keyboard-interactive answers, such as a verification code (SSH-08).
+    /// The server wants keyboard-interactive answers, such as a verification code.
     Prompt,
-    /// The server's host key is not trusted yet (SSH-04).
     HostKeyNew,
-    /// The server's host key differs from the trusted one (SSH-04).
     HostKeyChanged,
     /// The server rejected the saved credentials. Not tried again until **Retry**.
     SignInFailed,
 }
 
-/// Streamed on the channel of `dashboard_watch` (HOST-14), each naming its host.
 #[derive(Debug, Clone, Serialize, Type)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum DashboardEvent {
-    /// Whether the host's first hop answered the HOST-10 probe: the host itself, or its
+    /// Whether the host's first hop answered the probe: the host itself, or its
     /// outermost jump host.
     Probe { host_id: String, online: bool },
     /// Waiting for one of the connection slots, or signing in.
@@ -248,7 +237,6 @@ pub enum DashboardEvent {
         os: Option<String>,
         tab: bool,
     },
-    /// A reading, one per interval.
     Stats {
         host_id: String,
         stats: Box<ServerStatsView>,
@@ -269,8 +257,6 @@ pub enum DashboardEvent {
         error: crate::error::AppError,
     },
 }
-
-// ───────────────────────── SFTP ─────────────────────────
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct FileEntry {
@@ -314,7 +300,6 @@ pub struct TransferProgressEvent {
     pub error: Option<String>,
 }
 
-/// SFTP-05: where the copy of a file edited in a local editor stands.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RemoteEditState {
@@ -329,7 +314,6 @@ pub enum RemoteEditState {
     Conflict,
 }
 
-/// SFTP-05: a remote file being edited in a local editor.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct RemoteEditView {
     pub edit_id: String,
@@ -360,9 +344,6 @@ pub struct RemoteEditEvent {
 #[tauri_specta(event_name = "sftp://quit")]
 pub struct RemoteEditQuitEvent;
 
-// ───────────────────────── Port forwarding (FWD-01..05) ─────────────────────────
-
-/// Which way a forward goes.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ForwardKind {
@@ -390,7 +371,7 @@ pub struct ForwardView {
     /// a dynamic one.
     pub dest_host: String,
     pub dest_port: u16,
-    /// FWD-02: starts whenever Hatoba connects to the host.
+    /// Starts whenever Hatoba connects to the host.
     pub auto_start: bool,
 }
 
@@ -409,15 +390,13 @@ pub struct ForwardInput {
     pub auto_start: bool,
 }
 
-/// One-off credentials for the connection a forward's start opens (SSH-03): used once, never
-/// stored.
+/// Used once, never stored.
 #[derive(Clone, Default, Deserialize, Type)]
 pub struct ForwardOptions {
     pub password: Option<String>,
     pub passphrase: Option<String>,
 }
 
-/// A forward running on its host's connection.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct RunningForwardView {
     pub forward_id: String,
@@ -444,7 +423,6 @@ pub struct FailedForwardView {
     pub error: crate::error::AppError,
 }
 
-/// SSH-16: a saved host's open connection, which its terminal tabs and forwards share.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct HostConnectionView {
     pub host_id: String,
@@ -455,8 +433,8 @@ pub struct HostConnectionView {
     pub failed: Vec<FailedForwardView>,
 }
 
-/// SSH-16: every saved host's open connection, sent whenever one opens or closes or its forwards
-/// change. `version` grows with each change, so a list read earlier never replaces a newer one.
+/// Every saved host's open connection, sent whenever one opens or closes or its forwards change.
+/// `version` grows with each change, so a list read earlier never replaces a newer one.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "ssh://connections")]
 pub struct ConnectionsEvent {
@@ -464,8 +442,8 @@ pub struct ConnectionsEvent {
     pub connections: Vec<HostConnectionView>,
 }
 
-/// FWD-05: a host's connection ended on its own with forwards on it, which stopped with it.
-/// Closing it with nothing left on it, the lock (SEC-03) and quitting send nothing.
+/// A host's connection ended on its own with forwards on it, which stopped with it. Closing it with
+/// nothing left on it, the lock and quitting send nothing.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "ssh://forwards-lost")]
 pub struct ForwardsLostEvent {

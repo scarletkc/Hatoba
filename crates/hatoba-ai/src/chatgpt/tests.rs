@@ -1,8 +1,3 @@
-//! Sign in with ChatGPT against a mock of OpenAI's sign-in and API endpoints: the sign-in and
-//! code exchange, the ID token checks, refresh rotation with one refresh at a time, sessions that
-//! expired or were revoked, the route's errors, namespaced tools, and the requests that stream on
-//! this route (the judge, Test Connection, the model list).
-
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -33,15 +28,10 @@ const CLIENT: &str = "oaiapp_test123";
 const SUBJECT: &str = "user-abc";
 const PROVIDER: &str = "0192aaaa-bbbb-7ccc-8ddd-0000000000c1";
 
-// ---------------------------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------------------------
-
 fn b64(value: &Value) -> String {
     URL_SAFE_NO_PAD.encode(value.to_string())
 }
 
-/// The test key's JWKS.
 fn jwks() -> Value {
     let key = RsaKeyPair::from_pkcs8(KEY_PK8).unwrap();
     let public = ring::rsa::PublicKeyComponents::<Vec<u8>>::from(key.public());
@@ -51,7 +41,6 @@ fn jwks() -> Value {
     }]})
 }
 
-/// A JWT signed with the test key.
 fn signed(claims: &Value) -> String {
     let key = RsaKeyPair::from_pkcs8(KEY_PK8).unwrap();
     let input = format!(
@@ -166,7 +155,6 @@ impl Setup {
         }
     }
 
-    /// The token endpoint swaps refresh token `from` for `access` and `to`, once.
     async fn refresh_once(&self, from: &str, access: &str, to: &str, delay: Duration) {
         Mock::given(method("POST"))
             .and(path("/api/accounts/oauth/token"))
@@ -253,17 +241,12 @@ async fn bodies(server: &MockServer, at: &str) -> Vec<Value> {
     crate::test_support::bodies_at(server, at).await
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sign-in
-// ---------------------------------------------------------------------------------------------
-
 fn params(url: &url::Url) -> HashMap<String, String> {
     url.query_pairs()
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect()
 }
 
-/// The browser's visit to the callback; returns the page's status line.
 async fn visit(redirect_uri: &str, query: &[(&str, &str)]) -> String {
     let mut url = url::Url::parse(redirect_uri).unwrap();
     url.query_pairs_mut().extend_pairs(query);
@@ -271,7 +254,6 @@ async fn visit(redirect_uri: &str, query: &[(&str, &str)]) -> String {
     response.status().as_u16().to_string()
 }
 
-/// Mounts the token endpoint's answer to the code exchange, with an ID token for `nonce`.
 async fn mount_exchange(server: &MockServer, verifier_check: String, claims: Value) {
     Mock::given(method("GET"))
         .and(path("/.well-known/jwks.json"))
@@ -360,7 +342,6 @@ async fn first_sign_in_registers_hatoba_and_exchanges_the_code() {
             .finish(&http_client(), &CancellationToken::new())
             .await
     });
-    // A page left from an earlier attempt and a stray request are answered and ignored.
     assert_eq!(
         visit(&redirect, &[("code", "old"), ("state", "stale")]).await,
         "400"
@@ -423,7 +404,6 @@ async fn signing_in_again_reuses_the_client_and_refuses_another_account() {
     assert_eq!(query["prompt"], "consent");
     assert!(!query.contains_key("agent_name_hint"));
 
-    // The browser signed in with another account.
     mount_exchange(
         &server,
         query["code_challenge"].clone(),
@@ -446,7 +426,6 @@ async fn signing_in_again_reuses_the_client_and_refuses_another_account() {
         matches!(&err, AiError::SignIn(m) if m.contains("another ChatGPT account")),
         "{err:?}"
     );
-    // The tokens issued for that account are not kept, so they are revoked.
     let revoked = || async {
         server.received_requests().await.unwrap().iter().any(|r| {
             r.url.path() == "/api/accounts/oauth/revoke"
@@ -461,7 +440,6 @@ async fn signing_in_again_reuses_the_client_and_refuses_another_account() {
     }
     assert!(revoked().await);
 
-    // A callback for another registration is refused before any exchange.
     let sign_in = SignIn::start(&endpoints, &request).await.unwrap();
     let query = params(sign_in.url());
     let redirect = sign_in.redirect_uri().to_owned();
@@ -496,7 +474,6 @@ async fn a_declined_or_incomplete_sign_in_exchanges_nothing() {
     };
     for (query, expected) in [
         (vec![("error", "access_denied")], "cancelled in the browser"),
-        // A new registration must come back with its issued client id.
         (vec![("code", "the-code")], "did not finish registering"),
     ] {
         let sign_in = SignIn::start(&endpoints, &request).await.unwrap();
@@ -518,7 +495,6 @@ async fn a_declined_or_incomplete_sign_in_exchanges_nothing() {
     }
     assert!(server.received_requests().await.unwrap().is_empty());
 
-    // Cancelling stops the wait.
     let sign_in = SignIn::start(&endpoints, &request).await.unwrap();
     let cancel = CancellationToken::new();
     cancel.cancel();
@@ -541,7 +517,6 @@ fn the_id_token_must_be_signed_by_openai_and_match_the_sign_in() {
         claims[key] = value;
         claims
     };
-    // An audience list naming the client is fine.
     assert!(check(&with("aud", json!(["x", CLIENT])), &jwks()).is_ok());
     for (claims, why) in [
         (with("iss", json!("https://evil.example")), "another issuer"),
@@ -556,7 +531,6 @@ fn the_id_token_must_be_signed_by_openai_and_match_the_sign_in() {
             "{why}: {err:?}"
         );
     }
-    // Another key, or a token changed after signing.
     let mut other = jwks();
     other["keys"][0]["n"] = json!(URL_SAFE_NO_PAD.encode([0xc3u8; 256]));
     assert!(check(&good, &other).is_err());
@@ -578,13 +552,8 @@ fn host_ids_are_uuid_urns() {
     assert_ne!(id, oauth::new_host_id());
 }
 
-// ---------------------------------------------------------------------------------------------
-// Sessions
-// ---------------------------------------------------------------------------------------------
-
 #[tokio::test]
 async fn concurrent_requests_share_one_refresh_and_the_replacement_token_is_kept() {
-    // Expired: every request needs a refresh, and only one goes out.
     let setup = setup(Some(credentials("access-1", "refresh-1", -1000))).await;
     setup
         .refresh_once(
@@ -613,7 +582,6 @@ async fn concurrent_requests_share_one_refresh_and_the_replacement_token_is_kept
     );
     assert!(stored.expires_at > now_ms() + 3_500_000);
 
-    // Fresh now: no request to the token endpoint (the mock expects one in all).
     let token = setup
         .sessions
         .access_token(PROVIDER, None, &CancellationToken::new())
@@ -642,7 +610,6 @@ async fn a_cancelled_request_does_not_lose_the_refresh() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     cancel.cancel();
     assert_eq!(waiting.await.unwrap().unwrap_err(), AiError::Cancelled);
-    // The refresh goes on, and the next request gets its token without another refresh.
     let token = setup
         .sessions
         .access_token(PROVIDER, None, &CancellationToken::new())
@@ -726,7 +693,6 @@ async fn a_revoked_or_reused_refresh_token_ends_the_session() {
             setup.sessions.status(PROVIDER).unwrap(),
             SessionStatus::Ended
         );
-        // No second refresh: the mock expects one.
         assert!(
             setup
                 .sessions
@@ -739,7 +705,6 @@ async fn a_revoked_or_reused_refresh_token_ends_the_session() {
 
 #[tokio::test]
 async fn a_failed_early_refresh_keeps_the_current_token() {
-    // Four minutes left: due for a refresh, still valid.
     let setup = setup(Some(credentials("access-1", "refresh-1", 4 * 60 * 1000))).await;
     Mock::given(method("POST"))
         .and(path("/api/accounts/oauth/token"))
@@ -814,7 +779,6 @@ async fn sign_out_removes_the_session_and_revokes_its_refresh_token() {
         SessionStatus::SignedOut
     );
 
-    // A revocation that keeps failing is reported; the session is gone anyway.
     let setup = self::setup(Some(credentials("access-1", "refresh-1", 3_600_000))).await;
     Mock::given(method("POST"))
         .and(path("/api/accounts/oauth/revoke"))
@@ -831,10 +795,6 @@ async fn sign_out_removes_the_session_and_revokes_its_refresh_token() {
     );
     assert!(setup.store.get(PROVIDER).is_none());
 }
-
-// ---------------------------------------------------------------------------------------------
-// Requests on the ChatGPT route
-// ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn a_401_refreshes_the_session_once_and_sends_again() {
@@ -984,7 +944,6 @@ async fn a_usage_limit_after_the_stream_opened_is_an_error() {
         other => panic!("{other:?}"),
     }
 
-    // The other codes of the route, mid-stream too.
     for (code, status, words) in [
         (
             "subscription_sharing_user_not_eligible",
@@ -1108,7 +1067,6 @@ async fn function_tools_go_in_a_namespace_and_their_calls_come_back_by_name() {
         }])
     );
 
-    // A call from another model is rebuilt with the namespace; the replayed one keeps it.
     let rebuilt = AiEntry::assistant(
         2,
         AssistantEntry {
@@ -1250,7 +1208,6 @@ async fn test_connection_streams_and_the_model_list_keeps_listed_models() {
     assert_eq!(listed[0].efforts, Some(vec![Low, Medium, High]));
     assert_eq!(listed[1].efforts, None);
 
-    // Without a session, Test Connection says to sign in.
     let signed_out = self::setup(None).await;
     let outcome = models::test_connection(
         &http_client(),

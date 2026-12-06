@@ -17,7 +17,6 @@ import type {
   McpToolInfo,
 } from "@/ipc/types";
 
-/** The calls a turn in Auto mode makes (AI-47), answered by each test. */
 const ipc = vi.hoisted(() => ({
   send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
   judge: vi.fn<(conversationId: string, toolCallId: string, screenTail: string | null) => Promise<AiAutoVerdict>>(),
@@ -139,7 +138,6 @@ const provider: AiProviderView = {
   chatgpt: null,
   updated_at: 0,
 };
-/** Settings → AI with the judge of {@link verdict}, or with `judge`. */
 const settings = (judge: AiSettingsView["judge_model"] = { provider_id: "p1", model_id: "judge" }): AiSettingsView => ({
   default_model: null,
   default_effort: null,
@@ -153,7 +151,6 @@ const settings = (judge: AiSettingsView["judge_model"] = { provider_id: "p1", mo
   judge_model: judge,
 });
 
-/** The conversation's MCP tool: a server's shell. */
 const shell: McpToolInfo = {
   server_id: "s-shell",
   server_name: "shell",
@@ -210,7 +207,6 @@ async function until(check: () => boolean) {
 
 type Emit = (event: AiTurnEvent) => void;
 
-/** The model answers with `calls`, in the response `entryId`. */
 function answer(emit: Emit, entryId: string, calls: AiToolCall[]) {
   emit({ kind: "request_started" });
   emit({
@@ -231,7 +227,6 @@ function answer(emit: Emit, entryId: string, calls: AiToolCall[]) {
   emit({ kind: "done", finish: "tool_calls" });
 }
 
-/** Sends a message in `mode`, and the model answers with `calls`; returns what emits the turn's later events. */
 async function respond(mode: AiPermissionMode, calls: AiToolCall[]): Promise<Emit> {
   patchSlot(TAB, { mode });
   let emit!: Emit;
@@ -244,10 +239,8 @@ async function respond(mode: AiPermissionMode, calls: AiToolCall[]): Promise<Emi
   return emit;
 }
 
-/** The call being handled: a turn in Auto mode handles the calls that ask one at a time. */
 const current = () => getSlot(TAB).turn?.calls.at(-1) ?? null;
 
-/** Every state the slot's current call goes through, in order. */
 const unsubscribe: (() => void)[] = [];
 function watchStates(): CallState[] {
   const seen: CallState[] = [];
@@ -287,7 +280,7 @@ afterEach(() => {
   resetForLock();
 });
 
-describe("a turn in Auto mode (AI-47)", () => {
+describe("a turn in Auto mode", () => {
   it("runs a call the judge lets run without the card, and stores its result with the verdict", async () => {
     ipc.judge.mockResolvedValue(verdict("run"));
     const seen = watchStates();
@@ -322,7 +315,6 @@ describe("a turn in Auto mode (AI-47)", () => {
       edited_arguments: null,
       judged: true,
     });
-    // Both verdicts were asked for as the response arrived.
     expect(ipc.judge).toHaveBeenCalledTimes(2);
   });
 
@@ -332,9 +324,7 @@ describe("a turn in Auto mode (AI-47)", () => {
     );
     const emit = await respond("auto", [
       call("call_1", "run_command", { command: "rm /etc/motd" }),
-      // The judge lets these two run.
       call("call_2", "write_file", { path: "/srv/app/maintenance.html", content: "<h1>Back soon</h1>" }),
-      // Only reads, so it runs without asking, as in manual approval.
       call("call_3", "run_command", { command: "ls -la /srv" }),
       call("call_4", "fetch_url", { url: "https://nginx.org/en/docs/" }),
     ]);
@@ -348,7 +338,6 @@ describe("a turn in Auto mode (AI-47)", () => {
     expect(current()?.auto).toEqual({ rule: { kind: "after_reject" } });
     decideCall(TAB, { kind: "reject", reason: "" });
     await until(() => current() === null);
-    // The verdicts asked for ahead go with no result.
     expect(ipc.run.mock.calls.map((c) => [c[1], c[4]])).toEqual([
       ["call_2", false],
       ["call_3", false],
@@ -459,9 +448,7 @@ describe("a turn in Auto mode (AI-47)", () => {
       call("call_1", "run_command", { command: "sudo systemctl restart nginx" }),
       call("call_2", "write_file", { path: "/srv/app/maintenance.html", content: "<h1>Back soon</h1>" }),
       call("call_3", "fetch_url", { url: "https://nginx.org/en/docs/" }),
-      // Only reads, so it runs without asking.
       call("call_4", "run_command", { command: "ls -la /srv" }),
-      // A hard rule sends it to the card.
       call("call_5", "run_command", { command: "sudo reboot" }),
     ]);
     await until(() => current()?.state === "judging");
@@ -509,7 +496,6 @@ describe("a turn in Auto mode (AI-47)", () => {
       call("call_1", "run_command", { command: "sudo systemctl restart nginx" }),
       call("call_2", "write_file", { path: "/srv/app/maintenance.html", content: "<h1>Back soon</h1>" }),
     ]);
-    // call_2's verdict came ahead while call_1's card waits; then the user replaces the judge.
     await until(() => current()?.id === "call_1" && current()?.state === "approval");
     expect(ipc.judge.mock.calls.map((c) => c[1])).toEqual(["call_1", "call_2"]);
     replaced = true;

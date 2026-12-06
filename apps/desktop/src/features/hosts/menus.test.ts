@@ -95,7 +95,6 @@ describe("hosts pure menu builders", () => {
     expect(sshEntries).toContain(t("btn.retry"));
     expect(sshEntries).toContain(t("dashboard.leaveOut"));
 
-    // Telnet host has no stats section and no password entry when has_password is false.
     const telnetEntries = labels(buildHostMenuEntries(makeTelnetHost(), baseCtx));
     expect(telnetEntries).not.toContain(t("hosts.menu.copyPassword"));
     expect(telnetEntries).not.toContain(t("hosts.menu.details"));

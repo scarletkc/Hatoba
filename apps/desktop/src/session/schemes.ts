@@ -2,7 +2,6 @@ import type { ITheme } from "@xterm/xterm";
 
 export type TermMode = "dark" | "light";
 
-/** A full terminal palette: xterm's theme with every colour a preview draws set. */
 export type SchemeColors = ITheme &
   Required<
     Pick<
@@ -30,7 +29,7 @@ export type SchemeColors = ITheme &
     >
   >;
 
-/** Search-match highlight colours (xterm needs #RRGGBB here). */
+/** xterm needs #RRGGBB here. */
 export interface SearchColors {
   matchBackground: string;
   matchBorder: string;
@@ -41,9 +40,8 @@ export interface SearchColors {
 }
 
 export interface TermScheme {
-  /** Stored in the synced settings (`dark_scheme` / `light_scheme`); never rename one. */
+  /** Never rename one. */
   id: string;
-  /** The scheme's own name, the same in every language. */
   name: string;
   mode: TermMode;
   colors: SchemeColors;
@@ -52,11 +50,9 @@ export interface TermScheme {
    * (white or yellow text) stay readable.
    */
   contrast: number;
-  /** Fixed search highlights; derived from the palette when absent. */
   search?: SearchColors;
 }
 
-/** What a mode uses until a scheme is picked for it, and for an id this build does not know. */
 export const DEFAULT_SCHEME: Record<TermMode, string> = { dark: "hatoba-dark", light: "hatoba-light" };
 
 const LIGHT_CONTRAST = 3;
@@ -596,7 +592,6 @@ export const SCHEMES: readonly TermScheme[] = [
   },
 ];
 
-/** The scheme picked for `mode`; the mode's default when none is, or `id` names no scheme of that mode. */
 export function schemeFor(mode: TermMode, id: string | null | undefined): TermScheme {
   const picked = id ? SCHEMES.find((s) => s.id === id && s.mode === mode) : undefined;
   return picked ?? SCHEMES.find((s) => s.id === DEFAULT_SCHEME[mode])!;
@@ -611,7 +606,6 @@ function rgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** `#RRGGBB` that is `amount` of `a` over `b`. */
 function mix(a: string, b: string, amount: number): string {
   const [ar, ag, ab] = rgb(a);
   const [br, bg, bb] = rgb(b);
@@ -622,7 +616,6 @@ function mix(a: string, b: string, amount: number): string {
   return `#${ch(ar, br)}${ch(ag, bg)}${ch(ab, bb)}`;
 }
 
-/** WCAG contrast ratio of two `#RRGGBB` colours. */
 export function contrast(a: string, b: string): number {
   const lum = (hex: string) => {
     const [r, g, b] = rgb(hex).map((c) => {
@@ -638,14 +631,12 @@ export function contrast(a: string, b: string): number {
 /** What a match's text needs against its highlight; Hatoba Dark's fixed colours give 3.4. */
 export const MATCH_CONTRAST = 3;
 
-/** The most of `yellow` over `background`, up to `amount`, that keeps the text readable on it. */
 function highlightAmount(yellow: string, background: string, foreground: string, amount: number): number {
   let a = amount;
   while (a > 0.1 && contrast(foreground, mix(yellow, background, a)) < MATCH_CONTRAST) a -= 0.05;
   return a;
 }
 
-/** Search highlights: the scheme's own, or its yellow blended into the background. */
 export function searchColors(scheme: TermScheme): SearchColors {
   if (scheme.search) return scheme.search;
   const { yellow, background, foreground } = scheme.colors;

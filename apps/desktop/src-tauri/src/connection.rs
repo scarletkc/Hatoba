@@ -1,10 +1,5 @@
-//! One connection per saved host (SSH-16), which its terminal tabs and port forwards share. The
-//! first tab or forward on a host connects, or takes over the dashboard's connection (HOST-14),
-//! and starts the host's auto-start forwards (FWD-02); later ones join it without signing in
-//! again, up to [`TABS_PER_CONNECTION`] tabs. Closing a tab closes only its shell: the connection
-//! closes once no tab and no forward is left on it. Hidden to the tray, Hatoba keeps it running
-//! (WIN-10); the tray menu lists its forwards, and a connection that ends on its own with forwards
-//! on it tells the WebView, which notifies (FWD-05).
+//! Closing a tab closes only its shell: the connection closes once no tab and no forward is left on
+//! it. Hidden to the tray, Hatoba keeps it running.
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -27,27 +22,21 @@ use crate::error::{AppError, AppResult, ErrorCode, SshErrorKind};
 use crate::ssh::{Overrides, build_config, connect_with};
 use crate::state::{AppState, MutexExt, now_ms, state};
 
-/// The terminal tabs that share one connection; a further tab opens another. OpenSSH allows 10
-/// sessions on a connection by default (`MaxSessions`), and each tab may also hold one for SFTP,
-/// besides the resource usage readouts of the tab in front and of the dashboard.
+/// OpenSSH allows 10 sessions on a connection by default (`MaxSessions`), and each tab may also
+/// hold one for SFTP, besides the resource usage readouts of the tab in front and of the dashboard.
 pub const TABS_PER_CONNECTION: usize = 4;
 
-/// How long a tab's shell or a forward may take to open on a connection that was open before it,
-/// before the connection is taken for one that stopped answering: a channel opens in one round
-/// trip, and a connection the network dropped is otherwise noticed only once its keepalives go
-/// unanswered (SSH-06), after a minute or more.
+/// A channel opens in one round trip, and a connection the network dropped is otherwise noticed
+/// only once its keepalives go unanswered, after a minute or more.
 pub const JOIN_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub struct Connection {
     pub session: SshSession,
     pub host_id: String,
-    /// `host_chain::config_version` when it connected: tabs and forwards join it only while the
-    /// host connects that way. The lock starts the version's hashes over, so the unlock stamps it
-    /// again ([`Connections::restamp`]).
+    /// Tabs and forwards join it only while the host connects that way. The lock starts the
+    /// version's hashes over, so the unlock stamps it again ([`Connections::restamp`]).
     config: Mutex<String>,
-    /// Made the way its host connected when the vault last locked.
     current_at_lock: AtomicBool,
-    /// The host's name when it connected, for the tray menu and the notification.
     pub host_name: String,
     users: Mutex<Users>,
 }
@@ -55,16 +44,11 @@ pub struct Connection {
 #[derive(Default)]
 struct Users {
     tabs: usize,
-    /// Forward starts in progress on it.
     starting: usize,
     forwards: HashMap<String, RunningForward>,
-    /// Forwards that failed to start on it, until they start or stop.
     failed: HashMap<String, AppError>,
-    /// The server refused a shell on it: no further tab joins it until a tab leaves.
     full: bool,
-    /// It stopped answering: no further tab or forward joins it.
     stale: bool,
-    /// Nothing is left on it, and it is closing.
     closing: bool,
 }
 
@@ -74,18 +58,14 @@ impl Users {
     }
 }
 
-/// A running forward, and the addresses that name it (see [`RunningForwardView`]).
 struct RunningForward {
     handle: ForwardHandle,
-    /// The rule's name, kept current as it changes (see [`rules_changed`]).
     name: String,
     kind: crate::dto::ForwardKind,
     address: String,
     dest: String,
 }
 
-/// A terminal tab's place on a connection. Dropping it leaves, which closes the connection when
-/// nothing else is left on it.
 pub struct Tab {
     conn: Arc<Connection>,
     refused: bool,
@@ -96,7 +76,6 @@ impl Tab {
         &self.conn
     }
 
-    /// The server refused the tab's shell: it leaves, and later tabs open another connection.
     pub fn refused(mut self) {
         self.refused = true;
     }
@@ -113,8 +92,6 @@ impl Drop for Tab {
     }
 }
 
-/// Keeps a connection open while a forward starts on it, or while a tab joins the connection
-/// opened for it.
 struct Starting(Arc<Connection>);
 
 impl Drop for Starting {
@@ -158,7 +135,6 @@ impl Connection {
         Some(Starting(Arc::clone(self)))
     }
 
-    /// It stopped answering: later tabs and forwards open another connection.
     pub fn mark_stale(&self) {
         self.users().stale = true;
     }
@@ -213,7 +189,6 @@ impl Connection {
         self.users().failed.insert(id.to_owned(), error);
     }
 
-    /// Stops the forward and forgets its failure; `false` when it had neither here.
     fn stop_forward(&self, id: &str) -> bool {
         let mut found = false;
         self.leave(|users| {
@@ -226,8 +201,6 @@ impl Connection {
         found
     }
 
-    /// Gives the forward running here its rule's name; `false` when it is not running here or
-    /// already has that name.
     fn rename_forward(&self, id: &str, name: String) -> bool {
         match self.users().forwards.get_mut(id) {
             Some(running) if running.name != name => {
@@ -238,7 +211,6 @@ impl Connection {
         }
     }
 
-    /// Stops every forward, and returns how many there were.
     fn stop_forwards(&self) -> usize {
         let mut count = 0;
         self.leave(|users| {
@@ -251,7 +223,6 @@ impl Connection {
         count
     }
 
-    /// SEC-03: stops its forwards and closes it, whatever runs on it.
     pub async fn close(&self) {
         self.stop_forwards();
         self.session.disconnect().await;
@@ -260,7 +231,6 @@ impl Connection {
 
 #[derive(Default)]
 pub struct Connections {
-    /// Oldest first.
     list: Mutex<Vec<Arc<Connection>>>,
     /// One sign-in at a time per host, so that tabs and forwards that start together share one
     /// connection, and one forward start at a time.
@@ -279,14 +249,11 @@ impl Connections {
         )
     }
 
-    /// The registered connections, oldest first. Copied out, so that the list's lock is never held
-    /// while another is taken.
+    /// Copied out, so that the list's lock is never held while another is taken.
     fn all(&self) -> Vec<Arc<Connection>> {
         self.list.lock_unpoisoned().clone()
     }
 
-    /// The host's open connections, oldest first; with `config`, only those made the way the host
-    /// connects now.
     fn of_host(&self, host_id: &str, config: Option<&str>) -> Vec<Arc<Connection>> {
         self.all()
             .into_iter()
@@ -298,8 +265,8 @@ impl Connections {
             .collect()
     }
 
-    /// SEC-03: as the vault locks, with the connections kept open behind the lock screen, notes
-    /// which are made the way their host connects then.
+    /// As the vault locks, with the connections kept open behind the lock screen, notes which are
+    /// made the way their host connects then.
     pub fn note_current(&self, vault: &Vault) {
         for conn in self.all() {
             let current = vault
@@ -326,9 +293,7 @@ impl Connections {
         }
     }
 
-    /// A connection of the saved host made the way it connects now (`config`), which the
-    /// dashboard (HOST-14) and the `hatoba` command (HOST-15) read over. The newest, when there
-    /// are several.
+    /// The dashboard and the `hatoba` command read over it. The newest, when there are several.
     pub fn session_for(&self, host_id: &str, config: &str) -> Option<SshSession> {
         self.of_host(host_id, Some(config))
             .pop()
@@ -342,14 +307,12 @@ impl Connections {
         list.len() < before
     }
 
-    /// SEC-03 "lock disconnects sessions": takes every connection out, for the lock to close once
-    /// the tabs on them closed.
+    /// Takes every connection out, for the lock to close once the tabs on them closed.
     pub fn take_all(&self) -> Vec<Arc<Connection>> {
         std::mem::take(&mut *self.list.lock_unpoisoned())
     }
 }
 
-/// The host's saved forward.
 fn saved_forward(state: &AppState, host_id: &str, forward_id: &str) -> AppResult<PortForward> {
     state.with_unlocked(|v| {
         v.get(forward_id)
@@ -370,7 +333,7 @@ fn config_of(state: &AppState, host_id: &str) -> AppResult<String> {
     })
 }
 
-/// HOST-06, HOST-11: device-local, never synced.
+/// Device-local, never synced.
 pub fn record_connected(state: &AppState, host_id: &str, session: &SshSession) {
     let os = session.server_os().map(hatoba_ssh::ServerOs::as_str);
     if let Err(e) = state.with_unlocked(|v| {
@@ -384,9 +347,7 @@ pub fn record_connected(state: &AppState, host_id: &str, session: &SshSession) {
     }
 }
 
-/// A place for a terminal tab on the saved host's connection, which connects first when no
-/// connection has room, and whether that connection was open before. `session_id` is the tab's,
-/// which answers the questions signing in asks.
+/// `session_id` is the tab's, which answers the questions signing in asks.
 pub async fn join_tab(
     app: &AppHandle,
     host_id: &str,
@@ -416,9 +377,7 @@ pub async fn join_tab(
     Ok((tab, false))
 }
 
-/// Starts the saved forward on the host's connection, connecting first when there is none, and
-/// returns the port it listens on (on the server for a remote forward). A forward already running
-/// returns its port.
+/// A forward already running returns its port.
 pub async fn start(
     app: &AppHandle,
     host_id: &str,
@@ -483,7 +442,6 @@ pub async fn start(
     started
 }
 
-/// Starts the forward on the connection, keeping why it failed there.
 async fn open_forward(state: &AppState, conn: &Connection, forward_id: &str) -> AppResult<u16> {
     // Read again: signing in may have waited on the user while the rule changed or went.
     let opened = async {
@@ -502,7 +460,6 @@ async fn open_forward(state: &AppState, conn: &Connection, forward_id: &str) -> 
     opened
 }
 
-/// Starts a saved forward of any kind on the session.
 async fn open_kind(session: &SshSession, f: &PortForward) -> AppResult<RunningForward> {
     let bind_address = f.bind_address.clone();
     let dest_host = f.dest_host.clone().unwrap_or_default();
@@ -550,8 +507,7 @@ async fn open_kind(session: &SshSession, f: &PortForward) -> AppResult<RunningFo
     })
 }
 
-/// FWD-02: the host's auto-start forwards, on the connection just opened. One already running on
-/// another of the host's connections stays there.
+/// One already running on another of the host's connections stays there.
 async fn start_auto(state: &AppState, conn: &Connection) {
     let auto: Vec<String> = state
         .with_unlocked(|v| {
@@ -572,8 +528,6 @@ async fn start_auto(state: &AppState, conn: &Connection) {
     }
 }
 
-/// Stops the forward wherever it runs on the host's connections, which close when nothing else
-/// is left on them.
 pub fn stop(app: &AppHandle, host_id: &str, forward_id: &str) {
     let state = state(app);
     let mut found = false;
@@ -585,8 +539,6 @@ pub fn stop(app: &AppHandle, host_id: &str, forward_id: &str) {
     }
 }
 
-/// After a rule changed, here or by a sync pull: stops the forwards whose rule, or whose host, was
-/// deleted, and a running forward takes its rule's name.
 pub fn rules_changed(app: &AppHandle) {
     let state = state(app);
     let running: Vec<(Arc<Connection>, String)> = state
@@ -635,7 +587,6 @@ pub fn rules_changed(app: &AppHandle) {
     }
 }
 
-/// Stops every forward on the host's connections: the host was deleted, and its rules with it.
 pub fn forget_host(app: &AppHandle, host_id: &str) {
     let state = state(app);
     for conn in state.connections.of_host(host_id, None) {
@@ -644,7 +595,6 @@ pub fn forget_host(app: &AppHandle, host_id: &str) {
     changed(app);
 }
 
-/// `host:port`, with an IPv6 address in brackets.
 fn host_port(host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("[{host}]:{port}")
@@ -664,7 +614,6 @@ fn reachable(addr: SocketAddr) -> String {
     }
 }
 
-/// The forward's port while it runs on one of the host's connections.
 fn running_port(state: &AppState, host_id: &str, forward_id: &str) -> Option<u16> {
     state
         .connections
@@ -673,7 +622,6 @@ fn running_port(state: &AppState, host_id: &str, forward_id: &str) -> Option<u16
         .find_map(|c| c.forward_port(forward_id))
 }
 
-/// Every saved host's open connection, with the forwards on it.
 pub fn list(state: &AppState) -> ConnectionsEvent {
     let version = state.connections.version.lock_unpoisoned();
     snapshot(state, *version)
@@ -729,7 +677,7 @@ fn snapshot(state: &AppState, version: u64) -> ConnectionsEvent {
     }
 }
 
-/// Tells the WebView and the tray menu what is open now, in the order the changes happened.
+/// In the order the changes happened.
 pub fn changed(app: &AppHandle) {
     let state = state(app);
     let mut version = state.connections.version.lock_unpoisoned();
@@ -739,15 +687,12 @@ pub fn changed(app: &AppHandle) {
     let _ = event.emit(app);
 }
 
-/// Where a host's new connection comes from.
 enum Via {
-    /// HOST-14: the dashboard's, which then reads over it.
     Dashboard(SshSession),
     Connect(Box<ConnectConfig>),
 }
 
-/// Connects to the host, registers the connection and starts the host's auto-start forwards on
-/// it. Called behind the host's gate.
+/// Called behind the host's gate.
 async fn open(
     app: &AppHandle,
     state: &AppState,
@@ -794,7 +739,6 @@ async fn open(
         .list
         .lock_unpoisoned()
         .push(Arc::clone(&conn));
-    // HOST-14: the dashboard reads the host over this connection from now on.
     state.dashboard.wake(host_id);
     watch(app.clone(), Arc::clone(&conn));
     start_auto(state, &conn).await;
@@ -802,8 +746,8 @@ async fn open(
     Ok(starting)
 }
 
-/// Waits for the connection to end. One that ends while still registered ended on its own or
-/// closed with nothing left on it; the lock (SEC-03) and quitting take it out first.
+/// One that ends while still registered ended on its own or closed with nothing left on it; the
+/// lock and quitting take it out first.
 fn watch(app: AppHandle, conn: Arc<Connection>) {
     tauri::async_runtime::spawn(async move {
         let err = conn.session.closed().await;

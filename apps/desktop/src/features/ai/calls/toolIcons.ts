@@ -1,6 +1,5 @@
 import type { ToolKind } from "../tools";
 
-/** The icon of each tool, on its call's block and approval card. */
 export const TOOL_ICON: Record<ToolKind, string> = {
   read_terminal: "terminal-window",
   run_command: "terminal",

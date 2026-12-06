@@ -46,7 +46,6 @@ export const TRANSLATED_STEPS: { source: Record<Platform, (names: Names) => stri
   },
 };
 
-/** The install steps for `platform` in `locale`, as inline Markdown. */
 export function installSteps(locale: Locale, platform: Platform, names: Names): string {
   if (locale !== "en") return TRANSLATED_STEPS[locale][platform](names);
   const text = INSTALL_STEPS[platform].steps(names);

@@ -1,6 +1,3 @@
-//! Synced settings item (spec §5.1 `Settings`), device-local preferences, and the star prompt
-//! state.
-
 use hatoba_core::Vault;
 use hatoba_core::model::{Item, SETTINGS_ID, Settings, TerminalSettings as CoreTerminal};
 use serde_json::{Map, Value};
@@ -42,7 +39,6 @@ pub fn settings_get(state: State<'_, AppState>) -> AppResult<SettingsView> {
     state.with_unlocked(|v| Ok(settings_view(&v.settings())))
 }
 
-/// Writes the fields `patch` sets over the stored settings; the others keep their stored values.
 #[tauri::command]
 #[specta::specta]
 pub fn settings_save(
@@ -56,7 +52,6 @@ pub fn settings_save(
     Ok(())
 }
 
-/// Writes the fields `patch` sets over the stored settings and returns whether that changed them.
 /// The other fields keep their stored values, which may be newer than what the window that sent
 /// `patch` shows. Nothing is written when a field is invalid.
 fn save_settings(v: &mut Vault, patch: &SettingsPatch) -> AppResult<bool> {
@@ -125,8 +120,7 @@ fn patch_terminal(t: &mut CoreTerminal, patch: &TerminalSettingsPatch) -> AppRes
     Ok(())
 }
 
-/// A colour scheme id as the desktop app names them: lowercase words joined by hyphens. Which ids
-/// exist is up to the frontend, which reads one it does not know as its default scheme.
+/// Which ids exist is up to the frontend, which reads one it does not know as its default scheme.
 fn is_scheme_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
@@ -192,10 +186,6 @@ pub(crate) fn stored_prefs(json: Option<&str>) -> Map<String, Value> {
     }
 }
 
-/// Moves the right-click and multi-line paste prefs that older builds kept in `local_prefs`
-/// into the synced settings ([`Vault::adopt_device_terminal_prefs`]), then removes the keys from
-/// `local_prefs`, so it does its work once. Returns whether it wrote the settings.
-///
 /// It must run on the latest settings: right after unlock when sync is off
 /// ([`adopt_legacy_prefs_after_unlock`]), and otherwise after each successful sync round
 /// (`sync::run_round`). Until then [`merge_prefs`] keeps the keys.
@@ -215,9 +205,8 @@ pub fn adopt_legacy_prefs(vault: &mut Vault) -> AppResult<bool> {
     Ok(wrote)
 }
 
-/// The move after unlock. Without sync this device holds the only copy of the settings, so it
-/// runs now; with sync configured it waits for the first successful round, which pulls any
-/// newer settings first.
+/// Without sync this device holds the only copy of the settings, so it runs now; with sync
+/// configured it waits for the first successful round, which pulls any newer settings first.
 pub fn adopt_legacy_prefs_after_unlock(vault: &mut Vault) -> AppResult<bool> {
     if vault.sync_config()?.is_some() {
         return Ok(false);
@@ -225,14 +214,13 @@ pub fn adopt_legacy_prefs_after_unlock(vault: &mut Vault) -> AppResult<bool> {
     adopt_legacy_prefs(vault)
 }
 
-/// The home tab's star prompt (spec §9). The first read records when this device started waiting.
+/// The first read records when this device started waiting.
 #[tauri::command]
 #[specta::specta]
 pub fn star_prompt_get(state: State<'_, AppState>) -> AppResult<StarPrompt> {
     load_star_prompt(&mut state.vault())
 }
 
-/// The user starred, opened the bug report form, or closed the prompt: it never shows again.
 #[tauri::command]
 #[specta::specta]
 pub fn star_prompt_done(state: State<'_, AppState>) -> AppResult<()> {
@@ -242,7 +230,6 @@ pub fn star_prompt_done(state: State<'_, AppState>) -> AppResult<()> {
     store_star_prompt(&mut vault, &prompt)
 }
 
-/// A missing or unreadable state starts the wait now.
 fn load_star_prompt(vault: &mut Vault) -> AppResult<StarPrompt> {
     if let Some(prompt) = vault
         .star_prompt()?
@@ -279,7 +266,6 @@ mod tests {
 
     const PW: &str = "correct horse battery staple";
 
-    /// A right-click value other than this platform's default.
     fn custom() -> RightClick {
         match RightClick::platform_default() {
             RightClick::Menu => RightClick::CopyPaste,
@@ -287,7 +273,6 @@ mod tests {
         }
     }
 
-    /// `local_prefs` as the last build that kept the terminal behaviour on the device wrote it.
     fn legacy_prefs(right_click: RightClick, confirm_multiline_paste: bool) -> String {
         json!({
             "language": "ja",
@@ -309,7 +294,6 @@ mod tests {
         vault
     }
 
-    /// Stores a settings item as a build without the terminal behaviour fields wrote it.
     fn put_older_settings(vault: &mut Vault, terminal: Value) {
         let plaintext = json!({"type": "settings", "terminal": terminal}).to_string();
         let item = Item::from_plaintext(plaintext.as_bytes()).unwrap();
@@ -335,7 +319,6 @@ mod tests {
         assert_eq!(settings.terminal.right_click, Some(custom()));
         assert_eq!(settings.terminal.confirm_multiline_paste, Some(false));
         assert_eq!(settings.terminal.font_size, 15);
-        // A newer write, so it wins over the older copy on the server.
         assert!(settings.updated_at > before);
         let prefs = stored(&vault);
         assert!(prefs.get("right_click").is_none());
@@ -348,7 +331,6 @@ mod tests {
     #[test]
     fn a_value_already_recorded_is_kept() {
         let mut vault = vault();
-        // Another device recorded the default and left the paste field unset.
         put_older_settings(
             &mut vault,
             json!({"right_click": RightClick::platform_default()}),
@@ -372,7 +354,6 @@ mod tests {
             .unwrap();
         adopt_legacy_prefs(&mut vault).unwrap();
 
-        // The user switches back on another device and the change syncs in.
         let mut settings = vault.settings();
         settings
             .terminal
@@ -398,7 +379,6 @@ mod tests {
         assert_eq!(vault.settings(), before);
         assert!(stored(&vault).get("right_click").is_none());
 
-        // So a device with a customised value can still bring it over.
         vault
             .set_local_prefs(&legacy_prefs(custom(), true))
             .unwrap();
@@ -408,7 +388,6 @@ mod tests {
 
     #[test]
     fn creates_the_settings_item_when_none_is_stored() {
-        // A vault restored from a backup that holds no settings item.
         let path = std::env::temp_dir().join(format!(
             "hatoba-settings-test-{}.hatoba",
             hatoba_core::new_id()
@@ -453,7 +432,6 @@ mod tests {
         assert_eq!(vault.settings(), before);
         assert_eq!(stored(&vault)["right_click"], json!(custom()));
 
-        // Without sync this device holds the only copy, so the move runs right away.
         vault.set_sync_config(None).unwrap();
         assert!(adopt_legacy_prefs_after_unlock(&mut vault).unwrap());
         assert_eq!(vault.settings().terminal.right_click, Some(custom()));
@@ -466,7 +444,6 @@ mod tests {
     #[test]
     fn a_save_from_a_stale_window_keeps_the_fields_it_leaves_out() {
         let mut vault = vault();
-        // Settings → Terminal reads the settings, then a sync round pulls another device's changes.
         let shown = settings_view(&vault.settings()).terminal;
         let mut pulled = vault.settings();
         pulled.terminal.scrollback = 50_000;
@@ -475,7 +452,6 @@ mod tests {
             .put(Some(SETTINGS_ID), Item::Settings(pulled))
             .unwrap();
 
-        // The user changes the font size in that window, which sends only that field.
         let bigger: SettingsPatch =
             serde_json::from_value(json!({"terminal": {"font_size": shown.font_size + 1}}))
                 .unwrap();
@@ -491,7 +467,6 @@ mod tests {
     #[test]
     fn a_patch_checks_only_the_fields_it_sets() {
         let mut vault = vault();
-        // Another device stored a size this one would refuse to save.
         put_older_settings(&mut vault, json!({"font_size": 60}));
         let scrollback = terminal(TerminalSettingsPatch {
             scrollback: Some(5_000),
@@ -501,7 +476,6 @@ mod tests {
         let t = vault.settings().terminal;
         assert_eq!((t.font_size, t.scrollback), (60, 5_000));
 
-        // An invalid field is refused, and the valid ones sent with it are not written either.
         let before = vault.settings();
         let font = || Some("Fira Code".to_owned());
         for (patch, field) in [
@@ -575,7 +549,6 @@ mod tests {
     fn a_patch_that_changes_nothing_writes_nothing() {
         let mut vault = vault();
         let before = vault.settings();
-        // The window sends back what it shows, the defaults of the unset behaviour fields included.
         let shown = settings_view(&before).terminal;
         let same = terminal(TerminalSettingsPatch {
             font_family: Some(shown.font_family.clone()),
@@ -607,7 +580,6 @@ mod tests {
 
     #[test]
     fn saving_prefs_keeps_the_keys_waiting_for_unlock() {
-        // The language changes on the lock screen before the first unlock after the upgrade.
         let prefs = LocalPrefs {
             language: Language::En,
             ..LocalPrefs::from_stored(&legacy_prefs(custom(), false))

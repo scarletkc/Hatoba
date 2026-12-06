@@ -1,6 +1,5 @@
 import type { ProxyMode } from "@/ipc/types";
 
-/** What a new host's form carries over when its protocol is switched (TELNET-01). */
 export interface HostDraft {
   name: string;
   address: string;

@@ -67,7 +67,6 @@ describe("Markdown <details>", () => {
 });
 
 describe("Markdown code blocks", () => {
-  /** Waits for the grammars, which load with the first block that has a known language. */
   async function settle() {
     await act(async () => {
       await import("./highlighter");

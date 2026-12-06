@@ -1,6 +1,3 @@
-//! Platform integration: window chrome, power events, idle time, OS credential store, biometrics,
-//! the `hatoba` command, and the editors that open remote files.
-
 pub mod biometric;
 pub mod cli;
 pub mod editor;
@@ -15,7 +12,6 @@ pub mod window;
 
 pub use hatoba_local::system::os_label;
 
-/// Platform name reported to the WebView (`AppInfo.platform`).
 pub fn platform_name() -> &'static str {
     if cfg!(target_os = "windows") {
         "windows"

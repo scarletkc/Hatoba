@@ -29,16 +29,15 @@ import s from "./AiPane.module.css";
 
 const KEEP: KeyDraft = { mode: "keep", value: "" };
 
-/** What runs `web_search`: a search provider, the chat provider's own search (`native`), or nothing (null). */
 type Choice = SearchKind | "native" | null;
 
 const chosenOf = (providers: SearchProviderView[], chosenId: string | null, native: boolean): Choice =>
   providers.find((p) => p.id === chosenId)?.kind ?? (native ? "native" : null);
 
 /**
- * Web search (AI-14): the backend of `web_search`. Settings hold one provider per kind and choose
- * at most one of them, so switching the kind switches to that kind's saved settings. Without one,
- * the chat provider's own search runs it, unless the user picks None.
+ * Settings hold one provider per kind and choose at most one of them, so switching the kind switches
+ * to that kind's saved settings. Without one, the chat provider's own search runs it, unless the user
+ * picks None.
  */
 export function SearchSection({
   providers,
@@ -50,9 +49,7 @@ export function SearchSection({
 }: {
   providers: SearchProviderView[];
   chosenId: string | null;
-  /** `Settings.ai.native_search`. */
   native: boolean;
-  /** The search provider to use, or none and whether the chat provider's own search runs instead. */
   onChoose: (choice: Partial<Pick<AiSettingsView, "search_provider_id" | "native_search">>) => void;
   onSaved: (saved: SearchProviderView) => void;
   onRemoved: (id: string) => void;
@@ -60,7 +57,6 @@ export function SearchSection({
   const t = useT();
   const [choice, setChoice] = useState<Choice>(() => chosenOf(providers, chosenId, native));
   const kind = choice === "native" ? null : choice;
-  /** The saved provider that a typed address or key is for, null for a new one; undefined while nothing is typed. */
   const draftFor = useRef<string | null | undefined>(undefined);
   const current = kind ? searchProviderFor(providers, kind, chosenId) : null;
   // A typed edit stays with the provider it was typed for when a sync chooses another one of the kind,
@@ -132,7 +128,6 @@ export function SearchSection({
     };
   };
 
-  /** Why the form can't be used yet, or null. */
   const problem = (): string | null => {
     if (!kind) return null;
     if (needsUrl) {

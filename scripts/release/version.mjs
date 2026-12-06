@@ -1,10 +1,8 @@
-// Release versions: their format and order, and the files that record them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT, gitRaw } from "../lib/git.mjs";
 
 export { ROOT };
-/** Handwritten release notes, one VERSION.md per release. */
 export const NOTES_DIR = "docs/release-notes";
 
 export const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta|rc)\.(0|[1-9]\d*))?$/;
@@ -29,7 +27,6 @@ export function isPrerelease(version) {
   return parseVersion(version).stage !== null;
 }
 
-/** Orders versions as SemVer does: 1.2.3-alpha.9 < 1.2.3-alpha.10 < 1.2.3-beta.1 < 1.2.3-rc.1 < 1.2.3. */
 export function compareVersions(a, b) {
   const key = (version) => {
     const { core, stage, number } = parseVersion(version);
@@ -70,7 +67,6 @@ function replaceOnce(text, pattern, replacement, what) {
   return updated;
 }
 
-// The version line within [workspace.package], before the next section header.
 const WORKSPACE_VERSION = /^(\[workspace\.package\]\n(?:(?!\[)[^\n]*\n)*?version\s*=\s*")([^"]*)(")/gm;
 
 const cargoManifest = {
@@ -139,10 +135,7 @@ const workerConfig = {
     replaceOnce(text, WORKER_VERSION, (_, head, _old, tail) => `${head}${to}${tail}`, "export const VERSION"),
 };
 
-/**
- * Every file that records the release version, which the app and the crates share. Tauri reads the
- * app version from the workspace Cargo.toml.
- */
+/** Tauri reads the app version from the workspace Cargo.toml. */
 export const VERSION_FILES = [
   { path: "Cargo.toml", ...cargoManifest },
   { path: "Cargo.lock", ...cargoLock },
@@ -172,7 +165,6 @@ function versionsIn(file, text) {
   }
 }
 
-/** Returns the version that every one of `files` records, or explains where they differ. */
 export function readVersion(root, files = VERSION_FILES) {
   const found = files.map((file) => ({ path: file.path, versions: versionsIn(file, readFile(root, file.path)) }));
   const all = new Set(found.flatMap((f) => f.versions));
@@ -187,7 +179,7 @@ export function readVersion(root, files = VERSION_FILES) {
   return version;
 }
 
-/** Plans the new contents of every one of `files`, so that a bump writes all of them or none. */
+/** So that a bump writes all of them or none. */
 export function planBump(root, to, files = VERSION_FILES) {
   parseVersion(to);
   const changes = new Map();
@@ -201,10 +193,6 @@ export function planBump(root, to, files = VERSION_FILES) {
   return changes;
 }
 
-/**
- * Whether `after` differs from `before` only in the release version: what a bump writes into the
- * version file at `path`.
- */
 export function changesOnlyVersion(path, before, after) {
   const file = VERSION_FILES.find((f) => f.path === path);
   if (file === undefined) return false;
@@ -216,13 +204,11 @@ export function changesOnlyVersion(path, before, after) {
   }
 }
 
-/** Whether the file at `path` differs between the commits `from` and `to` only in the release version. */
 export function onlyVersionChanged(path, from, to, root = ROOT) {
   const show = (rev) => gitRaw(["show", `${rev}:${path}`], root, { stderr: "ignore" });
   try {
     return changesOnlyVersion(path, show(from), show(to));
   } catch {
-    // The file does not exist in one of the commits.
     return false;
   }
 }

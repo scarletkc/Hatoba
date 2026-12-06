@@ -1,6 +1,4 @@
-//! In-app deployment sessions (spec §6.7). The embedded Worker bundle, and the one deployment in
-//! progress, which holds the API token and the setup token in Rust memory only. The WebView names
-//! the deployment by an opaque handle.
+//! Tokens live in Rust memory only; the WebView names the deployment by an opaque handle.
 
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -13,7 +11,6 @@ use crate::state::MutexExt;
 /// none.
 const BUNDLE_JSON: &str = include_str!(concat!(env!("OUT_DIR"), "/worker-bundle.json"));
 
-/// The embedded Worker bundle (DEPLOY-01).
 pub fn bundle() -> AppResult<Arc<WorkerBundle>> {
     static BUNDLE: OnceLock<Result<Arc<WorkerBundle>, String>> = OnceLock::new();
     if BUNDLE_JSON.trim().is_empty() {
@@ -37,7 +34,7 @@ struct Current {
     deployment: Arc<tokio::sync::Mutex<Deployment>>,
 }
 
-/// The deployment in progress, if any. Dropping it wipes its tokens.
+/// Dropping it wipes its tokens.
 #[derive(Default)]
 pub struct Deployments {
     current: Mutex<Option<Current>>,
@@ -48,7 +45,6 @@ impl Deployments {
         self.current.lock_unpoisoned()
     }
 
-    /// Makes `deployment` the current one, ending any other, and returns its handle.
     pub fn start(&self, deployment: Deployment) -> String {
         let handle = uuid::Uuid::now_v7().to_string();
         *self.current() = Some(Current {
@@ -66,8 +62,7 @@ impl Deployments {
             .ok_or_else(|| AppError::new(ErrorCode::Cancelled, "the deployment has ended"))
     }
 
-    /// Ends the deployment named by `handle`. A command still running on it keeps it until it
-    /// returns.
+    /// A command still running on it keeps it until it returns.
     pub fn end(&self, handle: &str) {
         let mut current = self.current();
         if current.as_ref().is_some_and(|c| c.handle == handle) {
@@ -75,7 +70,6 @@ impl Deployments {
         }
     }
 
-    /// Ends any deployment (when the vault locks).
     pub fn clear(&self) {
         *self.current() = None;
     }

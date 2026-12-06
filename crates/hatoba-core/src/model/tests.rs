@@ -40,7 +40,6 @@ fn host_json_matches_the_spec_shape() {
         })
     );
 
-    // AI-37: the AI notes are written only when there are some, and read back.
     let host = Host {
         ai_notes: "Debian 12; the app lives in /srv/api.".into(),
         ..sample_host()
@@ -83,7 +82,6 @@ fn proxies_match_the_spec_shape() {
     let old = old.as_proxy().unwrap();
     assert_eq!((old.kind, old.port), (ProxyKind::Socks5, 1080));
 
-    // A host writes its proxy only when it is not the device default.
     let value = serde_json::to_value(Item::Host(sample_host())).unwrap();
     assert!(value.get("proxy").is_none());
     for (choice, expected) in [
@@ -117,8 +115,7 @@ fn proxies_match_the_spec_shape() {
 
 #[test]
 fn host_env_is_written_only_when_set_and_read_back() {
-    // SSH-14: a host without variables keeps the old shape, so older versions read it as
-    // before.
+    // A host without variables keeps the old shape, so older versions read it as before.
     let value = serde_json::to_value(Item::Host(sample_host())).unwrap();
     assert!(value.get("env").is_none());
 
@@ -134,7 +131,6 @@ fn host_env_is_written_only_when_set_and_read_back() {
     let back = Item::from_plaintext(&Item::Host(host.clone()).to_plaintext().unwrap()).unwrap();
     assert_eq!(back, Item::Host(host));
 
-    // An item from before SSH-14 has no variables; a newer one with extra fields still reads.
     let old: Item = serde_json::from_value(json!({"type": "host", "name": "old"})).unwrap();
     assert!(old.as_host().unwrap().env.is_empty());
     let newer: Item = serde_json::from_value(json!({
@@ -198,7 +194,6 @@ fn host_env_check_rules() {
     assert_eq!(check_host_env(&many[..MAX_HOST_ENV_VARS]), Ok(()));
     assert_eq!(check_host_env(&many), Err(EnvVarError::TooMany));
 
-    // Names and values together, in UTF-8 bytes.
     let full = MAX_ENV_VALUE_CHARS;
     let mut big = vec![
         EnvVar::new("A", "x".repeat(full)),
@@ -218,10 +213,10 @@ fn host_env_check_rules() {
 
 #[test]
 fn the_largest_host_env_fits_an_item() {
-    // SSH-14: a host whose variables use the whole budget, with the escaping that costs most
-    // (every value byte a quote), still fits the plaintext a synced item may have, with 6,000
-    // bytes of AI notes beside them. Longer notes and such variables together may not fit,
-    // and saving the host while sync is on then says so.
+    // A host whose variables use the whole budget, with the escaping that costs most (every value
+    // byte a quote), still fits the plaintext a synced item may have, with 6,000 bytes of AI notes
+    // beside them. Longer notes and such variables together may not fit, and saving the host while
+    // sync is on then says so.
     let quotes = "\"".repeat(MAX_ENV_VALUE_CHARS);
     let mut env: Vec<EnvVar> = (0..4)
         .map(|i| EnvVar::new(format!("N{i}"), quotes.clone()))
@@ -243,8 +238,8 @@ fn the_largest_host_env_fits_an_item() {
 
 #[test]
 fn the_longest_notes_and_instructions_fit_an_item() {
-    // AI-36, AI-37: as plain text, whose JSON is as long as the text. The longest notes fit
-    // beside environment variables that use the whole budget (SSH-14).
+    // As plain text, whose JSON is as long as the text. The longest notes fit beside environment
+    // variables that use the whole budget.
     let value = "v".repeat(MAX_ENV_VALUE_CHARS);
     let mut env: Vec<EnvVar> = (0..4)
         .map(|i| EnvVar::new(format!("N{i}"), value.clone()))
@@ -287,7 +282,6 @@ fn telnet_hosts_keep_their_password_out_of_debug_and_empty_fields_out_of_json() 
     };
     let value = serde_json::to_value(Item::TelnetHost(bare)).unwrap();
     assert!(value.get("password").is_none());
-    // Missing fields take their defaults.
     let read = Item::from_plaintext(br#"{"type":"telnet_host","address":"r1"}"#).unwrap();
     assert_eq!(read.as_telnet_host().unwrap().port, 23);
 }
@@ -382,7 +376,6 @@ fn ai_items_match_the_spec_shape() {
             "models": [], "updated_at": 0
         })
     );
-    // AI-52: the account a ChatGPT provider signs in with syncs; its tokens do not.
     let chatgpt = Item::AiProvider(AiProvider {
         name: "ChatGPT".into(),
         protocol: AiProtocol::Responses,
@@ -456,7 +449,6 @@ fn ai_items_match_the_spec_shape() {
             "context_start": null, "created_at": 0, "updated_at": 0
         })
     );
-    // On a quick connection (HOST-12), the target in place of a host.
     let target = AiQuickTarget::new("root", "[FE80::1]", 2222);
     assert_eq!(target, AiQuickTarget::new("root", "fe80::1", 2222));
     assert_eq!(
@@ -467,7 +459,6 @@ fn ai_items_match_the_spec_shape() {
         .unwrap()["quick_target"],
         json!({"username": "root", "address": "fe80::1", "port": 2222})
     );
-    // A fork whose copies name a server it cannot tell (AI-43).
     assert_eq!(
         serde_json::to_value(Item::AiConversation(AiConversation {
             origin: Some("prod".into()),
@@ -673,7 +664,6 @@ fn ai_items_match_the_spec_shape() {
         })
     );
 
-    // Every shape reads back as written.
     for item in [
         provider,
         search,
@@ -696,29 +686,23 @@ fn ai_items_match_the_spec_shape() {
 fn ai_items_tolerate_unknown_and_missing_fields() {
     let read = |value: serde_json::Value| -> Item { serde_json::from_value(value).unwrap() };
 
-    // Settings written before the AI assistant existed have no `ai`.
     let old = read(json!({"type": "settings", "auto_lock_minutes": 5}));
     assert_eq!(old.as_settings().unwrap().ai, AiSettings::default());
-    // Those written before the built-in skill (AI-34) have it on.
     let before = read(json!({"type": "settings", "ai": {"search_provider_id": "s"}}));
     let ai = &before.as_settings().unwrap().ai;
     assert!(ai.builtin_skill_enabled);
     assert_eq!(ai.search_provider_id.as_deref(), Some("s"));
     let off = read(json!({"type": "settings", "ai": {"builtin_skill_enabled": false}}));
     assert!(!off.as_settings().unwrap().ai.builtin_skill_enabled);
-    // Those written before native search (AI-14) search with the chat provider.
     assert!(ai.native_search);
     let none = read(json!({"type": "settings", "ai": {"native_search": false}}));
     assert!(!none.as_settings().unwrap().ai.native_search);
-    // And those written before the screen note (AI-46) send the screen.
     assert!(ai.send_terminal_screen);
     let quiet = read(json!({"type": "settings", "ai": {"send_terminal_screen": false}}));
     assert!(!quiet.as_settings().unwrap().ai.send_terminal_screen);
-    // Those written before memory (AI-53) have it on.
     assert!(ai.memory);
     let forgetful = read(json!({"type": "settings", "ai": {"memory": false}}));
     assert!(!forgetful.as_settings().unwrap().ai.memory);
-    // And those written before the AI text size (TERM-13) have the default.
     assert_eq!(ai.text_size, AI_TEXT_SIZE_DEFAULT);
     let memory = read(json!({"type": "ai_memory", "name": "web-1", "extra": 1}));
     assert_eq!(
@@ -728,7 +712,6 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
             ..AiMemory::default()
         })
     );
-    // AI-36: settings from before custom instructions have none.
     assert_eq!(ai.custom_instructions, "");
     let with = read(json!({
         "type": "settings",
@@ -739,8 +722,6 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
         "Reply in English.\nUse zsh."
     );
 
-    // AI-05: settings, conversations and models from before thinking levels read as Default
-    // and unknown, and a level a newer version added does not make the item unreadable.
     assert_eq!(ai.default_effort, None);
     let newer = read(json!({"type": "settings", "ai": {"default_effort": "ultra"}}));
     assert_eq!(newer.as_settings().unwrap().ai.default_effort, None);
@@ -772,7 +753,6 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
         (None, None)
     );
 
-    // AI-47: settings from before Auto mode have no judge.
     assert_eq!(ai.judge_model, None);
     let judged = read(json!({
         "type": "settings",
@@ -798,7 +778,6 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
     );
     assert_eq!(AiProtocol::Responses.as_str(), "responses");
 
-    // A missing or unknown protocol / auth header reads as the default.
     let provider = read(json!({
         "type": "ai_provider", "name": "p", "protocol": "grpc", "auth_header": "cookie",
         "base_url": "https://x", "future": [1],
@@ -816,7 +795,6 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
         AiProtocol::ChatCompletions
     );
 
-    // A search kind from the future is not guessed: the item is unreadable instead.
     assert!(matches!(
         Item::from_plaintext(br#"{"type":"search_provider","kind":"kagi"}"#),
         Err(Error::Format(_))
@@ -829,7 +807,6 @@ fn ai_items_tolerate_unknown_and_missing_fields() {
         SearchKind::Brave
     );
 
-    // MCP transports tolerate missing fields; their kind is required to be known.
     let mcp = read(json!({
         "type": "mcp_server", "name": "m", "extra": 1,
         "transport": {"kind": "http", "url": "https://m", "future": 1}
@@ -909,7 +886,7 @@ fn ai_item_names_and_accessors() {
         name: "nginx".into(),
         ..Skill::default()
     });
-    skill.strip_message_data(); // a no-op for every other type
+    skill.strip_message_data();
     assert_eq!(skill.display_name(), "nginx");
     assert!(skill.as_skill().is_some());
     let file = Item::SkillFile(SkillFile {
@@ -1009,7 +986,6 @@ fn terminal_behaviour_tells_unset_from_default() {
     assert_eq!(value["right_click"], "menu");
     assert_eq!(value["confirm_multiline_paste"], false);
     assert_eq!(value["suggest_commands"], false);
-    // An unknown future value still counts as a choice the user made.
     assert_eq!(
         read(json!({"right_click":"middle_paste"})).right_click,
         Some(RightClick::CopyPaste)
@@ -1025,7 +1001,6 @@ fn colour_schemes_round_trip_as_stored() {
     .unwrap();
     let t = &item.as_settings().unwrap().terminal;
     assert_eq!(t.dark_scheme.as_deref(), Some("dracula"));
-    // The desktop app decides what an id it does not know reads as; the item keeps it.
     assert_eq!(t.light_scheme.as_deref(), Some("from-the-future"));
     let value = serde_json::to_value(t).unwrap();
     assert_eq!(value["dark_scheme"], "dracula");
@@ -1058,7 +1033,6 @@ fn recording_the_default_leaves_an_unset_field_unset() {
     assert_eq!(t.suggest_commands, Some(false));
     assert!(!t.suggest_commands());
 
-    // Once set, changing back to the default is recorded too.
     t.set_right_click(default);
     t.set_confirm_multiline_paste(true);
     t.set_suggest_commands(true);
@@ -1082,7 +1056,6 @@ fn tolerant_of_unknown_and_missing_fields() {
     assert!(host.tags.is_empty());
     assert_eq!(host.group_id, None);
 
-    // Unknown enum values degrade gracefully instead of failing the whole item.
     let item: Item = serde_json::from_value(
         json!({"type":"settings","terminal":{"theme":"solarized","cursor_style":"beam"}}),
     )
@@ -1203,7 +1176,6 @@ fn debug_never_prints_secrets() {
         let pretty = format!("{item:#?}");
         assert!(!pretty.contains(secret), "{pretty}");
     }
-    // What is not secret stays readable.
     assert!(format!("{provider:?}").contains("openai"));
     assert!(format!("{stdio:?}").contains("API_TOKEN"));
     assert!(format!("{http:?}").contains("https://mcp.example.org"));

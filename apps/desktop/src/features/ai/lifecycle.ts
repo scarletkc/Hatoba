@@ -7,14 +7,10 @@ import { detachSlot, openNotified, reloadAll, reloadSlot, resetForLock } from ".
 import { applyMcpStatus, loadMcp, resetMcp, useMcp } from "./mcp";
 import { useAi } from "./store";
 
-/**
- * Keeps the assistant in step with the rest of the app. Mounted once at the top of the app, so it
- * also runs while the panel is closed and behind the lock screen.
- */
+/** Mounted once at the top of the app, so it also runs while the panel is closed and behind the lock screen. */
 export function useAiLifecycle() {
   const phase = useApp((st) => st.phase);
 
-  // Unlock: providers and the open conversations (their text is dropped while locked).
   useEffect(() => {
     if (phase === "unlocked") {
       void loadCatalog();
@@ -26,27 +22,25 @@ export function useAiLifecycle() {
     }
   }, [phase]);
 
-  // §13.1: locking stops every turn in Rust; reset what was in flight here.
+  // Locking stops every turn in Rust; reset what was in flight here.
   useBackendEvent("vault://locked", () => {
     resetForLock();
     resetMcp();
   });
-  // §13.7: a pull may bring entries, titles and providers from other devices.
+  // A pull may bring entries, titles and providers from other devices.
   useBackendEvent("sync://status", (status) => {
     if (status.state !== "idle" || useApp.getState().phase !== "unlocked") return;
     refreshAfterSync();
     if (useMcp.getState().servers) void loadMcp();
   });
-  // AI-32: servers start, stop and fail on their own; the tools menu shows it live.
+  // Servers start, stop and fail on their own.
   useBackendEvent("ai://mcp-status", (status) => {
     if (useApp.getState().phase === "unlocked") applyMcpStatus(status);
   });
-  // AI-07: a click on a notification shows what it was about; Rust brought the window back.
   useBackendEvent("app://notification-click", (target) => {
     if (useApp.getState().phase === "unlocked") openNotified(target);
   });
 
-  // AI-08: closing a tab detaches its conversation (it stays in history), and stops those it left in the background (AI-07).
   useEffect(
     () =>
       useTabs.subscribe((st, prev) => {
@@ -60,7 +54,6 @@ export function useAiLifecycle() {
     [],
   );
 
-  // Settings → AI may have changed providers, the default model, or MCP servers.
   useEffect(
     () =>
       useApp.subscribe((st, prev) => {

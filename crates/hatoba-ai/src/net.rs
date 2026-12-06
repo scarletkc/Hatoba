@@ -1,8 +1,5 @@
-//! Shared HTTP plumbing: the rustls provider, address classification, cancellable sends,
-//! capped body reads and error mapping.
-//!
-//! Nothing here logs a URL, a header or a body (SEC-04). Error messages describe the failure
-//! without the URL, and HTTP errors carry the provider's own message.
+//! Nothing here logs a URL, a header or a body. Error messages describe the failure without the
+//! URL, and HTTP errors carry the provider's own message.
 
 use std::collections::HashSet;
 use std::io;
@@ -19,7 +16,6 @@ use crate::error::AiError;
 
 static INSTALL_PROVIDER: Once = Once::new();
 
-/// Installs the process-wide rustls crypto provider (ring), like `hatoba-core`'s sync transport.
 /// Idempotent; harmless if another component already installed one.
 pub(crate) fn ensure_crypto_provider() {
     INSTALL_PROVIDER.call_once(|| {
@@ -27,17 +23,10 @@ pub(crate) fn ensure_crypto_provider() {
     });
 }
 
-/// User-Agent of every request this crate makes.
 pub(crate) const USER_AGENT: &str = concat!("Hatoba/", env!("CARGO_PKG_VERSION"));
 
-/// Error bodies larger than this are cut before the message is extracted.
 const MAX_ERROR_BODY: usize = 64 * 1024;
-/// Longest provider message passed on.
 const MAX_MESSAGE_CHARS: usize = 500;
-
-// ---------------------------------------------------------------------------------------------
-// Address classification
-// ---------------------------------------------------------------------------------------------
 
 /// The IPv4 address an IPv6 address carries, for the forms a router or the OS may translate to
 /// IPv4: IPv4-mapped (`::ffff:a.b.c.d`), IPv4-compatible (`::a.b.c.d`), NAT64 (`64:ff9b::/96`),
@@ -74,8 +63,6 @@ fn is_cgnat(v4: Ipv4Addr) -> bool {
     o[0] == 100 && (o[1] & 0xc0) == 64
 }
 
-/// Whether this is a local network address, which [`is_blocked`] refuses among others: loopback,
-/// unspecified, RFC 1918, link-local, CGNAT, unique local IPv6 and IPv4-mapped forms of these.
 pub(crate) fn is_local_network(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v4) => {
@@ -98,10 +85,6 @@ pub(crate) fn is_local_network(ip: IpAddr) -> bool {
     }
 }
 
-/// Whether `fetch_url` must refuse this address (AI-15): loopback, private, link-local,
-/// unspecified, multicast, broadcast, reserved, CGNAT, site-local, and IPv6 forms that carry
-/// such an IPv4 address.
-///
 /// 198.18.0.0/15 (benchmarking, RFC 2544) is deliberately allowed: fake-IP proxies in TUN mode
 /// (Clash, sing-box) answer every lookup with an address from it. Under such a proxy this check
 /// cannot protect the user, because the proxy connects to the name's real address itself.
@@ -128,15 +111,9 @@ pub(crate) fn is_blocked(ip: IpAddr) -> bool {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Guarded resolver
-// ---------------------------------------------------------------------------------------------
-
-/// Resolves a host name to its addresses.
 pub(crate) type Lookup =
     Arc<dyn Fn(String) -> BoxFuture<'static, io::Result<Vec<IpAddr>>> + Send + Sync>;
 
-/// The system resolver.
 pub(crate) fn system_lookup() -> Lookup {
     Arc::new(|host: String| {
         Box::pin(async move {
@@ -158,7 +135,6 @@ pub(crate) struct GuardedResolver {
     pub(crate) allowed: fn(IpAddr) -> bool,
     pub(crate) lookup: Lookup,
     pub(crate) refusal: fn() -> Box<dyn std::error::Error + Send + Sync>,
-    /// The host names the requests go to, in lowercase.
     pub(crate) targets: Arc<Mutex<HashSet<String>>>,
 }
 
@@ -187,12 +163,6 @@ impl Resolve for GuardedResolver {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Requests
-// ---------------------------------------------------------------------------------------------
-
-/// Sends a request, giving up with [`AiError::Cancelled`] as soon as `cancel` fires (dropping
-/// the connection).
 pub(crate) async fn send(
     request: reqwest::RequestBuilder,
     cancel: &CancellationToken,
@@ -204,7 +174,6 @@ pub(crate) async fn send(
     }
 }
 
-/// Reads at most `cap` bytes of a body. Returns the bytes and whether the body was longer.
 pub(crate) async fn read_capped(
     mut response: reqwest::Response,
     cap: usize,
@@ -229,7 +198,6 @@ pub(crate) async fn read_capped(
     }
 }
 
-/// Reads a successful JSON response (capped at 16 MB).
 pub(crate) async fn read_json(
     response: reqwest::Response,
     cancel: &CancellationToken,
@@ -242,8 +210,6 @@ pub(crate) async fn read_json(
         .map_err(|_| AiError::Protocol("the response is not valid JSON".into()))
 }
 
-/// Turns a non-2xx response into [`AiError::Http`] with the provider's message. An error code of
-/// the ChatGPT route gets its message from [`chatgpt::explain`](crate::chatgpt::explain).
 pub(crate) async fn http_error(response: reqwest::Response, cancel: &CancellationToken) -> AiError {
     match read_http_error(response, cancel).await {
         Ok(failure) => failure.into_error(),
@@ -251,22 +217,15 @@ pub(crate) async fn http_error(response: reqwest::Response, cancel: &Cancellatio
     }
 }
 
-/// A non-2xx response, read.
 pub(crate) struct HttpFailure {
     pub(crate) status: u16,
-    /// The provider's message, or an excerpt of the body, or the status's reason.
     pub(crate) message: String,
-    /// `error.code`, or `code`, when the body has one.
     pub(crate) code: Option<String>,
-    /// `error.param`, when the body has one.
     pub(crate) param: Option<String>,
-    /// The `x-request-id` header.
     pub(crate) request_id: Option<String>,
 }
 
 impl HttpFailure {
-    /// [`AiError::Http`], with [`chatgpt::explain`](crate::chatgpt::explain)'s message for a code
-    /// it knows.
     pub(crate) fn into_error(self) -> AiError {
         let explained = self
             .code
@@ -279,7 +238,6 @@ impl HttpFailure {
     }
 }
 
-/// Reads a non-2xx response; only [`AiError::Cancelled`] fails.
 pub(crate) async fn read_http_error(
     response: reqwest::Response,
     cancel: &CancellationToken,
@@ -335,7 +293,6 @@ pub(crate) fn error_message(body: &[u8]) -> Option<String> {
     message_of(&value)
 }
 
-/// [`error_message`] for an already parsed value (also used for mid-stream error events).
 pub(crate) fn message_of(value: &Value) -> Option<String> {
     let value = match value {
         Value::Array(items) => items.first()?,
@@ -354,15 +311,12 @@ pub(crate) fn message_of(value: &Value) -> Option<String> {
         .find_map(|v| v.as_str().map(clean_message).filter(|m| !m.is_empty()))
 }
 
-/// A short single-line excerpt of a non-JSON error body (an HTML error page, plain text).
 fn excerpt(body: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(body);
     let cleaned = clean_message(&text);
     (!cleaned.is_empty()).then_some(cleaned)
 }
 
-/// Collapses whitespace and control characters and caps the length, so a message is safe to
-/// show on one line.
 pub(crate) fn clean_message(message: &str) -> String {
     let mut out = String::new();
     let mut count = 0;
@@ -386,8 +340,6 @@ pub(crate) fn clean_message(message: &str) -> String {
     out
 }
 
-/// Maps a transport-level failure (no usable HTTP response) to [`AiError::Network`], without
-/// the URL. A refusal by `fetch_url`'s address guard becomes [`AiError::Blocked`].
 pub(crate) fn network_error(err: &reqwest::Error) -> AiError {
     use std::error::Error as _;
 
@@ -423,7 +375,6 @@ pub(crate) fn network_error(err: &reqwest::Error) -> AiError {
 pub(crate) const BLOCKED_MESSAGE: &str = "the address is on a loopback, private, link-local or \
      otherwise non-public network, which fetch_url does not fetch";
 
-/// The resolver's refusal, recognised in reqwest's error chain by [`network_error`].
 #[derive(Debug)]
 pub(crate) struct BlockedAddress;
 
@@ -435,7 +386,6 @@ impl std::fmt::Display for BlockedAddress {
 
 impl std::error::Error for BlockedAddress {}
 
-/// Builds the [`BlockedAddress`] refusal of `fetch_url`'s resolver.
 pub(crate) fn refuse_blocked() -> Box<dyn std::error::Error + Send + Sync> {
     Box::new(BlockedAddress)
 }

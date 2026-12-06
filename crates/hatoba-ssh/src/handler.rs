@@ -1,6 +1,3 @@
-//! The russh client handler: host key verification, the server's identification string and
-//! banners, disconnect tracking, and the connections the server opens for remote forwards.
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -14,12 +11,9 @@ use crate::hostkey::{HostKeyInfo, HostKeyVerifier};
 use crate::interactive::{Banner, BannerWait, KeyboardInteractive};
 use crate::net::ConnectClock;
 
-/// Error type of [`ClientHandler`].
 #[derive(Debug)]
 pub(crate) enum HandlerError {
-    /// A russh protocol / transport error.
     Russh(russh::Error),
-    /// The [`HostKeyVerifier`] refused the server key.
     HostKeyRejected,
 }
 
@@ -41,14 +35,10 @@ impl From<HandlerError> for SshError {
     }
 }
 
-/// Why a connection ended.
 #[derive(Debug, Clone)]
 pub(crate) enum CloseReason {
-    /// We called `disconnect()`.
     Local,
-    /// The server sent an orderly SSH_MSG_DISCONNECT.
     Remote(String),
-    /// Transport or protocol failure.
     Error(SshError),
 }
 
@@ -57,11 +47,9 @@ pub(crate) enum CloseReason {
 pub(crate) struct SessionShared {
     closed_tx: watch::Sender<bool>,
     reason: Mutex<Option<CloseReason>>,
-    /// The identification string the server sent in the version exchange, cleaned.
     server_id: OnceLock<String>,
     /// The host could not run `remote_command`'s script, so commands run as they are.
     plain_commands: AtomicBool,
-    /// The remote forwards listening on the server (FWD-03).
     remote: Mutex<RemoteRoutes>,
 }
 
@@ -122,7 +110,6 @@ impl SessionShared {
         id
     }
 
-    /// The port the server picked for a route asked with port 0.
     pub(crate) fn set_remote_port(&self, id: u64, port: u32) {
         if let Some(route) = self.routes().routes.iter_mut().find(|r| r.id == id) {
             route.port = port;
@@ -165,8 +152,6 @@ impl SessionShared {
         self.server_id.get().map(String::as_str)
     }
 
-    /// Commands run as they are on this connection: the host could not run `remote_command`'s
-    /// script.
     pub(crate) fn plain_commands(&self) -> bool {
         self.plain_commands.load(Ordering::Relaxed)
     }
@@ -202,7 +187,6 @@ impl SessionShared {
     }
 }
 
-/// Strips control characters and caps the length of server-provided text.
 fn sanitize(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(200).collect()
 }
@@ -210,8 +194,6 @@ fn sanitize(text: &str) -> String {
 /// Longest identification string kept: RFC 4253 §4.2 allows 255 characters with the CR LF.
 pub(crate) const MAX_SERVER_ID_CHARS: usize = 255;
 
-/// The server's identification string as text: invalid UTF-8 replaced, control characters
-/// dropped, at most [`MAX_SERVER_ID_CHARS`] characters, and surrounding whitespace trimmed.
 fn clean_server_id(raw: &[u8]) -> String {
     let id: String = String::from_utf8_lossy(raw)
         .chars()
@@ -221,9 +203,7 @@ fn clean_server_id(raw: &[u8]) -> String {
     id.trim().to_owned()
 }
 
-/// Longest banner shown, in characters.
 const MAX_BANNER_CHARS: usize = 16 * 1024;
-/// Banners shown per connection; a server that sends more gets the rest ignored.
 const MAX_BANNERS: usize = 16;
 
 /// A banner as text to show: CR LF and a lone CR end a line with `\n`, other control characters
@@ -240,10 +220,7 @@ fn clean_banner(raw: &str) -> String {
     text.trim_start_matches('\n').trim_end().to_owned()
 }
 
-/// Where a hop's banners go: its [`KeyboardInteractive`] callback, and the waits it returns to
-/// the authentication request in flight (`auth::answer`).
 pub(crate) struct Banners {
-    /// Login name on the hop.
     pub(crate) username: String,
     pub(crate) interactive: Option<Arc<dyn KeyboardInteractive>>,
     pub(crate) waits: mpsc::UnboundedSender<BannerWait>,
@@ -256,7 +233,6 @@ pub(crate) struct ClientHandler {
     shared: Arc<SessionShared>,
     clock: Arc<ConnectClock>,
     banners: Banners,
-    /// How many banners went to the callback.
     banners_shown: usize,
 }
 
@@ -310,8 +286,6 @@ impl client::Handler for ClientHandler {
         Ok(())
     }
 
-    /// A message the server sent while signing in (`SSH_MSG_USERAUTH_BANNER`), for the
-    /// [`KeyboardInteractive`] callback to show.
     async fn auth_banner(
         &mut self,
         banner: &str,
@@ -346,7 +320,6 @@ impl client::Handler for ClientHandler {
         Ok(())
     }
 
-    /// A connection to a remote forward's port (FWD-03).
     async fn server_channel_open_forwarded_tcpip(
         &mut self,
         channel: Channel<Msg>,

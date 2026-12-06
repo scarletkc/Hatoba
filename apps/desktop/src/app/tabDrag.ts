@@ -2,21 +2,17 @@ import { useEffect, useLayoutEffect, useState, type PointerEvent as ReactPointer
 import { motion } from "@/lib/motion";
 import { useTabs, type SessionTab } from "./tabs";
 
-/** How far the pointer moves sideways before a press on a tab becomes a drag, in CSS pixels. */
 const DRAG_THRESHOLD = 4;
-/** How long a tab takes to slide into its place: no time with reduced motion. */
 const slideMs = () => motion("--motion-fast").duration;
 
-/** Where a tab was in the strip when the drag started, in viewport pixels. */
 export interface Slot {
   left: number;
   width: number;
 }
 
 /**
- * The index the dragged tab lands at, its left edge at `left`: after each tab that followed it whose middle its right
- * edge has passed, and before each tab ahead of it whose middle its left edge has passed. Edges rather than its middle,
- * so a wide tab held against the end of the strip still passes a narrow last tab.
+ * Edges rather than its middle, so a wide tab held against the end of the strip still passes a narrow
+ * last tab.
  */
 export function dropIndex(slots: Slot[], from: number, left: number): number {
   const right = left + slots[from].width;
@@ -29,7 +25,6 @@ export function dropIndex(slots: Slot[], from: number, left: number): number {
   return index;
 }
 
-/** How far the tab at `i` moves aside while the tab at `from` is held over `to`; `step` is the dragged tab's width and the gap. */
 export function shiftOf(i: number, from: number, to: number, step: number): number {
   if (from < i && i <= to) return -step;
   if (to <= i && i < from) return step;
@@ -42,7 +37,6 @@ interface Drag {
   pointerId: number;
   startX: number;
   started: boolean;
-  /** Set when the drag starts: the session tabs' elements, ids and places, in order. */
   items: HTMLElement[];
   ids: string[];
   slots: Slot[];
@@ -67,18 +61,15 @@ export function swallowClick() {
 }
 
 /**
- * Drags a session tab along the tab bar (TERM-01), as in browsers: the tab follows the pointer within the strip, the
- * others slide aside, and dropping it moves it there. It takes no part in HTML drag and drop, which Tauri's file drop
- * takes over on Windows. As in browsers, pressing a tab brings it to the front, so the drag measures the tabs as they
- * show with it in front; Escape puts it back.
+ * It takes no part in HTML drag and drop, which Tauri's file drop takes over on Windows. As in
+ * browsers, pressing a tab brings it to the front, so the drag measures the tabs as they show with it
+ * in front.
  */
 export class TabDrag {
   private drag: Drag | null = null;
-  /** A drop the store has not shown yet: the tabs to put back in the flow, and where the dragged one was let go. */
   private landing: { el: HTMLElement; items: HTMLElement[]; left: number } | null = null;
   private slide: { els: HTMLElement[]; timer: number } | null = null;
 
-  /** `pointerdown` on the tab `id`, whose element has `data-tab-id`. A press on its close button only closes it. */
   down = (e: ReactPointerEvent<HTMLElement>, id: string) => {
     if (e.button !== 0 || this.drag) return;
     const close = (e.target as Element).closest('[role="button"]');
@@ -105,7 +96,6 @@ export class TabDrag {
     window.addEventListener("blur", this.cancel);
   };
 
-  /** After each change to the tabs: shows a drop in place, and ends a press or drag whose tabs opened or closed meanwhile. */
   rendered(tabs: SessionTab[]) {
     const d = this.drag;
     if (d && !tabs.some((t) => t.id === d.id)) this.cancel();
@@ -146,7 +136,6 @@ export class TabDrag {
     });
   };
 
-  /** Measures the tabs and lifts the pressed one; false when it is no longer in the strip. */
   private start(d: Drag): boolean {
     this.endSlide();
     const strip = d.el.parentElement;
@@ -195,7 +184,6 @@ export class TabDrag {
     this.cancel();
   };
 
-  /** Ends a drag without moving the tab. */
   cancel = () => {
     const d = this.drag;
     if (!d) return;
@@ -209,7 +197,6 @@ export class TabDrag {
     this.putBack(d);
   };
 
-  /** Stops listening to the pointer. */
   private stop() {
     this.drag = null;
     window.removeEventListener("pointermove", this.move);
@@ -219,14 +206,12 @@ export class TabDrag {
     window.removeEventListener("blur", this.cancel);
   }
 
-  /** Slides every tab back to where it was. */
   private putBack(d: Drag) {
     const others = d.items.filter((item) => item !== d.el);
     for (const item of others) translate(item, 0);
     this.slideHome(d.el, d.dx, others);
   }
 
-  /** Slides the dragged tab from `dx` off its place into it, then clears what the drag set on the tabs. */
   private slideHome(el: HTMLElement, dx: number, others: HTMLElement[]) {
     el.style.transition = "none";
     translate(el, dx);
@@ -255,7 +240,6 @@ export class TabDrag {
   }
 }
 
-/** The tab bar's drag of session tabs; pass its `down` to each session tab's `onPointerDown`. */
 export function useTabDrag(tabs: SessionTab[]): TabDrag {
   const [drag] = useState(() => new TabDrag());
   useLayoutEffect(() => drag.rendered(tabs), [drag, tabs]);

@@ -63,8 +63,6 @@ const COPY = {
 const C = COPY[LANG];
 document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
 
-/* ---------- math ---------- */
-
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, k) => a + (b - a) * k;
 const prog = (t, t0, d) => clamp((t - t0) / d);
@@ -85,7 +83,6 @@ function spring(dt, f = 2.2, z = 0.6) {
   return 1 - Math.exp(-z * w * dt) * (Math.cos(wd * dt) + ((z * w) / wd) * Math.sin(wd * dt));
 }
 
-// Rises from 0 to 1 and back over d seconds.
 function bump(t, t0, d) {
   const p = (t - t0) / d;
   return p > 0 && p < 1 ? Math.sin(Math.PI * p) : 0;
@@ -108,8 +105,6 @@ const bez = (a, c, b, u) => ({
   y: (1 - u) ** 2 * a.y + 2 * (1 - u) * u * c.y + u * u * b.y,
 });
 const n2 = (n) => n.toFixed(2);
-
-/* ---------- dom ---------- */
 
 const stage = document.getElementById("stage");
 
@@ -169,13 +164,10 @@ const L = {
   cursor: layer(),
 };
 
-/* ---------- words that spring into place ---------- */
-
 const CJK = "　-〿぀-ヿ㐀-鿿＀-￯";
 const UNIT = new RegExp(`[${CJK}]|[^\\s${CJK}]+|\\s+`, "g");
 
 class Words {
-  // Latin words move as one, CJK characters one by one; `chars` splits every character.
   constructor(parent, str, cls, chars = false) {
     this.root = el(parent, cls);
     this.units = [];
@@ -212,8 +204,6 @@ function caption(str, t0, t1, cls, top, o) {
   onFrame((t) => w.update(t, t0, t1, o));
 }
 
-/* ---------- light background ---------- */
-
 {
   const blobs = [
     ["rgba(34,166,232,.32)", 560, 260, 180],
@@ -238,8 +228,6 @@ function caption(str, t0, t1, cls, top, o) {
   });
 }
 
-/* ---------- cursor ---------- */
-
 const cursor = (() => {
   const e = el(
     L.cursor,
@@ -258,7 +246,6 @@ const cursor = (() => {
       if (t < k.t) break;
       const p = k.d ? ease.inOut(prog(t, k.t, k.d)) : 1;
       if (p < 1) {
-        // A slight arc, as a hand moves.
         const dx = k.x - x;
         const dy = k.y - y;
         const len = Math.hypot(dx, dy) || 1;
@@ -301,8 +288,6 @@ const cursor = (() => {
     },
   };
 })();
-
-/* ---------- effects ---------- */
 
 const PARTY = ["#22a6e8", "#5ee08a", "#ffd166", "#ff8fb1", "#a78bfa", "#e3eeff", "#0a84ff"];
 const STAR_PATH = "M0 -16C2 -4 4 -2 16 0C4 2 2 4 0 16C-2 4 -4 2 -16 0C-4 -2 -2 -4 0 -16Z";
@@ -354,8 +339,6 @@ function twinkle(t0, x, y, size = 1, color = "#fff") {
     put(e, x, y, a * size * 1.3, a, (t - t0) * 120);
   });
 }
-
-/* ---------- the sea: intro, logo, and the night of the last scenes ---------- */
 
 let LOCK_DX = -330; // how far the icon moves left to make room for the wordmark; set once fonts load
 const ICON_BOX = { x: 64, y: 64, w: 896, h: 896, r: 208 };
@@ -479,7 +462,6 @@ const sea = (() => {
     return { s: 1.1, cx: 512, cy: lerp(-40, 404, spring(t - 58.25, 0.55, 0.9)), dx: 0, frame: SEA_ALL, e: 0 };
   }
 
-  // Boats are servers: they bob on the waves, blink, and dock at the pier as it rises.
   const BOATS = [
     {
       name: "prod-api-tokyo",
@@ -722,8 +704,6 @@ caption(C.sea2, 4.5, 7.7, "headline big night", 96);
 cue(8.0, "whoosh", { gain: -4, dur: 1.6 });
 cue(9.3, "thud", { gain: -8 });
 
-/* ---------- logo lockup ---------- */
-
 {
   const mark = new Words(L.lock, "Hatoba", "wordmark", true);
   const tag = new Words(L.lock, C.tagline, "words tagline");
@@ -734,7 +714,6 @@ cue(9.3, "thud", { gain: -8 });
   });
   onFrame((t) => {
     if (!shown(L.lock, t >= 10 && t < 14.2)) return;
-    // The wordmark rides along as the icon makes room for it.
     mark.root.style.left = `${n2(960 + LOCK_DX * spring(t - 10.0, 0.95, 0.75) + 179.2 + 66)}px`;
     mark.root.style.top = "540px";
     mark.root.style.transform = "translateY(-54%)";
@@ -745,8 +724,6 @@ cue(9.3, "thud", { gain: -8 });
   [0, 2, 4, 7, 9, 12].forEach((p, i) => cue(10.2 + i * 0.055, "pop", { pitch: p + 5, gain: -14 }));
   cue(13.35, "swish", { gain: -10 });
 }
-
-/* ---------- the app window: snapshots of the real app, animated in place ---------- */
 
 // capture.py saves each state the film shows from the app's mock frontend. Every snapshot loads into
 // its own iframe at the app's own size, zoomed by Z, and the film moves its real elements.
@@ -762,7 +739,7 @@ const T_SFTP_OUT = 25.65;
 const T_AI = 28.7;
 const T_SEND = 30.8;
 const RUNS = [32.65, 33.7, 35.9, 37.45];
-const T_OK = RUNS[3] + 0.75; // the assistant's check in the terminal comes back 200
+const T_OK = RUNS[3] + 0.75;
 const T_DONE = T_OK + 0.15;
 const T_AI_OUT = 41.2;
 const T_DASH = 41.75;
@@ -777,8 +754,8 @@ const STAGES = [
 const SNAPS = ["hosts", "term", "sftp", "ai-empty", ...STAGES.map((s) => s[0]), "dash"];
 const RUN_LABEL = LANG === "zh" ? "运行" : "Run";
 const FIXED = LANG === "zh" ? "修好了" : "Fixed";
-const WORD_RATE = 40; // streamed words per second, or faster when a stage needs it
-const LEAD = 0.75; // how long an approval card is up before its Run is clicked
+const WORD_RATE = 40;
+const LEAD = 0.75;
 const SNAP_CSS = `html{zoom:${Z}}
 *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}
 ::-webkit-scrollbar{display:none}
@@ -847,7 +824,6 @@ const app = (() => {
   const icon = el(win, "win-icon", `<img src="${ICON_SRC}" alt="">`);
   const expander = el(win, "expander");
 
-  /* the terminal overlay, one per snapshot that shows the terminal */
   function termOverlay(doc) {
     const term = one(doc, "term");
     if (!term) return null;
@@ -902,7 +878,6 @@ const app = (() => {
     }
   }
 
-  /* loading and measuring */
   async function load() {
     for (const name of SNAPS) {
       const res = await fetch(`out/snapshots/${LANG}/${name}.html`);
@@ -937,7 +912,6 @@ const app = (() => {
     setup();
   }
 
-  // Stage coordinates of an element's center inside a snapshot shown at window rect w.
   function at(snap, e, w, dx = 0.5, dy = 0.5) {
     const r = e.getBoundingClientRect();
     return { x: w.x + r.x + r.width * dx, y: w.y + r.y + r.height * dy };
@@ -947,12 +921,10 @@ const app = (() => {
     return { x: w.x + r.x, y: w.y + r.y, w: r.width, h: r.height };
   }
   const byText = (root, sel, txt) => [...root.querySelectorAll(sel)].find((e) => e.textContent.trim() === txt);
-  // Where a stage's conversation is scrolled to at time t.
   const scrollAt = (snap, t) => snap.moves.reduce((y, m) => y + m.d * spring(t - m.t + 0.05, 1.5, 0.92), snap.scroll0);
 
-  const H = {}; // handles found in the snapshots
+  const H = {};
   function setup() {
-    /* hosts */
     {
       const doc = S.hosts.doc;
       const rows = all(one(doc, "rows"), "row").filter((r) => r.parentElement === one(doc, "rows"));
@@ -969,7 +941,6 @@ const app = (() => {
         first: rows[0],
       };
     }
-    /* terminal, SFTP */
     H.tab = one(S.term.doc, "tabActive");
     H.termRect = rectOf(S.term, one(S.term.doc, "term"), W1);
     {
@@ -979,7 +950,6 @@ const app = (() => {
       panel.style.flex = "none";
       panel.style.overflow = "hidden";
     }
-    /* AI */
     const aiPanel = (doc) => all(doc, "panel").find((e) => one(e, "composer"));
     for (const [name] of [["ai-empty"], ...STAGES]) {
       const p = aiPanel(S[name].doc);
@@ -1056,16 +1026,13 @@ const app = (() => {
       next = when;
       seen = blocks.length;
     });
-    // Each stage's list follows the conversation as the app's does: when a block appears, the list
-    // scrolls until the whole block shows, or the top of a tall one. A stage starts where the last
-    // one left off, and the card that was waiting for approval folds into its one-line summary.
     let from = 0;
     STAGES.forEach(([name], s) => {
       const snap = S[name];
       const list = snap.list;
       list.scrollTop = 0;
       const box = list.getBoundingClientRect();
-      const k = box.height / list.offsetHeight; // the snapshot's zoom
+      const k = box.height / list.offsetHeight;
       const pad = parseFloat(getComputedStyle(list).paddingBottom);
       const max = list.scrollHeight - list.clientHeight;
       let y = Math.min(from, max);
@@ -1097,7 +1064,6 @@ const app = (() => {
     done.list.scrollTop = scrollAt(done, T_DONE + 0.3);
     H.fixedAt = fixed ? at(done, fixed, W2) : { x: 1500, y: 700 };
 
-    /* dashboard */
     {
       const doc = S.dash.doc;
       // A card's meters are a grid of label, bar, and value; the value's text follows its icon, if any.
@@ -1113,7 +1079,6 @@ const app = (() => {
       });
     }
 
-    /* cursor */
     const c = cursor;
     const search = at(S.hosts, H.hosts.input, W1, 0.3);
     const prod = at(S.hosts, one(H.hosts.prod, "name"), W1, 0.6);
@@ -1156,8 +1121,6 @@ const app = (() => {
     burst(T_DONE + 0.15, H.fixedAt.x, H.fixedAt.y, 26, 3);
   }
 
-  // A docked panel at width w of its full width: its contents keep their size and slide in from the edge.
-  // (The panels are flex columns, so the children's heights stay as the app lays them out.)
   function slide(panel, w, full) {
     for (const c of panel.children) {
       c.style.width = `${full}px`;
@@ -1165,7 +1128,6 @@ const app = (() => {
     }
   }
 
-  /* timing of each snapshot */
   function opacityOf(name, t) {
     const fadeIn = (t0, d = 0.25) => prog(t, t0, d);
     switch (name) {
@@ -1215,8 +1177,6 @@ const app = (() => {
   );
 
   onFrame((t) => {
-    // A gentle push-in while the assistant works, held at the window's bottom edge so the whole window
-    // stays in frame; the cursor and effects ride along.
     const zoom = 1 + 0.04 * (spring(t - T_SEND, 0.7, 0.9) - spring(t - 40.4, 0.7, 0.9));
     const oy = W2.y + W2.h;
     const cam =
@@ -1249,7 +1209,6 @@ const app = (() => {
       if (snap.term) drawTerm(snap.term, t);
     }
 
-    // hosts: rows fall into place, the search filters them, and a double-click opens one
     if (S.hosts.f.style.display !== "none") {
       const h = H.hosts;
       const n = t < 17.15 ? 0 : Math.min(5, Math.floor((t - 17.15) / 0.13) + 1);
@@ -1289,7 +1248,6 @@ const app = (() => {
       H.tab.style.opacity = clamp(a * 2).toFixed(3);
     }
 
-    // SFTP: the panel slides open beside the terminal and closes again
     if (S.sftp.f.style.display !== "none") {
       const o = clamp(spring(t - T_SFTP, 1.4, 0.85) - spring(t - T_SFTP_OUT, 1.4, 0.95));
       H.sftp.panel.style.width = `${n2(H.sftp.w * o)}px`;
@@ -1301,7 +1259,6 @@ const app = (() => {
       });
     }
 
-    // AI: the panel opens, the prompt is typed and sent, and the conversation plays out stage by stage
     const aw = 440 * clamp(aiOpen(t), 0, 1.04);
     for (const [name] of [["ai-empty"], ...STAGES]) {
       const snap = S[name];
@@ -1337,12 +1294,10 @@ const app = (() => {
       const run = H.runs[s];
       if (run && s < 4) {
         run.style.transform = `scale(${(1 - 0.12 * bump(t, RUNS[s] - 0.04, 0.2)).toFixed(4)})`;
-        // Approved: the card's buttons settle back while the command runs.
         run.parentElement.style.opacity = (1 - 0.6 * prog(t, RUNS[s] + 0.12, 0.25)).toFixed(3);
       }
     });
 
-    // dashboard
     if (S.dash.f.style.display !== "none") {
       H.dash.forEach((d, i) => {
         const a = spring(t - (T_DASH + 0.25 + i * 0.05), 1.9, 0.65);
@@ -1371,8 +1326,6 @@ caption(C.aiSub1, 33.2, T_DONE - 0.45, "sub", 168);
 caption(C.aiSub2, T_DONE - 0.15, 40.95, "sub", 168);
 caption(C.dash, 42.0, 47.1, "headline", 82);
 caption(C.dashSub, 42.8, 47.05, "sub", 168);
-
-/* ---------- wave wipe into the night ---------- */
 
 {
   const BH = 1500;
@@ -1438,8 +1391,6 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
     }
   });
 }
-
-/* ---------- sync through your own Cloudflare account ---------- */
 
 {
   const T_SYNC = 48.2;
@@ -1614,8 +1565,6 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
   caption(C.syncSub2, 55.5, 58.15, "sub night", 152);
 }
 
-/* ---------- end card ---------- */
-
 {
   const icon = el(L.end, "end-icon", `<img src="${ICON_SRC}" alt="">`);
   const mark = new Words(L.end, "Hatoba", "wordmark end-mark", true);
@@ -1672,8 +1621,6 @@ caption(C.dashSub, 42.8, 47.05, "sub", 168);
     });
   });
 }
-
-/* ---------- playback ---------- */
 
 function seek(realT) {
   const t = realT * RATE;

@@ -1,6 +1,6 @@
 /**
- * AI-10, AI-35, AI-50, AI-51: what goes with a message. Each attachment is stored in the user's
- * entry as a leading attachment block, so neither the entry format nor the IPC contract changes:
+ * Each attachment is stored in the user's entry as a leading attachment block, so neither the
+ * entry format nor the IPC contract changes:
  *
  *   <terminal_selection host="prod-api" lines="3">
  *   …the selected text…
@@ -12,63 +12,52 @@
  *
  *   the typed text
  *
- * Before them, Rust stores the notes Hatoba writes itself when a message follows a reply the user
- * stopped, moves the conversation to another host, changes whether a terminal is attached, moves it to
- * another shell of the same computer, goes to another model, is sent in another permission mode than the model was told of, starts a conversation
- * with the memories, follows a revert of a file tool's change, is sent with a connected terminal, comes
- * with another list of deferred MCP tools, or has other MCP servers' tools (`interrupted`, `host_change`,
- * `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`, `file_revert`, `terminal_state`,
- * `mcp_tools`, `mcp_change`); the panel
- * shows the terminal's screen as a collapsed block, hides the memories, and shows the others as dividers. The block
- * format and its escaping are specified once, in docs/ai-assistant.md §13.3
- * ("Attachment blocks"); Rust's `title_of` (crates/hatoba-assistant/src/ai/entries.rs) reads the
- * same blocks to title a conversation.
+ * Before them, Rust stores the notes Hatoba writes itself (`interrupted`, `host_change`,
+ * `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`,
+ * `file_revert`, `terminal_state`, `mcp_tools`, `mcp_change`); the panel shows the terminal's
+ * screen as a collapsed block, hides the memories, and shows the others as dividers. The block
+ * format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
+ * blocks"); Rust's `title_of` (crates/hatoba-assistant/src/ai/entries.rs) reads the same
+ * blocks to title a conversation.
  */
 
 import type { AiEntryView, AiPermissionMode, DroppedFile } from "@/ipc/types";
 import { estimateTokens } from "./meter";
 
-/** As for tool results (§13.4): over this many characters, the first 7,500 and the last 22,500 are kept. */
+/**
+ * As for tool results: over this many characters, the first 7,500 and the last 22,500 are
+ * kept.
+ */
 export const SELECTION_MAX_CHARS = 30_000;
 const HEAD_CHARS = 7_500;
 const TAIL_CHARS = 22_500;
 
-/** A paste this long (characters or lines) becomes an attachment instead of going into the input (AI-35). */
 export const LONG_PASTE_CHARS = 2_000;
 export const LONG_PASTE_LINES = 30;
-/** Text files over this size are refused (AI-35). */
 export const FILE_MAX_BYTES = 256 * 1024;
-/** All attachments of one message together, in UTF-8 bytes (AI-35). */
 export const MESSAGE_MAX_BYTES = 512 * 1024;
 
-/** The diagnostics of a failed connection, attached from the terminal's error card (AI-10). */
 export interface DiagnosticsAttachment {
   kind: "diagnostics";
-  /** The host's display name. */
   host: string;
   text: string;
 }
 
-/** The tab's terminal selection (AI-10). */
 export interface SelectionAttachment {
   kind: "selection";
-  /** The tab host's display name. */
   host: string;
-  /** Lines in the selection as the user made it. */
   lines: number;
-  /** The selected text, clipped to the limit. */
   text: string;
   truncated: boolean;
 }
 
-/** A long paste (AI-35), kept whole: the user means the model to see all of it. */
+/** Kept whole: the user means the model to see all of it. */
 export interface PasteAttachment {
   kind: "paste";
   lines: number;
   text: string;
 }
 
-/** A UTF-8 text file (AI-35). */
 export interface FileAttachment {
   kind: "file";
   /** The file's base name, never a path: a path can reveal the local user name. */
@@ -77,50 +66,40 @@ export interface FileAttachment {
   text: string;
 }
 
-/** A text file on the tab's host, picked in the `@` menu (AI-51). */
 export interface HostFileAttachment {
   kind: "host_file";
-  /** The tab host's display name. */
   host: string;
-  /** The path as the host resolved it. */
   path: string;
   lines: number;
   text: string;
 }
 
-/** A directory's entries on the tab's host, picked in the `@` menu (AI-51): one per line, a `/` after each directory. */
 export interface HostDirectoryAttachment {
   kind: "host_directory";
   host: string;
   path: string;
   entries: number;
-  /** Entries were left out: the listing passed its size limit. */
   truncated: boolean;
   text: string;
 }
 
-/** A resource of an MCP server, picked in the `@` menu (AI-51). */
 export interface McpResourceAttachment {
   kind: "mcp_resource";
-  /** The server's name. */
   server: string;
   uri: string;
   lines: number;
   text: string;
 }
 
-/** The `SKILL.md` of a skill the user ran with `/<name>` (AI-50). */
 export interface SkillAttachment {
   kind: "skill";
   name: string;
   text: string;
 }
 
-/** A prompt of an MCP server the user ran with `/mcp__<server>__<prompt>` (AI-50): its messages as text. */
 export interface McpPromptAttachment {
   kind: "mcp_prompt";
   server: string;
-  /** The prompt's name on its server. */
   name: string;
   text: string;
 }
@@ -136,9 +115,6 @@ export type Attachment =
   | SkillAttachment
   | McpPromptAttachment;
 
-// ───────────── making attachments ─────────────
-
-/** Terminal text without trailing spaces on its lines, and without leading and trailing blank lines. */
 export function cleanTerminalText(text: string): string {
   return text
     .replace(/\r\n?/g, "\n")
@@ -149,7 +125,6 @@ export function cleanTerminalText(text: string): string {
     .replace(/\n+$/, "");
 }
 
-/** Like Rust's `truncate_result`: counted in characters, with a line saying how many were left out. */
 export function clipText(text: string): { text: string; truncated: boolean } {
   const chars = [...text];
   if (chars.length <= SELECTION_MAX_CHARS) return { text, truncated: false };
@@ -159,61 +134,51 @@ export function clipText(text: string): { text: string; truncated: boolean } {
   return { text: `${head}\n\n[… ${leftOut} characters left out …]\n\n${tail}`, truncated: true };
 }
 
-/** Lines of a text; a final line break does not start another line. */
 export function lineCount(text: string): number {
   if (!text) return 0;
   return text.replace(/\n$/, "").split("\n").length;
 }
 
-/** What a selection attaches, or null when it is empty or only whitespace. */
 export function makeAttachment(host: string, selection: string): SelectionAttachment | null {
   const clean = cleanTerminalText(selection);
   if (!clean.trim()) return null;
   return { kind: "selection", host, lines: clean.split("\n").length, ...clipText(clean) };
 }
 
-/** What diagnostics attach, clipped like a selection, or null when there is no text. */
 export function makeDiagnostics(host: string, text: string): DiagnosticsAttachment | null {
   const clean = text.replace(/\r\n?/g, "\n").trim();
   return clean ? { kind: "diagnostics", host, text: clipText(clean).text } : null;
 }
 
-/** Whether a paste is long enough to become an attachment rather than go into the input. */
 export function isLongPaste(text: string): boolean {
   return text.length >= LONG_PASTE_CHARS || lineCount(text.replace(/\r\n?/g, "\n")) >= LONG_PASTE_LINES;
 }
 
-/** A pasted text as an attachment, whole, or null when it is only whitespace. */
 export function makePaste(text: string): PasteAttachment | null {
   const clean = text.replace(/\r\n?/g, "\n");
   return clean.trim() ? { kind: "paste", lines: lineCount(clean), text: clean } : null;
 }
 
-/** A file's base name: what follows the last `/` or `\`. */
 export function baseName(name: string): string {
   return name.split(/[\\/]/).pop() || name;
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|svg|heic|heif|avif|tiff?)$/i;
 
-/** Why a file is not attached: the checks here, and `unreadable` when it could not be read at all. */
 export type FileRefusal = "image" | "too_large" | "binary" | "unreadable";
 
 export type FileCheck = { ok: true; file: FileAttachment } | { ok: false; reason: Exclude<FileRefusal, "unreadable"> };
 
-/** Whether a file is an image, by its type or name; images are not supported yet. */
 export function isImage(name: string, type: string): boolean {
   return type.startsWith("image/") || IMAGE_EXT.test(name);
 }
 
-/** Before reading: images and files over the size cap are refused (AI-35). */
 export function checkFile(name: string, type: string, size: number): FileCheck | null {
   if (isImage(name, type)) return { ok: false, reason: "image" };
   if (size > FILE_MAX_BYTES) return { ok: false, reason: "too_large" };
   return null;
 }
 
-/** A file's bytes as an attachment: UTF-8 text only, so NUL bytes or invalid UTF-8 refuse it. */
 export function textFile(name: string, bytes: Uint8Array): FileCheck {
   if (bytes.length > FILE_MAX_BYTES) return { ok: false, reason: "too_large" };
   if (bytes.includes(0)) return { ok: false, reason: "binary" };
@@ -226,16 +191,14 @@ export function textFile(name: string, bytes: Uint8Array): FileCheck {
   return { ok: true, file: fileAttachment(name, text) };
 }
 
-/** A file's text as an attachment: line breaks as `\n`, named by its base name. */
 function fileAttachment(name: string, text: string): FileAttachment {
   const clean = text.replace(/\r\n?/g, "\n");
   return { kind: "file", name: baseName(name), lines: lineCount(clean), text: clean };
 }
 
 /**
- * A file dropped on the panel in the desktop app, as Rust read it (`ai_read_dropped_files`, with the
- * checks of `checkFile` and `textFile`), made into an attachment the same way, or the reason it is
- * refused. The size cap is checked again here.
+ * As Rust read it (`ai_read_dropped_files`, with the checks of `checkFile` and `textFile`).
+ * The size cap is checked again here.
  */
 export function droppedFile(
   result: DroppedFile,
@@ -246,33 +209,27 @@ export function droppedFile(
   return { ok: true, file: fileAttachment(name, result.text) };
 }
 
-/** The UTF-8 size of an attachment's text, which counts toward the per-message cap. */
 export function attachmentBytes(a: Attachment): number {
   return new TextEncoder().encode(a.text).length;
 }
 
-/** Whether adding `next` keeps the message's attachments within the cap. */
 export function fitsMessage(current: readonly Attachment[], next: Attachment): boolean {
   return current.reduce((n, a) => n + attachmentBytes(a), 0) + attachmentBytes(next) <= MESSAGE_MAX_BYTES;
 }
 
-/** The context meter's estimate for an attachment (AI-20). */
 export function attachmentTokens(a: Attachment): number {
   return estimateTokens(a.text);
 }
 
-/** The last part of a path: what follows its last `/`, ignoring a trailing one. */
 export function pathName(path: string): string {
   return path.replace(/\/+$/, "").split("/").pop() || path;
 }
 
-/** How a chip names a folder: its last part and a `/`, or `/` for the root. */
 export function folderName(path: string): string {
   const name = pathName(path);
   return name.endsWith("/") ? name : `${name}/`;
 }
 
-/** A conversation's title when its first message has nothing typed and starts with `a`, as Rust's `title_of` makes it (AI-23). */
 export function blockTitle(a: Attachment): string {
   switch (a.kind) {
     case "diagnostics":
@@ -296,19 +253,12 @@ export function blockTitle(a: Attachment): string {
   }
 }
 
-// ───────────── the stored blocks ─────────────
-
 /**
- * A note Hatoba writes before a message (§13.1, AI-05, AI-09, AI-41), never the user: the reply before
- * it was stopped by the user, or with this message the conversation moved to another host, a terminal
- * became attached or stopped being attached, it moved to another shell of the same computer (§7.5), it
- * went to another model, the permission mode the model
- * works in changed (AI-16), or the user reverted the change a file tool call made, or this message
- * shows the attached terminal's screen (AI-46), lists the deferred MCP tools (AI-45), or names the MCP servers whose
- * tools became available or stopped being available (AI-30). `from` of a host change is empty when the earlier host no longer exists;
- * a model is named as `Name (id)`, or by its ID alone. A revert's `path` is the file's path as the call
- * resolved it, and `body` its text for the model; the screen counts its lines, and `alternate` says a
- * full-screen program showed it; the MCP tool list counts its servers and tools, and `body` lists them.
+ * `from` of a host change is empty when the earlier host no longer exists; a model is named as
+ * `Name (id)`, or by its ID alone. A revert's `path` is the file's path as the call resolved
+ * it, and `body` its text for the model; the screen counts its lines, and `alternate` says a
+ * full-screen program showed it; the MCP tool list counts its servers and tools, and `body`
+ * lists them.
  */
 export type Note =
   | { kind: "interrupted" }
@@ -321,7 +271,6 @@ export type Note =
   | { kind: "mcp_tools"; servers: number; tools: number; body: string }
   | { kind: "mcp_change"; available: string[]; unavailable: string[] };
 
-/** The order Hatoba writes its notes in; a `file_revert` comes once for each reverted call. */
 const NOTE_ORDER = [
   "interrupted",
   "host_change",
@@ -370,7 +319,6 @@ const TAGS = {
   mcp_prompt: "mcp_prompt",
 } as const satisfies Record<Attachment["kind"], string>;
 
-/** One line of a name inside a note: control characters as spaces, trimmed, as Rust writes it. */
 const noteText = (s: string) => s.replace(/\p{Cc}/gu, " ").trim();
 
 function writeBlock(tag: string, attrs: [string, string][], body: string): string {
@@ -378,7 +326,6 @@ function writeBlock(tag: string, attrs: [string, string][], body: string): strin
   return `<${tag}${list}>\n${escapeBody(body, tag)}\n</${tag}>`;
 }
 
-/** An attachment's attributes, in the order its block writes them. */
 function attributes(a: Attachment): [string, string][] {
   switch (a.kind) {
     case "diagnostics":
@@ -447,7 +394,6 @@ const MCP_CHANGE_BODY =
 const MCP_AVAILABLE = "Now available:";
 const MCP_UNAVAILABLE = "No longer available:";
 
-/** The servers an `mcp_change` note's body names under each heading, as Rust's `change::block` writes them. */
 function mcpChangeServers(body: string): { available: string[]; unavailable: string[] } {
   const servers = { available: [] as string[], unavailable: [] as string[] };
   let list: string[] | null = null;
@@ -463,10 +409,11 @@ const INTERRUPTED_BODY =
   "The user stopped your previous reply before it was finished. It ends where it was cut off; anything you were still writing, tool calls included, was not kept.";
 
 /**
- * A note as Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`, `shell_change_block`,
- * `model_change_block`, `permission_mode_block`, `memory_block`, `file_revert_block`, `terminal_state_block`,
- * `deferred::list_block` and `change::block` in crates/hatoba-ai). The panel never sends one; Rust adds them when it stores a message, and the mock
- * does the same.
+ * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,
+ * `shell_change_block`, `model_change_block`, `permission_mode_block`, `memory_block`,
+ * `file_revert_block`, `terminal_state_block`, `deferred::list_block` and `change::block` in
+ * crates/hatoba-ai). The panel never sends one; Rust adds them when it stores a message, and
+ * the mock does the same.
  */
 export function noteBlock(n: Note): string {
   if (n.kind === "mcp_change") {
@@ -543,13 +490,15 @@ export function noteBlock(n: Note): string {
   );
 }
 
-/** As Rust's `MAX_SCREEN_CHARS` (AI-46): a longer screen keeps its first quarter and the rest from its end. */
+/**
+ * As Rust's `MAX_SCREEN_CHARS`: a longer screen keeps its first quarter and the rest from its
+ * end.
+ */
 const SCREEN_MAX_CHARS = 4_000;
 
 /**
- * The `terminal_state` note of a message sent with `screen` (AI-46), as Rust's `terminal_state_block`
- * writes it: control characters as spaces, blank lines at either end left out, and a long screen cut
- * like a tool result. Null for a blank screen.
+ * As Rust's `terminal_state_block` writes it: control characters as spaces, blank lines at
+ * either end left out, and a long screen cut like a tool result.
  */
 export function screenStateNote(host: string, screen: { text: string; alternate: boolean }): Note | null {
   const lines = screen.text
@@ -569,7 +518,6 @@ export function screenStateNote(host: string, screen: { text: string; alternate:
   return { kind: "terminal_state", host, alternate: screen.alternate, lines: shown.length, body };
 }
 
-/** The note of a revert (AI-41) as Rust's `file_revert_block` words it; `created`: the call created the file, which the revert deleted. */
 export function fileRevertNote(path: string, toolCallId: string, tool: string, created: boolean): Note {
   const [file, call] = [noteText(path), noteText(toolCallId)];
   return {
@@ -594,13 +542,11 @@ export function orderAttachments(list: readonly Attachment[]): Attachment[] {
   return [...(diagnostics ? [diagnostics] : []), ...(selection ? [selection] : []), ...rest];
 }
 
-/** The user entry's text: Hatoba's notes in their order, the attachment blocks, then the typed text. */
 export function composeMessage(typed: string, attachments: readonly Attachment[], notes: readonly Note[] = []): string {
   const ordered = NOTE_ORDER.flatMap((kind) => notes.filter((n) => n.kind === kind));
   return [...ordered.map(noteBlock), ...orderAttachments(attachments).map(block), typed].join("\n\n");
 }
 
-/** A user entry's text split into Hatoba's notes, its attachments and what the user typed. */
 export interface MessageParts {
   notes: Note[];
   attachments: Attachment[];
@@ -613,7 +559,6 @@ const DIGITS = /^\d+$/;
 
 type Block = { kind: "note"; note: Note } | { kind: "attachment"; attachment: Attachment };
 
-/** The block an opening tag describes, when its attributes are the kind's own, in order. */
 function blockOf(tag: string, attrs: [string, string][], body: string): Block | null {
   const names = attrs.map(([name]) => name).join(",");
   const value = (i: number) => attrs[i][1];
@@ -778,11 +723,6 @@ export function parseMessage(text: string): MessageParts {
   }
 }
 
-/**
- * A summary's text (AI-21) split into the `permission_mode` note Rust stores before the summary, which
- * carries the mode past the compaction, and the summary itself, without the `memory` note (AI-53) that
- * follows the mode's.
- */
 export function splitPermissionNote(text: string): { mode: AiPermissionMode | null; summary: string } {
   let mode: AiPermissionMode | null = null;
   let rest = text;
@@ -799,11 +739,6 @@ export function splitPermissionNote(text: string): { mode: AiPermissionMode | nu
   return { mode, summary: rest };
 }
 
-/**
- * AI-16: the permission mode the model was last told of, as Rust's `noted_permission` reads it from a
- * conversation's entries: the newest `permission_mode` note, or the one the newest summary starts
- * with. Null when it was told of none: before any note, and after a summary without one.
- */
 export function notedPermission(entries: readonly AiEntryView[]): AiPermissionMode | null {
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
@@ -815,15 +750,11 @@ export function notedPermission(entries: readonly AiEntryView[]): AiPermissionMo
   return null;
 }
 
-/** A model as a `model_change` note names it (`Name (id)`), by its name alone, for the panel. */
 export function modelName(label: string): string {
   const m = /^(.+) \([^()]+\)$/.exec(label);
   return m ? m[1] : label;
 }
 
-// ───────────── the selection chip ─────────────
-
-/** The tab's selection as the panel last saw it; `seq` moves whenever the text changes. */
 export interface SelectionState {
   text: string;
   seq: number;
@@ -834,7 +765,6 @@ export function nextSelection(prev: SelectionState, text: string, renewed = fals
   return text === prev.text && !(renewed && text) ? prev : { text, seq: prev.seq + 1 };
 }
 
-/** The chip shows a non-empty selection unless it was removed or sent, until the selection changes. */
 export function chipShown(selection: SelectionState, hidden: number | null): boolean {
   return selection.text.trim() !== "" && hidden !== selection.seq;
 }

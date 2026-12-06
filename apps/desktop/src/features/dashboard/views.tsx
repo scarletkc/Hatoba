@@ -35,48 +35,38 @@ import s from "./views.module.css";
 
 type T = ReturnType<typeof useT>;
 
-/** The thresholds past which a value stands out (a setting), in percent; 0 is off. */
 export interface Alerts {
   cpu: number;
   mem: number;
   disk: number;
 }
 
-/** What a card or row needs besides its host. Stable between readings, so only the hosts that changed render again. */
+/** Stable between readings, so only the hosts that changed render again. */
 export interface View {
   t: T;
   now: number;
   interval: number;
   alerts: Alerts;
   groups: ReadonlyMap<string, GroupView>;
-  /** Resource usage shows (HOST-14); without it a card shows the last connection. */
   stats: boolean;
   /** Some listed host has tags, so every card keeps a line for them and the cards line up. */
   tagRow: boolean;
   connectLabel: string;
-  /** A click on a host, whose Shift and Ctrl (⌘ on macOS) pick several. */
   onSelect(e: MouseEvent, id: string): void;
   onConnect(id: string): void;
   onContext(e: MouseEvent, host: AnyHostView): void;
 }
 
-/** The host list's look of a host that is not read: the badge and the last connection, worked out by the page. */
 export interface ListState {
-  /** The OS icon's badge: connected, failed, answering or unknown (HOST-10). */
   dot: string;
-  /** The last connection, or that the last attempt failed. */
   last: string;
   failed: boolean;
 }
 
-// ───────────────────────── Status ─────────────────────────
-
-/** Whether **Retry** applies: a failed host, or one held for anything but a password asked every time. */
 export function canRetry(readout: HostReadout | undefined): boolean {
   return readout?.phase === "failed" || (readout?.phase === "held" && readout.hold !== "password");
 }
 
-/** **Retry** as an icon in a table row, for a host that failed or is held. */
 function RetryIcon({ host, readout, t }: { host: AnyHostView; readout: HostReadout | undefined; t: T }) {
   if (!canRetry(readout)) return null;
   return (
@@ -86,7 +76,6 @@ function RetryIcon({ host, readout, t }: { host: AnyHostView; readout: HostReado
   );
 }
 
-/** A text button on a card, which neither selects nor connects the card. */
 function CardLink({ label, onClick }: { label: string; onClick(): void }) {
   return (
     <LinkButton
@@ -102,7 +91,6 @@ function CardLink({ label, onClick }: { label: string; onClick(): void }) {
   );
 }
 
-/** The status, and for old readings when they were read; the full text on hover. */
 function statusLine(
   t: T,
   readout: HostReadout | undefined,
@@ -115,10 +103,6 @@ function statusLine(
   return { ...status, full: read ? `${status.text} · ${read}` : status.text };
 }
 
-/**
- * The Connect button a row or card shows under the pointer or while selected, and always while the host needs the
- * user to sign in.
- */
 function ConnectButton({ id, view, shown, className }: { id: string; view: View; shown: boolean; className: string }) {
   return (
     <Button
@@ -136,13 +120,11 @@ function ConnectButton({ id, view, shown, className }: { id: string; view: View;
   );
 }
 
-/** The root filesystem, or the fullest one once it is past the threshold. */
 function shownDisk(reading: StatsReading | undefined, threshold: number): { mount: string; percent: number | null } {
   const fullest = fullestMount(reading);
   return fullest && pastThreshold(fullest.percent, threshold) ? fullest : { mount: "/", percent: rootPercent(reading) };
 }
 
-/** Every filesystem, for the disk's tooltip. */
 function mountsTitle(r: StatsReading): string {
   const lines = r.mounts.map((m) => {
     const p = mountPercent(m);
@@ -151,12 +133,10 @@ function mountsTitle(r: StatsReading): string {
   return lines.join("\n");
 }
 
-/** A value that was not read, the same in every column, card and the detail sheet. */
 export function NoValue() {
   return <span className={s.noValue}>—</span>;
 }
 
-/** The receive and send rates, or null when neither was read. */
 function Rates({ reading }: { reading: StatsReading }) {
   const { net_rx_rate: rx, net_tx_rate: tx } = reading;
   if (rx == null && tx == null) return null;
@@ -169,9 +149,6 @@ function Rates({ reading }: { reading: StatsReading }) {
 
 const hasRates = (r: StatsReading) => r.net_rx_rate != null || r.net_tx_rate != null;
 
-// ───────────────────────── Cards ─────────────────────────
-
-/** A labelled meter that turns red past its threshold: a row of the meters' grid. */
 function Meter({
   label,
   sub,
@@ -210,7 +187,6 @@ function Meter({
   );
 }
 
-/** CPU, memory, and the disk the table shows, as meters. */
 function Meters({ reading, alerts, t }: { reading: StatsReading; alerts: Alerts; t: T }) {
   const mem = memPercent(reading);
   const disk = shownDisk(reading, alerts.disk);
@@ -240,7 +216,6 @@ function Meters({ reading, alerts, t }: { reading: StatsReading; alerts: Alerts;
   );
 }
 
-/** Under the meters: the rates, then the load and uptime. */
 function DetailLines({ reading, t }: { reading: StatsReading; t: T }) {
   const load = formatLoad(reading.load);
   const details = [
@@ -263,7 +238,6 @@ function DetailLines({ reading, t }: { reading: StatsReading; t: T }) {
   );
 }
 
-/** Under readings from before the host stopped answering: what happened, then when they were read, and Retry. */
 function StaleLines({
   host,
   readout,
@@ -295,7 +269,6 @@ function StaleLines({
   );
 }
 
-/** The readings' place on a card without readings: what stands in their way, its reason, and what to do. */
 function CardState({
   icon,
   title,
@@ -326,20 +299,17 @@ function CardState({
 }
 
 interface ItemProps {
-  /** A Telnet host (TELNET-01) is never read: it shows that instead of readings. */
   host: AnyHostView;
   selected: boolean;
-  /** The readings, while resource usage shows. */
   readout: HostReadout | undefined;
-  /** What left the host out of the readings, if anything. */
   leftOut: "host" | "group" | null;
   list: ListState;
   view: View;
 }
 
 /**
- * A host as a card: its readings while resource usage shows, else when it last connected. Every card has the same
- * parts at the same heights, whatever the host's state, so the cards of a row line up.
+ * Every card has the same parts at the same heights, whatever the host's state, so the cards of a row
+ * line up.
  */
 export const HostCard = memo(function HostCard({ host, selected, readout, leftOut, list, view }: ItemProps) {
   const { t, now, interval, alerts, stats } = view;
@@ -421,12 +391,8 @@ export const HostCard = memo(function HostCard({ host, selected, readout, leftOu
   );
 });
 
-// ───────────────────────── Table ─────────────────────────
-
-/** The width of the trailing column, which holds Connect. */
 const ACTION_WIDTH = 64;
 
-/** The grid of the table's head and rows: the name, the columns fitColumns left room for, and Connect. */
 function gridOf(columns: DashboardColumn[]): CSSProperties {
   const widths = [NAME_WIDTH, ...columns.map((c) => COLUMN_WIDTHS[c])];
   return {
@@ -436,12 +402,10 @@ function gridOf(columns: DashboardColumn[]): CSSProperties {
   };
 }
 
-/** The columns a table `width` pixels wide has room for besides the name and Connect. */
 export function fitStatsColumns(columns: DashboardColumn[], width: number | null): DashboardColumn[] {
   return width === null ? columns : fitColumns(columns, width - ACTION_WIDTH - COLUMN_GAP);
 }
 
-/** The width of the element given the returned ref, kept current as it resizes; null before it mounts. */
 export function useWidth(): [RefCallback<HTMLElement>, number | null] {
   const [width, setWidth] = useState<number | null>(null);
   const ref = useCallback((el: HTMLElement | null) => {
@@ -456,7 +420,10 @@ export function useWidth(): [RefCallback<HTMLElement>, number | null] {
   return [ref, width];
 }
 
-/** The table's head, with **Columns** in the place of Connect, so turning resource usage on moves nothing above the table. */
+/**
+ * The table's head, with **Columns** in the place of Connect, so turning resource usage on moves
+ * nothing above the table.
+ */
 export function StatsHead({
   columns,
   t,
@@ -490,7 +457,6 @@ export function StatsHead({
   );
 }
 
-/** A small meter and its percentage, red past the threshold. */
 function MiniMeter({ percent, alert, title }: { percent: number | null; alert: boolean; title?: string }) {
   if (percent == null) return <NoValue />;
   return (
@@ -503,7 +469,6 @@ function MiniMeter({ percent, alert, title }: { percent: number | null; alert: b
   );
 }
 
-/** A host's row with its readings, a column per value. */
 export const StatsRow = memo(function StatsRow({
   host,
   selected,

@@ -1,21 +1,19 @@
 import type { HostView, LocalShellKind } from "../types";
 import { VISITOR } from "./visitor";
 
-/** A local tab's shell (§7.5): its kind decides the prompt. */
 export interface LocalStyle {
   shell: LocalShellKind;
   user: string;
   machine: string;
 }
 
-const G = "\x1b[38;2;139;212;156m"; // design green  #8bd49c
-const B = "\x1b[38;2;122;183;255m"; // design blue   #7ab7ff
-const Y = "\x1b[38;2;229;192;123m"; // design yellow #e5c07b
-const R = "\x1b[38;2;240;113;120m"; // design red    #f07178
-const D = "\x1b[38;2;107;113;124m"; // design dim    #6b717c
+const G = "\x1b[38;2;139;212;156m";
+const B = "\x1b[38;2;122;183;255m";
+const Y = "\x1b[38;2;229;192;123m";
+const R = "\x1b[38;2;240;113;120m";
+const D = "\x1b[38;2;107;113;124m";
 const X = "\x1b[0m";
 
-/** What `help` lists: the commands the fake shell answers. */
 const COMMANDS = [
   "cat /etc/os-release",
   "cd",
@@ -38,7 +36,6 @@ const COMMANDS = [
   "whoami",
 ];
 
-/** A tiny line-editing fake shell that replays a sample terminal screen (mock only). */
 export class FakeShell {
   onExit: (() => void) | null = null;
   private line = "";
@@ -47,14 +44,11 @@ export class FakeShell {
   private enc = new TextEncoder();
 
   constructor(
-    /** The host the session is connected to; null for a local tab. */
     readonly host: HostView | null,
     private out: (bytes: Uint8Array) => void,
-    /** A local tab's shell. */
     readonly local: LocalStyle | null = null,
   ) {}
 
-  /** The server OS the host recorded (HOST-11), for the mock resource usage (TERM-12). */
   get os(): string | null {
     return this.host?.os ?? null;
   }
@@ -92,7 +86,6 @@ export class FakeShell {
       );
     }
     if (!this.local) this.write(`${D}Last login: Thu Oct  8 09:41:12 2026 from 10.0.0.4${X}\r\n`);
-    // The website's demo says what its shell answers.
     if (VISITOR) this.write(`${D}A demo shell with sample output: try ls, df -h, git log, or help.${X}\r\n`);
     if (this.host?.name === "prod-api-tokyo") {
       this.cwd = "/srv/api";

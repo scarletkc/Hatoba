@@ -9,7 +9,6 @@ import { FileChange } from "./FileChange";
 import { revertFailure } from "./revertText";
 import s from "../messages/Messages.module.css";
 
-/** AI-41: the revert of a call's change, which the Revert in the block's header and the one in its body share. */
 export function useRevert(slotId: string, change: AiFileChange | undefined) {
   const [running, setRunning] = useState<"revert" | "restore" | null>(null);
   const [outcome, setOutcome] = useState<{ result: AiFileRevert; restore: boolean } | null>(null);
@@ -34,12 +33,6 @@ export function useRevert(slotId: string, change: AiFileChange | undefined) {
 
 export type RevertState = ReturnType<typeof useRevert>;
 
-/**
- * AI-41: Revert on the block of a file tool call that wrote, or whose write failed after it may have begun; its
- * confirmation says what it restores and what it does not. When the file holds neither what the call wrote nor
- * what it held before, the block shows the diff from what it holds now back to that, links the later call that
- * wrote it too, and offers Restore anyway over exactly what the diff shows; or the failure.
- */
 export function RevertChange({
   slotId,
   change,
@@ -54,7 +47,6 @@ export function RevertChange({
   const t = useT();
   const { running, outcome, run } = revert;
   const result = outcome?.result;
-  // The result of the newest later call that wrote the same file, which the diff can jump to.
   const laterEntry = useAi((st) => {
     const slot = st.slots[slotId];
     if (!slot) return null;

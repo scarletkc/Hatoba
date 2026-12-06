@@ -1,16 +1,13 @@
 import { parseSendKey, readTerminalInput, showTerminalInput } from "../terminal/sendKeys";
 import { parseArgs, prettyArgs, type ToolKind } from "../tools";
 
-/** AI-13: the keys a `send_input` call presses after its text, in order: `key`, when given, then `keys`. */
 export function callKeys(args: Record<string, unknown>): string[] {
   const keys = [...(args.key ? [args.key] : []), ...(Array.isArray(args.keys) ? args.keys : [])];
   return keys.map((key) => (typeof key === "string" ? key : key === undefined || key === null ? "" : String(key)));
 }
 
-/** The fields the Edit form shows: the main input of each tool, or the JSON for others. */
 export interface Draft {
   main: string;
-  /** A `run_command` call's directory; empty for the home directory. */
   dir: string;
   timeout: string;
   keys: string[];
@@ -27,7 +24,6 @@ export function draftFrom(kind: ToolKind, args: Record<string, unknown>, json: s
       return { ...none, main: showTerminalInput(str(args.text)), keys: callKeys(args), wait: str(args.wait_seconds) };
     case "fetch_url":
       return { ...none, main: str(args.url) };
-    // AI-39, AI-40: Edit changes the text the call writes; the diff follows.
     case "edit_file":
       return { ...none, main: str(args.new_string) };
     case "write_file":
@@ -37,10 +33,7 @@ export function draftFrom(kind: ToolKind, args: Record<string, unknown>, json: s
   }
 }
 
-/**
- * The arguments after Edit, or an error for invalid JSON. Numbers left empty are dropped, and so is a directory
- * left empty that the call did not give (an empty one is the home directory too).
- */
+/** A directory left empty is dropped when the call did not give one (an empty one is the home directory too). */
 export function argsFrom(kind: ToolKind, base: Record<string, unknown>, d: Draft): { json: string } | { error: true } {
   const num = (v: string) => (v.trim() === "" ? undefined : Number(v));
   const without = (o: Record<string, unknown>) =>

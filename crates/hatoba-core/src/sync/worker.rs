@@ -1,5 +1,3 @@
-//! [`WorkerBackend`]: the sync backend for a deployed Hatoba Worker (spec §6.2).
-//!
 //! All requests are JSON over HTTPS with a 15 s timeout. Secrets cross the wire as standard
 //! padded base64 of the raw 32-byte keys (`auth_key`, `recovery_auth`); the Worker stores only
 //! their SHA-256. Session tokens travel in `Authorization: Bearer …` and are never logged.
@@ -24,14 +22,6 @@ use crate::sync::http::{
     build_client, error_code, is_loopback_host, map_transport, read_body, retry_after,
 };
 
-/// Normalises a Worker URL typed by the user.
-///
-/// Trims whitespace, adds `https://` when no scheme is given, strips a trailing slash, and
-/// rejects anything but `https` — except `http` to `localhost` / `127.0.0.1` / `[::1]` for local
-/// development. Credentials, queries and fragments are refused.
-///
-/// # Errors
-/// [`Error::InvalidUrl`].
 pub fn normalize_worker_url(input: &str) -> Result<String> {
     let trimmed = input.trim();
     if trimmed.is_empty() {
@@ -69,10 +59,8 @@ pub fn normalize_worker_url(input: &str) -> Result<String> {
     Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
-/// How a 401 is interpreted for a given endpoint.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Endpoint {
-    /// `GET /v1/health`, `GET /v1/prelogin`: no auth.
     Public,
     /// `GET /v1/prelogin`: a bare 404 means "not initialised".
     Prelogin,
@@ -86,7 +74,6 @@ enum Endpoint {
     Session,
 }
 
-/// Talks to a Hatoba Worker over HTTPS.
 pub struct WorkerBackend {
     base: String,
     client: reqwest::Client,
@@ -94,10 +81,6 @@ pub struct WorkerBackend {
 }
 
 impl WorkerBackend {
-    /// Creates a backend for the Worker at `url` (see [`normalize_worker_url`]).
-    ///
-    /// # Errors
-    /// [`Error::InvalidUrl`].
     pub fn new(url: &str) -> Result<Self> {
         let base = normalize_worker_url(url)?;
         let loopback = Url::parse(&base)
@@ -111,7 +94,6 @@ impl WorkerBackend {
         })
     }
 
-    /// The normalised base URL (what `SyncConfig::Worker` stores).
     #[must_use]
     pub fn base_url(&self) -> &str {
         &self.base
@@ -127,7 +109,6 @@ impl WorkerBackend {
         }
     }
 
-    /// Sends a request and returns the success body, or the mapped error.
     async fn call(
         &self,
         method: Method,
@@ -159,7 +140,6 @@ impl WorkerBackend {
         Err(map_failure(status, retry_after(&headers), &bytes, endpoint))
     }
 
-    /// Authenticated call with the installed session.
     async fn call_session(
         &self,
         method: Method,
@@ -223,8 +203,6 @@ fn to_json_body(value: &serde_json::Value) -> Result<Zeroizing<Vec<u8>>> {
 fn parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T> {
     serde_json::from_slice(bytes).map_err(|_| Error::Protocol("malformed response".into()))
 }
-
-// ---- wire types -----------------------------------------------------------------------------
 
 #[derive(Deserialize)]
 struct HealthWire {

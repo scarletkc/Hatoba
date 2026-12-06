@@ -39,7 +39,6 @@ const model = (id: string, extra: Partial<AiModel> = {}): AiModel => ({
   ...extra,
 });
 
-/** A row as the form holds it; nothing is known about its thinking levels unless given. */
 const draft = (
   id: string,
   name: string,
@@ -80,7 +79,7 @@ describe("suggestProtocol", () => {
     expect(suggestProtocol("https://example.com/api/anthropic/")).toBe("anthropic");
   });
 
-  it("picks system_one for TypeSafe, a /systemone path and Workers AI's /ai/run (AI-47)", () => {
+  it("picks system_one for TypeSafe, a /systemone path and Workers AI's /ai/run", () => {
     expect(suggestProtocol("https://api.typesafe.ai/v1")).toBe("system_one");
     expect(suggestProtocol("api.typesafe.ai")).toBe("system_one");
     expect(suggestProtocol("https://openrouter.ai/api/v1/systemone/")).toBe("system_one");
@@ -198,12 +197,11 @@ describe("model rows", () => {
         adaptive_thinking: true,
       }),
     ]);
-    // AI-05: levels the user set stay, and only unknown capabilities are filled in.
     expect(next).toEqual([draft("m", "My Model", "64K", "8192", { efforts: ["low"], adaptive: true })]);
     expect(current[0].output).toBe("");
   });
 
-  it("carries thinking levels from the list, lowest first (AI-05)", () => {
+  it("carries thinking levels from the list, lowest first", () => {
     const listed = model("claude-opus-5-5", { efforts: ["max", "low", "high"], adaptive_thinking: true });
     expect(toDraft(listed)).toMatchObject({ efforts: ["low", "high", "max"], adaptive: true });
     expect(toModels([toDraft(listed)])[0]).toMatchObject({ efforts: ["low", "high", "max"], adaptive_thinking: true });
@@ -228,7 +226,6 @@ describe("model rows", () => {
       ["gone", null, null],
     ]);
     expect(rows[0].efforts).toBeNull();
-    // Nothing to fill: the same rows come back, so the form does not change.
     expect(withListedCapabilities(next, list)).toBe(next);
   });
 
@@ -252,7 +249,7 @@ describe("model rows", () => {
     ]);
   });
 
-  it("leaves token limits and thinking levels out of a System One provider's models (AI-47)", () => {
+  it("leaves token limits and thinking levels out of a System One provider's models", () => {
     const rows = [draft("jev-latest", "Jev", "bogus", "64K", { efforts: ["low"], adaptive: true })];
     expect(validateModels(decisionDrafts(rows))).toEqual([null]);
     expect(toModels(decisionDrafts(rows))).toEqual([model("jev-latest", { name: "Jev" })]);
@@ -371,7 +368,7 @@ describe("default model", () => {
     ).toBeNull();
   });
 
-  it("tells a changed default thinking level apart (AI-05)", () => {
+  it("tells a changed default thinking level apart", () => {
     const base = {
       default_model: null,
       default_effort: null,
@@ -389,7 +386,7 @@ describe("default model", () => {
     expect(changedSettings({ ...base, default_effort: "high" }, base)).toEqual({ default_effort: null });
   });
 
-  it("keeps and compares the custom instructions (AI-36)", () => {
+  it("keeps and compares the custom instructions", () => {
     const base = {
       default_model: null,
       default_effort: null,
@@ -408,7 +405,7 @@ describe("default model", () => {
     });
   });
 
-  it("keeps and compares the screen switch (AI-46)", () => {
+  it("keeps and compares the screen switch", () => {
     const base = {
       default_model: null,
       default_effort: null,
@@ -423,12 +420,11 @@ describe("default model", () => {
     };
     expect(sanitizeSettings(base, providers, search).send_terminal_screen).toBe(false);
     expect(changedSettings(base, { ...base, send_terminal_screen: true })).toEqual({ send_terminal_screen: true });
-    // AI-53: so does memory.
     expect(sanitizeSettings({ ...base, memory: false }, providers, search).memory).toBe(false);
     expect(changedSettings(base, { ...base, memory: false })).toEqual({ memory: false });
   });
 
-  it("keeps a judge that exists, drops one that is gone, and compares it (AI-47)", () => {
+  it("keeps a judge that exists, drops one that is gone, and compares it", () => {
     const judge = { provider_id: "a", model_id: "a2" };
     const base = {
       default_model: null,
@@ -452,7 +448,7 @@ describe("default model", () => {
     expect(changedSettings(base, { ...base, judge_model: { ...judge } })).toBeNull();
   });
 
-  it("offers System One models only as the judge, and drops a default model on one (AI-47)", () => {
+  it("offers System One models only as the judge, and drops a default model on one", () => {
     const jev: AiProviderView = { ...provider("j", [model("jev-latest")]), protocol: "system_one" };
     const all = [jev, ...providers];
     expect(modelChoices(all).map((c) => c.ref.provider_id)).not.toContain("j");

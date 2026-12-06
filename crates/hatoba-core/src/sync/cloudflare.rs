@@ -1,5 +1,3 @@
-//! Shared Cloudflare `/client/v4` HTTP client for [`super::d1`] and [`super::deploy`].
-//!
 //! Sends requests only to the configured API base with a sensitive `Bearer` header, enforces the
 //! [`super::http`] response size cap, and decodes Cloudflare's `{ success, errors, result }`
 //! envelope without logging URLs, headers, tokens or bodies.
@@ -19,27 +17,22 @@ use crate::sync::http::{
     build_client, error_code, is_loopback_host, map_transport, read_body, retry_after,
 };
 
-/// Production Cloudflare v4 API base.
 pub const CLOUDFLARE_API_BASE: &str = "https://api.cloudflare.com/client/v4";
 
-/// Maximum pages [`CfClient::list`] fetches before stopping.
 const MAX_LIST_PAGES: usize = 20;
 
-/// Whether `s` is a safe Cloudflare path identifier (`[A-Za-z0-9_-]{1,64}`).
 pub(crate) fn is_identifier(s: &str) -> bool {
     (1..=64).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Request payload for a Cloudflare API call.
 pub(crate) enum CfBody {
     Empty,
     Json(Value),
     Multipart { boundary: String, bytes: Vec<u8> },
 }
 
-/// One entry in Cloudflare's `errors` array.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 pub(crate) struct CfError {
     #[serde(default)]
@@ -48,14 +41,10 @@ pub(crate) struct CfError {
     pub message: String,
 }
 
-/// A failed Cloudflare API call before domain-specific error mapping.
 #[derive(Debug)]
 pub(crate) enum CfFailure {
-    /// The API token was empty, forgotten, or not a valid HTTP header value.
     NoToken,
-    /// Invalid base URL, transport/network failure, oversized body, or malformed 2xx payload.
     Transport(Error),
-    /// Non-2xx HTTP response, or a 2xx envelope with `success: false`.
     Api {
         status: StatusCode,
         errors: Vec<CfError>,
@@ -74,11 +63,9 @@ struct Envelope {
     result: Value,
 }
 
-/// Authenticated client for Cloudflare's `/client/v4` REST API.
 pub(crate) struct CfClient {
     http: reqwest::Client,
     base: String,
-    /// `None` once [`Self::forget`] wipes the token.
     token: RwLock<Option<Zeroizing<String>>>,
 }
 
@@ -91,7 +78,6 @@ impl fmt::Debug for CfClient {
 }
 
 impl CfClient {
-    /// Builds a client for `base` (`https`, or `http` on loopback) authenticated by `token`.
     pub(crate) fn new(base: &str, token: &str) -> Result<Self, CfFailure> {
         let base = base.trim().trim_end_matches('/').to_owned();
         let url = reqwest::Url::parse(&base)
@@ -113,13 +99,11 @@ impl CfClient {
         })
     }
 
-    /// Wipes the API token in memory; every later request fails with [`CfFailure::NoToken`].
     pub(crate) fn forget(&self) {
         *self.token.write().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
-    /// Sends a request and returns `result` from a successful `{ success, errors, result }`
-    /// envelope, including `Value::Null` when an endpoint returns no result object.
+    /// Returns `Value::Null` when an endpoint returns no result object.
     pub(crate) async fn send(
         &self,
         method: Method,
@@ -169,7 +153,6 @@ impl CfClient {
         }
     }
 
-    /// Sends a request and deserializes `result` as `T`.
     pub(crate) async fn call<T: DeserializeOwned>(
         &self,
         method: Method,
@@ -182,7 +165,6 @@ impl CfClient {
         })
     }
 
-    /// Fetches up to 20 pages of `per_page` items from a `GET` list endpoint.
     pub(crate) async fn list<T: DeserializeOwned>(
         &self,
         path: &str,
@@ -232,7 +214,6 @@ mod tests {
                 Err(CfFailure::Transport(Error::InvalidUrl(m))) if m == "API base must be https"
             ));
         }
-        // URL check runs before the empty-token check.
         assert!(matches!(
             CfClient::new("http://example.com", "   "),
             Err(CfFailure::Transport(Error::InvalidUrl(_)))

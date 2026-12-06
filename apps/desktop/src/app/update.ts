@@ -4,7 +4,6 @@ import { api, toAppError } from "@/ipc/api";
 import type { AppError, AvailableUpdate, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { useApp } from "./store";
 
-/** A running Hatoba checks again this long after the last check that succeeded. */
 const RECHECK_MS = 24 * 60 * 60 * 1000;
 /** How often the automatic check looks at the clock, so a failed check is tried again this soon. */
 const TICK_MS = 60 * 60 * 1000;
@@ -13,17 +12,12 @@ interface UpdateState {
   checking: boolean;
   /** The last check that succeeded. A later failure keeps it, so the Settings button's dot stays. */
   result: UpdateCheck | null;
-  /** When `result` arrived, in milliseconds since the epoch. */
   checkedAt: number | null;
-  /** Why the latest check failed; cleared when the next one starts. */
   error: AppError | null;
-  /** The install in progress: `starting` until the first progress arrives, null when none runs. */
   install: UpdateProgress | { kind: "starting" } | null;
-  /** Why the latest install failed; cleared when the next check or install starts. */
   installError: AppError | null;
-  /** Checks for a newer release (spec §11). A call while a check is running joins that check. */
+  /** A call while a check is running joins that check. */
   check(): Promise<void>;
-  /** Downloads and installs the update the last check found. Hatoba closes when it succeeds. */
   installUpdate(): Promise<void>;
 }
 
@@ -63,10 +57,7 @@ export const useUpdate = create<UpdateState>((set, get) => ({
   },
 }));
 
-/**
- * The newer release that the Settings button's dot and the tray menu offer. A copy that a package manager
- * installed offers none: the package manager updates it (spec §11).
- */
+/** A copy that a package manager installed offers none: the package manager updates it. */
 export function useOfferedUpdate(): AvailableUpdate | null {
   const update = useUpdate((s) => s.result?.update ?? null);
   const managed = useApp((st) => st.info.package_manager !== null);
@@ -76,9 +67,8 @@ export function useOfferedUpdate(): AvailableUpdate | null {
 let started = false;
 
 /**
- * With the automatic check on, checks after the first unlock of each launch, then again 24 hours
- * after the last check that succeeded for as long as Hatoba runs, hidden in the tray too (WIN-10).
- * Never when a package manager installed Hatoba.
+ * Checks again 24 hours after the last check that succeeded for as long as Hatoba runs, hidden in the
+ * tray too. Never when a package manager installed Hatoba.
  */
 export function startAutoCheck() {
   if (started) return;

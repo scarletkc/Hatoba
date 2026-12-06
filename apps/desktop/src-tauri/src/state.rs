@@ -31,30 +31,18 @@ pub struct AppState {
     pub vault: SharedVault,
     pub secrets: Arc<KeyringStore>,
     pub ssh: SshManager,
-    /// Each saved host's connection, which its terminal tabs and forwards share (SSH-16).
     pub connections: Connections,
-    /// Local terminal tabs (§7.5).
     pub local: LocalManager,
-    /// Telnet terminal tabs (§7.6).
     pub telnet: TelnetManager,
-    /// The dashboard's background connections and readers (HOST-14).
     pub dashboard: Dashboard,
     pub sync: SyncController,
-    /// The in-app deployment in progress (§6.7).
     pub deploy: Deployments,
-    /// The AI assistant's running turns and tools (§13.1).
     pub ai: AiManager,
-    /// The MCP servers' connections and live state (§13.9); `ai` offers their tools.
     pub mcp: McpManager,
-    /// The paths of the window's last file drop, which the AI panel may read (AI-35).
     pub dropped: DroppedPaths,
-    /// What other programs run through the `hatoba` command (HOST-15).
     pub cli: CliAccess,
-    /// The update the last check found (spec §11).
     pub updates: Updates,
-    /// The proxy of sync, the AI assistant and the update check (SSH-13).
     pub app_proxy: AppProxy,
-    /// Remote files edited in a local editor (SFTP-05).
     pub edits: RemoteEdits,
     pub mica: bool,
     pub lock_policy: LockPolicy,
@@ -70,7 +58,6 @@ impl AppState {
         // Dock lacks.
         mcp.set_default_path(crate::platform::login_shell::default_path);
         let vault = Arc::new(Mutex::new(vault));
-        // AI-52: this device's ChatGPT sessions live in the vault.
         hatoba_assistant::ai::chatgpt::install(&vault);
         Self {
             vault,
@@ -109,7 +96,6 @@ impl AppState {
         Ok(vault)
     }
 
-    /// Runs `f` with the vault, requiring it to be unlocked.
     pub fn with_unlocked<R>(&self, f: impl FnOnce(&mut Vault) -> AppResult<R>) -> AppResult<R> {
         let mut vault = self.require_unlocked()?;
         f(&mut vault)
@@ -145,7 +131,6 @@ pub fn now_ms() -> i64 {
         .unwrap_or_default()
 }
 
-/// Runs CPU-heavy work (Argon2id, RSA generation) off the async runtime.
 pub async fn blocking<R: Send + 'static>(
     f: impl FnOnce() -> AppResult<R> + Send + 'static,
 ) -> AppResult<R> {

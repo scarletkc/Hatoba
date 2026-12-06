@@ -52,7 +52,6 @@ mod imp {
         )))
     }
 
-    /// The current user's SID, as `S-1-5-21-…`.
     pub fn user_sid() -> io::Result<String> {
         // SAFETY: the pseudo handle of the current process needs no closing.
         let user = TokenSid::of(unsafe { GetCurrentProcess() })?;
@@ -90,7 +89,6 @@ mod imp {
         }
     }
 
-    /// Security attributes for the pipe the app creates: only the current user may open it.
     pub struct OwnerOnly {
         descriptor: PSECURITY_DESCRIPTOR,
         attributes: SECURITY_ATTRIBUTES,
@@ -102,7 +100,6 @@ mod imp {
 
     impl OwnerOnly {
         pub fn new() -> io::Result<Box<Self>> {
-            // A protected DACL with one entry: all access for this user.
             let sddl: Vec<u16> = format!("D:P(A;;GA;;;{})", user_sid()?)
                 .encode_utf16()
                 .chain([0])
@@ -127,7 +124,6 @@ mod imp {
             }))
         }
 
-        /// A `SECURITY_ATTRIBUTES` pointer for `CreateNamedPipeW`, valid while `self` lives.
         pub fn as_ptr(&self) -> *mut c_void {
             (&raw const self.attributes).cast_mut().cast()
         }
@@ -153,7 +149,6 @@ mod imp {
         }
     }
 
-    /// The `TOKEN_USER` of a process's token, which holds the user's SID.
     struct TokenSid(Vec<u64>);
 
     impl TokenSid {

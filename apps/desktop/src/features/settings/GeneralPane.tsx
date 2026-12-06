@@ -23,9 +23,7 @@ import { pickSavePath } from "@/lib/native";
 import { Pane, Section, SettingRow, usePrefs } from "./shared";
 import s from "./shared.module.css";
 
-/** Seconds between the dashboard's readings (HOST-14). */
 const INTERVALS = [1, 2, 3, 5, 10, 30, 60];
-/** The thresholds offered, in percent; 0 is off. */
 const THRESHOLDS = [0, 70, 75, 80, 85, 90, 95];
 const ALERTS = [
   ["dashboard_cpu_alert", "dashboard.settings.cpuAlert"],
@@ -38,11 +36,6 @@ function withCurrent(choices: number[], current: number): number[] {
   return choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
 }
 
-/**
- * Settings → General: the language, reachability dots (HOST-10), the close button (WIN-10), AI
- * notifications (AI-07), the `hatoba` command (HOST-13) and other programs' use of the saved hosts
- * through it (HOST-15), the dashboard (HOST-14), backup (VAULT-07).
- */
 export function GeneralPane() {
   const t = useT();
   const [prefs, setPrefs] = usePrefs();
@@ -74,7 +67,7 @@ export function GeneralPane() {
 
       {/* macOS has no close-button row, which leaves the notifications. */}
       <Section title={t(platform === "macos" ? "settings.section.notifications" : "settings.section.window")}>
-        {/* WIN-10: macOS's close button hides the window (MAC-06). */}
+        {/* macOS's close button hides the window. */}
         {platform !== "macos" && (
           <SettingRow label={t("settings.closeAction")} hint={t("settings.closeAction.hint")}>
             <PopupSelect<CloseAction>
@@ -154,7 +147,6 @@ export function GeneralPane() {
   );
 }
 
-/** The interface language, a device-local preference. */
 function LanguageRow() {
   const t = useT();
   const [prefs, setPrefs] = usePrefs();
@@ -191,13 +183,9 @@ function LanguageRow() {
   );
 }
 
-/** Installs the repository's `skills/hatoba-cli` for the user's coding agents (HOST-15). */
 const SKILL_INSTALL = "npx skills add scarletkc/Hatoba --skill hatoba-cli -g";
 
-/**
- * HOST-13: the `hatoba` command, and under it HOST-15's switch, the agent skill and what programs did
- * through it. The command lives in the system, so the rows ask the backend for its state.
- */
+/** The command lives in the system, so the rows ask the backend for its state. */
 function CliCommandRows() {
   const t = useT();
   const platform = useApp((a) => a.info.platform);
@@ -249,7 +237,7 @@ function CliCommandRows() {
   const hint = (
     <>
       {t("settings.cli.hint")}
-      {/* HOST-15's switch shows only while the command is on, so say what it adds. */}
+      {/* The switch shows only while the command is on, so say what it adds. */}
       {cli && !cli.enabled && (
         <>
           <br />
@@ -316,7 +304,6 @@ const ACTIVITY_ICON: Record<CliActivity["kind"], string> = {
   download: "download-simple",
 };
 
-/** HOST-15: what programs did through the command since the unlock, newest first, under **Details**. */
 function CliActivityList() {
   const t = useT();
   const [entries, setEntries] = useState<CliActivity[] | null>(null);

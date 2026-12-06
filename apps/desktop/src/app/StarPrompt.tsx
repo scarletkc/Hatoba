@@ -9,10 +9,6 @@ import { useTabs } from "./tabs";
 import { useOfferedUpdate } from "./update";
 import s from "./StarPrompt.module.css";
 
-/**
- * Asks for a GitHub star once it is due, on the home tab, and not while the update dot shows (spec §9). It stays in
- * the home page's lower right corner, over the page, until a button or closing it ends the prompt.
- */
 export function StarPrompt() {
   const t = useT();
   const info = useApp((st) => st.info);

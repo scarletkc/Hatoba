@@ -1,8 +1,5 @@
-//! The `sh` of this computer, for a local tab (spec §7.5): the AI assistant's file and search tools
-//! run their scripts with it ([`Exec`]), and `run_command` its command script
-//! ([`crate::remote_command::run_local`]), as they run them on a host over SSH. On macOS and Linux
-//! that is `/bin/sh`; for a WSL distribution, its `sh` through `wsl.exe`, so they act inside the
-//! distribution.
+//! A WSL distribution's `sh` runs through `wsl.exe`, so the scripts act inside the distribution;
+//! elsewhere it is `/bin/sh`.
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
@@ -15,19 +12,16 @@ use crate::error::SshError;
 use crate::exec::Exec;
 use crate::session::{ExecOutput, MAX_EXEC_OUTPUT};
 
-/// How to start `sh` on this computer.
 #[derive(Clone, Debug)]
 pub struct LocalSh {
     program: PathBuf,
-    /// Arguments before `sh`'s own, such as `-d <distribution> -e sh` for `wsl.exe`.
+    /// Such as `-d <distribution> -e sh` for `wsl.exe`.
     prefix: Vec<OsString>,
     env: Vec<(OsString, OsString)>,
     cwd: Option<PathBuf>,
 }
 
 impl LocalSh {
-    /// `program`, started with `prefix` before `sh`'s arguments, with `env` added to the app's
-    /// environment, in `cwd`.
     #[must_use]
     pub fn new(
         program: impl Into<PathBuf>,
@@ -43,7 +37,6 @@ impl LocalSh {
         }
     }
 
-    /// The program it starts.
     #[must_use]
     pub fn program(&self) -> &Path {
         &self.program
@@ -76,7 +69,6 @@ impl LocalSh {
         command
     }
 
-    /// Starts `sh` with `args`.
     pub(crate) fn spawn(&self, args: &[&OsStr]) -> Result<Child, SshError> {
         self.command(args)
             .spawn()
@@ -111,7 +103,6 @@ impl Exec for LocalSh {
     }
 }
 
-/// Everything a pipe gives, at most [`MAX_EXEC_OUTPUT`] bytes.
 async fn read_all(pipe: Option<impl AsyncRead + Unpin>) -> Result<Vec<u8>, SshError> {
     let mut out = Vec::new();
     let Some(mut pipe) = pipe else {
@@ -154,7 +145,6 @@ mod tests {
     }
 }
 
-/// A WSL distribution's `sh`, when `HATOBA_WSL_DISTRO` names one (Windows only).
 #[cfg(all(test, windows))]
 mod wsl_tests {
     use super::*;

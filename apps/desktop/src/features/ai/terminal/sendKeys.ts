@@ -1,6 +1,5 @@
 import { HIDDEN } from "../rules/commandRules";
 
-/** AI-13: key names accepted by send_input. Printable characters are keys too. */
 export const NAMED_SEND_KEYS = [
   "enter",
   "tab",
@@ -26,7 +25,6 @@ export const SEND_KEYS: readonly string[] = [
   ...Array.from("abcdefghijklmnopqrstuvwxyz", (c) => `alt+${c}`),
 ];
 export const SEND_KEY_NOTATION = `one printable character, or a name: ${NAMED_SEND_KEYS.filter((k) => !/^f\d+$/.test(k)).join(", ")}, f1 to f12, shift+tab, ctrl+a to ctrl+z, or alt+ and a character (alt+f, alt++)`;
-/** Validated by parseSendKey before terminal input is sent. */
 export type SendKey = string;
 
 const CURSOR: Record<string, string> = { up: "A", down: "B", right: "C", left: "D", home: "H", end: "F" };
@@ -94,7 +92,6 @@ function encodeKey(base: string, modifiers: readonly string[], applicationCursor
   return prefix + (shift ? base.toUpperCase() : base);
 }
 
-/** The bytes of a validated key; legacy single-key callers can still use ctrl_c and ctrl_d. */
 export function keySequence(key: SendKey, applicationCursor: boolean): string {
   const normalized = parseSendKey(key);
   if (normalized === null) throw new Error(`Unsupported terminal key: ${key}`);
@@ -110,7 +107,6 @@ function controlPrefix(source: string): string {
   return prefix;
 }
 
-/** Only control characters are marked; printable text, backslashes and carets stay literal. */
 export function showTerminalInput(text: string): string {
   const prefix = controlPrefix(text);
   return text.replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, (c) => {
@@ -131,7 +127,6 @@ export function showTerminalInput(text: string): string {
   });
 }
 
-/** Decode marked controls using the original text's prefix; ordinary typed escapes stay literal. */
 export function readTerminalInput(text: string, original: string): string {
   return text.replace(new RegExp(`${controlPrefix(original)}([^⟧]+)⟧`, "g"), (marker, token: string) => {
     switch (token) {

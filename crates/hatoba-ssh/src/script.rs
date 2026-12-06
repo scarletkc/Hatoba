@@ -1,5 +1,3 @@
-//! Framing and output parsing for the single-line `sh -c` scripts run on remote hosts.
-
 /// Line printed before the resolved path so login-shell startup output is skipped.
 const MARKER: &[u8] = b"hatoba-file\n";
 
@@ -30,9 +28,7 @@ pub(crate) fn last_line(stderr: &[u8]) -> String {
         .to_owned()
 }
 
-/// What follows the marker line in a script's stdout: the resolved path and the rest. `None`
-/// without a marker and a path line after it. Lines a startup file printed come before the
-/// marker.
+/// Lines a startup file printed come before the marker.
 pub(crate) fn after_marker(stdout: &[u8]) -> Option<(String, &[u8])> {
     let start = if stdout.starts_with(MARKER) {
         0

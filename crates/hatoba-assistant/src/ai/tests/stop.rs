@@ -1,6 +1,3 @@
-//! Stopping turns and the lock (§13.1, AI-18): what a stop keeps of a streamed reply, the
-//! commands a stop waits for, and the results of the calls a stop or the lock leaves.
-
 use super::*;
 
 #[tokio::test]
@@ -20,11 +17,9 @@ async fn stopping_mid_stream_keeps_the_text_that_streamed() {
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
     assert!(at.elapsed() < Duration::from_secs(5));
     assert!(!f.manager.is_running(&conv));
-    // The task notices the cancellation and sends nothing more.
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
 
-    // What the user saw is stored, marked, without the reasoning or a `raw` to replay.
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 2);
     assert!(matches!(&entries[0].body, EntryBody::User { .. }));
@@ -35,13 +30,11 @@ async fn stopping_mid_stream_keeps_the_text_that_streamed() {
             model_id: "m1".into(),
             text: "Hel".into(),
             terminal: Some(true),
-            // No MCP server is on, and a reply records that too.
             mcp_servers: Some(Vec::new()),
             interrupted: true,
             ..AssistantEntry::default()
         })
     );
-    // It reaches the panel before the end of the turn.
     let events = sink.events();
     assert!(matches!(
         &events[events.len() - 2],
@@ -60,7 +53,6 @@ async fn a_stopped_reply_on_a_local_tab_keeps_its_shell() {
     streamed(&sink, "Clon").await;
     f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
-    // §7.5: the next message on another shell is noted from it, as after a whole reply.
     match &f.entries(&conv)[1].body {
         EntryBody::Assistant(a) => {
             assert!(a.interrupted);
@@ -103,14 +95,12 @@ fn a_stop_keeps_the_text_and_the_complete_calls_that_streamed() {
             ..AssistantEntry::default()
         }
     );
-    // A call alone was shown too; its result is the cancelled one the stop stores.
     let entry = streamed("", vec![call]).into_entry(true).unwrap();
     assert!(entry.text.is_empty() && entry.finish == Finish::ToolCalls);
     assert_eq!(
         streamed("Hi", vec![]).into_entry(true).unwrap().finish,
         Finish::Stop
     );
-    // Nothing but white space: nothing to keep.
     assert_eq!(streamed(" \n", vec![]).into_entry(true), None);
 }
 
@@ -230,7 +220,6 @@ async fn the_message_after_a_stopped_reply_says_it_was_interrupted() {
             .1,
         AiTurnEndReason::Completed
     );
-    // Noted once: the reply after it was not stopped.
     f.exchange(Some(&conv), "thanks", context).await;
     let noted = format!("{}never mind", interrupted_block());
     assert_eq!(
@@ -238,7 +227,6 @@ async fn the_message_after_a_stopped_reply_says_it_was_interrupted() {
         [manual("df?"), noted.clone(), "thanks".to_owned()]
     );
 
-    // The model gets the part it wrote, rebuilt, then the note with the message.
     let bodies = bodies.lock().unwrap().clone();
     assert_eq!(bodies.len(), 3);
     let sent = messages(&bodies[1]);
@@ -318,7 +306,6 @@ async fn a_stop_noted_on_a_message_without_a_reply_is_not_noted_again() {
     };
     let (_, failed) = f.exchange(Some(&conv), "two", f.context()).await;
     assert_eq!(failed, AiTurnEndReason::Error);
-    // A retry stores no message, so nothing is noted.
     assert_eq!(
         f.retry(&conv, f.context()).unwrap().ended().await,
         AiTurnEndReason::Completed
@@ -337,7 +324,6 @@ async fn a_stop_noted_on_a_message_without_a_reply_is_not_noted_again() {
     );
 }
 
-/// A response with a batch of a read and a `run_command`, whose calls the panel runs at once.
 async fn a_read_and_a_command() -> (Fixture, String, Arc<Sink>) {
     let f = Fixture::new(vec![
         calls(&[
@@ -353,8 +339,6 @@ async fn a_read_and_a_command() -> (Fixture, String, Arc<Sink>) {
     (f, conv, sink)
 }
 
-/// The command has run (without a session, it reports that) and its result waits for the read's:
-/// it no longer counts as a running command.
 async fn until_the_command_waits(f: &Fixture, conv: &str) {
     tokio::time::sleep(Duration::from_millis(200)).await;
     let entries = Entries::load(&lock(&f.vault), conv).unwrap();
@@ -362,13 +346,9 @@ async fn until_the_command_waits(f: &Fixture, conv: &str) {
     assert!(f.manager.running_commands(conv).is_empty());
 }
 
-/// A stop that does not wait for commands, such as a message sent while the turn runs, stores
-/// what a command that has ended returned while its result waits for an earlier call's, rather
-/// than a result that says it may still run (AI-18).
 #[tokio::test]
 async fn a_message_keeps_the_result_of_a_command_that_ended_and_waits() {
     let (f, conv, sink) = a_read_and_a_command().await;
-    // The read still runs.
     let read = f.manager.start_call(&conv, "c1", OpKind::Other).unwrap();
     let send = async {
         until_the_command_waits(&f, &conv).await;
@@ -393,7 +373,6 @@ async fn a_message_keeps_the_result_of_a_command_that_ended_and_waits() {
     f.idle(&conv).await;
 }
 
-/// The lock, like a message, stores what a command that has ended returned (AI-18).
 #[tokio::test]
 async fn the_lock_keeps_the_result_of_a_command_that_ended_and_waits() {
     let (f, conv, sink) = a_read_and_a_command().await;
@@ -419,9 +398,6 @@ async fn the_lock_keeps_the_result_of_a_command_that_ended_and_waits() {
     );
 }
 
-/// A stop that waits for a `run_command` of a batch (AI-18) does not wait on the calls before
-/// it: the command's result, which waits for an earlier read's, is stored as the stop cancels
-/// the turn, within [`COMMAND_STOP_WAIT`], and the read gets a cancelled result.
 #[tokio::test]
 async fn a_stopped_command_of_a_batch_stores_its_result_without_the_earlier_calls() {
     let f = Fixture::new(vec![calls(&[
@@ -432,11 +408,9 @@ async fn a_stopped_command_of_a_batch_stores_its_result_without_the_earlier_call
     let (started, sink) = f.send(None, "look around").await;
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
-    // The read still runs.
     let read = f.manager.start_call(&conv, "c1", OpKind::Other).unwrap();
 
     let stop = async {
-        // The command has run (without a session, it reports that) and waits for the read.
         tokio::time::sleep(Duration::from_millis(200)).await;
         assert!(open_call(&Entries::load(&lock(&f.vault), &conv).unwrap(), "c2").is_ok());
         let started = Instant::now();
@@ -489,7 +463,6 @@ async fn stopping_while_a_tool_waits_cancels_the_calls_without_a_result() {
         tool_entry(&entries[3]),
         ("call_2", ToolStatus::Cancelled, "")
     );
-    // The cancelled result reaches the panel before the end of the turn.
     let events = sink.events();
     let cancelled_at = events
         .iter()
@@ -503,7 +476,6 @@ async fn stopping_while_a_tool_waits_cancels_the_calls_without_a_result() {
         Some(AiTurnEndReason::Stopped)
     );
 
-    // The call has its result now, so a late report or run is refused.
     assert_eq!(
         f.result(&conv, "call_2", AiToolStatus::Ok, "late", None)
             .await
@@ -586,8 +558,6 @@ async fn sending_while_a_turn_runs_stops_it_first() {
     );
 }
 
-/// §13.4, "File tools": a stop does not cut off a write that has begun, so the cancelled result of
-/// an edit or write that was running tells the model the file may have changed.
 #[tokio::test]
 async fn a_stop_while_a_file_tool_runs_says_the_file_may_have_changed() {
     let f = Fixture::new(vec![calls(&[
@@ -603,7 +573,6 @@ async fn a_stop_while_a_file_tool_runs_says_the_file_may_have_changed() {
     let (started, sink) = f.send(None, "write it").await;
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
-    // w1 and r1 run; w2 has not started.
     let _write = f.manager.start_call(&conv, "w1", OpKind::Other).unwrap();
     let _read = f.manager.start_call(&conv, "r1", OpKind::Other).unwrap();
     f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
@@ -636,9 +605,6 @@ async fn a_stop_while_a_file_tool_runs_says_the_file_may_have_changed() {
     );
 }
 
-/// What `tool_run` does for a `run_command` call that a stop cancels: the command takes `takes`
-/// to end, then the call stores the result that says so, unless the call has one by then, and
-/// lets go of its op.
 async fn command_ends(f: &Fixture, conv: &str, op: OpGuard<'_>, takes: Duration) {
     op.token().cancelled().await;
     tokio::time::sleep(takes).await;
@@ -659,8 +625,6 @@ async fn command_ends(f: &Fixture, conv: &str, op: OpGuard<'_>, takes: Duration)
     drop(op);
 }
 
-/// AI-18: a stop waits for a running command to end, so the call keeps the result that says how
-/// it ended, and the stop sends it with the cancelled results of the other calls.
 #[tokio::test]
 async fn a_stop_waits_for_a_running_command_and_keeps_its_result() {
     let f = Fixture::new(vec![calls(&[
@@ -673,7 +637,6 @@ async fn a_stop_waits_for_a_running_command_and_keeps_its_result() {
     sink.done_with(AiFinish::ToolCalls).await;
     let op = f.manager.start_call(&conv, "c1", OpKind::Command).unwrap();
 
-    // Nothing new starts in the turn while the stop waits.
     let meanwhile = async {
         tokio::time::sleep(Duration::from_millis(30)).await;
         assert!(f.manager.is_running(&conv));
@@ -696,9 +659,6 @@ async fn a_stop_waits_for_a_running_command_and_keeps_its_result() {
     assert_eq!(sent_results(&sink), ["c1", "c2"]);
 }
 
-/// AI-18: while a stop waits for a command, the conversation counts as running, and a message
-/// sent meanwhile settles the stop at once: the command's result says it may still run, and comes
-/// before the message, which the new turn's channel sends it with.
 #[tokio::test]
 async fn a_message_sent_while_a_stop_waits_settles_it() {
     let f = Fixture::new(vec![
@@ -742,8 +702,6 @@ async fn a_message_sent_while_a_stop_waits_settles_it() {
     assert_eq!(sent_results(&next), ["c1"]);
 }
 
-/// AI-18: the lock settles a stop that waits for a command, so the command's call never stays
-/// without a result behind the lock screen.
 #[tokio::test]
 async fn the_lock_settles_a_stop_that_waits() {
     let f = Fixture::new(vec![calls(&[
@@ -780,8 +738,6 @@ async fn the_lock_settles_a_stop_that_waits() {
     assert_eq!(sent_results(&sink), ["c1", "c2"]);
 }
 
-/// AI-18: a stop that something else settled while it waited leaves alone a later stop of the
-/// same conversation when its own wait ends.
 #[tokio::test]
 async fn a_settled_stop_leaves_a_later_stop_alone() {
     let f = Fixture::new(vec![calls(&[(
@@ -796,14 +752,12 @@ async fn a_settled_stop_leaves_a_later_stop_alone() {
     let first_command = f.manager.start_call(&conv, "c1", OpKind::Command).unwrap();
     let later = async {
         tokio::time::sleep(Duration::from_millis(30)).await;
-        // A message settles the first stop at once, and its turn runs a command of its own.
         f.manager.stop_locked(&mut lock(&f.vault), &conv);
         let next = Arc::new(Sink::default());
         let _turn = f.manager.register(&conv, f.context(), None, next.clone());
         let second_command = f.manager.start_call(&conv, "c2", OpKind::Command).unwrap();
         let ends = async {
             tokio::time::sleep(Duration::from_millis(30)).await;
-            // The first stop's command ends, which ends its wait.
             drop(first_command);
             tokio::time::sleep(Duration::from_millis(50)).await;
             assert!(f.manager.is_running(&conv), "the second stop still waits");
@@ -818,8 +772,6 @@ async fn a_settled_stop_leaves_a_later_stop_alone() {
     assert!(!f.manager.is_running(&conv));
 }
 
-/// AI-18: locking the vault stops the turn without waiting for a running command, so its result
-/// says the command may still run.
 #[tokio::test]
 async fn a_lock_while_a_command_runs_says_it_may_still_run() {
     let f = Fixture::new(vec![calls(&[(
@@ -856,7 +808,6 @@ async fn deleting_a_conversation_stops_its_turn() {
         .delete_conversation(&f.vault, f.env.as_ref(), &conv)
         .unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
-    // What the conversation read of files (AI-38…40) goes with it.
     assert!(!holds_a_file_base(&f, &conv));
     assert!(!f.manager.0.seen.knows(&conv));
     assert!(!f.manager.is_running(&conv));
@@ -875,7 +826,6 @@ fn the_lock_cancels_provider_requests_outside_a_conversation() {
     let manager = AiManager::default();
     let op = manager.background_op();
     drop(manager.background_op());
-    // A conversation's stop does not reach it.
     let _ = manager.cancel("0190a0a0-0000-7000-8000-000000000000");
     assert!(!op.token().is_cancelled());
     let mut vault = Vault::open_in_memory().unwrap();
@@ -884,5 +834,3 @@ fn the_lock_cancels_provider_requests_outside_a_conversation() {
     drop(op);
     assert!(crate::ai::guard(&manager.0.ops).is_empty());
 }
-
-// ────────────────── the prompt's context, notes, instructions (§13.1, §13.3) ──────────────────

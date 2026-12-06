@@ -41,7 +41,6 @@ function installErrorKey(error: AppError): MessageKey {
   return "settings.about.installFailed";
 }
 
-/** The update row's status line, or null before the first check. */
 function updateStatus(
   t: T,
   {
@@ -76,29 +75,22 @@ function updateStatus(
   return null;
 }
 
-/** How to update a copy that a package manager installed (spec §11). */
 function managerText(t: T, manager: PackageManager): string {
   if (manager === "scoop") return t("settings.about.manager.scoop", { command: SCOOP_UPDATE });
   if (manager === "aur") return t("settings.about.manager.aur");
   return t("settings.about.manager.other");
 }
 
-/** Percent downloaded, or null while the size is unknown. */
 function downloadPercent(install: Install): number | null {
   if (install.kind === "installing") return 100;
   if (install.kind !== "downloading" || !install.total) return null;
   return Math.min(100, Math.round((install.downloaded / install.total) * 100));
 }
 
-/**
- * Installs the update the last check found: **Download and Install** here, and the tray menu's
- * **Update to vX.Y.Z** (WIN-10). Asks first when closing Hatoba would end sessions or transfers.
- */
 export async function confirmInstall(t: T, target: AvailableUpdate) {
   // One line per count, so that each picks its own plural form.
   const sessions = useTabs.getState().tabs.filter((tab) => tab.status === "connected").length;
   const transfers = useTransfers.getState().items.filter((item) => item.state === "running").length;
-  // With nothing to interrupt, it installs without asking.
   const ok =
     (sessions === 0 && transfers === 0) ||
     (await confirm({
@@ -119,10 +111,6 @@ export async function confirmInstall(t: T, target: AvailableUpdate) {
   if (ok) await useUpdate.getState().installUpdate();
 }
 
-/**
- * Settings → About: the version, signed updates (spec §11) or how the package manager that
- * installed Hatoba updates it, and links to the source, license, and bug report form.
- */
 export function AboutPane() {
   const t = useT();
   const version = useApp((st) => st.info.version);

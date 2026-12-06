@@ -1,7 +1,4 @@
-//! Sync scheduling (spec §6.3): after unlock, 2 s after local edits, every 60 s, on window focus
-//! and on demand. Failures never affect local use; transient ones retry with exponential backoff.
-//! In Worker mode, the first round after unlock reads `/v1/health` and pauses sync while the
-//! Worker's version needs an update (spec §6.7, Upgrades).
+//! Failures never affect local use; transient ones retry with exponential backoff.
 //!
 //! Every backend the controller installs starts a new *connection* with its own generation and
 //! [`CancelToken`]. Installing another backend, or none, ends the previous connection: its rounds
@@ -40,7 +37,6 @@ pub enum Trigger {
     Manual,
 }
 
-/// What the Worker's `/v1/health` last reported, against this build.
 struct WorkerCheck {
     compat: WorkerCompat,
     version: String,
@@ -48,22 +44,16 @@ struct WorkerCheck {
 
 struct Inner {
     backend: Option<Arc<dyn SyncBackend>>,
-    /// Counts connections; every `set_backend` starts a new one.
     generation: u64,
-    /// Cancelled when the current connection ends.
     cancel: CancelToken,
     state: SyncState,
     message: Option<String>,
     auto: bool,
     pending_trigger: Option<Trigger>,
-    /// Worker mode: the last `/v1/health` reading since the backend was set.
     worker: Option<WorkerCheck>,
-    /// The ids the last finished round of this connection could not upload because they are too
-    /// large (`SyncReport::too_large`).
     too_large: Vec<String>,
 }
 
-/// The backend of one connection, as a round captures it when it starts.
 #[derive(Clone)]
 struct Connection {
     backend: Arc<dyn SyncBackend>,
@@ -76,7 +66,6 @@ pub struct SyncController {
     wake: Notify,
     /// Serialises sync rounds (scheduler vs. "Sync now").
     round: tokio::sync::Mutex<()>,
-    /// Held for the whole of a sync setup ([`begin_setup`](Self::begin_setup)).
     setup: tokio::sync::Mutex<()>,
 }
 
@@ -115,7 +104,6 @@ impl SyncController {
             .ok_or_else(|| AppError::new(crate::error::ErrorCode::Sync, "sync is not configured"))
     }
 
-    /// The current connection, if sync has a backend.
     fn connection(&self) -> Option<Connection> {
         let inner = self.inner();
         inner.backend.as_ref().map(|backend| Connection {
@@ -208,7 +196,6 @@ impl SyncController {
         self.round.lock().await
     }
 
-    /// Whether `conn` is still the current connection.
     fn is_current(&self, conn: &Connection) -> bool {
         self.inner().generation == conn.generation
     }
@@ -239,7 +226,6 @@ impl SyncController {
         self.inner().auto
     }
 
-    /// Whether the Worker's version pauses sync.
     fn paused(&self) -> bool {
         self.inner()
             .worker
@@ -248,7 +234,6 @@ impl SyncController {
     }
 }
 
-/// The Worker version this build deploys, when it embeds the Worker.
 pub fn bundled_version() -> Option<String> {
     crate::deploy::bundle().ok().map(|b| b.version.clone())
 }
@@ -279,8 +264,6 @@ async fn read_worker_health(st: &AppState, conn: &Connection) {
     }
 }
 
-/// Reads the Worker's `/v1/health` now, because the sync status page opened or an upgrade
-/// finished, and pauses or resumes sync to match.
 pub async fn recheck_worker(app: &AppHandle) {
     let st = state(app);
     let Some(conn) = st.sync.connection() else {
@@ -309,7 +292,6 @@ pub async fn recheck_worker(app: &AppHandle) {
     }
 }
 
-/// Builds the configured backend with its session / API token from the OS credential store.
 pub fn backend_for(
     config: &SyncConfig,
     secrets: &dyn SecretStore,
@@ -335,7 +317,6 @@ pub fn backend_for(
     })
 }
 
-/// Called after unlock / restore: (re)creates the backend from the saved config and syncs.
 pub fn on_unlock(app: &AppHandle) {
     let st = state(app);
     let config = st.vault().sync_config().ok().flatten();
@@ -372,7 +353,6 @@ pub fn stop(app: &AppHandle) {
     emit_status(app);
 }
 
-/// Called by every command that changed vault items.
 pub fn local_change(app: &AppHandle) {
     trigger(app, Trigger::LocalChange);
 }
@@ -410,7 +390,6 @@ pub fn status(app: &AppHandle) -> SyncStatus {
         let bundled = bundled_version();
         let kind = match compat {
             WorkerCompat::Current => return None,
-            // Dismissed until the next bundled version.
             WorkerCompat::UpdateAvailable if vault.worker_update_dismissed() == bundled => {
                 return None;
             }
@@ -557,7 +536,6 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             read_worker_health(&st, &conn).await;
         }
         if st.sync.paused() {
-            // Local changes stay pending and go out after the update.
             st.sync.set_state_for(&conn, SyncState::Paused, None);
             emit_status(app);
             return Ok(());
@@ -583,14 +561,14 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             });
             if current {
                 adopt_legacy_prefs(app);
-                // AI-52: a ChatGPT provider deleted on another device ends its session here.
+                // A ChatGPT provider deleted on another device ends its session here.
                 if report.pulled > 0 {
                     hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
-                    // FWD-05: a rule deleted on another device stops here, and one renamed there
-                    // is renamed in the tray.
+                    // A rule deleted on another device stops here, and one renamed there is renamed
+                    // in the tray.
                     crate::connection::rules_changed(app);
-                    // SSH-13: the proxy of this device's own connections, edited or deleted on
-                    // another device.
+                    // The proxy of this device's own connections, edited or deleted on another
+                    // device.
                     crate::app_proxy::refresh(app);
                 }
             }
@@ -633,7 +611,6 @@ fn adopt_legacy_prefs(app: &AppHandle) {
     }
 }
 
-/// The background scheduler loop.
 pub fn spawn_scheduler(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut backoff = Backoff::default();
@@ -649,7 +626,6 @@ pub fn spawn_scheduler(app: AppHandle) {
                 .is_ok();
             let trigger = st.sync.inner().pending_trigger.take();
             if woke && trigger == Some(Trigger::LocalChange) {
-                // Debounce bursts of edits (§6.3: 2 s).
                 tokio::time::sleep(DEBOUNCE).await;
                 st.sync.inner().pending_trigger.take();
             }
@@ -713,8 +689,6 @@ mod tests {
     use super::{SyncController, too_large_items};
     use crate::dto::{ItemType, SyncState};
 
-    /// A Worker that answers the device list, so a request shows whether a backend can still
-    /// authenticate.
     async fn worker() -> MockServer {
         let server = MockServer::start().await;
         Mock::given(method("GET"))
@@ -754,13 +728,11 @@ mod tests {
         sync.set_backend(Some(Arc::clone(&first)));
         let old = sync.connection().unwrap();
 
-        // Signing in again installs the same backend, which keeps its new session.
         sync.set_backend(Some(Arc::clone(&first)));
         assert!(old.cancel.is_cancelled());
         assert!(!sync.is_current(&old));
         first.devices().await.unwrap();
 
-        // Another backend replaces it, and it forgets its credentials.
         let current = sync.connection().unwrap();
         sync.set_backend(Some(signed_in(&server)));
         assert!(current.cancel.is_cancelled());
@@ -801,7 +773,6 @@ mod tests {
 
         sync.set_backend(Some(signed_in(&server)));
         assert!(sync.inner().too_large.is_empty());
-        // A round of the ended connection can't bring them back.
         assert!(!sync.update_for(&old, |inner| inner.too_large = vec!["big".into()]));
         assert!(sync.inner().too_large.is_empty());
     }
@@ -844,7 +815,6 @@ mod tests {
         let generation = sync.generation();
         let signing_in = signed_in(&server);
 
-        // Disconnected while the sign-in waited for the server.
         drop(sync.end_connection().await);
         assert!(!sync.set_backend_if(generation, Arc::clone(&signing_in)));
         assert!(sync.connection().is_none());
@@ -854,12 +824,10 @@ mod tests {
             Err(hatoba_core::Error::Unauthorized)
         ));
 
-        // Still the same connection: the sign-in installs its backend.
         let generation = sync.generation();
         let current = signed_in(&server);
         assert!(sync.set_backend_if(generation, Arc::clone(&current)));
         assert!(sync.connection().is_some());
-        // A stale sign-in that holds the installed backend leaves its credentials alone.
         assert!(!sync.set_backend_if(generation, Arc::clone(&current)));
         current.devices().await.unwrap();
     }
@@ -873,7 +841,6 @@ mod tests {
         let conn = sync.connection().unwrap();
         let (running, stopped) = (Arc::new(Notify::new()), Arc::new(AtomicBool::new(false)));
 
-        // A round that holds the round lock until its connection is cancelled.
         let round = tokio::spawn({
             let (sync, running, stopped) = (
                 Arc::clone(&sync),

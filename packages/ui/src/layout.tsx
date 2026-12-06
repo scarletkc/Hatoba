@@ -16,9 +16,7 @@ export function PageHeader({
 }: {
   title: ReactNode;
   count?: ReactNode;
-  /** A SearchField before the buttons. */
   search?: ReactNode;
-  /** The buttons, which stay together in one row. */
   children?: ReactNode;
 }) {
   return (
@@ -45,11 +43,8 @@ export const SearchField = forwardRef<
     width?: number;
     onFocus?: () => void;
     onBlur?: () => void;
-    /** A list of suggestions under the field: its element id, whether it shows, and the active option's id. */
     popup?: { id: string; open: boolean; active?: string };
-    /** Shows a clear button with this label while the field has text. */
     clearLabel?: string;
-    /** Takes the whole width of its row, as in a side panel. */
     fill?: boolean;
     className?: string;
   }
@@ -122,7 +117,6 @@ export function Group({ children, style }: { children: ReactNode; style?: CSSPro
   );
 }
 
-/** A form row: 104px label column + control. In a narrow Group the label goes above the control. */
 export function FormRow({
   label,
   children,
@@ -133,7 +127,6 @@ export function FormRow({
 }: {
   label: ReactNode;
   children: ReactNode;
-  /** Override the grid columns of a wide row, e.g. "120px minmax(0,1fr)" for a longer label. */
   columns?: string;
   top?: boolean;
   error?: string | null;
@@ -178,7 +171,6 @@ export function RowValue({ children, mono }: { children: ReactNode; mono?: boole
   );
 }
 
-/** A script whose words have no spaces between them. */
 const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const LETTER_START = /^[\p{L}\p{N}]/u;
 const LETTER_END = /[\p{L}\p{N}ー]$/u;
@@ -220,7 +212,6 @@ export function wordRuns(text: string, locale?: string): string[] {
   return runs;
 }
 
-/** Text that breaks a line only between words, also in Chinese and Japanese (`wordRuns`); other nodes as they are. */
 function WordBreaks({ children }: { children: ReactNode }) {
   if (typeof children !== "string") return children;
   const lang = typeof document === "undefined" ? undefined : document.documentElement.lang || undefined;
@@ -245,7 +236,6 @@ export function EmptyState({
   body?: ReactNode;
   actions?: ReactNode;
   foot?: ReactNode;
-  /** Sized for a side panel or a popover rather than a page. */
   compact?: boolean;
 }) {
   return (
@@ -276,7 +266,6 @@ export function Tag({ name }: { name: string }) {
   );
 }
 
-/** A tag with its remove button inside, in the tag field and the hosts tag filter. */
 export function TagChip({ name, removeLabel, onRemove }: { name: string; removeLabel: string; onRemove: () => void }) {
   return (
     <span className={l.tagChip}>
@@ -289,7 +278,6 @@ export function TagChip({ name, removeLabel, onRemove }: { name: string; removeL
   );
 }
 
-/** Chips + free text input. Enter / comma adds, Backspace on empty input removes the last tag. */
 export function TagInput({
   value,
   onChange,
@@ -373,7 +361,6 @@ export function Callout({
   );
 }
 
-/** 44px tinted status tile, e.g. green cloud-check for "Synced". */
 export function StatusTile({ icon, color }: { icon: string; color: string }) {
   return (
     <div className={l.tile} style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}>

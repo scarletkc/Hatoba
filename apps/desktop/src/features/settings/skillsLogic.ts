@@ -1,12 +1,8 @@
 import type { SkillDetail, SkillFileView, SkillInput, SkillIssue, SkillView } from "@/ipc/types";
 
-/* Pure logic behind the skills section of Settings → AI (spec §13.8, AI-27): no React, no i18n. */
-
 export const SKILL_NAME_MAX = 64;
 export const SKILL_DESCRIPTION_MAX = 1024;
-/** The limit of every file, `SKILL.md` included, in bytes of UTF-8. */
 export const SKILL_FILE_MAX_BYTES = 32 * 1024;
-/** Files in one skill, `SKILL.md` included. */
 export const SKILL_MAX_FILES = 200;
 export const SKILL_MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 
@@ -14,18 +10,15 @@ const SKILL_MD = "SKILL.md";
 const MAX_PATH_DEPTH = 10;
 const MAX_PATH_BYTES = 256;
 
-// ───────────────────────── Name and description ─────────────────────────
-
 const NAME_RULE = /^[a-z0-9-]{1,64}$/;
 
-/** The built-in skill's name (AI-34), which no skill of the user's may take. */
+/** No skill of the user's may take it. */
 export const BUILTIN_SKILL_NAME = "hatoba";
 
 export const isValidSkillName = (name: string): boolean => NAME_RULE.test(name);
 
 export type NameProblem = "empty" | "invalid" | "reserved" | "taken";
 
-/** Why `name` can't be used for a skill, or null. `taken` lists the names of the other saved skills. */
 export function skillNameProblem(name: string, taken: readonly string[] = []): NameProblem | null {
   if (name === "") return "empty";
   if (!isValidSkillName(name)) return "invalid";
@@ -33,7 +26,6 @@ export function skillNameProblem(name: string, taken: readonly string[] = []): N
   return taken.includes(name) ? "taken" : null;
 }
 
-/** The message key suffix of a name problem: `aiSettings.skills.err.<suffix>`. */
 export function nameProblemKey(problem: NameProblem): "nameRequired" | "nameInvalid" | "nameReserved" | "nameTaken" {
   switch (problem) {
     case "empty":
@@ -47,7 +39,6 @@ export function nameProblemKey(problem: NameProblem): "nameRequired" | "nameInva
   }
 }
 
-/** The first unused name built from `name`: `nginx-ops` becomes `nginx-ops-2`, then `-3`. Valid names only. */
 export function suggestSkillName(name: string, taken: readonly string[]): string {
   const base = isValidSkillName(name)
     ? name
@@ -62,17 +53,15 @@ export function suggestSkillName(name: string, taken: readonly string[]): string
   }
 }
 
-/** Characters as the backend counts them (code points), without surrounding whitespace. */
+/** As the backend counts them (code points), without surrounding whitespace. */
 export const descriptionLength = (text: string): number => Array.from(text.trim()).length;
 
 const encoder = new TextEncoder();
 export const byteLength = (text: string): number => encoder.encode(text).length;
 
-// ───────────────────────── File paths ─────────────────────────
-
 /**
- * The path as the backend stores it: forward slashes, `.` and empty parts dropped. Null when it is not a safe
- * relative path: a `..` part, a root, a drive (`C:`), a control character, or beyond the depth and length limits.
+ * Null when it is not a safe relative path: a `..` part, a root, a drive (`C:`), a control character,
+ * or beyond the depth and length limits.
  */
 export function normalizeSkillPath(raw: string): string | null {
   if (/[\u0000-\u001f\u007f-\u009f]/.test(raw)) return null;
@@ -90,10 +79,7 @@ export function normalizeSkillPath(raw: string): string | null {
   return byteLength(path) <= MAX_PATH_BYTES ? path : null;
 }
 
-// ───────────────────────── The edit form ─────────────────────────
-
 export interface SkillFileDraft {
-  /** Identifies the row while the path is being edited. */
   uid: number;
   path: string;
   content: string;
@@ -120,7 +106,7 @@ export function draftFromDetail(detail: SkillDetail): SkillDraft {
   };
 }
 
-/** Whether two drafts hold the same text (the row identities do not count). */
+/** The row identities do not count. */
 export function sameDraft(a: SkillDraft, b: SkillDraft): boolean {
   return (
     a.name === b.name &&
@@ -137,7 +123,6 @@ export interface SkillProblems {
   name: NameProblem | null;
   description: "empty" | "too_long" | null;
   body: "too_large" | null;
-  /** Index for index with the draft's files. */
   files: (FileProblem | null)[];
   tooManyFiles: boolean;
   tooLarge: boolean;
@@ -172,7 +157,6 @@ export function hasProblems(p: SkillProblems): boolean {
   return !!p.name || !!p.description || !!p.body || p.files.some(Boolean) || p.tooManyFiles || p.tooLarge;
 }
 
-/** What `skill_save` takes: trimmed name, description and paths, as the backend checks them. */
 export function toSkillInput(id: string | null, enabled: boolean, draft: SkillDraft): SkillInput {
   return {
     id,
@@ -187,9 +171,6 @@ export function toSkillInput(id: string | null, enabled: boolean, draft: SkillDr
   };
 }
 
-// ───────────────────────── Import issues (AI-27) ─────────────────────────
-
-/** The message key suffix and the placeholders of an issue; the key is `aiSettings.skills.issue.<kind>`. */
 export function describeIssue(issue: SkillIssue): {
   kind: SkillIssue["kind"];
   params: Record<string, string | number>;
@@ -214,21 +195,17 @@ export function describeIssue(issue: SkillIssue): {
   }
 }
 
-// ───────────────────────── The list ─────────────────────────
-
 /** Skills by name, so the list does not move when one is edited. */
 export function sortSkills(list: readonly SkillView[]): SkillView[] {
   return [...list].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
 }
 
-/** Replaces the skill with the same ID, or adds it. */
 export function upsertSkill(list: readonly SkillView[], skill: SkillView): SkillView[] {
   return sortSkills(
     list.some((s) => s.id === skill.id) ? list.map((s) => (s.id === skill.id ? skill : s)) : [...list, skill],
   );
 }
 
-/** The last part of a picked folder or `.zip` path, without the extension, for the title of the import. */
 export function sourceName(path: string): string {
   const last = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   return last.replace(/\.zip$/i, "");

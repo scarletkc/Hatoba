@@ -1,8 +1,5 @@
-//! What command suggestions take from the server (TERM-16): the commands of the shell's own history
-//! (`~/.bash_history`, `~/.zsh_history` in either of zsh's formats, and fish's history) and the
-//! names of the commands on `PATH`. One exec channel runs `suggest.sh` as `sh -s`, as resource
-//! usage does (TERM-12), and closes once it has answered; nothing is installed or changed on the
-//! server.
+//! One exec channel runs `suggest.sh` as `sh -s`, as resource usage does, and closes once it has
+//! answered; nothing is installed or changed on the server.
 
 use std::collections::{BTreeSet, HashSet};
 use std::time::Duration;
@@ -12,11 +9,10 @@ use crate::exec::Exec;
 
 const SCRIPT: &str = include_str!("suggest.sh");
 
-/// The commands kept from the histories, as many as Hatoba's own history keeps (TERM-15).
+/// As many as Hatoba's own history keeps.
 pub const HISTORY_LIMIT: usize = 1000;
 /// Longer commands are left out, as Hatoba's own history leaves them out.
 const COMMAND_MAX_CHARS: usize = 4096;
-/// The command names kept.
 pub const COMMANDS_LIMIT: usize = 10_000;
 /// Longer command names are left out (`NAME_MAX` on Linux).
 const NAME_MAX_BYTES: usize = 255;
@@ -28,17 +24,14 @@ const HEADER: &str = "hatoba-suggest ";
 /// zsh's `Meta` byte: the byte after it is stored XOR 32 (`unmetafy` in zsh's `utils.c`).
 const ZSH_META: u8 = 0x83;
 
-/// What the server offers command suggestions.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ServerSuggestions {
     /// The shell's own history, newest first, each command once: the login shell's history first,
     /// then the others'.
     pub history: Vec<String>,
-    /// The names of the executables on `PATH`, sorted, each once.
     pub commands: Vec<String>,
 }
 
-/// Reads the histories and the command names over one exec channel of `session`.
 pub async fn read(session: &impl Exec) -> Result<ServerSuggestions, SshError> {
     let out = tokio::time::timeout(
         TIMEOUT,
@@ -49,7 +42,6 @@ pub async fn read(session: &impl Exec) -> Result<ServerSuggestions, SshError> {
     Ok(parse(&out.stdout))
 }
 
-/// The parts of the script's output, in the order the script prints them.
 #[derive(Default)]
 struct Parts<'a> {
     shell: String,
@@ -63,7 +55,6 @@ const SECTIONS: [&str; 6] = ["shell", "bash", "zsh", "fish", "path", "end"];
 
 fn split(stdout: &[u8]) -> Parts<'_> {
     let mut parts = Parts::default();
-    // The index in SECTIONS of the part being read; None before the first header.
     let mut at: Option<usize> = None;
     for line in stdout.split(|&b| b == b'\n') {
         let next = at.map_or(0, |i| i + 1);
@@ -177,7 +168,6 @@ fn zsh_history(lines: &[&[u8]]) -> Vec<String> {
     commands
 }
 
-/// The command of a line in zsh's extended format, `: 1700000000:0;git status`.
 fn extended_command(line: &[u8]) -> Option<&[u8]> {
     let rest = line.strip_prefix(b": ")?;
     let semi = rest.iter().position(|&b| b == b';')?;
@@ -186,7 +176,6 @@ fn extended_command(line: &[u8]) -> Option<&[u8]> {
     (digits(start) && digits(&elapsed[1..])).then_some(&rest[semi + 1..])
 }
 
-/// Undoes zsh's metafication of the bytes it stores: `Meta` and the byte after it XOR 32.
 fn unmetafy(line: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(line.len());
     let mut bytes = line.iter();

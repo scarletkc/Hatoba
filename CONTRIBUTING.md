@@ -62,8 +62,8 @@ considered.
 - **Sync problem**: also whether you sync through a Worker or directly to D1,
   and for a Worker, the `version` that its `/v1/health` endpoint reports.
 - **Change to security, encryption, data formats, or the sync protocol**: the
-  [architecture and requirements](docs/hatoba-spec.md) document defines how
-  these must behave. Agree on the change in the issue first, and change the
+  [architecture and requirements](docs/hatoba-spec.md) document holds the
+  rules they keep. Agree on the change in the issue first, and change the
   document in the same pull request as the code.
 
 Logs leave out secrets and terminal content, but read them before attaching and
@@ -174,11 +174,13 @@ Before requesting review:
   (`@hatoba/ui`), take icons from Phosphor through the `Icon` component (the
   app bundles them and loads no icons from the network), and put copy in
   `apps/desktop/src/i18n/locales/`.
-- When behavior changes, update the
-  [architecture and requirements](docs/hatoba-spec.md) and any other affected
-  docs in the same pull request; the
-  [built-in skill](docs/development.md#keep-the-built-in-skill-current) is
-  the easiest to forget. Write documentation in English.
+- The code is the source of truth for what Hatoba does. Docs hold what it
+  can't show: how to build, use, and release the app, the rules and the scope,
+  the contracts with what is deployed separately, and why a decision was made.
+  Update a doc when the change touches what it holds, and don't add a
+  description of how the code works. When behavior changes, update the
+  [built-in skill](docs/development.md#keep-the-built-in-skill-current), which
+  describes the app to its users. Write documentation in English.
 - Change a schema by adding a migration, never by editing an existing one:
   `MIGRATIONS` in `crates/hatoba-core/src/store.rs` for the local database,
   and `workers/sync/migrations/` for D1. Vaults and Workers that already ran a

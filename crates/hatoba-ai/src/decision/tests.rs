@@ -1,5 +1,3 @@
-//! Decision requests against a mock server: System One, Workers AI, and chat models in its place.
-
 use serde_json::{Value, json};
 use wiremock::matchers::{body_partial_json, header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -13,7 +11,6 @@ fn provider(base_url: String, protocol: Protocol) -> ProviderConfig {
     crate::test_support::provider(protocol, base_url, KEY)
 }
 
-/// Two yes-or-no questions.
 fn questions() -> BTreeMap<String, Question> {
     BTreeMap::from([
         (
@@ -35,7 +32,6 @@ fn state() -> Value {
     json!({"message": "I was charged twice!"})
 }
 
-/// System One's answers to [`questions`], as TypeSafe documents them.
 fn system_one_answers() -> Value {
     json!({
         "angry": {"type": "noul", "noul": 0.95},
@@ -70,8 +66,7 @@ async fn ask(provider: &ProviderConfig, model: &str) -> Result<Evaluation, AiErr
     .await
 }
 
-/// A state whose members are in the order its caller wants, unlike the sorted keys of a
-/// [`Value`]: what stays the same first, then what changes.
+/// A state whose members are in the order its caller wants, unlike the sorted keys of a [`Value`].
 #[derive(Serialize)]
 struct GrowingState {
     zeta_stays: &'static str,
@@ -104,7 +99,6 @@ fn questions_serialize_in_system_ones_format() {
         serde_json::to_value(&bare).unwrap(),
         json!({"type": "noul", "instructions": {"ask": "x"}})
     );
-    // Only yes-or-no questions are asked.
     assert!(
         serde_json::from_value::<Question>(
             json!({"type": "score", "instructions": "x", "criteria": ["a", "b"]})
@@ -112,10 +106,6 @@ fn questions_serialize_in_system_ones_format() {
         .is_err()
     );
 }
-
-// ---------------------------------------------------------------------------------------------
-// System One
-// ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn system_one_posts_state_and_questions_and_reads_the_answers() {
@@ -173,7 +163,6 @@ async fn the_state_keeps_the_order_of_its_members() {
     .await
     .unwrap();
     let raw = &raw_bodies(&server).await[0];
-    // The body as TypeSafe documents it, and the state as its type orders it, not sorted.
     let at = |text: &str| raw.find(text).unwrap();
     assert!(at("\"model\"") < at("\"state\"") && at("\"state\"") < at("\"questions\""));
     assert!(at("\"zeta_stays\"") < at("\"middle_grows\""));
@@ -238,7 +227,6 @@ async fn workers_ai_takes_the_model_in_the_url_and_wraps_the_answers_in_result()
         "https://api.cloudflare.com/client/v4/accounts/a/ai/run/@cf/cloudflare/clef"
     );
     assert_eq!(model, "clef");
-    // A base URL pasted with a model after `/ai/run` runs the provider's model.
     let pasted = Url::parse(
         "https://api.cloudflare.com/client/v4/accounts/a/ai/run/@cf/cloudflare/clef-flash",
     )
@@ -249,7 +237,6 @@ async fn workers_ai_takes_the_model_in_the_url_and_wraps_the_answers_in_result()
         "https://api.cloudflare.com/client/v4/accounts/a/ai/run/@cf/cloudflare/clef"
     );
     assert_eq!(model, "clef");
-    // `/ai/running` is no Workers AI path.
     let (url, _) = system_one_target(&Url::parse("http://x.local/ai/running").unwrap(), "jev");
     assert_eq!(url.as_str(), "http://x.local/ai/running/systemone");
     let (url, model) = system_one_target(&Url::parse("http://jev.local:8080").unwrap(), "jev");
@@ -289,7 +276,6 @@ async fn system_one_answers_that_are_missing_mistyped_or_out_of_range_are_malfor
         assert!(matches!(err, AiError::Protocol(_)), "{body}: {err:?}");
     }
 
-    // A probability that rounding puts just outside 0 to 1 counts, clamped.
     let mut rounded = system_one_answers();
     rounded["angry"] = json!({"type": "noul", "noul": 1.000_000_1});
     let evaluation = read_system_one(&json!({"answers": rounded}), &questions()).unwrap();
@@ -339,10 +325,6 @@ async fn questions_that_system_one_does_not_allow_are_refused_without_a_request(
     assert!(server.received_requests().await.unwrap().is_empty());
 }
 
-// ---------------------------------------------------------------------------------------------
-// A chat model in System One's place
-// ---------------------------------------------------------------------------------------------
-
 /// What a chat model answers for [`questions`].
 fn model_arguments() -> Value {
     json!({
@@ -383,7 +365,6 @@ fn assert_answered(evaluation: &Evaluation) {
     assert_eq!(evaluation.answers["urgent"], Answer::Noul { noul: 0.2 });
 }
 
-/// The tool's properties as the request body orders them: each is the only `"id":{` in it.
 fn property_order(raw: &str) -> Vec<String> {
     ["notes", "angry", "urgent"]
         .iter()
@@ -419,7 +400,6 @@ async fn a_chat_completions_model_answers_through_one_forced_tool() {
 
     let raw = raw_bodies(&server).await;
     assert_eq!(raw.len(), 1);
-    // `notes` comes first, before the answers, whatever serde_json's map order.
     assert_eq!(property_order(&raw[0])[0], "notes");
     let body: Value = serde_json::from_str(&raw[0]).unwrap();
     assert_eq!(body["model"], "gpt-5-mini");
@@ -504,11 +484,9 @@ async fn an_anthropic_model_answers_through_one_forced_tool_without_thinking() {
         assert!(body.get(absent).is_none(), "{absent}");
     }
     assert_eq!(body["messages"].as_array().unwrap().len(), 1);
-    // Without a key to cache before, the message is one text and nothing is cached.
     assert!(body["messages"][0]["content"].is_string());
     assert!(!raw.contains("cache_control"));
 
-    // A model with a smaller output limit is asked for no more than it has.
     let small = ModelSpec {
         max_output_tokens: Some(1024),
         ..ModelSpec::new("small")
@@ -564,7 +542,6 @@ async fn an_anthropic_request_caches_the_state_up_to_the_shared_start_given() {
     let body = &bodies(&server).await[0];
     let content = body["messages"][0]["content"].as_array().unwrap();
     assert_eq!(content.len(), 2);
-    // The first block is the start that stays the same, ending in a cache breakpoint.
     assert_eq!(
         content[0],
         json!({
@@ -579,23 +556,18 @@ async fn an_anthropic_request_caches_the_state_up_to_the_shared_start_given() {
     assert!(rest.contains("<question id=\"urgent\""));
     assert!(content[1].get("cache_control").is_none());
 
-    // Together they are the message a request without a breakpoint sends, as Chat Completions
-    // does, whose provider caches the start of a prompt by itself.
     let whole = format!("{}{rest}", content[0]["text"].as_str().unwrap());
     assert_answered(&send(Protocol::ChatCompletions, "middle_grows", 0).await);
     let body = &bodies(&server).await[1];
     assert_eq!(body["messages"][1]["content"], json!(whole));
     assert!(!body.to_string().contains("cache_control"));
 
-    // A key the state does not have at its top level splits nothing.
     assert_answered(&send(Protocol::Anthropic, "one", 0).await);
     assert_eq!(
         bodies(&server).await[2]["messages"][0]["content"],
         json!(whole)
     );
 
-    // A list that grows at its end shares its first items: the start ends after the last of
-    // them, before the comma, so it is the same once the list has more.
     assert_answered(&send(Protocol::Anthropic, "middle_grows", 1).await);
     let content = &bodies(&server).await[3]["messages"][0]["content"];
     assert_eq!(
@@ -638,23 +610,18 @@ fn the_shared_start_ends_before_a_member_or_after_items_of_a_list() {
     let head = |key: &'static str, items: usize| {
         shared_end(&text, SharedStart { key, items }).map(|end| &text[..end])
     };
-    // Before the member: what the state holds ahead of it.
     assert_eq!(head("messages", 0), Some("{\n  \"host\": \"web-01\","));
     assert_eq!(head("missing", 2), None);
-    // After items of a list of objects, whatever they hold: the comma after the last is not
-    // part of the start.
     let first = head("messages", 1).unwrap();
     assert!(first.ends_with("\"text\": \"restart [nginx],\"\n    }"));
     assert_eq!(head("messages", 2).unwrap(), format!("{first},\n    {{}}"));
     let third = head("messages", 3).unwrap();
     assert!(third.ends_with("\"text\": \"{\"\n    }") && third.contains("\"b\": ["));
     assert!(!third.contains("nested"));
-    // A list with fewer items shares them all, up to its closing bracket.
     let all = head("messages", 4).unwrap();
     assert!(all.ends_with("\"deeper\"\n      ]\n    ]"));
     assert_eq!(head("messages", 9), Some(all));
     assert!(text[all.len()..].starts_with("\n  ],\n  \"notes\": ["));
-    // Items that are strings, also ones that look like an opening or end in a comma.
     assert!(
         head("notes", 1)
             .unwrap()
@@ -666,7 +633,6 @@ fn the_shared_start_ends_before_a_member_or_after_items_of_a_list() {
             .unwrap()
             .ends_with("\"ends with a comma,\"")
     );
-    // An empty list and a member that is no list share what comes before them.
     let before_empty = head("empty", 0).unwrap();
     assert!(before_empty.ends_with("\"ends with a comma,\"\n  ],"));
     assert_eq!(head("empty", 3), Some(before_empty));
@@ -747,7 +713,6 @@ async fn a_responses_model_answers_through_one_forced_tool_without_storing_it() 
             .starts_with("<state>\n{\n  \"message\": \"I was charged twice!\"\n}\n</state>")
     );
 
-    // A server that does not take a named tool gets auto, and an answer in text still counts.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(body_partial_json(
@@ -803,7 +768,6 @@ async fn a_provider_that_refuses_a_forced_tool_gets_auto_and_a_request_to_call_i
     let user = sent[1]["messages"][0]["content"].as_str().unwrap();
     assert!(user.ends_with("\n\nAnswer by calling the answer tool."));
 
-    // Chat Completions: a server that does not take a named tool_choice.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(body_partial_json(
@@ -823,7 +787,6 @@ async fn a_provider_that_refuses_a_forced_tool_gets_auto_and_a_request_to_call_i
     assert_answered(&ask(&p, "deepseek-reasoner").await.unwrap());
     assert_eq!(bodies(&server).await.len(), 2);
 
-    // Any other 4xx is not retried.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(
@@ -904,7 +867,6 @@ async fn chat_model_answers_out_of_range_or_missing_are_malformed() {
         assert!(matches!(err, AiError::Protocol(_)), "{arguments}: {err:?}");
     }
 
-    // No tool call and no JSON at all.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
@@ -925,7 +887,6 @@ fn chat_model_numbers_in_strings_are_read_and_rounding_is_clamped() {
     let answers = derive_answers(&questions(), arguments.as_object().unwrap()).unwrap();
     assert_eq!(answers["angry"], Answer::Noul { noul: 0.25 });
     assert_eq!(answers["urgent"], Answer::Noul { noul: 0.0 });
-    // A value rounded just past 1 counts as 1.
     assert_eq!(probability(&json!(1.000_000_1)), Some(1.0));
     assert_eq!(probability(&json!(1.01)), None);
     assert_eq!(probability(&json!(f64::MAX)), None);

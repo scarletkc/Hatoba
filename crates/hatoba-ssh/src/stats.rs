@@ -1,10 +1,6 @@
-//! Resource usage of a Linux or macOS server, sampled over the session (TERM-12).
-//!
-//! [`SshSession::open_stats`] runs `sh -s` on an exec channel and sends it `stats.sh` on stdin,
-//! so nothing is installed on the server and the user's login shell only has to start `sh`.
-//! The script prints a block of `/proc` readings each interval, on macOS the same readings from
-//! its own tools in the same format; [`Parser`] turns each block into a [`Sample`], and two
-//! consecutive samples give the rates in [`ServerStats`].
+//! [`SshSession::open_stats`] runs `sh -s` on an exec channel and sends it `stats.sh` on stdin, so
+//! nothing is installed on the server and the user's login shell only has to start `sh`. On macOS
+//! the script prints the same readings from its own tools in the same format.
 
 use std::time::Duration;
 
@@ -19,13 +15,11 @@ use tokio_util::sync::CancellationToken;
 use crate::error::SshError;
 use crate::session::{SshSession, wait_request_reply};
 
-/// The sampling script. It takes the interval in whole seconds as `$1`.
 const SCRIPT: &str = include_str!("stats.sh");
 /// Readings are small and replace each other: a reader that falls behind loses old ones.
 const EVENT_CAPACITY: usize = 4;
 /// A line longer than this is not one the script prints, and is dropped.
 const MAX_LINE: usize = 4096;
-/// How much of the script's stderr is kept to explain a failure.
 const MAX_STDERR: usize = 2048;
 /// `command not found` from the login shell: the server has no `sh`.
 const EXIT_NOT_FOUND: u32 = 127;
@@ -61,32 +55,25 @@ const FILE_MOUNTS: &[&str] = &["/etc/hosts", "/etc/hostname", "/etc/resolv.conf"
 pub struct ServerStats {
     /// Busy share of all CPUs since the previous reading, 0–100. `None` in the first reading.
     pub cpu_percent: Option<f64>,
-    /// Number of CPUs.
     pub cpus: Option<u32>,
-    /// Load averages over 1, 5 and 15 minutes.
     pub load: Option<[f64; 3]>,
-    /// Physical memory.
     pub mem_total: Option<u64>,
     /// Memory in use: the total less what the kernel counts as available (on macOS, what
     /// Activity Monitor counts as used).
     pub mem_used: Option<u64>,
     /// Swap space; zero when the server has none.
     pub swap_total: Option<u64>,
-    /// Swap in use.
     pub swap_used: Option<u64>,
     /// Receive rate since the previous reading, summed over
     /// [`net_interfaces`](Self::net_interfaces).
     pub net_rx_rate: Option<u64>,
-    /// Send rate since the previous reading.
     pub net_tx_rate: Option<u64>,
     /// Bytes received over [`net_interfaces`](Self::net_interfaces) since each came up, which
     /// is usually when the server booted.
     pub net_rx_total: Option<u64>,
-    /// Bytes sent, counted the same way.
     pub net_tx_total: Option<u64>,
     /// The interfaces counted: those of the default routes, or else all but loopback.
     pub net_interfaces: Vec<String>,
-    /// Size of the root filesystem.
     pub disk_total: Option<u64>,
     /// Space used on the root filesystem; on macOS, on its APFS container, whose volumes share
     /// the space.
@@ -94,7 +81,6 @@ pub struct ServerStats {
     /// Space available to unprivileged users on the root filesystem (`df` leaves out the
     /// blocks reserved for root, so used and available can add up to less than the total).
     pub disk_available: Option<u64>,
-    /// Time since the server booted, in seconds.
     pub uptime_secs: Option<u64>,
     /// Every mounted filesystem that stores files, in the order `df` lists them, when sampling
     /// asked for them ([`SshSession::open_dashboard_stats`]): not the memory-backed or kernel
@@ -108,43 +94,33 @@ pub struct ServerStats {
 /// The space on one mounted filesystem, in bytes, as `df -P` reports it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MountStats {
-    /// What is mounted, such as `/dev/sda1` or `nas:/export`.
     pub source: String,
-    /// Where it is mounted, such as `/home`.
     pub mount_point: String,
-    /// Size of the filesystem.
     pub total: u64,
-    /// Space used.
     pub used: u64,
-    /// Space available to unprivileged users.
     pub available: u64,
 }
 
-/// What sampling reports.
 #[derive(Debug, Clone)]
 pub enum StatsEvent {
-    /// A reading, one per interval.
     Stats(Box<ServerStats>),
     /// The server runs neither Linux nor macOS, so there is nothing to read. Carries the
     /// system's name (such as `FreeBSD`), empty when unknown. Sent once, last.
     Unsupported(String),
-    /// Sampling stopped on its own: the script failed or the connection ended. Sent once, last.
+    /// Sent once, last.
     Ended(SshError),
 }
 
-/// Sampling that runs until [`stop`](Self::stop) is called or the handle is dropped.
 #[derive(Debug)]
 pub struct StatsHandle {
     cancel: CancellationToken,
 }
 
 impl StatsHandle {
-    /// Stops sampling and closes its channel. No further events are sent.
     pub fn stop(&self) {
         self.cancel.cancel();
     }
 
-    /// `true` until sampling is stopped or ends on its own.
     pub fn is_running(&self) -> bool {
         !self.cancel.is_cancelled()
     }
@@ -156,7 +132,6 @@ impl Drop for StatsHandle {
     }
 }
 
-/// Reports a system the script does not read at once: nothing is run on the server.
 pub(crate) fn unsupported(system: &str) -> (StatsHandle, mpsc::Receiver<StatsEvent>) {
     let (tx, rx) = mpsc::channel(1);
     let _ = tx.try_send(StatsEvent::Unsupported(system.to_owned()));
@@ -165,9 +140,8 @@ pub(crate) fn unsupported(system: &str) -> (StatsHandle, mpsc::Receiver<StatsEve
     (StatsHandle { cancel }, rx)
 }
 
-/// Runs the script every `interval`; with `mounts`, it also lists every filesystem now and then
-/// (the dashboard, HOST-14), which the terminal's readout leaves out so that a network
-/// filesystem that stopped answering cannot slow it down.
+/// With `mounts`, it also lists every filesystem now and then, which the terminal's readout leaves
+/// out so that a network filesystem that stopped answering cannot slow it down.
 pub(crate) async fn start(
     session: &SshSession,
     mut channel: Channel<Msg>,
@@ -194,7 +168,6 @@ pub(crate) async fn start(
     Ok((StatsHandle { cancel }, rx))
 }
 
-/// Parses the script's output into readings until sampling stops.
 async fn pump(
     mut reader: ChannelReadHalf,
     writer: ChannelWriteHalf<Msg>,
@@ -266,7 +239,6 @@ async fn pump(
     let _ = tx.send(event).await;
 }
 
-/// Describes how the script ended, with the last line it wrote to stderr.
 fn script_error(exit_status: Option<u32>, stderr: &[u8]) -> SshError {
     let stderr = String::from_utf8_lossy(stderr);
     let last = stderr.lines().map(str::trim).rfind(|l| !l.is_empty());
@@ -287,19 +259,14 @@ fn truncate(s: &str, max: usize) -> &str {
     }
 }
 
-// ───────────────────────── Parsing ─────────────────────────
-
-/// What a line of the script's output completes.
 #[derive(Debug, PartialEq)]
 enum Parsed {
     Sample(Box<Sample>),
     Unsupported(String),
 }
 
-/// The block of output a line belongs to, from the last `@name` marker.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 enum Section {
-    /// Before the first marker (such as what a login script printed) or after an unknown one.
     #[default]
     None,
     Cpu,
@@ -311,16 +278,13 @@ enum Section {
     Mounts,
 }
 
-/// CPU time from the `cpu` line of `/proc/stat`, in clock ticks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct CpuTimes {
     /// user, nice, system, idle, iowait, irq, softirq and steal (guest time is part of user).
     total: u64,
-    /// idle and iowait.
     idle: u64,
 }
 
-/// `/proc/meminfo` values, in kB.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 struct MemInfo {
     total: Option<u64>,
@@ -333,7 +297,6 @@ struct MemInfo {
     swap_free: Option<u64>,
 }
 
-/// One line of `df -kP`, in kB.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Disk {
     total: u64,
@@ -341,7 +304,6 @@ struct Disk {
     available: u64,
 }
 
-/// One line of `df -kP` with its filesystem, its type (`-` when unknown) and its mount point.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Mount {
     fstype: String,
@@ -350,13 +312,11 @@ struct Mount {
     disk: Disk,
 }
 
-/// The raw readings of one block.
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Sample {
     cpus: Option<u32>,
     cpu: Option<CpuTimes>,
     mem: MemInfo,
-    /// Bytes received and sent since boot, summed over `interfaces`.
     net: Option<(u64, u64)>,
     interfaces: Vec<String>,
     load: Option<[f64; 3]>,
@@ -366,7 +326,6 @@ struct Sample {
     mounts: Vec<Mount>,
 }
 
-/// Splits the script's output into lines and collects them into samples.
 #[derive(Debug, Default)]
 struct Parser {
     buf: Vec<u8>,
@@ -375,7 +334,6 @@ struct Parser {
     cpus: Option<u32>,
     /// The filesystems of the block being read, once it has an `@mounts` section.
     block_mounts: Option<Vec<Mount>>,
-    /// The filesystems the last block with an `@mounts` section listed.
     mounts: Vec<Mount>,
 }
 
@@ -608,8 +566,6 @@ fn apfs_container(source: &str) -> Option<&str> {
 const KB: u64 = 1024;
 
 impl Sample {
-    /// The reading this sample gives, with the CPU share and rates since `prev` (the previous
-    /// sample and the time since it arrived).
     fn stats(&self, prev: Option<(&Sample, Duration)>) -> ServerStats {
         let mem = &self.mem;
         let available = mem.available.or_else(|| {
@@ -677,7 +633,6 @@ impl Sample {
         stats
     }
 
-    /// The filesystems that store files, each space once ([`space_of`]).
     fn mount_stats(&self) -> Vec<MountStats> {
         let mut seen = std::collections::HashSet::new();
         self.mounts
@@ -789,7 +744,6 @@ Filesystem     1024-blocks     Used Available Capacity Mounted on
         let samples = samples(OUTPUT);
         // The block arrived 5 s after the last one locally, but 2 s passed on the server.
         let stats = samples[1].stats(Some((&samples[0], Duration::from_secs(5))));
-        // 1000 ticks passed, 600 of them idle or waiting for I/O.
         assert_eq!(stats.cpu_percent, Some(40.0));
         assert_eq!(stats.net_rx_rate, Some(200_000));
         assert_eq!(stats.net_tx_rate, Some(50_000));
@@ -855,7 +809,6 @@ Filesystem     1024-blocks     Used Available Capacity Mounted on
         let stats = reset.stats(Some((&before, Duration::from_secs(2))));
         assert_eq!(stats.net_rx_rate, None);
         assert_eq!(stats.net_tx_rate, Some(500));
-        // No CPU time passed: no share rather than a division by zero.
         assert_eq!(stats.cpu_percent, None);
 
         let moved = Sample {
@@ -1006,7 +959,6 @@ ext4 /dev/sdb1 500 400 100 80% /data
 ",
         );
         let count = |i: usize| samples[i].stats(None).mounts.len();
-        // The block without a list repeats the last one; an empty list replaces it.
         assert_eq!((count(0), count(1), count(2)), (1, 1, 0));
     }
 
@@ -1023,7 +975,6 @@ ext4 /dev/sdb1 500 400 100 80% /data
             .collect();
         let samples = samples(&format!("@mounts\n{many}@end\n"));
         assert_eq!(samples[0].stats(None).mounts.len(), MAX_MOUNTS);
-        // Lines past the cap, with no end in sight, are not kept.
         let mut parser = Parser::default();
         let mut out = Vec::new();
         parser.feed(b"@mounts\n", &mut out);
@@ -1162,7 +1113,6 @@ msdos /dev/disk6s1 100 10 90 10% /Volumes/CARD
         assert_eq!(apfs_container("map auto_home"), None);
     }
 
-    /// The script on this machine, through the parser.
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn the_script_reads_this_machine() {

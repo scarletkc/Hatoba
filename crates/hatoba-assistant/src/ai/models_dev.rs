@@ -1,10 +1,10 @@
-//! AI-03: models.dev's data, which fills in what providers' model lists leave out
+//! models.dev's data fills in what providers' model lists leave out
 //! ([`hatoba_ai::models::models_dev`]). The snapshot Hatoba ships knows the models released
-//! before the version, and a released model's limits and levels do not change, so models.dev is
-//! asked only about a model a fetched list leaves incomplete that the data in use does not know:
-//! one newer than the snapshot, or one models.dev does not have. Once a fetch answered for a model,
-//! the run does not ask about it again; after a failed fetch, the next list does. The form saves
-//! what is filled in, and requests use what was saved.
+//! before the version, and a released model's limits and levels do not change, so models.dev
+//! is asked only about a model a fetched list leaves incomplete that the data in use does not
+//! know: one newer than the snapshot, or one models.dev does not have. Once a fetch answered
+//! for a model, the run does not ask about it again; after a failed fetch, the next list
+//! does. The form saves what is filled in, and requests use what was saved.
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -14,10 +14,8 @@ use hatoba_ai::models::{ModelInfo, models_dev};
 use hatoba_ai::provider::Protocol;
 use tokio_util::sync::CancellationToken;
 
-/// How long a model list waits for models.dev's data; a slower fetch goes on in the background.
 const LIST_WAIT: Duration = Duration::from_secs(5);
 
-/// The model ids a fetch of this run asked models.dev about.
 static ASKED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 /// Held while models.dev's data is fetched, so fetches run one at a time and an older one never
 /// replaces newer data.
@@ -27,8 +25,6 @@ fn asked() -> MutexGuard<'static, BTreeSet<String>> {
     ASKED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The models of `models` to ask models.dev about: those the list leaves without a limit or
-/// levels that `known` does not know and no fetch of this run asked about.
 fn to_ask(
     models: &[ModelInfo],
     known: impl Fn(&str) -> bool,
@@ -44,11 +40,9 @@ fn to_ask(
         .collect()
 }
 
-/// Fills in what a fetched model list of a `protocol` provider leaves out, after fetching
-/// models.dev's data when [`to_ask`] finds a model to ask about. A failed fetch leaves the data in
-/// use as it was.
+/// A failed fetch leaves the data in use as it was.
 pub async fn fill_list(http: reqwest::Client, protocol: Protocol, models: &mut [ModelInfo]) {
-    // A System One model only decides (AI-47), and nothing is filled in for it.
+    // A System One model only decides, and nothing is filled in for it.
     if protocol == Protocol::SystemOne {
         return;
     }

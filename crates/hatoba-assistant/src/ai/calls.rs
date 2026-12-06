@@ -1,7 +1,3 @@
-//! The tool calls of a response (§13.1): the results the frontend reports and the tools that
-//! run here, both stored in the order of the calls, and the preview an approval card shows for
-//! `edit_file` and `write_file` (AI-39).
-
 use std::sync::{Arc, Mutex};
 
 use hatoba_ai::AiError;
@@ -31,11 +27,6 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::now_ms;
 
 impl AiManager {
-    /// `ai_tool_result`: stores a result the frontend produced (`read_terminal`, `send_input`, a
-    /// rejection). The call must belong to the conversation's newest response, have no result,
-    /// and not be running in Rust. With `judged`, the result keeps the judge's verdict (AI-47).
-    /// It is stored once every earlier call of the response has a result
-    /// ([`Self::in_call_order`]).
     pub async fn tool_result(
         &self,
         vault: &SharedVault,
@@ -87,10 +78,6 @@ impl AiManager {
         Ok(view)
     }
 
-    /// `ai_tool_run`: runs a tool that runs in Rust and stores its result. Every failure of the
-    /// tool itself is an `error` result; only a precondition (locked, unknown conversation or
-    /// call, a call that already has a result or is running) rejects. With `judged`, the result
-    /// keeps the judge's verdict (AI-47).
     #[expect(
         clippy::too_many_arguments,
         reason = "the arguments of `ai_tool_run`, with the shared vault and the app"
@@ -133,9 +120,9 @@ impl AiManager {
             };
             let op = self.start_call(conversation_id, tool_call_id, kind)?;
             let mut place = files::Place::default();
-            // AI-41: snapshots are kept by call id, so a call whose id another call of its
-            // response shares (stored by an older build) keeps none: neither block could tell
-            // whose change it holds.
+            // Snapshots are kept by call id, so a call whose id another call of its response shares
+            // (stored by an older build) keeps none: neither block could tell whose change it
+            // holds.
             let keeps = !shares_id(&entries, tool_call_id);
             // Counted under the guard a lock takes first, so the lock sees every write.
             let writing = session_id
@@ -199,7 +186,7 @@ impl AiManager {
         };
         self.ran(&op, ran);
         // The tool's channel is closed: while its result waits for the earlier calls', the panel
-        // may start another call that opens one (§13.1).
+        // may start another call that opens one.
         if let Some(turn) = self.running(conversation_id) {
             turn.emit(AiTurnEvent::ToolRan {
                 tool_call_id: tool_call_id.to_owned(),
@@ -243,8 +230,8 @@ impl AiManager {
                         content,
                         judged,
                     )?;
-                    // The model sees the file now that the result is stored (AI-38…40), under
-                    // the guard that a stop or the lock would have taken first.
+                    // The model sees the file now that the result is stored, under the guard that a
+                    // stop or the lock would have taken first.
                     if let Some((response, file)) = shown {
                         self.0.seen.insert(conversation_id, &response, file);
                     }
@@ -261,12 +248,11 @@ impl AiManager {
         })
     }
 
-    /// Stores the result of the open call `tool_call_id` with `store`, in the order of the calls
-    /// (§13.1): while the conversation's turn runs and is not being stopped (`cancel`), only once
-    /// every earlier call of its response has a result, whichever finishes first. Before that it
-    /// waits, and is woken when a result of the turn is stored or the turn ends. `check` runs
-    /// first each time, under the same vault guard, with the entries from the response on: an
-    /// error or a value ends the wait without storing.
+    /// While the conversation's turn runs and is not being stopped (`cancel`), the result is
+    /// stored only once every earlier call of its response has a result, whichever finishes
+    /// first. Before that it waits, and is woken when a result of the turn is stored or the
+    /// turn ends. `check` runs first each time, under the same vault guard, with the entries
+    /// from the response on: an error or a value ends the wait without storing.
     async fn in_call_order<T>(
         &self,
         vault: &SharedVault,
@@ -310,9 +296,9 @@ impl AiManager {
         }
     }
 
-    /// `web_search` with the search of the model's own provider (AI-14). A provider of no known
-    /// search ([`NativeSearch::Other`]) that turns it away gets the same result for later calls
-    /// with its base URL and model, without a request, until the app quits.
+    /// A provider of no known search ([`NativeSearch::Other`]) that turns it away gets the same
+    /// result for later calls with its base URL and model, without a request, until the app
+    /// quits.
     async fn native_search(
         &self,
         provider: &ProviderConfig,
@@ -343,9 +329,8 @@ impl AiManager {
         }
     }
 
-    /// `search_tools` (AI-45): searches the MCP tools the running turn's requests use, refreshed
-    /// as for a request first, so a server that sent `tools/list_changed` during the turn is
-    /// relisted before the search, and keeps them as the conversation's latest tools, so a call
+    /// Refreshed as for a request first, so a server that sent `tools/list_changed` during the
+    /// turn is relisted before the search, and kept as the conversation's latest tools, so a call
     /// of a tool the search found resolves to it. Without a running turn, which a call of the
     /// turn's newest response always has, the conversation's latest tools.
     async fn search_tools(
@@ -380,11 +365,8 @@ impl AiManager {
         )
     }
 
-    /// `ai_file_preview` (AI-39, AI-40): the change an open `edit_file` or `write_file` call
-    /// would make, for its approval card, with `edited_arguments` when the user edits the call on
-    /// the card. The file is read once per call; what was read is kept for the run, which writes
-    /// only over that content. The read is an op of the conversation, so a stop or the lock ends
-    /// it.
+    /// The file is read once per call; what was read is kept for the run, which writes only over
+    /// that content. The read is an op of the conversation, so a stop or the lock ends it.
     pub async fn file_preview(
         &self,
         vault: &SharedVault,
@@ -458,9 +440,6 @@ impl AiManager {
         Ok(files::preview_of(&job, &base, seen))
     }
 
-    /// Stores a tool result, sends it on the running turn's channel and wakes the turn. The
-    /// judge's verdict on the call (AI-47) goes with the result when Auto decided the call
-    /// (`judged`), and is dropped otherwise.
     pub(super) fn store_result(
         &self,
         v: &mut Vault,
@@ -491,11 +470,8 @@ impl AiManager {
     }
 }
 
-/// The line a result starts with when the user edited the call before it ran (AI-17).
 pub(super) const EDIT_NOTE: &str = "The user edited the arguments before the call ran; it ran with";
 
-/// Where an open call is, for the file tools' record of what the model has seen (§13.4): the
-/// response that made it, which is the newest, and the entries in the conversation's context.
 fn file_place(conversation: &AiConversation, entries: &Entries) -> files::Place {
     let newest = entries
         .list
@@ -508,18 +484,15 @@ fn file_place(conversation: &AiConversation, entries: &Entries) -> files::Place 
     }
 }
 
-/// Whether a call before the open call `tool_call_id` in the conversation's newest response has
-/// no result yet.
 fn earlier_call_open(entries: &Entries, tool_call_id: &str) -> AppResult<bool> {
     let (from, index) = open_call_at(entries, tool_call_id)?;
     let answered = pair_results(&entries.list[from..]);
     Ok((0..index).any(|c| !answered.contains_key(&(0, c))))
 }
 
-/// The call `tool_call_id` of the conversation's newest response, when it has no result yet.
-/// Results answer the calls with their id in order (`fix_up_missing_results`), so of calls that
-/// share an id (stored before such calls got their results in [`store_response`]), the open one
-/// is the first that no result answers.
+/// Results answer the calls with their id in order (`fix_up_missing_results`), so of calls
+/// that share an id (stored before such calls got their results in [`store_response`]), the
+/// open one is the first that no result answers.
 pub(super) fn open_call(entries: &Entries, tool_call_id: &str) -> AppResult<AiToolCall> {
     let (at, index) = open_call_at(entries, tool_call_id)?;
     let call = &calls_of(&entries.list[at])[index];
@@ -530,9 +503,6 @@ pub(super) fn open_call(entries: &Entries, tool_call_id: &str) -> AppResult<AiTo
     })
 }
 
-/// Where the open call `tool_call_id` is: the index of the conversation's newest response in
-/// `entries`, and the call's index in it. The call must belong to that response and have no
-/// result; of calls that share its id (stored by an older build), the first without one.
 pub(super) fn open_call_at(entries: &Entries, tool_call_id: &str) -> AppResult<(usize, usize)> {
     let newest = entries
         .list
@@ -562,7 +532,6 @@ pub(super) fn open_call_at(entries: &Entries, tool_call_id: &str) -> AppResult<(
     Ok((from, index))
 }
 
-/// The tool calls of an entry: an assistant entry's, none for any other.
 pub(super) fn calls_of(entry: &AiEntry) -> &[ToolCall] {
     match &entry.body {
         EntryBody::Assistant(a) => &a.tool_calls,
@@ -570,7 +539,6 @@ pub(super) fn calls_of(entry: &AiEntry) -> &[ToolCall] {
     }
 }
 
-/// A result's stored text: with the edit note in front when the user changed the call (AI-17).
 fn result_content(status: ToolStatus, content: String, edited: Option<&str>) -> String {
     match (status, edited.map(str::trim).filter(|a| !a.is_empty())) {
         (ToolStatus::Ok | ToolStatus::Error, Some(arguments)) => {
@@ -580,7 +548,6 @@ fn result_content(status: ToolStatus, content: String, edited: Option<&str>) -> 
     }
 }
 
-/// Another call of the newest response has the id of the call `tool_call_id` too.
 pub(super) fn shares_id(entries: &Entries, tool_call_id: &str) -> bool {
     entries
         .list

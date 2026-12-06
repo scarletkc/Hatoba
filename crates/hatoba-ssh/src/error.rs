@@ -1,58 +1,33 @@
-//! Error types shared by the whole crate.
-//!
-//! Every fallible public API returns [`SshError`]: a coarse, serializable
-//! [`SshErrorKind`] that the UI can map to a localized message (SSH-05), plus a
-//! short English technical detail in `message`. Messages never contain secrets
-//! or terminal content.
+//! Messages never contain secrets or terminal content.
 
 use std::fmt;
 use std::io;
 
 use serde::{Deserialize, Serialize};
 
-/// Coarse classification of an SSH failure, serialized as `snake_case`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SshErrorKind {
-    /// Host name could not be resolved.
     Dns,
-    /// The peer actively refused the TCP connection (ECONNREFUSED).
     Refused,
-    /// A connect / handshake / authentication phase did not finish in time.
     Timeout,
-    /// No route to the host or network.
     Unreachable,
-    /// The server rejected every offered credential.
     AuthFailed,
-    /// The host key verifier returned `false`.
     HostKeyRejected,
-    /// A private key could not be parsed or decrypted.
     KeyParse,
-    /// The connection was lost (reset, keepalive timeout, server disconnect).
     Disconnected,
-    /// SSH protocol violation or no common algorithms.
     Protocol,
-    /// Local or generic I/O error.
     Io,
-    /// A channel could not be opened or a channel request was refused.
     Channel,
-    /// SFTP subsystem error (status codes, missing files, ...).
     Sftp,
-    /// The operation was cancelled by the caller.
     Cancelled,
-    /// The proxy could not be reached (DNS, refused, unreachable or no answer in time).
     ProxyUnreachable,
-    /// The proxy wants a username and password, or did not accept them.
     ProxyAuth,
-    /// The proxy answered but did not open the connection to the server (its rules, an
-    /// unexpected answer, or a closed connection during the handshake).
     Proxy,
-    /// Anything else.
     Other,
 }
 
 impl SshErrorKind {
-    /// Stable `snake_case` identifier (same as the serde representation).
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Dns => "dns",
@@ -75,7 +50,6 @@ impl SshErrorKind {
         }
     }
 
-    /// Short human readable description (English).
     pub fn description(self) -> &'static str {
         match self {
             Self::Dns => "host name could not be resolved",
@@ -105,17 +79,15 @@ impl fmt::Display for SshErrorKind {
     }
 }
 
-/// Error returned by all fallible public APIs of this crate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SshError {
-    /// Classification, stable across releases.
+    /// Stable across releases.
     pub kind: SshErrorKind,
-    /// Short technical detail (English, secret-free).
+    /// Secret-free.
     pub message: String,
 }
 
 impl SshError {
-    /// Creates an error of the given kind.
     pub fn new(kind: SshErrorKind, message: impl Into<String>) -> Self {
         Self {
             kind,
@@ -139,13 +111,10 @@ impl SshError {
         Self::new(SshErrorKind::Cancelled, "operation cancelled")
     }
 
-    /// Builds an error from an I/O error with a context prefix such as
-    /// `"connect to example.com:22"`.
     pub(crate) fn io_context(context: &str, e: &io::Error) -> Self {
         Self::new(classify_io(e), format!("{context}: {e}"))
     }
 
-    /// Prefixes the message with `context`, keeping the kind.
     pub(crate) fn with_context(mut self, context: &str) -> Self {
         self.message = format!("{context}: {}", self.message);
         self
@@ -160,7 +129,6 @@ impl fmt::Display for SshError {
 
 impl std::error::Error for SshError {}
 
-/// Maps an I/O error kind onto an [`SshErrorKind`].
 pub(crate) fn classify_io(e: &io::Error) -> SshErrorKind {
     use io::ErrorKind as K;
     match e.kind() {

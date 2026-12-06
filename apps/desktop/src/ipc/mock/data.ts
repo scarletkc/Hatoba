@@ -20,10 +20,7 @@ import type {
   TelnetHostView,
 } from "../types";
 
-/** Sample data used when running in a plain browser. */
-
 const locale = mockLocale();
-/** A sample name in the mock's language: Chinese, else English. */
 const say = (en: string, zhText: string, twText: string) =>
   locale === "zh-CN" ? zhText : locale === "zh-TW" ? twText : en;
 const MIN = 60_000;
@@ -91,7 +88,6 @@ export const HOSTS: HostView[] = [
     show_stats: true,
     favorite: true,
     key_id: "k-deploy",
-    // SSH-14: sent when a terminal opens.
     env: [
       { name: "TZ", value: "Asia/Tokyo" },
       { name: "LANG", value: "en_US.UTF-8" },
@@ -131,7 +127,6 @@ export const HOSTS: HostView[] = [
       favorite: true,
       key_id: "k-dbops",
       jump_host_id: "h-bastion",
-      // AI-37: what the assistant is told about this host.
       ai_notes: say(
         "PostgreSQL 16 primary, data in /srv/pgdata. Don’t restart postgresql during business hours (09:00–19:00).",
         "PostgreSQL 16 主库，数据目录 /srv/pgdata。工作时间（09:00–19:00）不要重启 postgresql。",
@@ -197,7 +192,6 @@ export const HOSTS: HostView[] = [
   }),
 ];
 
-/** Telnet hosts (TELNET-01): a switch whose login Hatoba types, and a console server it does not. */
 export const TELNET_HOSTS: TelnetHostView[] = [
   {
     id: "t-core-sw",
@@ -241,7 +235,6 @@ export const TELNET_HOSTS: TelnetHostView[] = [
   },
 ];
 
-/** Saved proxies (SSH-13); `host_ids` is filled in from the hosts. */
 export const PROXIES: ProxyView[] = [
   {
     id: "p-clash",
@@ -267,17 +260,14 @@ export const PROXIES: ProxyView[] = [
   },
 ];
 
-/** TCP probe results (HOST-10). staging-web-02 times out. */
 export const PROBE: Record<string, boolean> = {
   "h-edge-sg": false,
   "h-pihole": false,
   "h-staging-web": false,
 };
 
-/** Hosts whose connection attempt fails in the mock. */
 export const FAILING_HOSTS = new Set(["h-staging-web"]);
 
-/** Quick-connect targets (HOST-12) this "device" connected to before. */
 export const RECENT_TARGETS: QuickTarget[] = [
   { address: "10.0.8.21", port: 22, username: "root" },
   { address: "raspberrypi.local", port: 22, username: "pi" },
@@ -414,7 +404,6 @@ export const SETTINGS: SettingsView = {
   },
 };
 
-/** The commands every demo host and local shell starts its history with (TERM-15), newest first. */
 export const COMMAND_HISTORY: string[] = [
   "git status",
   "docker compose ps",
@@ -424,7 +413,6 @@ export const COMMAND_HISTORY: string[] = [
   "ls -la",
 ];
 
-/** What every demo server's shell has run (TERM-16), newest first. */
 export const SERVER_HISTORY: string[] = [
   "journalctl -u nginx --since today",
   "cd /srv/www && git pull",
@@ -432,7 +420,6 @@ export const SERVER_HISTORY: string[] = [
   "htop",
 ];
 
-/** The command names on every demo server's `PATH` (TERM-16), sorted. */
 export const SERVER_COMMANDS: string[] = [
   "apt",
   "cat",
@@ -483,7 +470,6 @@ export const PREFS: LocalPrefs = {
   sftp_editor: null,
 };
 
-/** The release that `?update=available` finds; its notes are shaped like the ones `release.mjs publish` writes. */
 export const AVAILABLE_UPDATE: AvailableUpdate = {
   version: "0.2.0",
   notes: [
@@ -504,7 +490,6 @@ export const AVAILABLE_UPDATE: AvailableUpdate = {
   release_url: "https://github.com/scarletkc/Hatoba/releases/tag/v0.2.0",
 };
 
-/** HOST-15: what a coding agent did through the `hatoba` command (`?cli=access`). */
 export function cliActivity(): CliActivity[] {
   const entry = (
     id: string,
@@ -658,17 +643,13 @@ function file(dir: string, f: { name: string; dir?: boolean; size?: number; date
 
 const GIB = 1024 ** 3;
 
-/** A server the mock resource usage pretends to be: its size, how busy it runs, and its filesystems in GiB. */
 export interface StatsProfile {
   cpus: number;
   memGib: number;
-  /** Where the CPU share starts and the share of memory used. */
   cpu: number;
   mem: number;
-  /** Mount point, used and total GiB; the first is `/`. */
   disks: [string, number, number][];
   uptimeDays: number;
-  /** Seconds between readings. */
   interval: number;
 }
 
@@ -685,7 +666,6 @@ const DEFAULT_PROFILE: StatsProfile = {
   interval: 2,
 };
 
-/** A random walk of a Linux server's resource usage, by default a 4-CPU, 8 GB one, one reading per call (TERM-12, HOST-14). */
 export function mockStats(profile: Partial<StatsProfile> = {}): (first: boolean) => ServerStatsView {
   const p = { ...DEFAULT_PROFILE, ...profile };
   const walk = (v: number, step: number, min: number, max: number) =>
@@ -714,7 +694,6 @@ export function mockStats(profile: Partial<StatsProfile> = {}): (first: boolean)
       rxTotal += rx * p.interval;
       txTotal += tx * p.interval;
     }
-    // Now and then a download: a burst of traffic and CPU.
     const burst = Math.random() < 0.08;
     const load = (cpu / 100) * p.cpus;
     return {
@@ -755,7 +734,6 @@ const candidate = (c: Partial<Candidate> & Pick<Candidate, "id" | "address">): C
   ...c,
 });
 
-/** What each import source holds in the demo. */
 export function importCandidates(source: ImportSource): Candidate[] {
   const prod = say("Production", "生产", "生產");
   switch (source) {
@@ -925,7 +903,6 @@ export function importCandidates(source: ImportSource): Candidate[] {
   }
 }
 
-/** Where each import source is read from in the demo. */
 export function importLocation(source: ImportSource, platform: string): string | null {
   const windows = platform === "windows";
   switch (source) {

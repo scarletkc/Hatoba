@@ -12,11 +12,6 @@ import type {
   SearchProviderView,
 } from "@/ipc/types";
 
-/* Pure logic behind Settings → AI (spec §13.2, §13.4, §13.5): no React, no i18n. */
-
-// ───────────────────────── Base URL and protocol (AI-01, AI-02) ─────────────────────────
-
-/** The URL if it is an absolute `http` or `https` address, else null. */
 export function parseBaseUrl(text: string): URL | null {
   const value = text.trim();
   if (!/^https?:\/\//i.test(value)) return null;
@@ -28,18 +23,10 @@ export function parseBaseUrl(text: string): URL | null {
   }
 }
 
-/** What the backend stores and appends paths to: trimmed, without trailing slashes. */
 export function normalizeBaseUrl(text: string): string {
   return text.trim().replace(/\/+$/, "");
 }
 
-/**
- * AI-01: the protocol the form preselects while the user has not chosen one. `responses` for
- * `api.openai.com`; `anthropic` for `api.anthropic.com` and for base URLs whose path ends in
- * `/anthropic`; `system_one` (AI-47) for `api.typesafe.ai`, a path that ends in `/systemone`, and a
- * Workers AI path with `/ai/run`; `chat_completions` otherwise. Text that is not a URL yet (the user
- * is still typing) gets the default.
- */
 export function suggestProtocol(baseUrl: string): AiProtocol {
   const value = baseUrl.trim();
   if (!value) return "chat_completions";
@@ -57,12 +44,7 @@ export function suggestProtocol(baseUrl: string): AiProtocol {
   return "chat_completions";
 }
 
-// ───────────────────────── Saved secrets (AI-01, HOST-08) ─────────────────────────
-
-/**
- * What the user did with an API key field. A key that is saved is never loaded into the page, so
- * the field either keeps it, replaces it with `value`, or clears it.
- */
+/** A key that is saved is never loaded into the page. */
 export type KeyMode = "keep" | "replace" | "clear";
 
 export interface KeyDraft {
@@ -70,10 +52,6 @@ export interface KeyDraft {
   value: string;
 }
 
-/**
- * The `api_key` of `AiProviderInput` / `SearchProviderInput`: null keeps (or tests with) the saved
- * key, "" clears it, anything else replaces it. An empty replacement keeps the saved key.
- */
 export function keyForInput(draft: KeyDraft, hasSaved: boolean): string | null {
   const typed = draft.value.trim();
   if (hasSaved && draft.mode === "clear") return "";
@@ -81,17 +59,13 @@ export function keyForInput(draft: KeyDraft, hasSaved: boolean): string | null {
   return typed === "" ? null : typed;
 }
 
-// ───────────────────────── Models (AI-03) ─────────────────────────
-
-/** A model row while it is being edited: the token limits are text until the form is saved. */
 export interface ModelDraft {
   id: string;
   name: string;
   context: string;
   output: string;
-  /** The thinking levels it accepts (AI-05), null when unknown. */
   efforts: AiEffort[] | null;
-  /** Adaptive thinking, from the provider's list or models.dev; the form does not edit it. */
+  /** From the provider's list or models.dev; the form does not edit it. */
   adaptive: boolean | null;
 }
 
@@ -99,10 +73,6 @@ export type TokenCount = { ok: true; value: number | null } | { ok: false };
 
 const MAX_TOKENS = 1_000_000_000;
 
-/**
- * A token limit as typed: empty (unknown), digits with optional separators ("128,000"), or a
- * number with a `K` or `M` suffix ("200K", "1.5M").
- */
 export function parseTokenCount(text: string): TokenCount {
   const value = text
     .trim()
@@ -119,7 +89,6 @@ export function parseTokenCount(text: string): TokenCount {
   return whole >= 1 && whole <= MAX_TOKENS ? { ok: true, value: whole } : { ok: false };
 }
 
-/** A token limit for a field: whole thousands and millions are abbreviated, and `parseTokenCount` reads it back. */
 export function formatTokenCount(n: number | null): string {
   if (n === null) return "";
   if (n >= 1_000_000 && n % 1_000_000 === 0) return `${n / 1_000_000}M`;
@@ -138,16 +107,10 @@ export function toDraft(m: AiModel): ModelDraft {
   };
 }
 
-/** A model typed in by its id: nothing else is known about it. */
 export function typedModel(id: string): AiModel {
   return { id, name: id, context_window: null, max_output_tokens: null, efforts: null, adaptive_thinking: null };
 }
 
-/**
- * The models to send to the backend. Rows without an ID are dropped, an empty display name falls
- * back to the ID, and a limit that does not parse counts as unknown. Use {@link validateModels}
- * first when saving.
- */
 export function toModels(drafts: readonly ModelDraft[]): AiModel[] {
   return drafts
     .filter((d) => d.id.trim() !== "")
@@ -172,7 +135,6 @@ export interface ModelProblem {
   output?: "invalid";
 }
 
-/** The problems of each row (null when it is fine), index for index with `drafts`. */
 export function validateModels(drafts: readonly ModelDraft[]): (ModelProblem | null)[] {
   const seen = new Set<string>();
   return drafts.map((d) => {
@@ -187,11 +149,6 @@ export function validateModels(drafts: readonly ModelDraft[]): (ModelProblem | n
   });
 }
 
-/**
- * Adds models (typed IDs, or picked from the provider's list) to the rows. A model that is already
- * there keeps what the user entered; only a limit that is still empty, and thinking levels or adaptive
- * thinking that are still unknown, are filled in.
- */
 export function addModels(drafts: readonly ModelDraft[], incoming: readonly AiModel[]): ModelDraft[] {
   const rows = drafts.map((d) => ({ ...d }));
   for (const m of incoming) {
@@ -217,11 +174,6 @@ function fillCapabilities(row: ModelDraft, m: AiModel): boolean {
   return efforts || adaptive;
 }
 
-/**
- * AI-05: after the provider's list was fetched, the rows already in the form whose thinking levels or
- * adaptive thinking are unknown (typed in, or saved before the list had them) take them from the list.
- * Returns the same array when nothing changed.
- */
 export function withListedCapabilities(drafts: ModelDraft[], list: readonly AiModel[]): ModelDraft[] {
   let changed = false;
   const rows = drafts.map((d) => {
@@ -235,15 +187,10 @@ export function withListedCapabilities(drafts: ModelDraft[], list: readonly AiMo
   return changed ? rows : drafts;
 }
 
-/** Ticks or unticks one thinking level of a row; an unknown row starts from what it offers (Low to High). */
 export function toggleEffort(current: readonly AiEffort[], effort: AiEffort, on: boolean): AiEffort[] {
   return sortEfforts(on ? [...current, effort] : current.filter((e) => e !== effort));
 }
 
-/**
- * A row's levels in a few words: runs of neighbouring levels as `first–last`, separate runs joined by
- * ` · ` ("Low–High · Max"), or `none` when it has none.
- */
 export function formatEfforts(levels: readonly AiEffort[], label: (e: AiEffort) => string, none: string): string {
   const sorted = sortEfforts(levels);
   if (sorted.length === 0) return none;
@@ -257,8 +204,8 @@ export function formatEfforts(levels: readonly AiEffort[], label: (e: AiEffort) 
 }
 
 /**
- * AI-47: the rows as a System One provider keeps them. Its models only answer the judge's questions, so they have no
- * token limits or thinking levels, which the form hides and does not check.
+ * Its models only answer the judge's questions, so they have no token limits or thinking levels, which
+ * the form hides and does not check.
  */
 export function decisionDrafts(drafts: readonly ModelDraft[]): ModelDraft[] {
   return drafts.map((d) => ({ ...d, context: "", output: "", efforts: null, adaptive: null }));
@@ -268,7 +215,6 @@ export function removeModel(drafts: readonly ModelDraft[], id: string): ModelDra
   return drafts.filter((d) => d.id.trim() !== id);
 }
 
-/** Model IDs from pasted or typed text, separated by commas, spaces, or lines, without repeats. */
 export function parseModelIds(text: string): string[] {
   return [
     ...new Set(
@@ -280,15 +226,12 @@ export function parseModelIds(text: string): string[] {
   ];
 }
 
-/** Whether a model passes the picker's filter: every word is in its ID or display name. */
 export function matchesFilter(m: AiModel, filter: string): boolean {
   const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return true;
   const hay = `${m.id} ${m.name}`.toLowerCase();
   return words.every((w) => hay.includes(w));
 }
-
-// ───────────────────────── Default model and search provider (AI-05, AI-14) ─────────────────────────
 
 export interface ModelChoice {
   ref: AiModelRef;
@@ -302,12 +245,10 @@ function choicesOf(providers: readonly AiProviderView[]): ModelChoice[] {
   );
 }
 
-/** The models of every provider that chats, in provider order, for the default model selector (System One ones cannot, AI-47). */
 export function modelChoices(providers: readonly AiProviderView[]): ModelChoice[] {
   return choicesOf(providers.filter(chats));
 }
 
-/** AI-47: every provider's models, System One ones included, for the judge of Auto mode. */
 export function judgeChoices(providers: readonly AiProviderView[]): ModelChoice[] {
   return choicesOf(providers);
 }
@@ -316,10 +257,6 @@ export function sameRef(a: AiModelRef | null, b: AiModelRef | null): boolean {
   return a === b || (!!a && !!b && a.provider_id === b.provider_id && a.model_id === b.model_id);
 }
 
-/**
- * Drops a default model, judge (AI-47) or search provider whose provider or model is gone, and a default model on a
- * provider that cannot chat.
- */
 export function sanitizeSettings(
   settings: AiSettingsView,
   providers: readonly AiProviderView[],
@@ -347,15 +284,10 @@ export function sanitizeSettings(
   };
 }
 
-/** The first model of the first provider that chats, as the default when none is chosen yet. */
 export function firstModelRef(providers: readonly AiProviderView[]): AiModelRef | null {
   return modelChoices(providers)[0]?.ref ?? null;
 }
 
-/**
- * The settings to store after the providers changed: a default model, judge or search provider that
- * is gone is dropped, and a missing default becomes the first model there is that chats.
- */
 export function resolveSettings(
   settings: AiSettingsView,
   providers: readonly AiProviderView[],
@@ -365,7 +297,6 @@ export function resolveSettings(
   return clean.default_model ? clean : { ...clean, default_model: firstModelRef(providers) };
 }
 
-/** The fields of `next` that differ from `prev`, to save; null when none does. */
 export function changedSettings(prev: AiSettingsView, next: AiSettingsView): Partial<AiSettingsView> | null {
   const patch: Partial<AiSettingsView> = {};
   if (!sameRef(prev.default_model, next.default_model)) patch.default_model = next.default_model;
@@ -384,13 +315,13 @@ export function changedSettings(prev: AiSettingsView, next: AiSettingsView): Par
 
 export const SEARCH_KINDS: readonly SearchKind[] = ["brave", "tavily", "searxng"];
 
-/** SearXNG is an instance the user runs, so it needs an address and no key; Brave and Tavily need a key. */
+/**
+ * SearXNG is an instance the user runs, so it needs an address and no key; Brave and Tavily need a
+ * key.
+ */
 export const searchNeedsUrl = (kind: SearchKind): boolean => kind === "searxng";
 
-/**
- * The saved provider of a kind. Settings hold one provider per kind; when a sync produced several,
- * the chosen one wins, then the newest.
- */
+/** When a sync produced several, the chosen one wins, then the newest. */
 export function searchProviderFor(
   list: readonly SearchProviderView[],
   kind: SearchKind,
@@ -400,7 +331,4 @@ export function searchProviderFor(
   return ofKind.find((p) => p.id === chosenId) ?? [...ofKind].sort((a, b) => b.updated_at - a.updated_at)[0] ?? null;
 }
 
-// ───────────────────────── Test results (AI-04) ─────────────────────────
-
-/** The failure kind to explain; a failed result without one counts as `other`. */
 export const failureOf = (failure: AiTestFailure | null): AiTestFailure => failure ?? "other";

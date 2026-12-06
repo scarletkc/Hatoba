@@ -8,7 +8,6 @@ import type { HostView, KeyView } from "@/ipc/types";
 import { keyAlgoName } from "./keyUtils";
 import s from "./KeysPage.module.css";
 
-/** Online dots for the hosts using a key (HOST-10 probe, only when the user left probing on). */
 function useProbe(hosts: HostView[]): Record<string, boolean> {
   const enabled = useApp((st) => st.prefs.host_probe);
   const [state, setState] = useState<Record<string, boolean>>({});

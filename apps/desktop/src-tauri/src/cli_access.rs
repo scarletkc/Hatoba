@@ -1,20 +1,6 @@
-//! Other programs use the saved SSH hosts through the `hatoba` command (HOST-15): `hatoba hosts`
-//! lists them, `hatoba exec` runs a command on one, `hatoba cp` copies a file to or from one.
 //! The command asks this app over a local endpoint (`hatoba_cli::endpoint`), which only the user
 //! can open; the app signs in with the vault's credentials and sends back only what the command
-//! printed or the file it copied. It listens while Settings → General has both the command and
-//! this setting on. The vault has to be unlocked, and the lock stops what runs.
-//!
-//! Questions a connection has for the user (an untrusted host key, a password that is not saved, a
-//! code) appear in the window as they do for a terminal, which comes to the front, and the command
-//! says what it waits for; `--no-prompt` fails instead.
-//!
-//! `--sudo` runs the command, or reads or writes the remote file, as root (`hatoba_ssh::sudo`).
-//! When sudo asks for a password, the one given in the window for the host within the last 15
-//! minutes goes first, then the host's saved password, then the window asks, as for a connection.
-//!
-//! `hatoba memory` lists, reads, saves and deletes the AI assistant's memories of a host
-//! ([`memories`]).
+//! printed or the file it copied. The vault has to be unlocked, and the lock stops what runs.
 
 mod exec;
 mod hosts;
@@ -52,40 +38,29 @@ use crate::state::{MutexExt, now_ms, state};
 pub(crate) use hosts::{find_host, host_list};
 pub use server::sync;
 
-/// How long the command may take to send its request once connected.
 const REQUEST_WAIT: Duration = Duration::from_secs(10);
-/// How often idle connections are looked for.
 const IDLE_CHECK: Duration = Duration::from_secs(60);
-/// How many uses Settings lists.
 const ACTIVITY: usize = 20;
-/// How long a sudo password given in the window is kept after its host's last `--sudo`.
 const SUDO_KEPT: Duration = Duration::from_secs(15 * 60);
-/// How many sudo passwords the window asks for before a request fails.
 const SUDO_TRIES: usize = 3;
 
 const LOCKED: &str = "Hatoba is locked. Unlock it, then run the command again.";
 
 #[derive(Default)]
 pub struct CliAccess {
-    /// Stops listening; `None` while the setting is off.
     listener: Mutex<Option<CancellationToken>>,
     /// Ends with the lock and when the setting goes off: what runs then stops.
     epoch: Mutex<CancellationToken>,
     pool: pool::Pool,
-    /// Newest first.
     activity: Mutex<VecDeque<CliActivity>>,
     next_id: AtomicU64,
-    /// The sudo passwords given in the window, by host and the way it connects ([`sudo_key`]).
     sudo: Mutex<HashMap<String, KeptPassword>>,
     /// Lets one request at a time find the sudo password for a [`sudo_key`], so the others wait
     /// and take the one it found instead of asking again.
     sudo_turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
-    /// The `hatoba exec` commands that wait for the connection with their stdin, by the token
-    /// [`Frame::SendStdin`] gave it.
     stdin: Mutex<HashMap<String, oneshot::Sender<Input>>>,
 }
 
-/// The connection that brings a command's stdin, after its request.
 type Input = Box<dyn AsyncRead + Send + Unpin>;
 
 struct KeptPassword {
@@ -99,7 +74,6 @@ impl CliAccess {
         self.epoch.lock_unpoisoned().clone()
     }
 
-    /// Stops every command and copy, closes the connections, and forgets the sudo passwords.
     fn end_epoch(&self) {
         std::mem::take(&mut *self.epoch.lock_unpoisoned()).cancel();
         self.pool.close_all();
@@ -116,8 +90,6 @@ impl CliAccess {
             .clone()
     }
 
-    /// The sudo password given in the window for `key`, unless [`SUDO_KEPT`] has passed since it
-    /// was last used, or the clock went back.
     fn kept_sudo(&self, key: &str) -> Option<Zeroizing<String>> {
         let mut kept = self.sudo.lock_unpoisoned();
         kept.retain(|_, k| k.used.elapsed().is_ok_and(|e| e < SUDO_KEPT));
@@ -138,8 +110,8 @@ impl CliAccess {
         self.sudo.lock_unpoisoned().remove(key);
     }
 
-    /// SEC-03: nothing runs behind the lock screen, no connection stays, and the list of what ran
-    /// is forgotten.
+    /// Nothing runs behind the lock screen, no connection stays, and the list of what ran is
+    /// forgotten.
     pub fn lock(&self, app: &AppHandle) {
         self.end_epoch();
         self.activity.lock_unpoisoned().clear();
@@ -203,22 +175,17 @@ impl CliAccess {
     }
 }
 
-/// The host a request is for.
 struct Target {
     id: String,
     name: String,
-    /// How it connects now (`host_chain::config_version`).
     config: String,
 }
 
-/// What a request runs with.
 struct Ctx<'a> {
     app: &'a AppHandle,
     tx: &'a mpsc::Sender<Frame>,
     epoch: CancellationToken,
-    /// The command closed its end.
     gone: &'a CancellationToken,
-    /// Questions for the user go to the window; otherwise a connection that has one fails.
     prompt: bool,
 }
 
@@ -246,7 +213,6 @@ impl Ctx<'_> {
         self.epoch.is_cancelled() || self.gone.is_cancelled()
     }
 
-    /// Why `what` stopped before its end.
     fn stop_message(&self, what: &str) -> String {
         if !self.epoch.is_cancelled() {
             format!("the hatoba command ended, which stopped {what}.")
@@ -268,8 +234,8 @@ impl Ctx<'_> {
         state(self.app).cli.finish(self.app, id, end);
     }
 
-    /// The host's connection: a terminal's that connects the way the host does now, as the
-    /// dashboard takes it (HOST-14), or the pool's.
+    /// A terminal's connection that connects the way the host does now, as the dashboard takes it,
+    /// or the pool's.
     async fn lease(&self, target: &Target) -> Result<pool::Lease, String> {
         let state = state(self.app);
         if let Some(session) = state.connections.session_for(&target.id, &target.config) {
@@ -295,7 +261,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// Connects to the host. The error's detail is the whole message for the command.
     async fn connect(&self, target: &Target) -> AppResult<SshSession> {
         let overrides = Overrides {
             ask_password: self.prompt,
@@ -345,7 +310,6 @@ impl Ctx<'_> {
         .map_err(|e| AppError::internal(format!("can't connect to {}: {}", target.name, e.detail)))
     }
 
-    /// Prints the server's banners on the command's stderr, as `ssh` does.
     fn banner_printer(&self) -> OnBanner {
         // Weak, as the prompt handlers are.
         let tx = self.tx.downgrade();
@@ -356,9 +320,6 @@ impl Ctx<'_> {
         })
     }
 
-    /// How a `--sudo` request runs as root on the host: as the login user when that is root, or
-    /// through sudo, with the password sudo asks for, if it asks for one. `what` is what a stop
-    /// stops.
     async fn run_as(
         &self,
         session: &SshSession,
@@ -452,7 +413,6 @@ impl Ctx<'_> {
         ))
     }
 
-    /// Whether sudo takes `password`; an error when it refuses for another reason.
     async fn sudo_takes(
         &self,
         session: &SshSession,
@@ -477,18 +437,16 @@ impl Ctx<'_> {
     }
 }
 
-/// What a sudo password is kept by: the host and the way it connects, so a host that now connects
-/// as another user is asked again.
+/// Kept by the host and the way it connects, so a host that now connects as another user is asked
+/// again.
 fn sudo_key(target: &Target) -> String {
     format!("{}\n{}", target.id, target.config)
 }
 
-/// What a request does in Settings' list: `text`, after `sudo` for `--sudo`.
 fn detail(sudo: bool, text: String) -> String {
     if sudo { format!("sudo {text}") } else { text }
 }
 
-/// Why a connection could not be set up from the vault.
 fn config_error(e: &AppError, name: &str) -> String {
     match (&e.code, e.field.as_deref()) {
         (ErrorCode::Locked, _) => LOCKED.to_owned(),
@@ -500,7 +458,6 @@ fn config_error(e: &AppError, name: &str) -> String {
     }
 }
 
-/// Why a connection that may ask nothing failed.
 fn unattended_error(e: &AppError, outcome: &Unattended, name: &str) -> String {
     match outcome.host_key() {
         Some(HostKeyPromptKind::New) => format!(

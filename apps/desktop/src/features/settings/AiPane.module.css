@@ -13,7 +13,7 @@
   gap: var(--space-8);
 }
 
-/* The sign-in that waits for the browser (AI-52) */
+/* The sign-in that waits for the browser */
 .waiting {
   display: flex;
   align-items: center;
@@ -30,7 +30,7 @@
   overflow: hidden;
 }
 
-/* A scope of memories (AI-53): its name and what it takes of its limit, above its rows. */
+/* A scope of memories: its name and what it takes of its limit, above its rows. */
 .scope {
   display: flex;
   flex-direction: column;
@@ -224,7 +224,7 @@
   gap: var(--space-12);
 }
 
-/* Test beside the judge of Auto mode (AI-47): a StatusLine, and Details after it. */
+/* Test beside the judge of Auto mode: a StatusLine, and Details after it. */
 .judgeStatus {
   display: flex;
   align-items: center;
@@ -294,7 +294,7 @@
   overflow-wrap: anywhere;
 }
 
-/* Saved approvals (AI-19): ListRows. */
+/* Saved approvals: ListRows. */
 .allowanceIcon {
   color: var(--fg2);
 }

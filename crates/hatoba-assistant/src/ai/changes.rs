@@ -1,6 +1,3 @@
-//! The changes a conversation's file tool calls made (AI-41): the list and the diffs the panel
-//! shows, reverting a change, and the snapshots that keep them.
-
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -14,8 +11,6 @@ use crate::dto::{AiFileChange, AiFilePreview, AiFileRevert};
 use crate::error::{AppError, AppResult, ErrorCode};
 
 impl AiManager {
-    /// The changes of the conversation's `edit_file` and `write_file` calls that this device
-    /// keeps (AI-41), for the panel to offer Revert after a call ran.
     pub fn file_changes(
         &self,
         vault: &SharedVault,
@@ -26,8 +21,6 @@ impl AiManager {
         file_changes(&v, conversation_id)
     }
 
-    /// What the call of `key` changed, from the snapshot this device keeps (AI-41), as the panel
-    /// diffs it. `None` once the change was reverted or dropped.
     pub fn file_change_diff(
         &self,
         vault: &SharedVault,
@@ -49,19 +42,15 @@ impl AiManager {
         Ok(Some(files::change_preview(&change)))
     }
 
-    /// Returns once no `edit_file` or `write_file` call runs on the SSH session: a write that has
-    /// begun runs to its end, within 30 seconds, so a lock closes the session after it (§13.4,
-    /// "File tools").
+    /// A write that has begun runs to its end, within 30 seconds, so a lock closes the session
+    /// after it.
     pub async fn file_writes_ended(&self, session_id: &str) {
         self.0.writes.ended(session_id).await;
     }
 
-    /// `ai_file_revert` (AI-41): reverts the change the call of `key` made, on the conversation's
-    /// tab `session_id`, while the conversation is idle. With `restore` (Restore anyway), it
-    /// writes over what the diff of the last revert showed. The read is an op of the
-    /// conversation, which the lock ends; a write that has begun runs to its end, and a lock that
-    /// disconnects SSH sessions waits for it. A revert ends the model's record of the file, and
-    /// the next message notes it.
+    /// The read is an op of the conversation, which the lock ends; a write that has begun runs
+    /// to its end, and a lock that disconnects SSH sessions waits for it. A revert ends the
+    /// model's record of the file, and the next message notes it.
     pub async fn file_revert(
         &self,
         vault: &SharedVault,
@@ -162,7 +151,6 @@ impl AiManager {
         Ok(outcome)
     }
 
-    /// Refuses to start a turn while a revert of the conversation runs (AI-41).
     pub(super) fn not_reverting(&self, conversation_id: &str) -> AppResult<()> {
         if guard(&self.0.reverts).contains(conversation_id) {
             return Err(AppError::invalid(
@@ -175,7 +163,6 @@ impl AiManager {
     }
 }
 
-/// The changes of a conversation's file tool calls this device keeps (AI-41).
 pub(super) fn file_changes(v: &Vault, conversation_id: &str) -> AppResult<Vec<AiFileChange>> {
     Ok(v.ai_file_snapshots(conversation_id)?
         .into_iter()
@@ -193,7 +180,6 @@ pub(super) fn file_changes(v: &Vault, conversation_id: &str) -> AppResult<Vec<Ai
         .collect())
 }
 
-/// A revert of a conversation's file change runs (AI-41) until this drops.
 pub(super) struct Reverting<'a>(&'a Inner, String);
 
 impl<'a> Reverting<'a> {
@@ -209,9 +195,7 @@ impl Drop for Reverting<'_> {
     }
 }
 
-/// Whether a call of the conversation after the one of `key` wrote the same file, and its change
-/// can still be reverted (AI-41): reverting it first, newest first, may bring the file back to
-/// what this call wrote.
+/// Reverting it first, newest first, may bring the file back to what this call wrote.
 pub(super) fn later_writes(v: &Vault, key: &SnapshotKey<'_>, meta: &files::ChangeMeta) -> bool {
     let Ok(snapshots) = v.ai_file_snapshots(key.conversation_id) else {
         return false;
@@ -225,12 +209,10 @@ pub(super) fn later_writes(v: &Vault, key: &SnapshotKey<'_>, meta: &files::Chang
         .any(|later| later.server == meta.server && later.path == meta.path)
 }
 
-/// Keeps the snapshot of the change an `edit_file` or `write_file` call makes, in the vault,
-/// before its write begins (AI-41).
+/// Kept before the write begins.
 pub(super) struct KeepSnapshot<'a> {
     vault: &'a SharedVault,
     key: SnapshotKey<'a>,
-    /// What the kept snapshot says, until the write resolved the path.
     meta: Mutex<Option<files::ChangeMeta>>,
     /// Keeping it dropped older snapshots over the size limit, of any conversation.
     dropped: AtomicBool,

@@ -1,5 +1,3 @@
-//! `hatoba exec` and stdin forwarding (HOST-15).
-
 use hatoba_cli::protocol::{End, Frame};
 use hatoba_ssh::remote_command::{self, Output, Stopped};
 use hatoba_ssh::sudo::RunAs;
@@ -12,12 +10,9 @@ use crate::state::{MutexExt, state};
 
 use super::{Ctx, Input, REQUEST_WAIT, Target, detail};
 
-/// Why a command stopped when its stdin did not come within [`REQUEST_WAIT`].
 const NO_STDIN: &str =
     "the hatoba command didn't pass its stdin within 10 seconds, which stopped the command.";
 
-/// Passes what the connection from `take` brings to `input` as it comes, until its end. `false`
-/// when none came in time, so the command got no stdin at all.
 pub(super) async fn pass_stdin(
     take: oneshot::Receiver<Input>,
     input: mpsc::Sender<Vec<u8>>,
@@ -39,8 +34,6 @@ pub(super) async fn pass_stdin(
 }
 
 impl Ctx<'_> {
-    /// Asks the command for its stdin under `token`, and passes it to `input` as it comes, until
-    /// its end. `false` when no connection brought it in time.
     async fn take_stdin(&self, token: &str, input: mpsc::Sender<Vec<u8>>) -> bool {
         let (give, take) = oneshot::channel();
         state(self.app)

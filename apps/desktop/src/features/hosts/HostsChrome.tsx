@@ -9,7 +9,6 @@ import { buildImportMenuEntries, buildNewMenuEntries, hostSortLabel } from "./me
 import type { HostSort } from "./ui";
 import s from "./HostsPage.module.css";
 
-/** Split primary button: New Host, with New Group under the chevron beside it. */
 export function NewHostSplitButton({ onNewHost, onNewGroup }: { onNewHost: () => void; onNewGroup: () => void }) {
   const t = useT();
   const menu = useMenu();
@@ -42,7 +41,6 @@ export function NewHostSplitButton({ onNewHost, onNewGroup }: { onNewHost: () =>
   );
 }
 
-/** Import dropdown: `~/.ssh/config`, then other SSH clients (SSH-11, SSH-12, SSH-15). */
 export function ImportHostsButton({ onImport }: { onImport: (source: ImportSource) => void }) {
   const t = useT();
   const menu = useMenu();
@@ -128,7 +126,6 @@ export function HostsSearchBox({
   );
 }
 
-/** Page title, or breadcrumbs when scoped to a group. */
 export function HostsTitle({
   scope,
   title,
@@ -154,7 +151,6 @@ export function HostsTitle({
   );
 }
 
-/** Top-level row of host group tiles. */
 export function GroupBar({
   groups,
   counts,

@@ -1,6 +1,6 @@
-//! MCP manager tests (spec §12, AI bullet) against a mock stdio server (this test binary started
-//! again with [`MOCK_ENV`] set, running only [`mock_stdio_server`]) and a mock Streamable HTTP
-//! server (wiremock). The turn tests in `crate::ai::tests` use the same mocks.
+//! Tests run against a mock stdio server (this test binary started again with [`MOCK_ENV`]
+//! set, running only [`mock_stdio_server`]) and a mock Streamable HTTP server (wiremock).
+//! The turn tests in `crate::ai::tests` use the same mocks.
 
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -19,16 +19,12 @@ use super::{DeviceState, McpEvents, McpManager, OfferedTool};
 use crate::dto::{AiPermissionMode, AiTurnContext, McpServerState, McpServerStatus};
 use hatoba_ai::entry::ToolStatus;
 
-/// Selects the mock's behaviour: `serve`.
 const MOCK_ENV: &str = "HATOBA_DESKTOP_MCP_MOCK";
-/// The test that runs the mock, as the harness names it.
 const ENTRY_TEST: &str = "mcp::tests::mock_stdio_server";
 /// An environment value that must reach the child and nothing else.
 pub(crate) const ENV_SECRET: &str = "env-secret-NEVER-SHOWN";
 /// A header value that must reach the HTTP server and nothing else.
 pub(crate) const HEADER_SECRET: &str = "Bearer header-secret-NEVER-SHOWN";
-
-// ───────────────────────── the stdio mock ─────────────────────────
 
 /// The mock's entry point; does nothing in a normal test run.
 #[test]
@@ -40,8 +36,6 @@ fn mock_stdio_server() {
     }
 }
 
-/// A server that never answers `initialize`, like `npx` downloading a package: it says its
-/// process id on stderr and waits.
 fn hang() -> ! {
     let _ = writeln!(std::io::stderr(), "pid {}", std::process::id());
     loop {
@@ -77,7 +71,6 @@ fn serve() -> ! {
     // the call runs.
     let mut held: Option<(Value, Value)> = None;
     let mut released = false;
-    // `notify_lists` adds a prompt and a resource and says so (AI-50, AI-51).
     let mut lists_changed = false;
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };
@@ -198,12 +191,10 @@ fn serve() -> ! {
     std::process::exit(0);
 }
 
-/// A stdio server item that runs the mock.
 pub(crate) fn stdio_server(name: &str) -> McpServer {
     mock_server(name, "serve")
 }
 
-/// A stdio server item whose start never ends ([`hang`]).
 pub(crate) fn hanging_server(name: &str) -> McpServer {
     mock_server(name, "hang")
 }
@@ -233,7 +224,6 @@ fn mock_server(name: &str, mode: &str) -> McpServer {
     }
 }
 
-/// A stdio server whose command does not exist.
 pub(crate) fn missing_server(name: &str) -> McpServer {
     McpServer {
         name: name.into(),
@@ -251,8 +241,6 @@ pub(crate) fn missing_server(name: &str) -> McpServer {
     }
 }
 
-// ───────────────────────── the HTTP mock ─────────────────────────
-
 fn json_reply(id: &Value, result: Value) -> ResponseTemplate {
     ResponseTemplate::new(200)
         .insert_header("content-type", "application/json")
@@ -265,7 +253,6 @@ fn respond(request: &Request) -> ResponseTemplate {
         "DELETE" => return ResponseTemplate::new(200),
         _ => {}
     }
-    // The header value reaches the server.
     let authorized = request
         .headers
         .get("authorization")
@@ -336,9 +323,6 @@ pub(crate) fn http_server(name: &str, mock: &MockServer) -> McpServer {
     }
 }
 
-// ───────────────────────── fixtures ─────────────────────────
-
-/// Collects status events.
 #[derive(Default)]
 pub(crate) struct Events(Mutex<Vec<McpServerStatus>>);
 
@@ -353,9 +337,9 @@ impl Events {
         self.0.lock().unwrap().clone()
     }
 
-    /// The states a server went through, in order. A status that only brings new lists
-    /// repeats the state, as the prompts and resources a server lists after its tools do
-    /// (AI-50, AI-51), and is left out, so that it never races an assertion.
+    /// The states a server went through, in order. A status that only brings new lists repeats
+    /// the state, as the prompts and resources a server lists after its tools do, and is left
+    /// out, so that it never races an assertion.
     pub(crate) fn states(&self, id: &str) -> Vec<McpServerState> {
         let mut states: Vec<_> = self
             .all()
@@ -376,7 +360,6 @@ pub(crate) fn vault() -> SharedVault {
     Arc::new(Mutex::new(vault))
 }
 
-/// Stores a server as if it arrived from another device (no device state).
 pub(crate) fn put_server(vault: &SharedVault, server: McpServer) -> String {
     vault
         .lock()
@@ -385,7 +368,6 @@ pub(crate) fn put_server(vault: &SharedVault, server: McpServer) -> String {
         .unwrap()
 }
 
-/// Enables or disables a server on this device.
 pub(crate) fn set_enabled(vault: &SharedVault, id: &str, enabled: bool) {
     let mut v = vault.lock().unwrap();
     crate::mcp::set_enabled(&mut v, id, enabled).unwrap();
@@ -423,7 +405,6 @@ fn names(tools: &[OfferedTool]) -> Vec<&str> {
     tools.iter().map(|t| t.name.as_str()).collect()
 }
 
-/// Whether a process with this id is running.
 fn alive(pid: u32) -> bool {
     #[cfg(windows)]
     {
@@ -455,8 +436,6 @@ async fn eventually(what: &str, mut check: impl FnMut() -> bool) {
     }
 }
 
-// ───────────────────────── tests ─────────────────────────
-
 #[test]
 fn device_defaults_enable_http_servers_only() {
     let mut device = DeviceState::default();
@@ -465,7 +444,6 @@ fn device_defaults_enable_http_servers_only() {
         url: "https://mcp.example.com".into(),
         headers: Default::default(),
     };
-    // AI-29: a server from another device is enabled iff it uses http.
     assert!(!device.enabled("a", &stdio));
     assert!(device.enabled("a", &http));
     device.server_mut("a", &stdio).enabled = Some(true);
@@ -473,7 +451,6 @@ fn device_defaults_enable_http_servers_only() {
     assert!(device.enabled("a", &stdio));
     assert!(!device.enabled("b", &http));
 
-    // AI-31: per tool, or the whole server.
     assert!(!device.allows("a", "echo"));
     device
         .server_mut("a", &stdio)
@@ -483,7 +460,6 @@ fn device_defaults_enable_http_servers_only() {
     device.server_mut("b", &http).always_allow = true;
     assert!(device.allows("b", "anything"));
 
-    // Stored and read back; garbage reads as the defaults.
     let vault = vault();
     let mut v = vault.lock().unwrap();
     device.save(&mut v).unwrap();
@@ -508,8 +484,6 @@ fn a_choice_made_for_http_does_not_hold_once_the_server_uses_stdio() {
     set_enabled(&vault, &id, true);
     crate::mcp::set_always_allow(&mut vault.lock().unwrap(), &id, None, true).unwrap();
 
-    // Another device makes it a stdio server: it arrives off here, as a new stdio server does
-    // (AI-29), and without the Always allow chosen for the http server.
     let stdio = stdio_server("web");
     vault
         .lock()
@@ -520,7 +494,6 @@ fn a_choice_made_for_http_does_not_hold_once_the_server_uses_stdio() {
     assert!(!device.enabled(&id, &stdio.transport));
     assert!(!device.allows(&id, "echo"));
 
-    // Turned on here, it stays on when its command line changes elsewhere.
     set_enabled(&vault, &id, true);
     let mut changed = stdio_server("web");
     let McpTransport::Stdio { args, .. } = &mut changed.transport else {
@@ -543,11 +516,9 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
     let files = put_server(&vault, stdio_server("files"));
     let web = put_server(&vault, http_server("Alpha Web", &mock));
     let other = put_server(&vault, stdio_server("other device"));
-    // `files` was turned on here; `other` arrived from another device and stays off (AI-29).
     set_enabled(&vault, &files, true);
     let cancel = CancellationToken::new();
 
-    // With or without a terminal tab (AI-09).
     let offer = mcp
         .offer(
             &vault,
@@ -558,7 +529,6 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
             &cancel,
         )
         .await;
-    // Sorted by server name, then the server's own order; cleaned names (AI-30).
     assert_eq!(
         names(&offer.tools),
         [
@@ -580,12 +550,10 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
     );
     assert!(events.states(&other).is_empty());
 
-    // Schemas are cleaned for the protocol; descriptions are the server's.
     let defs = offer.tool_defs(hatoba_ai::provider::Protocol::Anthropic);
     assert_eq!(defs[0].description, "Looks things up");
     assert!(defs[0].input_schema.get("$schema").is_none());
 
-    // The running status names the tools; the annotations are shown.
     let device = DeviceState::load(&vault.lock().unwrap());
     let status = mcp.status(&device, &files);
     assert_eq!(status.state, McpServerState::Running);
@@ -600,11 +568,9 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
             .any(|l| l.contains("mock server starting"))
     );
 
-    // A server switched off for the conversation is left out (AI-30); started servers stay.
     let offer = mcp.offer(&vault, &context(&[&files]), &cancel).await;
     assert_eq!(names(&offer.tools), ["mcp__Alpha_Web__lookup"]);
 
-    // Calls reach the servers with their secrets, which no status carries.
     let call = |name: &str| offer_tool(&mcp, name);
     let (status, content) = mcp
         .call(&vault, &call("mcp__files__env"), args(json!({})), &cancel)
@@ -632,7 +598,6 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
     mcp.shutdown().await;
 }
 
-/// The tool named `name` among the running servers.
 fn offer_tool(mcp: &McpManager, name: &str) -> OfferedTool {
     mcp.current_tools()
         .find(name)
@@ -664,7 +629,6 @@ async fn a_server_that_cannot_start_offers_nothing_and_its_calls_fail() {
         failed.error
     );
 
-    // A failed server is not retried by every request; its calls name it and its error.
     mcp.offer(&vault, &context(&[]), &cancel).await;
     assert_eq!(events.states(&broken).len(), 2);
     let tool = OfferedTool {
@@ -685,7 +649,6 @@ async fn a_server_that_cannot_start_offers_nothing_and_its_calls_fail() {
         "{content}"
     );
 
-    // A stopped server's calls say so.
     mcp.stop(&vault, &broken).await;
     let (status, content) = mcp.call(&vault, &tool, Map::new(), &cancel).await;
     assert_eq!(status, ToolStatus::Error);
@@ -715,7 +678,6 @@ async fn a_changed_tool_list_is_listed_again_before_the_next_request() {
     let offer = mcp.offer(&vault, &context(&[]), &cancel).await;
     assert_eq!(offer.tools.len(), 6);
     assert_eq!(offer.tools[5].name, "mcp__files__added");
-    // The relisting was announced with the new tools.
     let last = events.all().pop().unwrap();
     assert_eq!(last.state, McpServerState::Running);
     assert_eq!(last.tools.len(), 6);
@@ -749,7 +711,6 @@ async fn locking_stops_every_server_and_kills_the_process() {
     assert_eq!(events.states(&files).last(), Some(&McpServerState::Stopped));
     assert_eq!(events.states(&web).last(), Some(&McpServerState::Stopped));
     eventually("the server process to exit", || !alive(pid)).await;
-    // The HTTP session was deleted.
     let deleted = mock
         .received_requests()
         .await
@@ -757,7 +718,6 @@ async fn locking_stops_every_server_and_kills_the_process() {
         .iter()
         .any(|r| r.method.as_str() == "DELETE");
     assert!(deleted);
-    // Offers and stderr are forgotten; a locked vault starts nothing.
     assert!(mcp.offered("conv", "mcp__files__pid").is_none());
     assert!(
         mcp.offer(&vault, &context(&[]), &cancel)
@@ -798,7 +758,6 @@ async fn a_saved_configuration_restarts_a_running_server_and_explicit_starts_wai
         )
         .await;
 
-    // A new configuration: the server starts again, the old process goes away.
     let mut renamed = stdio_server("files");
     renamed.name = "files2".into();
     mcp.restart_if_active(
@@ -828,7 +787,6 @@ async fn a_saved_configuration_restarts_a_running_server_and_explicit_starts_wai
     })
     .await;
 
-    // Disabled on this device: a configuration change stops it instead.
     mcp.restart_if_active(
         &vault,
         &files,
@@ -838,7 +796,6 @@ async fn a_saved_configuration_restarts_a_running_server_and_explicit_starts_wai
     )
     .await;
     assert_eq!(events.states(&files).last(), Some(&McpServerState::Stopped));
-    // A stopped server does not restart on a save.
     mcp.restart_if_active(
         &vault,
         &files,
@@ -897,8 +854,6 @@ async fn a_command_line_changed_elsewhere_stays_on_and_keeps_always_allow() {
         .await;
     let pid: u32 = pid.parse().unwrap();
 
-    // Another device adds an environment variable: the server stays on here with its Always
-    // allow, and the next request restarts it with the new command line.
     let mut changed = stdio_server("files");
     let McpTransport::Stdio { env, .. } = &mut changed.transport else {
         unreachable!("a stdio server");
@@ -933,8 +888,8 @@ async fn a_called_name_resolves_through_its_conversations_offer() {
     set_enabled(&vault, &spaced, true);
     set_enabled(&vault, &snake, true);
     let cancel = CancellationToken::new();
-    // Both names clean to `my_server`, and conversation b switched `my server` off in its tools
-    // menu, so the same name means another server there (AI-30).
+    // Both names clean to `my_server`, and conversation b switched `my server` off in its
+    // tools menu, so the same name means another server there.
     let all = mcp.offer(&vault, &context(&[]), &cancel).await;
     let without = mcp
         .offer(&vault, &context(&[spaced.as_str()]), &cancel)
@@ -946,7 +901,6 @@ async fn a_called_name_resolves_through_its_conversations_offer() {
         let v = vault.lock().unwrap();
         let info =
             crate::mcp::tool_info(&v, &mcp, conversation, name).expect("the approval card's tool");
-        // The card names the server the call runs on.
         assert_eq!(
             mcp.offered(conversation, name).unwrap().server_id,
             info.server_id
@@ -955,11 +909,8 @@ async fn a_called_name_resolves_through_its_conversations_offer() {
     };
     assert_eq!(server_of("a"), spaced);
     assert_eq!(server_of("b"), snake);
-    // A conversation without a request in this run of the app: the running servers' names.
     assert_eq!(server_of("c"), spaced);
 
-    // Deleted on another device, before a request stopped it: no card info, and its calls do
-    // not run although its connection is up.
     let tool = mcp.offered("a", name).unwrap();
     vault.lock().unwrap().delete(&spaced).unwrap();
     assert!(crate::mcp::tool_info(&vault.lock().unwrap(), &mcp, "a", name).is_none());
@@ -977,7 +928,6 @@ async fn locking_aborts_a_start_in_flight_and_kills_its_process() {
     let (mcp, events) = manager();
     let slow = put_server(&vault, hanging_server("slow"));
     set_enabled(&vault, &slow, true);
-    // A request starts the server and stops waiting for it; the start goes on.
     let cancel = CancellationToken::new();
     let request = {
         let (mcp, vault, cancel) = (mcp.clone(), vault.clone(), cancel.clone());
@@ -1028,7 +978,6 @@ fn a_stdio_server_gets_the_default_path_unless_it_sets_one() {
         with_default_path(stdio_config(&[("API_KEY", "k")]), Some(default)),
         stdio_config(&[("API_KEY", "k"), ("PATH", "/opt/homebrew/bin:/usr/bin")])
     );
-    // The server's own PATH wins, and nothing changes where there is no default.
     let own = stdio_config(&[("PATH", "/mine")]);
     assert_eq!(with_default_path(own.clone(), Some(default)), own);
     let plain = stdio_config(&[]);
@@ -1051,7 +1000,6 @@ async fn the_menus_start_servers_and_fetch_their_prompts_and_resources() {
     set_enabled(&vault, &skipped, true);
     let device = || DeviceState::load(&vault.lock().unwrap());
 
-    // AI-50, AI-51: opening a menu starts the servers the conversation uses, and only those.
     mcp.warm(&vault, vec![skipped.clone()]);
     eventually("the server to run", || {
         mcp.status(&device(), &files).state == McpServerState::Running
@@ -1063,7 +1011,6 @@ async fn the_menus_start_servers_and_fetch_their_prompts_and_resources() {
     );
     assert_eq!(mcp.status(&device(), &off).state, McpServerState::Stopped);
 
-    // The prompts and resources follow the tools.
     eventually("the prompts to be listed", || {
         !mcp.status(&device(), &files).prompts.is_empty()
     })
@@ -1085,14 +1032,11 @@ async fn the_menus_start_servers_and_fetch_their_prompts_and_resources() {
         mcp.read_resource(&vault, &files, "mem://notes").await,
         Ok("the notes".to_owned())
     );
-    // A server off on this device fetches nothing, and does not start.
     let refused = mcp.read_resource(&vault, &off, "mem://notes").await;
     assert!(refused.is_err_and(|e| e.contains("off on this device")));
     assert_eq!(mcp.status(&device(), &off).state, McpServerState::Stopped);
 
-    // After list_changed, the next opening lists them again.
     let cancel = CancellationToken::new();
-    // A tool the server does not list, which the mock answers all the same.
     let notify = OfferedTool {
         name: "mcp__files__notify_lists".into(),
         server_id: files.clone(),

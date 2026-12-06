@@ -7,11 +7,10 @@ export interface NewSession {
 }
 
 /**
- * Creates a session and returns the bearer token (shown to the client exactly once), or null when
- * `credentialHash` no longer matches `meta`: `auth_hash` for a full session, `recovery_auth_hash`
- * for a recovery session. The caller has already checked the credential, but a password change
- * may have committed since; checking again inside the insert's transaction means such a change
- * cannot be outlived by a session issued for the old credential.
+ * Returns null when `credentialHash` no longer matches `meta`: `auth_hash` for a full session,
+ * `recovery_auth_hash` for a recovery session. The caller has already checked the credential, but
+ * a password change may have committed since; checking again inside the insert's transaction
+ * means such a change cannot be outlived by a session issued for the old credential.
  *
  * Only the SHA-256 of the token is persisted. In the same transaction, expired sessions are
  * purged and any older session of the same device and scope is replaced, so a device has at

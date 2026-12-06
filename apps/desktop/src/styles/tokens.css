@@ -4,9 +4,11 @@
  */
 
 :root {
-  /* The interface zoom (TERM-13), set by lib/zoom.ts. The WebView scales every CSS pixel by it; a
-     length in --window-px stays the same in window pixels, for chrome that lines up with the native
-     window (Linux's painted margin, the macOS traffic lights). */
+  /*
+   * The interface zoom, set by lib/zoom.ts. The WebView scales every CSS pixel by it; a length
+   * in --window-px stays the same in window pixels, for chrome that lines up with the native
+   * window (Linux's painted margin, the macOS traffic lights).
+   */
   --ui-zoom: 1;
   --window-px: calc(1px / var(--ui-zoom));
 
@@ -21,7 +23,7 @@
   --term-dim: #6b717c;
   --term-dialog: #1c1d21;
 
-  /* Server OS logos (HOST-11): the Simple Icons brand colors, and Windows blue */
+  /* Server OS logos: the Simple Icons brand colors, and Windows blue */
   --os-ubuntu: #e95420;
   --os-debian: #a81d33;
   --os-raspbian: #a22846;
@@ -29,8 +31,10 @@
   --os-netbsd: #ff6600;
   --os-windows: #0078d4;
 
-  /* Resource usage charts (TERM-12): received in the accent, sent in this purple; the pair passes
-     the color-vision checks against the popover on both themes */
+  /*
+   * Resource usage charts: received in the accent, sent in this purple; the pair passes the
+   * color-vision checks against the popover on both themes
+   */
   --chart-tx: oklch(0.58 0.15 315);
 
   /* Windows caption buttons */
@@ -49,7 +53,7 @@
   --chart-tx: oklch(0.63 0.15 315);
 }
 
-/* Mica on Windows 11 (WIN-07): let the native material show through the tab bar and the rail */
+/* Mica on Windows 11: let the native material show through the tab bar and the rail */
 :root[data-material="mica"] {
   --side: var(--side-translucent);
 }

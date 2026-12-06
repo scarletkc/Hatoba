@@ -1,5 +1,3 @@
-//! D1 direct mode against a local stand-in for Cloudflare's REST API.
-//!
 //! The stand-in (`FakeD1`) answers `POST …/d1/database/{id}/query` by executing the SQL against a
 //! real SQLite database, so the statements `D1Backend` sends are actually run, not just matched.
 
@@ -30,7 +28,6 @@ const DATABASE: &str = "11111111-2222-3333-4444-555555555555";
 const TOKEN: &str = "cf-api-token-for-tests";
 const PW: &str = "d1-test-password";
 
-/// A SQLite-backed imitation of D1's query endpoint.
 struct FakeD1 {
     db: Mutex<rusqlite::Connection>,
     statements: Mutex<Vec<String>>,
@@ -256,8 +253,6 @@ fn change(id: &str, base: u64, env: Option<&str>, at: i64) -> Change {
     }
 }
 
-// ---- backend semantics ----------------------------------------------------------------------
-
 #[tokio::test]
 async fn empty_database_is_reported_as_not_initialised() {
     let (server, _fake) = start().await;
@@ -298,7 +293,6 @@ async fn setup_creates_the_schema_and_stores_only_hashes() {
         auth_hash(&recovery)
     );
     assert_eq!(fake.scalar("SELECT seq FROM meta").unwrap(), "0");
-    // Only the Worker's two data tables (no `sessions`) and the seq index exist.
     assert_eq!(fake.scalar("SELECT group_concat(name) FROM (SELECT name FROM sqlite_master WHERE type='table' ORDER BY name)").unwrap(), "items,meta");
     assert!(
         fake.scalar("SELECT name FROM sqlite_master WHERE name = 'idx_items_seq'")
@@ -307,7 +301,6 @@ async fn setup_creates_the_schema_and_stores_only_hashes() {
     let dump = fake.all_text();
     assert!(!dump.contains(&crate::crypto::b64_encode(&*auth)));
 
-    // A second setup must not overwrite the vault.
     assert!(matches!(
         b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
             .await,
@@ -343,7 +336,6 @@ async fn login_and_recover_compare_hashes() {
         b.recover(&[9; 32], &login_info()).await,
         Err(Error::WrongRecoveryCode)
     ));
-    // The password is not a recovery code and vice versa.
     assert!(matches!(
         b.recover(&auth, &login_info()).await,
         Err(Error::WrongRecoveryCode)
@@ -395,7 +387,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         "meta.seq follows the items"
     );
 
-    // Correct base revision: accepted, gets a new, higher seq.
     let r = b
         .push(vec![change("a", 1, Some("env-a2"), 12)])
         .await
@@ -409,7 +400,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         }
     );
 
-    // Stale base revision: conflict, carrying the server's current row.
     let r = b
         .push(vec![change("a", 1, Some("env-a-stale"), 13)])
         .await
@@ -435,14 +425,12 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         "a lost race changes nothing"
     );
 
-    // Insert of an id that already exists is a conflict too, not an overwrite.
     let r = b
         .push(vec![change("b", 0, Some("env-b-dup"), 14)])
         .await
         .unwrap();
     assert!(matches!(&r[0], PushResult::Conflict { server, .. } if server.revision == 1));
 
-    // Update of an id the server has never seen.
     let r = b
         .push(vec![change("ghost", 3, Some("x"), 15)])
         .await
@@ -455,7 +443,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         }
     );
 
-    // Oversized envelope is rejected per item without touching the others.
     let big = "x".repeat(70 * 1024);
     let r = b
         .push(vec![
@@ -473,7 +460,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
     );
     assert!(matches!(r[1], PushResult::Ok { .. }));
 
-    // Tombstone.
     let r = b.push(vec![change("a", 2, None, 18)]).await.unwrap();
     assert!(matches!(r[0], PushResult::Ok { revision: 3, .. }));
     assert_eq!(
@@ -487,7 +473,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         "1"
     );
 
-    // seq values are unique and strictly increasing in commit order.
     assert_eq!(
         fake.scalar("SELECT COUNT(*) = COUNT(DISTINCT seq) FROM items")
             .unwrap(),
@@ -526,7 +511,6 @@ async fn direct_mode_and_worker_writes_never_share_a_seq() {
         .await
         .unwrap();
 
-    // A direct-mode write lands, but its `meta.seq` catch-up has not run yet.
     fake.hold_meta_catch_up.store(true, Ordering::SeqCst);
     b.push(vec![change("a", 0, Some("env-a"), 1)])
         .await
@@ -534,12 +518,10 @@ async fn direct_mode_and_worker_writes_never_share_a_seq() {
     fake.hold_meta_catch_up.store(false, Ordering::SeqCst);
     assert_eq!(fake.scalar("SELECT seq FROM meta").unwrap(), "0");
 
-    // Another device pulls it and moves its cursor past it.
     let page = b.pull(0, 100).await.unwrap();
     assert_eq!(page.items.len(), 1);
     let cursor = page.next_since;
 
-    // A device on the Worker writes next: its change must sort after the cursor.
     let seq = worker_insert(&fake, "b");
     assert!(seq > cursor, "worker seq {seq} reused cursor {cursor}");
     let page = b.pull(cursor, 100).await.unwrap();
@@ -586,7 +568,6 @@ async fn pull_orders_by_seq_and_paginates() {
             .await
             .unwrap();
     }
-    // Re-touch i1 so it moves to the end of the sequence.
     b.push(vec![change("i1", 1, Some("e1b"), 99)])
         .await
         .unwrap();
@@ -711,8 +692,6 @@ async fn forgotten_credentials_stop_every_query_before_it_is_sent() {
     );
 }
 
-// ---- error mapping and wizard helpers -------------------------------------------------------
-
 #[tokio::test]
 async fn token_and_permission_errors_are_mapped() {
     let (server, _fake) = start().await;
@@ -760,7 +739,6 @@ async fn token_and_permission_errors_are_mapped() {
     .unwrap();
     assert!(matches!(b.health().await, Err(Error::D1Permission)));
 
-    // Rate limiting and server failures.
     let limited = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(cf_error(429, 971, "rate limited").insert_header("retry-after", "30"))
@@ -918,8 +896,6 @@ async fn list_databases_parses_pages_and_reports_missing_permission() {
     assert!(matches!(err, Error::D1Permission), "{err:?}");
 }
 
-// ---- the engine over D1 ---------------------------------------------------------------------
-
 fn device(
     server: &MockServer,
     clock: &Arc<ManualClock>,
@@ -972,7 +948,6 @@ async fn two_devices_sync_through_d1_direct_mode() {
             }),
         )
         .unwrap();
-    // No setup token in direct mode.
     enable_sync(&a, &a_backend, PW, None, info("a"))
         .await
         .unwrap();
@@ -984,11 +959,9 @@ async fn two_devices_sync_through_d1_direct_mode() {
         .unwrap();
     assert_eq!(names(&b), ["d1-host"]);
 
-    // D1 only ever sees ciphertext.
     let dump = fake.all_text();
     assert!(!dump.contains("d1-host") && !dump.contains(PW));
 
-    // Concurrent edits to the same host: the newer one wins on both devices.
     clock.advance(1000);
     {
         let mut g = a.lock().unwrap();
@@ -1016,7 +989,6 @@ async fn two_devices_sync_through_d1_direct_mode() {
     assert_eq!(names(&b), ["edited-on-b"]);
     assert_eq!(b.lock().unwrap().unreviewed_conflict_count(), 1);
 
-    // Password change through D1: the old password stops working for new devices.
     change_password_remote(&a, &a_backend, PW, "new-d1-password")
         .await
         .unwrap();
@@ -1033,7 +1005,6 @@ async fn two_devices_sync_through_d1_direct_mode() {
         .unwrap();
     assert_eq!(names(&c), ["edited-on-b"]);
 
-    // meta.seq tracks the highest item seq.
     assert_eq!(
         fake.scalar("SELECT seq FROM meta"),
         fake.scalar("SELECT MAX(seq) FROM items")
@@ -1067,8 +1038,6 @@ async fn direct_mode_push_conflict_triggers_the_engine_retry_path() {
         .await
         .unwrap();
 
-    // B edits and pushes; A, still on the old revision, edits later and syncs (pull first, so
-    // the conflict is resolved at pull time and A's newer edit is pushed on top).
     clock.advance(1000);
     let edit = |vault: &SharedVault, name: &str| {
         let mut g = vault.lock().unwrap();
@@ -1248,7 +1217,6 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
     .await
     .unwrap();
 
-    // Reset tracker and enable the overlap gate for the parallel batch.
     max_in_flight.store(0, Ordering::SeqCst);
     parallel_seen.store(false, Ordering::SeqCst);
     gate_enabled.store(true, Ordering::SeqCst);
@@ -1315,7 +1283,6 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
         fake.scalar("SELECT MAX(seq) FROM items")
     );
 
-    // Duplicate IDs in the same push fall back to sequential execution.
     gate_enabled.store(false, Ordering::SeqCst);
     max_in_flight.store(0, Ordering::SeqCst);
     let dup_results = b
@@ -1341,7 +1308,6 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
     );
     server_task.abort();
 
-    // Transport / rate-limit errors short-circuit without exceeding PUSH_CONCURRENCY in flight.
     let err_server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(cf_error(429, 971, "rate limited").insert_header("retry-after", "5"))

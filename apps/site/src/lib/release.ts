@@ -4,7 +4,6 @@ import { offeredRelease, type GitHubRelease } from "./github.mjs";
 export { selectRelease, type GitHubRelease } from "./github.mjs";
 
 export type Platform = keyof typeof STEPS;
-/** INSTALL_STEPS of scripts/release/release.mjs, typed: each `steps` takes the installer names by bundle type. */
 export const INSTALL_STEPS = STEPS as unknown as Record<
   Platform,
   { heading: string; bundles: string[]; steps: (names: Record<string, string>) => string }
@@ -27,15 +26,12 @@ export interface SiteRelease {
   publishedAt: string;
   downloads: Download[];
   checksumsUrl: string;
-  /** Installer names by bundle type, for the install steps. */
   names: Record<string, string>;
-  /** A prerelease published after `version`, offered as a preview. */
   preview: { version: string; url: string } | null;
 }
 
 const versionOf = (tag: string) => tag.replace(/^v/, "");
 
-/** Reads SHA256SUMS.txt: one `<hash>  <file name>` line per file. */
 export function parseChecksums(text: string): Map<string, string> {
   const sums = new Map<string, string>();
   for (const line of text.split(/\r?\n/)) {
@@ -81,7 +77,6 @@ export function downloadsOf(
 
 let cached: Promise<SiteRelease> | undefined;
 
-/** The release the site offers, read from GitHub once per build. */
 export function loadRelease(): Promise<SiteRelease> {
   cached ??= (async () => {
     const { current, preview } = await offeredRelease();

@@ -1,6 +1,3 @@
-//! The requests beside the conversation's turns ([`SideRequest`]), which Compact (AI-21) and side
-//! questions (AI-42) send, and side questions themselves.
-
 use hatoba_ai::AiError;
 use hatoba_ai::chat::{StreamEvent, stream_chat};
 use hatoba_ai::entry::{
@@ -24,12 +21,9 @@ use crate::mcp::Offer;
 use crate::now_ms;
 
 impl AiManager {
-    /// `ai_side_question` (AI-42): asks the conversation's model `input.text` with the request
-    /// the conversation would send next ([`side_request`]), streams the answer to `on_event`, and
-    /// returns it. Stores nothing and leaves a running turn as it is: the turn's stop does not
-    /// reach it, while [`Self::side_stop`], a newer side question of the conversation (even one
-    /// that is refused), deleting the conversation and the lock do. Refused while the
-    /// conversation is compacting.
+    /// Stores nothing and leaves a running turn as it is: the turn's stop does not reach it,
+    /// while [`Self::side_stop`], a newer side question of the conversation (even one that is
+    /// refused), deleting the conversation and the lock do.
     pub async fn side_question(
         &self,
         vault: &SharedVault,
@@ -70,8 +64,8 @@ impl AiManager {
                 ),
                 None => (&next_context, next_server_id.as_deref(), SideTiming::Idle),
             };
-            // AI-30: the MCP tools that request offers, of the servers that run now; none starts
-            // for a side question.
+            // The MCP tools that request offers, of the servers that run now; none starts for a
+            // side question.
             let offer = self.0.mcp.running_offer(&v, context);
             let request = side_request(
                 &v,
@@ -124,9 +118,9 @@ impl AiManager {
         })
     }
 
-    /// Streams the answer to a side question (AI-42). An answer that calls tools is dropped (none
-    /// of its calls runs), `restarted` tells the panel to discard what streamed, and the question
-    /// goes once more without tools, with the system prompt that says so. Returns the last answer.
+    /// An answer that calls tools is dropped (none of its calls runs), `restarted` tells the
+    /// panel to discard what streamed, and the question goes once more without tools, with the
+    /// system prompt that says so. Returns the last answer.
     async fn side_answer(
         &self,
         conversation_id: &str,
@@ -187,40 +181,34 @@ impl AiManager {
     }
 }
 
-/// What comes before a side question (AI-42), in the last user message of its request. The
-/// request offers the conversation's tools, so it first asks for text only, then for an answer
-/// that leaves the conversation as it is: a turn may be running, and nothing keeps the answer.
+/// The request offers the conversation's tools, so it first asks for text only, then for an
+/// answer that leaves the conversation as it is: a turn may be running, and nothing keeps
+/// the answer.
 pub(super) const SIDE_QUESTION_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      The user asks the side question below while this conversation goes on. Answer it from the \
      conversation so far, briefly and in the user's language. The answer is shown to the user \
      once and is not kept in the conversation, and any task in progress goes on without it, so \
      do not carry on with the task or say that you will do something.";
 
-/// The result a side question's request gives the call whose approval card waits (AI-42).
 pub(super) const SIDE_AWAITING_APPROVAL: &str =
     "No result yet: this call is waiting for the user's approval and has not run.";
 
-/// The result a side question's request gives each other call of the running turn without one
-/// (AI-42).
 pub(super) const SIDE_PENDING: &str =
     "No result yet: this call is still running, or has not started.";
 
-/// A request beside the conversation's turns, whose answer is no reply of the conversation: a
-/// Compact request (AI-21) or a side question's (AI-42). It is the conversation's next request, as
-/// [`next_request`] builds it for a turn, with a last user message after it. It offers the same
-/// tools with the same system prompt and replays the same entries, so the provider reads its
-/// prefix from the cache the conversation's requests wrote. A Compact request asks for less
-/// output ([`compact_output_tokens`]), which is not part of that prefix; a side question asks for
-/// as much as the next request. `plain_system` is the system prompt of the fallback without tools
-/// ([`AiManager::summarize`], [`AiManager::side_answer`]).
+/// It is the conversation's next request, as [`next_request`] builds it for a turn, with a
+/// last user message after it. It offers the same tools with the same system prompt and
+/// replays the same entries, so the provider reads its prefix from the cache the
+/// conversation's requests wrote. A Compact request asks for less output
+/// ([`compact_output_tokens`]), which is not part of that prefix; a side question asks for
+/// as much as the next request. `plain_system` is the system prompt of the fallback without
+/// tools ([`AiManager::summarize`], [`AiManager::side_answer`]).
 pub(super) struct SideRequest {
     pub(super) request: Request,
     pub(super) plain_system: String,
 }
 
 impl SideRequest {
-    /// `next`, the request a turn with `context` sends next, with `message` appended to it.
-    /// `plain` says what the fallback without tools asks for.
     fn new(
         v: &Vault,
         context: &AiTurnContext,
@@ -236,8 +224,6 @@ impl SideRequest {
         }
     }
 
-    /// A Compact request (AI-21, AI-22): `next` with `instruction` appended, asking for less
-    /// output, so that the summary fits beside a nearly full context.
     pub(super) fn compact(
         v: &Vault,
         context: &AiTurnContext,
@@ -249,21 +235,19 @@ impl SideRequest {
     }
 }
 
-/// When a side question is asked (AI-42), which decides what its request adds for this request
-/// only.
 #[derive(Clone, Copy)]
 enum SideTiming<'a> {
     /// No turn runs: the request is the next message's, so the question starts with the notes
-    /// that message would start with (spec §13.3), and calls without a result go as cancelled.
+    /// that message would start with, and calls without a result go as cancelled.
     Idle,
-    /// A turn runs, whose stored messages carry their notes ([`side_results`]).
-    DuringTurn { approval: Option<&'a str> },
+    DuringTurn {
+        approval: Option<&'a str>,
+    },
 }
 
-/// A side question's request (AI-42), built from the next request of a turn with `context` and
-/// `server_id` whose MCP tools are `offer`, like a Compact request. Its last user message is laid
-/// out like a message's: what `timing` adds (the notes), the attachment blocks the input area put
-/// before the question, then the instruction and the typed question. Nothing of it is stored.
+/// Its last user message is laid out like a message's: what `timing` adds (the notes), the
+/// attachment blocks the input area put before the question, then the instruction and the
+/// typed question. Nothing of it is stored.
 fn side_request(
     v: &Vault,
     conversation_id: &str,
@@ -314,9 +298,7 @@ fn side_request(
     ))
 }
 
-/// A side question's text (AI-42) split into the attachment blocks the input area put before it
-/// (spec §13.3) and the typed question. Text that starts with a note is all typed, since only
-/// Hatoba writes notes.
+/// Text that starts with a note is all typed, since only Hatoba writes notes.
 pub(super) fn side_parts(text: &str) -> (&str, &str) {
     let (blocks, typed) = leading_blocks(text);
     if blocks.iter().any(|b| b.kind.note) {
@@ -325,12 +307,11 @@ pub(super) fn side_parts(text: &str) -> (&str, &str) {
     (&text[..text.len() - typed.len()], typed)
 }
 
-/// The results a side question's request (AI-42) gives the calls of the running turn's `context`
-/// that have none, for that request only. Only the calls of the turn's newest response, which the
-/// context ends with but for results, get a result that says the call waits for the user's
-/// approval (the call `approval`, whose card waits) or has not finished. Any other call without a
-/// result (one left by a crash, or merged from another device) goes as cancelled, as in the
-/// turn's own requests.
+/// Only the calls of the turn's newest response, which the context ends with but for
+/// results, get a result that says the call waits for the user's approval (the call
+/// `approval`, whose card waits) or has not finished. Any other call without a result (one
+/// left by a crash, or merged from another device) goes as cancelled, as in the turn's own
+/// requests.
 fn side_results(context: &mut Vec<AiEntry>, approval: Option<&str>) {
     let newest = context
         .iter()
@@ -353,13 +334,11 @@ fn side_results(context: &mut Vec<AiEntry>, approval: Option<&str>) {
     }
 }
 
-/// What [`log_side_request_usage`] logs a [`SideRequest`] as: Compact (AI-21) or a side question
-/// (AI-42).
 pub(super) const COMPACT: &str = "compact";
 const SIDE_QUESTION: &str = "side_question";
 
-/// Logs the token counts of a response to a [`SideRequest`], never its text (SEC-04), so the share
-/// the prompt cache served can be measured.
+/// Logs token counts only, never the text, so the share the prompt cache served can be
+/// measured.
 pub(super) fn log_side_request_usage(
     conversation_id: &str,
     request: &str,

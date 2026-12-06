@@ -34,7 +34,7 @@ const reply = (provider_id: string, model_id: string): AiEntryView => ({
   usage: null,
 });
 
-describe("conversationModel (AI-05)", () => {
+describe("conversationModel", () => {
   const providers = [provider("a", []), provider("b", ["b1", "b2"]), provider("c", ["c1"])];
   const settings = {
     default_model: { provider_id: "c", model_id: "c1" },
@@ -72,7 +72,7 @@ describe("conversationModel (AI-05)", () => {
     expect(hasModels([provider("a", [])])).toBe(false);
   });
 
-  it("never picks a model of a System One provider, which cannot chat (AI-47)", () => {
+  it("never picks a model of a System One provider, which cannot chat", () => {
     const jev: AiProviderView = { ...provider("j", ["jev-latest"]), protocol: "system_one" };
     const onJev = { provider_id: "j", model_id: "jev-latest" };
     const all = [jev, ...providers];
@@ -86,7 +86,7 @@ describe("conversationModel (AI-05)", () => {
   });
 });
 
-describe("sortConversations (AI-23)", () => {
+describe("sortConversations", () => {
   const conv = (id: string, pinned: boolean, last_activity: number): AiConversationView => ({
     id,
     title: id,

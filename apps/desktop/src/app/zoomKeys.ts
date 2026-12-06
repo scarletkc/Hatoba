@@ -14,21 +14,18 @@ import { showZoomHud } from "./ZoomHud";
 
 export type ZoomTarget = "terminal" | "ai" | "interface";
 
-/** What a zoom at `el` changes (TERM-13): the terminal font in a terminal, the AI text in the AI panel, else the interface. */
 export function zoomTarget(el: Element | null): ZoomTarget {
   if (el?.closest(".xterm")) return "terminal";
   if (el?.closest("[data-zoom='ai']")) return "ai";
   return "interface";
 }
 
-/** The next interface zoom step from `current`, no larger than `max`. */
 export function nextZoom(current: number, action: ZoomAction, max: number): number {
   if (action === "reset") return 100;
   const next = action === "in" ? ZOOM_STEPS.find((s) => s > current) : ZOOM_STEPS.findLast((s) => s < current);
   return Math.min(next ?? current, max);
 }
 
-/** The next size from `current`, one px a step within `min` and `max`. */
 export function nextSize(
   current: number,
   action: ZoomAction,
@@ -70,7 +67,6 @@ async function zoomInterface(action: ZoomAction) {
   showZoomHud(`${zoom.zoom}%`, null);
 }
 
-/** Every terminal tab takes the new size, which is the synced Settings → Terminal → Font Size. */
 function zoomTerminal(action: ZoomAction, el: Element | null, platform: Platform) {
   const { settings } = useTermSettings.getState();
   const reset = defaultTerminalSettings(platform).font_size;
@@ -83,7 +79,6 @@ function zoomTerminal(action: ZoomAction, el: Element | null, platform: Platform
   showZoomHud(`${font_size} px`, term?.getBoundingClientRect() ?? null);
 }
 
-/** The synced Settings → Appearance → AI Panel → Text Size; the panel's conversation and input take it at once. */
 export function setAiTextSize(text_size: number) {
   const { catalog } = useAi.getState();
   const settings = catalog.settings;
@@ -117,15 +112,12 @@ function zoom(action: ZoomAction, el: Element | null, platform: Platform) {
 
 /** Wheel pixels per font step: a mouse notch is about 100, a touchpad pinch many small deltas. */
 const WHEEL_STEP = 50;
-/** A pause this long starts the count again. */
 const WHEEL_IDLE_MS = 300;
 
 /**
- * TERM-13: the zoom keys change what has focus. Ctrl+wheel changes only the font of the terminal
- * under the pointer, as in Windows Terminal, and also while a program reads the mouse there.
- * Elsewhere a stray Ctrl+wheel or touchpad pinch would zoom the whole window, which editors leave to
- * the keys.
- * macOS has the keys only.
+ * Ctrl+wheel changes only the font of the terminal under the pointer, as in Windows Terminal, and also
+ * while a program reads the mouse there. Elsewhere a stray Ctrl+wheel or touchpad pinch would zoom the
+ * whole window, which editors leave to the keys.
  */
 export function useZoomKeys(platform: Platform) {
   useEffect(() => {

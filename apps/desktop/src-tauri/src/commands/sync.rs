@@ -1,5 +1,3 @@
-//! Cloud sync commands: wizard, status, devices, conflicts (spec §6, §9 Cloud Sync).
-
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -21,8 +19,7 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::AppState;
 use crate::sync::{self, Trigger, device_info};
 
-/// Turns the wizard input into a config + backend. The D1 API token goes to the credential store
-/// only once the setup succeeds.
+/// The D1 API token goes to the credential store only once the setup succeeds.
 pub(crate) fn backend_from_input(
     input: &SyncConfigInput,
 ) -> AppResult<(SyncConfig, Arc<dyn SyncBackend>)> {
@@ -79,7 +76,6 @@ pub fn sync_status(app: AppHandle) -> SyncStatus {
     sync::status(&app)
 }
 
-/// Wizard "Test connection": Worker `/v1/health`, or (D1 mode) token check + database list.
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_test(config: SyncConfigInput) -> AppResult<SyncTestResult> {
@@ -140,7 +136,6 @@ pub async fn sync_test(config: SyncConfigInput) -> AppResult<SyncTestResult> {
     })
 }
 
-/// Flow A (§6.6): initialise the remote with this vault, sign in and push everything.
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_configure(
@@ -173,8 +168,6 @@ pub async fn sync_configure(
     Ok(())
 }
 
-/// Flow C (§6.6): connect this device's vault to a remote that already holds a vault, then run
-/// the first round, which pulls the remote's items and uploads this device's.
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_join(
@@ -257,7 +250,6 @@ pub async fn sync_now(app: AppHandle) -> AppResult<()> {
     sync::run_round(&app).await
 }
 
-/// Re-authenticate after "认证失效" (session expired or revoked).
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_login(
@@ -295,14 +287,12 @@ pub async fn sync_login(
     Ok(())
 }
 
-/// The sync status page opened: reads the Worker's `/v1/health` (§6.7, Upgrades).
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_check_worker(app: AppHandle) {
     sync::recheck_worker(&app).await;
 }
 
-/// Hides "Worker update available" until the app bundles a newer Worker version.
 #[tauri::command]
 #[specta::specta]
 pub fn sync_dismiss_worker_update(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
@@ -323,13 +313,10 @@ pub fn sync_set_auto(app: AppHandle, state: State<'_, AppState>, enabled: bool) 
     }
 }
 
-/// Stops syncing on this device. Local data and the remote copy are both kept.
-///
-/// The connection ends first, and its running round stops before the saved settings are
-/// cleared, so no round writes sync state after this returns or into a connection set up later
-/// (spec §6.3). Each setting is cleared even if clearing another fails, so a failed credential
-/// store cannot keep the sync configuration that would reconnect at the next unlock; the first
-/// error is returned.
+/// The connection ends first, and its running round stops before the saved settings are cleared, so
+/// no round writes sync state after this returns or into a connection set up later (spec §6.3).
+/// Each setting is cleared even if clearing another fails, so a failed credential store cannot keep
+/// the sync configuration that would reconnect at the next unlock; the first error is returned.
 #[tauri::command]
 #[specta::specta]
 pub async fn sync_disconnect(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
@@ -407,7 +394,6 @@ pub(crate) fn item_type(item: Option<&Item>) -> ItemType {
     }
 }
 
-/// Non-secret fields shown side by side in the conflict view.
 fn summary(item: &Item, hosts: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
     match item {
         Item::Host(h) => vec![
@@ -538,8 +524,7 @@ fn targets(item: &Item) -> Vec<(&'static str, String)> {
     }
 }
 
-/// A host's environment variables on one line, each value quoted and escaped, so two different
-/// lists never read the same (SSH-14).
+/// Each value quoted and escaped, so two different lists never read the same.
 fn env_summary(env: &[EnvVar]) -> String {
     env.iter()
         .map(|v| format!("{}={:?}", v.name, v.value))
@@ -619,12 +604,10 @@ fn conflict_view(c: &ConflictEntry, hosts: &dyn Fn(&str) -> Option<String>) -> C
     }
 }
 
-/// §6.4: conflicts are resolved automatically; this lists the unreviewed ones (P1).
 #[tauri::command]
 #[specta::specta]
 pub fn sync_conflicts(state: State<'_, AppState>) -> AppResult<Vec<ConflictView>> {
     state.with_unlocked(|v| {
-        // Hosts name their jump host and proxy by id.
         let names: std::collections::HashMap<String, String> = v
             .hosts()
             .into_iter()
@@ -658,7 +641,7 @@ pub fn sync_conflict_resolve(
     })?;
     if action == ConflictAction::Restore {
         sync::local_change(&app);
-        // FWD-06: a restored forward rule renames, or stops, where it runs.
+        // A restored forward rule renames, or stops, where it runs.
         crate::connection::rules_changed(&app);
     } else {
         sync::emit_status(&app);
@@ -696,7 +679,6 @@ mod tests {
         }))
     }
 
-    /// The local and remote values of one row, or `None` when the row is not shown.
     fn row(
         field: &str,
         local: Option<Item>,
@@ -732,7 +714,7 @@ mod tests {
 
     #[test]
     fn env_conflicts_show_even_when_the_values_look_alike() {
-        // SSH-14: one variable whose value holds ", B=" is not the same as two variables.
+        // One variable whose value holds ", B=" is not the same as two variables.
         let entry = conflict(
             host_with(vec![EnvVar::new("A", "x, B=y")]),
             host_with(vec![EnvVar::new("A", "x"), EnvVar::new("B", "y")]),
@@ -749,7 +731,7 @@ mod tests {
 
     #[test]
     fn proxy_conflicts_compare_the_chosen_proxy_not_its_name() {
-        // SSH-13: two proxies may share a name, and every deleted proxy reads alike.
+        // Two proxies may share a name, and every deleted proxy reads alike.
         let via = |id: &str| {
             host_via(HostProxy::Proxy {
                 proxy_id: id.into(),

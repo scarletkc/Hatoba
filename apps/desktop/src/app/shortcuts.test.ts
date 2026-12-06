@@ -3,7 +3,7 @@ import { isAppShortcut, matchShortcut, matchZoom } from "./shortcuts";
 
 const key = (init: KeyboardEventInit & { code?: string }) => new KeyboardEvent("keydown", init);
 
-describe("matchShortcut (WIN-04)", () => {
+describe("matchShortcut", () => {
   it("uses Ctrl+Shift for app shortcuts on Windows", () => {
     expect(matchShortcut(key({ key: "K", code: "KeyK", ctrlKey: true, shiftKey: true }), "windows", true)).toBe(
       "search",
@@ -23,7 +23,7 @@ describe("matchShortcut (WIN-04)", () => {
     );
   });
 
-  it("opens a local terminal with Ctrl+Shift+`, ⌃⇧` on macOS (LOCAL-01)", () => {
+  it("opens a local terminal with Ctrl+Shift+`, ⌃⇧` on macOS", () => {
     expect(matchShortcut(key({ key: "~", code: "Backquote", ctrlKey: true, shiftKey: true }), "windows", true)).toBe(
       "newLocal",
     );
@@ -59,21 +59,21 @@ describe("matchShortcut (WIN-04)", () => {
     expect(matchShortcut(key({ key: "k", ctrlKey: true, shiftKey: true, code: "KeyK" }), "macos", true)).toBeNull();
   });
 
-  it("leaves ⌘K to the terminal, which clears itself, while it has focus on macOS (§9.1)", () => {
+  it("leaves ⌘K to the terminal, which clears itself, while it has focus on macOS", () => {
     expect(matchShortcut(key({ key: "k", metaKey: true }), "macos", true)).toBeNull();
     expect(matchShortcut(key({ key: "k", metaKey: true }), "macos", false)).toBe("search");
     expect(isAppShortcut(key({ key: "k", metaKey: true }), "macos")).toBe(false);
     expect(isAppShortcut(key({ key: "t", metaKey: true }), "macos")).toBe(true);
   });
 
-  it("searches hosts with ⌘⇧K everywhere on macOS, like Ctrl+Shift+K (§9.1)", () => {
+  it("searches hosts with ⌘⇧K everywhere on macOS, like Ctrl+Shift+K", () => {
     const cmdShiftK = key({ key: "K", code: "KeyK", metaKey: true, shiftKey: true });
     expect(matchShortcut(cmdShiftK, "macos", true)).toBe("search");
     expect(matchShortcut(cmdShiftK, "macos", false)).toBe("search");
     expect(isAppShortcut(cmdShiftK, "macos")).toBe(true);
   });
 
-  it("toggles the AI panel with Ctrl+Shift+A / ⌘⇧A (§9.1)", () => {
+  it("toggles the AI panel with Ctrl+Shift+A / ⌘⇧A", () => {
     expect(matchShortcut(key({ key: "A", code: "KeyA", metaKey: true, shiftKey: true }), "macos", true)).toBe(
       "aiPanel",
     );
@@ -85,7 +85,7 @@ describe("matchShortcut (WIN-04)", () => {
   });
 });
 
-describe("matchZoom (TERM-13)", () => {
+describe("matchZoom", () => {
   it("zooms with Ctrl+= / Ctrl+- / Ctrl+0, the number pad and Ctrl++ included", () => {
     expect(matchZoom(key({ key: "=", code: "Equal", ctrlKey: true }), "windows")).toBe("in");
     expect(matchZoom(key({ key: "+", code: "Equal", ctrlKey: true, shiftKey: true }), "windows")).toBe("in");
@@ -106,7 +106,7 @@ describe("matchZoom (TERM-13)", () => {
   it("leaves ^_, Ctrl+Insert and AltGr to the terminal", () => {
     // Ctrl+Shift+- types _, readline's undo.
     expect(matchZoom(key({ key: "_", code: "Minus", ctrlKey: true, shiftKey: true }), "windows")).toBeNull();
-    // Ctrl+Numpad0 with Num Lock off copies (WIN-05).
+    // Ctrl+Numpad0 with Num Lock off copies.
     expect(matchZoom(key({ key: "Insert", code: "Numpad0", ctrlKey: true }), "windows")).toBeNull();
     // AltGr is Ctrl+Alt on Windows.
     expect(matchZoom(key({ key: "0", ctrlKey: true, altKey: true }), "windows")).toBeNull();

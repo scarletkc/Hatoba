@@ -1,6 +1,3 @@
-//! Compaction (AI-21, AI-22): the Compact request and the prefix it shares, compaction before a
-//! message, between tool calls and at a retry, and messages stopped or replaced meanwhile.
-
 use super::*;
 
 #[tokio::test]
@@ -15,8 +12,6 @@ async fn compaction_moves_the_context_start_to_the_summary() {
     let conv = started.conversation.id;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
-    // What the model saw of files (AI-38…40) is in the entries the summary replaces, and no
-    // approval card waits on a read once the context is summarized.
     remember_a_file(&f, &conv, "call_x");
 
     let summary = f
@@ -36,7 +31,6 @@ async fn compaction_moves_the_context_start_to_the_summary() {
 
     let requests = f.requests().await;
     let compact = &requests[1];
-    // The request a turn would send, with its tools and system prompt.
     assert_eq!(tool_names(compact), tool_names(&requests[0]));
     assert_eq!(system_of(compact), system_of(&requests[0]));
     let last = messages(compact).last().unwrap();
@@ -54,10 +48,6 @@ async fn compaction_moves_the_context_start_to_the_summary() {
     assert!(next.contains("next question"));
 }
 
-/// AI-21: a Compact request is the request the next turn would send with the instruction after
-/// it: the same system prompt, built-in and MCP tools (without the server the conversation
-/// switched off) and messages, `raw` replayed, and no `tool_choice`. So the provider's prompt
-/// cache serves everything before the instruction.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_compact_request_is_the_next_request_with_the_instruction_after_it() {
     use crate::mcp::tests::{put_server, set_enabled, stdio_server};
@@ -102,7 +92,6 @@ async fn a_compact_request_is_the_next_request_with_the_instruction_after_it() {
     assert_eq!(without_messages(compact), without_messages(last_turn));
     let (before, after) = messages(compact).split_at(messages(last_turn).len());
     assert_eq!(before, &messages(last_turn)[..]);
-    // The answer, replayed from `raw`, then the instruction.
     assert_eq!(after.len(), 2);
     assert_eq!(after[0]["content"], "The disk is fine.");
     assert_eq!(after[0]["provider_note"], "RAW-ONLY");
@@ -113,9 +102,6 @@ async fn a_compact_request_is_the_next_request_with_the_instruction_after_it() {
     f.mcp.stop_all(&f.vault).await;
 }
 
-/// AI-21 on Anthropic: the Compact request's body is the next request's with the instruction
-/// after its messages. Only `max_tokens` differs, which is not part of the cached prefix: 16,000
-/// instead of the model's whole output limit, so that it fits beside a nearly full context.
 #[tokio::test]
 async fn an_anthropic_compact_request_keeps_the_prefix_and_asks_for_less_output() {
     let server = MockServer::start().await;
@@ -178,8 +164,6 @@ async fn an_anthropic_compact_request_keeps_the_prefix_and_asks_for_less_output(
     );
 }
 
-/// AI-22 on Anthropic: the compaction between tool calls asks for the output of a Compact
-/// request too, 9% of the window here, not the model's whole limit as the turn's requests do.
 #[tokio::test]
 async fn an_anthropic_compaction_between_tool_calls_asks_for_less_output() {
     let server = MockServer::start().await;
@@ -225,16 +209,11 @@ async fn an_anthropic_compaction_between_tool_calls_asks_for_less_output() {
     assert_eq!(max_tokens, [&json!(64_000), &json!(90), &json!(64_000)]);
 }
 
-/// AI-21: an answer to a Compact request that calls tools, or has no text, is dropped (nothing
-/// runs and nothing is stored) and the request goes once more without tools, with the system
-/// prompt that says why. Only once: when that answer is no summary either (an endpoint that
-/// still calls tools, its text only the preamble), the compaction fails.
 #[tokio::test]
 async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
     let f = Fixture::new(vec![
         answer("First answer."),
         answer("   "),
-        // "Checking." and a call, from a request without tools.
         calls(&[("x0", "read_terminal", json!({}))]),
         calls(&[("x1", "run_command", json!({"command": "rm -rf /"}))]),
         answer("SUMMARY from the request without tools."),
@@ -280,7 +259,6 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
             COMPACT_INSTRUCTION
         );
     }
-    // The dropped calls never ran and were never stored.
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 3);
     assert!(matches!(&entries[2].body, EntryBody::Summary { .. }));
@@ -345,7 +323,6 @@ async fn a_new_message_that_would_fill_the_context_is_sent_after_a_compaction() 
 
     let long = "disk ".repeat(720);
     let (started, sink) = f.send(Some(&conv), &long).await;
-    // The summary was stored and sent on the turn's channel before the message was stored.
     let summary = summaries(&sink);
     assert_eq!(summary.len(), 1);
     let summary_id = entry_id(&summary[0]).to_owned();
@@ -367,7 +344,6 @@ async fn a_new_message_that_would_fill_the_context_is_sent_after_a_compaction() 
     );
     assert!(compact.to_string().contains("first question"));
     assert!(!compact.to_string().contains("disk disk"));
-    // The request carries the summary and the new message, not what came before.
     let next = requests[2].to_string();
     assert!(next.contains("SUMMARY: the user asked a first question."));
     assert!(next.contains("disk disk"));
@@ -397,14 +373,11 @@ async fn a_full_context_between_tool_calls_is_compacted_once() {
         .unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
-    // AI-22 forgets what the model saw of files, as Compact does (AI-38…40), and the next request
-    // drops what approval cards read, since no call waits for one.
     assert!(!f.manager.0.seen.knows(&conv));
     assert!(!holds_a_file_base(&f, &conv));
 
     let requests = f.requests().await;
     assert_eq!(requests.len(), 3);
-    // The request the turn was about to send, asking where the task stands.
     let compact = &requests[1];
     assert_eq!(tool_names(compact), tool_names(&requests[0]));
     let roles: Vec<&Value> = messages(compact).iter().map(|m| &m["role"]).collect();
@@ -413,7 +386,6 @@ async fn a_full_context_between_tool_calls_is_compacted_once() {
         messages(compact).last().unwrap()["content"],
         COMPACT_MID_TURN_INSTRUCTION
     );
-    // The summary is over 90% too, but it is never compacted again right away.
     let next = requests[2].to_string();
     assert!(next.contains("SUMMARY-2"));
     assert!(!next.contains("look at the screen"));
@@ -436,14 +408,12 @@ async fn a_message_stopped_while_the_context_is_compacted_is_not_stored() {
     let conv = f.nearly_full().await;
 
     let (send, sink) = spawn_send(&f, &conv, &"disk ".repeat(720));
-    // The Compact request is on its way when the user stops.
     f.wait_for_requests(2).await;
     f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
     let err = send.await.unwrap().unwrap_err();
     assert_eq!(err.code, ErrorCode::Cancelled);
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
     assert!(sink.entries().is_empty());
-    // Neither the message nor a summary was stored, and nothing runs.
     assert_eq!(f.entries(&conv).len(), 2);
     assert!(!f.manager.is_running(&conv));
     assert_eq!(f.context_start(&conv), None);
@@ -464,8 +434,6 @@ async fn a_move_stopped_while_the_context_is_compacted_is_not_stored() {
         .exchange(None, "first question", f.quick("10.0.0.9"))
         .await;
 
-    // AI-09: the move to another target goes with the message, which the stop keeps from being
-    // stored, and so does the thinking level (AI-05).
     let elsewhere = AiTurnContext {
         effort: Some(AiEffort::High),
         ..f.quick("10.0.0.10")
@@ -479,7 +447,6 @@ async fn a_move_stopped_while_the_context_is_compacted_is_not_stored() {
     assert_eq!(f.recorded_place(&conv), (None, Some(first.to_owned())));
     assert_eq!(f.detail(&conv).conversation.effort, None);
 
-    // So the next message from that target still notes the move.
     f.exchange(Some(&conv), "short", f.quick("10.0.0.10")).await;
     assert_eq!(
         f.user_texts(&conv),
@@ -506,7 +473,6 @@ async fn a_message_replaced_while_the_context_is_compacted_is_not_stored() {
 
     let (send, first) = spawn_send(&f, &conv, &"disk ".repeat(720));
     f.wait_for_requests(2).await;
-    // A newer message stops the turn that is compacting; only the newer one is stored.
     let (again, second) = f.send(Some(&conv), "short").await;
     assert_eq!(again.conversation.id, conv);
     assert_eq!(send.await.unwrap().unwrap_err().code, ErrorCode::Cancelled);
@@ -529,14 +495,12 @@ async fn a_retry_compacts_a_context_that_would_fill_the_window_and_only_once() {
         answer("Recovered."),
     ])
     .await;
-    // Sent while the model's context window was unknown, so nothing was compacted.
     let long = "disk ".repeat(740);
     let (started, sink) = f.send(None, &long).await;
     let conv = started.conversation.id;
     assert_eq!(sink.ended().await, AiTurnEndReason::Error);
     f.idle(&conv).await;
 
-    // Now the window is known (or a smaller model was picked): the message passes 90% of it.
     f.set_context_window(1_000);
     let retry = f.retry(&conv, f.context()).unwrap();
     assert_eq!(retry.ended().await, AiTurnEndReason::Error);
@@ -553,13 +517,11 @@ async fn a_retry_compacts_a_context_that_would_fill_the_window_and_only_once() {
         messages(&requests[1]).last().unwrap()["content"],
         COMPACT_INSTRUCTION
     );
-    // The retried message is part of what is summarized, and the request starts at the summary.
     assert!(requests[1].to_string().contains("disk disk"));
     let next = requests[2].to_string();
     assert!(next.contains("SUMMARY: the user asked about the disk."));
     assert!(!next.contains("disk disk"));
 
-    // The context ends with the summary: the next retry does not compact again.
     let again = f.retry(&conv, f.context()).unwrap();
     assert_eq!(again.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;

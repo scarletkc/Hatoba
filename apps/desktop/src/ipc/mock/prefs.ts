@@ -26,7 +26,6 @@ const CHOICES: { [K in ChoicePref]: Record<LocalPrefs[K], true> } = {
   close_action: { ask: true, tray: true, quit: true },
 };
 
-/** Whether `value` reads as the pref `key`, as serde reads Rust's `LocalPrefs`. */
 function fits(key: keyof LocalPrefs, value: unknown): boolean {
   if (Object.hasOwn(CHOICES, key)) return typeof value === "string" && Object.hasOwn(CHOICES[key as ChoicePref], value);
   if (key === "default_proxy_id" || key === "app_proxy_id" || key === "local_shell" || key === "sftp_editor")
@@ -40,11 +39,9 @@ function fits(key: keyof LocalPrefs, value: unknown): boolean {
 }
 
 /**
- * The prefs the mock stored, read as Rust's `LocalPrefs::from_stored` reads them: a value that is
- * missing, unknown or broken falls back to the default. Dev servers on the same port share their
- * localStorage, so a build of another branch may have stored a value this one does not know, such
- * as a permission mode it lacks, which new conversations would then start in. `read` returns the
- * stored JSON; a browser that denies storage throws from it.
+ * Dev servers on the same port share their localStorage, so a build of another branch may have
+ * stored a value this one does not know, such as a permission mode it lacks, which new
+ * conversations would then start in. A browser that denies storage throws from `read`.
  */
 export function readStoredPrefs(read: () => string | null): LocalPrefs {
   let stored: unknown = null;

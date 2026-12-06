@@ -6,7 +6,6 @@ import type { NotificationInput } from "@/ipc/types";
 import { windowFocused } from "@/lib/native";
 import { getSlot, HOME_SLOT, tabOf } from "./store";
 
-/** AI-07: what a notification tells: the turn ended, or ended on an error, or a tool call waits for approval. */
 export type AiNotice = "done" | "failed" | "approval";
 
 const BODIES: Record<AiNotice, MessageKey> = {
@@ -16,22 +15,14 @@ const BODIES: Record<AiNotice, MessageKey> = {
 };
 
 export interface NoticeContext {
-  /** Settings → General's switch (`ai_notifications`). */
   enabled: boolean;
-  /** The window has the focus, so the tab bar shows what happened (AI-07). */
   focused: boolean;
-  /** The tab the conversation belongs to, also from its background (AI-07). */
   tab: string;
-  /** The tab's title; null for the home tab. */
   tabTitle: string | null;
   conversationId: string | null;
   conversationTitle: string;
 }
 
-/**
- * AI-07: the system notification about a conversation, or null when none goes: switched off, or the window has the
- * focus. It names the tab, and the conversation with what happened; a click on it shows the conversation.
- */
 export function aiNotification(
   notice: AiNotice,
   ctx: NoticeContext,
@@ -45,7 +36,6 @@ export function aiNotification(
   };
 }
 
-/** AI-07: notifies about the conversation in a slot, a tab's or a background one, unless the window has the focus. */
 export async function notifyAi(slotId: string, notice: AiNotice) {
   // Read before asking for the focus, which the slot's conversation may leave meanwhile.
   const { conversationId, conversation } = getSlot(slotId);

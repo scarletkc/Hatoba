@@ -3,7 +3,7 @@
   padding: 0 10px 10px;
 }
 
-/* §13.1: the queued message, above the input box. */
+/* The queued message, above the input box. */
 .queued {
   margin-bottom: 6px;
   border-radius: var(--radius-lg);
@@ -185,8 +185,10 @@
   white-space: nowrap;
 }
 
-/* The thinking level next to the model, Default included (AI-05). Without room for it, it stays in
- * the button's tooltip and the menu. */
+/*
+ * The thinking level next to the model, Default included. Without room for it, it stays in
+ * the button's tooltip and the menu.
+ */
 .modelEffort {
   flex: none;
   padding: 0 5px;
@@ -250,7 +252,7 @@
   stroke: var(--orange);
 }
 
-/* The next message compacts first (AI-22). */
+/* The next message compacts first. */
 .meterFull {
   color: var(--red);
 }
@@ -296,7 +298,7 @@
   background: color-mix(in srgb, var(--fg) 85%, var(--win) 15%);
 }
 
-/* AI-16: the permission mode, beside the + menu. */
+/* The permission mode, beside the + menu. */
 .mode {
   flex: none;
   display: inline-flex;
@@ -334,7 +336,7 @@
   color: var(--orange);
 }
 
-/* AI-47: Auto, tinted apart from bypass's orange. */
+/* Auto, tinted apart from bypass's orange. */
 .modeAuto,
 .modeAuto:hover {
   background: var(--accenttint);
@@ -346,7 +348,7 @@
   color: var(--accent);
 }
 
-/* AI-42: Ask a Side Question, beside Send / Stop. */
+/* Ask a Side Question, beside Send / Stop. */
 .side {
   flex: none;
   display: inline-flex;
@@ -369,7 +371,7 @@
   color: var(--fg3);
 }
 
-/* AI-35: how the next message fits the model's context window. */
+/* How the next message fits the model's context window. */
 .fit {
   display: flex;
   align-items: flex-start;
@@ -389,7 +391,7 @@
   margin-top: 1px;
 }
 
-/* AI-32, AI-50: the MCP servers the conversation uses that failed, above the input box, with `/mcp`. */
+/* The MCP servers the conversation uses that failed, above the input box, with `/mcp`. */
 .mcpFailed {
   display: flex;
   align-items: flex-start;

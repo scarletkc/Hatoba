@@ -1,5 +1,5 @@
-//! Refreshes the snapshot of models.dev's data that Hatoba ships (AI-03),
-//! `src/models/models-dev.json`. The release's version bump runs it:
+//! Refreshes the snapshot of models.dev's data that Hatoba ships, `src/models/models-dev.json`. The
+//! release's version bump runs it:
 //!
 //! ```sh
 //! cargo run -p hatoba-ai --example models_dev_snapshot

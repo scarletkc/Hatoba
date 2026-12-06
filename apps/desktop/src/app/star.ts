@@ -3,15 +3,11 @@ import { create } from "zustand";
 import { api } from "@/ipc/api";
 import type { StarPrompt } from "@/ipc/types";
 
-/** How long after the first read of the state the prompt waits (spec §9). */
 export const STAR_PROMPT_DELAY_MS = 24 * 60 * 60 * 1000;
 
 interface StarPromptState {
-  /** Null until loaded, or when loading failed. */
   prompt: StarPrompt | null;
-  /** Loads the state once per launch. */
   load(): Promise<void>;
-  /** The user starred, opened the bug report form, or closed the prompt: it never shows again. */
   finish(): void;
 }
 
@@ -33,12 +29,11 @@ export const useStarPrompt = create<StarPromptState>((set, get) => ({
   },
 }));
 
-/** A day after the first read of the state, once a session has connected in this launch. */
 export function starPromptDue(prompt: StarPrompt | null, connectedOnce: boolean, now: number): boolean {
   return prompt !== null && !prompt.done && connectedOnce && now - prompt.first_seen_at >= STAR_PROMPT_DELAY_MS;
 }
 
-/** {@link starPromptDue} now. A timer renders again when the day is up, since no state changes then. */
+/** A timer renders again when the day is up, since no state changes then. */
 export function useStarPromptDue(connectedOnce: boolean): boolean {
   const prompt = useStarPrompt((s) => s.prompt);
   const [, recheck] = useReducer((n: number) => n + 1, 0);

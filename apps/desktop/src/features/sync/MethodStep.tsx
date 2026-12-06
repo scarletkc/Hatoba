@@ -8,7 +8,6 @@ import type { Method } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
-/** Step 1: deploy the Worker from the app (recommended, spec §6.7), connect a deployed Worker, or D1 direct (spec §6.1). */
 export function MethodStep({
   method,
   onChange,

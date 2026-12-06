@@ -1,5 +1,4 @@
 export const CHECKSUMS = "SHA256SUMS.txt";
-/** The update manifest that installed apps read from the latest stable release (spec §11). */
 export const LATEST = "latest.json";
 
 /**
@@ -52,19 +51,16 @@ export function installerName(bundle, version) {
   return INSTALLERS[bundle].name(version);
 }
 
-/** The name in the release of the updater signature that `tauri build` writes next to the installer. */
 export function signatureName(bundle, version) {
   if (!INSTALLERS[bundle].updater) throw new Error(`${installerName(bundle, version)} has no updater signature.`);
   return `${installerName(bundle, version)}.sig`;
 }
 
-/** The files the dist command collects for `bundle`: the installer, and its updater signature if it has one. */
 export function distFiles(bundle, version) {
   const name = installerName(bundle, version);
   return INSTALLERS[bundle].updater ? [name, signatureName(bundle, version)] : [name];
 }
 
-/** The release's installer names by bundle type. */
 export function installerNames(version) {
   return Object.fromEntries(Object.keys(INSTALLERS).map((bundle) => [bundle, installerName(bundle, version)]));
 }

@@ -4,20 +4,15 @@ import { appendReading, type StatsReading } from "@/features/terminal/stats";
 import { api } from "@/ipc/api";
 import type { AppError, DashboardEvent, DashboardHold } from "@/ipc/types";
 
-/** Where the dashboard stands with a host (HOST-14). */
 export type HostPhase = "waiting" | "connecting" | "reading" | "held" | "failed" | "unsupported" | "offline";
 
 export interface HostReadout {
   phase: HostPhase;
-  /** Whether the host's first hop answered the last probe; null until probed. */
   online: boolean | null;
-  /** The server's OS as the connection reported it (HOST-11). */
   os: string | null;
-  /** Read over an open terminal tab's connection. */
   tab: boolean;
   hold: DashboardHold | null;
   error: AppError | null;
-  /** The system of a server that runs neither Linux nor macOS; empty when unknown. */
   system: string | null;
   /** The readings of the last few minutes, oldest first. They stay when the host stops answering. */
   history: StatsReading[];
@@ -34,7 +29,6 @@ export const NO_READOUT: HostReadout = {
   history: [],
 };
 
-/** A host's readout after `event`, which arrived at `now`. */
 export function applyEvent(prev: HostReadout | undefined, event: DashboardEvent, now: number): HostReadout {
   const r = prev ?? NO_READOUT;
   switch (event.kind) {
@@ -91,7 +85,6 @@ export function dispatchDashboardEvent(event: DashboardEvent, now = Date.now()) 
   flushTimer ??= setTimeout(flush, BATCH_MS);
 }
 
-/** Forgets every reading, when the vault locks. */
 export function clearReadouts() {
   generation++;
   queued = [];
@@ -108,9 +101,9 @@ export function useReadoutMap(): Record<string, HostReadout> {
 let generation = 0;
 
 /**
- * Reads `hostIds` every `intervalSecs` while `active`: the page is shown and the vault unlocked (HOST-14), also
- * with the window minimized. A change of hosts or interval replaces the watch, so the hosts both watches read keep
- * their connections; going inactive stops it, and the backend closes its connections a minute later.
+ * Also with the window minimized. A change of hosts or interval replaces the watch, so the hosts both
+ * watches read keep their connections; going inactive stops it, and the backend closes its
+ * connections a minute later.
  */
 export function useDashboardWatch(hostIds: string[], intervalSecs: number, active: boolean) {
   const latest = useRef<Promise<number | null> | null>(null);

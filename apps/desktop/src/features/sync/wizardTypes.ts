@@ -1,9 +1,7 @@
 import type { AppError, D1Database, DeployPlan, DeployStart, DeployStep, SyncTestResult } from "@/ipc/types";
 
-/** Deploy the Worker from the app (§6.7), connect a deployed Worker, or D1 direct mode (§6.1). */
 export type Method = "deploy" | "worker" | "d1";
 
-/** Progress of a connection test or token verification. */
 export type Probe =
   | { status: "idle" }
   | { status: "testing" }
@@ -21,11 +19,8 @@ export interface D1Form {
   apiToken: string;
   databaseId: string;
   databases: D1Database[];
-  /** Token verification. */
   verify: Probe;
-  /** The chosen database already holds a vault, which this device joins (flow C). */
   initialized: boolean;
-  /** Checking the chosen database for an existing vault. */
   checking: boolean;
 }
 
@@ -40,13 +35,12 @@ export const EMPTY_D1: D1Form = {
   checking: false,
 };
 
-/** In-app deployment (spec §6.7), kept by the wizard so going back and forth keeps its progress. */
+/** Kept by the wizard so going back and forth keeps its progress. */
 export interface DeployForm {
   phase: "token" | "review" | "run";
-  /** Cleared as soon as Rust accepts it (DEPLOY-07). */
+  /** Cleared as soon as Rust accepts it. */
   apiToken: string;
   accountId: string;
-  /** Step 1 passed: the deployment's handle and what the token reaches. */
   start: DeployStart | null;
   verifying: boolean;
   tokenError: AppError | null;
@@ -65,7 +59,6 @@ export interface DeployForm {
 
 export type StepState = "running" | "done" | "skipped" | "failed";
 
-/** Steps 1 to 8, in the order the spec numbers them. */
 export const DEPLOY_STEPS: DeployStep[] = [
   "verify",
   "inspect",
@@ -97,7 +90,6 @@ export const EMPTY_DEPLOY: DeployForm = {
   url: null,
 };
 
-/** "hatoba-sync.me.workers.dev/" → "https://hatoba-sync.me.workers.dev" */
 export function normalizeWorkerUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) return "";

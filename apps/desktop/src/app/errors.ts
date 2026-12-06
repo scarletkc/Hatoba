@@ -3,10 +3,8 @@ import { toAppError } from "@/ipc/api";
 import type { AppError } from "@/ipc/types";
 
 type T = (key: MessageKey, params?: Params) => string;
-/** What a message may name: the SSH target, and the biometric unlock of this platform. */
 type Context = { host?: string; port?: number; timeoutSec?: number; biometric?: string };
 
-/** Localised, user-facing text for any command failure (SSH-05 readable errors). */
 export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
   const err: AppError = toAppError(e);
   switch (err.code) {
@@ -31,7 +29,7 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
       // Only the lock screen's biometric unlock returns this, and it passes the name.
       return t("err.biometric_stale", { name: ctx.biometric ?? "Touch ID" });
     case "ai":
-      // `detail` is the provider's own message (spec §13.2), which is not translated.
+      // `detail` is the provider's own message, which is not translated.
       return err.http_status
         ? t("err.ai_status", { status: err.http_status, detail: err.detail })
         : t("err.ai", { detail: err.detail });

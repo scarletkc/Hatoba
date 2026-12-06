@@ -1,5 +1,3 @@
-// Checks that a pull request title is a Conventional Commits header.
-// Usage: node scripts/ci/pr-title.mjs "<title>", or with no argument in a pull_request workflow.
 import { readFileSync } from "node:fs";
 
 // Keep in sync with the commit types in CONTRIBUTING.md.

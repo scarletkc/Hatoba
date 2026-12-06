@@ -8,7 +8,6 @@ describe("readStoredPrefs", () => {
   it("reads stored values as Rust's LocalPrefs::from_stored does", () => {
     expect(readStoredPrefs(null)).toEqual(PREFS);
     expect(readStoredPrefs("{not json")).toEqual(PREFS);
-    // A browser that denies storage.
     expect(
       readPrefs(() => {
         throw new DOMException("denied", "SecurityError");

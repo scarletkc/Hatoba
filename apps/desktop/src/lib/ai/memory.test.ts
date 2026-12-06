@@ -30,7 +30,7 @@ const memory = (
   updated_at: 0,
 });
 
-describe("memories (AI-53)", () => {
+describe("memories", () => {
   it("cleans names and texts as Rust stores them", () => {
     expect(cleanMemoryName("  web-1\nsudo\t")).toBe("web-1 sudo");
     expect(cleanMemoryContent("  a\r\nb\rc  ")).toBe("a\nb\nc");

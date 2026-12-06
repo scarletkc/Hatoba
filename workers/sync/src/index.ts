@@ -10,8 +10,8 @@ import { setupRoutes } from "./routes/setup";
 import { vaultRoutes } from "./routes/vault";
 
 /**
- * Hatoba sync Worker. Stores only ciphertext. Clients are native (Rust) applications, so no
- * CORS headers are ever emitted and cross-origin browser access is deliberately impossible.
+ * Stores only ciphertext. Clients are native (Rust) applications, so no CORS headers are ever
+ * emitted and cross-origin browser access is deliberately impossible.
  */
 const app = new Hono<AppEnv>();
 

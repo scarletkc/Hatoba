@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Icon, ListRow, StatusLine } from "@hatoba/ui";
 import s from "./AiPane.module.css";
 
-/** A loading or load-failed row inside a section's group. */
 export function StatusRow({
   tone,
   action,
@@ -20,7 +19,6 @@ export function StatusRow({
   );
 }
 
-/** What a section shows when it has nothing yet: an icon, a title, a sentence, and the actions. */
 export function EmptyBlock({
   icon,
   title,

@@ -1,6 +1,3 @@
-//! The server's operating system, as far as its identification string tells (HOST-11).
-
-/// An operating system recognised from an SSH identification string.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ServerOs {
     Ubuntu,
@@ -12,7 +9,6 @@ pub enum ServerOs {
 }
 
 impl ServerOs {
-    /// The stable lowercase id that is stored and handed to the UI, such as `ubuntu`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Ubuntu => "ubuntu",
@@ -24,7 +20,6 @@ impl ServerOs {
         }
     }
 
-    /// The system's name as `uname -s` spells it, such as `FreeBSD`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Ubuntu | Self::Debian | Self::Raspbian => "Linux",

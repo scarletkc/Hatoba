@@ -1,5 +1,3 @@
-//! Vault lifecycle (spec §8.1, §4.3): create, unlock, lock, password change, recovery, backup.
-
 use std::sync::Arc;
 
 use hatoba_core::platform::{SecretStore, secret_keys};
@@ -15,13 +13,11 @@ use crate::platform::biometric;
 use crate::state::{AppState, blocking};
 use crate::{lock, sync};
 
-/// SEC-09: the one requirement a new master password has; a weak one only gets a warning.
+/// The one requirement a new master password has; a weak one only gets a warning.
 const MIN_PASSWORD_CHARS: usize = 8;
 
-/// SEC-11: a PIN has at least this many characters, of any kind.
 const MIN_PIN_CHARS: usize = 4;
 
-/// Refuses a new master password shorter than [`MIN_PASSWORD_CHARS`] as invalid `field`.
 fn check_new_password(field: &str, password: &str) -> AppResult<()> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(AppError::invalid(
@@ -32,7 +28,6 @@ fn check_new_password(field: &str, password: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// Refuses a PIN shorter than [`MIN_PIN_CHARS`] as invalid `pin`.
 fn check_new_pin(pin: &str) -> AppResult<()> {
     if pin.chars().count() < MIN_PIN_CHARS {
         return Err(AppError::invalid(
@@ -43,8 +38,8 @@ fn check_new_pin(pin: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// SEC-11: a PIN that works after a restart keeps the vault key it wraps in the OS credential
-/// store. Written again after every unlock, since the last wrong PIN removes it there.
+/// A PIN that works after a restart keeps the vault key it wraps in the OS credential store.
+/// Written again after every unlock, since the last wrong PIN removes it there.
 fn keep_pin_for_restart(state: &AppState) {
     let wrapped = {
         let vault = state.vault();
@@ -68,7 +63,6 @@ fn forget_stored_pin(state: &AppState) {
     }
 }
 
-/// Common work after any successful unlock (password, recovery code, biometrics, PIN, restore).
 fn after_unlock(app: &AppHandle, state: &AppState) {
     // Only when sync is off; otherwise `sync::run_round` does it after pulling.
     if let Err(e) = state.with_unlocked(adopt_legacy_prefs_after_unlock) {
@@ -87,16 +81,16 @@ fn after_unlock(app: &AppHandle, state: &AppState) {
     keep_pin_for_restart(state);
     lock::refresh_policy(state);
     state.touch_activity();
-    // SSH-16: before a sync pull can change a host.
+    // Before a sync pull can change a host.
     if let Err(e) = state.with_unlocked(|v| {
         state.connections.restamp(v);
         Ok(())
     }) {
         tracing::debug!("connections not stamped again: {}", e.detail);
     }
-    // SFTP-05: editing goes on, after asking about saves that did not upload.
+    // Editing goes on, after asking about saves that did not upload.
     state.edits.unlock();
-    // SSH-13: before sync connects.
+    // Before sync connects.
     crate::app_proxy::refresh(app);
     sync::on_unlock(app);
 }
@@ -142,7 +136,6 @@ pub fn vault_status(app: AppHandle, state: State<'_, AppState>) -> VaultStatus {
     }
 }
 
-/// VAULT-01/02: creates the vault and returns the recovery code (shown exactly once).
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_create(
@@ -164,7 +157,7 @@ pub async fn vault_create(
     Ok(code.to_string())
 }
 
-/// VAULT-03 / SEC-06: wrong passwords are throttled with increasing delays (persisted).
+/// Wrong passwords are throttled with increasing delays (persisted).
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_unlock(
@@ -185,8 +178,8 @@ pub async fn vault_unlock(
     Ok(())
 }
 
-/// SEC-07 (P1), SEC-10: Windows Hello or Touch ID. An enrolment that no longer opens, or that holds
-/// another vault's key, is removed, so the switch reads off and the lock screen stops offering it.
+/// An enrolment that no longer opens, or that holds another vault's key, is removed, so the switch
+/// reads off and the lock screen stops offering it.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_unlock_biometric(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
@@ -214,8 +207,8 @@ pub async fn vault_unlock_biometric(app: AppHandle, state: State<'_, AppState>) 
     Ok(())
 }
 
-/// SEC-11: unlocks with the PIN. After a restart, a PIN kept for that unwraps its copy in the OS
-/// credential store, which the last wrong PIN removes.
+/// After a restart, a PIN kept for that unwraps its copy in the OS credential store, which the last
+/// wrong PIN removes.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_unlock_pin(
@@ -272,8 +265,8 @@ pub async fn vault_verify_password(
     .await
 }
 
-/// VAULT-05: re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is
-/// updated atomically and other devices' sessions are revoked.
+/// Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
+/// atomically and other devices' sessions are revoked.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_change_password(
@@ -311,7 +304,7 @@ pub async fn vault_change_password(
     Ok(())
 }
 
-/// VAULT-06: resets the master password with the recovery code. Works offline when sync is off.
+/// Works offline when sync is off.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_recover(
@@ -352,7 +345,6 @@ pub async fn vault_recover(
     Ok(())
 }
 
-/// Flow B (§6.6): first launch on a new device — download the vault from the cloud.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_restore_from_cloud(
@@ -379,14 +371,13 @@ pub async fn vault_restore_from_cloud(
     Ok(())
 }
 
-/// VAULT-07: single-file encrypted backup in the same envelope format.
 #[tauri::command]
 #[specta::specta]
 pub fn vault_export_backup(state: State<'_, AppState>, path: String) -> AppResult<()> {
     state.with_unlocked(|v| Ok(v.export_backup(std::path::Path::new(&path))?))
 }
 
-/// Issues a new recovery code (the old one stops working everywhere once synced).
+/// The old one stops working everywhere once synced.
 #[tauri::command]
 #[specta::specta]
 pub async fn vault_rotate_recovery(
@@ -419,8 +410,7 @@ pub async fn vault_rotate_recovery(
     Ok(code.to_string())
 }
 
-/// SEC-07 (P1), SEC-10: enrol Windows Hello or Touch ID. Requires the master password as a fresh
-/// confirmation.
+/// Requires the master password as a fresh confirmation.
 #[tauri::command]
 #[specta::specta]
 pub async fn biometric_enable(
@@ -444,9 +434,9 @@ pub fn biometric_disable(app: AppHandle, state: State<'_, AppState>) -> AppResul
     biometric::remove(&app, state.secrets.as_ref())
 }
 
-/// SEC-11: sets or replaces the PIN. Requires the master password as a fresh confirmation, like
-/// Windows Hello. A new PIN needs the master password after a restart until [`pin_set_persist`]
-/// says otherwise, so setting it needs nothing from the OS credential store.
+/// Requires the master password as a fresh confirmation, like Windows Hello. A new PIN needs the
+/// master password after a restart until [`pin_set_persist`] says otherwise, so setting it needs
+/// nothing from the OS credential store.
 #[tauri::command]
 #[specta::specta]
 pub async fn pin_enable(
@@ -484,8 +474,7 @@ pub fn pin_disable(state: State<'_, AppState>) -> AppResult<()> {
     Ok(())
 }
 
-/// SEC-11: whether the PIN also works after a restart. On, the vault key it wraps goes to the OS
-/// credential store; off, it is removed there.
+/// On, the vault key it wraps goes to the OS credential store; off, it is removed there.
 #[tauri::command]
 #[specta::specta]
 pub fn pin_set_persist(state: State<'_, AppState>, persist: bool) -> AppResult<()> {
@@ -518,7 +507,6 @@ mod tests {
             (ErrorCode::InvalidInput, Some("next"))
         );
         assert!(check_new_password("next", &"x".repeat(MIN_PASSWORD_CHARS)).is_ok());
-        // Characters, not bytes: eight CJK characters are enough, seven are not.
         assert!(check_new_password("password", &"日".repeat(MIN_PASSWORD_CHARS)).is_ok());
         assert!(check_new_password("password", &"日".repeat(MIN_PASSWORD_CHARS - 1)).is_err());
     }

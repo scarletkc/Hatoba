@@ -1,8 +1,5 @@
-//! `WorkerBackend` request/response mapping against a local HTTP server (wiremock).
-//!
-//! These tests pin the wire contract of the Worker API (spec §6.2 and the teammate's Worker):
-//! paths, methods, auth headers, JSON bodies (standard padded base64 for raw keys) and how each
-//! status code maps to an [`Error`].
+//! These tests pin the wire contract of the Worker API: paths, methods, auth headers, JSON bodies
+//! (standard padded base64 for raw keys) and how each status code maps to an [`Error`].
 
 use serde_json::{Value, json};
 use wiremock::matchers::{body_json, header, header_exists, method, path, query_param};
@@ -320,7 +317,6 @@ async fn recover_returns_the_restricted_session() {
         body_of(&server, 0).await["recovery_auth"],
         b64_encode(&[5u8; 32])
     );
-    // The restricted session is installed, so the password change can use it.
     b.update_vault_meta(VaultMetaUpdate {
         kdf_salt: SALT.into(),
         kdf_params: PARAMS.into(),
@@ -628,13 +624,11 @@ async fn session_errors_map_to_unauthorized() {
     assert!(matches!(b.fetch_vault().await, Err(Error::Unauthorized)));
     assert!(matches!(b.devices().await, Err(Error::Unauthorized)));
 
-    // Without any session nothing is even sent.
     let bare = backend(&server);
     let before = server.received_requests().await.unwrap().len();
     assert!(matches!(bare.pull(0, 10).await, Err(Error::Unauthorized)));
     assert_eq!(server.received_requests().await.unwrap().len(), before);
 
-    // Clearing the session logs the backend out.
     b.set_session(None);
     assert!(matches!(b.fetch_vault().await, Err(Error::Unauthorized)));
 }
@@ -674,7 +668,7 @@ async fn server_errors_and_garbage_are_mapped() {
         matches!(b.health().await, Err(Error::Protocol(_))),
         "a captive portal's HTML is not a health answer"
     );
-    // A bare 404 on prelogin is "not initialised" (spec); redirects are never followed.
+    // A bare 404 on prelogin is "not initialised"; redirects are never followed.
     assert!(matches!(
         b.prelogin().await,
         Err(Error::RemoteNotInitialized)
@@ -686,7 +680,7 @@ async fn server_errors_and_garbage_are_mapped() {
 async fn unreachable_server_is_offline() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    drop(listener); // nothing listens here any more
+    drop(listener);
     let b = WorkerBackend::new(&format!("http://127.0.0.1:{port}")).unwrap();
     assert!(matches!(b.health().await, Err(Error::Offline)));
     assert!(matches!(b.prelogin().await, Err(Error::Offline)));

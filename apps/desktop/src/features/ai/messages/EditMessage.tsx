@@ -9,11 +9,6 @@ import { AttachmentChipFor } from "../composer/AttachmentChips";
 import { insertAtCaret, isPlainPasteKey } from "../composer/Composer";
 import s from "./Messages.module.css";
 
-/**
- * AI-26: edits the typed text; what was attached to it stays unless its chip is removed. A long
- * paste becomes another attachment, as in the input box (AI-35). With `untracked`, the calls the edit
- * deletes changed files this device cannot revert (AI-41), and the box says those changes stay.
- */
 export function EditMessage({
   parts,
   untracked,
@@ -114,7 +109,6 @@ export function EditMessage({
           setItems((list) => [...list, { id: `a${++seq.current}`, attachment: paste }]);
         }}
         onKeyDown={(e) => {
-          // As in the input box: Enter sends, Shift+Enter adds a line, Ctrl+Shift+V pastes plain text;
           // Esc leaves the editor, not the turn.
           if (isPlainPasteKey(e)) {
             e.preventDefault();

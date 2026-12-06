@@ -1,10 +1,7 @@
-//! Host listing and lookup for `hatoba` commands (HOST-15).
-
 use hatoba_cli::protocol::{AuthKind, HostInfo};
 use hatoba_core::model::{Host, HostAuth, Item};
 use hatoba_core::vault::Vault;
 
-/// The saved hosts, by name, without their credentials.
 pub(crate) fn host_list(vault: &Vault) -> Vec<HostInfo> {
     let mut hosts: Vec<HostInfo> = vault
         .hosts()
@@ -46,9 +43,7 @@ pub(crate) fn host_list(vault: &Vault) -> Vec<HostInfo> {
     hosts
 }
 
-/// The saved host a command names: by its id, or by its name as `hatoba <name>` finds it
-/// (HOST-13), which several hosts may share. Only SSH hosts run commands and copy files, and
-/// `hatoba memory` names only them; naming a Telnet host says so (TELNET-01).
+/// Only SSH hosts run commands and copy files, so naming a Telnet host says so.
 pub(crate) fn find_host(vault: &Vault, wanted: &str) -> Result<(String, Host), String> {
     if let Some(host) = vault.get(wanted).and_then(Item::as_host) {
         return Ok((wanted.to_owned(), host.clone()));
@@ -81,7 +76,6 @@ pub(crate) fn find_host(vault: &Vault, wanted: &str) -> Result<(String, Host), S
     }
 }
 
-/// The name of the Telnet host `wanted` names by its id or its name, which `hatoba <name>` opens.
 fn telnet_name(vault: &Vault, wanted: &str, key: &str) -> Option<String> {
     if let Some(host) = vault.get(wanted).and_then(Item::as_telnet_host) {
         return Some(host.name.trim().to_owned());

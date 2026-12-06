@@ -23,9 +23,7 @@ fn main() {
     tauri_build::try_build(attributes).expect("failed to run tauri-build");
 }
 
-/// `HATOBA_IDENTIFIER` and `HATOBA_MAIN_BINARY`, the `identifier` and `mainBinaryName` of the
-/// build's Tauri configuration, for the `hatoba` command (HOST-15) and the app to agree on where it
-/// listens. `tauri build --config` hands what it overrides to the build in `TAURI_CONFIG`.
+/// `tauri build --config` hands what it overrides to the build in `TAURI_CONFIG`.
 fn export_app_names() {
     println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json");
@@ -50,8 +48,7 @@ fn export_app_names() {
     }
 }
 
-/// Copies the Worker bundle from `scripts/worker/bundle.mjs` into OUT_DIR for `include_str!`, or
-/// an empty file when it has not been generated, so builds without it still compile (spec §6.7).
+/// An empty file when the bundle has not been generated, so builds without it still compile.
 fn embed_worker_bundle() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("gen")

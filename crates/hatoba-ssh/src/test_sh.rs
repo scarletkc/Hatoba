@@ -1,7 +1,6 @@
-//! For tests: the exec scripts of [`crate::remote_file`] and [`crate::remote_search`] against the
-//! local `sh` and tools (GNU on Linux, BSD on macOS), started the way sshd and a login shell start
-//! them: in `/`, so relative paths show that they are taken from `$HOME`, and in a process group of
-//! their own, which a search's watchdog may end.
+//! The scripts are started the way sshd and a login shell start them: in `/`, so relative paths
+//! show that they are taken from `$HOME`, and in a process group of their own, which a search's
+//! watchdog may end.
 
 use std::io::Write;
 use std::os::unix::process::CommandExt;
@@ -14,7 +13,6 @@ pub(crate) fn run(home: &Path, command: &str, stdin: &[u8]) -> ExecOutput {
     run_with(home, command, stdin, &[])
 }
 
-/// [`run`] with these variables set as well.
 pub(crate) fn run_with(
     home: &Path,
     command: &str,

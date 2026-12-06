@@ -4,10 +4,9 @@ import type { Platform } from "@/lib/platform";
 import s from "./TrafficLights.module.css";
 
 /**
- * The macOS traffic lights, drawn in the browser mock on macOS, where no native window draws them:
- * `pnpm dev` with `?platform=macos`, and the website's demo, which takes the visitor's platform.
- * They sit where tao puts the native ones in the window (platform/window.rs), so the title bar can
- * be checked without a Mac. They do nothing when clicked; the Tauri app never shows them.
+ * Drawn only where no native window draws them: `pnpm dev` with `?platform=macos`, and the website's
+ * demo. They sit where tao puts the native ones in the window (platform/window.rs), so the title bar
+ * can be checked without a Mac.
  */
 export function TrafficLights({ platform }: { platform: Platform }) {
   if (platform !== "macos" || isTauri()) return null;

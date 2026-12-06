@@ -1,4 +1,4 @@
-# What command suggestions take from the server (TERM-16), run as `sh -s`: the login shell's name,
+# What command suggestions take from the server, run as `sh -s`: the login shell's name,
 # the last lines of the bash, zsh and fish histories, and the executables on PATH. Each part follows
 # a line of its own that starts with `hatoba-suggest`, so anything a startup file prints comes
 # before the first one, and a file without a line break at its end does not run into the next one.

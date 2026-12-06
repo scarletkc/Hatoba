@@ -3,7 +3,6 @@ import { listen as tauriListen } from "@tauri-apps/api/event";
 import type { FrameHandler, HatobaApi } from "./api";
 import { commands } from "./bindings";
 
-/** The commands whose channel streams terminal frames. */
 type FrameCommand = {
   [K in keyof HatobaApi]: FrameHandler extends Parameters<HatobaApi[K]>[number] ? K : never;
 }[keyof HatobaApi];
@@ -17,7 +16,6 @@ const FRAME_COMMANDS: Record<FrameCommand, true> = {
   telnet_open_target: true,
 };
 
-/** `aiConversationPin` → `ai_conversation_pin`, as `HatobaApi` names the command. */
 const snakeCase = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 /** The channel behind a command's callback. Terminal frames arrive as an ArrayBuffer or an array of numbers. */
@@ -30,10 +28,6 @@ function channelFor(callback: (message: never) => void, frames: boolean): Channe
   return channel;
 }
 
-/**
- * Tauri implementation of {@link HatobaApi}, on the command functions tauri-specta generates: each
- * callback argument becomes the channel the command streams on.
- */
 export function createTauriApi(): HatobaApi {
   const api: Record<string, unknown> = {
     listen: (event: string, handler: (payload: unknown) => void) => tauriListen(event, (e) => handler(e.payload)),

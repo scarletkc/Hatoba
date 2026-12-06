@@ -29,7 +29,6 @@ import s from "./KeysPage.module.css";
 type Dialog =
   { kind: "import" } | { kind: "generate" } | { kind: "rename"; key: KeyView } | { kind: "deploy"; key: KeyView };
 
-/** Key vault (KEY-01..07): list + detail panel. Private keys never reach the WebView. */
 export function KeysPage() {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
@@ -118,7 +117,6 @@ export function KeysPage() {
     );
   };
 
-  // ↑/↓ move the selection, from the list and from the search field. On the list, Delete deletes and typing searches.
   const onKeyDown = (e: KeyboardEvent) => {
     const inSearch = e.target === searchRef.current;
     const onList = e.target === listRef.current;

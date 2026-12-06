@@ -2,12 +2,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useApp } from "@/app/store";
 
 export interface FreshReads {
-  /** Reads the data again, as after a sync round; to retry a failed read. */
   refresh(): void;
-  /**
-   * Runs the save of an edit the pane already shows. Reads wait until it has landed, and when it fails
-   * the pane reads what is stored.
-   */
+  /** Reads wait until it has landed, and when it fails the pane reads what is stored. */
   save(run: () => Promise<void>): Promise<void>;
   /** The pane shows an edit that was saved elsewhere (a dialog's), which a read in flight may predate. */
   edited(): void;

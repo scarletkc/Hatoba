@@ -1,6 +1,3 @@
-//! Conversations, entries and turn events as the WebView gets them, and failures as the `error`
-//! event and the logs name them.
-
 use hatoba_ai::AiError;
 use hatoba_ai::chat::StreamEvent;
 use hatoba_ai::entry::{AiEntry, EntryBody};
@@ -14,8 +11,6 @@ pub fn conversation_view(v: &Vault, id: &str, c: &AiConversation) -> AiConversat
     conversation_view_at(id, c, v.ai_last_activity(id))
 }
 
-/// [`conversation_view`] with the conversation's last activity read already, for lists
-/// (`Vault::ai_last_activities` reads every conversation's in one pass).
 pub fn conversation_view_at(
     id: &str,
     c: &AiConversation,
@@ -41,7 +36,6 @@ pub fn conversation_view_at(
     }
 }
 
-/// An entry for the WebView: everything but the provider's raw message.
 pub fn entry_view(entry_id: &str, entry: &AiEntry) -> AiEntryView {
     let entry_id = entry_id.to_owned();
     let created_at = entry.created_at;

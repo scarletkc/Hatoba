@@ -1,16 +1,8 @@
-//! The system tray and the window's close button on Windows and Linux (WIN-10).
+//! SSH sessions, forwards and sync keep running without a window, so the close button can hide it
+//! to the tray instead of quitting. Linux shows the menu on a left click instead of opening the
+//! window. The WebView sets the menu's labels, so they follow the app's language.
 //!
-//! SSH sessions, forwards and sync keep running without a window, so the close button can hide
-//! it to the tray instead of quitting. The device pref `close_action` asks each time (the
-//! default), hides or quits; without a tray it always quits. The tray menu opens the window,
-//! locks the vault and quits, and a left click opens the window (Linux shows the menu instead).
-//! While a check has found a newer release, it also offers **Update to vX.Y.Z**, which opens the
-//! window to install it from Settings → About. The running forwards (FWD-05) follow under
-//! **Port Forwarding**, each with **Stop**, and with its address to copy when it listens on this
-//! computer. The WebView sets the menu's labels, so they follow the app's language.
-//!
-//! macOS keeps its own close button, which hides the window (MAC-06), and the Dock, so it has no
-//! tray.
+//! macOS keeps its own close button, which hides the window, and the Dock, so it has no tray.
 
 #[cfg(not(target_os = "macos"))]
 pub use imp::*;
@@ -40,11 +32,9 @@ mod imp {
     #[cfg(not(windows))]
     const ICON: Image<'static> = tauri::include_image!("icons/128x128.png");
 
-    /// The menu items whose labels and state the WebView sets. Managed once the tray exists.
     struct Tray {
         open: MenuItem<Wry>,
         lock: MenuItem<Wry>,
-        /// In the menu, after **Lock**, only while the WebView names a newer release.
         update: MenuItem<Wry>,
         quit: MenuItem<Wry>,
         shown: Mutex<Shown>,
@@ -54,14 +44,11 @@ mod imp {
     /// anew: Windows keeps a menu as wide as its widest item ever was, a stopped forward's too.
     struct Shown {
         update: bool,
-        /// FWD-05: the running forwards.
         heading: String,
         copy: String,
         stop: String,
-        /// With `{addr}` for where a remote forward listens on the server.
         on_server: String,
         socks: String,
-        /// Of the `hosts` list (`ConnectionsEvent::version`).
         version: u64,
         hosts: Vec<HostConnectionView>,
         /// What the menu was last built from: a change to tabs or failed forwards alone does not
@@ -71,17 +58,13 @@ mod imp {
 
     const TRAY: &str = "main";
     const UPDATE: &str = "update";
-    /// Followed by the address to copy.
     const FORWARD_COPY: &str = "forward-copy:";
-    /// Followed by `host_id:forward_id`.
     const FORWARD_STOP: &str = "forward-stop:";
 
     /// The pref, copied out of the device-local prefs so that the close button reads it without
     /// the vault's mutex.
     static CLOSE_ACTION: AtomicU8 = AtomicU8::new(CloseAction::Ask as u8);
 
-    /// Reads the pref, which is readable while locked. Runs at startup and whenever the prefs
-    /// are saved.
     pub fn refresh_close_action(state: &AppState) {
         let action = crate::prefs::read(&state.vault())
             .ok()
@@ -97,8 +80,8 @@ mod imp {
         }
     }
 
-    /// Creates the tray, in English until the WebView sets the labels. Without one (no tray
-    /// host, or a menu that would not build) Hatoba runs on, and the close button quits.
+    /// Without one (no tray host, or a menu that would not build) Hatoba runs on, and the close
+    /// button quits.
     pub fn init(app: &AppHandle) {
         if let Err(e) = build(app) {
             tracing::warn!("no system tray: {e}");
@@ -167,9 +150,6 @@ mod imp {
         Ok(())
     }
 
-    /// Sets the menu's labels, whether **Lock** is enabled, and **Update to vX.Y.Z**: the WebView
-    /// calls this when the language changes, when the vault locks or unlocks, and when an update
-    /// check or install changes what the menu offers.
     pub fn set_menu(app: &AppHandle, menu: &TrayMenuInput) {
         let Some(tray) = app.try_state::<Tray>() else {
             return;
@@ -200,7 +180,6 @@ mod imp {
         });
     }
 
-    /// FWD-05: the hosts' connections changed; a list older than the one shown changes nothing.
     pub fn set_forwards(app: &AppHandle, version: u64, hosts: &[HostConnectionView]) {
         let hosts = hosts.to_vec();
         on_shown(app, move |shown| {
@@ -227,8 +206,6 @@ mod imp {
         });
     }
 
-    /// Builds the menu: **Open**, **Lock**, **Update to vX.Y.Z** while there is one, a separator,
-    /// the running forwards, and **Quit**.
     fn refresh(app: &AppHandle, tray: &Tray, shown: &mut Shown) -> tauri::Result<()> {
         let Some(icon) = app.tray_by_id(TRAY) else {
             return Ok(());
@@ -251,7 +228,6 @@ mod imp {
         Ok(())
     }
 
-    /// Everything the built menu shows besides the labels the WebView sets on the fixed items.
     fn entries(shown: &Shown) -> Vec<String> {
         let mut entries = vec![
             shown.update.to_string(),
@@ -273,8 +249,6 @@ mod imp {
         entries
     }
 
-    /// The heading, a submenu for each running forward (see [`submenu_label`]), and a separator;
-    /// nothing while none runs.
     fn forward_items(app: &AppHandle, forwards: &Shown) -> tauri::Result<Vec<MenuItemKind<Wry>>> {
         if forwards.hosts.iter().all(|h| h.forwards.is_empty()) {
             return Ok(Vec::new());
@@ -303,7 +277,6 @@ mod imp {
         Ok(items)
     }
 
-    /// A running forward's submenu: its host's name, its own if it has one, and its addresses.
     fn submenu_label(
         forwards: &Shown,
         host: &HostConnectionView,
@@ -317,7 +290,6 @@ mod imp {
         }
     }
 
-    /// Where a running forward listens and where it leads.
     fn addresses(forwards: &Shown, forward: &RunningForwardView) -> String {
         match forward.kind {
             ForwardKind::Local => format!("{} → {}", forward.address, forward.dest),
@@ -330,7 +302,6 @@ mod imp {
         }
     }
 
-    /// A running forward's **Copy Address** or **Stop**.
     fn forward_action(app: &AppHandle, id: &str) {
         if let Some(address) = id.strip_prefix(FORWARD_COPY) {
             if let Err(e) = app.clipboard().write_text(address) {
@@ -344,7 +315,6 @@ mod imp {
         }
     }
 
-    /// Whether a hidden window can come back from the tray.
     fn tray_shown(app: &AppHandle) -> bool {
         app.try_state::<Tray>().is_some() && host_running()
     }
@@ -394,13 +364,11 @@ mod imp {
         watcher.get_property("IsStatusNotifierHostRegistered")
     }
 
-    /// The main window's close button, Alt+F4 and the taskbar's Close: asks, hides the window,
-    /// or lets it close, which quits.
     pub fn close_requested(window: &Window, api: &CloseRequestApi) {
         let app = window.app_handle();
         let action = close_action();
         if action == CloseAction::Quit || !tray_shown(app) {
-            // SFTP-05: the window stays to ask about saves of edited files that did not upload.
+            // The window stays to ask about saves of edited files that did not upload.
             if app.state::<AppState>().edits.holds_quit() {
                 api.prevent_close();
                 // A minimized window, closed from the taskbar, shows the question.
@@ -419,7 +387,6 @@ mod imp {
         }
     }
 
-    /// The close prompt's **Minimize to Tray**.
     pub fn hide_to_tray(app: &AppHandle) {
         if let Some(window) = app.get_webview_window(platform::window::MAIN) {
             let _ = window.hide();
@@ -434,7 +401,6 @@ mod imp {
 
         #[test]
         fn the_close_button_follows_the_device_pref() {
-            // Readable before the vault exists, as on the onboarding screen.
             let state = AppState::new(Vault::open_in_memory().unwrap(), false);
             refresh_close_action(&state);
             assert_eq!(close_action(), CloseAction::Ask);
@@ -442,7 +408,6 @@ mod imp {
             for (stored, action) in [
                 (r#"{"close_action":"tray"}"#, CloseAction::Tray),
                 (r#"{"close_action":"quit"}"#, CloseAction::Quit),
-                // A value another build wrote asks.
                 (r#"{"close_action":"minimize"}"#, CloseAction::Ask),
             ] {
                 state.vault().set_local_prefs(stored).unwrap();

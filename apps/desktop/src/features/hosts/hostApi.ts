@@ -13,7 +13,6 @@ export interface HostActions {
   copyPassword: () => Promise<void>;
 }
 
-/** Dispatches host actions and formatting to the SSH or Telnet backend API for `host`. */
 export function hostApi(host: AnyHostView): HostActions {
   if (isTelnetHost(host)) {
     return {

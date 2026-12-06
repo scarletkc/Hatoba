@@ -4,7 +4,7 @@ if [ "$system" != Darwin ] && { [ "$system" != Linux ] || [ ! -r /proc/stat ]; }
   echo "@unsupported $system"
   exit 0
 fi
-# The dashboard (HOST-14) also asks for every filesystem ("$2" is "mounts"). A network
+# The dashboard also asks for every filesystem ("$2" is "mounts"). A network
 # filesystem that stopped answering would hold `df` up, so `timeout` bounds it where present
 # (BusyBox before 1.30 takes the seconds as -t).
 dft=

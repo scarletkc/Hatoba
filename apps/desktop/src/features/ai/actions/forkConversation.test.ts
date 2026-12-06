@@ -79,7 +79,6 @@ const provider: AiProviderView = {
   updated_at: 0,
 };
 
-/** Makes the next fork call return once the function it returns is called. */
 function held() {
   let finish!: (view: AiConversationView) => void;
   fork.mockReturnValue(new Promise((resolve) => (finish = resolve)));
@@ -107,7 +106,7 @@ beforeEach(() => {
   });
 });
 
-describe("forkConversation (AI-43)", () => {
+describe("forkConversation", () => {
   it("opens the fork in the slot", async () => {
     fork.mockResolvedValue(copy);
     await forkConversation(HOME_SLOT, original.id, entry.entry_id);
@@ -166,7 +165,7 @@ describe("forkConversation (AI-43)", () => {
     expect(toast).toHaveBeenCalledWith("Forked. The new conversation is in History.", "success");
   });
 
-  it("opens a fork from History over the active tab's turn waiting for approval, which goes on in the background (AI-07)", async () => {
+  it("opens a fork from History over the active tab's turn waiting for approval, which goes on in the background", async () => {
     const other = conversation("c3", "Restart nginx");
     const waiting = { ...newTurn(), phase: "tools" as const, calls: [{ id: "call-1", state: "approval" as const }] };
     useAi.setState({
@@ -267,14 +266,13 @@ describe("forkConversation (AI-43)", () => {
     await first;
     expect(fork).toHaveBeenCalledOnce();
     expect(useAi.getState().forking).toEqual([]);
-    // A failed fork lets the next one go.
     fork.mockRejectedValue({ code: "internal", message: "disk full" });
     await forkConversation(HOME_SLOT, copy.id, null);
     expect(useAi.getState().forking).toEqual([]);
     expect(toast).toHaveBeenLastCalledWith(expect.any(String), "error");
   });
 
-  it("discards the slot's side question when the fork opens, stopping its answer first (AI-42)", async () => {
+  it("discards the slot's side question when the fork opens, stopping its answer first", async () => {
     patchSlot(HOME_SLOT, { side: newSideQuestion(7, original.id, "why?", "why?") });
     fork.mockResolvedValue(copy);
     await forkConversation(HOME_SLOT, original.id, null);

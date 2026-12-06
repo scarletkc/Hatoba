@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byteCount, charCount, HOST_NOTES_MAX_BYTES, INSTRUCTIONS_MAX_BYTES, textSize } from "./instructions";
 
-describe("custom instructions and host notes (AI-36, AI-37)", () => {
+describe("custom instructions and host notes", () => {
   it("counts characters the way Rust does", () => {
     expect(charCount("")).toBe(0);
     expect(charCount("abc")).toBe(3);

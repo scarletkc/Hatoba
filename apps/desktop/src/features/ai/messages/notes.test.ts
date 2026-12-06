@@ -5,8 +5,8 @@ import { noteLabel, noteTitle } from "./notes";
 
 const tr = (locale: Locale) => (key: MessageKey, params?: Params) => translate(locale, key, params);
 
-describe("notes as dividers (AI-05, AI-09)", () => {
-  it("say that the user stopped the reply before the message (§13.1)", () => {
+describe("notes as dividers", () => {
+  it("say that the user stopped the reply before the message", () => {
     const note = { kind: "interrupted" } as const;
     expect(noteLabel(tr("en"), note)).toBe("Previous reply stopped");
     expect(noteTitle(tr("en"), note)).toBe("Previous reply stopped");
@@ -19,7 +19,6 @@ describe("notes as dividers (AI-05, AI-09)", () => {
     expect(noteLabel(tr("zh-CN"), note)).toBe("已转到 prod-db（之前在 staging-web）");
     expect(noteLabel(tr("en"), note)).toBe("Moved to prod-db (was on staging-web)");
     expect(noteTitle(tr("en"), note)).toBe("Moved to prod-db (was on staging-web)");
-    // The earlier host was deleted.
     expect(noteLabel(tr("en"), { ...note, from: "" })).toBe("Moved to prod-db (was on Deleted host)");
   });
 
@@ -49,7 +48,7 @@ describe("notes as dividers (AI-05, AI-09)", () => {
     expect(noteLabel(tr("ja"), detached)).toBe("ターミナルを使えなくなりました");
   });
 
-  it("name the permission mode the message was sent in (AI-16, AI-47)", () => {
+  it("name the permission mode the message was sent in", () => {
     const auto = { kind: "permission_mode", mode: "auto" } as const;
     expect(noteLabel(tr("en"), auto)).toBe("Permission mode: Auto");
     expect(noteLabel(tr("zh-CN"), auto)).toBe("权限模式：自动批准");
@@ -58,7 +57,7 @@ describe("notes as dividers (AI-05, AI-09)", () => {
     expect(noteLabel(tr("en"), { ...auto, mode: "manual" })).toBe("Permission mode: Manual approval");
   });
 
-  it("name the file whose change the user reverted (AI-41)", () => {
+  it("name the file whose change the user reverted", () => {
     const note = fileRevertNote("/etc/nginx/nginx.conf", "toolu_01", "edit_file", false);
     expect(noteLabel(tr("en"), note)).toBe("Reverted the change to /etc/nginx/nginx.conf");
     expect(noteLabel(tr("zh-CN"), note)).toBe("已撤销对 /etc/nginx/nginx.conf 的修改");
@@ -89,7 +88,7 @@ describe("notes as dividers (AI-05, AI-09)", () => {
   });
 });
 
-describe("the list of deferred MCP tools (AI-45)", () => {
+describe("the list of deferred MCP tools", () => {
   // `deferred::list_block` in crates/hatoba-ai/src/mcp/deferred.rs.
   const stored =
     '<mcp_tools servers="2" tools="3">\nThe MCP tools you can call with call_mcp_tool from this message on, by server.\n- files (2 tools): mcp__files__echo, mcp__files__env\n- web (1 tool): mcp__web__lookup\n</mcp_tools>\n\nhello';
@@ -106,7 +105,6 @@ describe("the list of deferred MCP tools (AI-45)", () => {
       },
     ]);
     expect(composeMessage("hello", [], parts.notes)).toBe(stored);
-    // Counts that are not numbers make it typed text.
     expect(parseMessage(stored.replace('tools="3"', 'tools="x"')).notes).toEqual([]);
   });
 
@@ -132,7 +130,7 @@ describe("the list of deferred MCP tools (AI-45)", () => {
   });
 });
 
-describe("MCP servers whose tools came or went (AI-30)", () => {
+describe("MCP servers whose tools came or went", () => {
   // `change::block` in crates/hatoba-ai/src/mcp/change.rs.
   const stored =
     '<mcp_change available="2" unavailable="1">\nWith this message, the MCP servers whose tools you can call changed. Replies before it had the tools offered then, so what they said about MCP tools was true at the time.\nNow available:\n- Context7\n- Linear\nNo longer available:\n- GitHub\n</mcp_change>\n\nwhich MCP servers?';

@@ -6,7 +6,6 @@ import { api } from "@/ipc/api";
 import type { QuickTarget } from "@/ipc/types";
 import { sameTarget } from "./quickConnect";
 
-/** The recent quick-connect targets (HOST-12). The backend keeps the list, on this device only. */
 interface RecentTargets {
   targets: QuickTarget[];
   load(): Promise<void>;

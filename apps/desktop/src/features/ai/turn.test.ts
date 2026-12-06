@@ -35,7 +35,7 @@ const assistant: AiEntryView = {
   usage: { input_tokens: 10, output_tokens: 5, estimated: false },
 };
 
-describe("reduceTurnEvent (§13.1)", () => {
+describe("reduceTurnEvent", () => {
   it("accumulates a streamed response until its entry is stored", () => {
     const s = run([
       { kind: "request_started" },
@@ -67,11 +67,10 @@ describe("reduceTurnEvent (§13.1)", () => {
     expect(stored.entries).toEqual([assistant]);
   });
 
-  it("knows the model is thinking when no reasoning text comes with it (AI-06)", () => {
+  it("knows the model is thinking when no reasoning text comes with it", () => {
     const s = run([{ kind: "request_started" }, { kind: "thinking" }]);
     expect(s.turn?.phase).toBe("streaming");
     expect(s.turn?.live).toMatchObject({ text: "", reasoning: "", thinking: true });
-    // The next request starts over.
     expect(run([{ kind: "request_started" }], s).turn?.live?.thinking).toBe(false);
   });
 
@@ -103,7 +102,7 @@ describe("reduceTurnEvent (§13.1)", () => {
         { kind: "request_started" },
         { kind: "reasoning", delta: "Thinking" },
         { kind: "text", delta: "The disk is 4" },
-        // Rust stores what streamed and sends it before the end of the turn (§13.1).
+        // Rust stores what streamed and sends it before the end of the turn.
         { kind: "entry", entry: stopped },
         { kind: "turn_ended", reason: "stopped" },
       ],
@@ -114,7 +113,7 @@ describe("reduceTurnEvent (§13.1)", () => {
     expect(s.outcome).toEqual({ reason: "stopped" });
   });
 
-  it("says when a reply ended without an answer, keeping its reasoning (§13.1)", () => {
+  it("says when a reply ended without an answer, keeping its reasoning", () => {
     const user: AiEntryView = { role: "user", entry_id: "e1", created_at: 0, text: "df?" };
     const empty: AiEntryView = {
       ...assistant,
@@ -136,7 +135,6 @@ describe("reduceTurnEvent (§13.1)", () => {
     expect(s.entries).toEqual([user, empty]);
     expect(s.turn).toBeNull();
     expect(s.outcome).toEqual({ reason: "empty" });
-    // Retry starts a new request, which clears it.
     expect(run([{ kind: "request_started" }], { ...s, turn: newTurn() }).outcome).toBeNull();
   });
 
@@ -151,7 +149,7 @@ describe("reduceTurnEvent (§13.1)", () => {
     expect(s.turn?.phase).toBe("waiting");
   });
 
-  it("notes a thinking level the provider refused, for the rest of the turn (AI-05)", () => {
+  it("notes a thinking level the provider refused, for the rest of the turn", () => {
     const s = run([
       { kind: "request_started" },
       { kind: "effort_ignored" },
@@ -170,7 +168,7 @@ describe("reduceTurnEvent (§13.1)", () => {
   });
 });
 
-describe("automatic compaction (AI-22)", () => {
+describe("automatic compaction", () => {
   const summary: AiEntryView = { role: "summary", entry_id: "e9", created_at: 0, text: "Summary" };
 
   it("moves the context start to a summary that arrives during a turn", () => {
@@ -198,7 +196,7 @@ describe("automatic compaction (AI-22)", () => {
   });
 });
 
-describe("edit and resend (AI-26)", () => {
+describe("edit and resend", () => {
   const entries: AiEntryView[] = [
     { role: "user", entry_id: "u1", created_at: 0, text: "first" },
     assistant,
@@ -218,7 +216,7 @@ describe("edit and resend (AI-26)", () => {
   });
 });
 
-describe("the file changes an edit deletes (AI-26, AI-41)", () => {
+describe("the file changes an edit deletes", () => {
   const response = (id: string, calls: [string, string][]): AiEntryView => ({
     ...assistant,
     entry_id: id,
@@ -277,7 +275,6 @@ describe("the file changes an edit deletes (AI-26, AI-41)", () => {
   });
 
   it("counts the calls that wrote and whose change this device does not keep, or dropped", () => {
-    // c6 wrote and has no change here; c5 failed, c4 is no file tool, and c2 and c3 are kept.
     expect(editedFiles(entries, [change("a2", "c2"), change("a2", "c3", "reverted")], "u2").untracked).toBe(1);
     expect(
       editedFiles(entries, [change("a2", "c2"), change("a2", "c3", "reverted"), change("a2", "c6", "dropped")], "u2")
@@ -376,7 +373,7 @@ describe("entries", () => {
   });
 });
 
-describe("a message sent after an automatic compaction (AI-22)", () => {
+describe("a message sent after an automatic compaction", () => {
   // UUIDv7 ids, as Rust makes them: later entries sort after earlier ones.
   const id = (n: number) => `0192f0aa-0000-7000-8000-${n.toString().padStart(12, "0")}`;
   const before: AiEntryView[] = [
@@ -408,7 +405,7 @@ describe("a message sent after an automatic compaction (AI-22)", () => {
     expect(s.entries.map((e) => e.entry_id)).toEqual([id(1), id(2), id(3), id(4), id(5), id(6)]);
   });
 
-  it("places an edited message after the summary of what came before it (AI-26)", () => {
+  it("places an edited message after the summary of what came before it", () => {
     const edited = entriesBefore([...before, { role: "user", entry_id: id(5), created_at: 0, text: "old" }], id(5));
     const s = run([{ kind: "entry", entry: { ...summary, entry_id: id(7) } }], {
       ...start,

@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { diffLines, diffStats, withContext, type DiffRow } from "./diff";
 
-/** A diff as `diff -u` writes its lines: " " unchanged, "-" removed, "+" added, "…n" a gap. */
 function unified(rows: DiffRow[]): string[] {
   return rows.map((r) =>
     r.kind === "gap" ? `…${r.count}` : `${r.kind === "same" ? " " : r.kind === "del" ? "-" : "+"}${r.text}`,
   );
 }
 
-describe("the diff on the approval card (AI-39, AI-40)", () => {
+describe("the diff on the approval card", () => {
   it("numbers lines on both sides and lists removals before additions", () => {
     const lines = diffLines("a\nb\nc\n", "a\nB\nc\nd\n");
     expect(lines).toEqual([
@@ -19,7 +18,6 @@ describe("the diff on the approval card (AI-39, AI-40)", () => {
       { kind: "add", text: "d", old: null, new: 4 },
     ]);
     expect(diffStats(lines)).toEqual({ added: 2, removed: 1 });
-    // Several changed lines in a row: every removal first.
     expect(unified(withContext(diffLines("x\n1\n2\ny\n", "x\none\ntwo\ny\n")))).toEqual([
       " x",
       "-1",
@@ -45,7 +43,6 @@ describe("the diff on the approval card (AI-39, AI-40)", () => {
       " line 13",
       "…7",
     ]);
-    // Two changes close together share their context.
     const two = after.replace("line 14\n", "line fourteen\n");
     const rows = withContext(diffLines(before, two));
     expect(rows.filter((r) => r.kind === "gap")).toEqual([
@@ -67,7 +64,6 @@ describe("the diff on the approval card (AI-39, AI-40)", () => {
       { kind: "del", text: "b", old: 2, new: null, noEol: true },
       { kind: "add", text: "b", old: null, new: 2 },
     ]);
-    // Without a final line break on either side, nothing is marked.
     expect(diffLines("a\nb", "a\nc").some((l) => l.noEol)).toBe(false);
   });
 

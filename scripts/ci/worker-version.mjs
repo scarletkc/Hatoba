@@ -1,7 +1,5 @@
 // Checks that a change to the sync Worker raises the Worker version (docs/hatoba-spec.md §6.7,
 // Versions). `node scripts/release/bump.mjs --worker` raises it.
-// Usage: node scripts/ci/worker-version.mjs [BASE]
-// Compares the working tree with the commit where HEAD branched from BASE, origin/main by default.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -10,7 +8,6 @@ import { ROOT, git, gitRaw, lsFiles, nulSeparated } from "../lib/git.mjs";
 import { WORKER_VERSION_FILES, compareVersions, nextVersion, readVersion } from "../release/version.mjs";
 
 const WORKER = "workers/sync";
-/** Every file in these goes into the bundle or the migrations. */
 const INPUT_DIRS = [`${WORKER}/src`, `${WORKER}/migrations`];
 const WRANGLER = `${WORKER}/wrangler.toml`;
 const PACKAGE = `${WORKER}/package.json`;
@@ -37,14 +34,12 @@ const BUNDLING_OPTIONS = [
   "verbatimModuleSyntax",
 ];
 
-/** The files in the working tree that git tracks or would track. */
 function workingTree(root) {
   const read = (path) => (existsSync(join(root, path)) ? readFileSync(join(root, path), "utf8") : null);
   const list = (dir) => lsFiles(dir, root);
   return { read, list };
 }
 
-/** The files in a commit. */
 function commitTree(root, commit) {
   const list = (dir) => nulSeparated(gitRaw(["ls-tree", "-r", "-z", "--name-only", commit, "--", dir], root));
   const files = new Set(list(WORKER));
@@ -54,7 +49,6 @@ function commitTree(root, commit) {
 
 const versionFiles = new Map(WORKER_VERSION_FILES.map((file) => [file.path, file]));
 
-/** The part of tsconfig.json that can change the bundle, or the whole file when it is not plain JSON. */
 function bundlingOptions(text) {
   if (text === null) return null;
   let config;
@@ -72,10 +66,8 @@ function bundlingOptions(text) {
 }
 
 /**
- * Returns what the Worker's bundle and migrations are made from in `tree`, by path: every file in
- * INPUT_DIRS, wrangler.toml, the dependencies in package.json, the packages in package-lock.json
- * that are not only for devDependencies, and the BUNDLING_OPTIONS in tsconfig.json. Version fields
- * read as 0.0.0, so that raising the version changes nothing here, and line endings as LF.
+ * Version fields read as 0.0.0, so that raising the version changes nothing here, and line
+ * endings as LF.
  */
 function workerInputs(tree) {
   const inputs = new Map();
@@ -102,15 +94,10 @@ function workerInputs(tree) {
   return inputs;
 }
 
-/** Lists, in order, the keys whose values differ between two results of workerInputs. */
 function changedInputs(before, after) {
   return [...new Set([...before.keys(), ...after.keys()])].filter((key) => before.get(key) !== after.get(key)).sort();
 }
 
-/**
- * Compares the Worker in the working tree at `root` with the commit where HEAD branched from `base`.
- * Returns whether its version follows the rule, and a message that says why.
- */
 export function checkWorkerVersion(root, base) {
   let commit;
   try {

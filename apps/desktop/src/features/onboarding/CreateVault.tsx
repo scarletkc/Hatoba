@@ -8,7 +8,6 @@ import { NewPasswordFields, useNewPassword } from "./PasswordStrength";
 import { RecoveryCodeSection } from "./RecoveryCode";
 import { WizardCard } from "./WizardCard";
 
-/** Flow A step 2: master password with strength meter (VAULT-01, SEC-09). */
 export function CreatePassword({
   steps,
   onBack,
@@ -72,7 +71,6 @@ export function CreatePassword({
   );
 }
 
-/** Flow A step 3: show the recovery code once and require confirmation before finishing (VAULT-02). */
 export function CreateRecovery({ steps, code }: { steps: string[]; code: string }) {
   const t = useT();
   const [confirmed, setConfirmed] = useState(false);

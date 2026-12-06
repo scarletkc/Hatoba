@@ -1,8 +1,8 @@
-//! PuTTY's saved sessions (SSH-12): on Windows the registry key
-//! `HKCU\Software\SimonTatham\PuTTY\Sessions`, with a subkey per session; on macOS and Linux a
-//! file per session in `~/.putty/sessions` (or `~/.config/putty/sessions`). A `.reg` file exported
-//! from the registry key brings Windows sessions to another device. Session names are escaped with
-//! `%XX`, and PuTTY does not save passwords.
+//! On Windows the registry key `HKCU\Software\SimonTatham\PuTTY\Sessions`, with a subkey per
+//! session; on macOS and Linux a file per session in `~/.putty/sessions` (or
+//! `~/.config/putty/sessions`). A `.reg` file exported from the registry key brings Windows
+//! sessions to another device. Session names are escaped with `%XX`, and PuTTY does not save
+//! passwords.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,20 +14,17 @@ use super::text;
 use super::{Entry, Gateway, Jump, Proxy, Source, non_empty, port_or, split_user};
 use crate::error::AppResult;
 
-/// Where PuTTY on Windows keeps its sessions, under `HKEY_CURRENT_USER`.
 #[cfg(windows)]
 const SESSIONS_KEY: &str = r"Software\SimonTatham\PuTTY\Sessions";
 /// The session that holds PuTTY's defaults rather than a server.
 const DEFAULTS: &str = "Default Settings";
 
-/// One setting of a session: a string, or a number (a `REG_DWORD` in the registry).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Setting {
     Text(String),
     Number(u32),
 }
 
-/// A session's settings by name.
 #[derive(Debug, Default)]
 struct Settings(HashMap<String, Setting>);
 
@@ -42,7 +39,6 @@ impl Drop for Settings {
     }
 }
 
-/// Saved sessions by name, and where they were read from.
 type Found = Option<(String, Vec<(String, Settings)>)>;
 
 impl Settings {
@@ -126,7 +122,6 @@ fn read_default() -> AppResult<Found> {
     )))
 }
 
-/// The sessions folder PuTTY uses on macOS and Linux, if it has one.
 #[cfg(not(windows))]
 fn read_default() -> AppResult<Found> {
     let dir = match std::env::var_os("PUTTYDIR") {
@@ -159,7 +154,6 @@ fn read_text(path: &Path) -> AppResult<Zeroizing<String>> {
     Ok(Zeroizing::new(text::decode(&bytes)))
 }
 
-/// A folder of session files, one `Key=value` line per setting.
 fn read_folder(dir: &Path) -> AppResult<Vec<(String, Settings)>> {
     let mut sessions = Vec::new();
     for (path, _) in text::files_under(dir, 0)? {
@@ -177,7 +171,6 @@ fn read_folder(dir: &Path) -> AppResult<Vec<(String, Settings)>> {
     Ok(sessions)
 }
 
-/// The sessions in a `.reg` file of the registry key, as Registry Editor exports it.
 fn parse_reg(text: &str) -> Vec<(String, Settings)> {
     let marker = r"\SimonTatham\PuTTY\Sessions\";
     let mut sessions: Vec<(String, Settings)> = Vec::new();
@@ -205,7 +198,6 @@ fn parse_reg(text: &str) -> Vec<(String, Settings)> {
     sessions
 }
 
-/// `"Name"="text"` or `"Name"=dword:0000abcd`; other types are left out.
 fn reg_value(line: &str) -> Option<(String, Setting)> {
     let (name, rest) = reg_string(line)?;
     let rest = rest.strip_prefix('=')?;
@@ -221,7 +213,6 @@ fn reg_value(line: &str) -> Option<(String, Setting)> {
     Some((name, setting))
 }
 
-/// A quoted string with `\\` and `\"` escapes at the start of `text`, and what follows it.
 fn reg_string(text: &str) -> Option<(String, &str)> {
     let mut chars = text.strip_prefix('"')?.char_indices();
     let mut value = String::new();
@@ -280,7 +271,6 @@ enum ProxyMethod {
     Command,
     /// SSH to the proxy and forward a port: a jump host (PuTTY 0.77 and later).
     SshForward,
-    /// SSH to the proxy and run a command or a subsystem there.
     SshOther,
 }
 
@@ -305,8 +295,7 @@ fn proxy_method(s: &Settings) -> ProxyMethod {
     }
 }
 
-/// A session, or `None` for one that is not SSH or has no host name. `names` are those of all
-/// the sessions, for an SSH proxy that names one.
+/// `names` are those of all the sessions, for an SSH proxy that names one.
 fn entry(name: String, s: &Settings, names: &[String]) -> Option<Entry> {
     if !s
         .text("Protocol")
@@ -356,7 +345,6 @@ fn entry(name: String, s: &Settings, names: &[String]) -> Option<Entry> {
             entry.skipped_proxy = Some(format!("local proxy command {command}"));
         }
         ProxyMethod::SshOther => entry.skipped_proxy = Some(proxy_label("SSH proxy")),
-        // The proxy host can name a saved session.
         ProxyMethod::SshForward if names.iter().any(|n| n == proxy_host) => {
             entry.jump = Some(Jump::Entry(proxy_host.to_owned()));
         }
@@ -465,7 +453,6 @@ mod tests {
         assert_eq!(proxy.username, "proxyuser");
         assert_eq!(proxy.password.as_str(), "proxy secret");
 
-        // An SSH proxy that names a saved session, and one that is an address.
         assert_eq!(entries[2].jump, Some(Jump::Entry("bastion".into())));
         assert_eq!(
             entries[3].jump,

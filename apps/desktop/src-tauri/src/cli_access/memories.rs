@@ -1,9 +1,7 @@
-//! `hatoba memory` (HOST-15): other programs read and change the AI assistant's memories of a
-//! saved SSH host (AI-53), under the rules its `memory` tool follows
-//! ([`hatoba_assistant::ai::memory`]). The global memories stay out: like the custom
-//! instructions, they are for Hatoba's assistant, and coding agents keep their own.
+//! The global memories stay out: like the custom instructions, they are for Hatoba's assistant, and
+//! coding agents keep their own.
 //!
-//! Memories reach models as context, so their text is never logged (SEC-04).
+//! Memories reach models as context, so their text is never logged.
 
 use hatoba_ai::entry::ToolStatus;
 use hatoba_ai::tools::MemoryAction;
@@ -13,15 +11,12 @@ use serde::Serialize;
 
 use super::find_host;
 
-/// What a listing prints: `text` on stdout, and `notice` for the person when there is nothing to
-/// list.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Listing {
     pub(super) text: String,
     pub(super) notice: Option<String>,
 }
 
-/// The host a command names, as the place of its memories.
 fn place(vault: &Vault, host: &str) -> Result<Place, String> {
     find_host(vault, host).map(|(id, host)| Place {
         scope: Scope::Host(id),
@@ -29,8 +24,6 @@ fn place(vault: &Vault, host: &str) -> Result<Place, String> {
     })
 }
 
-/// The memories of `host`: as JSON, or each as a line with its name and the day it was last
-/// saved, and its text below, indented, or its description for one read when needed.
 pub(super) fn list(vault: &Vault, host: &str, json: bool) -> Result<Listing, String> {
     if !memory::on(vault) {
         return Err(memory::OFF.to_owned());
@@ -59,15 +52,12 @@ pub(super) fn list(vault: &Vault, host: &str, json: bool) -> Result<Listing, Str
     Ok(Listing { text, notice })
 }
 
-/// What a listing with a memory read when needed says below it, on stderr.
 const READ_HINT: &str = "For the text of a memory marked read when needed: hatoba memory read \
                          --host <host> <name>";
 
-/// A memory in `hatoba memory --json`: its content, or its description for one read when needed.
 #[derive(Serialize)]
 struct Entry<'a> {
     name: &'a str,
-    /// The local day it was last saved, `YYYY-MM-DD`.
     #[serde(skip_serializing_if = "Option::is_none")]
     updated: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -87,9 +77,7 @@ impl<'a> Entry<'a> {
     }
 }
 
-/// A memory as text: `name (2026-11-10)`, or the name alone without a day, then its text, each
-/// line two spaces in, so no line of it reads as the start of another memory. One read when needed
-/// says so after the day, and shows its description in place of the text.
+/// Each line of the text is two spaces in, so no line of it reads as the start of another memory.
 fn lines(m: &Listed) -> String {
     let mut marks: Vec<&str> = Vec::new();
     if !m.updated.is_empty() {
@@ -113,8 +101,6 @@ fn lines(m: &Listed) -> String {
     out
 }
 
-/// Saves `content` as the memory `name` of `host`, in place of its memory of that name, reads its
-/// content, or deletes it. `Ok` is what was read or done, `Err` why nothing was.
 pub(super) fn run(
     vault: &mut Vault,
     host: &str,

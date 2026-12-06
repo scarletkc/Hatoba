@@ -1,7 +1,3 @@
-//! The search tools on the tab's host (AI-48, AI-49): `glob` and `grep` over an exec channel of
-//! the tab's connection. The patterns and the results are in `hatoba_ai::search`, the scripts in
-//! `hatoba_ssh::remote_search`.
-
 use std::future::Future;
 use std::time::Duration;
 
@@ -18,14 +14,12 @@ use super::parse;
 /// How long a search may take, here and on the host, which ends it should the channel stay open.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A call of a search tool, with its arguments.
 pub(super) enum SearchJob {
     Grep(GrepArgs),
     Glob(GlobArgs),
 }
 
 impl SearchJob {
-    /// `Some` for a search tool: its arguments, or the message for arguments that do not parse.
     pub(super) fn parse(tool: BuiltinTool, arguments: &str) -> Option<Result<Self, String>> {
         Some(match tool {
             BuiltinTool::Grep => parse(arguments).map(Self::Grep),
@@ -58,8 +52,8 @@ pub(super) async fn run(
 }
 
 async fn search(session: &Conn, mut job: SearchJob) -> Result<String, String> {
-    // On Windows itself a glob takes `\` between directories, as its paths do (§7.5); Windows
-    // names have no `*` or `?` to escape.
+    // On Windows itself a glob takes `\` between directories, as its paths do; Windows names
+    // have no `*` or `?` to escape.
     if session.windows_paths() {
         match &mut job {
             SearchJob::Glob(args) => args.pattern = args.pattern.replace('\\', "/"),
@@ -134,8 +128,6 @@ fn found(out: &SearchOutput) -> Found<'_> {
     }
 }
 
-/// The search's output within [`TIMEOUT`], or the message for the model. `rg_only` says what
-/// only `rg` can run, for grep.
 async fn within(
     target: &Search,
     tool: BuiltinTool,
@@ -157,7 +149,6 @@ async fn within(
     }
 }
 
-/// The message for the model when a search did not run.
 fn describe(
     target: &Search,
     tool: BuiltinTool,

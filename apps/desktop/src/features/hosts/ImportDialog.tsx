@@ -10,7 +10,6 @@ import { cx } from "@/lib/cx";
 import { pickOpenPath } from "@/lib/native";
 import s from "./ImportDialog.module.css";
 
-/** The other SSH clients an import reads, in menu order; `~/.ssh/config` comes first. */
 export const IMPORT_APPS = {
   xshell: "Xshell",
   finalshell: "FinalShell",
@@ -22,7 +21,6 @@ export const IMPORT_APPS = {
 
 type Choice = { directory: true } | { extensions: string[] };
 
-/** What the user can choose in place of where the client keeps its sessions: an export or a config file, or a folder. */
 const CHOOSE: Record<ImportSource, Choice[]> = {
   ssh_config: [],
   xshell: [{ extensions: ["xts"] }, { directory: true }],
@@ -33,18 +31,16 @@ const CHOOSE: Record<ImportSource, Choice[]> = {
   tabby: [{ extensions: ["yaml", "yml"] }],
 };
 
-/** The last segment of a path, for `/` and `\` alike. */
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 /**
- * SSH-11, SSH-12, SSH-15: preview the hosts of `~/.ssh/config` or another SSH client, let the user pick hosts, import
- * them. Their private keys are imported only when the user ticks the separate option, which lists the files it reads.
+ * Their private keys are imported only when the user ticks the separate option, which lists the files
+ * it reads.
  */
 export function ImportDialog({ source, onClose }: { source: ImportSource; onClose: () => void }) {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
   const app = source === "ssh_config" ? null : IMPORT_APPS[source];
-  // A file or folder the user chose; `null` reads where the client keeps its sessions.
   const [path, setPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -67,7 +63,6 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
       .then((found) => {
         if (cancelled) return;
         setPreview(found);
-        // Hosts that already exist stay unchecked.
         setPicked(new Set(found.candidates.filter((c) => !c.exists).map((c) => c.id)));
       })
       .catch((e) => !cancelled && setError(describe(e)));
@@ -90,7 +85,6 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
     });
 
   const allPicked = useMemo(() => !!items && items.length > 0 && items.every((c) => picked.has(c.id)), [items, picked]);
-  // The key files that importing keys reads: those of the ticked hosts, once each.
   const keyFiles = useMemo(
     () => [
       ...new Set(

@@ -1,9 +1,9 @@
-//! MobaXterm sessions (SSH-15), in `MobaXterm.ini` (in `%APPDATA%\MobaXterm`, or beside the
-//! portable edition's program) or in a `.mxtsessions` export, which holds the same sections. Each
-//! `[Bookmarks]` or `[Bookmarks_N]` section is a folder, `SubRep` its path, and each other line a
-//! session: `name=` then `#`-separated parts, the third of which holds the connection's settings
-//! separated by `%`. The file is in the Windows ANSI code page. The passwords MobaXterm saves are
-//! encrypted with its master password, so they are not imported.
+//! Sessions are in `MobaXterm.ini` (in `%APPDATA%\MobaXterm`, or beside the portable edition's
+//! program) or in a `.mxtsessions` export, which holds the same sections. Each `[Bookmarks]` or
+//! `[Bookmarks_N]` section is a folder, `SubRep` its path, and each other line a session: `name=`
+//! then `#`-separated parts, the third of which holds the connection's settings separated by `%`.
+//! The file is in the Windows ANSI code page. The passwords MobaXterm saves are encrypted with its
+//! master password, so they are not imported.
 
 use std::path::{Path, PathBuf};
 
@@ -27,14 +27,12 @@ pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
     })
 }
 
-/// The installed edition's `MobaXterm.ini`.
 fn default_file() -> Option<PathBuf> {
     dirs::config_dir()
         .map(|d| d.join("MobaXterm").join("MobaXterm.ini"))
         .filter(|p| p.is_file())
 }
 
-/// What MobaXterm's placeholders in paths stand for.
 struct Places {
     /// `_CurrentDrive_`: the drive letter MobaXterm runs from.
     drive: String,
@@ -66,7 +64,6 @@ impl Places {
     }
 }
 
-/// The settings of an SSH session, by their index among the `%`-separated ones.
 mod field {
     pub const TYPE: usize = 0;
     pub const HOST: usize = 1;
@@ -85,7 +82,6 @@ mod field {
 
 /// The session type of SSH; others are RDP, VNC, Telnet, SFTP and so on.
 const SSH: &str = "0";
-/// What separates the gateways of a list.
 const PIPE: &str = "__PIPE__";
 
 fn parse(text: &str, places: &Places) -> Vec<Entry> {
@@ -153,7 +149,7 @@ fn unescape(value: &str) -> String {
     value.replace("__DIEZE__", "#").replace("__PTVIRG__", ";")
 }
 
-/// The SSH gateways, outermost first; their own private keys are not imported.
+/// Their own private keys are not imported.
 fn gateways<'a>(get: &impl Fn(usize) -> &'a str) -> Option<Vec<Gateway>> {
     let hosts: Vec<&str> = get(field::GATEWAY_HOSTS).split(PIPE).collect();
     let ports: Vec<&str> = get(field::GATEWAY_PORTS).split(PIPE).collect();
@@ -172,7 +168,6 @@ fn gateways<'a>(get: &impl Fn(usize) -> &'a str) -> Option<Vec<Gateway>> {
     (!list.is_empty()).then_some(list)
 }
 
-/// The proxy to import, or the description of one Hatoba can't use.
 fn proxy<'a>(get: &impl Fn(usize) -> &'a str) -> (Option<Proxy>, Option<String>) {
     let host = get(field::PROXY_HOST).trim();
     let port = port_or(Some(get(field::PROXY_PORT)), 1080);

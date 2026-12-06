@@ -8,8 +8,8 @@ import { useTransfers } from "./transfers";
 let started = false;
 
 /**
- * Backend → UI events for terminals, SFTP and the connection prompts. They are wired once at module
- * level (never removed) so a prompt that arrives while the lock screen is up is not lost.
+ * They are wired once at module level (never removed) so a prompt that arrives while the lock screen
+ * is up is not lost.
  */
 export function startSessionListeners() {
   if (started) return;
@@ -20,7 +20,7 @@ export function startSessionListeners() {
   void api.listen("ssh://auth-banner", routeAuthBanner);
   void api.listen("ssh://auth-prompt-closed", closeAuthPrompt);
   void api.listen("transfer://progress", (ev) => useTransfers.getState().handle(ev));
-  // SFTP-05: listening first, so no change between the two is lost.
+  // Listening first, so no change between the two is lost.
   void api
     .listen("sftp://edit", (ev) => useEdits.getState().handle(ev))
     .then(() => api.sftp_edit_list())

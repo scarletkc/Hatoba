@@ -1,4 +1,4 @@
-/* Resource usage popover (TERM-12): the port forwarding popover's surface, with charts and meters. */
+/* Resource usage popover: the port forwarding popover's surface, with charts and meters. */
 
 .popover {
   position: fixed;

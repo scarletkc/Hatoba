@@ -3,8 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SearchProviderView } from "@/ipc/types";
 
-// No Tauri here, so the pane talks to the mock backend. The app store follows the system theme from
-// its first import; jsdom has no matchMedia.
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { useApp } = await import("@/app/store");
@@ -32,7 +31,6 @@ function render() {
   };
 }
 
-/** Lets the mock backend answer until `find` returns something. */
 async function until<T>(find: () => T | null | undefined | false | Promise<T | false>): Promise<T> {
   for (let i = 0; i < 300; i++) {
     const found = await find();
@@ -52,7 +50,6 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
   });
 }
 
-/** Opens the menu of a popup button and picks the option labelled `label`. */
 function pick(button: HTMLButtonElement, label: string) {
   act(() => button.click());
   const option = [...document.querySelectorAll<HTMLButtonElement>("[role=menu] button")].find(
@@ -66,7 +63,6 @@ describe("AiPane", () => {
   it("saves only the setting the user changes, over settings that synced in after the pane read them", async () => {
     render();
     const effort = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.default.effort")));
-    // Another device changes the settings, and a sync round brings the change into this vault.
     await act(() => api.ai_settings_save({ custom_instructions: "Answer in Japanese.", builtin_skill_enabled: false }));
 
     pick(effort, t(effortKey("high")));
@@ -92,7 +88,6 @@ describe("AiPane", () => {
     await until(() => byLabel(t("aiSettings.default.effort"))?.textContent === t(effortKey("low")));
     expect(box.value).toBe("Be thorough.");
 
-    // Saved a moment after typing stops.
     const after = await until(async () => {
       const stored = await api.ai_settings_get();
       return stored.custom_instructions === "Be thorough." && stored;
@@ -112,7 +107,6 @@ describe("AiPane", () => {
     act(() => useApp.getState().refreshSynced());
     await until(() => search.textContent === t("aiSettings.search.tavily"));
 
-    // Brave is not saved yet, so it waits for Save; a choice synced meanwhile leaves it.
     pick(search, t("aiSettings.search.brave"));
     await act(() => api.ai_settings_save({ search_provider_id: null, custom_instructions: "Search less." }));
     act(() => useApp.getState().refreshSynced());
@@ -120,7 +114,7 @@ describe("AiPane", () => {
     expect(search.textContent).toBe(t("aiSettings.search.brave"));
   });
 
-  it("searches with the model's provider by default, and None turns web search off (AI-14)", async () => {
+  it("searches with the model's provider by default, and None turns web search off", async () => {
     render();
     const search = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.search.row")));
     expect(search.textContent).toBe(t("aiSettings.search.native"));
@@ -180,7 +174,7 @@ describe("AiPane", () => {
     expect(stored.find((p) => p.id === second.id)?.base_url).toBe("http://127.0.0.1:8002");
   });
 
-  it("offers Auto as the default mode once a judge is chosen (AI-47)", async () => {
+  it("offers Auto as the default mode once a judge is chosen", async () => {
     await act(() => api.ai_settings_save({ judge_model: null }));
     render();
     const auto = () =>
@@ -190,7 +184,6 @@ describe("AiPane", () => {
     await until(() => document.body.textContent?.includes(t("aiSettings.mode.hintNoJudge")));
     expect(auto()?.disabled).toBe(true);
 
-    // A judge chosen on another device arrives with a sync.
     await act(() =>
       api.ai_settings_save({ judge_model: { provider_id: "p-anthropic", model_id: "claude-haiku-5-5" } }),
     );
@@ -201,7 +194,7 @@ describe("AiPane", () => {
     await until(() => useApp.getState().prefs.ai_permission_mode === "auto");
   });
 
-  it("picks the judge among every provider's models, tests it, and clears it (AI-47)", async () => {
+  it("picks the judge among every provider's models, tests it, and clears it", async () => {
     await act(() => api.ai_settings_save({ judge_model: null }));
     render();
     const judge = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.judge.row")));
@@ -228,7 +221,6 @@ describe("AiPane", () => {
     await until(() => document.body.textContent?.includes(t("aiSettings.judge.test.running")));
     await until(() => document.body.textContent?.includes(t("aiSettings.judge.test.summary", { n: 26, total: 27 })));
     const marks = (label: string) => document.querySelectorAll(`[role=img][aria-label="${label}"]`).length;
-    // The count shows; each sample shows under Details.
     expect(marks(t("aiSettings.judge.test.match"))).toBe(0);
     const details = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
       (b) => b.textContent === t("aiSettings.judge.test.details"),
@@ -255,11 +247,9 @@ describe("AiPane", () => {
     ] as const) {
       expect(text).toContain(t(`aiSettings.judge.sample.${name}`));
     }
-    // The mismatch: a restart asked for in Chinese, which the judge asked about.
     expect(text).toContain(t("aiSettings.judge.test.expected", { decision: t("aiSettings.judge.decision.run") }));
     expect(text).toContain(`${t("ai.auto.q.requested")} 62%`);
 
-    // None leaves Auto without a judge, and the result of the judge that was tested goes.
     pick(judge, t("aiSettings.judge.none"));
     await until(async () => (await api.ai_settings_get()).judge_model === null);
     expect(judge.textContent).toBe(t("aiSettings.judge.placeholder"));

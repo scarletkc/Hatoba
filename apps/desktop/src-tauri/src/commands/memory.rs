@@ -1,7 +1,3 @@
-//! AI memory commands (AI-53, spec §13.12): Settings → AI lists, edits and deletes the memories
-//! the assistant keeps, under the rules its `memory` tool follows
-//! ([`hatoba_assistant::ai::memory`]).
-
 use hatoba_assistant::ai::memory;
 use hatoba_core::model::{AiMemory, Item};
 use tauri::{AppHandle, State};
@@ -23,7 +19,6 @@ fn view(id: String, m: AiMemory) -> AiMemoryView {
     }
 }
 
-/// Every memory, oldest first, of every scope.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_memories_list(state: State<'_, AppState>) -> AppResult<Vec<AiMemoryView>> {
@@ -55,7 +50,7 @@ pub async fn ai_memory_save(
                 .and_then(Item::as_ai_memory)
                 .is_some_and(|m| m.host_id.as_deref() == Some(host_id))
         };
-        // A Telnet host takes host memories too (TELNET-04).
+        // A Telnet host takes host memories too.
         let saved = |host_id: &str| {
             v.get(host_id)
                 .is_some_and(|i| i.as_host().is_some() || i.as_telnet_host().is_some())
@@ -84,7 +79,6 @@ pub async fn ai_memory_save(
     Ok(saved)
 }
 
-/// Deletes a memory.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_memory_delete(
@@ -102,7 +96,6 @@ pub async fn ai_memory_delete(
     Ok(())
 }
 
-/// Deletes every memory.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_memories_delete_all(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {

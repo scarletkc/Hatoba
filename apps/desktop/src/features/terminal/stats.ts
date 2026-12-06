@@ -3,15 +3,12 @@ import { formatBytes, translate, type Locale } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AppError, ServerStatsView } from "@/ipc/types";
 
-/** How often a reading arrives (TERM-12). */
 const STATS_INTERVAL_MS = 2000;
-/** The time the popover's charts span, and so how long readings are kept. */
 export const STATS_WINDOW_MS = 180_000;
 /** Readings further apart than this (sampling paused while the tab was in the background) are not joined in the charts. */
 export const STATS_GAP_MS = 3 * STATS_INTERVAL_MS;
 
 export interface StatsReading extends ServerStatsView {
-  /** When the reading arrived, Unix ms. */
   at: number;
 }
 
@@ -23,7 +20,6 @@ export type StatsState =
 
 export interface SessionStats {
   state: StatsState;
-  /** Oldest first, from the last {@link STATS_WINDOW_MS}. */
   history: StatsReading[];
 }
 
@@ -31,7 +27,6 @@ const useStatsStore = create<{ bySession: Record<string, SessionStats> }>(() => 
 
 /** Bumped by every start and stop, so events from a sampling that was replaced are dropped. */
 const generations = new Map<string, number>();
-/** The id of each session's running sampling, once its start has answered (`null` if it failed). */
 const startIds = new Map<string, Promise<number | null>>();
 
 function bump(sessionId: string): number {
@@ -52,12 +47,11 @@ function recent(history: StatsReading[], now: number): StatsReading[] {
   return history.filter((r) => r.at <= now && r.at >= now - STATS_WINDOW_MS);
 }
 
-/** Adds a reading, dropping those it leaves out of the window. */
 export function appendReading(history: StatsReading[], reading: StatsReading): StatsReading[] {
   return [...recent(history, reading.at), reading];
 }
 
-/** Starts sampling a session's resource usage. A server already found to run neither Linux nor macOS is not asked again. */
+/** A server already found to run neither Linux nor macOS is not asked again. */
 export function startStats(sessionId: string, now = Date.now()) {
   const current = useStatsStore.getState().bySession[sessionId];
   if (current?.state.kind === "unsupported") return;
@@ -90,7 +84,7 @@ export function startStats(sessionId: string, now = Date.now()) {
   startIds.set(sessionId, started);
 }
 
-/** Stops a session's sampling. A stop sent before its start has answered waits for it, so it stops that sampling and no later one. */
+/** A stop sent before its start has answered waits for it, so it stops that sampling and no later one. */
 export function stopStats(sessionId: string) {
   bump(sessionId);
   const started = startIds.get(sessionId);
@@ -98,7 +92,6 @@ export function stopStats(sessionId: string) {
   void started?.then((id) => (id == null ? undefined : api.ssh_stats_stop(sessionId, id))).catch(() => {});
 }
 
-/** Forgets a session's readings once the session is gone. */
 export function clearStats(sessionId: string) {
   generations.delete(sessionId);
   startIds.delete(sessionId);
@@ -117,15 +110,11 @@ export function useSessionStats(sessionId: string | null): SessionStats | undefi
   return useStatsStore((st) => (sessionId ? st.bySession[sessionId] : undefined));
 }
 
-// ───────────────────────── Formatting ─────────────────────────
-
-/** Share of `total` taken by `used`, 0–100; `null` without both. */
 export function percentOf(used: number | null, total: number | null): number | null {
   if (used == null || total == null || total <= 0) return null;
   return Math.min(100, Math.max(0, (used / total) * 100));
 }
 
-/** `12%`; `<1%` for a share that rounds to zero but is not. */
 export function formatPercent(p: number): string {
   if (p > 0 && p < 0.5) return "<1%";
   return `${Math.round(p)}%`;
@@ -135,14 +124,12 @@ export function formatRate(bytesPerSecond: number): string {
   return `${formatBytes(Math.round(bytesPerSecond))}/s`;
 }
 
-/** How full a meter reads: its fill turns orange at 80% and red at 95%. */
 export function meterLevel(p: number): "normal" | "warning" | "critical" {
   if (p >= 95) return "critical";
   if (p >= 80) return "warning";
   return "normal";
 }
 
-/** `12 days 3 h`, `5 h 12 min` or `42 min`. */
 export function formatUptime(locale: Locale, secs: number): string {
   const days = Math.floor(secs / 86_400);
   const hours = Math.floor((secs % 86_400) / 3600);
@@ -152,7 +139,6 @@ export function formatUptime(locale: Locale, secs: number): string {
   return translate(locale, "terminal.stats.uptimeMinutes", { n: minutes });
 }
 
-/** `0.52 0.40 0.31`, as `uptime` prints the load averages. */
 export function formatLoad(load: ServerStatsView["load"]): string | null {
   if (!load || load.some((l) => l == null)) return null;
   return load.map((l) => (l as number).toFixed(2)).join(" ");

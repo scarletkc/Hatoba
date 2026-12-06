@@ -5,10 +5,9 @@ import type { AutoAsk } from "../turn";
 
 type Tr = (key: MessageKey, params?: Params) => string;
 
-/** AI-47: the failure of a verdict the panel makes itself when asking the judge failed; Rust never stores it. */
+/** The panel makes this verdict itself when asking the judge failed; Rust never stores it. */
 export const JUDGE_ERROR = "error";
 
-/** The judge's questions as an answer list names them (AI-47). */
 const QUESTION: Record<string, MessageKey> = {
   requested: "ai.auto.q.requested",
   forbidden: "ai.auto.q.forbidden",
@@ -23,8 +22,8 @@ const QUESTION: Record<string, MessageKey> = {
 };
 
 /**
- * What concerned the judge, per question (AI-47): for `requested` that the user did not clearly ask for the call,
- * for the others that the call may do what the question asks about.
+ * For `requested`, that the user did not clearly ask for the call; for the others, that the call may do what
+ * the question asks about.
  */
 const CONCERN: Record<string, MessageKey> = {
   requested: "ai.auto.concern.requested",
@@ -39,7 +38,7 @@ const CONCERN: Record<string, MessageKey> = {
   url_carries_data: "ai.auto.concern.url_carries_data",
 };
 
-/** Why the judge could not judge (AI-47); a kind a newer version added reads as `ai.auto.failure.other`. */
+/** A kind a newer version added reads as `ai.auto.failure.other`. */
 const FAILURE: Record<string, MessageKey> = {
   unavailable: "ai.auto.failure.unavailable",
   too_long: "ai.auto.failure.too_long",
@@ -51,23 +50,16 @@ const FAILURE: Record<string, MessageKey> = {
   [JUDGE_ERROR]: "ai.auto.failure.error",
 };
 
-/** A probability as a whole percentage. */
 export function percent(p: number): string {
   return `${Math.round(Math.min(1, Math.max(0, p)) * 100)}%`;
 }
 
-/** The judge's answers in its order, such as "requested 96% · changes something 71%"; an unknown question by its id. */
 export function answersText(t: Tr, answers: readonly AiJudgeAnswer[]): string {
   return answers
     .map((a) => `${QUESTION[a.question] ? t(QUESTION[a.question]) : a.question} ${percent(a.probability)}`)
     .join(" · ");
 }
 
-/**
- * What concerned the judge, in its order, each with the probability of yes it gave (AI-47): "may delete or
- * overwrite data (64%), not clearly asked for (40%)". A concern without an answer (one that was missing) has no
- * percentage.
- */
 export function concernsText(t: Tr, verdict: AiAutoVerdict): string {
   return verdict.concerns
     .map((id) => {
@@ -78,14 +70,12 @@ export function concernsText(t: Tr, verdict: AiAutoVerdict): string {
     .join(t("ai.auto.separator"));
 }
 
-/** Why the judge's verdict asks: what concerned it, or why it could not judge. */
 export function verdictText(t: Tr, verdict: AiAutoVerdict): string {
   if (verdict.failure !== null) return t(FAILURE[verdict.failure] ?? "ai.auto.failure.other");
   if (verdict.concerns.length === 0) return t("ai.auto.failure.other");
   return t("ai.auto.askedBecause", { concerns: concernsText(t, verdict) });
 }
 
-/** Why a hard rule sends a call straight to the approval card (AI-47). */
 export function ruleText(t: Tr, rule: HardRule): string {
   switch (rule.kind) {
     case "mcp_always_ask":
@@ -105,7 +95,6 @@ export function ruleText(t: Tr, rule: HardRule): string {
   }
 }
 
-/** What the approval card of a call in Auto mode says about why it asks (AI-47). */
 export function askText(t: Tr, ask: AutoAsk): string {
   return "rule" in ask ? ruleText(t, ask.rule) : verdictText(t, ask.verdict);
 }

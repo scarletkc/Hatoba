@@ -1,9 +1,7 @@
 import { defineMessages } from "./define";
 
-/** Strings for the `terminal` and `sftp` features. Keys are prefixed with "terminal." and "sftp.". */
 export default defineMessages({
   "zh-CN": {
-    // status bar
     "terminal.status.connected": "已连接",
     "terminal.status.connecting": "正在连接…",
     "terminal.status.failed": "连接失败",
@@ -14,7 +12,6 @@ export default defineMessages({
     "terminal.sftpToggle": "显示或隐藏 SFTP 文件面板",
     "terminal.more": "更多操作",
 
-    // port forwarding menu (FWD-01, FWD-02)
     "terminal.fwd": "端口转发",
     "terminal.fwd.running": "{n} 个转发运行中",
     "terminal.fwd.none": "这台主机还没有端口转发。",
@@ -28,7 +25,6 @@ export default defineMessages({
     "terminal.fwd.onServer": "服务器上的 {addr}",
     "terminal.fwd.socks": "SOCKS 代理",
 
-    // resource usage (TERM-12)
     "terminal.stats": "资源占用",
     "terminal.stats.show": "显示资源占用",
     "terminal.stats.hide": "隐藏资源占用",
@@ -54,7 +50,6 @@ export default defineMessages({
     "terminal.stats.unsupportedSystem": "资源占用只支持 Linux 和 macOS 服务器，这台服务器运行的是 {system}。",
     "terminal.stats.failed": "资源占用读取已停止：{error}",
 
-    // overflow / context menu
     "terminal.menu.reconnect": "重新连接",
     "terminal.menu.disconnect": "断开连接",
     "terminal.menu.copy": "复制",
@@ -66,7 +61,6 @@ export default defineMessages({
     "terminal.menu.editHost": "编辑主机",
     "terminal.menu.saveAsHost": "保存为主机",
 
-    // connection states
     "terminal.connectingTo": "正在连接 {host}…",
     "terminal.err.title": "无法连接到 {name}",
     "terminal.err.meta": "{code} · {time}",
@@ -81,7 +75,6 @@ export default defineMessages({
     "terminal.reconnecting": "正在重新连接",
     "terminal.exitStatus": "退出码 {code}",
     "terminal.sessionEnded": "会话已结束",
-    // Local terminals (§7.5)
     "terminal.local.title": "本地终端",
     "terminal.local.loading": "正在查找 shell…",
     "terminal.local.noShell": "本机上没有找到可用的 shell",
@@ -104,7 +97,6 @@ export default defineMessages({
     "terminal.shell.gitBash": "Git Bash",
     "terminal.hostMissing": "找不到这台主机，它可能已被删除。",
 
-    // find in terminal (TERM-07)
     "terminal.find.placeholder": "查找",
     "terminal.find.prev": "上一个（Shift+Enter）",
     "terminal.find.next": "下一个（Enter）",
@@ -112,7 +104,6 @@ export default defineMessages({
     "terminal.find.none": "无结果",
     "terminal.find.count": "{i}/{n}",
 
-    // clipboard (TERM-04, WIN-05)
     "terminal.paste.title": "粘贴多行内容？",
     "terminal.paste.body": "要粘贴的内容共 {n} 行。包含换行的内容在粘贴后可能立即被当作命令执行。",
     "terminal.suggest.list": "命令建议",
@@ -122,7 +113,6 @@ export default defineMessages({
     "terminal.paste.confirm": "粘贴",
     "terminal.clipboardDenied": "无法访问剪贴板。",
 
-    // credential prompts (SSH-03)
     "terminal.password.title": "输入 {name} 的密码",
     "terminal.password.body": "{target} 设置为“每次连接时询问”。",
     "terminal.password.label": "密码",
@@ -137,7 +127,6 @@ export default defineMessages({
     "terminal.sudo.wrong": "密码不正确，请重试。",
     "terminal.connect": "连接",
 
-    // host key dialogs (SSH-04)
     "terminal.hostkey.newTitle": "首次连接到 {host}:{port}",
     "terminal.hostkey.newBody": "信任之前，请确认这个指纹与你的服务器的指纹一致。",
     "terminal.hostkey.additionalTitle": "{host}:{port} 提供了新的主机密钥",
@@ -154,7 +143,6 @@ export default defineMessages({
     "terminal.hostkey.abort": "断开连接",
     "terminal.hostkey.update": "更新指纹并连接",
 
-    // keyboard-interactive (SSH-08)
     "terminal.auth.title": "需要额外验证",
     "terminal.auth.titleFor": "{name}",
     "terminal.auth.submit": "验证",
@@ -162,7 +150,6 @@ export default defineMessages({
     "terminal.banner.waiting": "正在等待服务器…",
     "terminal.banner.open": "打开链接",
 
-    // SFTP panel
     "sftp.title": "SFTP",
     "sftp.upload": "上传文件",
     "sftp.newFolder": "新建文件夹",
@@ -201,7 +188,6 @@ export default defineMessages({
     "sftp.eta.hours": "约 {n} 小时",
     "sftp.invalidName": "名称不能为空，也不能包含 /。",
 
-    // SFTP-05: editing in a local editor
     "sftp.menu.edit": "编辑",
     "sftp.editing": "正在编辑",
     "sftp.edit.openAgain": "在编辑器中打开",
@@ -242,7 +228,6 @@ export default defineMessages({
     "terminal.sftpToggle": "Show or hide the SFTP file panel",
     "terminal.more": "More actions",
 
-    // port forwarding menu (FWD-01, FWD-02)
     "terminal.fwd": "Port Forwarding",
     "terminal.fwd.running": "{n} forwards running",
     "terminal.fwd.running_one": "{n} forward running",
@@ -257,7 +242,6 @@ export default defineMessages({
     "terminal.fwd.onServer": "{addr} on the server",
     "terminal.fwd.socks": "SOCKS proxy",
 
-    // resource usage (TERM-12)
     "terminal.stats": "Resource Usage",
     "terminal.stats.show": "Show Resource Usage",
     "terminal.stats.hide": "Hide Resource Usage",
@@ -312,7 +296,6 @@ export default defineMessages({
     "terminal.reconnecting": "Reconnecting",
     "terminal.exitStatus": "exit status {code}",
     "terminal.sessionEnded": "session ended",
-    // Local terminals (§7.5)
     "terminal.local.title": "Local Terminal",
     "terminal.local.loading": "Finding shells…",
     "terminal.local.noShell": "No shell found on this computer",
@@ -430,7 +413,6 @@ export default defineMessages({
     "sftp.eta.hours": "{n} h left",
     "sftp.invalidName": "The name can’t be empty or contain /.",
 
-    // SFTP-05: editing in a local editor
     "sftp.menu.edit": "Edit",
     "sftp.editing": "Editing",
     "sftp.edit.openAgain": "Open in Editor",
@@ -481,7 +463,6 @@ export default defineMessages({
     "terminal.sftpToggle": "SFTP ファイルパネルを表示/非表示",
     "terminal.more": "その他の操作",
 
-    // port forwarding menu (FWD-01, FWD-02)
     "terminal.fwd": "ポートフォワーディング",
     "terminal.fwd.running": "{n} 件の転送が実行中",
     "terminal.fwd.none": "このホストにはポートフォワーディングがまだありません。",
@@ -495,7 +476,6 @@ export default defineMessages({
     "terminal.fwd.onServer": "サーバーの {addr}",
     "terminal.fwd.socks": "SOCKS プロキシ",
 
-    // resource usage (TERM-12)
     "terminal.stats": "リソース使用状況",
     "terminal.stats.show": "リソース使用状況を表示",
     "terminal.stats.hide": "リソース使用状況を非表示",
@@ -547,7 +527,6 @@ export default defineMessages({
     "terminal.reconnecting": "再接続中",
     "terminal.exitStatus": "終了コード {code}",
     "terminal.sessionEnded": "セッション終了",
-    // Local terminals (§7.5)
     "terminal.local.title": "ローカル ターミナル",
     "terminal.local.loading": "シェルを探しています…",
     "terminal.local.noShell": "このコンピューターにシェルが見つかりません",
@@ -664,7 +643,6 @@ export default defineMessages({
     "sftp.eta.hours": "残り約 {n} 時間",
     "sftp.invalidName": "名前を空にしたり、/ を含めたりすることはできません。",
 
-    // SFTP-05: editing in a local editor
     "sftp.menu.edit": "編集",
     "sftp.editing": "編集中",
     "sftp.edit.openAgain": "エディターで開く",
@@ -699,7 +677,6 @@ export default defineMessages({
     "sftp.edit.discard": "変更を破棄",
   },
   "zh-TW": {
-    // status bar
     "terminal.status.connected": "已連線",
     "terminal.status.connecting": "正在連線…",
     "terminal.status.failed": "連線失敗",
@@ -710,7 +687,6 @@ export default defineMessages({
     "terminal.sftpToggle": "顯示或隱藏 SFTP 檔案面板",
     "terminal.more": "更多動作",
 
-    // port forwarding menu (FWD-01, FWD-02)
     "terminal.fwd": "連接埠轉送",
     "terminal.fwd.running": "{n} 個轉送執行中",
     "terminal.fwd.none": "這台主機還沒有連接埠轉送。",
@@ -724,7 +700,6 @@ export default defineMessages({
     "terminal.fwd.onServer": "伺服器上的 {addr}",
     "terminal.fwd.socks": "SOCKS 代理",
 
-    // resource usage (TERM-12)
     "terminal.stats": "資源使用量",
     "terminal.stats.show": "顯示資源使用量",
     "terminal.stats.hide": "隱藏資源使用量",
@@ -750,7 +725,6 @@ export default defineMessages({
     "terminal.stats.unsupportedSystem": "資源使用量只支援 Linux 和 macOS 伺服器，這台伺服器執行的是 {system}。",
     "terminal.stats.failed": "資源使用量讀取已停止：{error}",
 
-    // overflow / context menu
     "terminal.menu.reconnect": "重新連線",
     "terminal.menu.disconnect": "中斷連線",
     "terminal.menu.copy": "複製",
@@ -762,7 +736,6 @@ export default defineMessages({
     "terminal.menu.editHost": "編輯主機",
     "terminal.menu.saveAsHost": "儲存為主機",
 
-    // connection states
     "terminal.connectingTo": "正在連線到 {host}…",
     "terminal.err.title": "無法連線到 {name}",
     "terminal.err.meta": "{code} · {time}",
@@ -777,7 +750,6 @@ export default defineMessages({
     "terminal.reconnecting": "正在重新連線",
     "terminal.exitStatus": "結束代碼 {code}",
     "terminal.sessionEnded": "工作階段已結束",
-    // Local terminals (§7.5)
     "terminal.local.title": "本機終端機",
     "terminal.local.loading": "正在尋找 shell…",
     "terminal.local.noShell": "本機上沒有找到可用的 shell",
@@ -800,7 +772,6 @@ export default defineMessages({
     "terminal.shell.gitBash": "Git Bash",
     "terminal.hostMissing": "找不到這台主機，它可能已被刪除。",
 
-    // find in terminal (TERM-07)
     "terminal.find.placeholder": "尋找",
     "terminal.find.prev": "上一個（Shift+Enter）",
     "terminal.find.next": "下一個（Enter）",
@@ -808,7 +779,6 @@ export default defineMessages({
     "terminal.find.none": "無結果",
     "terminal.find.count": "{i}/{n}",
 
-    // clipboard (TERM-04, WIN-05)
     "terminal.paste.title": "貼上多行內容？",
     "terminal.paste.body": "要貼上的內容共 {n} 行。包含換行的內容在貼上後可能立即被當作命令執行。",
     "terminal.suggest.list": "命令建議",
@@ -818,7 +788,6 @@ export default defineMessages({
     "terminal.paste.confirm": "貼上",
     "terminal.clipboardDenied": "無法存取剪貼簿。",
 
-    // credential prompts (SSH-03)
     "terminal.password.title": "輸入 {name} 的密碼",
     "terminal.password.body": "{target} 設定為「每次連線時詢問」。",
     "terminal.password.label": "密碼",
@@ -833,7 +802,6 @@ export default defineMessages({
     "terminal.sudo.wrong": "密碼不正確，請重試。",
     "terminal.connect": "連線",
 
-    // host key dialogs (SSH-04)
     "terminal.hostkey.newTitle": "首次連線到 {host}:{port}",
     "terminal.hostkey.newBody": "信任之前，請確認這個指紋與你的伺服器的指紋一致。",
     "terminal.hostkey.additionalTitle": "{host}:{port} 提供了新的主機金鑰",
@@ -850,7 +818,6 @@ export default defineMessages({
     "terminal.hostkey.abort": "中斷連線",
     "terminal.hostkey.update": "更新指紋並連線",
 
-    // keyboard-interactive (SSH-08)
     "terminal.auth.title": "需要額外驗證",
     "terminal.auth.titleFor": "{name}",
     "terminal.auth.submit": "驗證",
@@ -858,7 +825,6 @@ export default defineMessages({
     "terminal.banner.waiting": "正在等待伺服器…",
     "terminal.banner.open": "開啟連結",
 
-    // SFTP panel
     "sftp.title": "SFTP",
     "sftp.upload": "上傳檔案",
     "sftp.newFolder": "新增資料夾",
@@ -897,7 +863,6 @@ export default defineMessages({
     "sftp.eta.hours": "約 {n} 小時",
     "sftp.invalidName": "名稱不能空白，也不能包含 /。",
 
-    // SFTP-05: editing in a local editor
     "sftp.menu.edit": "編輯",
     "sftp.editing": "正在編輯",
     "sftp.edit.openAgain": "在編輯器中開啟",

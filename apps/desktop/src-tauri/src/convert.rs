@@ -1,4 +1,4 @@
-//! Model → DTO conversions. This is the boundary where secret fields are dropped (spec §10.1).
+//! The boundary where secret fields are dropped (spec §10.1).
 
 use std::collections::HashMap;
 
@@ -18,7 +18,6 @@ pub fn host_view(id: &str, host: &Host, vault: &Vault) -> HostView {
     host_view_with_local(id, host, Some(&vault.local_state(id)))
 }
 
-/// Converts every host in `vault` using a single `local_state` read and without cloning items.
 pub fn host_views(vault: &Vault) -> Vec<HostView> {
     let local = vault.all_local_state();
     vault
@@ -84,8 +83,6 @@ pub fn telnet_host_view(id: &str, host: &TelnetHost, vault: &Vault) -> TelnetHos
     telnet_host_view_with_local(id, host, vault.last_connected(id))
 }
 
-/// Converts every Telnet host in `vault` using a single `local_state` read and without cloning
-/// items.
 pub fn telnet_host_views(vault: &Vault) -> Vec<TelnetHostView> {
     let local = vault.all_local_state();
     vault
@@ -144,7 +141,6 @@ pub fn proxy_view(id: &str, proxy: &Proxy, vault: &Vault) -> ProxyView {
     proxy_view_with_hosts(id, proxy, host_ids)
 }
 
-/// Converts every proxy in `vault` in a single pass over hosts and Telnet hosts.
 pub fn proxy_views(vault: &Vault) -> Vec<ProxyView> {
     let mut hosts_by_proxy: HashMap<&str, (Vec<String>, Vec<String>)> = HashMap::new();
     for (host_id, item) in vault.items() {
@@ -237,7 +233,6 @@ pub fn group_view(id: &str, group: &Group, vault: &Vault) -> GroupView {
     group_view_with_local(id, group, vault.dashboard_shown(id))
 }
 
-/// Converts every group in `vault` using a single `local_state` read and without cloning items.
 pub fn group_views(vault: &Vault) -> Vec<GroupView> {
     let local = vault.all_local_state();
     vault
@@ -264,7 +259,7 @@ fn group_view_with_local(id: &str, group: &Group, dashboard: bool) -> GroupView 
     }
 }
 
-/// Key size in bits, derived from the public key so it needn't be stored.
+/// Derived from the public key so it needn't be stored.
 pub fn key_bits(key: &SshKey) -> u32 {
     match key.algorithm {
         CoreAlg::Ed25519 => 256,
@@ -281,7 +276,6 @@ pub fn key_bits(key: &SshKey) -> u32 {
     }
 }
 
-/// Reads the modulus length out of an `ssh-rsa AAAA...` line.
 fn rsa_bits(public_line: &str) -> Option<u32> {
     use base64::Engine as _;
     let blob = public_line.split_whitespace().nth(1)?;
@@ -316,7 +310,6 @@ pub fn key_view(id: &str, key: &SshKey, vault: &Vault) -> KeyView {
     key_view_with_used_by(id, key, used_by)
 }
 
-/// Converts every SSH key in `vault` in a single pass over hosts without cloning items.
 pub fn key_views(vault: &Vault) -> Vec<KeyView> {
     let mut used_by_key: HashMap<&str, Vec<String>> = HashMap::new();
     for (hid, item) in vault.items() {
@@ -387,7 +380,6 @@ mod tests {
 
     #[test]
     fn rsa_bits_from_public_line() {
-        // 2048-bit test key (public part only).
         let line = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC5yXqO2G+uN7XwKr6wYxn9xmR8PUYBu7T9EE1T+NF4iXL/JdPuRZl735qQOkeXPRqyCFwWCLpoWG/YFoKhIHh2mFa+7eEkQsJ8gXDrt1uiMiTkMEryyxSiDnV883q1SBgdbtPczDrE9qOHttWYk5nSfmK544NjFy8XSE+depQOwtCP2nn4hhcpX+FxJwFOj9ZV5cDToN4NoHS775IySxu8hz2Aa3zgy93eKEQk2R8NMGOB7lBl2kggZZojrJrm6yvMQgMufB9u9FCu3YRukdqk5E/94kir5xXi/Z2bU75Gjz69tf8k5GJDUL63XeNF8jlygqGg+99KLEkxwKfrFqJn test";
         assert_eq!(rsa_bits(line), Some(2048));
     }

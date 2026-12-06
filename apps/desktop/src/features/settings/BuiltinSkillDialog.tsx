@@ -8,7 +8,6 @@ import s from "./SkillsSection.module.css";
 
 const SKILL_MD = "SKILL.md";
 
-/** AI-34: the built-in `hatoba` skill, read-only: its description, SKILL.md and every other file. */
 export function BuiltinSkillDialog({ skill, onClose }: { skill: BuiltinSkillView; onClose: () => void }) {
   const t = useT();
   const [open, setOpen] = useState<Set<string>>(() => new Set([SKILL_MD]));

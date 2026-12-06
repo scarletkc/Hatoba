@@ -53,7 +53,6 @@ export function createVaultMock(ctx: {
     armed: true,
     failures: 0,
   };
-  /** Any full unlock arms the PIN again and resets its failures. */
   const armPin = () => {
     pinState.armed = pinState.pin !== null;
     pinState.failures = 0;

@@ -1,6 +1,3 @@
-//! Session tests against a mock stdio server (this test binary, started again) and a mock
-//! Streamable HTTP server (wiremock).
-
 mod http;
 mod stdio_mock;
 
@@ -45,7 +42,6 @@ async fn call(conn: &McpConnection, tool: &str, arguments: Value) -> McpToolResu
         .unwrap_or_else(|e| panic!("{tool}: {e}"))
 }
 
-/// Polls `check` every 50 ms until it holds or `within` passes.
 async fn eventually(within: Duration, mut check: impl FnMut() -> bool) -> bool {
     let start = Instant::now();
     loop {
@@ -85,7 +81,6 @@ fn alive(pid: u32) -> bool {
     }
 }
 
-/// A directory removed on drop.
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -193,10 +188,8 @@ async fn stdio_session_lists_and_gets_prompts_and_resources() {
         .await
         .unwrap();
     assert!(conn.offers_prompts() && conn.offers_resources());
-    // Nothing is listed yet, so the first listing lists both, whoever asks.
     assert!(conn.prompts_changed() && conn.resources_changed() && !conn.tools_changed());
 
-    // A prompt without a name is left out.
     let prompts = conn.list_prompts().await.unwrap();
     assert_eq!(
         prompts,
@@ -231,13 +224,11 @@ async fn stdio_session_lists_and_gets_prompts_and_resources() {
         .await
         .unwrap();
     assert_eq!(text, "Review PR 42 for tests");
-    // Roles are named when the prompt has more than the user's messages.
     let text = conn.get_prompt("chat", Map::new(), CALL).await.unwrap();
     assert_eq!(text, "[user]\nhi\n\n[assistant]\n[image content omitted]");
     let err = conn.get_prompt("nope", Map::new(), CALL).await.unwrap_err();
     assert_eq!(err, McpError::Server("Unknown prompt (code -32602)".into()));
 
-    // Two pages; a resource without a name is named by its URI.
     let resources = conn.list_resources().await.unwrap();
     assert_eq!(
         resources,
@@ -267,7 +258,6 @@ async fn stdio_session_lists_and_gets_prompts_and_resources() {
         Err(McpError::Protocol(message)) if message.contains("no text content")
     ));
 
-    // The list_changed notifications flip their flags until the next listing.
     assert!(!conn.prompts_changed() && !conn.resources_changed());
     assert_eq!(
         call(&conn, "notify_lists", json!({})).await.content,
@@ -279,7 +269,6 @@ async fn stdio_session_lists_and_gets_prompts_and_resources() {
     conn.list_resources().await.unwrap();
     assert!(!conn.resources_changed());
 
-    // A failed listing sets its flag, though no list_changed came, so that the next asks again.
     assert_eq!(
         call(&conn, "fail_lists", json!({})).await.content,
         "failing"
@@ -324,7 +313,6 @@ async fn stdio_session_lists_calls_and_shuts_down() {
     assert!(!conn.is_closed());
     assert!(!format!("{conn:?}").contains("secret"));
 
-    // Two pages.
     let tools = conn.list_tools().await.unwrap();
     let names: Vec<&str> = tools.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(
@@ -349,7 +337,6 @@ async fn stdio_session_lists_calls_and_shuts_down() {
     assert_eq!(tools[0].annotations.open_world_hint, Some(false));
     assert!(!conn.tools_changed());
 
-    // No client capability is declared (§13.9).
     assert_eq!(call(&conn, "capabilities", json!({})).await.content, "{}");
 
     assert_eq!(
@@ -380,14 +367,11 @@ async fn stdio_session_lists_calls_and_shuts_down() {
         McpError::Server("Unknown tool: nope (code -32602)".into())
     );
 
-    // tools/list_changed flips the flag until the next listing, before the answer that follows
-    // it is returned (AI-30).
     assert_eq!(call(&conn, "notify", json!({})).await.content, "notified");
     assert!(conn.tools_changed());
     assert_eq!(conn.list_tools().await.unwrap().len(), 10);
     assert!(!conn.tools_changed());
 
-    // stderr goes to the ring, cleaned, and only the last 50 lines stay.
     assert_eq!(call(&conn, "stderr_burst", json!({})).await.content, "ok");
     assert!(
         eventually(Duration::from_secs(5), || conn
@@ -403,7 +387,6 @@ async fn stdio_session_lists_calls_and_shuts_down() {
     assert_eq!(tail[0], "burst line 12");
     assert!(!tail.iter().any(|l| l.contains("mock server starting")));
 
-    // A timeout and a cancellation each send notifications/cancelled and leave the session usable.
     let started = Instant::now();
     let err = conn
         .call_tool(
@@ -437,7 +420,6 @@ async fn stdio_session_lists_calls_and_shuts_down() {
         Err(McpError::Cancelled)
     );
 
-    // Shutdown kills the server and the process it started.
     let pid: u32 = call(&conn, "pid", json!({})).await.content.parse().unwrap();
     let grandchild: u32 = call(&conn, "spawn_child", json!({}))
         .await
@@ -637,7 +619,6 @@ async fn shims_on_the_env_path_are_found_and_started() {
         "a process behind the shim survived"
     );
 
-    // An argument cmd.exe cannot receive intact is refused before anything runs.
     #[cfg(windows)]
     {
         let McpTransportConfig::Stdio { command, env, .. } = &cfg else {
@@ -659,7 +640,6 @@ async fn shims_on_the_env_path_are_found_and_started() {
         );
     }
 
-    // Without the env PATH, the shim is not found.
     let McpTransportConfig::Stdio { command, args, .. } = cfg else {
         unreachable!()
     };

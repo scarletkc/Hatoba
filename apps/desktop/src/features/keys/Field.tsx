@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { ErrorText, HintText } from "@hatoba/ui";
 import s from "./Field.module.css";
 
-/** Label above a control with an optional hint / error line (as in the wizards and dialogs). */
 export function Field({
   label,
   htmlFor,
@@ -16,7 +15,6 @@ export function Field({
   htmlFor?: string;
   hint?: ReactNode;
   error?: ReactNode;
-  /** Right-aligned content on the label line (e.g. a link). */
   aside?: ReactNode;
   dim?: boolean;
   children: ReactNode;

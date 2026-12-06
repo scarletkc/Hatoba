@@ -1,11 +1,8 @@
-//! SOCKS5 (RFC 1928, RFC 1929) and HTTP CONNECT proxies for the TCP connection of the first
-//! hop (SSH-13).
-//!
-//! The server's name goes to the proxy as it is, so the proxy resolves it: nothing looks the
-//! server up on this device. Only the proxy's own address is resolved here. The SSH session
-//! inside the tunnel is end-to-end encrypted and its host key is checked as usual; the proxy
-//! sees which server is reached, and the proxy's own username and password cross the network
-//! as the protocols define them (in the clear for both).
+//! The server's name goes to the proxy as it is, so the proxy resolves it: nothing looks the server
+//! up on this device. Only the proxy's own address is resolved here. The SSH session inside the
+//! tunnel is end-to-end encrypted and its host key is checked as usual; the proxy sees which server
+//! is reached, and the proxy's own username and password cross the network as the protocols define
+//! them (in the clear for both).
 
 use std::fmt;
 use std::net::IpAddr;
@@ -21,15 +18,11 @@ use zeroize::Zeroizing;
 use crate::error::{SshError, SshErrorKind};
 use crate::net::{ConnectClock, Phase, connect_first, resolve};
 
-/// The longest HTTP response head read from a proxy.
 const MAX_HTTP_HEAD: usize = 16 * 1024;
 
-/// The protocol a [`ProxyConfig`] speaks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProxyKind {
-    /// SOCKS5, with optional username and password authentication.
     Socks5,
-    /// An HTTP proxy that supports `CONNECT`, with optional Basic authentication.
     Http,
 }
 
@@ -42,23 +35,17 @@ impl ProxyKind {
     }
 }
 
-/// A proxy that the first hop's TCP connection goes through.
 #[derive(Clone)]
 pub struct ProxyConfig {
-    /// Protocol.
     pub kind: ProxyKind,
-    /// The proxy's address (DNS name or IP).
     pub host: String,
-    /// The proxy's port.
     pub port: u16,
-    /// Login name on the proxy; empty when it needs none.
     pub username: String,
     /// Password on the proxy, used only with a username.
     pub password: Zeroizing<String>,
 }
 
 impl ProxyConfig {
-    /// A proxy without authentication.
     pub fn new(kind: ProxyKind, host: impl Into<String>, port: u16) -> Self {
         Self {
             kind,
@@ -86,8 +73,6 @@ impl fmt::Debug for ProxyConfig {
     }
 }
 
-/// Connects to `proxy` and asks it for a connection to `host:port`. Returns the stream, ready
-/// for the SSH handshake, and the time the proxy took to answer the request.
 pub(crate) async fn open_tunnel(
     proxy: &ProxyConfig,
     host: &str,
@@ -118,7 +103,6 @@ pub(crate) async fn reach(proxy: &ProxyConfig) -> Result<TcpStream, SshError> {
     Ok(stream)
 }
 
-/// Runs the proxy protocol on an open connection to the proxy.
 pub(crate) async fn handshake<S>(
     stream: &mut S,
     proxy: &ProxyConfig,
@@ -177,7 +161,6 @@ fn auth_error(message: impl Into<String>) -> Failure {
     Failure::Ssh(SshError::new(SshErrorKind::ProxyAuth, message))
 }
 
-/// `host:port`, with an IPv6 address in brackets.
 fn authority(host: &str, port: u16) -> String {
     let bare = host.trim_start_matches('[').trim_end_matches(']');
     if bare.contains(':') {
@@ -187,7 +170,6 @@ fn authority(host: &str, port: u16) -> String {
     }
 }
 
-/// The target as an IP address when it is one (brackets allowed around IPv6).
 fn ip_target(host: &str) -> Option<IpAddr> {
     host.trim_start_matches('[')
         .trim_end_matches(']')
@@ -401,8 +383,8 @@ where
     }
 }
 
-/// Reads the response head up to and including the blank line. One byte at a time: whatever
-/// follows the head is the server's SSH identification string and must stay in the stream.
+/// One byte at a time: whatever follows the head is the server's SSH identification string and must
+/// stay in the stream.
 async fn read_head<S>(stream: &mut S, proxy: &ProxyConfig) -> Result<Vec<u8>, Failure>
 where
     S: AsyncRead + Unpin,
@@ -423,7 +405,6 @@ where
     Ok(head)
 }
 
-/// The status code of an `HTTP/1.x NNN reason` status line.
 fn parse_status(head: &[u8]) -> Option<u16> {
     let line = head.split(|b| *b == b'\n').next()?;
     let line = std::str::from_utf8(line).ok()?.trim_end();
@@ -462,7 +443,6 @@ mod tests {
         proxy
     }
 
-    /// Runs the handshake against `server`, which plays the proxy on the other end of a pipe.
     async fn run<F, Fut>(
         proxy: ProxyConfig,
         host: &str,
@@ -476,7 +456,6 @@ mod tests {
         let (mut client, far) = duplex(4096);
         let task = tokio::spawn(server(far));
         let result = handshake(&mut client, &proxy, host, port).await;
-        // What the proxy left in the stream after the handshake.
         let mut rest = Vec::new();
         if result.is_ok() {
             client.read_to_end(&mut rest).await.unwrap();
@@ -502,7 +481,6 @@ mod tests {
             want.extend_from_slice(b"example.com");
             want.extend_from_slice(&22u16.to_be_bytes());
             expect(&mut far, &want).await;
-            // Bound address as a domain name, then the server's banner right behind it.
             far.write_all(&[5, 0, 0, 3, 3, b'a', b'b', b'c', 0, 80])
                 .await
                 .unwrap();
@@ -619,7 +597,6 @@ mod tests {
 
     #[tokio::test]
     async fn wrong_protocol_or_closed_connection_is_a_proxy_error() {
-        // An HTTP proxy configured as SOCKS5.
         let err = run(socks(), "h", 22, |mut far| async move {
             let mut buf = [0u8; 3];
             far.read_exact(&mut buf).await.unwrap();
@@ -635,7 +612,6 @@ mod tests {
             "{err}"
         );
 
-        // A SOCKS5 proxy configured as HTTP hangs up on the request.
         let err = run(http(), "h", 22, |far| async move { drop(far) })
             .await
             .unwrap_err();

@@ -1,6 +1,3 @@
-//! Turns (§13.1): sending a message, editing and sending one again (AI-26), retrying, and the
-//! loop that sends a request, stores its response and waits for the results of its calls.
-
 use std::sync::Arc;
 
 use hatoba_ai::AiError;
@@ -36,12 +33,9 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::now_ms;
 
 impl AiManager {
-    /// `ai_send` (§13.1 step 1): stores the user's message, creating the conversation when it has
-    /// no id yet, and returns the turn's task. A running turn of the conversation stops first.
-    ///
-    /// AI-22: when the context and the new message together would pass 90% of the model's
-    /// context window, the context is compacted before the message is stored, so the summary
-    /// (where `context_start` moves) comes before the message and the request carries both.
+    /// The context is compacted before the message is stored when it and the message together
+    /// would pass 90% of the model's context window, so the summary (where `context_start` moves)
+    /// comes before the message and the request carries both.
     pub async fn send(
         &self,
         vault: &SharedVault,
@@ -58,10 +52,8 @@ impl AiManager {
             .await
     }
 
-    /// `ai_edit_resend` (AI-26): stops a running turn, deletes the user's message `entry_id`
-    /// and every later entry (entries are written once, so the edited text becomes a new
-    /// entry), moves a `context_start` that pointed at a deleted entry to the newest remaining
-    /// summary (or clears it), then goes on like [`Self::send`] with `text`.
+    /// Entries are written once, so the edited text becomes a new entry. A `context_start` that
+    /// pointed at a deleted entry moves to the newest remaining summary (or is cleared).
     #[expect(
         clippy::too_many_arguments,
         reason = "the command's own arguments, plus the vault, the app and the channel"
@@ -88,11 +80,6 @@ impl AiManager {
         .await
     }
 
-    /// Registers the turn, starts the MCP servers its requests use (AI-45), deletes the entries an
-    /// edit replaces (AI-26), compacts first when the new message needs it (AI-22), stores the
-    /// user's message with the thinking level (AI-05), the move its note tells of (AI-09) and the
-    /// list of deferred MCP tools (AI-45), and returns the turn's task. A new conversation is
-    /// created with its message.
     #[expect(
         clippy::too_many_arguments,
         reason = "the two commands that start a turn pass their own pieces"
@@ -125,8 +112,8 @@ impl AiManager {
             env.changed();
         }
         let (id, turn, notes, moved_to, came_from, created, edit) = registered?;
-        // AI-45: the panel learns a new conversation's id before the servers start, so a stop
-        // meanwhile names its turn, as for a conversation it knows.
+        // The panel learns a new conversation's id before the servers start, so a stop meanwhile
+        // names its turn, as for a conversation it knows.
         if created.is_some() {
             turn.emit(AiTurnEvent::Opened {
                 conversation_id: id.clone(),
@@ -139,14 +126,13 @@ impl AiManager {
             )
         };
 
-        // AI-45: the servers the message's requests use start, and list their tools again after
-        // `tools/list_changed`, before the message is stored, which decides whether it defers
-        // them and lists them. A server that fails offers no tools, as for any request.
+        // The servers the message's requests use start, and list their tools again after
+        // `tools/list_changed`, before the message is stored, which decides whether it defers them
+        // and lists them. A server that fails offers no tools, as for any request.
         let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
 
-        // AI-26: an edit deletes its message and the entries after it now, so a stop while the
-        // servers started leaves them. AI-22: whether the context needs a compaction before the
-        // message, with the notes it would start with. A new conversation has nothing to compact.
+        // An edit deletes its message and the entries after it only now, so a stop while the
+        // servers started leaves them. A new conversation has nothing to compact.
         let mut deleted = false;
         let compact = match created {
             Some(_) => Ok((false, false)),
@@ -157,7 +143,7 @@ impl AiManager {
                 }
                 if let Some((entry_id, summary_before)) = &edit {
                     delete_edited(&mut v, &id, entry_id, summary_before.as_deref())?;
-                    // The deleted entries held what the model read of files (AI-38…40).
+                    // The deleted entries held what the model read of files.
                     self.0.seen.forget(&id);
                     deleted = true;
                 }
@@ -166,7 +152,7 @@ impl AiManager {
                 let from = entries.context_from(conversation.context_start.as_deref());
                 let listed = mcp_note(&v, &turn.context, &entries.list, from, &offer);
                 let changed = mcp_change_note(&entries.list, &offer, &listed);
-                // AI-45: the message that defers the MCP tools takes their definitions out of its
+                // The message that defers the MCP tools takes their definitions out of its
                 // requests, which the last response's usage counts, and out of its Compact request.
                 let defers = !listed.is_empty() && !mcp_deferred(&entries.list);
                 let saved = if defers {
@@ -196,9 +182,9 @@ impl AiManager {
             }
         };
 
-        // AI-22: the summary is stored before the message, so the message stays in the context.
-        // A failed compaction is logged and the message goes anyway: the request may still fit,
-        // and if it does not, the provider's error says so. A stop meanwhile is checked below.
+        // The summary is stored before the message, so the message stays in the context. A failed
+        // compaction is logged and the message goes anyway: the request may still fit, and if it
+        // does not, the provider's error says so. A stop meanwhile is checked below.
         if compact
             && let Err(CompactFailure::Failed { .. }) = self
                 .compact_before(vault, env.as_ref(), &id, &turn, defers)
@@ -218,10 +204,10 @@ impl AiManager {
             if let Some(conversation) = created {
                 v.put(Some(&id), Item::AiConversation(conversation))?;
             }
-            // AI-45: the list of deferred MCP tools, when the model has not seen it, read after a
-            // compaction, whose summary leaves it out, or AI-30: the servers whose tools came or
-            // went. AI-53: the memories of where the message is, which a summary of where the
-            // conversation was can leave out too.
+            // The list of deferred MCP tools, when the model has not seen it, read after a
+            // compaction, whose summary leaves it out; or the servers whose tools came or went.
+            // Also the memories of where the message is, which a summary of where the conversation
+            // was can leave out too.
             let (listed, changed, notes) = {
                 let conversation = find_conversation(&v, &id)?;
                 let entries = Entries::load(&v, &id)?;
@@ -245,17 +231,16 @@ impl AiManager {
                         "AI conversation's MCP tools deferred"
                     );
                 }
-                // AI-45: once deferred, names resolve through the tools the model was told of,
-                // which this message lists (or listed before, unchanged), until a search finds
-                // others; the turn's requests change them no more.
+                // Once deferred, names resolve through the tools the model was told of, which this
+                // message lists (or listed before, unchanged), until a search finds others; the
+                // turn's requests change them no more.
                 if deferred || !listed.is_empty() {
                     self.0.mcp.record_offer(&id, offer.clone());
                 }
                 let changed = mcp_change_note(&entries.list, &offer, &listed);
                 (listed, changed, notes)
             };
-            // AI-05, AI-09, AI-30, AI-45: Hatoba's notes come before what the panel sent (spec
-            // §13.3).
+            // Hatoba's notes come before what the panel sent.
             let text = format!("{notes}{listed}{changed}{text}");
             let entry = match came_from {
                 Some(came_from) => AiEntry::user_from(now_ms(), text, came_from),
@@ -264,13 +249,13 @@ impl AiManager {
             let entry_id = append(&mut v, &id, &entry)?;
             let mut conversation = find_conversation(&v, &id)?;
             let before = conversation.clone();
-            // AI-05: the conversation keeps the level of its last message.
+            // The conversation keeps the level of its last message.
             conversation.effort = turn.context.effort.map(Into::into);
             if let Some(place) = moved_to {
                 conversation.host_id = place.host_id;
                 conversation.quick_target = place.quick_target;
                 conversation.local = place.local;
-                // AI-43: the move's note named the server a fork's copies came from.
+                // The move's note named the server a fork's copies came from.
                 conversation.origin = None;
             }
             if conversation != before {
@@ -299,14 +284,10 @@ impl AiManager {
         Ok((started, self.task(vault.clone(), env, id, turn, false)))
     }
 
-    /// The first step of [`Self::start_turn`], under the vault guard: the stop of the
-    /// conversation's running turn, an edit's deletion, the move to the tab's host or
-    /// quick-connect target (AI-09), the notes Hatoba puts before the message (AI-05, AI-09), and
-    /// the registered turn. Returns the conversation's id, the turn, the notes, the move, which is
-    /// stored with the message, like the thinking level: a stop while the MCP servers start or the
-    /// context is compacted stores no message, where the entries before the message came from,
-    /// which the message records (AI-43), and a new conversation, which is created with its
-    /// message under the id registered here, so such a stop leaves no empty conversation.
+    /// The move and where the entries before the message came from are stored with the message,
+    /// and a new conversation is created with it under the id registered here: a stop while the
+    /// MCP servers start or the context is compacted stores no message, so it leaves no empty
+    /// conversation.
     #[expect(
         clippy::too_many_arguments,
         reason = "the pieces of start_turn, which owns them"
@@ -341,8 +322,8 @@ impl AiManager {
                     list: mut earlier,
                 } = Entries::load(&v, &id)?;
                 let mut came_from = None;
-                // AI-43: where the entries before the message came from, which it records: where
-                // the conversation is, or for an edit, what the edited message recorded.
+                // Where the entries before the message came from, which it records: where the
+                // conversation is, or for an edit, what the edited message recorded.
                 let mut recorded = Some(entry_place(&conversation));
                 if let Some((entry_id, _)) = &edit {
                     recorded = None;
@@ -364,9 +345,9 @@ impl AiManager {
                     cancelled.clear();
                 }
                 let noted = came_from.is_some();
-                // AI-09: the next message moves the conversation to the tab's host, or to its
-                // quick-connect target (HOST-12), which is no saved host, so the conversation
-                // records the target instead. On the home tab it stays where it was.
+                // The next message moves the conversation to the tab's host, or to its
+                // quick-connect target, which is no saved host, so the conversation records the
+                // target instead. On the home tab it stays where it was.
                 let target = tab_target(&context);
                 let local = tab_local(&context);
                 let moves = moves_to(
@@ -482,16 +463,14 @@ impl AiManager {
         Ok((id, turn, notes, moved_to, recorded, created, edit))
     }
 
-    /// `ai_retry`: sends the next request from the stored conversation on a new channel. A
-    /// running turn of the conversation stops first. A conversation that ends with the model's
-    /// answer has nothing to retry: the request would end with an assistant message, which
-    /// newer models reject as a prefill.
+    /// A conversation that ends with the model's answer has nothing to retry: the request would
+    /// end with an assistant message, which newer models reject as a prefill.
     ///
-    /// AI-22: the turn first compacts a context that would pass 90% of the model's context
-    /// window, as [`Self::send`] does before a new message (retrying with a model whose window
-    /// is smaller, say), unless the context ends with a summary, so it never compacts twice in a
-    /// row. The messages being retried are stored already and a summary can only follow them, so
-    /// they are part of what it summarizes.
+    /// The turn first compacts a context that would pass 90% of the model's context window, as
+    /// [`Self::send`] does before a new message (retrying with a model whose window is smaller,
+    /// say), unless the context ends with a summary, so it never compacts twice in a row. The
+    /// messages being retried are stored already and a summary can only follow them, so they are
+    /// part of what it summarizes.
     pub fn retry(
         &self,
         vault: &SharedVault,
@@ -516,8 +495,7 @@ impl AiManager {
                     "nothing to retry: the conversation ends with the model's answer",
                 ));
             }
-            // AI-05: a retry at another level is the one the conversation used last, as for a
-            // new message.
+            // A retry at another level is the one the conversation used last, as for a new message.
             let effort = context.effort.map(Into::into);
             if conversation.effort != effort {
                 conversation.effort = effort;
@@ -542,8 +520,6 @@ impl AiManager {
         Ok(self.task(vault.clone(), env, conversation_id, turn, compact))
     }
 
-    /// The turn's task: a compaction first when `compact` says the context needs one (AI-22),
-    /// then the turn.
     fn task(
         &self,
         vault: SharedVault,
@@ -583,8 +559,6 @@ impl AiManager {
         })
     }
 
-    /// The turn (§13.1 steps 2 and 3): request, stream, store; with tool calls, wait for their
-    /// results and go again.
     async fn turn_loop(
         &self,
         vault: &SharedVault,
@@ -593,7 +567,6 @@ impl AiManager {
         turn: &Turn,
     ) -> AiTurnEndReason {
         loop {
-            // AI-30: start the servers whose tools this request offers.
             let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
             let request = match prepare(vault, env, conversation_id, turn, &offer) {
                 Ok(request) => request,
@@ -608,14 +581,12 @@ impl AiManager {
                     if turn.cancel.is_cancelled() || !v.is_unlocked() {
                         return AiTurnEndReason::Stopped;
                     }
-                    // The request the turn was about to send, asking where the task stands.
                     SideRequest::compact(&v, &turn.context, request, COMPACT_MID_TURN_INSTRUCTION)
                 };
                 match self
                     .auto_compact(vault, env, conversation_id, turn, compact)
                     .await
                 {
-                    // The next request starts at the summary.
                     Ok(()) => continue,
                     Err(CompactFailure::Stopped) => return AiTurnEndReason::Stopped,
                     Err(CompactFailure::Failed { status, message }) => {
@@ -624,14 +595,14 @@ impl AiManager {
                     }
                 }
             }
-            // Calls of this response map back through the names this request offered, or, once
-            // the conversation's MCP tools are deferred (AI-45), through the names the model was
-            // told of: by the newest message's list or the latest search, which record their own,
-            // so a name the model read keeps meaning that tool when servers change mid-turn. A
-            // retry after a restart or the lock, which forget them, records this request's, so
-            // names never resolve through every server running on the device.
+            // Calls of this response map back through the names this request offered, or, once the
+            // conversation's MCP tools are deferred, through the names the model was told of: by
+            // the newest message's list or the latest search, which record their own, so a name the
+            // model read keeps meaning that tool when servers change mid-turn. A retry after a
+            // restart or the lock, which forget them, records this request's, so names never
+            // resolve through every server running on the device.
             let deferred = offers_deferred(&request.tools);
-            // AI-30: the next message is noted when it has other servers' tools.
+            // The next message is noted when it has other servers' tools.
             let mcp_servers = (!deferred).then(|| offer.server_names());
             if !deferred || !self.0.mcp.has_offer(conversation_id) {
                 self.0.mcp.record_offer(conversation_id, offer);
@@ -694,7 +665,7 @@ impl AiManager {
             // The frontend handles calls only after `done { tool_calls }`; calls of a response that
             // was cut off or declined get cancelled results before the next request.
             let wants_results = finish == Finish::ToolCalls && !response.tool_calls.is_empty();
-            // Neither text nor calls, such as a reply of reasoning only: no answer (§13.1).
+            // Neither text nor calls, such as a reply of reasoning only: no answer.
             let empty = response.text.trim().is_empty() && response.tool_calls.is_empty();
             let response = AssistantEntry {
                 mcp_servers,
@@ -719,12 +690,12 @@ impl AiManager {
     }
 }
 
-/// Stores a response and sends its `entry` and `done` events (under the vault guard, so they
-/// keep the store's order against a concurrent stop). Returns its entry id.
+/// Stored under the vault guard, so the `entry` and `done` events keep the store's order
+/// against a concurrent stop.
 ///
 /// Calls that share their id with another call of the response cannot be told apart by their
-/// results (a result answers the first open call with its id), so none of them runs: each gets
-/// an error result here, sent before `done` so the frontend never handles them.
+/// results (a result answers the first open call with its id), so none of them runs: each
+/// gets an error result here, sent before `done` so the frontend never handles them.
 fn store_response(
     vault: &SharedVault,
     env: &dyn AiEnv,
@@ -732,8 +703,7 @@ fn store_response(
     turn: &Turn,
     response: AssistantEntry,
 ) -> Result<String, Halt> {
-    // AI-09, §7.5: the next message is noted when it has the other set of tools, or another
-    // local shell.
+    // The next message is noted when it has the other set of tools, or another local shell.
     let response = AssistantEntry {
         terminal: Some(turn.context.tab),
         shell: tab_shell(&turn.context),
@@ -777,7 +747,6 @@ fn store_response(
     Ok(entry_id)
 }
 
-/// Waits until every call of the response `entry_id` has a stored result.
 pub(super) async fn wait_for_results(
     vault: &SharedVault,
     conversation_id: &str,
@@ -827,8 +796,6 @@ fn halted(turn: &Turn, conversation_id: &str, halt: Halt) -> AiTurnEndReason {
     }
 }
 
-/// For every call of a response whose id another call of it has too, in order: the id and how
-/// many calls have it.
 fn shared_call_ids(calls: &[ToolCall]) -> Vec<(String, usize)> {
     let count = |id: &str| calls.iter().filter(|c| c.id == id).count();
     calls
@@ -838,8 +805,6 @@ fn shared_call_ids(calls: &[ToolCall]) -> Vec<(String, usize)> {
         .collect()
 }
 
-/// AI-26: the user's message `entry_id` that an edit replaces, and the newest summary before it
-/// (where a `context_start` that pointed at a deleted entry moves).
 fn edited_entry(
     v: &Vault,
     conversation_id: &str,
@@ -864,10 +829,6 @@ fn edited_entry(
     Ok((entry_id.to_owned(), summary))
 }
 
-/// What [`AiManager::open_turn`] hands on: the conversation's id, the turn, the notes, the move,
-/// where the entries before the message came from (AI-43), a new conversation to create with the
-/// message, and an edit's message with the summary before it (AI-26), which [`delete_edited`]
-/// deletes with the entries after it.
 type Opened = (
     String,
     Arc<Turn>,
@@ -878,10 +839,8 @@ type Opened = (
     Option<(String, Option<String>)>,
 );
 
-/// AI-26: deletes an edit's message `entry_id` and the entries after it, and moves the context's
-/// start back to `summary_before` when it was at one of them. Done once the MCP servers run, just
-/// before the context is checked for a compaction (AI-45), so a stop while they start leaves the
-/// conversation as it was.
+/// Done once the MCP servers run, just before the context is checked for a compaction, so a
+/// stop while they start leaves the conversation as it was.
 fn delete_edited(
     v: &mut Vault,
     conversation_id: &str,

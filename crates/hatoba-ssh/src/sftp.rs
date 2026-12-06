@@ -1,5 +1,3 @@
-//! SFTP client (SFTP-01..05).
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -15,68 +13,45 @@ use tokio_util::sync::CancellationToken;
 use crate::error::{SshError, SshErrorKind};
 use crate::session::SshSession;
 
-/// Size of each read/write while transferring.
 const CHUNK: usize = 256 * 1024;
-/// Minimum time between progress callbacks.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const S_IFMT: u32 = 0o170_000;
 const S_IFDIR: u32 = 0o040_000;
 const S_IFLNK: u32 = 0o120_000;
 const S_IFREG: u32 = 0o100_000;
-/// Attempts at finding an unused temporary file name before giving up.
 const PART_ATTEMPTS: u32 = 16;
 
 type SftpError = russh_sftp::client::error::Error;
 
-/// A directory entry as shown in the file panel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct FileEntry {
-    /// File name without directory.
     pub name: String,
-    /// Full remote path (`list` argument joined with `name`).
     pub path: String,
-    /// Directory, or symlink pointing to a directory.
     pub is_dir: bool,
-    /// The entry itself is a symbolic link.
     pub is_symlink: bool,
-    /// Size in bytes (0 if unknown).
     pub size: u64,
-    /// Modification time in Unix milliseconds.
     pub modified: Option<i64>,
-    /// `ls -l` style permissions, e.g. `drwxr-xr-x`.
     pub permissions: String,
-    /// Raw `st_mode` as reported by the server (type and permission bits).
     pub mode: u32,
 }
 
-/// Progress of an upload or download.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct TransferProgress {
-    /// Bytes transferred so far.
     pub bytes: u64,
-    /// Total size (0 if unknown).
     pub total: u64,
-    /// Smoothed transfer rate.
     pub bytes_per_sec: u64,
 }
 
-/// What an edit of a remote file compares before writing it back (SFTP-05): the size and
-/// modification time as the server reports them, and the mode, owner and group to keep.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RemoteStat {
-    /// Size in bytes.
     pub size: u64,
-    /// Modification time in Unix seconds, if the server reports it.
     pub mtime: Option<u32>,
-    /// Raw `st_mode` (type and permission bits); `None` when the server does not report it.
     pub mode: Option<u32>,
-    /// Owner and group ids, if the server reports them.
     pub uid: Option<u32>,
     pub gid: Option<u32>,
 }
 
 impl RemoteStat {
-    /// The entry is a directory.
     pub fn is_dir(&self) -> bool {
         self.mode.is_some_and(|m| m & S_IFMT == S_IFDIR)
     }
@@ -89,17 +64,13 @@ impl RemoteStat {
     }
 }
 
-/// Direction of a transfer (for UI events built on [`TransferProgress`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferDirection {
-    /// Local file to remote host.
     Upload,
-    /// Remote file to local disk.
     Download,
 }
 
-/// SFTP session on its own channel of an [`SshSession`]. Cheap to clone.
 #[derive(Clone)]
 pub struct SftpClient {
     sftp: Arc<SftpSession>,
@@ -145,7 +116,6 @@ impl SftpClient {
         err
     }
 
-    /// Absolute path of the login directory.
     pub async fn home(&self) -> Result<String, SshError> {
         self.sftp
             .canonicalize(".")
@@ -153,8 +123,6 @@ impl SftpClient {
             .map_err(|e| self.err("resolve", ".", e))
     }
 
-    /// The size, modification time, mode, owner and group of `path`, following symlinks; `None`
-    /// when nothing is there.
     pub async fn stat(&self, path: &str) -> Result<Option<RemoteStat>, SshError> {
         match self.sftp.metadata(path).await {
             Ok(meta) => Ok(Some(RemoteStat {
@@ -171,7 +139,6 @@ impl SftpClient {
         }
     }
 
-    /// The absolute path of `path` with every symlink resolved, as `realpath` gives it.
     pub async fn resolve(&self, path: &str) -> Result<String, SshError> {
         self.sftp
             .canonicalize(path)
@@ -179,16 +146,11 @@ impl SftpClient {
             .map_err(|e| self.err("resolve", path, e))
     }
 
-    /// Whether `path` is a directory, or a symlink to one; `None` when it cannot be read, as when
-    /// nothing is there.
     pub async fn is_dir(&self, path: &str) -> Option<bool> {
         let meta = self.sftp.metadata(path).await.ok()?;
         Some(meta.permissions.unwrap_or(0) & S_IFMT == S_IFDIR)
     }
 
-    /// Lists a directory: directories first, then names case-insensitively;
-    /// `.` and `..` are omitted. Symlinks to directories are reported with
-    /// `is_dir = true` (and `is_symlink = true`).
     pub async fn list(&self, path: &str) -> Result<Vec<FileEntry>, SshError> {
         let dir = self
             .sftp
@@ -215,7 +177,6 @@ impl SftpClient {
             })
             .collect();
 
-        // Resolve symlink targets concurrently so links to folders can be opened.
         let links: Vec<usize> = entries
             .iter()
             .enumerate()
@@ -246,7 +207,6 @@ impl SftpClient {
         Ok(entries)
     }
 
-    /// Creates a directory.
     pub async fn mkdir(&self, path: &str) -> Result<(), SshError> {
         self.sftp
             .create_dir(path)
@@ -262,7 +222,6 @@ impl SftpClient {
             .map_err(|e| self.err("rename", from, e))
     }
 
-    /// Deletes a file (or symlink).
     pub async fn remove_file(&self, path: &str) -> Result<(), SshError> {
         self.sftp
             .remove_file(path)
@@ -270,7 +229,6 @@ impl SftpClient {
             .map_err(|e| self.err("delete", path, e))
     }
 
-    /// Deletes an empty directory.
     pub async fn remove_dir(&self, path: &str) -> Result<(), SshError> {
         self.sftp
             .remove_dir(path)
@@ -278,8 +236,7 @@ impl SftpClient {
             .map_err(|e| self.err("delete directory", path, e))
     }
 
-    /// Deletes a file, or a directory with everything inside it. Symlinks are
-    /// removed, never followed.
+    /// Symlinks are removed, never followed.
     pub async fn remove_recursive(&self, path: &str) -> Result<(), SshError> {
         let trimmed = path.trim_end_matches('/');
         if trimmed.is_empty() {
@@ -323,13 +280,9 @@ impl SftpClient {
         Ok(())
     }
 
-    /// Downloads `remote` to `local`.
-    ///
-    /// Data is written to a new `<local>.<token>.part` file and renamed on
-    /// success; the partial file is deleted on failure or cancellation. The
-    /// temporary file is created exclusively, so an existing file is never
-    /// overwritten or deleted in its place. `progress` is called at most
-    /// about ten times per second plus once at the end.
+    /// Data is written to a new `<local>.<token>.part` file and renamed on success; the partial
+    /// file is deleted on failure or cancellation. The temporary file is created exclusively, so an
+    /// existing file is never overwritten or deleted in its place.
     pub async fn download(
         &self,
         remote: &str,
@@ -424,13 +377,10 @@ impl SftpClient {
         Ok(())
     }
 
-    /// Uploads `local` to `remote`.
-    ///
-    /// Data is written to a new `<remote>.<token>.part` file and renamed on
-    /// success so an interrupted upload never clobbers an existing file; the
-    /// partial file is deleted on failure or cancellation. The temporary file
-    /// is created exclusively, so an existing file is never overwritten or
-    /// deleted in its place.
+    /// Data is written to a new `<remote>.<token>.part` file and renamed on success so an
+    /// interrupted upload never clobbers an existing file; the partial file is deleted on failure
+    /// or cancellation. The temporary file is created exclusively, so an existing file is never
+    /// overwritten or deleted in its place.
     pub async fn upload(
         &self,
         local: &Path,
@@ -491,9 +441,6 @@ impl SftpClient {
         self.finish_part(&part, remote, result).await
     }
 
-    /// Writes an edited file's `content` back to `remote` (SFTP-05), keeping the owner, group and
-    /// permission bits that `old`, the file's stat from just before, reports.
-    ///
     /// Like [`upload`](Self::upload) it writes a `.part` file and renames it over `remote`, so a
     /// dropped connection leaves the old file whole. The `.part` file gets the owner, group and
     /// permission bits before any content goes in, so it is never readable by more users than the
@@ -562,7 +509,6 @@ impl SftpClient {
     async fn keep_owner(&self, target: &russh_sftp::client::fs::File, old: &RemoteStat) -> bool {
         let (uid, gid) = match (old.uid, old.gid) {
             (Some(uid), Some(gid)) => (uid, gid),
-            // The server reports no owner.
             (None, None) => return true,
             // SFTP reports both or neither; an owner known by halves cannot be kept.
             _ => return false,
@@ -656,7 +602,6 @@ impl SftpClient {
         .await
     }
 
-    /// Puts a written `.part` file in place of `remote`, or deletes it after a failure.
     async fn finish_part(
         &self,
         part: &str,
@@ -672,9 +617,6 @@ impl SftpClient {
         }
     }
 
-    /// Creates a new, empty temporary file next to `remote` that no other
-    /// file or transfer is using, asking for the permission bits `mode`. The
-    /// error comes with whether the server denied permission.
     async fn create_remote_part(
         &self,
         remote: &str,
@@ -751,7 +693,6 @@ impl SftpClient {
         if let Some(mode) = mode
             && mode & 0o6000 != 0
         {
-            // Once every write is acknowledged.
             target
                 .flush()
                 .await
@@ -808,7 +749,6 @@ impl SftpClient {
         result
     }
 
-    /// `russh-sftp` file I/O reports errors as `io::Error`.
     fn io_to_sftp(&self, op: &str, path: &str, e: std::io::Error) -> SshError {
         if self.session.is_closed() {
             return self.session.close_error();
@@ -816,13 +756,11 @@ impl SftpClient {
         SshError::new(SshErrorKind::Sftp, format!("{op} {path}: {e}"))
     }
 
-    /// Closes the SFTP channel (the SSH connection stays up).
     pub async fn close(&self) {
         let _ = self.sftp.close().await;
     }
 }
 
-/// Throttled progress reporting with a smoothed transfer rate.
 pub(crate) struct Tracker {
     started: Instant,
     total: u64,
@@ -870,7 +808,6 @@ impl Tracker {
         self.bytes
     }
 
-    /// Final event with the average rate over the whole transfer.
     pub(crate) fn finish(&mut self, progress: &impl Fn(TransferProgress)) {
         let secs = self.started.elapsed().as_secs_f64().max(0.001);
         progress(TransferProgress {
@@ -881,8 +818,7 @@ impl Tracker {
     }
 }
 
-/// Creates a new, empty temporary file next to `local` that no other file or
-/// transfer is using; a `private` one only this user can open, from the start.
+/// A `private` one is one only this user can open, from the start.
 pub(crate) async fn create_local_part(
     local: &Path,
     private: bool,
@@ -923,7 +859,6 @@ fn part_path(local: &Path, token: &str) -> PathBuf {
     PathBuf::from(name)
 }
 
-/// Attributes that set only the permission bits.
 fn permissions(bits: Option<u32>) -> russh_sftp::protocol::FileAttributes {
     russh_sftp::protocol::FileAttributes {
         permissions: bits,
@@ -940,7 +875,6 @@ fn part_token() -> String {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64);
     let count = COUNTER.fetch_add(1, Ordering::Relaxed);
-    // SplitMix64 finalizer over the time, process id and counter.
     let mut x =
         nanos ^ (u64::from(std::process::id()) << 32) ^ count.wrapping_mul(0x9e37_79b9_7f4a_7c15);
     x = (x ^ (x >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -949,7 +883,6 @@ fn part_token() -> String {
     format!("{:08x}", x as u32)
 }
 
-/// Joins a remote directory and a file name with exactly one `/`.
 fn join_remote(dir: &str, name: &str) -> String {
     if dir.is_empty() {
         name.to_owned()
@@ -960,7 +893,6 @@ fn join_remote(dir: &str, name: &str) -> String {
     }
 }
 
-/// `ls -l` style mode string such as `drwxr-xr-x` or `-rwsr-xr-x`.
 fn permissions_string(mode: u32) -> String {
     let kind = match mode & S_IFMT {
         S_IFDIR => 'd',
@@ -973,7 +905,6 @@ fn permissions_string(mode: u32) -> String {
         _ => '?',
     };
     let bit = |mask: u32, ch: char| if mode & mask != 0 { ch } else { '-' };
-    // Execute slot, combined with setuid / setgid / sticky.
     let exec =
         |x: u32, special: u32, lower: char, upper: char| match (mode & x != 0, mode & special != 0)
         {

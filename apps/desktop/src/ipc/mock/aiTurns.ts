@@ -53,7 +53,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   } = ctx;
   let errorShown = false;
 
-  /** §13.1 step 5: every call without a result gets a cancelled one. Returns the results it stored. */
   function cancelOpenCalls(c: Conv): AiEntryView[] {
     return unanswered(c).map((call) => {
       const entry: AiEntryView = {
@@ -81,11 +80,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (turns.get(turn.convId) === turn) turns.delete(turn.convId);
   }
 
-  /**
-   * Like Rust's stop: what a response being streamed has shown is stored as a stopped reply, and it,
-   * the cancelled results and `turn_ended { stopped }` go to the running turn's channel. Returns the
-   * entries it stored.
-   */
   function stopTurn(convId: string): AiEntryView[] {
     const turn = turns.get(convId);
     const c = convs.get(convId);
@@ -120,13 +114,11 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
 
   const estimate = (c: Conv) => Math.ceil(c.entries.reduce((n, e) => n + JSON.stringify(e).length, 0) / 4);
 
-  /** The entries from `context_start` on (AI-21). */
   function contextOf(c: Conv): AiEntryView[] {
     const i = c.view.context_start ? c.entries.findIndex((e) => e.entry_id === c.view.context_start) : -1;
     return i < 0 ? c.entries : c.entries.slice(i);
   }
 
-  /** The context's size as the meter counts it: the last usage plus a length estimate for what came after. */
   function contextTokens(c: Conv): number {
     const ctx = contextOf(c);
     for (let i = ctx.length - 1; i >= 0; i--) {
@@ -137,7 +129,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return Math.ceil(JSON.stringify(ctx).length / 4);
   }
 
-  /** AI-05: the level a request of the turn carries: the chosen one, fitted to the levels the model offers. */
   async function sentEffort(turn: Turn): Promise<AiEffort | null> {
     const providers = await deps.providers();
     const model = providers
@@ -146,7 +137,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return effectiveEffort(turn.context.effort, modelEfforts(model));
   }
 
-  /** AI-22: whether the context, with `extra` tokens of a new message, would pass 90% of the context window. */
   async function compactionDue(c: Conv, turn: Turn, extra = 0): Promise<boolean> {
     if (turn.compacted) return false;
     const providers = await deps.providers();
@@ -161,22 +151,20 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   }
 
   /**
-   * AI-22 before a new message, as Rust does it: the summary is stored before the message (and sent on the
-   * turn's channel before `ai_send` returns), so the message stays in the context. False when the turn was
-   * stopped meanwhile: the message is then not stored.
+   * The summary is stored before the message (and sent on the turn's channel before `ai_send`
+   * returns), so the message stays in the context. False when the turn was stopped meanwhile:
+   * the message is then not stored.
    */
   async function compactBefore(c: Conv, turn: Turn, text: string): Promise<boolean> {
     if (!(await compactionDue(c, turn, Math.ceil(text.length / 4)))) return !turn.ended;
     return compactNow(c, turn);
   }
 
-  /** AI-22: before a request that would pass 90% of the context window, compact first. */
   async function autoCompact(c: Conv, turn: Turn): Promise<boolean> {
     if (!(await compactionDue(c, turn))) return true;
     return compactNow(c, turn);
   }
 
-  /** Like Rust's `store_summary` (AI-16): a summary starts with the note of the mode the model was told of. */
   function summaryText(c: Conv, summary: string): string {
     const mode = notedPermission(c.entries);
     return mode ? `${noteBlock({ kind: "permission_mode", mode })}\n\n${summary}` : summary;
@@ -271,7 +259,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       finish: p.finish,
       usage,
     };
-    // Like Rust's `AssistantEntry.terminal` (AI-09), `shell` (§7.5) and `mcp_servers` (AI-30), which the view does not carry.
+    // Like Rust's `AssistantEntry.terminal`, `shell` and `mcp_servers`, which the view does not
+    // carry.
     replyTerminal.set(entry.entry_id, turn.context.tab);
     recordShell(entry.entry_id, turn.context);
     if (servers) replyServers.set(entry.entry_id, servers);
@@ -282,7 +271,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     endTurn(turn, p.finish === "stop" ? "completed" : p.finish === "length" ? "length" : "refused");
   }
 
-  /** When the last call of a response has its result, the next request goes out. */
   function maybeContinue(c: Conv) {
     const turn = turns.get(c.view.id);
     if (!turn || turn.ended || unanswered(c).length > 0) return;
@@ -300,9 +288,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   }
 
   /**
-   * Starts a turn on a new channel. A running turn stops first, as in Rust: its channel gets the
-   * cancelled results and `turn_ended`, and the new channel gets the cancelled results too, since
-   * the panel stopped listening to the old one.
+   * A running turn stops first, as in Rust: its channel gets the cancelled results and
+   * `turn_ended`, and the new channel gets the cancelled results too, since the panel stopped
+   * listening to the old one.
    */
   function startTurn(c: Conv, context: AiTurnContext, onEvent: (ev: AiTurnEvent) => void, go = true): Turn {
     const cancelled = stopTurn(c.view.id);
@@ -323,15 +311,10 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return turn;
   }
 
-  /** The turn's first request. */
   function begin(turn: Turn) {
     window.setTimeout(() => void respond(turn), 0);
   }
 
-  /**
-   * The user's message after a compaction it waited for, unless the turn was stopped meanwhile, with the thinking
-   * level, the move its note tells of, and where the entries before it came from, `recorded` (like Rust).
-   */
   async function storeMessage(
     c: Conv,
     turn: Turn,
@@ -344,7 +327,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       if (turns.get(c.view.id) === turn) turns.delete(c.view.id);
       fail("cancelled", "the message was stopped before it was sent");
     }
-    // AI-05: the conversation keeps the level of its last message.
     if (c.view.effort !== context.effort) c.view = { ...c.view, effort: context.effort, updated_at: Date.now() };
     if (move) {
       c.view = {
@@ -363,17 +345,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return user_entry;
   }
 
-  /**
-   * Like Rust's `notes_before` (§13.1, AI-05, AI-09): an `interrupted` note when the newest reply is one
-   * the user stopped, unless a message without a reply noted it already, a `host_change` note when the entries before the message
-   * came from another host than the one the conversation is on with it (`move`'s, or its own when `move` is
-   * `null`; `cameFrom` names the other, `null` without a move), a
-   * `terminal_change` note when the message has the terminal tools and `terminalBefore` says there was
-   * none, or the other way round, a `shell_change` note when it has a local tab's tools on another shell than
-   * `shellBefore` says and notes no move, and a `model_change` note when the newest reply came from another
-   * model, unless a message without a reply noted that switch already, then the screen (`screenNote`), also
-   * before a conversation's first message. Returned as the text that goes before the message.
-   */
+  /** Like Rust's `notes_before`. */
   async function notesBefore(
     c: Conv,
     earlier: AiEntryView[],
@@ -383,7 +355,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   ): Promise<string> {
     const notes: Note[] = [];
     const screen = await screenNote(c, move, context);
-    // Like Rust (AI-16): the mode, unless it is the one the model was last told of; the first message always names it.
+    // Like Rust: the mode, unless it is the one the model was last told of; the first message
+    // always names it.
     const permission: Note[] =
       notedPermission(earlier) === context.permission_mode
         ? []
@@ -433,10 +406,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return notes.map((n) => `${noteBlock(n)}\n\n`).join("") + screen;
   }
 
-  /**
-   * Like Rust's `screen_note` (AI-46): the `terminal_state` note of a message the panel sent with the screen
-   * of a connected tab, while **Send Terminal Screen** is on, on the host the conversation is on with `move`.
-   */
+  /** Like Rust's `screen_note`. */
   async function screenNote(c: Conv, move: Move | null, context: AiTurnContext): Promise<string> {
     if (!context.tab || !context.screen) return "";
     const hosts = (await deps.hosts?.()) ?? [];
@@ -449,8 +419,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   }
 
   /**
-   * AI-45, for the demo: a message with "deferred" in it lists the tools of the running MCP servers in an
-   * `mcp_tools` note, as Rust does once a conversation's MCP tools take a tenth of the context window.
+   * For the demo, as Rust does once a conversation's MCP tools take a tenth of the context
+   * window.
    */
   async function deferredList(context: AiTurnContext, text: string): Promise<string> {
     if (!text.toLowerCase().includes("deferred") || !deps.mcp) return "";
@@ -473,12 +443,12 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return `${noteBlock({ kind: "mcp_tools", servers: lines.length, tools, body })}\n\n`;
   }
 
-  /** Like Rust's `mcp_deferred` (AI-45): a conversation is deferred once a message listed its MCP tools. */
+  /** Like Rust's `mcp_deferred`. */
   function deferredIn(entries: AiEntryView[]): boolean {
     return entries.some((e) => e.role === "user" && parseMessage(e.text).notes.some((n) => n.kind === "mcp_tools"));
   }
 
-  /** Like Rust's `Offer::server_names` (AI-30): the running servers whose tools the requests offer, by name. */
+  /** Like Rust's `Offer::server_names`. */
   async function offeredServers(context: AiTurnContext): Promise<string[]> {
     if (!deps.mcp) return [];
     const names: string[] = [];
@@ -492,11 +462,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return names;
   }
 
-  /**
-   * Like Rust's `mcp_change_note` (AI-30): an `mcp_change` note when the message's requests offer the MCP tools
-   * of other servers than the model was last told of, unless the conversation is deferred or `listed` lists its
-   * tools.
-   */
+  /** Like Rust's `mcp_change_note`. */
   async function mcpChange(earlier: AiEntryView[], context: AiTurnContext, listed: string): Promise<string> {
     if (listed || deferredIn(earlier)) return "";
     const before = mcpServersBefore(earlier);
@@ -508,10 +474,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return `${noteBlock({ kind: "mcp_change", available, unavailable })}\n\n`;
   }
 
-  /**
-   * Like Rust's `mcp_servers_before` (AI-30): the servers the newest reply's request offered, as the
-   * `mcp_change` notes after it changed them; undefined before the first reply or when unknown.
-   */
+  /** Like Rust's `mcp_servers_before`. */
   function mcpServersBefore(earlier: AiEntryView[]): string[] | undefined {
     const notes: { available: string[]; unavailable: string[] }[] = [];
     for (const e of [...earlier].reverse()) {
@@ -535,7 +498,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return undefined;
   }
 
-  /** Like Rust's `tab_shell` (§7.5): the shell of a local tab whose terminal tools the request offers. */
+  /** Like Rust's `tab_shell`. */
   function tabShell(context: AiTurnContext): string | null {
     if (!context.tab || context.host_id || context.target) return null;
     return context.local?.shell ?? null;
@@ -546,10 +509,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     if (shell) replyShell.set(entryId, shell);
   }
 
-  /**
-   * Like Rust's `shell_before` (§7.5): the shell of the newest reply that had the terminal tools, or what a
-   * `shell_change` note says on a newer message without a reply; null after a `host_change` note or a summary.
-   */
+  /** Like Rust's `shell_before`. */
   function shellBefore(earlier: AiEntryView[]): string | null {
     for (const e of [...earlier].reverse()) {
       if (e.role === "assistant") {
@@ -568,10 +528,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return null;
   }
 
-  /**
-   * Like Rust's `terminal_before` (AI-09): what the newest reply's request offered, or what a
-   * `terminal_change` note says on a newer message without a reply; undefined when unknown.
-   */
+  /** Like Rust's `terminal_before`. */
   function terminalBefore(earlier: AiEntryView[]): boolean | undefined {
     for (const e of [...earlier].reverse()) {
       if (e.role === "assistant") return replyTerminal.get(e.entry_id);
@@ -583,11 +540,8 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   }
 
   /**
-   * Like Rust's move in `open_turn` (AI-09), decided by the panel's `moves` and `movedFrom` so the two cannot
-   * disagree: the conversation moves to the tab's host, or to its quick-connect target (HOST-12), which it records
-   * in place of a host, and stays where it was on the home tab, which sends its own host or target; `null`
-   * without a move. `from` is the note's, or `null` when Rust writes none. `storeMessage` stores it with the
-   * message.
+   * Like Rust's move in `open_turn`, decided by the panel's `moves` and `movedFrom` so the two
+   * cannot disagree.
    */
   async function moveOf(c: Conv, context: AiTurnContext): Promise<Move | null> {
     const local = context.local;
@@ -608,10 +562,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     };
   }
 
-  /**
-   * Like Rust's `names_server` (AI-09): whether a `host_change` note's `from` names the server the conversation is
-   * on with `move` (or without it): its target's name, or a saved host of that name with its address, port, and user.
-   */
+  /** Like Rust's `names_server`. */
   async function namesServer(c: Conv, move: Move | null, from: string): Promise<boolean> {
     const hosts = (await deps.hosts?.()) ?? [];
     const host = hosts.find((h) => h.id === (move ? move.host_id : c.view.host_id));
@@ -619,7 +570,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return !!here && (formatTarget(here) === from || hosts.some((h) => h.name === from && sameTarget(h, here)));
   }
 
-  /** `judged`: Auto mode decided the call (AI-47), so the result keeps the judge's verdict; otherwise it is dropped. */
   function storeResult(
     c: Conv,
     callId: string,

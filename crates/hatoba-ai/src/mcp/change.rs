@@ -1,24 +1,16 @@
-//! The `mcp_change` note (spec §13.3): while a conversation's MCP tools are offered directly
-//! (AI-30), turning a server on or off changes only the tool definitions of the next request, so
-//! the model would read an earlier reply that named a server's tools as a mistake. The message
-//! sent after the change says which servers' tools became available or stopped being available.
-//! Once the tools are deferred (AI-45), the `mcp_tools` note does this.
-//!
-//! - [`server_names`]: the servers a request's tools come from, as a reply records them.
-//! - [`block`]: the note.
-//! - [`servers_after`]: the servers the model was told of, from a reply's record and the notes
-//!   after it.
+//! While a conversation's MCP tools are offered directly, turning a server on or off changes only
+//! the tool definitions of the next request, so the model would read an earlier reply that named a
+//! server's tools as a mistake. The message sent after the change says which servers' tools became
+//! available or stopped being available. Once the tools are deferred, the `mcp_tools` note does
+//! this.
 
 use crate::tools::escape_closing_tag;
 
-/// The tag of the note.
 pub const TAG: &str = "mcp_change";
 
 const AVAILABLE: &str = "Now available:";
 const UNAVAILABLE: &str = "No longer available:";
 
-/// The servers whose tools a request offers, from the display names of its tools' servers in the
-/// order it offers them: each name once, on one line, as the note shows it.
 #[must_use]
 pub fn server_names<'a>(servers: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
@@ -31,9 +23,6 @@ pub fn server_names<'a>(servers: impl IntoIterator<Item = &'a str>) -> Vec<Strin
     names
 }
 
-/// The note for a message whose requests offer the tools of `now` when the model was last told
-/// of `before` (both from [`server_names`]), with the blank line after it. Empty when the two
-/// name the same servers.
 #[must_use]
 pub fn block(before: &[String], now: &[String]) -> String {
     let available: Vec<&str> = now
@@ -71,8 +60,6 @@ pub fn block(before: &[String], now: &[String]) -> String {
     )
 }
 
-/// The servers the model was told of after `before`, a reply's record, and `notes`, the
-/// `mcp_change` notes since that reply, oldest first, as [`block`] wrote them.
 #[must_use]
 pub fn servers_after<'a>(
     before: &[String],
@@ -103,7 +90,6 @@ pub fn servers_after<'a>(
     servers
 }
 
-/// A server's name on one line, as typed.
 fn one_line(s: &str) -> String {
     let cleaned: String = s
         .chars()
@@ -147,7 +133,6 @@ mod tests {
              what they said about MCP tools was true at the time.\nNo longer available:\n- \
              Context7\n</mcp_change>\n\n"
         );
-        // The same servers in another order are no change.
         assert_eq!(block(&names(&["a", "b"]), &names(&["b", "a"])), "");
         assert_eq!(block(&[], &[]), "");
     }
@@ -175,8 +160,6 @@ mod tests {
             servers_after(&before, [on.as_str(), off.as_str()]),
             names(&["Linear"])
         );
-        // A server that a note turned on and the next turned off again is gone, and the note
-        // that would say the change since the reply is empty.
         let back = block(&names(&["GitHub", "Linear", "Context7"]), &before);
         let after = servers_after(&before, [on.as_str(), back.as_str()]);
         assert_eq!(block(&after, &before), "");

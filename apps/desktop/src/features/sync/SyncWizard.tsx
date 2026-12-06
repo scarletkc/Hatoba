@@ -8,16 +8,12 @@ import { PasswordStep } from "./PasswordStep";
 import { EMPTY_D1, EMPTY_DEPLOY, EMPTY_WORKER, type D1Form, type Method, type WorkerForm } from "./wizardTypes";
 import { WorkerStep } from "./WorkerStep";
 
-/**
- * What step 3 connects to: a Worker or D1 database the user connected, or the Worker the app
- * deployed. `join` means it already holds a vault, which this device joins (flow C).
- */
+/** `join` means it already holds a vault, which this device joins. */
 type Remote =
   | { kind: "config"; config: SyncConfigInput; join: boolean }
   | { kind: "deployed"; handle: string }
   | { kind: "existing"; handle: string; target: DeployTarget };
 
-/** Cloud Sync setup: 接入方式 → 连接 → 主密码. Mounted by the sync page while sync is off. */
 export function SyncWizard() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [method, setMethod] = useState<Method>("deploy");
@@ -26,7 +22,7 @@ export function SyncWizard() {
   const [deploy, setDeploy] = useState(EMPTY_DEPLOY);
   const [remote, setRemote] = useState<Remote | null>(null);
 
-  // A deployment's tokens live in Rust until the wizard goes away (DEPLOY-07).
+  // A deployment's tokens live in Rust until the wizard goes away.
   const handle = useRef<string | null>(null);
   handle.current = deploy.start?.handle ?? null;
   useEffect(

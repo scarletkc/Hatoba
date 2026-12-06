@@ -9,7 +9,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-# `process`: the scripts of the AI's tools also run with the local `sh` (a local tab, §7.5).
+# `process`: the scripts of the AI's tools also run with the local `sh` (a local tab).
 tokio = { workspace = true, features = ["process"] }
 tokio-util.workspace = true
 serde.workspace = true

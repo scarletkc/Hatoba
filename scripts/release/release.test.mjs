@@ -260,21 +260,16 @@ const PUBKEY =
 const SIGNATURE =
   "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTQmtXOEN1bmlZYXZDMTNSbGdqcU5sWjRFSUVZY0twQTI2NThPRmYxR2FuaGhRRDJOemVET0Y0TDR3ejlEQ0ZqTlpBLzFzcGRWSjEwT2s2WWVhMHI4Mi9oTnIySTNZTFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkxNTM2Nzc5CWZpbGU6aW5zdGFsbGVyLmV4ZQl2ZXJzaW9uOjAuMi4wCm1IdlhLdVlYMFFHMzIwSFdpU0VIVDMvUzZkNUtEdHg5QkRveitqbFFtWGtuUkl1VGM5QnZYejVtU25hUThsTXI5alFnU1ROdTg4RXJRbFgxZ0g0REJ3PT0K";
 const INSTALLER = "Hatoba 0.2.0 installer stand-in\n";
-/** The public half of another throwaway key. */
 const OTHER_PUBKEY =
   "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYzRjZFMzFCMjA5M0U4QTAKUldTZzZKTWdHK1AyOC9SWm5TRFcyQk01WjZGMmVhdGw5M2x4YUJYd3NJWkR2eHdUVGRyWkFCZkwK";
 
-/** The names that `tauri build` gives the Windows and Linux installers, by bundle type. */
 const BUILT = {
   nsis: (version) => `Hatoba_${version}_x64-setup.exe`,
   deb: (version) => `Hatoba_${version}_amd64.deb`,
   appimage: (version) => `Hatoba_${version}_amd64.AppImage`,
 };
 
-/**
- * Tauri's bundle directory as `tauri build` leaves it on each platform, with every installer
- * signed. The fixture signature covers only INSTALLER, so each installer is a copy of it.
- */
+/** The fixture signature covers only INSTALLER, so each installer is a copy of it. */
 function bundled(t, version, { installer = INSTALLER, signature = SIGNATURE } = {}) {
   const root = mkdtempSync(join(tmpdir(), "hatoba-dist-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -312,7 +307,6 @@ const MACOS = [
   "Hatoba_0.2.0_macos-apple-silicon-update.app.tar.gz.sig",
 ];
 
-/** Release notes as the notes command writes them. */
 function releaseNotes(t, version) {
   const repo = repository(t);
   repo.commit("Initial commit");

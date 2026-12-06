@@ -1,10 +1,4 @@
-/**
- * Plain-text views of the terminal for `read_terminal` (AI-11) and `send_input` (AI-13). The xterm
- * buffer is read through the minimal interfaces below so the logic is testable without a terminal.
- */
-
 export interface BufferLineLike {
-  /** The row continues the previous one (soft wrap). */
   readonly isWrapped: boolean;
   translateToString(trimRight?: boolean): string;
 }
@@ -12,22 +6,17 @@ export interface BufferLineLike {
 export interface BufferLike {
   readonly type: "normal" | "alternate";
   readonly length: number;
-  /** The first row of the screen (rows above it are scrollback). */
   readonly baseY: number;
   getLine(y: number): BufferLineLike | undefined;
 }
 
 export interface ScreenText {
   text: string;
-  /** A full-screen program (vim, htop, …) is using the alternate screen. */
   alternate: boolean;
-  /** Lines in `text`. */
   shown: number;
-  /** Lines in the terminal up to the last one with text, `shown` included. */
   total: number;
 }
 
-/** The line that ends on row `last`, with its soft-wrapped rows joined and trailing spaces trimmed, and the row it starts on. */
 function lineEndingAt(buf: BufferLike, last: number): { first: number; text: string } {
   let first = last;
   while (first > 0 && buf.getLine(first)?.isWrapped) first--;
@@ -48,48 +37,31 @@ function readLines(buf: BufferLike, rows: number, max: number, from: number): { 
   let y = end - 1;
   while (y >= from && out.length < max) {
     const line = lineEndingAt(buf, y);
-    // Blank lines below the last one with text are dropped.
     if (out.length > 0 || line.text !== "") out.push(line.text);
     y = line.first - 1;
   }
   return { lines: out.reverse(), above: y };
 }
 
-/** Lines of the screen a message's `terminal_state` note shows, unless a full-screen program runs (AI-46). */
 export const SCREEN_NOTE_LINES = 20;
 
-/**
- * AI-11: the terminal's last `lines` lines, counted back from the last line with text across the
- * screen and the scrollback, with soft-wrapped rows joined into one line. Without `lines`, as many as
- * a `terminal_state` note shows: {@link SCREEN_NOTE_LINES}, or the whole screen of a full-screen program.
- */
 export function readBuffer(buf: BufferLike, rows: number, lines: number | null): ScreenText {
   const alternate = buf.type === "alternate";
   const read = readLines(buf, rows, Math.max(1, lines ?? (alternate ? Infinity : SCREEN_NOTE_LINES)), 0);
   let total = read.lines.length;
-  // Every row that does not continue the one above it starts a line.
   for (let y = 0; y <= read.above; y++) if (y === 0 || !buf.getLine(y)?.isWrapped) total++;
   return { text: read.lines.join("\n"), alternate, shown: read.lines.length, total };
 }
 
-/**
- * AI-46: the screen a message's `terminal_state` note shows: its last {@link SCREEN_NOTE_LINES} lines
- * up to the last one with text, or the whole screen while a full-screen program uses the alternate
- * screen. Scrollback is left out.
- */
 export function screenNote(buf: BufferLike, rows: number): { text: string; alternate: boolean } {
   const alternate = buf.type === "alternate";
   const { lines } = readLines(buf, rows, alternate ? Infinity : SCREEN_NOTE_LINES, Math.max(0, buf.baseY));
   return { text: lines.join("\n"), alternate };
 }
 
-/** Lines of the screen a `send_input` call's judge reads, and its hard rules check (AI-47). */
 export const SCREEN_TAIL_LINES = 10;
 
-/**
- * AI-47: the screen's last {@link SCREEN_TAIL_LINES} lines up to the last one with text, which is where the
- * cursor waits at a prompt, so the judge can tell what a `send_input` call answers.
- */
+/** That is where the cursor waits at a prompt, so the judge can tell what a `send_input` call answers. */
 export function screenTail(buf: BufferLike, rows: number): string {
   return readLines(buf, rows, SCREEN_TAIL_LINES, Math.max(0, buf.baseY)).lines.join("\n");
 }
@@ -101,16 +73,10 @@ export function screenTail(buf: BufferLike, rows: number): string {
 const ESCAPE =
   /\x1b\[[0-?]*[ -/]*[@-~]|\x9b[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b]*(?:\x1b\\)?|\x1b[ -/]*[0-~]?/y;
 
-/** Removes ANSI escape sequences. */
 export function stripAnsi(s: string): string {
   return s.replace(new RegExp(ESCAPE.source, "g"), "");
 }
 
-/**
- * Turns raw terminal output into the text a reader would see, line by line: escape sequences are
- * dropped, carriage returns and backspaces overwrite (progress bars keep their last state), "erase
- * line" and horizontal cursor moves are applied, and other control characters are dropped.
- */
 export function cleanOutput(raw: string): string {
   const lines: string[] = [];
   let line: string[] = [];
@@ -173,9 +139,8 @@ export function cleanOutput(raw: string): string {
 }
 
 /**
- * Collects terminal output for `send_input`, keeping the first `headMax` and the last `tailMax`
- * characters so a command that prints without end cannot use unbounded memory. (Rust trims the
- * stored result to 30,000 characters anyway, §13.4.)
+ * Keeps the first `headMax` and the last `tailMax` characters so a command that prints without end cannot
+ * use unbounded memory. (Rust trims the stored result to 30,000 characters anyway.)
  */
 export class OutputCapture {
   private head = "";
@@ -207,7 +172,6 @@ export class OutputCapture {
     return !this.head && !this.tail;
   }
 
-  /** The cleaned output, with a line saying how much was left out of the middle. */
   text(): string {
     if (this.dropped === 0) return cleanOutput(this.head + this.tail);
     return `${cleanOutput(this.head)}\n[… ${this.dropped} characters of output left out …]\n${cleanOutput(this.tail)}`;

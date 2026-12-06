@@ -1,6 +1,3 @@
-//! Compaction (AI-21, AI-22): `ai_compact`, the automatic compaction before a message and between
-//! tool calls, and the token estimates that decide when it is due.
-
 use std::collections::HashMap;
 
 use hatoba_ai::AiError;
@@ -26,11 +23,8 @@ use crate::mcp::Offer;
 use crate::now_ms;
 
 impl AiManager {
-    /// `ai_compact` (AI-21): asks the model for a summary of the context with the request a turn
-    /// would send next ([`compact_request`]), stores it as a `summary` entry and moves
-    /// `context_start` to it. Refused while a turn runs. The conversation counts as compacting
-    /// until the summary is stored, which refuses a side question (AI-42). `instructions`: the
-    /// user's own for the summary, which `/compact <instructions>` gives (AI-50).
+    /// The conversation counts as compacting until the summary is stored, which refuses a side
+    /// question.
     pub async fn compact(
         &self,
         vault: &SharedVault,
@@ -45,7 +39,7 @@ impl AiManager {
             env.changed();
         }
         let op = prepared?;
-        // AI-30: the MCP tools the next request offers, so the Compact request offers them too.
+        // The MCP tools the next request offers, so the Compact request offers them too.
         let offer = self.0.mcp.offer(vault, context, &op.cancel).await;
         let server_id = turn_server_id(env, context);
         let compact = {
@@ -93,7 +87,7 @@ impl AiManager {
                 ));
             }
             let view = store_summary(&mut v, conversation_id, &summary)?;
-            // The summary no longer holds the files the model read (AI-38…40).
+            // The summary no longer holds the files the model read.
             self.0.seen.forget(conversation_id);
             view
         };
@@ -103,9 +97,6 @@ impl AiManager {
         Ok(view)
     }
 
-    /// The checks of `ai_compact` under the vault guard, before any server starts: no turn runs,
-    /// the context has something to summarize, and the model exists. Gives the calls without a
-    /// result a cancelled one, and registers the compaction so that stop and lock reach it.
     fn prepare_compact(
         &self,
         vault: &SharedVault,
@@ -118,7 +109,7 @@ impl AiManager {
         if self.is_running(conversation_id) {
             return Err(AppError::invalid("conversation_id", "a turn is running"));
         }
-        // AI-41: the summary would be built before the revert is recorded.
+        // The summary would be built before the revert is recorded.
         self.not_reverting(conversation_id)?;
         let entries = Entries::load(&v, conversation_id)?;
         if !cancel_open_calls(&mut v, conversation_id, &entries, HashMap::new())?.is_empty() {
@@ -134,11 +125,10 @@ impl AiManager {
         Ok(self.start_compaction(conversation_id))
     }
 
-    /// Asks the model for the summary a Compact request wants (AI-21). An answer that calls tools
-    /// or has no text is dropped (none of its calls runs or is stored), and the request goes once
-    /// more without tools, with the system prompt that says so. `None` when that answer is no
-    /// summary either: an endpoint can still return calls without tools, and their text is then
-    /// only what comes before them.
+    /// An answer that calls tools or has no text is dropped (none of its calls runs or is
+    /// stored), and the request goes once more without tools, with the system prompt that says
+    /// so. `None` when that answer is no summary either: an endpoint can still return calls
+    /// without tools, and their text is then only what comes before them.
     async fn summarize(
         &self,
         conversation_id: &str,
@@ -174,12 +164,7 @@ impl AiManager {
         Ok(summary_of(&response))
     }
 
-    /// AI-22, before a new message or a retry: builds the Compact request from the request the
-    /// turn would send next, with the MCP tools it would offer (starting their servers, as the
-    /// turn would), then compacts like [`Self::auto_compact`]. `defers`: the new message defers
-    /// the conversation's MCP tools (AI-45), so its requests, and this one, offer `search_tools`
-    /// and `call_mcp_tool`. The conversation counts as compacting from the start, which refuses a
-    /// side question (AI-42).
+    /// The conversation counts as compacting from the start, which refuses a side question.
     pub(super) async fn compact_before(
         &self,
         vault: &SharedVault,
@@ -213,9 +198,8 @@ impl AiManager {
             .await
     }
 
-    /// AI-22: runs a Compact request inside a turn, exactly like `ai_compact`, stores the
-    /// summary (moving `context_start` to it) and sends its entry on the turn's channel. The
-    /// conversation counts as compacting until the summary is stored (AI-42).
+    /// The conversation counts as compacting until the summary is stored, which refuses a side
+    /// question.
     pub(super) async fn auto_compact(
         &self,
         vault: &SharedVault,
@@ -277,12 +261,11 @@ impl AiManager {
     }
 }
 
-/// The final instruction of a Compact request (AI-21). The request offers the conversation's
-/// tools, so it first asks for text only. The summary leaves out what the assistant can use:
-/// every request states that in its system prompt, and a summary written by the fallback without
-/// tools would otherwise tell the requests after it that there are none. It leaves out the memories
-/// too (AI-53): the summary is stored with them as they are then, and a copy in the summary would
-/// outlive an edit of one.
+/// The request offers the conversation's tools, so it first asks for text only. The summary
+/// leaves out what the assistant can use: every request states that in its system prompt,
+/// and a summary written by the fallback without tools would otherwise tell the requests
+/// after it that there are none. It leaves out the memories too: the summary is stored with
+/// them as they are then, and a copy in the summary would outlive an edit of one.
 pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Summarize the conversation so far so that the summary can replace it as the context of the \
      rest of this conversation. Keep everything later work needs: the user's goals and requests, \
@@ -294,8 +277,8 @@ pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not cal
      then, so leave out what the note says. Write the summary in the user's language and reply \
      with the summary only.";
 
-/// The instruction of a Compact request between tool calls (AI-22), after which the turn goes on
-/// from the summary alone: it asks for the task in progress and its next step as well.
+/// The turn goes on from the summary alone after this one, so it asks for the task in
+/// progress and its next step as well.
 pub(super) const COMPACT_MID_TURN_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      The context is nearly full in the middle of a task. Summarize the conversation so far so \
      that the summary can replace it and the task can go on from it. Keep the user's goals and \
@@ -308,34 +291,26 @@ pub(super) const COMPACT_MID_TURN_INSTRUCTION: &str = "Respond with text only. D
      leave out what the note says. Write the summary in the user's language and reply with the \
      summary only.";
 
-/// The most output tokens a Compact request asks for (Anthropic's `max_tokens`, AI-21).
 const COMPACT_MAX_TOKENS: u64 = 16_000;
 
-/// The most output tokens a Compact request asks for, in hundredths of the context window: what
-/// a context just under the AI-22 threshold leaves free, less a hundredth for the instruction and
-/// the error of the estimate, so the request stays inside the window.
+/// In hundredths of the context window: what a context just under the auto-compact
+/// threshold leaves free, less a hundredth for the instruction and the error of the
+/// estimate, so the request stays inside the window.
 const COMPACT_OUTPUT_PERCENT: u64 = 9;
 
-/// AI-22: a request whose context would pass this share of the context window is compacted
-/// first, in tenths.
 const AUTO_COMPACT_TENTHS: u64 = 9;
 
-/// The rough text-to-token ratio of estimates, the same as the panel's meter (AI-20).
+/// The same as the panel's meter.
 const CHARS_PER_TOKEN: usize = 4;
 
-/// Why an automatic compaction did not happen.
 pub(super) enum CompactFailure {
-    /// The turn was stopped, or the vault locked.
     Stopped,
-    /// The request failed or the summary could not be stored.
     Failed {
         status: Option<u16>,
         message: String,
     },
 }
 
-/// The instruction of a Compact request (AI-21), with the user's own instructions for the summary
-/// when `/compact <instructions>` gave some (AI-50).
 pub(super) fn compact_instruction(instructions: Option<&str>) -> String {
     match instructions.map(str::trim).filter(|s| !s.is_empty()) {
         None => COMPACT_INSTRUCTION.to_owned(),
@@ -347,16 +322,13 @@ pub(super) fn compact_instruction(instructions: Option<&str>) -> String {
     }
 }
 
-/// The summary in an answer to a Compact request: its text, when it has some and calls no tools.
 fn summary_of(response: &AssistantEntry) -> Option<String> {
     let text = response.text.trim();
     (response.tool_calls.is_empty() && !text.is_empty()).then(|| text.to_owned())
 }
 
-/// The Compact request (AI-21) for the conversation's context, built from the next request of a
-/// turn with `context` and `server_id` whose MCP tools are `offer`, with less output. `defers`:
-/// the message it comes before defers the MCP tools (AI-45), which its stored entries do not say
-/// yet.
+/// `defers`: the message it comes before defers the MCP tools, which its stored entries do
+/// not say yet.
 fn compact_request(
     v: &Vault,
     conversation_id: &str,
@@ -379,7 +351,6 @@ fn compact_request(
     Ok(SideRequest::compact(v, context, next, instruction))
 }
 
-/// The conversation's context: its entries from `context_start` on (AI-21).
 fn context_entries(v: &Vault, conversation_id: &str) -> AppResult<Vec<AiEntry>> {
     let conversation = find_conversation(v, conversation_id)?;
     let mut entries = Entries::load(v, conversation_id)?;
@@ -387,17 +358,15 @@ fn context_entries(v: &Vault, conversation_id: &str) -> AppResult<Vec<AiEntry>> 
     Ok(entries.list.split_off(from))
 }
 
-/// Whether a context has something to summarize: a message or a response.
 fn compactable(context: &[AiEntry]) -> bool {
     context
         .iter()
         .any(|e| matches!(e.body, EntryBody::User { .. } | EntryBody::Assistant(_)))
 }
 
-/// The output tokens a Compact request asks for: at most 16,000, the model's output limit, and 9%
-/// of its context window, so that a context compacted at 90% of the window (AI-22) leaves room
-/// for the summary. Anthropic refuses a request whose input and `max_tokens` pass the window, and
-/// a normal request asks for the model's whole output limit.
+/// At most 9% of the context window, so that a context compacted at 90% of it leaves room
+/// for the summary. Anthropic refuses a request whose input and `max_tokens` pass the
+/// window, and a normal request asks for the model's whole output limit.
 pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
     let mut tokens = COMPACT_MAX_TOKENS;
     if let Some(output) = model.max_output_tokens.filter(|n| *n > 0) {
@@ -409,10 +378,8 @@ pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
     tokens.max(1)
 }
 
-/// AI-22, before a new message is stored: whether the context plus the message would pass 90% of
-/// the model's known context window. Never when the context is empty or ends with a summary (it
-/// was just compacted, and no entry has followed it since), or the model cannot be resolved (the
-/// turn then says why).
+/// Never when the context is empty or ends with a summary (it was just compacted, and no
+/// entry has followed it since), or the model cannot be resolved (the turn then says why).
 pub(super) fn compaction_before(
     v: &Vault,
     conversation_id: &str,
@@ -436,8 +403,8 @@ pub(super) fn compaction_before(
         return Ok(false);
     }
     let mut tokens = context_tokens(&list).saturating_add(estimate_tokens(text));
-    // `saved`: tool definitions the last response's usage counts and the message's requests leave
-    // out (AI-45). Without a usage, the estimate counted no tool definitions.
+    // `saved`: tool definitions the last response's usage counts and the message's requests
+    // leave out. Without a usage, the estimate counted no tool definitions.
     if list
         .iter()
         .any(|e| matches!(&e.body, EntryBody::Assistant(a) if a.usage.is_some()))
@@ -447,8 +414,6 @@ pub(super) fn compaction_before(
     Ok(over_threshold(tokens, window))
 }
 
-/// AI-45: the tokens of tool definitions a message that defers the MCP tools takes out of its
-/// requests, against the last request, which offered the tools of `last` directly.
 pub(super) fn deferred_saving(v: &Vault, context: &AiTurnContext, last: &Offer) -> u64 {
     let Ok((provider, _)) = resolve_model(v, &context.provider_id, &context.model_id) else {
         return 0;
@@ -457,7 +422,6 @@ pub(super) fn deferred_saving(v: &Vault, context: &AiTurnContext, last: &Offer) 
     size(&last.tool_defs(provider.protocol)).saturating_sub(size(&tools::deferred_mcp_tools()))
 }
 
-/// Whether a request's tools are those of a conversation whose MCP tools are deferred (AI-45).
 pub(super) fn offers_deferred(tools: &[ToolDef]) -> bool {
     tools.iter().any(|t| t.name == tools::CALL_MCP_TOOL)
 }
@@ -466,12 +430,11 @@ fn over_threshold(tokens: u64, window: u64) -> bool {
     tokens.saturating_mul(10) > window.saturating_mul(AUTO_COMPACT_TENTHS)
 }
 
-/// Stores a summary entry and moves `context_start` to it (AI-21). The model sees nothing before
-/// a summary, so the summary starts with the `permission_mode` note (AI-16) of the mode the model
-/// was told of, which the request puts before the summary's block: the mode stays that one, also
-/// for the rest of a turn compacted between tool calls (AI-22). A conversation whose messages never
-/// named one gets no note, and its next message names the mode. The `memory` note (AI-53) follows
-/// it, with the memories as they are now: the global ones and those of the conversation's host.
+/// The model sees nothing before a summary, so the summary starts with the `permission_mode`
+/// note of the mode the model was told of, which the request puts before the summary's
+/// block: the mode stays that one, also for the rest of a turn compacted between tool
+/// calls. A conversation whose messages never named one gets no note, and its next message
+/// names the mode. The `memory` note follows it, with the memories as they are now.
 fn store_summary(v: &mut Vault, conversation_id: &str, summary: &str) -> AppResult<AiEntryView> {
     let mut conversation = find_conversation(v, conversation_id)?;
     let noted = noted_permission(&Entries::load(v, conversation_id)?.list);
@@ -488,11 +451,10 @@ fn store_summary(v: &mut Vault, conversation_id: &str, summary: &str) -> AppResu
     Ok(entry_view(&entry_id, &entry))
 }
 
-/// AI-22, inside a turn: whether the request's context would pass 90% of the model's known
-/// context window. Only between tool calls, when the context ends with a tool result: a new
-/// message is checked before it is stored ([`compaction_before`]), because a summary stored after
-/// it would leave it outside the context. After a compaction the context ends with the summary,
-/// so it is never compacted twice in a row.
+/// Only between tool calls, when the context ends with a tool result: a new message is
+/// checked before it is stored ([`compaction_before`]), because a summary stored after it
+/// would leave it outside the context. After a compaction the context ends with the
+/// summary, so it is never compacted twice in a row.
 pub(super) fn compaction_due(request: &Request) -> bool {
     let Some(window) = request.model.context_window.filter(|w| *w > 0) else {
         return false;
@@ -503,8 +465,7 @@ pub(super) fn compaction_due(request: &Request) -> bool {
     ) && over_threshold(context_tokens(&request.entries), window)
 }
 
-/// The tokens a context uses, the way the panel's meter counts them (AI-20): the last response's
-/// input and output tokens, plus about 4 characters a token for every entry stored after it.
+/// Counted the way the panel's meter counts them.
 fn context_tokens(entries: &[AiEntry]) -> u64 {
     let last_usage = entries
         .iter()
@@ -523,7 +484,7 @@ fn context_tokens(entries: &[AiEntry]) -> u64 {
         .fold(base, u64::saturating_add)
 }
 
-/// The text of an entry the estimate counts (the meter's `entryText`).
+/// Matches the meter's `entryText`.
 fn entry_text(entry: &AiEntry) -> std::borrow::Cow<'_, str> {
     match &entry.body {
         EntryBody::User { text, .. } | EntryBody::Summary { text } => text.as_str().into(),
@@ -539,7 +500,7 @@ fn entry_text(entry: &AiEntry) -> std::borrow::Cow<'_, str> {
     }
 }
 
-/// Tokens from text length, rounded up, counting UTF-16 units like the WebView's `length`.
+/// Counts UTF-16 units like the WebView's `length`.
 pub(super) fn estimate_tokens(text: &str) -> u64 {
     text.encode_utf16().count().div_ceil(CHARS_PER_TOKEN) as u64
 }

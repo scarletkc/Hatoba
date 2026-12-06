@@ -1,6 +1,3 @@
-//! Local terminal tabs (spec §7.5): list this computer's shells, start one in a PTY, and relay its
-//! output over the tab's channel in the frames SSH tabs use (§10.3).
-
 use std::sync::Arc;
 
 use hatoba_local::{LocalPty, LocalSession, PtyEvent, PtySize, Shell, ShellKind};
@@ -29,7 +26,6 @@ pub(crate) fn shell_view(shell: &Shell, default: bool) -> LocalShellView {
     }
 }
 
-/// The shells a local tab can run (LOCAL-02), the default one first.
 #[tauri::command]
 #[specta::specta]
 pub async fn local_shells() -> AppResult<Vec<LocalShellView>> {
@@ -43,8 +39,6 @@ pub async fn local_shells() -> AppResult<Vec<LocalShellView>> {
         .collect())
 }
 
-/// Starts the shell `shell_id` in a new PTY for a local tab (LOCAL-01) and returns the session
-/// id. Its output streams on `channel` until it exits or `local_close`.
 #[tauri::command]
 #[specta::specta]
 pub async fn local_open(
@@ -76,7 +70,6 @@ pub async fn local_open(
     Ok(session_id)
 }
 
-/// Relays the shell's output to the WebView until it exits, then drops the session.
 fn pump(
     app: AppHandle,
     session_id: String,
@@ -135,7 +128,7 @@ pub async fn local_write_bytes(
 }
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
-    // SEC-03: like SSH sessions, local shells take no input behind the lock screen.
+    // Like SSH sessions, local shells take no input behind the lock screen.
     drop(state.require_unlocked()?);
     state
         .local
@@ -159,7 +152,6 @@ pub async fn local_resize(
     Ok(())
 }
 
-/// Ends the shell and the console programs it started.
 #[tauri::command]
 #[specta::specta]
 pub async fn local_close(state: State<'_, AppState>, session_id: String) -> AppResult<()> {

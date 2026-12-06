@@ -7,10 +7,6 @@ import { MODE_ICON } from "../tools";
 import type { AutoAsk } from "../turn";
 import s from "../messages/Messages.module.css";
 
-/**
- * AI-47: in the block of a call Auto decided, what the judge decided: that Auto ran it without asking, or what
- * concerned the judge (or why it could not judge) when the card asked, with the judge's answers.
- */
 export function AutoVerdict({ verdict }: { verdict: AiAutoVerdict }) {
   const t = useT();
   const answers = answersText(t, verdict.answers);
@@ -23,10 +19,6 @@ export function AutoVerdict({ verdict }: { verdict: AiAutoVerdict }) {
   );
 }
 
-/**
- * AI-47: on the approval card of a call in Auto mode, why it asks: a hard rule, what concerned the judge (its
- * answers on hover), or why the judge could not judge, with a way to Settings → AI when no judge is available.
- */
 export function AutoReason({ ask }: { ask: AutoAsk }) {
   const t = useT();
   const verdict = "verdict" in ask ? ask.verdict : null;

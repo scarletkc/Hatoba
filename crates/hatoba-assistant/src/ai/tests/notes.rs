@@ -1,6 +1,3 @@
-//! The notes before a message (spec §13.3) in turns: the screen, moves to another host, a
-//! quick connection or a local terminal, terminals that come or go, and switches of model.
-
 use super::*;
 
 #[tokio::test]
@@ -20,28 +17,23 @@ async fn each_message_shows_the_screen_it_was_sent_with() {
         ..f.context()
     };
 
-    // The first message shows it too, and each one the screen it was sent with (AI-46).
     let (conv, _) = f
         .exchange(None, "first", on_prod("$ make\nerror", false))
         .await;
     f.exchange(Some(&conv), "second", on_prod("~\n\"a.conf\" 3L", true))
         .await;
-    // A blank screen shows nothing.
     f.exchange(Some(&conv), "third", on_prod("\n  \n", false))
         .await;
-    // Nor does a tab that is not connected, whatever the panel sent.
     let detached = AiTurnContext {
         tab: false,
         ..on_prod("$ stale", false)
     };
     f.exchange(Some(&conv), "fourth", detached).await;
-    // Nor a message the panel sends without one, as while **Send Terminal Screen** is off.
     let quiet = AiTurnContext {
         screen: None,
         ..on_prod("", false)
     };
     f.exchange(Some(&conv), "fifth", quiet).await;
-    // The screen comes after the other notes.
     let bypass = AiTurnContext {
         permission_mode: AiPermissionMode::Bypass,
         ..on_prod("$ back", false)
@@ -69,7 +61,6 @@ async fn each_message_shows_the_screen_it_was_sent_with() {
             ),
         ]
     );
-    // The note goes to the model as part of the message, and never titles the conversation.
     let last = f.requests().await.pop().unwrap();
     assert!(user_messages(&last).last().unwrap().contains(
         "\n\n<terminal_state host=\"prod-db\" alternate_screen=\"false\" lines=\"1\">\n$ back\n"
@@ -92,12 +83,9 @@ async fn a_move_to_another_host_and_a_switch_of_model_are_noted_once() {
     };
 
     let (conv, _) = f.exchange(None, "first", on(&staging, "m1")).await;
-    // AI-09: the message that moves the conversation carries the note, once.
     f.exchange(Some(&conv), "second", on(&prod, "m1")).await;
-    // AI-05: so does the first message to another model.
     f.exchange(Some(&conv), "third", on(&prod, "m2")).await;
     f.exchange(Some(&conv), "fourth", on(&prod, "m2")).await;
-    // Both at once: the host's note first.
     f.exchange(Some(&conv), "fifth", on(&staging, "m1")).await;
 
     let moved = host_change_block("staging-web", "prod-db");
@@ -115,10 +103,8 @@ async fn a_move_to_another_host_and_a_switch_of_model_are_noted_once() {
         both,
     ];
     assert_eq!(f.user_texts(&conv), expected);
-    // The notes go to the model with the message, as stored.
     let last = f.requests().await.pop().unwrap();
     assert_eq!(user_messages(&last), expected);
-    // They never title the conversation.
     assert_eq!(f.detail(&conv).conversation.title, "first");
 }
 
@@ -142,7 +128,6 @@ async fn a_quick_connection_takes_the_conversation_off_its_host() {
     };
     let (conv, _) = f.exchange(None, "first", on_prod).await;
     f.exchange(Some(&conv), "second", quick).await;
-    // HOST-12: the target is named where a host would be, and the saved host is left.
     assert_eq!(
         f.user_texts(&conv),
         [
@@ -172,14 +157,11 @@ async fn a_move_off_a_quick_connection_is_noted_from_its_target() {
         ..f.context()
     };
 
-    // HOST-12: a conversation started on a target records it in place of a host.
     let (conv, _) = f.exchange(None, "one", f.quick("10.0.0.9")).await;
     assert_eq!(f.recorded_place(&conv), (None, Some(first.to_owned())));
     f.exchange(Some(&conv), "two", f.quick("10.0.0.9")).await;
-    // The home tab leaves it there.
     f.exchange(Some(&conv), "three", home).await;
     assert_eq!(f.recorded_place(&conv), (None, Some(first.to_owned())));
-    // AI-09: another target is a move, and so is a saved host.
     f.exchange(Some(&conv), "four", f.quick("10.0.0.10")).await;
     assert_eq!(f.recorded_place(&conv), (None, Some(second.to_owned())));
     let on_prod = AiTurnContext {
@@ -211,7 +193,6 @@ async fn the_home_tab_names_the_target_its_conversation_is_on() {
 
     let f = Fixture::new(vec![answer("One."), answer("Two.")]).await;
     let (conv, _) = f.exchange(None, "one", f.quick("10.0.0.9")).await;
-    // The panel shows the target (AI-09), and the home tab sends it, as it sends a saved host.
     assert_eq!(
         f.detail(&conv).conversation.quick_target,
         Some(QuickTarget {
@@ -246,7 +227,6 @@ async fn the_home_tab_names_the_target_its_conversation_is_on() {
 #[tokio::test]
 async fn a_quick_connection_and_the_host_saved_from_it_are_one_server() {
     let f = Fixture::new((0..4).map(|i| answer(&format!("Answer {i}."))).collect()).await;
-    // Save as Host… (HOST-12): the same address, port, and user.
     let saved = f.add_saved_target("web-1", "10.0.0.9");
     let on_saved = AiTurnContext {
         host_id: Some(saved.clone()),
@@ -255,14 +235,12 @@ async fn a_quick_connection_and_the_host_saved_from_it_are_one_server() {
     let (conv, _) = f.exchange(None, "one", f.quick("10.0.0.9")).await;
     f.exchange(Some(&conv), "two", on_saved.clone()).await;
     assert_eq!(f.recorded_place(&conv), (Some(saved.clone()), None));
-    // Back on a tab that has not reconnected as the saved host yet.
     f.exchange(Some(&conv), "three", f.quick("10.0.0.9")).await;
     assert_eq!(
         f.user_texts(&conv),
         [manual("one").as_str(), "two", "three"]
     );
 
-    // A conversation on a target from before targets were recorded came from no known place.
     {
         let mut v = lock(&f.vault);
         let mut item = crate::ai::find_conversation(&v, &conv).unwrap();
@@ -284,8 +262,8 @@ async fn a_quick_connection_and_the_host_saved_from_it_are_one_server() {
 #[tokio::test]
 async fn a_target_in_another_letter_case_is_the_same_server() {
     let f = Fixture::new((0..3).map(|i| answer(&format!("Answer {i}."))).collect()).await;
-    // The panel compares addresses in any letter case and without brackets (HOST-12), so the
-    // conversation records the address in lowercase.
+    // The panel compares addresses in any letter case and without brackets, so the conversation
+    // records the address in lowercase.
     let saved = f.add_saved_target("db", "db.example.org");
     let (conv, _) = f.exchange(None, "one", f.quick("DB.Example.org")).await;
     f.exchange(Some(&conv), "two", f.quick("db.example.ORG"))
@@ -328,14 +306,11 @@ async fn an_edit_drops_the_note_of_a_move_from_the_server_it_goes_from() {
         }
     };
 
-    // AI-26: edited from the target in another letter case, the message goes from the server
-    // the earlier screens came from.
     edit("two, same target", f.quick("SRV.Example")).await;
     assert_eq!(
         f.user_texts(&conv),
         [manual("one").as_str(), "two, same target"]
     );
-    // So does one from the host the target was saved as (Save as Host…, HOST-12).
     f.exchange(Some(&conv), "three", on(&prod)).await;
     let srv = f.add_saved_target("srv", "srv.example");
     let three = f.user_ids(&conv)[2].clone();
@@ -345,7 +320,6 @@ async fn an_edit_drops_the_note_of_a_move_from_the_server_it_goes_from() {
         [manual("one").as_str(), "two, same target", "three, saved"]
     );
 
-    // And the other way round: a note from the saved host, edited from its target.
     f.exchange(Some(&conv), "four", on(&prod)).await;
     assert_eq!(
         f.user_texts(&conv)[3],
@@ -410,7 +384,6 @@ async fn editing_a_message_keeps_the_note_of_the_move_it_made() {
         entries.ids[2].clone()
     };
 
-    // AI-26: the edited message replaces one that moved the conversation, so it keeps the note.
     let id = second(&f);
     f.edit_with(&conv, &id, "second, edited", on(&prod)).await;
     let moved = host_change_block("staging-web", "prod-db");
@@ -419,7 +392,6 @@ async fn editing_a_message_keeps_the_note_of_the_move_it_made() {
         [manual("first"), format!("{moved}second, edited")]
     );
 
-    // Edited from a tab on a third host: the earlier screens still came from the first one.
     let id = second(&f);
     f.edit_with(&conv, &id, "second, from db-2", on(&db)).await;
     assert_eq!(
@@ -430,7 +402,6 @@ async fn editing_a_message_keeps_the_note_of_the_move_it_made() {
         )
     );
 
-    // The first message has nothing before it, so it gets no note of a move, only its mode.
     let first = lock(&f.vault).ai_entries(&conv).unwrap()[0]
         .entry_id
         .clone();
@@ -465,7 +436,6 @@ async fn editing_a_message_keeps_the_note_of_a_move_off_a_quick_connection() {
         }
     };
 
-    // AI-26: the edited message replaces the one that moved the conversation off the target.
     edit("two, edited", on_prod.clone()).await;
     let moved = host_change_block(first, "prod-db");
     assert_eq!(
@@ -473,13 +443,11 @@ async fn editing_a_message_keeps_the_note_of_a_move_off_a_quick_connection() {
         [manual("one"), format!("{moved}two, edited")]
     );
 
-    // Edited from another target: the earlier screens still came from the first one.
     edit("two, elsewhere", f.quick("10.0.0.10")).await;
     let elsewhere = host_change_block(first, second);
     assert_eq!(f.user_texts(&conv)[1], format!("{elsewhere}two, elsewhere"));
     assert_eq!(f.recorded_place(&conv), (None, Some(second.to_owned())));
 
-    // From the home tab, the conversation stays on the target it records.
     let home = AiTurnContext {
         tab: false,
         ..f.context()
@@ -491,12 +459,10 @@ async fn editing_a_message_keeps_the_note_of_a_move_off_a_quick_connection() {
     );
     assert_eq!(f.recorded_place(&conv), (None, Some(second.to_owned())));
 
-    // From the first target, nothing moved.
     edit("two, back", f.quick("10.0.0.9")).await;
     assert_eq!(f.user_texts(&conv), [manual("one").as_str(), "two, back"]);
     assert_eq!(f.recorded_place(&conv), (None, Some(first.to_owned())));
 
-    // The first message has nothing before it, so it only names its mode.
     let one = f.user_ids(&conv)[0].clone();
     f.edit_with(&conv, &one, "one, edited", on_prod).await;
     assert_eq!(f.user_texts(&conv), [manual("one, edited")]);
@@ -522,13 +488,10 @@ async fn a_terminal_that_comes_or_goes_between_replies_is_noted() {
         ..connected.clone()
     };
 
-    // A home tab chat moves to a connected tab: no host to come from, but a terminal now.
     let (conv, _) = f.exchange(None, "can you run df?", home).await;
     f.exchange(Some(&conv), "connected", connected.clone())
         .await;
-    // Nothing changed since.
     f.exchange(Some(&conv), "and now?", connected.clone()).await;
-    // The tab disconnects, and connects again.
     f.exchange(Some(&conv), "still there?", disconnected).await;
     f.exchange(Some(&conv), "back", connected).await;
     let attached = terminal_change_block(true);
@@ -540,12 +503,10 @@ async fn a_terminal_that_comes_or_goes_between_replies_is_noted() {
         format!("{attached}back"),
     ];
     assert_eq!(f.user_texts(&conv), expected);
-    // Each reply records what its request offered.
     assert_eq!(
         f.reply_terminals(&conv),
         [Some(false), Some(true), Some(true), Some(false), Some(true)]
     );
-    // The notes go to the model with the message, as stored, and never title the conversation.
     let last = f.requests().await.pop().unwrap();
     assert_eq!(user_messages(&last), expected);
     assert_eq!(f.detail(&conv).conversation.title, "can you run df?");
@@ -566,12 +527,10 @@ async fn the_newest_reply_decides_whatever_device_or_version_wrote_it() {
         ..connected.clone()
     };
     let (conv, _) = f.exchange(None, "first", connected.clone()).await;
-    // Another device went on without a terminal; its entries merged after this device's.
     let detached = format!("{}on the laptop", terminal_change_block(false));
     f.append_exchange(&conv, &detached, Some(false));
     f.exchange(Some(&conv), "still without", disconnected.clone())
         .await;
-    // A reply from an earlier version did not record it, so nothing is noted after it.
     f.append_exchange(&conv, "from an older version", None);
     f.exchange(Some(&conv), "connected again", connected).await;
     assert_eq!(
@@ -604,13 +563,11 @@ async fn notes_of_a_move_a_terminal_and_a_model_come_in_that_order() {
             },
         )
         .await;
-    // Opened on the home tab: the conversation keeps its host, without a terminal.
     let home = AiTurnContext {
         tab: false,
         ..f.context()
     };
     f.exchange(Some(&conv), "second", home).await;
-    // Then in a connected tab on another host, with another model.
     let prod_tab = AiTurnContext {
         host_id: Some(prod),
         model_id: "m2".into(),
@@ -651,8 +608,6 @@ async fn an_edit_compares_the_terminal_with_the_reply_before_it() {
     f.exchange(Some(&conv), "third", connected.clone()).await;
     let attached = terminal_change_block(true);
 
-    // AI-26: the reply before the third message had the terminal, so editing it from home notes
-    // that the terminal went away.
     let third = f.user_ids(&conv)[2].clone();
     f.edit_with(&conv, &third, "third, from home", home.clone())
         .await;
@@ -665,7 +620,6 @@ async fn an_edit_compares_the_terminal_with_the_reply_before_it() {
         ]
     );
 
-    // The second message brought the terminal: before it there was none, whatever came after.
     let second = f.user_ids(&conv)[1].clone();
     f.edit_with(&conv, &second, "second, edited", connected.clone())
         .await;
@@ -673,7 +627,6 @@ async fn an_edit_compares_the_terminal_with_the_reply_before_it() {
         f.user_texts(&conv),
         [manual("first"), format!("{attached}second, edited")]
     );
-    // Edited from home, nothing changed since the first reply.
     let second = f.user_ids(&conv)[1].clone();
     f.edit_with(&conv, &second, "second, from home", home).await;
     assert_eq!(
@@ -681,7 +634,6 @@ async fn an_edit_compares_the_terminal_with_the_reply_before_it() {
         [manual("first").as_str(), "second, from home"]
     );
 
-    // The first message has nothing before it, so it only names its mode.
     let first = f.user_ids(&conv)[0].clone();
     f.edit_with(&conv, &first, "first, edited", connected).await;
     assert_eq!(f.user_texts(&conv), [manual("first, edited")]);
@@ -714,12 +666,10 @@ async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its
     let (conv, _) = f.exchange(None, "one", connected.clone()).await;
     let (_, failed) = f.exchange(Some(&conv), "two", disconnected.clone()).await;
     assert_eq!(failed, AiTurnEndReason::Error);
-    // A change noted on a message without a reply is not noted again.
     let (_, failed) = f
         .exchange(Some(&conv), "two again", disconnected.clone())
         .await;
     assert_eq!(failed, AiTurnEndReason::Error);
-    // The retry stores no message to carry a note; its reply records the terminal it had.
     let sink = f.retry(&conv, connected.clone()).unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
@@ -739,8 +689,6 @@ async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its
         [Some(true), Some(true), Some(true)]
     );
 
-    // Editing a message from before the retry compares with what came before that message,
-    // not with the retry: the note on "two" already said the terminal went away.
     let again = f.user_ids(&conv)[2].clone();
     f.edit_with(&conv, &again, "two, edited", disconnected)
         .await;
@@ -750,7 +698,6 @@ async fn a_change_at_a_retry_is_not_noted_and_the_next_message_compares_with_its
     );
 }
 
-/// The description of the request's tool `name`, in Chat Completions' shape.
 fn tool_description(body: &Value, name: &str) -> String {
     body["tools"]
         .as_array()
@@ -773,7 +720,6 @@ async fn a_local_tab_moves_the_conversation_to_its_computer() {
         ..f.context()
     };
     let (conv, _) = f.exchange(None, "one", on_prod.clone()).await;
-    // §7.5: the computer is the conversation's place, named like a host in notes.
     let here = f.local("DEMO-PC", "PowerShell", LocalShellKind::Powershell);
     f.exchange(Some(&conv), "two", here).await;
     assert_eq!(
@@ -781,7 +727,6 @@ async fn a_local_tab_moves_the_conversation_to_its_computer() {
         Some("DEMO-PC")
     );
     assert_eq!(f.recorded_place(&conv), (None, None));
-    // The home tab sends the computer it recorded, which leaves it there.
     let home = AiTurnContext {
         tab: false,
         local: Some(crate::dto::AiLocalTab {
@@ -877,10 +822,8 @@ async fn another_shell_of_the_same_computer_is_noted() {
         ..f.context()
     };
     let (conv, _) = f.exchange(None, "clone it here", wsl.clone()).await;
-    // Another shell of the same computer is no move, but the earlier output came from Ubuntu.
     f.exchange(Some(&conv), "why?", pwsh.clone()).await;
     f.exchange(Some(&conv), "and now?", pwsh).await;
-    // Without a terminal between, the reply with one before decides.
     f.exchange(Some(&conv), "away", home).await;
     f.exchange(Some(&conv), "back", wsl).await;
     assert_eq!(

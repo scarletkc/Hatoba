@@ -1,26 +1,17 @@
-//! The shells a local terminal tab can run (LOCAL-02): on Windows PowerShell 7, Windows
-//! PowerShell, Command Prompt, Git Bash and each WSL distribution; on macOS and Linux the login
-//! shell (`$SHELL`) and the other shells `/etc/shells` lists. They are found when asked for, so a
-//! shell installed meanwhile shows up the next time.
+//! They are found when asked for, so a shell installed meanwhile shows up the next time.
 
 use std::path::{Path, PathBuf};
 
-/// What kind of shell a tab runs. It decides how the assistant's tools run on the tab.
+/// It decides how the assistant's tools run on the tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ShellKind {
-    /// A shell of macOS or Linux, such as zsh, bash or fish.
     Unix,
-    /// PowerShell 7 (`pwsh`) or Windows PowerShell.
     PowerShell,
-    /// Command Prompt (`cmd.exe`).
     Cmd,
-    /// Git Bash, the bash of Git for Windows.
     GitBash,
-    /// A WSL distribution, by its name.
     Wsl { distro: String },
 }
 
-/// A shell this computer can run in a local tab.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shell {
     /// Stable on this device, so a preference can name it: `pwsh`, `powershell`, `cmd`,
@@ -29,23 +20,17 @@ pub struct Shell {
     /// The name the shell picker shows, in English; the app translates the Windows shells' names.
     pub name: String,
     pub kind: ShellKind,
-    /// The program the tab starts.
     pub program: PathBuf,
-    /// Its arguments for an interactive terminal.
     pub args: Vec<String>,
 }
 
 impl Shell {
-    /// Whether the shell runs on Windows itself rather than in a POSIX environment (Git Bash's,
-    /// a WSL distribution's, or macOS's and Linux's own).
     #[must_use]
     pub fn is_windows_native(&self) -> bool {
         matches!(self.kind, ShellKind::PowerShell | ShellKind::Cmd)
     }
 }
 
-/// The shells this computer has, the default one first: PowerShell 7 where it is installed and
-/// Windows PowerShell otherwise on Windows, the login shell elsewhere.
 #[must_use]
 pub fn detect() -> Vec<Shell> {
     #[cfg(windows)]
@@ -64,7 +49,6 @@ pub fn detect() -> Vec<Shell> {
     }
 }
 
-/// The shell with `id`, or the default when `id` is `None`.
 #[must_use]
 pub fn find(id: Option<&str>) -> Option<Shell> {
     let shells = detect();
@@ -221,8 +205,6 @@ mod windows {
         installed.or_else(|| which::which("pwsh.exe").ok())
     }
 
-    /// `bin\bash.exe` of Git for Windows, from the folder its installer records, or the usual
-    /// folders.
     fn git_bash() -> Option<PathBuf> {
         let recorded = [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER]
             .into_iter()

@@ -4,11 +4,6 @@ import { cx } from "@/lib/cx";
 import { textSize } from "@/lib/ai/instructions";
 import s from "./InstructionsField.module.css";
 
-/**
- * A text area for what the user tells the assistant (AI-36 custom instructions, AI-37 host notes),
- * with its size: the bytes against the limit and the tokens it adds to every request. Text
- * over the limit is marked and says so; its owner does not save it. `error`: another problem to show.
- */
 export function InstructionsField({
   id,
   label,

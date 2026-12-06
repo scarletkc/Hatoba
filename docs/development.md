@@ -18,7 +18,7 @@ pnpm tauri dev            # Start the desktop app
 pnpm dev                  # Start only the frontend, with a mock backend in the browser
 ```
 
-A release build runs one Hatoba at a time and hands the arguments of a second launch to it ([HOST-13](hatoba-spec.md#82-hosts)). A development build skips this, so it can run beside the installed app, unless `HATOBA_SINGLE_INSTANCE` is set.
+A release build runs one Hatoba at a time and hands the arguments of a second launch to it ([§8.2](hatoba-spec.md#82-hosts)). A development build skips this, so it can run beside the installed app, unless `HATOBA_SINGLE_INSTANCE` is set.
 
 In the browser, `pnpm dev` uses the mock backend in `apps/desktop/src/ipc/mock` with sample data. URL parameters switch demo states, such as `?state=locked` and `?sync=conflict`. The comment on `createMockApi` in `apps/desktop/src/ipc/mock/index.ts` lists most of them, and the AI mocks beside it (`ai.ts`, `aiExtensions.ts`, `aiMemory.ts`) list theirs.
 
@@ -53,7 +53,7 @@ pnpm typecheck && pnpm test           # Frontend type check and unit tests
 node --test "scripts/**/*.test.mjs"   # Release and CI scripts
 ```
 
-[§12 of the architecture and requirements](hatoba-spec.md#12-testing) describes what each suite covers.
+[§12 of the architecture and requirements](hatoba-spec.md#12-testing) lists what is checked by hand before a release.
 
 ### SSH integration tests
 

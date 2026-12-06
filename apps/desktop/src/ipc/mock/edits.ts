@@ -5,10 +5,9 @@ type Emit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 type StartTransfer = (sid: string, direction: "upload" | "download", name: string, total: number) => string;
 
 /**
- * SFTP-05 in the browser: a file opened for editing is "saved" in its editor a few seconds later and
- * uploads. With `?edit=conflict` that save finds the file changed on the server; with `?edit=fail` the
- * upload fails; with `?edit=held` the files ask after the unlock, as if a save made behind the lock
- * screen had not uploaded.
+ * With `?edit=conflict` the save finds the file changed on the server; with `?edit=fail` the
+ * upload fails; with `?edit=held` the files ask after the unlock, as if a save made behind the
+ * lock screen had not uploaded.
  */
 export function createEditsMock(
   emit: Emit,
@@ -77,7 +76,6 @@ export function createEditsMock(
       await new Promise((r) => setTimeout(r, 300));
       edits.set(id, edit);
       emit("sftp://edit", { edit_id: id, edit });
-      // The user saves in the editor.
       setTimeout(() => upload(id, false), 3500);
       return edit;
     },

@@ -30,7 +30,6 @@ describe("server messages", () => {
     ]);
     expect(firstLink("(see https://example.com/wiki/Foo_(bar))")).toBe("https://example.com/wiki/Foo_(bar)");
     expect(firstLink("https://example.com/a)b(c)")).toBe("https://example.com/a)b(c)");
-    // A run as long as a banner can be stays fast.
     expect(firstLink(`https://example.com/a${")".repeat(16_000)}`)).toBe("https://example.com/a");
   });
 

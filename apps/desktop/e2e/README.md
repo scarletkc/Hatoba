@@ -3,15 +3,13 @@
 `smoke.mjs` drives the real app (Rust backend + WebView) through WebDriver and walks the main
 path against a real OpenSSH server:
 
-1. first launch → create a vault, read the recovery code, confirm it is saved (VAULT-01/02);
-2. create a password-auth host (HOST-01);
-3. connect → first-connection host-key dialog (SSH-04, the fingerprint must match the server's)
+1. first launch → create a vault, read the recovery code, confirm it is saved;
+2. create a password-auth host;
+3. connect → first-connection host-key dialog (the fingerprint must match the server's)
    → run a command and print UTF-8 text over the binary terminal channel
-   ([spec §10.3](../../../docs/hatoba-spec.md#103-terminal-data-flow), TERM-02);
-4. open the SFTP panel (SFTP-01);
-5. lock with Ctrl+Shift+L, try a wrong password, unlock (SEC-02, VAULT-03, SEC-03).
-
-Requirement IDs refer to the [architecture and requirements document](../../../docs/hatoba-spec.md).
+   ([spec §10.3](../../../docs/hatoba-spec.md#103-terminal-data-flow));
+4. open the SFTP panel;
+5. lock with Ctrl+Shift+L, try a wrong password, unlock.
 
 ## Requirements
 
