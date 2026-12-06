@@ -11,7 +11,7 @@ use hatoba_core::vault::Vault;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use crate::convert::{group_view, host_view};
+use crate::convert::{group_view, group_views, host_view, host_views};
 use crate::dto::{
     AuthKind, GroupInput, GroupView, HostInput, HostView, ProbeResult, ProxyMode, TagCount,
 };
@@ -174,11 +174,7 @@ pub fn host_from_input(
 #[specta::specta]
 pub fn hosts_list(state: State<'_, AppState>) -> AppResult<Vec<HostView>> {
     state.with_unlocked(|v| {
-        let mut hosts: Vec<HostView> = v
-            .hosts()
-            .iter()
-            .map(|(id, h)| host_view(id, h, v))
-            .collect();
+        let mut hosts = host_views(v);
         hosts.sort_by_cached_key(|h| h.name.to_lowercase());
         Ok(hosts)
     })
@@ -339,11 +335,7 @@ pub fn dashboard_set_shown(state: State<'_, AppState>, id: String, shown: bool) 
 #[specta::specta]
 pub fn groups_list(state: State<'_, AppState>) -> AppResult<Vec<GroupView>> {
     state.with_unlocked(|v| {
-        let mut groups: Vec<GroupView> = v
-            .groups()
-            .iter()
-            .map(|(id, g)| group_view(id, g, v))
-            .collect();
+        let mut groups = group_views(v);
         groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
         Ok(groups)
     })
@@ -411,16 +403,23 @@ pub fn group_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> A
 #[specta::specta]
 pub fn tags_list(state: State<'_, AppState>) -> AppResult<Vec<TagCount>> {
     state.with_unlocked(|v| {
-        let mut counts: BTreeMap<String, u32> = BTreeMap::new();
-        let telnet = v.telnet_hosts().into_iter().map(|(_, h)| h.tags);
-        for tags in v.hosts().into_iter().map(|(_, h)| h.tags).chain(telnet) {
+        let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
+        for (_, item) in v.items() {
+            let tags = match item {
+                Item::Host(h) => h.tags.as_slice(),
+                Item::TelnetHost(h) => h.tags.as_slice(),
+                _ => continue,
+            };
             for tag in tags {
-                *counts.entry(tag).or_default() += 1;
+                *counts.entry(tag.as_str()).or_default() += 1;
             }
         }
         let mut tags: Vec<TagCount> = counts
             .into_iter()
-            .map(|(name, count)| TagCount { name, count })
+            .map(|(name, count)| TagCount {
+                name: name.to_owned(),
+                count,
+            })
             .collect();
         tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
         Ok(tags)

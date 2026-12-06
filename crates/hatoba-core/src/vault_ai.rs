@@ -26,14 +26,14 @@ use std::collections::{BTreeMap, HashMap};
 use uuid::{Builder, Uuid};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::crypto::{Aad, random_bytes, seal};
+use crate::crypto::{Aad, VaultCipher, random_bytes, seal};
 use crate::error::{Error, Result};
 use crate::model::{
     AiConversation, AiMemory, AiMessage, AiProvider, Item, McpServer, SearchProvider, Skill,
     SkillFile, new_id,
 };
 use crate::store::{ItemRow, StoreOps};
-use crate::vault::{Vault, decode_envelope, next_updated_at};
+use crate::vault::{Vault, decode_envelope_with_cipher, next_updated_at};
 
 /// The most plaintext bytes one `ai_message` item may hold: the whole item JSON, with the
 /// escaped `data`. The envelope adds 16 bytes of tag and base64, about 55 KB in all.
@@ -186,8 +186,10 @@ impl Vault {
             entry.parts.entry(header.part).or_insert(item_id);
         }
 
-        let mut out = Vec::with_capacity(pending.len());
-        'entries: for (entry_id, entry) in pending {
+        type EntryPlan<'a> = (&'a str, u32, Vec<(u32, &'a str)>);
+        let mut complete_entries: Vec<EntryPlan<'_>> = Vec::with_capacity(pending.len());
+        let mut part_ids: Vec<&str> = Vec::with_capacity(pending.len());
+        for (entry_id, entry) in pending {
             // Distinct part numbers, as many as `part_count`, none above `part_count - 1`:
             // exactly 0..part_count.
             let complete = entry.consistent
@@ -202,23 +204,40 @@ impl Vault {
                 );
                 continue;
             }
-            let mut pieces: Vec<Zeroizing<String>> = Vec::with_capacity(entry.parts.len());
-            for (&part, &item_id) in &entry.parts {
+            let parts: Vec<(u32, &str)> = entry.parts.into_iter().collect();
+            for &(_, item_id) in &parts {
+                part_ids.push(item_id);
+            }
+            complete_entries.push((entry_id, entry.part_count, parts));
+        }
+
+        if complete_entries.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let envelopes = self.store.live_envelopes_by_ids(&part_ids)?;
+        let cipher = VaultCipher::new(&unlocked.vault_key);
+        #[cfg(any(test, feature = "test-util"))]
+        let parts_read = &self.ai_parts_read;
+
+        let decode_entry = |entry_id: &str,
+                            part_count: u32,
+                            parts: &[(u32, &str)],
+                            scratch: &mut Zeroizing<Vec<u8>>|
+         -> Option<StoredEntry> {
+            let mut pieces: Vec<Zeroizing<String>> = Vec::with_capacity(parts.len());
+            for &(part, item_id) in parts {
                 #[cfg(any(test, feature = "test-util"))]
-                self.ai_parts_read
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let readable = self
-                    .store
-                    .item_row(item_id)?
-                    .filter(|row| !row.deleted)
-                    .and_then(|row| row.envelope)
-                    .and_then(|env| decode_envelope(&unlocked.vault_key, item_id, &env).ok());
+                parts_read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let readable = envelopes.get(item_id).and_then(|env| {
+                    decode_envelope_with_cipher(&cipher, item_id, env, scratch).ok()
+                });
                 match readable {
                     Some(Item::AiMessage(mut m))
                         if m.conversation_id == conversation_id
                             && m.entry_id == entry_id
                             && m.part == part
-                            && m.part_count == entry.part_count =>
+                            && m.part_count == part_count =>
                     {
                         pieces.push(Zeroizing::new(std::mem::take(&mut m.data)));
                     }
@@ -231,20 +250,70 @@ impl Vault {
                             item_id,
                             "conversation entry part could not be read; skipping entry"
                         );
-                        continue 'entries;
+                        return None;
                     }
                 }
             }
             // One allocation of the final size, so no un-wiped copy is left behind.
-            let mut json =
-                Zeroizing::new(String::with_capacity(pieces.iter().map(|p| p.len()).sum()));
-            for piece in &pieces {
-                json.push_str(piece);
-            }
-            out.push(StoredEntry {
+            let json = if pieces.len() == 1 {
+                pieces.pop().expect("len == 1")
+            } else {
+                let mut json =
+                    Zeroizing::new(String::with_capacity(pieces.iter().map(|p| p.len()).sum()));
+                for piece in &pieces {
+                    json.push_str(piece);
+                }
+                json
+            };
+            Some(StoredEntry {
                 entry_id: entry_id.to_owned(),
                 json,
-            });
+            })
+        };
+
+        let threads = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1);
+        const PARALLEL_THRESHOLD: usize = 64;
+        if threads <= 1 || part_ids.len() < PARALLEL_THRESHOLD || complete_entries.len() < 4 {
+            let mut out = Vec::with_capacity(complete_entries.len());
+            let mut scratch = Zeroizing::new(Vec::new());
+            for (entry_id, part_count, parts) in &complete_entries {
+                if let Some(entry) = decode_entry(entry_id, *part_count, parts, &mut scratch) {
+                    out.push(entry);
+                }
+            }
+            return Ok(out);
+        }
+
+        let workers = threads.min(complete_entries.len() / 2).max(1);
+        let chunk_size = complete_entries.len().div_ceil(workers);
+        let decoded_chunks: Vec<Vec<StoredEntry>> = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for chunk in complete_entries.chunks(chunk_size) {
+                let decode_entry = &decode_entry;
+                handles.push(scope.spawn(move || {
+                    let mut local = Vec::with_capacity(chunk.len());
+                    let mut scratch = Zeroizing::new(Vec::new());
+                    for (entry_id, part_count, parts) in chunk {
+                        if let Some(entry) =
+                            decode_entry(entry_id, *part_count, parts, &mut scratch)
+                        {
+                            local.push(entry);
+                        }
+                    }
+                    local
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("ai entry decode worker panicked"))
+                .collect()
+        });
+
+        let mut out = Vec::with_capacity(complete_entries.len());
+        for chunk in decoded_chunks {
+            out.extend(chunk);
         }
         Ok(out)
     }

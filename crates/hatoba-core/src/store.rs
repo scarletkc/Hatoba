@@ -7,6 +7,7 @@
 //! All row-level operations live on the [`StoreOps`] trait, implemented by both [`Store`]
 //! (auto-commit) and [`StoreTx`] (inside a transaction opened with [`Store::transaction`]).
 
+use std::collections::HashMap;
 use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
@@ -309,6 +310,23 @@ impl SnapshotState {
     }
 }
 
+/// Device-local state for one item (never synced).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LocalItemState {
+    pub last_connected_at: Option<i64>,
+    pub os: Option<String>,
+    pub show_stats: bool,
+    pub dashboard_off: bool,
+}
+
+impl LocalItemState {
+    /// Whether the dashboard shows this item on this device. On until turned off.
+    #[must_use]
+    pub const fn dashboard_shown(&self) -> bool {
+        !self.dashboard_off
+    }
+}
+
 /// A row of the device-local `ai_file_snapshots` table (see `LOCAL_TABLES`).
 #[derive(Clone, PartialEq, Eq)]
 pub struct SnapshotRow {
@@ -471,6 +489,65 @@ pub trait StoreOps {
         Ok(rows)
     }
 
+    /// Every live (non-tombstone) item's `(id, envelope)` without sorting or loading unused
+    /// columns.
+    fn live_item_envelopes(&self) -> Result<Vec<(String, String)>> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT id, envelope FROM items WHERE deleted = 0 AND envelope IS NOT NULL",
+        )?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// Live (non-tombstone) envelopes for a specific set of item ids, fetched in batched queries.
+    fn live_envelopes_by_ids(
+        &self,
+        ids: &[&str],
+    ) -> Result<std::collections::HashMap<String, String>> {
+        let mut out = std::collections::HashMap::with_capacity(ids.len());
+        if ids.is_empty() {
+            return Ok(out);
+        }
+        if ids.len() == 1 {
+            let mut stmt = self.conn().prepare_cached(
+                "SELECT id, envelope FROM items WHERE id = ?1 AND deleted = 0 AND envelope IS NOT NULL",
+            )?;
+            if let Some((id, env)) = stmt
+                .query_row([ids[0]], |row| Ok((row.get(0)?, row.get(1)?)))
+                .optional()?
+            {
+                out.insert(id, env);
+            }
+            return Ok(out);
+        }
+        const CHUNK_SIZE: usize = 500;
+        for chunk in ids.chunks(CHUNK_SIZE) {
+            let mut sql = String::with_capacity(
+                "SELECT id, envelope FROM items WHERE deleted = 0 AND envelope IS NOT NULL AND id IN ("
+                    .len()
+                    + chunk.len() * 2,
+            );
+            sql.push_str(
+                "SELECT id, envelope FROM items WHERE deleted = 0 AND envelope IS NOT NULL AND id IN (",
+            );
+            for i in 0..chunk.len() {
+                if i > 0 {
+                    sql.push(',');
+                }
+                sql.push('?');
+            }
+            sql.push(')');
+            let mut stmt = self.conn().prepare(&sql)?;
+            let mut rows = stmt.query(rusqlite::params_from_iter(chunk.iter()))?;
+            while let Some(row) = rows.next()? {
+                out.insert(row.get(0)?, row.get(1)?);
+            }
+        }
+        Ok(out)
+    }
+
     /// Rows with unpushed local changes, ordered by id.
     fn dirty_rows(&self) -> Result<Vec<ItemRow>> {
         let mut stmt = self.conn().prepare(&format!(
@@ -629,6 +706,51 @@ pub trait StoreOps {
             .conn()
             .execute("UPDATE conflict_log SET reviewed = 1 WHERE id = ?1", [id])?
             > 0)
+    }
+
+    /// All device-local state for one item in a single query.
+    fn local_state(&self, item_id: &str) -> Result<LocalItemState> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT last_connected_at, os, show_stats, dashboard_off \
+                 FROM local_state WHERE item_id = ?1",
+                [item_id],
+                |r| {
+                    Ok(LocalItemState {
+                        last_connected_at: r.get(0)?,
+                        os: r.get(1)?,
+                        show_stats: r.get::<_, Option<i64>>(2)?.is_some_and(|v| v != 0),
+                        dashboard_off: r.get::<_, Option<i64>>(3)?.is_some_and(|v| v != 0),
+                    })
+                },
+            )
+            .optional()?
+            .unwrap_or_default())
+    }
+
+    /// All device-local state rows in one query.
+    fn all_local_state(&self) -> Result<HashMap<String, LocalItemState>> {
+        let mut stmt = self.conn().prepare_cached(
+            "SELECT item_id, last_connected_at, os, show_stats, dashboard_off FROM local_state",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                LocalItemState {
+                    last_connected_at: r.get(1)?,
+                    os: r.get(2)?,
+                    show_stats: r.get::<_, Option<i64>>(3)?.is_some_and(|v| v != 0),
+                    dashboard_off: r.get::<_, Option<i64>>(4)?.is_some_and(|v| v != 0),
+                },
+            ))
+        })?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (id, state) = row?;
+            out.insert(id, state);
+        }
+        Ok(out)
     }
 
     /// Device-local `last_connected_at` for an item.
@@ -1527,5 +1649,69 @@ mod tests {
             s.delete_meta(key).unwrap();
             assert!(matches!(KeyMeta::read(&s), Err(Error::VaultNotInitialized)));
         }
+    }
+
+    #[test]
+    fn batched_live_envelopes_and_local_state_match_single_reads() {
+        let store = Store::open_in_memory().unwrap();
+        let mut live_ids = Vec::new();
+        for i in 0..520 {
+            let id = format!("id-{i:04}");
+            store
+                .upsert_item_row(&ItemRow {
+                    id: id.clone(),
+                    envelope: Some(format!("env-{i}")),
+                    revision: 1,
+                    deleted: false,
+                    dirty: false,
+                    updated_at: i as i64,
+                })
+                .unwrap();
+            live_ids.push(id);
+        }
+        store
+            .upsert_item_row(&ItemRow::tombstone("dead".into(), 1, 999))
+            .unwrap();
+
+        let all_live = store.live_item_envelopes().unwrap();
+        assert_eq!(all_live.len(), 520);
+        assert!(all_live.iter().all(|(id, _)| id != "dead"));
+
+        assert!(store.live_envelopes_by_ids(&[]).unwrap().is_empty());
+        let single = store.live_envelopes_by_ids(&["id-0001"]).unwrap();
+        assert_eq!(single.get("id-0001").map(String::as_str), Some("env-1"));
+        assert!(store.live_envelopes_by_ids(&["dead"]).unwrap().is_empty());
+
+        let mut query: Vec<&str> = live_ids.iter().map(String::as_str).collect();
+        query.push("dead");
+        query.push("missing");
+        let batched = store.live_envelopes_by_ids(&query).unwrap();
+        assert_eq!(batched.len(), 520);
+        assert_eq!(batched.get("id-0519").map(String::as_str), Some("env-519"));
+
+        store.set_last_connected("h1", 100).unwrap();
+        store.set_host_os("h1", Some("ubuntu")).unwrap();
+        store.set_host_show_stats("h1", true).unwrap();
+        store.set_dashboard_off("h1", true).unwrap();
+        store.set_last_connected("h2", 200).unwrap();
+
+        assert_eq!(
+            store.local_state("h1").unwrap(),
+            LocalItemState {
+                last_connected_at: Some(100),
+                os: Some("ubuntu".into()),
+                show_stats: true,
+                dashboard_off: true,
+            }
+        );
+        assert_eq!(
+            store.local_state("missing").unwrap(),
+            LocalItemState::default()
+        );
+
+        let all_local = store.all_local_state().unwrap();
+        assert_eq!(all_local.len(), 2);
+        assert_eq!(all_local["h1"], store.local_state("h1").unwrap());
+        assert_eq!(all_local["h2"], store.local_state("h2").unwrap());
     }
 }

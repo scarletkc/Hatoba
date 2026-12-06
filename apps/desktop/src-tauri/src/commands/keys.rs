@@ -8,7 +8,7 @@ use hatoba_ssh::{KeyAlgorithm as SshAlg, ParsedKey};
 use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::convert::key_view;
+use crate::convert::{key_view, key_views};
 use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView};
 use crate::error::{AppError, AppResult, KeyParseErrorKind};
 use crate::state::{AppState, blocking, now_ms};
@@ -114,7 +114,7 @@ fn store_parsed(
 #[specta::specta]
 pub fn keys_list(state: State<'_, AppState>) -> AppResult<Vec<KeyView>> {
     state.with_unlocked(|v| {
-        let mut keys: Vec<KeyView> = v.keys().iter().map(|(id, k)| key_view(id, k, v)).collect();
+        let mut keys = key_views(v);
         keys.sort_by_cached_key(|k| k.name.to_lowercase());
         Ok(keys)
     })

@@ -14,7 +14,7 @@ use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
 use crate::commands::hosts::{MAX_NAME_CHARS, check_item_size, proxy_from_input, tags_from_input};
-use crate::convert::telnet_host_view;
+use crate::convert::{telnet_host_view, telnet_host_views};
 use crate::dto::{LocalOpenOptions, SessionState, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
 use crate::state::{AppState, now_ms};
@@ -112,11 +112,7 @@ pub fn telnet_host_from_input(
 #[specta::specta]
 pub fn telnet_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<TelnetHostView>> {
     state.with_unlocked(|v| {
-        let mut hosts: Vec<TelnetHostView> = v
-            .telnet_hosts()
-            .iter()
-            .map(|(id, h)| telnet_host_view(id, h, v))
-            .collect();
+        let mut hosts = telnet_host_views(v);
         hosts.sort_by_cached_key(|h| h.name.to_lowercase());
         Ok(hosts)
     })

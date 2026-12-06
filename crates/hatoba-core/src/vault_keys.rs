@@ -13,7 +13,7 @@ use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID, Settings, new_id};
 use crate::recovery::RecoveryCode;
 use crate::store::{ItemRow, KeyMeta, StoreOps, meta};
-use crate::vault::{Unlocked, Vault, decode_row, seal_item};
+use crate::vault::{Unlocked, Vault, decode_envelope_stripped_with_cipher, seal_item};
 
 const VAULT_CHECK_PLAINTEXT: &[u8] = b"hatoba vault check v1";
 
@@ -348,11 +348,10 @@ impl Vault {
         if let Some(check) = self.store.get_meta(meta::VAULT_CHECK)? {
             return Ok(open_vault_check(key, &check));
         }
-        for row in self.store.item_rows()? {
-            if row.deleted {
-                continue;
-            }
-            if decode_row(key, &row).is_ok() {
+        let cipher = crypto::VaultCipher::new(key);
+        let mut scratch = Zeroizing::new(Vec::new());
+        for (id, env) in self.store.live_item_envelopes()? {
+            if decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch).is_ok() {
                 return Ok(true);
             }
         }
@@ -372,17 +371,66 @@ impl Vault {
     }
 
     fn load_items(&self, key: &[u8; 32]) -> Result<BTreeMap<String, Item>> {
+        let mut rows = self.store.live_item_envelopes()?;
+        if rows.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let cipher = crypto::VaultCipher::new(key);
+        let threads = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1);
+        const PARALLEL_THRESHOLD: usize = 64;
+        if threads <= 1 || rows.len() < PARALLEL_THRESHOLD {
+            let mut items = BTreeMap::new();
+            let mut scratch = Zeroizing::new(Vec::new());
+            for (id, env) in rows {
+                match decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch) {
+                    Ok(item) => {
+                        items.insert(id, item);
+                    }
+                    // Id only: never the error detail, which could hint at contents.
+                    Err(_) => {
+                        tracing::warn!(item_id = %id, "item could not be decrypted; skipping")
+                    }
+                }
+            }
+            return Ok(items);
+        }
+
+        let workers = threads.min(rows.len() / (PARALLEL_THRESHOLD / 2)).max(1);
+        let chunk_size = rows.len().div_ceil(workers);
+        let decoded_chunks: Vec<Vec<(String, Item)>> = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for chunk in rows.chunks_mut(chunk_size) {
+                let cipher = &cipher;
+                handles.push(scope.spawn(move || {
+                    let mut local = Vec::with_capacity(chunk.len());
+                    let mut scratch = Zeroizing::new(Vec::new());
+                    for (id, env) in chunk.iter_mut() {
+                        match decode_envelope_stripped_with_cipher(cipher, id, env, &mut scratch) {
+                            Ok(item) => local.push((std::mem::take(id), item)),
+                            // Id only: never the error detail, which could hint at contents.
+                            Err(_) => {
+                                tracing::warn!(
+                                    item_id = %id,
+                                    "item could not be decrypted; skipping"
+                                );
+                            }
+                        }
+                    }
+                    local
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("item decode worker panicked"))
+                .collect()
+        });
+
         let mut items = BTreeMap::new();
-        for row in self.store.item_rows()? {
-            match decode_row(key, &row) {
-                Ok(Some(item)) => {
-                    items.insert(row.id, item);
-                }
-                Ok(None) => {}
-                // Id only: never the error detail, which could hint at contents.
-                Err(_) => {
-                    tracing::warn!(item_id = %row.id, "item could not be decrypted; skipping")
-                }
+        for chunk in decoded_chunks {
+            for (id, item) in chunk {
+                items.insert(id, item);
             }
         }
         Ok(items)

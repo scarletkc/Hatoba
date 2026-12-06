@@ -1,10 +1,11 @@
 //! Device-local state and preferences on [`Vault`] (plaintext and [`SealedLocal`]).
 
+use std::collections::HashMap;
 use zeroize::Zeroizing;
 
 use crate::crypto::{self, Aad, seal};
 use crate::error::{Error, Result};
-use crate::store::{StoreOps, meta};
+use crate::store::{LocalItemState, StoreOps, meta};
 use crate::vault::Vault;
 
 /// Device-local values kept in the meta table, sealed under the vault key and never synced. They
@@ -62,6 +63,18 @@ impl Vault {
     /// Storage errors.
     pub fn set_worker_update_dismissed(&mut self, bundled: &str) -> Result<()> {
         self.store.set_meta(meta::WORKER_UPDATE_DISMISSED, bundled)
+    }
+
+    /// All device-local state for one item in a single store read.
+    #[must_use]
+    pub fn local_state(&self, item_id: &str) -> LocalItemState {
+        self.store.local_state(item_id).unwrap_or_default()
+    }
+
+    /// All device-local state rows in a single store read.
+    #[must_use]
+    pub fn all_local_state(&self) -> HashMap<String, LocalItemState> {
+        self.store.all_local_state().unwrap_or_default()
     }
 
     /// Records when a host was last connected to. Device-local; never synced.
