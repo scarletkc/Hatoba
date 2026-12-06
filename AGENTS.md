@@ -1,17 +1,72 @@
----
-name: house-rules
-description: The owner's calls for scarletkc/Hatoba that the repository doesn't spell out, on UI copy, translations, docs, the assistant's prompts and UI, plus the commit, pull request and merge flow. Use before writing or reviewing any of these, or shipping a change.
----
+# Agent notes for Hatoba
 
-# House rules
+What a coding agent must know before changing this repository. What the docs already say has its
+home there: this file points to it instead of repeating it, and the doc wins when a pointer here
+disagrees with it. The rest is the owner's calls that no doc spells out, on UI copy, translations,
+the assistant's prompts, docs and shipping. Those parts say "stated only here".
+
+Sessions that the owner runs follow all of it. An agent that works for an outside contributor
+follows [CONTRIBUTING.md](CONTRIBUTING.md) wherever it asks for more than this file: the pull
+request template, a linked issue, screenshots, branch names and the full set of checks. The
+[PR policy workflow](.github/workflows/pr-policy.yml) closes an outside pull request that lacks one
+of the first three.
+
+## Never
+
+- Never break a [core principle](docs/hatoba-spec.md#32-core-principles) or the
+  [security model](docs/hatoba-spec.md#4-security-model-and-encryption). The first principle
+  applies to every new command and event: nothing sent to the frontend holds the vault key, a
+  private key or a password in plaintext.
+- Never change the security model, encryption, a data format or the sync protocol before the owner
+  agrees, and change the spec in the same pull request:
+  [Include what the issue needs](CONTRIBUTING.md#include-what-the-issue-needs).
+- Never edit an existing migration, and never change the app version outside a release:
+  [Open a pull request](CONTRIBUTING.md#open-a-pull-request), [Release Hatoba](docs/releasing.md).
+- Stated only here: no `Co-authored-by` trailer that credits a coding agent, in a commit or in a
+  pull request body. A squash merge copies the trailers of the branch's commits into the commit on
+  `main`.
+
+## Build, run, check
+
+- `pnpm dev` runs the frontend in a browser on the mock backend with sample data, and URL
+  parameters select its states: [Run](docs/development.md#run).
+- `hatoba-desktop` embeds the frontend build, so run `pnpm build` once before the first `cargo`
+  command: [Testing](docs/development.md#testing).
+- Stated only here: CI runs every suite on each pull request, so locally run only the tests and
+  checks that cover what you changed.
+- The SSH integration tests run only on Linux:
+  [SSH integration tests](docs/development.md#ssh-integration-tests).
+- Check a changed page at the smallest window size with the AI panel open, in each language, and
+  a changed shared component in the gallery: [Run](docs/development.md#run).
+- A changed Rust command, event or DTO needs new bindings:
+  [Update the TypeScript bindings](docs/development.md#update-the-typescript-bindings).
+- Format and lint: [Checks before committing](docs/development.md#checks-before-committing).
+
+## Rules every change follows
+
+- The [spec](docs/hatoba-spec.md#0-scope-and-conventions) defines the scope, the architecture, the
+  data formats, the sync protocol and the security model, and the implementation follows it.
+  [Out of scope](docs/hatoba-spec.md#12-out-of-scope) lists what Hatoba doesn't do.
+- [Open a pull request](CONTRIBUTING.md#open-a-pull-request) lists what each change keeps to: UI
+  from the shared components and design tokens, copy in the locale files, the spec and the other
+  docs updated with the behavior, a new migration for a schema change, and nothing beyond what was
+  asked for.
+- A change to UI, settings or a feature updates the built-in `hatoba` skill:
+  [Keep the built-in skill current](docs/development.md#keep-the-built-in-skill-current).
+- A change to the `hatoba` command updates `HELP`, not the coding agents' skill:
+  [Keep the coding agents' skill short](docs/development.md#keep-the-coding-agents-skill-short).
+- A change to the sync Worker raises its version:
+  [Raise the Worker version](docs/development.md#raise-the-worker-version).
 
 ## Copy and UI
+
+Stated only here.
 
 ### Judge like this
 
 - **Do what comparable apps do, then decide yourself.** The apps are listed in
-  [principle 5 of spec §3.2](../../../docs/hatoba-spec.md#32-core-principles), which also limits the
-  text shown up front. What modern apps ship beats older platform guidelines: buttons and menu items
+  [principle 5 of spec §3.2](docs/hatoba-spec.md#32-core-principles), which also limits the text
+  shown up front. What modern apps ship beats older platform guidelines: buttons and menu items
   have no trailing "…" (#316) although the macOS and Windows guidelines ask for one. Only progress
   text and placeholders keep it. Conveniences survive the cuts: an MCP preset only fills in fields,
   but its "create token" link stays (#116).
@@ -82,7 +137,9 @@ description: The owner's calls for scarletkc/Hatoba that the repository doesn't 
 - Follow the platform: no tray icon on macOS, menus that behave like native ones, and Ctrl with the
   mouse wheel changes the terminal's font size, not the window's.
 
-### Decide or ask
+## Deciding on your own
+
+Stated only here.
 
 Decide yourself, and say what you chose in one line of the pull request or reply: all wording in
 every language, including strings the owner wrote earlier; layout and interaction details; which of
@@ -99,15 +156,20 @@ their pull request still gets these wrong after a review, keep their logic and r
 user or the model reads in an owner pull request, with `Co-authored-by: <contributor>` in its body
 (#234 became #242).
 
-## Shipping
+## Landing a change
+
+Commits and pull request titles follow Conventional Commits, pull requests are squash-merged, and
+the title becomes the commit on `main`: [Write commits](CONTRIBUTING.md#write-commits),
+[Open a pull request](CONTRIBUTING.md#open-a-pull-request). The changelog sorts commits by their
+type: [Release notes](docs/releasing.md#release-notes).
+
+The rest of this section is stated only here, and is how the owner's sessions work.
 
 ### Commits and pull requests
 
 - On long work, commit a checkpoint whenever a milestone is done.
 - The pull request body is a few sentences on what changed and why, because it becomes the squash
   commit's body word for word. Skip the pull request template and its checklist.
-- A squash merge copies `Co-authored-by` trailers from the branch's commits into the commit on
-  `main`, so branch commits carry no AI co-author trailer.
 
 ### Review bots
 
@@ -134,3 +196,19 @@ CodeRabbit, Devin Review and Codex review each pull request. CI decides the merg
    `Remove-Item -LiteralPath <path> -Recurse -Force` and run `git worktree prune`. Then delete the
    local branch with `git branch -D <branch>`. Leave the worktree the app made for your session, the
    one you run in: archiving the session cleans it up.
+
+## Read before touching
+
+- The vault, encryption, an item type or sync: spec
+  [§4](docs/hatoba-spec.md#4-security-model-and-encryption),
+  [§5](docs/hatoba-spec.md#5-data-model) and [§6](docs/hatoba-spec.md#6-sync).
+- Connections, the terminal, SFTP or port forwarding: spec
+  [§7](docs/hatoba-spec.md#7-ssh-requirements).
+- A page, or anything a platform does differently: spec
+  [§9](docs/hatoba-spec.md#9-ui-requirements), with Windows in §9.1 and macOS in §9.2.
+- A command or event between the frontend and Rust: spec
+  [§10](docs/hatoba-spec.md#10-ipc-conventions).
+- The AI assistant: [ai-assistant.md](docs/ai-assistant.md), its architecture and requirements.
+- The website or its docs pages: [Website](docs/development.md#website).
+- Workflows, the version, release notes or the package managers: [releasing.md](docs/releasing.md).
+- A security report or fix: [SECURITY.md](SECURITY.md), what counts as a vulnerability.
