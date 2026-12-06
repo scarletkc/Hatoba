@@ -104,15 +104,45 @@ pub(crate) fn decode_row(key: &[u8; 32], row: &ItemRow) -> Result<Option<Item>> 
     let Some(env) = row.envelope.as_deref().filter(|_| !row.deleted) else {
         return Ok(None);
     };
-    let mut item = decode_envelope(key, &row.id, env)?;
-    item.strip_message_data();
-    Ok(Some(item))
+    let plain = crypto::with_item_aad(&row.id, |aad| {
+        crypto::VaultCipher::new(key).open_json(aad, env)
+    })?;
+    Item::from_plaintext_stripped(&plain).map(Some)
 }
 
 /// Decrypts one item envelope (JSON text) for the item with the given id.
 pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> Result<Item> {
-    let plain = crypto::open_json(key, &Aad::item(id), envelope_json)?;
+    let plain = crypto::with_item_aad(id, |aad| {
+        crypto::VaultCipher::new(key).open_json(aad, envelope_json)
+    })?;
     Item::from_plaintext(&plain)
+}
+
+/// Decrypts one item envelope with a pre-expanded cipher and reusable scratch buffer, stripping
+/// `AiMessage.data` for the in-memory item map.
+pub(crate) fn decode_envelope_stripped_with_cipher(
+    cipher: &crypto::VaultCipher,
+    id: &str,
+    envelope_json: &str,
+    scratch: &mut Zeroizing<Vec<u8>>,
+) -> Result<Item> {
+    crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
+    let res = Item::from_plaintext_stripped(scratch);
+    scratch.zeroize();
+    res
+}
+
+/// Decrypts one full item envelope with a pre-expanded cipher and reusable scratch buffer.
+pub(crate) fn decode_envelope_with_cipher(
+    cipher: &crypto::VaultCipher,
+    id: &str,
+    envelope_json: &str,
+    scratch: &mut Zeroizing<Vec<u8>>,
+) -> Result<Item> {
+    crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
+    let res = Item::from_plaintext(scratch);
+    scratch.zeroize();
+    res
 }
 
 /// Seals an item for storage and sync.

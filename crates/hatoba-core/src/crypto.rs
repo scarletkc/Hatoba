@@ -524,6 +524,125 @@ fn cipher(key: &[u8; KEY_LEN]) -> Aes256Gcm {
     Aes256Gcm::new_from_slice(key).expect("key is exactly 32 bytes")
 }
 
+/// Borrowed envelope representation used during decryption to avoid allocating `n` and `c`.
+#[derive(Deserialize)]
+struct EnvelopeRef<'a> {
+    v: u8,
+    #[serde(borrow)]
+    n: Cow<'a, str>,
+    #[serde(borrow)]
+    c: Cow<'a, str>,
+}
+
+fn decode_nonce(n: &str) -> Result<[u8; NONCE_LEN]> {
+    if n.len() == 16 {
+        let mut tmp = [0u8; 16];
+        let written = B64
+            .decode_slice(n.as_bytes(), &mut tmp)
+            .map_err(|_| Error::Format("invalid base64".into()))?;
+        if written == NONCE_LEN {
+            let mut out = [0u8; NONCE_LEN];
+            out.copy_from_slice(&tmp[..NONCE_LEN]);
+            return Ok(out);
+        }
+        return Err(Error::Format("nonce must be 12 bytes".into()));
+    }
+    b64_decode(n)?
+        .try_into()
+        .map_err(|_| Error::Format("nonce must be 12 bytes".into()))
+}
+
+/// Passes the item AAD bytes (`hatoba/item/v1/{id}`) to `f` without heap allocation for normal ids.
+pub(crate) fn with_item_aad<R>(id: &str, f: impl FnOnce(&[u8]) -> R) -> R {
+    const PREFIX: &[u8] = ITEM_AAD_PREFIX.as_bytes();
+    let total = PREFIX.len() + id.len();
+    if total <= 128 {
+        let mut buf = [0u8; 128];
+        buf[..PREFIX.len()].copy_from_slice(PREFIX);
+        buf[PREFIX.len()..total].copy_from_slice(id.as_bytes());
+        f(&buf[..total])
+    } else {
+        let aad = Aad::item(id);
+        f(aad.as_bytes())
+    }
+}
+
+/// Fast-path slice extraction for compact v1 envelopes `{"v":1,"n":"<16 b64>","c":"<b64>"}`.
+/// Callers validate `n` and `c` as standard base64 (which cannot contain `"` or `\`) and fall
+/// back to `serde_json` on any mismatch.
+fn fast_v1_envelope_slices(json: &str) -> Option<(&str, &str)> {
+    const PREFIX: &[u8] = br#"{"v":1,"n":""#;
+    const MID: &[u8] = br#"","c":""#;
+    const SUFFIX: &[u8] = br#""}"#;
+    let b = json.as_bytes();
+    let n_start = PREFIX.len();
+    let n_end = n_start + 16;
+    let c_start = n_end + MID.len();
+    if b.len() < c_start + SUFFIX.len() {
+        return None;
+    }
+    if &b[..n_start] != PREFIX
+        || &b[n_end..c_start] != MID
+        || &b[b.len() - SUFFIX.len()..] != SUFFIX
+    {
+        return None;
+    }
+    Some((
+        &json[n_start..n_end],
+        &json[c_start..b.len() - SUFFIX.len()],
+    ))
+}
+
+/// Pre-expanded AES-256-GCM cipher reused across bulk decryptions under one key.
+pub(crate) struct VaultCipher(Aes256Gcm);
+
+impl VaultCipher {
+    pub(crate) fn new(key: &[u8; KEY_LEN]) -> Self {
+        Self(cipher(key))
+    }
+
+    pub(crate) fn open_json_into(
+        &self,
+        aad: &[u8],
+        json: &str,
+        buf: &mut Zeroizing<Vec<u8>>,
+    ) -> Result<()> {
+        let nonce_bytes = if let Some((n, c)) = fast_v1_envelope_slices(json)
+            && let Ok(nonce_bytes) = decode_nonce(n)
+            && {
+                buf.clear();
+                B64.decode_vec(c.as_bytes(), buf).is_ok()
+            } {
+            nonce_bytes
+        } else {
+            let env: EnvelopeRef<'_> = serde_json::from_str(json)
+                .map_err(|_| Error::Format("malformed envelope".into()))?;
+            if env.v != ENVELOPE_VERSION {
+                return Err(Error::UnsupportedVersion(format!("envelope v{}", env.v)));
+            }
+            let nonce_bytes = decode_nonce(&env.n)?;
+            buf.clear();
+            B64.decode_vec(env.c.as_bytes(), buf)
+                .map_err(|_| Error::Format("invalid base64".into()))?;
+            nonce_bytes
+        };
+        if buf.len() < TAG_LEN {
+            return Err(Error::Format("ciphertext too short".into()));
+        }
+        let nonce = Nonce::<Aes256Gcm>::from(nonce_bytes);
+        self.0
+            .decrypt_in_place(&nonce, aad, &mut **buf)
+            .map_err(|_| Error::Decrypt)?;
+        Ok(())
+    }
+
+    pub(crate) fn open_json(&self, aad: &[u8], json: &str) -> Result<Zeroizing<Vec<u8>>> {
+        let mut buf = Zeroizing::new(Vec::new());
+        self.open_json_into(aad, json, &mut buf)?;
+        Ok(buf)
+    }
+}
+
 /// Encrypts `plaintext` with a fresh random nonce, binding it to `aad`.
 ///
 /// # Errors
@@ -555,9 +674,7 @@ pub fn open(key: &[u8; KEY_LEN], aad: &Aad, envelope: &Envelope) -> Result<Zeroi
             envelope.v
         )));
     }
-    let nonce_bytes: [u8; NONCE_LEN] = b64_decode(&envelope.n)?
-        .try_into()
-        .map_err(|_| Error::Format("nonce must be 12 bytes".into()))?;
+    let nonce_bytes = decode_nonce(&envelope.n)?;
     let nonce = Nonce::<Aes256Gcm>::from(nonce_bytes);
     let mut buf = Zeroizing::new(b64_decode(&envelope.c)?);
     if buf.len() < TAG_LEN {
@@ -574,7 +691,7 @@ pub fn open(key: &[u8; KEY_LEN], aad: &Aad, envelope: &Envelope) -> Result<Zeroi
 /// # Errors
 /// As [`Envelope::from_json`] and [`open`].
 pub fn open_json(key: &[u8; KEY_LEN], aad: &Aad, json: &str) -> Result<Zeroizing<Vec<u8>>> {
-    open(key, aad, &Envelope::from_json(json)?)
+    VaultCipher::new(key).open_json(aad.as_bytes(), json)
 }
 
 /// Opens `json` under `old` and `aad`, and seals the plaintext again under `new` and `aad`.
@@ -1074,5 +1191,50 @@ mod tests {
             Aad::command_history("local:bash").as_str(),
             "hatoba/command-history/v1/local:bash"
         );
+    }
+
+    #[test]
+    fn vault_cipher_handles_compact_and_reordered_envelopes() {
+        let key = [0x42u8; 32];
+        let cipher = VaultCipher::new(&key);
+        let env = seal(&key, &Aad::item("item-1"), b"hello world").unwrap();
+        let env_json = env.to_json();
+        let mut buf = Zeroizing::new(Vec::new());
+
+        // Fast path: compact envelope produced by `seal`.
+        with_item_aad("item-1", |aad| {
+            cipher.open_json_into(aad, &env_json, &mut buf)
+        })
+        .unwrap();
+        assert_eq!(&*buf, b"hello world");
+
+        // Fallback path: pretty-printed / reordered keys.
+        let reordered = format!(
+            r#"{{ "c": "{}", "n": "{}", "v": {} }}"#,
+            env.c, env.n, env.v
+        );
+        with_item_aad("item-1", |aad| {
+            cipher.open_json_into(aad, &reordered, &mut buf)
+        })
+        .unwrap();
+        assert_eq!(&*buf, b"hello world");
+
+        // Long item id (> 128 bytes) falls back to heap AAD.
+        let long_id = "x".repeat(200);
+        let long_env = seal(&key, &Aad::item(&long_id), b"long-id")
+            .unwrap()
+            .to_json();
+        with_item_aad(&long_id, |aad| {
+            cipher.open_json_into(aad, &long_env, &mut buf)
+        })
+        .unwrap();
+        assert_eq!(&*buf, b"long-id");
+
+        // Unsupported version is rejected.
+        let bad_v = format!(r#"{{"v":2,"n":"{}","c":"{}"}}"#, env.n, env.c);
+        assert!(matches!(
+            with_item_aad("item-1", |aad| cipher.open_json_into(aad, &bad_v, &mut buf)),
+            Err(Error::UnsupportedVersion(_))
+        ));
     }
 }
