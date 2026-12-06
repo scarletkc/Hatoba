@@ -192,7 +192,10 @@ The rest of this section is stated only here, and is how the owner's sessions wo
 
 CodeRabbit, Devin Review and Codex review each pull request. CI decides the merge, not the bots.
 
-- Fix what a real user or maintainer plausibly runs into.
+- A bot's comment is a lead, not a verdict. Check its claim against the code, the docs or a primary
+  source before acting on it, and don't write a claim you couldn't confirm into code or docs as fact.
+- Fix what a real user or maintainer plausibly runs into: a state the app can reach, an input it
+  can receive, a platform it supports. Add no fallback for a case that nothing can produce.
 - Decline the rest: reply in the thread with the reason, then resolve it.
 - After a round of fixes, ask for one more `@codex review` at most.
 - Comments you post on GitHub are the owner's words: first person, no AI footer. A problem that
