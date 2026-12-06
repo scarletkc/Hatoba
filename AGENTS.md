@@ -1,74 +1,59 @@
 # Agent notes for Hatoba
 
-What a coding agent must know before changing this repository. What the docs already say has its
-home there: this file points to it instead of repeating it, and the doc wins when a pointer here
-disagrees with it. The rest is the owner's calls that no doc spells out, on UI copy, translations,
-the assistant's prompts, docs and shipping. Those parts say "stated only here".
+What a coding agent must know before changing this repository. Where a doc already states a rule,
+this file points to it and the doc wins. The rest is stated only here: the owner's calls on copy,
+translations, prompts, docs, comments and shipping.
 
-Sessions that the owner runs follow all of it. An agent that works for an outside contributor
-follows [CONTRIBUTING.md](CONTRIBUTING.md) wherever it asks for more than this file: the pull
-request template, a linked issue, screenshots, branch names, the full set of checks, and a change
-that keeps to its issue. The
-[PR policy workflow](.github/workflows/pr-policy.yml) closes an outside pull request that lacks one
-of the first three.
+The owner's sessions follow all of it. An agent that works for an outside contributor follows
+[CONTRIBUTING.md](CONTRIBUTING.md) where it asks for more: the pull request template, a linked
+issue, screenshots, branch names, every check, and a change that keeps to its issue.
 
 ## Never
 
 - Never break a [core principle](docs/hatoba-spec.md#32-core-principles) or the
-  [security model](docs/hatoba-spec.md#4-security-model-and-encryption). The first principle
-  applies to every new command and event: nothing sent to the frontend holds the vault key, a
-  private key or a password in plaintext.
+  [security model](docs/hatoba-spec.md#4-security-model-and-encryption). Nothing sent to the
+  frontend holds the vault key, a private key or a password in plaintext.
 - Never change the security model, encryption, a data format or the sync protocol before the owner
   agrees, and change the spec in the same pull request:
-  [Include what the issue needs](CONTRIBUTING.md#include-what-the-issue-needs).
-- Never edit an existing migration, and never change the app version outside a release:
-  [Open a pull request](CONTRIBUTING.md#open-a-pull-request), [Release Hatoba](docs/releasing.md).
-- Stated only here: no `Co-authored-by` trailer that credits a coding agent, in a commit or in a
-  pull request body. A squash merge copies the trailers of the branch's commits into the commit on
+  [CONTRIBUTING.md](CONTRIBUTING.md#include-what-the-issue-needs).
+- Never edit an existing migration, and never change the app version outside a
+  [release](docs/releasing.md): [CONTRIBUTING.md](CONTRIBUTING.md#open-a-pull-request).
+- Stated only here: no `Co-authored-by` trailer that credits a coding agent, in a commit or a pull
+  request body. A squash merge copies those trailers from the branch's commits into the commit on
   `main`.
 
-## Build, run, check
+## Build and check
 
-- `pnpm dev` runs the frontend in a browser on the mock backend with sample data, and URL
-  parameters select its states: [Run](docs/development.md#run).
-- `hatoba-desktop` embeds the frontend build, so run `pnpm build` once before the first `cargo`
-  command: [Testing](docs/development.md#testing).
-- Stated only here: CI runs every suite on each pull request, so locally run only the tests and
-  checks that cover what you changed.
-- The SSH integration tests run only on Linux:
-  [SSH integration tests](docs/development.md#ssh-integration-tests).
-- Check a changed page at the smallest window size with the AI panel open, in each language, and
-  a changed shared component in the gallery: [Run](docs/development.md#run).
-- A changed Rust command, event or DTO needs new bindings:
-  [Update the TypeScript bindings](docs/development.md#update-the-typescript-bindings).
-- Format and lint: [Checks before committing](docs/development.md#checks-before-committing).
+- `pnpm dev` runs the frontend in a browser on a mock backend with sample data, and
+  `hatoba-desktop` needs one `pnpm build` before the first `cargo` command:
+  [development guide](docs/development.md#run).
+- Stated only here: CI checks every pull request, so locally run only the tests and checks that
+  cover what you changed.
+- Check a changed page at the smallest window size with the AI panel open, in each language:
+  [Run](docs/development.md#run).
+- CI fails on stale TypeScript bindings and on a Worker change without a new Worker version:
+  [bindings](docs/development.md#update-the-typescript-bindings),
+  [Worker version](docs/development.md#raise-the-worker-version).
 
 ## Rules every change follows
 
-- The rules in the [spec](docs/hatoba-spec.md#0-scope-and-conventions) bind the code: the core
-  principles, the security model, the data formats and the sync protocol.
-  [Out of scope](docs/hatoba-spec.md#12-out-of-scope) lists what Hatoba doesn't do.
-- [Open a pull request](CONTRIBUTING.md#open-a-pull-request) lists what each change keeps to: UI
-  from the shared components and design tokens, copy in the locale files, the spec and the other
-  docs updated with the behavior, and a new migration for a schema change.
+- UI is built from the shared components and design tokens in `packages/ui`, and copy goes in the
+  locale files: [CONTRIBUTING.md](CONTRIBUTING.md#open-a-pull-request).
 - A change to UI, settings or a feature updates the built-in `hatoba` skill:
   [Keep the built-in skill current](docs/development.md#keep-the-built-in-skill-current).
 - A change to the `hatoba` command updates `HELP`, not the coding agents' skill:
   [Keep the coding agents' skill short](docs/development.md#keep-the-coding-agents-skill-short).
-- A change to the sync Worker raises its version:
-  [Raise the Worker version](docs/development.md#raise-the-worker-version).
 
 ## Docs and comments
 
 Stated only here.
 
 - The code is the source of truth for what Hatoba does. When a doc or a comment describes it
-  differently, the code wins: fix or delete the description. Rules are the opposite case: code that
-  breaks a core principle, the security model, or a format or protocol that older apps and Workers
-  depend on is a bug in the code.
-- Don't write into a doc how the code works: such text is out of date as soon as the code changes.
-  Docs hold what can't be read from the code: how to build, use and release the app, rules and
-  scope, the contracts with what is deployed separately, and why a decision was made.
+  differently, the code wins: fix or delete the description. The rules under [Never](#never) are
+  the opposite case: code that breaks one is a bug in the code.
+- Don't write into a doc how the code works. Docs hold what can't be read from the code: how to
+  build, use and release the app, rules and scope, the contracts with what is deployed separately,
+  and why a decision was made.
 - Comments say why, not what: a reason, an invariant, a trap, or a fact about an external system.
   Before writing a comment that explains what code does, try a better name or a smaller function.
 
@@ -175,12 +160,9 @@ user or the model reads in an owner pull request, with `Co-authored-by: <contrib
 
 ## Landing a change
 
-Commits and pull request titles follow Conventional Commits, pull requests are squash-merged, and
-the title becomes the commit on `main`: [Write commits](CONTRIBUTING.md#write-commits),
-[Open a pull request](CONTRIBUTING.md#open-a-pull-request). The changelog sorts commits by their
-type: [Release notes](docs/releasing.md#release-notes).
-
-The rest of this section is stated only here, and is how the owner's sessions work.
+A pull request's title is a Conventional Commits header and becomes the squash commit on `main`:
+[Write commits](CONTRIBUTING.md#write-commits). The rest of this section is stated only here, for
+the owner's sessions.
 
 ### Commits and pull requests
 
@@ -194,8 +176,8 @@ CodeRabbit, Devin Review and Codex review each pull request. CI decides the merg
 
 - A bot's comment is a lead, not a verdict. Check its claim against the code, the docs or a primary
   source before acting on it, and don't write a claim you couldn't confirm into code or docs as fact.
-- Fix what a real user or maintainer plausibly runs into: a state the app can reach, an input it
-  can receive, a platform it supports. Add no fallback for a case that nothing can produce.
+- Fix what a real user or maintainer plausibly runs into. Add no guard or fallback for a case that
+  nothing can produce.
 - Decline the rest: reply in the thread with the reason, then resolve it.
 - After a round of fixes, ask for one more `@codex review` at most.
 - Comments you post on GitHub are the owner's words: first person, no AI footer. A problem that
@@ -216,19 +198,3 @@ CodeRabbit, Devin Review and Codex review each pull request. CI decides the merg
    `Remove-Item -LiteralPath <path> -Recurse -Force` and run `git worktree prune`. Then delete the
    local branch with `git branch -D <branch>`. Leave the worktree the app made for your session, the
    one you run in: archiving the session cleans it up.
-
-## Read before touching
-
-- The vault, encryption, an item type or sync: spec
-  [§4](docs/hatoba-spec.md#4-security-model-and-encryption),
-  [§5](docs/hatoba-spec.md#5-data-model) and [§6](docs/hatoba-spec.md#6-sync).
-- Connections, the terminal, SFTP or port forwarding: spec
-  [§7](docs/hatoba-spec.md#7-ssh-requirements).
-- A page, or anything a platform does differently: spec
-  [§9](docs/hatoba-spec.md#9-ui-requirements), with Windows in §9.1 and macOS in §9.2.
-- A command or event between the frontend and Rust: spec
-  [§10](docs/hatoba-spec.md#10-ipc-conventions).
-- The AI assistant: [ai-assistant.md](docs/ai-assistant.md), its architecture and requirements.
-- The website or its docs pages: [Website](docs/development.md#website).
-- Workflows, the version, release notes or the package managers: [releasing.md](docs/releasing.md).
-- A security report or fix: [SECURITY.md](SECURITY.md), what counts as a vulnerability.
