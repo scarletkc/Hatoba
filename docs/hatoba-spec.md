@@ -106,7 +106,7 @@ each item → AES-256-GCM(vault_key)
 ### 4.3 Runtime security
 
 - After unlock, vault_key and decrypted items live only in Rust memory, and they are cleared with zeroize on lock.
-- The vault locks after a time without keyboard or mouse input anywhere on the system (15 minutes by default), when the system sleeps (on by default), and on demand. Windows and macOS report the system's idle time; on Linux only input in Hatoba's window counts. Both settings are per device.
+- The vault locks after a time without keyboard or mouse input anywhere on the system, when the system sleeps (on by default), and on demand. Windows and macOS report the system's idle time; on Linux only input in Hatoba's window counts. Both settings are per device.
 - By default, established SSH sessions, Telnet sessions, and local shells stay connected while locked, and the UI is covered: dialogs are hidden, pending confirmations are cancelled, and sessions take no input, no keystrokes, no SFTP commands, no resource usage readings, and no file drops, until unlocked. A device-local setting disconnects them on lock instead.
 - Logs never contain passwords, private keys, the vault key, session tokens, terminal content, AI provider API keys, MCP server environment and header values, MCP server stderr, or AI conversation content (messages, tool inputs, and tool results). Each SSH connection attempt is logged at the info level with its host, port, user name, and kind of authentication, and a failure with its error code and kind but not the error's text, so that a reported connection problem can be traced.
 - Tauri hardening: CSP `default-src 'self'`, no remote content, least-privilege capabilities, devtools disabled in release builds, and no shell plugin.
@@ -156,7 +156,7 @@ The columns the server stores are defined by the migrations in §5.3, where item
 `Item` in `crates/hatoba-core/src/model/item.rs` defines each item's plaintext JSON. Synced data is read by every app version that shares the vault, so changes to it follow these rules:
 
 - Item IDs are UUIDv7, except the single settings item, whose ID is `settings`.
-- The `type` field names the item type: `host`, `telnet_host`, `group`, `key`, `known_host`, `forward`, `snippet`, `proxy`, `ai_provider`, `search_provider`, `ai_conversation`, `ai_message`, `skill`, `skill_file`, `mcp_server`, `ai_memory`, and `settings`.
+- The `type` field names the item type.
 - Reading tolerates unknown and missing fields, so different app versions can read each other's data. A field added later is optional, has a default when it is missing, and is left out while it holds that default.
 - Each item carries `updated_at`, milliseconds since the epoch, which conflict resolution compares (§6.4).
 - Something an older version must not misread gets a type of its own rather than a new variant of an existing one: Telnet hosts are `telnet_host` items, not a protocol on `host`, so a version without Telnet skips them instead of reading them as SSH hosts.
@@ -452,7 +452,7 @@ An upgrade runs the same deployment with an API token: it requires a Hatoba Work
 
 - Chinese and Japanese wide characters render correctly, and Windows input methods such as Microsoft Pinyin and the Microsoft Japanese IME place their candidate window and commit text correctly.
 - A single-line paste drops its trailing line breaks, so the command does not run. A multi-line paste asks first, unless the user turned that off.
-- A program can copy text to the clipboard with OSC 52 (at most 1 MiB of base64), as Codex, tmux, and Neovim do on a server. A query gets no answer, so OSC 52 gives no program what the clipboard holds.
+- A program can copy text to the clipboard with OSC 52, as Codex, tmux, and Neovim do on a server. A query gets no answer, so OSC 52 gives no program what the clipboard holds.
 - Only `http` and `https` links open, in the system browser, on Ctrl+click (⌘-click on macOS).
 - Ctrl+wheel over a terminal changes its font size, also while a program reads the mouse, as in Windows Terminal; nothing else zooms on the wheel, since a stray Ctrl+wheel or touchpad pinch would resize the whole window. The interface zoom is kept per device, because the right size depends on the screen.
 - Resource usage is read by a script sent on the stdin of `sh -s` over the session's own connection, so nothing is installed on the server and the login shell only has to start `sh`. It runs only while the readout is shown and the vault is unlocked, and a server whose identification string names another system is not asked.
@@ -529,7 +529,6 @@ The design tokens and shared components define the visuals (§0); the pages and 
 Windows has its own title bar, fonts, backdrop, and shortcuts. The rest of the interface, its whitespace, hierarchy, corner radii, and colors, is the same on every platform.
 
 - A custom title bar (`decorations: false`) that is one with the tab bar, with Windows-style buttons, dragging, double-click to maximize, and Snap Layouts on the maximize button.
-- Fonts: `Segoe UI Variable` (`Segoe UI` on Windows 10) for the UI, `Cascadia Mono` (`Consolas`) for the terminal, `Microsoft YaHei UI` (`Microsoft JhengHei UI` for Traditional Chinese) and `Yu Gothic UI` for CJK.
 - While the terminal has focus, Ctrl+letter reaches the remote side unchanged (Ctrl+L, Ctrl+W, Ctrl+K, and so on), so every app-level shortcut adds Shift. Ctrl+C copies when text is selected and sends `^C` otherwise. Right-click copies or pastes by default, the PuTTY habit.
 - The installer embeds the WebView2 bootstrapper. Mica backs the tab bar and the navigation rail on Windows 11, in the app's light or dark mode rather than Windows'.
 - On Windows and Linux a tray icon shows while Hatoba runs, and the close button asks whether to minimize to the tray, where sessions, forwards, and sync keep running, or to quit. On a Linux desktop without a StatusNotifier host, the close button quits.
@@ -563,7 +562,7 @@ tauri-specta generates the events into the same file. Event names are grouped by
 ### 10.3 Terminal data flow
 
 - Each session has its own Tauri `Channel`, and output bytes take the raw binary path of Tauri 2 channels (an `ArrayBuffer` in the WebView). Serializing them as JSON arrays would ruin throughput.
-- When the frontend cannot keep up, the Rust side buffers up to 4 MB and then stops reading from the SSH channel.
+- When the frontend cannot keep up, the Rust side buffers a bounded amount and then stops reading from the SSH channel.
 
 ---
 

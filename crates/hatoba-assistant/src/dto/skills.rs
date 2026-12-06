@@ -108,15 +108,30 @@ impl fmt::Debug for SkillInput {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SkillIssue {
     MissingSkillMd,
-    InvalidFrontmatter { detail: String },
-    InvalidName { name: String },
+    InvalidFrontmatter {
+        detail: String,
+    },
+    InvalidName {
+        name: String,
+    },
     MissingDescription,
-    DescriptionTooLong { chars: u64 },
-    FileTooLarge { path: String, size: u64 },
-    UnsafePath { path: String },
-    TooManyFiles { count: u64 },
+    DescriptionTooLong {
+        chars: u64,
+    },
+    FileTooLarge {
+        path: String,
+        size: u64,
+    },
+    UnsafePath {
+        path: String,
+    },
+    TooManyFiles {
+        count: u64,
+    },
     /// More than 5 MB in total.
-    TooLarge { bytes: u64 },
+    TooLarge {
+        bytes: u64,
+    },
 }
 
 /// Why a file dropped on the AI panel is not attached: the panel's own reasons.
@@ -199,7 +214,9 @@ pub enum AiHostFile {
         path: String,
         text: String,
     },
-    Refused { reason: AiHostRefusal },
+    Refused {
+        reason: AiHostRefusal,
+    },
 }
 
 impl fmt::Debug for AiHostFile {

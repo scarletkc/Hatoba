@@ -183,8 +183,8 @@ pub fn search(tools: &[ListedTool<'_>], query: &str, max: usize) -> Vec<usize> {
                 found.push(i);
             }
         }
-        // A word that is a tool's whole name ranks nothing: it asks for that tool, and its words would
-        // rank the other tools of its server.
+        // A word that is a tool's whole name ranks nothing: it asks for that tool, and its words
+        // would rank the other tools of its server.
         if !whole {
             ranked.push(word);
         }
