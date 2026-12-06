@@ -46,6 +46,9 @@ interface Change {
 
 const ITEM_COLUMNS = "id, envelope, revision, seq, deleted, updated_at";
 
+/** Stay under D1's 100 bound parameters per statement limit for conflict lookups. */
+const MAX_IN_PARAMS = 90;
+
 const toServerItem = (row: ItemRow): ServerItem => ({
   revision: row.revision,
   seq: row.seq,
@@ -129,66 +132,116 @@ function parseChanges(body: JsonObject): Change[] {
 }
 
 /**
- * Applies one change as a single D1 batch (a transaction): bump the global sequence, then
- * insert (`base_revision = 0`) or compare-and-swap update (`revision = base_revision`).
- * RETURNING yields the new revision and seq; no row means the optimistic check lost.
- * A lost race still consumed a seq number - gaps are allowed, only monotonicity matters.
+ * Applies all valid changes in one D1 batch (a single transaction): reserve `count` sequence
+ * numbers up front on `meta.seq`, then run each insert (`base_revision = 0`) or compare-and-swap
+ * update (`revision = base_revision`) in request order with its assigned seq. RETURNING yields the
+ * new revision and seq; no row means the optimistic check lost. A lost race still consumes its seq
+ * slot - gaps are allowed, only monotonicity matters. Any misses are fetched together in one batch
+ * to distinguish `conflict` from `not_found`.
  *
- * The bump starts from the larger of `meta.seq` and the highest item `seq`: a client in D1
+ * The reservation starts from the larger of `meta.seq` and the highest item `seq`: a client in D1
  * direct mode writes items in single statements and catches `meta.seq` up only afterwards, so
  * `meta.seq` alone could hand out a seq that an item already has, and a client whose pull cursor
  * is past it would never see this change. D1 direct mode allocates the same way.
  */
-async function applyChange(db: D1Database, change: Change, now: number): Promise<PushResult> {
-  const { id, baseRevision, envelope } = change;
-  const deleted = change.deleted ? 1 : 0;
-  const updatedAt = change.updatedAt ?? now;
+async function applyChanges(
+  db: D1Database,
+  entries: { index: number; change: Change }[],
+  results: (PushResult | undefined)[],
+  now: number,
+): Promise<void> {
+  const count = entries.length;
+  if (count === 0) return;
 
-  const bumpSeq = db.prepare(
-    "UPDATE meta SET seq = MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM items)) + 1 WHERE id = 1",
+  const bumpSeq = db
+    .prepare("UPDATE meta SET seq = MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM items)) + ? WHERE id = 1")
+    .bind(count);
+  const insertStmt = db.prepare(
+    `INSERT INTO items (id, envelope, revision, seq, deleted, updated_at)
+     VALUES (?, ?, 1, (SELECT seq FROM meta WHERE id = 1) - ?, ?, ?)
+     ON CONFLICT(id) DO NOTHING
+     RETURNING revision, seq`,
   );
-  const write =
-    baseRevision === 0
-      ? db
-          .prepare(
-            `INSERT INTO items (id, envelope, revision, seq, deleted, updated_at)
-             VALUES (?, ?, 1, (SELECT seq FROM meta WHERE id = 1), ?, ?)
-             ON CONFLICT(id) DO NOTHING
-             RETURNING revision, seq`,
-          )
-          .bind(id, envelope, deleted, updatedAt)
-      : db
-          .prepare(
-            `UPDATE items
-             SET envelope = ?, deleted = ?, revision = revision + 1,
-                 seq = (SELECT seq FROM meta WHERE id = 1), updated_at = ?
-             WHERE id = ? AND revision = ?
-             RETURNING revision, seq`,
-          )
-          .bind(envelope, deleted, updatedAt, id, baseRevision);
+  const updateStmt = db.prepare(
+    `UPDATE items
+     SET envelope = ?, deleted = ?, revision = revision + 1,
+         seq = (SELECT seq FROM meta WHERE id = 1) - ?, updated_at = ?
+     WHERE id = ? AND revision = ?
+     RETURNING revision, seq`,
+  );
 
-  const [, writeResult] = await db.batch<{ revision: number; seq: number }>([bumpSeq, write]);
-  const applied = writeResult?.results[0];
-  if (applied) return { id, status: "ok", revision: applied.revision, seq: applied.seq };
+  const statements: D1PreparedStatement[] = [bumpSeq];
+  for (let k = 0; k < count; k++) {
+    const { id, baseRevision, envelope } = entries[k]!.change;
+    const deleted = entries[k]!.change.deleted ? 1 : 0;
+    const updatedAt = entries[k]!.change.updatedAt ?? now;
+    const offset = count - 1 - k;
+    statements.push(
+      baseRevision === 0
+        ? insertStmt.bind(id, envelope, offset, deleted, updatedAt)
+        : updateStmt.bind(envelope, deleted, offset, updatedAt, id, baseRevision),
+    );
+  }
 
-  const current = await db.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id = ?`).bind(id).first<ItemRow>();
-  // base_revision > 0 for an item the server has never seen (e.g. the database was reset).
-  if (!current) return { id, status: "error", error: "not_found" };
-  return { id, status: "conflict", server: toServerItem(current) };
+  const batchResults = await db.batch<{ revision: number; seq: number }>(statements);
+  const misses: { index: number; change: Change }[] = [];
+  for (let k = 0; k < count; k++) {
+    const entry = entries[k]!;
+    const applied = batchResults[k + 1]?.results[0];
+    if (applied) {
+      results[entry.index] = {
+        id: entry.change.id,
+        status: "ok",
+        revision: applied.revision,
+        seq: applied.seq,
+      };
+    } else {
+      misses.push(entry);
+    }
+  }
+
+  if (misses.length === 0) return;
+
+  const selects: D1PreparedStatement[] = [];
+  for (let i = 0; i < misses.length; i += MAX_IN_PARAMS) {
+    const chunk = misses.slice(i, i + MAX_IN_PARAMS);
+    const placeholders = chunk.map(() => "?").join(", ");
+    selects.push(
+      db
+        .prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE id IN (${placeholders})`)
+        .bind(...chunk.map((m) => m.change.id)),
+    );
+  }
+
+  const byId = new Map<string, ItemRow>();
+  const selectResults = await db.batch<ItemRow>(selects);
+  for (const res of selectResults) {
+    for (const row of res.results) byId.set(row.id, row);
+  }
+  for (const { index, change } of misses) {
+    const current = byId.get(change.id);
+    // base_revision > 0 for an item the server has never seen (e.g. the database was reset).
+    results[index] = current
+      ? { id: change.id, status: "conflict", server: toServerItem(current) }
+      : { id: change.id, status: "error", error: "not_found" };
+  }
 }
 
 itemsRoutes.post("/items", requireSession(), limitBody(MAX_BODY_BYTES_PUSH), async (c) => {
   const changes = parseChanges(await readJsonBody(c));
   const now = Date.now();
 
-  // Sequential on purpose: results keep request order and seq order matches it.
-  const results: PushResult[] = [];
-  for (const change of changes) {
+  const results: (PushResult | undefined)[] = new Array(changes.length);
+  const applicable: { index: number; change: Change }[] = [];
+  for (let index = 0; index < changes.length; index++) {
+    const change = changes[index]!;
     if (change.envelope !== null && exceedsBytes(change.envelope, MAX_ENVELOPE_BYTES)) {
-      results.push({ id: change.id, status: "error", error: "too_large" });
+      results[index] = { id: change.id, status: "error", error: "too_large" };
     } else {
-      results.push(await applyChange(c.env.DB, change, now));
+      applicable.push({ index, change });
     }
   }
+
+  await applyChanges(c.env.DB, applicable, results, now);
   return c.json({ results });
 });
