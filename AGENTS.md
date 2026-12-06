@@ -1,17 +1,72 @@
----
-name: house-rules
-description: The owner's calls for scarletkc/Hatoba that the repository doesn't spell out, on UI copy, translations, docs, the assistant's prompts and UI, plus the commit, pull request and merge flow. Use before writing or reviewing any of these, or shipping a change.
----
+# Agent notes for Hatoba
 
-# House rules
+What a coding agent must know before changing this repository. Where a doc already states a rule,
+this file points to it and the doc wins. The rest is stated only here: the owner's calls on copy,
+translations, prompts, docs, comments and shipping.
+
+The owner's sessions follow all of it. An agent that works for an outside contributor follows
+[CONTRIBUTING.md](CONTRIBUTING.md) where it asks for more: the pull request template, a linked
+issue, screenshots, branch names, every check, and a change that keeps to its issue.
+
+## Never
+
+- Never break a [core principle](docs/hatoba-spec.md#32-core-principles) or the
+  [security model](docs/hatoba-spec.md#4-security-model-and-encryption). Nothing sent to the
+  frontend holds the vault key, a private key or a password in plaintext.
+- Never change the security model, encryption, a data format or the sync protocol before the owner
+  agrees, and change the spec in the same pull request:
+  [CONTRIBUTING.md](CONTRIBUTING.md#include-what-the-issue-needs).
+- Never edit an existing migration, and never change the app version outside a
+  [release](docs/releasing.md): [CONTRIBUTING.md](CONTRIBUTING.md#open-a-pull-request).
+- Stated only here: no `Co-authored-by` trailer that credits a coding agent, in a commit or a pull
+  request body. A squash merge copies those trailers from the branch's commits into the commit on
+  `main`.
+
+## Build and check
+
+- `pnpm dev` runs the frontend in a browser on a mock backend with sample data, and
+  `hatoba-desktop` needs one `pnpm build` before the first `cargo` command:
+  [development guide](docs/development.md).
+- Stated only here: CI checks every pull request, so locally run only the tests and checks that
+  cover what you changed.
+- Check a changed page at the smallest window size with the AI panel open, in each language:
+  [Run](docs/development.md#run).
+- CI fails on stale TypeScript bindings and on a Worker change without a new Worker version:
+  [bindings](docs/development.md#update-the-typescript-bindings),
+  [Worker version](docs/development.md#raise-the-worker-version).
+
+## Rules every change follows
+
+- UI is built from the shared components and design tokens in `packages/ui`, and copy goes in the
+  locale files: [CONTRIBUTING.md](CONTRIBUTING.md#open-a-pull-request).
+- A change to UI, settings or a feature updates the built-in `hatoba` skill:
+  [Keep the built-in skill current](docs/development.md#keep-the-built-in-skill-current).
+- A change to the `hatoba` command updates `HELP`, not the coding agents' skill:
+  [Keep the coding agents' skill short](docs/development.md#keep-the-coding-agents-skill-short).
+
+## Docs and comments
+
+Stated only here.
+
+- The code is the source of truth for what Hatoba does. When a doc or a comment describes it
+  differently, the code wins: fix or delete the description. Rules are the opposite case: code that
+  breaks a core principle, the security model, a data format or the sync protocol is a bug in the
+  code.
+- Don't write into a doc how the code works. Docs hold what can't be read from the code: how to
+  build, use and release the app, rules and scope, the contracts with what is deployed separately,
+  and why a decision was made.
+- Comments say why, not what: a reason, an invariant, a trap, or a fact about an external system.
+  Before writing a comment that explains what code does, try a better name or a smaller function.
 
 ## Copy and UI
+
+Stated only here.
 
 ### Judge like this
 
 - **Do what comparable apps do, then decide yourself.** The apps are listed in
-  [principle 5 of spec §3.2](../../../docs/hatoba-spec.md#32-core-principles), which also limits the
-  text shown up front. What modern apps ship beats older platform guidelines: buttons and menu items
+  [principle 5 of spec §3.2](docs/hatoba-spec.md#32-core-principles), which also limits the text
+  shown up front. What modern apps ship beats older platform guidelines: buttons and menu items
   have no trailing "…" (#316) although the macOS and Windows guidelines ask for one. Only progress
   text and placeholders keep it. Conveniences survive the cuts: an MCP preset only fills in fields,
   but its "create token" link stays (#116).
@@ -82,13 +137,18 @@ description: The owner's calls for scarletkc/Hatoba that the repository doesn't 
 - Follow the platform: no tray icon on macOS, menus that behave like native ones, and Ctrl with the
   mouse wheel changes the terminal's font size, not the window's.
 
-### Decide or ask
+## Deciding on your own
+
+Stated only here.
 
 Decide yourself, and say what you chose in one line of the pull request or reply: all wording in
 every language, including strings the owner wrote earlier; layout and interaction details; which of
 two reasonable options to take. Don't hand these back as a list of uncertain spots, screenshots for
 the owner to judge, or a menu of options. When the owner asks "is this reasonable?" or "what do
 others do?", check comparable apps and come back with a decision.
+
+Fix a small problem you find outside the change along with it, and say what you fixed in the same
+line. Report a larger one and leave it alone.
 
 Ask the owner first about positioning copy and anything published under the owner's name, about
 departing from what comparable apps do in either direction, and about product scope: adding or
@@ -99,21 +159,26 @@ their pull request still gets these wrong after a review, keep their logic and r
 user or the model reads in an owner pull request, with `Co-authored-by: <contributor>` in its body
 (#234 became #242).
 
-## Shipping
+## Landing a change
+
+A pull request's title is a Conventional Commits header and becomes the squash commit on `main`:
+[Write commits](CONTRIBUTING.md#write-commits). The rest of this section is stated only here, for
+the owner's sessions.
 
 ### Commits and pull requests
 
 - On long work, commit a checkpoint whenever a milestone is done.
 - The pull request body is a few sentences on what changed and why, because it becomes the squash
   commit's body word for word. Skip the pull request template and its checklist.
-- A squash merge copies `Co-authored-by` trailers from the branch's commits into the commit on
-  `main`, so branch commits carry no AI co-author trailer.
 
 ### Review bots
 
 CodeRabbit, Devin Review and Codex review each pull request. CI decides the merge, not the bots.
 
-- Fix what a real user or maintainer plausibly runs into.
+- A bot's comment is a lead, not a verdict. Check its claim against the code, the docs or a primary
+  source before acting on it, and write no claim you couldn't confirm into code or docs as fact.
+- Fix what a real user or maintainer plausibly runs into. Add no guard or fallback for a case that
+  nothing can produce.
 - Decline the rest: reply in the thread with the reason, then resolve it.
 - After a round of fixes, ask for one more `@codex review` at most.
 - Comments you post on GitHub are the owner's words: first person, no AI footer. A problem that
