@@ -310,7 +310,7 @@ impl Item {
     }
 
     /// Wipes the `data` of an `ai_message` before dropping it: the item map keeps only the header
-    /// of a message part, because a long history must not stay in memory (spec §13.7).
+    /// of a message part, because a long history must not stay in memory.
     pub fn strip_message_data(&mut self) {
         if let Self::AiMessage(m) = self {
             std::mem::take(&mut m.data).zeroize();
@@ -344,8 +344,7 @@ impl Item {
         Self::from_plaintext_inner(bytes, false)
     }
 
-    /// For the in-memory item map: skips `AiMessage.data` without allocating or unescaping it (spec
-    /// §13.7).
+    /// For the in-memory item map: skips `AiMessage.data` without allocating or unescaping it.
     pub(crate) fn from_plaintext_stripped(bytes: &[u8]) -> Result<Self> {
         Self::from_plaintext_inner(bytes, true)
     }

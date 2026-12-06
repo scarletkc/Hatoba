@@ -445,7 +445,7 @@ export class TurnRunner {
         return this.answer(convId, call.id, mcpOffResult(mcp.server_name));
     }
     // The approvals the user chose for this conversation and saved on this device, which name the tab's host for
-    // commands and tools; and §13.5's commands that only read, in the tab's shell's syntax.
+    // commands and tools; and the commands that only read, in the tab's shell's syntax.
     const target = this.target();
     const host = target ? hostRefOf(target.tab) : null;
     const dialect = dialectOf(target?.tab.local?.kind);

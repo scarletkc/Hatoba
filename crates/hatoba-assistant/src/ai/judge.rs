@@ -172,7 +172,7 @@ const MAX_SCREEN_TAIL_LINES: usize = 10;
 const MAX_SCREEN_TAIL_CHARS: usize = 2_000;
 
 /// What the judge reads about the call `index` of the response `at` in `entries`, every entry
-/// of the conversation, as spec §13.5 lists it:
+/// of the conversation:
 ///
 /// - `host`: the conversation's host, as the system prompt names it: its display name, or its
 ///   quick-connect target.

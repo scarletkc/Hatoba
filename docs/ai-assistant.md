@@ -109,7 +109,7 @@ What does this error mean?
 
 ## 13.4 Tools
 
-The built-in tools are `read_terminal`, `run_command`, `send_input`, `read_file`, `edit_file`, `write_file`, `grep`, `glob`, `web_search`, and `fetch_url`; `read_skill` (§13.8), `search_tools` and `call_mcp_tool` (§13.9), and `memory` (§13.12) belong to their sections. Each tool's description in `crates/hatoba-assistant` states its limits.
+The built-in tools are `read_terminal`, `run_command`, `send_input`, `read_file`, `edit_file`, `write_file`, `grep`, `glob`, `web_search`, and `fetch_url`; `read_skill` (§13.8), `search_tools` and `call_mcp_tool` (§13.9), and `memory` (§13.12) belong to their sections. Each tool's description in `crates/hatoba-ai/src/tools/defs.rs` states its limits.
 
 - `run_command` runs a command with the user's login shell on a new exec channel of the tab's connection, without a PTY. It does not share the shell's working directory, environment, or sudo session, and its output does not appear in the terminal.
 - `send_input` types into the tab's terminal through the keyboard's path. A quiet second after the input is no sign that a command finished, so the tool points the model to `read_terminal` with `wait_seconds`. Stopping a turn sends nothing to the terminal, so a command started with `send_input` keeps running in the shell.

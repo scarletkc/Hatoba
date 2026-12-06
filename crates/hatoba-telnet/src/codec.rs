@@ -169,6 +169,7 @@ impl Telnet {
                     out.extend_from_slice(b"\r\n");
                     self.sent_crlf = true;
                 }
+                // Once binary is on, every byte goes as typed.
                 b'\n' if sent_crlf && !binary => {}
                 _ => out.push(byte),
             }

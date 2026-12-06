@@ -153,6 +153,7 @@ fn package_manager_in(dir: &Path) -> Option<PackageManager> {
     if !marker.exists() {
         return None;
     }
+    // Whatever the marker holds, it turns the in-app update off.
     let name = std::fs::read_to_string(marker).unwrap_or_default();
     let name = name.trim_start_matches('\u{feff}').trim();
     Some(match name.to_ascii_lowercase().as_str() {

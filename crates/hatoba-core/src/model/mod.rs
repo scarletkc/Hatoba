@@ -1,5 +1,5 @@
 //! The `type` discriminator lives *inside* the encrypted JSON only; no store ever sees it in the
-//! clear (spec §5.1).
+//! clear (spec §4.2).
 //!
 //! Every struct tolerates unknown fields and missing fields (`#[serde(default)]`) so devices on
 //! different app versions can read each other's data. Secret-bearing types implement `Debug` by

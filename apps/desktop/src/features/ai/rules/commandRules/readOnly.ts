@@ -806,7 +806,7 @@ function readsOnly({ words, globs }: Simple, dialect: ShellDialect): boolean {
 }
 
 /**
- * Whether each of a line's commands only reads (§13.5). In Command Prompt a `cd` only reads alone: it runs a
+ * Whether each of a line's commands only reads. In Command Prompt a `cd` only reads alone: it runs a
  * program of the current folder before one on PATH, so a command after `cd` could run one the folder holds.
  */
 export function reading(commands: readonly Simple[], dialect: ShellDialect): boolean[] {

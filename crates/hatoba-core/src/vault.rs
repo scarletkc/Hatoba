@@ -80,7 +80,7 @@ impl Drop for Unlocked {
     }
 }
 
-/// A conversation message part comes back without its `data` (spec §13.7); opening the
+/// A conversation message part comes back without its `data`; opening the
 /// conversation reads it again from the store ([`Vault::ai_entries`], [`Vault::ai_entries_from`]).
 pub(crate) fn decode_row(key: &[u8; 32], row: &ItemRow) -> Result<Option<Item>> {
     let Some(env) = row.envelope.as_deref().filter(|_| !row.deleted) else {
