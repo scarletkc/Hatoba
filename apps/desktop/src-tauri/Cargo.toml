@@ -8,7 +8,7 @@ repository.workspace = true
 rust-version.workspace = true
 publish = false
 # `src/bin/hatoba-cli.rs` is the second binary; the app is this one. `tauri dev` builds only the
-# app, so on Windows `scripts/dev/before-dev.mjs` builds `hatoba-cli` beside it (HOST-15).
+# app, so on Windows `scripts/dev/before-dev.mjs` builds `hatoba-cli` beside it.
 default-run = "hatoba-desktop"
 
 [lib]
@@ -17,7 +17,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.7", features = [] }
-# Reads the app's identifier and executable name for the `hatoba` command (HOST-15).
+# Reads the app's identifier and executable name for the `hatoba` command.
 serde_json.workspace = true
 
 [dependencies]
@@ -29,16 +29,16 @@ hatoba-ipc.workspace = true
 hatoba-local.workspace = true
 hatoba-telnet.workspace = true
 hatoba-ssh.workspace = true
-# WIN-10: the system tray on Windows and Linux.
+# The system tray on Windows and Linux.
 tauri = { version = "2.12", features = ["tray-icon"] }
 tauri-plugin-dialog = "2.8"
 tauri-plugin-clipboard-manager = "2.4"
 tauri-plugin-opener = "2.7"
-# AI-07: system notifications, and clicks on them, on every desktop platform.
+# System notifications, and clicks on them, on every desktop platform.
 tauri-plugin-notification = "2.6"
-# HOST-13: another launch hands `hatoba …` arguments to the running app.
+# Another launch hands `hatoba …` arguments to the running app.
 tauri-plugin-single-instance = "2.5"
-# Signed updates (spec §11). Same TLS stack as the update check below; no v1 .zip bundles.
+# Signed updates. Same TLS stack as the update check below; no v1 .zip bundles.
 tauri-plugin-updater = { version = "2.13", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 specta.workspace = true
@@ -59,12 +59,12 @@ dirs = "6"
 bytes.workspace = true
 async-trait.workspace = true
 futures.workspace = true
-# SFTP-05: whether a copy of a remote file changed since it was last written back.
+# Whether a copy of a remote file changed since it was last written back.
 sha2.workspace = true
 # The update check's status probe. Same features and TLS stack as hatoba-core's sync transport.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy", "socks"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-# Host import from other SSH clients (SSH-15): their ANSI and UTF-16 files, Tabby's YAML config,
+# Host import from other SSH clients: their ANSI and UTF-16 files, Tabby's YAML config,
 # and Xshell's `.xts` exports, which are zip files. Versions match hatoba-ai's own.
 encoding_rs = "0.8"
 serde_yaml_ng = "0.10"
@@ -85,7 +85,7 @@ tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(windows)'.dependencies]
 window-vibrancy = "0.8"
-# HOST-13: the user's PATH in HKCU\Environment.
+# The user's PATH in HKCU\Environment.
 winreg = "0.56"
 windows = { version = "0.62", features = [
   "Win32_UI_Input_KeyboardAndMouse",
@@ -106,7 +106,7 @@ windows = { version = "0.62", features = [
 gtk = "0.18"
 # `killpg` for the login shell that `SSH_AUTH_SOCK` is read from (platform/login_shell.rs).
 libc = "0.2"
-# WIN-10: whether a StatusNotifier host shows the tray icon. The opener and single-instance
+# Whether a StatusNotifier host shows the tray icon. The opener and single-instance
 # plugins already build it.
 zbus = "5"
 
@@ -122,7 +122,7 @@ security-framework = { version = "3.7.0", default-features = false, features = [
 security-framework-sys = { version = "2.17.0", default-features = false, features = ["OSX_10_15"] }
 
 [features]
-# Enables devtools in release builds. Never enabled for distributed builds (SEC-05).
+# Enables devtools in release builds. Never enabled for distributed builds.
 devtools = ["tauri/devtools"]
 
 [lints]

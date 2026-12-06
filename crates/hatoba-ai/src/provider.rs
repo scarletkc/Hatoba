@@ -1,5 +1,3 @@
-//! Provider configuration, base URL validation (AI-02) and the shared HTTP client.
-
 use std::fmt;
 use std::time::Duration;
 
@@ -13,7 +11,6 @@ use crate::chatgpt::{self, ChatgptAuth};
 use crate::error::AiError;
 use crate::net;
 
-/// The wire protocol a provider speaks (spec §13.2).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Protocol {
@@ -26,7 +23,7 @@ pub enum Protocol {
     Responses,
     /// TypeSafe's System One decision format: `POST {base_url}/systemone`, or the model's own URL
     /// on Workers AI (see [`decision`](crate::decision)). Such a provider answers decision
-    /// questions for the judge of Auto mode (AI-47) and cannot chat.
+    /// questions for the judge of Auto mode and cannot chat.
     SystemOne,
 }
 
@@ -34,11 +31,9 @@ pub enum Protocol {
 /// System One always use `Authorization: Bearer`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AuthHeader {
-    /// `x-api-key: <key>`.
     #[default]
     #[serde(rename = "x-api-key")]
     XApiKey,
-    /// `Authorization: Bearer <key>`.
     #[serde(rename = "authorization")]
     Authorization,
 }
@@ -48,15 +43,13 @@ pub enum AuthHeader {
 pub struct ProviderConfig {
     /// The provider's protocol.
     pub protocol: Protocol,
-    /// Base URL as entered, e.g. `https://api.openai.com/v1` or `https://api.anthropic.com`.
     pub base_url: String,
     /// API key; may be empty for local servers (no auth header is sent then).
     pub api_key: Zeroizing<String>,
-    /// Header for the key (`anthropic` only).
     pub auth_header: AuthHeader,
-    /// Signed in with a ChatGPT account instead of a key (AI-52): `responses` at
-    /// [`chatgpt::BASE_URL`], with an access token of the account's session on this device.
-    /// Its requests always stream and group function tools in [`chatgpt::NAMESPACE`].
+    /// Signed in with a ChatGPT account instead of a key: `responses` at [`chatgpt::BASE_URL`],
+    /// with an access token of the account's session on this device. Its requests always stream and
+    /// group function tools in [`chatgpt::NAMESPACE`].
     pub chatgpt: Option<ChatgptAuth>,
 }
 
@@ -85,7 +78,6 @@ const CHATGPT_503_RETRIES: u32 = 2;
 const CHATGPT_503_WAIT: Duration = Duration::from_secs(1);
 
 impl ProviderConfig {
-    /// Whether the provider signs in with a ChatGPT account (AI-52).
     #[must_use]
     pub fn is_chatgpt(&self) -> bool {
         self.chatgpt.is_some()
@@ -127,8 +119,6 @@ impl ProviderConfig {
         }
     }
 
-    /// The error of a failed response: the provider's message, and on the ChatGPT route a message
-    /// that says what to do and the request ID.
     pub(crate) async fn error(
         &self,
         response: reqwest::Response,
@@ -159,7 +149,6 @@ impl ProviderConfig {
     }
 }
 
-/// `Authorization: Bearer <token>`, marked sensitive.
 fn bearer(token: &str) -> Result<HeaderMap, AiError> {
     let mut value = HeaderValue::from_str(&Zeroizing::new(format!("Bearer {}", token.trim())))
         .map_err(|_| AiError::Config("the access token cannot be sent in a header".into()))?;
@@ -202,28 +191,21 @@ impl ProviderConfig {
     }
 }
 
-/// A thinking level (AI-05), lowest first. A request without one uses the provider's default
-/// depth, which the panel calls Default.
+/// A thinking level, lowest first. A request without one uses the provider's default depth, which
+/// the panel calls Default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Effort {
-    /// `low`.
     Low,
-    /// `medium`.
     Medium,
-    /// `high`.
     High,
-    /// `xhigh` (Extra High).
     Xhigh,
-    /// `max`.
     Max,
 }
 
 impl Effort {
-    /// Every level, lowest first.
     pub const ALL: [Self; 5] = [Self::Low, Self::Medium, Self::High, Self::Xhigh, Self::Max];
 
-    /// The levels a model offers while what it supports is unknown.
     pub const UNKNOWN_MODEL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
 
     /// The value of Anthropic's `output_config.effort`, of Chat Completions' `reasoning_effort`
@@ -240,13 +222,10 @@ impl Effort {
     }
 }
 
-/// A model as a request needs it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ModelSpec {
-    /// The provider's model id.
     pub id: String,
-    /// Context window in tokens, when known.
     pub context_window: Option<u64>,
     /// Output limit in tokens, when known. Anthropic requests send it as `max_tokens`
     /// (16,000 when unknown, at most 128,000).
@@ -255,13 +234,10 @@ pub struct ModelSpec {
     /// by the user, or from models.dev); empty when it accepts none. Unknown
     /// means [`Effort::UNKNOWN_MODEL`].
     pub efforts: Option<Vec<Effort>>,
-    /// Whether the model supports adaptive thinking (Anthropic's model list, or models.dev),
-    /// when known.
     pub adaptive_thinking: Option<bool>,
 }
 
 impl ModelSpec {
-    /// A model with only an id.
     #[must_use]
     pub fn new(id: impl Into<String>) -> Self {
         Self {
@@ -270,7 +246,6 @@ impl ModelSpec {
         }
     }
 
-    /// The thinking levels the model offers: the known ones, or [`Effort::UNKNOWN_MODEL`].
     #[must_use]
     pub fn efforts(&self) -> &[Effort] {
         self.efforts.as_deref().unwrap_or(&Effort::UNKNOWN_MODEL)
@@ -291,8 +266,6 @@ impl ModelSpec {
     }
 }
 
-/// Checks a provider, SearXNG or MCP base URL (AI-02) and returns it parsed: `http` or `https`,
-/// for any host. URLs with credentials, without a host, or with another scheme are refused.
 pub fn validate_base_url(base_url: &str) -> Result<Url, AiError> {
     let mut url = Url::parse(base_url.trim())
         .map_err(|_| AiError::InvalidUrl("the base URL is not a valid URL".into()))?;
@@ -313,7 +286,6 @@ pub fn validate_base_url(base_url: &str) -> Result<Url, AiError> {
     }
 }
 
-/// Connect timeout of provider and search requests.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Longest silence while reading a response. Streams have no overall timeout: a long answer can
 /// take many minutes, but a provider that sends nothing for this long is gone.
@@ -321,9 +293,6 @@ const READ_TIMEOUT: Duration = Duration::from_secs(300);
 /// Redirects followed, and only within the same origin so a key never reaches another host.
 const MAX_REDIRECTS: usize = 5;
 
-/// The builder behind [`http_client`]: rustls with the ring provider, connect timeout 15 s, read
-/// (idle) timeout 5 minutes and no overall timeout, User-Agent `Hatoba/<version>`, and redirects
-/// followed only within the same origin.
 fn client_builder() -> reqwest::ClientBuilder {
     net::ensure_crypto_provider();
     reqwest::Client::builder()
@@ -347,10 +316,6 @@ fn client_builder() -> reqwest::ClientBuilder {
         }))
 }
 
-/// The client for provider and search requests: rustls with the ring provider, connect timeout
-/// 15 s, read (idle) timeout 5 minutes and no overall timeout, User-Agent `Hatoba/<version>`,
-/// the system proxy, and redirects followed only within the same origin.
-///
 /// Build it once and share it (cloning is cheap); it holds a connection pool bound to the tokio
 /// runtime it is first used on. Every request to a provider, SearXNG or MCP server uses it.
 #[must_use]
@@ -358,7 +323,6 @@ pub fn http_client() -> reqwest::Client {
     http_client_through(None)
 }
 
-/// As [`http_client`], through `proxy` instead of the system proxy when one is given.
 #[must_use]
 pub fn http_client_through(proxy: Option<reqwest::Proxy>) -> reqwest::Client {
     let builder = client_builder();
@@ -427,14 +391,12 @@ mod tests {
             .unwrap();
         assert!(h.is_empty(), "an empty key sends no auth header");
 
-        // Responses: a bearer token whatever the auth header says.
         let h = config(Protocol::Responses, "k5", AuthHeader::XApiKey)
             .headers()
             .unwrap();
         assert_eq!(h[AUTHORIZATION], "Bearer k5");
         assert_eq!(h.len(), 1);
 
-        // System One: always a bearer token, and nothing when the key is empty.
         let h = config(Protocol::SystemOne, "k4", AuthHeader::XApiKey)
             .headers()
             .unwrap();
@@ -459,7 +421,6 @@ mod tests {
             efforts,
             ..ModelSpec::new("m")
         };
-        // Unknown: Low to High.
         let unknown = with(None);
         assert_eq!(unknown.efforts(), &[Low, Medium, High]);
         assert_eq!(unknown.effort_for(None), None);
@@ -469,7 +430,6 @@ mod tests {
         let opus_4_6 = with(Some(vec![Low, Medium, High, Max]));
         assert_eq!(opus_4_6.effort_for(Some(Xhigh)), Some(High));
         assert_eq!(opus_4_6.effort_for(Some(Max)), Some(Max));
-        // None offered, or none at or below the choice: Default.
         assert_eq!(with(Some(vec![])).effort_for(Some(High)), None);
         assert_eq!(with(Some(vec![High, Max])).effort_for(Some(Low)), None);
         assert_eq!(

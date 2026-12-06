@@ -4,7 +4,7 @@ import { hardRule, namedCommand, passwordPrompt } from "./autoRules";
 
 const command = (line: string) => hardRule({ kind: "run_command", args: { command: line } });
 
-describe("the commands Auto always asks about (AI-47)", () => {
+describe("the commands Auto always asks about", () => {
   it("asks for recursive rm, with any recursive option", () => {
     for (const line of [
       "rm -r /tmp/x",
@@ -104,7 +104,7 @@ describe("the commands Auto always asks about (AI-47)", () => {
   });
 });
 
-describe("the commands Auto always asks about in PowerShell and Command Prompt (AI-47)", () => {
+describe("the commands Auto always asks about in PowerShell and Command Prompt", () => {
   const ps = (line: string) => hardRule({ kind: "run_command", args: { command: line }, dialect: "powershell" });
   const cmd = (line: string) => hardRule({ kind: "run_command", args: { command: line }, dialect: "cmd" });
 
@@ -218,7 +218,7 @@ describe("the commands Auto always asks about in PowerShell and Command Prompt (
   });
 });
 
-describe("a line send_input submits (AI-47)", () => {
+describe("a line send_input submits", () => {
   it("asks before Backspace can turn harmless text into a destructive command", () => {
     const args = { text: "shx", keys: ["backspace", ...Array.from("utdown"), "enter"] };
     expect(hardRule({ kind: "send_input", args, screen: "$ " })).toEqual({ kind: "editing_submission" });
@@ -362,9 +362,7 @@ describe("a line send_input submits (AI-47)", () => {
     expect(typed("kc@db1:~$", { text: "rm " })).toBeNull();
     expect(typed("kc@db1:~$ rm", { text: "-rf /data\n" })).toEqual({ kind: "command", command: "rm -r" });
     expect(typed("kc@db1:~$ rm", { text: "-rf /data", key: "enter" })).toEqual({ kind: "command", command: "rm -r" });
-    // A word split in two.
     expect(typed("kc@db1:~$ sudo shut", { text: "down -h now\n" })).toEqual({ kind: "command", command: "shutdown" });
-    // Until it submits, only the text counts.
     expect(typed("kc@db1:~$ rm", { text: "-rf /data" })).toBeNull();
   });
 
@@ -389,30 +387,26 @@ describe("a line send_input submits (AI-47)", () => {
       expect(typed(prompt, { text: "sudo reboot\n" }), prompt).toEqual({ kind: "command", command: "reboot" });
       expect(typed(`${prompt} ls`, { text: " -la /srv\n" }), prompt).toBeNull();
     }
-    // A prompt without a trailing space, right before what was typed.
     expect(typed("root@db1:~#rm", { text: " -rf /data\n" })).toEqual({ kind: "command", command: "rm -r" });
     expect(typed("kc@mac%halt", { key: "enter" })).toEqual({ kind: "command", command: "halt" });
   });
 
   it("asks when the cursor's line only mentions one, since a false alarm costs a click", () => {
-    // A question about one, which the answer confirms.
     expect(typed("Proceed with shutdown of web2? [y/N]", { text: "y", key: "enter" })).toEqual({
       kind: "command",
       command: "shutdown",
     });
-    // A working directory named like one.
     expect(typed("deploy@web1:~/backups/dd$", { text: "ls\n" })).toEqual({ kind: "command", command: "dd" });
     expect(typed("Do you want to continue? [Y/n]", { text: "y", key: "enter" })).toBeNull();
   });
 
   it("checks the cursor's line for hidden characters", () => {
     expect(typed("kc@db1:~$ ls\u200b", { key: "enter" })).toEqual({ kind: "hidden" });
-    // Until it submits, only the text counts.
     expect(typed("kc@db1:~$ ls\u200b", { text: " -la" })).toBeNull();
   });
 });
 
-describe("hidden characters (AI-47)", () => {
+describe("hidden characters", () => {
   it("send a command or typed text with hidden or bidirectional characters to the card", () => {
     expect(command("echo ‮/ fr- mr")).toEqual({ kind: "hidden" });
     expect(command("ls​ -la")).toEqual({ kind: "hidden" });
@@ -430,7 +424,7 @@ describe("hidden characters (AI-47)", () => {
   });
 });
 
-describe("password prompts (AI-47)", () => {
+describe("password prompts", () => {
   it("recognize a prompt for a password or passphrase in the screen's last line", () => {
     for (const line of [
       "Password:",
@@ -465,14 +459,12 @@ describe("password prompts (AI-47)", () => {
       kind: "password",
     });
     expect(hardRule({ kind: "send_input", args: { key: "enter" }, screen })).toEqual({ kind: "password" });
-    // Only the last line counts: the prompt was answered.
     expect(hardRule({ kind: "send_input", args: { text: "y" }, screen: `${screen}\nRestart nginx? [y/N]` })).toBeNull();
-    // run_command does not type into the screen.
     expect(hardRule({ kind: "run_command", args: { command: "uptime" }, screen })).toBeNull();
   });
 });
 
-describe("MCP servers set to Always ask, and tools that cannot be found (AI-47)", () => {
+describe("MCP servers set to Always ask, and tools that cannot be found", () => {
   const info = (always_ask: boolean): McpToolInfo => ({
     server_id: "s1",
     server_name: "github",
@@ -498,7 +490,6 @@ describe("MCP servers set to Always ask, and tools that cannot be found (AI-47)"
       hardRule({ kind: "mcp", args: { repo: "scarletkc/infra", title: "staging disk full" }, mcp: info(false) }),
     ).toBeNull();
     expect(hardRule({ kind: "mcp", args: {}, mcp: null })).toEqual({ kind: "mcp_unknown" });
-    // Those come first.
     expect(hardRule({ kind: "mcp", args: { command: "rm -rf /" }, mcp: info(true) })).toEqual({
       kind: "mcp_always_ask",
     });
@@ -512,7 +503,6 @@ describe("MCP servers set to Always ask, and tools that cannot be found (AI-47)"
       kind: "command",
       command: "shutdown",
     });
-    // A command given as a list of words.
     expect(mcp({ command: "rm", args: ["-rf", "/srv/old"] })).toEqual({ kind: "command", command: "rm -r" });
     expect(mcp({ script: "#!/bin/sh\nset -e\nmkfs.ext4 /dev/sdb1\n" })).toEqual({
       kind: "command",
@@ -536,7 +526,6 @@ describe("MCP servers set to Always ask, and tools that cannot be found (AI-47)"
     expect(mcp({ title: "invoice\u202efdp.exe" })).toEqual({ kind: "hidden" });
     expect(mcp({ items: [{ text: "ok\x1b[2J" }] })).toEqual({ kind: "hidden" });
     expect(mcp({ text: "ls\u200b -la" })).toEqual({ kind: "hidden" });
-    // In a key too.
     expect(mcp({ "path\u202e": "a" })).toEqual({ kind: "hidden" });
   });
 

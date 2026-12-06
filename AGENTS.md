@@ -57,6 +57,8 @@ Stated only here.
   and why a decision was made.
 - Comments say why, not what: a reason, an invariant, a trap, or a fact about an external system.
   Before writing a comment that explains what code does, try a better name or a smaller function.
+- The spec has no requirement IDs. Code, tests and comments cite a section only for a rule, a format
+  or a protocol they keep.
 
 ## Copy and UI
 

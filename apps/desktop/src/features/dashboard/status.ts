@@ -4,7 +4,6 @@ import type { HostReadout } from "./readings";
 
 type T = ReturnType<typeof useT>;
 
-/** The badge on the OS icon: green while it reads or answers, orange when it needs the user, red when it failed. */
 export function statusColor(readout: HostReadout | undefined, leftOut: boolean): string {
   if (leftOut || !readout) return "var(--fg3)";
   switch (readout.phase) {
@@ -23,7 +22,6 @@ export function statusColor(readout: HostReadout | undefined, leftOut: boolean):
 
 type Tone = "normal" | "warn" | "error" | "dim";
 
-/** What the host's status says in words, and whether it is a problem. */
 export function statusText(t: T, readout: HostReadout | undefined): { text: string; tone: Tone } {
   const r = readout;
   switch (r?.phase ?? "waiting") {
@@ -52,10 +50,6 @@ export function statusText(t: T, readout: HostReadout | undefined): { text: stri
   }
 }
 
-/**
- * The status as a card shows it in place of readings: an icon (none while connecting, which spins), a short
- * title, and the reason apart from it.
- */
 export function statusParts(
   t: T,
   readout: HostReadout | undefined,
@@ -81,7 +75,6 @@ export function statusParts(
     case "failed":
       return { icon: "warning-circle", title: t("dashboard.state.failed"), detail: reason, tone: "error" };
     default:
-      // Waiting, or connected before the first reading.
       return { icon: "hourglass-medium", title: statusText(t, r).text, detail: null, tone: "dim" };
   }
 }

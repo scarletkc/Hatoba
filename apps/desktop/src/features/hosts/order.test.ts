@@ -37,7 +37,6 @@ describe("moveHosts", () => {
   });
 
   it("moves hosts after the last host listed that stays", () => {
-    // A group page lists b and d: dropping b at its end puts it right after d, before e.
     expect(moveHosts(order, ["b", "d"], ["b"], null)).toEqual(["a", "c", "d", "b", "e"]);
   });
 

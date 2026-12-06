@@ -1,6 +1,7 @@
-/* The input area's + menu with its two lists, Skills and MCP Tools, and `/mcp` (AI-50), which shows
- * the MCP servers (AI-30) as MCP Tools does. All have the same width and rows, so they read as menus
- * of one kind. */
+/*
+ * The input area's + menu with its two lists, Skills and MCP Tools, and `/mcp`, which shows the MCP
+ * servers as MCP Tools does. All have the same width and rows, so they read as menus of one kind.
+ */
 
 .button {
   position: relative;
@@ -16,7 +17,7 @@
   color: var(--fg2);
 }
 
-/* The + button, while a server the conversation uses has failed (AI-32). */
+/* The + button, while a server the conversation uses has failed. */
 .failedDot {
   position: absolute;
   top: 3px;
@@ -130,7 +131,7 @@
   display: contents;
 }
 
-/* MCP Tools, while a server the conversation uses has failed (AI-32). */
+/* MCP Tools, while a server the conversation uses has failed. */
 .itemDot {
   flex: none;
   width: 6px;

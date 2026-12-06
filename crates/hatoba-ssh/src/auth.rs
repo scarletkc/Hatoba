@@ -1,6 +1,3 @@
-//! Authentication of one SSH hop: password, private key, agent, none,
-//! keyboard-interactive, ask and agent-then-ask (SSH-01, SSH-02, SSH-08, SSH-09).
-
 use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::task::Poll;
@@ -32,9 +29,7 @@ pub(crate) struct AuthContext<'a> {
     pub interactive: Option<&'a Arc<dyn KeyboardInteractive>>,
     pub clock: &'a Arc<ConnectClock>,
     pub shared: &'a Arc<SessionShared>,
-    /// The ssh-agent sockets this hop tries (SSH-09); empty uses the platform's agent.
     pub agent_sockets: &'a [String],
-    /// The waits of the banners shown to the user, from the handler ([`answer`]).
     pub banners: &'a Mutex<mpsc::UnboundedReceiver<BannerWait>>,
 }
 
@@ -57,12 +52,10 @@ async fn answer<F: Future>(ctx: &AuthContext<'_>, request: F) -> Result<F::Outpu
             () = any_ended(&mut waits) => break Err(SshError::cancelled()),
         }
     };
-    // A banner that came with the answer has nothing left to wait for either.
     while banners.try_recv().is_ok() {}
     answer
 }
 
-/// Ends once one of `waits` does.
 fn any_ended(waits: &mut [BannerWait]) -> impl Future<Output = ()> + '_ {
     poll_fn(move |cx| {
         if waits.iter_mut().any(|w| w.as_mut().poll(cx).is_ready()) {
@@ -73,8 +66,6 @@ fn any_ended(waits: &mut [BannerWait]) -> impl Future<Output = ()> + '_ {
     })
 }
 
-/// Authenticates `handle` as `ctx.username`. On failure the error is
-/// classified ([`SshErrorKind::AuthFailed`], [`SshErrorKind::Cancelled`], ...).
 pub(crate) async fn authenticate(
     handle: &mut Handle<ClientHandler>,
     ctx: &AuthContext<'_>,
@@ -128,12 +119,10 @@ pub(crate) async fn authenticate(
 const AGENT_EXHAUSTED: &str =
     "the server closed the connection while ssh-agent identities were tried";
 
-/// Whether `err` is the [`AGENT_EXHAUSTED`] failure of [`AuthMethod::AgentThenAsk`].
 pub(crate) fn agent_exhausted(err: &SshError) -> bool {
     err.kind == SshErrorKind::Disconnected && err.message.starts_with(AGENT_EXHAUSTED)
 }
 
-/// [`AuthMethod::AgentThenAsk`]: the ssh-agent identities, then [`ask`].
 async fn agent_then_ask(
     handle: &mut Handle<ClientHandler>,
     ctx: &AuthContext<'_>,
@@ -146,7 +135,6 @@ async fn agent_then_ask(
         match agent_auth(handle, ctx).await {
             Ok(()) => return Ok(()),
             Err(e) if e.kind == SshErrorKind::Disconnected => return Err(exhausted(e)),
-            // No agent, an empty one, or no identity accepted: go on with the next method.
             Err(e) if matches!(e.kind, SshErrorKind::AuthFailed | SshErrorKind::Other) => {
                 tracing::debug!("ssh-agent did not authenticate: {}", e.message);
                 rejected = e.kind == SshErrorKind::AuthFailed;
@@ -233,8 +221,6 @@ async fn password_auth(
     keyboard_interactive(handle, ctx, Some(password)).await
 }
 
-/// Interprets an authentication result: success, continue with a second
-/// factor (partial success), or a classified failure.
 async fn finish(
     handle: &mut Handle<ClientHandler>,
     ctx: &AuthContext<'_>,
@@ -265,7 +251,6 @@ fn fail_if_disconnected(ctx: &AuthContext<'_>, remaining: &MethodSet) -> Result<
     Err(connection_lost(ctx))
 }
 
-/// Why the connection ended during authentication.
 fn connection_lost(ctx: &AuthContext<'_>) -> SshError {
     match ctx.shared.reason() {
         Some(CloseReason::Error(e)) => e.with_context("connection lost during authentication"),
@@ -285,9 +270,7 @@ fn auth_failed(what: &str, offered: Option<&MethodSet>) -> SshError {
     SshError::new(SshErrorKind::AuthFailed, format!("{what}{methods}"))
 }
 
-/// Runs keyboard-interactive rounds. If `password` is given, the first lone
-/// password-looking prompt is answered with it (once); everything else goes to
-/// the [`KeyboardInteractive`] callback.
+/// The first lone password-looking prompt is answered with `password` (once), if given.
 async fn keyboard_interactive(
     handle: &mut Handle<ClientHandler>,
     ctx: &AuthContext<'_>,
@@ -446,7 +429,7 @@ async fn agent_auth(
     ))
 }
 
-/// Best RSA signature hash the server accepts (`None` = legacy `ssh-rsa`).
+/// `None` = legacy `ssh-rsa`.
 async fn rsa_hash(handle: &Handle<ClientHandler>, is_rsa: bool) -> Option<HashAlg> {
     if is_rsa {
         handle

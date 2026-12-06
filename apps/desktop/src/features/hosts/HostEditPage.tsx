@@ -43,21 +43,19 @@ interface Form {
   port: string;
   username: string;
   authKind: AuthKind;
-  /** Only used when typing a new/replacement password. The saved password is never loaded (HOST-08). */
+  /** The saved password is never loaded. */
   password: string;
   replacing: boolean;
   keyId: string | null;
   groupId: string | null;
   tags: string[];
   jumpHostId: string | null;
-  /** SSH-13: with a jump host, the jump host's choice applies instead. */
+  /** With a jump host, the jump host's choice applies instead. */
   proxyMode: ProxyMode;
   proxyId: string | null;
   note: string;
-  /** What the AI assistant is told about the host (AI-37). */
   aiNotes: string;
   favorite: boolean;
-  /** Environment variables sent when a terminal opens (SSH-14). */
   env: EnvRow[];
 }
 
@@ -120,11 +118,8 @@ export function HostEditPage({
 }: {
   hostId: string | null;
   groupId: string | null;
-  /** The group whose hosts Back and Save return to, or null for every host. */
   back: string | null;
-  /** A quick-connect target the new host starts from (HOST-12). */
   prefill?: QuickTarget;
-  /** What a new host carries over from the Telnet editor's form, when the protocol was switched. */
   draft?: HostDraft;
 }) {
   const t = useT();
@@ -307,7 +302,7 @@ export function HostEditPage({
     [hosts, hostId, t],
   );
 
-  // SSH-13: one value per choice, so the picker can hold "a saved proxy" as well.
+  // One value per choice, so the picker can hold "a saved proxy" as well.
   const proxyValue = form.proxyMode === "proxy" ? `proxy:${form.proxyId ?? ""}` : form.proxyMode;
   const defaultProxy = proxies.find((p) => p.id === defaultProxyId);
   // A default deleted on another device stays set here, and connecting fails rather than going direct.
@@ -659,7 +654,6 @@ export function HostEditPage({
   );
 }
 
-/** True if following jump-host links from `start` ever reaches `target` (which would make a loop). */
 function jumpChainReaches(hosts: HostView[], start: string, target: string): boolean {
   const byId = new Map(hosts.map((h) => [h.id, h]));
   const seen = new Set<string>();

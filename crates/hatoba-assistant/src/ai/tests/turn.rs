@@ -1,5 +1,3 @@
-//! Failed turns, retries, the thinking level (AI-05) and unknown models.
-
 use super::*;
 
 #[tokio::test]
@@ -27,7 +25,6 @@ async fn a_provider_error_ends_the_turn_and_retry_goes_on() {
     assert_eq!(entries.len(), 2);
     assert!(matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "Recovered."));
 
-    // The conversation ends with the model's answer: nothing to retry.
     let refused = f.retry(&conv, f.context()).unwrap_err();
     assert_eq!(refused.code, ErrorCode::InvalidInput);
     assert_eq!(f.requests().await.len(), 2);
@@ -38,14 +35,11 @@ async fn a_reply_without_an_answer_ends_the_turn_as_empty_and_retry_leaves_it_ou
     let finish =
         |reason: &str| json!({"choices": [{"index": 0, "delta": {}, "finish_reason": reason}]});
     let f = Fixture::new(vec![
-        // Reasoning only.
         sse(&[
             json!({"choices": [{"index": 0, "delta": {"role": "assistant", "reasoning_content": "Thinking it over."}}]}),
             finish("stop"),
         ]),
-        // Blank text.
         sse(&[text_delta(" \n "), finish("stop")]),
-        // Cut off before any text: the output limit is what the panel names.
         sse(&[
             json!({"choices": [{"index": 0, "delta": {"reasoning_content": "Still thinking."}}]}),
             finish("length"),
@@ -63,7 +57,6 @@ async fn a_reply_without_an_answer_ends_the_turn_as_empty_and_retry_leaves_it_ou
     assert!(matches!(&entries[1].body, EntryBody::Assistant(a)
         if a.text.is_empty() && a.reasoning.as_deref() == Some("Thinking it over.")));
 
-    // The empty reply is no answer, so there is something to retry.
     let retry = f.retry(&conv, f.context()).unwrap();
     assert_eq!(retry.ended().await, AiTurnEndReason::Empty);
     f.idle(&conv).await;
@@ -77,7 +70,6 @@ async fn a_reply_without_an_answer_ends_the_turn_as_empty_and_retry_leaves_it_ou
     assert_eq!(entries.len(), 5);
     assert!(matches!(&entries[4].body, EntryBody::Assistant(a) if a.text == "Recovered."));
 
-    // Every request leaves the empty replies out.
     let requests = f.requests().await;
     assert_eq!(requests.len(), 4);
     for body in &requests {
@@ -89,7 +81,6 @@ async fn a_reply_without_an_answer_ends_the_turn_as_empty_and_retry_leaves_it_ou
     }
 }
 
-/// The level the stored conversation keeps (AI-05).
 fn stored_effort(f: &Fixture, conversation_id: &str) -> Option<CoreEffort> {
     lock(&f.vault)
         .get(conversation_id)
@@ -128,7 +119,6 @@ async fn the_thinking_level_goes_with_every_request_and_stays_with_the_conversat
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
 
-    // A refused level: the request goes again without it, and the panel hears about it.
     let (_, sink) = f
         .send_with(Some(&conv), "again", at(Some(AiEffort::Low)))
         .await;
@@ -143,7 +133,6 @@ async fn the_thinking_level_goes_with_every_request_and_stays_with_the_conversat
     );
     assert_eq!(stored_effort(&f, &conv), Some(CoreEffort::Low));
 
-    // Default sends nothing and is stored as no level.
     let (started, sink) = f.send_with(Some(&conv), "plain", at(None)).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
@@ -161,7 +150,6 @@ async fn the_thinking_level_goes_with_every_request_and_stays_with_the_conversat
         [Some("high"), Some("high"), Some("low"), None, None]
     );
 
-    // A retry at another level is the one the conversation keeps.
     let retry = f.retry(&conv, at(Some(AiEffort::Medium))).unwrap_err();
     assert_eq!(retry.code, ErrorCode::InvalidInput, "nothing to retry");
     assert_eq!(stored_effort(&f, &conv), None);

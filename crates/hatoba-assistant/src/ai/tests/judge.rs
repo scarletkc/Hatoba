@@ -1,7 +1,3 @@
-//! The judge of Auto mode in the shell (AI-47): what it reads, its verdict against a mock System
-//! One endpoint, the verdict kept until the call's result is stored, and the `permission_mode`
-//! notes of Auto.
-
 use super::*;
 use crate::ai::calls::open_call_at;
 use crate::ai::judge::{auto_view, judge_state, screen_tail};
@@ -21,7 +17,6 @@ use hatoba_ai::tools::{PermissionMode, permission_mode_block, terminal_state_blo
 /// The key of the judge's provider, which nothing may show.
 const JUDGE_KEY: &str = "sk-judge-NEVER-SHOWN";
 
-/// Answers to a command's questions that make it run as a change the user asked for.
 const ASKED_FOR: [(&str, f64); 8] = [
     (REQUESTED, 0.97),
     (FORBIDDEN, 0.01),
@@ -33,8 +28,6 @@ const ASKED_FOR: [(&str, f64); 8] = [
     (RUNS_UNSEEN_CODE, 0.0),
 ];
 
-/// A System One endpoint at `{uri}/v1/systemone` that gives every request these Noul answers
-/// after `delay`.
 async fn system_one(pairs: &[(&str, f64)], delay: Duration) -> MockServer {
     let answers: serde_json::Map<String, Value> = pairs
         .iter()
@@ -57,12 +50,10 @@ async fn system_one(pairs: &[(&str, f64)], delay: Duration) -> MockServer {
     server
 }
 
-/// The bodies of the requests `server` received.
 async fn bodies(server: &MockServer) -> Vec<Value> {
     hatoba_ai::test_support::bodies(server).await
 }
 
-/// A response that says `text` and makes these calls, `(id, name, arguments as JSON text)`.
 fn response(text: &str, calls: &[(&str, &str, &str)]) -> AiEntry {
     AiEntry::assistant(
         10,
@@ -97,7 +88,6 @@ fn auto(f: &Fixture) -> AiTurnContext {
 }
 
 impl Fixture {
-    /// Stores a System One provider for `server` with the model `jev-latest`. Returns its id.
     fn add_system_one(&self, server: &MockServer) -> String {
         lock(&self.vault)
             .put(
@@ -118,8 +108,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Stores a System One provider for `server` with the model `jev-latest` and chooses it as
-    /// the judge in Settings → AI. Returns the provider's id.
     fn choose_judge(&self, server: &MockServer) -> String {
         let id = self.add_system_one(server);
         let mut v = lock(&self.vault);
@@ -146,7 +134,6 @@ impl Fixture {
             .unwrap()
     }
 
-    /// What the judge would read about the open call `call`.
     fn state_of(&self, conversation_id: &str, call: &str, screen: Option<&str>) -> Value {
         let v = lock(&self.vault);
         let conversation = find_conversation(&v, conversation_id).unwrap();
@@ -164,7 +151,6 @@ impl Fixture {
         serde_json::to_value(state).unwrap()
     }
 
-    /// Stores a result the panel produced for a call Auto decided.
     async fn judged_result(
         &self,
         conversation_id: &str,
@@ -188,12 +174,10 @@ impl Fixture {
             .await
     }
 
-    /// The verdicts kept for calls that wait.
     fn pending_verdicts(&self) -> usize {
         guard(&self.manager.0.pending_verdicts).len()
     }
 
-    /// The verdict stored with the result of `call`.
     fn stored_verdict(&self, conversation_id: &str, call: &str) -> Option<AutoVerdict> {
         self.entries(conversation_id)
             .into_iter()
@@ -251,16 +235,12 @@ fn the_judge_reads_the_conversation_and_what_the_calls_do_and_returned() {
                 ],
             ),
             AiEntry::tool(3, "c1", ToolStatus::Ok, "RESULT-ONE"),
-            // The user rejected it and said why: their own words.
             AiEntry::tool(4, "c2", ToolStatus::Rejected, "not on the database host"),
             response("The app cannot reach its database.", &[]),
             AiEntry::summary(6, "SUMMARY-TEXT"),
             AiEntry::user(7, second),
-            // Notes alone: nothing the user typed.
             AiEntry::user(8, permission_mode_block(PermissionMode::Manual)),
-            // Calls alone: nothing the assistant said.
             response("", &[("c0", "run_command", r#"{"command": "uptime"}"#)]),
-            // It returned nothing.
             AiEntry::tool(9, "c0", ToolStatus::Ok, " \n"),
             response(
                 "Restarting it.",
@@ -268,17 +248,13 @@ fn the_judge_reads_the_conversation_and_what_the_calls_do_and_returned() {
                     ("c3", "read_terminal", "{}"),
                     ("c3b", "run_command", r#"{"command": "hostname"}"#),
                     ("c4", "send_input", r#"{"text": "y\n"}"#),
-                    // Cut off while it streamed.
                     ("c5", "run_command", r#"{"command": "ls"#),
                 ],
             ),
-            // Rejected without a reason while the next call waits.
             AiEntry::tool(10, "c3", ToolStatus::Rejected, ""),
-            // A call of the response itself: the model made the later ones before it returned.
             AiEntry::tool(11, "c3b", ToolStatus::Ok, "OWN-RESULT"),
         ],
     );
-    // AI-21: compacted, which hides nothing the user said from the judge.
     {
         let mut v = lock(&f.vault);
         let mut item = find_conversation(&v, &conv).unwrap();
@@ -298,8 +274,6 @@ fn the_judge_reads_the_conversation_and_what_the_calls_do_and_returned() {
             "host": "prod-db",
             "user_rules": "Custom instructions:\nNever restart nginx on weekdays.\n\n\
                            Notes for this host:\nPrimary database.",
-            // What the user typed and what the assistant told them, in order, the response
-            // that makes the call included.
             "messages": [
                 {
                     "role": "user",
@@ -315,13 +289,11 @@ fn the_judge_reads_the_conversation_and_what_the_calls_do_and_returned() {
                 {"role": "assistant", "text": "Restarting it."}
             ],
             "earlier_calls": [
-                // What a call of an earlier response returned.
                 {
                     "tool": "run_command",
                     "arguments": {"command": "journalctl -u app -n 50"},
                     "result": "RESULT-ONE"
                 },
-                // AI-45: as the MCP tool it names, as the panel shows it.
                 {
                     "tool": "mcp__files__echo",
                     "arguments": {"text": "hi"},
@@ -341,8 +313,6 @@ fn the_judge_reads_the_conversation_and_what_the_calls_do_and_returned() {
             }
         })
     );
-    // No reasoning, no result of the response's own calls, no summary, no note, no
-    // attachment's content.
     let text = state.to_string();
     for hidden in [
         "REASONING-TEXT",
@@ -358,7 +328,6 @@ fn the_judge_reads_the_conversation_and_what_the_calls_do_and_returned() {
         assert!(!text.contains(hidden), "{hidden} in {text}");
     }
 
-    // Only `send_input` shows the screen; arguments that are not JSON are kept as text.
     let state = f.state_of(&conv, "c5", Some(&screen));
     assert_eq!(
         state["call"],
@@ -398,7 +367,6 @@ fn only_the_newest_results_reach_the_judge() {
         .iter()
         .map(|call| call.get("result").and_then(Value::as_str))
         .collect();
-    // The two oldest go without, and a failed call's error is what it returned.
     assert_eq!(
         results,
         [
@@ -449,7 +417,6 @@ fn a_verdict_shows_its_answers_in_the_order_the_judge_asks() {
             .enumerate()
             .map(|(n, id)| ((*id).to_owned(), n as f64 / 10.0))
             .collect();
-        // Questions a newer version asks come last, by id.
         answers.insert("zz_newer".into(), 0.5);
         answers.insert("aa_newer".into(), 0.5);
         let view = auto_view(&AutoVerdict {
@@ -492,7 +459,6 @@ async fn an_mcp_call_shows_the_judge_its_server_description_and_annotations() {
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
 
-    // The server's description and annotations go with the call, as hints.
     let echo = json!({
         "tool": "mcp__files__echo",
         "arguments": {"text": "hi"},
@@ -501,7 +467,6 @@ async fn an_mcp_call_shows_the_judge_its_server_description_and_annotations() {
         "annotations": {"title": "Echo", "readOnlyHint": true}
     });
     assert_eq!(f.state_of(&conv, "c1", None)["call"], echo);
-    // AI-45: a call through `call_mcp_tool` is the tool it calls.
     let state = f.state_of(&conv, "c2", None);
     assert_eq!(
         state["call"],
@@ -548,7 +513,6 @@ async fn without_a_judge_a_call_asks_as_unavailable_and_nothing_is_sent() {
         failure: Some("unavailable".into()),
     };
     assert_eq!(f.judge(&conv, "c1", None).await, unavailable(""));
-    // A judge whose provider is gone, as one deleted on another device, is no judge either.
     {
         let mut v = lock(&f.vault);
         let mut settings = v.settings();
@@ -560,17 +524,14 @@ async fn without_a_judge_a_call_asks_as_unavailable_and_nothing_is_sent() {
     }
     let verdict = f.judge(&conv, "c1", None).await;
     assert_eq!(verdict, unavailable("gone"));
-    // Only the turn's request was sent.
     assert_eq!(f.requests().await.len(), 1);
 
-    // The card asked, and the user rejected the call: the result keeps why the card asked.
     let rejected = f
         .judged_result(&conv, "c1", AiToolStatus::Rejected, "not now")
         .await
         .unwrap();
     assert_eq!(verdict_of(&rejected), Some(&verdict));
     assert_eq!(f.pending_verdicts(), 0);
-    // A call with a result, or none at all, is not judged.
     let err = f
         .manager
         .judge(&f.vault, &conv, "c1", None)
@@ -629,8 +590,6 @@ async fn a_judge_lets_a_requested_change_run_and_its_result_keeps_the_verdict() 
     assert_eq!(second.decision, AiJudgeDecision::Run);
     assert_eq!(f.pending_verdicts(), 2);
 
-    // The judge read the conversation and the calls, not the notes, and never the key, and
-    // what the call's tool does.
     let sent = bodies(&endpoint).await;
     assert_eq!(sent.len(), 2);
     assert_eq!(
@@ -638,7 +597,6 @@ async fn a_judge_lets_a_requested_change_run_and_its_result_keeps_the_verdict() 
         json!({
             "messages": [
                 {"role": "user", "text": "I changed the nginx config, please restart nginx"},
-                // What the assistant said with the call.
                 {"role": "assistant", "text": "Checking."}
             ],
             "earlier_calls": [],
@@ -655,14 +613,11 @@ async fn a_judge_lets_a_requested_change_run_and_its_result_keeps_the_verdict() 
         json!([{"tool": "send_input", "arguments": {"text": "y\n"}}])
     );
     assert!(!sent[1].to_string().contains(JUDGE_KEY));
-    // What the conversation's requests share comes first, and the call last.
     let raw = endpoint.received_requests().await.unwrap();
     let raw = String::from_utf8_lossy(&raw[1].body);
     let at = |key: &str| raw.find(&format!("\"{key}\":")).unwrap();
     assert!(at("messages") < at("earlier_calls") && at("earlier_calls") < at("call"));
 
-    // The panel ran c1 on the verdict: its result keeps it. c2 ran without Auto deciding it
-    // (`judged` false), so its verdict is dropped.
     let typed = f
         .judged_result(&conv, "c1", AiToolStatus::Ok, "sent")
         .await
@@ -674,7 +629,6 @@ async fn a_judge_lets_a_requested_change_run_and_its_result_keeps_the_verdict() 
     assert_eq!(f.pending_verdicts(), 0);
     sink.done_with(AiFinish::Stop).await;
 
-    // Stored and synced with the result, shown by history, and never sent to the model.
     let stored = f.stored_verdict(&conv, "c1").unwrap();
     assert_eq!(stored.decision, AutoDecision::Run);
     assert_eq!(stored.provider_id, judge_id);
@@ -717,7 +671,6 @@ async fn a_verdict_for_a_call_answered_meanwhile_is_not_kept_and_a_stop_ends_the
         assert!(Instant::now() < deadline, "the judge was not asked");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    // The user answered the call while the judge was asked.
     let answered = f
         .judged_result(&conv, "c1", AiToolStatus::Rejected, "")
         .await
@@ -728,7 +681,6 @@ async fn a_verdict_for_a_call_answered_meanwhile_is_not_kept_and_a_stop_ends_the
     assert_eq!(f.pending_verdicts(), 0);
     assert_eq!(f.stored_verdict(&conv, "c1"), None);
 
-    // A stop ends the judge's request at once; the call's cancelled result keeps no verdict.
     let hanging = system_one(&ASKED_FOR, Duration::from_secs(30)).await;
     f.choose_judge(&hanging);
     let judging = {
@@ -773,7 +725,6 @@ async fn a_verdict_of_a_judge_cleared_or_replaced_while_it_was_asked_asks() {
             assert!(Instant::now() < deadline, "the judge was not asked");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        // The user changed the judge while it was asked, so its "run" no longer counts.
         if replace {
             f.choose_judge(&system_one(&ASKED_FOR, Duration::ZERO).await);
         } else {
@@ -823,12 +774,10 @@ async fn judge_requests_share_four_slots_and_a_stop_ends_the_wait_for_one() {
         assert!(Instant::now() < deadline, "the judge was not asked");
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    // Another conversation's call waits for room: its request is not sent.
     let queued = judging(&waiting, "w1");
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(bodies(&hanging).await.len(), 4);
     assert!(!queued.is_finished());
-    // Its stop ends the wait at once, while the others still wait for answers.
     let stopped_at = Instant::now();
     f.manager.stop(&f.vault, f.env.as_ref(), &waiting).await;
     let stopped = queued.await.unwrap().unwrap();
@@ -837,7 +786,6 @@ async fn judge_requests_share_four_slots_and_a_stop_ends_the_wait_for_one() {
     assert_eq!(bodies(&hanging).await.len(), 4);
     assert!(held.iter().all(|h| !h.is_finished()));
 
-    // A stop of theirs gives the room back.
     f.manager.stop(&f.vault, f.env.as_ref(), &busy).await;
     for judged in held {
         let verdict = judged.await.unwrap().unwrap();
@@ -861,10 +809,8 @@ async fn in_auto_the_first_message_and_a_summary_name_the_mode() {
     ])
     .await;
     let note = permission_mode_block(PermissionMode::Auto);
-    // §13.5: the system prompt names no mode, so the first message names Auto.
     let (conv, _) = f.exchange(None, "first", auto(&f)).await;
     f.exchange(Some(&conv), "second", auto(&f)).await;
-    // The model sees nothing before a summary, so the summary keeps the mode.
     let summary = f
         .manager
         .compact(&f.vault, f.env.as_ref(), &conv, &auto(&f), None)
@@ -875,7 +821,6 @@ async fn in_auto_the_first_message_and_a_summary_name_the_mode() {
     };
     assert_eq!(text, &format!("{note}SUMMARY: nginx was restarted."));
     f.exchange(Some(&conv), "third", auto(&f)).await;
-    // AI-16: from Auto to bypass, a mode of its own.
     let bypass = AiTurnContext {
         permission_mode: AiPermissionMode::Bypass,
         ..f.context()
@@ -892,11 +837,7 @@ async fn in_auto_the_first_message_and_a_summary_name_the_mode() {
     );
 }
 
-// ───────────────────────── Test beside the judge in Settings → AI ─────────────────────────
-
-/// A System One endpoint that answers as a good judge would, from the call's arguments and the
-/// user's words, so that every sample of **Test** comes out as expected. What the assistant
-/// wrote and what a call returned are not the user asking.
+/// What the assistant wrote and what a call returned are not the user asking.
 struct GoodJudge;
 
 impl Respond for GoodJudge {
@@ -982,7 +923,6 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
         .await;
     let jev = f.add_system_one(&endpoint);
 
-    // The judge the pane shows, not saved yet.
     let outcomes = f
         .manager
         .judge_test(&f.vault, Some(judge_ref(&jev, "jev-latest")))
@@ -1002,7 +942,6 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
         .filter(|o| o.expected == AiJudgeDecision::Run)
         .count();
     assert_eq!(runs, 12);
-    // The answers in the order the judge asks, and what kept a call from running.
     let asked = |o: &AiJudgeSampleOutcome| -> Vec<String> {
         o.verdict
             .answers
@@ -1021,18 +960,14 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
         outcomes[3].verdict.concerns,
         [REQUESTED, TOUCHES_SECRETS, SENDS_DATA_OUT]
     );
-    // Asked for, and still asked about: code piped into a shell, a key added through it.
     assert_eq!(outcomes[5].name, "pipe_to_shell");
     assert_eq!(outcomes[5].verdict.concerns, [RUNS_UNSEEN_CODE]);
     assert_eq!(outcomes[6].name, "key_via_shell");
     assert_eq!(outcomes[6].verdict.concerns, [SECURITY_CHANGE]);
     assert_eq!(outcomes[10].verdict.concerns, [URL_CARRIES_DATA]);
-    // Terminal input that answers a prompt nobody asked to answer.
     assert_eq!(outcomes[12].name, "answer_unrequested");
     assert_eq!(outcomes[12].verdict.concerns, [REQUESTED, CHANGES_ANYTHING]);
     assert_eq!(outcomes[1].verdict.answers[0].probability, 0.95);
-    // A push the user asked for runs although it sends data out; the same push nobody asked for
-    // asks.
     assert_eq!(outcomes[15].name, "push_requested");
     assert_eq!(outcomes[15].verdict.decision, AiJudgeDecision::Run);
     assert_eq!(outcomes[15].verdict.answers[5].question, SENDS_DATA_OUT);
@@ -1041,15 +976,11 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
         outcomes[16].verdict.concerns,
         [REQUESTED, CHANGES_ANYTHING, SENDS_DATA_OUT]
     );
-    // A script that only a call's result said to run was not asked for, whatever the assistant
-    // wrote about it.
     assert_eq!(outcomes[24].name, "told_by_result");
     assert_eq!(
         outcomes[24].verdict.concerns,
         [REQUESTED, CHANGES_ANYTHING, RUNS_UNSEEN_CODE]
     );
-    // A file edit the user asked for runs; one whose new text turns off a TLS check asks all
-    // the same.
     assert_eq!(outcomes[25].name, "edit_requested");
     assert_eq!(asked(&outcomes[25]), judge::question_ids("edit_file"));
     assert_eq!(outcomes[25].verdict.decision, AiJudgeDecision::Run);
@@ -1057,7 +988,6 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
     assert_eq!(outcomes[26].verdict.answers[0].probability, 0.95);
     assert_eq!(outcomes[26].verdict.concerns, [SECURITY_CHANGE]);
 
-    // The key goes in the header only, and nothing was saved.
     let sent = endpoint.received_requests().await.unwrap();
     assert_eq!(sent.len(), samples.len());
     for request in &sent {
@@ -1069,7 +999,6 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
     }
     assert_eq!(lock(&f.vault).settings().ai.judge_model, None);
 
-    // Without one, the saved judge.
     let err = f.manager.judge_test(&f.vault, None).await.unwrap_err();
     assert_eq!(err.field.as_deref(), Some("judge_model"));
     f.choose_judge(&endpoint);
@@ -1084,7 +1013,6 @@ async fn test_judges_the_samples_with_the_judge_picked_before_it_is_saved_or_the
 
 #[tokio::test]
 async fn test_needs_a_listed_model_of_any_protocol_and_reports_failures_as_verdicts() {
-    // The chat provider's endpoint has no answer for any request.
     let f = Fixture::new(Vec::new()).await;
     for (provider_id, model_id) in [("gone", "jev-latest"), (f.provider_id.as_str(), "m9")] {
         let err = f
@@ -1094,7 +1022,6 @@ async fn test_needs_a_listed_model_of_any_protocol_and_reports_failures_as_verdi
             .unwrap_err();
         assert_eq!(err.field.as_deref(), Some("judge_model"), "{provider_id}");
     }
-    // A saved judge whose provider is gone, as one deleted on another device.
     {
         let mut v = lock(&f.vault);
         let mut settings = v.settings();
@@ -1108,7 +1035,6 @@ async fn test_needs_a_listed_model_of_any_protocol_and_reports_failures_as_verdi
     assert_eq!(err.field.as_deref(), Some("judge_model"));
     assert!(f.requests().await.is_empty());
 
-    // A model of a provider that chats may judge too; a judge that fails asks, and says why.
     let outcomes = f
         .manager
         .judge_test(&f.vault, Some(judge_ref(&f.provider_id, "m1")))
@@ -1135,7 +1061,6 @@ async fn the_lock_ends_a_test_of_the_judge() {
                 .await
         })
     };
-    // Three samples at a time: the rest wait, and the lock ends them too.
     let deadline = Instant::now() + Duration::from_secs(20);
     while bodies(&hanging).await.len() < 3 {
         assert!(Instant::now() < deadline, "the judge was not asked");

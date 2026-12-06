@@ -1,13 +1,6 @@
-//! MCP server commands (spec §13.9): the servers of Settings → AI (AI-29), their state on this
-//! device (enabled, Always allow, AI-31), their live status (AI-32), the tool behind a name the
-//! model called, directly or through `call_mcp_tool` (AI-45), the prompts and resources the
-//! panel's `/` and `@` menus attach (AI-50, AI-51), and import and export in the `mcpServers`
-//! format (AI-33). The connections run in
-//! [`hatoba_assistant::mcp::McpManager`].
-//!
-//! Environment and header values go one way, WebView → Rust, like API keys: views carry only
-//! their names, and an input value of `null` keeps the saved one (AI-29). SEC-04: they, the
-//! pasted import text and the servers' messages are never logged.
+//! Environment and header values go one way, WebView → Rust, like API keys: views carry only their
+//! names, and an input value of `null` keeps the saved one. They, the pasted import text and the
+//! servers' messages are never logged.
 
 use std::collections::HashSet;
 
@@ -35,7 +28,6 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::AppState;
 use crate::sync;
 
-/// The longest server name, in characters.
 const NAME_MAX: usize = 64;
 
 /// Headers the Streamable HTTP transport or the HTTP stack sets itself (as `hatoba_ai::mcp`
@@ -52,7 +44,6 @@ const RESERVED_HEADERS: [&str; 9] = [
     "transfer-encoding",
 ];
 
-/// Status changes as the `ai://mcp-status` event.
 pub struct AppMcpEvents(pub AppHandle);
 
 impl McpEvents for AppMcpEvents {
@@ -61,7 +52,6 @@ impl McpEvents for AppMcpEvents {
     }
 }
 
-/// A message of the MCP crate (`the url is missing`) as a sentence (`The url is missing.`).
 fn sentence(text: &str) -> String {
     let mut chars = text.trim().chars();
     let mut out: String = chars
@@ -73,8 +63,6 @@ fn sentence(text: &str) -> String {
     }
     out
 }
-
-// ───────────────────────── views ─────────────────────────
 
 pub(crate) fn server_view(id: &str, server: &McpServer, device: &DeviceState) -> McpServerView {
     let here = device.server(id);
@@ -101,9 +89,6 @@ pub(crate) fn servers_list(v: &Vault) -> Vec<McpServerView> {
     list
 }
 
-// ───────────────────────── saving (AI-29) ─────────────────────────
-
-/// Whether another server has this name, ignoring case.
 fn name_taken(v: &Vault, name: &str, except: Option<&str>) -> bool {
     let name = name.to_lowercase();
     v.mcp_servers()
@@ -131,7 +116,6 @@ fn checked_name(v: &Vault, name: &str, except: Option<&str>) -> AppResult<String
     Ok(name.to_owned())
 }
 
-/// The secrets of a form, checked by `check(name)`, with `null` values taken from `saved`.
 fn secrets(
     field: &str,
     inputs: &[McpSecretInput],
@@ -187,8 +171,7 @@ fn check_header(key: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// The transport to store from the form. `url` is the checked URL of an `http` server. A
-/// `null` value keeps the saved value of that key, only from a saved transport of the same kind.
+/// A `null` value keeps the saved value of that key, only from a saved transport of the same kind.
 pub(crate) fn transport_from_input(
     input: &McpTransportInput,
     saved: Option<&McpTransport>,
@@ -229,7 +212,6 @@ pub(crate) fn transport_from_input(
     }
 }
 
-/// AI-02's rules for an `http` server's URL: `http` or `https`.
 fn checked_url(input: &McpTransportInput) -> AppResult<Option<String>> {
     let McpTransportInput::Http { url, .. } = input else {
         return Ok(None);
@@ -248,16 +230,14 @@ fn checked_url(input: &McpTransportInput) -> AppResult<Option<String>> {
     Ok(Some(url.to_owned()))
 }
 
-/// What a save did, for the commands.
 pub(crate) struct Saved {
     pub view: McpServerView,
-    /// The name or the transport changed, so a running server restarts.
     pub changed: bool,
     pub server: McpServer,
 }
 
-/// Stores a server from the form; `url` is checked already. A server created here is enabled on
-/// this device (AI-29); one edited here keeps what this device chose for it.
+/// A server created here is enabled on this device; one edited here keeps what this device chose
+/// for it.
 pub(crate) fn save_server(
     v: &mut Vault,
     input: &McpServerInput,
@@ -311,8 +291,6 @@ pub(crate) fn delete_server(v: &mut Vault, id: &str) -> AppResult<()> {
     device.save(v)
 }
 
-// ───────────────────────── import and export (AI-33) ─────────────────────────
-
 fn parse(json: &str) -> AppResult<ImportReport> {
     parse_import(json).map_err(|e| match e {
         McpError::InvalidConfig(message) => AppError::invalid("json", sentence(&message)),
@@ -342,7 +320,6 @@ pub(crate) fn import_preview(v: &Vault, report: &ImportReport) -> McpImportPrevi
     }
 }
 
-/// A name no server has: `name`, else `name-2`, `name-3`, … ("importing adds another").
 fn free_name(v: &Vault, name: &str) -> String {
     let base: String = name.trim().chars().take(NAME_MAX).collect();
     let base = if base.is_empty() {
@@ -363,8 +340,7 @@ fn free_name(v: &Vault, name: &str) -> String {
         .expect("the suffixes are unbounded")
 }
 
-/// Adds every importable server, enabled on this device; a taken name gets a numeric suffix,
-/// so an import never replaces a server.
+/// A taken name gets a numeric suffix, so an import never replaces a server.
 pub(crate) fn import_servers(v: &mut Vault, report: ImportReport) -> AppResult<Vec<McpServerView>> {
     let mut device = DeviceState::load(v);
     let mut ids = Vec::with_capacity(report.servers.len());
@@ -389,7 +365,6 @@ pub(crate) fn import_servers(v: &mut Vault, report: ImportReport) -> AppResult<V
         .collect()
 }
 
-/// `mcpServers` JSON of every server, with placeholders in place of the values (AI-33).
 pub(crate) fn export(v: &Vault) -> String {
     let mut servers = v.mcp_servers();
     servers.sort_by_cached_key(|(id, s)| (s.name.to_lowercase(), id.clone()));
@@ -400,15 +375,12 @@ pub(crate) fn export(v: &Vault) -> String {
     export_json(&list)
 }
 
-// ───────────────────────── commands ─────────────────────────
-
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_servers_list(state: State<'_, AppState>) -> AppResult<Vec<McpServerView>> {
     state.with_unlocked(|v| Ok(servers_list(v)))
 }
 
-/// Saves a server; a running one restarts when its name or transport changed.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_server_save(
@@ -450,7 +422,7 @@ pub async fn mcp_server_delete(
     Ok(())
 }
 
-/// On this device only (AI-29). Disabling stops a running server.
+/// On this device only.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_server_set_enabled(
@@ -478,7 +450,6 @@ pub async fn mcp_server_status(
     Ok(state.mcp.status(&device, &id))
 }
 
-/// Starts (or restarts) the server now and lists its tools.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_server_start(
@@ -500,8 +471,7 @@ pub async fn mcp_server_stop(state: State<'_, AppState>, id: String) -> AppResul
     Ok(())
 }
 
-/// AI-31 Always allow on this device: one tool (the server's own name), or every tool with `tool`
-/// null.
+/// One tool (the server's own name), or every tool with `tool` null.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_set_always_allow(
@@ -515,9 +485,9 @@ pub async fn mcp_set_always_allow(
     Ok(())
 }
 
-/// The MCP tool behind a name the model called in the conversation: from the offer of the
-/// conversation's latest request, as `ai_tool_run` resolves it, else from the running servers.
-/// Null when neither has it, or its server was deleted; the panel then asks in either mode.
+/// From the offer of the conversation's latest request, as `ai_tool_run` resolves it, else from the
+/// running servers. Null when neither has it, or its server was deleted; the panel then asks in
+/// either mode.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_tool_info(
@@ -528,7 +498,6 @@ pub async fn mcp_tool_info(
     state.with_unlocked(|v| Ok(tool_info(v, &state.mcp, &conversation_id, &name)))
 }
 
-/// The MCP tool a `call_mcp_tool` call names (AI-45), for its approval card.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_proxy_info(
@@ -540,9 +509,9 @@ pub async fn mcp_proxy_info(
     state.with_unlocked(|v| Ok(proxy_info(v, &state.mcp, &conversation_id, &call_arguments)))
 }
 
-/// AI-50, AI-51: the panel's `/` or `@` menu opened. Starts the servers a conversation with
-/// `disabled_mcp_servers` switched off uses, as its next message would, and lists their prompts
-/// and resources again after a `list_changed`; `ai://mcp-status` brings them. Returns at once.
+/// Starts the servers a conversation with `disabled_mcp_servers` switched off uses, as its next
+/// message would, and lists their prompts and resources again after a `list_changed`;
+/// `ai://mcp-status` brings them. Returns at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_warm(
@@ -554,8 +523,7 @@ pub async fn mcp_warm(
     Ok(())
 }
 
-/// AI-50: gets the prompt `name` (its name on the server) of a server with `arguments`, for a
-/// `/` command, as the text the message attaches. Fails with `ai` and the reason.
+/// Fails with `ai` and the reason.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_prompt_get(
@@ -576,8 +544,7 @@ pub async fn mcp_prompt_get(
         .map_err(|message| AppError::new(ErrorCode::Ai, message))
 }
 
-/// AI-51: reads the resource at `uri` of a server, for an `@` mention, as the text the message
-/// attaches. Fails with `ai` and the reason, such as a resource with only binary content.
+/// Fails with `ai` and the reason, such as a resource with only binary content.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_resource_read(
@@ -592,7 +559,6 @@ pub async fn mcp_resource_read(
         .map_err(|message| AppError::new(ErrorCode::Ai, message))
 }
 
-/// AI-33: what pasted `mcpServers` / VS Code `servers` JSON would add.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_import_preview(
@@ -620,7 +586,6 @@ pub async fn mcp_import(
     Ok(views)
 }
 
-/// `mcpServers` JSON with placeholders in place of env and header values.
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_export(state: State<'_, AppState>) -> AppResult<String> {

@@ -29,7 +29,7 @@ const {
 const host = (id: string) => ({ id }) as HostView;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-describe("a deleted host's history (TERM-15)", () => {
+describe("a deleted host's history", () => {
   it("is dropped, and so is a load of it still running", async () => {
     useVaultData.setState({ hosts: [host("a"), host("b")] });
     const a = { key: "a", saved: true };
@@ -49,7 +49,7 @@ describe("a deleted host's history (TERM-15)", () => {
   });
 });
 
-describe("what a tab's server offers (TERM-16)", () => {
+describe("what a tab's server offers", () => {
   const owner = { key: "tab:t1", saved: false };
   const commands = ["git", "ls"];
 

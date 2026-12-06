@@ -43,7 +43,6 @@ function initialForm(p: ProxyView | null): Form {
   };
 }
 
-/** Add or edit a SOCKS5 or HTTP proxy (SSH-13). A saved password behaves like a host's (HOST-08). */
 export function ProxyDialog({
   proxy,
   onClose,

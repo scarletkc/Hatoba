@@ -3,7 +3,6 @@ import { applyZoom } from "@/lib/zoom";
 import { applyPrefs, DEFAULT_PREFS, useApp } from "./store";
 import { useVaultData } from "./data";
 
-/** Load platform info, device-local prefs and vault state before the first render. */
 export async function boot() {
   const root = document.documentElement;
   try {
@@ -34,14 +33,11 @@ export async function boot() {
   }
 }
 
-/** Called after create / unlock / restore: load vault data and sync status, then show the main UI. */
 export async function enterUnlocked() {
   await useVaultData.getState().reload();
   try {
     useApp.getState().setSync(await api.sync_status());
-  } catch {
-    /* sync status is optional */
-  }
+  } catch {}
   void useApp.getState().refreshVault();
   useApp.setState({ phase: "unlocked" });
 }

@@ -16,11 +16,6 @@ import s from "./TerminalPane.module.css";
 
 const SCROLLBACK = [1000, 5000, 10000, 50000];
 
-/**
- * Settings → Terminal (TERM-05 / TERM-06): font, cursor and colour schemes with a preview of them, the
- * mouse and paste behaviour (WIN-05), scrollback, the local tabs' shell (LOCAL-02), and the editor of
- * remote files (SFTP-05).
- */
 export function TerminalPane({ settings, updateTerminal }: PaneProps) {
   const t = useT();
   const [prefs, setPrefs] = usePrefs();
@@ -41,7 +36,6 @@ export function TerminalPane({ settings, updateTerminal }: PaneProps) {
   const term = settings?.terminal;
   const fontFamily = term?.font_family;
   const [font, setFont] = useState(fontFamily ?? defaultFont);
-  /** What the font field showed when the user started typing in it; null while they are not. */
   const typedFrom = useRef<string | null>(null);
   useEffect(() => {
     // A font synced from another device shows, unless the user is typing in the field.
@@ -50,7 +44,6 @@ export function TerminalPane({ settings, updateTerminal }: PaneProps) {
 
   if (!term) return <Pane>{null}</Pane>;
 
-  // TERM-15: the history of every host and local shell on this device.
   const clearHistory = async () => {
     const ok = await confirm({
       title: t("settings.commandHistory.clearTitle"),
@@ -81,7 +74,6 @@ export function TerminalPane({ settings, updateTerminal }: PaneProps) {
     ? SCROLLBACK
     : [...SCROLLBACK, term.scrollback].sort((a, b) => a - b);
   const lines = (n: number) => t("settings.term.lines", { n: n.toLocaleString(t.locale) });
-  /** Following the app appearance: a scheme for each mode. */
   const both = term.theme === "system";
   const scheme = resolveScheme(term);
   const colors = terminalTheme(scheme);
@@ -247,10 +239,6 @@ export function TerminalPane({ settings, updateTerminal }: PaneProps) {
 
 const CHOOSE = "\u0000choose";
 
-/**
- * SFTP-05: the program that edits remote files on this device, or the app the system opens each kind of
- * file with. The last option picks a program with the file dialog.
- */
 function EditorRow({ value, onChange }: { value: string | null; onChange(path: string | null): void }) {
   const t = useT();
   const platform = useApp((a) => a.info.platform);
@@ -277,8 +265,8 @@ function EditorRow({ value, onChange }: { value: string | null; onChange(path: s
 }
 
 /**
- * LOCAL-02: the shell new local tabs run on this device. A shell that is gone, such as an uninstalled
- * WSL distribution, shows as the system default, which new tabs then run.
+ * A shell that is gone, such as an uninstalled WSL distribution, shows as the system default, which
+ * new tabs then run.
  */
 function LocalShellRow({
   shells,

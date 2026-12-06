@@ -1,4 +1,3 @@
-/** Tag dot colors. Common tags keep fixed colors; others hash onto the palette. */
 const FIXED: Record<string, number> = {
   production: 1,
   prod: 1,

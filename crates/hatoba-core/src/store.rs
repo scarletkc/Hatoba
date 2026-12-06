@@ -1,11 +1,6 @@
-//! The local SQLite store (spec §5.2).
-//!
-//! The database holds only ciphertext (plus a few non-secret counters, the opaque
-//! `local_prefs`, `star_prompt` and `mcp_device_state` strings, and the ids that key the file
-//! snapshots). `secure_delete` is on so freed pages do not keep old rows around.
-//!
-//! All row-level operations live on the [`StoreOps`] trait, implemented by both [`Store`]
-//! (auto-commit) and [`StoreTx`] (inside a transaction opened with [`Store::transaction`]).
+//! The database holds only ciphertext (plus a few non-secret counters, the opaque `local_prefs`,
+//! `star_prompt` and `mcp_device_state` strings, and the ids that key the file snapshots).
+//! `secure_delete` is on so freed pages do not keep old rows around.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -14,64 +9,44 @@ use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, 
 
 use crate::error::{Error, Result};
 
-/// Newest schema this build understands.
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// Number of conflict-log rows kept; older ones are pruned on insert.
 pub const CONFLICT_LOG_LIMIT: i64 = 500;
 
-/// Keys of the `meta` table.
 pub mod meta {
     /// Schema version of the local database (also sent to the Worker on setup).
     pub const SCHEMA_VERSION: &str = "schema_version";
-    /// Base64 Argon2 salt.
     pub const KDF_SALT: &str = "kdf_salt";
-    /// KDF parameters as JSON.
     pub const KDF_PARAMS: &str = "kdf_params";
-    /// Envelope JSON: vault key wrapped by `enc_key`.
     pub const PROTECTED_VAULT_KEY: &str = "protected_vault_key";
-    /// Envelope JSON: vault key wrapped by `recovery_key`.
     pub const RECOVERY_VAULT_KEY: &str = "recovery_vault_key";
-    /// This device's id (UUIDv7).
     pub const DEVICE_ID: &str = "device_id";
-    /// JSON description of the configured sync backend (no secrets).
     pub const SYNC_BACKEND: &str = "sync_backend";
-    /// Highest server `seq` pulled so far.
     pub const SYNC_CURSOR: &str = "sync_cursor";
-    /// Time of the last completed sync round, Unix ms.
     pub const SYNC_LAST_AT: &str = "sync_last_at";
-    /// The bundled Worker version whose "update available" notice the user dismissed.
     pub const WORKER_UPDATE_DISMISSED: &str = "worker_update_dismissed";
-    /// Consecutive failed unlock attempts (SEC-06).
     pub const UNLOCK_FAILURES: &str = "unlock_failures";
-    /// Time of the last failed unlock attempt, Unix ms.
     pub const UNLOCK_LAST_FAILURE_AT: &str = "unlock_last_failure_at";
-    /// Opaque plaintext JSON of device-local UI preferences.
     pub const LOCAL_PREFS: &str = "local_prefs";
-    /// Opaque plaintext JSON of the device-local star prompt state.
     pub const STAR_PROMPT: &str = "star_prompt";
-    /// Opaque plaintext JSON of the device-local MCP server state: whether each server is
-    /// enabled on this device and what it always allows (spec §13.9). Never holds a secret.
+    /// Opaque plaintext JSON of the device-local MCP server state. Never holds a secret.
     pub const MCP_DEVICE_STATE: &str = "mcp_device_state";
     /// Envelope JSON: `recovery_auth` sealed under the vault key, so sync setup can upload it.
     pub const RECOVERY_AUTH_SEALED: &str = "recovery_auth_sealed";
-    /// Envelope JSON: a constant sealed under the vault key, to verify a candidate vault key.
     pub const VAULT_CHECK: &str = "vault_check";
-    /// Envelope JSON: the shell's list of recent quick-connect targets (HOST-12), sealed under
-    /// the vault key because it names hosts. Device-local, never synced.
+    /// Envelope JSON: the shell's list of recent quick-connect targets, sealed under the vault key
+    /// because it names hosts. Device-local, never synced.
     pub const RECENT_TARGETS: &str = "recent_targets";
-    /// Envelope JSON: the shell's AI approvals saved on this device (AI-19), sealed under the
-    /// vault key because they name hosts. Device-local, never synced.
+    /// Envelope JSON: the shell's AI approvals saved on this device, sealed under the vault key
+    /// because they name hosts. Device-local, never synced.
     pub const AI_ALLOWANCES: &str = "ai_allowances";
-    /// Envelope JSON: this device's ChatGPT sessions and its `ext_agent_host_id` (AI-52), sealed
-    /// under the vault key because they hold tokens. Device-local, never synced.
+    /// Envelope JSON: this device's ChatGPT sessions and its `ext_agent_host_id`, sealed under the
+    /// vault key because they hold tokens. Device-local, never synced.
     pub const CHATGPT_SESSIONS: &str = "chatgpt_sessions";
-    /// JSON of this device's PIN unlock (SEC-11): the KDF salt and parameters, the PIN key
-    /// sealed under the vault key, and the failure count. Device-local, never synced.
+    /// Device-local, never synced.
     pub const PIN: &str = "pin";
 }
 
-/// The four key-wrapping metadata values kept in the `meta` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeyMeta {
     pub(crate) kdf_salt: String,
@@ -99,24 +74,19 @@ impl KeyMeta {
     }
 }
 
-/// One row of the `items` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ItemRow {
     pub id: String,
-    /// Envelope JSON; `None` for a tombstone.
     pub envelope: Option<String>,
     /// Server-confirmed revision; 0 if never synced.
     pub revision: u64,
-    /// Tombstone flag.
     pub deleted: bool,
-    /// Local changes not yet pushed.
     pub dirty: bool,
     /// Plaintext `updated_at`, mirrored from the item (also known to the server).
     pub updated_at: i64,
 }
 
 impl ItemRow {
-    /// A dirty live item row ready to store and upload.
     #[must_use]
     pub(crate) fn live(id: String, envelope: String, revision: u64, updated_at: i64) -> Self {
         Self {
@@ -129,7 +99,6 @@ impl ItemRow {
         }
     }
 
-    /// A dirty tombstone row ready to store and upload.
     #[must_use]
     pub(crate) fn tombstone(id: String, revision: u64, updated_at: i64) -> Self {
         Self {
@@ -143,46 +112,31 @@ impl ItemRow {
     }
 }
 
-/// A row of the local-only `conflict_log` table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConflictRow {
-    /// Autoincrement id.
     pub id: i64,
-    /// The item the conflict was about.
     pub item_id: String,
-    /// How it was resolved (see `sync::conflict::Resolution`).
     pub resolution: String,
-    /// The local version's envelope (still encrypted); `None` if it was a tombstone.
     pub local_envelope: Option<String>,
-    /// The remote version's envelope; `None` if it was a tombstone.
     pub remote_envelope: Option<String>,
-    /// Whether the local side was a deletion.
     pub local_deleted: bool,
-    /// Whether the remote side was a deletion.
     pub remote_deleted: bool,
     pub local_updated_at: Option<i64>,
     pub remote_updated_at: Option<i64>,
-    /// When the conflict was resolved, Unix ms.
     pub created_at: i64,
-    /// Whether the user has looked at it.
     pub reviewed: bool,
 }
 
-/// A conflict to append to the log.
 #[derive(Clone, Debug)]
 pub struct NewConflict {
-    /// The item the conflict was about.
     pub item_id: String,
     pub resolution: String,
-    /// Local envelope (encrypted).
     pub local_envelope: Option<String>,
-    /// Remote envelope (encrypted).
     pub remote_envelope: Option<String>,
     pub local_deleted: bool,
     pub remote_deleted: bool,
     pub local_updated_at: Option<i64>,
     pub remote_updated_at: Option<i64>,
-    /// Resolution time, Unix ms.
     pub created_at: i64,
 }
 
@@ -194,9 +148,7 @@ fn from_i64(v: i64) -> u64 {
     u64::try_from(v).unwrap_or(0)
 }
 
-const MIGRATIONS: &[&str] = &[
-    // 0 -> 1
-    "CREATE TABLE items (
+const MIGRATIONS: &[&str] = &["CREATE TABLE items (
         id         TEXT PRIMARY KEY,
         envelope   TEXT,
         revision   INTEGER NOT NULL DEFAULT 0,
@@ -221,8 +173,7 @@ const MIGRATIONS: &[&str] = &[
         remote_updated_at INTEGER,
         created_at        INTEGER NOT NULL,
         reviewed          INTEGER NOT NULL DEFAULT 0
-     );",
-];
+     );"];
 
 /// Device-local columns added after their table shipped, as `(table, column, type)`.
 ///
@@ -239,15 +190,12 @@ const LOCAL_COLUMNS: &[(&str, &str, &str)] = &[
 /// Device-local tables added after the schema shipped, created if missing for the same reason as
 /// [`LOCAL_COLUMNS`]. Older builds never name them.
 ///
-/// `ai_file_snapshots` keeps what each `edit_file` or `write_file` call changed, so the user can
-/// revert it (spec AI-41): `meta` and `content` are envelopes sealed under the vault key, and
+/// `ai_file_snapshots`: `meta` and `content` are envelopes sealed under the vault key, and
 /// `content` is NULL once the change was reverted or dropped ([`SnapshotState`]). `size` is the
 /// bytes `content` holds in plaintext, which the snapshots' total is capped by.
 ///
-/// `command_history` keeps the commands typed in each saved host's terminals and each local
-/// shell (spec TERM-15), one row per host or shell: `owner` is the host's item id, or `local:`
-/// and the shell's id, and `commands` an envelope sealed under the vault key. A tombstone of the
-/// host deletes its row ([`StoreOps::upsert_item_row`]).
+/// `command_history`: `owner` is the host's item id, or `local:` and the shell's id. A tombstone of
+/// the host deletes its row ([`StoreOps::upsert_item_row`]).
 const LOCAL_TABLES: &[&str] = &[
     "CREATE TABLE IF NOT EXISTS ai_file_snapshots (
         conversation_id TEXT NOT NULL,
@@ -267,22 +215,17 @@ const LOCAL_TABLES: &[&str] = &[
      )",
 ];
 
-/// Where the change of a file snapshot stands (spec AI-41).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapshotState {
     /// Stored before the write began: the write runs, or it failed after it may have begun, or
     /// its end was never recorded.
     Unfinished,
-    /// The call wrote the file.
     Written,
-    /// The user reverted the change; the content is gone.
     Reverted,
-    /// The size cap dropped the content, so the change can no longer be reverted.
     Dropped,
 }
 
 impl SnapshotState {
-    /// The state as the table stores it.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -293,7 +236,6 @@ impl SnapshotState {
         }
     }
 
-    /// The content is kept, so the change can be reverted.
     #[must_use]
     pub fn revertible(self) -> bool {
         matches!(self, Self::Unfinished | Self::Written)
@@ -310,7 +252,6 @@ impl SnapshotState {
     }
 }
 
-/// Device-local state for one item (never synced).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LocalItemState {
     pub last_connected_at: Option<i64>,
@@ -320,30 +261,21 @@ pub struct LocalItemState {
 }
 
 impl LocalItemState {
-    /// Whether the dashboard shows this item on this device. On until turned off.
     #[must_use]
     pub const fn dashboard_shown(&self) -> bool {
         !self.dashboard_off
     }
 }
 
-/// A row of the device-local `ai_file_snapshots` table (see `LOCAL_TABLES`).
 #[derive(Clone, PartialEq, Eq)]
 pub struct SnapshotRow {
-    /// The conversation whose call made the change.
     pub conversation_id: String,
-    /// The entry id of the response that made the call.
     pub response_id: String,
     pub tool_call_id: String,
-    /// Envelope JSON of the snapshot's description.
     pub meta: String,
-    /// Envelope JSON of the file's content before and after; `None` once reverted.
     pub content: Option<String>,
-    /// Plaintext bytes of `content`.
     pub size: u64,
-    /// Where the change stands.
     pub state: SnapshotState,
-    /// When the snapshot was stored, Unix ms.
     pub created_at: i64,
 }
 
@@ -363,14 +295,10 @@ impl std::fmt::Debug for SnapshotRow {
 const SNAPSHOT_COLUMNS: &str = "conversation_id, response_id, tool_call_id, meta, content, size, \
      state, created_at";
 
-/// A row of the device-local `command_history` table (see `LOCAL_TABLES`).
 #[derive(Clone, PartialEq, Eq)]
 pub struct CommandHistoryRow {
-    /// The saved host's item id, or `local:` and the local shell's id.
     pub owner: String,
-    /// Envelope JSON of the commands.
     pub commands: String,
-    /// When the history last changed, Unix ms.
     pub updated_at: i64,
 }
 
@@ -436,7 +364,6 @@ fn row_to_conflict(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConflictRow> {
     })
 }
 
-/// Row-level operations, shared by [`Store`] and [`StoreTx`].
 pub trait StoreOps {
     fn conn(&self) -> &Connection;
 
@@ -462,7 +389,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Reads an integer `meta` value, treating absent or unparsable values as `None`.
     fn get_meta_i64(&self, key: &str) -> Result<Option<i64>> {
         Ok(self.get_meta(key)?.and_then(|v| v.parse().ok()))
     }
@@ -478,7 +404,7 @@ pub trait StoreOps {
             .optional()?)
     }
 
-    /// Every item row (including tombstones), ordered by id (UUIDv7 ⇒ creation order).
+    /// Ordered by id (UUIDv7, so creation order).
     fn item_rows(&self) -> Result<Vec<ItemRow>> {
         let mut stmt = self
             .conn()
@@ -501,7 +427,6 @@ pub trait StoreOps {
         Ok(rows)
     }
 
-    /// Live (non-tombstone) envelopes for a specific set of item ids, fetched in batched queries.
     fn live_envelopes_by_ids(
         &self,
         ids: &[&str],
@@ -548,7 +473,6 @@ pub trait StoreOps {
         Ok(out)
     }
 
-    /// Rows with unpushed local changes, ordered by id.
     fn dirty_rows(&self) -> Result<Vec<ItemRow>> {
         let mut stmt = self.conn().prepare(&format!(
             "SELECT {ITEM_COLUMNS} FROM items WHERE dirty = 1 ORDER BY id"
@@ -559,7 +483,6 @@ pub trait StoreOps {
         Ok(rows)
     }
 
-    /// Number of rows with unpushed local changes.
     fn dirty_count(&self) -> Result<u64> {
         let n: i64 =
             self.conn()
@@ -569,11 +492,9 @@ pub trait StoreOps {
         Ok(from_i64(n))
     }
 
-    /// Inserts or replaces a whole row.
-    ///
-    /// A tombstone also deletes the item's command history (TERM-15). Every deletion, made on
-    /// this device or pulled by sync, writes its tombstone here, so a deleted host's history goes
-    /// in the same transaction.
+    /// A tombstone also deletes the item's command history. Every deletion, made on this device or
+    /// pulled by sync, writes its tombstone here, so a deleted host's history goes in the same
+    /// transaction.
     fn upsert_item_row(&self, row: &ItemRow) -> Result<()> {
         self.conn().execute(
             "INSERT INTO items (id, envelope, revision, deleted, dirty, updated_at) \
@@ -588,11 +509,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Records that `pushed_envelope` was accepted by the server as `revision`.
-    ///
-    /// The revision always advances, but the dirty flag is cleared **only if the stored
-    /// envelope is still exactly what was pushed**: an edit made while the push was in flight
-    /// stays dirty and is sent next round. Returns whether the row is now clean.
     fn mark_pushed(&self, id: &str, revision: u64, pushed_envelope: Option<&str>) -> Result<bool> {
         self.conn().execute(
             "UPDATE items SET revision = ?2, dirty = CASE WHEN envelope IS ?3 THEN 0 ELSE dirty END \
@@ -606,7 +522,6 @@ pub trait StoreOps {
         Ok(dirty == Some(0))
     }
 
-    /// Sets only the revision (used when a local edit wins a conflict and is retried).
     fn set_row_revision(&self, id: &str, revision: u64) -> Result<()> {
         self.conn().execute(
             "UPDATE items SET revision = ?2 WHERE id = ?1",
@@ -615,8 +530,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Marks every row dirty with revision 0, so the next round uploads everything
-    /// (used when sync is enabled). Returns the number of rows.
     fn mark_all_dirty_for_upload(&self) -> Result<u64> {
         let n = self
             .conn()
@@ -636,7 +549,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Appends to the conflict log and prunes old entries. Returns the new id.
     fn insert_conflict(&self, c: &NewConflict) -> Result<i64> {
         self.conn().execute(
             "INSERT INTO conflict_log (item_id, resolution, local_envelope, remote_envelope, local_deleted, \
@@ -662,7 +574,6 @@ pub trait StoreOps {
         Ok(id)
     }
 
-    /// Conflict log entries, newest first.
     fn conflicts(&self, unreviewed_only: bool) -> Result<Vec<ConflictRow>> {
         let sql = format!(
             "SELECT {CONFLICT_COLUMNS} FROM conflict_log {} ORDER BY id DESC",
@@ -690,7 +601,6 @@ pub trait StoreOps {
             .optional()?)
     }
 
-    /// Number of conflicts the user has not looked at yet.
     fn unreviewed_conflict_count(&self) -> Result<u64> {
         let n: i64 = self.conn().query_row(
             "SELECT COUNT(*) FROM conflict_log WHERE reviewed = 0",
@@ -700,7 +610,6 @@ pub trait StoreOps {
         Ok(from_i64(n))
     }
 
-    /// Marks a conflict as reviewed. Returns whether the entry exists.
     fn mark_conflict_reviewed(&self, id: i64) -> Result<bool> {
         Ok(self
             .conn()
@@ -708,7 +617,6 @@ pub trait StoreOps {
             > 0)
     }
 
-    /// All device-local state for one item in a single query.
     fn local_state(&self, item_id: &str) -> Result<LocalItemState> {
         Ok(self
             .conn()
@@ -729,7 +637,6 @@ pub trait StoreOps {
             .unwrap_or_default())
     }
 
-    /// All device-local state rows in one query.
     fn all_local_state(&self) -> Result<HashMap<String, LocalItemState>> {
         let mut stmt = self.conn().prepare_cached(
             "SELECT item_id, last_connected_at, os, show_stats, dashboard_off FROM local_state",
@@ -753,7 +660,6 @@ pub trait StoreOps {
         Ok(out)
     }
 
-    /// Device-local `last_connected_at` for an item.
     fn last_connected(&self, item_id: &str) -> Result<Option<i64>> {
         Ok(self
             .conn()
@@ -766,7 +672,6 @@ pub trait StoreOps {
             .flatten())
     }
 
-    /// Sets the device-local `last_connected_at` (never synced).
     fn set_last_connected(&self, item_id: &str, at_ms: i64) -> Result<()> {
         self.conn().execute(
             "INSERT INTO local_state (item_id, last_connected_at) VALUES (?1, ?2) \
@@ -776,7 +681,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Device-local server OS id of a host (HOST-11).
     fn host_os(&self, item_id: &str) -> Result<Option<String>> {
         Ok(self
             .conn()
@@ -789,7 +693,6 @@ pub trait StoreOps {
             .flatten())
     }
 
-    /// Sets or clears the device-local server OS id of a host (never synced).
     fn set_host_os(&self, item_id: &str, os: Option<&str>) -> Result<()> {
         self.conn().execute(
             "INSERT INTO local_state (item_id, os) VALUES (?1, ?2) \
@@ -799,7 +702,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Whether a host's terminals show the server's resource usage (TERM-12). Device-local.
     fn host_show_stats(&self, item_id: &str) -> Result<bool> {
         Ok(self
             .conn()
@@ -813,7 +715,6 @@ pub trait StoreOps {
             .is_some_and(|v| v != 0))
     }
 
-    /// Turns the resource usage of a host's terminals on or off (device-local, never synced).
     fn set_host_show_stats(&self, item_id: &str, on: bool) -> Result<()> {
         self.conn().execute(
             "INSERT INTO local_state (item_id, show_stats) VALUES (?1, ?2) \
@@ -823,7 +724,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Whether a host or group is left out of the dashboard (HOST-14). Device-local.
     fn dashboard_off(&self, item_id: &str) -> Result<bool> {
         Ok(self
             .conn()
@@ -837,8 +737,6 @@ pub trait StoreOps {
             .is_some_and(|v| v != 0))
     }
 
-    /// Leaves a host or group out of the dashboard, or brings it back (device-local, never
-    /// synced).
     fn set_dashboard_off(&self, item_id: &str, off: bool) -> Result<()> {
         self.conn().execute(
             "INSERT INTO local_state (item_id, dashboard_off) VALUES (?1, ?2) \
@@ -848,7 +746,6 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Stores a file snapshot (device-local, never synced), replacing one with the same key.
     fn put_snapshot(&self, row: &SnapshotRow) -> Result<()> {
         self.conn().execute(
             &format!(
@@ -888,8 +785,7 @@ pub trait StoreOps {
             .optional()?)
     }
 
-    /// The file snapshots of a conversation, or of every conversation, oldest first; `content`
-    /// is left out (`None`), so a list never reads the files.
+    /// `content` is left out (`None`), so a list never reads the files.
     fn snapshot_list(&self, conversation_id: Option<&str>) -> Result<Vec<SnapshotRow>> {
         let mut stmt = self.conn().prepare(
             "SELECT conversation_id, response_id, tool_call_id, meta, NULL, size, state, \
@@ -902,8 +798,6 @@ pub trait StoreOps {
         Ok(rows)
     }
 
-    /// Marks the write of an unfinished snapshot done, replacing its `meta` when one is given.
-    /// Returns whether the snapshot existed and was unfinished.
     fn set_snapshot_written(
         &self,
         conversation_id: &str,
@@ -919,9 +813,8 @@ pub trait StoreOps {
         )? > 0)
     }
 
-    /// Marks a snapshot's change reverted: its content goes and its size becomes 0. Returns
-    /// whether the snapshot existed and was not reverted yet. A dropped one is marked too: a
-    /// revert that began before the size limit dropped it still put the file back.
+    /// A dropped one is marked too: a revert that began before the size limit dropped it still put
+    /// the file back.
     fn set_snapshot_reverted(
         &self,
         conversation_id: &str,
@@ -950,8 +843,7 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Deletes a conversation's file snapshots, or only those of responses from `from_response`
-    /// on (entry ids order them). Returns how many it deleted.
+    /// Entry ids order the responses.
     fn delete_snapshots(&self, conversation_id: &str, from_response: Option<&str>) -> Result<u64> {
         let n = self.conn().execute(
             "DELETE FROM ai_file_snapshots \
@@ -961,9 +853,6 @@ pub trait StoreOps {
         Ok(n as u64)
     }
 
-    /// Drops the content of the oldest file snapshots that still hold some until their sizes add
-    /// up to at most `max` bytes; their rows stay, as [`SnapshotState::Dropped`]. Returns how many
-    /// it dropped.
     fn trim_snapshots(&self, max: u64) -> Result<u64> {
         let mut dropped = 0;
         loop {
@@ -988,7 +877,6 @@ pub trait StoreOps {
         }
     }
 
-    /// The command history of a host or local shell (device-local, never synced).
     fn command_history(&self, owner: &str) -> Result<Option<CommandHistoryRow>> {
         Ok(self
             .conn()
@@ -1000,7 +888,6 @@ pub trait StoreOps {
             .optional()?)
     }
 
-    /// Every command history, by owner.
     fn command_history_rows(&self) -> Result<Vec<CommandHistoryRow>> {
         let mut stmt = self
             .conn()
@@ -1011,7 +898,6 @@ pub trait StoreOps {
         Ok(rows)
     }
 
-    /// Stores a command history, replacing the one its owner has.
     fn put_command_history(&self, row: &CommandHistoryRow) -> Result<()> {
         self.conn().execute(
             "INSERT OR REPLACE INTO command_history (owner, commands, updated_at) \
@@ -1027,20 +913,16 @@ pub trait StoreOps {
         Ok(())
     }
 
-    /// Deletes every command history.
     fn clear_command_history(&self) -> Result<()> {
         self.conn().execute("DELETE FROM command_history", [])?;
         Ok(())
     }
 }
 
-/// The open database.
 pub struct Store {
     conn: Connection,
 }
 
-/// A transaction handle; commit happens when the closure given to [`Store::transaction`] returns
-/// `Ok`.
 pub struct StoreTx<'a> {
     tx: Transaction<'a>,
 }
@@ -1058,10 +940,6 @@ impl StoreOps for StoreTx<'_> {
 }
 
 impl Store {
-    /// Opens (creating if needed) the database at `path` and migrates it to the current schema.
-    ///
-    /// # Errors
-    /// SQLite errors, or [`Error::UnsupportedVersion`] if the file was written by a newer build.
     pub fn open(path: &Path) -> Result<Self> {
         let existed = path.exists();
         let conn = Connection::open(path)?;
@@ -1072,10 +950,6 @@ impl Store {
         Ok(store)
     }
 
-    /// An in-memory database (tests).
-    ///
-    /// # Errors
-    /// SQLite errors.
     pub fn open_in_memory() -> Result<Self> {
         Self::init(Connection::open_in_memory()?)
     }
@@ -1133,10 +1007,6 @@ impl Store {
         })
     }
 
-    /// Runs `f` in one immediate transaction: all of its writes commit together or not at all.
-    ///
-    /// # Errors
-    /// Whatever `f` returns, or SQLite errors from begin/commit.
     pub fn transaction<T>(&mut self, f: impl FnOnce(&StoreTx<'_>) -> Result<T>) -> Result<T> {
         let tx = self
             .conn
@@ -1258,7 +1128,6 @@ mod tests {
         assert_eq!(store.dirty_count().unwrap(), 2);
         assert!(store.item_row("c").unwrap().unwrap().deleted);
         assert_eq!(store.item_row("zzz").unwrap(), None);
-        // replace
         store
             .upsert_item_row(&row("a", Some("{\"x\":1}"), 4, false))
             .unwrap();
@@ -1272,12 +1141,10 @@ mod tests {
         store
             .upsert_item_row(&row("a", Some("v1"), 0, true))
             .unwrap();
-        // Pushed what is stored: clean, revision advances.
         assert!(store.mark_pushed("a", 1, Some("v1")).unwrap());
         let r = store.item_row("a").unwrap().unwrap();
         assert_eq!((r.revision, r.dirty), (1, false));
 
-        // A local edit lands while a push of "v1" is in flight.
         store
             .upsert_item_row(&row("a", Some("v2"), 1, true))
             .unwrap();
@@ -1288,12 +1155,10 @@ mod tests {
             (2, true, Some("v2"))
         );
 
-        // Same for deletions: tombstone pushed, but the item was edited meanwhile.
         store.upsert_item_row(&row("t", None, 1, true)).unwrap();
         assert!(store.mark_pushed("t", 2, None).unwrap());
         store.upsert_item_row(&row("t", None, 2, true)).unwrap();
         assert!(!store.mark_pushed("t", 3, Some("resurrected")).unwrap());
-        // Deleted while an edit was in flight stays dirty too.
         store.upsert_item_row(&row("u", None, 1, true)).unwrap();
         assert!(!store.mark_pushed("u", 2, Some("old")).unwrap());
     }
@@ -1429,7 +1294,6 @@ mod tests {
     fn local_columns_are_added_without_a_schema_bump() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("v.db");
-        // A database written by a build from before the `os` column.
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -1456,11 +1320,9 @@ mod tests {
             Some("1")
         );
         drop(store);
-        // Opening again finds the columns and keeps their values.
         let store = Store::open(&path).unwrap();
         assert_eq!(store.host_os("h").unwrap().as_deref(), Some("freebsd"));
         assert!(store.host_show_stats("h").unwrap());
-        // The local tables are there too, and opening again keeps their rows.
         store.put_snapshot(&snapshot("c", "r", "t", 5)).unwrap();
         drop(store);
         let store = Store::open(&path).unwrap();
@@ -1495,7 +1357,6 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(keys(&store), ["c1/r1/a", "c2/r1/a", "c1/r2/b"]);
-        // A list leaves the content out; one snapshot has it.
         assert!(
             store.snapshot_list(Some("c1")).unwrap()[0]
                 .content
@@ -1511,7 +1372,6 @@ mod tests {
             Some("c")
         );
 
-        // A reverted change keeps its row without content, and is reverted once.
         assert!(store.set_snapshot_reverted("c1", "r1", "a").unwrap());
         assert!(!store.set_snapshot_reverted("c1", "r1", "a").unwrap());
         let reverted = store.snapshot("c1", "r1", "a").unwrap().unwrap();
@@ -1519,7 +1379,6 @@ mod tests {
             (reverted.content, reverted.size, reverted.state),
             (None, 0, SnapshotState::Reverted)
         );
-        // Only an unfinished write is marked written, with its new description.
         assert!(
             !store
                 .set_snapshot_written("c1", "r2", "b", Some("n"))
@@ -1542,8 +1401,6 @@ mod tests {
             (SnapshotState::Written, "n")
         );
 
-        // Over the cap, the oldest with content are dropped first, keeping their rows; reverted
-        // ones are left alone.
         let states = |store: &Store| {
             store
                 .snapshot_list(None)
@@ -1570,7 +1427,6 @@ mod tests {
                 .content
                 .is_none()
         );
-        // A revert that began before the limit dropped it still put the file back.
         assert!(store.set_snapshot_reverted("c2", "r1", "a").unwrap());
         assert!(!store.set_snapshot_reverted("c2", "r1", "a").unwrap());
         assert_eq!(store.trim_snapshots(0).unwrap(), 1);
@@ -1579,7 +1435,6 @@ mod tests {
         store.delete_snapshot("c1", "r2", "b").unwrap();
         assert_eq!(keys(&store), ["c1/r1/a"]);
 
-        // Deleting a conversation's, or those from a response on.
         store.put_snapshot(&snapshot("c1", "r3", "c", 1)).unwrap();
         store.put_snapshot(&snapshot("c2", "r1", "a", 1)).unwrap();
         assert_eq!(store.delete_snapshots("c1", Some("r2")).unwrap(), 1);

@@ -1,9 +1,5 @@
-//! File changes (AI-41): their snapshots, reverting them, and the `file_revert` notes of the next
-//! message.
-
 use super::*;
 
-/// The change `call` of the response `response_id` makes, as the file tools build it.
 fn a_change(path: &str, tool: &str) -> crate::ai::files::Change {
     let created = tool == "write_file";
     crate::ai::files::Change {
@@ -30,8 +26,6 @@ fn keeper<'a>(
     crate::ai::changes::KeepSnapshot::new(&f.vault, revert_key(conv, response_id, call))
 }
 
-/// A change `call` of the response `response_id` made, kept as its snapshot (AI-41): the file tools
-/// keep one before they write, which needs a live SSH session, and mark it written after.
 fn keep_a_change(f: &Fixture, conv: &str, response_id: &str, call: &str, path: &str, tool: &str) {
     use crate::ai::files::Keep as _;
     let keep = keeper(f, conv, response_id, call);
@@ -51,10 +45,6 @@ fn revert_key<'a>(
     }
 }
 
-/// AI-41: the changes of the file tools are listed for Revert, which waits until the conversation
-/// is idle and needs the tab connected; the next message notes each revert once, oldest call
-/// first, and an edit of that message notes them again. A side question (AI-42) carries the notes
-/// without using them up.
 #[tokio::test]
 async fn reverted_file_changes_are_noted_once_on_the_next_message() {
     let f = Fixture::new(vec![
@@ -113,7 +103,6 @@ async fn reverted_file_changes_are_noted_once_on_the_next_message() {
         }
     };
 
-    // Not while the turn runs.
     assert_eq!(
         revert("e1").await.unwrap_err().code,
         ErrorCode::InvalidInput
@@ -152,7 +141,6 @@ async fn reverted_file_changes_are_noted_once_on_the_next_message() {
         ]
     );
     assert_eq!(f.manager.file_changes(&f.vault, &conv).unwrap().len(), 2);
-    // No connected tab: nothing happens, and the change can still be reverted later.
     assert_eq!(
         revert("e1").await.unwrap(),
         AiFileRevert::Failed {
@@ -163,7 +151,6 @@ async fn reverted_file_changes_are_noted_once_on_the_next_message() {
     assert_eq!(revert("nope").await.unwrap_err().code, ErrorCode::NotFound);
     assert_eq!(listed(&f)[1].3, AiFileChangeState::Written);
 
-    // Reverted on the host (the scripts' part needs SSH): recorded, and not offered again.
     for call in ["e1", "w1"] {
         assert!(
             lock(&f.vault)
@@ -181,13 +168,11 @@ async fn reverted_file_changes_are_noted_once_on_the_next_message() {
         ErrorCode::InvalidInput
     );
 
-    // The next message notes both, oldest call first, before what the user typed.
     let notes = format!(
         "{}{}",
         hatoba_ai::tools::file_revert_block("/home/ops/app.conf", "e1", "edit_file", false),
         hatoba_ai::tools::file_revert_block("/srv/new.conf", "w1", "write_file", true),
     );
-    // AI-42: a side question asked meanwhile starts with them too, and leaves them for the message.
     let (answer, _) = f.side(&conv, "what did I undo?", None).await;
     assert_eq!(answer.unwrap().text, "You reverted both.");
     assert_eq!(
@@ -211,14 +196,11 @@ async fn reverted_file_changes_are_noted_once_on_the_next_message() {
         ["e1", "w1"]
     );
 
-    // Noted once.
     let (_, sink) = f.send(Some(&conv), "ok").await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
     assert_eq!(last_user_message(&f.requests().await[4]), "ok");
 
-    // An edit of the message that noted them deletes the note with it, so the new one notes
-    // them again.
     let (_, sink) = f
         .edit(&conv, entry_id(&second.user_entry), "why?")
         .await
@@ -230,9 +212,6 @@ async fn reverted_file_changes_are_noted_once_on_the_next_message() {
     );
 }
 
-/// AI-26, AI-41: deleting the response that made a call, by an edit, deletes the call's snapshot,
-/// and the edited message notes no revert of a call it deleted, as when the user reverted the
-/// change before sending the edit.
 #[tokio::test]
 async fn an_edit_before_a_call_deletes_its_snapshot() {
     let f = Fixture::new(vec![
@@ -282,7 +261,6 @@ async fn an_edit_before_a_call_deletes_its_snapshot() {
     let listed = f.detail(&conv).file_changes;
     assert_eq!(listed.len(), 2);
     assert!(listed.iter().all(|c| c.server == "ops@db:22"));
-    // The panel reverted one before it sent the edit (the scripts' part needs SSH).
     assert!(
         lock(&f.vault)
             .ai_mark_file_reverted(&revert_key(&conv, &response, "w1"))
@@ -302,10 +280,6 @@ async fn an_edit_before_a_call_deletes_its_snapshot() {
     );
 }
 
-/// AI-41: a write keeps its snapshot before it begins. It is written once the write ends (with the
-/// path as the write resolved it), deleted when the write never began, and stays unfinished when
-/// the write failed after it may have begun, or the lock came first: those can be reverted too.
-/// A snapshot the size limit dropped says so, and cannot be reverted.
 #[tokio::test]
 async fn writes_keep_their_snapshot_before_they_begin() {
     use crate::ai::files::Keep as _;
@@ -349,7 +323,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
             .collect::<Vec<_>>()
     };
 
-    // Kept before the write: unfinished until it ends, then written at the resolved path.
     let w1 = keeper(&f, &conv, &response, "w1");
     w1.keep(&a_change("new.conf", "write_file")).unwrap();
     assert_eq!(
@@ -361,8 +334,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
         )]
     );
     w1.ended(Some("/home/ops/new.conf"));
-    // A write that never began (refused, or the file changed before it) deletes it again; one that
-    // failed after it may have begun leaves it unfinished.
     let w2 = keeper(&f, &conv, &response, "w2");
     w2.keep(&a_change("/srv/a", "write_file")).unwrap();
     w2.ended(None);
@@ -381,7 +352,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
         ]
     );
 
-    // A later call wrote the same file: a revert of the earlier one says so.
     keep_a_change(&f, &conv, &response, "e1", "/srv/b", "edit_file");
     let meta = |path: &str| crate::ai::files::ChangeMeta {
         server: "ops@db:22".into(),
@@ -408,7 +378,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
             &meta("/home/ops/new.conf")
         ));
     }
-    // Reverted, the later change no longer stands in the way.
     assert!(
         lock(&f.vault)
             .ai_mark_file_reverted(&revert_key(&conv, &response, "e1"))
@@ -420,7 +389,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
         &meta("/srv/b")
     ));
 
-    // The lock before the write begins stops the call; nothing is kept.
     lock(&f.vault).lock();
     assert!(matches!(
         keeper(&f, &conv, &response, "w2").keep(&a_change("/srv/a", "write_file")),
@@ -428,14 +396,11 @@ async fn writes_keep_their_snapshot_before_they_begin() {
     ));
     lock(&f.vault).unlock(PW).unwrap();
     assert_eq!(states(&f).len(), 3);
-    // Within the limit, nothing is dropped, so the panel reads no other conversation again.
     let small = keeper(&f, &conv, &response, "w5");
     small.keep(&a_change("/srv/d", "write_file")).unwrap();
     assert!(!small.dropped());
     small.ended(None);
 
-    // The size limit dropped the oldest: listed as such, and not revertible. (Each change above
-    // holds about 30 bytes.)
     let big = "x".repeat(usize::try_from(hatoba_core::AI_SNAPSHOTS_MAX_BYTES - 40).unwrap());
     lock(&f.vault)
         .ai_put_file_snapshot(&revert_key(&conv, &response, "big"), "{}", &big)
@@ -479,7 +444,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
         "{}",
         error.detail
     );
-    // The block and the confirmation show what a kept change did; a dropped one has nothing.
     let diff = |call: &str| {
         f.manager
             .file_change_diff(&f.vault, revert_key(&conv, &response, call))
@@ -498,7 +462,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
             .code,
         ErrorCode::NotFound
     );
-    // An unfinished one can be: here it gets as far as the missing session.
     assert_eq!(
         f.manager
             .file_revert(
@@ -515,7 +478,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
             detail: None
         }
     );
-    // Keeping a change that goes over the limit drops the oldest kept, and says so.
     let mut large = a_change("/srv/c", "write_file");
     large.content.after = "y".repeat(100);
     let keep = keeper(&f, &conv, &response, "w4");
@@ -523,9 +485,6 @@ async fn writes_keep_their_snapshot_before_they_begin() {
     assert!(keep.dropped());
 }
 
-/// AI-41: no message is sent and no request retried while a revert of the conversation runs, so
-/// the model never acts while the file changes under it, and the next message notes the revert.
-/// A call whose id another call of its response shares keeps no snapshot.
 #[tokio::test]
 async fn no_turn_starts_while_a_revert_runs() {
     let f = Fixture::new(vec![answer("Hello."), answer("Again.")]).await;
@@ -560,7 +519,6 @@ async fn no_turn_starts_while_a_revert_runs() {
         f.retry(&conv, f.context()).err().unwrap().code,
         ErrorCode::InvalidInput
     );
-    // Nor is the conversation compacted: the summary would come before the revert is recorded.
     let compact = f
         .manager
         .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
@@ -571,7 +529,6 @@ async fn no_turn_starts_while_a_revert_runs() {
         "{}",
         compact.detail
     );
-    // Nothing was stored meanwhile.
     assert_eq!(f.detail(&conv).entries.len(), 2);
     drop(reverting);
     let (_, sink) = f.send(Some(&conv), "next").await;

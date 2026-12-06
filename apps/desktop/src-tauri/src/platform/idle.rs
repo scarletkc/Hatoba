@@ -1,14 +1,9 @@
-//! System-wide idle time for auto-lock (SEC-02): how long since the last key press, click or
-//! mouse move anywhere on the system, not only in Hatoba's window.
-//!
 //! Windows reads `GetLastInputInfo` and macOS `CGEventSourceSecondsSinceLastEventType`, as
 //! Electron's `powerMonitor` does. Linux has no source that works on both X11 and Wayland, so
 //! there the timer counts only the activity in Hatoba's window (`activity_ping`).
 
 use std::time::Duration;
 
-/// Time since the last input anywhere on the system, or `None` where the platform does not
-/// report it.
 pub fn system_idle() -> Option<Duration> {
     imp::system_idle()
 }

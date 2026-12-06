@@ -3,8 +3,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PackageManager } from "@/ipc/types";
 
-// No Tauri here, so the pane talks to the mock backend. The app store follows the system theme
-// from its first import; jsdom has no matchMedia.
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { useApp } = await import("@/app/store");
@@ -20,7 +19,6 @@ afterEach(() => {
   unmount = null;
 });
 
-/** The About pane after a check found v0.2.0, in a copy that `manager` installed. */
 function open(manager: PackageManager | null) {
   useApp.setState((st) => ({ info: { ...st.info, package_manager: manager } }));
   useUpdate.setState({

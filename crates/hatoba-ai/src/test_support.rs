@@ -1,7 +1,4 @@
-//! Shared HTTP mock and provider fixtures for tests in `hatoba-ai` and downstream crates.
-//!
-//! Exposed only under `#[cfg(test)]` or the `test-util` feature; never enable in a shipping
-//! build.
+//! Exposed only under `#[cfg(test)]` or the `test-util` feature; never enable in a shipping build.
 
 use std::sync::{Arc, Mutex};
 
@@ -13,7 +10,6 @@ use zeroize::Zeroizing;
 
 use crate::provider::{AuthHeader, Protocol, ProviderConfig};
 
-/// A [`ProviderConfig`] with `AuthHeader::XApiKey` and no ChatGPT OAuth session.
 #[must_use]
 pub fn provider(protocol: Protocol, base_url: impl Into<String>, api_key: &str) -> ProviderConfig {
     ProviderConfig {
@@ -25,12 +21,10 @@ pub fn provider(protocol: Protocol, base_url: impl Into<String>, api_key: &str) 
     }
 }
 
-/// The JSON bodies of every request `server` received, in order.
 pub async fn bodies(server: &MockServer) -> Vec<Value> {
     bodies_where(server, |_| true).await
 }
 
-/// The JSON bodies of the requests `server` received at `path`, in order.
 pub async fn bodies_at(server: &MockServer, path: &str) -> Vec<Value> {
     bodies_where(server, |r| r.url.path() == path).await
 }
@@ -49,7 +43,6 @@ async fn bodies_where(
         .collect()
 }
 
-/// An HTTP 200 `text/event-stream` response with `body`.
 #[must_use]
 pub fn sse(body: impl Into<String>) -> ResponseTemplate {
     ResponseTemplate::new(200)
@@ -57,7 +50,6 @@ pub fn sse(body: impl Into<String>) -> ResponseTemplate {
         .set_body_string(body.into())
 }
 
-/// An HTTP 200 `text/event-stream` response from named `(event, data)` pairs.
 #[must_use]
 pub fn sse_events(events: &[(&str, Value)]) -> ResponseTemplate {
     let body: String = events
@@ -67,7 +59,6 @@ pub fn sse_events(events: &[(&str, Value)]) -> ResponseTemplate {
     sse(body)
 }
 
-/// An HTTP 200 `text/event-stream` response from `data:` JSON values followed by `[DONE]`.
 #[must_use]
 pub fn sse_data(events: &[Value]) -> ResponseTemplate {
     let mut body = String::new();
@@ -99,9 +90,6 @@ async fn request_body(socket: &mut TcpStream) -> Vec<u8> {
     }
 }
 
-/// A server whose first response sends the headers and `events`, then nothing (the stream stays
-/// open), and whose later responses answer `"Done."`. Returns its `/v1` base URL and the JSON
-/// body of every request it received.
 pub async fn stalling_server(events: &[Value]) -> (String, Arc<Mutex<Vec<Value>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();

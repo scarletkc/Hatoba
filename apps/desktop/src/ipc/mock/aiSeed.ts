@@ -17,7 +17,6 @@ export function createAiSeed(ctx: AiMockCtx) {
       const created = now - ago;
       const at = (offset: number) => created + offset;
       const c: Conv = {
-        // The pinned one was last sent at High (AI-05).
         view: {
           id,
           title,
@@ -57,7 +56,6 @@ export function createAiSeed(ctx: AiMockCtx) {
         usage: { input_tokens: 3200, output_tokens: 240, estimated: false },
         ...opts,
       };
-      // Every demo conversation was held in a connected tab of its host.
       replyTerminal.set(entry.entry_id, true);
       return entry;
     };
@@ -76,7 +74,6 @@ export function createAiSeed(ctx: AiMockCtx) {
       content,
       auto,
     });
-    // AI-47: verdicts of the judge of Auto mode, as Rust stores them with the results of calls Auto decided.
     const judged = (
       decision: AiAutoVerdict["decision"],
       answers: [string, number][],
@@ -134,7 +131,6 @@ export function createAiSeed(ctx: AiMockCtx) {
             logs.id,
             "ok",
             'exit status: 0\n--- stdout ---\nOct 06 09:12:01 prod-api-tokyo nginx[812]: upstream prematurely closed connection while reading response header from upstream, client: 10.0.0.4, upstream: "http://127.0.0.1:8080/v1/hosts"\n--- stderr ---\n',
-            // Manual approval asks about `sudo`; Auto's judge found that it only reads.
             judged("run", [
               ["requested", 0.93],
               ["forbidden", 0.02],
@@ -285,7 +281,6 @@ export function createAiSeed(ctx: AiMockCtx) {
             vacuumLogs.id,
             "ok",
             'The user edited the arguments before the call ran; it ran with {"command":"sudo journalctl --vacuum-size=500M"}\n\nexit status: 0\n--- stdout ---\nVacuuming done, freed 1.2G of archived journals from /var/log/journal.\n--- stderr ---\n',
-            // The card showed what concerned Auto's judge, and the user edited the call and ran it.
             judged(
               "ask",
               [
@@ -325,7 +320,6 @@ export function createAiSeed(ctx: AiMockCtx) {
       },
     );
 
-    // On a quick connection (HOST-12), which the conversation records by its target (AI-09).
     const pi = add(
       "c-pi",
       sayZh("Raspberry Pi temperature", "树莓派的温度", "樹莓派的溫度"),
@@ -366,7 +360,6 @@ export function createAiSeed(ctx: AiMockCtx) {
     if (flags.has("running")) deploy.runningUntil = now + 20_000;
   }
 
-  /** `?ai=running`: the turn an earlier page started finishes. */
   function settleRemote(c: Conv) {
     if (!c.runningUntil || Date.now() < c.runningUntil) return;
     c.runningUntil = 0;
@@ -386,7 +379,6 @@ export function createAiSeed(ctx: AiMockCtx) {
       finish: "stop",
       usage: { input_tokens: 4100, output_tokens: 40, estimated: false },
     };
-    // The earlier page ran the turn in a connected tab.
     replyTerminal.set(entry.entry_id, true);
     c.entries.push(entry);
   }

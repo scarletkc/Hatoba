@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least-privilege permissions for the main window (SEC-05). No shell, no fs, no http plugins.",
+  "description": "Least-privilege permissions for the main window. No shell, no fs, no http plugins.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",

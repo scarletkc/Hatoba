@@ -7,11 +7,6 @@ import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { useApp } from "./store";
 import { useOfferedUpdate, useUpdate } from "./update";
 
-/**
- * WIN-10: the close button's question on Windows and Linux, whether to minimize Hatoba to the
- * system tray or quit. The backend asks while the device pref says so and a tray shows; a
- * remembered choice goes into that pref, which Settings → General changes.
- */
 export function ClosePrompt() {
   const t = useT();
   const [open, setOpen] = useState(false);
@@ -56,12 +51,6 @@ export function ClosePrompt() {
   );
 }
 
-/**
- * WIN-10: the tray menu speaks the app's language, and **Lock** works while the vault is unlocked.
- * While a check has found a newer release, **Update to vX.Y.Z** opens Settings → About and installs
- * it as **Download and Install** there does, unless a package manager installed Hatoba. The backend
- * lists the running forwards (FWD-05) under these labels.
- */
 export function useTrayMenu() {
   const locale = useT().locale;
   const unlocked = useApp((st) => st.phase === "unlocked");

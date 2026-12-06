@@ -1,16 +1,16 @@
-//! `run_command` in a Windows shell (AI-12, §7.5): PowerShell, Command Prompt or Git Bash, without
-//! a console window, in a Job Object, so a stop or the timeout ends the command and every process
-//! it started. The hosts' command script needs `sh`, which these shells are not.
+//! In a Windows shell (PowerShell, Command Prompt or Git Bash), `run_command` runs without
+//! a console window, in a Job Object, so a stop or the timeout ends the command and every
+//! process it started. The hosts' command script needs `sh`, which these shells are not.
 //!
-//! The command runs non-interactively, without the shell's profile, like a command over SSH,
-//! with UTF-8 output: PowerShell through `-EncodedCommand`, so no quoting is involved; Command
-//! Prompt in a second Command Prompt started after `chcp 65001`, which gets the line from an
-//! environment variable, so the first one does not parse it; Git Bash, not as a login shell, with
-//! the command on stdin, which it reads before the command runs, so the command's own stdin is
-//! empty as on a host.
+//! The command runs non-interactively, without the shell's profile, like a command over
+//! SSH, with UTF-8 output: PowerShell through `-EncodedCommand`, so no quoting is involved;
+//! Command Prompt in a second Command Prompt started after `chcp 65001`, which gets the
+//! line from an environment variable, so the first one does not parse it; Git Bash, not as
+//! a login shell, with the command on stdin, which it reads before the command runs, so the
+//! command's own stdin is empty as on a host.
 //!
-//! A command that ends on its own leaves the processes it put in the background running, until
-//! Hatoba quits: closing the Job Object would end them.
+//! A command that ends on its own leaves the processes it put in the background running,
+//! until Hatoba quits: closing the Job Object would end them.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -24,12 +24,9 @@ use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::Instant;
 
-/// The most output a command keeps of each stream, as over SSH.
 const MAX_OUTPUT: usize = 64 * 1024 * 1024;
-/// How long a stop waits for the Job Object's processes to be gone.
 const KILL_WAIT: Duration = Duration::from_secs(3);
 
-/// A Windows shell that runs `run_command`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NativeShell {
     PowerShell(PathBuf),
@@ -47,7 +44,6 @@ const POWERSHELL_EPILOGUE: &str =
     "\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE } else { exit 1 } }\n";
 
 impl NativeShell {
-    /// The shell's command for `command`, and what goes to its stdin.
     fn command(
         &self,
         command: &str,
@@ -119,7 +115,6 @@ impl NativeShell {
     }
 }
 
-/// The environment variable that takes the command to the second Command Prompt.
 const COMMAND_VAR: &str = "HATOBA_COMMAND";
 
 #[cfg(windows)]
@@ -147,8 +142,6 @@ fn wrap(cmd: tokio::process::Command) -> CommandWrap {
     wrap
 }
 
-/// Runs `command` in `shell`, in `cwd`, and returns what it printed. When `stop` completes first,
-/// the command and every process it started are ended, and the result says whether they were.
 pub async fn run(
     shell: &NativeShell,
     command: &str,
@@ -297,7 +290,6 @@ mod tests {
         .unwrap();
         assert_eq!(text(&run.output.stdout).trim_end(), "a \"b c\"");
         assert_eq!(run.output.exit_status, Some(2));
-        // Quotes, carets, `!` and `%` mean what they mean when typed at the prompt.
         let run = super::run(
             &cmd,
             "echo \"a & b|c\" x^&y! %OS%",
@@ -310,7 +302,6 @@ mod tests {
             text(&run.output.stdout).trim_end(),
             "\"a & b|c\" x&y! Windows_NT"
         );
-        // Command Prompt's own commands print UTF-8 too, whatever the system's code page.
         let run = super::run(&cmd, "ver", &home, std::future::pending())
             .await
             .unwrap();

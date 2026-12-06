@@ -5,7 +5,6 @@ import { COMMON_PASSWORDS } from "./commonPasswords";
 import s from "./PasswordStrength.module.css";
 
 export const MIN_PASSWORD_LENGTH = 8;
-/** zxcvbn score (0–4) below which a new master password gets a warning (SEC-09). */
 export const MIN_SCORE = 2;
 
 type Checker = (password: string) => number;
@@ -28,7 +27,6 @@ function loadChecker(): Promise<Checker> {
   return checkerPromise;
 }
 
-/** zxcvbn score for `password`, or `null` while the library is loading / the field is empty. */
 export function useStrength(password: string): number | null {
   const [result, setResult] = useState<{ password: string; score: number } | null>(null);
   useEffect(() => {
@@ -53,7 +51,6 @@ const LABELS = [
 ] as const;
 const FILLED = [1, 1, 2, 3, 4];
 
-/** A 4-segment meter with a label. */
 export function StrengthMeter({ score }: { score: number | null }) {
   const t = useT();
   const color =
@@ -73,7 +70,6 @@ export function StrengthMeter({ score }: { score: number | null }) {
 
 export type NewPasswordIssue = "short" | "weak" | null;
 
-/** State for a "new master password + confirmation" form. */
 export function useNewPassword() {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -90,7 +86,6 @@ export function useNewPassword() {
 
 export type NewPasswordState = ReturnType<typeof useNewPassword>;
 
-/** Master password + strength meter + confirmation. */
 export function NewPasswordFields({
   state,
   passwordLabel,

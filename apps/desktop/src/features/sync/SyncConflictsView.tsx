@@ -28,10 +28,8 @@ const TYPE_ICON: Record<ConflictView["item_type"], string> = {
   mcp_server: "plugs",
 };
 
-/** Fields whose values read better in the monospace face. */
 const MONO_FIELDS = new Set(["name", "address", "port", "username", "key", "fingerprint", "base_url", "path", "env"]);
 
-/** Fields the backend sends as "true" or "false". */
 const BOOL_FIELDS = new Set(["pinned", "enabled", "always_ask"]);
 
 interface Row {
@@ -40,7 +38,6 @@ interface Row {
   remote: string | null;
 }
 
-/** Translates a field key such as "jump_host"; unknown keys fall back to the raw name. */
 function fieldLabel(t: T, field: string): string {
   const key = `sync.field.${field}` as MessageKey;
   const label = t(key);
@@ -55,7 +52,6 @@ function describe(t: T, c: ConflictView): string {
   return t("sync.cf.desc.both", { type });
 }
 
-/** Differing fields, plus a state row when one side deleted the item. */
 function rowsOf(c: ConflictView): Row[] {
   const rows: Row[] = [...c.fields];
   if ((c.local_deleted || c.remote_deleted) && !rows.some((r) => r.field === "state")) {
@@ -89,7 +85,7 @@ function ConflictCard({
     // A host's jump host: "host:" and its name, or "deleted".
     if (field === "jump_host" && v?.startsWith("host:")) return { text: v.slice("host:".length), dim: false };
     if (field === "jump_host" && v === "deleted") return { text: t("sync.value.jump_host.deleted"), dim: false };
-    // A host's proxy (SSH-13): "proxy:" and a saved proxy's name, or one of these three.
+    // A host's proxy: "proxy:" and a saved proxy's name, or one of these three.
     if (field === "proxy" && v?.startsWith("proxy:")) return { text: v.slice("proxy:".length), dim: false };
     if (field === "proxy" && (v === "device_default" || v === "direct" || v === "deleted"))
       return { text: t(`sync.value.proxy.${v}`), dim: false };
@@ -149,10 +145,7 @@ function ConflictCard({
   );
 }
 
-/**
- * Review of automatically resolved conflicts (spec §6.4, P1 "item-by-item review"): sync was not interrupted,
- * so each card offers to keep the result or restore the version that lost.
- */
+/** Sync was not interrupted, so each card offers to keep the result or restore the version that lost. */
 export function SyncConflictsView({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [list, setList] = useState<ConflictView[] | null>(null);

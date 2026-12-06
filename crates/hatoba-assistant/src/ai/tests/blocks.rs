@@ -1,36 +1,27 @@
-//! The blocks a message starts with (spec §13.3): titles, the cases the panel shares, and what
-//! commands and mentions attach, as stored and as the judge reads it.
-
 use super::*;
 
 #[test]
 fn titles_skip_the_attachment_blocks_a_message_starts_with() {
-    // AI-23: the first line of the first message, cut to 60 characters.
     assert_eq!(title_of("  check the disk\nplease"), "check the disk");
     assert_eq!(title_of(&"长".repeat(80)).chars().count(), 60);
 
-    // AI-10: the title comes from the typed text, not from the block (spec §13.3).
     let selection = "<terminal_selection host=\"prod-api\" lines=\"2\">\n$ make\nerror: boom\n\
                      </terminal_selection>\n\n  \nWhy does make fail?\nmore";
     assert_eq!(title_of(selection), "Why does make fail?");
-    // Escaped attribute values, a truncated selection, and closing tags escaped in the body.
     let escaped = "<terminal_selection host=\"web &quot;a&quot; &lt;b&gt;\" lines=\"3\" truncated=\"true\">\n\
                    echo \"<\\/terminal_selection>\"\n<\\\\/terminal_selection> and <\\/TERMINAL_SELECTION>\n\
                    </terminal_selection>\n\nexplain this";
     assert_eq!(title_of(escaped), "explain this");
-    // A closing tag that other text follows on its line does not end the block.
     let inner = "<terminal_selection host=\"x\" lines=\"3\">\na\n</terminal_selection> tail\nb\n\
                  </terminal_selection>\nwhat now";
     assert_eq!(title_of(inner), "what now");
     let diagnostics = "<connection_diagnostics host=\"db-1\">\nConnection refused (os error 111)\n\
                        </connection_diagnostics>\n\nWhy can't I connect?";
     assert_eq!(title_of(diagnostics), "Why can't I connect?");
-    // Both kinds, one after the other.
     let both = "<connection_diagnostics host=\"db-1\">\nrefused\n</connection_diagnostics>\n\n\
                 <terminal_selection host=\"db-1\" lines=\"1\">\n$ ssh db-1\n</terminal_selection>\n\nhelp";
     assert_eq!(title_of(both), "help");
 
-    // Nothing typed: the block's name.
     assert_eq!(
         title_of("<terminal_selection host=\"x\" lines=\"1\">\nls\n</terminal_selection>"),
         "Terminal selection"
@@ -40,7 +31,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
         "Connection diagnostics"
     );
 
-    // AI-35: pasted text and files, several of each, after the diagnostics and the selection.
     let many = "<connection_diagnostics host=\"db-1\">\nrefused\n</connection_diagnostics>\n\n\
                 <terminal_selection host=\"db-1\" lines=\"1\">\n$ ssh db-1\n</terminal_selection>\n\n\
                 <pasted_text lines=\"2\">\na\n<\\/pasted_text>\n</pasted_text>\n\n\
@@ -53,7 +43,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
         title_of("<pasted_text lines=\"3\">\na\nb\nc\n</pasted_text>"),
         "Pasted text"
     );
-    // A file's name, with its attribute escapes read back.
     assert_eq!(
         title_of(
             "<file name=\"a &quot;b&quot; &lt;c&gt; &amp; d.txt\" lines=\"1\">\nx\n</file>\n\n"
@@ -70,7 +59,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
         60
     );
 
-    // AI-05, AI-09: Hatoba's notes come first and never title the conversation.
     let notes = "<interrupted>\nStopped.\n</interrupted>\n\n\
                  <host_change from=\"staging-web\" to=\"prod-db\">\nThe conversation moved.\n\
                  </host_change>\n\n<model_change from=\"A (a)\" to=\"B (b)\">\nOther model.\n\
@@ -88,8 +76,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
         "Pasted text"
     );
     assert_eq!(title_of(notes), "");
-    // A note whose attributes are not the kind's own, a note after an attachment, or a second
-    // note of a kind, is typed text.
     let odd = "<host_change to=\"b\" from=\"a\">\nx\n</host_change>\n\nq";
     assert_eq!(title_of(odd), "<host_change to=\"b\" from=\"a\">");
     let late = "<pasted_text lines=\"1\">\nx\n</pasted_text>\n\n\
@@ -99,7 +85,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
                  <model_change from=\"b\" to=\"c\">\nx\n</model_change>\n\nq";
     assert_eq!(title_of(twice), "<model_change from=\"b\" to=\"c\">");
 
-    // Anything else is typed text.
     for text in [
         "see <terminal_selection host=\"x\" lines=\"1\">\nx\n</terminal_selection>",
         "<terminal_selection host=\"x\" lines=\"1\">\nno end",
@@ -122,7 +107,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
         );
     }
 
-    // A selection block typed after an attached selection is typed text, as the panel reads it.
     let typed_block = "<terminal_selection host=\"x\" lines=\"1\">\nls\n</terminal_selection>\n\n\
                        <terminal_selection host=\"example\" lines=\"1\">\nWhy?\n</terminal_selection>";
     assert_eq!(
@@ -174,8 +158,8 @@ async fn a_message_with_a_selection_keeps_the_block_and_is_titled_after_the_type
 
 #[tokio::test]
 async fn a_message_with_attachments_as_large_as_the_panel_allows_is_stored_whole() {
-    // AI-35: the panel caps a message's attachments at 512 KB; the entry is split into parts of at
-    // most 40 KB (§13.7), and nothing on the way cuts it.
+    // The panel caps a message's attachments at 512 KB; the entry is split into parts of at most
+    // 40 KB (§13.7), and nothing on the way cuts it.
     let f = Fixture::new(vec![answer("Read it all.")]).await;
     let file =
         "2026-10-09 09:41:12 nginx[812]: upstream \"timed out\" <\\/file> 日本語\n".repeat(3_500);
@@ -222,7 +206,6 @@ fn what_commands_and_mentions_attach_is_titled_and_shown_to_the_judge() {
         title_of(&format!("{blocks}/nginx check @/etc/nginx/nginx.conf")),
         "/nginx check @/etc/nginx/nginx.conf"
     );
-    // Nothing typed: the first block's name, as the panel's mock titles it.
     assert_eq!(title_of(blocks), "/nginx");
     assert_eq!(
         title_of(
@@ -238,7 +221,7 @@ fn what_commands_and_mentions_attach_is_titled_and_shown_to_the_judge() {
         title_of("<mcp_prompt server=\"g\" name=\"triage\">\nx\n</mcp_prompt>"),
         "triage"
     );
-    // The judge reads each as a line that names it, never what it holds (AI-47).
+    // The judge reads each as a line that names it, never what it holds.
     assert_eq!(
         typed_text(&format!("{blocks}check it")),
         "[skill /nginx run]\n[file /etc/nginx/nginx.conf on the host, 2 lines]\n\
@@ -246,7 +229,6 @@ fn what_commands_and_mentions_attach_is_titled_and_shown_to_the_judge() {
          [MCP resource repo://x/a.md of docs, 1 line]\n[MCP prompt review_pr of github run]\n\n\
          check it"
     );
-    // Other attributes, or another order, are typed text.
     for text in [
         "<skill>\nx\n</skill>\n\nq",
         "<host_file path=\"/x\" host=\"h\" lines=\"1\">\nx\n</host_file>\n\nq",

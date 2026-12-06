@@ -1,5 +1,3 @@
-//! Reading the command line of `hatoba hosts`, `hatoba exec`, `hatoba cp` and `hatoba memory`.
-
 use std::ffi::OsString;
 
 /// The name of the switch in Settings → General, as the English interface writes it.
@@ -104,10 +102,8 @@ pub enum Command {
         target: Place,
         prompt: bool,
         sudo: bool,
-        /// The permission bits of the file a copy to the host writes.
         mode: Option<u32>,
     },
-    /// The memories of a host.
     Memories {
         host: String,
         json: bool,
@@ -115,25 +111,21 @@ pub enum Command {
     MemorySave {
         host: String,
         name: String,
-        /// `None` takes the text from stdin.
         content: Option<String>,
     },
     MemoryDelete {
         host: String,
         name: String,
     },
-    /// Anything else opens Hatoba with these arguments (HOST-13).
     Open(Vec<OsString>),
 }
 
-/// One side of `hatoba cp`.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Place {
     Local(String),
     Remote { host: String, path: String },
 }
 
-/// The words that are this command's own when they come first.
 pub const COMMANDS: &[&str] = &[
     "hosts",
     "exec",
@@ -172,7 +164,6 @@ const GUESSES: &[(&[&str], &str)] = &[
     (&["version"], "For the version: hatoba --version"),
 ];
 
-/// Reads the arguments after the program.
 pub fn parse(args: Vec<OsString>) -> Result<Command, String> {
     let Some(first) = args.first().and_then(|a| a.to_str()) else {
         return Ok(Command::Open(args));
@@ -224,7 +215,6 @@ pub fn rejected(first: &str) -> Option<String> {
     })
 }
 
-/// What to run instead of `word`, when it is one of the [`GUESSES`].
 fn guess(word: &str) -> Option<&'static str> {
     GUESSES
         .iter()
@@ -241,8 +231,6 @@ fn misspelled(word: &str) -> Option<&'static str> {
         .find(|command| word != *command && one_letter_off(&word, command))
 }
 
-/// Whether `a` becomes `b` by adding, removing or changing one character, or swapping two that
-/// are next to each other.
 fn one_letter_off(a: &str, b: &str) -> bool {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let start = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
@@ -371,7 +359,6 @@ fn copy(args: &[String]) -> Result<Command, String> {
     }
 }
 
-/// What `hatoba memory` does.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MemoryAction {
     List,
@@ -473,7 +460,6 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
     }
 }
 
-/// A mode in octal, as `chmod` takes it: three or four digits, such as 600 or 0755.
 fn octal(text: &str) -> Result<u32, String> {
     let valid = (3..=4).contains(&text.len()) && text.bytes().all(|b| (b'0'..=b'7').contains(&b));
     match u32::from_str_radix(text, 8) {
@@ -545,7 +531,6 @@ mod tests {
                 Err(format!("{word} is not a command. Did you mean {command}?"))
             );
         }
-        // Host names that only look a little like a command.
         for word in ["db", "cpp", "ghost", "web1", "exec.example.com", "Help"] {
             assert!(
                 matches!(parse_words(&[word]), Ok(Command::Open(_))),
@@ -573,7 +558,6 @@ mod tests {
             );
             assert!(message.ends_with(command), "{message}");
         }
-        // A user, an address or another case is a host.
         for word in ["me@list", "list.example.com", "status:2222", "List"] {
             assert!(
                 matches!(parse_words(&[word]), Ok(Command::Open(_))),
@@ -604,7 +588,6 @@ mod tests {
             parse_words(&["--json", "db"]),
             Err("--json is not an option".into())
         );
-        // ssh's own options, and `--` alone, still open Hatoba.
         for words in [&["-p", "2222", "db"][..], &["-v", "db"], &["--", "db"]] {
             assert!(
                 matches!(parse_words(words), Ok(Command::Open(_))),
@@ -658,7 +641,6 @@ mod tests {
                 sudo: true,
             })
         );
-        // Once the command starts, --sudo is the command's.
         assert_eq!(
             parse_words(&["exec", "db", "ls", "--sudo"]),
             exec("db", "ls --sudo", None, true)
@@ -774,7 +756,6 @@ mod tests {
                 content: content.map(Into::into),
             })
         };
-        // Without a text, it comes from stdin.
         assert_eq!(
             parse_words(&["memory", "save", "--host", "db", "sudo"]),
             save("db", "sudo", None)
@@ -783,7 +764,6 @@ mod tests {
             parse_words(&["memory", "save", "--host", "db", "sudo use", "Uses doas."]),
             save("db", "sudo use", Some("Uses doas."))
         );
-        // Options come anywhere before the text, which takes the rest.
         assert_eq!(
             parse_words(&[
                 "memory",

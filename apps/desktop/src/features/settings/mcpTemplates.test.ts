@@ -8,7 +8,6 @@ const template = (id: McpTemplate["id"]): McpTemplate => {
   return found;
 };
 
-/** Types a value into the header row named `key`. */
 const typed = (form: ReturnType<typeof templateMcpForm>, key: string, value: string) => ({
   ...form,
   headers: form.headers.map((r) => (r.key === key ? { ...r, draft: { mode: "replace" as const, value } } : r)),

@@ -1,7 +1,3 @@
-//! Host import (SSH-11, SSH-12, SSH-15): a preview of the hosts in `~/.ssh/config` or another SSH
-//! client's sessions, then the import of the ones the user ticked, with their folders as groups,
-//! their proxies and jump hosts, and, when the user asks, their private key files.
-
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -23,9 +19,9 @@ use crate::platform::system::default_user;
 use crate::state::{AppState, blocking, now_ms};
 use crate::sync;
 
-/// What a source holds, read before the vault is locked: a file on an unreachable network path
-/// can take long to answer. Addresses lose the brackets of an IPv6 address, as hosts keep them
-/// without, and entries whose address no host could have are left out.
+/// Read before the vault is locked: a file on an unreachable network path can take long to answer.
+/// Addresses lose the brackets of an IPv6 address, as hosts keep them without, and entries whose
+/// address no host could have are left out.
 fn read(source: ImportSource, path: Option<&str>) -> AppResult<import::Source> {
     let mut found = import::read(source, path.map(Path::new))?;
     for entry in &mut found.entries {
@@ -42,7 +38,6 @@ fn read(source: ImportSource, path: Option<&str>) -> AppResult<import::Source> {
     Ok(found)
 }
 
-/// `[2001:db8::1]` without its brackets, and without a `:port` after them.
 fn unbracketed(address: &str) -> &str {
     let address = address.trim();
     address
@@ -51,8 +46,6 @@ fn unbracketed(address: &str) -> &str {
         .map_or(address, |(inner, _)| inner)
 }
 
-/// Reads `source` from `path`, a file or folder the user chose, or else from where the client keeps
-/// its sessions.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_import_preview(
@@ -117,11 +110,10 @@ pub async fn hosts_import_preview(
     })
 }
 
-/// Creates hosts for the chosen entries of `source`, read again from `path`. It imports as keys
-/// only the unencrypted key files in `key_files`, the ones the preview listed and the user
-/// confirmed. A host whose key file is not among them (the sessions or the files changed after
-/// the preview) asks how to sign in, with a warning. With no `key_files`, no private key file is
-/// read.
+/// It imports as keys only the unencrypted key files in `key_files`, the ones the preview listed
+/// and the user confirmed. A host whose key file is not among them (the sessions or the files
+/// changed after the preview) asks how to sign in, with a warning. With no `key_files`, no private
+/// key file is read.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_import(
@@ -149,8 +141,6 @@ pub async fn hosts_import(
     Ok(result)
 }
 
-/// An entry's name as a host's: at most [`MAX_NAME_CHARS`] characters, and its address when the
-/// entry has none.
 fn host_name(entry: &Entry) -> String {
     let name = entry.name.trim();
     let name = if name.is_empty() {
@@ -161,7 +151,6 @@ fn host_name(entry: &Entry) -> String {
     name.chars().take(MAX_NAME_CHARS).collect()
 }
 
-/// The key file an entry signs in with: the first one that the source holds or that exists.
 fn identity_path(entry: &Entry, held: &KeyFiles) -> Option<String> {
     entry
         .identity_files
@@ -170,25 +159,19 @@ fn identity_path(entry: &Entry, held: &KeyFiles) -> Option<String> {
         .cloned()
 }
 
-/// Key files a source holds itself, by path.
 type KeyFiles = HashMap<String, Zeroizing<Vec<u8>>>;
 
-/// The key files an import reads, by path: the parsed key, or why it cannot be imported.
 type Identities = HashMap<String, Result<ParsedKey, String>>;
 
-/// The first step of an import, before the vault is locked.
 struct Prepared {
-    /// The chosen entries, each with its key file when key files were confirmed.
     chosen: Vec<(Entry, Option<String>)>,
     identities: Identities,
-    /// The names of all the source's entries by id, for jump hosts that name one.
     names: HashMap<String, String>,
 }
 
-/// Picks the chosen entries and, when key files were confirmed, the key file of each: the first
-/// one that the source holds or that exists, or else a confirmed one that has gone since the
-/// preview, so the host gets a warning rather than silently none. Each confirmed file is read and
-/// parsed once, from the source when it holds it; any other file is left unread.
+/// A confirmed file that has gone since the preview still counts, so the host gets a warning rather
+/// than silently none. Each confirmed file is read and parsed once, from the source when it holds
+/// it; any other file is left unread.
 fn prepare_import(
     entries: Vec<Entry>,
     held: &KeyFiles,
@@ -236,8 +219,6 @@ fn prepare_import(
     }
 }
 
-/// The second step, with the vault locked: saves the keys, groups and proxies, creates the hosts,
-/// then links their jump hosts.
 fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
     let Prepared {
         chosen,
@@ -269,7 +250,6 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                     }
                     Err(reason) => {
                         result.warnings.push(format!("{name}: {reason}"));
-                        // Hosts that share the file get the same warning.
                         *slot = Err(reason);
                         HostAuth::Ask
                     }
@@ -341,7 +321,6 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
         created.push((id, name, entry.jump));
     }
 
-    // Jump hosts, now that all hosts exist.
     let by_name: HashMap<String, String> = v
         .hosts()
         .into_iter()
@@ -397,8 +376,8 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
     Ok(result)
 }
 
-/// The group for a folder path, named after the path with ` / ` between its folders, as the host
-/// list shows groups flat (HOST-02). A top-level group with that name is reused.
+/// Named after the path with ` / ` between its folders, as the host list shows groups flat. A
+/// top-level group with that name is reused.
 fn group_for(
     v: &mut Vault,
     folder: &[String],
@@ -439,8 +418,6 @@ fn group_for(
     Ok(Some(id))
 }
 
-/// The saved proxy with the same protocol, address, port, username and password, or a new one; or
-/// why the proxy can't be saved, by the rules of the proxy editor (SSH-13).
 fn proxy_for(v: &mut Vault, proxy: &import::Proxy) -> AppResult<Result<String, String>> {
     let address = unbracketed(&proxy.address);
     if address.is_empty()
@@ -489,14 +466,10 @@ fn proxy_for(v: &mut Vault, proxy: &import::Proxy) -> AppResult<Result<String, S
     Ok(Ok(id))
 }
 
-/// A gateway host already found or added in this import: its address, port and user, and the host
-/// before it.
 type GatewayKey = (String, u16, Option<String>, Option<String>);
 
-/// The host a chain of gateways ends at, outermost first: a saved host with the gateway's address,
-/// port and user that goes through the gateway before it (any saved one for the outermost), or a
-/// new one named after its address. A new one signs in with the SSH agent, as MobaXterm and PuTTY
-/// try first, since a jump host can't ask for a password.
+/// A new one signs in with the SSH agent, as MobaXterm and PuTTY try first, since a jump host can't
+/// ask for a password.
 fn gateway_chain(
     v: &mut Vault,
     list: &[Gateway],
@@ -547,9 +520,6 @@ fn gateway_chain(
     Ok(previous)
 }
 
-/// The `SetEnv` variables an imported host keeps (SSH-14): the ones the host editor would accept,
-/// in order until the host has as many, or as many bytes, as it can. Each one left out gets a
-/// warning.
 fn import_env(name: &str, set_env: &[(String, String)], warnings: &mut Vec<String>) -> Vec<EnvVar> {
     let mut env: Vec<EnvVar> = Vec::new();
     let mut bytes = 0;
@@ -576,8 +546,7 @@ fn import_env(name: &str, set_env: &[(String, String)], warnings: &mut Vec<Strin
     env
 }
 
-/// Reads and parses a key file, or the source's copy when it `held` one, with the Keys page's size
-/// limit and wiping. Passphrase-protected keys are left to the Keys page.
+/// Passphrase-protected keys are left to the Keys page.
 fn read_identity(path: &str, held: Option<&Zeroizing<Vec<u8>>>) -> Result<ParsedKey, String> {
     let text = match held {
         Some(bytes) => crate::commands::keys::key_file_text(bytes.clone()),
@@ -592,9 +561,8 @@ fn read_identity(path: &str, held: Option<&Zeroizing<Vec<u8>>>) -> Result<Parsed
     })
 }
 
-/// Saves a parsed key file as a key, or reuses the key with the same fingerprint. The private key
-/// moves into the vault item rather than being copied; a later host with the same file finds the
-/// saved key by its fingerprint.
+/// The private key moves into the vault item rather than being copied; a later host with the same
+/// file finds the saved key by its fingerprint.
 fn store_identity(
     v: &mut Vault,
     path: &str,
@@ -637,7 +605,6 @@ mod tests {
 
     use super::*;
 
-    /// An unlocked vault in memory. Its master password is made up for each run.
     fn vault() -> Vault {
         let mut v = Vault::open_in_memory().unwrap();
         v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
@@ -645,7 +612,6 @@ mod tests {
         v
     }
 
-    /// A fresh directory for synthetic key files, removed when dropped.
     struct KeyDir(PathBuf);
 
     impl KeyDir {
@@ -665,7 +631,6 @@ mod tests {
             path.to_string_lossy().into_owned()
         }
 
-        /// A newly generated Ed25519 key, and its fingerprint.
         fn key(&self, name: &str, passphrase: Option<&str>) -> (String, String) {
             let key = hatoba_ssh::generate_key(GenerateKind::Ed25519, name, passphrase).unwrap();
             (self.file(name, &key.openssh_private), key.fingerprint)
@@ -741,7 +706,6 @@ mod tests {
         let (shared, shared_fp) = dir.key("id_shared", None);
         let (existing, existing_fp) = dir.key("id_existing", None);
         let mut v = vault();
-        // The vault already holds the second key, under another name.
         let parsed = read_identity(&existing, None).unwrap();
         v.put(
             None,
@@ -805,7 +769,6 @@ mod tests {
                  <string name=\"Protocol Name\">SSH2</string></key>"
             )
         };
-        // The key file set for all sessions, by its path on the computer the export came from.
         let export = dir.file(
             "SecureCRT.xml",
             &format!(
@@ -882,9 +845,7 @@ mod tests {
     fn only_the_confirmed_key_files_are_read() {
         let dir = KeyDir::new();
         let (listed, _) = dir.key("id_listed", None);
-        // Missing when the preview ran, so not in the list, and created before the import.
         let (appeared, _) = dir.key("id_appeared", None);
-        // In the list, and deleted before the import.
         let (gone, _) = dir.key("id_gone", None);
         std::fs::remove_file(&gone).unwrap();
         let mut v = vault();
@@ -949,7 +910,6 @@ mod tests {
             "{warnings:?}"
         );
 
-        // A name the host already has is left out, as the host editor refuses it.
         let mut warnings = Vec::new();
         let env = import_env(
             "twice",
@@ -969,8 +929,6 @@ mod tests {
         );
         assert_eq!(warnings.len(), 1);
 
-        // A variable that would take the host over its byte budget is left out; later small
-        // ones are still kept.
         let long = "x".repeat(4_000);
         let wide: Vec<(String, String)> = (0..5)
             .map(|i| (format!("L{i}"), long.clone()))
@@ -1070,7 +1028,6 @@ mod tests {
                 via("c", ProxyKind::Http, "proxy.example.org", 3128, "ops"),
                 via("d", ProxyKind::Http, "proxy.example.org", 3128, "a:b"),
                 entry("e", &[]),
-                // The same endpoint and user with another password is another proxy.
                 Entry {
                     proxy: Some(import::Proxy {
                         password: zeroize::Zeroizing::new("other secret".into()),
@@ -1143,7 +1100,6 @@ mod tests {
                 }),
             )
             .unwrap();
-        // The inner gateway of `pg`, saved without the outer one before it.
         v.put(
             None,
             Item::Host(Host {
@@ -1183,7 +1139,6 @@ mod tests {
             ),
             jumping("pg", chain()),
             jumping("pg2", chain()),
-            // Not ticked, but another entry names it, and a saved host has its name.
             Entry {
                 id: "s1".into(),
                 ..entry("old-bastion", &[])
@@ -1279,7 +1234,6 @@ mod tests {
             vec![
                 noted("long", "n".repeat(max)),
                 noted("short", "on the rack".into()),
-                // Too large without its note too.
                 Entry {
                     username: Some("u".repeat(max)),
                     ..noted("huge", "rack A".into())

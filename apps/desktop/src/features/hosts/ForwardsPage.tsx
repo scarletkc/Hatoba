@@ -64,23 +64,14 @@ const toggled = (set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet
 /** Keeps a double-click on a row's control from opening the rule. */
 const keepClick = (e: SyntheticEvent) => e.stopPropagation();
 
-/** A rule as a row shows it: whether it runs and where, or why it could not start. */
 interface RowState {
   running: RunningForwardView | null;
   starting: boolean;
   failure: string | null;
-  /** Saving, deleting, starting or stopping: its controls wait. */
   busy: boolean;
-  /** Saving or deleting: its switch and edits wait too. */
   pending: boolean;
 }
 
-/**
- * The **Port Forwarding** page (FWD-01..05): every host's forwards in one list, the hosts list's columns and rows, with
- * a row per host above its forwards. Forwards are separate vault items, saved the moment they change. **Start** runs
- * one on the host's connection, which its terminal tabs share (SSH-16), until it is stopped, the connection ends or
- * Hatoba quits. `hostId` is the host whose rows come into view, and that new forwards start on.
- */
 export function ForwardsPage({ hostId }: { hostId: string | null }) {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
@@ -218,7 +209,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
   const move = (delta: number) => {
     if (order.length === 0) return;
     const index = order.findIndex((f) => f.id === selected?.id);
-    // With none selected, ↓ starts at the first rule and ↑ at the last.
     const to = index < 0 ? (delta > 0 ? 0 : order.length - 1) : index + delta;
     const next = order[Math.max(0, Math.min(order.length - 1, to))];
     setSelectedId(next.id);
@@ -227,7 +217,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
     );
   };
 
-  // ↑/↓ move the selection, Enter edits the selected rule, and Delete deletes it, as on the keys list.
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== listRef.current) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -342,7 +331,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
             listRef.current?.focus({ preventScroll: true });
           }}
           onClick={(e) => {
-            // A click beside the rows selects none.
             if (!(e.target as Element).closest('[role="option"]')) setSelectedId(null);
           }}
         >
@@ -394,8 +382,8 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
 const hostTarget = (host: HostView) => (host.username ? `${host.username}@` : "") + hostPort(host.address, host.port);
 
 /**
- * The row above a host's forwards: its name and `user@address:port`, the badge green while it is connected. Hidden from
- * a screen reader, which hears the name and address as the group's label: a listbox's group holds only options.
+ * Hidden from a screen reader, which hears the name and address as the group's label: a listbox's
+ * group holds only options.
  */
 function HostRow({ host, connected }: { host: HostView; connected: boolean }) {
   return (
@@ -407,11 +395,6 @@ function HostRow({ host, connected }: { host: HostView; connected: boolean }) {
   );
 }
 
-/**
- * A forward's row: its name over its rule or the rule alone; its state with a dot, which is where it listens while it
- * runs or why it could not start; its **Start on connect** switch; and **Start**, **Stop** or **Retry**, with edit and
- * delete shown on the row under the pointer or selected.
- */
 function ForwardRow({
   id,
   forward: f,
@@ -540,8 +523,8 @@ function ForwardRow({
 }
 
 /**
- * Where a running forward listens, as it started: an edit to its rule applies at its next start. This computer's
- * address copies; a remote forward's is on the server, where nothing here connects to it.
+ * An edit to a forward's rule applies at its next start. A remote forward's address is on the server,
+ * where nothing here connects to it.
  */
 function RunningAddress({
   running: { kind, address },

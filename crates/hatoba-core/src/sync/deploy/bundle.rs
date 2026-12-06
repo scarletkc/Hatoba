@@ -1,37 +1,26 @@
-//! The Worker package that `scripts/worker/bundle.mjs` builds and the shell embeds (spec §6.7,
-//! Worker bundle).
+//! The Worker package that `scripts/worker/bundle.mjs` builds and the shell embeds.
 
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
-/// The package format this build reads.
 const FORMAT: u32 = 1;
 
-/// The Worker code, its migrations, and the settings from `workers/sync/wrangler.toml`.
 #[derive(Clone, Debug, Deserialize)]
 pub struct WorkerBundle {
     format: u32,
-    /// The Worker version, which `/v1/health` reports.
     pub version: String,
-    /// The default Worker name.
     pub name: String,
-    /// `compatibility_date` from `wrangler.toml`.
     pub compatibility_date: String,
-    /// `compatibility_flags` from `wrangler.toml`.
     #[serde(default)]
     pub compatibility_flags: Vec<String>,
     /// The single ES module that `wrangler deploy --dry-run` builds.
     pub module: Module,
-    /// The D1 migrations, in file-name order.
     pub migrations: Vec<Migration>,
-    /// The `DB` binding.
     pub d1: D1Binding,
-    /// The `AUTH_LIMITER` binding.
     pub ratelimit: RateLimitBinding,
 }
 
-/// A JavaScript module.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Module {
     /// File name, which is also the upload's part name.
@@ -49,27 +38,18 @@ pub struct Migration {
 #[derive(Clone, Debug, Deserialize)]
 pub struct D1Binding {
     pub binding: String,
-    /// The default database name.
     pub database_name: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct RateLimitBinding {
     pub name: String,
-    /// Namespace, unique within the account.
     pub namespace_id: String,
-    /// Requests allowed per period.
     pub limit: u32,
-    /// Period in seconds.
     pub period: u32,
 }
 
 impl WorkerBundle {
-    /// Parses an embedded package.
-    ///
-    /// # Errors
-    /// [`Error::Format`] when the package is malformed, or [`Error::UnsupportedVersion`] for a
-    /// package format this build does not read.
     pub fn parse(json: &str) -> Result<Self> {
         let bundle: Self =
             serde_json::from_str(json).map_err(|_| Error::Format("worker bundle".into()))?;
@@ -96,7 +76,6 @@ impl WorkerBundle {
     }
 }
 
-/// Table names from `CREATE TABLE [IF NOT EXISTS] name` statements.
 fn created_tables(sql: &str) -> Vec<String> {
     let words: Vec<String> = sql
         .split(|c: char| c.is_whitespace() || c == '(' || c == ';')
@@ -111,7 +90,7 @@ fn created_tables(sql: &str) -> Vec<String> {
         let mut rest = words[i + 2..].iter();
         let mut name = rest.next();
         if name.is_some_and(|w| w == "if") {
-            name = rest.nth(2); // `not exists name`
+            name = rest.nth(2);
         }
         if let Some(name) = name {
             tables.push(name.trim_matches(['"', '`', '[', ']']).to_owned());

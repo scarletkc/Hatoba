@@ -1,10 +1,5 @@
-// Packages the sync Worker for in-app deployment (spec §6.7, Worker bundle): the module that
-// `wrangler deploy --dry-run` builds, the D1 migrations, and a manifest from wrangler.toml. The Rust
-// shell embeds the package, so it is generated at build time and never committed.
-//
-//   node scripts/worker/bundle.mjs [--no-install]
-//
-// --no-install skips `npm ci` in workers/sync and uses the dependencies already installed there.
+// Packages the sync Worker for in-app deployment (spec §6.7, Worker bundle). The Rust shell
+// embeds the package, so it is generated at build time and never committed.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -15,7 +10,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WORKER_DIR = join(ROOT, "workers/sync");
 const MIGRATIONS_DIR = join(WORKER_DIR, "migrations");
-/** Read by apps/desktop/src-tauri/build.rs. */
 export const OUTPUT = join(ROOT, "apps/desktop/src-tauri/gen/worker/bundle.json");
 
 export const FORMAT = 1;
@@ -32,10 +26,6 @@ function only(list = [], key, name, what) {
   return matches[0];
 }
 
-/**
- * Builds the package from the parsed wrangler configuration, the Worker version, the files that
- * wrangler wrote to its output directory, and the migrations as `{ name, sql }`.
- */
 export function buildPackage({ config, version, outputFiles, migrations }) {
   const extra = Object.keys(outputFiles).filter(
     (name) => name !== MAIN_MODULE && name !== "README.md" && !name.endsWith(".map"),

@@ -1,4 +1,3 @@
-/** The parts of a React or DOM `KeyboardEvent` that tell an input method's key from a plain one. */
 export interface KeyEventLike {
   keyCode: number;
   isComposing?: boolean;

@@ -9,33 +9,28 @@ use super::{McpManager, tool_view};
 use crate::dto::{McpProxyInfo, McpToolInfo, McpTransportView};
 use crate::error::{AppError, AppResult};
 
-// ───────────────────────── device-local state ─────────────────────────
-
-/// What this device keeps about each MCP server (AI-29, AI-31). Holds no secret.
+/// Holds no secret.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceState {
     #[serde(default)]
     servers: BTreeMap<String, DeviceServer>,
 }
 
-/// One server on this device.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeviceServer {
-    /// `None` until this device chose: the server is then enabled iff it uses `http` (AI-29).
+    /// `None` until this device chose: the server is then enabled iff it uses `http`.
     pub enabled: Option<bool>,
-    /// Every tool of the server runs without asking in manual mode.
     pub always_allow: bool,
-    /// These tools (the server's own names) run without asking in manual mode.
     pub always_allow_tools: Vec<String>,
     /// This entry was chosen while the server used `stdio`.
     pub stdio: bool,
 }
 
 impl DeviceState {
-    /// The stored state; an unreadable one counts as empty. While unlocked, the entry of a
-    /// `stdio` server that was chosen while the server used `http` counts as absent, so the
-    /// server is off here, with no Always allow, until the user turns it on here (AI-29).
+    /// An unreadable stored state counts as empty. While unlocked, the entry of a `stdio`
+    /// server that was chosen while the server used `http` counts as absent, so the server is
+    /// off here, with no Always allow, until the user turns it on here.
     pub fn load(v: &Vault) -> Self {
         let mut state = match v.mcp_device_state() {
             Ok(Some(json)) => serde_json::from_str(&json).unwrap_or_else(|_| {
@@ -64,12 +59,10 @@ impl DeviceState {
         Ok(v.set_mcp_device_state(&json)?)
     }
 
-    /// The entry of a server, or the defaults.
     pub fn server(&self, id: &str) -> DeviceServer {
         self.servers.get(id).cloned().unwrap_or_default()
     }
 
-    /// The entry of a server, to change: what it holds is chosen for `transport`.
     pub fn server_mut(&mut self, id: &str, transport: &McpTransport) -> &mut DeviceServer {
         let here = self.servers.entry(id.to_owned()).or_default();
         here.stdio = matches!(transport, McpTransport::Stdio { .. });
@@ -77,7 +70,7 @@ impl DeviceState {
     }
 
     /// Keeps the entry of a server that is edited on this device, chosen for its new transport:
-    /// the user typed it here (AI-29).
+    /// the user typed it here.
     pub fn edited(&mut self, id: &str, transport: &McpTransport) {
         if self.servers.contains_key(id) {
             self.server_mut(id, transport);
@@ -88,7 +81,6 @@ impl DeviceState {
         self.servers.remove(id);
     }
 
-    /// Whether the server is enabled on this device (AI-29).
     pub fn enabled(&self, id: &str, transport: &McpTransport) -> bool {
         self.servers
             .get(id)
@@ -96,7 +88,6 @@ impl DeviceState {
             .unwrap_or(matches!(transport, McpTransport::Http { .. }))
     }
 
-    /// Whether `tool` of the server runs without asking in manual mode (AI-31).
     pub fn allows(&self, id: &str, tool: &str) -> bool {
         self.servers
             .get(id)
@@ -104,9 +95,6 @@ impl DeviceState {
     }
 }
 
-// ───────────────────────── conversions ─────────────────────────
-
-/// What [`hatoba_ai::mcp::McpConnection::connect`] needs from a stored server.
 pub fn transport_config(t: &McpTransport) -> McpTransportConfig {
     match t {
         McpTransport::Stdio { command, args, env } => McpTransportConfig::Stdio {
@@ -146,7 +134,6 @@ pub fn with_default_path(
     }
 }
 
-/// A stored server's transport for the vault, from an import.
 pub fn core_transport(c: McpTransportConfig) -> McpTransport {
     match c {
         McpTransportConfig::Stdio { command, args, env } => McpTransport::Stdio {
@@ -161,7 +148,7 @@ pub fn core_transport(c: McpTransportConfig) -> McpTransport {
     }
 }
 
-/// The transport for the WebView: names only, never values (AI-29).
+/// Names only, never values.
 pub fn transport_view(t: &McpTransport) -> McpTransportView {
     match t {
         McpTransport::Stdio { command, args, env } => McpTransportView::Stdio {
@@ -176,7 +163,6 @@ pub fn transport_view(t: &McpTransport) -> McpTransportView {
     }
 }
 
-/// [`transport_view`] of a configuration that is not stored yet (an import preview).
 pub fn config_view(c: &McpTransportConfig) -> McpTransportView {
     match c {
         McpTransportConfig::Stdio { command, args, env } => McpTransportView::Stdio {
@@ -197,12 +183,11 @@ pub fn server_exists(v: &Vault, id: &str) -> bool {
     v.get(id).and_then(Item::as_mcp_server).is_some()
 }
 
-/// The error result of a call whose server was deleted.
 pub fn server_gone(server_name: &str) -> String {
     format!("The MCP server \"{server_name}\" was deleted, so the tool did not run.")
 }
 
-/// The kind of a failure, for logs (never its message, which may quote the server).
+/// For logs, never its message, which may quote the server.
 pub fn error_kind(e: &McpError) -> &'static str {
     match e {
         McpError::Spawn(_) => "spawn",
@@ -218,8 +203,6 @@ pub fn error_kind(e: &McpError) -> &'static str {
     }
 }
 
-// ───────────────────────── this device's choices and approval cards ─────────────────────────
-
 pub fn find_server(v: &Vault, id: &str) -> AppResult<McpServer> {
     v.get(id)
         .and_then(Item::as_mcp_server)
@@ -234,7 +217,6 @@ pub fn set_enabled(v: &mut Vault, id: &str, enabled: bool) -> AppResult<()> {
     device.save(v)
 }
 
-/// AI-31 Always allow on this device: one tool (the server's own name) or the whole server.
 pub fn set_always_allow(v: &mut Vault, id: &str, tool: Option<&str>, allow: bool) -> AppResult<()> {
     let server = find_server(v, id)?;
     let mut device = DeviceState::load(v);
@@ -252,9 +234,9 @@ pub fn set_always_allow(v: &mut Vault, id: &str, tool: Option<&str>, allow: bool
     device.save(v)
 }
 
-/// The tool behind a name the model called in a conversation, for the approval card (AI-31):
-/// resolved like the call itself (`McpManager::offered`), so the card names the server that runs
-/// it. `None` when the conversation's offer has no such tool, or its server was deleted.
+/// Resolved like the call itself (`McpManager::offered`), so the card names the server that
+/// runs it. `None` when the conversation's offer has no such tool, or its server was
+/// deleted.
 pub fn tool_info(
     v: &Vault,
     mcp: &McpManager,
@@ -272,10 +254,10 @@ pub fn tool_info(
     })
 }
 
-/// AI-45: what the approval card of a `call_mcp_tool` call needs, as `ai_tool_run` resolves the
-/// call: the tool it names, and whether it runs. A call that does not run (arguments that do not
-/// match the tool's input schema, a tool the conversation does not have, a deleted server) gets
-/// its error result without asking.
+/// What the approval card of a `call_mcp_tool` call needs, as `ai_tool_run` resolves the
+/// call. A call that does not run (arguments that do not match the tool's input schema, a
+/// tool the conversation does not have, a deleted server) gets its error result without
+/// asking.
 pub fn proxy_info(
     v: &Vault,
     mcp: &McpManager,

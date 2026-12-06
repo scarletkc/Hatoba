@@ -73,7 +73,6 @@ describe("signInFromUrl", () => {
 describe("passwordForInput", () => {
   it("keeps, replaces or removes the saved password", () => {
     expect(passwordForInput({ mode: "keep", value: "" }, true)).toBeNull();
-    // Replace clicked but nothing typed keeps it, as on the host editor.
     expect(passwordForInput({ mode: "replace", value: "" }, true)).toBeNull();
     expect(passwordForInput({ mode: "replace", value: "new" }, true)).toBe("new");
     expect(passwordForInput({ mode: "clear", value: "" }, true)).toBe("");

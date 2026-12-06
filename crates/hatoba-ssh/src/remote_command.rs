@@ -1,22 +1,17 @@
-//! Running a command on the host so that stopping it ends it (spec AI-12, AI-18): the AI
-//! assistant's `run_command`, and `hatoba exec` (HOST-15), which [`run_streaming`] passes the
-//! output to as it comes.
+//! Closing an exec channel does not end its command: without a PTY, sshd only closes the command's
+//! pipes, so a quiet command runs on, and a chatty one dies of SIGPIPE at whatever line it writes
+//! next. A `signal` request reaches only the process sshd started, which is the login shell, not
+//! the `make` of `cd dir && make`, and Dropbear and others ignore it.
 //!
-//! Closing an exec channel does not end its command: without a PTY, sshd only closes the
-//! command's pipes, so a quiet command runs on, and a chatty one dies of SIGPIPE at whatever
-//! line it writes next. A `signal` request reaches only the process sshd started, which is the
-//! login shell, not the `make` of `cd dir && make`, and Dropbear and others ignore it.
-//!
-//! So the command runs under [`SCRIPT`], a fixed `sh -c` script, which starts it in a process
-//! group of its own and keeps the channel's stdin open as the line that stops it. When stdin
-//! reaches its end, because Hatoba sent EOF, closed the channel or lost the connection, the script
-//! sends the group TERM, then KILL after a grace period, and prints whether any process of the
-//! group is left. Only the stdin of the channel is used, so stopping works on every server,
-//! whatever it does with signal requests. The command itself travels on stdin too, after the
-//! script says it is ready, so it never goes through the quoting of the login shell, and a host
-//! whose login shell cannot run the script (a router's command line, say) is sent nothing it
-//! might take for a command: the command then runs as it is ([`plain`]), as on Windows, and
-//! stopping it only closes its channel.
+//! So the command runs under [`SCRIPT`], a fixed `sh -c` script, which starts it in a process group
+//! of its own and keeps the channel's stdin open as the line that stops it. When stdin reaches its
+//! end, because Hatoba sent EOF, closed the channel or lost the connection, the script sends the
+//! group TERM, then KILL after a grace period, and prints whether any process of the group is left.
+//! Only the stdin of the channel is used, so stopping works on every server, whatever it does with
+//! signal requests. The command itself travels on stdin too, after the script says it is ready, so
+//! it never goes through the quoting of the login shell, and a host whose login shell cannot run
+//! the script (a router's command line, say) is sent nothing it might take for a command: the
+//! command then runs as it is ([`plain`]), as on Windows, and stopping it only closes its channel.
 
 use std::collections::VecDeque;
 use std::ffi::OsStr;
@@ -126,47 +121,33 @@ const SCRIPT: &str = "m=hatoba-run-$(($1+1)); s=${3:-${SHELL:-sh}}; o=${2:-$HOME
 const INPUT_SCRIPT: &str = "IFS= read -r f || exit 9; exec 5>\"$f\" || exit 1; \
      echo hatoba-input-open; exec cat >&5 5>&-";
 
-/// The line [`INPUT_SCRIPT`] prints once the pipe is open.
 const INPUT_OPEN: &str = "hatoba-input-open";
 
 /// How long a stop waits for the script's report after it sent EOF: the script's grace period
 /// and the KILL after it, with time for the round trip. The channel is closed then.
 pub const STOP_WAIT: Duration = Duration::from_secs(5);
 
-/// A command that [`run`] ran.
 #[derive(Debug, Clone, Default)]
 pub struct CommandRun {
-    /// What the command printed, and its exit status. When it was stopped, what it printed until
-    /// then, and the status it ended with, if it did.
     pub output: ExecOutput,
-    /// `None` when the command ended on its own; otherwise what the stop did.
     pub stopped: Option<Stopped>,
 }
 
-/// What became of a command that [`run`] stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stopped {
-    /// The stop came before the command reached the host, so it never ran.
     NotStarted,
-    /// The command and every process in its process group ended.
     Ended,
     /// The command may still be running: the host had no way to give it a process group, a
     /// process of the group outlived KILL, or the host did not report in time.
     MayRun,
 }
 
-/// A piece of what a command that [`run_streaming`] runs printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
     Stdout(Bytes),
     Stderr(Bytes),
 }
 
-/// Runs `command` with the login shell on a new exec channel of `session` and returns what it
-/// printed, like [`SshSession::exec_output`] with no stdin. It starts in `workdir`, absolute or
-/// from the home directory, or else in the home directory. When `stop` completes first, the
-/// command and the processes it started are ended, and the result says whether they did
-/// ([`CommandRun::stopped`]); that takes at most [`STOP_WAIT`] more.
 pub async fn run(
     session: &SshSession,
     command: &str,
@@ -176,9 +157,8 @@ pub async fn run(
     run_with(session, command, workdir, &RunAs::Login, None, stop, None).await
 }
 
-/// [`run`], which sends what the command prints to `output` as it comes, and keeps none of it:
-/// the result's [`CommandRun::output`] has only the exit status. Sending waits while `output` is
-/// full. Once its receiver is gone, what the command prints is dropped.
+/// Sending waits while `output` is full. Once its receiver is gone, what the command prints is
+/// dropped.
 pub async fn run_streaming(
     session: &SshSession,
     command: &str,
@@ -273,7 +253,6 @@ async fn run_with(
     plain(session, command, stdin, stop, sink).await
 }
 
-/// What [`SCRIPT`] cannot take: a NUL character, or a directory on more than one line.
 fn check(command: &str, workdir: Option<&str>) -> Result<(), SshError> {
     if command.contains('\0') {
         return Err(SshError::other("the command has a NUL character"));
@@ -288,9 +267,6 @@ fn check(command: &str, workdir: Option<&str>) -> Result<(), SshError> {
     Ok(())
 }
 
-/// The command line that starts [`SCRIPT`] with the number `n`, through sudo with the login user's
-/// home directory and shell, which the login shell fills in, and asking for a stdin to pass when
-/// `input` is set.
 fn command_line(run_as: &RunAs, n: u32, input: bool) -> String {
     let input = if input { " 1" } else { "" };
     match run_as {
@@ -303,8 +279,6 @@ fn command_line(run_as: &RunAs, n: u32, input: bool) -> String {
     }
 }
 
-/// What [`SCRIPT`] reads once it is ready: the number of the command's lines, the directory, the
-/// command, and the line that ends it.
 fn request(command: &str, workdir: Option<&str>, marker: &str) -> String {
     let lines = command.matches('\n').count() + 1;
     let workdir = workdir.unwrap_or("");
@@ -467,7 +441,6 @@ async fn wrapped(
             // short, but would not say so.
             () = &mut stop, if fed && deadline.is_none() => {
                 deadline = Some(Instant::now() + STOP_WAIT);
-                // The script's report comes next.
                 out.forward = false;
                 if writer.half().eof().await.is_err() {
                     break false;
@@ -575,8 +548,6 @@ async fn plain(
     }
 }
 
-/// Waits for [`INPUT_OPEN`] on the channel of [`INPUT_SCRIPT`]; an error with what the host said
-/// when it ends first, as sudo does when it refuses.
 async fn input_opened(session: &SshSession, reader: &mut ChannelReadHalf) -> Result<(), SshError> {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     loop {
@@ -621,8 +592,6 @@ async fn input_opened(session: &SshSession, reader: &mut ChannelReadHalf) -> Res
     }
 }
 
-/// Sends what comes on `stdin` over the channel of `writer`, until its senders are gone or the
-/// channel is.
 async fn send_input(writer: &ExecWriter, stdin: &mut mpsc::Receiver<Vec<u8>>) {
     while let Some(data) = stdin.recv().await {
         if writer.half().data_bytes(Bytes::from(data)).await.is_err() {
@@ -647,10 +616,10 @@ async fn pass_input(
     tokio::join!(send, read);
 }
 
-/// Runs `command` like [`run`], with the `sh` of this computer (a local tab, spec §7.5): under
-/// [`SCRIPT`], with `sh`'s stdin as the line that stops it, so a stop ends the command and every
-/// process it started as it does on a host. The script runs the command with `$SHELL`, which `sh`
-/// sets to the tab's shell, in `workdir` or the directory `sh` starts in.
+/// Runs `command` like [`run`], with the `sh` of this computer: under [`SCRIPT`], with `sh`'s stdin
+/// as the line that stops it, so a stop ends the command and every process it started as it does on
+/// a host. The script runs the command with `$SHELL`, which `sh` sets to the tab's shell, in
+/// `workdir` or the directory `sh` starts in.
 pub async fn run_local(
     sh: &LocalSh,
     command: &str,
@@ -675,7 +644,6 @@ pub async fn run_local(
     };
     let mut pipes = LocalPipes::default();
 
-    // Until the script says it is ready, nothing goes to `sh` but its arguments.
     loop {
         tokio::select! {
             biased;
@@ -713,7 +681,6 @@ pub async fn run_local(
     loop {
         tokio::select! {
             biased;
-            // Stopped once the whole command is on its way, as on a host.
             () = &mut stop, if fed && deadline.is_none() => {
                 held = None;
                 deadline = Some(Instant::now() + STOP_WAIT);
@@ -753,7 +720,6 @@ pub async fn run_local(
     Ok(CommandRun { output, stopped })
 }
 
-/// What `sh`'s pipes have given [`run_local`].
 struct LocalPipes {
     output: ExecOutput,
     out_buf: Vec<u8>,
@@ -815,7 +781,6 @@ async fn open(
     }
 }
 
-/// A command stopped before anything was sent to the host.
 fn not_started() -> CommandRun {
     CommandRun {
         output: ExecOutput::default(),
@@ -823,11 +788,9 @@ fn not_started() -> CommandRun {
     }
 }
 
-/// What a channel has sent.
 #[derive(Default)]
 struct Collected {
     output: ExecOutput,
-    /// The server accepted the exec request.
     accepted: bool,
     /// Output goes to `pending`, for [`Self::send_next`] or [`Self::flush`] to send, instead of
     /// into `output`.
@@ -835,14 +798,12 @@ struct Collected {
     pending: VecDeque<Output>,
 }
 
-/// Whether a channel goes on after a message.
 enum Step {
     More,
     Ended,
 }
 
 impl Collected {
-    /// Adds a message of the channel, as [`SshSession::exec_output`] reads it.
     fn take(&mut self, session: &SshSession, msg: Option<ChannelMsg>) -> Result<Step, SshError> {
         let out = &mut self.output;
         match msg {
@@ -883,7 +844,6 @@ impl Collected {
         Ok(Step::More)
     }
 
-    /// Moves what `output` holds to `pending`.
     fn release(&mut self) {
         let stdout = std::mem::take(&mut self.output.stdout);
         let stderr = std::mem::take(&mut self.output.stderr);
@@ -895,8 +855,6 @@ impl Collected {
         }
     }
 
-    /// Sends the first piece of `pending` once `sink` has room for it. A receiver that is gone
-    /// takes nothing more.
     async fn send_next(&mut self, sink: Option<&mpsc::Sender<Output>>) {
         let permit = match sink {
             Some(sink) => sink.reserve().await.ok(),
@@ -921,13 +879,11 @@ impl Collected {
         }
     }
 
-    /// Sends `pending` to `sink`, in order.
     async fn flush(&mut self, sink: Option<&mpsc::Sender<Output>>) {
         let Some(sink) = sink else {
             return;
         };
         for piece in std::mem::take(&mut self.pending) {
-            // A receiver that is gone takes nothing more.
             if sink.send(piece).await.is_err() {
                 return;
             }
@@ -935,7 +891,6 @@ impl Collected {
     }
 }
 
-/// Which of the marker's lines [`take_line`] takes.
 #[derive(Clone, Copy)]
 enum Find {
     First,
@@ -967,8 +922,6 @@ fn take_line(stdout: &mut Vec<u8>, marker: &str, find: Find) -> Option<String> {
     Some(text)
 }
 
-/// Removes the line `{marker}-in {path}\n`, which [`SCRIPT`] prints when it made a pipe for the
-/// command's stdin, and returns the path.
 fn take_pipe_line(stdout: &mut Vec<u8>, marker: &str) -> Option<String> {
     let prefix = format!("{marker}-in ");
     let start = stdout
@@ -1054,7 +1007,6 @@ mod tests {
         );
         assert_eq!(out, b"no line break at its end");
 
-        // Incomplete, or another number.
         for text in [
             &b"hatoba-run-7 sets"[..],
             b"hatoba-run-71 ended\n",
@@ -1102,7 +1054,6 @@ mod tests {
         }
     }
 
-    /// The script with the local `sh`, started as a login shell would start it.
     #[cfg(unix)]
     mod local_sh {
         use std::io::{BufRead, BufReader, Read, Write};
@@ -1120,7 +1071,6 @@ mod tests {
             ready: String,
         }
 
-        /// Starts the script as sshd would, with `SHELL` set, and sends `command` once it is ready.
         fn start(path: Option<&str>, command: &str) -> Local {
             let mut cmd = Command::new("sh");
             if let Some(path) = path {
@@ -1129,8 +1079,6 @@ mod tests {
             start_in(cmd, "", command)
         }
 
-        /// [`start`] with `cmd`, which may set the environment and the directory, and the
-        /// directory line `workdir`.
         fn start_in(mut cmd: Command, workdir: &str, command: &str) -> Local {
             let n = nonce();
             let marker = marker(n);
@@ -1157,8 +1105,6 @@ mod tests {
             }
         }
 
-        /// Waits for the script, after closing its stdin first when `stop` is given (in seconds),
-        /// and returns its exit status, stdout and stderr.
         fn finish(mut local: Local, stop: Option<f64>) -> (Option<i32>, String, String) {
             let mut stdout = local.child.stdout.take().unwrap();
             let mut stderr = local.child.stderr.take().unwrap();
@@ -1186,7 +1132,6 @@ mod tests {
             (status.code(), out.join().unwrap(), err.join().unwrap())
         }
 
-        /// The processes whose command line holds `needle`.
         #[cfg(target_os = "linux")]
         fn running(needle: &str) -> Vec<String> {
             let out = Command::new("ps")
@@ -1200,8 +1145,6 @@ mod tests {
                 .collect()
         }
 
-        /// A stdin to pass goes through the pipe the script makes, from a second `sh` that runs
-        /// [`INPUT_SCRIPT`], as a second channel would, and the pipe is gone once the script ends.
         #[test]
         fn script_passes_a_stdin_through_its_pipe() {
             let n = nonce();
@@ -1263,8 +1206,6 @@ mod tests {
             assert_eq!(stderr, "two\nlines");
         }
 
-        /// Through sudo (the tests' own, which gives the command a `HOME` and `SHELL` of its own),
-        /// the password goes first, and the directory and the shell are still the login user's.
         #[test]
         fn script_runs_through_sudo_from_the_login_users_home() {
             let home = tempfile::tempdir().unwrap();
@@ -1314,7 +1255,6 @@ mod tests {
                 )
             );
 
-            // A wrong password runs nothing, and sudo says why.
             let (child, _) = started("guess");
             let out = child.wait_with_output().unwrap();
             assert_eq!(out.status.code(), Some(1));
@@ -1400,7 +1340,6 @@ mod tests {
                     "{workdir}: {stderr}"
                 );
             }
-            // A directory it cannot change to runs nothing, and says why.
             let (status, stdout, stderr) = pwd("missing");
             assert_ne!(status, Some(0));
             assert_eq!(stdout, "");
@@ -1426,8 +1365,6 @@ mod tests {
             }
         }
 
-        /// A stop that comes with the command, before the command's process group exists,
-        /// still ends it: with TERM, not KILL after the grace period, and nothing runs after it.
         #[cfg(target_os = "linux")]
         #[test]
         fn script_ends_a_command_stopped_as_it_arrives() {

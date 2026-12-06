@@ -8,9 +8,7 @@ import {
   type WheelEvent,
 } from "react";
 
-/** How near the bottom, in pixels, a scroll down has to end for the list to follow new content again. */
 const NEAR_BOTTOM = 48;
-/** Keys that scroll the list up while focus is in it, outside a text field. */
 const UP_KEYS = new Set(["ArrowUp", "PageUp", "Home"]);
 
 const gapBelow = (el: HTMLElement) => el.scrollHeight - el.scrollTop - el.clientHeight;
@@ -19,7 +17,6 @@ const isTextField = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
-/** Whether turning the wheel up over `target` scrolls `list`, not a scroller inside it that can still go up. */
 function wheelScrollsList(list: HTMLElement, target: EventTarget | null): boolean {
   for (let el = target instanceof Element ? target : null; el && el !== list; el = el.parentElement) {
     if (el.scrollTop > 0 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return false;
@@ -31,9 +28,7 @@ export interface FollowBottom {
   onScroll(): void;
   onWheel(e: WheelEvent): void;
   onKeyDown(e: KeyboardEvent): void;
-  /** Follows again from the bottom, as when the user sends a message. */
   stick(): void;
-  /** Stops following, as when something else scrolls the list to an entry. */
   release(): void;
 }
 
@@ -47,7 +42,6 @@ export interface FollowBottom {
  */
 export function useFollowBottom(ref: RefObject<HTMLElement | null>, live: boolean): FollowBottom {
   const follow = useRef(true);
-  /** Where the list was last scrolled to, by the user or by following. */
   const top = useRef(0);
   const liveNow = useRef(live);
 
@@ -81,7 +75,6 @@ export function useFollowBottom(ref: RefObject<HTMLElement | null>, live: boolea
     };
   }, [ref, pin]);
 
-  // Every render: follow what it added, and watch the list's children for what grows after it.
   useLayoutEffect(() => {
     liveNow.current = live;
     pin();

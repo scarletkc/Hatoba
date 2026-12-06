@@ -1,6 +1,3 @@
-//! This device's ChatGPT sessions: access tokens on demand, with one refresh at a time per
-//! session.
-
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
@@ -12,22 +9,11 @@ use super::oauth::{self, RefreshError};
 use super::{Credentials, Endpoints, SessionStatus, now_ms, sign_in_needed};
 use crate::error::AiError;
 
-/// An access token with less than this left is refreshed before a request.
 const REFRESH_MARGIN_MS: i64 = 5 * 60 * 1000;
 
-/// Where the sessions live: the desktop shell seals them under the vault key, on this device
-/// only. `id` is the provider's item id.
 pub trait CredentialStore: Send + Sync + 'static {
-    /// The session of provider `id`, `None` when this device has none.
-    ///
-    /// # Errors
-    /// The store cannot be read, for example while the vault is locked.
     fn load(&self, id: &str) -> Result<Option<Credentials>, AiError>;
 
-    /// Replaces the session of provider `id`; `None` removes it.
-    ///
-    /// # Errors
-    /// The store cannot be written, for example while the vault is locked.
     fn store(&self, id: &str, credentials: Option<&Credentials>) -> Result<(), AiError>;
 }
 
@@ -48,7 +34,6 @@ struct Inner {
     pending: Mutex<HashMap<String, Pending>>,
 }
 
-/// This device's ChatGPT sessions. Cheap to clone; every clone is the same.
 #[derive(Clone)]
 pub struct Sessions(Arc<Inner>);
 
@@ -68,20 +53,13 @@ impl PartialEq for Sessions {
 
 impl Eq for Sessions {}
 
-/// How a provider request reaches its ChatGPT session.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatgptAuth {
-    /// This device's sessions.
     pub sessions: Sessions,
-    /// The provider's item id, which names its session.
     pub id: String,
 }
 
 impl ChatgptAuth {
-    /// An access token for a request (see [`Sessions::access_token`]).
-    ///
-    /// # Errors
-    /// As [`Sessions::access_token`].
     pub async fn access_token(
         &self,
         failed: Option<&str>,
@@ -95,9 +73,6 @@ fn guard<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The access token of `credentials` when a request can use it now: signed in with plan use,
-/// not the token that just failed, and not due for a refresh (unless the token response said not
-/// to refresh yet and it has not expired).
 fn usable(credentials: &Credentials, failed: Option<&str>, now: i64) -> Option<Zeroizing<String>> {
     if credentials.ended()
         || !credentials.plan_enabled()
@@ -114,7 +89,6 @@ fn usable(credentials: &Credentials, failed: Option<&str>, now: i64) -> Option<Z
 }
 
 impl Sessions {
-    /// Sessions read and written through `store`, signing in at `endpoints` with `http`.
     #[must_use]
     pub fn new(
         http: reqwest::Client,
@@ -130,29 +104,19 @@ impl Sessions {
         }))
     }
 
-    /// Sends the requests that start from now on with `http`.
     pub fn set_http(&self, http: reqwest::Client) {
         *self.0.http.write().unwrap_or_else(PoisonError::into_inner) = http;
     }
 
-    /// The endpoints sign-ins go to.
     #[must_use]
     pub fn endpoints(&self) -> &Endpoints {
         &self.0.endpoints
     }
 
-    /// The session of provider `id` as this device holds it.
-    ///
-    /// # Errors
-    /// The store cannot be read.
     pub fn credentials(&self, id: &str) -> Result<Option<Credentials>, AiError> {
         self.0.load(id)
     }
 
-    /// Where provider `id`'s session stands on this device.
-    ///
-    /// # Errors
-    /// The store cannot be read.
     pub fn status(&self, id: &str) -> Result<SessionStatus, AiError> {
         Ok(self
             .0
@@ -164,19 +128,11 @@ impl Sessions {
         Arc::clone(guard(&self.0.locks).entry(id.to_owned()).or_default())
     }
 
-    /// An access token for a request to provider `id`, refreshed first when it is due. With
-    /// `failed`, the token a request was just refused with (401), a token other than that one:
+    /// With `failed`, the token a request was just refused with (401), a token other than that one:
     /// the session is refreshed unless another request did so meanwhile.
     ///
-    /// Refreshes of a session run one at a time, and a request that needs a token meanwhile waits
-    /// for the refresh in flight and uses its token. A refresh runs to its end once sent, also
-    /// when `cancel` fires (the caller just stops waiting), so the replacement refresh token is
-    /// never lost.
-    ///
-    /// # Errors
-    /// [`AiError::SignIn`] when the provider is not signed in on this device, its session ended
-    /// (it is marked so) or plan use is not allowed; network and HTTP errors of a refresh that
-    /// failed while the current token can no longer be used; [`AiError::Cancelled`].
+    /// A refresh runs to its end once sent, also when `cancel` fires (the caller just stops
+    /// waiting), so the replacement refresh token is never lost.
     pub async fn access_token(
         &self,
         id: &str,
@@ -245,11 +201,6 @@ impl Sessions {
         }
     }
 
-    /// Stores the session of a finished sign-in, after any refresh of the provider's previous
-    /// session in flight. The session it replaces is revoked at OpenAI in the background.
-    ///
-    /// # Errors
-    /// The store cannot be written.
     pub async fn signed_in(&self, id: &str, credentials: &Credentials) -> Result<(), AiError> {
         let lock = self.lock_for(id);
         let _held = lock.lock().await;
@@ -265,19 +216,12 @@ impl Sessions {
         Ok(())
     }
 
-    /// Revokes the refresh token of a session this device no longer keeps, at OpenAI in the
-    /// background (retrying failures with backoff).
     pub fn revoke_later(&self, credentials: Credentials) {
         self.0.revoke_later(credentials);
     }
 
-    /// Signs provider `id` out on this device: once any refresh in flight has ended, removes the
-    /// session from the store, so no request uses it any more, then revokes its refresh token
-    /// at OpenAI (retrying failures with backoff). Returns whether OpenAI confirmed the
-    /// revocation; the session is gone from this device either way. `true` when there was none.
-    ///
-    /// # Errors
-    /// The store cannot be written; nothing was removed or revoked then.
+    /// Removes the session from the store before revoking its refresh token, so no request uses it
+    /// any more. The session is gone from this device either way.
     pub async fn sign_out(&self, id: &str, cancel: &CancellationToken) -> Result<bool, AiError> {
         let lock = self.lock_for(id);
         let credentials = {
@@ -320,7 +264,6 @@ impl Inner {
         self.store.load(id)
     }
 
-    /// Stores a refresh's credentials, or keeps them until the store takes them.
     fn save_refreshed(&self, id: &str, previous: &Credentials, next: Credentials) {
         if self.store.store(id, Some(&next)).is_err() {
             guard(&self.pending).insert(
@@ -333,7 +276,6 @@ impl Inner {
         }
     }
 
-    /// Writes a kept refresh once the store takes it, unless the session changed meanwhile.
     /// Called with the session's lock held.
     fn flush_pending(&self, id: &str) {
         let Some(pending) = guard(&self.pending).remove(id) else {

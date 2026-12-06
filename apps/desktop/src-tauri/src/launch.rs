@@ -1,5 +1,5 @@
-//! What follows `hatoba` on the command line (HOST-13). The arguments of this launch, and those a
-//! second launch hands over, wait here until the unlocked window takes them with `launch_take`.
+//! The arguments of this launch, and those a second launch hands over, wait here until the unlocked
+//! window takes them with `launch_take`.
 
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
@@ -21,7 +21,6 @@ const RESTART_MARK: &str = "restarting";
 /// How long a mark counts: an installer that never started the new version leaves one behind.
 const RESTART_MARK_MS: i64 = 5 * 60 * 1000;
 
-/// Launches whose arguments the window has not taken yet, oldest first.
 pub struct LaunchQueue(Mutex<Vec<Vec<String>>>);
 
 impl LaunchQueue {
@@ -33,8 +32,6 @@ impl LaunchQueue {
         self.0.lock_unpoisoned()
     }
 
-    /// Queues a launch's arguments, given with the program first as `std::env::args` has it.
-    /// Returns false when it had none.
     pub fn push(&self, argv: impl IntoIterator<Item = String>) -> bool {
         let args = user_args(argv);
         if args.is_empty() {
@@ -51,14 +48,13 @@ impl LaunchQueue {
 
 pub static QUEUE: LaunchQueue = LaunchQueue::new();
 
-/// Queues the arguments Hatoba started with, unless this is the restart into an update.
 pub fn queue_startup(data_dir: &Path) {
     if !take_restart_mark(data_dir) {
         QUEUE.push(std::env::args());
     }
 }
 
-/// Whether a recent restart mark is there. Removes it either way.
+/// Removes it either way.
 fn take_restart_mark(data_dir: &Path) -> bool {
     let mark = data_dir.join(RESTART_MARK);
     let recent = std::fs::read_to_string(&mark)
@@ -69,8 +65,6 @@ fn take_restart_mark(data_dir: &Path) -> bool {
     recent
 }
 
-/// Marks the next launch as the restart into an update, or with `false` takes the mark back
-/// after the update failed.
 pub fn mark_restart(data_dir: &Path, restarting: bool) {
     let mark = data_dir.join(RESTART_MARK);
     let _ = if restarting {
@@ -89,8 +83,6 @@ fn user_args(argv: impl IntoIterator<Item = String>) -> Vec<String> {
         .collect()
 }
 
-/// A second launch handed over its arguments and quit: bring the window to the front and tell
-/// it when there is something to take.
 pub fn forwarded(app: &AppHandle, argv: Vec<String>) {
     platform::window::reopen_main(app);
     if QUEUE.push(argv) {
@@ -98,8 +90,6 @@ pub fn forwarded(app: &AppHandle, argv: Vec<String>) {
     }
 }
 
-/// Runs the uninstaller's `--uninstall-command`, without starting the app. Returns whether this
-/// launch was that.
 pub fn uninstall_command() -> bool {
     if std::env::args().nth(1).as_deref() != Some(UNINSTALL_COMMAND) {
         return false;

@@ -1,7 +1,3 @@
-//! Tool calls in turns: results stored in the order of the calls, edits and rejections, calls
-//! left without a result, the tools that run in Rust, the tools offered without a tab, native
-//! search (AI-14), MCP tools (AI-30), and calls that share an id.
-
 use super::*;
 
 #[tokio::test]
@@ -21,7 +17,6 @@ async fn a_tool_call_waits_for_its_result_and_the_next_request_carries_it() {
     sink.done_with(AiFinish::ToolCalls).await;
     assert!(f.manager.is_running(&conv));
     assert!(f.detail(&conv).running);
-    // Nothing goes out until the call has a result.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(f.requests().await.len(), 1);
 
@@ -79,8 +74,6 @@ async fn a_tool_call_waits_for_its_result_and_the_next_request_carries_it() {
             .unwrap()
             .contains("Hatoba")
     );
-    // No search provider: no web_search. No skill of the user's, but the built-in one is on
-    // (AI-34), so read_skill is offered.
     assert_eq!(
         tool_names(first),
         [
@@ -127,7 +120,6 @@ async fn a_tool_call_waits_for_its_result_and_the_next_request_carries_it() {
     assert!(!shown.contains(KEY));
     assert!(!serde_json::to_string(&events).unwrap().contains("RAW-ONLY"));
 
-    // Results answer the newest response only.
     let again = f
         .result(&conv, "call_1", AiToolStatus::Ok, "twice", None)
         .await
@@ -208,9 +200,6 @@ async fn a_rejection_sends_the_users_reason() {
     assert!(content.contains("not on prod"), "{content}");
 }
 
-/// The panel runs the calls of a response that only read at once (§13.1); their results are
-/// stored in the order of the calls, whichever finishes first, so the conversation reads as the
-/// model made the calls.
 #[tokio::test]
 async fn results_are_stored_in_the_order_of_the_calls() {
     let f = Fixture::new(vec![
@@ -227,7 +216,6 @@ async fn results_are_stored_in_the_order_of_the_calls() {
     sink.done_with(AiFinish::ToolCalls).await;
 
     let first = async {
-        // The later calls finish first, and wait.
         tokio::time::sleep(Duration::from_millis(300)).await;
         let kinds: Vec<&str> = f
             .entries(&conv)
@@ -279,8 +267,6 @@ async fn results_are_stored_in_the_order_of_the_calls() {
     f.idle(&conv).await;
 }
 
-/// A result that waits for an earlier call's stops waiting on a stop, which stores what the tools
-/// that ended returned and gives every other call without a result a cancelled one (AI-18).
 #[tokio::test]
 async fn stopping_ends_the_wait_of_results_for_earlier_calls() {
     let f = Fixture::new(vec![calls(&[
@@ -302,7 +288,6 @@ async fn stopping_ends_the_wait_of_results_for_earlier_calls() {
         f.result(&conv, "call_3", AiToolStatus::Ok, "late", None),
         stop,
     );
-    // read_skill had ended, so the stop stored what it returned.
     let run = run.unwrap();
     assert_eq!(view_content(&run).1, AiToolStatus::Ok);
     assert_eq!(result.unwrap_err().code, ErrorCode::InvalidInput);
@@ -331,7 +316,6 @@ async fn stopping_ends_the_wait_of_results_for_earlier_calls() {
 #[tokio::test]
 async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
     let f = Fixture::new(vec![answer("Back again.")]).await;
-    // The app crashed while a call waited: the conversation ends with an unanswered call.
     let conv = {
         let mut v = lock(&f.vault);
         let conv = v
@@ -359,7 +343,6 @@ async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
         conv
     };
 
-    // No tab now: the request offers no terminal tools (AI-09).
     let context = AiTurnContext {
         tab: false,
         ..f.context()
@@ -374,8 +357,6 @@ async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
 
     let requests = f.requests().await;
     assert_eq!(requests.len(), 1);
-    // The built-in skill and memory are on by default (AI-34, AI-53), so read_skill and memory
-    // are offered too.
     assert_eq!(
         tool_names(&requests[0]),
         ["fetch_url", "read_skill", "memory"]
@@ -397,8 +378,6 @@ async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
     assert!(matches!(&entries[3].body, EntryBody::Assistant(a) if a.text == "Back again."));
 }
 
-/// AI-38…40 without a live session: the calls and the approval card's preview say why, and a
-/// preview is only for an open edit or write.
 #[tokio::test]
 async fn file_tools_need_a_live_session() {
     let f = Fixture::new(vec![
@@ -458,7 +437,6 @@ async fn file_tools_need_a_live_session() {
             .2
             .starts_with("The arguments are not valid")
     );
-    // The call has its result, so its card is gone.
     assert_eq!(
         preview("f1").await.unwrap_err().code,
         ErrorCode::InvalidInput
@@ -517,7 +495,6 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
     let system = messages(&requests[0])[0]["content"].as_str().unwrap();
     assert!(system.contains("nginx: Debug nginx"), "{system}");
 
-    // AI-08: no live session, so the command does not run; the edit is still reported.
     let edited = r#"{"command":"ls /"}"#;
     let c1 = f
         .run(&conv, "c1", Some("tab-1"), Some(edited))
@@ -633,7 +610,6 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
 
-    // AI-09: web_search, fetch_url, read_skill and MCP tools; no terminal tools.
     let requests = f.requests().await;
     assert_eq!(
         tool_names(&requests[0]),
@@ -655,11 +631,9 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
     assert!(system.contains("- hatoba: "), "{system}");
     assert!(!system.contains("run_command"), "{system}");
 
-    // They run without a session.
     let c1 = f.run(&conv, "c1", None, None).await.unwrap();
     assert_eq!(view_content(&c1).1, AiToolStatus::Ok);
     assert!(view_content(&c1).2.contains("https://openzfs.org"));
-    // fetch_url runs too; this address is refused like any private one (AI-15).
     let c2 = f.run(&conv, "c2", None, None).await.unwrap();
     assert_eq!(view_content(&c2).1, AiToolStatus::Error);
     assert!(view_content(&c2).2.contains("could not be fetched"));
@@ -670,13 +644,11 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
     );
     let c4 = f.run(&conv, "c4", None, None).await.unwrap();
     assert_eq!(view_content(&c4), ("c4", AiToolStatus::Ok, "hi"));
-    // A terminal tool without a session is an error result, not a failed command.
     let c5 = f.run(&conv, "c5", None, None).await.unwrap();
     assert_eq!(view_content(&c5), ("c5", AiToolStatus::Error, DISCONNECTED));
     let c6 = f.run(&conv, "c6", None, None).await.unwrap();
     assert_eq!(view_content(&c6).1, AiToolStatus::Error);
     assert!(view_content(&c6).2.contains("runs in the terminal tab"));
-    // AI-34: the built-in skill, with the app's version.
     let c7 = f.run(&conv, "c7", None, None).await.unwrap();
     assert_eq!(view_content(&c7).1, AiToolStatus::Ok);
     assert!(view_content(&c7).2.contains(VERSION));
@@ -689,7 +661,6 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
 }
 
 impl Fixture {
-    /// Turns Native Search (AI-14) on or off.
     fn native_search(&self, on: bool) {
         let mut v = lock(&self.vault);
         let mut settings = v.settings();
@@ -698,8 +669,6 @@ impl Fixture {
     }
 }
 
-/// AI-14: with no search provider chosen, `web_search` is offered, and the model that made the
-/// call searches with its own provider's search.
 #[tokio::test]
 async fn without_a_search_provider_the_model_searches_with_its_own_provider() {
     let f = Fixture::new(vec![
@@ -714,7 +683,6 @@ async fn without_a_search_provider_the_model_searches_with_its_own_provider() {
     let (started, sink) = f.send(None, "look it up").await;
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
-    // A Chat Completions server Hatoba does not know is tried as OpenAI is.
     assert!(tool_names(&f.requests().await[0]).contains(&"web_search".to_owned()));
 
     let native = MockServer::start().await;
@@ -761,7 +729,6 @@ async fn without_a_search_provider_the_model_searches_with_its_own_provider() {
         )
     );
 
-    // Turned off, nothing searches.
     f.native_search(false);
     {
         let mut v = lock(&f.vault);
@@ -788,9 +755,6 @@ async fn without_a_search_provider_the_model_searches_with_its_own_provider() {
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
 }
 
-/// AI-14: a provider Hatoba does not know that turns the native search away gets the same result
-/// for the next call without a request, and `web_search` stays offered: a conversation's tools
-/// never change under the model.
 #[tokio::test]
 async fn a_provider_that_turns_native_search_away_is_not_asked_again() {
     let f = Fixture::new(vec![
@@ -842,8 +806,6 @@ async fn a_provider_that_turns_native_search_away_is_not_asked_again() {
     }
 }
 
-// ───────────────────────── phase 2: MCP, AI-22, AI-26, AI-24 ─────────────────────────
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
     use crate::dto::McpServerState;
@@ -866,7 +828,6 @@ async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
     let files = put_server(&f.vault, stdio_server("files"));
     let web = put_server(&f.vault, http_server("web", &mock));
     let broken = put_server(&f.vault, missing_server("broken"));
-    // `files` and `broken` were turned on here; `web` (http) is on by default (AI-29).
     set_enabled(&f.vault, &files, true);
     set_enabled(&f.vault, &broken, true);
 
@@ -896,7 +857,6 @@ async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
             "mcp__web__lookup"
         ]
     );
-    // The server's description, as it wrote it (AI-30).
     let echo = requests[0]["tools"]
         .as_array()
         .unwrap()
@@ -904,13 +864,11 @@ async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
         .find(|t| t["function"]["name"] == "mcp__files__echo")
         .unwrap();
     assert_eq!(echo["function"]["description"], "Echoes text");
-    // The server that cannot start offers nothing, and says why.
     assert_eq!(
         f.mcp_events.states(&broken),
         [McpServerState::Starting, McpServerState::Failed]
     );
 
-    // AI-31: the approval card's view of a call, with Always allow and Always ask.
     let info = |name: &str| {
         crate::mcp::tool_info(&lock(&f.vault), &f.mcp, &conv, name).expect("tool info")
     };
@@ -951,11 +909,9 @@ async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     let requests = f.requests().await;
     assert_eq!(requests.len(), 2);
-    // `tools/list_changed` refreshed the list before the next request (AI-30).
     assert!(tool_names(&requests[1]).contains(&"mcp__files__added".to_owned()));
     assert_eq!(tool_message(&requests[1], "c1")["content"], "hi");
 
-    // AI-32: locking stops every server.
     lock(&f.vault).lock();
     f.mcp.stop_all(&f.vault).await;
     for id in [&files, &web] {
@@ -1106,7 +1062,6 @@ async fn a_running_call_is_not_run_or_answered_again() {
         view_content(&first.await.unwrap()),
         ("c1", AiToolStatus::Ok, "once")
     );
-    // Once it finished, the call has its result.
     let err = f.run(&conv, "c1", None, None).await.unwrap_err();
     assert_eq!(err.detail, "the tool call already has a result");
     f.result(&conv, "c2", AiToolStatus::Ok, "the screen", None)

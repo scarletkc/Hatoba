@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** Strings for the `vault` feature: unlock, recovery, first-launch onboarding. Keys are prefixed with "vault.". */
 export default defineMessages({
   "zh-CN": {
     "vault.strength.weak": "弱",

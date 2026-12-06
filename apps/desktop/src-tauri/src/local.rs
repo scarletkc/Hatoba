@@ -1,4 +1,3 @@
-//! Local terminal tabs (spec §7.5): the shells of this computer, each in a PTY, by session id.
 //! Their ids are UUIDv7 like the SSH sessions', so one id never names both.
 
 use hatoba_local::LocalSession;

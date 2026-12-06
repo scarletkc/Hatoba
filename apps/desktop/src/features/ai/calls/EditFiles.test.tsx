@@ -37,7 +37,6 @@ const change = (callId: string, path: string, created = false, server = SERVER):
 const changes = [change("c1", "/etc/nginx/nginx.conf"), change("c2", "/etc/nginx/conf.d/api.conf", true)];
 const reverted = async (): Promise<AiFileRevert> => ({ status: "reverted", wrote: true });
 
-/** The dialog for `list`, with the tab connected to `server`. */
 const ask = (
   list: AiFileChange[],
   revert: (change: AiFileChange) => Promise<AiFileRevert>,
@@ -56,7 +55,7 @@ const click = async (label: string) => {
   await act(async () => button(label).click());
 };
 
-describe("the dialog of an edit that deletes file changes (AI-26, AI-41)", () => {
+describe("the dialog of an edit that deletes file changes", () => {
   it("lists the files newest call first with their server, and has no default action", () => {
     render();
     act(() => void ask(changes, reverted));
@@ -159,7 +158,6 @@ describe("the dialog of an edit that deletes file changes (AI-26, AI-41)", () =>
     await expect(answer).resolves.toBe(false);
     act(() => unmount?.());
 
-    // None of them on its server: nothing to revert from this tab.
     render();
     act(() => void ask([change("c2", "/etc/hosts", false, other)], reverted));
     expect(button("Revert and Send").disabled).toBe(true);
@@ -197,7 +195,6 @@ describe("the dialog of an edit that deletes file changes (AI-26, AI-41)", () =>
     expect(items).toHaveLength(2);
     expect(items[0]).toContain("/etc/nginx/nginx.conf");
     expect(items[0]).toContain("2 changes");
-    // c3 reverts to a: two lines removed; c1 reverts b to a: one added, one removed.
     expect(items[0]).toContain("+1");
     expect(items[0]).toContain("−3");
     expect(items[1]).not.toContain("changes");

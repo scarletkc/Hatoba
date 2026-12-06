@@ -1,7 +1,3 @@
-//! Building a request (§13.1): the conversation's next request, its system prompt and built-in
-//! tools, and the saved provider, model and thinking level as a request takes them (AI-03,
-//! AI-05).
-
 use std::collections::HashMap;
 
 use hatoba_ai::chat::ToolDef;
@@ -31,8 +27,6 @@ use crate::dto::{
 };
 use crate::mcp::Offer;
 
-/// Reads what the next request needs, after storing a cancelled result for every call without
-/// one (§13.1).
 pub(super) fn prepare(
     vault: &SharedVault,
     env: &dyn AiEnv,
@@ -86,11 +80,8 @@ fn prepare_locked(
     .map_err(Halt::Failed)
 }
 
-/// The conversation's next request (§13.1) for its context `entries`: the system prompt that
-/// offers tools, the built-in tools, then the MCP tools of `offer`, or `search_tools` and
-/// `call_mcp_tool` when the conversation's MCP tools are `deferred` (AI-45). Every request of a
-/// turn, every Compact request (AI-21) and every side question's (AI-42) is built here, so the last
-/// two have their turn's prefix. The error is a sentence for the panel.
+/// Every request of a turn, every Compact request and every side question's is built here,
+/// so the last two have their turn's prefix. The error is a sentence for the panel.
 pub(super) fn next_request(
     v: &Vault,
     context: &AiTurnContext,
@@ -101,9 +92,9 @@ pub(super) fn next_request(
 ) -> Result<Request, String> {
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
     let (system, mut tools) = prompt(v, context, None, server_id);
-    // AI-30: after the built-in tools, those of the MCP servers, with or without a tab (AI-09),
-    // or, once the conversation's MCP tools are deferred, the two tools that stand for them
-    // whatever servers are on (AI-45).
+    // After the built-in tools, those of the MCP servers, with or without a tab, or, once the
+    // conversation's MCP tools are deferred, the two tools that stand for them whatever servers
+    // are on.
     if deferred {
         tools.extend(tools::deferred_mcp_tools());
     } else {
@@ -135,14 +126,9 @@ pub(super) fn nothing_to_send(entries: &[AiEntry]) -> bool {
     true
 }
 
-/// The system prompt and built-in tools of a request (§13.1): the terminal tools only with a
-/// connected tab (AI-09), `web_search` when it can run (AI-14), `fetch_url` always, and
-/// `read_skill` when an enabled skill exists, the built-in one included (AI-34). `fallback` is
-/// `None` but for the request without tools that a Compact request (AI-21) or a side question
-/// (AI-42) falls back to, whose `PromptTools` says what it asks for. `server_id` is the tab's SSH
-/// server's identification string.
-/// The prompt names the model and its provider, and carries the user's custom instructions
-/// (AI-36) and the host's AI notes (AI-37), each cut to its limit.
+/// `fallback` is `None` but for the request without tools that a Compact request or a side
+/// question falls back to, whose `PromptTools` says what it asks for. `server_id` is the
+/// tab's SSH server's identification string.
 pub(super) fn prompt(
     v: &Vault,
     context: &AiTurnContext,
@@ -151,7 +137,7 @@ pub(super) fn prompt(
 ) -> (String, Vec<ToolDef>) {
     let host = context.host_id.as_deref().and_then(|id| saved_host(v, id));
     let target = context.target.as_ref().map(quick_label);
-    // §7.5: a local tab's computer, named like a host, and its shell.
+    // A local tab's computer, named like a host, and its shell.
     let local = local_tab(context);
     let local_named = local.map(|l| local_name(&l.device));
     // A WSL distribution's user is its own, which Windows does not know.
@@ -223,10 +209,6 @@ pub(super) fn prompt(
     (system, defs)
 }
 
-/// The built-in tools of a request (§13.4): the terminal tools only with a connected tab (AI-09),
-/// `web_search` when a search provider is chosen or the model's provider has a search of its own
-/// (AI-14), `fetch_url` always, `read_skill` when an enabled skill exists, the built-in one
-/// included (AI-34), and `memory` while memory is on (AI-53).
 pub(super) fn builtin_tools(v: &Vault, context: &AiTurnContext) -> Vec<ToolDef> {
     tools::builtin_tools(&ToolSet {
         terminal: context.tab,
@@ -237,7 +219,6 @@ pub(super) fn builtin_tools(v: &Vault, context: &AiTurnContext) -> Vec<ToolDef> 
     })
 }
 
-/// A local tab's computer and shell (§7.5), while the context names neither a host nor a target.
 fn local_tab(context: &AiTurnContext) -> Option<&AiLocalTab> {
     context
         .local
@@ -245,8 +226,6 @@ fn local_tab(context: &AiTurnContext) -> Option<&AiLocalTab> {
         .filter(|_| context.host_id.is_none() && context.target.is_none())
 }
 
-/// Where the terminal tools act, which their descriptions say: a host, or this computer with
-/// `sh` (macOS, Linux, WSL) or Windows itself (§7.5).
 fn tool_place(context: &AiTurnContext) -> ToolPlace {
     if context.telnet {
         return ToolPlace::Telnet;
@@ -270,8 +249,8 @@ pub(super) fn bytes_prefix(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-/// §13.1: the identification string of the tab's SSH server, read once when a turn starts, so
-/// every request of the turn has the same system prompt. Only with a connected tab.
+/// Read once when a turn starts, so every request of the turn has the same system prompt.
+/// Only with a connected tab.
 pub(super) fn turn_server_id(env: &dyn AiEnv, context: &AiTurnContext) -> Option<String> {
     if !context.tab {
         return None;
@@ -282,7 +261,6 @@ pub(super) fn turn_server_id(env: &dyn AiEnv, context: &AiTurnContext) -> Option
         .and_then(|id| env.server_id(id))
 }
 
-/// The provider and model a request uses (AI-05). The error is a sentence for the panel.
 pub(super) fn resolve_model(
     v: &Vault,
     provider_id: &str,
@@ -305,9 +283,8 @@ pub(super) fn resolve_model(
     ))
 }
 
-/// Saved model `model` of `provider` as a request takes it: what the row leaves unknown comes
-/// from models.dev for the provider's protocol (AI-03), so a model saved before models.dev knew
-/// it, or typed in, gets the same as one fetched now.
+/// What the row leaves unknown comes from models.dev for the provider's protocol, so a model
+/// saved before models.dev knew it, or typed in, gets the same as one fetched now.
 pub fn model_spec(provider: &AiProvider, model: &CoreModel) -> ModelSpec {
     let mut spec = ModelSpec {
         id: model.id.clone(),
@@ -323,8 +300,7 @@ pub fn model_spec(provider: &AiProvider, model: &CoreModel) -> ModelSpec {
     spec
 }
 
-/// The protocol of saved `provider`'s requests: a ChatGPT provider (AI-52) speaks Responses
-/// whatever its stored protocol says.
+/// A ChatGPT provider speaks Responses whatever its stored protocol says.
 fn request_protocol(provider: &AiProvider) -> Protocol {
     if provider.chatgpt.is_some() {
         Protocol::Responses
@@ -333,11 +309,11 @@ fn request_protocol(provider: &AiProvider) -> Protocol {
     }
 }
 
-/// AI-03: when the form saves `provider` with another protocol than `before` had, the levels and
+/// When the form saves `provider` with another protocol than `before` had, the levels and
 /// adaptive thinking a row holds as models.dev gave them for the old protocol are dropped, so
-/// models.dev fills what the new one takes. The form shows a row's unknown fields as models.dev
-/// has them and saves what it shows, so without this a gateway's Claude model moved to Chat
-/// Completions would keep sending Anthropic's levels there.
+/// models.dev fills what the new one takes. The form shows a row's unknown fields as
+/// models.dev has them and saves what it shows, so without this a gateway's Claude model
+/// moved to Chat Completions would keep sending Anthropic's levels there.
 pub fn drop_levels_of_old_protocol(before: &AiProvider, provider: &mut AiProvider) {
     let old = request_protocol(before);
     if old == request_protocol(provider) {
@@ -360,8 +336,8 @@ pub fn drop_levels_of_old_protocol(before: &AiProvider, provider: &mut AiProvide
     }
 }
 
-/// What a request needs to reach saved provider `id`. A ChatGPT provider (AI-52) is a Responses
-/// provider at OpenAI's API, whose requests carry an access token of this device's session.
+/// A ChatGPT provider is a Responses provider at OpenAI's API, whose requests carry an access
+/// token of this device's session.
 pub fn provider_config(id: &str, p: &AiProvider) -> ProviderConfig {
     if p.chatgpt.is_some() {
         return ProviderConfig {
@@ -388,7 +364,6 @@ fn protocol(p: CoreProtocol) -> Protocol {
     AiProtocol::from(p).into()
 }
 
-/// A level a stored model offers, as a request takes it.
 fn model_effort(e: CoreEffort) -> Effort {
     AiEffort::from(e).into()
 }

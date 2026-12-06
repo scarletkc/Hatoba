@@ -1,6 +1,3 @@
-//! Streamable HTTP sessions against a wiremock server that answers like an MCP server: JSON for
-//! most requests, an event stream for `notify`, a session id, 405 for the GET stream.
-
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 
@@ -18,17 +15,14 @@ fn text(value: &str) -> Value {
     json!({"content": [{"type": "text", "text": value}]})
 }
 
-/// The mock server's whole behaviour.
 fn respond(request: &Request) -> ResponseTemplate {
     match request.method.as_str() {
-        // No standalone event stream; session deletion succeeds.
         "GET" => return ResponseTemplate::new(405),
         "DELETE" => return ResponseTemplate::new(200),
         _ => {}
     }
     let body: Value = serde_json::from_slice(&request.body).unwrap_or(Value::Null);
     let Some(id) = body.get("id").cloned() else {
-        // Notifications.
         return ResponseTemplate::new(202);
     };
     match body["method"].as_str().unwrap_or_default() {
@@ -54,7 +48,6 @@ fn respond(request: &Request) -> ResponseTemplate {
                 json!({"tools": [
                     {"name": "notify", "description": "d", "inputSchema": {"type": "object"}},
                     {"name": "fail", "inputSchema": {"type": "object"}},
-                    // Not valid for the SDK: no inputSchema, a hint that is not a boolean.
                     {"name": "loose", "annotations": {"readOnlyHint": "yes", "title": "Loose"}},
                     {"description": "no name"}
                 ]}),
@@ -161,7 +154,6 @@ async fn http_session_lists_calls_and_closes() {
         assert_eq!(post.headers["authorization"], "Bearer http-secret");
         assert_eq!(post.headers["x-team"], "t1");
     }
-    // Every request after initialize carries the session.
     for post in &posts[1..] {
         assert_eq!(post.headers["mcp-session-id"], SESSION);
     }
@@ -174,8 +166,6 @@ async fn http_session_lists_calls_and_closes() {
     );
 }
 
-/// The message of a 401, with or without a challenge, for a configuration with or without an
-/// `Authorization` header.
 async fn unauthorized(challenge: bool, token: bool) -> String {
     let server = MockServer::start().await;
     let mut reply = ResponseTemplate::new(401).set_body_string("invalid token");
@@ -226,7 +216,6 @@ async fn http_401_says_the_token_was_refused_when_one_was_sent() {
 
 #[tokio::test]
 async fn http_errors_name_no_secret_or_url() {
-    // Nothing listening: the message has neither the URL nor its query.
     let port = {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap().port()

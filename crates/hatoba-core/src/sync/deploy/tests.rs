@@ -1,9 +1,5 @@
-//! The deployment against a local stand-in for the Cloudflare API.
-//!
-//! `FakeCloudflare` keeps Workers, secrets, routes, and D1 databases in memory, and runs each D1
-//! query against a real SQLite database, so the migrations and checks the deployment sends are
-//! actually executed. The same server answers the deployed Worker's `/v1/health`, for upgrades
-//! too.
+//! `FakeCloudflare` runs each D1 query against a real SQLite database, so the migrations and checks
+//! the deployment sends are actually executed.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -21,7 +17,6 @@ const TOKEN: &str = "cf-deploy-token-for-tests";
 const API: &str = "/client/v4";
 const VERSION: &str = "0.3.0";
 const MIGRATION: &str = include_str!("../../../../../workers/sync/migrations/0001_init.sql");
-/// The bundle of the upgrade tests: the next Worker version, with one more migration.
 const NEXT_VERSION: &str = "0.4.0";
 const NEXT_MIGRATION: (&str, &str) = (
     "0002_item_hints.sql",
@@ -86,7 +81,6 @@ struct Script {
     route: bool,
     /// Reachable on a custom domain, without its workers.dev route.
     custom_domain: bool,
-    /// What `/v1/health` reports: set by an upload, or by a test for an existing Worker.
     version: Option<String>,
 }
 
@@ -101,20 +95,15 @@ struct State {
     subdomain: Option<String>,
     scripts: BTreeMap<String, Script>,
     databases: Vec<Database>,
-    /// Calls that need this permission are refused.
     denied: Option<Permission>,
     /// The next request whose `METHOD path` contains this fails with HTTP 500.
     fail_once: Option<String>,
     /// `/v1/health` answers only while this is set, as after DNS propagation.
     health: bool,
     next_id: u32,
-    /// `METHOD path` of every API call.
     log: Vec<String>,
-    /// The metadata part of the last upload.
     upload: Option<Value>,
-    /// The version an upload installs.
     upload_version: String,
-    /// The migrations the uploaded Worker's database had applied when the upload arrived.
     migrated_at_upload: Vec<String>,
 }
 
@@ -183,7 +172,6 @@ fn run_batch(conn: &rusqlite::Connection, sql: &str) -> rusqlite::Result<Vec<Val
     }
 }
 
-/// The JSON metadata part of a Workers upload, after checking the module part.
 fn upload_metadata(request: &Request) -> Value {
     let content_type = request
         .headers
@@ -572,7 +560,6 @@ impl Harness {
         self.state().log.clone()
     }
 
-    /// `/v1/health` as the configured URL answers it.
     async fn health(&self) -> ServerInfo {
         WorkerBackend::new(&self.server.uri())
             .unwrap()
@@ -615,8 +602,6 @@ fn recorder() -> (Events, impl Fn(Step, StepStatus) + Send + Sync) {
         sink.lock().unwrap().push((step, status))
     })
 }
-
-// ---- step 1 ----------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn verify_lists_the_accounts_of_a_user_token() {
@@ -669,8 +654,6 @@ async fn verify_rejects_disabled_and_unknown_tokens() {
         Err(Error::CloudflareToken)
     ));
 }
-
-// ---- step 2 ----------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn inspect_plans_a_fresh_account_and_writes_nothing() {
@@ -737,7 +720,6 @@ async fn finds_the_url_of_a_worker_that_holds_a_vault() {
     ));
     let db = h.add_database("synced", &with_vault());
     h.add_hatoba_worker("hatoba-sync", &db);
-    // Reachable only on a custom domain: no workers.dev URL to join.
     let plan = h.deployment().inspect(&target()).await.unwrap();
     assert_eq!((plan.worker, plan.vault_url), (WorkerPlan::HasVault, None));
     assert!(matches!(
@@ -854,8 +836,6 @@ async fn inspect_checks_the_names() {
     }
     assert!(h.log().is_empty());
 }
-
-// ---- steps 3 to 8 ----------------------------------------------------------------------------
 
 #[tokio::test]
 async fn deploys_to_a_fresh_account() {
@@ -1041,7 +1021,6 @@ async fn retry_continues_where_the_last_attempt_stopped() {
         "and still counts as created by this deployment"
     );
 
-    // A third run, as after leaving the wizard before setup, deploys over its own Worker.
     let mut again = h.deployment();
     assert_eq!(
         again.deploy(&target(), &progress).await.unwrap(),
@@ -1105,7 +1084,6 @@ async fn finish_deletes_the_setup_token() {
     d.finish().await.unwrap();
     assert!(d.setup_token().is_none());
     assert!(h.state().scripts["hatoba-sync"].secrets.is_empty());
-    // A second call finds nothing to delete.
     d.finish().await.unwrap();
 }
 
@@ -1161,8 +1139,6 @@ async fn reused_resources_are_never_removed() {
     assert!(h.state().scripts.contains_key("hatoba-sync"));
     assert_eq!(h.state().databases.len(), 1);
 }
-
-// ---- upgrades --------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn upgrade_applies_the_new_migration_before_the_new_code() {
@@ -1353,7 +1329,6 @@ async fn upgrade_requires_a_hatoba_worker_with_a_vault() {
         plan(UpgradeWorker::Missing)
     );
 
-    // A Worker deployed but never set up holds no vault.
     let empty = h.add_database("hatoba", &migrated());
     h.add_hatoba_worker("hatoba-sync", &empty);
     assert_eq!(

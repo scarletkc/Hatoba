@@ -1,14 +1,13 @@
-//! A shell of this computer in a pseudo-terminal (LOCAL-01): ConPTY on Windows, a Unix PTY
-//! elsewhere, through `portable-pty`.
+//! The PTY's reads and writes block, so each runs on a thread of its own: the reader hands
+//! what it reads to a task that batches it as SSH output is batched, every 8 ms or once 32
+//! KB have built up, into a bounded channel. When the WebView falls behind, the channel
+//! fills, the reader waits, and the shell waits on its writes, so about 4 MB is held at
+//! most.
 //!
-//! The PTY's reads and writes block, so each runs on a thread of its own: the reader hands what
-//! it reads to a task that batches it as SSH output is batched (§10.3), every 8 ms or once 32 KB
-//! have built up, into a bounded channel. When the WebView falls behind, the channel fills, the
-//! reader waits, and the shell waits on its writes, so about 4 MB is held at most.
-//!
-//! The tab ends when the shell does. A process the shell left in the background can hold the PTY
-//! open, and ConPTY keeps its output open until the pseudo-console is closed, so once the shell
-//! has exited, what it printed last is read for a moment and the PTY is closed then.
+//! The tab ends when the shell does. A process the shell left in the background can hold
+//! the PTY open, and ConPTY keeps its output open until the pseudo-console is closed, so
+//! once the shell has exited, what it printed last is read for a moment and the PTY is
+//! closed then.
 
 use std::io::{Read, Write};
 use std::path::Path;
@@ -23,16 +22,11 @@ use tokio::time::Instant;
 use crate::error::LocalError;
 use crate::shells::Shell;
 
-/// Output is sent at most this often while it keeps coming, as for an SSH shell.
 const FLUSH_INTERVAL: Duration = Duration::from_millis(8);
-/// … or as soon as this much has built up.
 const FLUSH_BYTES: usize = 32 * 1024;
-/// Batches in flight to the WebView: about 4 MB before the shell waits.
 const EVENT_CAPACITY: usize = 128;
-/// How long what the shell printed last is still read after it exited.
 const EXIT_DRAIN: Duration = Duration::from_millis(300);
 
-/// A terminal size in character cells.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PtySize {
     pub cols: u16,
@@ -50,18 +44,17 @@ impl From<PtySize> for portable_pty::PtySize {
     }
 }
 
-/// What a local terminal sends.
 #[derive(Debug)]
 pub enum PtyEvent {
-    /// Output, in order.
     Data(Bytes),
-    /// The shell ended, with its exit status when known. Always the last event.
-    Exited { exit_status: Option<u32> },
+    /// Always the last event.
+    Exited {
+        exit_status: Option<u32>,
+    },
 }
 
 type Master = Arc<Mutex<Option<Box<dyn MasterPty + Send>>>>;
 
-/// A running shell in a PTY. Dropping it, or [`close`](Self::close), ends the shell.
 pub struct LocalPty {
     master: Master,
     input: std::sync::mpsc::Sender<Vec<u8>>,
@@ -69,8 +62,6 @@ pub struct LocalPty {
 }
 
 impl LocalPty {
-    /// Starts `shell` in a new PTY of `size`, in `cwd`, with `env` added to Hatoba's own
-    /// environment, and returns the terminal and its events.
     pub fn spawn(
         shell: &Shell,
         size: PtySize,
@@ -127,7 +118,6 @@ impl LocalPty {
         ))
     }
 
-    /// Sends input to the shell, in order with earlier input.
     pub fn write(&self, data: Vec<u8>) -> Result<(), LocalError> {
         if data.is_empty() {
             return Ok(());
@@ -135,7 +125,6 @@ impl LocalPty {
         self.input.send(data).map_err(|_| LocalError::Closed)
     }
 
-    /// Tells the shell the terminal's new size.
     pub fn resize(&self, size: PtySize) {
         let master = self.master.lock().unwrap_or_else(|p| p.into_inner());
         if let Some(master) = master.as_ref()
@@ -207,8 +196,6 @@ fn write_loop(mut writer: Box<dyn Write + Send>, input: &std::sync::mpsc::Receiv
     }
 }
 
-/// Batches the reader's output into events until the shell has exited and its last output is
-/// read, then closes the PTY and sends [`PtyEvent::Exited`].
 async fn pump(
     mut raw: mpsc::Receiver<Bytes>,
     mut exit: oneshot::Receiver<Option<u32>>,
@@ -279,7 +266,6 @@ async fn pump(
         .await;
 }
 
-/// Sends what has built up, at most [`FLUSH_BYTES`] an event. `false` once nobody listens.
 async fn send_pending(pending: &mut BytesMut, events: &mpsc::Sender<PtyEvent>) -> bool {
     while !pending.is_empty() {
         let n = pending.len().min(FLUSH_BYTES);

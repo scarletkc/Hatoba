@@ -1,11 +1,8 @@
-//! What the login shell sets that an app started from Finder, the Dock or a desktop launcher
-//! never sees.
-//!
-//! On macOS that is the `PATH` that MCP stdio servers are looked up on and started with (spec
-//! §13.9, AI-32): such an app gets only `/usr/bin:/bin:/usr/sbin:/sbin`, so `npx`, `uvx` or `node`
-//! from Homebrew, nvm, mise or Volta are not found. On macOS and Linux it is also the
-//! `SSH_AUTH_SOCK` that `~/.zshrc` or `~/.bashrc` exports for an agent such as Bitwarden's
-//! (SSH-09). Other platforms start the servers with the inherited `PATH`, as before.
+//! On macOS that is the `PATH` that MCP stdio servers are looked up on and started with: such an
+//! app gets only `/usr/bin:/bin:/usr/sbin:/sbin`, so `npx`, `uvx` or `node` from Homebrew, nvm,
+//! mise or Volta are not found. On macOS and Linux it is also the `SSH_AUTH_SOCK` that `~/.zshrc`
+//! or `~/.bashrc` exports for an agent such as Bitwarden's. Other platforms start the servers with
+//! the inherited `PATH`, as before.
 //!
 //! The shell runs once, with a short timeout, when the first stdio server starts or the first
 //! connection signs in with the agent, and both values come from that run. When it fails, the
@@ -17,7 +14,6 @@
 
 use std::ffi::OsStr;
 
-/// What the login shell printed, each value `None` when it was unset or empty.
 #[cfg(unix)]
 #[derive(Debug, Default, PartialEq, Eq)]
 struct LoginEnv {
@@ -27,7 +23,6 @@ struct LoginEnv {
     ssh_auth_sock: Option<String>,
 }
 
-/// The default `PATH` for MCP stdio servers; `None` where the inherited one is right.
 #[cfg(target_os = "macos")]
 pub fn default_path() -> Option<&'static OsStr> {
     use std::ffi::OsString;
@@ -35,8 +30,8 @@ pub fn default_path() -> Option<&'static OsStr> {
 
     static PATH: OnceLock<OsString> = OnceLock::new();
     Some(PATH.get_or_init(|| {
-        // Only the source and the entry count are logged: the value becomes part of each
-        // server's environment, which logs never contain (SEC-04).
+        // Only the source and the entry count are logged: the value becomes part of each server's
+        // environment, which logs never contain.
         match login_env().and_then(|env| env.path.as_deref()) {
             Some(path) => {
                 tracing::info!(
@@ -58,7 +53,6 @@ pub fn default_path() -> Option<&'static OsStr> {
     None
 }
 
-/// The `SSH_AUTH_SOCK` the login shell exports; `None` when it exports none or did not answer.
 /// It blocks for the shell's run the first time.
 #[cfg(unix)]
 pub fn ssh_auth_sock() -> Option<&'static str> {
@@ -70,7 +64,6 @@ pub fn ssh_auth_sock() -> Option<&'static str> {
     None
 }
 
-/// The one run of the login shell, made by the first caller.
 #[cfg(unix)]
 fn login_env() -> Option<&'static LoginEnv> {
     use std::sync::OnceLock;
@@ -118,10 +111,9 @@ fn parse_marked(output: &str, marker: &str) -> Option<(Option<String>, Option<St
     Some((path, ssh_auth_sock))
 }
 
-/// Runs `shell -ilc` (interactive login, so `.zprofile`, `.zshrc` and the like are read) and
-/// returns its `PATH` and `SSH_AUTH_SOCK`; `None` when it fails, prints nothing usable, or takes
-/// longer than `timeout`. It runs with no stdin, its stderr dropped, and in a session of its own,
-/// so giving up kills whatever its rc files started along with it.
+/// Runs `shell -ilc` (interactive login, so `.zprofile`, `.zshrc` and the like are read). It runs
+/// with no stdin, its stderr dropped, and in a session of its own, so giving up kills whatever its
+/// rc files started along with it.
 #[cfg(unix)]
 fn run_login_shell(shell: &str, marker: &str, timeout: std::time::Duration) -> Option<LoginEnv> {
     use std::io::Read;
@@ -187,7 +179,6 @@ fn run_login_shell(shell: &str, marker: &str, timeout: std::time::Duration) -> O
     })
 }
 
-/// Kills the process group that `run_login_shell` started the shell in (its id is the shell's).
 #[cfg(unix)]
 fn kill_group(shell_pid: u32) {
     let Ok(pgid) = libc::pid_t::try_from(shell_pid) else {
@@ -199,9 +190,8 @@ fn kill_group(shell_pid: u32) {
     }
 }
 
-/// The process `PATH` with the Homebrew directories (Apple Silicon, then Intel) added at the end
-/// when missing. `split_paths` and `join_paths` use the platform's separator, so the tests that
-/// spell out `:` run on Unix only.
+/// `split_paths` and `join_paths` use the platform's separator, so the tests that spell out `:` run
+/// on Unix only.
 #[cfg(any(target_os = "macos", all(test, unix)))]
 fn fallback_path(process_path: Option<&OsStr>) -> std::ffi::OsString {
     let mut dirs: Vec<std::path::PathBuf> = process_path
@@ -233,7 +223,6 @@ mod tests {
                 Some("/tmp/agent.sock".into())
             ))
         );
-        // A shell that exports no `SSH_AUTH_SOCK` prints nothing between the last two markers.
         assert_eq!(
             parse_marked(&format!("{M}/usr/bin{M}{M}"), M),
             Some((Some("/usr/bin".into()), None))
@@ -286,7 +275,6 @@ mod tests {
 
         use super::super::{LoginEnv, run_login_shell};
 
-        /// A script standing in for the login shell; it gets `-ilc <script>` like a real one.
         fn fake_shell(name: &str, body: &str) -> String {
             let path =
                 std::env::temp_dir().join(format!("hatoba-test-{name}-{}", std::process::id()));

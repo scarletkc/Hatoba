@@ -1,5 +1,5 @@
-// The releases the site offers, read from GitHub. Plain JavaScript, so that scripts/demo.mjs can
-// build the demo from the release that release.ts describes.
+// Plain JavaScript, so that scripts/demo.mjs can build the demo from the release that
+// release.ts describes.
 
 export const REPO = "scarletkc/Hatoba";
 

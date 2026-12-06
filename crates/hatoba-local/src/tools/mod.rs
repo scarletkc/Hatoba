@@ -1,10 +1,8 @@
-//! The AI assistant's tools on this computer, for a local tab (spec §7.5): `run_command`, the file
-//! tools, and `glob` and `grep`, with the results the same tools give on a host.
-//!
-//! A tab whose shell has `sh` behind it (macOS's and Linux's shells, and a WSL distribution) runs
-//! the hosts' own scripts with it, so the tools act as they do over SSH, inside the distribution
-//! for WSL. A Windows shell (PowerShell, Command Prompt, Git Bash) gets native file and search
-//! tools on Windows paths, and runs `run_command` in the tab's shell ([`command`]).
+//! A tab whose shell has `sh` behind it (macOS's and Linux's shells, and a WSL
+//! distribution) runs the hosts' own scripts with it, so the tools act as they do over SSH,
+//! inside the distribution for WSL. A Windows shell (PowerShell, Command Prompt, Git Bash)
+//! gets native file and search tools on Windows paths, and runs `run_command` in the tab's
+//! shell ([`command`]).
 
 pub mod command;
 pub mod files;
@@ -26,26 +24,25 @@ use hatoba_ssh::{SshError, SshErrorKind};
 use crate::shells::{Shell, ShellKind};
 use command::NativeShell;
 
-/// How a local tab's tools run.
 #[derive(Clone, Debug)]
 pub enum LocalTools {
-    /// With `sh`: the hosts' scripts.
     Sh {
         sh: LocalSh,
         /// How the record of what the model has seen and the file snapshots name the place: the
         /// computer, or a WSL distribution, whose files are its own.
         server: String,
     },
-    /// On Windows itself.
-    Native { shell: NativeShell, home: PathBuf },
+    Native {
+        shell: NativeShell,
+        home: PathBuf,
+    },
 }
 
-/// How the tools' records name this computer's own files (AI-41, "What the model has seen").
 pub const LOCAL_SERVER: &str = "local";
 
 impl LocalTools {
-    /// The tools for a tab running `shell`. `env` goes to the `sh` of a macOS or Linux shell, such
-    /// as the `PATH` of the login shell for an app started from the Dock.
+    /// `env` goes to the `sh` of a macOS or Linux shell, such as the `PATH` of the login shell
+    /// for an app started from the Dock.
     #[must_use]
     pub fn for_shell(shell: &Shell, mut env: Vec<(OsString, OsString)>) -> Self {
         let home = dirs::home_dir().unwrap_or_default();
@@ -92,7 +89,6 @@ impl LocalTools {
         }
     }
 
-    /// How the records of the file tools name where they ran.
     #[must_use]
     pub fn server(&self) -> &str {
         match self {
@@ -101,7 +97,6 @@ impl LocalTools {
         }
     }
 
-    /// Whether the tools take Windows paths.
     #[must_use]
     pub fn windows_paths(&self) -> bool {
         matches!(self, Self::Native { .. })
@@ -217,9 +212,6 @@ impl LocalTools {
         }
     }
 
-    /// AI-12: `command`, apart from the tab's shell, in `workdir` (absolute, or from the home
-    /// directory) or the home directory. When `stop` completes first, the command and the
-    /// processes it started are ended, and the result says whether they were.
     pub async fn run_command(
         &self,
         command: &str,
@@ -283,7 +275,6 @@ async fn native_workdir(shell: &NativeShell, dir: &str, home: &Path) -> Result<P
     }
 }
 
-/// An [`Expect`] that a blocking task can own.
 enum Owned {
     Any,
     Missing,
@@ -300,7 +291,6 @@ impl Owned {
     }
 }
 
-/// A [`Scope`] that a blocking task can own.
 struct OwnedScope {
     path: String,
     below: String,
@@ -328,7 +318,6 @@ impl OwnedScope {
     }
 }
 
-/// A file operation on a blocking thread.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> Result<T, RemoteFileError> + Send + 'static,
 ) -> Result<T, RemoteFileError> {
@@ -454,7 +443,6 @@ mod windows_tests {
                     .unwrap_err();
                 assert!(refused.contains(error), "{refused}");
             }
-            // A stop while the directory is looked up runs nothing.
             let run = tools
                 .run_command(line, Some("a b"), std::future::ready(()))
                 .await

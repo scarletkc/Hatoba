@@ -28,7 +28,7 @@ const quickTab = (address: string, port = 22, username = "root"): TabSource => (
   target: target(address, port, username),
 });
 
-describe("conversationPlace (AI-23, AI-25)", () => {
+describe("conversationPlace", () => {
   it("names a host, a deleted host, a quick-connect target, or none", () => {
     expect(placeName(t, conversationPlace(onHost("h-prod"), hosts))).toBe("prod-db");
     expect(placeName(t, conversationPlace(onHost("h-gone"), hosts))).toBe("Deleted host");
@@ -39,7 +39,7 @@ describe("conversationPlace (AI-23, AI-25)", () => {
   });
 });
 
-describe("movedFrom (AI-09)", () => {
+describe("movedFrom", () => {
   it("names the host a conversation moves off, empty when it was deleted", () => {
     expect(movedFrom(onHost("h-prod"), hostTab("h-web"), hosts)).toEqual({ from: "prod-db", to: "web-1" });
     expect(movedFrom(onHost("h-gone"), hostTab("h-web"), hosts)).toEqual({ from: "", to: "web-1" });
@@ -50,7 +50,7 @@ describe("movedFrom (AI-09)", () => {
     expect(movedFrom(onHost("h-prod"), hostTab("h-prod"), hosts)).toBeNull();
   });
 
-  it("names the server a fork's copies came from when the fork could not tell which it is (AI-43)", () => {
+  it("names the server a fork's copies came from when the fork could not tell which it is", () => {
     const fork = (origin: string) => ({ ...homeChat, origin });
     expect(movedFrom(fork("old-name"), hostTab("h-web"), hosts)).toEqual({ from: "old-name", to: "web-1" });
     expect(movedFrom(fork(""), quickTab("10.0.0.7"), hosts)).toEqual({ from: "", to: "root@10.0.0.7:22" });
@@ -58,7 +58,7 @@ describe("movedFrom (AI-09)", () => {
     expect(movedFrom(homeChat, hostTab("h-web"), hosts)).toBeNull();
   });
 
-  it("names the quick-connect target a conversation moves off (HOST-12)", () => {
+  it("names the quick-connect target a conversation moves off", () => {
     const on7 = onTarget(target("10.0.0.7"));
     expect(movedFrom(on7, hostTab("h-prod"), hosts)).toEqual({ from: "root@10.0.0.7:22", to: "prod-db" });
     expect(movedFrom(on7, quickTab("10.0.0.8"), hosts)).toEqual({ from: "root@10.0.0.7:22", to: "root@10.0.0.8:22" });
@@ -67,7 +67,6 @@ describe("movedFrom (AI-09)", () => {
       to: "root@10.0.0.7:2222",
     });
     expect(movedFrom(on7, quickTab("10.0.0.7"), hosts)).toBeNull();
-    // The tab's target is named as Rust records it, the address in lowercase.
     expect(movedFrom(on7, quickTab("DB.Example"), hosts)).toEqual({
       from: "root@10.0.0.7:22",
       to: "root@db.example:22",
@@ -88,25 +87,22 @@ describe("movedFrom (AI-09)", () => {
     expect(movedFrom(onHost("h-web"), quickTab("10.0.0.9"), hosts)).toBeNull();
     expect(movedFrom(onTarget(target("2001:db8::1", 2222)), hostTab("h-v6"), hosts)).toBeNull();
     expect(movedFrom(onHost("h-v6"), quickTab("[2001:DB8::1]", 2222), hosts)).toBeNull();
-    // Addresses compare in any letter case, as quick connect compares them (HOST-12).
+    // Addresses compare in any letter case, as quick connect compares them.
     expect(movedFrom(onTarget(target("nas.local")), hostTab("h-nas"), hosts)).toBeNull();
     expect(movedFrom(onHost("h-nas"), quickTab("nas.local"), hosts)).toBeNull();
     expect(movedFrom(onTarget(target("nas.local")), quickTab("NAS.local"), hosts)).toBeNull();
   });
 
   it("names nothing where Rust writes no note", () => {
-    // A home tab chat has no host to come from.
     expect(movedFrom(homeChat, hostTab("h-prod"), hosts)).toBeNull();
     expect(movedFrom(homeChat, quickTab("10.0.0.7"), hosts)).toBeNull();
-    // The tab's saved host was deleted, so the note would name nothing to move to.
     expect(movedFrom(onHost("h-prod"), hostTab("h-gone"), hosts)).toBeNull();
     expect(movedFrom(onTarget(target("10.0.0.7")), hostTab("h-gone"), hosts)).toBeNull();
-    // Two hosts with one name.
     expect(movedFrom(onHost("h-web"), hostTab("h-web-2"), hosts)).toBeNull();
   });
 });
 
-describe("Telnet tabs (TELNET-04)", () => {
+describe("Telnet tabs", () => {
   const all = [...hosts, telnetHost];
   const telnetTab = (hostId: string): TabSource => ({ hostId: null, target: null, telnet: { hostId } });
   const quickTelnet: TabSource = {
@@ -126,7 +122,7 @@ describe("Telnet tabs (TELNET-04)", () => {
   });
 });
 
-describe("connectionFor (AI-09)", () => {
+describe("connectionFor", () => {
   it("opens the conversation's host", () => {
     expect(connectionFor(onHost("h-prod"), hosts)).toEqual({ name: "prod-db", source: hostTab("h-prod") });
     expect(connectionFor(onHost("h-gone"), hosts)).toBeNull();
@@ -150,7 +146,7 @@ describe("connectionFor (AI-09)", () => {
   });
 });
 
-describe("local terminal tabs (§7.5)", () => {
+describe("local terminal tabs", () => {
   const onLocal = (local: string) => ({ host_id: null, quick_target: null, local });
   const localTab: TabSource = {
     hostId: null,
@@ -176,7 +172,6 @@ describe("local terminal tabs (§7.5)", () => {
       from: "DEMO-PC (local terminal)",
       to: "web-1",
     });
-    // A home tab chat moves without a note.
     expect(movedFrom(homeChat, localTab, hosts, "DEMO-PC")).toBeNull();
   });
 
@@ -188,7 +183,7 @@ describe("local terminal tabs (§7.5)", () => {
     expect(connectionFor(onLocal("LAPTOP"), hosts, "DEMO-PC")).toBeNull();
   });
 
-  it("names the server of a local tab's file changes This Computer (AI-41)", () => {
+  it("names the server of a local tab's file changes This Computer", () => {
     expect(serverLabel(t, "local")).toBe("This Computer");
     expect(serverLabel(t, "wsl:Ubuntu")).toBe("This Computer · Ubuntu");
     expect(serverLabel(t, "root@web-1:22")).toBe("root@web-1:22");

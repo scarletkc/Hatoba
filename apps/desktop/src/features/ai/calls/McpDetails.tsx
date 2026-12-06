@@ -4,7 +4,7 @@ import type { McpToolAnnotations, McpToolInfo } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import s from "../messages/Messages.module.css";
 
-/** MCP annotations as chips (AI-31): shown, but they never change whether a call asks. */
+/** They never change whether a call asks. */
 const HINTS: { key: Exclude<keyof McpToolAnnotations, "title">; yes: MessageKey; no: MessageKey; warn?: boolean }[] = [
   { key: "read_only_hint", yes: "ai.annot.readOnly", no: "ai.annot.notReadOnly" },
   { key: "destructive_hint", yes: "ai.annot.destructive", no: "ai.annot.notDestructive", warn: true },

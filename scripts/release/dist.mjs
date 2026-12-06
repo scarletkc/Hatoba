@@ -10,7 +10,6 @@ import { updateNotes } from "./notes.mjs";
 import { releaseTarget } from "./target.mjs";
 import { isPrerelease } from "./version.mjs";
 
-/** The bundle types that the build job of `platform` builds. */
 function bundlesOf(platform) {
   const bundles = Object.keys(INSTALLERS).filter((bundle) => INSTALLERS[bundle].platform === platform);
   if (bundles.length === 0) {
@@ -23,10 +22,8 @@ function bundlesOf(platform) {
 }
 
 /**
- * Copies the installers of `platform` and their updater signatures out of `bundles`, Tauri's bundle
- * directory (target/release/bundle), into `output` under their names in the release, after checking
- * each signature as installed apps will. Copies nothing when an installer or a signature is missing
- * or refused.
+ * Checks each signature as installed apps will, and copies nothing when an installer or a
+ * signature is missing or refused.
  */
 export function collectDist(version, platform, bundles, output, { pubkey }) {
   const files = bundlesOf(platform).flatMap((bundle) => {
@@ -69,11 +66,6 @@ export function collectDist(version, platform, bundles, output, { pubkey }) {
   return files.map(({ name }) => name);
 }
 
-/**
- * Writes the checksums of every installer and the updater's latest.json into `dist`, which holds
- * what the dist command collected on each platform, and returns the files of the release in the
- * order it lists them. `notes` is the text the notes command wrote.
- */
 export function assembleRelease(version, dist, { notes, repository, now = new Date() }) {
   const bundles = Object.keys(INSTALLERS);
   const files = bundles.flatMap((bundle) => distFiles(bundle, version));

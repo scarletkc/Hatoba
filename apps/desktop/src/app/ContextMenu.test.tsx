@@ -25,7 +25,6 @@ function render(html: string) {
   unmount = () => root.unmount();
 }
 
-/** Right-clicks the element and says whether the web view's own menu was kept from showing. */
 function rightClick(el: Element): boolean {
   const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
   act(() => void el.dispatchEvent(e));

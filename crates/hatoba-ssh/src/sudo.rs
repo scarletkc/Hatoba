@@ -1,11 +1,8 @@
-//! Running as root with `sudo` (`hatoba exec --sudo` and `hatoba cp --sudo`, HOST-15).
-//!
-//! [`access`] tells whether the login user is root, whether sudo runs commands without a password,
-//! or whether it asks for one, which [`check`] tries. A command then runs as `sudo -S -k`, with the
-//! password as the first line of its stdin: sudo reads it one byte at a time up to the line break,
-//! and `-k` makes it ask even when it still remembers an earlier password, so it always takes that
-//! line and what follows reaches the script it runs. The password is in no command line, file or
-//! environment variable, and the empty prompt (`-p ""`) keeps sudo from printing one.
+//! A command runs as `sudo -S -k`, with the password as the first line of its stdin: sudo reads it
+//! one byte at a time up to the line break, and `-k` makes it ask even when it still remembers an
+//! earlier password, so it always takes that line and what follows reaches the script it runs. The
+//! password is in no command line, file or environment variable, and the empty prompt (`-p ""`)
+//! keeps sudo from printing one.
 //!
 //! What runs as root is a fixed `sh -c` script, one line without single quotes, backslashes or
 //! `!`, like those of [`crate::remote_file`]: [`crate::remote_command`]'s, so a stop still ends the
@@ -45,10 +42,8 @@ const ACCESS_SCRIPT: &str = "if [ \"$(id -u)\" = 0 ]; then echo hatoba-sudo root
 /// in the C locale, so its messages can be read.
 const CHECK_SCRIPT: &str = "echo hatoba-sudo; LC_ALL=C sudo -S -k -p \"\" -- sh -c true";
 
-/// Makes a folder that only the login user can open, and prints the marker and the folder's path.
 const TEMP_SCRIPT: &str = "d=$(mktemp -d) || exit 1; echo hatoba-sudo; printf %s \"$d\"; echo";
 
-/// Removes the folder named on stdin.
 const REMOVE_SCRIPT: &str = "IFS= read -r d || exit 9; rm -rf -- \"$d\"";
 
 /// As root: copies the file on stdin's second line into the one on its third, or into a folder
@@ -84,46 +79,33 @@ const READ_SCRIPT: &str = "IFS= read -r x; [ \"$x\" = hatoba-sudo ] || exit 9; \
 /// How much of a download's stdout may come before the size line: what the login shell's startup
 /// files print, and the marker.
 const MAX_HEAD: usize = 64 * 1024;
-/// How much of a download's stderr is kept for its error.
 const MAX_STDERR: usize = 64 * 1024;
 
-/// How a host runs a command as root.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
-    /// The login user is root.
     Root,
-    /// sudo runs it without asking for a password.
     NoPassword,
-    /// sudo asks for a password.
     Password,
 }
 
-/// Why [`access`] could not tell.
 #[derive(Debug)]
 pub enum AccessError {
-    /// The login user has no `sudo` on its `PATH`.
     NoSudo,
-    /// The host did not run the check: the last line of its stderr, empty when there is none.
     Failed(String),
     Ssh(SshError),
 }
 
-/// What sudo made of a password.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Checked {
     Accepted,
-    /// The password is wrong.
     Wrong,
     /// sudo refused for another reason, such as a user it does not let run commands, or a terminal
     /// it wants: the last line of its stderr.
     Refused(String),
 }
 
-/// Who a command runs as.
 pub enum RunAs {
-    /// The login user, as sshd runs it.
     Login,
-    /// Root, through sudo, with the password it asks for, or `None` when it asks for none.
     Sudo(Option<Zeroizing<String>>),
 }
 
@@ -132,7 +114,6 @@ impl RunAs {
         matches!(self, Self::Sudo(_))
     }
 
-    /// What goes before a command line: `sudo` and its options, or nothing.
     pub(crate) fn prefix(&self) -> &'static str {
         match self {
             Self::Login => "",
@@ -141,7 +122,6 @@ impl RunAs {
         }
     }
 
-    /// What goes on stdin before anything else: the password and a line break.
     pub(crate) fn password_line(&self) -> Result<Option<Vec<u8>>, SshError> {
         match self {
             Self::Sudo(Some(password)) => password_line(password)
@@ -160,7 +140,6 @@ fn password_line(password: &str) -> Option<Vec<u8>> {
     Some(format!("{password}\n").into_bytes())
 }
 
-/// The word after the last marker line of `stdout`.
 fn reported(stdout: &[u8]) -> Option<String> {
     String::from_utf8_lossy(stdout)
         .lines()
@@ -168,7 +147,6 @@ fn reported(stdout: &[u8]) -> Option<String> {
         .find_map(|l| l.strip_prefix(MARKER).map(|w| w.trim().to_owned()))
 }
 
-/// Whether the login user is root, and otherwise how sudo runs a command.
 pub async fn access(session: &impl Exec) -> Result<Access, AccessError> {
     let out = session
         .exec_output(&command(ACCESS_SCRIPT, None), None)
@@ -220,7 +198,6 @@ fn parse_check(out: &ExecOutput) -> Checked {
     }
 }
 
-/// Why sudo did not run a script, from what it printed.
 pub(crate) fn refused(stderr: &[u8]) -> SshError {
     match last_line(stderr) {
         line if line.is_empty() => SshError::other("sudo did not run the command"),
@@ -228,8 +205,6 @@ pub(crate) fn refused(stderr: &[u8]) -> SshError {
     }
 }
 
-/// Makes a folder on the host that only the login user can open, for an upload that goes through
-/// it, as the file [`temp_file`]. [`remove_temp_dir`] removes it.
 pub async fn temp_dir(session: &impl Exec) -> Result<String, SshError> {
     let out = session
         .exec_output(&command(TEMP_SCRIPT, None), None)
@@ -254,12 +229,10 @@ fn parse_temp_dir(out: &ExecOutput) -> Result<String, SshError> {
     }
 }
 
-/// The file in a folder of [`temp_dir`].
 pub fn temp_file(dir: &str) -> String {
     format!("{dir}/f")
 }
 
-/// Removes a folder of [`temp_dir`] and what it holds.
 pub async fn remove_temp_dir(session: &impl Exec, dir: &str) -> Result<(), SshError> {
     let out = session
         .exec_output(
@@ -327,7 +300,6 @@ pub async fn download(
     }
 }
 
-/// Runs [`READ_SCRIPT`] and writes the file it prints after the size line into `file`.
 async fn receive(
     session: &SshSession,
     command: &str,
@@ -357,7 +329,6 @@ async fn receive(
         .map_err(|e| ssh(SshError::from(e)))?;
     let _ = writer.half().eof().await;
 
-    // Until the size line, stdout is held here; after it, it is the file.
     let mut out = ExecOutput::default();
     let mut body: Option<(Tracker, u64)> = None;
     let mut accepted = false;
@@ -428,8 +399,6 @@ async fn receive(
     Ok(())
 }
 
-/// The size [`READ_SCRIPT`] printed on the line after the marker, and where the file starts after
-/// it; `None` until both lines are whole.
 fn size_line(stdout: &[u8]) -> Option<(u64, usize)> {
     let marker = format!("{MARKER}\n");
     let marker = marker.as_bytes();
@@ -444,12 +413,10 @@ fn size_line(stdout: &[u8]) -> Option<(u64, usize)> {
     Some((size, end + 1))
 }
 
-/// `script` as `run_as`: through sudo's options, or as it is.
 pub(crate) fn root_command(run_as: &RunAs, script: &str) -> String {
     format!("{}{}", run_as.prefix(), command(script, None))
 }
 
-/// The password line, the marker, then a line for each of `lines`.
 fn request(run_as: &RunAs, lines: &[&str]) -> Result<Vec<u8>, RemoteFileError> {
     if lines.iter().any(|l| check_line(l, false).is_none()) {
         return Err(RemoteFileError::InvalidPath);
@@ -462,7 +429,6 @@ fn request(run_as: &RunAs, lines: &[&str]) -> Result<Vec<u8>, RemoteFileError> {
     Ok(stdin)
 }
 
-/// What a copy script's exit status says; `missing` is its 2.
 fn parse_copy(out: &ExecOutput, missing: RemoteFileError) -> Result<(), RemoteFileError> {
     if reported(&out.stdout).is_none() {
         return Err(RemoteFileError::Ssh(refused(&out.stderr)));
@@ -619,7 +585,6 @@ pub(crate) mod tests {
     fn a_download_starts_after_the_size_line() {
         assert_eq!(size_line(b"motd\nhatoba-sudo\n5\nhello"), Some((5, 19)));
         assert_eq!(size_line(b"hatoba-sudo\n0\n"), Some((0, 14)));
-        // Not whole yet.
         assert_eq!(size_line(b"hatoba-sudo\n"), None);
         assert_eq!(size_line(b"hatoba-sudo\n12"), None);
         // The marker only counts at the start of a line.
@@ -659,7 +624,6 @@ fi
 exec env HOME=/nonexistent-root SHELL=/bin/false \"$@\"
 ";
 
-        /// A directory with the fake `sudo`, and a `PATH` with it first.
         pub(crate) fn sudo_dir() -> (tempfile::TempDir, String) {
             let dir = tempfile::tempdir().unwrap();
             let sudo = dir.path().join("sudo");
@@ -674,7 +638,6 @@ exec env HOME=/nonexistent-root SHELL=/bin/false \"$@\"
         }
     }
 
-    /// The scripts with the local `sh` and the fake `sudo`.
     #[cfg(unix)]
     mod local_sh {
         use std::os::unix::fs::PermissionsExt;
@@ -708,7 +671,6 @@ exec env HOME=/nonexistent-root SHELL=/bin/false \"$@\"
                 access(&[("PATH", &path), ("SUDO_FREE", "1")]),
                 Ok(Access::NoPassword)
             ));
-            // A PATH without sudo, with what the script needs.
             let tools = tempfile::tempdir().unwrap();
             for tool in ["id", "sh"] {
                 let out = std::process::Command::new("sh")
@@ -773,7 +735,6 @@ exec env HOME=/nonexistent-root SHELL=/bin/false \"$@\"
             install(to, "conf").unwrap();
             assert_eq!(std::fs::read(&target).unwrap(), b"new");
             assert_eq!(mode_of(&target), 0o640);
-            // Into a folder, under the name.
             install(text(&home_path), "other").unwrap();
             assert_eq!(std::fs::read(home_path.join("other")).unwrap(), b"new");
             let missing = format!("{}/missing/x", text(&home_path));
@@ -781,13 +742,11 @@ exec env HOME=/nonexistent-root SHELL=/bin/false \"$@\"
                 install(&missing, "x"),
                 Err(RemoteFileError::NoDirectory)
             ));
-            // A mode, for a new file and one already there.
             install_mode(text(&home_path), "private", "600").unwrap();
             assert_eq!(mode_of(&home_path.join("private")), 0o600);
             install_mode(to, "conf", "604").unwrap();
             assert_eq!(mode_of(&target), 0o604);
             assert_eq!(std::fs::read(&target).unwrap(), b"new");
-            // A wrong password writes nothing.
             let wrong = sudo_with("guess");
             std::fs::write(&target, b"old").unwrap();
             let refused = parse_copy(

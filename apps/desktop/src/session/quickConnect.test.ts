@@ -11,7 +11,7 @@ import {
 
 const target = (address: string, port: number, username: string | null) => ({ address, port, username });
 
-describe("parseTelnet (TELNET-05)", () => {
+describe("parseTelnet", () => {
   const telnet = (address: string, port: number) => ({ ok: true, target: { address, port }, search: address });
 
   it("reads the telnet command and telnet:// URLs", () => {
@@ -84,7 +84,6 @@ describe("parseQuickConnect", () => {
     });
     // The last "@" separates the user, as in ssh.
     expect(parseQuickConnect("me@corp.example@jump")).toMatchObject({ target: target("jump", 22, "me@corp.example") });
-    // Still typing the port.
     expect(parseQuickConnect("root@db:")).toMatchObject({ target: target("db", 22, "root") });
   });
 
@@ -128,12 +127,10 @@ describe("parseQuickConnect", () => {
       problem: { kind: "option", option: "-R" },
     });
     expect(parseQuickConnect("ssh -D 1080 root@db")).toMatchObject({ problem: { kind: "option", option: "-D" } });
-    // Forwarding that is ignored does not hide another option's problem.
     expect(parseQuickConnect("ssh -A -L 8080:localhost:80 root@db")).toMatchObject({
       ok: false,
       problem: { kind: "option", option: "-L" },
     });
-    // The value of an option in a group is not mistaken for the destination.
     expect(parseQuickConnect("ssh -vi key root@db")).toMatchObject({
       problem: { kind: "option", option: "-i" },
       search: "root@db",
@@ -179,7 +176,6 @@ describe("parseQuickConnect", () => {
       target: target("db", 22, "root"),
       notice: "forwarding",
     });
-    // Turning forwarding off needs no note.
     expect(parseQuickConnect("ssh -ax root@db")).not.toHaveProperty("notice");
   });
 

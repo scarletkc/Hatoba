@@ -1,6 +1,6 @@
 /**
- * Mock of the AI memory commands (AI-53), checked like Rust. `?memory=demo` starts with sample
- * memories; `?memory=full` with global memories that leave no room.
+ * Checked like Rust. `?memory=demo` starts with sample memories; `?memory=full` with global
+ * memories that leave no room.
  */
 
 import {
@@ -64,14 +64,12 @@ function demoMemories(): AiMemoryView[] {
   ];
 }
 
-/** The host or computer of a conversation, as Rust's `memory::Place`: the scope of its host memories and its name. */
 export interface MemoryPlace {
   scope: MemoryScope;
   name: string;
 }
 
 export interface AiMemoryMock extends AiMemoryApi {
-  /** What the mock's `memory` tool does in a conversation on `place`, as Rust's `memory::run` (AI-53). */
   memory_tool(
     args: { action: string; scope: string; name: string; content: string },
     place: MemoryPlace | null,
@@ -93,7 +91,6 @@ export function createAiMemoryMock(): AiMemoryMock {
     ];
   let seq = 0;
 
-  /** As Rust's `memory::save`: in place of the memories `replaced`, the first keeping its place and the others deleted. */
   function save(replaced: readonly string[], scope: MemoryScope, name: string, content: string): AiMemoryView {
     const problem = memoryProblem(memories, replaced, scope, name, content);
     if (problem) throw appError("invalid_input", DETAIL[problem], { field: "memory" });

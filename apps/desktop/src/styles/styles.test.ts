@@ -4,12 +4,6 @@ import { dirname, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-/**
- * Screens take their text sizes, radii and gaps from the tokens, so the same role looks the same
- * everywhere. A raw px value in a feature stylesheet fails here: use a token, or add one to
- * @hatoba/ui's tokens.css (or the app's own, for Hatoba's frame) when no step fits.
- */
-
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GUARDED = ["features", "app"];
 const PROPS = ["font-size", "border-radius", "gap", "row-gap", "column-gap"];

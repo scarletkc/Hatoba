@@ -6,7 +6,6 @@ import type { VaultStatus } from "@/ipc/types";
 
 vi.mock("@/app/TitleBar", () => ({ WindowChrome: () => null }));
 
-/** What the screen asked the backend for, and how the PIN answers. */
 const backend = vi.hoisted(() => ({
   calls: [] as string[],
   status: null as unknown,
@@ -55,7 +54,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A locked vault with these unlock methods. */
 function locked(status: Partial<VaultStatus>, lockReason: "manual" | "idle" | "sleep" | null = null) {
   const vault = {
     state: "locked",
@@ -68,13 +66,11 @@ function locked(status: Partial<VaultStatus>, lockReason: "manual" | "idle" | "s
   useApp.setState({ vault, lockReason });
 }
 
-/** The window in front, as when the user is at it. */
 function focused(on = true) {
   vi.spyOn(document, "hasFocus").mockReturnValue(on);
   vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
 }
 
-/** Types into the field the way React sees it. */
 function type(field: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);

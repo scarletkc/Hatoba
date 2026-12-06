@@ -1,7 +1,5 @@
-//! The vault: master password, key hierarchy, lock state and the decrypted item map.
-//!
 //! A [`Vault`] owns the [`Store`] (ciphertext on disk) and, while unlocked, the vault key and a
-//! decrypted copy of every live item (SEC-01). [`Vault::lock`] drops and wipes both.
+//! decrypted copy of every live item. [`Vault::lock`] drops and wipes both.
 //!
 //! The vault is a plain synchronous object; the shell wraps it in
 //! `Arc<std::sync::Mutex<Vault>>` ([`SharedVault`](crate::sync::SharedVault)). Methods that run
@@ -29,15 +27,10 @@ pub use crate::vault_keys::{
 };
 pub use crate::vault_sync::LocalMeta;
 
-// ---- clock --------------------------------------------------------------------------------
-
-/// Source of wall-clock time, injectable so throttling and timestamps are testable.
 pub trait Clock: Send + Sync {
-    /// Milliseconds since the Unix epoch.
     fn now_ms(&self) -> i64;
 }
 
-/// The real clock.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemClock;
 
@@ -49,23 +42,19 @@ impl Clock for SystemClock {
     }
 }
 
-/// A clock you move by hand (tests).
 #[derive(Debug, Default)]
 pub struct ManualClock(AtomicI64);
 
 impl ManualClock {
-    /// A clock showing `ms`.
     #[must_use]
     pub fn new(ms: i64) -> Self {
         Self(AtomicI64::new(ms))
     }
 
-    /// Jumps to `ms`.
     pub fn set(&self, ms: i64) {
         self.0.store(ms, Ordering::SeqCst);
     }
 
-    /// Moves forward by `ms`.
     pub fn advance(&self, ms: i64) {
         self.0.fetch_add(ms, Ordering::SeqCst);
     }
@@ -77,9 +66,6 @@ impl Clock for ManualClock {
     }
 }
 
-// ---- internal state -----------------------------------------------------------------------
-
-/// Everything that exists only while unlocked.
 pub(crate) struct Unlocked {
     pub(crate) vault_key: Key32,
     pub(crate) items: BTreeMap<String, Item>,
@@ -91,15 +77,11 @@ impl Drop for Unlocked {
             item.zeroize();
         }
         self.items.clear();
-        // `vault_key` is a `Zeroizing` and wipes itself.
     }
 }
 
-/// Decrypts a row into the form the item map holds. `Ok(None)` for tombstones.
-///
 /// A conversation message part comes back without its `data` (spec §13.7); opening the
-/// conversation reads it again from the store ([`Vault::ai_entries`],
-/// [`Vault::ai_entries_from`]).
+/// conversation reads it again from the store ([`Vault::ai_entries`], [`Vault::ai_entries_from`]).
 pub(crate) fn decode_row(key: &[u8; 32], row: &ItemRow) -> Result<Option<Item>> {
     let Some(env) = row.envelope.as_deref().filter(|_| !row.deleted) else {
         return Ok(None);
@@ -110,7 +92,6 @@ pub(crate) fn decode_row(key: &[u8; 32], row: &ItemRow) -> Result<Option<Item>> 
     Item::from_plaintext_stripped(&plain).map(Some)
 }
 
-/// Decrypts one item envelope (JSON text) for the item with the given id.
 pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> Result<Item> {
     let plain = crypto::with_item_aad(id, |aad| {
         crypto::VaultCipher::new(key).open_json(aad, envelope_json)
@@ -118,8 +99,6 @@ pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> 
     Item::from_plaintext(&plain)
 }
 
-/// Decrypts one item envelope with a pre-expanded cipher and reusable scratch buffer, stripping
-/// `AiMessage.data` for the in-memory item map.
 pub(crate) fn decode_envelope_stripped_with_cipher(
     cipher: &crypto::VaultCipher,
     id: &str,
@@ -132,7 +111,6 @@ pub(crate) fn decode_envelope_stripped_with_cipher(
     res
 }
 
-/// Decrypts one full item envelope with a pre-expanded cipher and reusable scratch buffer.
 pub(crate) fn decode_envelope_with_cipher(
     cipher: &crypto::VaultCipher,
     id: &str,
@@ -145,7 +123,6 @@ pub(crate) fn decode_envelope_with_cipher(
     res
 }
 
-/// Seals an item for storage and sync.
 pub(crate) fn seal_item(key: &[u8; 32], id: &str, item: &Item) -> Result<crypto::Envelope> {
     let plain = item.to_plaintext()?;
     seal(key, &Aad::item(id), &plain)
@@ -165,34 +142,21 @@ fn valid_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-// ---- the vault ----------------------------------------------------------------------------
-
-/// The local vault. See the [module docs](self).
 pub struct Vault {
     pub(crate) store: Store,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) unlocked: Option<Unlocked>,
-    /// The vault key wrapped by the PIN key (SEC-11, `vault_pin`). Kept across [`Vault::lock`]
-    /// and never written to the database.
+    /// Kept across [`Vault::lock`] and never written to the database.
     pub(crate) pin_wrapped: Option<Zeroizing<String>>,
-    /// Message parts read back from the store ([`Vault::ai_parts_read`]).
     #[cfg(any(test, feature = "test-util"))]
     pub(crate) ai_parts_read: std::sync::atomic::AtomicUsize,
 }
 
 impl Vault {
-    /// Opens (creating if necessary) the vault database at `db_path`. The vault starts locked.
-    ///
-    /// # Errors
-    /// SQLite errors, or [`Error::UnsupportedVersion`] for a database from a newer build.
     pub fn open(db_path: &Path) -> Result<Self> {
         Ok(Self::from_store(Store::open(db_path)?))
     }
 
-    /// An in-memory vault (tests).
-    ///
-    /// # Errors
-    /// SQLite errors.
     pub fn open_in_memory() -> Result<Self> {
         Ok(Self::from_store(Store::open_in_memory()?))
     }
@@ -208,40 +172,30 @@ impl Vault {
         }
     }
 
-    /// Replaces the clock (tests).
     #[must_use]
     pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
         self.clock = clock;
         self
     }
 
-    /// Replaces the clock in place (tests).
     pub fn set_clock(&mut self, clock: Arc<dyn Clock>) {
         self.clock = clock;
     }
 
-    // ---- items ----
-
-    /// All live items as `(id, item)`, in id (≈ creation) order. Empty while locked.
     pub fn items(&self) -> impl Iterator<Item = (&str, &Item)> {
         self.unlocked
             .iter()
             .flat_map(|u| u.items.iter().map(|(id, item)| (id.as_str(), item)))
     }
 
-    /// One item. `None` if missing, deleted or locked.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Item> {
         self.unlocked.as_ref()?.items.get(id)
     }
 
-    /// Inserts or updates an item and returns its id. `updated_at` is set to now (and always
-    /// strictly newer than the version it replaces), the item is sealed and marked dirty.
-    /// `id = None` allocates a fresh UUIDv7 (the settings item always uses [`SETTINGS_ID`]).
-    /// The item map keeps a message part without its `data`, so it is wiped from `item` here.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::InvalidItem`] for a malformed id or a settings/id mismatch.
+    /// `updated_at` is always strictly newer than the version it replaces. `id = None` allocates a
+    /// fresh UUIDv7 (the settings item always uses [`SETTINGS_ID`]). The item map keeps a message
+    /// part without its `data`, so it is wiped from `item` here.
     pub fn put(&mut self, id: Option<&str>, mut item: Item) -> Result<String> {
         let id = match (id, &item) {
             (Some(id), _) => id.to_owned(),
@@ -270,16 +224,12 @@ impl Vault {
             revision,
             updated_at,
         ))?;
-        // A message part keeps only its header in memory.
         item.strip_message_data();
         unlocked.items.insert(id.clone(), item);
         Ok(id)
     }
 
-    /// Deletes an item, leaving a tombstone (`envelope = NULL, deleted = 1`) that syncs.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`]; [`Error::InvalidItem`] for the settings item.
+    /// Leaves a tombstone (`envelope = NULL, deleted = 1`) that syncs.
     pub fn delete(&mut self, id: &str) -> Result<()> {
         if id == SETTINGS_ID {
             return Err(Error::InvalidItem(
@@ -316,7 +266,6 @@ impl Vault {
         self.collect(Item::as_host)
     }
 
-    /// All Telnet hosts (TELNET-01).
     #[must_use]
     pub fn telnet_hosts(&self) -> Vec<(String, TelnetHost)> {
         self.collect(Item::as_telnet_host)
@@ -337,7 +286,6 @@ impl Vault {
         self.collect(Item::as_known_host)
     }
 
-    /// All proxies (SSH-13).
     #[must_use]
     pub fn proxies(&self) -> Vec<(String, Proxy)> {
         self.collect(Item::as_proxy)
@@ -348,7 +296,6 @@ impl Vault {
         self.collect(Item::as_forward)
     }
 
-    /// The settings (defaults while locked or if none is stored yet).
     #[must_use]
     pub fn settings(&self) -> Settings {
         self.get(SETTINGS_ID)
@@ -357,16 +304,11 @@ impl Vault {
             .unwrap_or_default()
     }
 
-    /// Fills the terminal behaviour fields that are still unset in the settings with the values
-    /// this device kept locally before they were synced, and returns whether it wrote the
-    /// settings. A field already set keeps its value, and a default value leaves the field unset.
+    /// A field already set keeps its value, and a default value leaves the field unset.
     ///
-    /// Call it only once this device holds the latest settings (after a successful sync round,
-    /// or when sync is off). The write gives the whole item a newer `updated_at`, so on a stale
-    /// copy it would win over newer edits from other devices (spec §6.4).
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
+    /// Call it only once this device holds the latest settings (after a successful sync round, or
+    /// when sync is off). The write gives the whole item a newer `updated_at`, so on a stale copy
+    /// it would win over newer edits from other devices (spec §6.4).
     pub fn adopt_device_terminal_prefs(
         &mut self,
         right_click: Option<RightClick>,
@@ -375,7 +317,6 @@ impl Vault {
         if !self.is_unlocked() {
             return Err(Error::Locked);
         }
-        // Default settings when none is stored yet; `put` then creates the item.
         let current = self.settings();
         let mut settings = current.clone();
         let t = &mut settings.terminal;
@@ -396,13 +337,8 @@ impl Vault {
         Ok(true)
     }
 
-    // ---- backup ----
-
-    /// Writes an encrypted backup (VAULT-07). Only envelopes and key blobs are written; the
-    /// file is useless without the password or recovery code. Works while locked.
-    ///
-    /// # Errors
-    /// [`Error::VaultNotInitialized`], I/O and storage errors.
+    /// Only envelopes and key blobs are written; the file is useless without the password or
+    /// recovery code. Works while locked.
     pub fn export_backup(&self, path: &Path) -> Result<()> {
         crate::backup::export(&self.store, path, self.clock.now_ms())
     }
@@ -469,9 +405,8 @@ mod tests {
         assert_eq!(vault.known_hosts().len(), 1);
         assert_eq!(vault.forwards().len(), 1);
         assert_eq!(vault.get(&h).unwrap().updated_at(), clock.now_ms());
-        assert_eq!(vault.pending_count(), 6); // + settings
+        assert_eq!(vault.pending_count(), 6);
 
-        // Update keeps the id, bumps updated_at, keeps revision.
         clock.advance(10);
         let before = vault.get(&h).unwrap().updated_at();
         let mut edited = vault.get(&h).unwrap().clone();
@@ -481,7 +416,6 @@ mod tests {
         assert_eq!(vault.put(Some(&h), edited).unwrap(), h);
         assert!(vault.get(&h).unwrap().updated_at() > before);
 
-        // Delete leaves a tombstone.
         vault.delete(&h).unwrap();
         assert!(vault.get(&h).is_none());
         let row = vault.store.item_row(&h).unwrap().unwrap();
@@ -506,7 +440,7 @@ mod tests {
         vault.put(Some(&id), item.clone()).unwrap();
         let second = vault.get(&id).unwrap().updated_at();
         assert_eq!(second, first + 1);
-        clock.set(0); // clock jumps backwards
+        clock.set(0);
         vault.put(Some(&id), item).unwrap();
         assert_eq!(vault.get(&id).unwrap().updated_at(), second + 1);
     }
@@ -531,8 +465,6 @@ mod tests {
         assert_eq!(vault.put(None, Item::Settings(s)).unwrap(), SETTINGS_ID);
         assert_eq!(vault.settings().terminal.scrollback, 5_000);
     }
-
-    // ---- M2 acceptance: no plaintext on disk ----
 
     #[test]
     fn database_files_contain_no_plaintext() {
@@ -582,7 +514,6 @@ mod tests {
             }
         }
         drop(vault);
-        // And again after a clean close (checkpointed).
         for name in ["vault.db", "vault.db-wal"] {
             if let Ok(bytes) = std::fs::read(dir.path().join(name)) {
                 blobs.push((name, bytes));

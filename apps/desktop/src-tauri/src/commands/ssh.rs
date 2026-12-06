@@ -1,6 +1,3 @@
-//! Terminal sessions (spec §7.1, §7.2, §10.3), including quick connect (HOST-12) and the
-//! server's resource usage (TERM-12).
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -27,9 +24,7 @@ use crate::terminal::{
     FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, FRAME_SESSION, TermFrame, clamp_size, emit_state,
 };
 
-/// How often the status bar's resource usage is read (TERM-12).
 const STATS_INTERVAL: Duration = Duration::from_secs(2);
-/// The id of the next `ssh_stats_start`.
 static NEXT_STATS_ID: AtomicU64 = AtomicU64::new(1);
 
 fn overrides(options: &ConnectOptions) -> Overrides {
@@ -86,10 +81,8 @@ pub async fn ssh_connect(
     Ok(session_id)
 }
 
-/// Quick connect (HOST-12): a terminal on a target typed into the hosts search field, which is
-/// not saved as a host. Authentication is the ssh-agent, then the server's keyboard-interactive
-/// prompts or a password asked once (SSH-03, SSH-08, SSH-09); the host key goes through the
-/// usual check and is saved like any other (SSH-04).
+/// Authentication is the ssh-agent, then the server's keyboard-interactive prompts or a password
+/// asked once; the host key goes through the usual check and is saved like any other.
 #[tauri::command]
 #[specta::specta]
 pub async fn ssh_connect_target(
@@ -100,7 +93,7 @@ pub async fn ssh_connect_target(
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
     let target = quick::validate(target)?;
-    // Known hosts live in the vault (SSH-04). The device's default proxy applies (SSH-13).
+    // Known hosts live in the vault. The device's default proxy applies.
     let proxy = state.with_unlocked(|v| resolve_proxy(v, &HostProxy::DeviceDefault))?;
     let session_id = uuid::Uuid::now_v7().to_string();
     let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
@@ -127,9 +120,8 @@ pub async fn ssh_connect_target(
     Ok(session_id)
 }
 
-/// The variables a host's shell asks the server to set (SSH-14). Only the terminal's shell gets
-/// them; the commands Hatoba runs itself (resource usage, the AI's `run_command`, key deployment)
-/// and SFTP run in the server's default environment.
+/// Only the terminal's shell gets them; the commands Hatoba runs itself (resource usage, the AI's
+/// `run_command`, key deployment) and SFTP run in the server's default environment.
 fn host_env(host: &Host) -> Vec<(String, String)> {
     host.env
         .iter()
@@ -137,18 +129,13 @@ fn host_env(host: &Host) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Where a terminal's shell opens.
 enum Target<'a> {
-    /// A quick connection's own connection.
     Own(Box<ConnectConfig>),
-    /// SSH-16: the saved host's shared connection, which signs in with these credentials when
-    /// the tab opens it.
+    /// The saved host's shared connection, which signs in with these credentials when the tab opens
+    /// it.
     Host(&'a str, Overrides),
 }
 
-/// Connects or joins the host's connection, opens the shell with the host's environment
-/// variables after the defaults, and registers the session, reporting each step as an
-/// `ssh://state` event.
 async fn open_terminal(
     app: &AppHandle,
     state: &AppState,
@@ -234,7 +221,6 @@ async fn open_terminal(
     Ok((live, events))
 }
 
-/// Relays shell output to the WebView until the shell ends, then drops the session.
 fn pump(
     app: AppHandle,
     session_id: String,
@@ -312,7 +298,7 @@ pub async fn ssh_write_bytes(
 }
 
 async fn write_shell(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
-    // SEC-03: sessions stay connected behind the lock screen, but take no input until unlocked.
+    // Sessions stay connected behind the lock screen, but take no input until unlocked.
     drop(state.require_unlocked()?);
     let live = state.ssh.get(session_id)?;
     live.shell.write(data).await?;
@@ -333,10 +319,9 @@ pub async fn ssh_resize(
     Ok(())
 }
 
-/// Starts reading the server's resource usage for the terminal's status bar (TERM-12), in
-/// place of a sampling already running on the session. Readings stream on `channel` until
-/// `ssh_stats_stop` with the returned id, the end of the session, or the WebView dropping the
-/// channel. When starts overlap, the one that arrived last keeps running.
+/// Readings stream on `channel` until `ssh_stats_stop` with the returned id, the end of the
+/// session, or the WebView dropping the channel. When starts overlap, the one that arrived last
+/// keeps running.
 #[tauri::command]
 #[specta::specta]
 pub async fn ssh_stats_start(
@@ -344,7 +329,7 @@ pub async fn ssh_stats_start(
     session_id: String,
     channel: Channel<StatsEvent>,
 ) -> AppResult<u64> {
-    // SEC-03: nothing runs on the server behind the lock screen.
+    // Nothing runs on the server behind the lock screen.
     drop(state.require_unlocked()?);
     // Taken before the round trip to the server, so ids follow the order the starts arrived in.
     let id = NEXT_STATS_ID.fetch_add(1, Ordering::Relaxed);
@@ -369,7 +354,6 @@ pub async fn ssh_stats_start(
     Ok(id)
 }
 
-/// Stops the sampling that `ssh_stats_start` returned `stats_id` for; a later one keeps running.
 #[tauri::command]
 #[specta::specta]
 pub fn ssh_stats_stop(state: State<'_, AppState>, session_id: String, stats_id: u64) {
@@ -378,17 +362,15 @@ pub fn ssh_stats_stop(state: State<'_, AppState>, session_id: String, stats_id: 
     }
 }
 
-/// Reads what command suggestions take from the server of an SSH tab (TERM-16): its shell's history
-/// and the command names on its `PATH`, over an exec channel of the tab's connection that closes
-/// once it has answered. `null` for a server whose identification string names FreeBSD, NetBSD or
-/// Windows (HOST-11), on which nothing is run; an error for one that refuses the channel.
+/// `null` for a server whose identification string names FreeBSD, NetBSD or Windows, on which
+/// nothing is run; an error for one that refuses the channel.
 #[tauri::command]
 #[specta::specta]
 pub async fn ssh_suggestions(
     state: State<'_, AppState>,
     session_id: String,
 ) -> AppResult<Option<ServerSuggestionsView>> {
-    // SEC-03: nothing runs on the server behind the lock screen.
+    // Nothing runs on the server behind the lock screen.
     drop(state.require_unlocked()?);
     let live = state.ssh.get(&session_id)?;
     let found = live.session.suggestions().await?;
@@ -407,7 +389,6 @@ pub async fn ssh_disconnect(state: State<'_, AppState>, session_id: String) -> A
     Ok(())
 }
 
-/// "Test connection" in the host editor: connect, authenticate, verify the host key, disconnect.
 #[tauri::command]
 #[specta::specta]
 pub async fn ssh_test(

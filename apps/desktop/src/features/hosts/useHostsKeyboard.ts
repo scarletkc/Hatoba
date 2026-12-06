@@ -49,10 +49,6 @@ export interface HostsKeyboardOptions {
   connectAll: (list: AnyHostView[]) => void;
 }
 
-/**
- * Keyboard handler for the hosts page: arrows move the selection, Enter connects (HOST-07),
- * Alt+Up/Down reorders (HOST-16), and typing focuses the search field.
- */
 export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEvent) => void {
   const latest = useRef(options);
   latest.current = options;
@@ -82,7 +78,6 @@ export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEve
     if (!inSearch && !onList) return;
     // The Enter that commits an IME candidate must not connect.
     if (e.key === "Enter" && isImeEvent(e)) return;
-    // While the recent targets show under the field, the arrows go through them first.
     if (inSearch && opts.suggestOpen) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -108,7 +103,6 @@ export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEve
     const mod = isMac(platform) ? e.metaKey : e.ctrlKey;
     const selectedHosts = () => visible.filter((h) => selectedSet.has(h.id));
     if (onList && e.altKey && !mod && !e.shiftKey && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      // HOST-16: Alt+↑/↓ (⌥↑/↓) moves the selected hosts a place, as dragging them there would.
       e.preventDefault();
       if (opts.searching) return;
       const moving = hostIds.filter((id) => selectedSet.has(id));
@@ -136,11 +130,9 @@ export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEve
       e.preventDefault();
       move(e.key === "ArrowRight" ? 1 : -1, e.shiftKey);
     } else if (onList && e.key === " " && opts.stats && focusId && opts.hosts.some((h) => h.id === focusId)) {
-      // Space shows the selected host's detail, as Quick Look does.
       e.preventDefault();
       opts.setDetail(focusId);
     } else if (onList && mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
-      // Every listed host, the one the arrows move on from still last.
       e.preventDefault();
       opts.anchorRef.current = focusId;
       opts.pickRows(
@@ -175,7 +167,6 @@ export function useHostsKeyboard(options: HostsKeyboardOptions): (e: KeyboardEve
       e.preventDefault();
       opts.connect(focusId);
     } else if (onList && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== " ") {
-      // Type to search.
       opts.searchRef.current?.focus();
     }
   }, []);

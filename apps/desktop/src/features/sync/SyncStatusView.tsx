@@ -30,7 +30,6 @@ import { countsLine, deviceIcon, isStale, refreshSyncStatus, type T } from "./sy
 import { UpgradeDialog } from "./UpgradeDialog";
 import s from "./Sync.module.css";
 
-/** Icon, tint and copy for each sync state; titles reuse the rail's Sync strings. */
 function present(t: T, st: SyncStatus) {
   if (st.state === "syncing")
     return {
@@ -87,7 +86,7 @@ export function SyncStatusView({ status, onReview }: { status: SyncStatus; onRev
   // The Worker version "Update Worker" deploys; the dialog stays open after the notice goes.
   const [upgradeTo, setUpgradeTo] = useState<string | null>(null);
 
-  // §6.7 Upgrades: the Worker's version is read again whenever this page opens.
+  // The Worker's version is read again whenever this page opens.
   useEffect(() => {
     void api.sync_check_worker().catch(() => {});
   }, []);
@@ -183,7 +182,6 @@ export function SyncStatusView({ status, onReview }: { status: SyncStatus; onRev
   );
 }
 
-/** §6.7 Upgrades: "Worker update available" (dismissible), "Worker update required", or a Worker that needs a newer Hatoba. */
 function WorkerUpdateNotice({ update, onUpdate }: { update: WorkerUpdate; onUpdate: (bundled: string) => void }) {
   const t = useT();
   const openSettings = useApp((st) => st.openSettings);
@@ -225,7 +223,6 @@ function WorkerUpdateNotice({ update, onUpdate }: { update: WorkerUpdate; onUpda
   );
 }
 
-/** §6.3: an item too large to sync stays pending; names it and what to shorten. */
 function TooLargeNotice({ item }: { item: TooLargeItem }) {
   const t = useT();
   const navigate = useApp((st) => st.navigate);

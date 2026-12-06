@@ -1,5 +1,4 @@
-//! ProxyJump host chains (SSH-10), connection configuration versions, and salted secret hashes
-//! used to detect changed credentials without holding or copying them (SEC-03, HOST-14).
+//! Salted secret hashes, used to detect changed credentials without holding or copying them.
 
 use std::collections::HashSet;
 use std::hash::{BuildHasher, Hash, Hasher};
@@ -10,21 +9,16 @@ use hatoba_core::vault::Vault;
 
 use crate::ssh::{known_host_keys, resolve_proxy};
 
-/// Maximum ProxyJump hops: [`walk_jumps`] stops here and reports [`ChainStop::LoopOrDepth`].
 const MAX_JUMP_DEPTH: usize = 8;
 
-/// What a host's connection depends on. A change to `config` (the host or a jump host was
-/// edited) closes the dashboard's connection made before it; a change to either ends a hold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Versions {
     pub(crate) config: String,
-    /// The trusted host keys of every hop: a key accepted in a tab ends a host key hold.
+    /// A key accepted in a tab ends a host key hold.
     trust: String,
-    /// Each jump host, outwards, with its own part of the two.
     pub(crate) jumps: Vec<JumpVersion>,
 }
 
-/// A jump host of a chain, and how it connects: what its shared hold is valid for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct JumpVersion {
     pub(crate) id: String,
@@ -59,7 +53,6 @@ impl Versions {
             config.push(hop_config);
             trust.push(hop_trust);
         }
-        // A jump host connects through the hops outwards of it as well.
         let jumps = jumps
             .into_iter()
             .map(|(i, jump)| JumpVersion {
@@ -79,7 +72,6 @@ impl Versions {
     }
 }
 
-/// [`Versions::config`] alone, without reading the trusted keys of every hop.
 pub(crate) fn config_version(vault: &Vault, host: &Host) -> String {
     let hops = chain(vault, host);
     hops.iter()
@@ -89,8 +81,6 @@ pub(crate) fn config_version(vault: &Vault, host: &Host) -> String {
         .join(";")
 }
 
-/// How one hop of a chain connects: its target, its credentials (hashed) and, on the first
-/// hop (`outermost`), the proxy.
 fn hop_config(vault: &Vault, hop: &Host, outermost: bool) -> String {
     let auth = match &hop.auth {
         HostAuth::Password { password } => {
@@ -106,7 +96,6 @@ fn hop_config(vault: &Vault, hop: &Host, outermost: bool) -> String {
         HostAuth::Agent => "agent".to_owned(),
         HostAuth::Ask => "ask".to_owned(),
     };
-    // The proxy only matters on the first hop, the outermost one.
     let proxy = if outermost {
         match resolve_proxy(vault, &hop.proxy) {
             Ok(Some(p)) => format!(
@@ -133,14 +122,13 @@ fn hop_config(vault: &Vault, hop: &Host, outermost: bool) -> String {
 /// may linger in memory, can then no longer be checked against guesses. 0 until first used.
 static SALT: AtomicU64 = AtomicU64::new(0);
 
-/// A salt from the system's random source, never 0.
 fn new_salt() -> u64 {
     let random = uuid::Uuid::new_v4().as_u128();
     ((random as u64) ^ ((random >> 64) as u64)).max(1)
 }
 
-/// The lock (SEC-03): hashes of secrets start over, so none made while the vault was unlocked
-/// stays useful after it locks. Versions made before it no longer match any made after it.
+/// Hashes of secrets start over, so none made while the vault was unlocked stays useful after it
+/// locks. Versions made before it no longer match any made after it.
 pub(crate) fn forget_secret_hashes() {
     SALT.store(new_salt(), Ordering::Relaxed);
 }
@@ -170,24 +158,17 @@ fn salted_hash(salt: u64, parts: &[&str]) -> u64 {
     hasher.finish()
 }
 
-/// Why [`walk_jumps`] stopped before reaching a host without a jump host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ChainStop {
-    /// A jump host repeated an earlier hop (or `self_id`), or the chain exceeded
-    /// [`MAX_JUMP_DEPTH`] jump hosts.
     LoopOrDepth,
-    /// A referenced jump host id is missing from the vault.
     MissingJump,
 }
 
-/// The jump hosts of a chain, outwards from the target host, plus why the walk stopped if it did.
 pub(crate) struct WalkedChain<'a> {
     pub(crate) jumps: Vec<(&'a str, &'a Host)>,
     pub(crate) stopped: Option<ChainStop>,
 }
 
-/// Follows `host.jump_host_id` outwards through `vault`, stopping on a loop (including back to
-/// `self_id` when given), on [`MAX_JUMP_DEPTH`] jump hosts, or on a missing jump host.
 pub(crate) fn walk_jumps<'a>(
     vault: &'a Vault,
     host: &'a Host,
@@ -212,8 +193,6 @@ pub(crate) fn walk_jumps<'a>(
     WalkedChain { jumps, stopped }
 }
 
-/// The host, then its jump hosts outwards with their ids, stopping silently on a loop, a missing
-/// jump host, or [`MAX_JUMP_DEPTH`] jump hosts.
 fn chain<'a>(vault: &'a Vault, host: &'a Host) -> Vec<(Option<&'a str>, &'a Host)> {
     let walked = walk_jumps(vault, host, None);
     let mut hops = Vec::with_capacity(1 + walked.jumps.len());
@@ -222,13 +201,11 @@ fn chain<'a>(vault: &'a Vault, host: &'a Host) -> Vec<(Option<&'a str>, &'a Host
     hops
 }
 
-/// The host, then its jump hosts outwards.
 pub(crate) fn hops<'a>(vault: &'a Vault, host: &'a Host) -> Vec<&'a Host> {
     chain(vault, host).into_iter().map(|(_, h)| h).collect()
 }
 
-/// The first hop of a connection to `host`: its outermost jump host, or the host itself without
-/// one. A broken or over-deep jump chain ends where it breaks.
+/// A broken or over-deep jump chain ends where it breaks.
 pub(crate) fn first_hop<'a>(vault: &'a Vault, host: &'a Host) -> &'a Host {
     chain(vault, host).last().map_or(host, |(_, h)| h)
 }
@@ -289,7 +266,6 @@ mod tests {
         let before = Versions::of(&v, &get(&v, &id));
         assert_eq!(before, Versions::of(&v, &get(&v, &id)));
 
-        // A key accepted for the jump host changes the trust, not the configuration.
         for fingerprint in ["SHA256:b", "SHA256:a"] {
             v.put(
                 None,
@@ -311,14 +287,12 @@ mod tests {
         assert_ne!(trusted.trust, before.trust);
         assert!(trusted.trust.contains("SHA256:a,SHA256:b"));
 
-        // Starring or renaming a host changes nothing a connection is made from.
         let mut starred = get(&v, &id);
         starred.favorite = true;
         starred.name = "renamed".to_owned();
         v.put(Some(&id), Item::Host(starred)).unwrap();
         assert_eq!(Versions::of(&v, &get(&v, &id)), trusted);
 
-        // A new password does, as does editing the jump host.
         let mut repassed = get(&v, &id);
         repassed.auth = password("new");
         v.put(Some(&id), Item::Host(repassed)).unwrap();
@@ -344,12 +318,10 @@ mod tests {
         let before = Versions::of(&v, &get(&v, &id));
         assert_eq!(before.jumps.len(), 1);
         assert_eq!(before.jumps[0].id, bastion);
-        // The jump host's own connection shares its gate and holds with the hosts behind it.
         assert_eq!(
             Versions::of(&v, &get(&v, &bastion)).all(),
             before.jumps[0].version
         );
-        // The destination's own password does not change the jump host's version.
         let mut app = get(&v, &id);
         app.auth = password("new");
         v.put(Some(&id), Item::Host(app)).unwrap();
@@ -360,7 +332,6 @@ mod tests {
         v.put(Some(&bastion), Item::Host(jump)).unwrap();
         let repassed = Versions::of(&v, &get(&v, &id)).jumps;
         assert_ne!(repassed, before.jumps);
-        // So does a change to the hops outwards of the jump host.
         let outer = v.put(None, host("outer", password("pw"), None)).unwrap();
         let mut jump = get(&v, &bastion);
         jump.jump_host_id = Some(outer);
@@ -371,7 +342,6 @@ mod tests {
     #[test]
     fn chain_stops_on_loop_missing_jump_or_depth_limit() {
         let mut v = vault();
-        // Cycle back to self (b -> a -> b): `chain` visits `b` once as a jump before stopping.
         let a = v.put(None, host("a", password("pw"), None)).unwrap();
         let b = v.put(None, host("b", password("pw"), Some(&a))).unwrap();
         let mut ha = get(&v, &a);
@@ -391,7 +361,6 @@ mod tests {
             ]
         );
 
-        // Missing jump host: `chain` stops at the missing hop without error.
         let j1 = v
             .put(None, host("j1", password("pw"), Some("missing-jump")))
             .unwrap();
@@ -408,7 +377,6 @@ mod tests {
             vec![(None, "target".to_owned()), (Some(j1), "j1".to_owned())]
         );
 
-        // Chain more than 8 deep: `chain` keeps the host plus 8 jump hosts (9 entries).
         let mut prev: Option<String> = None;
         for i in (1..=9).rev() {
             let id = v

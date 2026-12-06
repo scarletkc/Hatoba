@@ -1,8 +1,4 @@
-// Sets a new release version in every version file, refreshes the snapshot of models.dev's data the
-// app ships, and can start its release note. With --worker, sets the sync Worker version instead,
-// which a change to the Worker raises.
-// Usage: node scripts/release/bump.mjs [patch|minor|major|VERSION] [--note TITLE | --worker] [--dry-run]
-// patch is the default. docs/releasing.md describes the release steps.
+// With --worker, sets the sync Worker version instead, which a change to the Worker raises.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -20,7 +16,6 @@ import {
 
 const MODELS_DEV_SNAPSHOT = "crates/hatoba-ai/src/models/models-dev.json";
 
-/** Adds the release note for `version`, which starts with `## TITLE`, to the planned changes. */
 export function planNote(root, changes, version, title) {
   const heading = title.trim();
   if (!heading || heading.includes("\n")) throw new Error("--note needs a title on one line.");
@@ -57,8 +52,8 @@ function main() {
     console.log(`${verb} ${path}`);
   }
   if (!values.worker) {
-    // AI-03: the models.dev data the app ships. A release does not wait for models.dev: when it
-    // cannot be reached, the snapshot stays as the last release had it.
+    // The models.dev data the app ships. A release does not wait for models.dev: when it cannot be
+    // reached, the snapshot stays as the last release had it.
     if (dryRun) console.log(`Would update ${MODELS_DEV_SNAPSHOT}`);
     else {
       try {

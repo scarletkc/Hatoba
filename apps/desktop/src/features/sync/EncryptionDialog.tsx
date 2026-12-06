@@ -8,7 +8,6 @@ const POINTS: { icon: string; key: MessageKey }[] = [
   { icon: "cloud", key: "sync.enc.cloud" },
 ];
 
-/** "How is my data encrypted?" (spec §4: AES-256-GCM per item, vault key wrapped via Argon2id). */
 export function EncryptionDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   return (

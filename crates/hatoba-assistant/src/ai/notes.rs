@@ -1,7 +1,3 @@
-//! The notes Hatoba puts before a new message (spec §13.3): of a stopped reply, a move, the
-//! terminal, the model, the permission mode, the memories (AI-53), reverts and the screen, and the
-//! notes of the MCP tools (AI-30, AI-45).
-
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::mcp::{change, deferred};
 use hatoba_ai::tools::{self, PermissionMode};
@@ -24,9 +20,9 @@ use super::{files, memory};
 use crate::dto::AiTurnContext;
 use crate::mcp::Offer;
 
-/// AI-45: whether a conversation's MCP tools are deferred, which they are from the first message
-/// that listed them in an `mcp_tools` note. `entries` is every entry of the conversation, so a
-/// compaction leaves the choice as it was.
+/// Deferred from the first message that listed the MCP tools in an `mcp_tools` note.
+/// `entries` is every entry of the conversation, so a compaction leaves the choice as it
+/// was.
 pub(super) fn mcp_deferred(entries: &[AiEntry]) -> bool {
     entries.iter().any(|e| match &e.body {
         EntryBody::User { text, .. } => has_note(text, MCP_TOOLS),
@@ -34,12 +30,11 @@ pub(super) fn mcp_deferred(entries: &[AiEntry]) -> bool {
     })
 }
 
-/// AI-45: the `mcp_tools` note the conversation's next message starts with, when its requests
-/// offer the MCP tools of `offer`: none while its MCP tools are offered directly, which they stay
-/// until their definitions come to a tenth of the model's context window or the requests would
-/// offer more than 128 tools, built-in ones included; then the list of those
-/// tools, unless the newest note in the context (`entries` from `from` on) lists them already. No
-/// note in the context counts as an empty list, so an empty list after a compaction is not noted.
+/// None while the MCP tools are offered directly, which they stay until their definitions
+/// come to a tenth of the model's context window or the requests would offer more than 128
+/// tools, built-in ones included; then the list of those tools, unless the newest note in the
+/// context (`entries` from `from` on) lists them already. No note in the context counts as
+/// an empty list, so an empty list after a compaction is not noted.
 pub(super) fn mcp_note(
     v: &Vault,
     context: &AiTurnContext,
@@ -78,12 +73,9 @@ pub(super) fn mcp_note(
     }
 }
 
-/// AI-30: the `mcp_change` note the conversation's next message starts with, when its requests
-/// offer the MCP tools of `offer` directly and those come from other servers than the model was
-/// last told of ([`mcp_servers_before`]). None before a conversation's first reply, once its MCP
-/// tools are deferred, where the `mcp_tools` note says what changed (AI-45), and for the message
-/// that defers them, whose `mcp_tools` note is `listed`. `entries` is every entry before the
-/// message.
+/// None before a conversation's first reply, once its MCP tools are deferred, where the
+/// `mcp_tools` note says what changed, and for the message that defers them, whose
+/// `mcp_tools` note is `listed`. `entries` is every entry before the message.
 pub(super) fn mcp_change_note(entries: &[AiEntry], offer: &Offer, listed: &str) -> String {
     if !listed.is_empty() || mcp_deferred(entries) {
         return String::new();
@@ -93,10 +85,8 @@ pub(super) fn mcp_change_note(entries: &[AiEntry], offer: &Offer, listed: &str) 
     })
 }
 
-/// AI-30: the servers whose MCP tools the model was last told of in `entries`, a conversation's
-/// entries oldest first: those the newest reply's request offered, as the `mcp_change` notes
-/// after it changed them. None before the first reply, and when that reply is from before
-/// replies recorded them. A summary leaves them as they were, as it leaves the terminal tools.
+/// None before the first reply, and when that reply is from before replies recorded them. A
+/// summary leaves them as they were, as it leaves the terminal tools.
 fn mcp_servers_before(entries: &[AiEntry]) -> Option<Vec<String>> {
     let mut notes = Vec::new();
     for entry in entries.iter().rev() {
@@ -112,12 +102,11 @@ fn mcp_servers_before(entries: &[AiEntry]) -> Option<Vec<String>> {
     None
 }
 
-/// AI-53: `notes` with the `memory` note of the host or computer `place` a message is on exactly
-/// when no note since the context's start showed its memories. [`notes_before`] decides so
-/// already, but a compaction before the message (AI-22) changes what the context shows: its
-/// summary shows the memories of where the conversation was, which can make the message's note
-/// a repeat, or leave out the host the message moves to. The note goes after the
-/// `permission_mode` note and before the `file_revert` and `terminal_state` notes (§13.3).
+/// [`notes_before`] decides so already, but a compaction before the message changes what the
+/// context shows: its summary shows the memories of where the conversation was, which can
+/// make the message's note a repeat, or leave out the host the message moves to. The note
+/// goes after the `permission_mode` note and before the `file_revert` and `terminal_state`
+/// notes.
 pub(super) fn with_place_memories(
     v: &Vault,
     earlier: &[AiEntry],
@@ -151,10 +140,8 @@ pub(super) fn with_place_memories(
     )
 }
 
-/// AI-53: whether a `memory` note since the context's start (AI-21) showed the memories of the
-/// host or computer named `name`, which it names as its host. `earlier` is the conversation's
-/// entries, oldest first; the model sees nothing before a summary, so the summary's note is the
-/// last one that counts. Notes stored before [`tools::MEMORY_NOTE_HOST`] name it in `host`.
+/// The model sees nothing before a summary, so the summary's note is the last one that
+/// counts. Notes stored before [`tools::MEMORY_NOTE_HOST`] name it in `host`.
 fn memories_shown(earlier: &[AiEntry], name: &str) -> bool {
     let shows = |text: &str| {
         note_attr(text, MEMORY, tools::MEMORY_NOTE_HOST)
@@ -175,11 +162,8 @@ fn memories_shown(earlier: &[AiEntry], name: &str) -> bool {
     false
 }
 
-/// The notes the conversation's next message would start with if it went with `context` (spec
-/// §13.3), as [`AiManager::open_turn`] works them out for a message that edits nothing. A side
-/// question of an idle conversation (AI-42) starts with them, unstored, so that its request reads
-/// the earlier entries the way the next message's will. `earlier` is every entry of the
-/// conversation.
+/// A side question of an idle conversation starts with them, unstored, so that its request
+/// reads the earlier entries the way the next message's will.
 pub(super) fn next_message_notes(
     v: &Vault,
     conversation_id: &str,
@@ -219,8 +203,6 @@ pub(super) fn next_message_notes(
     )
 }
 
-/// How a stored model is named in a `model_change` note: its display name and ID, or the ID
-/// alone when its provider or the model is gone.
 fn stored_model_label(v: &Vault, provider_id: &str, model_id: &str) -> String {
     let name = v
         .get(provider_id)
@@ -230,34 +212,35 @@ fn stored_model_label(v: &Vault, provider_id: &str, model_id: &str) -> String {
     tools::model_label(model_id, name)
 }
 
-/// The notes Hatoba puts before a new message (spec §13.3), in this order:
+/// The notes Hatoba puts before a new message, in this order:
 ///
-/// - `interrupted` (§13.1) when the newest reply in `earlier` is one the user stopped while it
+/// - `interrupted` when the newest reply in `earlier` is one the user stopped while it
 ///   streamed. A stop that an earlier message noted already, which got no reply, is not noted
 ///   again, and neither is one before a summary, which replaced it.
-/// - `host_change` (AI-09) when the entries before the message came from another host than the
+/// - `host_change` when the entries before the message came from another host than the
 ///   conversation's host now: `came_from` names it (empty when it no longer exists) or the
-///   quick-connect target (HOST-12) they came from, and is `None` when the conversation did not
-///   move. `host_now` is the display name of the host (or the target) the conversation is on now,
+///   quick-connect target they came from, and is `None` when the conversation did not move.
+///   `host_now` is the display name of the host (or the target) the conversation is on now,
 ///   and `place` the host or computer whose host memories it shows ([`memory_place`]).
-/// - `terminal_change` (AI-09) when the message's requests offer the terminal tools and, as far as
+/// - `terminal_change` when the message's requests offer the terminal tools and, as far as
 ///   `earlier` tells the model, there was none before, or the other way round
 ///   ([`terminal_before`]).
-/// - `shell_change` (§7.5) when the message's requests offer the terminal tools of a local tab
-///   whose shell is not the one the model was last told of ([`shell_before`]), and the message
-///   notes no move to another host or computer, which says where the earlier output came from.
-/// - `model_change` (AI-05) when the message goes to another model ID than the newest reply in
+/// - `shell_change` when the message's requests offer the terminal tools of a local tab whose
+///   shell is not the one the model was last told of ([`shell_before`]), and the message
+///   notes no move to another host or computer, which says where the earlier output came
+///   from.
+/// - `model_change` when the message goes to another model ID than the newest reply in
 ///   `earlier` (the entries before the message) came from. A switch an earlier message noted
 ///   already, which got no reply (a failed request, say), is not noted again.
-/// - `permission_mode` (AI-16) before a conversation's first message, and when the conversation's
+/// - `permission_mode` before a conversation's first message, and when the conversation's
 ///   mode on this device is not the one the model was last told of ([`noted_permission`]).
-/// - `memory` (AI-53) before a conversation's first message, while memory is on and there are
+/// - `memory` before a conversation's first message, while memory is on and there are
 ///   memories ([`memory::note`]); a summary starts with one too. A later message on a host or
-///   computer whose memories no note since the context's start showed ([`memories_shown`]) starts
-///   with one of those ([`memory::place_note`]), when it has any.
-/// - `file_revert` (AI-41) for each of `reverts`, from [`pending_reverts`].
-/// - `terminal_state` (AI-46), the screen of the attached terminal ([`screen_note`]), also before
-///   a conversation's first message.
+///   computer whose memories no note since the context's start showed ([`memories_shown`])
+///   starts with one of those ([`memory::place_note`]), when it has any.
+/// - `file_revert` for each of `reverts`, from [`pending_reverts`].
+/// - `terminal_state`, the screen of the attached terminal ([`screen_note`]), also before a
+///   conversation's first message.
 pub(super) fn notes_before(
     v: &Vault,
     earlier: &[AiEntry],
@@ -339,11 +322,11 @@ pub(super) fn notes_before(
     notes
 }
 
-/// AI-16: the permission mode the model was last told of in `entries`, a conversation's entries
-/// oldest first: the newest `permission_mode` note, or the one the newest summary starts with.
-/// None when the model was told of none: before the first message, or in a conversation from
-/// before every first message named its mode. The model sees nothing before a summary, so one
-/// without a note tells of none either.
+/// The permission mode the model was last told of in `entries`, a conversation's entries
+/// oldest first: the newest `permission_mode` note, or the one the newest summary starts
+/// with. None when the model was told of none: before the first message, or in a
+/// conversation from before every first message named its mode. The model sees nothing
+/// before a summary, so one without a note tells of none either.
 pub(super) fn noted_permission(entries: &[AiEntry]) -> Option<PermissionMode> {
     for entry in entries.iter().rev() {
         match &entry.body {
@@ -362,10 +345,8 @@ pub(super) fn noted_permission(entries: &[AiEntry]) -> Option<PermissionMode> {
     None
 }
 
-/// AI-46: the `terminal_state` note of a message whose `context` has the screen of a connected
-/// tab, on the host `host` (its display name or quick-connect target). The panel sends the screen
-/// while **Send Terminal Screen** is on for the conversation. Empty otherwise, and for a blank
-/// screen.
+/// The panel sends the screen while **Send Terminal Screen** is on for the conversation.
+/// Empty otherwise, and for a blank screen.
 fn screen_note(context: &AiTurnContext, host: Option<&str>) -> String {
     match &context.screen {
         Some(screen) if context.tab => {
@@ -375,7 +356,6 @@ fn screen_note(context: &AiTurnContext, host: Option<&str>) -> String {
     }
 }
 
-/// The calls whose `file_revert` notes (AI-41) a user entry starts with.
 pub(super) fn noted_reverts(text: &str) -> Vec<String> {
     leading_blocks(text)
         .0
@@ -387,9 +367,9 @@ pub(super) fn noted_reverts(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The reverts (AI-41) a new message notes: of the calls in `earlier` (the entries before it, with
-/// their `ids`) whose change this device reverted, those that no user entry after the call notes
-/// yet, oldest call first, each with its call id and what its snapshot says.
+/// Of the calls in `earlier` (the entries before it, with their `ids`) whose change this
+/// device reverted, those that no user entry after the call notes yet, oldest call first,
+/// each with its call id and what its snapshot says.
 pub(super) fn pending_reverts(
     v: &Vault,
     conversation_id: &str,
@@ -445,7 +425,6 @@ pub(super) fn pending_reverts(
         .collect()
 }
 
-/// The index of the newest response in `entries` that has a call with the id `tool_call_id`.
 pub(super) fn response_with_call(entries: &[AiEntry], tool_call_id: &str) -> Option<usize> {
     entries.iter().rposition(|e| match &e.body {
         EntryBody::Assistant(a) => a.tool_calls.iter().any(|c| c.id == tool_call_id),
@@ -453,11 +432,11 @@ pub(super) fn response_with_call(entries: &[AiEntry], tool_call_id: &str) -> Opt
     })
 }
 
-/// §7.5: the local shell the model was last told the terminal runs, as far as `earlier` (the
+/// The local shell the model was last told the terminal runs, as far as `earlier` (the
 /// entries before a new message) tells it: what the newest reply whose request offered the
 /// terminal tools recorded, or what a `shell_change` note says on a newer message that got no
-/// reply. `None` when that terminal was a host's, the reply is from before replies recorded it, or
-/// a `host_change` note or a summary came after it.
+/// reply. `None` when that terminal was a host's, the reply is from before replies recorded
+/// it, or a `host_change` note or a summary came after it.
 fn shell_before(earlier: &[AiEntry]) -> Option<String> {
     for entry in earlier.iter().rev() {
         match &entry.body {
@@ -481,10 +460,10 @@ fn shell_before(earlier: &[AiEntry]) -> Option<String> {
     None
 }
 
-/// Whether a terminal was attached as far as `earlier` (the entries before a new message) tells
-/// the model (AI-09): what the newest reply's request offered, or what a `terminal_change` note
-/// says on a newer message that got no reply. `None` when the newest reply is from before replies
-/// recorded it, or when there is no reply.
+/// As far as `earlier` (the entries before a new message) tells the model: what the newest
+/// reply's request offered, or what a `terminal_change` note says on a newer message that got
+/// no reply. `None` when the newest reply is from before replies recorded it, or when there
+/// is no reply.
 fn terminal_before(earlier: &[AiEntry]) -> Option<bool> {
     for entry in earlier.iter().rev() {
         match &entry.body {

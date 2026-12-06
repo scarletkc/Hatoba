@@ -45,7 +45,6 @@ import { SettingRow } from "./shared";
 import a from "./AiPane.module.css";
 import s from "./SkillsSection.module.css";
 
-/** The switch of memory, which is `Settings.ai.memory`; the AI pane owns those settings. */
 export interface MemorySwitch {
   on: boolean;
   onChange: (on: boolean) => void;
@@ -61,7 +60,6 @@ const PROBLEM: Record<MemoryProblem, MessageKey> = {
 
 type Tr = ReturnType<typeof useT>;
 
-/** How the list and the dialog name a scope: Global, This Computer or another computer's local terminal, or a host. */
 function scopeLabel(t: Tr, scope: MemoryScope, hosts: readonly AnyHostView[], device: string): string {
   const { host_id, local } = scopeFields(scope);
   if (host_id !== null) return hosts.find((h) => h.id === host_id)?.name ?? t("ai.history.hostGone");
@@ -74,10 +72,6 @@ function scopeIcon(scope: MemoryScope): string {
   return scope === "global" ? "globe" : scope.startsWith("local:") ? "terminal-window" : "hard-drives";
 }
 
-/**
- * Where a scope goes in the list: the global memories, then this computer's, the saved hosts' by name, other
- * computers', and those of hosts deleted since.
- */
 function scopeRank(scope: MemoryScope, hosts: readonly AnyHostView[], device: string): [number, string] {
   const { host_id, local } = scopeFields(scope);
   if (host_id !== null) {
@@ -88,7 +82,6 @@ function scopeRank(scope: MemoryScope, hosts: readonly AnyHostView[], device: st
   return [0, ""];
 }
 
-/** The memories by scope, in list order, each oldest first. */
 function scopeGroups(
   list: readonly AiMemoryView[],
   hosts: readonly AnyHostView[],
@@ -107,11 +100,8 @@ function scopeGroups(
 }
 
 /**
- * Settings → AI → Memory (AI-53): the switch, then the memories the assistant keeps, by scope (global, then each
- * computer's and host's), oldest first, each scope with what it takes of its limit: add, edit or delete one, or
- * delete them all. `enabled` is null until the AI settings are loaded. The list is read again after each sync round,
- * as the other synced settings are. `/memory` in the AI panel opens Settings here, once `settled` says the AI
- * settings above the section have loaded or failed to, so the section no longer moves when it is scrolled to.
+ * `/memory` in the AI panel opens Settings here, once `settled` says the AI settings above the
+ * section have loaded or failed to, so the section no longer moves when it is scrolled to.
  */
 export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | null; settled: boolean }) {
   const t = useT();
@@ -121,7 +111,6 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
   const section = useRef<HTMLElement>(null);
   const requested = useApp((st) => st.settingsSection);
   const device = useApp((st) => st.info.device_name);
-  // AI-53: Telnet hosts have host memories too.
   const hosts = useAllHosts();
   const loaded = memories !== null;
   const list = memories ?? [];
@@ -284,7 +273,7 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
           onSaved={(saved, replaced) => {
             reads.edited();
             setMemories((cur) => {
-              // Rust deleted the others it saved in place of, which count as one with it (AI-53).
+              // Rust deleted the others it saved in place of, which count as one with it.
               const rest = (cur ?? []).filter((m) => m.id === saved.id || !replaced.includes(m.id));
               return rest.some((m) => m.id === saved.id)
                 ? rest.map((m) => (m.id === saved.id ? saved : m))
@@ -298,11 +287,7 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
   );
 }
 
-/**
- * Adds a memory, or edits `memory`, in the scope the dialog picks, checked as Rust checks it against the others in
- * `memories`. The scopes offered are Global, this computer's and each saved host's, and the memory's own when it is
- * none of them.
- */
+/** Checked as Rust checks it against the others in `memories`. */
 function MemoryDialog({
   memory,
   memories,
@@ -323,7 +308,6 @@ function MemoryDialog({
   const [name, setName] = useState(memory?.name ?? "");
   const [content, setContent] = useState(memory?.content ?? "");
   const [scope, setScope] = useState<MemoryScope>(memory ? memoryScope(memory) : "global");
-  /** A rule the memory breaks, or what Rust answered. */
   const [problem, setProblem] = useState<{ rule: MemoryProblem } | { text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const nf = new Intl.NumberFormat(t.locale);

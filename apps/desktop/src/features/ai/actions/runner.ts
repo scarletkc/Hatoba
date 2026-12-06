@@ -1,8 +1,3 @@
-/**
- * The turn runner (§13.1): one for each running turn, by slot, and what the calls of a tab's conversations share: its
- * terminal and its room for exec channels (AI-07).
- */
-
 import { toast } from "@hatoba/ui";
 import { api, toAppError } from "@/ipc/api";
 import type {
@@ -51,7 +46,6 @@ import { reduceTurnEvent, unansweredCalls, withCall, type AutoAsk, type CallInfo
 import { aiErrorMessage, attachedTab } from "./context";
 import { refreshAllFileChanges, refreshFileChanges } from "./fileChanges";
 
-/** Applies a streamed event to a slot; a stored summary moves the conversation's `context_start` (AI-21, AI-22). */
 function applyEvent(slotId: string, ev: AiTurnEvent) {
   patchSlot(slotId, (s) => {
     const before = s.conversation?.context_start ?? null;
@@ -73,18 +67,14 @@ function applyEvent(slotId: string, ev: AiTurnEvent) {
 }
 
 /**
- * `allow`: AI-19 Allow for this conversation, or Always allow on this device (AI-19, and AI-31 for MCP
- * tools), for the call's `allowanceScope`.
- * `refusal`: the error the approval card of an `edit_file` or `write_file` call showed in place of a diff
- * (AI-39, AI-40); the call answers with it instead of running, so nothing is written that the user did
- * not see as a diff.
+ * `refusal`: the error the approval card of an `edit_file` or `write_file` call showed in place of a diff;
+ * the call answers with it instead of running, so nothing is written that the user did not see as a diff.
  */
 export type Decision =
   | { kind: "run"; edited: string | null; allow?: "conversation" | "always"; refusal?: string }
   | { kind: "reject"; reason: string }
   | { kind: "stop" };
 
-/** AI-19: later calls the grants cover run without asking in this conversation until the app quits. `grants` are `grantKeys`. */
 function allowInConversation(convId: string, grants: string[]) {
   useAi.setState((st) => {
     const list = st.allowed[convId] ?? [];
@@ -93,21 +83,14 @@ function allowInConversation(convId: string, grants: string[]) {
   });
 }
 
-/**
- * AI-47: what Auto mode does with a call manual approval would ask about: run it without the card, or show the
- * card, with what it says about why (null: as in manual approval). `judged`: Auto decided the call, so its
- * result is stored with the judge's verdict.
- */
 interface AutoOutcome {
   run: boolean;
   ask: AutoAsk | null;
   judged: boolean;
 }
 
-/** AI-47: the calls whose verdict is asked for as soon as their response arrives (`prefetch`). */
 const PREFETCHED: readonly ToolKind[] = ["run_command", "edit_file", "write_file", "fetch_url"];
 
-/** AI-47: whether `verdict`'s judge is still the one chosen in Settings → AI, and still listed by its provider. */
 async function judgeStillChosen(verdict: AiAutoVerdict): Promise<boolean> {
   try {
     const [providers, settings] = await Promise.all([api.ai_providers_list(), api.ai_settings_get()]);
@@ -117,7 +100,6 @@ async function judgeStillChosen(verdict: AiAutoVerdict): Promise<boolean> {
   }
 }
 
-/** AI-47: the verdict standing in for a judge that could not be asked: the card asks, saying so. */
 function failedVerdict(): AiAutoVerdict {
   return { provider_id: "", model_id: "", decision: "ask", answers: [], concerns: [], failure: JUDGE_ERROR };
 }
@@ -125,9 +107,9 @@ function failedVerdict(): AiAutoVerdict {
 export const runners = new Map<string, TurnRunner>();
 
 /**
- * AI-43: when each slot last changed by the user's doing, by a sequence number: a turn or a compaction started in
- * it, or another conversation shown. A fork can tell from it that the slot moved on while it was made, also when
- * what started has ended since, or the slot went back to the conversation it showed.
+ * When each slot last changed by the user's doing, by a sequence number: a turn or a compaction started in
+ * it, or another conversation shown. A fork can tell from it that the slot moved on while it was made, also
+ * when what started has ended since, or the slot went back to the conversation it showed.
  */
 export const lastChange = new Map<string, number>();
 let changeSeq = 0;
@@ -137,17 +119,15 @@ export function noteChange(slotId: string) {
 }
 
 /**
- * AI-07: the turn that holds each tab's terminal for `send_input`, by tab. A tab's conversations share its one
- * interactive shell, so the first turn that types into it holds it until that turn ends, and another turn's input
- * never lands in the middle of its work. Reading the screen, `run_command` (its own exec channel) and the file
- * tools need no hold.
+ * A tab's conversations share its one interactive shell, so the first turn that types into it holds it until
+ * that turn ends, and another turn's input never lands in the middle of its work. Reading the screen,
+ * `run_command` (its own exec channel) and the file tools need no hold.
  */
 const terminalHolders = new Map<string, TurnRunner>();
 
 /**
- * §13.1, AI-07: the room each tab has for the calls that open an exec channel on its SSH connection or search the
- * web, by tab. Its conversations, also those in its background, share the connection, so its limits hold for all
- * of their calls together.
+ * Its conversations, also those in its background, share the connection, so its limits hold for all of their
+ * calls together.
  */
 export const rooms = new Map<string, CallRoom>();
 
@@ -157,24 +137,14 @@ function roomOf(tab: string): CallRoom {
   return room;
 }
 
-/** What follows the end of a turn in its slot (`afterTurn`); `stoppedByUser`: Stop or Esc. */
 type TurnEnd = (slotId: string, reason: AiTurnEndReason, stoppedByUser: boolean) => Promise<void>;
 
-/**
- * Drives one turn (§13.1) for the slot it belongs to: applies the streamed events, then handles the
- * tool calls of each response in order, applying the permission mode (§13.5): a run of calls that only
- * read and need no approval card runs together, and every other call runs alone (`nextBatch`).
- * `read_terminal` and `send_input` run here; other tools run in Rust.
- */
 export class TurnRunner {
-  /**
-   * The slot the turn's events and state go to; moves with the conversation (Connect to host, AI-09), and
-   * into the background of its tab and back (AI-07).
-   */
+  /** Moves with the conversation (Connect to host), and into the background of its tab and back. */
   slotId: string;
-  /** The tab the turn started on, the only one whose terminal its tools may use (AI-08), also from the background (AI-07). */
+  /** The only tab whose terminal its tools may use, also from the background. */
   readonly tab: string;
-  /** The permission mode the model was told of for this turn (§13.5); a switch to bypass waits for the next message. */
+  /** A switch to bypass waits for the next message. */
   private readonly mode: AiPermissionMode;
   private readonly onEnd: TurnEnd;
   convId: string | null;
@@ -183,13 +153,10 @@ export class TurnRunner {
   private stopping = false;
   private processing = false;
   private waiter: ((d: Decision) => void) | null = null;
-  /** AI-47: the judge's verdicts asked for ahead (`prefetch`), by call id, until their call takes them. */
   private readonly verdicts = new Map<string, Promise<AiAutoVerdict>>();
-  /** AI-47: the user rejected a call of the response being handled, so Auto asks about the rest of its calls without the judge. */
+  /** The user rejected a call of the response being handled, so Auto asks about the rest of its calls without the judge. */
   private rejected = false;
-  /** §13.1: what frees the exec channel of a call that runs with others, by call id, once its tool ended (`tool_ran`). */
   private readonly releases = new Map<string, () => void>();
-  /** §13.1: the room of the turn's tab, which its calls share with the tab's other conversations (AI-07). */
   private readonly room: CallRoom;
   private readonly abort = new AbortController();
   private readonly ready: Promise<string | null>;
@@ -211,21 +178,18 @@ export class TurnRunner {
     return !this.disposed && !this.ended;
   }
 
-  /** Still handling calls: not over, and not asked to stop. */
   private get acting(): boolean {
     return this.active && !this.stopping;
   }
 
   /**
-   * The terminal the turn's tools act on: its own tab's, while that tab shows the conversation or holds it in
-   * the background (AI-07), and none once the conversation moved to another tab, which may be on another
-   * host (AI-08). Moving a running turn is refused where it can be; this holds whatever moves it.
+   * None once the conversation moved to another tab, which may be on another host. Moving a running turn is
+   * refused where it can be; this holds whatever moves it.
    */
   private target(): ReturnType<typeof attachedTab> {
     return tabOf(this.slotId) === this.tab ? attachedTab(this.tab) : null;
   }
 
-  /** AI-07: this turn holds the tab's terminal from now on; the function returned lets go of a hold it took just now. */
   private holdTerminal(): () => void {
     const held = terminalHolders.get(this.tab) === this;
     terminalHolders.set(this.tab, this);
@@ -234,10 +198,6 @@ export class TurnRunner {
     };
   }
 
-  /**
-   * AI-07: the error result of a `send_input` call while another turn holds the tab's terminal
-   * (`terminalHolders`), naming that turn's conversation; null when this turn may type into it.
-   */
   private terminalTaken(): string | null {
     const holder = terminalHolders.get(this.tab);
     if (!holder || holder === this || !holder.active) return null;
@@ -249,8 +209,8 @@ export class TurnRunner {
   }
 
   /**
-   * Rust registered a new conversation's turn under `convId` before storing its message (AI-45). A stop
-   * names it from now on, so it works while the MCP servers start; one asked for before is sent now.
+   * Rust registered a new conversation's turn under `convId` before storing its message. A stop names it from
+   * now on, so it works while the MCP servers start; one asked for before is sent now.
    */
   private opened(convId: string) {
     if (this.convId) return;
@@ -258,7 +218,6 @@ export class TurnRunner {
     if (this.stopping) void this.requestStop(convId);
   }
 
-  /** `ai_send` stored the conversation. A stop asked for before that is sent now. */
   started(convId: string) {
     this.convId = convId;
     this.resolveReady(convId);
@@ -276,7 +235,6 @@ export class TurnRunner {
       if (ev.kind === "entry") this.addEntry(ev.entry);
       return;
     }
-    // §13.1: the call's tool ended, while its result may wait for an earlier call's.
     if (ev.kind === "tool_ran") {
       this.releases.get(ev.tool_call_id)?.();
       return;
@@ -286,7 +244,6 @@ export class TurnRunner {
     else if (ev.kind === "turn_ended") this.finish(ev.reason);
   };
 
-  /** Stops the turn (AI-18): Rust aborts the request and running tools and cancels calls without a result. */
   async stop() {
     if (!this.active || this.stopping) return;
     this.stopping = true;
@@ -302,7 +259,6 @@ export class TurnRunner {
     }, 3000);
   }
 
-  /** The conversation is closed with its tab, or deleted: stop the turn in Rust and forget it here. */
   abandon() {
     this.stopping = true;
     const id = this.convId;
@@ -310,7 +266,7 @@ export class TurnRunner {
     if (id) void api.ai_stop(id).catch(() => {});
   }
 
-  /** Forget the turn without telling Rust (Rust already stopped it, e.g. for a new message or the lock). */
+  /** Rust already stopped it, e.g. for a new message or the lock. */
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
@@ -329,7 +285,6 @@ export class TurnRunner {
     this.decide({ kind: "stop" });
     this.abort.abort();
     if (terminalHolders.get(this.tab) === this) terminalHolders.delete(this.tab);
-    // Calls of the turn that wait for room give up.
     this.room.wake();
   }
 
@@ -340,12 +295,10 @@ export class TurnRunner {
     void this.onEnd(this.slotId, reason, this.stopping);
   }
 
-  /** Shows what a call being handled waits for, in place of what it showed before. */
   private setCall(call: CallInfo) {
     this.patchCalls((calls) => withCall(calls, call));
   }
 
-  /** The call is handled: its result shows, if it has one. */
   private endCall(callId: string) {
     this.patchCalls((calls) => calls.filter((c) => c.id !== callId));
   }
@@ -365,8 +318,8 @@ export class TurnRunner {
 
   private addEntry(entry: AiEntryView) {
     if (this.disposed) return;
-    // Once the turn ended, the runner no longer moves with its conversation (AI-07): later entries go to the slot
-    // that holds the conversation then.
+    // Once the turn ended, the runner no longer moves with its conversation: later entries go to the slot that
+    // holds the conversation then.
     const target = !this.ended ? this.slotId : this.convId ? slotOf(this.convId) : undefined;
     if (target) applyEvent(target, { kind: "entry", entry });
   }
@@ -378,14 +331,14 @@ export class TurnRunner {
       const convId = await this.ready;
       if (!convId) return;
       const calls = unansweredCalls(getSlot(this.slotId).entries);
-      // AI-47: a call a saved approval covers never reaches the judge, so they are read (once after each
-      // unlock) before any call is judged ahead.
+      // A call a saved approval covers never reaches the judge, so they are read (once after each unlock) before
+      // any call is judged ahead.
       if (callMode(this.mode, getSlot(this.slotId).mode) === "auto") await savedAllowances().catch(() => []);
       if (!this.active || this.stopping) return;
       this.rejected = false;
       this.prefetch(convId, calls);
       for (let rest = calls; rest.length > 0;) {
-        // §13.1: decided as each batch starts, with the mode and the approvals the calls before it left.
+        // Decided as each batch starts, with the mode and the approvals the calls before it left.
         const joins = await this.joins(convId);
         if (!this.acting) return;
         const batch = nextBatch(rest, joins);
@@ -422,16 +375,14 @@ export class TurnRunner {
   }
 
   /**
-   * §13.1: whether a call runs together with the calls beside it: it only reads (`concurrencySafe`), and in the mode
-   * of now and with the approvals of now, it neither shows an approval card nor goes to Auto's judge, which may
-   * show one. A call that asks runs alone.
+   * In the mode of now and with the approvals of now, it neither shows an approval card nor goes to Auto's
+   * judge, which may show one.
    */
   private async joins(convId: string): Promise<(call: AiToolCall) => boolean> {
     if (callMode(this.mode, getSlot(this.slotId).mode) !== "bypass") await savedAllowances().catch(() => []);
     return this.joinsNow(convId);
   }
 
-  /** `joins` with the saved approvals as read so far. */
   private joinsNow(convId: string): (call: AiToolCall) => boolean {
     const mode = callMode(this.mode, getSlot(this.slotId).mode);
     const saved = useAllowances.getState().list ?? [];
@@ -449,10 +400,6 @@ export class TurnRunner {
     };
   }
 
-  /**
-   * Runs a call of a batch whose calls run together (§13.1), which needs no approval card. `release` frees its exec
-   * channel for the batch once Rust says its tool ended (`tool_ran`).
-   */
   private async runAlongside(convId: string, call: AiToolCall, release: () => void) {
     this.releases.set(call.id, release);
     try {
@@ -469,13 +416,13 @@ export class TurnRunner {
 
   private async handleCall(convId: string, call: AiToolCall) {
     const kind = toolKind(call.name);
-    // AI-09: with no terminal tab, a terminal tool cannot run, so it gets its error without asking first.
+    // With no terminal tab, a terminal tool cannot run, so it gets its error without asking first.
     if (needsSession(kind) && !this.target()) return this.answer(convId, call.id, NO_TAB);
-    // AI-07: nor can `send_input` while another conversation's turn holds the tab's terminal.
+    // Nor can `send_input` while another conversation's turn holds the tab's terminal.
     const taken = kind === "send_input" ? this.terminalTaken() : null;
     if (taken) return this.answer(convId, call.id, taken);
-    // AI-31: an MCP call's tool, resolved the way Rust runs the call; its Always allow and its server's
-    // Always ask decide whether it asks. A `call_mcp_tool` call (AI-45) counts as the tool it names.
+    // An MCP call's tool, resolved the way Rust runs the call; its Always allow and its server's Always ask
+    // decide whether it asks. A `call_mcp_tool` call counts as the tool it names.
     let mcp: McpToolInfo | null = null;
     if (kind === "mcp") {
       if (call.name === CALL_MCP_TOOL) {
@@ -493,12 +440,12 @@ export class TurnRunner {
         mcp = await api.mcp_tool_info(convId, call.name).catch(() => null);
       }
       if (!this.acting) return;
-      // AI-30: a server switched off in the tools menu runs nothing more, in this turn too.
+      // A server switched off in the tools menu runs nothing more, in this turn too.
       if (mcp && getSlot(this.slotId).mcpOff.includes(mcp.server_id))
         return this.answer(convId, call.id, mcpOffResult(mcp.server_name));
     }
-    // AI-19: the approvals the user chose for this conversation and saved on this device, which name the
-    // tab's host for commands and tools; and §13.5's commands that only read, in the tab's shell's syntax.
+    // The approvals the user chose for this conversation and saved on this device, which name the tab's host for
+    // commands and tools; and §13.5's commands that only read, in the tab's shell's syntax.
     const target = this.target();
     const host = target ? hostRefOf(target.tab) : null;
     const dialect = dialectOf(target?.tab.local?.kind);
@@ -517,7 +464,6 @@ export class TurnRunner {
     let edited: string | null = null;
     let judged = false;
     if (mustAsk({ kind, mode, allowed, mcp })) {
-      // AI-47: in Auto, the judge decides first whether the card shows, unless a hard rule shows it.
       const auto: AutoOutcome | null =
         mode === "auto" ? await this.judge(convId, call, kind, mcp) : { run: false, ask: null, judged: false };
       if (!auto || !this.acting) return;
@@ -526,8 +472,8 @@ export class TurnRunner {
         const d = await this.wait(call.id, "approval", mcp, auto.ask);
         if (!this.acting || d.kind === "stop") return;
         if (d.kind === "reject") {
-          // AI-47: Auto asks about the response's later calls; their verdicts asked for ahead are dropped, so
-          // that no result stores one.
+          // Auto asks about the response's later calls; their verdicts asked for ahead are dropped, so that no result
+          // stores one.
           this.rejected = true;
           this.verdicts.clear();
           this.setCall({ id: call.id, state: "running" });
@@ -560,10 +506,8 @@ export class TurnRunner {
   }
 
   /**
-   * §13.1: room on the tab for a call that runs alone, when it opens an exec channel or searches the web. The tab's
-   * other conversations may hold all of it with their own calls (AI-07); the call then waits, queued, and no longer
-   * shows the card it was approved on. Resolves with what gives the room back once the call ends, or null when the
-   * turn stopped meanwhile.
+   * The tab's other conversations may hold all of it with their own calls; the call then waits, queued, and no
+   * longer shows the card it was approved on.
    */
   private async enterRoom(callId: string, kind: ToolKind): Promise<(() => void) | null> {
     const limit = limitOf(kind, searchesNatively(useAi.getState().catalog.settings));
@@ -573,11 +517,9 @@ export class TurnRunner {
   }
 
   /**
-   * AI-47: what Auto mode does with a call manual approval would ask about. A hard rule, or a call the user
-   * rejected earlier in the response, shows the card at once, without the judge; otherwise the call waits for
-   * the judge's verdict (`judging`), asked for here or ahead (`prefetch`), runs on `run`, and shows the card with
-   * the verdict on `ask`. A switch to manual approval meanwhile applies to the call (§13.5): its card shows as in
-   * manual approval, and its result goes without the verdict. Null when the turn stopped meanwhile.
+   * A hard rule, or a call the user rejected earlier in the response, shows the card at once, without the
+   * judge. A switch to manual approval meanwhile applies to the call (§13.5): its card shows as in manual
+   * approval, and its result goes without the verdict.
    */
   private async judge(
     convId: string,
@@ -588,7 +530,7 @@ export class TurnRunner {
     const prefetched = this.verdicts.get(call.id);
     this.verdicts.delete(call.id);
     const screen = kind === "send_input" ? this.screenLines() : null;
-    // A `call_mcp_tool` call's rules read the arguments of the tool it names (AI-45).
+    // A `call_mcp_tool` call's rules read the arguments of the tool it names.
     const args = parseArgs(shownCall(call).arguments) ?? {};
     const dialect = dialectOf(this.target()?.tab.local?.kind);
     const rule: HardRule | null =
@@ -611,18 +553,15 @@ export class TurnRunner {
       : { run: false, ask: { verdict }, judged: true };
   }
 
-  /** AI-47: asks the judge about a call; an error asking is a verdict that asks, saying so. */
   private askJudge(convId: string, callId: string, screen: string | null): Promise<AiAutoVerdict> {
     return api.ai_judge(convId, callId, screen).catch(failedVerdict);
   }
 
   /**
-   * AI-47: in Auto, asks the judge about a response's calls as soon as it arrives, so that their answers
-   * mostly overlap (the judge reads no result of the response's own calls, so none waits for an earlier call):
-   * each `run_command`, `edit_file`, `write_file` and `fetch_url` call that, as far as can be told now, will reach
-   * it (it asks, no approval covers it, and no hard rule sends it to the card). Not `send_input`, whose judge and
-   * hard rules read the screen as it is when the call's turn comes, nor MCP calls, whose tool is resolved first. A
-   * call that ends up not taking its verdict stores its result without it.
+   * The judge reads no result of the response's own calls, so none waits for an earlier call and the answers
+   * mostly overlap. Not `send_input`, whose judge and hard rules read the screen as it is when the call's turn
+   * comes, nor MCP calls, whose tool is resolved first. A call that ends up not taking its verdict stores its
+   * result without it.
    */
   private prefetch(convId: string, calls: readonly AiToolCall[]) {
     if (callMode(this.mode, getSlot(this.slotId).mode) !== "auto") return;
@@ -641,19 +580,16 @@ export class TurnRunner {
     }
   }
 
-  /** AI-47: the last lines of the turn's terminal, which a `send_input` call's judge and hard rules read. */
   private screenLines(): string | null {
     const term = this.target()?.session?.term;
     return term ? screenTail(term.buffer.active, term.rows) : null;
   }
 
-  /** Answers a call with an error result, without asking or running it. */
   private async answer(convId: string, callId: string, content: string) {
     this.setCall({ id: callId, state: "running" });
     await this.report(convId, callId, { status: "error", content, edited_arguments: null, judged: false });
   }
 
-  /** Always allow on the card (AI-19, AI-31): stored on this device, then the call runs. */
   private async alwaysAllow(scope: Scope, host: HostRef | null, mcp: McpToolInfo | null) {
     try {
       if (scope.kind === "mcp" && mcp) await api.mcp_set_always_allow(mcp.server_id, mcp.tool.tool, true);
@@ -664,7 +600,6 @@ export class TurnRunner {
     }
   }
 
-  /** Runs a call; `judged`: Auto decided it (AI-47), so its result goes with the judge's verdict. */
   private async execute(convId: string, call: AiToolCall, kind: ToolKind, edited: string | null, judged: boolean) {
     const args = edited ?? call.arguments;
     const error = (content: string): AiToolResultInput => ({
@@ -696,12 +631,12 @@ export class TurnRunner {
         if (!result || !this.active) return;
         return this.report(convId, call.id, { ...result, edited_arguments: edited, judged });
       }
-      // AI-08: tools use the tab's current session, so they follow a reconnect.
+      // Tools use the tab's current session, so they follow a reconnect.
       const sessionId = target?.tab.status === "connected" ? target.tab.sessionId : null;
       const { entry, dropped_file_changes } = await api.ai_tool_run(convId, call.id, sessionId, edited, judged);
       this.addEntry(entry);
-      // AI-41: a write that began keeps a snapshot, which the call's block can now revert, also when it failed
-      // partway. Keeping it may have dropped older ones over the size limit, of any conversation.
+      // A write that began keeps a snapshot, which the call's block can now revert, also when it failed partway.
+      // Keeping it may have dropped older ones over the size limit, of any conversation.
       if (dropped_file_changes) refreshAllFileChanges();
       else if (kind === "edit_file" || kind === "write_file") void refreshFileChanges(convId);
     } catch (e) {
@@ -720,7 +655,6 @@ export class TurnRunner {
   }
 }
 
-/** The user's answer to an approval card (AI-17). */
 export function decideCall(slotId: string, decision: Decision) {
   runners.get(slotId)?.decide(decision);
 }

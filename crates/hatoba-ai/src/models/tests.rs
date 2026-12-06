@@ -1,5 +1,3 @@
-//! Model listing and Test Connection against a mock server.
-
 use serde_json::json;
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -48,7 +46,6 @@ async fn chat_completions_list_reads_ids_names_and_limits() {
     assert_eq!(
         models,
         vec![
-            // What the list leaves out of a well-known model comes from models.dev.
             ModelInfo {
                 id: "gpt-4.1".into(),
                 name: "gpt-4.1".into(),
@@ -57,7 +54,6 @@ async fn chat_completions_list_reads_ids_names_and_limits() {
                 efforts: Some(vec![]),
                 adaptive_thinking: None,
             },
-            // What it says wins, and Anthropic's levels stay unknown on Chat Completions.
             ModelInfo {
                 id: "anthropic/claude-sonnet-4.5".into(),
                 name: "Anthropic: Claude Sonnet 4.5".into(),
@@ -134,7 +130,6 @@ async fn anthropic_list_follows_pages() {
                 Some(1_000_000),
                 Some(128_000)
             ),
-            // The page left the limits out; models.dev has them.
             (
                 "claude-sonnet-4-6",
                 "Claude Sonnet 4.6",
@@ -180,7 +175,6 @@ async fn anthropic_list_reads_thinking_levels_and_adaptive_thinking() {
                         "enabled": level(true), "adaptive": level(false)}},
                     "effort": {"supported": false, "low": level(false)}}},
                 {"id": "claude-3-haiku", "capabilities": {"thinking": level(false)}},
-                // An Anthropic-compatible vendor: no capabilities, or ones without these trees.
                 {"id": "vendor-model"},
                 {"id": "vendor-other", "capabilities": {"effort": {"supported": true}}}
             ],
@@ -409,7 +403,6 @@ async fn test_connection_tells_failures_apart() {
         assert_eq!(outcome.status, Some(status));
     }
 
-    // A 404 that names no model is a wrong path, and listing has no model to be unknown.
     let wrong_path = outcome_for(
         404,
         json!({"error": {"message": "Invalid URL (POST /v1/chat/completion)"}}),
@@ -438,7 +431,6 @@ async fn test_connection_tells_failures_apart() {
 #[tokio::test]
 async fn test_connection_network_and_url_failures() {
     let http = http_client();
-    // Nothing listens on port 9 of the loopback address.
     let closed = provider("http://127.0.0.1:9/v1".into(), Protocol::ChatCompletions);
     let outcome = test_connection(&http, &closed, Some("m"), &CancellationToken::new()).await;
     assert_eq!(outcome.failure, Some(TestFailure::Network), "{outcome:?}");
@@ -517,7 +509,6 @@ fn classification_of_errors() {
     );
 }
 
-/// A server that takes 30 s to answer anything.
 async fn slow_server() -> MockServer {
     let server = MockServer::start().await;
     Mock::given(wiremock::matchers::any())
@@ -531,7 +522,6 @@ async fn slow_server() -> MockServer {
     server
 }
 
-/// A token that fires after 200 ms, like a lock arriving while a request is in flight.
 fn cancel_soon() -> CancellationToken {
     let cancel = CancellationToken::new();
     let later = cancel.clone();
@@ -567,7 +557,6 @@ async fn cancelling_aborts_the_model_list_and_the_test_connection() {
         "each request was dropped when the token fired, not after the 30 s the server takes"
     );
 
-    // A token that has fired already: nothing is sent.
     let before = server.received_requests().await.unwrap().len();
     let fired = CancellationToken::new();
     fired.cancel();
@@ -629,7 +618,6 @@ async fn system_one_lists_typesafe_and_openai_shaped_models() {
         })))
         .mount(&server)
         .await;
-    // A base URL that names the endpoint lists the models next to it.
     for base in [
         format!("{}/v1", server.uri()),
         format!("{}/v1/systemone", server.uri()),
@@ -696,7 +684,6 @@ async fn system_one_test_connection_sends_one_decision() {
     assert!(body["state"].is_string());
     assert_eq!(body["questions"]["blue"]["type"], "noul");
 
-    // Failures are told apart as for the other protocols.
     let outcome_of = |status: u16, body: Value| async move {
         let server = MockServer::start().await;
         Mock::given(wiremock::matchers::any())
@@ -730,14 +717,9 @@ async fn system_one_test_connection_sends_one_decision() {
     assert_eq!(closed.failure, Some(TestFailure::Network));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Well-known models (AI-03)
-// ---------------------------------------------------------------------------------------------
-
 #[tokio::test]
 async fn a_gateway_list_of_bare_ids_gets_limits_and_levels_from_models_dev() {
     use Effort::{High, Low, Medium, Xhigh};
-    // New API's OpenAI-format list: no limits or capabilities, whatever the model.
     let server = MockServer::start().await;
     let item = |id: &str| {
         json!({"id": id, "object": "model", "created": 1_626_777_600, "owned_by": "custom",
@@ -795,7 +777,6 @@ async fn a_gateway_list_of_bare_ids_gets_limits_and_levels_from_models_dev() {
         ]
     );
 
-    // Its Anthropic-format list: id, created_at, display_name and type.
     let server = MockServer::start().await;
     let item = |id: &str| {
         json!({"id": id, "created_at": "2026-04-16T00:00:00Z", "display_name": id,
@@ -851,8 +832,6 @@ async fn a_gateway_list_of_bare_ids_gets_limits_and_levels_from_models_dev() {
     );
 }
 
-/// models.dev's `api.json` in small: the vendors' own providers, a gateway, and entries that are
-/// left out.
 fn models_dev_data() -> serde_json::Value {
     let effort = |values: &[&str]| json!({"type": "effort", "values": values});
     let budget = json!({"type": "budget_tokens", "max": 32_000});
@@ -882,9 +861,7 @@ fn models_dev_data() -> serde_json::Value {
                 1_050_000, 128_000, json!([effort(&["medium", "high", "xhigh"])])),
             "gpt-4o": {"limit": {"context": 128_000, "output": 16_384}, "reasoning": false},
             "o3-mini": model(200_000, 100_000, json!([effort(&["low", "medium", "high"])])),
-            // No context window: an image model.
             "chatgpt-image-latest": {"limit": {"context": 0, "output": 0}, "reasoning": false},
-            // Not an entry models.dev's schema allows.
             "gpt-broken": {"limit": "large"},
         }},
         "google": {"models": {
@@ -892,7 +869,6 @@ fn models_dev_data() -> serde_json::Value {
             "gemini-3.1-pro-preview": model(
                 1_048_576, 65_536, json!([effort(&["low", "medium", "high"])])),
             "gemma-4-31b-it": model(262_144, 32_768, json!([toggle])),
-            // Reasons, but models.dev does not say how.
             "gemini-omni-flash": {"limit": {"context": 131_072, "output": 65_536},
                                   "reasoning": true},
         }},
@@ -904,7 +880,6 @@ fn models_dev_data() -> serde_json::Value {
             "qwen3.8-max": model(1_000_000, 131_072,
                                  json!([toggle, effort(&["low", "medium", "xhigh"]), budget])),
             "qwen3.6-plus": model(1_000_000, 65_536, json!([toggle, budget])),
-            // Moonshot's model on Model Studio: Moonshot's own entry counts.
             "kimi-k3": {"limit": {"context": 1_048_576, "output": 1_048_576}, "reasoning": true,
                         "reasoning_options": [effort(&["high"])],
                         "canonical_model_id": "moonshotai/kimi-k3"},
@@ -914,7 +889,6 @@ fn models_dev_data() -> serde_json::Value {
                         "reasoning_options": [effort(&["low", "high", "max"])],
                         "canonical_model_id": "moonshotai/kimi-k3"},
         }},
-        // A gateway's entries never count.
         "openrouter": {"models": {
             "anthropic/claude-opus-4.8": model(200_000, 32_000, json!([effort(&["low"])])),
             "house/model": model(8_192, 4_096, json!([])),
@@ -958,8 +932,6 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
             "{id}"
         );
     }
-    // A later version is not the one before it, a version is not its family, and a gateway's
-    // own entries are not kept.
     for id in [
         "claude-opus-5-7",
         "claude-opus-4-9",
@@ -968,7 +940,6 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
         "gpt-50",
         "gemini-2.6-pro",
         "o5",
-        // ChatGPT's chat models do not reason as their namesakes do.
         "gpt-5-chat-latest",
         "openai/gpt-5.5-chat",
         "house/model",
@@ -982,27 +953,23 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
             assert_eq!(known(id, protocol), None, "{id} on {protocol:?}");
         }
     }
-    // The longest key wins: each version and variant has its own.
     let efforts = |id: &str, protocol| known(id, protocol).and_then(|m| m.efforts);
     let adaptive = |id: &str| known(id, Protocol::Anthropic).and_then(|m| m.adaptive_thinking);
     assert_eq!(
         efforts("claude-opus-4-6", Protocol::Anthropic),
         Some(vec![Low, Medium, High, Max])
     );
-    // Adaptive thinking came with the `max` level in Claude 4.6.
     assert_eq!(adaptive("claude-opus-4-6"), Some(true));
     assert_eq!(
         efforts("claude-opus-4-5", Protocol::Anthropic),
         Some(vec![Low, Medium, High])
     );
     assert_eq!(adaptive("claude-opus-4-5"), Some(false));
-    // Thinking with a token budget only: no level.
     assert_eq!(
         efforts("claude-sonnet-4-5-20250929", Protocol::Anthropic),
         Some(vec![])
     );
     assert_eq!(adaptive("claude-sonnet-4-5"), Some(false));
-    // `minimal` and `none` have no level; the context window is the input limit.
     assert_eq!(
         known("gpt-5-2025-08-07", Protocol::Responses),
         Some(KnownModel {
@@ -1040,7 +1007,6 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
             adaptive_thinking: None,
         })
     );
-    // Google's OpenAI compatibility turns a level into Gemini 2.5's budget.
     assert_eq!(
         efforts("gemini-2.5-pro", Protocol::ChatCompletions),
         Some(vec![Low, Medium, High])
@@ -1054,7 +1020,6 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
             .map(|m| (m.context_window, m.efforts)),
         Some((Some(131_072), None))
     );
-    // DeepSeek takes the same levels in both of its formats.
     for protocol in [Protocol::Anthropic, Protocol::ChatCompletions] {
         assert_eq!(
             efforts("deepseek-ai/DeepSeek-V4-Pro", protocol),
@@ -1078,13 +1043,11 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
         efforts("qwen3.6-plus", Protocol::ChatCompletions),
         Some(vec![])
     );
-    // Kimi K3 as Moonshot lists it, not as Model Studio does.
     assert_eq!(
         known("moonshotai/Kimi-K3", Protocol::ChatCompletions)
             .map(|m| (m.max_output_tokens, m.efforts)),
         Some((Some(262_144), Some(vec![Low, High, Max])))
     );
-    // The levels are those of the vendor's own format: elsewhere only the limits apply.
     assert_eq!(
         known("anthropic/claude-opus-4.8", Protocol::ChatCompletions),
         Some(KnownModel {
@@ -1097,7 +1060,6 @@ fn known_models_match_ids_with_vendor_prefixes_and_suffixes_but_not_other_versio
         known("gpt-5.5", Protocol::Anthropic).map(|m| (m.context_window, m.efforts)),
         Some((Some(1_050_000), None))
     );
-    // A System One model only decides (AI-47).
     assert_eq!(known("gpt-5.5", Protocol::SystemOne), None);
 }
 
@@ -1124,7 +1086,6 @@ fn newer_models_dev_data_wins_and_keeps_what_it_dropped() {
     .catalog
     .over(&older);
     let known = |id: &str| newer.lookup(id, Protocol::Responses);
-    // New, changed, and dropped since: the older data still knows it.
     assert!(newer.knows("claude-opus-5"));
     assert_eq!(
         known("gpt-5").map(|m| (m.max_output_tokens, m.efforts)),
@@ -1139,7 +1100,6 @@ fn newer_models_dev_data_wins_and_keeps_what_it_dropped() {
 #[test]
 fn models_dev_data_keeps_what_it_needs_and_refuses_what_is_not_its_data() {
     let full = models_dev::ModelsDev::parse(models_dev_data().to_string().as_bytes()).unwrap();
-    // What it keeps reads back the same, without the gateway, the costs and the other labs.
     let kept = models_dev::ModelsDev::parse(full.json.as_bytes()).unwrap();
     assert_eq!(kept.json, full.json);
     assert_eq!(kept.catalog.len(), full.catalog.len());
@@ -1161,7 +1121,6 @@ fn models_dev_data_keeps_what_it_needs_and_refuses_what_is_not_its_data() {
 
 #[test]
 fn the_bundled_snapshot_knows_the_vendors_current_models() {
-    // What any snapshot says, whenever it was refreshed.
     let opus = known_model("claude-opus-4-8", Protocol::Anthropic).unwrap();
     assert_eq!(opus.context_window, Some(1_000_000));
     assert_eq!(opus.efforts.as_deref(), Some(&Effort::ALL[..]));

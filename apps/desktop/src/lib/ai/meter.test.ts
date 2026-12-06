@@ -27,7 +27,7 @@ const assistant = (id: string, usage: AiUsage | null, model = "m1"): AiEntryView
 });
 const M1 = { provider_id: "p", model_id: "m1" };
 
-describe("context meter (AI-20)", () => {
+describe("context meter", () => {
   it("adds an estimate for text after the last reported usage", () => {
     const entries = [
       user("1", "hi"),
@@ -67,7 +67,7 @@ describe("context meter (AI-20)", () => {
     ).toBe(true);
   });
 
-  it("counts only entries from context_start (AI-21)", () => {
+  it("counts only entries from context_start", () => {
     const entries = [
       user("1", "a".repeat(4000)),
       assistant("2", { input_tokens: 5000, output_tokens: 500, estimated: false }),
@@ -104,7 +104,7 @@ describe("token helpers", () => {
   });
 });
 
-describe("how the next message fits (AI-35)", () => {
+describe("how the next message fits", () => {
   const state = (tokens: number, window: number | null) => ({
     tokens,
     window,

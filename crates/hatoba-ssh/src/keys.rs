@@ -1,9 +1,4 @@
-//! Private key import, generation and fingerprints (KEY-01, KEY-02, WIN-09).
-//!
-//! Supported input formats: OpenSSH (plain or encrypted), PEM (PKCS#1 RSA,
-//! SEC1 EC, PKCS#8, encrypted PKCS#8, legacy `Proc-Type: 4,ENCRYPTED`
-//! PKCS#1/SEC1 with AES-CBC) and PuTTY `.ppk` v2/v3. Everything but OpenSSH
-//! input is re-encoded as an unencrypted OpenSSH private key.
+//! Everything but OpenSSH input is re-encoded as an unencrypted OpenSSH private key.
 
 use std::fmt;
 
@@ -17,51 +12,37 @@ use zeroize::Zeroizing;
 
 use crate::ppk;
 
-/// Key family, serialized as `"ed25519" | "ecdsa" | "rsa"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum KeyAlgorithm {
-    /// Ed25519.
     Ed25519,
-    /// ECDSA (NIST P-256 / P-384 / P-521).
     Ecdsa,
-    /// RSA.
     Rsa,
 }
 
-/// Which kind of key [`generate_key`] should create.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GenerateKind {
-    /// Ed25519 (recommended).
     Ed25519,
-    /// RSA with a 4096-bit modulus (slow to generate).
+    /// Slow to generate.
     Rsa4096,
 }
 
-/// Why a private key could not be parsed. Drives the messages for KEY-01.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum KeyError {
-    /// The text is not a private key format this crate understands.
     #[error("unsupported key format")]
     UnsupportedFormat,
-    /// The key is encrypted and no passphrase was supplied.
     #[error("the key is encrypted and needs a passphrase")]
     PassphraseRequired,
-    /// A passphrase was supplied but it does not decrypt the key.
     #[error("wrong passphrase")]
     WrongPassphrase,
-    /// The key (or cipher/KDF) uses an algorithm that is not supported.
     #[error("unsupported key algorithm: {0}")]
     UnsupportedAlgorithm(String),
-    /// The data looks like a key of a known format but is corrupt.
     #[error("invalid key: {0}")]
     Invalid(String),
 }
 
-/// A validated private key plus the metadata the vault stores about it.
 #[derive(Clone)]
 pub struct ParsedKey {
-    /// Key family.
     pub algorithm: KeyAlgorithm,
     /// Key size in bits (256 for Ed25519, curve size for ECDSA, modulus size for RSA).
     pub bits: u32,
@@ -69,13 +50,9 @@ pub struct ParsedKey {
     /// (possibly passphrase-encrypted, see `encrypted`); for every other
     /// format it is the re-encoded, unencrypted key.
     pub openssh_private: Zeroizing<String>,
-    /// Whether `openssh_private` still needs the passphrase.
     pub encrypted: bool,
-    /// `ssh-ed25519 AAAA... comment`
     pub public_openssh: String,
-    /// `SHA256:...` fingerprint (unpadded base64, same as `ssh-keygen -l`).
     pub fingerprint: String,
-    /// Comment stored in the key (may be empty).
     pub comment: String,
 }
 
@@ -93,12 +70,10 @@ impl fmt::Debug for ParsedKey {
     }
 }
 
-/// How the input text is encoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Format {
     OpenSsh,
     Ppk,
-    /// PKCS#1 / SEC1 / PKCS#8 PEM, possibly encrypted.
     Pem {
         legacy_encrypted: bool,
         pkcs8_encrypted: bool,
@@ -132,13 +107,10 @@ fn detect(text: &str) -> Result<Format, KeyError> {
     }
 }
 
-/// An empty passphrase is treated as "no passphrase".
 fn normalize_passphrase(passphrase: Option<&str>) -> Option<&str> {
     passphrase.filter(|p| !p.is_empty())
 }
 
-/// Decodes any supported private key text. Returns the key and whether the
-/// input was passphrase-protected.
 fn decode(text: &str, passphrase: Option<&str>) -> Result<(PrivateKey, Format, bool), KeyError> {
     let passphrase = normalize_passphrase(passphrase);
     let format = detect(text)?;
@@ -205,8 +177,6 @@ fn map_russh_key_error(e: russh::keys::Error, encrypted: bool) -> KeyError {
     }
 }
 
-/// Decrypts a legacy OpenSSL-style encrypted PEM (`Proc-Type: 4,ENCRYPTED` /
-/// `DEK-Info`) and returns the same PEM without the encryption headers.
 fn decrypt_legacy_pem(text: &str, passphrase: &str) -> Result<Zeroizing<String>, KeyError> {
     use aes::cipher::block_padding::Pkcs7;
     use aes::cipher::{BlockModeDecrypt, KeyIvInit};
@@ -314,7 +284,6 @@ fn decode_hex(s: &str) -> Result<Vec<u8>, KeyError> {
         .collect()
 }
 
-/// Family and size of a decoded key, or [`KeyError::UnsupportedAlgorithm`].
 fn describe(key: &PrivateKey) -> Result<(KeyAlgorithm, u32), KeyError> {
     match key.algorithm() {
         Algorithm::Ed25519 => Ok((KeyAlgorithm::Ed25519, 256)),
@@ -359,11 +328,7 @@ fn build_parsed(
     })
 }
 
-/// Parses a private key in any supported format.
-///
-/// `passphrase` is required for encrypted keys; an empty string counts as
-/// "none". Errors tell the user what to fix: [`KeyError::PassphraseRequired`],
-/// [`KeyError::WrongPassphrase`], [`KeyError::UnsupportedFormat`], ...
+/// `passphrase` is required for encrypted keys; an empty string counts as "none".
 pub fn parse_private_key(text: &str, passphrase: Option<&str>) -> Result<ParsedKey, KeyError> {
     let (key, format, was_encrypted) = decode(text, passphrase)?;
     if format == Format::OpenSsh {
@@ -383,16 +348,11 @@ pub fn parse_private_key(text: &str, passphrase: Option<&str>) -> Result<ParsedK
     build_parsed(&key, pem, false)
 }
 
-/// Loads the key used to authenticate a connection (any supported format).
 pub(crate) fn load_for_auth(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     decode(text, passphrase).map(|(key, ..)| key)
 }
 
-/// Generates a new key pair (KEY-02). RSA 4096 can take seconds to minutes;
-/// call from `spawn_blocking`.
-///
-/// With a passphrase the private key is encrypted (AES-256-CTR, bcrypt-pbkdf)
-/// and [`ParsedKey::encrypted`] is `true`.
+/// RSA 4096 can take seconds to minutes; call from `spawn_blocking`.
 pub fn generate_key(
     kind: GenerateKind,
     comment: &str,
@@ -426,15 +386,12 @@ pub fn generate_key(
     build_parsed(&key, pem, passphrase.is_some())
 }
 
-/// SHA-256 fingerprint (`SHA256:...`, unpadded base64) of a public key given
-/// either as an OpenSSH line (`ssh-ed25519 AAAA... comment`) or as the bare
-/// base64 blob. Returns an empty string if the input is not a valid key blob;
-/// use [`try_fingerprint_sha256`] to detect that.
+/// Returns an empty string if the input is not a valid key blob; use [`try_fingerprint_sha256`] to
+/// detect that.
 pub fn fingerprint_sha256(public_openssh_line_or_blob: &str) -> String {
     try_fingerprint_sha256(public_openssh_line_or_blob).unwrap_or_default()
 }
 
-/// Fallible variant of [`fingerprint_sha256`].
 pub fn try_fingerprint_sha256(public_openssh_line_or_blob: &str) -> Result<String, KeyError> {
     let mut tokens = public_openssh_line_or_blob.split_whitespace();
     let first = tokens.next().ok_or(KeyError::UnsupportedFormat)?;

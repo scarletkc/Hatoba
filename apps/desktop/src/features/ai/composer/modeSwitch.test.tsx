@@ -82,7 +82,7 @@ function render(): HTMLButtonElement {
 const item = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("[role=menu] button")].find((b) => b.textContent?.startsWith(label));
 
-describe("the permission mode switch (AI-16, AI-47)", () => {
+describe("the permission mode switch", () => {
   it("offers Auto only once a judge is chosen, and links to Settings → AI until then", () => {
     const button = render();
     act(() => button.click());

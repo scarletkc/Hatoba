@@ -27,7 +27,6 @@ function pending<T>(): Pending<T> {
   return { promise, resolve, reject };
 }
 
-/** The backend's answers to the reads, in the order they were made. */
 let reads: Pending<string>[] = [];
 let shown: string[] = [];
 let hook: FreshReads;
@@ -57,7 +56,6 @@ function mount() {
   unmount = () => root.unmount();
 }
 
-/** Answers read `i` and lets the hook handle the answer. */
 async function answer(i: number, data: string) {
   await act(async () => reads[i].resolve(data));
 }

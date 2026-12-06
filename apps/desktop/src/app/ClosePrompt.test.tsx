@@ -185,7 +185,6 @@ describe("useTrayMenu", () => {
     useUpdate.setState({ result: found("0.2.0") });
     await render(<Menu />);
     await act(async () => backend.trayUpdate!());
-    // No session or transfer would end, so it installs without asking.
     expect(backend.calls).toEqual(["settings:true:about", "install"]);
   });
 

@@ -22,11 +22,6 @@ function pageKey(page: Page): Key {
   }
 }
 
-/**
- * The home tab's navigation rail, as in Microsoft Store and Teams: the places that hold data, each an icon over its
- * name, and Cloud Sync at the bottom, whose icon is the sync status. Groups, tags and favorites narrow the hosts page
- * itself; Lock and Settings are in the title bar.
- */
 export function Sidebar() {
   const t = useT();
   const page = useApp((st) => st.page);

@@ -13,12 +13,11 @@ import {
 } from "@/lib/envVars";
 import s from "./EnvVarsSection.module.css";
 
-/** Id of the field the host editor focuses when a variable keeps the form from saving. */
 export const ENV_FOCUS_ID = "host-env";
 
 /**
- * "Environment Variables" section of the host editor (SSH-14). The rows are part of the host form and saved with it.
- * An empty name is only a problem once the user tried to save (`showEmpty`); everything else shows as it is typed.
+ * An empty name is only a problem once the user tried to save (`showEmpty`); everything else shows as
+ * it is typed.
  */
 export function EnvVarsSection({
   rows,
@@ -29,12 +28,9 @@ export function EnvVarsSection({
   onChange,
 }: {
   rows: EnvRow[];
-  /** Index for index with `rows`. */
   problems: (EnvRowProblem | null)[];
-  /** The names and values take more than `ENV_MAX_BYTES` together. */
   tooLarge: boolean;
   showEmpty: boolean;
-  /** What the backend refused, if it did. */
   error?: string | null;
   onChange: (rows: EnvRow[]) => void;
 }) {

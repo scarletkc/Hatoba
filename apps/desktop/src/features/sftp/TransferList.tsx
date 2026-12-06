@@ -5,7 +5,6 @@ import { cx } from "@/lib/cx";
 import { formatProgress, useTransfers, type TransferItem } from "@/session/transfers";
 import s from "./TransferList.module.css";
 
-/** The "Transfers" section at the bottom of the SFTP panel (SFTP-02). */
 export function TransferList({ sessionId }: { sessionId: string }) {
   const t = useT();
   const all = useTransfers((st) => st.items);

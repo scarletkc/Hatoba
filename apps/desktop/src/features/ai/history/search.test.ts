@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { highlightParts, oneLine } from "./search";
 
-describe("search highlights (AI-24)", () => {
+describe("search highlights", () => {
   it("marks every case-insensitive match", () => {
     expect(highlightParts("Nginx 502 on nginx", "NGINX")).toEqual([
       { text: "Nginx", match: true },

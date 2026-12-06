@@ -14,7 +14,6 @@ import { hostConnected, startConnectionListeners } from "./connections";
 import { askPassword, askSecret } from "./prompts";
 import { needsPassphrase, needsPassword } from "./session";
 
-/** Every host's saved forwards (FWD-05); `null` until read. */
 const useRules = create<{ rules: ForwardView[] | null; loadFailed: boolean }>(() => ({
   rules: null,
   loadFailed: false,
@@ -32,7 +31,6 @@ export async function loadForwardRules(): Promise<void> {
   }
 }
 
-/** A rule was saved. */
 export function putForwardRule(saved: ForwardView) {
   stamp++;
   useRules.setState(({ rules }) => {
@@ -43,7 +41,6 @@ export function putForwardRule(saved: ForwardView) {
   });
 }
 
-/** A rule was deleted. */
 export function dropForwardRule(id: string) {
   stamp++;
   useRules.setState(({ rules }) => ({ rules: rules && rules.filter((x) => x.id !== id) }));
@@ -57,7 +54,6 @@ export function useForwardRules(): { rules: ForwardView[] | null; loadFailed: bo
   return { rules, loadFailed };
 }
 
-/** The host's saved forwards; `null` until read. */
 export function useHostForwardRules(hostId: string | null): ForwardView[] | null {
   const rules = useRules((s) => s.rules);
   return useMemo(() => (hostId && rules ? rules.filter((f) => f.host_id === hostId) : null), [rules, hostId]);
@@ -82,13 +78,11 @@ export function startForwardListeners() {
   });
 }
 
-/** The Port Forwarding page in the home tab, with the host's section in view. */
 export function openForwards(hostId: string | null) {
   useApp.getState().navigate({ kind: "forwards", hostId });
   useTabs.getState().activate("home");
 }
 
-/** A toast while the window has the focus, else a system notification, which opens the host's forwards. */
 async function notifyLost({ host_id, host_name, error }: ForwardsLostEvent) {
   const reason = errorMessage(t, error);
   if (await windowFocused()) {
@@ -104,11 +98,7 @@ async function notifyLost({ host_id, host_name, error }: ForwardsLostEvent) {
     .catch(() => {});
 }
 
-/**
- * Starts a saved forward on the host's connection (SSH-16) and resolves to its local port, or to null when the user
- * cancels a question. With nothing open on the host, it connects, asking what its sign-in needs as a terminal does
- * (SSH-03).
- */
+/** With nothing open on the host, it connects, asking what its sign-in needs as a terminal does. */
 export async function startForward(hostId: string, forwardId: string): Promise<number | null> {
   startForwardListeners();
   const host = hostById(hostId);
@@ -119,7 +109,6 @@ export async function startForward(hostId: string, forwardId: string): Promise<n
   for (let round = 0; ; round++) {
     try {
       const port = await api.forward_start(hostId, forwardId, { password, passphrase });
-      // HOST-06: the host was connected to.
       if (!connected)
         void useVaultData
           .getState()

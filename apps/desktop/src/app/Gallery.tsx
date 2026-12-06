@@ -51,15 +51,10 @@ type Theme = "light" | "dark";
 
 const params = new URLSearchParams(location.search);
 
-/** Shows the document in this theme and density, without saving either to the app's preferences. */
 function show(appearance: Theme, density: "regular" | "compact") {
   applyPrefs({ ...useApp.getState().prefs, appearance, density });
 }
 
-/**
- * Every primitive and pattern in `components/`, in each state, for checking a change to them at a glance
- * (`pnpm dev`, then `/?gallery`). Development builds only (main.tsx).
- */
 export function Gallery() {
   const embedded = params.has("embed");
   const [mode, setMode] = useState<Theme | "both">(() => (params.get("theme") as Theme | null) ?? "light");
@@ -128,7 +123,6 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** One labelled line of specimens. */
 function Line({ label, children, column }: { label: string; children: ReactNode; column?: boolean }) {
   return (
     <div className={g.line}>

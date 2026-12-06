@@ -12,10 +12,6 @@ import { startForward, stopForward, useHostForwardRules } from "@/session/forwar
 import { useStatusPopover } from "./popover";
 import s from "./ForwardsPopover.module.css";
 
-/**
- * The status bar's port forwarding popover (FWD-01/02): this host's saved forwards, which run on the connection the
- * tab shares (SSH-16), with start / stop / retry for each.
- */
 export function ForwardsPopover({
   anchor,
   hostId,
@@ -35,7 +31,6 @@ export function ForwardsPopover({
   // What each forward is busy with, so a stop that clears it from the connection first doesn't read as a start.
   const [busy, setBusy] = useState<Readonly<Record<string, "start" | "stop">>>({});
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
-  // Re-measured as rows appear.
   const { pos, locked } = useStatusPopover(ref, anchor, onClose, "[data-forwards-trigger]", [saved, conn, errors]);
 
   const setBusyFor = (id: string, action: "start" | "stop" | null) =>
@@ -132,9 +127,7 @@ function ForwardRow({
   forward: ForwardView;
   /** The forward while it runs, as it started: an edit to its rule applies at its next start. */
   running: RunningForwardView | null;
-  /** Why it failed to start. */
   error: string | null;
-  /** What the row is waiting on, if anything. */
   busy: "start" | "stop" | null;
   onStart(): void;
   onStop(): void;
@@ -149,7 +142,6 @@ function ForwardRow({
   const remote = kind === "remote";
   const local = active?.address ?? hostPort(f.bind_address, f.bind_port || t("terminal.fwd.autoPort"));
   const dest = forwardDest(t, f, active);
-  // Under a name, the addresses share one line as its detail.
   const named = f.name !== "";
   const address =
     running && !remote ? (

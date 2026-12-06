@@ -6,7 +6,7 @@ import type { GroupView, HostView } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockDeps } from "./shared";
 
-/** The room between neighbouring places in the custom order, as `PLACE_STEP` in Rust (HOST-16). */
+/** As `PLACE_STEP` in Rust. */
 const PLACE_STEP = 1 << 16;
 
 type HostsApi = Pick<
@@ -38,14 +38,12 @@ export interface HostsMockDeps extends Pick<MockDeps, "state" | "needUnlocked" |
 export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(after?: string): number } {
   const { state, needUnlocked, id, touch, platform, onHostDeleted } = ctx;
 
-  /** Numbers the hosts and Telnet hosts in `order` again, in that order (HOST-16). */
   function arrangeHosts(order: string[]) {
     const place = new Map(order.map((hid, i) => [hid, (i + 1) * PLACE_STEP]));
     state.hosts = state.hosts.map((h) => (place.has(h.id) ? { ...h, sort: place.get(h.id)! } : h));
     state.telnetHosts = state.telnetHosts.map((h) => (place.has(h.id) ? { ...h, sort: place.get(h.id)! } : h));
   }
 
-  /** The place of a host being added, as `Vault::place_new_host` gives it: after `after`, or else last. */
   function placeNewHost(after?: string): number {
     const all = [...state.hosts, ...state.telnetHosts];
     if (after && all.find((h) => h.id === after)?.sort === 0) return 0;
@@ -210,7 +208,6 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
       await delay(300);
       const chosen = D.importCandidates(source).filter((c) => ids.includes(c.id));
       for (const c of chosen) {
-        // A folder becomes a group named after its path.
         let groupId: string | null = null;
         if (c.folder) {
           const found = state.groups.find((g) => !g.parent_id && g.name.toLowerCase() === c.folder?.toLowerCase());

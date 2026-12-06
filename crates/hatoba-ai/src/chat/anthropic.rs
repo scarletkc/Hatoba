@@ -1,9 +1,5 @@
-//! Anthropic Messages stream assembly.
-//!
-//! `raw` is the content block array: each block starts as `content_block_start` sent it and
-//! takes its deltas (`text_delta`, `thinking_delta`, `signature_delta`, `input_json_delta`,
-//! `citations_delta`; unknown deltas are merged field by field), so thinking signatures,
-//! redacted thinking and block types Hatoba does not know come back unchanged on replay.
+//! Unknown deltas are merged field by field, so thinking signatures, redacted thinking and block
+//! types Hatoba does not know come back unchanged on replay.
 //!
 //! Under `display: "updates"` reasoning blocks come back empty, and a `thinking` block with text
 //! right before a tool call is a progress update the model wrote for the user: its text is
@@ -30,7 +26,6 @@ use crate::provider::ProviderConfig;
 #[derive(Debug, Default)]
 struct Block {
     value: Map<String, Value>,
-    /// `input_json_delta` fragments of a tool block, parsed at `content_block_stop`.
     partial_json: Option<String>,
     stopped: bool,
 }
@@ -45,8 +40,7 @@ struct UsageCounts {
 }
 
 impl UsageCounts {
-    /// Takes the counts present in a `usage` object (`message_delta` counts are cumulative and
-    /// override `message_start`'s).
+    /// `message_delta` counts are cumulative and override `message_start`'s.
     fn update(&mut self, usage: &Value) {
         for (key, slot) in [
             ("input_tokens", &mut self.input),
@@ -62,13 +56,10 @@ impl UsageCounts {
     }
 }
 
-/// Whether text from block `index` needs a blank line before it: there is text already, and a
-/// block of another kind came between it and this one.
 fn needs_separator(so_far: &str, last: Option<u64>, index: u64) -> bool {
     !so_far.is_empty() && last.is_some_and(|last| last != index && last + 1 != index)
 }
 
-/// Maps `stop_reason`.
 pub(crate) fn finish_of(reason: Option<&str>, has_calls: bool) -> Finish {
     match reason {
         Some("max_tokens" | "model_context_window_exceeded") => Finish::Length,
@@ -78,7 +69,6 @@ pub(crate) fn finish_of(reason: Option<&str>, has_calls: bool) -> Finish {
     }
 }
 
-/// The HTTP status an `error` event's type stands for.
 fn status_of(error_type: &str) -> u16 {
     match error_type {
         "invalid_request_error" => 400,
@@ -101,7 +91,6 @@ fn stream_error(event: &Value) -> AiError {
     }
 }
 
-/// Assembles one Anthropic Messages response.
 #[derive(Debug, Default)]
 pub(crate) struct AnthropicStream {
     blocks: BTreeMap<u64, Block>,
@@ -113,11 +102,7 @@ pub(crate) struct AnthropicStream {
     stop_reason: Option<String>,
     usage: UsageCounts,
     done: bool,
-    /// The request asked for `display: "updates"`, so thinking text right before a tool call is
-    /// a progress update.
     updates: bool,
-    /// Under `display: "updates"`, the text of the latest `thinking` block, until the next block
-    /// starts.
     held: Option<(u64, String)>,
 }
 
@@ -129,8 +114,6 @@ impl AnthropicStream {
         }
     }
 
-    /// Appends the text of a `thinking` block: reasoning, or under `display: "updates"` held
-    /// until the next block shows whether it is a progress update.
     fn push_thinking(
         &mut self,
         index: u64,
@@ -153,8 +136,6 @@ impl AnthropicStream {
         }
     }
 
-    /// Emits the held thinking text: answer text when a tool call follows it, reasoning
-    /// otherwise.
     fn release(&mut self, before_tool: bool, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
         if let Some((index, text)) = self.held.take() {
             if before_tool {
@@ -173,8 +154,7 @@ impl AnthropicStream {
         }
     }
 
-    /// Appends answer text. Adjacent text blocks (as citations produce) join directly; text
-    /// after another kind of block (a tool call, thinking) starts after a blank line.
+    /// Adjacent text blocks (as citations produce) join directly.
     fn push_text(&mut self, index: u64, text: &str, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
         if text.is_empty() {
             return;
@@ -188,7 +168,6 @@ impl AnthropicStream {
         emit(StreamEvent::Text(text.to_owned()));
     }
 
-    /// Appends reasoning, like [`Self::push_text`].
     fn push_reasoning(
         &mut self,
         index: u64,
@@ -480,15 +459,12 @@ impl Assembler for AnthropicStream {
     }
 }
 
-/// A base URL and a model ID, which a gateway may route to different upstreams.
 type UpdatesKey = (String, String);
 
-/// How many calls in a row must find `display: "updates"` refused, each time confirmed by the
-/// summarized retry, before a base URL and model get the summarized display straight away: one
-/// could be a passing error.
+/// One refusal could be a passing error, so it takes this many in a row, each confirmed by the
+/// summarized retry.
 pub(super) const UPDATES_STRIKES: u8 = 2;
 
-/// Confirmed refusals of `display: "updates"` in a row since the app started.
 static REFUSED_UPDATES: LazyLock<Mutex<HashMap<UpdatesKey, u8>>> = LazyLock::new(Mutex::default);
 
 fn refused_updates() -> std::sync::MutexGuard<'static, HashMap<UpdatesKey, u8>> {
@@ -513,14 +489,11 @@ fn note_updates_accepted(key: &UpdatesKey) {
     refused_updates().remove(key);
 }
 
-/// Logs that an Anthropic request is sent once more without `without`, with the refusal's status
-/// and not the provider's message.
+/// Logs the refusal's status and not the provider's message.
 fn log_retry(err: &AiError, without: &str) {
     tracing::info!(status = ?err.status(), without, "AI request retried");
 }
 
-/// Request builder, refusal retry state, and `display: "updates"` strike tracking for Anthropic
-/// Messages.
 pub(super) struct AnthropicAdapter {
     allow_raw: bool,
     with_effort: bool,

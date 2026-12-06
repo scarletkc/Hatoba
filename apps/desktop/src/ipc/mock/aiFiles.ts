@@ -8,7 +8,6 @@ import { CUT_SHORT, DISK_COMMAND, MAINTENANCE, type AiMockCtx, type Conv } from 
 
 type AiFilesApi = Pick<HatobaApi, "ai_file_preview" | "ai_file_changes" | "ai_file_change_diff" | "ai_file_revert">;
 
-/** AI-41: what each edit or write that ran changed, by conversation, like Rust's snapshots. */
 interface Snapshot {
   change: AiFileChange;
   tool: string;
@@ -48,7 +47,6 @@ const fileLines = (text: string) =>
         .split("\n")
         .map((l) => l.replace(/\r$/, ""));
 
-/** The file after an edit or a write, or the error the model gets, as `hatoba_ai::files` computes them. */
 function fileAfter(
   name: string,
   args: Record<string, unknown>,
@@ -105,7 +103,6 @@ function exec(command: string): { status: number; stdout: string; stderr: string
   if (/uptime/.test(command))
     return { status: 0, stdout: " 09:41:12 up 41 days,  3:12,  1 user,  load average: 0.21, 0.18, 0.12", stderr: "" };
   if (/sleep/.test(command)) return { status: 0, stdout: "done", stderr: "" };
-  // `?ai=showcase`
   if (/nginx\/error\.log/.test(command))
     return {
       status: 0,
@@ -136,7 +133,6 @@ function exec(command: string): { status: number; stdout: string; stderr: string
 export function createAiFiles(ctx: AiMockCtx) {
   const { deps, turns, fail, delay, need, sleep, openCall } = ctx;
 
-  /** The file tools' host (AI-38…40): a few files every tab shares. `~/` is the home directory of `deploy`. */
   const remoteFiles = new Map<string, string>([
     [
       "/etc/nginx/sites-available/default",
@@ -174,7 +170,6 @@ export function createAiFiles(ctx: AiMockCtx) {
     ],
   ]);
   const snapshots = new Map<string, Snapshot[]>();
-  /** Like Rust's trim: drops what the oldest changes held until the kept ones fit; true when it dropped any. */
   function trimSnapshots(): boolean {
     const kept = [...snapshots.values()]
       .flat()
@@ -191,10 +186,8 @@ export function createAiFiles(ctx: AiMockCtx) {
   }
   /** Files a link was put in the place of ("symlink"), which reads go through and a revert's deletion refuses. */
   const remoteLinks = new Set<string>();
-  /** Calls whose snapshot dropped older ones, as `ai_tool_run` reports it. */
   const droppedBy = new Set<string>();
   const fileChangesOf = (convId: string) => (snapshots.get(convId) ?? []).map((s) => ({ ...s.change }));
-  /** Like Rust's `pending_reverts`: reverted calls in `earlier` that no user entry after the call notes yet, oldest call first. */
   function pendingReverts(convId: string, earlier: AiEntryView[]): Note[] {
     const at = (s: Snapshot) => earlier.findIndex((e) => e.entry_id === s.change.response_id);
     const order = (s: Snapshot) => {
@@ -226,15 +219,14 @@ export function createAiFiles(ctx: AiMockCtx) {
     );
   }
 
-  /** What each approval card read, like Rust's: the call writes only over it (AI-39). */
+  /** What each approval card read, like Rust's: the call writes only over it. */
   const fileBases = new Map<string, string | null>();
-  /** What the model has seen of each file, by conversation and resolved path, like Rust's (§13.4). */
+  /** What the model has seen of each file, by conversation and resolved path, like Rust's. */
   const seenFiles = new Map<string, string>();
   const seenKey = (convId: string, path: string) => `${convId}:${filePath(path)}`;
   const forgetSeen = (convId: string) => {
     for (const key of [...seenFiles.keys()]) if (key.startsWith(`${convId}:`)) seenFiles.delete(key);
   };
-  /** Why `name` may not change the file at `path`, which holds `current`; null when the model saw it so. */
   function unseen(convId: string, name: string, path: string, current: string): string | null {
     const seen = seenFiles.get(seenKey(convId, path));
     if (seen === undefined)
@@ -245,10 +237,10 @@ export function createAiFiles(ctx: AiMockCtx) {
   }
 
   /**
-   * AI-48, AI-49: `glob` and `grep` over the mock's files, as `hatoba_ai::search` words their results, as on a
-   * host with rg. The glob is read roughly (`**` any directories, `*` and `?` within a name), the pattern as a
-   * JS RegExp. A file given as grep's path is searched whatever its glob, as with rg. Claude Code's argument
-   * names work too.
+   * As `hatoba_ai::search` words its results, as on a host with rg. The glob is read roughly
+   * (`**` any directories, `*` and `?` within a name), the pattern as a JS RegExp. A file given
+   * as grep's path is searched whatever its glob, as with rg. Claude Code's argument names work
+   * too.
    */
   function search(name: string, args: Record<string, unknown>): { status: AiToolStatus; content: string } {
     const root = filePath(String(args.path || "~")).replace(/\/$/, "") || "/";
@@ -288,7 +280,6 @@ export function createAiFiles(ctx: AiMockCtx) {
     } catch (e) {
       return { status: "error", content: `rg on the host refused the pattern, so nothing was searched: ${String(e)}.` };
     }
-    // The numbers of the lines each match spans: one per line unless multiline.
     const matched = (text: string): Set<number> => {
       const lines = fileLines(text);
       if (!multiline) return new Set(lines.flatMap((l, i) => (l.match(re) ? [i] : [])));
@@ -351,7 +342,7 @@ export function createAiFiles(ctx: AiMockCtx) {
       case "run_command": {
         if (!sessionId) return { status: "error", content: "The terminal tab is not connected." };
         const command = String(args.command ?? "");
-        // AI-41: files changed behind a call's back, for its revert to find.
+        // Files changed behind a call's back, for its revert to find.
         if (command === "rm /etc/motd") remoteFiles.delete("/etc/motd");
         if (command.startsWith("ln -sfn ") && remoteFiles.has(MAINTENANCE)) remoteLinks.add(MAINTENANCE);
         const secs = Number(/sleep\s+(\d+)/.exec(command)?.[1] ?? 0);
@@ -495,7 +486,6 @@ export function createAiFiles(ctx: AiMockCtx) {
           };
         return { status: "error", content: `There is no enabled skill named "${String(args.name ?? "")}".` };
       case "search_tools": {
-        // AI-45: the running servers' tools whose names or descriptions have a word of the query.
         await wait(300);
         const words = String(args.query ?? "")
           .toLowerCase()
@@ -522,9 +512,7 @@ export function createAiFiles(ctx: AiMockCtx) {
         };
       }
       default: {
-        // An MCP tool (AI-30): the server's text content, or an error result when no running server offers it.
         await wait(700);
-        // AI-45: `call_mcp_tool` runs the tool it names with that tool's arguments.
         if (x.name === "call_mcp_tool") {
           const named = typeof args.tool === "string" ? args.tool : "";
           // Like Rust: an object, or a string that holds one.

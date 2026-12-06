@@ -5,7 +5,6 @@ import s from "./paste.module.css";
 const PREVIEW_LINES = 6;
 const PREVIEW_COLUMNS = 90;
 
-/** TERM-04: ask before pasting text that contains line breaks. Resolves true when the user agrees. */
 export function confirmMultilinePaste(text: string): Promise<boolean> {
   const lines = text.split(/\r\n|\r|\n/);
   if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop(); // a final newline isn't another line

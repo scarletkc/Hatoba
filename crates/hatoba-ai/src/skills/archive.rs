@@ -1,5 +1,3 @@
-//! Import from and export to a `.zip`.
-//!
 //! Nothing is extracted: entries are listed from the central directory and read into memory, at
 //! most 32 KB + 1 of each, so a bomb that claims a small size and inflates to gigabytes (or the
 //! reverse) costs a bounded amount of work. An entry that inflates past the size it claims makes
@@ -25,7 +23,6 @@ use super::{
 ///
 /// [`MAX_TOTAL_BYTES`]: super::MAX_TOTAL_BYTES
 pub(super) const MAX_ZIP_BYTES: u64 = 16 * 1024 * 1024;
-/// Entries in the central directory, of any kind (directories and junk included).
 const MAX_ZIP_ENTRIES: usize = 2_000;
 
 fn zip_error(err: ZipError) -> SkillError {
@@ -36,14 +33,6 @@ fn io_error(err: std::io::Error) -> SkillError {
     SkillError::Io(err.to_string())
 }
 
-/// Reads the skill in the `.zip` at `path`: `SKILL.md` at the root of the archive, or inside its
-/// single top-level folder that has one. Entries outside that folder are not part of the skill.
-///
-/// An archive with no `SKILL.md`, or with several top-level folders that have one, is imported
-/// with [`SkillIssue::MissingSkillMd`]. A file that cannot be opened is [`SkillError::Io`]; one
-/// that is not a readable archive, a corrupt entry, or an archive over 16 MB is
-/// [`SkillError::Zip`]. An entry other than `SKILL.md` that uses an unsupported compression
-/// method or encryption is skipped like a file that is not text.
 pub fn read_zip(path: &Path) -> Result<SkillImport, SkillError> {
     let mut data = Vec::new();
     fs::File::open(path)
@@ -102,8 +91,6 @@ pub fn read_zip(path: &Path) -> Result<SkillImport, SkillError> {
     })
 }
 
-/// The entries below the skill's folder, with that folder removed from their paths: the
-/// archive root when it has `SKILL.md`, else the only top-level folder that has one.
 fn within_skill_folder(entries: Vec<Entry<usize>>) -> Option<Vec<Entry<usize>>> {
     let prefix = if entries.iter().any(|e| e.path == SKILL_MD) {
         String::new()
@@ -130,9 +117,7 @@ fn within_skill_folder(entries: Vec<Entry<usize>>) -> Option<Vec<Entry<usize>>> 
     )
 }
 
-/// Writes `pkg` as a `.zip` at `path`: `<name>/SKILL.md` (frontmatter rendered by
-/// [`render_skill_md`]) and `<name>/<path>` for every file, sorted by path, deflated, with fixed
-/// timestamps so the same skill gives the same bytes.
+/// Sorted by path, deflated, with fixed timestamps so the same skill gives the same bytes.
 ///
 /// A skill whose name or file paths are not safe is not exported ([`SkillError::Zip`]); other
 /// limits (sizes, description length) do not stop an export of what the user already has.

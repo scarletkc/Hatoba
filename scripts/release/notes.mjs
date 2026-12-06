@@ -5,7 +5,6 @@ import { CHECKSUMS, LATEST, installerNames } from "./installers.mjs";
 import { releaseTarget } from "./target.mjs";
 import { NOTES_DIR, VERSION, compareVersions, isPrerelease } from "./version.mjs";
 
-/** Returns the handwritten release note of `version`, or null when there is none. */
 export function handwrittenNote(version, root = ROOT) {
   const path = `${NOTES_DIR}/${version}.md`;
   if (!existsSync(join(root, path))) return null;
@@ -17,11 +16,7 @@ export function handwrittenNote(version, root = ROOT) {
   return text;
 }
 
-/**
- * Returns the tag of the previous release: the highest vVERSION tag that HEAD contains and that is
- * lower than `version`. A stable release skips prereleases, so its changelog covers the whole
- * prerelease cycle.
- */
+/** A stable release skips prereleases, so its changelog covers the whole prerelease cycle. */
 export function previousRelease(version, root = ROOT) {
   const stable = !isPrerelease(version);
   const earlier = git(["tag", "--merged", "HEAD"], root)
@@ -54,10 +49,6 @@ const SECTIONS = [
   ["perf", "Performance"],
 ];
 
-/**
- * Sorts commits into SECTIONS by their Conventional Commits header. Other types, and commits
- * without such a header, go to `other`.
- */
 export function groupCommits(commits) {
   const groups = Object.fromEntries([...SECTIONS.map(([key]) => [key, []]), ["other", []]]);
   for (const { hash, subject, body } of commits) {
@@ -86,10 +77,8 @@ function changelog(previous, tag, repository, root) {
 }
 
 /**
- * How to install Hatoba on each platform, which the release notes and the website's download page
- * give. `bundles` are the installers people download for the platform, and `steps` takes the
- * release's installer names by bundle type. The website translates the steps in
- * apps/site/src/i18n/install.ts, whose test fails when the English here changes.
+ * The website translates the steps in apps/site/src/i18n/install.ts, whose test fails when the
+ * English here changes.
  */
 export const INSTALL_STEPS = {
   windows: {
@@ -121,7 +110,6 @@ function installSection(version) {
   ].join("\n\n");
 }
 
-/** Composes the release notes: the handwritten note, install instructions, and the changelog. */
 export function composeNotes(version, repository, root = ROOT) {
   const { tag } = releaseTarget(version, root);
   const note = handwrittenNote(version, root);

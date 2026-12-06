@@ -18,7 +18,6 @@ import { mockStats } from "./data";
 import { delay, fail, frame, type MockDeps } from "./shared";
 import { FakeShell } from "./shell";
 
-/** `?ssh=<kind>`: every connection fails with this SSH error kind and a detail like the real one. */
 const SSH_DEMO_DETAIL: Partial<Record<SshErrorKind, (address: string, port: number) => string>> &
   Record<"timeout", (address: string, port: number) => string> = {
   timeout: (a, p) => `connect to ${a}:${p}: operation timed out`,
@@ -72,14 +71,13 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
 
   let forwards: ForwardView[] = demo === "empty" ? [] : D.FORWARDS.map((f) => ({ ...f }));
   let recentTargets: QuickTarget[] = demo === "empty" ? [] : D.RECENT_TARGETS.map((r) => ({ ...r }));
-  // TERM-15: each host's and local shell's commands, newest first; the demo starts every one with a few.
   const commandHistory = new Map<string, string[]>();
   let historySeeded = demo !== "empty";
   const historyOf = (owner: string) => commandHistory.get(owner) ?? (historySeeded ? [...D.COMMAND_HISTORY] : []);
   const trustedQuickHosts = new Set(recentTargets.map((r) => `${r.address}:${r.port}`));
   /**
-   * SSH-16: each host's shared connection, with its tabs and forwards. `?tunnel=lost` drops a host's connection 5 s
-   * after it opens, as a network failure would; `?fwd=busy` fails the auto-start forwards, as a port in use would.
+   * `?tunnel=lost` drops a host's connection 5 s after it opens, as a network failure would;
+   * `?fwd=busy` fails the auto-start forwards, as a port in use would.
    */
   const lostDemo = q.get("tunnel") === "lost";
   const busyDemo = q.get("fwd") === "busy";
@@ -106,7 +104,6 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
     connectionsVersion++;
     emit("ssh://connections", connectionList());
   };
-  /** The connection closes once no tab and no forward is left on it. */
   const closeIfUnused = (hostId: string) => {
     const c = connections.get(hostId);
     if (c && c.tabs.size === 0 && c.forwards.size === 0) connections.delete(hostId);
@@ -123,7 +120,6 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
     c.failed.delete(f.id);
     return port;
   };
-  /** Opens the host's connection and starts its auto-start forwards on it (FWD-02). */
   const openConnection = (hostId: string, name: string): MockConnection => {
     const c: MockConnection = { name, tabs: new Set(), forwards: new Map(), failed: new Map() };
     connections.set(hostId, c);
@@ -181,7 +177,6 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
     closeIfUnused(hostId);
     connectionsChanged();
   };
-  /** TERM-12: the mock resource usage of each session that shows it, by the id of its start. */
   const statsTimers = new Map<string, { id: number; timer: ReturnType<typeof setInterval> }>();
   let lastStatsId = 0;
   const stopStats = (sid: string) => {
@@ -258,7 +253,6 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       await delay(500);
       const shell = new FakeShell(h, (bytes) => onFrame(frame(FRAME_DATA, bytes)));
       shells.set(sid, shell);
-      // SSH-16: the tab joins the host's connection, or opens it.
       const c = shared ?? openConnection(hostId, h.name);
       c.tabs.add(sid);
       connectionsChanged();

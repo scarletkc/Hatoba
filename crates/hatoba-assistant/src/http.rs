@@ -2,8 +2,6 @@
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-/// The client (`hatoba_ai::provider::http_client_through`), built when first used, and the proxy
-/// it goes through: `None` for the system proxy.
 #[derive(Default)]
 pub(crate) struct Http(Mutex<State>);
 
@@ -18,8 +16,7 @@ impl Http {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The client, through the current proxy. Cloning is cheap, and every clone shares one
-    /// connection pool.
+    /// Cloning is cheap, and every clone shares one connection pool.
     pub(crate) fn client(&self) -> reqwest::Client {
         let mut state = self.state();
         let State { proxy, client } = &mut *state;
@@ -28,7 +25,6 @@ impl Http {
             .clone()
     }
 
-    /// The current proxy; `None` for the system proxy.
     pub(crate) fn proxy(&self) -> Option<reqwest::Proxy> {
         self.state().proxy.clone()
     }

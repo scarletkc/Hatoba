@@ -1,6 +1,3 @@
-//! Skills (§13.8): the enabled ones, `read_skill` (AI-28), and the skills the panel's `/` menu
-//! offers as commands (AI-50).
-
 use hatoba_ai::entry::ToolStatus;
 use hatoba_ai::skills::{BUILTIN_NAME, builtin_description, builtin_skill};
 use hatoba_ai::tools::{self, ReadSkillArgs};
@@ -10,11 +7,10 @@ use super::job::Job;
 use crate::dto::AiSkillCommand;
 use crate::error::{AppError, AppResult};
 
-/// A skill's main file (§13.8).
 const SKILL_MD: &str = "SKILL.md";
 
-/// The enabled skills the user saved. One named like the built-in skill (from a build before
-/// the name was reserved) is left out: the name means the built-in skill (AI-34).
+/// One named like the built-in skill (from a build before the name was reserved) is left
+/// out: the name means the built-in skill.
 pub(super) fn enabled_skills(v: &Vault) -> Vec<(String, hatoba_core::model::Skill)> {
     v.skills()
         .into_iter()
@@ -22,8 +18,6 @@ pub(super) fn enabled_skills(v: &Vault) -> Vec<(String, hatoba_core::model::Skil
         .collect()
 }
 
-/// AI-28: the `SKILL.md` body of an enabled skill, or the file at `path` inside it. `hatoba` is
-/// the built-in skill while it is switched on, with `version` filled in (AI-34).
 pub(super) fn read_skill(v: &Vault, args: &ReadSkillArgs, version: &str) -> Job {
     let name = args.name.trim();
     let Some(files) = enabled_skill_files(v, name, version) else {
@@ -61,9 +55,6 @@ pub(super) fn read_skill(v: &Vault, args: &ReadSkillArgs, version: &str) -> Job 
     }
 }
 
-/// `(path, content)` of every file of the enabled skill `name`, `SKILL.md` included: the built-in
-/// one while it is switched on, with `version` filled in (AI-34). `None` when no enabled skill
-/// has that name.
 fn enabled_skill_files(v: &Vault, name: &str, version: &str) -> Option<Vec<(String, String)>> {
     if name == BUILTIN_NAME {
         if !v.settings().ai.builtin_skill_enabled {
@@ -86,9 +77,8 @@ fn enabled_skill_files(v: &Vault, name: &str, version: &str) -> Option<Vec<(Stri
     )
 }
 
-/// AI-50: the skills the panel's `/` menu offers as commands: every enabled skill, and the
-/// built-in one while it is switched on (AI-34), sorted by name, as the system prompt lists them
-/// (AI-28).
+/// Every enabled skill, and the built-in one while it is switched on, sorted by name, as the
+/// system prompt lists them.
 pub fn skill_commands(v: &Vault) -> Vec<AiSkillCommand> {
     let mut commands: Vec<AiSkillCommand> = enabled_skills(v)
         .into_iter()
@@ -107,8 +97,8 @@ pub fn skill_commands(v: &Vault) -> Vec<AiSkillCommand> {
     commands
 }
 
-/// AI-50: what a `/<skill>` command attaches in its `skill` block: the skill's `SKILL.md` as
-/// `read_skill` reads it, but whole, where `read_skill` cuts a result past 30,000 characters.
+/// As `read_skill` reads it, but whole, where `read_skill` cuts a result past 30,000
+/// characters.
 pub fn skill_text(v: &Vault, name: &str, version: &str) -> AppResult<String> {
     enabled_skill_files(v, name.trim(), version)
         .and_then(|files| files.into_iter().find(|(p, _)| p == SKILL_MD))

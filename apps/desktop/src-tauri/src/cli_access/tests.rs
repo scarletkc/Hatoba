@@ -42,7 +42,6 @@ fn hosts_are_found_by_id_or_by_name() {
         .unwrap();
     assert_eq!(find_host(&v, &db).unwrap().0, db);
     assert_eq!(find_host(&v, "db").unwrap().0, db);
-    // As `hatoba <name>` finds it: without case, and around spaces.
     assert_eq!(find_host(&v, " my server ").unwrap().0, web);
 
     let missing = find_host(&v, "nope").unwrap_err();
@@ -77,7 +76,6 @@ fn a_telnet_host_is_left_out_and_named_as_one() {
             "{error}"
         );
     }
-    // An SSH host of the same name is the one a command means.
     let ssh = v
         .put(None, Item::Host(host("core switch", HostAuth::Agent)))
         .unwrap();
@@ -134,7 +132,6 @@ fn the_host_list_names_groups_and_jump_hosts_and_holds_no_secret() {
     assert_eq!(hosts[0].jump.as_deref(), Some("bastion"));
     assert_eq!(hosts[0].ai_notes, "Logs are in /var/log/app.");
     assert_eq!(hosts[1].auth, AuthKind::Password);
-    // A password that is not saved is asked for.
     assert_eq!(hosts[2].auth, AuthKind::Ask);
 
     let json = serde_json::to_string(&hosts).unwrap();
@@ -153,7 +150,6 @@ fn a_missing_password_says_how_to_give_it() {
         .unwrap();
     let message = config_error(&error, "db");
     assert!(message.starts_with("db has no saved password") && message.contains("--no-prompt"));
-    // Asked for in the window instead.
     let asking = Overrides {
         ask_password: true,
         ..Overrides::default()
@@ -164,8 +160,6 @@ fn a_missing_password_says_how_to_give_it() {
     assert_eq!(config_error(&AppError::locked(), "db"), LOCKED);
 }
 
-/// HOST-15: `hatoba memory` saves, lists and deletes a saved SSH host's memories under the
-/// `memory` tool's rules, and leaves the global ones out.
 #[test]
 fn memory_commands_follow_the_memory_tools_rules() {
     use hatoba_ai::entry::ToolStatus;
@@ -187,7 +181,6 @@ fn memory_commands_follow_the_memory_tools_rules() {
     )
     .unwrap();
 
-    // Nothing yet: the listing says so beside an empty stdout, and JSON is an empty list.
     assert_eq!(
         memories::list(&v, "db", false).unwrap(),
         memories::Listing {
@@ -203,7 +196,6 @@ fn memory_commands_follow_the_memory_tools_rules() {
         }
     );
 
-    // A global memory the assistant saved, which the commands never show.
     let global = MemoryArgs {
         action: Save,
         scope: MemoryScope::Global,
@@ -221,12 +213,10 @@ fn memory_commands_follow_the_memory_tools_rules() {
             content.map(str::to_owned),
         )
     };
-    // A host is named by its name or its id, as for exec.
     assert_eq!(
         change("DB", Save, "sudo use", Some("Uses doas.")).unwrap(),
         "Saved the host memory \"sudo use\" of db."
     );
-    // A save under a name that exists replaces that memory.
     change(&db, Save, "sudo use", Some("Uses doas,\n\nnot sudo.")).unwrap();
     assert_eq!(
         change("db", Save, "empty", Some(" ")).unwrap_err(),
@@ -242,7 +232,6 @@ fn memory_commands_follow_the_memory_tools_rules() {
             .unwrap_err()
             .contains("is a Telnet host")
     );
-    // A miss names the host's memories and says nothing of a global one of that name.
     assert_eq!(
         change("db", Delete, "reply language", None).unwrap_err(),
         "There is no host memory named \"reply language\" of db. The host memories of db: \
@@ -262,7 +251,6 @@ fn memory_commands_follow_the_memory_tools_rules() {
         ]
     );
 
-    // Only the host's own memories, without the global one.
     let day = memory::listed(&v, &memory::Scope::Host(db.clone()))[0]
         .updated
         .clone();
@@ -293,7 +281,6 @@ fn memory_commands_follow_the_memory_tools_rules() {
     );
     assert_eq!(v.ai_memories().len(), 1);
 
-    // While memory is off, nothing is listed or saved.
     let mut settings = v.settings();
     settings.ai.memory = false;
     v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
@@ -319,7 +306,6 @@ fn a_sudo_password_is_kept_for_its_host_until_unused_for_15_minutes() {
         cli.kept_sudo("h1\nv1").as_deref().map(String::as_str),
         Some("pw")
     );
-    // The host connects another way now.
     assert!(cli.kept_sudo("h1\nv2").is_none());
     cli.sudo.lock_unpoisoned().get_mut("h1\nv1").unwrap().used = SystemTime::now() - SUDO_KEPT;
     assert!(cli.kept_sudo("h1\nv1").is_none());
@@ -337,8 +323,6 @@ fn requests_for_one_host_find_its_sudo_password_one_at_a_time() {
     assert!(cli.sudo_turn("h1\nv1").try_lock_owned().is_ok());
 }
 
-/// HOST-15: a connection whose command has already closed its end, as `hatoba exec` does once it
-/// sent a short stdin, still counts as this user's.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_connection_closed_before_it_is_accepted_is_still_the_users() {
@@ -359,7 +343,6 @@ async fn a_connection_closed_before_it_is_accepted_is_still_the_users() {
     assert_eq!(uid.unwrap(), owner);
 }
 
-/// HOST-15: a command's stdin reaches it as its connection brings it, and ends where that does.
 #[tokio::test]
 async fn a_stdin_connection_passes_what_it_brings() {
     let (give, take) = oneshot::channel::<Input>();
@@ -370,8 +353,6 @@ async fn a_stdin_connection_passes_what_it_brings() {
     assert!(stdin.recv().await.is_none());
 }
 
-/// HOST-15: a stdin whose connection does not come in time is not an empty one, which would run
-/// the command on input it was not given.
 #[tokio::test(start_paused = true)]
 async fn a_stdin_connection_that_does_not_come_is_not_an_empty_stdin() {
     let (_give, take) = oneshot::channel::<Input>();

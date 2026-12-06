@@ -1,8 +1,8 @@
 import type { BuiltinSkillView, SkillFileView } from "../types";
 
 /**
- * The built-in `hatoba` skill (AI-34) for the browser mock: the crate's own files, which Vite reads as text the
- * first time the skill is shown. Like Rust, the version goes in place of `{{HATOBA_VERSION}}`.
+ * The crate's own files, which Vite reads as text the first time the skill is shown. Like
+ * Rust, the version goes in place of `{{HATOBA_VERSION}}`.
  */
 const files = import.meta.glob<string>("../../../../../crates/hatoba-ai/src/skills/builtin/hatoba/**/*.md", {
   query: "?raw",
@@ -26,9 +26,7 @@ export async function builtinSkill(version: string, enabled: boolean): Promise<B
   let description = /^description:\s*(.*)$/m.exec(yaml)?.[1] ?? "";
   try {
     if (quoted) description = JSON.parse(quoted) as string;
-  } catch {
-    // keep the raw line
-  }
+  } catch {}
   return {
     name: "hatoba",
     description,

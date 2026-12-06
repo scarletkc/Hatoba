@@ -26,7 +26,6 @@ const anyArgs = () => true;
  */
 type Arity = boolean | RegExp;
 
-/** A tool's options that only read, by long name and by short letter. */
 interface Options {
   long: Record<string, Arity>;
   short: Record<string, Arity>;
@@ -58,7 +57,6 @@ function options(long: string, short: string, optional: Record<string, RegExp> =
  */
 function operands(args: readonly string[], { long, short }: Options): string[] | null {
   const out: string[] = [];
-  /** How many words after `i` an option's value takes: none when it is attached or the option takes none. */
   const value = (arity: Arity, attached: boolean, i: number) =>
     attached || arity === false ? 0 : arity === true || arity.test(args[i + 1] ?? "") ? 1 : 0;
   for (let i = 0; i < args.length; i++) {
@@ -85,20 +83,16 @@ function operands(args: readonly string[], { long, short }: Options): string[] |
   return out;
 }
 
-/** Arguments with only the options of `known`. */
 const reads = (known: Options) => (args: string[]) => operands(args, known) !== null;
 
-/** The entry of `table` named `key`, not one of its prototype's. */
 const own = <T>(table: Record<string, T>, key: string | undefined): T | undefined =>
   key !== undefined && Object.hasOwn(table, key) ? table[key] : undefined;
 
-/** The first word that is no option, and what follows it. */
 function firstWord(args: string[]): [string | undefined, string[]] {
   const at = args.findIndex((a) => !a.startsWith("-"));
   return at < 0 ? [undefined, []] : [args[at], args.slice(at + 1)];
 }
 
-/** `git` with a subcommand that only reads. */
 function gitReads(args: string[]): boolean {
   let i = 0;
   // Options before the subcommand: only these. `-c` can name a program to run.
@@ -212,7 +206,6 @@ const DOCKER_READS: Record<string, Options> = {
   info: DOCKER_FORMAT,
 };
 
-/** The subcommands of {@link DOCKER_READS} that come after a group's name. */
 const DOCKER_GROUPS: Record<string, Record<string, Options>> = {
   container: { ls: DOCKER_PS, list: DOCKER_PS, ps: DOCKER_PS, logs: DOCKER_LOGS },
   image: { ls: DOCKER_IMAGES, list: DOCKER_IMAGES },
@@ -225,7 +218,6 @@ const DOCKER_GROUPS: Record<string, Record<string, Options>> = {
   },
 };
 
-/** `docker` or `podman` with a subcommand of {@link DOCKER_READS} or {@link DOCKER_GROUPS}, first, and only its options. */
 const dockerReads =
   (podman: boolean) =>
   (args: string[]): boolean => {
@@ -265,7 +257,6 @@ const KUBECTL = options(
   "Ac:L:l:n:o:pRv:",
 );
 
-/** `kubectl` with a verb that only reads, first, and only the options of {@link KUBECTL}. */
 function kubectlReads(args: string[]): boolean {
   const [sub, ...rest] = args;
   if (!KUBECTL_READS.includes(sub)) return false;
@@ -297,7 +288,6 @@ function systemctlReads(args: string[]): boolean {
   return verb === undefined || SYSTEMCTL_READS.includes(verb);
 }
 
-/** `ip addr`, `ip route` and `ip link`, and their show forms. */
 function ipReads(args: string[]): boolean {
   let i = 0;
   for (; i < args.length && args[i].startsWith("-"); i++) {
@@ -362,7 +352,6 @@ function hostnameReads(args: string[]): boolean {
  */
 const PRINTF_PART = /[^%\\]+|\\[\\abfnrtv]|%%|%[-+ #0]*\d*(?:\.\d*)?([sbqcdiouxXeEfgG])/g;
 
-/** A number as every shell's `printf` reads it, with nothing to evaluate. */
 const PRINTF_NUMBER = /^[-+]?(\d+\.?\d*|\.\d+|0[xX][\da-fA-F]+)$/;
 
 /**
@@ -509,13 +498,11 @@ function findReads(args: string[]): boolean {
 
 interface Rule {
   ok: (args: string[]) => boolean;
-  /** An unquoted glob may stand among the arguments: no option of the command writes or runs anything. */
   globs?: boolean;
 }
 
 const free: Rule = { ok: anyArgs, globs: true };
 
-/** The commands that only read, and the arguments they may take for it. */
 const READ_ONLY: Record<string, Rule> = {
   ls: free,
   cat: free,
@@ -583,10 +570,6 @@ const READ_ONLY: Record<string, Rule> = {
   kubectl: { ok: kubectlReads },
 };
 
-/**
- * A PowerShell parameter (`-Name` or `-Name:value`) that is `name` or an abbreviation of it, as PowerShell
- * accepts them, in any case.
- */
 function psParam(arg: string, name: string): boolean {
   const given = arg.startsWith("-") ? arg.slice(1).split(":")[0].toLowerCase() : "";
   return given.length > 0 && name.startsWith(given);
@@ -613,11 +596,9 @@ function showsOnly(args: string[]): boolean {
   return args.length === 1 && args[0].toLowerCase() === "/t";
 }
 
-/** The same rule under each of `names`: a cmdlet and its aliases, say. */
 const each = (names: readonly string[], rule: Rule): Record<string, Rule> =>
   Object.fromEntries(names.map((n) => [n, rule]));
 
-/** Windows programs that only read, which PowerShell and Command Prompt run alike, and the tools of {@link READ_ONLY} found there too. */
 const WINDOWS_READS: Record<string, Rule> = {
   ...each(["where", "tree", "findstr", "whoami", "systeminfo", "tasklist", "getmac", "jq"], free),
   hostname: { ok: hostnameReads },
@@ -786,7 +767,6 @@ const POWERSHELL_READS: Record<string, Rule> = {
   ),
 };
 
-/** Command Prompt's own commands that only read, and the Windows programs of {@link WINDOWS_READS}. */
 const CMD_READS: Record<string, Rule> = {
   ...WINDOWS_READS,
   ...each(["dir", "type", "echo", "cd", "chdir", "ver", "vol", "find", "fc"], free),
@@ -796,7 +776,6 @@ const CMD_READS: Record<string, Rule> = {
   sort: { ok: (args) => !args.some((a) => /^\/o/i.test(a)) },
 };
 
-/** Command Prompt's commands that change the current folder. */
 const CMD_CD = new Set(["cd", "chdir"]);
 
 /**

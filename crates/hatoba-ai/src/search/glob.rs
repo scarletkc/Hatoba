@@ -1,39 +1,24 @@
-/// Alternatives the braces of a glob may expand to.
 const MAX_ALTERNATIVES: usize = 64;
 
-/// Where a search starts and which files it looks at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Search {
-    /// The path the model gave, the home directory (`~`) without one, `/` for a glob that starts
-    /// with `/`, or a drive's root, such as `C:/`, for one that starts with it (§7.5).
     pub path: String,
-    /// The directories the glob starts with, as `a/b`, which the host searches below `path` when
-    /// that is a directory; empty for none.
     pub below: String,
-    /// `find -maxdepth`, when no alternative of the glob has `**`.
     pub max_depth: Option<u32>,
     /// Name patterns, one of which a file's name matches; empty for any name. Each means the same
     /// to `find -name` and `rg --glob`, or more. With `max_depth` they narrow what the host prints
     /// to a superset of what [`Search::matches`] keeps.
     pub names: Vec<String>,
-    /// The glob's alternatives, each a path below `path` and `below` by component; empty without a
-    /// glob.
     globs: Vec<Vec<Part>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Part {
-    /// `**`: any number of directories.
     Dirs,
-    /// One name, matched as `fnmatch` matches it.
     Name(Vec<char>),
 }
 
 impl Search {
-    /// The search of `path` (the home directory when `None` or empty) for the files `glob`
-    /// matches, or all of them without one. A glob without `/` matches file names at any depth;
-    /// one with `/` matches paths below `path`, and one that starts with `/`, or with a drive as
-    /// `C:/` does, paths below it. An error is the message for the model.
     pub fn new(path: Option<&str>, glob: Option<&str>) -> Result<Self, String> {
         let path = path.filter(|p| !p.is_empty()).unwrap_or("~").to_owned();
         let none = Self {
@@ -86,7 +71,6 @@ impl Search {
                 "The glob {given} names no files. Give a pattern such as *.conf or **/*.conf."
             ));
         }
-        // A glob that starts with directories searches them, rather than all of `path`.
         let mut below = Vec::new();
         if let [parts] = globs.as_mut_slice() {
             while parts.len() > 1
@@ -126,8 +110,6 @@ impl Search {
         })
     }
 
-    /// The search of the `glob` tool: as [`Search::new`], but an empty `pattern` is refused
-    /// rather than matching every file.
     pub fn glob(path: Option<&str>, pattern: &str) -> Result<Self, String> {
         if pattern.trim().is_empty() {
             return Err(
@@ -139,8 +121,6 @@ impl Search {
         Self::new(path, Some(pattern))
     }
 
-    /// The path with the directories below it that the host searches when `path` is a
-    /// directory, for messages.
     #[must_use]
     pub fn shown(&self) -> String {
         if self.below.is_empty() {
@@ -152,8 +132,6 @@ impl Search {
         }
     }
 
-    /// Whether the glob matches a file at `relative`, its path below the directory searched; every
-    /// file matches without a glob.
     #[must_use]
     pub fn matches(&self, relative: &str) -> bool {
         self.globs.is_empty()
@@ -163,8 +141,6 @@ impl Search {
                 .any(|parts| matches_parts(parts, relative.split('/')))
     }
 
-    /// The directory the model asked to search, from `root`, the directory searched as the host
-    /// resolved it: without the directories the glob started with.
     pub(super) fn base(&self, root: &str) -> String {
         if self.below.is_empty() {
             return root.to_owned();
@@ -181,20 +157,16 @@ impl Search {
     }
 }
 
-/// The root of the drive a glob starts with, such as `C:/` for `C:/Projects/*.json`.
 fn drive_root(glob: &str) -> Option<String> {
     let bytes = glob.as_bytes();
     (bytes.len() > 2 && bytes[2] == b'/' && is_drive(&glob[..2]))
         .then(|| format!("{}:/", char::from(bytes[0]).to_ascii_uppercase()))
 }
 
-/// `C:`: a drive, without its root.
 pub(super) fn is_drive(text: &str) -> bool {
     matches!(text.as_bytes(), [letter, b':'] if letter.is_ascii_alphabetic())
 }
 
-/// The alternatives of a glob's braces, `{a,b}`, nested or not; braces without a comma, or
-/// without a closing brace, stand for themselves.
 pub(super) fn expand_braces(glob: &str) -> Result<Vec<String>, String> {
     fn expand(glob: &str, out: &mut Vec<String>) -> Result<(), String> {
         let Some((open, close, commas)) = first_group(glob) else {
@@ -220,7 +192,6 @@ pub(super) fn expand_braces(glob: &str) -> Result<Vec<String>, String> {
     Ok(out)
 }
 
-/// The first `{…}` with a comma at its own level: where it opens and closes, and its commas.
 fn first_group(glob: &str) -> Option<(usize, usize, Vec<usize>)> {
     let bytes = glob.as_bytes();
     let mut i = 0;
@@ -310,8 +281,6 @@ pub(super) fn host_name(name: &[char]) -> String {
     out
 }
 
-/// Where the bracket expression that opens at `name[open]` ends, after its `]`; `None` without
-/// one.
 fn bracket_end(name: &[char], open: usize) -> Option<usize> {
     let mut i = open + 1;
     if matches!(name.get(i), Some('!' | '^')) {
@@ -353,9 +322,7 @@ fn matches_parts(parts: &[Part], mut names: std::str::Split<'_, char>) -> bool {
     }
 }
 
-/// Whether `name` matches `pattern` as `fnmatch` without flags matches it: `*`, `?`, `[…]` with
-/// `!` or `^` to negate, ranges and `[:class:]`, and `\` to take the next character as it is. A
-/// leading dot needs no dot in the pattern, as with `find -name`.
+/// A leading dot needs no dot in the pattern, as with `find -name`.
 pub(super) fn fnmatch(p: &[char], name: &str) -> bool {
     let (mut pi, mut si) = (0, 0);
     let mut star = None;
@@ -380,7 +347,6 @@ pub(super) fn fnmatch(p: &[char], name: &str) -> bool {
     p[pi..].iter().all(|&c| c == '*')
 }
 
-/// Where `p` goes on after its token at `pi` matched `c`; `None` when it does not match.
 fn step(p: &[char], pi: usize, c: char) -> Option<usize> {
     match p[pi] {
         '?' => Some(pi + 1),
@@ -394,8 +360,6 @@ fn step(p: &[char], pi: usize, c: char) -> Option<usize> {
     }
 }
 
-/// The bracket expression that starts at `i`, after its `[`: whether `c` is in it, and where the
-/// pattern goes on after its `]`. `None` without a `]`.
 fn bracket(p: &[char], mut i: usize, c: char) -> Option<(bool, usize)> {
     let negated = matches!(p.get(i), Some('!' | '^'));
     if negated {

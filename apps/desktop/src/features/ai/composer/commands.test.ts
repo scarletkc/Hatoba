@@ -20,7 +20,7 @@ import {
   type PromptCommand,
 } from "./commands";
 
-describe("triggers (AI-50, AI-51)", () => {
+describe("triggers", () => {
   it("opens the / menu only for the first word of the text, on the whole word", () => {
     expect(triggerAt("/", 1)).toEqual({ sign: "/", start: 0, end: 1, query: "", quoted: false });
     expect(triggerAt("/comp", 5)).toMatchObject({ sign: "/", query: "comp" });
@@ -71,7 +71,7 @@ describe("triggers (AI-50, AI-51)", () => {
   });
 });
 
-describe("leading commands (AI-50)", () => {
+describe("leading commands", () => {
   it("reads the name and what follows it", () => {
     expect(leadingCommand("/compact")).toEqual({ name: "compact", args: "" });
     expect(leadingCommand("  /btw what is this?\n")).toEqual({ name: "btw", args: "what is this?" });
@@ -103,12 +103,10 @@ describe("leading commands (AI-50)", () => {
   });
 
   it("starts the box with / or a skill from the + menu, keeping what was typed", () => {
-    // Slash Commands: the caret on the command's word opens the menu.
     expect(commandDraft("", null)).toEqual({ text: "/", caret: 1 });
     expect(triggerAt("/", 1)).toMatchObject({ sign: "/", query: "" });
     expect(commandDraft("  check nginx", null)).toEqual({ text: "/ check nginx", caret: 1 });
     expect(triggerAt("/ check nginx", 1)).toMatchObject({ sign: "/", query: "" });
-    // A skill: its command, then what was typed, in place of a command the text started with.
     expect(commandDraft("", "nginx-ops")).toEqual({ text: "/nginx-ops ", caret: 11 });
     expect(commandDraft("reload it", "nginx-ops")).toEqual({ text: "/nginx-ops reload it", caret: 11 });
     expect(commandDraft("/btw why?", "nginx-ops")).toEqual({ text: "/nginx-ops why?", caret: 11 });
@@ -118,7 +116,7 @@ describe("leading commands (AI-50)", () => {
   });
 });
 
-describe("the / menu (AI-50)", () => {
+describe("the / menu", () => {
   const prompt = (command: string, required = false): PromptCommand => ({
     serverId: "s1",
     server: "github",
@@ -130,7 +128,6 @@ describe("the / menu (AI-50)", () => {
     } satisfies McpPromptView,
     command,
   });
-  // Sorted by name, as Rust lists them.
   const skills = [
     { name: "compactor", description: "named like a built-in's start" },
     { name: "model", description: "named like a built-in" },
@@ -168,7 +165,7 @@ describe("the / menu (AI-50)", () => {
   });
 });
 
-describe("the @ menu (AI-51)", () => {
+describe("the @ menu", () => {
   it("splits a path into the directory to list and the name to complete", () => {
     expect(splitPath("")).toEqual({ dir: "", leaf: "" });
     expect(splitPath("ngi")).toEqual({ dir: "", leaf: "ngi" });
@@ -206,7 +203,7 @@ describe("the @ menu (AI-51)", () => {
   });
 });
 
-describe("prompt command names (AI-50)", () => {
+describe("prompt command names", () => {
   it("names prompts as MCP tools are named, numbering collisions", () => {
     expect(
       commandNames([
@@ -214,7 +211,6 @@ describe("prompt command names (AI-50)", () => {
         ["files", ["read"]],
       ]),
     ).toEqual([["mcp__GitHub_Server__review_pr", "mcp__GitHub_Server__triage"], ["mcp__files__read"]]);
-    // Two servers of one name: the first keeps the name.
     expect(
       commandNames([
         ["docs", ["a"]],

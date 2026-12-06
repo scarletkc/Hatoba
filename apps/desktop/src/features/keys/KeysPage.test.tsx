@@ -2,7 +2,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// No Tauri here, so the page lists the mock backend's sample keys.
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
@@ -37,7 +36,6 @@ afterEach(() => {
   unmount = null;
 });
 
-/** Lets the mock backend answer until `find` returns something. */
 async function until<T>(find: () => T | null | undefined): Promise<T> {
   for (let i = 0; i < 200; i++) {
     const found = find();

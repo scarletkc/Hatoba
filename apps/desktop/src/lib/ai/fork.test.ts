@@ -4,7 +4,6 @@ import type { AiEntryView } from "@/ipc/types";
 import { forkCopies, forkModel, forkPoints, forkTitle } from "./fork";
 
 const user = (id: string, text = "question"): AiEntryView => ({ role: "user", entry_id: id, created_at: 0, text });
-/** `calls` are the IDs of its tool calls; `model` the model that wrote it. */
 const assistant = (id: string, calls: string[] = [], model = "m1"): AiEntryView => ({
   role: "assistant",
   entry_id: id,

@@ -7,17 +7,12 @@ import { api } from "@/ipc/api";
 import { copyText, pickSavePath } from "@/lib/native";
 import s from "./RecoveryCode.module.css";
 
-/** Split a formatted recovery code ("K7QF-2M9X-…") into its display groups. */
 export function codeGroups(code: string): string[] {
   const parts = code.split("-").filter(Boolean);
   if (parts.length > 1) return parts;
   return code.match(/.{1,4}/g) ?? [];
 }
 
-/**
- * The recovery code as 8 groups with copy / save-as-text / print actions, plus the
- * VAULT-02 confirmation: tick "I've saved it". `onConfirmedChange` reports whether it is ticked.
- */
 export function RecoveryCodeSection({
   code,
   onConfirmedChange,

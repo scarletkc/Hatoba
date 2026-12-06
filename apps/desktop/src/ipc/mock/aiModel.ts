@@ -16,7 +16,6 @@ import { VISITOR } from "./visitor";
 export function createAiModel(ctx: AiMockCtx) {
   const { deps, flags, say, sayZh, turns, call } = ctx;
 
-  /** AI-42: the fake model's answer to a side question, about the call whose approval card waits or the conversation. */
   function sideAnswer(c: Conv, input: AiSideQuestionInput): string {
     const running = turns.has(c.view.id);
     const pending =
@@ -29,9 +28,7 @@ export function createAiModel(ctx: AiMockCtx) {
       let args: Record<string, unknown> = {};
       try {
         args = JSON.parse(pending.arguments) as Record<string, unknown>;
-      } catch {
-        // cut-off arguments name nothing
-      }
+      } catch {}
       const named = [args.command, args.path, args.url, args.text].find((x) => typeof x === "string") as
         string | undefined;
       const what = named ? `\`${named.split("\n")[0]}\`` : `\`${pending.name}\``;
@@ -50,17 +47,12 @@ export function createAiModel(ctx: AiMockCtx) {
     );
   }
 
-  /**
-   * A call of a tool the conversation's MCP servers offer: a running server's, or one started for it
-   * (as Rust starts a `stdio` server when a conversation first needs its tools, AI-32). A tool that
-   * asks is preferred, to show the approval card. Without one, a name no server offers.
-   */
+  /** A tool that asks is preferred, to show the approval card. */
   async function mcpCall(turn: Turn, words: string): Promise<AiToolCall> {
     const args = { query: "nginx 502 bad gateway", limit: 5 };
     const mcp = deps.mcp;
     if (mcp) {
       try {
-        // A server named in the message goes first ("mcp filesystem").
         const named = (name: string) => (words.includes(name.toLowerCase()) ? 0 : 1);
         const servers = (await mcp.servers())
           .filter((s) => s.enabled && !turn.context.disabled_mcp_servers.includes(s.id))
@@ -71,17 +63,12 @@ export function createAiModel(ctx: AiMockCtx) {
           const tool = status.tools.find((x) => !x.always_allow) ?? status.tools[0];
           if (status.state === "running" && tool) return call(tool.name, args);
         }
-      } catch {
-        // fall through to a tool no server offers
-      }
+      } catch {}
     }
     return call("mcp__github__list_issues", { repo: "scarletkc/Hatoba", state: "open" });
   }
 
-  /**
-   * `?ai=showcase`: step `step` (the replies so far in this turn) of the scripted nginx 502 fix. It is
-   * written in Japanese too, since the website's Japanese screenshots show it.
-   */
+  /** It is written in Japanese too, since the website's Japanese screenshots show it. */
   function showcase(step: number): Plan {
     if (step === 0)
       return {
@@ -160,7 +147,6 @@ export function createAiModel(ctx: AiMockCtx) {
     };
   }
 
-  /** The website's demo: the answer to a message without a keyword, which says what the demo answers. */
   function visitorOverview(): Plan {
     return {
       reasoning: say(
@@ -180,7 +166,6 @@ export function createAiModel(ctx: AiMockCtx) {
     };
   }
 
-  /** The website's demo: the answer from what each call of the turn returned. */
   function visitorAnswer(since: AiEntryView[], results: ToolEntry[]): Plan {
     const calls = new Map(since.flatMap((e) => (e.role === "assistant" ? e.tool_calls : [])).map((x) => [x.id, x]));
     const edited = results.some((r) => calls.get(r.tool_call_id)?.name === "edit_file");
@@ -304,7 +289,6 @@ export function createAiModel(ctx: AiMockCtx) {
     const since = c.entries.slice(user.index + 1);
     const results = since.filter((e): e is ToolEntry => e.role === "tool");
     const callsSoFar = since.reduce((n, e) => n + (e.role === "assistant" ? e.tool_calls.length : 0), 0);
-    // AI-10: what is attached to the message is in blocks before the typed text; keywords come from the typed text.
     const { attachments, typed } = parseMessage(user.text);
     const diagnostics = attachments.find((a) => a.kind === "diagnostics");
     const attachment = attachments.find((a) => a.kind === "selection");
@@ -312,7 +296,6 @@ export function createAiModel(ctx: AiMockCtx) {
     const errorLine = diagnostics?.text.split("\n").find((line) => line.startsWith("Error:")) ?? "";
     const words = typed.toLowerCase();
     const want = (...w: string[]) => w.some((x) => words.includes(x));
-    /** A keyword for reviewing the app, which the website's demo leaves to the overview it answers with. */
     const review = (...w: string[]) => !VISITOR && want(...w);
     const terminal = turn.context.tab;
 
@@ -340,9 +323,7 @@ export function createAiModel(ctx: AiMockCtx) {
         finish: "length",
       };
     }
-    // The website's demo starts the fix from the question its input suggests.
     if ((flags.has("showcase") || (VISITOR && want("502"))) && terminal) {
-      // The script goes on only while each step runs; a declined one ends it.
       const stopped = results.find((r) => r.status !== "ok");
       if (stopped)
         return {
@@ -369,7 +350,6 @@ export function createAiModel(ctx: AiMockCtx) {
 
     if (results.length === 0 && callsSoFar === 0) {
       const calls: AiToolCall[] = [];
-      // Terminal tools only with a connected tab; a request without one does not offer them.
       const wantsTerminal = want(
         ...[
           "disk",
@@ -422,8 +402,8 @@ export function createAiModel(ctx: AiMockCtx) {
               timeout_seconds: 30,
             }),
           );
-        // AI-38…40: the file tools, on the mock's files. A change to an existing file reads it first, as
-        // the model must; "unread" skips that to show the refusal.
+        // A change to an existing file reads it first, as the model must; "unread" skips that to show
+        // the refusal.
         const NGINX = "/etc/nginx/sites-available/default";
         const readFirst = (path: string) => {
           if (!calls.some((c) => c.name === "read_file" && c.arguments.includes(JSON.stringify(path))))
@@ -517,14 +497,12 @@ export function createAiModel(ctx: AiMockCtx) {
         );
       if (review("mcp")) {
         const mcp = await mcpCall(turn, words);
-        // AI-45: "deferred" searches the MCP tools, then calls one through `call_mcp_tool`.
         if (want("deferred")) {
           calls.push(call("search_tools", { query: "issues" }));
           calls.push(call("call_mcp_tool", { tool: mcp.name, arguments: JSON.parse(mcp.arguments) as unknown }));
         } else calls.push(mcp);
       }
       if (review("unknown")) calls.push(call("delete_everything", { confirm: true }));
-      // Connection diagnostics: read the built-in skill's troubleshooting reference first.
       if (diagnostics && calls.length === 0)
         calls.push(call("read_skill", { name: "hatoba", path: "references/troubleshooting-connections.md" }));
       if (calls.length > 0)

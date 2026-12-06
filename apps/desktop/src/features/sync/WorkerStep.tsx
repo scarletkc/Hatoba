@@ -10,7 +10,6 @@ import { normalizeWorkerUrl, type WorkerForm } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
-/** The manual steps from the Worker deployment guide (`workers/sync/README.md`), in its order. */
 const WRANGLER_STEPS = [
   "npm install",
   "npx wrangler d1 create hatoba",
@@ -19,7 +18,6 @@ const WRANGLER_STEPS = [
   "npx wrangler deploy",
 ];
 
-/** Step 2a: deploy the Worker, then test URL + Setup Token. A Worker that already holds a vault needs no token: this device joins it. */
 export function WorkerStep({
   form,
   update,

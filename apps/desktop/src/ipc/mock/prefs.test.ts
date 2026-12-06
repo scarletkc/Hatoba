@@ -8,7 +8,6 @@ describe("readStoredPrefs", () => {
   it("reads stored values as Rust's LocalPrefs::from_stored does", () => {
     expect(readStoredPrefs(null)).toEqual(PREFS);
     expect(readStoredPrefs("{not json")).toEqual(PREFS);
-    // A browser that denies storage.
     expect(
       readPrefs(() => {
         throw new DOMException("denied", "SecurityError");
@@ -35,7 +34,6 @@ describe("readStoredPrefs", () => {
   });
 
   it("falls back to the default for a value this build does not know", () => {
-    // A mode or language a build of another branch stored, a broken number, and a pref it dropped.
     const prefs = readStoredPrefs(
       JSON.stringify({
         ai_permission_mode: "ask_twice",

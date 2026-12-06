@@ -6,7 +6,6 @@ const ipc = vi.hoisted(() => ({
   starts: [] as { sessionId: string; emit: (event: StatsEvent) => void; answer: () => void }[],
   stops: [] as [string, number][],
   reject: null as AppError | null,
-  /** Starts answer only when `answer` is called. */
   hold: false,
   lastId: 0,
 }));
@@ -84,12 +83,11 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("resource usage sampling (TERM-12)", () => {
+describe("resource usage sampling", () => {
   it("collects readings and keeps the last few minutes", () => {
     startStats(sid);
     expect(getSessionStats(sid)?.state.kind).toBe("starting");
     const { emit } = lastStart();
-    // 100 readings 2 s apart: the last one at 198 s keeps those from 18 s on.
     for (let i = 0; i < 100; i++) {
       vi.setSystemTime(T0 + i * 2000);
       emit({ kind: "stats", stats: reading(i) });
@@ -105,7 +103,6 @@ describe("resource usage sampling (TERM-12)", () => {
     startStats(sid);
     lastStart().emit({ kind: "stats", stats: reading(10) });
     stopStats(sid);
-    // Paused for 2 minutes, again and again: the readings stay, with the time between them.
     vi.setSystemTime(T0 + 120_000);
     startStats(sid);
     lastStart().emit({ kind: "stats", stats: reading(20) });
@@ -116,7 +113,6 @@ describe("resource usage sampling (TERM-12)", () => {
     expect(getSessionStats(sid)?.history.map((r) => r.cpu_percent)).toEqual([20]);
     lastStart().emit({ kind: "stats", stats: reading(30) });
     expect(getSessionStats(sid)?.history.map((r) => r.cpu_percent)).toEqual([20, 30]);
-    // A clock set back drops the readings that now lie in the future.
     vi.setSystemTime(T0 + 100_000);
     lastStart().emit({ kind: "stats", stats: reading(40) });
     expect(getSessionStats(sid)?.history.map((r) => r.cpu_percent)).toEqual([40]);
@@ -149,7 +145,6 @@ describe("resource usage sampling (TERM-12)", () => {
     expect(ipc.stops).toEqual([]);
     ipc.starts.forEach((s) => s.answer());
     await flush();
-    // Only the first start is stopped; the one sent after it keeps running.
     expect(ipc.stops).toEqual([[sid, first]]);
   });
 
@@ -176,7 +171,6 @@ describe("resource usage sampling (TERM-12)", () => {
     lastStart().emit({ kind: "ended", error: appError("ssh", "exit status 2", { ssh_kind: "other" }) });
     const stats = getSessionStats(sid)!;
     expect(stats.state).toMatchObject({ kind: "failed", error: { detail: "exit status 2" } });
-    // The readings so far stay on screen.
     expect(stats.history).toHaveLength(1);
 
     ipc.reject = appError("not_found", "session");

@@ -1,6 +1,3 @@
-//! The `hatoba` side of a request: it connects to the running app, sends the request, and turns
-//! the frames that come back into output and an exit status.
-
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
@@ -13,7 +10,6 @@ use crate::protocol::{End, Frame, HostInfo, Op, Request, VERSION};
 
 /// The exit status of `exec` when Hatoba could not run the command, as `ssh` has it.
 const EXEC_FAILED: i32 = 255;
-/// The exit status of `hosts`, `cp` and `memory` when they fail.
 const FAILED: i32 = 1;
 
 pub fn run(app: &App, command: Command) -> i32 {
@@ -72,7 +68,6 @@ pub fn run(app: &App, command: Command) -> i32 {
     }
 }
 
-/// A `hatoba memory` request: Hatoba answers with what to print.
 fn memory(app: &App, op: Op) -> i32 {
     let mut stream = match request(app, op) {
         Ok(stream) => stream,
@@ -97,7 +92,6 @@ fn memory(app: &App, op: Op) -> i32 {
 /// it says, and what fits a request however it is escaped.
 const MAX_MEMORY_TEXT: usize = 64 * 1024;
 
-/// The text of a memory from this command's stdin, a pipe or a file as `exec` takes it.
 fn stdin_text() -> Result<String, String> {
     if !passes_stdin() {
         return Err(
@@ -318,7 +312,6 @@ fn copy(
                 }
                 eprintln!("hatoba: {text}");
             }
-            // What the server printed while signing in.
             Ok(Some(Frame::Stderr(bytes))) => {
                 if std::mem::take(&mut shown) {
                     eprintln!();
@@ -411,7 +404,6 @@ fn size(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// The exit status a request ended with, after printing its error.
 fn ended(end: End, failed: i32) -> i32 {
     match end.error {
         Some(message) => fail(&message, failed),
@@ -424,7 +416,6 @@ fn fail(message: &str, status: i32) -> i32 {
     status
 }
 
-/// Connects to the app and sends `op`.
 fn request(app: &App, op: Op) -> Result<Stream, String> {
     let mut stream = connect(app)?;
     let frame = Frame::Request(Request {
@@ -495,7 +486,6 @@ fn connect(app: &App) -> Result<Stream, String> {
     Ok(pipe)
 }
 
-/// Opens Hatoba with the arguments, without waiting for it, as the launcher did (HOST-13).
 fn open(app: &App, args: Vec<OsString>) -> i32 {
     let Some(exe) = main_exe(app) else {
         return fail(
@@ -546,7 +536,6 @@ fn find_main_exe(me: &std::path::Path, main_binary: &str) -> Option<PathBuf> {
         .find(|exe| exe.is_file() && std::fs::canonicalize(exe).is_ok_and(|exe| exe != me))
 }
 
-/// The hosts as a table: name, target and group, with nothing cut short.
 fn table(hosts: &[HostInfo]) -> String {
     let rows: Vec<[String; 3]> =
         std::iter::once(["NAME".to_owned(), "TARGET".to_owned(), "GROUP".to_owned()])
@@ -579,7 +568,6 @@ fn table(hosts: &[HostInfo]) -> String {
     out
 }
 
-/// Columns a terminal gives `text`: two for East Asian wide characters, one for the rest.
 fn width(text: &str) -> usize {
     text.chars()
         .map(|c| {
@@ -598,7 +586,6 @@ mod tests {
     use super::*;
     use crate::protocol::AuthKind;
 
-    /// The copy in `bin` opens the app one folder up, never itself.
     #[test]
     fn the_command_in_bin_finds_the_app_above_it() {
         let dir = std::env::temp_dir().join(format!("hatoba-cli-find-{}", std::process::id()));
@@ -652,7 +639,6 @@ mod tests {
         assert_eq!(size(5 * 1024 * 1024), "5.0 MB");
     }
 
-    /// HOST-15: `hatoba cp` from Git Bash takes the local paths its shell gives it.
     #[cfg(windows)]
     #[test]
     fn msys_paths_become_windows_paths() {
@@ -686,7 +672,6 @@ mod tests {
         assert!(memory_text(vec![0xff, 0xfe]).is_err());
         assert!(memory_text(vec![b'x'; MAX_MEMORY_TEXT]).is_ok());
         assert!(memory_text(vec![b'x'; MAX_MEMORY_TEXT + 1]).is_err());
-        // Escaped at its worst, it still fits a frame.
         let request = Frame::Request(Request {
             version: VERSION,
             op: Op::MemorySave {

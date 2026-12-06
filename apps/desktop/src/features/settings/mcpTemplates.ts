@@ -2,31 +2,27 @@ import { API_TOKENS_URL } from "@/lib/external";
 import { freeServerName, initialMcpForm, newSecretRow, type McpForm, type SecretRow } from "./mcpLogic";
 
 /*
- * Templates for Settings → AI → MCP servers (spec §13.9, AI-44): no React, no i18n. They ship with the app and only
- * fill in the add dialog, so a server added from one is an ordinary server and nothing records the template. Hatoba
- * has no OAuth sign-in yet, so a template is a remote server that takes a static token in a header.
+ * They ship with the app and only fill in the add dialog, so a server added from one is an ordinary
+ * server and nothing records the template. Hatoba has no OAuth sign-in yet, so a template is a remote
+ * server that takes a static token in a header.
  */
 
 export type McpTemplateId = "github" | "linear" | "context7" | "cloudflare";
 
-/** A header the template fills in: its name, and what its value looks like. */
 export interface McpTemplateHeader {
   key: string;
   placeholder?: string;
-  /** Left empty, the header is not sent. */
   optional?: boolean;
 }
 
 export interface McpTemplate {
   id: McpTemplateId;
-  /** The service's name, shown in the menu. Not translated. */
+  /** Not translated. */
   label: string;
   icon: string;
-  /** The server name the form starts with. */
   name: string;
   url: string;
   headers: McpTemplateHeader[];
-  /** Where the user creates the token the template asks for. */
   tokenUrl: string;
 }
 
@@ -77,10 +73,6 @@ export const MCP_TEMPLATES: readonly McpTemplate[] = [
   },
 ];
 
-/**
- * The add form filled from a template: an HTTP server with the template's URL, its header names with empty values and
- * their placeholders, and a name no other server uses.
- */
 export function templateMcpForm(template: McpTemplate, otherNames: readonly string[]): McpForm {
   return {
     ...initialMcpForm(null),

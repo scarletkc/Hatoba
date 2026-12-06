@@ -6,7 +6,6 @@ import type { AiConversationView, AiProviderView, AiSettingsView, QuickTarget } 
 vi.mock("@/ipc/api", async (importActual) => ({ ...(await importActual<typeof import("@/ipc/api")>()), api: {} }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-// The quick-connect tab's terminal, whose screen a message shows (AI-46).
 vi.mock("@/session/session", async (importActual) => {
   const rows = ["$ make", "error: no rule", "$ "];
   const line = (y: number) => ({ isWrapped: false, translateToString: () => rows[y] });
@@ -89,8 +88,8 @@ beforeEach(() => {
   useTabs.setState({ tabs: [quickTab] });
 });
 
-describe("turnContext (AI-09)", () => {
-  it("names the conversation's quick-connect target on the home tab, with no terminal (HOST-12)", () => {
+describe("turnContext", () => {
+  it("names the conversation's quick-connect target on the home tab, with no terminal", () => {
     const target = { address: "2001:db8::1", port: 2222, username: "root" };
     attach(HOME_SLOT, view(null, target));
     expect(turnContext(HOME_SLOT)).toMatchObject({ host_id: null, target, tab: false, session_id: null });
@@ -115,14 +114,14 @@ describe("turnContext (AI-09)", () => {
     });
   });
 
-  it("names the conversation's permission mode (§13.5)", () => {
+  it("names the conversation's permission mode", () => {
     attach(quickTab.id, view(null, null), "bypass");
     expect(turnContext(quickTab.id)?.permission_mode).toBe("bypass");
     attach(HOME_SLOT, view(null, null));
     expect(turnContext(HOME_SLOT)?.permission_mode).toBe("manual");
   });
 
-  it("reads the connected tab's screen while Send Terminal Screen is on (AI-46)", () => {
+  it("reads the connected tab's screen while Send Terminal Screen is on", () => {
     attach(quickTab.id, view(null, null));
     expect(turnContext(quickTab.id)?.screen).toEqual({ text: "$ make\nerror: no rule\n$", alternate: false });
     // Settings → AI gives the default, which the + menu changes for the conversation until the app quits.
@@ -136,7 +135,6 @@ describe("turnContext (AI-09)", () => {
     expect(turnContext(quickTab.id)?.screen).toBeNull();
     attach(quickTab.id, view(null, null));
     expect(turnContext(quickTab.id)?.screen).not.toBeNull();
-    // Not while the tab is disconnected, nor on the home tab, which has no terminal.
     useTabs.setState({ tabs: [{ ...quickTab, status: "disconnected" }] });
     expect(turnContext(quickTab.id)?.screen).toBeNull();
     attach(HOME_SLOT, view(null, null));

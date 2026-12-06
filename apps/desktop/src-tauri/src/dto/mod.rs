@@ -1,5 +1,3 @@
-//! Data transfer objects exchanged with the WebView (spec §10).
-//!
 //! tauri-specta exports them, with their doc comments, to `apps/desktop/src/ipc/bindings.ts`, the
 //! frontend's only definition of them.
 //! **No DTO carries a secret**: hosts expose `has_password`, keys expose only public material.

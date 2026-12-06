@@ -40,8 +40,10 @@
   overflow-y: auto;
 }
 
-/* HOST-16: the box drawn from beside the hosts, and the line where moved hosts go; both scroll with the hosts. The
- * box stays below the list's sticky head, and the line passes under it. */
+/*
+ * The box drawn from beside the hosts, and the line where moved hosts go; both scroll with the hosts. The
+ * box stays below the list's sticky head, and the line passes under it.
+ */
 .marquee,
 .dropLine {
   position: absolute;
@@ -438,7 +440,7 @@
   opacity: 0;
 }
 
-/* Quick connect (HOST-12): the search field's recent targets, and Connect rows for unsaved targets. */
+/* Quick connect: the search field's recent targets, and Connect rows for unsaved targets. */
 /* Takes the search field's place in the header, so it shrinks the way the field does on its own. */
 .searchWrap {
   position: relative;

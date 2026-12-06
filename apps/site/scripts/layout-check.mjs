@@ -1,9 +1,3 @@
-// Checks that the built site's pages don't move while they load: the web font swapping in, the
-// download buttons picking the visitor's platform, images arriving. It loads each page in Chrome
-// with the fonts held back, as on a slow network, for each platform the pages tell apart and at
-// phone width, and fails when a page's layout shift (CLS) passes BUDGET. The Site workflow runs it
-// after the build.
-// Usage: node scripts/layout-check.mjs (after `pnpm build`, with Chrome installed)
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -12,7 +6,6 @@ import { DIST, serve } from "./serve.mjs";
 /** A tenth of the 0.1 that web.dev counts as good: a shift that small isn't visible. */
 const BUDGET = 0.01;
 
-/** The longest page of the docs, which has the most text to move. */
 function longestDoc() {
   const dir = join(DIST, "docs");
   const [slug] = readdirSync(dir, { withFileTypes: true })
@@ -23,7 +16,6 @@ function longestDoc() {
 }
 
 const PAGES = ["/", "/download/", "/docs/", longestDoc(), "/zh-cn/", "/ja/download/", "/404.html"];
-/** The desktop systems the layout detects (data-os), and a phone, which gets none. */
 const VISITORS = [
   { name: "windows", platform: "Win32" },
   { name: "macos", platform: "MacIntel" },
@@ -60,7 +52,6 @@ try {
           for (const entry of list.getEntries()) {
             if (entry.hadRecentInput) continue;
             window.__shift += entry.value;
-            // What moved, to name in a failure.
             for (const { node } of entry.sources) {
               const element = node instanceof Element ? node : node?.parentElement;
               if (element)

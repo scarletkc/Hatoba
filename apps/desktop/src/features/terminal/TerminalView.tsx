@@ -28,7 +28,7 @@ import { StatusBar } from "./StatusBar";
 import { SuggestionGhost, SuggestionList } from "./Suggestions";
 import s from "./TerminalView.module.css";
 
-/** One terminal session. Inactive tabs stay mounted so their sessions keep running. */
+/** Inactive tabs stay mounted so their sessions keep running. */
 export function TerminalView({ tab, active }: { tab: SessionTab; active: boolean }) {
   const session = ensureSession(tab.id);
   if (!session) return null;
@@ -41,10 +41,8 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const unlocked = useApp((st) => st.phase === "unlocked");
   const info = useSessionInfo(tab.id);
   const host = useVaultData((st) => (tab.hostId ? st.hosts.find((h) => h.id === tab.hostId) : undefined));
-  // A quick connection (HOST-12) whose target has been saved as a host since.
   const savedHost = useVaultData((st) => (tab.target ? savedHostFor(st.hosts, tab.target) : undefined));
   const jumpName = useVaultData((st) => st.hosts.find((h) => h.id === host?.jump_host_id)?.name ?? null);
-  // §7.6: a Telnet tab's host, which has no SSH extras: resource usage, SFTP or forwards.
   const telnet = tab.telnet ?? null;
   const telnetHost = useVaultData((st) =>
     telnet?.hostId ? st.telnetHosts.find((h) => h.id === telnet.hostId) : undefined,
@@ -56,7 +54,6 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
   const forwardsMenu = useMenu();
-  // The host's forwards run on its connection, which the tab shares (SSH-16).
   const forwardRules = useHostForwardRules(tab.hostId);
   const hostConnection = useHostConnection(tab.hostId);
   const statsMenu = useMenu();
@@ -74,7 +71,6 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     session.setActive(active);
   }, [session, active]);
 
-  // Ctrl+Shift+F inside the terminal asks for the find bar.
   const seenFindTick = useRef(info.findTick);
   useEffect(() => {
     if (info.findTick !== seenFindTick.current) {
@@ -88,7 +84,6 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     session.focus();
   }, [session]);
 
-  // TERM-14: Ctrl+Shift+Space (⌘⇧Space) in the terminal asks for the list of commands.
   const [listOpen, setListOpen] = useState(false);
   const seenSuggestTick = useRef(info.suggestTick);
   useEffect(() => {
@@ -111,7 +106,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     }
   }, [active, connected, closeForwards, closeStats]);
 
-  // TERM-12: a saved host remembers the switch on this device; a quick connection keeps it for the tab.
+  // A saved host remembers the switch on this device; a quick connection keeps it for the tab.
   const statsOn = host ? host.show_stats : info.statsOn;
   const setStatsOn = (on: boolean) => {
     if (!host) {
@@ -185,7 +180,6 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       icon: "magnifying-glass",
       onSelect: () => setFindOpen(true),
     };
-    // AI-10: opens the AI panel on this tab, where the selection shows as a chip that goes with the next message.
     const selection = hasSelection ? session.term.getSelection() : "";
     const askAi: MenuEntry = {
       label: t("terminal.menu.askAi"),
@@ -277,7 +271,6 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     ];
   };
 
-  // WIN-05: right click is either PuTTY-style copy/paste or a context menu.
   const onContextMenu = (e: MouseEvent) => {
     e.preventDefault();
     if (session.remoteTracksMouse && !e.shiftKey) return;
@@ -318,7 +311,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         onForwards={(button) => (forwardsMenu.anchor ? forwardsMenu.close() : forwardsMenu.openBelow(button, true))}
         onToggleSftp={() => {
           patchInfo(tab.id, { sftpOpen: !info.sftpOpen });
-          session.focus(); // keep typing in the terminal after toggling the panel
+          session.focus();
         }}
         onMore={(button) => {
           setMenuEntries(buildMenu(false));

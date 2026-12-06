@@ -10,7 +10,6 @@ import { EMPTY_D1, type D1Form } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
-/** Step 2b: D1 direct mode (spec §6.1, P1): Account ID + API Token, then pick a database. */
 export function D1Step({
   form,
   update,

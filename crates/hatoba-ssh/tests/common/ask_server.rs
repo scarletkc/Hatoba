@@ -1,5 +1,4 @@
-//! A scripted in-process SSH server and prompt callback for `AuthMethod::AgentThenAsk` and
-//! `AuthMethod::Ask` (quick connect, HOST-12). Public keys are always rejected.
+//! Public keys are always rejected.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -13,15 +12,11 @@ use russh::{MethodKind, MethodSet};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
-/// The password the server accepts, by `password` or keyboard-interactive.
 pub const ASK_PASSWORD: &str = "s3cret";
 
-/// What the server offers and how it answers.
 pub struct AskScript {
     pub methods: Vec<MethodKind>,
-    /// keyboard-interactive accepts [`ASK_PASSWORD`]; otherwise it rejects every answer.
     pub ki_accepts: bool,
-    /// Rejections before the server hangs up (russh's `max_auth_attempts`).
     pub max_auth_attempts: usize,
 }
 
@@ -37,11 +32,8 @@ impl AskScript {
 
 pub struct AskServer {
     pub port: u16,
-    /// Every secret the server received, in order.
     pub received: Arc<Mutex<Vec<String>>>,
-    /// Public keys offered to the server.
     pub keys_offered: Arc<AtomicUsize>,
-    /// TCP connections accepted.
     pub connections: Arc<AtomicUsize>,
 }
 
@@ -157,7 +149,6 @@ pub async fn start_ask_server(script: AskScript) -> AskServer {
     }
 }
 
-/// Answers every prompt with `reply` (or cancels with `None`) and records what it was asked.
 pub struct AskCallback {
     reply: Option<&'static str>,
     asked: Mutex<Vec<PromptRequest>>,

@@ -1,5 +1,3 @@
-//! Saved SOCKS5 and HTTP proxies, and the default proxy of this device (SSH-13).
-
 use hatoba_core::model::{HostProxy, Item, Proxy};
 use hatoba_core::vault::Vault;
 use tauri::{AppHandle, State};
@@ -14,7 +12,6 @@ use crate::sync;
 /// The longest SOCKS5 username or password (RFC 1929); HTTP proxies get the same limit.
 pub(crate) const MAX_CREDENTIAL_BYTES: usize = 255;
 
-/// The id of this device's default proxy, from the device-local preferences.
 pub fn device_default(vault: &Vault) -> Option<String> {
     crate::prefs::read(vault).ok()?.default_proxy_id
 }
@@ -27,8 +24,7 @@ fn find_proxy(vault: &Vault, id: &str) -> AppResult<Proxy> {
         .ok_or_else(|| AppError::not_found("proxy"))
 }
 
-/// Validates the proxy form and builds the stored model. `None` as the password keeps the
-/// saved one (as HOST-08 does for hosts); an empty one removes it.
+/// `None` as the password keeps the saved one; an empty one removes it.
 pub fn proxy_from_input(input: &ProxyInput, existing: Option<&Proxy>) -> AppResult<Proxy> {
     let bad = |c: char| c.is_whitespace() || c.is_control();
     let name = input.name.trim();
@@ -139,8 +135,6 @@ pub fn proxy_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> A
     Ok(())
 }
 
-/// Deletes a proxy. Hosts that used it go back to the device default, and this device stops
-/// using it as its default and for its own connections.
 fn remove(v: &mut Vault, id: &str) -> AppResult<()> {
     find_proxy(v, id)?;
     for (host_id, mut host) in v.hosts() {
@@ -203,7 +197,7 @@ mod tests {
         );
         assert_eq!(proxy.password.as_str(), "pw");
 
-        // HOST-08: no password in the input keeps the saved one; an empty one removes it.
+        // No password in the input keeps the saved one; an empty one removes it.
         let kept =
             proxy_from_input(&input(ProxyKind::Socks5, "alice", None), Some(&proxy)).unwrap();
         assert_eq!(kept.password.as_str(), "pw");
@@ -240,7 +234,6 @@ mod tests {
     #[test]
     fn deleting_a_proxy_resets_the_hosts_and_the_device_proxies() {
         let mut v = Vault::open_in_memory().unwrap();
-        // The master password is made up for each run.
         v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
             .unwrap();
         assert_eq!(device_default(&v), None);
@@ -273,7 +266,6 @@ mod tests {
         assert_eq!(proxy_of(&uses), HostProxy::DeviceDefault);
         assert_eq!(proxy_of(&keeps).proxy_id(), Some(other.as_str()));
         assert_eq!(device_default(&v), None);
-        // The other prefs stay.
         let prefs = LocalPrefs::from_stored(&v.local_prefs().unwrap().unwrap());
         assert_eq!(prefs.app_proxy_id, None);
         assert_eq!(prefs.language, crate::dto::Language::Ja);

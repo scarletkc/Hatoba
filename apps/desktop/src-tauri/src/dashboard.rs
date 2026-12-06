@@ -1,15 +1,10 @@
-//! The dashboard (HOST-14): the resource usage of every host the page shows, read in the
-//! background without the user.
-//!
-//! Each host the page shows gets a reader task. It reads over a terminal tab's connection to the
-//! host when there is one, and otherwise over a connection of its own, which it opens without ever
-//! asking the user anything ([`connect_unattended`]). A host that needs a password, a passphrase,
-//! a verification code or a host key decision is held until the user retries, changes the host or
-//! opens a tab on it, and so is one whose sign-in failed, so that tools like fail2ban never see
-//! repeated failures from this machine. At most [`MAX_SETUPS`] connections are being set up at
-//! once, and a host whose first hop does not answer the HOST-10 probe is not signed in to. When
-//! the page goes away the readers stop, and their connections close a minute later unless a
-//! terminal tab took one over in the meantime ([`Dashboard::take_connection`]).
+//! Readers open connections without ever asking the user anything ([`connect_unattended`]). A host
+//! that needs a password, a passphrase, a verification code or a host key decision is held until
+//! the user retries, changes the host or opens a tab on it, and so is one whose sign-in failed, so
+//! that tools like fail2ban never see repeated failures from this machine. A host whose first hop
+//! does not answer the probe is not signed in to. When the page goes away the readers stop, and
+//! their connections close a minute later unless a terminal tab took one over in the meantime
+//! ([`Dashboard::take_connection`]).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
@@ -29,23 +24,16 @@ use crate::host_chain::{JumpVersion, Versions, config_version, hops};
 use crate::ssh::{Unattended, build_config, connect_unattended};
 use crate::state::{MutexExt, state};
 
-/// Connections being set up at the same time, from the TCP connection to the end of sign-in.
 /// OpenSSH's default `MaxStartups` starts dropping unauthenticated connections past 10, which
 /// matters when many hosts sit behind one jump host.
 pub const MAX_SETUPS: usize = 8;
-/// How long a connection stays open after the page stops reading its host.
 const LINGER: Duration = Duration::from_secs(60);
-/// How long a host that is offline, failed or held waits before it is looked at again.
 const RECHECK: Duration = Duration::from_secs(60);
-/// How often a reader checks that the host its connection was made for has not changed (a
-/// sync pull, say), while it reads.
 const CONFIG_CHECK: Duration = Duration::from_secs(10);
-/// A probe answer is shared by every host with the same first hop for this long, so 30 hosts
-/// behind one jump host probe it once.
+/// Shared by every host with the same first hop, so 30 hosts behind one jump host probe it once.
 const PROBE_FRESH: Duration = Duration::from_secs(30);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
-/// Where a watch's events go. `false` once the page can no longer receive them.
 pub type Sink = Arc<dyn Fn(DashboardEvent) -> bool + Send + Sync>;
 
 pub struct Dashboard {
@@ -68,20 +56,16 @@ struct Inner {
     next_reader: u64,
     /// Numbers every release, so a linger that a later one replaced leaves the connection.
     next_release: u64,
-    /// The page's watch, while it shows.
     watch: Option<Watch>,
     hosts: HashMap<String, HostEntry>,
     probes: HashMap<String, Arc<Probe>>,
     /// Jump hosts that failed to sign in (or need the user) for one host, by item id: every
     /// host behind one waits with it, so its rejected credentials are not tried again for each.
     hop_holds: HashMap<String, Held>,
-    /// Jump hosts by item id: until one has let a connection through, the hosts behind it try
-    /// it one at a time.
     hop_gates: HashMap<String, HopGate>,
 }
 
 struct HopGate {
-    /// [`JumpVersion::version`] when it last let a connection through.
     passed: Option<String>,
     gate: Arc<Semaphore>,
 }
@@ -95,19 +79,12 @@ struct Watch {
 #[derive(Default)]
 struct HostEntry {
     reader: Option<Reader>,
-    /// The dashboard's own connection, until a tab takes it over or it closes.
     own: Option<Own>,
-    /// Why the host is not signed in to on its own, until its versions change or **Retry**.
     hold: Option<Held>,
-    /// A server found to run neither Linux nor macOS, for the host's configuration then.
     unsupported: Option<(String, String)>,
-    /// The last release's number.
     released: u64,
-    /// **Retry** asks the probe again rather than taking a recent answer.
     reprobe: bool,
-    /// The jump host whose hold the host waits on, which **Retry** also ends.
     blocked_by: Option<String>,
-    /// [`Versions::config`] of the connection the page's readings of the host came from.
     read_with: Option<String>,
 }
 
@@ -119,16 +96,13 @@ struct Reader {
 
 struct Own {
     session: SshSession,
-    /// [`Versions::config`] when it connected.
     config: String,
 }
 
 struct Held {
     hold: DashboardHold,
     error: Option<AppError>,
-    /// [`Versions::all`] when it was held, or [`JumpVersion::version`] for a jump host's hold.
     version: String,
-    /// The jump host it failed at, as it connected then, whose hold **Retry** ends too.
     hop: Option<JumpVersion>,
     /// For a jump host's hold: the host whose **Retry** tries the jump host again. The other
     /// hosts behind it keep waiting until that one gets past it.
@@ -149,15 +123,13 @@ struct Probe {
     online: OnceCell<bool>,
 }
 
-/// Closes a connection without waiting for it.
 fn close(session: SshSession) {
     tauri::async_runtime::spawn(async move { session.disconnect().await });
 }
 
 impl Dashboard {
-    /// Reads `host_ids` every `interval_secs` (1 to 60) and sends what happens to `sink`, in
-    /// place of an earlier watch. Hosts both watches read keep their readers and connections,
-    /// unless the interval changed; the others stop. Returns the id `unwatch` takes.
+    /// Hosts both watches read keep their readers and connections, unless the interval changed; the
+    /// others stop.
     pub fn watch(
         &self,
         app: &AppHandle,
@@ -172,7 +144,6 @@ impl Dashboard {
         let id = inner.next_watch;
         let restart = inner.watch.as_ref().is_some_and(|w| w.interval != interval);
         inner.watch = Some(Watch { id, interval, sink });
-        // A stopped reader lets its connection linger as it ends.
         for (host_id, entry) in &mut inner.hosts {
             if (restart || !wanted.contains(host_id.as_str()))
                 && let Some(reader) = entry.reader.take()
@@ -215,7 +186,6 @@ impl Dashboard {
         id
     }
 
-    /// Stops the watch `id`: every reader stops, and the connections close a minute later.
     pub fn unwatch(&self, id: u64) {
         let mut inner = self.inner.lock_unpoisoned();
         if inner.watch.as_ref().is_none_or(|w| w.id != id) {
@@ -229,8 +199,6 @@ impl Dashboard {
         }
     }
 
-    /// A terminal tab on the host connected: its reader looks at once, so a held host is read
-    /// over the tab without waiting for the next minute.
     pub fn wake(&self, host_id: &str) {
         if let Some(reader) = self
             .inner
@@ -243,7 +211,6 @@ impl Dashboard {
         }
     }
 
-    /// **Retry**: signs in to a held host again, and looks at an offline or failed one now.
     pub fn retry(&self, host_id: &str) {
         let mut inner = self.inner.lock_unpoisoned();
         let Some(entry) = inner.hosts.get_mut(host_id) else {
@@ -261,7 +228,6 @@ impl Dashboard {
         if let Some(reader) = &entry.reader {
             reader.retry.notify_one();
         }
-        // Only this host tries the jump host again; the others follow once it got past it.
         for hop in hops {
             if let Some(held) = inner.hop_holds.get_mut(&hop) {
                 held.retry_by = Some(host_id.to_owned());
@@ -269,7 +235,6 @@ impl Dashboard {
         }
     }
 
-    /// The lock (SEC-03): every reader stops and every connection of the dashboard closes now.
     /// The holds go too: they were made with hashes of the credentials, which start over at the
     /// lock ([`crate::host_chain::forget_secret_hashes`]), so a held host is tried once more after
     /// the unlock.
@@ -298,9 +263,6 @@ impl Dashboard {
         sessions.into_iter().for_each(close);
     }
 
-    /// A terminal tab on the host takes over the dashboard's connection to it, while it is
-    /// open and was made for the host as it is now (`config` is [`Versions::config`]). The
-    /// dashboard then reads over the tab's connection like any other.
     pub fn take_connection(&self, host_id: &str, config: &str) -> Option<SshSession> {
         let mut inner = self.inner.lock_unpoisoned();
         let entry = inner.hosts.get_mut(host_id)?;
@@ -329,7 +291,6 @@ impl Dashboard {
         }
     }
 
-    /// The dashboard's open connection to the host, made for the host as it is now.
     fn own(&self, host_id: &str, config: &str) -> Option<SshSession> {
         let mut inner = self.inner.lock_unpoisoned();
         let entry = inner.hosts.get_mut(host_id)?;
@@ -346,8 +307,6 @@ impl Dashboard {
         None
     }
 
-    /// Keeps the connection a reader made, unless the reader was stopped meanwhile (the page
-    /// went away, or the lock), when it closes at once. Returns whether it was kept.
     fn keep(
         &self,
         host_id: &str,
@@ -368,7 +327,6 @@ impl Dashboard {
         true
     }
 
-    /// Whether the dashboard still holds its own connection to the host.
     fn owns(&self, host_id: &str) -> bool {
         self.inner
             .lock_unpoisoned()
@@ -377,8 +335,6 @@ impl Dashboard {
             .is_some_and(|e| e.own.is_some())
     }
 
-    /// Whether the page's readings of the host came from a connection made for other settings
-    /// (another server, perhaps), and are to be dropped. Once.
     fn settings_changed(&self, host_id: &str, config: &str) -> bool {
         let mut inner = self.inner.lock_unpoisoned();
         let Some(entry) = inner.hosts.get_mut(host_id) else {
@@ -397,7 +353,6 @@ impl Dashboard {
         entry.read_with = Some(config.to_owned());
     }
 
-    /// Closes the dashboard's own connection to the host, now that a tab's serves it.
     fn drop_own(&self, host_id: &str) {
         let own = self
             .inner
@@ -410,8 +365,6 @@ impl Dashboard {
         }
     }
 
-    /// The reader `reader_id` of the host ended: it is forgotten, so a later watch starts
-    /// another, and the connection lingers.
     fn reader_ended(&self, host_id: &str, reader_id: u64) {
         if let Some(entry) = self.inner.lock_unpoisoned().hosts.get_mut(host_id)
             && entry.reader.as_ref().is_some_and(|r| r.id == reader_id)
@@ -421,8 +374,6 @@ impl Dashboard {
         self.release(host_id);
     }
 
-    /// Closes the dashboard's connection to the host a minute from now, unless the host is read
-    /// again before then or a tab took the connection over.
     fn release(&self, host_id: &str) {
         let generation = {
             let mut inner = self.inner.lock_unpoisoned();
@@ -497,9 +448,6 @@ impl Dashboard {
         });
     }
 
-    /// A connection got past these jump hosts, so their holds end for every host behind them,
-    /// the one whose connection failed at them included, and those hosts no longer try them
-    /// one at a time.
     fn passed(&self, jumps: &[JumpVersion]) {
         let mut inner = self.inner.lock_unpoisoned();
         for jump in jumps {
@@ -553,7 +501,6 @@ impl Dashboard {
                 Arc::clone(&entry.gate)
             };
             let permit = gate.acquire_owned().await.ok()?;
-            // The connection before this one may have got through.
             let passed = self
                 .inner
                 .lock_unpoisoned()
@@ -568,8 +515,6 @@ impl Dashboard {
         Some(permits)
     }
 
-    /// The hold of a jump host the host goes through, while the jump host connects as it did
-    /// when it was held, unless the host is the one whose **Retry** tries it again.
     fn jump_held(
         &self,
         host_id: &str,
@@ -610,14 +555,11 @@ impl Dashboard {
             entry.unsupported = Some((config, system));
             entry.own.take()
         };
-        // Nothing to read over it.
         if let Some(own) = own {
             close(own.session);
         }
     }
 
-    /// Whether `target`, the first hop of `host_id`, answers the HOST-10 probe, asked once per
-    /// [`PROBE_FRESH`] for every host it is the first hop of, and again after **Retry**.
     async fn probe(&self, host_id: &str, target: &ProbeTarget) -> bool {
         let probe = {
             let mut inner = self.inner.lock_unpoisoned();
@@ -654,7 +596,6 @@ impl Dashboard {
     }
 }
 
-/// Whether a hop asks for its password on every connection (SSH-03).
 fn asks_password(host: &Host) -> bool {
     match &host.auth {
         HostAuth::Ask => true,
@@ -663,7 +604,6 @@ fn asks_password(host: &Host) -> bool {
     }
 }
 
-/// The address the probe tries: where the connection's TCP connection goes.
 #[derive(Debug, Clone)]
 struct ProbeTarget {
     host: String,
@@ -682,21 +622,18 @@ impl ProbeTarget {
     }
 }
 
-/// Why a host is not connected to, found before trying.
 #[derive(Debug)]
 enum Stop {
     Hold(DashboardHold),
     Failed(AppError),
 }
 
-/// What the reader needs to know about the host as it is now.
 struct Plan {
     versions: Versions,
     connect: Result<ConnectConfig, Stop>,
     probe: Result<ProbeTarget, AppError>,
 }
 
-/// `None` once the host is gone.
 fn plan(vault: &Vault, host_id: &str) -> Option<Plan> {
     let host = vault.get(host_id).and_then(Item::as_host)?;
     let versions = Versions::of(vault, host);
@@ -706,7 +643,6 @@ fn plan(vault: &Vault, host_id: &str) -> Option<Plan> {
     } else {
         build_config(vault, host, Some(host_id), None).map_err(Stop::Failed)
     };
-    // The first hop, the outermost one: where the TCP connection goes.
     let first = hops.last().copied().unwrap_or(host);
     let probe = crate::ssh::resolve_proxy(vault, &first.proxy).map(|proxy| ProbeTarget {
         host: first.address.clone(),
@@ -720,8 +656,6 @@ fn plan(vault: &Vault, host_id: &str) -> Option<Plan> {
     })
 }
 
-/// The hops (`hops` is the host, then its jump hosts outwards) a connection got past before it
-/// failed at hop `hop`, counted from the outermost one.
 fn passed(hops: &[JumpVersion], hop: Option<usize>) -> &[JumpVersion] {
     match hop {
         Some(at) => &hops[hops.len() - at.min(hops.len())..],
@@ -729,13 +663,11 @@ fn passed(hops: &[JumpVersion], hop: Option<usize>) -> &[JumpVersion] {
     }
 }
 
-/// The hop at place `hop`, counted from the outermost one.
 fn jump_at(hops: &[JumpVersion], hop: Option<usize>) -> Option<&JumpVersion> {
     let at = hop?;
     (at < hops.len()).then(|| &hops[hops.len() - 1 - at])
 }
 
-/// The hold a failed unattended connection puts the host in, if it needs the user.
 fn hold_for(err: &AppError, outcome: &Unattended) -> Option<DashboardHold> {
     if let Some(kind) = outcome.host_key() {
         return Some(match kind {
@@ -774,14 +706,11 @@ fn hold_for(err: &AppError, outcome: &Unattended) -> Option<DashboardHold> {
     }
 }
 
-/// What the reader does after a step: read over a connection, or wait (`None`: not at all).
 enum Next {
     Read { session: SshSession, tab: bool },
     Wait(Option<Duration>),
 }
 
-/// Reads one host until it is cancelled, the vault locks or the host is deleted, then lets its
-/// connection linger.
 async fn read_host(
     app: AppHandle,
     host_id: String,
@@ -821,7 +750,6 @@ async fn read_host(
     state.dashboard.reader_ended(&host_id, reader_id);
 }
 
-/// Finds or makes a connection to read the host over.
 async fn connect_step(
     app: &AppHandle,
     host_id: &str,
@@ -839,10 +767,9 @@ async fn connect_step(
     let tab = state
         .connections
         .session_for(host_id, &plan.versions.config);
-    // Known only from a connection made for the host as it is now: the system HOST-11 recorded
-    // may be that of a server the host no longer names, or one since replaced.
+    // Known only from a connection made for the host as it is now: the recorded system may be that
+    // of a server the host no longer names, or one since replaced.
     if let Some(system) = dash.unsupported(host_id, &plan.versions.config) {
-        // Online status only, as in the host list; nothing to read, even over a tab.
         let online = match (&tab, &plan.probe) {
             (Some(_), _) => true,
             (None, Ok(target)) => dash.probe(host_id, target).await,
@@ -852,7 +779,6 @@ async fn connect_step(
             host_id: host.clone(),
             online,
         });
-        // An offline host shows as offline.
         if online {
             dash.emit(DashboardEvent::Unsupported {
                 host_id: host,
@@ -909,7 +835,6 @@ async fn connect_step(
     })
     .chain(plan.versions.jumps.iter().cloned())
     .collect();
-    // It, or a jump host it goes through, failed for another host: not tried again from here.
     if let Some((hold, error)) = dash.jump_held(host_id, &hops) {
         dash.emit(DashboardEvent::Held {
             host_id: host,
@@ -969,7 +894,6 @@ async fn connect_step(
             dash.passed(passed(&hops, hop));
             match hold_for(&error, &outcome) {
                 Some(hold) => {
-                    // At a jump host, every host behind it waits with this one.
                     let jump = jump_at(&hops, hop);
                     dash.hold(host_id, hold, Some(error.clone()), version, jump);
                     dash.emit(DashboardEvent::Held {
@@ -986,7 +910,6 @@ async fn connect_step(
             return Next::Wait(Some(RECHECK));
         }
     };
-    // The outcome is recorded: the next host behind the jump hosts may try them.
     drop(gates);
     // A tab may have connected while this one did.
     if let Some(tab) = state
@@ -1012,8 +935,6 @@ async fn connect_step(
     }
 }
 
-/// Reads the host over `session` until the readings stop. Returns how long to wait before the
-/// next step.
 async fn read_step(
     app: &AppHandle,
     host_id: &str,
@@ -1084,7 +1005,6 @@ async fn read_step(
                 break Some(Duration::ZERO);
             }
             Some(hatoba_ssh::StatsEvent::Ended(error)) => {
-                // The connection ended (a tab on it closed, say): connect again at once.
                 if session.is_closed() {
                     break Some(Duration::ZERO);
                 }
@@ -1167,7 +1087,6 @@ mod tests {
             plan.connect,
             Err(Stop::Hold(DashboardHold::Password))
         ));
-        // The probe goes to the first hop, where the TCP connection goes.
         assert_eq!(plan.probe.unwrap().host, "bastion");
         assert!(super::plan(&v, "missing").is_none());
     }
@@ -1184,16 +1103,13 @@ mod tests {
         let before = plan_of(&v, &id).versions.config;
         dash.set_unsupported(&id, before.clone(), "FreeBSD".into());
         assert_eq!(dash.unsupported(&id, &before).as_deref(), Some("FreeBSD"));
-        // The system HOST-11 recorded does not stop a sign-in.
         v.set_host_os(&id, Some("freebsd")).unwrap();
         assert_eq!(plan_of(&v, &id).versions.config, before);
-        // Pointed at another server, the host is signed in to again.
         let mut edited = get(&v, &id);
         edited.address = "linux.example".to_owned();
         v.put(Some(&id), Item::Host(edited)).unwrap();
         let after = plan_of(&v, &id).versions.config;
         assert_eq!(dash.unsupported(&id, &after), None);
-        // The lock forgets it.
         dash.set_unsupported(&id, after.clone(), "FreeBSD".into());
         dash.stop_all();
         assert_eq!(dash.unsupported(&id, &after), None);
@@ -1228,7 +1144,6 @@ mod tests {
         dash.reading_with("h", "a");
         assert!(!dash.settings_changed("h", "a"));
         assert!(dash.settings_changed("h", "b"));
-        // Dropped: nothing more to drop until the host is read again.
         assert!(!dash.settings_changed("h", "b"));
         assert!(!dash.settings_changed("h", "c"));
         dash.reading_with("h", "b");
@@ -1258,7 +1173,6 @@ mod tests {
             Some(DashboardHold::SignInFailed)
         );
         assert_eq!(hold_for(&ssh(SshErrorKind::Timeout), &quiet), None);
-        // An encrypted key without its passphrase fails as the connection reports it.
         assert_eq!(
             hold_for(&ssh(SshErrorKind::KeyParse), &quiet),
             Some(DashboardHold::Passphrase)
@@ -1284,7 +1198,6 @@ mod tests {
         let timeout = AppError::ssh(SshErrorKind::Timeout, "timed out");
         assert_eq!(hold_for(&timeout, &signing_in), None);
         let cancelled = AppError::ssh(SshErrorKind::Cancelled, "cancelled");
-        // A verification code, and a password asked again because the saved one was wrong.
         assert_eq!(
             hold_for(&cancelled, &Unattended::for_tests(true, true, false)),
             Some(DashboardHold::Prompt)
@@ -1331,10 +1244,8 @@ mod tests {
             "app-1 v".to_owned(),
             Some(&bastion),
         );
-        // Another host behind it waits without trying the rejected credentials.
         let held = dash.jump_held("app-2", std::slice::from_ref(&bastion));
         assert_eq!(held.map(|(h, _)| h), Some(DashboardHold::SignInFailed));
-        // A host that goes through other jump hosts does not.
         let other = JumpVersion {
             id: "other".to_owned(),
             ..bastion.clone()
@@ -1344,7 +1255,6 @@ mod tests {
                 .is_none()
         );
 
-        // Retry on any of them lets that one try the jump host again, and only that one.
         dash.jump_held("app-2", std::slice::from_ref(&bastion));
         dash.retry("app-2");
         assert!(
@@ -1355,7 +1265,6 @@ mod tests {
             dash.jump_held("app-4", std::slice::from_ref(&bastion))
                 .is_some()
         );
-        // Once it got past the jump host, the others follow, the one turned away first included.
         assert!(dash.held("app-1", "app-1 v").is_some());
         dash.passed(std::slice::from_ref(&bastion));
         assert!(
@@ -1363,8 +1272,6 @@ mod tests {
                 .is_none()
         );
         assert!(dash.held("app-1", "app-1 v").is_none());
-        // One turned away after the jump host changed stays held when a connection made with
-        // its old settings gets past it.
         let changed = JumpVersion {
             version: "v-new".to_owned(),
             ..bastion.clone()
@@ -1379,7 +1286,6 @@ mod tests {
         dash.passed(std::slice::from_ref(&bastion));
         assert!(dash.held("app-5", "app-5 v").is_some());
 
-        // So does a change to how the jump host connects.
         dash.hold(
             "app-1",
             DashboardHold::SignInFailed,
@@ -1405,7 +1311,6 @@ mod tests {
         let jumps = std::slice::from_ref(&bastion);
         let first = dash.through(jumps).await.unwrap();
         assert_eq!(first.len(), 1);
-        // The next host waits for the first one's outcome.
         let second = dash.through(jumps);
         tokio::pin!(second);
         assert!(
@@ -1413,12 +1318,10 @@ mod tests {
                 .await
                 .is_err()
         );
-        // It got through, so the others no longer wait for each other.
         dash.passed(jumps);
         drop(first);
         assert!(second.await.unwrap().is_empty());
         assert!(dash.through(jumps).await.unwrap().is_empty());
-        // Turned away later, or connecting another way, the jump host is tried by one again.
         dash.hold(
             "app",
             DashboardHold::SignInFailed,

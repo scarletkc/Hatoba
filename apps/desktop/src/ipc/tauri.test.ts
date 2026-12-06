@@ -12,7 +12,6 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
 const { createTauriApi } = await import("./tauri");
 
-/** The channel the last command was given, under its argument name. */
 const lastChannel = (name: string) =>
   (invoke.mock.lastCall?.[1] as Record<string, { onmessage: (m: unknown) => void }>)[name];
 

@@ -1,6 +1,3 @@
-//! Reading the files other clients save: their text encodings, INI files, and folders of
-//! session files.
-
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -8,19 +5,15 @@ use encoding_rs::Encoding;
 
 use crate::error::{AppError, AppResult};
 
-/// The largest file an import reads. Session files and configs are far smaller.
+/// Session files and configs are far smaller.
 pub(super) const MAX_FILE_BYTES: u64 = 16 * 1024 * 1024;
-/// The most session files an import reads from a folder or an archive.
 pub(super) const MAX_FILES: usize = 10_000;
-/// How deep an import looks into the subfolders of a sessions folder.
 pub(super) const MAX_DEPTH: usize = 16;
 
-/// Reads a file of at most [`MAX_FILE_BYTES`].
 pub(super) fn read_file(path: &Path) -> AppResult<Vec<u8>> {
     read_file_up_to(path, MAX_FILE_BYTES)
 }
 
-/// Reads a file of at most `max` bytes.
 pub(super) fn read_file_up_to(path: &Path, max: u64) -> AppResult<Vec<u8>> {
     let file = std::fs::File::open(path).map_err(|e| {
         if e.kind() == std::io::ErrorKind::NotFound {
@@ -45,7 +38,6 @@ pub(super) fn decode(bytes: &[u8]) -> String {
     decode_with(bytes, ansi())
 }
 
-/// [`decode`] with the given ANSI code page.
 pub(super) fn decode_with(bytes: &[u8], ansi: &'static Encoding) -> String {
     if let Some((encoding, bom)) = Encoding::for_bom(bytes) {
         return encoding
@@ -86,7 +78,6 @@ fn utf16_without_bom(bytes: &[u8]) -> Option<&'static Encoding> {
     }
 }
 
-/// The Windows ANSI code page of this device.
 #[cfg(windows)]
 pub(super) fn ansi() -> &'static Encoding {
     // SAFETY: GetACP takes no arguments and only reads the system's setting.
@@ -99,7 +90,6 @@ pub(super) fn ansi() -> &'static Encoding {
     encoding_rs::WINDOWS_1252
 }
 
-/// The encoding of a Windows ANSI code page; Windows-1252 for one this does not know.
 #[cfg(any(windows, test))]
 fn code_page(cp: u32) -> &'static Encoding {
     match cp {
@@ -122,14 +112,12 @@ fn code_page(cp: u32) -> &'static Encoding {
     }
 }
 
-/// One `[section]` of an INI file, with its `key=value` lines in order.
 pub(super) struct Section {
     pub name: String,
     pub entries: Vec<(String, String)>,
 }
 
 impl Section {
-    /// The value of `key`, compared without case, trimmed.
     pub fn get(&self, key: &str) -> Option<&str> {
         self.entries
             .iter()
@@ -138,8 +126,6 @@ impl Section {
     }
 }
 
-/// The sections of an INI file in order. Lines before the first section header, comments
-/// (`;`) and lines without `=` are left out; keys and values are trimmed.
 pub(super) fn ini(text: &str) -> Vec<Section> {
     let mut sections: Vec<Section> = Vec::new();
     for line in text.lines() {
@@ -163,13 +149,11 @@ pub(super) fn ini(text: &str) -> Vec<Section> {
     sections
 }
 
-/// The section called `name`, compared without case.
 pub(super) fn section<'a>(sections: &'a [Section], name: &str) -> Option<&'a Section> {
     sections.iter().find(|s| s.name.eq_ignore_ascii_case(name))
 }
 
-/// The files under `root` in name order, each with the folders between, outermost first: at
-/// most [`MAX_FILES`] of them, `depth` folders deep. Links are not followed.
+/// Links are not followed.
 pub(super) fn files_under(root: &Path, depth: usize) -> AppResult<Vec<(PathBuf, Vec<String>)>> {
     let mut files = Vec::new();
     walk(root, depth, &mut Vec::new(), &mut files)?;
@@ -226,7 +210,6 @@ mod tests {
             decode_with(&utf16, encoding_rs::GBK),
             "[CONNECTION]\r\nHost=生产"
         );
-        // Without the byte order mark too, with a character whose low byte is zero.
         let bare: Vec<u8> = "[CONNECTION]\r\nHost=一号机"
             .encode_utf16()
             .flat_map(u16::to_le_bytes)

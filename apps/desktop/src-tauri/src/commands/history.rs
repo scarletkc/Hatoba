@@ -1,6 +1,4 @@
-//! The command history behind command suggestions (TERM-14, TERM-15): the commands typed in each
-//! saved host's terminals and each local shell, kept sealed on this device and never synced.
-//! `hatoba-core` keeps them; this module checks the owners the frontend names.
+//! Kept sealed on this device and never synced.
 
 use hatoba_core::LOCAL_SHELL_OWNER_PREFIX;
 use tauri::State;
@@ -8,10 +6,8 @@ use tauri::State;
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
-/// The longest local shell id an owner names, in characters.
 const MAX_SHELL_ID_CHARS: usize = 200;
 
-/// Checks that `owner` names a saved host by its item id, or a local shell as `local:` and its id.
 fn check_owner(owner: &str) -> AppResult<()> {
     let plausible = match owner.strip_prefix(LOCAL_SHELL_OWNER_PREFIX) {
         Some(shell) => (1..=MAX_SHELL_ID_CHARS).contains(&shell.chars().count()),
@@ -35,9 +31,7 @@ fn is_item_id(id: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// The commands typed on this device in a saved host's terminals or in a local shell, newest
-/// first. `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id
-/// (`LocalShellView.id`). A host or shell without a history has an empty one.
+/// `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id (`LocalShellView.id`).
 #[tauri::command]
 #[specta::specta]
 pub fn command_history_list(state: State<'_, AppState>, owner: String) -> AppResult<Vec<String>> {
@@ -48,11 +42,10 @@ pub fn command_history_list(state: State<'_, AppState>, owner: String) -> AppRes
     })
 }
 
-/// Puts a command that Enter sent to the shell at the top of the history of `owner` (as in
-/// `command_history_list`). A command already there moves up, and past 1,000 commands the oldest
-/// goes. Nothing is kept for a command that is blank, starts with a space or is longer than 4,096
-/// characters, nor for a host that is no longer saved. A quick connection keeps its commands in
-/// its tab and never sends them here.
+/// A command already there moves up, and past 1,000 commands the oldest goes. Nothing is kept for a
+/// command that is blank, starts with a space or is longer than 4,096 characters, nor for a host
+/// that is no longer saved. A quick connection keeps its commands in its tab and never sends them
+/// here.
 #[tauri::command]
 #[specta::specta]
 pub fn command_history_add(
@@ -67,8 +60,6 @@ pub fn command_history_add(
     })
 }
 
-/// Removes a command from the history of `owner` (as in `command_history_list`), as Shift+Delete
-/// does in the suggestion list. A command the history does not have changes nothing.
 #[tauri::command]
 #[specta::specta]
 pub fn command_history_remove(
@@ -83,8 +74,6 @@ pub fn command_history_remove(
     })
 }
 
-/// Deletes the command history of every saved host and local shell on this device (Settings →
-/// Terminal → Clear Command History).
 #[tauri::command]
 #[specta::specta]
 pub fn command_history_clear(state: State<'_, AppState>) -> AppResult<()> {

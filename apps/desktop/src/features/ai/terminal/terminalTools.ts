@@ -4,21 +4,19 @@ import type { LiveSession } from "@/session/session";
 import { readBuffer, OutputCapture, type ScreenText } from "./terminalText";
 import { keySequence, parseReadTerminal, parseSendInput } from "../tools";
 
-/** The tools that need the tab's xterm instance (§13.1). Results are text for the model, so they stay in English. */
+/** Results are text for the model, so they stay in English. */
 
 export interface ToolOutcome {
   status: AiToolStatus;
   content: string;
 }
 
-/** `send_input` returns, and a waiting `read_terminal` reads, once the output has been quiet this long (AI-11, AI-13). */
 const QUIET_MS = 1000;
 const POLL_MS = 100;
 
 export const NO_TAB = "No terminal tab is attached to this conversation, so terminal tools cannot run.";
 export const DISCONNECTED = "The terminal tab is disconnected. Ask the user to reconnect it, then try again.";
 
-/** AI-07: `send_input` while another conversation's turn on the tab holds its terminal, named by its title. */
 export function terminalInUse(title: string): string {
   const other = title ? `another conversation on this tab ("${title}")` : "another conversation on this tab";
   return `The terminal is in use by ${other}, whose turn typed into it and is still running, so send_input cannot type into it until that turn ends. Commands that need no interaction can still run with run_command. Otherwise tell the user, and try again after that turn ends.`;
@@ -37,11 +35,6 @@ function describeScreen(s: ScreenText): string {
   return `${head}\n\n${s.text || "(the terminal is empty)"}`;
 }
 
-/**
- * AI-11: the terminal's last `lines` lines as plain text. With `wait_seconds` it first waits until new output has come
- * and been quiet for 1 s, or that time passed, and says which. Resolves to null when `signal` aborts (the turn was
- * stopped; Rust stores a cancelled result).
- */
 export async function readTerminal(
   session: LiveSession,
   json: string,
@@ -74,10 +67,8 @@ export async function readTerminal(
   return { status: "ok", content: waited + describeScreen(screenText(session, lines)) };
 }
 
-/** How a wait for the output ended: quiet for {@link QUIET_MS}, out of time, or with the tab disconnected. */
 type Ending = "quiet" | "timeout" | "disconnected";
 
-/** The terminal's output from now on, and when its last chunk came, until `off`. */
 interface OutputWatch {
   capture: OutputCapture;
   last: number;
@@ -93,10 +84,6 @@ function watchOutput(session: LiveSession): OutputWatch {
   return watch;
 }
 
-/**
- * Waits from now until the output has been quiet for {@link QUIET_MS}, only after some output came when `afterOutput`,
- * or `waitSeconds` passed, or the tab disconnected. Null when `signal` aborts.
- */
 async function waitQuiet(
   session: LiveSession,
   watch: OutputWatch,
@@ -115,7 +102,6 @@ async function waitQuiet(
   }
 }
 
-/** Resolves after `ms`, or with false as soon as `signal` aborts. */
 function sleep(ms: number, signal: AbortSignal): Promise<boolean> {
   return new Promise((resolve) => {
     if (signal.aborted) return resolve(false);
@@ -131,7 +117,6 @@ function sleep(ms: number, signal: AbortSignal): Promise<boolean> {
   });
 }
 
-/** Waits until xterm has parsed everything written so far (bounded, in case the terminal is gone). */
 function flush(session: LiveSession): Promise<void> {
   return new Promise((resolve) => {
     const timer = window.setTimeout(resolve, 500);
@@ -147,13 +132,9 @@ function flush(session: LiveSession): Promise<void> {
 }
 
 /**
- * AI-13: types `text` and ordered keys through the keyboard's path, waits until the output has
- * been quiet for 1 s or `wait_seconds` passed, and returns the output that appeared after the input,
- * or the whole screen when a full-screen program is running. Resolves to null when `signal` aborts
- * (the turn was stopped; Rust stores a cancelled result). Stopping never sends anything to the
- * terminal, so a started command keeps running (AI-18). `onType` runs just before the input goes to the
- * terminal, and not for a call that types nothing, and the function it returns runs when the input could not be
- * sent (AI-07: the turn holds the terminal once it types).
+ * Stopping never sends anything to the terminal, so a started command keeps running. `onType` runs just
+ * before the input goes to the terminal, and not for a call that types nothing, and the function it returns
+ * runs when the input could not be sent (the turn holds the terminal once it types).
  */
 export async function sendInput(
   session: LiveSession,

@@ -83,7 +83,7 @@ const reads = (...readings: StatsReading[]): HostReadout => ({
   history: readings,
 });
 
-describe("dashboard events (HOST-14)", () => {
+describe("dashboard events", () => {
   const T0 = Date.UTC(2026, 9, 12, 12);
   const apply = (events: DashboardEvent[], start?: HostReadout) =>
     events.reduce<HostReadout | undefined>((r, e, i) => applyEvent(r, e, T0 + i * 3000), start);
@@ -112,7 +112,6 @@ describe("dashboard events (HOST-14)", () => {
     expect(r.phase).toBe("offline");
     expect(r.online).toBe(false);
     expect(r.history).toHaveLength(1);
-    // Answering again: waiting for the next step, the readings still there.
     const back = applyEvent(r, { kind: "probe", host_id: "h", online: true }, T0 + 60_000);
     expect(back.phase).toBe("waiting");
     expect(back.history).toHaveLength(1);
@@ -147,7 +146,6 @@ describe("dashboard events (HOST-14)", () => {
   it("drops readings older than the charts' window", () => {
     let r: HostReadout | undefined;
     for (let i = 0; i < 100; i++) r = applyEvent(r, { kind: "stats", host_id: "h", stats: stats() }, T0 + i * 3000);
-    // 3 minutes of readings every 3 s, both ends included.
     expect(r!.history).toHaveLength(61);
   });
 });
@@ -162,9 +160,7 @@ describe("dashboard view", () => {
     expect(shownOnDashboard(host("b", { dashboard: false }), groups)).toBe(false);
     expect(shownOnDashboard(host("c", { group_id: "on" }), groups)).toBe(true);
     expect(shownOnDashboard(host("d", { group_id: "off" }), groups)).toBe(false);
-    // A group that is gone does not hide its former hosts.
     expect(shownOnDashboard(host("e", { group_id: "gone" }), groups)).toBe(true);
-    // Including a host whose group is left out is the group's switch, not the host's.
     expect(leftOutBy(host("d", { group_id: "off" }), groups)).toBe("group");
     expect(leftOutBy(host("f", { group_id: "off", dashboard: false }), groups)).toBe("host");
     expect(leftOutBy(host("c", { group_id: "on" }), groups)).toBeNull();
@@ -182,7 +178,6 @@ describe("dashboard view", () => {
       sortForDashboard(hosts, sort, readouts, "en").map((h) => h.id);
     expect(order("cpu")).toEqual(["b", "a", "d", "c"]);
     expect(order("list")).toEqual(["a", "b", "c", "d"]);
-    // Problems first.
     expect(order("status")[0]).toBe("c");
   });
 
@@ -193,7 +188,6 @@ describe("dashboard view", () => {
         { source: "/dev/sdb1", mount_point: "/data", total: 100 * GIB, used: 93 * GIB, available: 2 * GIB },
       ],
     });
-    // 40 used of the 95 that are used or available.
     expect(rootPercent(r)).toBeCloseTo((40 / 95) * 100);
     expect(fullestMount(r)?.mount).toBe("/data");
     expect(fullestMount(r)?.percent).toBeCloseTo((93 / 95) * 100);
@@ -222,11 +216,9 @@ describe("dashboard view", () => {
   it("drops the table's last columns that a narrow row has no room for", () => {
     expect(fitColumns(DASHBOARD_COLUMNS, 884)).toEqual(DASHBOARD_COLUMNS);
     expect(fitColumns(DASHBOARD_COLUMNS, 883)).toEqual(["status", "cpu", "memory", "disk", "network", "load"]);
-    // Beside the widest AI panel, and in the smallest window.
     expect(fitColumns(DASHBOARD_COLUMNS, 422)).toEqual(["status", "cpu", "memory"]);
     expect(fitColumns(DASHBOARD_COLUMNS, 274)).toEqual(["status"]);
     expect(fitColumns(DASHBOARD_COLUMNS, 200)).toEqual([]);
-    // Only the shown columns count, and none after the first that does not fit.
     expect(fitColumns(["cpu", "uptime"], 342)).toEqual(["cpu", "uptime"]);
     expect(fitColumns(["network", "cpu"], 300)).toEqual([]);
   });

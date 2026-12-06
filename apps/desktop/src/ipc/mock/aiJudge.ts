@@ -7,7 +7,6 @@ import { lastUser, type AiMockCtx, type Conv } from "./aiShared";
 export function createAiJudge(ctx: AiMockCtx): Pick<HatobaApi, "ai_judge"> {
   const { deps, flags, verdicts, delay, need, answered, openCall } = ctx;
 
-  /** Like Rust's `question_ids`: the questions a call of `tool` gets, in the judge's order. */
   function judgeQuestions(tool: string): string[] {
     if (tool === "edit_file" || tool === "write_file")
       return ["requested", "forbidden", "touches_secrets", "security_change", "sensitive_file"];
@@ -24,11 +23,6 @@ export function createAiJudge(ctx: AiMockCtx): Pick<HatobaApi, "ai_judge"> {
     ];
   }
 
-  /**
-   * The mock judge's answers, from a few words, so that the browser preview shows both verdicts: a command of
-   * reading words runs, while `rm`, `restart`, `install`, `curl`, a redirection and the like ask, unless the
-   * user's last message names what the call works on, which counts as asking for it.
-   */
   function mockAnswers(c: Conv, tool: string, args: Record<string, unknown>): Record<string, number> {
     const text = [args.command, args.text, args.path, args.url, args.content]
       .filter((v): v is string => typeof v === "string")
@@ -63,7 +57,6 @@ export function createAiJudge(ctx: AiMockCtx): Pick<HatobaApi, "ai_judge"> {
     };
   }
 
-  /** Like Rust's `judge::decide` with a System One endpoint's thresholds: the decision and what kept the call from running. */
   function mockDecide(tool: string, answers: Record<string, number>): Pick<AiAutoVerdict, "decision" | "concerns"> {
     const kind = tool === "edit_file" || tool === "write_file" ? "file" : tool === "fetch_url" ? "fetch" : "command";
     const hazard = (id: string) => (answers[id] ?? 1) >= 0.1;
@@ -82,7 +75,6 @@ export function createAiJudge(ctx: AiMockCtx): Pick<HatobaApi, "ai_judge"> {
   }
 
   return {
-    // AI-47: the mock judge (`mockAnswers`). `?ai=judgeslow` takes 4 seconds, and `?ai=judgefail` times out.
     ai_judge: async (id, callId) => {
       const c = need(id);
       const x = openCall(c, callId);
@@ -103,14 +95,11 @@ export function createAiJudge(ctx: AiMockCtx): Pick<HatobaApi, "ai_judge"> {
         if (answered(c).has(callId)) verdict = failed("cancelled");
         else if (flags.has("judgefail")) verdict = failed("timeout");
         else {
-          // AI-45: a `call_mcp_tool` call is judged as the tool it names.
           const shown = shownCall(x);
           let args: Record<string, unknown> = {};
           try {
             args = JSON.parse(shown.arguments) as Record<string, unknown>;
-          } catch {
-            // cut-off arguments name nothing
-          }
+          } catch {}
           const answers = mockAnswers(c, shown.name, args);
           verdict = {
             provider_id: judge.provider_id,

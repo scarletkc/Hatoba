@@ -42,11 +42,7 @@ type Run = "running" | "failed" | "waiting" | "ready";
 const stepLabel = (t: T) => (step: DeployStep) =>
   t(step === "inspect" || step === "migrate" ? `sync.up.step.${step}` : (`sync.dep.step.${step}` as MessageKey));
 
-/**
- * "Update Worker" (spec §6.7, Upgrades): an API token, a review of what step 2 found, then the
- * deployment steps as an upgrade. The token goes to Rust once, and closing the dialog ends the
- * deployment, which wipes it (DEPLOY-07).
- */
+/** The token goes to Rust once, and closing the dialog ends the deployment, which wipes it. */
 export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: () => void }) {
   const t = useT();
   const tokenId = useId();
@@ -61,12 +57,9 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
   const [start, setStart] = useState<DeployStart | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
-  /** Step 2's plan, with the account and name it checked. */
   const [checked, setChecked] = useState<{ key: string; plan: UpgradePlan } | null>(null);
   const [inspecting, setInspecting] = useState(false);
-  /** Neither the deployment nor the token gave an account ID, so the review asks for it. */
   const [enterAccount, setEnterAccount] = useState(false);
-  /** Step 2 found no Worker to update under the name, so the review asks for it. */
   const [askName, setAskName] = useState(false);
   const [steps, setSteps] = useState<Partial<Record<DeployStep, StepState>>>({});
   const [run, setRun] = useState<Run>("running");
@@ -129,7 +122,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
     try {
       const started = await api.deploy_start(apiToken.trim(), accountId.trim() || null);
       handle.current = started.handle;
-      // DEPLOY-07: Rust has the token now; the WebView forgets it.
+      // Rust has the token now; the WebView forgets it.
       setApiToken("");
       setStart(started);
       const account = accountId.trim() || (started.accounts.length === 1 ? started.accounts[0].id : "");

@@ -3,7 +3,6 @@ import type { AiEntryView } from "@/ipc/types";
 import { replies } from "./replies";
 
 const user = (id: string, text: string, at = 0): AiEntryView => ({ role: "user", entry_id: id, created_at: at, text });
-/** `calls` is how many calls it makes, or their IDs. */
 const assistant = (id: string, text: string, calls: number | string[] = 0, at = 0): AiEntryView => ({
   role: "assistant",
   entry_id: id,

@@ -1,5 +1,3 @@
-//! In-app deployment of the sync Worker (spec §6.7, DEPLOY-01…07), and its upgrades (DEPLOY-08).
-
 use std::sync::Arc;
 
 use hatoba_core::sync::deploy::{
@@ -22,7 +20,6 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::AppState;
 use crate::sync::{self, Trigger, device_info};
 
-/// Names the field of an invalid target, so the wizard can mark it.
 fn deploy_error(e: hatoba_core::Error) -> AppError {
     match e {
         hatoba_core::Error::InvalidItem(field) => AppError::invalid(&field, "invalid name"),
@@ -42,7 +39,6 @@ fn target(input: DeployTarget) -> Target {
     }
 }
 
-/// Sends each step's progress to the wizard.
 fn reporter(progress: &Channel<DeployProgress>) -> impl Fn(Step, StepStatus) + Send + Sync + '_ {
     move |s, status| {
         tracing::info!(step = s as u8, ?status, "deploy step");
@@ -64,8 +60,8 @@ fn step_failed(failure: StepFailure) -> AppError {
     deploy_error(failure.error)
 }
 
-/// Step 1 (DEPLOY-02): checks the API token. The token crosses to Rust here once; every later
-/// call names the deployment by the returned handle (DEPLOY-07).
+/// The token crosses to Rust here once; every later call names the deployment by the returned
+/// handle.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_start(
@@ -102,7 +98,6 @@ pub async fn deploy_start(
     })
 }
 
-/// Step 2: what the deployment will do, before anything is written.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_inspect(
@@ -136,8 +131,7 @@ pub async fn deploy_inspect(
     })
 }
 
-/// Steps 2 to 8 (DEPLOY-03), reporting each step on `progress`. Run it again after a failure to
-/// continue the deployment (DEPLOY-05).
+/// Run it again after a failure to continue the deployment.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_run(
@@ -161,7 +155,6 @@ pub async fn deploy_run(
     })
 }
 
-/// "Check again" while step 8 waits for the Worker.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_check(
@@ -178,7 +171,6 @@ pub async fn deploy_check(
     Ok(ready)
 }
 
-/// "Remove what Hatoba created": only what this deployment created (DEPLOY-05).
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_cleanup(state: State<'_, AppState>, handle: String) -> AppResult<()> {
@@ -190,7 +182,6 @@ pub async fn deploy_cleanup(state: State<'_, AppState>, handle: String) -> AppRe
     })
 }
 
-/// Ends the deployment and forgets its tokens (the user cancelled or left the wizard).
 #[tauri::command]
 #[specta::specta]
 pub fn deploy_cancel(state: State<'_, AppState>, handle: String) {
@@ -198,8 +189,7 @@ pub fn deploy_cancel(state: State<'_, AppState>, handle: String) {
 }
 
 /// The master password step after a deployment: Flow A step 3 (§6.6) with the Worker URL and the
-/// setup token from the deployment, then deletes the `SETUP_TOKEN` secret (DEPLOY-06) and ends
-/// the deployment.
+/// setup token from the deployment, then deletes the `SETUP_TOKEN` secret and ends the deployment.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_setup(
@@ -255,11 +245,8 @@ pub async fn deploy_setup(
     Ok(())
 }
 
-/// The master password step when step 2 found the Worker already holding a vault: Flow C (§6.6)
-/// against that Worker's workers.dev URL, then ends the deployment, which deployed nothing.
-///
-/// The sync settings record no deployment: the app did not deploy this Worker, so an update
-/// treats it like one deployed by hand (a Git integration may redeploy it).
+/// The sync settings record no deployment: the app did not deploy this Worker, so an update treats
+/// it like one deployed by hand (a Git integration may redeploy it).
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_join(
@@ -313,7 +300,6 @@ pub async fn deploy_join(
     Ok(())
 }
 
-/// `https://{name}.{subdomain}.workers.dev` → `name`.
 fn workers_dev_name(url: &str) -> Option<String> {
     let url = reqwest::Url::parse(url).ok()?;
     let host = url.host_str()?.to_ascii_lowercase();
@@ -322,7 +308,6 @@ fn workers_dev_name(url: &str) -> Option<String> {
     labels.next().is_none().then(|| name.to_owned())
 }
 
-/// The Worker URL in the sync settings, which an upgrade polls.
 fn configured_url(state: &AppState) -> AppResult<(String, Option<WorkerDeployment>)> {
     match state.vault().sync_config()? {
         Some(SyncConfig::Worker { url, deployment }) => Ok((url, deployment)),
@@ -338,15 +323,11 @@ fn upgrade_target(state: &AppState, input: UpgradeTarget) -> AppResult<core_depl
     })
 }
 
-/// Once the Worker answers with the bundled version, sync rereads it, resumes if the old version
-/// paused it, and pushes what waited.
 fn upgraded(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move { sync::recheck_worker(&app).await });
 }
 
-/// What "Update Worker" starts from (DEPLOY-08): the account ID and Worker name recorded when the
-/// app deployed the Worker, or else the name in its workers.dev URL.
 #[tauri::command]
 #[specta::specta]
 pub fn deploy_upgrade_defaults(state: State<'_, AppState>) -> AppResult<UpgradeDefaults> {
@@ -367,7 +348,6 @@ pub fn deploy_upgrade_defaults(state: State<'_, AppState>) -> AppResult<UpgradeD
     })
 }
 
-/// Step 2 of an upgrade: what it will do, before anything is written.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_upgrade_inspect(
@@ -401,8 +381,7 @@ pub async fn deploy_upgrade_inspect(
     })
 }
 
-/// "Update Worker" (DEPLOY-08): the deployment steps as an upgrade, reporting each step on
-/// `progress`. Run it again after a failure to continue the upgrade.
+/// Run it again after a failure to continue the upgrade.
 #[tauri::command]
 #[specta::specta]
 pub async fn deploy_upgrade(

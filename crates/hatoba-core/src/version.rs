@@ -1,14 +1,10 @@
-//! Release versions of the app and the sync Worker.
-
 use std::cmp::Ordering;
 use std::fmt;
 
-/// A release version, `MAJOR.MINOR.PATCH[-alpha|beta|rc.N]`, in the format and order of
-/// `parseVersion` and `compareVersions` in `scripts/release/version.mjs`.
+/// Same format and order as `parseVersion` and `compareVersions` in `scripts/release/version.mjs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Version {
     core: [u64; 3],
-    /// `None` for a stable release.
     pre: Option<(Stage, u64)>,
 }
 
@@ -21,7 +17,6 @@ enum Stage {
 }
 
 impl Version {
-    /// Parses a release version; `None` for anything else.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         let (core, pre) = match text.split_once('-') {
@@ -54,7 +49,6 @@ impl Version {
     }
 }
 
-/// A decimal number without leading zeros, as in the release format.
 fn number(text: &str) -> Option<u64> {
     let digits = !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit());
     if !digits || (text.len() > 1 && text.starts_with('0')) {
@@ -64,7 +58,6 @@ fn number(text: &str) -> Option<u64> {
 }
 
 impl Ord for Version {
-    /// 1.2.3-alpha.9 < 1.2.3-alpha.10 < 1.2.3-beta.1 < 1.2.3-rc.1 < 1.2.3.
     fn cmp(&self, other: &Self) -> Ordering {
         self.core
             .cmp(&other.core)

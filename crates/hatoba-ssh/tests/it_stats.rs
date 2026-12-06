@@ -1,4 +1,3 @@
-//! Resource usage sampling (TERM-12) against a real OpenSSH `sshd` (set `HATOBA_SSH_IT=1`).
 #![cfg(unix)]
 
 mod common;
@@ -9,7 +8,6 @@ use common::*;
 use hatoba_ssh::{ServerStats, SshErrorKind, StatsEvent};
 use tokio::sync::mpsc;
 
-/// Whether the script reads this system: the harness's sshd runs on this machine.
 const READ: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 
 macro_rules! server {
@@ -34,7 +32,6 @@ async fn reading(rx: &mut mpsc::Receiver<StatsEvent>) -> ServerStats {
     }
 }
 
-/// Sampling loops of the given interval still running on the server.
 async fn remote_loops(session: &hatoba_ssh::SshSession, secs: u32) -> u32 {
     // The brackets keep the pattern from matching the shell that runs pgrep.
     let (_, out) = session
@@ -65,7 +62,6 @@ async fn readings_arrive_each_interval_and_stop_with_the_handle() {
     assert!(first.load.is_some());
     assert!(first.uptime_secs.is_some());
     assert!(first.disk_total.unwrap() >= first.disk_used.unwrap());
-    // The terminal's readout leaves the filesystems to the dashboard.
     assert!(first.mounts.is_empty(), "{:?}", first.mounts);
 
     let second = reading(&mut rx).await;
@@ -86,7 +82,6 @@ async fn readings_arrive_each_interval_and_stop_with_the_handle() {
     })
     .await
     .expect("the event stream should end after stop");
-    // The loop on the server ends with its channel, and the connection stays usable.
     tokio::time::timeout(Duration::from_secs(5), async {
         while remote_loops(&session, 1).await > 0 {
             tokio::time::sleep(Duration::from_millis(200)).await;
@@ -154,7 +149,6 @@ async fn the_dashboard_also_reads_every_filesystem() {
         first.mounts
     );
     assert!(first.net_rx_total.is_some() || first.net_interfaces.is_empty());
-    // The readings between two lists repeat the last one.
     let second = reading(&mut rx).await;
     assert_eq!(second.mounts, first.mounts);
 }

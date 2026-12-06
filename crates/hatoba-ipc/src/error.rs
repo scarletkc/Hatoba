@@ -1,6 +1,4 @@
-//! The single error type every command returns. Serialized to the WebView as `AppError`
-//! (see `apps/desktop/src/ipc/bindings.ts`). `detail` is short technical English and never
-//! contains secrets.
+//! `detail` is short technical English and never contains secrets.
 
 use serde::Serialize;
 use specta::Type;
@@ -14,17 +12,16 @@ pub enum ErrorCode {
     WrongPassword,
     WrongRecoveryCode,
     Throttled,
-    /// SEC-11: `attempts_left` says how many more wrong PINs the PIN takes.
+    /// `attempts_left` says how many more wrong PINs the PIN takes.
     WrongPin,
-    /// SEC-11: no PIN unlock is possible now; the master password unlocks.
+    /// No PIN unlock is possible now; the master password unlocks.
     PinUnavailable,
-    /// SEC-10: Touch ID can't be used now (the lid is closed, too many failed fingers, no sensor).
-    /// Only macOS produces it.
+    /// Touch ID can't be used now (the lid is closed, too many failed fingers, no sensor). Only
+    /// macOS produces it.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     BiometricUnavailable,
-    /// SEC-07, SEC-10: the saved biometric unlock no longer opens on this device (fingerprints
-    /// changed, the record is damaged or came from another Mac). `vault_unlock_biometric` removes
-    /// it.
+    /// The saved biometric unlock no longer opens on this device (fingerprints changed, the
+    /// record is damaged or came from another Mac). `vault_unlock_biometric` removes it.
     BiometricStale,
     NotFound,
     InvalidInput,
@@ -42,25 +39,19 @@ pub enum ErrorCode {
     SyncAlreadyConfigured,
     /// In-app deployment (§6.7): Cloudflare rejected the API token.
     CloudflareToken,
-    /// The API token lacks the permission in `permission`.
     CloudflarePermission,
     /// Any other Cloudflare API failure; `cf_code` has Cloudflare's code when it sent one.
     Cloudflare,
     SubdomainRequired,
     SubdomainUnavailable,
     WorkerNameTaken,
-    /// An upgrade found no Hatoba Worker with a vault under the name.
     WorkerNotFound,
-    /// An upgrade found a Worker newer than the one this build deploys.
     WorkerNewer,
-    /// This build does not embed the Worker, so it cannot deploy it.
     NoWorkerBundle,
-    /// AI assistant (§13): a model provider or search provider failed. `http_status` has the
-    /// status it answered with, when it answered; `detail` is its own message.
+    /// `http_status` has the status it answered with, when it answered; `detail` is its own
+    /// message.
     Ai,
-    /// A downloaded update does not carry a valid signature from the release key (spec §11).
     UpdateSignature,
-    /// SFTP-05: no editor opened the copy of a remote file.
     Editor,
     Cancelled,
     Io,
@@ -83,13 +74,9 @@ pub enum SshErrorKind {
     Channel,
     Sftp,
     Cancelled,
-    /// SSH-13: the proxy could not be reached.
     ProxyUnreachable,
-    /// SSH-13: the proxy wants a username and password, or did not accept them.
     ProxyAuth,
-    /// SSH-13: the proxy did not open the connection to the server.
     Proxy,
-    /// SSH-13: the host or the device default names a proxy that was deleted.
     ProxyMissing,
     Other,
 }
@@ -183,7 +170,6 @@ impl AppError {
         }
     }
 
-    /// A local terminal (§7.5) failed.
     pub fn local(err: hatoba_local::LocalError) -> Self {
         match err {
             hatoba_local::LocalError::UnknownShell(_) => Self::not_found("shell"),
@@ -267,8 +253,8 @@ impl From<hatoba_core::Error> for AppError {
     }
 }
 
-/// A provider or search provider failure (§13). The adapters' messages never carry a key, a URL
-/// or request content: an HTTP error keeps the provider's own message in `detail`.
+/// The adapters' messages never carry a key, a URL or request content: an HTTP error keeps
+/// the provider's own message in `detail`.
 impl From<hatoba_ai::AiError> for AppError {
     fn from(e: hatoba_ai::AiError) -> Self {
         use hatoba_ai::AiError as E;

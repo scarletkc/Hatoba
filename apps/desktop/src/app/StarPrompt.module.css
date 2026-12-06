@@ -1,4 +1,4 @@
-/* The star prompt (spec §9): a card in the home page's lower right corner, like a notification that stays. */
+/* The star prompt: a card in the home page's lower right corner, like a notification that stays. */
 .star {
   position: absolute;
   right: 20px;

@@ -48,7 +48,6 @@ export function createSyncMock(ctx: {
   deployDemo: string | null;
   workerDemo: string | null;
 }): SyncMock {
-  /** The Worker version this build "bundles". */
   const BUNDLED_WORKER = "0.2.0";
   const { state, emit, id, demo, syncDemo, deployDemo, workerDemo } = ctx;
 
@@ -117,7 +116,6 @@ export function createSyncMock(ctx: {
     }, 900);
   }
 
-  /** The Worker answers with the bundled version: the notice goes, and a paused sync pushes what waited. */
   function upgraded() {
     const paused = sync.state === "paused";
     const gen = syncGen;

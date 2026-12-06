@@ -1,15 +1,8 @@
-//! Deferred MCP tools (AI-45): once a conversation's MCP tool definitions come to a tenth of the
-//! model's context window, or its requests would offer more than 128 tools, its requests offer
+//! Once a conversation's MCP tool definitions come to a tenth of the model's context window, or
+//! its requests would offer more than 128 tools, its requests offer
 //! [`SEARCH_TOOLS`](crate::tools::SEARCH_TOOLS) and [`CALL_MCP_TOOL`](crate::tools::CALL_MCP_TOOL)
 //! in their place, so the tool definitions and the system prompt never change with the servers and
 //! the provider's prompt cache keeps serving them.
-//!
-//! - [`defer_due`]: whether a message's MCP tools are deferred.
-//! - [`list_block`]: the `mcp_tools` note that lists the deferred tools (spec §13.3).
-//! - [`search`] and [`search_result`]: `search_tools`, BM25 over names, server names,
-//!   descriptions and parameter names, with every tool the query names first.
-//! - [`parse_call`] and [`check_arguments`]: `call_mcp_tool`'s arguments, and the check of the
-//!   tool's arguments against its input schema before the call asks or runs.
 //!
 //! Everything here is deterministic: the same tools and query give the same text.
 
@@ -21,70 +14,49 @@ use super::McpTool;
 pub use super::check::{check_arguments, mismatch_result};
 use crate::tools::{CALL_MCP_TOOL, MAX_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag};
 
-/// MCP tool definitions that come to this share of the context window, in percent, defer them.
 pub const DEFER_PERCENT: u64 = 10;
-/// The `mcp_tools` note names every tool while it stays within this share of the context window,
-/// in percent.
 pub const LIST_PERCENT: u64 = 2;
-/// The most tools a request offers, built-in ones included, before its MCP tools are deferred:
 /// OpenAI's Chat Completions API takes at most 128 tools a request and refuses more with a 400.
 pub const MAX_TOOLS: usize = 128;
-/// The context window a model is taken to have when it is not known. Smaller than most, since
-/// deferring too early only costs a search.
+/// Smaller than most, since deferring too early only costs a search.
 pub const UNKNOWN_WINDOW: u64 = 32_000;
-/// Matches `search_tools` returns when the call does not say.
 pub const DEFAULT_MATCHES: usize = 5;
-/// The most matches `search_tools` returns.
 pub const MAX_MATCHES: usize = 20;
-/// The tag of the note that lists the deferred tools.
 pub const LIST_TAG: &str = "mcp_tools";
 
-/// About four characters a token, as the panel's meter counts (AI-20): UTF-16 units, rounded up.
+/// As the panel's meter counts: UTF-16 units, rounded up.
 #[must_use]
 pub fn estimate_tokens(text: &str) -> u64 {
     text.encode_utf16().count().div_ceil(4) as u64
 }
 
-/// The window the thresholds read: the model's, or [`UNKNOWN_WINDOW`].
 #[must_use]
 pub fn window(context_window: Option<u64>) -> u64 {
     context_window.filter(|w| *w > 0).unwrap_or(UNKNOWN_WINDOW)
 }
 
-/// Whether a message defers a conversation's MCP tools (AI-45): when their definitions come to
-/// `tokens`, at least [`DEFER_PERCENT`] of the context window, or when its requests would offer
-/// `tools` tools in all, built-in ones included, more than [`MAX_TOOLS`]. The count does not read
-/// the window.
+/// The count does not read the window.
 #[must_use]
 pub fn defer_due(tokens: u64, context_window: Option<u64>, tools: usize) -> bool {
     tools > MAX_TOOLS
         || tokens.saturating_mul(100) >= window(context_window).saturating_mul(DEFER_PERCENT)
 }
 
-/// The most tokens the `mcp_tools` note takes before servers are listed by count alone.
 #[must_use]
 pub fn list_budget(context_window: Option<u64>) -> u64 {
     window(context_window).saturating_mul(LIST_PERCENT) / 100
 }
 
-/// An MCP tool as the deferred list and `search_tools` see it.
 #[derive(Clone, Copy, Debug)]
 pub struct ListedTool<'a> {
-    /// The name `call_mcp_tool` takes, `mcp__<server>__<tool>` (AI-30).
     pub name: &'a str,
     /// The server's ID, which tells apart two servers of the same name.
     pub server_id: &'a str,
-    /// The server's display name.
     pub server: &'a str,
     pub tool: &'a McpTool,
 }
 
-// ───────────────────────── the list ─────────────────────────
-
-/// The `mcp_tools` note (spec §13.3) for `tools`, in their order (servers sorted as AI-30 sorts
-/// them, each server's tools in its own order), with the blank line after it. While naming every
-/// tool would take the note past `budget` tokens, the server with the most tools that is still
-/// named (the first of them among equals) is listed by its count alone.
+/// The first server among equals is the one listed by its count alone.
 #[must_use]
 pub fn list_block(tools: &[ListedTool<'_>], budget: u64) -> String {
     let mut servers: Vec<(&str, &str, Vec<&str>)> = Vec::new();
@@ -147,7 +119,6 @@ fn render_list(servers: &[(&str, Vec<&str>)], named: &[bool]) -> String {
     )
 }
 
-/// A server's name on one line, as typed.
 fn one_line(s: &str) -> String {
     let cleaned: String = s
         .chars()
@@ -156,18 +127,12 @@ fn one_line(s: &str) -> String {
     cleaned.trim().to_owned()
 }
 
-// ───────────────────────── search_tools ─────────────────────────
-
-/// The arguments of `search_tools`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchArgs {
     pub query: String,
-    /// Clamped to `1..=`[`MAX_MATCHES`]; [`DEFAULT_MATCHES`] when left out.
     pub max_results: usize,
 }
 
-/// `search_tools`'s arguments: `query` (a string) and `max_results` (an integer, or a numeric
-/// string). The error is a sentence for the model.
 pub fn parse_search(arguments: &str) -> Result<SearchArgs, String> {
     let value = if arguments.trim().is_empty() {
         Value::Object(Map::new())
@@ -201,11 +166,6 @@ pub fn parse_search(arguments: &str) -> Result<SearchArgs, String> {
     Ok(SearchArgs { query, max_results })
 }
 
-/// The tools a search returns, by their index in `tools`, best first, at most `max`: the tools a
-/// word of `query` names (the whole name or the server's own name, in any letter case), in the
-/// order the query names them, then the others BM25 ranks above zero by the other words, ties in
-/// list order. A word that is a tool's whole name ranks nothing: it asks for that tool, and its
-/// words would rank the other tools of its server.
 #[must_use]
 pub fn search(tools: &[ListedTool<'_>], query: &str, max: usize) -> Vec<usize> {
     let mut found: Vec<usize> = Vec::new();
@@ -258,7 +218,6 @@ fn document(tool: &ListedTool<'_>) -> Vec<String> {
     words
 }
 
-/// The property names of an input schema and of the objects inside it, two levels deep.
 fn parameter_names(schema: &Value) -> Vec<&str> {
     fn walk<'v>(schema: &'v Value, depth: usize, out: &mut Vec<&'v str>) {
         let Some(properties) = schema.get("properties").and_then(Value::as_object) else {
@@ -311,8 +270,6 @@ fn tokens(text: &str) -> Vec<String> {
     words
 }
 
-/// BM25 (k1 = 1.2, b = 0.75) of each document for `terms`: the indexes of the documents that
-/// score above zero, best first, ties in document order.
 fn rank(docs: &[Vec<String>], terms: &[String]) -> Vec<usize> {
     const K1: f64 = 1.2;
     const B: f64 = 0.75;
@@ -367,9 +324,7 @@ fn rank(docs: &[Vec<String>], terms: &[String]) -> Vec<usize> {
     scored.into_iter().map(|(i, _)| i).collect()
 }
 
-/// The result of `search_tools`: each match with its name, server, description and input schema
-/// as the server sent it, while the result stays within 16,000 characters, then the names of the
-/// matches that do not fit. The first match is shown whatever its size.
+/// The first match is shown whatever its size.
 #[must_use]
 pub fn search_result(tools: &[ListedTool<'_>], matches: &[usize], query: &str) -> String {
     let total = tools.len();
@@ -437,23 +392,15 @@ pub fn search_result(tools: &[ListedTool<'_>], matches: &[usize], query: &str) -
     out
 }
 
-/// What comes before the names of the matches a search result leaves out.
 const LEFT_OUT: &str = "\n\nAlso matching, left out to keep this result short; search for one by \
                         its name to see it: ";
 
-// ───────────────────────── call_mcp_tool ─────────────────────────
-
-/// What `call_mcp_tool` asks for.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProxyCall {
-    /// The tool's name, `mcp__<server>__<tool>` as the list and the search give it.
     pub tool: String,
-    /// The tool's arguments.
     pub arguments: Map<String, Value>,
 }
 
-/// `call_mcp_tool`'s arguments: `tool`, a name, and `arguments`, an object or a string that holds
-/// one, `{}` when left out. The error is a sentence for the model.
 pub fn parse_call(arguments: &str) -> Result<ProxyCall, String> {
     let value: Value = serde_json::from_str(if arguments.trim().is_empty() {
         "{}"
@@ -576,7 +523,6 @@ mod tests {
         assert!(defer_due(3_200, None, 30));
         assert!(!defer_due(3_199, None, 30));
         assert!(defer_due(3_200, Some(0), 30));
-        // More than 128 tools, whatever the window.
         assert!(!defer_due(1_000, Some(400_000), 128));
         assert!(defer_due(1_000, Some(400_000), 129));
         assert!(defer_due(1_000, None, 129));
@@ -587,7 +533,6 @@ mod tests {
     #[test]
     fn keywords_rank_by_name_first_and_split_words() {
         let c = github();
-        // `issues` and `getIssue` are found by `issue`; the tools that do not have it are not.
         let mut found = names(&c, &search(&c.listed(), "issue", 5));
         found.sort();
         assert_eq!(
@@ -598,11 +543,9 @@ mod tests {
                 "mcp__jira__getIssue"
             ]
         );
-        // A word in the description only ranks below one in the name.
         let found = search(&c.listed(), "repository issue", 5);
         assert_eq!(names(&c, &found)[2], "mcp__jira__getIssue");
         assert_eq!(found.len(), 3);
-        // Parameter names count too.
         let found = search(&c.listed(), "labels", 5);
         assert_eq!(names(&c, &found), ["mcp__github__create_issue"]);
         assert!(search(&c.listed(), "kubernetes", 5).is_empty());
@@ -621,11 +564,8 @@ mod tests {
             names(&c, &found),
             ["mcp__files__read_file", "mcp__github__list_issues"]
         );
-        // The server's own name, in another letter case, names it too.
         let found = search(&c.listed(), "GETISSUE", 1);
         assert_eq!(names(&c, &found), ["mcp__jira__getIssue"]);
-        // A whole name asks for that tool alone, not for the rest of its server, and `mcp`, which
-        // every name starts with, matches nothing.
         let found = search(&c.listed(), "mcp__github__list_issues", DEFAULT_MATCHES);
         assert_eq!(names(&c, &found), ["mcp__github__list_issues"]);
         assert!(search(&c.listed(), "mcp", DEFAULT_MATCHES).is_empty());
@@ -641,7 +581,6 @@ mod tests {
         assert!(text.contains(r#""required":["repo","title"]"#));
         assert!(text.ends_with("Call the tool you need with call_mcp_tool, or answer the user."));
 
-        // Each description takes more than half of a result.
         let half = MAX_RESULT_CHARS * 9 / 16;
         let huge = Catalog::new(&[
             ("big", "a", &"x".repeat(half), json!({})),
@@ -655,7 +594,6 @@ mod tests {
         assert!(text.contains("search for one by its name to see it: mcp__big__b, mcp__big__c."));
         assert!(text.chars().count() <= MAX_RESULT_CHARS);
 
-        // The names of the matches left out fit too, however long they are.
         let first = "z".repeat(MAX_RESULT_CHARS * 7 / 8);
         let mut entries = vec![("long", "first".to_owned(), first.as_str())];
         for i in 0..19 {
@@ -723,7 +661,6 @@ mod tests {
              - files (1 tool): mcp__files__read_file\n\
              </mcp_tools>\n\n"
         );
-        // Too long: the largest server goes to its count first, then the first of the rest.
         let short = list_block(&c.listed(), estimate_tokens(&block) - 1);
         assert!(
             short.contains(

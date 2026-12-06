@@ -9,7 +9,6 @@ const at = (id: string, left: number, top: number, width = 100, height = 40): Pl
   bottom: top + height,
 });
 
-// Two rows of cards, 100 wide with a gap of 10, the second row with one card.
 const cards = [at("a", 0, 0), at("b", 110, 0), at("c", 220, 0), at("d", 0, 50)];
 const rows = [at("a", 0, 0, 400), at("b", 0, 40, 400), at("c", 0, 80, 400)];
 
@@ -30,7 +29,6 @@ describe("a selection box", () => {
     expect(clipBox({ left: -20, top: -50, right: 500, bottom: 900 }, shown)).toEqual(shown);
     const inside = { left: 10, top: 40, right: 50, bottom: 60 };
     expect(clipBox(inside, shown)).toEqual(inside);
-    // Dragged up past the head.
     expect(clipBox({ left: 10, top: -50, right: 50, bottom: 60 }, shown)).toEqual({ ...inside, top: 30 });
     expect(clipBox({ left: 10, top: 0, right: 50, bottom: 30 }, shown)).toBeNull();
   });
@@ -46,7 +44,6 @@ describe("dropping hosts", () => {
   it("goes row by row among cards, then by the middle of each card", () => {
     expect(dropBefore(cards, 40, 20, "grid")).toBe("a");
     expect(dropBefore(cards, 170, 20, "grid")).toBe("c");
-    // Past the last card of a row: the end of that row, before the next one.
     expect(dropBefore(cards, 300, 20, "grid")).toBe("d");
     expect(dropBefore(cards, 300, 70, "grid")).toBeNull();
   });

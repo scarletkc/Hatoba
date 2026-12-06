@@ -26,48 +26,47 @@ import { version as appVersion } from "../../../package.json";
 /**
  * In-browser stand-in for the Rust backend so the UI can be developed and reviewed with the
  * sample data (`pnpm dev`). URL parameters select demo states:
- *   ?state=onboarding | locked | empty      ?sync=none | syncing | offline | conflict | auth | too_large
- *   ?platform=windows | macos | linux       ?update=available | badsig | dropped | offline | error
+ *   ?state=onboarding | locked | empty      ?sync=none | syncing | offline | conflict | auth |
+ *     too_large
+ *   ?platform=windows | macos | linux       ?update=available | badsig | dropped | offline |
+ *     error
  *   ?manager=scoop | aur | other            (the package manager that installed Hatoba)
  *   ?deploy=fail | waiting | vault | foreign | nosub | accounts | permission | nobundle
  *   ?star=due
  *   ?worker=available | required | custom | app
- *   ?ssh=timeout | refused | dns | unreachable | auth_failed | disconnected | proxy_unreachable | proxy_auth | proxy
+ *   ?ssh=timeout | refused | dns | unreachable | auth_failed | disconnected |
+ *     proxy_unreachable | proxy_auth | proxy
  *   ?launch=<command line>                  ?cli=offpath
  *   ?close=prompt                           ?hello=off   ?pin=on | persist
- *   ?edit=conflict | fail | held            (SFTP-05, see `createEditsMock`)
+ *   ?edit=conflict | fail | held            (see `createEditsMock`)
  *   ?biometric=unavailable | stale | cancelled   (how Windows Hello or Touch ID fails)
  *   ?lang=en | zh-CN | zh-TW | ja
- * Quick connect (HOST-12) asks to trust a new host key once per address, then for the password
- * (anything but "wrong" is accepted); targets whose address contains "timeout" fail with a timeout.
- * Connecting to staging-web-02 always fails with a timeout; with `?ssh`, every host fails with that
- * SSH error kind (`?ssh=fail` or another value: a timeout), so the error card shows (SSH-05).
+ * Quick connect asks to trust a new host key once per address, then for the password (anything
+ * but "wrong" is accepted); targets whose address contains "timeout" fail with a timeout.
+ * Connecting to staging-web-02 always fails with a timeout; with `?ssh`, every host fails with
+ * that SSH error kind (`?ssh=fail` or another value: a timeout), so the error card shows.
  * Without `?update`, the update check finds no release, as GitHub does before the first one.
- * `available`, `badsig` and `dropped` find v0.2.0. Installing it downloads for a few seconds and
- * then stays at "installing", where the real app closes; `badsig` fails the signature check and
- * `dropped` loses the connection partway through the download. With `?manager`, the About page
- * leaves updates to that package manager.
- * The in-app deployment accepts any API token of 20 or more characters.
- * `?launch` is what followed `hatoba` on the command line (HOST-13), which the window takes once
- * it is unlocked, e.g. `?launch=root@db` or `?launch=ssh -p 2222 deploy@10.0.0.5`. The `hatoba`
- * command starts off; with `?cli=offpath`, its folder is not on the PATH, as on Linux before the
- * next sign-in.
- * With `?platform=macos`, the page draws the traffic lights where the native window has them.
- * With `?star=due`, the star prompt's day has passed, so it shows after the first connection.
- * With `?close=prompt`, the window's close button asks whether to minimize to the tray (WIN-10),
- * once the window listens for it.
- * With `?pin`, a PIN is set (SEC-11): `on` works until the app restarts, `persist` after one too.
- * The mock's PIN is 1234 until another is set; five wrong ones in a row turn it off until an
- * unlock with the master password.
- * `?worker` shows a Worker update notice (§6.7, Upgrades): `available` on a Worker the app
- * deployed, `required` on one deployed another way (sync paused), `custom` on a custom domain,
- * and `app` for a Worker that needs a newer Hatoba. "Update Worker" honours `?deploy=fail`,
- * `waiting`, `permission`, `nobundle`, and `accounts`, and also `missing`, `novault`, `newer`, and
- * `foreign` for the review.
- * `?lang` sets the language pref and the language of the sample data until the page reloads.
- * Built with `--mode demo`, it is the website's demo instead (see `VISITOR`), where the parameters
- * still work.
- * Nothing here is secure; it never runs inside the Tauri app.
+ * `available`, `badsig` and `dropped` find v0.2.0. Installing it downloads for a few seconds
+ * and then stays at "installing", where the real app closes; `badsig` fails the signature
+ * check and `dropped` loses the connection partway through the download. With `?manager`, the
+ * About page leaves updates to that package manager. The in-app deployment accepts any API
+ * token of 20 or more characters. `?launch` is what followed `hatoba` on the command line,
+ * which the window takes once it is unlocked, e.g. `?launch=root@db` or `?launch=ssh -p 2222
+ * deploy@10.0.0.5`. The `hatoba` command starts off; with `?cli=offpath`, its folder is not on
+ * the PATH, as on Linux before the next sign-in. With `?platform=macos`, the page draws the
+ * traffic lights where the native window has them. With `?star=due`, the star prompt's day has
+ * passed, so it shows after the first connection. With `?close=prompt`, the window's close
+ * button asks whether to minimize to the tray, once the window listens for it. With `?pin`, a
+ * PIN is set: `on` works until the app restarts, `persist` after one too. The mock's PIN is
+ * 1234 until another is set; five wrong ones in a row turn it off until an unlock with the
+ * master password. `?worker` shows a Worker update notice (§6.7, Upgrades): `available` on a
+ * Worker the app deployed, `required` on one deployed another way (sync paused), `custom` on a
+ * custom domain, and `app` for a Worker that needs a newer Hatoba. "Update Worker" honours
+ * `?deploy=fail`, `waiting`, `permission`, `nobundle`, and `accounts`, and also `missing`,
+ * `novault`, `newer`, and `foreign` for the review. `?lang` sets the language pref and the
+ * language of the sample data until the page reloads. Built with `--mode demo`, it is the
+ * website's demo instead (see `VISITOR`), where the parameters still work. Nothing here is
+ * secure; it never runs inside the Tauri app.
  */
 export function createMockApi(): HatobaApi {
   const q = new URLSearchParams(location.search);

@@ -50,7 +50,6 @@ const docs = defineCollection({
     title: z.string(),
     description: z.string(),
     editUrl: z.string(),
-    /** The release the docs describe, or null when they come from the working tree. */
     version: z.string().nullable(),
   }),
 });

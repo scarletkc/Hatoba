@@ -1,26 +1,21 @@
-//! Biometric unlock: Windows Hello (SEC-07) and Touch ID (SEC-10).
+//! Both schemes keep material that only this machine can use, so a copy of it is worth nothing
+//! anywhere else:
 //!
-//! One interface, two schemes. Both keep material that only this machine can use, so a copy of it
-//! is worth nothing anywhere else:
-//!
-//! * **Windows** (SEC-07, P1): a Hello key credential (TPM-backed, `KeyCredentialManager`) signs a
-//!   fixed challenge. PKCS#1 v1.5 signatures are deterministic, so the signature is a stable secret
-//!   that only this user can produce after Windows Hello verification. A wrapping key derived from
-//!   it (HKDF-SHA256) encrypts the vault key, and that envelope is kept in the Windows Credential
+//! * **Windows**: a Hello key credential (TPM-backed, `KeyCredentialManager`) signs a fixed
+//!   challenge. PKCS#1 v1.5 signatures are deterministic, so the signature is a stable secret that
+//!   only this user can produce after Windows Hello verification. A wrapping key derived from it
+//!   (HKDF-SHA256) encrypts the vault key, and that envelope is kept in the Windows Credential
 //!   Manager. This follows the approach of the KeePass Windows Hello plugin.
-//! * **macOS** (SEC-10): a P-256 key in the Secure Enclave, made with a `biometryCurrentSet`
-//!   access control and kept in no keychain. Its wrapped form (the undocumented `toid` attribute,
-//!   the blob CryptoKit calls `dataRepresentation`) goes into a 0600 file in the app data
-//!   directory, with the point of an ephemeral P-256 key and the vault key sealed under the HKDF of
-//!   their ECDH. The blob only opens on this Mac's Secure Enclave. Restoring it with the access
-//!   control is what raises the Touch ID sheet; on the ad-hoc signed build the Secure Enclave was
-//!   measured not to enforce the control on the restored key itself, so another process of the
-//!   same user could skip the sheet (issue #145, spec §4.4). A data protection keychain item with
-//!   a biometric access control closes that, and needs a Developer ID build: without a keychain
-//!   access group `SecItemAdd` answers `errSecMissingEntitlement`.
-//!
-//! The frontend is the same on both: `vault_unlock_biometric`, and the `biometric_available` /
-//! `biometric_enabled` fields of the vault status.
+//! * **macOS**: a P-256 key in the Secure Enclave, made with a `biometryCurrentSet` access control
+//!   and kept in no keychain. Its wrapped form (the undocumented `toid` attribute, the blob
+//!   CryptoKit calls `dataRepresentation`) goes into a 0600 file in the app data directory, with
+//!   the point of an ephemeral P-256 key and the vault key sealed under the HKDF of their ECDH. The
+//!   blob only opens on this Mac's Secure Enclave. Restoring it with the access control is what
+//!   raises the Touch ID sheet; on the ad-hoc signed build the Secure Enclave was measured not to
+//!   enforce the control on the restored key itself, so another process of the same user could skip
+//!   the sheet (issue #145, spec §4.4). A data protection keychain item with a biometric access
+//!   control closes that, and needs a Developer ID build: without a keychain access group
+//!   `SecItemAdd` answers `errSecMissingEntitlement`.
 
 use hatoba_core::crypto::Key32;
 use hatoba_core::platform::SecretStore;
@@ -28,18 +23,14 @@ use tauri::AppHandle;
 
 use crate::error::AppResult;
 
-/// Whether this machine has a biometric unlock at all (Windows Hello set up, or a Mac with Touch
-/// ID).
 pub fn available() -> bool {
     imp::available()
 }
 
-/// Whether this vault can be unlocked without the master password on this machine.
 pub fn enrolled(app: &AppHandle, secrets: &dyn SecretStore) -> bool {
     available() && imp::enrolled(app, secrets)
 }
 
-/// Stores what `unlock` needs. The master password is verified by the caller first.
 pub async fn enroll(
     app: &AppHandle,
     secrets: &dyn SecretStore,
@@ -48,12 +39,10 @@ pub async fn enroll(
     imp::enroll(app, secrets, vault_key).await
 }
 
-/// Reads the vault key back, after the platform's own verification of the user.
 pub async fn unlock(app: &AppHandle, secrets: &dyn SecretStore) -> AppResult<Key32> {
     imp::unlock(app, secrets).await
 }
 
-/// Forgets the enrolment (the user turned it off, the vault key changed, or it no longer opens).
 pub fn remove(app: &AppHandle, secrets: &dyn SecretStore) -> AppResult<()> {
     imp::remove(app, secrets)
 }
@@ -124,7 +113,6 @@ mod imp {
         Ok(Zeroizing::new(bytes))
     }
 
-    /// The Windows Hello key credential: available, created, signed, deleted.
     mod credential {
         use tauri::AppHandle;
         use windows::Security::Credentials::{
@@ -252,13 +240,11 @@ mod imp {
 
     use crate::error::{AppError, AppResult, ErrorCode};
 
-    /// The record, in the app data directory beside the vault database, mode 0600.
     const RECORD: &str = "touch-id.json";
     const RECORD_VERSION: u8 = 1;
     const HKDF_INFO: &str = "hatoba/touch-id-wrap/v1";
     /// The undocumented attribute that holds a Secure Enclave key's wrapped form.
     const BLOB_ATTRIBUTE: &str = "toid";
-    /// An uncompressed P-256 point.
     const POINT_LEN: usize = 65;
 
     // The same small numbers mean different things in each domain, so errors match on both.
@@ -298,7 +284,6 @@ mod imp {
         }
     }
 
-    /// The file is the enrolment, so this asks nothing of the Secure Enclave.
     pub fn enrolled(app: &AppHandle, _secrets: &dyn SecretStore) -> bool {
         record_path(app).is_ok_and(|path| path.is_file())
     }
@@ -360,20 +345,15 @@ mod imp {
             .map_err(|e| AppError::internal(e.to_string()))?
     }
 
-    /// What `touch-id.json` holds.
     #[derive(Debug, serde::Deserialize, serde::Serialize)]
     struct Record {
         version: u8,
-        /// The `toid` blob of the Secure Enclave key, base64.
         key_blob: String,
-        /// The uncompressed point of the ephemeral key, base64.
         ephemeral_public: String,
-        /// The vault key sealed under the HKDF of their ECDH, as envelope JSON.
         envelope: String,
     }
 
     impl Record {
-        /// The vault key. Restoring the key is what asks for Touch ID.
         fn open(&self) -> AppResult<Key32> {
             let blob = self.field(&self.key_blob, "key blob")?;
             let point = self.field(&self.ephemeral_public, "ephemeral key")?;
@@ -404,7 +384,6 @@ mod imp {
         }
     }
 
-    /// A Secure Enclave P-256 key for key agreement, behind Touch ID, kept in no keychain.
     fn enclave_key() -> AppResult<SecKey> {
         let mut options = GenerateKeyOptions::default();
         options
@@ -416,7 +395,6 @@ mod imp {
         SecKey::new(&options).map_err(|e| AppError::internal(format!("Secure Enclave key: {e}")))
     }
 
-    /// The software half of the exchange; only its point is kept.
     fn ephemeral_key() -> AppResult<SecKey> {
         let mut options = GenerateKeyOptions::default();
         options.set_key_type(KeyType::ec()).set_size_in_bits(256);
@@ -435,13 +413,11 @@ mod imp {
         .map_err(|e| AppError::internal(format!("access control: {e}")))
     }
 
-    /// The key's wrapped form, which is all of it that outlives the process.
     fn key_blob(key: &SecKey) -> AppResult<Vec<u8>> {
         attribute(key, BLOB_ATTRIBUTE)?
             .ok_or_else(|| AppError::internal("Secure Enclave key has no toid blob"))
     }
 
-    /// One attribute of a key, when it holds data.
     fn attribute(key: &SecKey, name: &str) -> AppResult<Option<Vec<u8>>> {
         let attributes = key.attributes();
         let name = CFString::new(name);
@@ -469,7 +445,6 @@ mod imp {
         )
     }
 
-    /// A public key from the uncompressed point the record keeps.
     fn public_key_from_point(point: &[u8]) -> AppResult<SecKey> {
         let public = unsafe { kSecAttrKeyClassPublic };
         import(point, &import_attributes(public, None, None))
@@ -505,7 +480,6 @@ mod imp {
         attributes
     }
 
-    /// The key a data blob describes, as the framework's own type.
     fn import(data: &[u8], attributes: &CFMutableDictionary<CFType, CFType>) -> AppResult<SecKey> {
         let data = CFData::from_buffer(data);
         let mut error: CFErrorRef = std::ptr::null_mut();
@@ -541,7 +515,6 @@ mod imp {
             .ok_or_else(|| AppError::internal("key has no public half"))
     }
 
-    /// The uncompressed point of a public key.
     fn point_of(key: &SecKey) -> AppResult<Vec<u8>> {
         key.external_representation()
             .map(|data| data.bytes().to_vec())
@@ -549,7 +522,6 @@ mod imp {
             .ok_or_else(|| AppError::internal("key has no uncompressed point"))
     }
 
-    /// HKDF-SHA256 of the ECDH between the Secure Enclave key and its peer.
     fn wrap_key(enclave: &SecKey, peer_public: &SecKey) -> AppResult<Key32> {
         let shared = enclave
             .key_exchange(Algorithm::ECDHKeyExchangeStandard, peer_public, 32, None)
@@ -601,7 +573,6 @@ mod imp {
         }
     }
 
-    /// A keychain attribute constant as the `CFType` the dictionaries take.
     fn wrap(constant: CFStringRef) -> CFType {
         // SAFETY: the framework's own constant strings, which live as long as it does.
         unsafe { CFString::wrap_under_get_rule(constant).into_CFType() }
@@ -661,7 +632,6 @@ mod imp {
 
     #[cfg(test)]
     mod tests {
-        /// A `CFError` with a domain and a code, as the frameworks hand one over.
         fn framework_error(domain: &str, code: isize) -> core_foundation::error::CFError {
             use core_foundation::base::TCFType;
             use core_foundation::string::CFString;
@@ -681,12 +651,10 @@ mod imp {
         #[test]
         fn a_refusal_is_read_by_its_domain_and_its_code() {
             use ErrorCode::{BiometricStale, BiometricUnavailable, Cancelled, Internal};
-            // The answer after a fingerprint was added.
             assert_eq!(
                 exchange_error(&framework_error(CTK_DOMAIN, ERR_KEY_INVALIDATED)).code,
                 BiometricStale
             );
-            // A closed lid, a lockout, no finger enrolled, and a process that cannot ask at all.
             for code in [
                 ERR_SYSTEM_CANCEL,
                 ERR_BIOMETRY_NOT_AVAILABLE,
@@ -729,7 +697,6 @@ mod imp {
 
         use super::*;
 
-        /// A temporary directory of this test's own, removed when it ends.
         struct Scratch(PathBuf);
 
         impl Scratch {
@@ -752,7 +719,6 @@ mod imp {
             }
         }
 
-        /// A record whose fields are placeholders: nothing here touches the Secure Enclave.
         fn sample() -> Record {
             let key = Zeroizing::new([0u8; 32]);
             let envelope: Envelope = seal(&key, &Aad::TOUCH_ID_VAULT_KEY, b"sample").expect("seal");
@@ -825,7 +791,6 @@ mod imp {
             assert!(err.detail.contains("key blob"), "{}", err.detail);
         }
 
-        /// The kept point imports as the same public key. Software keys only, so it runs anywhere.
         #[test]
         fn an_uncompressed_point_imports_as_the_same_public_key() {
             let one = ephemeral_key().unwrap();

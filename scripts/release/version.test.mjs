@@ -27,7 +27,6 @@ const APP_FIXTURE = {
   "apps/desktop/package.json": npm({ name: "@hatoba/desktop", version: "0.1.0", dependencies: { react: "^0.1.0" } }),
 };
 
-// The sync Worker has a version of its own.
 const WORKER_FIXTURE = {
   "workers/sync/package.json": npm({ name: "@hatoba/sync-worker", version: "0.5.0" }),
   "workers/sync/package-lock.json": npm({

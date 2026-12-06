@@ -129,7 +129,7 @@ describe("terminal paste", () => {
   });
 });
 
-describe("a program's clipboard request (TERM-04)", () => {
+describe("a program's clipboard request", () => {
   const osc52 = (data: string) => {
     const [id, handler] = vi.mocked(session.term.parser.registerOscHandler).mock.calls[0]!;
     expect(id).toBe(52);
@@ -183,7 +183,6 @@ describe("terminal search", () => {
     session.applySettings();
     expect(findNext).toHaveBeenCalledTimes(1);
 
-    // The user scrolled up through the scrollback; the redraw leaves the view there.
     Object.assign(session.term.buffer.active, { viewportY: 120 });
     pick("dracula");
     session.applySettings();
@@ -194,7 +193,6 @@ describe("terminal search", () => {
     });
     expect(session.term.scrollToLine).toHaveBeenCalledWith(120);
 
-    // Closed find bar: nothing to redraw.
     session.endFind();
     pick("nord");
     session.applySettings();
@@ -202,7 +200,7 @@ describe("terminal search", () => {
   });
 });
 
-describe("what the server offers suggestions (TERM-16)", () => {
+describe("what the server offers suggestions", () => {
   const connectAs = async (sid: string) => {
     const opened = session as unknown as { onConnected(sid: string, size: { cols: number; rows: number }): void };
     opened.onConnected(sid, { cols: 80, rows: 24 });
@@ -215,7 +213,6 @@ describe("what the server offers suggestions (TERM-16)", () => {
     expect(serverListsOf("paste-test").history).toEqual(["htop"]);
     suggestions.mockRejectedValue(appError("ssh", "the server refused to run the command", { ssh_kind: "channel" }));
     await connectAs("s2");
-    // What the previous connection's server offered does not stay.
     expect(serverListsOf("paste-test").history).toEqual([]);
     await connectAs("s3");
     expect(suggestions.mock.calls).toEqual([["s1"], ["s2"]]);

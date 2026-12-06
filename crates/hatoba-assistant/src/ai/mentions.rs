@@ -1,8 +1,6 @@
-//! What the panel's `@` menu reads on the tab's host (AI-51): a directory's entries, to complete
-//! a path and to attach a folder, and a text file, to attach it. Like the file tools, they run
-//! fixed scripts over an exec channel of the tab's connection (`hatoba_ssh::remote_file`), never
-//! use `sudo`, and stop after 30 seconds. Nothing here is logged: paths and file names are the
-//! host's.
+//! Like the file tools, they run fixed scripts over an exec channel of the tab's connection
+//! (`hatoba_ssh::remote_file`), never use `sudo`, and stop after 30 seconds. Nothing here is
+//! logged: paths and file names are the host's.
 
 use std::future::Future;
 use std::time::Duration;
@@ -13,12 +11,9 @@ use hatoba_ssh::remote_file::RemoteFileError;
 use crate::dropped::{FILE_MAX_BYTES, text_of};
 use crate::dto::{AiHostEntry, AiHostFile, AiHostListing, AiHostRefusal};
 
-/// How long a listing or a read may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
-/// The most a listing reads of the host's output: some thousands of entries.
 const MAX_LISTING_BYTES: u64 = 256 * 1024;
 
-/// The entries of the directory at `path` on the session's host, sorted by name.
 pub async fn list(session: Option<Conn>, path: &str) -> AiHostListing {
     let Some(session) = session.filter(|s| !s.is_closed()) else {
         return AiHostListing::Refused {
@@ -48,8 +43,8 @@ pub async fn list(session: Option<Conn>, path: &str) -> AiHostListing {
     }
 }
 
-/// The text file at `path` on the session's host: UTF-8 without NUL bytes, at most
-/// [`FILE_MAX_BYTES`] as a text file from this computer (AI-35), without a byte order mark.
+/// UTF-8 without NUL bytes, at most [`FILE_MAX_BYTES`] as a text file from this computer,
+/// without a byte order mark.
 pub async fn read(session: Option<Conn>, path: &str) -> AiHostFile {
     let Some(session) = session.filter(|s| !s.is_closed()) else {
         return AiHostFile::Refused {
@@ -72,7 +67,6 @@ pub async fn read(session: Option<Conn>, path: &str) -> AiHostFile {
     }
 }
 
-/// The operation within [`TIMEOUT`]; a timeout counts as a failure.
 async fn within<T>(
     operation: impl Future<Output = Result<T, RemoteFileError>>,
 ) -> Result<T, Option<RemoteFileError>> {
@@ -83,7 +77,6 @@ async fn within<T>(
     }
 }
 
-/// Why a listing or a read failed, for the panel.
 fn refusal(session: &Conn, error: Option<RemoteFileError>) -> AiHostRefusal {
     match error {
         Some(RemoteFileError::NotFound) => AiHostRefusal::NotFound,

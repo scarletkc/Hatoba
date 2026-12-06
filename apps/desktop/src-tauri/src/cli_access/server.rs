@@ -1,5 +1,3 @@
-//! The local endpoint (`hatoba_cli::endpoint`) that answers `hatoba` commands (HOST-15).
-
 use hatoba_ai::tools::MemoryAction;
 use hatoba_cli::protocol::{End, Frame, HEADER, Op, Request, VERSION};
 use tauri::AppHandle;
@@ -11,7 +9,6 @@ use crate::state::{MutexExt, state};
 
 use super::{Ctx, IDLE_CHECK, LOCKED, REQUEST_WAIT, exec, host_list, memories, pool, transfer};
 
-/// Starts or stops listening as the device's prefs say (`commands::cli::access_on`).
 pub fn sync(app: &AppHandle) {
     let state = state(app);
     let on = crate::commands::cli::access_on(&state.vault());
@@ -115,10 +112,9 @@ async fn listen(app: &AppHandle, stop: &CancellationToken) -> std::io::Result<()
     result
 }
 
-/// The user a `hatoba` command that connected runs as. On macOS, Tokio's `peer_cred` also asks
-/// for the command's process id (`LOCAL_PEEREPID`), which the system no longer gives once the
-/// command has closed its end, as `hatoba exec` does right after it sent a short stdin;
-/// `getpeereid` still gives the user then.
+/// On macOS, Tokio's `peer_cred` also asks for the command's process id (`LOCAL_PEEREPID`), which
+/// the system no longer gives once the command has closed its end, as `hatoba exec` does right
+/// after it sent a short stdin; `getpeereid` still gives the user then.
 #[cfg(target_os = "macos")]
 pub(super) fn peer_uid(stream: &tokio::net::UnixStream) -> std::io::Result<u32> {
     use std::os::fd::AsRawFd;
@@ -132,15 +128,13 @@ pub(super) fn peer_uid(stream: &tokio::net::UnixStream) -> std::io::Result<u32> 
     }
 }
 
-/// The user a `hatoba` command that connected runs as.
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(super) fn peer_uid(stream: &tokio::net::UnixStream) -> std::io::Result<u32> {
     stream.peer_cred().map(|c| c.uid())
 }
 
-/// One `hatoba` command: its request, then the frames that answer it, the last one
-/// [`Frame::End`]. Closing its end of the endpoint, as a command that is stopped or killed does,
-/// stops what it asked for.
+/// Closing its end of the endpoint, as a command that is stopped or killed does, stops what it
+/// asked for.
 async fn serve<S>(app: AppHandle, stream: S)
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
@@ -150,7 +144,6 @@ where
         Ok(Ok(Some(Frame::Request(request)))) => request,
         _ => return,
     };
-    // The rest of this connection is the stdin of the command that asked for it.
     if let Op::Stdin { token } = &request.op {
         let waiting = state(&app).cli.stdin.lock_unpoisoned().remove(token);
         if let Some(waiting) = waiting
@@ -273,7 +266,6 @@ async fn handle(
             sudo,
             ..
         } => transfer::download(&ctx, &host, remote, local, sudo).await,
-        // `serve` hands it to its command.
         Op::Stdin { .. } => End::error("no command waits for this stdin"),
         Op::Memories { host, json } => {
             match state.with_unlocked(|v| Ok(memories::list(v, &host, json))) {
@@ -301,7 +293,6 @@ async fn handle(
     }
 }
 
-/// `hatoba memory save` and `delete`: what was done goes to stdout, and the change syncs.
 async fn change_memory(
     ctx: &Ctx<'_>,
     host: String,

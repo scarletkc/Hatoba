@@ -20,9 +20,6 @@ import type { HostView, KeyView } from "@/ipc/types";
 import { Field } from "./Field";
 import s from "./KeyDialogs.module.css";
 
-// ───────────────────────── Import (KEY-01) ─────────────────────────
-
-/** A file the user picked: a native path in the app, or file contents in a plain browser. */
 interface PickedFile {
   path: string | null;
   text: string | null;
@@ -188,8 +185,6 @@ export function ImportKeyDialog({ onClose, onDone }: { onClose: () => void; onDo
   );
 }
 
-// ───────────────────────── Generate (KEY-02) ─────────────────────────
-
 export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; onDone: (key: KeyView) => void }) {
   const t = useT();
   const nameId = useId();
@@ -311,8 +306,6 @@ export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; on
   );
 }
 
-// ───────────────────────── Rename ─────────────────────────
-
 export function RenameKeyDialog({
   keyView,
   onClose,
@@ -374,8 +367,6 @@ export function RenameKeyDialog({
     </Dialog>
   );
 }
-
-// ───────────────────────── Deploy (KEY-06) ─────────────────────────
 
 export function DeployKeyDialog({
   keyView,

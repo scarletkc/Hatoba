@@ -1,9 +1,5 @@
-//! System facts that each platform reports differently: the name this device shows in the sync
-//! device list, the user's language, and the local user name.
-
 pub use hatoba_local::system::default_user;
 
-/// The first candidate that has text, trimmed.
 fn first_non_blank(candidates: impl IntoIterator<Item = Option<String>>) -> Option<String> {
     candidates
         .into_iter()
@@ -12,9 +8,9 @@ fn first_non_blank(candidates: impl IntoIterator<Item = Option<String>>) -> Opti
         .find(|c| !c.is_empty())
 }
 
-/// The name shown in the device list (spec §6): macOS gives the Computer Name from System
-/// Settings, Windows `COMPUTERNAME`, Linux `HOSTNAME` or `/etc/hostname`. A GUI app on macOS
-/// has none of the environment variables a shell sets, and no `/etc/hostname`.
+/// macOS gives the Computer Name from System Settings, Windows `COMPUTERNAME`, Linux `HOSTNAME` or
+/// `/etc/hostname`. A GUI app on macOS has none of the environment variables a shell sets, and no
+/// `/etc/hostname`.
 pub fn device_name() -> String {
     first_non_blank([
         computer_name(),
@@ -47,8 +43,7 @@ fn computer_name() -> Option<String> {
     None
 }
 
-/// The user's preferred language, lowercase, e.g. `zh-hans-cn` or `en_us.utf-8`; empty when
-/// unknown. macOS asks the system, because a Finder-launched app has no `LANG` or `LC_ALL`.
+/// macOS asks the system, because a Finder-launched app has no `LANG` or `LC_ALL`.
 pub fn locale() -> String {
     first_non_blank([preferred_language(), env_locale()])
         .unwrap_or_default()

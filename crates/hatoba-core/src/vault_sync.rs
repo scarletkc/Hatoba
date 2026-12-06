@@ -1,5 +1,3 @@
-//! Sync-facing state and remote vault setup, adoption and joining on [`Vault`].
-
 use std::collections::BTreeMap;
 
 use crate::crypto::{self, Aad, Key32, unwrap_key};
@@ -13,23 +11,16 @@ use crate::vault::{Vault, decode_envelope, decode_row, seal_item};
 use crate::vault_keys::seal_vault_check;
 use crate::vault_local::SealedLocal;
 
-/// The non-secret vault metadata kept in `meta`, as uploaded on sync setup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LocalMeta {
     pub schema_version: u32,
-    /// Base64 salt.
     pub kdf_salt: String,
-    /// KDF parameters JSON.
     pub kdf_params: String,
-    /// Wrapped vault key (password).
     pub protected_vault_key: String,
-    /// Wrapped vault key (recovery code).
     pub recovery_vault_key: String,
 }
 
-/// Re-reads one row and brings the decrypted item map in line with it (a message part without
-/// its `data`, see [`decode_row`]). Rows that are tombstones leave the map; rows that cannot
-/// be decrypted are logged (id only) and skipped, which is reported as `false`.
+/// Rows that cannot be decrypted are logged (id only) and skipped, which is reported as `false`.
 fn refresh_item(
     store: &impl StoreOps,
     key: &[u8; 32],
@@ -57,7 +48,6 @@ fn refresh_item(
     Ok(true)
 }
 
-/// Everything sync setup needs from the local vault, derived from the password.
 pub(crate) struct SetupMaterial {
     pub(crate) meta: LocalMeta,
     pub(crate) auth_key: Key32,
@@ -66,7 +56,6 @@ pub(crate) struct SetupMaterial {
     pub(crate) device_id: String,
 }
 
-/// Whether `remote` is a live settings item that `vault_key` opens.
 fn opens_as_settings(vault_key: &[u8; 32], remote: &RemoteItem) -> bool {
     remote
         .envelope
@@ -116,10 +105,6 @@ fn write_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
 }
 
 impl Vault {
-    /// The configured sync backend (no secrets), if any.
-    ///
-    /// # Errors
-    /// Storage errors; [`Error::Format`] if the stored value is unreadable.
     pub fn sync_config(&self) -> Result<Option<SyncConfig>> {
         match self.store.get_meta(meta::SYNC_BACKEND)? {
             Some(json) => Ok(Some(
@@ -129,10 +114,7 @@ impl Vault {
         }
     }
 
-    /// Records (or clears) the sync backend description. Clearing also resets the pull cursor.
-    ///
-    /// # Errors
-    /// Storage errors.
+    /// Clearing also resets the pull cursor.
     pub fn set_sync_config(&mut self, config: Option<&SyncConfig>) -> Result<()> {
         match config {
             Some(c) => self
@@ -146,7 +128,6 @@ impl Vault {
         }
     }
 
-    /// Highest server sequence number pulled so far.
     #[must_use]
     pub fn sync_cursor(&self) -> u64 {
         let n = self
@@ -158,22 +139,16 @@ impl Vault {
         u64::try_from(n).unwrap_or(0)
     }
 
-    /// When the last sync round completed (Unix ms).
     #[must_use]
     pub fn sync_last_at(&self) -> Option<i64> {
         self.store.get_meta_i64(meta::SYNC_LAST_AT).ok().flatten()
     }
 
-    /// Number of items with local changes not yet pushed.
     #[must_use]
     pub fn pending_count(&self) -> u64 {
         self.store.dirty_count().unwrap_or(0)
     }
 
-    /// The non-secret vault metadata (for sync setup).
-    ///
-    /// # Errors
-    /// [`Error::VaultNotInitialized`] and storage errors.
     pub fn local_meta(&self) -> Result<LocalMeta> {
         let schema_version =
             u32::try_from(self.store.get_meta_i64(meta::SCHEMA_VERSION)?.unwrap_or(1)).unwrap_or(1);
@@ -187,8 +162,7 @@ impl Vault {
         })
     }
 
-    /// Verifies the password and gathers what `POST /v1/setup` needs, including the
-    /// `recovery_auth` that was sealed under the vault key at creation.
+    /// Includes the `recovery_auth` that was sealed under the vault key at creation.
     pub(crate) fn sync_setup_material(&self, password: &str) -> Result<SetupMaterial> {
         let (keys, vault_key) = self.unwrap_with_password(password)?;
         let sealed = self
@@ -205,13 +179,11 @@ impl Vault {
         })
     }
 
-    /// Stamps `sync_last_at` with the current clock reading.
     pub(crate) fn record_sync_completed(&mut self) -> Result<()> {
         let now = self.clock.now_ms();
         self.store.set_meta(meta::SYNC_LAST_AT, &now.to_string())
     }
 
-    /// Encrypted rows with unpushed local changes, ordered by id.
     pub(crate) fn dirty_rows(&self) -> Result<Vec<ItemRow>> {
         self.store.dirty_rows()
     }
@@ -250,7 +222,6 @@ impl Vault {
         Ok((skipped, out))
     }
 
-    /// One raw row from the `items` table (sync tests).
     #[cfg(test)]
     pub(crate) fn item_row(&self, id: &str) -> Result<Option<ItemRow>> {
         self.store.item_row(id)
@@ -297,8 +268,7 @@ impl Vault {
         self.finish_unlock(vault_key)
     }
 
-    /// Adopts the password-related metadata of the remote vault after verifying it wraps the
-    /// same vault key (the password was changed on another device).
+    /// After verifying it wraps the same vault key (the password was changed on another device).
     pub(crate) fn adopt_remote_meta(&mut self, remote: &VaultMeta) -> Result<()> {
         self.store.transaction(|tx| {
             drop_stale_recovery_auth(tx, &remote.recovery_vault_key)?;
@@ -334,7 +304,6 @@ impl Vault {
         let old = self.vault_key_copy()?;
         let rekey = !self.verify_vault_key(&vault_key)?;
         let config = serde_json::to_string(config)?;
-        // Device-local values sealed under the vault key, sealed again (`None`: dropped).
         let mut local = Vec::new();
         if rekey {
             for which in SealedLocal::ALL {
@@ -482,7 +451,6 @@ mod tests {
         let kept_id = vault.put(None, host_item("kept")).unwrap();
         let gone_id = vault.put(None, host_item("gone")).unwrap();
 
-        // Rollback on closure error leaves both SQLite and the decrypted item map unchanged.
         let err = vault
             .sync_transaction::<()>(|tx, key, now| {
                 let updated = seal_item(key, &kept_id, &host_item("rolled-back"))?.to_json();
@@ -496,8 +464,6 @@ mod tests {
             "kept"
         );
 
-        // Commit refreshes live items (stripping message data), evicts tombstones/missing rows,
-        // and skips undecryptable rows while counting them.
         let msg_id = "msg-part-1".to_owned();
         let bad_id = "bad-row-1".to_owned();
         let expected_now = clock.now_ms();
@@ -540,7 +506,6 @@ mod tests {
         assert!(vault.get(&bad_id).is_none());
         assert!(vault.item_row(&bad_id).unwrap().is_some());
 
-        // Locked vault fails before invoking the closure.
         vault.lock();
         let mut ran = false;
         let locked = vault.sync_transaction(|_, _, _| {

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TabDrag, dropIndex, shiftOf, type Slot } from "./tabDrag";
 import { useTabs } from "./tabs";
 
-// Three tabs 100, 60 and 80 px wide, 2 px apart.
 const slots: Slot[] = [
   { left: 0, width: 100 },
   { left: 102, width: 60 },
@@ -13,10 +12,8 @@ const slots: Slot[] = [
 describe("dropIndex", () => {
   it("moves right once the right edge passes a neighbour's middle", () => {
     expect(dropIndex(slots, 0, 0)).toBe(0);
-    // The right edge at 131 is short of the second tab's middle at 132.
     expect(dropIndex(slots, 0, 31)).toBe(0);
     expect(dropIndex(slots, 0, 33)).toBe(1);
-    // Held against the end of the strip, the wide tab passes the narrower last one.
     expect(dropIndex(slots, 0, 144)).toBe(2);
   });
 
@@ -133,7 +130,6 @@ describe("TabDrag", () => {
     gone.remove();
     expect(() => moveTo(40)).not.toThrow();
     expect(gone.hasAttribute("data-dragging")).toBe(false);
-    // The press is over, so a new one starts a drag.
     press("a");
     moveTo(40);
     expect(el("a").hasAttribute("data-dragging")).toBe(true);
@@ -141,7 +137,6 @@ describe("TabDrag", () => {
 
   it("moves a tab where it is let go", () => {
     press("a");
-    // Its right edge at 200 has passed b's middle at 130, but not c's at 200.
     moveTo(110);
     expect(el("a").style.transform).toBe("translateX(100px)");
     expect(el("b").style.transform).toBe("translateX(-100px)");
@@ -149,14 +144,12 @@ describe("TabDrag", () => {
     pointer("pointerup", 110);
     expect(order()).toEqual(["b", "a", "c"]);
     expect(useTabs.getState().active).toBe(tabOf("a").id);
-    // Once the new order shows, the tabs drop what the drag set on them.
     drag.rendered(useTabs.getState().tabs);
     expect(el("b").style.transform).toBe("");
   });
 
   it("puts a tab back on Escape", () => {
     press("c");
-    // Held against the start of the strip, past both tabs before it.
     moveTo(-300);
     expect(el("c").style.transform).toBe("translateX(-160px)");
     expect([el("a").style.transform, el("b").style.transform]).toEqual(["translateX(80px)", "translateX(80px)"]);

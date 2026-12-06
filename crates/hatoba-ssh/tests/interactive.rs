@@ -1,4 +1,3 @@
-//! keyboard-interactive authentication (SSH-08) against a scripted in-process SSH server.
 //! No sshd needed: the server side is russh's own server implementation.
 
 mod common;
@@ -18,23 +17,14 @@ use russh::{MethodKind, MethodSet, SshId};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
-/// What the scripted server asks for.
 #[derive(Clone)]
 enum Script {
-    /// One "Password: " prompt; the right answer is accepted.
     Password(&'static str),
-    /// "Password: " (kept re-prompting when wrong, like PAM) up to `tries` times.
     PasswordWithRetries(&'static str, usize),
-    /// Password round, then a "Verification code: " round.
     PasswordThenOtp(&'static str, &'static str),
-    /// A single round with two prompts at once.
     TwoPromptsAtOnce(&'static str, &'static str),
-    /// An informational round without prompts, then a password round.
     InfoThenPassword(&'static str),
-    /// Endless informational rounds.
     Endless,
-    /// Public key (the given one) first, then a code round (AuthenticationMethods
-    /// publickey,keyboard-interactive).
     PublicKeyThenOtp(PublicKey, &'static str),
 }
 
@@ -166,7 +156,6 @@ impl Handler for MockHandler {
     }
 }
 
-/// The identification string the scripted server sends.
 const SERVER_ID: &str = "SSH-2.0-HatobaMock_1.0 scripted";
 
 struct Mock {
@@ -206,7 +195,6 @@ async fn start_mock(script: Script) -> Mock {
     Mock { port, answers }
 }
 
-/// Callback with scripted answers that records what it was asked.
 struct Callback {
     reply: Mutex<Option<Vec<&'static str>>>,
     delay: Duration,
@@ -267,7 +255,6 @@ async fn password_prompt_is_answered_automatically() {
         *mock.answers.lock().unwrap(),
         vec![vec!["s3cret".to_owned()]]
     );
-    // The version exchange's identification string, without its CR LF.
     assert_eq!(session.server_id(), Some(SERVER_ID));
     session.disconnect().await;
 }
@@ -283,13 +270,11 @@ async fn wrong_password_is_auth_failed_and_never_resent() {
     .unwrap_err();
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
     assert!(err.message.contains("interactive"), "{err}");
-    // The saved password was tried once; the re-prompt was not answered with it again.
     assert_eq!(
         *mock.answers.lock().unwrap(),
         vec![vec!["wrong".to_owned()]]
     );
 
-    // With a callback the user can type the right password at the re-prompt.
     let mock = start_mock(Script::PasswordWithRetries("right", 3)).await;
     let cb = Callback::new(Some(vec!["right"]));
     connect(
@@ -336,7 +321,6 @@ async fn otp_prompt_goes_to_the_callback() {
     )
     .await
     .unwrap();
-    // The password round was automatic, only the code round reached the callback.
     {
         let asked = cb.asked.lock().unwrap();
         assert_eq!(asked.len(), 1);
@@ -465,7 +449,6 @@ async fn public_key_then_code_second_factor() {
     assert_eq!(cb.asked.lock().unwrap().len(), 1);
     session.disconnect().await;
 
-    // Another key is not even partially accepted.
     let other = key_auth("rsa", None);
     let err = connect(config(mock.port, other, Some(cb)), Verifier::accepting())
         .await

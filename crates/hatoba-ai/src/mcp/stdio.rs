@@ -1,7 +1,3 @@
-//! Starting a stdio server (AI-32): command lookup on `PATH` (with `PATHEXT` on Windows),
-//! spawning without a console window inside a Job Object (Windows) or a new process group (Unix),
-//! the in-memory stderr ring, and stopping the whole process tree.
-//!
 //! `.cmd` and `.bat` files (such as `npx.cmd`) are found through `PATHEXT` and started by the
 //! standard library, which runs them through `cmd.exe /c` with their arguments escaped, and
 //! refuses arguments that `cmd.exe` cannot receive safely.
@@ -21,31 +17,22 @@ use zeroize::Zeroizing;
 
 use super::McpError;
 
-/// Lines of stderr kept per server (AI-32).
 pub const STDERR_LINES: usize = 50;
-/// Bytes kept of one stderr line; the rest of a longer line is dropped.
 const MAX_LINE_BYTES: usize = 2048;
-/// Characters kept of one cleaned stderr line.
 const MAX_LINE_CHARS: usize = 500;
-/// How long a stop waits for the tree to exit after the kill.
 const KILL_WAIT: Duration = Duration::from_secs(2);
 
-/// The last [`STDERR_LINES`] lines a stdio server wrote to stderr, in memory only (never logged).
-/// Lines are decoded leniently, with terminal escape sequences and control characters removed.
-///
-/// Cloning shares the buffer, so the shell can keep one to show after a failed start
-/// ([`super::McpConnection::connect_with_stderr`]). `Debug` prints only the line count.
+/// In memory only (never logged). Cloning shares the buffer, so the shell can keep one to show
+/// after a failed start ([`super::McpConnection::connect_with_stderr`]).
 #[derive(Clone, Default)]
 pub struct StderrTail(Arc<Mutex<VecDeque<String>>>);
 
 impl StderrTail {
-    /// An empty buffer.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// The kept lines, oldest first.
     #[must_use]
     pub fn lines(&self) -> Vec<String> {
         self.0
@@ -76,8 +63,6 @@ impl fmt::Debug for StderrTail {
     }
 }
 
-/// One stderr line as text: lossy UTF-8, ANSI escape sequences (CSI, OSC and two-byte escapes)
-/// and other control characters removed, tabs as spaces, cut to [`MAX_LINE_CHARS`].
 fn clean_line(raw: &[u8]) -> String {
     let text = String::from_utf8_lossy(raw);
     let mut out = String::new();
@@ -86,7 +71,6 @@ fn clean_line(raw: &[u8]) -> String {
     while let Some(c) = chars.next() {
         if c == '\u{1b}' {
             match chars.next() {
-                // CSI: parameters and intermediates up to a final byte in @..~.
                 Some('[') => {
                     for c in chars.by_ref() {
                         if ('\u{40}'..='\u{7e}').contains(&c) {
@@ -94,7 +78,6 @@ fn clean_line(raw: &[u8]) -> String {
                         }
                     }
                 }
-                // OSC: up to BEL or ESC \.
                 Some(']') => {
                     while let Some(c) = chars.next() {
                         if c == '\u{7}' {
@@ -126,8 +109,7 @@ fn clean_line(raw: &[u8]) -> String {
     out.trim_end().to_owned()
 }
 
-/// Reads stderr to its end into `tail`. A lone carriage return starts the line over, as a
-/// terminal would show progress output.
+/// A lone carriage return starts the line over, as a terminal would show progress output.
 async fn read_stderr(mut stderr: impl AsyncRead + Unpin, tail: StderrTail) {
     let mut buf = [0u8; 8192];
     let mut line = Vec::new();
@@ -161,8 +143,6 @@ async fn read_stderr(mut stderr: impl AsyncRead + Unpin, tail: StderrTail) {
     tail.push(&line);
 }
 
-/// Starts copying a child's stderr into `tail` on the current runtime; the task ends with the
-/// stream.
 pub(crate) fn capture_stderr(stderr: ChildStderr, tail: StderrTail) {
     tokio::spawn(read_stderr(stderr, tail));
 }
@@ -176,7 +156,6 @@ fn same_var(a: &str, b: &str) -> bool {
     }
 }
 
-/// The `PATH` the child gets: the last `PATH` in `env`, else this process's.
 fn child_path(env: &[(String, Zeroizing<String>)]) -> Option<OsString> {
     env.iter()
         .rev()
@@ -185,9 +164,6 @@ fn child_path(env: &[(String, Zeroizing<String>)]) -> Option<OsString> {
         .or_else(|| std::env::var_os("PATH"))
 }
 
-/// Finds `command` the way a shell does: a path (absolute, or relative to the current
-/// directory) is used as it is, a bare name is looked up on the child's `PATH`, and on Windows
-/// the `PATHEXT` extensions are tried, so `npx` finds `npx.cmd`.
 pub(crate) fn find_command(
     command: &str,
     env: &[(String, Zeroizing<String>)],
@@ -219,7 +195,6 @@ fn check_env(env: &[(String, Zeroizing<String>)]) -> Result<(), McpError> {
     Ok(())
 }
 
-/// A spawned server: its process tree and its pipes.
 pub(crate) struct Spawned {
     pub child: ChildGuard,
     pub stdin: ChildStdin,
@@ -227,9 +202,8 @@ pub(crate) struct Spawned {
     pub stderr: Option<ChildStderr>,
 }
 
-/// Starts `program` with piped stdio, the inherited environment plus `env`, no console window
-/// (Windows), and its tree contained so [`ChildGuard`] can kill all of it: a Job Object that
-/// also kills the tree if Hatoba itself exits (Windows), or a new process group (Unix).
+/// Its tree is contained so [`ChildGuard`] can kill all of it: a Job Object that also kills the
+/// tree if Hatoba itself exits (Windows), or a new process group (Unix).
 ///
 /// The environment values are copied into the `Command` (dropped right after the spawn) and the
 /// new process's environment block, neither of which can be wiped; nothing else keeps them.
@@ -302,11 +276,9 @@ fn spawn_error(err: &std::io::Error) -> McpError {
     }
 }
 
-/// Owns a server's process tree and kills all of it when dropped.
 pub(crate) struct ChildGuard(Option<Box<dyn ChildWrapper>>);
 
 impl ChildGuard {
-    /// The direct child's exit status if it exits within `wait` (used to explain a failed start).
     pub async fn exit_status_within(&mut self, wait: Duration) -> Option<ExitStatus> {
         let child = self.0.as_mut()?;
         // The direct child only: waiting on the whole tree could outlast `wait` for a child that
@@ -317,8 +289,6 @@ impl ChildGuard {
             .ok()
     }
 
-    /// Waits up to `grace` for the tree to exit by itself (its stdin is already closed), then
-    /// kills whatever is left of it and waits for that.
     pub async fn stop(&mut self, grace: Duration) {
         let Some(mut child) = self.0.take() else {
             return;
@@ -329,7 +299,6 @@ impl ChildGuard {
         let _ = tokio::time::timeout(KILL_WAIT, child.wait()).await;
     }
 
-    /// Kills the tree without waiting (also what dropping does).
     pub fn kill_now(&mut self) {
         if let Some(mut child) = self.0.take() {
             let _ = child.start_kill();
@@ -343,7 +312,6 @@ impl Drop for ChildGuard {
     }
 }
 
-/// "exited with code 1", or the signal on Unix.
 pub(crate) fn describe_exit(status: ExitStatus) -> String {
     if let Some(code) = status.code() {
         return format!("exited with code {code}");

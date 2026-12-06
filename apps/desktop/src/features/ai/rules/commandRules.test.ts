@@ -58,7 +58,7 @@ describe("splitCommands", () => {
   });
 });
 
-describe("read-only commands (§13.5)", () => {
+describe("read-only commands", () => {
   it("runs reading commands without asking", () => {
     for (const line of [
       "ls -la /etc",
@@ -337,7 +337,7 @@ describe("read-only commands (§13.5)", () => {
   });
 });
 
-describe("options known to only read (§13.5)", () => {
+describe("options known to only read", () => {
   // For each tool, lines that only read, then lines that ask: an option off the list, also in a short cluster or
   // abbreviated, and a value the option takes, attached or in the next word, which is never read as an option.
   const cases: Record<string, [string[], string[]]> = {
@@ -591,7 +591,7 @@ describe("options known to only read (§13.5)", () => {
   });
 });
 
-describe("allowed prefixes (AI-19)", () => {
+describe("allowed prefixes", () => {
   it("covers a command that starts with an allowed prefix, at word boundaries", () => {
     expect(commandAllowed("git pull origin main", ["git pull"])).toBe(true);
     expect(commandAllowed("git pull", ["git pull"])).toBe(true);
@@ -690,7 +690,7 @@ describe("allowancePrefixes", () => {
   });
 });
 
-describe("the shell dialect of a tab (§13.5, §7.5)", () => {
+describe("the shell dialect of a tab", () => {
   it("reads PowerShell and Command Prompt tabs in their own syntax, and every other tab as POSIX", () => {
     expect(dialectOf("powershell")).toBe("powershell");
     expect(dialectOf("cmd")).toBe("cmd");
@@ -698,7 +698,7 @@ describe("the shell dialect of a tab (§13.5, §7.5)", () => {
   });
 });
 
-describe("PowerShell command lines (§13.5)", () => {
+describe("PowerShell command lines", () => {
   const ps = (line: string) => readsOnlyCommand(line, "powershell");
 
   it("splits at pipes, lists, statements and line breaks, and arguments at commas, removing quotes", () => {
@@ -867,7 +867,7 @@ describe("PowerShell command lines (§13.5)", () => {
   });
 });
 
-describe("Command Prompt command lines (§13.5)", () => {
+describe("Command Prompt command lines", () => {
   const cmd = (line: string) => readsOnlyCommand(line, "cmd");
 
   it("splits at pipes and lists, and arguments at commas, semicolons and equal signs, removing quotes", () => {
@@ -957,7 +957,7 @@ describe("Command Prompt command lines (§13.5)", () => {
   });
 });
 
-describe("allowed prefixes in PowerShell and Command Prompt (AI-19)", () => {
+describe("allowed prefixes in PowerShell and Command Prompt", () => {
   it("matches the command's name in any case, and its subcommand as written", () => {
     expect(commandAllowed("npm run build", ["npm run"], "powershell")).toBe(true);
     expect(commandAllowed("NPM run build", ["npm run"], "powershell")).toBe(true);
@@ -1039,7 +1039,7 @@ describe("allowed prefixes in PowerShell and Command Prompt (AI-19)", () => {
   });
 });
 
-describe("a run_command call's workdir (AI-12, §13.5)", () => {
+describe("a run_command call's workdir", () => {
   it("counts as a cd before the line", () => {
     expect(readsOnlyCommand("git status", "posix", "/srv/app")).toBe(true);
     expect(readsOnlyCommand("Get-ChildItem", "powershell", "C:/src")).toBe(true);

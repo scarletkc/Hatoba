@@ -41,10 +41,6 @@ interface AllowLabels {
   alwaysHint: string;
 }
 
-/**
- * The labels of a card's Allow for this conversation and Always allow (AI-19, AI-31), which name what they
- * cover; `local` for a call on this computer (§7.5).
- */
 function allowLabels(
   t: ReturnType<typeof useT>,
   scope: Scope,
@@ -94,13 +90,6 @@ function allowLabels(
   }
 }
 
-/**
- * AI-17: the tool, the tab's host, and the full input, with Run, Edit and Reject. An MCP call (AI-31)
- * shows its server, the tool's description and hints in place of the host. Allow for this conversation
- * and Always allow (AI-19) name what they cover: a command's prefixes, a page's domain, or the tool. A
- * `call_mcp_tool` call (AI-45) shows, and edits, the tool it names and that tool's own arguments. In Auto mode
- * (AI-47), it says why it asks.
- */
 export function ApprovalCard({
   slotId,
   call,
@@ -125,11 +114,9 @@ export function ApprovalCard({
   const [invalid, setInvalid] = useState(false);
   const keysId = useId();
   const pressed = kind === "send_input" ? callKeys(args) : [];
-  // AI-42: a side question about the call, which neither runs nor rejects it.
   const [question, setQuestion] = useState<string | null>(null);
   const label = mcp ? t("ai.tool.mcp", { server: mcp.server_name, tool: mcp.tool.tool }) : toolLabel(t, shown.name);
   const bypass = useAi((st) => st.slots[slotId]?.mode === "bypass");
-  // AI-39, AI-40: an edit or write shows its diff, which follows the text changed in Edit.
   const fileChange = kind === "edit_file" || kind === "write_file";
   const editedFile = useMemo(() => {
     if (!fileChange || mode !== "edit") return null;
@@ -138,13 +125,12 @@ export function ApprovalCard({
   }, [fileChange, mode, kind, args, draft]);
   const file = useFilePreview(slotId, call.id, editedFile, fileChange);
 
-  // AI-39, AI-40: an edit or write runs only once the card has shown its diff, which Rust then writes
-  // over. When the card showed why the call cannot apply, Run answers the model with that instead, so a
-  // file that comes back meanwhile is not written without a diff; without any answer, it waits.
+  // An edit or write runs only once the card has shown its diff, which Rust then writes over. When the card
+  // showed why the call cannot apply, Run answers the model with that instead, so a file that comes back
+  // meanwhile is not written without a diff; without any answer, it waits.
   const holdRun = fileChange && (file.loading || !file.preview);
   const refusal = fileChange ? (file.preview?.error ?? undefined) : undefined;
-  // AI-19: what Allow for this conversation and Always allow cover, for the input that would run; nothing
-  // when the card shows why an edit or write cannot apply, since it showed no change.
+  // Nothing when the card shows why an edit or write cannot apply, since it showed no change.
   let allow: AllowLabels | null = null;
   if (refusal === undefined) {
     const next = mode === "edit" ? argsFrom(kind, args, draft) : null;
@@ -169,7 +155,6 @@ export function ApprovalCard({
   const ask = () => {
     if (question !== null && askSideQuestion(slotId, question, false)) setQuestion(null);
   };
-  /** Edit and Reject close the box of a side question. */
   const switchMode = (next: "edit" | "reject") => {
     setMode(next);
     setQuestion(null);
@@ -440,7 +425,6 @@ export function ApprovalCard({
               {t("btn.edit")}
             </Button>
           )}
-          {/* An edit or write runs once its card has an answer (a diff or why it cannot apply); so does Allow below. */}
           <Button size="sm" variant="primary" icon="play" disabled={holdRun} onClick={() => run()}>
             {t("ai.approval.run")}
           </Button>

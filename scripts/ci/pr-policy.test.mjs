@@ -10,7 +10,6 @@ const TEMPLATE = readFileSync(new URL("../../.github/pull_request_template.md", 
   "\n",
 );
 
-/** The template, filled in and ticked, linking issue 42. */
 const FILLED = TEMPLATE.replaceAll("- [ ]", "- [x]")
   .replace("## Context\n", "## Context\n\nCloses #42. The terminal dropped IME input.\n")
   .replace("## Changes\n", "## Changes\n\nKeep the composition across tab switches.\n")
@@ -157,12 +156,6 @@ test("images come as Markdown, as img tags, or as attachment links", () => {
   assert.ok(!hasImage("<!-- ![a](https://example.com/a.png) -->"));
 });
 
-/**
- * Runs the check against a stand-in for the GitHub API that serves pull request 7 with `comments`
- * and `events`. `pr` is the pull request, or a list of what each read of it returns in turn, the
- * last one staying. Comments can be added, edited and deleted. Returns the writes it received as
- * "METHOD path" with their bodies, the comments it ends with, and how often the pull request was read.
- */
 async function runAgainst({ pr, comments = [], events = [], closedBy = null }) {
   const writes = [];
   const reads = Array.isArray(pr) ? [...pr] : [pr];

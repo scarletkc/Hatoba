@@ -14,39 +14,30 @@ import type { HostDraft } from "@/lib/hostDraft";
 import { setWindowTheme } from "@/lib/native";
 import { applyZoom } from "@/lib/zoom";
 
-/** What the "home" tab shows. Session tabs are tracked in `tabs.ts`. */
 export type Page =
-  /** Every host, or the hosts of `group`; favorites and tags narrow it in `useHostsUi`. */
   | { kind: "hosts"; group: string | null }
   | {
       kind: "host-edit";
       hostId: string | null;
       groupId: string | null;
-      /** The group whose hosts Back and Save return to, or null for every host. */
       back: string | null;
-      /** A new host starts from this quick-connect target (HOST-12). */
       prefill?: QuickTarget;
-      /** A new host starts from what the Telnet editor's form had when its protocol was switched. */
       draft?: HostDraft;
     }
-  /** A Telnet host's editor (TELNET-01); a new one may start from the SSH editor's form. */
   | {
       kind: "telnet-edit";
       hostId: string | null;
       groupId: string | null;
-      /** The group whose hosts Back and Save return to, or null for every host. */
       back: string | null;
       draft?: HostDraft;
     }
   | { kind: "keys" }
   | { kind: "sync" }
-  /** Every host's port forwards (FWD-05), with the section of `hostId` in view. */
   | { kind: "forwards"; hostId: string | null };
 
 export type Phase = "boot" | "onboarding" | "locked" | "unlocked";
 
 export type SettingsTab = "general" | "appearance" | "terminal" | "proxies" | "security" | "ai" | "about";
-/** A section of a Settings tab that `openSettings` can scroll to; the section clears it once it has. */
 export type SettingsSection = "memory";
 
 export const DEFAULT_PREFS: LocalPrefs = {
@@ -83,13 +74,10 @@ export const DEFAULT_PREFS: LocalPrefs = {
 interface AppState {
   phase: Phase;
   info: AppInfo;
-  /** Whether the Linux window shows its painted chrome right now (`:root[data-floating]`). */
   floating: boolean;
   prefs: LocalPrefs;
-  /** The interface zoom in effect, which the screen may hold below `prefs.ui_zoom` (TERM-13). */
   zoom: ZoomView;
   vault: VaultStatus | null;
-  /** Why the vault last locked while the app ran; null when it started locked. */
   lockReason: VaultLockedEvent["reason"] | null;
   sync: SyncStatus | null;
   page: Page;
@@ -97,21 +85,16 @@ interface AppState {
   /** The tab the settings window opens on or switches to; null keeps the last one. The window clears it once taken. */
   settingsTab: SettingsTab | null;
   settingsSection: SettingsSection | null;
-  /** Bumped to ask the hosts page to focus its search field (Ctrl+Shift+K). */
   searchFocusTick: number;
-  /** The text the search field takes with that focus, or null to keep its own (HOST-13). */
   searchFocusText: string | null;
-  /** Bumped after each sync status that may follow a pull, so open views of synced data re-read it. */
   syncTick: number;
 
   navigate(page: Page): void;
   setPrefs(prefs: LocalPrefs): Promise<void>;
-  /** Zooms the interface to the step nearest `percent` that the screen allows, and keeps it as this device's preference. */
   setZoom(percent: number): Promise<ZoomView>;
   refreshVault(): Promise<VaultStatus>;
   setSync(status: SyncStatus): void;
   setPhase(phase: Phase): void;
-  /** Opens or closes Settings; `section` scrolls to a section of `tab`, such as `memory` in AI (AI-53). */
   openSettings(open: boolean, tab?: SettingsTab, section?: SettingsSection): void;
   focusSearch(text?: string): void;
   refreshSynced(): void;
@@ -171,7 +154,6 @@ export function resolveLocale(prefs: LocalPrefs): Locale {
 
 const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
-/** Apply theme (WIN-08: follows the system live), density and language to the document. */
 export function applyPrefs(prefs: LocalPrefs) {
   const root = document.documentElement;
   const dark = prefs.appearance === "dark" || (prefs.appearance === "system" && !!darkQuery?.matches);

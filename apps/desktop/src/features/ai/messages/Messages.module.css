@@ -33,7 +33,7 @@
   }
 }
 
-/* AI-21: entries before context_start stay visible but are not sent. */
+/* Entries before context_start stay visible but are not sent. */
 .outside {
   opacity: 0.5;
 }
@@ -55,7 +55,7 @@
   background: var(--line2);
 }
 
-/* AI-05, AI-09: a note Hatoba stored before a message, as a line across the conversation. */
+/* A note Hatoba stored before a message, as a line across the conversation. */
 .noteDivider {
   display: flex;
   align-items: center;
@@ -107,7 +107,7 @@
 }
 
 /*
- * Copy and Edit (AI-26) sit left of the user's message and show on hover or keyboard focus. Hidden,
+ * Copy and Edit sit left of the user's message and show on hover or keyboard focus. Hidden,
  * they stay focusable but take no taps, so a tap there on a touch screen only shows them.
  */
 .userActions {
@@ -157,7 +157,7 @@
   cursor: default;
 }
 
-/* The message with a terminal selection card above it (AI-10); an open card takes the row's width. */
+/* The message with a terminal selection card above it; an open card takes the row's width. */
 .userStack {
   min-width: 0;
   max-width: 100%;
@@ -194,7 +194,7 @@
   resize: none;
 }
 
-/* AI-24: a search hit's entry, highlighted for a moment after it scrolls into view. */
+/* A search hit's entry, highlighted for a moment after it scrolls into view. */
 .flash {
   border-radius: var(--radius-md);
   animation: flash 2.4s ease-out;
@@ -224,7 +224,7 @@
   color: var(--fg2);
 }
 
-/* Reasoning (AI-06) and the compaction summary (AI-21) */
+/* Reasoning and the compaction summary */
 .reasoning,
 .summary {
   display: flex;
@@ -327,8 +327,10 @@
   background: var(--fill);
 }
 
-/* AI-41: Revert in the header, before the status and shown while the pointer or focus is on the header. It sits
-   above the head's cover, so it takes its own clicks. */
+/*
+ * Revert in the header, before the status and shown while the pointer or focus is on the header. It sits
+ * above the head's cover, so it takes its own clicks.
+ */
 .toolHeadAction {
   position: relative;
   flex: none;
@@ -440,14 +442,14 @@
   background: color-mix(in srgb, var(--red) 12%, transparent);
 }
 
-/* AI-47: what the judge decided, at the top of the block of a call Auto decided. */
+/* What the judge decided, at the top of the block of a call Auto decided. */
 .autoVerdict {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-/* AI-47: why the approval card of a call in Auto mode asks, by Auto's icon in its mode color. */
+/* Why the approval card of a call in Auto mode asks, by Auto's icon in its mode color. */
 .autoReason > i {
   color: var(--accent);
 }
@@ -488,7 +490,7 @@
   max-height: 320px;
 }
 
-/* Revert a file tool's change (AI-41) */
+/* Revert a file tool's change */
 .revert {
   display: flex;
   flex-direction: column;
@@ -523,7 +525,7 @@
   color: var(--fg);
 }
 
-/* The approval card shows a call's whole input: nothing below a fold (AI-17). */
+/* The approval card shows a call's whole input: nothing below a fold. */
 .whole {
   max-height: none;
   overflow-y: visible;
@@ -541,7 +543,7 @@
   gap: var(--space-6);
 }
 
-/* Approval card (AI-17) */
+/* Approval card */
 .approval {
   gap: var(--space-8);
   padding: 10px 11px 11px;
@@ -681,14 +683,16 @@
   color: var(--fg2);
 }
 
-/* AI-13: the keys a `send_input` call presses, as chips in the line under its text. */
+/* The keys a `send_input` call presses, as chips in the line under its text. */
 .key {
   margin-block: 1px;
   font-family: var(--font-mono);
 }
 
-/* AI-13: the keys in Edit, as chips in one field that wraps, like a host’s tags (TagInput). Its label
-   stays level with the first row. */
+/*
+ * The keys in Edit, as chips in one field that wraps, like a host’s tags (TagInput). Its label
+ * stays level with the first row.
+ */
 .keysRow {
   align-items: flex-start;
 }
@@ -784,7 +788,7 @@
   gap: var(--space-6);
 }
 
-/* AI-19 and AI-31: run now and stop asking, for this conversation or on this device. */
+/* Run now and stop asking, for this conversation or on this device. */
 .allowRow {
   display: flex;
   align-items: center;
@@ -794,7 +798,7 @@
   margin-top: -2px;
 }
 
-/* MCP approval card (AI-31) */
+/* MCP approval card */
 .mcpTitle {
   font-size: var(--text-sm);
   font-weight: 500;
@@ -824,7 +828,7 @@
   font-family: var(--font-sans);
 }
 
-/* AI-42: a side question and its answer, set apart from the conversation: nothing stores them. */
+/* A side question and its answer, set apart from the conversation: nothing stores them. */
 .side {
   display: flex;
   flex-direction: column;

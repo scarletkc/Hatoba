@@ -11,7 +11,6 @@ import { CopyButton, ForkButton, MessageTime } from "./MessageActions";
 import type { ReplyEnd } from "./replies";
 import s from "./Messages.module.css";
 
-/** The reply of the turn: what streams of it, or until then what it waits for, in the place its text will take. */
 export function LiveMessage({
   slotId,
   live,
@@ -39,10 +38,6 @@ export function LiveMessage({
   );
 }
 
-/**
- * The first line of a reply with nothing to show yet. It has the reasoning header's place and size, so the header
- * (the same "Thinking" with its caret) or the reply's text takes over where it stands.
- */
 export function PendingLine({ label }: { label: MessageKey }) {
   const t = useT();
   return (
@@ -75,27 +70,19 @@ export function AssistantMessage({
   pending,
 }: {
   slotId: string;
-  /** The stored entry; a reply still streaming has none. */
   entryId?: string;
   text: string;
   reasoning: string | null;
   calls: AiToolCall[];
   view: (call: AiToolCall) => CallView;
-  /** AI-41: the change a call made that this device keeps, to revert. */
   change?: (call: AiToolCall) => AiFileChange | undefined;
-  /** The conversation is not idle, so nothing is reverted now. */
   busy?: boolean;
   host: HostInfo | null;
   streaming?: boolean;
-  /** The turn's outcome below says that this reply has no answer (§13.1), so the reply does not say it too. */
   noAnswerShown?: boolean;
-  /** The highlighted search hit (AI-24). */
   flash?: string | null;
-  /** The finished reply this entry ends: its text for Copy, and when it ended. */
   reply?: ReplyEnd;
-  /** AI-43: Fork from Here under the finished reply. */
   onFork?: () => void;
-  /** What a streaming reply with nothing to show waits for. */
   pending?: MessageKey | null;
 }) {
   const thinking = !!streaming && !text && calls.length === 0;
@@ -104,7 +91,6 @@ export function AssistantMessage({
       {pending && <PendingLine label={pending} />}
       {reasoning && <Reasoning text={reasoning} active={thinking} />}
       {text && <Markdown text={text} streaming={streaming && calls.length === 0} />}
-      {/* No answer: nothing at all, or only reasoning. */}
       {!text.trim() && calls.length === 0 && !streaming && !noAnswerShown && <EmptyReply />}
       {calls.map((call) => {
         const reveal = entryId ? callRevealKey(entryId, call.id) : undefined;
@@ -138,7 +124,6 @@ export function EmptyReply() {
   return <div className={s.muted}>{t("ai.emptyReply")}</div>;
 }
 
-/** AI-06: reasoning above the answer, collapsed by default. */
 function Reasoning({ text, active }: { text: string; active: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);

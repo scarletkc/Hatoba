@@ -27,7 +27,6 @@ import { useTabs, type TabStatus } from "./tabs";
 import { useOfferedUpdate } from "./update";
 import s from "./TitleBar.module.css";
 
-/** Area that drags the window; double-click toggles maximize (handled by Tauri). */
 export function TitlebarDrag({ className, children }: { className?: string; children?: ReactNode }) {
   return (
     <div className={className} data-tauri-drag-region>
@@ -42,7 +41,7 @@ async function currentWindow() {
   return getCurrentWindow();
 }
 
-/** Windows-style minimize / maximize / close (WIN-01). Hovering maximize shows Snap Layouts. */
+/** Hovering maximize shows Snap Layouts. */
 export function WindowControls() {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
@@ -114,10 +113,6 @@ const STATUS_DOT: Record<TabStatus, string> = {
   disconnected: "var(--fg3)",
 };
 
-/**
- * HOST-11: the tab host's OS, with the session status as the badge. A quick connection has no host, so
- * no OS; a local tab shows a terminal.
- */
 function TabOsIcon({
   hostId,
   local,
@@ -143,10 +138,7 @@ const SHELL_ICON: Record<LocalShellKind, string> = {
   wsl: "linux-logo",
 };
 
-/**
- * LOCAL-01: the menu beside New Tab, as in Windows Terminal: this computer's shells, read again each
- * time it opens so a shell installed meanwhile shows up, then New Tab's host list.
- */
+/** Read again each time it opens so a shell installed meanwhile shows up. */
 function useLocalMenu(onNewTab: () => void) {
   const t = useT();
   const menu = useMenu();
@@ -184,7 +176,6 @@ function useLocalMenu(onNewTab: () => void) {
   return { menu, open, entries };
 }
 
-/** AI-07: a tab whose conversation, or one it left in the background, is running a turn or waiting for approval. */
 function AiActivity({ slotId }: { slotId: string }) {
   const t = useT();
   const activity = useAi((st) => tabActivity(st, slotId));
@@ -240,10 +231,7 @@ function useOpenNewTabs(list: RefObject<HTMLDivElement | null>, tabs: { id: stri
   }, [list, tabs]);
 }
 
-/**
- * Lock and Settings, which act on the whole app, in the title bar every tab shares. Lock stays farthest from the
- * AI button and the window controls, as it can end every session (SEC-03).
- */
+/** Lock stays farthest from the AI button and the window controls, as it can end every session. */
 function AppButtons() {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
@@ -275,7 +263,6 @@ function AppButtons() {
   );
 }
 
-/** Tab bar merged with the title bar (design TabBar + WIN-01). */
 export function TabBar({ onNewTab, onCloseTab }: { onNewTab: () => void; onCloseTab: (id: string) => void }) {
   const t = useT();
   const { tabs, active, activate } = useTabs();
@@ -284,7 +271,6 @@ export function TabBar({ onNewTab, onCloseTab }: { onNewTab: () => void; onClose
   const list = useRef<HTMLDivElement>(null);
   useOpenNewTabs(list, tabs);
 
-  // Left and Right select the tab beside, and the focus follows it there; Tab reaches only the selected tab.
   const onTabKey = (e: KeyboardEvent) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     e.preventDefault();
@@ -388,10 +374,7 @@ export function TabBar({ onNewTab, onCloseTab }: { onNewTab: () => void; onClose
   );
 }
 
-/**
- * Top strip for full-window screens without a tab bar (unlock, onboarding): a drag region with the
- * Windows caption buttons on the right. On macOS the native traffic lights sit on top of it.
- */
+/** On macOS the native traffic lights sit on top of it. */
 export function WindowChrome({ transparent = true }: { transparent?: boolean }) {
   return (
     <div

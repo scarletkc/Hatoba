@@ -1,17 +1,3 @@
-//! The sync engine: one round of pull → push (spec §6.3).
-//!
-//! ```text
-//! round:  pull pages from sync_cursor until has_more = false
-//!           · local row clean  → overwrite with the remote row
-//!           · local row dirty  → resolve (sync::conflict), log, maybe keep a conflict copy
-//!         push every dirty row in chunks of ≤ 100
-//!           · too large → not sent; counted as the server's `too_large`
-//!           · ok        → record revision; clear dirty only if the row was not edited meanwhile
-//!           · conflict  → resolve; if the local version still wins, retry once on top of the
-//!                         server revision
-//!         stamp sync_last_at
-//! ```
-//!
 //! **Locking discipline:** the vault lives behind a `std::sync::Mutex`. Every step locks it,
 //! reads or writes locally, and unlocks *before* any network `await`, so the UI thread is never
 //! blocked on I/O and the guard is never held across a suspension point.
@@ -39,18 +25,14 @@ use crate::sync::conflict::{DEFAULT_CONFLICT_SUFFIX, Decision, Side, conflict_co
 use crate::sync::{CancelToken, SharedVault, lock_vault};
 use crate::vault::{Vault, decode_envelope, seal_item};
 
-/// Items requested per pull page.
 pub const PULL_PAGE_SIZE: u32 = 500;
-/// Times one item may be pushed within a single round (the first push plus one retry).
 const MAX_PUSH_ATTEMPTS: u8 = 2;
 
-/// Tunables of a sync round.
 #[derive(Clone, Debug)]
 pub struct SyncOptions {
     /// Appended to the name of a preserved key conflict copy. The desktop app passes the
     /// localized "（冲突副本）".
     pub conflict_suffix: String,
-    /// Stops the round (see [`CancelToken`]). The default token is never cancelled.
     pub cancel: CancelToken,
 }
 
@@ -63,27 +45,19 @@ impl Default for SyncOptions {
     }
 }
 
-/// What a round did.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct SyncReport {
-    /// Remote items applied to the local store.
     pub pulled: u32,
-    /// Local changes accepted by the server.
     pub pushed: u32,
-    /// Conflicts resolved automatically (and logged).
     pub conflicts_resolved: u32,
-    /// Remote items that could not be decrypted and were left out of the vault.
     pub skipped: u32,
-    /// Local changes the server rejected for this round (for example `too_large`).
     pub failed: u32,
     /// The ids among `failed` that are larger than sync accepts (§6.2), held back unsent or
     /// refused by the server as `too_large`. They stay pending, and every round tries them again.
     pub too_large: Vec<String>,
-    /// Items still waiting to be pushed after the round.
     pub pending_after: u64,
 }
 
-/// Drives sync rounds for one vault against one backend.
 pub struct SyncEngine {
     vault: SharedVault,
     backend: Arc<dyn SyncBackend>,
@@ -91,7 +65,6 @@ pub struct SyncEngine {
 }
 
 impl SyncEngine {
-    /// An engine with default options.
     #[must_use]
     pub fn new(vault: SharedVault, backend: Arc<dyn SyncBackend>) -> Self {
         Self {
@@ -101,38 +74,28 @@ impl SyncEngine {
         }
     }
 
-    /// Sets the suffix used for key conflict copies.
     #[must_use]
     pub fn with_conflict_suffix(mut self, suffix: impl Into<String>) -> Self {
         self.options.conflict_suffix = suffix.into();
         self
     }
 
-    /// Stops the engine's rounds once `cancel` is cancelled.
     #[must_use]
     pub fn with_cancel(mut self, cancel: CancelToken) -> Self {
         self.options.cancel = cancel;
         self
     }
 
-    /// The vault this engine syncs.
     #[must_use]
     pub fn vault(&self) -> &SharedVault {
         &self.vault
     }
 
-    /// The backend this engine talks to.
     #[must_use]
     pub fn backend(&self) -> &Arc<dyn SyncBackend> {
         &self.backend
     }
 
-    /// Runs one sync round.
-    ///
-    /// # Errors
-    /// [`Error::Locked`] if the vault is locked; [`Error::Cancelled`] once the round's token is
-    /// cancelled; transport errors ([`Error::Offline`], [`Error::Unauthorized`], …). Local state
-    /// is consistent after any failure and the next round resumes where this one stopped.
     pub async fn sync(&self) -> Result<SyncReport> {
         sync_round(&self.vault, self.backend.as_ref(), &self.options).await
     }
@@ -153,10 +116,6 @@ fn with_vault<T>(
     f(&mut guard)
 }
 
-/// One full round: pull, then push.
-///
-/// # Errors
-/// See [`SyncEngine::sync`].
 pub async fn sync_round(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -199,8 +158,6 @@ pub async fn sync_round(
     );
     Ok(report)
 }
-
-// ---- pull ---------------------------------------------------------------------------------
 
 async fn pull_all(
     vault: &SharedVault,
@@ -251,7 +208,6 @@ pub(crate) async fn find_remote_item(
     }
 }
 
-/// Accumulates what one transaction changed, so the item map can be refreshed after commit.
 #[derive(Default)]
 struct Batch {
     touched: Vec<String>,
@@ -294,21 +250,16 @@ fn apply_pull_page(
     Ok(())
 }
 
-/// Folds the counters of a committed sync transaction into `report`.
 fn finish_batch(skipped: u32, batch: Batch, report: &mut SyncReport) {
     report.skipped += skipped;
     report.pulled += batch.pulled;
     report.conflicts_resolved += batch.conflicts;
 }
 
-/// What happened to a remote row relative to the local one.
 #[derive(Debug, PartialEq, Eq)]
 enum Disposition {
-    /// The local row already reflects (or is newer than) this revision.
     UpToDate,
-    /// The row now mirrors the remote state and is clean.
     Adopted,
-    /// The local edit won; the row is still dirty, now based on the remote revision.
     LocalKept,
 }
 
@@ -354,7 +305,6 @@ fn apply_remote(
         return Ok(Disposition::Adopted);
     }
 
-    // Local has unpushed changes.
     if remote.revision <= local.revision {
         if from_push && remote.revision != local.revision {
             tx.set_row_revision(&remote.id, remote.revision)?;
@@ -481,8 +431,6 @@ fn save_conflict_copy(
     Ok(())
 }
 
-// ---- push ---------------------------------------------------------------------------------
-
 fn to_change(row: &ItemRow) -> Change {
     Change {
         id: row.id.clone(),
@@ -493,7 +441,6 @@ fn to_change(row: &ItemRow) -> Change {
     }
 }
 
-/// Whether the row's envelope is longer than the server accepts (§6.2).
 fn too_large_to_send(row: &ItemRow) -> bool {
     !row.deleted
         && row
@@ -550,7 +497,6 @@ async fn push_all(
     }
 }
 
-/// Records the outcome of one pushed chunk. Returns ids that should not be retried this round.
 fn apply_push_results(
     vault: &mut Vault,
     pushed: &[ItemRow],
@@ -568,12 +514,10 @@ fn apply_push_results(
         let mut batch = Batch::default();
         for result in results {
             let Some(sent) = by_id.get(result.id()) else {
-                // The server answered about something we did not send; ignore it.
                 continue;
             };
             match result {
                 PushResult::Ok { id, revision, .. } => {
-                    // Clears `dirty` only if the row still holds exactly what was pushed.
                     tx.mark_pushed(
                         id,
                         *revision,
@@ -619,7 +563,6 @@ fn apply_push_results(
 
 #[cfg(test)]
 mod tests {
-    // The engine is exercised end-to-end against `FakeBackend` in `sync::tests`.
     use super::*;
 
     #[test]

@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** App shell, shared buttons, time formatting and error messages. */
 export default defineMessages({
   "zh-CN": {
     "app.name": "Hatoba",
@@ -34,7 +33,6 @@ export default defineMessages({
     "window.maximize": "最大化",
     "window.restore": "向下还原",
     "window.close": "关闭",
-    // WIN-10
     "close.title": "将 Hatoba 最小化到托盘？",
     "close.body": "最小化到托盘后，会话和端口转发在后台继续运行，点击托盘图标即可重新打开窗口。",
     "close.remember": "记住我的选择，可在设置 → 通用中更改",
@@ -202,7 +200,6 @@ export default defineMessages({
     "window.maximize": "Maximize",
     "window.restore": "Restore Down",
     "window.close": "Close",
-    // WIN-10
     "close.title": "Minimize Hatoba to the tray?",
     "close.body": "In the tray, sessions and port forwards keep running, and the tray icon opens the window again.",
     "close.remember": "Remember my choice (change it in Settings → General)",
@@ -387,7 +384,6 @@ export default defineMessages({
     "window.maximize": "最大化",
     "window.restore": "元に戻す（縮小）",
     "window.close": "閉じる",
-    // WIN-10
     "close.title": "Hatoba をトレイに最小化しますか？",
     "close.body":
       "トレイに最小化すると、セッションとポートフォワーディングはバックグラウンドで動き続け、トレイアイコンからウィンドウを再び開けます。",
@@ -570,7 +566,6 @@ export default defineMessages({
     "window.maximize": "最大化",
     "window.restore": "向下還原",
     "window.close": "關閉",
-    // WIN-10
     "close.title": "將 Hatoba 最小化到系統匣？",
     "close.body": "最小化到系統匣後，工作階段和連接埠轉送在背景繼續執行，點選系統匣圖示即可重新開啟視窗。",
     "close.remember": "記住我的選擇，可在設定 → 一般中變更",

@@ -1,31 +1,19 @@
-//! Which Worker versions this build syncs with (spec §6.7, Upgrades).
-//!
-//! The app knows two Worker versions: the bundled one, which is the newest it can deploy
-//! ([`WorkerBundle::version`](super::deploy::WorkerBundle)), and [`MIN_WORKER_VERSION`], the
-//! oldest it syncs with. [`worker_compat`] compares a Worker's `/v1/health` with both.
-
 use crate::sync::backend::ServerInfo;
 use crate::version::Version;
 
-/// The Worker API this build speaks: `api` in `/v1/health`.
 pub const WORKER_API: u32 = 1;
 
 /// The oldest Worker version this build syncs with. Raise it when the app starts to rely on
 /// something older Workers lack; Workers below it pause sync until they are updated.
 pub const MIN_WORKER_VERSION: &str = "0.1.0";
 
-/// How a Worker's `/v1/health` compares with this build.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkerCompat {
     /// At or above the bundled version, so there is nothing to do. The app never deploys its
     /// bundle over a newer Worker, which another device's newer app may have deployed.
     Current,
-    /// Below the bundled version but at or above the minimum: sync continues, and the sync
-    /// status page offers the update.
     UpdateAvailable,
-    /// A lower `api`, or a version below the minimum: sync pauses until the Worker is updated.
     UpdateRequired,
-    /// A higher `api` than this build speaks: sync pauses until Hatoba is updated.
     AppUpdateRequired,
 }
 

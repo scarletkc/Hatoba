@@ -11,7 +11,7 @@
   min-width: 0;
 }
 
-/* The protocol, and what a System One provider is for (AI-47). */
+/* The protocol, and what a System One provider is for. */
 .protocol {
   display: flex;
   flex-direction: column;
@@ -19,7 +19,7 @@
   min-width: 0;
 }
 
-/* A ChatGPT provider's account (AI-52) */
+/* A ChatGPT provider's account */
 .account {
   font-weight: 500;
   overflow-wrap: anywhere;
@@ -65,12 +65,12 @@
   gap: var(--space-8);
 }
 
-/* A System One provider's models (AI-47): no token limits or thinking levels. */
+/* A System One provider's models: no token limits or thinking levels. */
 .rowDecision {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) 28px;
 }
 
-/* A row's thinking levels (AI-05): as tall as the fields beside it. */
+/* A row's thinking levels: as tall as the fields beside it. */
 .effort {
   width: 100%;
   padding: 0 6px 0 8px;

@@ -1,33 +1,25 @@
-//! The text side of the file tools (spec §13.4, AI-38…40): decoding a file, the numbered pages
-//! `read_file` returns, the replacement `edit_file` makes, and the line breaks `write_file`
-//! writes. Reading and writing on the host is the desktop shell's part.
+//! Reading and writing on the host is the desktop shell's part; this is the text side of the file
+//! tools.
 
 use crate::tools::{EditFileArgs, MAX_RESULT_CHARS};
 
-/// The largest file the tools read, and the largest file `edit_file` and `write_file` write.
 pub const MAX_FILE_BYTES: u64 = 1024 * 1024;
-/// Characters of a line `read_file` shows; the rest is cut.
 pub const MAX_LINE_CHARS: usize = 2_000;
-/// Characters of the changed lines an `edit_file` result shows.
 const EDIT_SNIPPET_CHARS: usize = 4_000;
-/// Lines shown around the changed lines in an `edit_file` result.
 const EDIT_CONTEXT_LINES: usize = 2;
 
 const BOM: char = '\u{feff}';
 
-/// A text file as the tools see it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextFile {
-    /// The text, without a byte order mark.
     pub text: String,
     /// The file starts with a UTF-8 byte order mark, which a write keeps.
     pub bom: bool,
-    /// Most of its line breaks are CRLF.
     pub crlf: bool,
 }
 
 impl TextFile {
-    /// Decodes a file's bytes. Refuses NUL bytes and invalid UTF-8, as attachments do (AI-35).
+    /// Refuses NUL bytes and invalid UTF-8, as attachments do.
     pub fn decode(bytes: &[u8]) -> Result<Self, &'static str> {
         if bytes.contains(&0) {
             return Err("it has NUL bytes, so it is not a text file");
@@ -44,8 +36,6 @@ impl TextFile {
         })
     }
 
-    /// A file with `text` in this file's style: its byte order mark, and CRLF line breaks when
-    /// most of its line breaks are CRLF (AI-40).
     #[must_use]
     pub fn with_text(&self, text: &str) -> Self {
         let text = if self.bom {
@@ -64,7 +54,6 @@ impl TextFile {
         }
     }
 
-    /// The bytes to write.
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
         let mut out = String::with_capacity(self.text.len() + 3);
@@ -108,8 +97,7 @@ fn lines(text: &str) -> Vec<&str> {
         .collect()
 }
 
-/// One numbered line as `cat -n` prints it, cut to [`MAX_LINE_CHARS`]. `open`: the line goes on
-/// past what was read, so its length is not known. Returns whether it was cut.
+/// `open`: the line goes on past what was read, so its length is not known.
 fn numbered(out: &mut String, number: usize, line: &str, open: bool) -> bool {
     let total = line.chars().count();
     out.push_str(&format!("{number:>6}\t"));
@@ -139,9 +127,6 @@ fn numbered(out: &mut String, number: usize, line: &str, open: bool) -> bool {
 /// from the line it starts at: more than a page shows.
 pub const MAX_PAGE_BYTES: u64 = 256 * 1024;
 
-/// AI-38: the page of `file` that `read_file` returns, from line `offset` (1-based, 1 by default),
-/// at most `limit` lines, and at most [`MAX_RESULT_CHARS`] characters in all. `path` is the path as
-/// the model gave it. An error is the message for the model.
 pub fn read_page(
     path: &str,
     file: &TextFile,
@@ -168,10 +153,6 @@ pub fn read_page(
     ))
 }
 
-/// AI-38: a page of a file over [`MAX_FILE_BYTES`], which `read_file` reads a part at a time:
-/// `bytes` are the file's bytes from the start of line `offset` on, `cut` when more of the file
-/// followed them, and `total` is its line count. Shown as [`read_page`] shows a page, with a note
-/// that the file is too large for `edit_file` and `write_file`.
 pub fn read_large_page(
     path: &str,
     offset: u64,
@@ -224,9 +205,6 @@ fn past_end(path: &str, total: usize, first: usize) -> String {
     format!("{path} has {total} lines, so offset {first} is past its end.")
 }
 
-/// A page's text: the header, the numbered lines of `shown` (the lines from `first` on that are at
-/// hand) that fit `limit` and the size of a result, and how to read on. `open`: the last of
-/// `shown` goes on past what was read.
 fn page(
     path: &str,
     shown: &[&str],
@@ -281,22 +259,16 @@ fn page(
     out
 }
 
-/// The result of an `edit_file` replacement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edit {
-    /// The file after the replacement.
     pub file: TextFile,
-    /// How many occurrences were replaced.
     pub count: usize,
-    /// 0-based line of the first replacement in the new text.
     first_line: usize,
-    /// Lines the first replacement spans in the new text.
     span: usize,
 }
 
-/// AI-39: replaces `old_string` with `new_string` in `file`. `old_string` matches CRLF and LF line
-/// breaks alike, as `read_file` shows neither; in a file whose line breaks are mostly CRLF,
-/// `new_string`'s are written as CRLF. An error is the message for the model.
+/// `old_string` matches CRLF and LF line breaks alike, as `read_file` shows neither; in a file
+/// whose line breaks are mostly CRLF, `new_string`'s are written as CRLF.
 pub fn apply_edit(path: &str, file: &TextFile, args: &EditFileArgs) -> Result<Edit, String> {
     if args.old_string.is_empty() {
         return Err(
@@ -377,8 +349,7 @@ pub fn apply_edit(path: &str, file: &TextFile, args: &EditFileArgs) -> Result<Ed
     })
 }
 
-/// Refuses a result over [`MAX_FILE_BYTES`] or with a NUL byte: the tools write text files only,
-/// as they read only those.
+/// The tools write text files only, as they read only those.
 pub fn check_result(path: &str, file: &TextFile) -> Result<(), String> {
     if file.text.contains('\0') {
         return Err(format!(
@@ -401,8 +372,6 @@ fn too_large(path: &str, size: u64) -> String {
     )
 }
 
-/// The `edit_file` result: how many occurrences were replaced, and the changed lines with a
-/// little context, numbered as `read_file` numbers them.
 #[must_use]
 pub fn edit_result(path: &str, edit: &Edit) -> String {
     let all = lines(&edit.file.text);
@@ -450,7 +419,6 @@ fn line_count(n: usize) -> String {
     }
 }
 
-/// The `write_file` result.
 #[must_use]
 pub fn write_result(path: &str, file: &TextFile, created: bool) -> String {
     let lines = line_count(lines(&file.text).len());
@@ -494,10 +462,8 @@ mod tests {
         );
         assert_eq!(f.encode(), "\u{feff}a\r\nb\r\nc\n".as_bytes());
         assert_eq!(f.display_text(), "a\nb\nc\n");
-        // Ties and LF files stay LF.
         assert!(!file("a\r\nb\n").crlf);
         assert!(!file("").crlf);
-        // A write in a CRLF file's style.
         assert_eq!(f.with_text("x\ny\r\n").text, "x\r\ny\r\n");
         assert_eq!(file("a\n").with_text("x\r\ny").text, "x\r\ny");
     }
@@ -527,7 +493,6 @@ mod tests {
             "a.txt has 3 lines, so offset 4 is past its end."
         );
 
-        // A long file stops at the size of a result, on a whole line.
         let text: String = (0..5_000).map(|i| format!("line {i}\n")).collect();
         let page = read_page("big", &file(&text), None, None).unwrap();
         assert!(page.chars().count() <= MAX_RESULT_CHARS, "{}", page.len());
@@ -539,7 +504,6 @@ mod tests {
             shown + 1
         )));
 
-        // A long line is cut, and a single line always shows.
         let long = format!("{}\n", "日".repeat(MAX_LINE_CHARS + 5));
         let page = read_page("min.js", &file(&long), None, None).unwrap();
         assert!(page.contains(" [… cut: 5 more characters]\n"));
@@ -551,7 +515,6 @@ mod tests {
     fn large_files_are_read_a_part_at_a_time() {
         const LARGE: &str = "[The file is larger than 1 MB, so edit_file and write_file do not \
                              change it.]\n";
-        // Lines 41 on of a file of 90 lines, the part ending inside line 43 and inside a character.
         let part = "forty-one\nforty-two\nforty-日".as_bytes();
         let part = &part[..part.len() - 1];
         assert_eq!(
@@ -561,12 +524,10 @@ mod tests {
                  are not shown. To read on, call read_file with offset 43.]\n{LARGE}"
             )
         );
-        // The end of the file, its last line without a line break.
         assert_eq!(
             read_large_page("big.log", 90, 90, b"ninety", false, Some(5)).unwrap(),
             format!("big.log: lines 90–90 of 90\n    90\tninety\n{LARGE}")
         );
-        // A line longer than what one call reads shows cut, and the next call goes past it.
         let long = format!("\u{feff}{}", "a".repeat(5_000));
         let page = read_large_page("min.js", 1, 2, long.as_bytes(), true, None).unwrap();
         assert!(
@@ -638,13 +599,11 @@ mod tests {
     #[test]
     fn edits_keep_crlf_line_breaks_and_the_bom() {
         let f = TextFile::decode("\u{feff}[a]\r\nx=1\r\ny=2\r\n".as_bytes()).unwrap();
-        // The model writes \n, as read_file shows the lines.
         let e = apply_edit("w.ini", &f, &edit("x=1\ny=2\n", "x=1\ny=3\nz=4\n", false)).unwrap();
         assert_eq!(
             e.file.encode(),
             "\u{feff}[a]\r\nx=1\r\ny=3\r\nz=4\r\n".as_bytes()
         );
-        // Line breaks match whichever kind the file has at that line, as read_file shows neither.
         let mixed = file("a\nb\r\nc\n");
         assert!(!mixed.crlf);
         let e = apply_edit("p", &mixed, &edit("a\nb\nc", "a\nB\nc", false)).unwrap();
@@ -663,7 +622,6 @@ mod tests {
         let e = apply_edit("p", &crlf_with_lf, &edit("x=1\ny=2", "x=0", true)).unwrap();
         assert_eq!(e.count, 2);
         assert_eq!(e.file.text, "[a]\r\nx=0\r\nx=0\r\n");
-        // A match that starts with a line break takes the whole CRLF.
         let e = apply_edit("p", &crlf_with_lf, &edit("]\nx=1\n", "]\nx=9\n", false)).unwrap();
         assert_eq!(e.file.text, "[a]\r\nx=9\r\ny=2\r\nx=1\r\ny=2\r\n");
         assert_eq!(e.first_line, 0);
@@ -671,11 +629,9 @@ mod tests {
 
     #[test]
     fn results_over_the_limit_are_refused() {
-        // Refused before the result is built: a megabyte of matches, each made 4,096 bytes.
         let many = file(&"a".repeat(MAX_FILE_BYTES as usize));
         let error = apply_edit("p", &many, &edit("a", &"b".repeat(4_096), true)).unwrap_err();
         assert!(error.contains("4294967296 bytes"), "{error}");
-        // The exact size, BOM and CRLF included.
         let crlf = TextFile::decode("\u{feff}x\r\ny\r\n".as_bytes()).unwrap();
         let fits = "z".repeat(MAX_FILE_BYTES as usize - 3 - 4 - 1);
         assert!(apply_edit("p", &crlf, &edit("x\n", &format!("{fits}\n"), false)).is_ok());
@@ -690,7 +646,6 @@ mod tests {
                 .contains("1 MB")
         );
         assert!(check_result("p", &file(&"y".repeat(MAX_FILE_BYTES as usize))).is_ok());
-        // What the tools write, they can read back.
         assert!(
             apply_edit("p", &f, &edit("x", "x\0", false))
                 .unwrap_err()

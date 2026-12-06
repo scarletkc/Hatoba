@@ -1,5 +1,3 @@
-//! Key vault (spec §8.3): import, generate, rename, delete, copy public key, deploy (ssh-copy-id).
-
 use std::io::Read;
 use std::path::Path;
 
@@ -17,10 +15,9 @@ use crate::{ssh, sync};
 /// Private key files are small; anything larger is not a key (and must not be slurped into memory).
 const MAX_KEY_FILE: usize = 256 * 1024;
 
-/// Reads a private key file to import, for the Keys page and for `~/.ssh/config` alike. At most
-/// [`MAX_KEY_FILE`] bytes are read, whatever size the file reports, into one buffer that never
-/// grows (so no copy is left behind in freed memory) and is wiped when dropped. Call it off the
-/// async runtime and without the vault lock: the file may be slow to read.
+/// At most [`MAX_KEY_FILE`] bytes are read, whatever size the file reports, into one buffer that
+/// never grows (so no copy is left behind in freed memory) and is wiped when dropped. Call it off
+/// the async runtime and without the vault lock: the file may be slow to read.
 pub(crate) fn read_key_file(path: &Path) -> AppResult<Zeroizing<String>> {
     let file = std::fs::File::open(path)?;
     // One byte over the limit tells a file of exactly the limit from a larger one.
@@ -31,9 +28,7 @@ pub(crate) fn read_key_file(path: &Path) -> AppResult<Zeroizing<String>> {
     key_file_text(bytes)
 }
 
-/// The text of a private key file's bytes, with the same limit as [`read_key_file`]: those of a
-/// file on this device, or of one another client keeps inside its own file, as a SecureCRT export
-/// does. The bytes are wiped when they are not text.
+/// The bytes are wiped when they are not text.
 pub(crate) fn key_file_text(mut bytes: Zeroizing<Vec<u8>>) -> AppResult<Zeroizing<String>> {
     if bytes.len() > MAX_KEY_FILE {
         return Err(AppError::key(
@@ -120,7 +115,6 @@ pub fn keys_list(state: State<'_, AppState>) -> AppResult<Vec<KeyView>> {
     })
 }
 
-/// KEY-01 / WIN-09: OpenSSH, PEM and PuTTY .ppk, from a file or pasted text, with clear errors.
 #[tauri::command]
 #[specta::specta]
 pub async fn key_import(
@@ -160,7 +154,6 @@ pub async fn key_import(
     Ok(view)
 }
 
-/// KEY-02: Ed25519 by default, RSA 4096 optional.
 #[tauri::command]
 #[specta::specta]
 pub async fn key_generate(
@@ -219,7 +212,7 @@ pub fn key_rename(
     Ok(view)
 }
 
-/// KEY-05: the UI lists the hosts using the key before calling this; they fall back to "ask".
+/// The UI lists the hosts using the key before calling this; they fall back to "ask".
 #[tauri::command]
 #[specta::specta]
 pub fn key_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
@@ -246,7 +239,6 @@ pub fn key_public(state: State<'_, AppState>, id: String) -> AppResult<String> {
     })
 }
 
-/// KEY-06: appends the public key to `~/.ssh/authorized_keys` on a host (like `ssh-copy-id`).
 /// The key travels on stdin, so nothing from it is interpreted by the remote shell.
 #[tauri::command]
 #[specta::specta]

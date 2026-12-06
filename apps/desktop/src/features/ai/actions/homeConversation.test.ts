@@ -31,7 +31,6 @@ const view: AiConversationView = {
 const entry: AiEntryView = { role: "user", entry_id: "e1", created_at: 0, text: "Why does nginx return 502?" };
 const paste: PasteAttachment = { kind: "paste", text: "log", lines: 1 };
 
-/** The home tab with a stored conversation; `patch` changes it. */
 function homeSlot(patch: Partial<Slot> = {}): Slot {
   return { ...blankSlot("manual"), conversationId: view.id, conversation: view, entries: [entry], ...patch };
 }
@@ -42,7 +41,7 @@ function setSlots(home: Slot | null, tab: Slot = blankSlot("manual")) {
 
 beforeEach(() => setSlots(homeSlot()));
 
-describe("offersHomeConversation (AI-09)", () => {
+describe("offersHomeConversation", () => {
   it("offers an idle home conversation with messages to a new, empty conversation", () => {
     expect(offersHomeConversation(blankSlot("manual"), homeSlot())).toBe(true);
   });
@@ -67,7 +66,7 @@ describe("offersHomeConversation (AI-09)", () => {
   });
 });
 
-describe("continueHomeConversation (AI-09)", () => {
+describe("continueHomeConversation", () => {
   it("attaches the home conversation to the tab and gives the home tab a new one", () => {
     setSlots(homeSlot({ mode: "bypass", mcpOff: ["fs"] }));
     expect(continueHomeConversation(TAB)).toBe(true);
@@ -102,12 +101,12 @@ describe("continueHomeConversation (AI-09)", () => {
     });
   });
 
-  it("counts the tab's selection and diagnostics chips as input it holds (AI-10)", () => {
+  it("counts the tab's selection and diagnostics chips as input it holds", () => {
     const attach = [
       () => noteSelection(TAB, "502 Bad Gateway"),
       () => {
         askAiAboutConnection(TAB, "prod-api", "kind: timeout");
-        patchSlot(TAB, { draft: "" }); // leave only the chip, without the suggested question
+        patchSlot(TAB, { draft: "" });
       },
     ];
     for (const chip of attach) {

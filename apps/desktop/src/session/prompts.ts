@@ -3,40 +3,32 @@ import { api } from "@/ipc/api";
 import type { AuthBanner, AuthPrompt, AuthPromptClosed, HostKeyPrompt, HostView } from "@/ipc/types";
 
 /**
- * A request for a one-off secret (SSH-03): never stored anywhere, only handed to `ssh_connect`, or
- * a sudo password for `hatoba exec --sudo` and `hatoba cp --sudo` (HOST-15).
+ * A one-off secret: never stored anywhere, only handed to `ssh_connect`, or a sudo password for
+ * `hatoba exec --sudo` and `hatoba cp --sudo`.
  */
 export interface SecretRequest {
   kind: "password" | "passphrase" | "sudo";
-  /** Host display name. */
   hostName: string;
-  /** `user@address:port`. */
   target: string;
-  /** The previously supplied passphrase or sudo password was rejected. */
   wrong?: boolean;
-  /** The login password of a quick connection (HOST-12), not of a saved host. */
   oneOff?: boolean;
 }
 
 export type PromptItem =
   | { key: string; kind: "hostkey"; prompt: HostKeyPrompt }
   | { key: string; kind: "auth"; prompt: AuthPrompt }
-  /** A message the server sent while signing in, and holds the login after (SSH-08). */
   | { key: string; kind: "banner"; banner: AuthBanner }
   | {
       key: string;
       kind: "secret";
       request: SecretRequest;
       resolve: (value: string | null) => void;
-      /** The backend session asking, for a quick connection's login password. */
       sessionId?: string | null;
-      /** The `ssh://auth-prompt` this answers. */
       requestId?: string;
     }
   | { key: string; kind: "username"; target: string; resolve: (value: string | null) => void };
 
 interface PromptState {
-  /** Pending prompts, oldest first; the dialog host shows `items[0]`. */
   items: PromptItem[];
 }
 
@@ -67,7 +59,6 @@ export function pushAuthPrompt(prompt: AuthPrompt) {
     return;
   }
   if (prompt.password) {
-    // A quick connection's login password is asked like an "ask every time" one (SSH-03).
     const request: SecretRequest = { kind: "password", hostName: prompt.target, target: prompt.target, oneOff: true };
     const resolve = (value: string | null) =>
       void api.auth_prompt_respond(prompt.request_id, value === null ? null : [value]).catch(() => {});
@@ -77,7 +68,6 @@ export function pushAuthPrompt(prompt: AuthPrompt) {
   push({ kind: "auth", prompt });
 }
 
-/** How long the server holds the login after a banner before the banner shows in a dialog. */
 const HELD_MS = 1000;
 
 /** Banners not shown yet, by request id: one the server answers within `HELD_MS` never shows. */
@@ -95,7 +85,6 @@ export function pushAuthBanner(banner: AuthBanner) {
   held.set(banner.request_id, { banner, timer });
 }
 
-/** The tab of session `sessionId` closed while connecting: refuse its host key, cancel its logins. */
 export function cancelSessionPrompts(sessionId: string) {
   for (const [id, { banner, timer }] of held) {
     if (banner.session_id !== sessionId) continue;
@@ -111,7 +100,6 @@ export function cancelSessionPrompts(sessionId: string) {
   }
 }
 
-/** The backend no longer waits for this prompt, so it closes unanswered. */
 export function closeAuthPrompt({ request_id }: AuthPromptClosed) {
   const pending = held.get(request_id);
   if (pending) {
@@ -125,12 +113,10 @@ export function closeAuthPrompt({ request_id }: AuthPromptClosed) {
   usePrompts.setState((s) => ({ items: s.items.filter((i) => !waited(i)) }));
 }
 
-/** Resolves with the typed secret, or `null` when the user cancels. */
 export function askSecret(request: SecretRequest): Promise<string | null> {
   return new Promise((resolve) => push({ kind: "secret", request, resolve }));
 }
 
-/** SSH-03: the password of an "ask every time" host, for this connection only; `null` when cancelled. */
 export function askPassword(host: HostView): Promise<string | null> {
   return askSecret({
     kind: "password",
@@ -139,12 +125,11 @@ export function askPassword(host: HostView): Promise<string | null> {
   });
 }
 
-/** Resolves with the user name to log in with, or `null` when the user cancels (HOST-12). */
 export function askUsername(target: string): Promise<string | null> {
   return new Promise((resolve) => push({ kind: "username", target, resolve }));
 }
 
-/** Answer the host-key prompt. Anything but an explicit accept rejects the key (SSH-04). */
+/** Anything but an explicit accept rejects the key. */
 export function answerHostKey(item: PromptItem & { kind: "hostkey" }, accept: boolean) {
   remove(item.key);
   void api.hostkey_respond(item.prompt.request_id, accept).catch(() => {
@@ -157,13 +142,11 @@ export function answerAuth(item: PromptItem & { kind: "auth" }, answers: string[
   void api.auth_prompt_respond(item.prompt.request_id, answers).catch(() => {});
 }
 
-/** The user stopped waiting on the server after its banner: the connection is cancelled. */
 export function answerBanner(item: PromptItem & { kind: "banner" }) {
   remove(item.key);
   stopWaiting(item.banner.request_id);
 }
 
-/** Cancels the connection that waits on the server after banner `requestId`. */
 export function stopWaiting(requestId: string) {
   void api.auth_prompt_respond(requestId, null).catch(() => {});
 }

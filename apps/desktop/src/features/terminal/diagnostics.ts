@@ -2,7 +2,6 @@ import { hostById, useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import type { AppError, HostView, QuickTarget, SshErrorKind } from "@/ipc/types";
 
-/** Short, familiar codes for the error card's meta line ("ETIMEDOUT · 09:44:07"). */
 const SSH_CODES: Record<SshErrorKind, string> = {
   dns: "ENOTFOUND",
   refused: "ECONNREFUSED",
@@ -35,8 +34,8 @@ export function clockTime(ms: number): string {
 }
 
 /**
- * Text for "Copy Diagnostics". Technical English on purpose (it is pasted into bug reports and
- * chats) and free of secrets: no passwords, passphrases or key material.
+ * Technical English on purpose (it is pasted into bug reports and chats) and free of secrets: no
+ * passwords, passphrases or key material.
  */
 export function diagnosticsText(
   host: HostView | QuickTarget | null | undefined,
@@ -45,7 +44,6 @@ export function diagnosticsText(
   at: number,
   attempts: number,
 ): string {
-  // A quick connection (HOST-12) has a target but no saved host.
   const saved = host && "id" in host ? host : undefined;
   const jump = hostById(saved?.jump_host_id)?.name;
   const proxy = proxyLine(saved);
@@ -64,10 +62,7 @@ export function diagnosticsText(
   return lines.filter(Boolean).join("\n");
 }
 
-/**
- * The proxy a connection goes through (SSH-13), for the diagnostics: the choice of its first hop,
- * which is the outermost jump host or the host itself. No credentials.
- */
+/** The choice of its first hop, which is the outermost jump host or the host itself. No credentials. */
 function proxyLine(host: HostView | undefined): string | null {
   const seen = new Set<string>();
   let first = host;

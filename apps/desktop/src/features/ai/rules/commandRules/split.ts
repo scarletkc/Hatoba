@@ -1,43 +1,33 @@
 import type { LocalShellKind } from "@/ipc/types";
 
-/**
- * The syntax a command line is read in: a POSIX shell's, or on a local Windows tab PowerShell's or Command
- * Prompt's (§7.5).
- */
 export type ShellDialect = "posix" | "powershell" | "cmd";
 
 /**
- * The dialect of a tab's shell, by its local shell's kind: PowerShell and Command Prompt have their own,
- * and SSH tabs (no kind) and every other local shell, Git Bash and WSL too, read POSIX.
+ * PowerShell and Command Prompt have their own, and SSH tabs (no kind) and every other local shell, Git Bash
+ * and WSL too, read POSIX.
  */
 export function dialectOf(kind: LocalShellKind | null | undefined): ShellDialect {
   return kind === "powershell" || kind === "cmd" ? kind : "posix";
 }
 
-/** One simple command of a command line: its words after quote removal. */
 export interface Simple {
   words: string[];
-  /** Whether a word has an unquoted `*`, `?` or `[`, which the shell may expand into other words. */
   globs: boolean[];
-  /** The `cd` a call's `workdir` stands for (`callCommands`), whose allowance names its folder. */
   workdir?: true;
 }
 
 /** Controls but tab and line break, and the bidirectional and zero-width format characters. */
 export const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/;
 
-/** The words and commands a splitter has read so far. */
 class Reader {
   readonly out: Simple[] = [];
   word = "";
   inWord = false;
   glob = false;
-  /** `|`, `&&` or `||` was last, so another command must follow. */
   open = false;
   private words: string[] = [];
   private globs: boolean[] = [];
 
-  /** Adds characters to the word being read. */
   add(text: string) {
     this.word += text;
     this.inWord = true;
@@ -53,7 +43,6 @@ class Reader {
     this.glob = false;
   }
 
-  /** Ends the command being read: false when it has no word. `open`: another command must follow. */
   endCommand(open: boolean): boolean {
     this.endWord();
     if (this.words.length === 0) return false;
@@ -64,13 +53,11 @@ class Reader {
     return true;
   }
 
-  /** A line break ends a command, or continues after `|`, `&&` and `||`. */
   lineBreak() {
     this.endWord();
     if (this.words.length > 0) this.endCommand(false);
   }
 
-  /** The commands read, or null when there are none or the last `|`, `&&` or `||` has no command after it. */
   end(): Simple[] | null {
     this.endWord();
     if (this.words.length > 0) this.endCommand(false);
@@ -140,7 +127,6 @@ export function splitCommands(line: string, dialect: ShellDialect = "posix"): Si
   return r.end();
 }
 
-/** The typographic quotes and dashes PowerShell reads as `'`, `"` and `-`. */
 const POWERSHELL_TYPOGRAPHIC = /[\u2013-\u2015\u2018-\u201f]/;
 
 /**

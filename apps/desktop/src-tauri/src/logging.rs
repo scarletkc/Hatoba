@@ -1,14 +1,13 @@
-//! Daily-rotated local logs kept for 7 days (spec §11). Never log secrets or terminal content
-//! (SEC-04).
+//! Never log secrets or terminal content.
 
 use std::path::Path;
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::filter::{LevelFilter, Targets};
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
-/// Targets that never reach the log, whatever `HATOBA_LOG` says. SEC-04: the MCP SDK logs
-/// protocol messages (tool arguments and results), server info, session ids and request errors
-/// with their URLs, so it is silenced by a filter of its own that `HATOBA_LOG` cannot override.
+/// Targets that never reach the log, whatever `HATOBA_LOG` says. The MCP SDK logs protocol messages
+/// (tool arguments and results), server info, session ids and request errors with their URLs, so it
+/// is silenced by a filter of its own that `HATOBA_LOG` cannot override.
 const SILENCED: [&str; 1] = ["rmcp"];
 
 fn silenced() -> Targets {
@@ -50,7 +49,6 @@ mod tests {
 
     use tracing_subscriber::{EnvFilter, fmt, prelude::*};
 
-    /// A writer the test reads back.
     #[derive(Clone, Default)]
     struct Buffer(Arc<Mutex<Vec<u8>>>);
 

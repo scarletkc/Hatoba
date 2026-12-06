@@ -1,5 +1,3 @@
-//! ssh-agent authentication (SSH-09) against a real `ssh-agent` and `sshd` (set `HATOBA_SSH_IT=1`).
-//!
 //! One test function on purpose: it changes `SSH_AUTH_SOCK` for the whole process.
 #![cfg(unix)]
 
@@ -47,7 +45,6 @@ impl Agent {
             .arg(&file)
             .stdin(Stdio::null());
         if let Some(passphrase) = passphrase {
-            // Feed the passphrase through SSH_ASKPASS.
             let askpass = dir.join("askpass.sh");
             fs::write(&askpass, format!("#!/bin/sh\necho '{passphrase}'\n")).unwrap();
             fs::set_permissions(&askpass, fs::Permissions::from_mode(0o700)).unwrap();
@@ -109,12 +106,10 @@ async fn agent_authentication() {
         }
     };
 
-    // Empty agent.
     let err = login("empty").await.unwrap_err();
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
     assert!(err.message.contains("no identities"), "{err}");
 
-    // Only an identity the server does not know.
     let stranger = hatoba_ssh::generate_key(hatoba_ssh::GenerateKind::Ed25519, "x", None).unwrap();
     let stranger_file = dir.path().join("stranger");
     fs::write(&stranger_file, stranger.openssh_private.as_bytes()).unwrap();
@@ -132,7 +127,6 @@ async fn agent_authentication() {
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
     assert!(err.message.contains("ssh-agent identities"), "{err}");
 
-    // The stranger first, then a good ed25519 key: every identity is tried in turn.
     agent.add(dir.path(), "ed25519", None);
     let session = login("stranger + ed25519")
         .await
@@ -143,7 +137,6 @@ async fn agent_authentication() {
     );
     session.disconnect().await;
 
-    // RSA through the agent (rsa-sha2 signatures).
     agent.clear();
     agent.add(dir.path(), "rsa", None);
     let session = login("rsa").await.expect("rsa via agent");
@@ -153,7 +146,6 @@ async fn agent_authentication() {
     );
     session.disconnect().await;
 
-    // ECDSA with a passphrase-protected source key added via askpass.
     agent.clear();
     agent.add(dir.path(), "ecdsa256_enc", Some(PASS));
     login("ecdsa")
@@ -162,7 +154,6 @@ async fn agent_authentication() {
         .disconnect()
         .await;
 
-    // Agent not reachable: a precise error, not an auth failure.
     unsafe { std::env::set_var("SSH_AUTH_SOCK", dir.path().join("nonexistent.sock")) };
     let err = login("missing socket").await.unwrap_err();
     assert_eq!(err.kind, SshErrorKind::Other, "{err}");

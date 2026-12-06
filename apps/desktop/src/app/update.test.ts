@@ -56,7 +56,6 @@ async function load() {
   return import("./update");
 }
 
-/** What the Settings button's dot and the tray menu offer, read as a component reads it. */
 function offered({ useOfferedUpdate }: Awaited<ReturnType<typeof load>>): AvailableUpdate | null {
   let update: AvailableUpdate | null = null;
   const Probe = () => {
@@ -176,7 +175,6 @@ describe("update install", () => {
 
 describe("startAutoCheck", () => {
   const HOUR = 60 * 60 * 1000;
-  // Lets the clock run, and the checks it starts finish.
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
   beforeEach(() => vi.useFakeTimers());

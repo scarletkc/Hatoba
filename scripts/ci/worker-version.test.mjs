@@ -59,7 +59,6 @@ const WORKER = {
   "workers/sync/README.md": "# Sync Worker\n",
 };
 
-/** A repository whose main branch holds `files`, checked out on a feature branch. */
 function repository(t, files = WORKER) {
   const root = mkdtempSync(join(tmpdir(), "hatoba-worker-version-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

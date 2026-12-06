@@ -16,7 +16,6 @@ import type {
 import type { ToolOutcome } from "../terminal/terminalTools";
 import { approvalOf } from "../turn";
 
-/** The calls the actions make, answered by each test. */
 const ipc = vi.hoisted(() => ({
   send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
@@ -50,7 +49,6 @@ vi.mock("@/ipc/api", async (importActual) => ({
     prefs_save: () => Promise.resolve(),
   },
 }));
-/** AI-07: whether the window has the focus, which decides whether a notification goes. */
 const focus = vi.hoisted(() => ({ focused: false }));
 vi.mock("@/lib/native", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/native")>()),
@@ -58,7 +56,6 @@ vi.mock("@/lib/native", async (importActual) => ({
 }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-// The tabs' terminals: connected, with an empty screen.
 vi.mock("@/session/session", async (importActual) => {
   const active = {
     type: "normal",
@@ -72,7 +69,6 @@ vi.mock("@/session/session", async (importActual) => {
     getSession: (tabId: string) => (tabId.startsWith("tab-") ? session : undefined),
   };
 });
-/** `send_input` typing into a tab's terminal: each call that types waits until the test answers it; one without text, or whose write fails, types nothing. */
 const typing = vi.hoisted(() => ({ calls: [] as { args: string; done: (outcome: ToolOutcome) => void }[] }));
 vi.mock("../terminal/terminalTools", async (importActual) => ({
   ...(await importActual<typeof import("../terminal/terminalTools")>()),
@@ -81,7 +77,6 @@ vi.mock("../terminal/terminalTools", async (importActual) => ({
     if (typeof text !== "string")
       return Promise.resolve<ToolOutcome>({ status: "error", content: "Invalid arguments: text is required" });
     const untype = onType();
-    // "lost" stands for a write the connection dropped.
     if (text === "lost") {
       untype();
       return Promise.resolve<ToolOutcome>({ status: "error", content: "The input could not be sent: connection lost" });
@@ -174,7 +169,6 @@ async function until(check: () => boolean) {
 
 type Emit = (event: AiTurnEvent) => void;
 
-/** Each `ai_send` in order: the text it sent and its channel, on which the test runs the turn. A new conversation is stored as `disk`. */
 function turns() {
   const sent: { text: string; conversationId: string; emit: Emit }[] = [];
   ipc.send.mockImplementation(async (input, onEvent) => {
@@ -188,7 +182,6 @@ function turns() {
   return sent;
 }
 
-/** The model answers with `calls`, in the response `entryId`. */
 function answer(emit: Emit, entryId: string, calls: AiToolCall[]) {
   emit({ kind: "request_started" });
   emit({
@@ -209,7 +202,6 @@ function answer(emit: Emit, entryId: string, calls: AiToolCall[]) {
   emit({ kind: "done", finish: "tool_calls" });
 }
 
-/** Where `conv-1` is held now, and its slot. */
 const held = () => slotOf(nginx.id);
 const nginxSlot = () => getSlot(held()!);
 
@@ -248,7 +240,7 @@ afterEach(() => {
   resetForLock();
 });
 
-describe("leaving a conversation while its turn runs (AI-07)", () => {
+describe("leaving a conversation while its turn runs", () => {
   it("keeps the turn and its waiting approval card, and shows them again when the conversation opens", async () => {
     const sent = turns();
     await sendMessage(TAB, "restart nginx");
@@ -260,7 +252,6 @@ describe("leaving a conversation while its turn runs (AI-07)", () => {
     expect(getSlot(TAB)).toMatchObject({ conversationId: null, turn: null });
     expect(held()).not.toBe(TAB);
     expect(useAi.getState().background).toEqual({ [held()!]: TAB });
-    // The tab bar and History mark it while it waits.
     expect(tabActivity(useAi.getState(), TAB)).toBe("waiting");
     expect(conversationActivity(useAi.getState(), nginx.id)).toBe("waiting");
     expect(tabActivity(useAi.getState(), OTHER)).toBe("idle");
@@ -269,7 +260,6 @@ describe("leaving a conversation while its turn runs (AI-07)", () => {
     expect(held()).toBe(TAB);
     expect(useAi.getState().background).toEqual({});
     expect(approvalOf(getSlot(TAB).turn)).toMatchObject({ id: "call_1", state: "approval" });
-    // Shown from memory, as it is: nothing is read again.
     expect(ipc.get).not.toHaveBeenCalled();
 
     decideCall(TAB, { kind: "run", edited: null });
@@ -292,7 +282,6 @@ describe("leaving a conversation while its turn runs (AI-07)", () => {
     expect(tabActivity(useAi.getState(), TAB)).toBe("idle");
     expect(conversationActivity(useAi.getState(), nginx.id)).toBe("idle");
 
-    // An idle conversation moves to the tab that opens it, with the error and its Retry.
     useTabs.setState({ active: OTHER });
     await openConversation(OTHER, nginx.id);
     expect(held()).toBe(OTHER);
@@ -365,7 +354,6 @@ describe("leaving a conversation while its turn runs (AI-07)", () => {
     newConversation(TAB);
     sent[0].emit({ kind: "turn_ended", reason: "refused" });
     await flush();
-    // The tab's other conversation does not get the selection the message took.
     expect(selectionAttachment(TAB)).toBeNull();
     expect(tabSelection(TAB).hidden).not.toBeNull();
     expect(nginxSlot()).toMatchObject({
@@ -553,7 +541,7 @@ describe("leaving a conversation while its turn runs (AI-07)", () => {
   });
 });
 
-describe("the marks of a tab whose conversations run several calls at once (AI-07)", () => {
+describe("the marks of a tab whose conversations run several calls at once", () => {
   it("count a background turn's concurrent calls as running, and an approval card of another conversation as waiting", async () => {
     const reads: (() => void)[] = [];
     ipc.run.mockImplementation(
@@ -576,7 +564,6 @@ describe("the marks of a tab whose conversations run several calls at once (AI-0
     expect(tabActivity(useAi.getState(), TAB)).toBe("running");
     expect(conversationActivity(useAi.getState(), nginx.id)).toBe("running");
 
-    // The tab's other conversation asks for approval: the tab shows that it waits, History each one's own state.
     await sendMessage(TAB, "restart nginx");
     answer(sent[1].emit, "b1", [call("call_3", "run_command", { command: "sudo systemctl restart nginx" })]);
     await until(() => !!approvalOf(getSlot(TAB).turn));
@@ -586,19 +573,16 @@ describe("the marks of a tab whose conversations run several calls at once (AI-0
 
     for (const done of reads) done();
     await until(() => nginxSlot().turn?.calls.length === 0);
-    // Its turn goes on until the next response ends it.
     expect(conversationActivity(useAi.getState(), nginx.id)).toBe("running");
     expect(tabActivity(useAi.getState(), TAB)).toBe("waiting");
   });
 });
 
-describe("the exec channels of a tab's connection, shared by its conversations (§13.1, AI-07)", () => {
-  /** The `ai_tool_run` calls of `channels` that have not ended. */
+describe("the exec channels of a tab's connection, shared by its conversations", () => {
   const open = new Map<string, () => void>();
   // Rust ends every running call when the turns stop, as on the lock after each test.
   afterEach(() => [...open.values()].forEach((end) => end()));
 
-  /** `ai_tool_run` calls that end when the test says, counting how many run at once. */
   function channels() {
     open.clear();
     let most = 0;
@@ -626,7 +610,6 @@ describe("the exec channels of a tab's connection, shared by its conversations (
     answer(sent[0].emit, "a1", reads("a", 4));
     await until(() => ch.open.size === 4);
 
-    // The tab's other conversation runs a command alone: it waits, queued, while the batch holds every channel.
     newConversation(TAB);
     patchSlot(TAB, { mode: "bypass" });
     await sendMessage(TAB, "free some space");
@@ -639,7 +622,6 @@ describe("the exec channels of a tab's connection, shared by its conversations (
     await until(() => ch.open.has("b_rm"));
     expect(getSlot(TAB).turn?.calls).toEqual([{ id: "b_rm", state: "running" }]);
 
-    // The background conversation's next batch gets the three channels the command leaves.
     ch.end("a1", "a2", "a3");
     await until(() => nginxSlot().turn?.calls.length === 0);
     await flush();
@@ -673,13 +655,12 @@ describe("the exec channels of a tab's connection, shared by its conversations (
     await until(() => nginxSlot().turn?.calls.length === 0);
     await flush();
     expect(ran()).toEqual(["a0", "a1", "a2", "a3"]);
-    // Nothing kept the channel it waited for.
     answer(sent[0].emit, "a2", reads("c", 4));
     await until(() => ch.open.size === 4);
   });
 });
 
-describe("a tab's terminal shared by its conversations (AI-07)", () => {
+describe("a tab's terminal shared by its conversations", () => {
   it("is not held by a send_input call that typed nothing", async () => {
     const sent = turns();
     patchSlot(TAB, { mode: "bypass" });
@@ -730,7 +711,6 @@ describe("a tab's terminal shared by its conversations (AI-07)", () => {
     });
     expect(ipc.run).toHaveBeenCalledWith(disk.id, "call_3", `s-${TAB}`, null, false);
 
-    // Once the first turn ends, the terminal is free for the other one.
     typing.calls[0].done({ status: "ok", content: "Output after the input:\n\n(no output)" });
     await until(() => ipc.result.mock.calls.some(([id]) => id === nginx.id));
     sent[0].emit({ kind: "turn_ended", reason: "completed" });
@@ -740,7 +720,7 @@ describe("a tab's terminal shared by its conversations (AI-07)", () => {
   });
 });
 
-describe("system notifications (AI-07)", () => {
+describe("system notifications", () => {
   const bodies = () => ipc.notify.mock.calls.map(([n]) => n.body);
 
   it("tell when a conversation in the background waits for approval, then when its turn ends, naming its tab", async () => {
@@ -832,7 +812,6 @@ describe("system notifications (AI-07)", () => {
     expect(approvalOf(getSlot(TAB).turn)).toMatchObject({ id: "call_1" });
     expect(useApp.getState().prefs.ai_panel_open).toBe(true);
 
-    // A conversation no tab holds any more: its tab, while open, comes to the front.
     useTabs.setState({ active: TAB });
     openNotified({ tab: OTHER, conversation_id: "gone", host_id: null });
     expect(useTabs.getState().active).toBe(OTHER);

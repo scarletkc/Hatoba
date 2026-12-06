@@ -1,8 +1,6 @@
-// `beforeDevCommand` of `tauri dev` (apps/desktop/src-tauri/tauri.conf.json): the frontend dev
-// server, with its arguments, and on Windows also `hatoba-cli.exe`, the program behind the
-// `hatoba` command (HOST-15), which Settings → General copies from beside the app. `tauri dev`
-// builds only the app. The two run side by side: Tauri stops waiting for the dev server long
-// before a cold Rust build finishes.
+// `tauri dev` builds only the app, so on Windows `hatoba-cli.exe`, the program behind the
+// `hatoba` command, is built beside the frontend dev server. The two run side by side: Tauri
+// stops waiting for the dev server long before a cold Rust build finishes.
 import { spawn } from "node:child_process";
 
 let cargo;

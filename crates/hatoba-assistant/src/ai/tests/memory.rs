@@ -1,10 +1,5 @@
-//! Memories in turns (AI-53): the `memory` notes and the `memory` tool.
-
 use super::*;
 
-/// AI-53: a conversation's first message and each summary start with the global memories and
-/// those of its host, and the `memory` tool saves one without changing the system prompt or the
-/// tools, so the provider's cache keeps serving them. The saved memory shows from the summary on.
 #[tokio::test]
 async fn memories_start_the_first_message_and_each_summary() {
     use crate::ai::memory::{Place, Scope};
@@ -84,12 +79,10 @@ async fn memories_start_the_first_message_and_each_summary() {
     );
     assert_eq!(text, &manual(&format!("{after}SUMMARY: noted doas.")));
 
-    // The message after the summary has no note of its own, and search skips the note's text.
     let (_, sink) = f.send_with(Some(&conv), "next question", on_web).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
     assert_eq!(f.user_texts(&conv)[1], "next question");
-    // The notes start the message that carries the summary, outside its block.
     let requests = f.requests().await;
     let continued = messages(requests.last().unwrap())
         .iter()
@@ -107,7 +100,6 @@ async fn memories_start_the_first_message_and_each_summary() {
     assert!(hits.is_empty(), "{hits:?}");
 }
 
-/// AI-53: with memory off, conversations start without the note and the tool is not offered.
 #[tokio::test]
 async fn memory_off_sends_no_note_and_offers_no_tool() {
     let f = Fixture::new(vec![answer("Hi.")]).await;
@@ -133,9 +125,6 @@ async fn memory_off_sends_no_note_and_offers_no_tool() {
     assert!(!system_of(&requests[0]).contains("- Memory:"));
 }
 
-/// AI-53: a message on a host or computer whose memories no note of the context showed starts with
-/// a note of just those. A host the context showed already, one without memories and a
-/// quick-connect target get none, and the global memories show once.
 #[tokio::test]
 async fn a_message_on_another_host_shows_its_memories() {
     use crate::ai::memory::{Place, Scope, note, place_note, save};
@@ -206,10 +195,6 @@ async fn a_message_on_another_host_shows_its_memories() {
     );
 }
 
-/// AI-53: a compaction before a message leaves the memories its summary showed, of where the
-/// conversation was, so the message brings those of where it goes, in their place among the
-/// notes, unless a note since the summary showed them, and drops its own when the summary shows
-/// them.
 #[test]
 fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     use crate::ai::memory::{Place, Scope, place_note, save};
@@ -237,7 +222,6 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     let notes = format!("{permission}{screen}");
     let summary = |host: &str| AiEntry::summary(1, format!("{}SUMMARY", shown(host)));
 
-    // The first message showed web-1's memories, but the summary those of db-1.
     let earlier = [
         AiEntry::user(0, format!("{}hello", shown("web-1"))),
         summary("db-1"),
@@ -248,7 +232,6 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
         crate::ai::notes::with_place_memories(&v, &earlier, &notes, Some(&web)),
         format!("{permission}{note}{screen}")
     );
-    // A note since the summary, or the summary itself, showed them; or the notes have one.
     for earlier in [
         vec![
             summary("db-1"),
@@ -280,7 +263,6 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
         crate::ai::notes::with_place_memories(&v, &[summary("db-1")], &noted, Some(&web)),
         noted
     );
-    // A message that showed them before the compaction leaves them to the summary.
     assert_eq!(
         crate::ai::notes::with_place_memories(&v, &[summary("web-1")], &noted, Some(&web)),
         notes
@@ -291,8 +273,6 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     );
 }
 
-/// AI-53: the `memory` tool's host scope is the conversation's host or computer, and a
-/// conversation on neither keeps only global memories.
 #[tokio::test]
 async fn the_memory_tool_saves_host_memories_of_the_conversations_host() {
     let save = |id: &str, scope: &str, name: &str| {
