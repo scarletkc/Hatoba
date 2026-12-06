@@ -164,12 +164,12 @@ fn a_missing_password_says_how_to_give_it() {
     assert_eq!(config_error(&AppError::locked(), "db"), LOCKED);
 }
 
-/// HOST-15: `hatoba memory` saves, lists and deletes a saved SSH host's memories under the
+/// HOST-15: `hatoba memory` saves, lists, reads and deletes a saved SSH host's memories under the
 /// `memory` tool's rules, and leaves the global ones out.
 #[test]
 fn memory_commands_follow_the_memory_tools_rules() {
     use hatoba_ai::entry::ToolStatus;
-    use hatoba_ai::tools::MemoryAction::{Delete, Save};
+    use hatoba_ai::tools::MemoryAction::{Delete, Read, Save};
     use hatoba_ai::tools::{MemoryArgs, MemoryScope};
     use hatoba_core::model::SETTINGS_ID;
 
@@ -208,16 +208,18 @@ fn memory_commands_follow_the_memory_tools_rules() {
         action: Save,
         scope: MemoryScope::Global,
         name: "reply language".into(),
+        description: None,
         content: Some("Chinese.".into()),
     };
     assert_eq!(memory::run(&mut v, None, &global).0, ToolStatus::Ok);
 
     let mut change = |host: &str, action, name: &str, content: Option<&str>| {
-        memories::change(
+        memories::run(
             &mut v,
             host,
             action,
             name.to_owned(),
+            None,
             content.map(str::to_owned),
         )
     };
@@ -247,6 +249,15 @@ fn memory_commands_follow_the_memory_tools_rules() {
         change("db", Delete, "reply language", None).unwrap_err(),
         "There is no host memory named \"reply language\" of db. The host memories of db: \
          \"sudo use\"."
+    );
+    assert_eq!(
+        change("db", Read, "reply language", None).unwrap_err(),
+        "There is no host memory named \"reply language\" of db. The host memories of db: \
+         \"sudo use\"."
+    );
+    assert_eq!(
+        change("db", Read, "sudo use", None).unwrap(),
+        "Uses doas,\n\nnot sudo."
     );
 
     let stored: Vec<(String, Option<String>)> = v
@@ -287,8 +298,48 @@ fn memory_commands_follow_the_memory_tools_rules() {
         ])
     );
 
+    // A memory with a description is listed by it, marked, and read on demand.
+    let deploy = |v: &mut _| {
+        let description = Some("How db is deployed".to_owned());
+        let content = Some("Pull.\nRestart.".to_owned());
+        memories::run(v, "db", Save, "deploy".into(), description, content)
+    };
+    deploy(&mut v).unwrap();
     assert_eq!(
-        memories::change(&mut v, "db", Delete, "sudo use".into(), None).unwrap(),
+        memories::list(&v, "db", false).unwrap(),
+        memories::Listing {
+            text: format!(
+                "sudo use ({day})\n  Uses doas,\n\n  not sudo.\n\ndeploy ({day}, read on \
+                 demand)\n  How db is deployed\n"
+            ),
+            notice: Some(
+                "hatoba memory read --host <host> <name> prints the text of a memory marked \
+                 read on demand"
+                    .into()
+            ),
+        }
+    );
+    let json: serde_json::Value =
+        serde_json::from_str(&memories::list(&v, "db", true).unwrap().text).unwrap();
+    assert_eq!(
+        json[1],
+        serde_json::json!({
+            "name": "deploy",
+            "updated": day,
+            "description": "How db is deployed",
+        })
+    );
+    assert_eq!(
+        memories::run(&mut v, "db", Read, "deploy".into(), None, None).unwrap(),
+        "Pull.\nRestart."
+    );
+    assert_eq!(
+        memories::run(&mut v, "db", Delete, "deploy".into(), None, None).unwrap(),
+        "Deleted the host memory \"deploy\" of db."
+    );
+
+    assert_eq!(
+        memories::run(&mut v, "db", Delete, "sudo use".into(), None, None).unwrap(),
         "Deleted the host memory \"sudo use\" of db."
     );
     assert_eq!(v.ai_memories().len(), 1);
@@ -299,7 +350,7 @@ fn memory_commands_follow_the_memory_tools_rules() {
     v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
     assert_eq!(memories::list(&v, "db", true).unwrap_err(), memory::OFF);
     assert_eq!(
-        memories::change(&mut v, "db", Save, "x".into(), Some("y".into())).unwrap_err(),
+        memories::run(&mut v, "db", Save, "x".into(), None, Some("y".into())).unwrap_err(),
         memory::OFF
     );
     assert_eq!(v.ai_memories().len(), 1);

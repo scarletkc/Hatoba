@@ -17,7 +17,7 @@ use std::io::{self, Read};
 use serde::{Deserialize, Serialize};
 
 /// Changes when a request or a frame changes in a way the other side cannot read.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 /// The largest payload either side sends or takes.
 pub const MAX_FRAME: usize = 1 << 20;
@@ -79,11 +79,18 @@ pub enum Op {
         host: String,
         json: bool,
     },
-    /// Saves `content` as the memory `name` of `host`, in place of its memory of that name.
+    /// Saves `content` as the memory `name` of `host`, in place of its memory of that name. With a
+    /// description, the memory is listed by it and its content read on demand.
     MemorySave {
         host: String,
         name: String,
+        description: Option<String>,
         content: String,
+    },
+    /// The content of the memory `name` of `host`.
+    MemoryRead {
+        host: String,
+        name: String,
     },
     /// Deletes the memory `name` of `host`.
     MemoryDelete {
@@ -285,8 +292,16 @@ mod tests {
                 version: VERSION,
                 op: Op::MemorySave {
                     host: "db".into(),
-                    name: "sudo".into(),
+                    name: "deploy".into(),
+                    description: Some("How db is deployed".into()),
                     content: "Uses doas.\nNot sudo.".into(),
+                },
+            }),
+            Frame::Request(Request {
+                version: VERSION,
+                op: Op::MemoryRead {
+                    host: "db".into(),
+                    name: "deploy".into(),
                 },
             }),
             Frame::Request(Request {

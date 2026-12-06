@@ -13,7 +13,8 @@ Usage:
   hatoba exec [options] <host> [--] <command>   Run a command on a host
   hatoba cp [options] <source> <target>         Copy a file to or from a host
   hatoba memory --host <host> [--json]          List a host's memories
-  hatoba memory save --host <host> <name> [<text>]
+  hatoba memory read --host <host> <name>       Print a memory of a host
+  hatoba memory save --host <host> [--description <line>] <name> [<text>]
                                                 Save a memory of a host
   hatoba memory delete --host <host> <name>     Delete a memory of a host
   hatoba <name> | hatoba [user@]<address>       Open a terminal in Hatoba
@@ -73,10 +74,14 @@ between conversations: notes that it, the user and other programs save, such
 as the host's paths, services and quirks. The assistant starts its
 conversations on the host with them, and Settings > AI > Memory lists them.
 save keeps <text>, or its stdin when there is none, under <name>, in place of
-the host's memory of that name, and delete removes one. Save a fact about the
-host, or a correction of the user about working on it, that will still matter
-later and can't be found by looking. Leave out what only matters to the task
-at hand, what the host's ai_notes already say, and passwords, keys or tokens.
+the host's memory of that name, and delete removes one. Keep a memory to a few
+lines. Give a longer one, such as how the host is deployed, a --description:
+the assistant then starts with the description instead of the text and reads
+the text when it needs it. The list shows such a memory by its description,
+marked read on demand, and read prints its text. Save a fact about the host,
+or a correction of the user about working on it, that will still matter later
+and can't be found by looking. Leave out what only matters to the task at
+hand, what the host's ai_notes already say, and passwords, keys or tokens.
 When a memory turns out wrong or out of date, save it again or delete it
 instead of adding another. Where a memory differs from the host's ai_notes,
 follow those.
@@ -115,8 +120,13 @@ pub enum Command {
     MemorySave {
         host: String,
         name: String,
+        description: Option<String>,
         /// `None` takes the text from stdin.
         content: Option<String>,
+    },
+    MemoryRead {
+        host: String,
+        name: String,
     },
     MemoryDelete {
         host: String,
@@ -371,21 +381,28 @@ fn copy(args: &[String]) -> Result<Command, String> {
     }
 }
 
+/// How `hatoba memory save` is written.
+pub const SAVE_USAGE: &str =
+    "hatoba memory save --host <host> [--description <line>] <name> [<text>]";
+
 /// What `hatoba memory` does.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MemoryAction {
     List,
+    Read,
     Save,
     Delete,
 }
 
-/// `list` (or nothing), `save` or `delete`, then the name, then for a save its text, which starts
-/// at the first other argument after the name and takes the rest, joined with spaces. Options come
-/// anywhere before the text. `--host` is needed: other programs get only a host's memories.
+/// `list` (or nothing), `read`, `save` or `delete`, then the name, then for a save its text, which
+/// starts at the first other argument after the name and takes the rest, joined with spaces.
+/// Options come anywhere before the text. `--host` is needed: other programs get only a host's
+/// memories.
 fn memory(args: Vec<String>) -> Result<Command, String> {
-    use MemoryAction::{Delete, List, Save};
+    use MemoryAction::{Delete, List, Read, Save};
     let mut host = None;
     let mut json = false;
+    let mut description = None;
     let mut action = None;
     let mut name: Option<String> = None;
     let mut text = Vec::new();
@@ -406,9 +423,17 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
                     json = true;
                     continue;
                 }
+                "--description" => {
+                    description = Some(args.next().ok_or("--description needs a line")?);
+                    continue;
+                }
                 "-h" | "--help" => return Ok(Command::Help),
                 a if a.starts_with("--host=") => {
                     host = Some(a["--host=".len()..].to_owned());
+                    continue;
+                }
+                a if a.starts_with("--description=") => {
+                    description = Some(a["--description=".len()..].to_owned());
                     continue;
                 }
                 a if a.starts_with('-') && a != "-" => {
@@ -424,10 +449,13 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
             None => {
                 action = Some(match arg.as_str() {
                     "list" => List,
+                    "read" => Read,
                     "save" => Save,
                     "delete" => Delete,
                     other => {
-                        return Err(format!("memory takes list, save or delete, not {other}"));
+                        return Err(format!(
+                            "memory takes list, read, save or delete, not {other}"
+                        ));
                     }
                 });
             }
@@ -437,10 +465,11 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
                 text.push(arg);
                 text.extend(args.by_ref());
             }
-            Some(Delete) => {
+            Some(action @ (Read | Delete)) => {
                 return Err(format!(
-                    "delete takes one name; put quotes around a name with spaces, such as \
+                    "{} takes one name; put quotes around a name with spaces, such as \
                      \"{} {arg}\"",
+                    if action == Read { "read" } else { "delete" },
                     name.unwrap_or_default()
                 ));
             }
@@ -453,9 +482,13 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
     if json && action != List {
         return Err("--json is for listing memories".into());
     }
+    if description.is_some() && action != Save {
+        return Err("--description is for saving a memory".into());
+    }
     let (word, usage) = match action {
         List => ("memory", "hatoba memory --host <host> [--json]"),
-        Save => ("save", "hatoba memory save --host <host> <name> [<text>]"),
+        Read => ("read", "hatoba memory read --host <host> <name>"),
+        Save => ("save", SAVE_USAGE),
         Delete => ("delete", "hatoba memory delete --host <host> <name>"),
     };
     let Some(host) = host else {
@@ -463,9 +496,11 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
     };
     match (action, name) {
         (List, _) => Ok(Command::Memories { host, json }),
+        (Read, Some(name)) => Ok(Command::MemoryRead { host, name }),
         (Save, Some(name)) => Ok(Command::MemorySave {
             host,
             name,
+            description,
             content: (!text.is_empty()).then(|| text.join(" ")),
         }),
         (Delete, Some(name)) => Ok(Command::MemoryDelete { host, name }),
@@ -751,7 +786,7 @@ mod tests {
     }
 
     #[test]
-    fn memory_lists_saves_and_deletes_the_memories_of_a_host() {
+    fn memory_lists_reads_saves_and_deletes_the_memories_of_a_host() {
         let list = |host: &str, json| {
             Ok(Command::Memories {
                 host: host.into(),
@@ -767,10 +802,19 @@ mod tests {
             list("db", true)
         );
 
+        assert_eq!(
+            parse_words(&["memory", "read", "--host", "db", "deploy steps"]),
+            Ok(Command::MemoryRead {
+                host: "db".into(),
+                name: "deploy steps".into(),
+            })
+        );
+
         let save = |host: &str, name: &str, content: Option<&str>| {
             Ok(Command::MemorySave {
                 host: host.into(),
                 name: name.into(),
+                description: None,
                 content: content.map(Into::into),
             })
         };
@@ -801,6 +845,36 @@ mod tests {
             parse_words(&["memory", "save", "--host", "db", "--", "-x", "--host"]),
             save("db", "-x", Some("--host"))
         );
+        let described = |description: &str| {
+            Ok(Command::MemorySave {
+                host: "db".into(),
+                name: "deploy".into(),
+                description: Some(description.into()),
+                content: None,
+            })
+        };
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "save",
+                "--host",
+                "db",
+                "--description",
+                "How db is deployed",
+                "deploy"
+            ]),
+            described("How db is deployed")
+        );
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "save",
+                "--description=How db is deployed",
+                "--host=db",
+                "deploy"
+            ]),
+            described("How db is deployed")
+        );
 
         assert_eq!(
             parse_words(&["memory", "delete", "sudo use", "--host", "db"]),
@@ -817,10 +891,9 @@ mod tests {
         );
         assert_eq!(
             parse_words(&["memory", "save", "sudo", "Uses doas."]),
-            Err(
-                "save needs --host <host>: hatoba memory save --host <host> <name> [<text>]".into()
-            )
+            Err(format!("save needs --host <host>: {SAVE_USAGE}"))
         );
+        assert!(HELP.contains(SAVE_USAGE));
         for words in [
             &["memory", "list", "--json"][..],
             &["memory", "save", "sudo"],
@@ -835,6 +908,28 @@ mod tests {
             &["memory", "delete", "--host", "db"],
             &["memory", "delete", "--host", "db", "sudo", "use"],
             &["memory", "delete", "--json", "--host", "db", "sudo"],
+            &["memory", "read", "--host", "db"],
+            &["memory", "read", "--host", "db", "deploy", "steps"],
+            &["memory", "read", "--json", "--host", "db", "deploy"],
+            &[
+                "memory",
+                "read",
+                "--description",
+                "x",
+                "--host",
+                "db",
+                "deploy",
+            ],
+            &["memory", "--description", "x", "--host", "db"],
+            &[
+                "memory",
+                "delete",
+                "--description=x",
+                "--host",
+                "db",
+                "deploy",
+            ],
+            &["memory", "save", "--host", "db", "deploy", "--description"],
             &["memory", "--host"],
             &["memory", "--host", " "],
             &["memory", "--host="],
@@ -844,6 +939,14 @@ mod tests {
         assert_eq!(
             parse_words(&["memory", "delete", "--host", "db"]),
             Err("delete needs a name: hatoba memory delete --host <host> <name>".into())
+        );
+        assert_eq!(
+            parse_words(&["memory", "read", "--host", "db", "deploy", "steps"]),
+            Err(
+                "read takes one name; put quotes around a name with spaces, such as \
+                 \"deploy steps\""
+                    .into()
+            )
         );
         assert_eq!(
             parse_words(&["memory", "save", "--help"]),

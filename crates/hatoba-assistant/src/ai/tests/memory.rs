@@ -33,6 +33,7 @@ async fn memories_start_the_first_message_and_each_summary() {
         &[],
         &Scope::Global,
         "Replies",
+        "",
         "Answer in Chinese.",
     )
     .unwrap()
@@ -118,6 +119,7 @@ async fn memory_off_sends_no_note_and_offers_no_tool() {
             &[],
             &crate::ai::memory::Scope::Global,
             "Replies",
+            "",
             "Answer in Chinese.",
         )
         .unwrap()
@@ -163,7 +165,7 @@ async fn a_message_on_another_host_shows_its_memories() {
             (&on_db.scope, "postgres"),
             (&on_local.scope, "shell"),
         ] {
-            save(&mut v, &[], scope, name, "x").unwrap().unwrap();
+            save(&mut v, &[], scope, name, "", "x").unwrap().unwrap();
         }
     }
     let on = |host: &str| AiTurnContext {
@@ -222,7 +224,7 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
         scope: Scope::Host("h1".into()),
         name: "web-1".into(),
     };
-    save(&mut v, &[], &web.scope, "sudo", "Uses doas.")
+    save(&mut v, &[], &web.scope, "sudo", "", "Uses doas.")
         .unwrap()
         .unwrap();
     let shown = |host: &str| {

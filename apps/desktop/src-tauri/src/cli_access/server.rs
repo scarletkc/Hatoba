@@ -229,6 +229,7 @@ async fn handle(
         Op::Hosts
         | Op::Stdin { .. }
         | Op::Memories { .. }
+        | Op::MemoryRead { .. }
         | Op::MemorySave { .. }
         | Op::MemoryDelete { .. } => false,
         Op::Exec { prompt, .. } | Op::Upload { prompt, .. } | Op::Download { prompt, .. } => {
@@ -290,33 +291,44 @@ async fn handle(
                 Err(_) => End::error(LOCKED),
             }
         }
+        Op::MemoryRead { host, name } => {
+            run_memory(&ctx, host, MemoryAction::Read, name, None, None).await
+        }
         Op::MemorySave {
             host,
             name,
+            description,
             content,
-        } => change_memory(&ctx, host, MemoryAction::Save, name, Some(content)).await,
+        } => {
+            let content = Some(content);
+            run_memory(&ctx, host, MemoryAction::Save, name, description, content).await
+        }
         Op::MemoryDelete { host, name } => {
-            change_memory(&ctx, host, MemoryAction::Delete, name, None).await
+            run_memory(&ctx, host, MemoryAction::Delete, name, None, None).await
         }
     }
 }
 
-/// `hatoba memory save` and `delete`: what was done goes to stdout, and the change syncs.
-async fn change_memory(
+/// `hatoba memory read`, `save` and `delete`: what was read or done goes to stdout, and a change
+/// syncs.
+async fn run_memory(
     ctx: &Ctx<'_>,
     host: String,
     action: MemoryAction,
     name: String,
+    description: Option<String>,
     content: Option<String>,
 ) -> End {
-    let changed =
-        state(ctx.app).with_unlocked(|v| Ok(memories::change(v, &host, action, name, content)));
-    match changed {
-        Ok(Ok(done)) => {
-            crate::sync::local_change(ctx.app);
+    let ran = state(ctx.app)
+        .with_unlocked(|v| Ok(memories::run(v, &host, action, name, description, content)));
+    match ran {
+        Ok(Ok(out)) => {
+            if action != MemoryAction::Read {
+                crate::sync::local_change(ctx.app);
+            }
             let _ = ctx
                 .tx
-                .send(Frame::Stdout(format!("{done}\n").into_bytes()))
+                .send(Frame::Stdout(format!("{out}\n").into_bytes()))
                 .await;
             End::ok()
         }

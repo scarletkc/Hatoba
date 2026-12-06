@@ -8,11 +8,18 @@ use super::names::{
 };
 use crate::chat::ToolDef;
 
-/// The most UTF-8 bytes the memories of one scope may hold together, names and contents (AI-53):
-/// the global memories, and those of each host and of each computer's local terminal.
+/// The most UTF-8 bytes the memories of one scope may hold together in its note (AI-53): the
+/// global memories, and those of each host and of each computer's local terminal. Each counts its
+/// name, and its description when it has one, otherwise its content.
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024;
+/// The most UTF-8 bytes of one memory's content (AI-53), the limit of a memory with a description,
+/// whose content is not in the note. A `read` returns this much without cutting it
+/// ([`MAX_RESULT_CHARS`](super::MAX_RESULT_CHARS)).
+pub const MAX_MEMORY_CONTENT_BYTES: usize = 16 * 1024;
 /// The longest memory name, in characters (AI-53).
 pub const MAX_MEMORY_NAME_CHARS: usize = 100;
+/// The longest memory description, in characters (AI-53).
+pub const MAX_MEMORY_DESCRIPTION_CHARS: usize = 200;
 
 /// Which built-in tools a request offers. `fetch_url` is always offered; the others depend on
 /// the conversation (AI-09).
@@ -616,24 +623,28 @@ fn memory_tool() -> ToolDef {
     tool(
         MEMORY,
         format!(
-            "Save or delete one of your memories: notes for yourself that new conversations \
-             of the user start with, in a <memory> note. A global memory shows in every \
-             conversation; a host memory only in conversations on its host (a saved host or \
-             a computer's local terminal). `save` stores `content` under `name` in `scope`, \
-             replacing the memory of that name there if there is one; \
-             `delete` removes it. Keep a memory to a few lines on one subject. The global \
-             memories, and those of each host, hold at most {MAX_MEMORY_BYTES} bytes of \
-             UTF-8, names included. A change shows in new conversations, and in this one \
-             after it is compacted. It runs without asking."
+            "Save, read or delete one of your memories: notes for yourself that new \
+             conversations of the user start with, in a <memory> note. A global memory shows \
+             in every conversation; a host memory only in conversations on its host (a saved \
+             host or a computer's local terminal). `save` stores `content` under `name` in \
+             `scope`, replacing the whole memory of that name there if there is one; `read` \
+             returns its content; `delete` removes it. Keep a memory to a few lines on one \
+             subject, which the note shows in full. Give a longer one, such as how a host is \
+             deployed, a `description`: the note then shows the description instead of the \
+             content, which can take up to {MAX_MEMORY_CONTENT_BYTES} bytes of UTF-8 and which \
+             you read when you need it. The global memories, and those of each host, hold at \
+             most {MAX_MEMORY_BYTES} bytes of UTF-8 in the note: the names, the descriptions, \
+             and the content of memories without one. A change shows in new conversations, and \
+             in this one after it is compacted. It runs without asking."
         ),
         json!({
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["save", "delete"],
-                    "description": "save creates or replaces the memory `name`; delete \
-                                    removes it."
+                    "enum": ["save", "read", "delete"],
+                    "description": "save creates or replaces the memory `name`; read returns \
+                                    its content; delete removes it."
                 },
                 "scope": {
                     "type": "string",
@@ -648,6 +659,14 @@ fn memory_tool() -> ToolDef {
                         "A short name for the memory's subject, one line of at most \
                          {MAX_MEMORY_NAME_CHARS} characters, such as \"sudo\" or \
                          \"reply language\"."
+                    )
+                },
+                "description": {
+                    "type": "string",
+                    "description": format!(
+                        "For save: one line of at most {MAX_MEMORY_DESCRIPTION_CHARS} \
+                         characters that says what the memory holds, such as \"How web-1 is \
+                         deployed: services, paths, release steps\"."
                     )
                 },
                 "content": {

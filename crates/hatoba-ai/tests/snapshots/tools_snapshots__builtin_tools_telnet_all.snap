@@ -109,19 +109,24 @@ expression: builtin_tools(&all)
   },
   {
     "name": "memory",
-    "description": "Save or delete one of your memories: notes for yourself that new conversations of the user start with, in a <memory> note. A global memory shows in every conversation; a host memory only in conversations on its host (a saved host or a computer's local terminal). `save` stores `content` under `name` in `scope`, replacing the memory of that name there if there is one; `delete` removes it. Keep a memory to a few lines on one subject. The global memories, and those of each host, hold at most 16384 bytes of UTF-8, names included. A change shows in new conversations, and in this one after it is compacted. It runs without asking.",
+    "description": "Save, read or delete one of your memories: notes for yourself that new conversations of the user start with, in a <memory> note. A global memory shows in every conversation; a host memory only in conversations on its host (a saved host or a computer's local terminal). `save` stores `content` under `name` in `scope`, replacing the whole memory of that name there if there is one; `read` returns its content; `delete` removes it. Keep a memory to a few lines on one subject, which the note shows in full. Give a longer one, such as how a host is deployed, a `description`: the note then shows the description instead of the content, which can take up to 16384 bytes of UTF-8 and which you read when you need it. The global memories, and those of each host, hold at most 16384 bytes of UTF-8 in the note: the names, the descriptions, and the content of memories without one. A change shows in new conversations, and in this one after it is compacted. It runs without asking.",
     "input_schema": {
       "properties": {
         "action": {
-          "description": "save creates or replaces the memory `name`; delete removes it.",
+          "description": "save creates or replaces the memory `name`; read returns its content; delete removes it.",
           "enum": [
             "save",
+            "read",
             "delete"
           ],
           "type": "string"
         },
         "content": {
           "description": "The memory's text, for save.",
+          "type": "string"
+        },
+        "description": {
+          "description": "For save: one line of at most 200 characters that says what the memory holds, such as \"How web-1 is deployed: services, paths, release steps\".",
           "type": "string"
         },
         "name": {

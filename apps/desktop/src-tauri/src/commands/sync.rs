@@ -502,7 +502,11 @@ fn summary(item: &Item, hosts: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static
             ("transport", m.transport.kind_str().to_owned()),
             ("always_ask", m.always_ask.to_string()),
         ],
-        Item::AiMemory(m) => vec![("name", m.name.clone()), ("content", m.content.clone())],
+        Item::AiMemory(m) => vec![
+            ("name", m.name.clone()),
+            ("description", m.description.clone().unwrap_or_default()),
+            ("content", m.content.clone()),
+        ],
         Item::Settings(_) => vec![],
     }
 }

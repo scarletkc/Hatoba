@@ -424,7 +424,12 @@ pub struct SkillFile {
 pub struct AiMemory {
     /// One line, unique among the memories of its scope.
     pub name: String,
-    /// The text: a few lines on one subject.
+    /// One line that says what the memory holds. A memory with one is listed by it, and its
+    /// content is read on demand. `None` (absent) is none, as for every memory from before
+    /// descriptions, which shows in full.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The text on one subject.
     pub content: String,
     /// The saved host it belongs to. `None` (absent) is none, as for every memory from before
     /// host memories, which are global.
@@ -439,11 +444,12 @@ pub struct AiMemory {
 }
 
 impl AiMemory {
-    /// The UTF-8 bytes it takes of the limit on all memories together (AI-53): its name and its
-    /// content.
+    /// The UTF-8 bytes it takes of the limit on the memories of its scope (AI-53), which counts
+    /// what a conversation's note shows: its name, and its description when it has one, otherwise
+    /// its content.
     #[must_use]
     pub fn size(&self) -> usize {
-        self.name.len() + self.content.len()
+        self.name.len() + self.description.as_ref().unwrap_or(&self.content).len()
     }
 }
 

@@ -3,18 +3,19 @@
 //! computer's local terminal (§7.5). A conversation starts with them in a `memory` note before its
 //! first message and before each summary, and a message on a host whose memories no note of the
 //! context showed starts with a note of those, so the system prompt and the context before them
-//! stay the same. The `memory` tool, Settings → AI and `hatoba memory` (HOST-15) save and delete
-//! them under the same rules.
+//! stay the same. A memory with a description is listed there by it, and the `memory` tool reads
+//! its content on demand. The tool, Settings → AI and `hatoba memory` (HOST-15) save, read and
+//! delete them under the same rules.
 //!
 //! Memories reach the model as context, so their text is never logged (SEC-04).
 
 use hatoba_ai::entry::ToolStatus;
 use hatoba_ai::tools::{
-    self, MAX_MEMORY_BYTES, MAX_MEMORY_NAME_CHARS, MemoryAction, MemoryArgs, MemoryEntry,
-    MemoryScope,
+    self, MAX_MEMORY_BYTES, MAX_MEMORY_CONTENT_BYTES, MAX_MEMORY_DESCRIPTION_CHARS,
+    MAX_MEMORY_NAME_CHARS, MemoryAction, MemoryArgs, MemoryEntry, MemoryScope,
 };
 use hatoba_core::Vault;
-use hatoba_core::model::{AiMemory, Item, SETTINGS_ID};
+use hatoba_core::model::{AiMemory, Item, MAX_ITEM_PLAINTEXT_BYTES, SETTINGS_ID};
 
 /// Whose memories (AI-53): every conversation's, a saved host's, or a computer's local
 /// terminal's. Names are unique, and [`MAX_MEMORY_BYTES`] counts, within each scope.
@@ -63,14 +64,21 @@ pub const OFF: &str = "Memory is turned off in Hatoba's settings.";
 pub enum Refusal {
     EmptyName,
     LongName,
+    LongDescription,
     EmptyContent,
+    /// The content is over [`MAX_MEMORY_CONTENT_BYTES`].
+    LongContent,
     /// Another memory of its scope has the name: a rename or a move in Settings → AI.
     Taken,
-    /// With it, the memories of its scope would take `bytes`, over [`MAX_MEMORY_BYTES`].
+    /// With it, the memories of its scope would take `bytes` of their note, over
+    /// [`MAX_MEMORY_BYTES`].
     Full {
         bytes: usize,
         global: bool,
     },
+    /// Sync is on, and its item would be larger than the Worker and D1 take (§6.2): only a text
+    /// whose JSON is far longer than it, such as one of control characters, gets there.
+    TooLargeToSync,
 }
 
 impl Refusal {
@@ -81,18 +89,26 @@ impl Refusal {
             Self::LongName => {
                 format!("The name is longer than {MAX_MEMORY_NAME_CHARS} characters.")
             }
+            Self::LongDescription => {
+                format!("The description is longer than {MAX_MEMORY_DESCRIPTION_CHARS} characters.")
+            }
             Self::EmptyContent => "The memory is empty. To remove a memory, delete it.".to_owned(),
+            Self::LongContent => {
+                format!("The memory is longer than {MAX_MEMORY_CONTENT_BYTES} bytes.")
+            }
             Self::Taken => "Another memory has this name.".to_owned(),
             Self::Full { bytes, global } => format!(
                 "Memory is full: with this one, the {} memories would take {bytes} bytes, over \
-                 {MAX_MEMORY_BYTES}. Merge or delete memories, then save again.",
+                 {MAX_MEMORY_BYTES}. Merge or delete memories, or give a long one a description, \
+                 then save again.",
                 if global { "global" } else { "host" }
             ),
+            Self::TooLargeToSync => "The memory is too large to sync. Shorten it.".to_owned(),
         }
     }
 }
 
-/// A name as it is stored: one line, control characters as spaces, trimmed.
+/// A name as it is stored: one line, control characters as spaces, trimmed. A description too.
 pub(crate) fn clean_name(name: &str) -> String {
     let line: String = name
         .chars()
@@ -150,7 +166,8 @@ pub fn edited(v: &Vault, id: &str, scope: &Scope, name: &str) -> Vec<String> {
 }
 
 /// Saves a memory of `scope` in place of the memories `ids` (none adds one): the first keeps its
-/// place and the others are deleted. Name and text are cleaned first.
+/// place and the others are deleted. Name, description and text are cleaned first; an empty
+/// description is none.
 ///
 /// # Errors
 /// The [`Refusal`] when they break a rule; the vault's error when the vault cannot store it.
@@ -159,6 +176,7 @@ pub fn save(
     ids: &[String],
     scope: &Scope,
     name: &str,
+    description: &str,
     content: &str,
 ) -> Result<Result<(String, AiMemory), Refusal>, hatoba_core::Error> {
     let (host_id, local) = match scope {
@@ -168,10 +186,12 @@ pub fn save(
     };
     let memory = AiMemory {
         name: clean_name(name),
+        description: Some(clean_name(description)).filter(|d| !d.is_empty()),
         content: clean_content(content),
         host_id,
         local,
-        updated_at: 0,
+        // The widest number it can carry, for the size check below; `put` sets the time.
+        updated_at: i64::MIN,
     };
     if memory.name.is_empty() {
         return Ok(Err(Refusal::EmptyName));
@@ -179,8 +199,18 @@ pub fn save(
     if memory.name.chars().count() > MAX_MEMORY_NAME_CHARS {
         return Ok(Err(Refusal::LongName));
     }
+    if memory
+        .description
+        .as_ref()
+        .is_some_and(|d| d.chars().count() > MAX_MEMORY_DESCRIPTION_CHARS)
+    {
+        return Ok(Err(Refusal::LongDescription));
+    }
     if memory.content.is_empty() {
         return Ok(Err(Refusal::EmptyContent));
+    }
+    if memory.content.len() > MAX_MEMORY_CONTENT_BYTES {
+        return Ok(Err(Refusal::LongContent));
     }
     let others: Vec<AiMemory> = of_scope(v, scope)
         .into_iter()
@@ -197,7 +227,11 @@ pub fn save(
             global: *scope == Scope::Global,
         }));
     }
-    let id = v.put(ids.first().map(String::as_str), Item::AiMemory(memory))?;
+    let item = Item::AiMemory(memory);
+    if v.sync_config()?.is_some() && item.plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES {
+        return Ok(Err(Refusal::TooLargeToSync));
+    }
+    let id = v.put(ids.first().map(String::as_str), item)?;
     for other in ids.iter().skip(1) {
         v.delete(other)?;
     }
@@ -217,8 +251,8 @@ pub fn on(v: &Vault) -> bool {
         .is_none_or(|s| s.ai.memory)
 }
 
-/// The memories of `scope` a note shows: oldest first, as many as fit [`MAX_MEMORY_BYTES`]
-/// (memories saved on several devices at once can go past it).
+/// The memories of `scope` a note shows: oldest first, as many as fit [`MAX_MEMORY_BYTES`] by
+/// [`AiMemory::size`] (memories saved on several devices at once can go past it).
 fn shown(v: &Vault, scope: &Scope) -> Vec<AiMemory> {
     let mut used = 0;
     of_scope(v, scope)
@@ -233,8 +267,8 @@ fn shown(v: &Vault, scope: &Scope) -> Vec<AiMemory> {
 
 /// The `memory` note a conversation's first message and each summary start with: the global
 /// memories, then those of the host or computer the conversation is on, each with the local day
-/// it was last saved, as the system prompt gives today. The days do not count toward the limit.
-/// Empty while memory is off or there are none.
+/// it was last saved, as the system prompt gives today, and each with a description listed by it.
+/// The days do not count toward the limit. Empty while memory is off or there are none.
 pub(crate) fn note(v: &Vault, place: Option<&Place>) -> String {
     if !on(v) {
         return String::new();
@@ -252,10 +286,12 @@ pub(crate) fn place_note(v: &Vault, place: &Place) -> String {
     block(Some(place), &[], &shown(v, &place.scope))
 }
 
-/// A memory of a host as `hatoba memory` lists it (HOST-15).
+/// A memory of a host as `hatoba memory` lists it (HOST-15), as its note shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub name: String,
+    pub description: Option<String>,
+    /// The text, or empty for a memory with a description, whose text is read on demand.
     pub content: String,
     /// The local day it was last saved, `YYYY-MM-DD`, or empty.
     pub updated: String,
@@ -272,8 +308,13 @@ pub fn listed(v: &Vault, scope: &Scope) -> Vec<Listed> {
         .into_iter()
         .map(|m| Listed {
             updated: day(m.updated_at),
+            content: if m.description.is_some() {
+                String::new()
+            } else {
+                m.content
+            },
             name: m.name,
-            content: m.content,
+            description: m.description,
         })
         .collect()
 }
@@ -294,6 +335,7 @@ fn block(place: Option<&Place>, global: &[AiMemory], host: &[AiMemory]) -> Strin
             name: &m.name,
             updated,
             host,
+            description: m.description.as_deref(),
             content: &m.content,
         })
         .collect();
@@ -320,32 +362,34 @@ fn words(place: Option<&Place>) -> (&'static str, String) {
 }
 
 /// Runs a `memory` call of a conversation on `place`, whose host memories its `host` scope
-/// changes. A call from a response made while memory was on runs nothing once it is off.
+/// names. A call from a response made while memory was on runs nothing once it is off.
 pub fn run(v: &mut Vault, place: Option<&Place>, args: &MemoryArgs) -> (ToolStatus, String) {
-    change(v, place, args, true)
+    act(v, place, args, true)
 }
 
-/// Runs a `hatoba memory save` or `delete` on the memories of `place` (HOST-15), as a `host` call
-/// of a conversation there, except that a delete that finds nothing doesn't point at a global
-/// memory of that name: other programs don't see those.
+/// Runs a `hatoba memory save`, `read` or `delete` on the memories of `place` (HOST-15), as a
+/// `host` call of a conversation there, except that a name that finds nothing doesn't point at a
+/// global memory of that name: other programs don't see those.
 pub fn run_on_host(
     v: &mut Vault,
     place: &Place,
     action: MemoryAction,
     name: String,
+    description: Option<String>,
     content: Option<String>,
 ) -> (ToolStatus, String) {
     let args = MemoryArgs {
         action,
         scope: MemoryScope::Host,
         name,
+        description,
         content,
     };
-    change(v, Some(place), &args, false)
+    act(v, Some(place), &args, false)
 }
 
 /// [`run`], and with `global_shown` false [`run_on_host`].
-fn change(
+fn act(
     v: &mut Vault,
     place: Option<&Place>,
     args: &MemoryArgs,
@@ -369,58 +413,68 @@ fn change(
     let (kind, of) = words(at);
     let name = clean_name(&args.name);
     let found = named(v, &scope, &name);
+    if found.is_empty() && args.action != MemoryAction::Save {
+        let names: Vec<String> = of_scope(v, &scope)
+            .into_iter()
+            .map(|(_, m)| format!("\"{}\"", m.name))
+            .collect();
+        let list = if names.is_empty() {
+            "none".to_owned()
+        } else {
+            names.join(", ")
+        };
+        // The other scope the conversation shows may hold it.
+        let elsewhere = match (args.scope, other) {
+            (MemoryScope::Global, Some(p)) if !named(v, &p.scope, &name).is_empty() => {
+                format!(" There is a host memory of that name of {}.", p.name)
+            }
+            (MemoryScope::Host, _)
+                if global_shown && !named(v, &Scope::Global, &name).is_empty() =>
+            {
+                " There is a global memory of that name.".to_owned()
+            }
+            _ => String::new(),
+        };
+        return (
+            ToolStatus::Error,
+            format!(
+                "There is no {kind} memory named \"{name}\"{of}. The {kind} memories{of}: \
+                 {list}.{elsewhere}"
+            ),
+        );
+    }
     let outcome = match args.action {
         MemoryAction::Save => save(
             v,
             &found,
             &scope,
             &name,
+            args.description.as_deref().unwrap_or_default(),
             args.content.as_deref().unwrap_or_default(),
         )
         .map(|saved| {
             saved
                 .map(|(_, m)| format!("Saved the {kind} memory \"{}\"{of}.", m.name))
                 .map_err(Refusal::message)
-        }),
-        MemoryAction::Delete if !found.is_empty() => found
+        })
+        .map_err(|e| format!("The memory could not be saved: {e}")),
+        // Memories that devices saved under one name before they synced are read together, as
+        // the note shows them all.
+        MemoryAction::Read => Ok(Ok(found
+            .iter()
+            .filter_map(|id| v.get(id).and_then(Item::as_ai_memory))
+            .map(|m| m.content.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n"))),
+        MemoryAction::Delete => found
             .iter()
             .try_for_each(|id| v.delete(id))
-            .map(|()| Ok(format!("Deleted the {kind} memory \"{name}\"{of}."))),
-        MemoryAction::Delete => {
-            let names: Vec<String> = of_scope(v, &scope)
-                .into_iter()
-                .map(|(_, m)| format!("\"{}\"", m.name))
-                .collect();
-            let list = if names.is_empty() {
-                "none".to_owned()
-            } else {
-                names.join(", ")
-            };
-            // The other scope the conversation shows may hold it.
-            let elsewhere = match (args.scope, other) {
-                (MemoryScope::Global, Some(p)) if !named(v, &p.scope, &name).is_empty() => {
-                    format!(" There is a host memory of that name of {}.", p.name)
-                }
-                (MemoryScope::Host, _)
-                    if global_shown && !named(v, &Scope::Global, &name).is_empty() =>
-                {
-                    " There is a global memory of that name.".to_owned()
-                }
-                _ => String::new(),
-            };
-            Ok(Err(format!(
-                "There is no {kind} memory named \"{name}\"{of}. The {kind} memories{of}: \
-                 {list}.{elsewhere}"
-            )))
-        }
+            .map(|()| Ok(format!("Deleted the {kind} memory \"{name}\"{of}.")))
+            .map_err(|e| format!("The memory could not be deleted: {e}")),
     };
     match outcome {
         Ok(Ok(done)) => (ToolStatus::Ok, done),
-        Ok(Err(refused)) => (ToolStatus::Error, refused),
-        Err(e) => (
-            ToolStatus::Error,
-            format!("The memory could not be saved: {e}"),
-        ),
+        Ok(Err(refused)) | Err(refused) => (ToolStatus::Error, refused),
     }
 }
 
@@ -450,17 +504,30 @@ mod tests {
         name: &str,
         content: Option<&str>,
     ) -> String {
-        let (status, text) = run(
-            v,
-            place,
-            &MemoryArgs {
-                action,
-                scope,
-                name: name.to_owned(),
-                content: content.map(str::to_owned),
-            },
-        );
+        let args = MemoryArgs {
+            action,
+            scope,
+            name: name.to_owned(),
+            description: None,
+            content: content.map(str::to_owned),
+        };
+        call_with(v, place, &args)
+    }
+
+    fn call_with(v: &mut Vault, place: Option<&Place>, args: &MemoryArgs) -> String {
+        let (status, text) = run(v, place, args);
         format!("{status:?}: {text}")
+    }
+
+    /// A tool call that saves a global memory with a description.
+    fn described(name: &str, description: &str, content: &str) -> MemoryArgs {
+        MemoryArgs {
+            action: MemoryAction::Save,
+            scope: MemoryScope::Global,
+            name: name.to_owned(),
+            description: Some(description.to_owned()),
+            content: Some(content.to_owned()),
+        }
     }
 
     fn names(v: &Vault) -> Vec<String> {
@@ -584,7 +651,8 @@ mod tests {
             call(&mut v, Some(&web), Save, Host, "more", Some("y")),
             format!(
                 "Error: Memory is full: with this one, the host memories would take {} bytes, \
-                 over {MAX_MEMORY_BYTES}. Merge or delete memories, then save again.",
+                 over {MAX_MEMORY_BYTES}. Merge or delete memories, or give a long one a \
+                 description, then save again.",
                 MAX_MEMORY_BYTES + "more".len() + 1
             )
         );
@@ -603,6 +671,11 @@ mod tests {
         synced(&mut v, &global, "web-1 sudo", "From the desktop.");
         // The same name in another scope is another memory.
         let host = synced(&mut v, &web1().scope, "web-1 sudo", "On the host.");
+        // A read returns them all, oldest first, as the note shows them all.
+        assert_eq!(
+            call(&mut v, None, Read, Global, "web-1 sudo", None),
+            "Ok: From the laptop.\n\nFrom the desktop."
+        );
         assert_eq!(
             call(&mut v, None, Save, Global, "web-1 sudo", Some("Uses doas.")),
             "Ok: Saved the global memory \"web-1 sudo\"."
@@ -629,33 +702,33 @@ mod tests {
         );
         let ids = edited(&v, &laptop, &global, "web-1 doas");
         assert_eq!(ids, std::slice::from_ref(&laptop));
-        save(&mut v, &ids, &global, "web-1 doas", "Uses doas.")
+        save(&mut v, &ids, &global, "web-1 doas", "", "Uses doas.")
             .unwrap()
             .unwrap();
         assert_eq!(names(&v), ["web-1 doas", "web-1 sudo", "web-1 sudo"]);
         let ids = edited(&v, &desktop, &global, "web-1 doas");
         assert_eq!(
-            save(&mut v, &ids, &global, "web-1 doas", "x").unwrap(),
+            save(&mut v, &ids, &global, "web-1 doas", "", "x").unwrap(),
             Err(Refusal::Taken)
         );
         // A move to a host keeps the name and leaves the others of it where they are.
         let web = web1().scope;
         let ids = edited(&v, &other, &web, "web-1 sudo");
         assert_eq!(ids, std::slice::from_ref(&other));
-        save(&mut v, &ids, &web, "web-1 sudo", "Other.")
+        save(&mut v, &ids, &web, "web-1 sudo", "", "Other.")
             .unwrap()
             .unwrap();
         assert_eq!(named(&v, &web, "web-1 sudo"), std::slice::from_ref(&other));
         let ids = edited(&v, &desktop, &global, "web-1 sudo");
         assert_eq!(ids, std::slice::from_ref(&desktop));
-        save(&mut v, &ids, &global, "web-1 sudo", "Merged.")
+        save(&mut v, &ids, &global, "web-1 sudo", "", "Merged.")
             .unwrap()
             .unwrap();
         assert_eq!(names(&v), ["web-1 doas", "web-1 sudo", "web-1 sudo"]);
         // Moving it onto the name the host has is refused.
         let ids = edited(&v, &desktop, &web, "web-1 sudo");
         assert_eq!(
-            save(&mut v, &ids, &web, "web-1 sudo", "Merged.").unwrap(),
+            save(&mut v, &ids, &web, "web-1 sudo", "", "Merged.").unwrap(),
             Err(Refusal::Taken)
         );
     }
@@ -674,7 +747,7 @@ mod tests {
             ("n", " \n ", Refusal::EmptyContent),
         ] {
             assert_eq!(
-                save(&mut v, &[], &global, name, content).unwrap(),
+                save(&mut v, &[], &global, name, "", content).unwrap(),
                 Err(refusal)
             );
         }
@@ -682,10 +755,10 @@ mod tests {
 
         // The limit counts names and texts of all memories of the scope together.
         let half = "x".repeat(MAX_MEMORY_BYTES / 2 - 1);
-        let (first, _) = save(&mut v, &[], &global, "a", &half).unwrap().unwrap();
-        save(&mut v, &[], &global, "b", &half).unwrap().unwrap();
+        let (first, _) = save(&mut v, &[], &global, "a", "", &half).unwrap().unwrap();
+        save(&mut v, &[], &global, "b", "", &half).unwrap().unwrap();
         assert_eq!(
-            save(&mut v, &[], &global, "c", "x").unwrap(),
+            save(&mut v, &[], &global, "c", "", "x").unwrap(),
             Err(Refusal::Full {
                 bytes: MAX_MEMORY_BYTES + 2,
                 global: true
@@ -693,13 +766,28 @@ mod tests {
         );
         // Replacing one counts its new size, not both.
         assert!(
-            save(&mut v, std::slice::from_ref(&first), &global, "a", "short")
-                .unwrap()
-                .is_ok()
+            save(
+                &mut v,
+                std::slice::from_ref(&first),
+                &global,
+                "a",
+                "",
+                "short"
+            )
+            .unwrap()
+            .is_ok()
         );
         // A rename to another memory's name is refused.
         assert_eq!(
-            save(&mut v, std::slice::from_ref(&first), &global, "b", "short").unwrap(),
+            save(
+                &mut v,
+                std::slice::from_ref(&first),
+                &global,
+                "b",
+                "",
+                "short"
+            )
+            .unwrap(),
             Err(Refusal::Taken)
         );
     }
@@ -710,15 +798,17 @@ mod tests {
         let web = web1();
         assert_eq!(note(&v, Some(&web)), "");
         let global = Scope::Global;
-        save(&mut v, &[], &global, "one", "first").unwrap().unwrap();
-        save(&mut v, &[], &web.scope, "sudo", "doas")
+        save(&mut v, &[], &global, "one", "", "first")
             .unwrap()
             .unwrap();
-        save(&mut v, &[], &global, "two", "second")
+        save(&mut v, &[], &web.scope, "sudo", "", "doas")
+            .unwrap()
+            .unwrap();
+        save(&mut v, &[], &global, "two", "", "second")
             .unwrap()
             .unwrap();
         // Another host's memory shows in none of these notes.
-        save(&mut v, &[], &Scope::Host("h2".into()), "other", "x")
+        save(&mut v, &[], &Scope::Host("h2".into()), "other", "", "x")
             .unwrap()
             .unwrap();
         let days: Vec<String> = v
@@ -765,6 +855,7 @@ mod tests {
             listed(&v, &web.scope),
             [Listed {
                 name: "sudo".into(),
+                description: None,
                 content: "doas".into(),
                 updated: days[1].clone(),
             }]
@@ -802,6 +893,160 @@ mod tests {
             ),
             "Error: Memory is turned off in Hatoba's settings."
         );
+        assert_eq!(
+            call(
+                &mut v,
+                None,
+                MemoryAction::Read,
+                MemoryScope::Global,
+                "one",
+                None
+            ),
+            "Error: Memory is turned off in Hatoba's settings."
+        );
         assert_eq!(names(&v), ["one", "sudo", "two", "other", "big", "big"]);
+    }
+
+    /// A memory with a description is listed by it, without its content: the scope's limit counts
+    /// the description, the content has a limit of its own, and `read` returns it.
+    #[test]
+    fn a_memory_with_a_description_is_listed_by_it_and_read_on_demand() {
+        use {MemoryAction::*, MemoryScope::*};
+        let mut v = vault();
+        let web = web1();
+        let long = "x".repeat(MAX_MEMORY_CONTENT_BYTES);
+        assert_eq!(
+            call_with(
+                &mut v,
+                None,
+                &described("deploy", " How web-1\nis deployed ", &long)
+            ),
+            "Ok: Saved the global memory \"deploy\"."
+        );
+        let (_, deploy) = v.ai_memories().remove(0);
+        assert_eq!(deploy.description.as_deref(), Some("How web-1 is deployed"));
+        assert_eq!(
+            deploy.size(),
+            "deploy".len() + "How web-1 is deployed".len()
+        );
+        let updated = day(deploy.updated_at);
+        assert_eq!(
+            note(&v, None),
+            format!(
+                "<memory entries=\"1\">\n<entry name=\"deploy\" scope=\"global\" \
+                 updated=\"{updated}\" description=\"How web-1 is deployed\"/>\n</memory>\n\n"
+            )
+        );
+        // Its content leaves the scope room for another as long, and for a note of the rest.
+        assert!(call_with(&mut v, None, &described("runbook", "Runbook", &long)).starts_with("Ok"));
+        let rest = MAX_MEMORY_BYTES - deploy.size() - "runbook".len() - "Runbook".len();
+        let fills = "y".repeat(rest - "fills".len());
+        assert!(call(&mut v, None, Save, Global, "fills", Some(&fills)).starts_with("Ok"));
+        assert!(
+            call_with(&mut v, None, &described("z", "z", "z")).starts_with("Error: Memory is full")
+        );
+        call(&mut v, None, Delete, Global, "fills", None);
+
+        // `read` returns the content of any memory, and a name that finds nothing answers as a
+        // delete does.
+        assert_eq!(
+            call(&mut v, None, Read, Global, " deploy ", None),
+            format!("Ok: {long}")
+        );
+        call(&mut v, Some(&web), Save, Host, "sudo", Some("Uses doas."));
+        assert_eq!(
+            call(&mut v, Some(&web), Read, Host, "sudo", None),
+            "Ok: Uses doas."
+        );
+        assert_eq!(
+            call(&mut v, Some(&web), Read, Host, "deploy", None),
+            "Error: There is no host memory named \"deploy\" of web-1. The host memories of \
+             web-1: \"sudo\". There is a global memory of that name."
+        );
+
+        // The content and the description have their limits.
+        assert_eq!(
+            call_with(&mut v, None, &described("deploy", "d", &format!("{long}x"))),
+            format!("Error: The memory is longer than {MAX_MEMORY_CONTENT_BYTES} bytes.")
+        );
+        let wordy = "d".repeat(MAX_MEMORY_DESCRIPTION_CHARS + 1);
+        assert_eq!(
+            call_with(&mut v, None, &described("deploy", &wordy, "x")),
+            format!(
+                "Error: The description is longer than {MAX_MEMORY_DESCRIPTION_CHARS} characters."
+            )
+        );
+        // A save replaces the whole memory: without a description it has none, and its content
+        // counts toward the scope's limit; a blank description is none.
+        assert!(
+            call(&mut v, None, Save, Global, "deploy", Some(&long))
+                .starts_with("Error: Memory is full")
+        );
+        assert!(
+            call_with(&mut v, None, &described("deploy", " \n ", "Short now.")).starts_with("Ok")
+        );
+        let (_, deploy) = v.ai_memories().remove(0);
+        assert_eq!(
+            (deploy.description, deploy.content.as_str()),
+            (None, "Short now.")
+        );
+
+        // `hatoba memory` lists a host's memory with a description without its content.
+        let args = MemoryArgs {
+            scope: Host,
+            ..described("deploy", "How web-1 is deployed", "The steps.")
+        };
+        assert!(call_with(&mut v, Some(&web), &args).starts_with("Ok"));
+        let listing = listed(&v, &web.scope);
+        assert_eq!(
+            (&listing[1].description, listing[1].content.as_str()),
+            (&Some("How web-1 is deployed".to_owned()), "")
+        );
+        assert_eq!(listing[0].content, "Uses doas.");
+    }
+
+    /// A memory at every limit fits an item that syncs, with the characters that take the most
+    /// room in its JSON: four bytes for each character of its name and description, which hold
+    /// no control characters, and two for each byte of its text. Only a text of control
+    /// characters gets past it, which a save refuses while sync is on.
+    #[test]
+    fn the_largest_memory_fits_an_item_that_syncs() {
+        let largest = Item::AiMemory(AiMemory {
+            name: "😀".repeat(MAX_MEMORY_NAME_CHARS),
+            description: Some("😀".repeat(MAX_MEMORY_DESCRIPTION_CHARS)),
+            content: "\"".repeat(MAX_MEMORY_CONTENT_BYTES),
+            host_id: Some(hatoba_core::model::new_id()),
+            local: None,
+            updated_at: i64::MIN,
+        });
+        let len = largest.plaintext_len().unwrap();
+        assert!(len <= MAX_ITEM_PLAINTEXT_BYTES, "{len}");
+
+        let mut v = vault();
+        let controls = "\u{1}".repeat(MAX_MEMORY_CONTENT_BYTES);
+        let (id, _) = save(&mut v, &[], &Scope::Global, "c", "d", &controls)
+            .unwrap()
+            .unwrap();
+        let config = hatoba_core::sync::SyncConfig::Worker {
+            url: "https://sync.example.workers.dev".into(),
+            deployment: None,
+        };
+        v.set_sync_config(Some(&config)).unwrap();
+        assert_eq!(
+            save(&mut v, &[id], &Scope::Global, "c", "d", &controls).unwrap(),
+            Err(Refusal::TooLargeToSync)
+        );
+        assert!(
+            save(
+                &mut v,
+                &[],
+                &Scope::Global,
+                "q",
+                "d",
+                &"\"".repeat(MAX_MEMORY_CONTENT_BYTES)
+            )
+            .unwrap()
+            .is_ok()
+        );
     }
 }

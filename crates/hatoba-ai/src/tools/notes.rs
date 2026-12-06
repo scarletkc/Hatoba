@@ -242,6 +242,9 @@ pub struct MemoryEntry<'a> {
     pub updated: &'a str,
     /// The host or computer of a host memory, as notes name them; `None` for a global one.
     pub host: Option<&'a str>,
+    /// What the memory holds, for one listed without its content; `None` shows the content.
+    pub description: Option<&'a str>,
+    /// The text; left out when there is a description.
     pub content: &'a str,
 }
 
@@ -253,11 +256,12 @@ pub const MEMORY_NOTE_HOST: &str = "conversation_host";
 /// The note that shows the memories (AI-53, spec §13.3), with the blank line after it: each in an
 /// `entry` block that names it, its scope (`global`, or `host` with the host of a host memory),
 /// and the day it was last saved (`updated`, left out when empty), a blank line apart, so no text
-/// of a memory reads as the start of another. `host` names the host or computer the conversation
-/// is on, whose memories the note shows, in [`MEMORY_NOTE_HOST`]. Empty when there are no
-/// memories. It goes before a conversation's first message and before a summary, so it stays the
-/// same for the rest of the conversation's context, and its cache with it, and before a message on
-/// a host whose memories no note of the context showed.
+/// of a memory reads as the start of another. A memory with a description is an empty `entry`
+/// element that carries it in `description`, without its content. `host` names the host or
+/// computer the conversation is on, whose memories the note shows, in [`MEMORY_NOTE_HOST`]. Empty
+/// when there are no memories. It goes before a conversation's first message and before a summary,
+/// so it stays the same for the rest of the conversation's context, and its cache with it, and
+/// before a message on a host whose memories no note of the context showed.
 #[must_use]
 pub fn memory_block(host: Option<&str>, memories: &[MemoryEntry<'_>]) -> String {
     const ENTRY: &str = "entry";
@@ -267,7 +271,6 @@ pub fn memory_block(host: Option<&str>, memories: &[MemoryEntry<'_>]) -> String 
     let body = memories
         .iter()
         .map(|m| {
-            let content = m.content.replace("\r\n", "\n").replace('\r', "\n");
             let scope = m.host.map_or_else(
                 || " scope=\"global\"".to_owned(),
                 |h| format!(" scope=\"host\" host=\"{}\"", note_attribute(h)),
@@ -277,9 +280,16 @@ pub fn memory_block(host: Option<&str>, memories: &[MemoryEntry<'_>]) -> String 
             } else {
                 format!(" updated=\"{}\"", note_attribute(m.updated))
             };
+            let name = note_attribute(m.name);
+            if let Some(description) = m.description {
+                return format!(
+                    "<{ENTRY} name=\"{name}\"{scope}{updated} description=\"{}\"/>",
+                    note_attribute(description)
+                );
+            }
+            let content = m.content.replace("\r\n", "\n").replace('\r', "\n");
             format!(
-                "<{ENTRY} name=\"{}\"{scope}{updated}>\n{}\n</{ENTRY}>",
-                note_attribute(m.name),
+                "<{ENTRY} name=\"{name}\"{scope}{updated}>\n{}\n</{ENTRY}>",
                 escape_closing_tag(content.trim(), ENTRY)
             )
         })
@@ -466,12 +476,14 @@ mod tests {
                         name: "web-1 sudo",
                         updated: "2026-10-02",
                         host: None,
+                        description: None,
                         content: "web-1 uses doas, not sudo.\r\n",
                     },
                     MemoryEntry {
                         name: "Replies\nlanguage",
                         updated: "",
                         host: None,
+                        description: None,
                         content: "  Answer in Chinese.\nKeep commands in English.  ",
                     },
                 ]
@@ -496,6 +508,7 @@ mod tests {
                         name: "sudo",
                         updated: "2026-10-03",
                         host: Some("db \"main\""),
+                        description: None,
                         content: "Uses doas.",
                     },
                 ]
@@ -504,6 +517,31 @@ mod tests {
              name=\"Replies\" scope=\"global\">\nChinese.\n</entry>\n\n<entry name=\"sudo\" \
              scope=\"host\" host=\"db &quot;main&quot;\" updated=\"2026-10-03\">\nUses doas.\n\
              </entry>\n</memory>\n\n"
+        );
+        // A memory with a description is listed by it, without its content, which a note then
+        // cannot show by mistake; the description is one escaped line.
+        assert_eq!(
+            memory_block(
+                Some("web-1"),
+                &[
+                    MemoryEntry {
+                        name: "deploy",
+                        updated: "2026-11-02",
+                        host: Some("web-1"),
+                        description: Some("How web-1 deploys:\n\"make\" & <pm2>"),
+                        content: "The steps.",
+                    },
+                    MemoryEntry {
+                        name: "Replies",
+                        content: "Chinese.",
+                        ..MemoryEntry::default()
+                    },
+                ]
+            ),
+            "<memory entries=\"2\" conversation_host=\"web-1\">\n<entry name=\"deploy\" \
+             scope=\"host\" host=\"web-1\" updated=\"2026-11-02\" description=\"How web-1 \
+             deploys: &quot;make&quot; &amp; &lt;pm2&gt;\"/>\n\n<entry name=\"Replies\" \
+             scope=\"global\">\nChinese.\n</entry>\n</memory>\n\n"
         );
         // A memory can end neither its entry nor the note early, and a heading in it is text.
         assert_eq!(

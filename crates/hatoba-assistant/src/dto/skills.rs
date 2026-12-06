@@ -41,6 +41,8 @@ pub struct SkillView {
 pub struct AiMemoryView {
     pub id: String,
     pub name: String,
+    /// A memory with one is listed by it, and its content is read on demand.
+    pub description: Option<String>,
     pub content: String,
     pub host_id: Option<String>,
     /// The computer's name, while `host_id` is `None`.
@@ -55,6 +57,8 @@ pub struct AiMemoryInput {
     /// `None` creates a memory.
     pub id: Option<String>,
     pub name: String,
+    /// Empty or `None` is none.
+    pub description: Option<String>,
     pub content: String,
     pub host_id: Option<String>,
     pub local: Option<String>,

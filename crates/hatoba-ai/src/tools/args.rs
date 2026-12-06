@@ -160,6 +160,8 @@ pub struct FetchUrlArgs {
 pub enum MemoryAction {
     /// Creates or replaces the memory of that name.
     Save,
+    /// Returns the content of the memory of that name.
+    Read,
     /// Removes the memory of that name.
     Delete,
 }
@@ -177,12 +179,15 @@ pub enum MemoryScope {
 /// `memory` arguments.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct MemoryArgs {
-    /// Save or delete.
+    /// Save, read or delete.
     pub action: MemoryAction,
     /// Global, or the conversation's host.
     pub scope: MemoryScope,
     /// The memory's name.
     pub name: String,
+    /// The memory's description, for a save.
+    #[serde(default)]
+    pub description: Option<String>,
     /// The memory's text, for a save.
     #[serde(default)]
     pub content: Option<String>,
@@ -203,13 +208,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn memory_arguments_read_both_actions_and_scopes() {
+    fn memory_arguments_read_every_action_and_scope() {
         let save: MemoryArgs =
             serde_json::from_str(r#"{"action":"save","scope":"global","name":"n","content":"c"}"#)
                 .unwrap();
         assert_eq!(save.action, MemoryAction::Save);
         assert_eq!(save.scope, MemoryScope::Global);
         assert_eq!(save.content.as_deref(), Some("c"));
+        assert_eq!(save.description, None);
+        let described: MemoryArgs = serde_json::from_str(
+            r#"{"action":"save","scope":"host","name":"n","description":"d","content":"c"}"#,
+        )
+        .unwrap();
+        assert_eq!(described.description.as_deref(), Some("d"));
+        let read: MemoryArgs =
+            serde_json::from_str(r#"{"action":"read","scope":"host","name":"n"}"#).unwrap();
+        assert_eq!(read.action, MemoryAction::Read);
         let delete: MemoryArgs =
             serde_json::from_str(r#"{"action":"delete","scope":"host","name":"n"}"#).unwrap();
         assert_eq!(delete.action, MemoryAction::Delete);

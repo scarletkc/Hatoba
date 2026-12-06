@@ -1027,6 +1027,8 @@ export type AiMemoryInput = {
 	/**  `None` creates a memory. */
 	id: string | null,
 	name: string,
+	/**  Empty or `None` is none. */
+	description: string | null,
 	content: string,
 	host_id: string | null,
 	local: string | null,
@@ -1039,6 +1041,8 @@ export type AiMemoryInput = {
 export type AiMemoryView = {
 	id: string,
 	name: string,
+	/**  A memory with one is listed by it, and its content is read on demand. */
+	description: string | null,
 	content: string,
 	host_id: string | null,
 	/**  The computer's name, while `host_id` is `None`. */

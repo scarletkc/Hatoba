@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
 
 use crate::App;
-use crate::args::{Command, Place, SWITCH};
+use crate::args::{Command, Place, SAVE_USAGE, SWITCH};
 use crate::endpoint;
 use crate::protocol::{End, Frame, HostInfo, Op, Request, VERSION};
 
@@ -52,9 +52,11 @@ pub fn run(app: &App, command: Command) -> i32 {
             mode,
         } => copy(app, source, target, prompt, sudo, mode),
         Command::Memories { host, json } => memory(app, Op::Memories { host, json }),
+        Command::MemoryRead { host, name } => memory(app, Op::MemoryRead { host, name }),
         Command::MemorySave {
             host,
             name,
+            description,
             content,
         } => match content.map_or_else(stdin_text, Ok) {
             Ok(content) => memory(
@@ -62,6 +64,7 @@ pub fn run(app: &App, command: Command) -> i32 {
                 Op::MemorySave {
                     host,
                     name,
+                    description,
                     content,
                 },
             ),
@@ -100,11 +103,9 @@ const MAX_MEMORY_TEXT: usize = 64 * 1024;
 /// The text of a memory from this command's stdin, a pipe or a file as `exec` takes it.
 fn stdin_text() -> Result<String, String> {
     if !passes_stdin() {
-        return Err(
-            "save needs the memory's text, after its name or on stdin: hatoba memory save \
-             --host <host> <name> [<text>]"
-                .into(),
-        );
+        return Err(format!(
+            "save needs the memory's text, after its name or on stdin: {SAVE_USAGE}"
+        ));
     }
     let mut bytes = Vec::new();
     io::stdin()
@@ -692,6 +693,7 @@ mod tests {
             op: Op::MemorySave {
                 host: "db".into(),
                 name: "n".into(),
+                description: None,
                 content: "\u{1}".repeat(MAX_MEMORY_TEXT),
             },
         });

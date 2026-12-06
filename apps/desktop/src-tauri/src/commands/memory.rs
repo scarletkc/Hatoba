@@ -15,6 +15,7 @@ fn view(id: String, m: AiMemory) -> AiMemoryView {
     AiMemoryView {
         id,
         name: m.name,
+        description: m.description,
         content: m.content,
         host_id: m.host_id,
         local: m.local,
@@ -74,7 +75,8 @@ pub async fn ai_memory_save(
             Some(id) => memory::edited(v, id, &scope, &input.name),
             None => Vec::new(),
         };
-        memory::save(v, &ids, &scope, &input.name, &input.content)?
+        let description = input.description.as_deref().unwrap_or_default();
+        memory::save(v, &ids, &scope, &input.name, description, &input.content)?
             .map(|(id, m)| view(id, m))
             .map_err(|refusal| AppError::invalid("memory", refusal.message()))
     })?;
