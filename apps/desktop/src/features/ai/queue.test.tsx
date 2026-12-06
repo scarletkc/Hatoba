@@ -13,7 +13,6 @@ import type {
 } from "@/ipc/types";
 import type { PasteAttachment } from "@/lib/ai/attachments";
 
-/** The calls the actions make, answered by each test. */
 const ipc = vi.hoisted(() => ({
   send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
@@ -86,7 +85,6 @@ function slot(patch: Partial<Slot> = {}): Slot {
   return { ...blankSlot("manual"), conversationId: view.id, conversation: view, entries, ...patch };
 }
 
-/** Each `ai_send` in order: the text it sent, and its channel, on which the test runs the turn. */
 function turns() {
   const sent: { text: string; emit: (event: AiTurnEvent) => void }[] = [];
   ipc.send.mockImplementation(async (input, onEvent) => {
@@ -99,7 +97,6 @@ function turns() {
   return sent;
 }
 
-/** Sends `text` and lets its turn get going, so that it can be stopped. */
 async function running(sent: ReturnType<typeof turns>, slotId = HOME_SLOT, text = "first") {
   await sendMessage(slotId, text);
   sent[sent.length - 1].emit({ kind: "request_started" });
@@ -120,7 +117,7 @@ beforeEach(() => {
   });
 });
 
-describe("joining queued messages (§13.1)", () => {
+describe("joining queued messages", () => {
   const message = (typed: string, extras: string[] = []): QueuedMessage => ({
     typed,
     chips: [],
@@ -165,7 +162,7 @@ describe("joining queued messages (§13.1)", () => {
   });
 });
 
-describe("the queued message (§13.1)", () => {
+describe("the queued message", () => {
   it("is sent once, in order, when the turn ends", async () => {
     const sent = turns();
     await running(sent);
@@ -218,7 +215,6 @@ describe("the queued message (§13.1)", () => {
       await running(sent);
       patchSlot(HOME_SLOT, { extras: [{ id: "x1", attachment: paste("a") }] });
       queueMessage(HOME_SLOT, "then this");
-      // Typed and added while it waited.
       patchSlot(HOME_SLOT, { draft: "and this", extras: [{ id: "x2", attachment: paste("b") }] });
 
       sent[0].emit({ kind: "turn_ended", reason });
@@ -252,7 +248,7 @@ describe("the queued message (§13.1)", () => {
     expect(ipc.send).toHaveBeenCalledTimes(1);
   });
 
-  it("stays with its conversation when another one is shown, and goes with its chips when the turn ends (AI-07)", async () => {
+  it("stays with its conversation when another one is shown, and goes with its chips when the turn ends", async () => {
     useAi.setState({
       slots: { [TAB]: slot({ conversationId: "c2", conversation: { ...view, id: "c2" } }) },
       background: {},
@@ -303,7 +299,6 @@ describe("the queued message (§13.1)", () => {
       askAiAboutConnection(TAB, "prod-api", "kind: refused");
       editQueued(TAB);
 
-      // Their places are taken, so they come back beside the pastes and files, and go with the next message.
       expect(getSlot(TAB).extras.map((x) => x.attachment)).toMatchObject([
         { kind: "diagnostics", text: expect.stringContaining("timeout") },
         { kind: "selection", text: "first error" },
@@ -315,7 +310,6 @@ describe("the queued message (§13.1)", () => {
       expect(sent[1].text).toMatch(
         /^<connection_diagnostics [^]*timeout[^]*<terminal_selection [^]*first error[^]*why\?$/,
       );
-      // The tab's own chips stay for a later message.
       expect(useAi.getState().diagnostics[TAB]).toMatchObject({ text: expect.stringContaining("refused") });
       expect(getSlot(TAB).extras).toEqual([]);
     }
@@ -328,7 +322,6 @@ describe("the queued message (§13.1)", () => {
     const sent = turns();
     patchSlot(HOME_SLOT, { remoteRunning: true });
     queueMessage(HOME_SLOT, "after the remote turn");
-    // The poll sees the turn end while the stop is on its way.
     ipc.stop.mockImplementationOnce(() => reloadSlot(HOME_SLOT));
     await stopTurn(HOME_SLOT);
     expect(sent.map((x) => x.text)).toEqual(["after the remote turn"]);
@@ -390,7 +383,7 @@ describe("the queued message (§13.1)", () => {
   });
 });
 
-describe("Ctrl+Enter during a turn (§13.1)", () => {
+describe("Ctrl+Enter during a turn", () => {
   it("stops the turn and sends the queued message with the box at once", async () => {
     const sent = turns();
     await running(sent, HOME_SLOT, "run the build");
@@ -437,7 +430,7 @@ describe("Ctrl+Enter during a turn (§13.1)", () => {
   });
 });
 
-describe("the input area (§13.1)", () => {
+describe("the input area", () => {
   let unmount: (() => void) | null = null;
   afterEach(() => {
     act(() => unmount?.());
@@ -479,7 +472,6 @@ describe("the input area (§13.1)", () => {
 
     key(box, { key: "Enter", keyCode: 13 });
     expect(getSlot(HOME_SLOT)).toMatchObject({ queued: { typed: "日本語" }, draft: "" });
-    // ↑ in the empty box takes it back.
     key(box, { key: "ArrowUp", keyCode: 38 });
     expect(getSlot(HOME_SLOT)).toMatchObject({ queued: null, draft: "日本語" });
     expect(ipc.send).not.toHaveBeenCalled();

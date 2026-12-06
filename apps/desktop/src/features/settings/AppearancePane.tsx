@@ -13,7 +13,6 @@ import s from "./AppearancePane.module.css";
 
 type Appearance = LocalPrefs["appearance"];
 
-/** Settings → Appearance: theme thumbnails, density and zoom, and the AI panel's text size (TERM-13). */
 export function AppearancePane() {
   const t = useT();
   const [prefs, setPrefs] = usePrefs();
@@ -93,7 +92,7 @@ export function AppearancePane() {
   );
 }
 
-/** Miniature window used as the appearance picker (colors are fixed illustrations, not theme tokens). */
+/** Colors are fixed illustrations, not theme tokens. */
 function Thumb({
   kind,
   label,

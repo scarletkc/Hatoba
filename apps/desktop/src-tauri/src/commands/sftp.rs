@@ -1,6 +1,3 @@
-//! SFTP file panel (spec §7.3) on top of a live terminal session, and the remote files it edits
-//! in a local editor (SFTP-05).
-
 use std::path::PathBuf;
 
 use hatoba_ssh::{SftpClient, TransferProgress};
@@ -15,8 +12,8 @@ use crate::error::{AppError, AppResult};
 use crate::remote_edit;
 use crate::state::{AppState, MutexExt, state as app_state};
 
-/// The session's SFTP client. SEC-03: sessions stay connected behind the lock screen, but take no
-/// input until unlocked, so every SFTP command fails while locked.
+/// Sessions stay connected behind the lock screen, but take no input until unlocked, so every SFTP
+/// command fails while locked.
 pub(crate) async fn client(state: &AppState, session_id: &str) -> AppResult<SftpClient> {
     drop(state.require_unlocked()?);
     let live = state.ssh.get(session_id)?;
@@ -44,7 +41,6 @@ fn join_remote(dir: &str, name: &str) -> String {
     }
 }
 
-/// Rejects names that would escape the target directory or are meaningless on the server.
 fn validate_name(name: &str) -> AppResult<()> {
     if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\0') {
         return Err(AppError::invalid("name", "invalid file name"));
@@ -138,7 +134,6 @@ const NO_PROGRESS: TransferProgress = TransferProgress {
 };
 
 impl Transfer {
-    /// Registers a transfer, whose cancel token `transfer_cancel` finds by its id, and shows it.
     fn begin(
         app: AppHandle,
         session_id: String,
@@ -160,7 +155,6 @@ impl Transfer {
         (transfer, token)
     }
 
-    /// Reports `result` as the transfer's end and forgets its cancel token.
     fn end(&self, token: &CancellationToken, result: &Result<(), hatoba_ssh::SshError>) {
         match result {
             Ok(()) => self.finish(TransferState::Done, None),
@@ -170,7 +164,6 @@ impl Transfer {
         app_state(&self.app).ssh.finish_transfer(&self.id);
     }
 
-    /// The progress callback a [`SftpClient`] transfer takes.
     fn reporter(self: &std::sync::Arc<Self>) -> impl Fn(TransferProgress) + Send + Sync + 'static {
         let t = self.clone();
         move |p: TransferProgress| t.progress(p)
@@ -210,8 +203,7 @@ type TransferRun = Box<
         + Send,
 >;
 
-/// Starts a transfer in the background and returns its id; progress arrives as
-/// `transfer://progress`.
+/// Progress arrives as `transfer://progress`.
 fn spawn_transfer(
     app: AppHandle,
     session_id: String,
@@ -228,7 +220,6 @@ fn spawn_transfer(
     id
 }
 
-/// A transfer the caller waits for, shown in the transfer list like any other (SFTP-05).
 pub(crate) async fn run_transfer(
     app: AppHandle,
     session_id: String,
@@ -242,7 +233,7 @@ pub(crate) async fn run_transfer(
     result
 }
 
-/// SFTP-02 download. `local_path` comes from the native save dialog.
+/// `local_path` comes from the native save dialog.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_download(
@@ -270,7 +261,6 @@ pub async fn sftp_download(
     ))
 }
 
-/// SFTP-02 upload into `remote_dir` (file picker or drag & drop).
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_upload(
@@ -305,8 +295,6 @@ pub fn transfer_cancel(state: State<'_, AppState>, transfer_id: String) {
     state.ssh.cancel_transfer(&transfer_id);
 }
 
-/// SFTP-05: opens `path` in the editor set in Settings, downloading it into a copy that uploads
-/// with every save, over the tab's connection.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_edit_open(
@@ -320,7 +308,6 @@ pub async fn sftp_edit_open(
     remote_edit::open(&app, tab_id, session_id, path, editor).await
 }
 
-/// SFTP-05: opens an edited file's copy in the editor again.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_edit_reopen(state: State<'_, AppState>, edit_id: String) -> AppResult<()> {
@@ -329,15 +316,14 @@ pub async fn sftp_edit_reopen(state: State<'_, AppState>, edit_id: String) -> Ap
     remote_edit::open_editor(copy, editor).await
 }
 
-/// SFTP-05: the session the tab is connected with, or `None`; saves that waited for it upload.
+/// The session the tab is connected with, or `None`; saves that waited for it upload.
 #[tauri::command]
 #[specta::specta]
 pub fn sftp_edit_session(state: State<'_, AppState>, tab_id: String, session_id: Option<String>) {
     state.edits.set_session(&tab_id, session_id);
 }
 
-/// SFTP-05: uploads an edited file now, as a retry, or over a change made on the server when
-/// `overwrite`.
+/// Uploads an edited file now, as a retry, or over a change made on the server when `overwrite`.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_edit_upload(
@@ -349,7 +335,6 @@ pub async fn sftp_edit_upload(
     state.edits.upload(&edit_id, overwrite).await
 }
 
-/// SFTP-05: replaces an edited file's copy with the server's file.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_edit_discard(state: State<'_, AppState>, edit_id: String) -> AppResult<()> {
@@ -357,9 +342,8 @@ pub async fn sftp_edit_discard(state: State<'_, AppState>, edit_id: String) -> A
     state.edits.discard(&edit_id).await
 }
 
-/// SFTP-05: stops editing a file, uploading its last save first if `upload`. Returns whether
-/// editing ended; a save that cannot upload yet, as behind the lock screen, keeps it going until
-/// it does.
+/// Returns whether editing ended; a save that cannot upload yet, as behind the lock screen, keeps
+/// it going until it does.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_edit_stop(
@@ -370,22 +354,19 @@ pub async fn sftp_edit_stop(
     state.edits.stop(&edit_id, upload).await
 }
 
-/// SFTP-05: whether an edited file's copy holds a save the server does not have, also one not
-/// noticed yet.
+/// Whether an edited file's copy holds a save the server does not have, also one not noticed yet.
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_edit_changed(state: State<'_, AppState>, edit_id: String) -> AppResult<bool> {
     state.edits.changed(&edit_id).await
 }
 
-/// SFTP-05: the files being edited.
 #[tauri::command]
 #[specta::specta]
 pub fn sftp_edit_list(state: State<'_, AppState>) -> Vec<RemoteEditView> {
     state.edits.list()
 }
 
-/// SFTP-05: quits once the user has answered for the edits' saves that did not upload.
 #[tauri::command]
 #[specta::specta]
 pub fn sftp_edit_quit(app: AppHandle, state: State<'_, AppState>) {
@@ -393,7 +374,6 @@ pub fn sftp_edit_quit(app: AppHandle, state: State<'_, AppState>) {
     app.exit(0);
 }
 
-/// The program set to edit remote files on this device.
 fn editor(vault: &hatoba_core::vault::Vault) -> Option<String> {
     crate::prefs::read(vault).ok()?.sftp_editor
 }

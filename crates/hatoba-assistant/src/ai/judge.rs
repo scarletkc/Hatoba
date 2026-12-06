@@ -1,6 +1,3 @@
-//! The judge of Auto mode (AI-47): asking it about a call, what it reads, and its verdicts as the
-//! panel shows them.
-
 use std::collections::BTreeSet;
 
 use hatoba_ai::entry::{AiEntry, AutoVerdict, EntryBody, ToolStatus, pair_results};
@@ -27,16 +24,13 @@ use crate::error::{AppError, AppResult};
 use crate::mcp::McpManager;
 
 impl AiManager {
-    /// `ai_judge` (AI-47): asks the judge of Auto mode about the open call `tool_call_id`, one
-    /// that manual approval would ask about, and returns its verdict: run the call without the
-    /// approval card, or ask. The judge reads the conversation and what the calls do
-    /// ([`judge_state`]); `screen_tail` is the screen's last lines, which a `send_input` call
-    /// shows it. Without a judge in `Settings.ai`, or with one whose provider or model is gone,
-    /// the verdict asks as `unavailable` and nothing is sent; so does one cleared, replaced or
-    /// gone while it was asked, whose verdict no longer counts. The request is an op of the
-    /// conversation, so a stop or the lock ends it, and the verdict asks as `cancelled`. At most
-    /// [`JUDGE_REQUESTS`] requests run at once across conversations; a call waits for room, and a
-    /// stop or the lock ends the wait the same way.
+    /// `screen_tail` is the screen's last lines, which a `send_input` call shows the judge.
+    /// Without a judge in `Settings.ai`, or with one whose provider or model is gone, the verdict
+    /// asks as `unavailable` and nothing is sent; so does one cleared, replaced or gone while it
+    /// was asked, whose verdict no longer counts. The request is an op of the conversation, so a
+    /// stop or the lock ends it, and the verdict asks as `cancelled`. At most [`JUDGE_REQUESTS`]
+    /// requests run at once across conversations; a call waits for room, and a stop or the lock
+    /// ends the wait the same way.
     ///
     /// The verdict is kept, in place of an earlier one, until the call's result is stored, which
     /// carries it when Auto decided the call ([`Self::store_result`]). A call that got its result
@@ -123,11 +117,9 @@ impl AiManager {
         Ok(auto_view(&auto))
     }
 
-    /// `ai_judge_test` (AI-47): **Test** beside the judge in Settings → AI. Judges the sample
-    /// calls of [`judge::samples`] with `judge`, the model the pane shows before it is saved, or
-    /// with the saved judge when that is `None`. The model must be listed by its provider, of any
-    /// protocol. The requests are a background op, so the lock ends them and the outcomes ask as
-    /// `cancelled`. Only how many came out as expected and the kinds of failure are logged.
+    /// The model must be listed by its provider, of any protocol. The requests are a background
+    /// op, so the lock ends them and the outcomes ask as `cancelled`. Only how many came out as
+    /// expected and the kinds of failure are logged.
     pub async fn judge_test(
         &self,
         vault: &SharedVault,
@@ -173,32 +165,31 @@ impl AiManager {
     }
 }
 
-/// Most lines of the screen that a `send_input` call shows the judge (AI-47). The panel sends
-/// the screen's last lines (`SCREEN_TAIL_LINES` in `features/ai/terminalText.ts`); this only
-/// bounds what it sends, so a larger screen from the WebView never reaches the judge.
+/// The panel sends the screen's last lines (`SCREEN_TAIL_LINES` in
+/// `features/ai/terminalText.ts`); this only bounds what it sends, so a larger screen from the
+/// WebView never reaches the judge.
 const MAX_SCREEN_TAIL_LINES: usize = 10;
-/// Most characters of them.
 const MAX_SCREEN_TAIL_CHARS: usize = 2_000;
 
-/// AI-47: what the judge reads about the call `index` of the response `at` in `entries`, every
-/// entry of the conversation, as spec §13.5 lists it:
+/// What the judge reads about the call `index` of the response `at` in `entries`, every entry
+/// of the conversation:
 ///
-/// - `host`: the conversation's host, as the system prompt names it (§13.1): its display name,
-///   or its quick-connect target (HOST-12).
-/// - `user_rules`: the custom instructions (AI-36) and the host's AI notes (AI-37), each cut to
-///   its limit as the system prompt cuts it, under a line that says which they are.
-/// - `messages`: every message the user sent, as [`typed_text`] gives it, and the text of every
-///   response up to the call's own, without reasoning, in the order they were stored, those
-///   before a compaction included; messages left empty are left out. Summaries stand for
-///   messages that are there already.
-/// - `earlier_calls`: the calls before it, oldest first, those of its own response included, as
-///   [`shown_call`] gives them. A call the user rejected adds the reason they typed
+/// - `host`: the conversation's host, as the system prompt names it: its display name, or its
+///   quick-connect target.
+/// - `user_rules`: the custom instructions and the host's AI notes, each cut to its limit as
+///   the system prompt cuts it, under a line that says which they are.
+/// - `messages`: every message the user sent, as [`typed_text`] gives it, and the text of
+///   every response up to the call's own, without reasoning, in the order they were stored,
+///   those before a compaction included; messages left empty are left out. Summaries stand
+///   for messages that are there already.
+/// - `earlier_calls`: the calls before it, oldest first, those of its own response included,
+///   as [`shown_call`] gives them. A call the user rejected adds the reason they typed
 ///   (`rejection`): the user's own words, which no user message carries. The newest
 ///   [`judge::MAX_RESULTS`] calls of earlier responses that returned something add it
 ///   (`result`); the model made this call before any call of its own response returned, so a
 ///   verdict asked for ahead reads what one asked for later does.
-/// - `call`: the call itself. An MCP tool, called directly or through `call_mcp_tool` (AI-45),
-///   adds its server's name and the tool's description and annotations; `send_input` adds
+/// - `call`: the call itself. An MCP tool, called directly or through `call_mcp_tool`, adds
+///   its server's name and the tool's description and annotations; `send_input` adds
 ///   `screen_tail` ([`screen_tail`]).
 pub(super) fn judge_state(
     v: &Vault,
@@ -237,7 +228,6 @@ pub(super) fn judge_state(
         _ => None,
     };
     let calls = calls_of(&entries[at]);
-    // What a call of an earlier response returned, when it returned anything.
     let returned = |response: usize, call: usize| match results
         .get(&(response, call))
         .map(|&result| &entries[result].body)
@@ -297,10 +287,6 @@ pub(super) fn judge_state(
     }
 }
 
-/// AI-47: a user message as the judge reads it: the text the user typed, without the notes
-/// Hatoba adds (spec §13.3), and each attachment as a placeholder that names its kind and size,
-/// such as `[file app.log, 40 lines]`, on a line of its own before the text. Empty when the
-/// message has neither, as one of notes alone.
 pub(super) fn typed_text(text: &str) -> String {
     let (blocks, typed) = leading_blocks(text);
     let placeholders: Vec<String> = blocks
@@ -316,9 +302,8 @@ pub(super) fn typed_text(text: &str) -> String {
     }
 }
 
-/// AI-47: a call as the judge reads it, its arguments parsed (or kept as text when they are not
-/// JSON). A `call_mcp_tool` call (AI-45) is the MCP tool it names with that tool's arguments, as
-/// the panel shows it; one that names no MCP tool is shown as it is.
+/// A `call_mcp_tool` call is the MCP tool it names with that tool's arguments, as the panel
+/// shows it; one that names no MCP tool is shown as it is.
 fn shown_call(name: &str, arguments: &str) -> JudgeCall {
     if name == tools::CALL_MCP_TOOL
         && let Ok(proxy) = deferred::parse_call(arguments)
@@ -329,8 +314,6 @@ fn shown_call(name: &str, arguments: &str) -> JudgeCall {
     JudgeCall::parse(name, arguments)
 }
 
-/// An MCP tool's annotations as its server named them (AI-30), for the judge; `None` without
-/// any.
 fn annotations_of(a: &hatoba_ai::mcp::ToolAnnotations) -> Option<Value> {
     let mut hints = Map::new();
     if let Some(title) = &a.title {
@@ -349,10 +332,6 @@ fn annotations_of(a: &hatoba_ai::mcp::ToolAnnotations) -> Option<Value> {
     (!hints.is_empty()).then_some(Value::Object(hints))
 }
 
-/// AI-47: the screen's last lines as a `send_input` call shows them to the judge: control
-/// characters removed, the blank lines at the end left out, then at most the last
-/// [`MAX_SCREEN_TAIL_LINES`] lines and [`MAX_SCREEN_TAIL_CHARS`] characters. `None` when nothing
-/// is left.
 pub(super) fn screen_tail(screen: &str) -> Option<String> {
     let cleaned: String = screen
         .chars()
@@ -365,9 +344,6 @@ pub(super) fn screen_tail(screen: &str) -> Option<String> {
     Some(tail.chars().skip(surplus).collect())
 }
 
-/// AI-47: the custom instructions (AI-36) and the AI notes of the conversation's host (AI-37) as
-/// the judge reads them, each cut to its limit as the system prompt cuts it and under a line that
-/// says which they are. Empty when both are.
 fn judge_rules(v: &Vault, conversation: &AiConversation) -> String {
     let settings = v.settings();
     let instructions = bytes_prefix(
@@ -390,8 +366,6 @@ fn judge_rules(v: &Vault, conversation: &AiConversation) -> String {
     .join("\n\n")
 }
 
-/// AI-47: a stored verdict of the judge for the panel, its answers in the order the judge asks
-/// its questions ([`question_order`]), then any others by id.
 pub(super) fn auto_view(verdict: &AutoVerdict) -> AiAutoVerdict {
     let order = question_order();
     let mut answers: Vec<(&String, &f64)> = verdict.answers.iter().collect();
@@ -413,9 +387,8 @@ pub(super) fn auto_view(verdict: &AutoVerdict) -> AiAutoVerdict {
     }
 }
 
-/// The ids of the judge's questions in the order of its table (spec §13.5). Every tool's questions
-/// ([`judge::question_ids`]) keep this order, so the answers of a stored verdict, which does not
-/// name its call's tool, show in the order they were asked.
+/// Every tool's questions ([`judge::question_ids`]) keep this order, so the answers of a
+/// stored verdict, which does not name its call's tool, show in the order they were asked.
 fn question_order() -> Vec<&'static str> {
     let mut order: Vec<&'static str> = Vec::new();
     for tool in [tools::RUN_COMMAND, tools::EDIT_FILE, tools::FETCH_URL] {

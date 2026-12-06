@@ -9,7 +9,6 @@ import {
   type BufferLike,
 } from "./terminalText";
 
-/** A fake xterm buffer: `[text, isWrapped]` rows, each padded to `cols` like xterm's cells. */
 function buffer(
   rows: [string, boolean?][],
   baseY: number,
@@ -29,7 +28,7 @@ function buffer(
   };
 }
 
-describe("readBuffer (AI-11)", () => {
+describe("readBuffer", () => {
   const rows: [string, boolean?][] = [
     ["old 1"],
     ["old 2"],
@@ -48,7 +47,6 @@ describe("readBuffer (AI-11)", () => {
       shown: 2,
       total: 5,
     });
-    // The count reaches into the scrollback when the screen has fewer lines.
     expect(readBuffer(buffer(rows, 2), 6, 4)).toEqual({
       text: "old 2\n$ echo abc\ndefghij klmnop\n$",
       alternate: false,
@@ -76,7 +74,6 @@ describe("readBuffer (AI-11)", () => {
       shown: 2,
       total: 2,
     });
-    // A wrapped line above the ones read counts once.
     expect(readBuffer(wrapped, 1, 1)).toEqual({ text: "$", alternate: false, shown: 1, total: 2 });
   });
 
@@ -98,7 +95,7 @@ describe("readBuffer (AI-11)", () => {
   });
 });
 
-describe("screenNote (AI-46)", () => {
+describe("screenNote", () => {
   it("takes the screen's last lines up to the last one with text, without scrollback", () => {
     const rows: [string, boolean?][] = [
       ["old"],
@@ -114,7 +111,6 @@ describe("screenNote (AI-46)", () => {
     expect(lines[0]).toBe("line 11");
     expect(lines.at(-1)).toBe("$");
     expect(s.text).not.toContain("old");
-    // A short screen goes whole.
     expect(screenNote(buffer([["$ make"], ["error"], ["$ "]], 0), 3)).toEqual({
       text: "$ make\nerror\n$",
       alternate: false,
@@ -128,7 +124,7 @@ describe("screenNote (AI-46)", () => {
   });
 });
 
-describe("ANSI handling (AI-13)", () => {
+describe("ANSI handling", () => {
   it("strips CSI, OSC and other escapes", () => {
     expect(stripAnsi("\x1b[1;32mok\x1b[0m \x1b]0;title\x07done\x1b(B\x1b=")).toBe("ok done");
     expect(stripAnsi("\x1b]8;;https://x\x1b\\link\x1b]8;;\x1b\\")).toBe("link");

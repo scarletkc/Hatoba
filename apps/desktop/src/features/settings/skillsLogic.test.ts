@@ -58,7 +58,7 @@ describe("skill names", () => {
     expect(skillNameProblem("nginx-ops", ["other"])).toBeNull();
   });
 
-  it("keeps the built-in skill's name for it (AI-34), even when no saved skill has it", () => {
+  it("keeps the built-in skill's name for it, even when no saved skill has it", () => {
     expect(skillNameProblem("hatoba")).toBe("reserved");
     expect(skillNameProblem("hatoba", ["hatoba"])).toBe("reserved");
     expect(skillNameProblem("hatoba-notes")).toBeNull();

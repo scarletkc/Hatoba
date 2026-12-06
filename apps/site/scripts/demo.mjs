@@ -1,11 +1,8 @@
-// Builds the app's in-browser demo (`pnpm build:demo` in apps/desktop) into public/demo, which the
-// site serves at /demo/ and the home page offers in place of its first screenshot. Like the docs, it
-// comes from the release the site offers, so the demo is the version the download button gives:
-// the release's tag is checked out in a temporary worktree with its own dependencies.
-// HATOBA_DEMO_REF names another git ref, or `worktree` to build apps/desktop as it is, whose
-// dependencies must be installed. A ref from before the demo has no build:demo script, so nothing is
-// built, and the home page shows only its screenshots.
-// Usage: node scripts/demo.mjs
+// Like the docs, the demo comes from the release the site offers, so it is the version the
+// download button gives: the release's tag is checked out in a temporary worktree with its own
+// dependencies. HATOBA_DEMO_REF names another git ref, or `worktree` to build apps/desktop as
+// it is, whose dependencies must be installed. A ref from before the demo has no build:demo
+// script, so nothing is built, and the home page shows only its screenshots.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

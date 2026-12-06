@@ -8,10 +8,6 @@ import {
   type TypedTarget,
 } from "@/session/quickConnect";
 
-/**
- * What a `hatoba …` command line asks for (HOST-13); null when it only brings the window up. A saved
- * host is an SSH or a Telnet one.
- */
 export type LaunchAction =
   | { kind: "host"; hostId: string }
   | { kind: "target"; target: TypedTarget }
@@ -19,18 +15,9 @@ export type LaunchAction =
   | { kind: "search"; text: string }
   | null;
 
-/** Text that reads as ssh syntax: a user, a URL, or an option. */
 const SSH_SYNTAX = /@|:\/\/|(^|\s)-/;
-/** Text that reads as telnet syntax (TELNET-05): the command, or a `telnet://` URL. */
 const TELNET_SYNTAX = /^telnet(\s|:\/\/|$)/i;
 
-/**
- * Reads a command line. The name of one saved host, SSH or Telnet, connects that host. `telnet host
- * [port]` and `telnet://host[:port]` connect over Telnet, and anything else is read as the arguments
- * of `ssh`, with or without the word; both connect as quick connect does (HOST-12, TELNET-05): as the
- * saved host they match, if there is one. What cannot connect goes to the search box, which says why
- * for ssh and telnet syntax and searches the saved hosts for other words.
- */
 export function launchAction(args: string[], hosts: HostView[], telnetHosts: TelnetHostView[]): LaunchAction {
   const text = args.join(" ").trim();
   if (!text) return null;

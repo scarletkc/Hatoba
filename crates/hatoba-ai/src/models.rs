@@ -1,5 +1,3 @@
-//! Model listing (AI-03) and Test Connection (AI-04).
-
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -19,16 +17,12 @@ pub mod models_dev;
 
 pub use models_dev::{KnownModel, known_model};
 
-/// A model from the provider's list.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModelInfo {
-    /// The model id requests use.
     pub id: String,
     /// Display name: Anthropic's `display_name`, the list's `name` when it has one, else the id.
     pub name: String,
-    /// Context window in tokens, when the list says.
     pub context_window: Option<u64>,
-    /// Output limit in tokens, when the list says.
     pub max_output_tokens: Option<u64>,
     /// The thinking levels the model accepts, lowest first, when the list says (Anthropic's
     /// `capabilities.effort`); empty when it accepts none.
@@ -38,7 +32,6 @@ pub struct ModelInfo {
     pub adaptive_thinking: Option<bool>,
 }
 
-/// `{"supported": bool}` at `value`.
 fn supported(value: Option<&Value>) -> Option<bool> {
     value?.get("supported")?.as_bool()
 }
@@ -76,9 +69,7 @@ fn capability_adaptive(capabilities: &Value) -> Option<bool> {
     supported(thinking.pointer("/types/adaptive"))
 }
 
-/// Overall limit of a model list request and of Test Connection.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
-/// Anthropic list pages followed at most (1,000 models each).
 const MAX_PAGES: usize = 20;
 
 /// Field names servers use for the context window and the output limit (OpenRouter, vLLM, Groq,
@@ -104,7 +95,6 @@ fn first_u64(value: &Value, keys: &[&str]) -> Option<u64> {
         .filter(|n| *n > 0)
 }
 
-/// One entry of a Chat Completions `/models` list.
 fn chat_completions_model(item: &Value) -> Option<ModelInfo> {
     let id = item.get("id").and_then(Value::as_str)?.trim();
     if id.is_empty() {
@@ -129,8 +119,8 @@ fn chat_completions_model(item: &Value) -> Option<ModelInfo> {
     })
 }
 
-/// One entry of a System One endpoint's `/models` list (AI-47): TypeSafe's `models[]` names a
-/// model by `name`, an OpenAI-style `data[]` by `id`. A decision model has no thinking levels.
+/// TypeSafe's `models[]` names a model by `name`, an OpenAI-style `data[]` by `id`. A decision
+/// model has no thinking levels.
 fn system_one_model(item: &Value) -> Option<ModelInfo> {
     let id = ["id", "name"]
         .iter()
@@ -173,9 +163,9 @@ fn anthropic_model(item: &Value) -> Option<ModelInfo> {
     })
 }
 
-/// One entry of the model list a ChatGPT account gets (AI-52): `models[]` with `slug`,
-/// `display_name` and `visibility`, of which only the entries whose `visibility` is `list` are
-/// for pickers. The thinking levels come from `supported_reasoning_levels` when it is there.
+/// One entry of the model list a ChatGPT account gets: `models[]` with `slug`, `display_name` and
+/// `visibility`, of which only the entries whose `visibility` is `list` are for pickers. The
+/// thinking levels come from `supported_reasoning_levels` when it is there.
 fn chatgpt_model(item: &Value) -> Option<ModelInfo> {
     if item.get("visibility").and_then(Value::as_str) != Some("list") {
         return None;
@@ -219,11 +209,10 @@ fn chatgpt_model(item: &Value) -> Option<ModelInfo> {
 
 /// Fetches the provider's model list: `GET {base}/models` (`data[]`) for Chat Completions and
 /// Responses, `GET {base}/v1/models` for Anthropic, following `has_more`/`last_id` pages with
-/// `after_id`, or `GET {base}/models` (TypeSafe's `models[].name`, or `data[].id`) for System
-/// One, next to the `/systemone` endpoint when the base URL names it. A ChatGPT provider (AI-52)
-/// gets its account's list, of which the entries shown in pickers are kept. Duplicate ids are
-/// dropped; the provider's order is kept. What a list leaves out of a well-known model comes
-/// from models.dev ([`known_model`]).
+/// `after_id`, or `GET {base}/models` (TypeSafe's `models[].name`, or `data[].id`) for System One,
+/// next to the `/systemone` endpoint when the base URL names it. A ChatGPT provider gets its
+/// account's list, of which the entries shown in pickers are kept. Duplicate ids are dropped; the
+/// provider's order is kept.
 ///
 /// Gives up after 60 s, and with [`AiError::Cancelled`] as soon as `cancel` fires (the connection
 /// is dropped, so a lock does not leave the key in use).
@@ -239,8 +228,6 @@ pub async fn list_models(
     Ok(models)
 }
 
-/// [`list_models`] without what models.dev fills in: for a caller that fills it in with
-/// [`ModelInfo::fill_known`] once newer data arrived.
 pub async fn list_models_unfilled(
     http: &reqwest::Client,
     provider: &ProviderConfig,
@@ -340,32 +327,21 @@ async fn list_models_inner(
     Ok(models)
 }
 
-/// Why Test Connection failed (AI-04).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TestFailure {
-    /// 401/403, or a key that cannot be sent.
     Auth,
-    /// No response: DNS, connection, TLS, timeout.
     Network,
-    /// The provider does not know the model.
     UnknownModel,
-    /// The base URL was refused (AI-02).
     InvalidUrl,
-    /// Anything else; `status` and `message` say more.
     Other,
 }
 
-/// The result of Test Connection.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TestOutcome {
-    /// The provider answered successfully.
     pub ok: bool,
-    /// Why not, when `ok` is false.
     pub failure: Option<TestFailure>,
-    /// HTTP status of a failed request, when there was a response.
     pub status: Option<u16>,
-    /// The provider's error message or a description of the failure.
     pub message: Option<String>,
 }
 
@@ -397,7 +373,6 @@ impl TestOutcome {
     }
 }
 
-/// Whether an error message says the model does not exist (or is not available).
 fn says_unknown_model(message: &str) -> bool {
     let m = message.to_ascii_lowercase();
     m.contains("model")
@@ -417,7 +392,6 @@ fn says_unknown_model(message: &str) -> bool {
         .any(|phrase| m.contains(phrase))
 }
 
-/// Classifies a failed test (AI-04).
 pub(crate) fn classify(err: &AiError, with_model: bool) -> TestOutcome {
     let failure = match err {
         AiError::InvalidUrl(_) => TestFailure::InvalidUrl,
@@ -442,9 +416,6 @@ pub(crate) fn classify(err: &AiError, with_model: bool) -> TestOutcome {
     TestOutcome::failed(failure, err)
 }
 
-/// Test Connection (AI-04): with a model id, a minimal non-streaming request to that model
-/// (a few tokens at most where the protocol allows a limit; for System One, a short state and
-/// one yes-or-no question); without one, the model list.
 /// Gives up after 60 s, and as soon as `cancel` fires with a failed outcome whose message is
 /// `cancelled` (the connection is dropped, so a lock does not leave the key in use).
 pub async fn test_connection(
@@ -517,8 +488,6 @@ async fn probe_model(
     }
 }
 
-/// Test Connection of a System One provider (AI-47): one decision with a short state and one
-/// yes-or-no question, which must come back answered.
 async fn probe_decision(
     http: &reqwest::Client,
     provider: &ProviderConfig,

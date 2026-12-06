@@ -35,11 +35,8 @@ type Choice = "rename" | "replace";
 const SKILL_MD = "SKILL.md";
 
 /**
- * What importing a folder or `.zip` would save (AI-27), shown before anything is saved: the name and description, every
- * file (collapsed; each opens to its text), the frontmatter fields kept for export, the files skipped for not being
- * text, and every issue, which keeps the import button off. When the name is taken, the user replaces the saved skill
- * or imports under a new name; the built-in skill's name (AI-34) is never replaced, so the skill is imported under a
- * new name.
+ * When the name is taken, the user replaces the saved skill or imports under a new name; the built-in
+ * skill's name is never replaced, so the skill is imported under a new name.
  */
 export function SkillImportDialog({
   path,
@@ -48,7 +45,6 @@ export function SkillImportDialog({
   onImported,
 }: {
   path: string;
-  /** The names of the saved skills. */
   takenNames: string[];
   onClose: () => void;
   onImported: (skill: SkillView) => void;
@@ -312,7 +308,6 @@ export function SkillImportDialog({
   );
 }
 
-/** One file of a skill shown read-only: a row with its path and size, and its whole text when open. */
 export function ContentBlock({
   path,
   content,

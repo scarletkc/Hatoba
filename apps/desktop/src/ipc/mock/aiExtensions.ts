@@ -61,10 +61,7 @@ type AiExtensionsApi = Pick<
 
 type Emit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 
-// ───────────────────────── Skills ─────────────────────────
-
 const NAME_RULE = /^[a-z0-9-]{1,64}$/;
-/** The built-in skill's name (AI-34), which no skill of the user's may take. */
 const RESERVED = "hatoba";
 const FILE_LIMIT = 32 * 1024;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -154,7 +151,7 @@ const demoSkills = (): { detail: SkillDetail; files: SkillFileView[] }[] => {
   ];
 };
 
-/** What a stand-in path imports. A browser has no folder picker, so the UI hands these paths to the mock. */
+/** A browser has no folder picker, so the UI hands these paths to the mock. */
 const importPackage = (path: string, reservedName: boolean) => {
   const zip = path.toLowerCase().endsWith(".zip");
   if (reservedName && !zip)
@@ -212,8 +209,6 @@ const importPackage = (path: string, reservedName: boolean) => {
         skipped: ["images/diagram.png", "assets/screenshot.jpg"],
       };
 };
-
-// ───────────────────────── MCP servers ─────────────────────────
 
 interface ToolDef {
   tool: string;
@@ -298,7 +293,6 @@ const toolsFor = (name: string): ToolDef[] => {
   return GENERIC_TOOLS;
 };
 
-/** A prompt the demo servers offer (AI-50), with the text `prompts/get` returns for its arguments. */
 interface PromptDef {
   name: string;
   description: string;
@@ -369,7 +363,6 @@ const resourcesFor = (name: string): McpResourceView[] => {
   return [];
 };
 
-/** The text of a demo resource, or null for one with only binary content. */
 const resourceText = (uri: string): string | null => {
   if (uri.endsWith(".png")) return null;
   if (uri.endsWith("runbook.md"))
@@ -379,7 +372,6 @@ const resourceText = (uri: string): string | null => {
   return "# Hatoba\n\nOpen-source desktop SSH client with an AI assistant and end-to-end encrypted sync.\n";
 };
 
-/** A small home directory on the demo host for the `@` menu (AI-51): directories map names to their entries, files to their text. */
 type HostNode = string | { [name: string]: HostNode };
 
 const HOST_TREE: { [name: string]: HostNode } = {
@@ -419,7 +411,6 @@ const HOST_TREE: { [name: string]: HostNode } = {
   },
 };
 
-/** The demo host's node at an absolute path, or undefined. */
 const hostNode = (path: string): HostNode | undefined => {
   let node: HostNode = HOST_TREE;
   for (const part of path.split("/").filter(Boolean)) {
@@ -429,7 +420,6 @@ const hostNode = (path: string): HostNode | undefined => {
   return node;
 };
 
-/** A path as the host's scripts resolve it: relative paths and `~/` from the home directory `/home/deploy`. */
 const resolveHostPath = (path: string): string => {
   const home = "/home/deploy";
   if (path === "~") return home;
@@ -437,7 +427,6 @@ const resolveHostPath = (path: string): string => {
   return path.startsWith("/") ? path : `${home}/${path}`;
 };
 
-/** `mcp__<server>__<tool>`, cleaned to letters, digits, `_` and `-`, and cut to 64 characters (AI-30). */
 const toolName = (server: string, tool: string): string => {
   const clean = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
   return `mcp__${clean(server)}__${clean(tool)}`.slice(0, 64);
@@ -469,29 +458,38 @@ const stderrFor = (view: McpServerView): string[] =>
     : [];
 
 /**
- * Mock of skills and MCP servers (§13.8, §13.9) for `pnpm dev`. URL parameters (comma-separated, so
+ * Mock of skills and MCP servers for `pnpm dev`. URL parameters (comma-separated, so
  * `?skills=demo,badimport&mcp=demo` works) select demo states:
- *   ?skills=demo        three skills: nginx-ops and postgres-backup (with files, and frontmatter fields kept for
+ *   ?skills=demo        three skills: nginx-ops and postgres-backup (with files, and
+ *                       frontmatter fields kept for
  *                       export) and release-notes (disabled)
- *   ?skills=badimport   importing a folder returns a preview with issues (the import button stays disabled)
- *   ?skills=reserved    importing a folder gives a skill named hatoba, the built-in skill's reserved name (AI-34), so
- *                       the dialog asks for another; the list also has a skill named hatoba from an older build
- * The built-in skill (AI-34) always shows first, with the real files of the crate.
- *   ?mcp=demo           five servers: github (http, running, Always allow on list_issues), filesystem (stdio, running,
- *                       Always ask), postgres (stdio, starting, running after 2.5 s), a failed one (its command
- *                       contains `fail`, with stderr lines) and notes (stdio, off on this device)
- * Without parameters both lists are empty. The browser has no folder or file picker, so the UI passes stand-in
- * paths: a folder is `~/skills/docker-compose` (a new skill, with skipped files), a `.zip` is
- * `~/Downloads/nginx-ops.zip` (clashes with nginx-ops while that skill exists). A path containing `broken` has
- * issues, and one containing `empty` has no SKILL.md. Behaviors worth trying in the dialogs:
- *   Start/Restart       starting for a second, then running with tools; a command line containing `fail` fails
+ *   ?skills=badimport   importing a folder returns a preview with issues (the import button
+ *                       stays disabled)
+ *   ?skills=reserved    importing a folder gives a skill named hatoba, the built-in skill's
+ *                       reserved name, so
+ *                       the dialog asks for another; the list also has a skill named hatoba
+ *                         from an older build
+ * The built-in skill always shows first, with the real files of the crate.
+ *   ?mcp=demo           five servers: github (http, running, Always allow on list_issues),
+ *                       filesystem (stdio, running,
+ *                       Always ask), postgres (stdio, starting, running after 2.5 s), a failed
+ *                         one (its command
+ *                       contains `fail`, with stderr lines) and notes (stdio, off on this
+ *                         device)
+ * Without parameters both lists are empty. The browser has no folder or file picker, so the UI
+ * passes stand-in paths: a folder is `~/skills/docker-compose` (a new skill, with skipped
+ * files), a `.zip` is `~/Downloads/nginx-ops.zip` (clashes with nginx-ops while that skill
+ * exists). A path containing `broken` has issues, and one containing `empty` has no SKILL.md.
+ * Behaviors worth trying in the dialogs:
+ *   Start/Restart       starting for a second, then running with tools; a command line
+ *                       containing `fail` fails
  *   a URL with `fail`   an http server that cannot be reached
- *   Import JSON         a real parser: `mcpServers` or VS Code `servers`, `sse` entries are skipped
+ *   Import JSON         a real parser: `mcpServers` or VS Code `servers`, `sse` entries are
+ *                       skipped
  * `mcp_tool_info` answers for the tools of running servers (`mcp__github__list_issues`,
- * `mcp__github__create_issue`, `mcp__filesystem__write_file`, …) and `ai://mcp-status` is emitted on every change.
- * Nothing here is secure; it never runs inside the Tauri app.
+ * `mcp__github__create_issue`, `mcp__filesystem__write_file`, …) and `ai://mcp-status` is
+ * emitted on every change. Nothing here is secure; it never runs inside the Tauri app.
  */
-/** What the skills mock reads elsewhere: the app version and the built-in skill's switch in the AI settings mock. */
 export interface AiExtensionsDeps {
   version: string;
   builtinEnabled: () => Promise<boolean>;
@@ -510,7 +508,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     throw appError(code, detail, field ? { field } : {});
   }
 
-  // ── skills ──
   const skills = new Map<string, SkillDetail>(
     skillFlags.has("demo") ? demoSkills().map((s) => [s.detail.skill.id, s.detail]) : [],
   );
@@ -533,7 +530,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
   const nameTaken = (name: string, except: string | null) =>
     [...skills.values()].some((d) => d.skill.name === name && d.skill.id !== except);
 
-  /** The rules of AI-27, as the backend checks a saved skill. */
   const skillIssues = (name: string, description: string, body: string, files: SkillFileView[]): SkillIssue[] => {
     const issues: SkillIssue[] = [];
     if (!NAME_RULE.test(name)) issues.push({ kind: "invalid_name", name });
@@ -613,7 +609,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     return { ...pkg, issues: [], existing_id: existing?.skill.id ?? null, reserved_name: pkg.name === RESERVED };
   };
 
-  // ── MCP servers ──
   const entries: Entry[] = [];
   const entry = (sid: string): Entry => entries.find((e) => e.view.id === sid) ?? fail("not_found", "no such server");
 
@@ -758,7 +753,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
 
   const cloneView = (v: McpServerView): McpServerView => structuredClone(v);
 
-  /** What a saved server's transport looks like to the page: names only, never values. */
   const transportView = (input: McpServerInput["transport"], old: McpServerView | undefined): McpTransportView => {
     const secretKeys = (rows: { key: string; value: string | null }[], saved: string[]) => {
       for (const r of rows) {
@@ -786,7 +780,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     return { kind: "http", url: input.url, header_keys: secretKeys(input.headers, saved) };
   };
 
-  // ── MCP import and export (AI-33) ──
   interface Parsed {
     name: string;
     transport: McpTransportView;
@@ -852,7 +845,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     return { servers, skipped };
   };
 
-  /** The tool of a running server that a request names `name`. */
   const toolInfo = (name: string): McpToolInfo | null => {
     for (const e of entries) {
       if (e.state !== "running") continue;
@@ -870,7 +862,6 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
 
   const placeholder = (key: string) => `<${key.toUpperCase().replace(/[^A-Z0-9]+/g, "_")}>`;
 
-  /** A running server's connection for a prompt or resource, as `fetch_connection` checks it. */
   const runningEntry = (sid: string): Entry => {
     const e = entry(sid);
     if (!e.view.enabled) fail("ai", `the MCP server "${e.view.name}" is off on this device`);
@@ -1110,7 +1101,7 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
     },
     // Like Rust without a recorded offer: the running servers' names (the mock's turns offer them all).
     mcp_tool_info: async (_conversationId, name): Promise<McpToolInfo | null> => toolInfo(name),
-    // AI-45: the tool a `call_mcp_tool` call names; the mock checks no schema.
+    // The tool a `call_mcp_tool` call names; the mock checks no schema.
     mcp_proxy_info: async (_conversationId, args): Promise<McpProxyInfo> => {
       let name = "";
       try {

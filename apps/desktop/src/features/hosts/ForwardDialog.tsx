@@ -36,7 +36,6 @@ const KIND_TEXT: Record<ForwardKind, { label: MessageKey; subtitle: MessageKey }
   dynamic: { label: "hosts.fwd.kind.dynamic", subtitle: "hosts.fwd.dialog.subtitleDynamic" },
 };
 
-/** A whole number in [min, 65535]. */
 const validPort = (text: string, min: number) => {
   const v = text.trim();
   return /^\d{1,5}$/.test(v) && Number(v) >= min && Number(v) <= 65535;
@@ -51,11 +50,6 @@ const exposesPort = (address: string) => {
 /** Where a new forward listens: a remote one where `ssh -R` does. */
 const defaultBind = (kind: ForwardKind) => (kind === "remote" ? "localhost" : "127.0.0.1");
 
-/**
- * Add / edit one forward: its optional name (FWD-06), local (FWD-01), remote (FWD-03) or dynamic SOCKS (FWD-04), and
- * whether it starts with the connection (FWD-02), saved straight to the backend. A new one chooses its host, at first
- * `defaultHostId`; an edited one stays on `hostId`.
- */
 export function ForwardDialog({
   hostId,
   defaultHostId = null,

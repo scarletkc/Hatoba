@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** Strings for Settings → AI (spec §13.2, §13.4, §13.5). Keys are prefixed with "aiSettings.". */
 export default defineMessages({
   "zh-CN": {
     "aiSettings.tab": "AI",

@@ -1,22 +1,16 @@
-//! Argument checking for deferred MCP tool calls against a tool's JSON Schema (AI-45).
-
 use std::cell::Cell;
 
 use serde_json::{Map, Value};
 
 use super::schema::local_target;
 
-/// Problems [`check_arguments`] reports at most.
 const MAX_PROBLEMS: usize = 10;
-/// Nesting and `$ref` steps [`check_arguments`] follows.
 const MAX_DEPTH: usize = 32;
 /// Schemas [`check_arguments`] checks a value against at most, the forms of every combination it
 /// tries included, so a schema whose combinations refer back to themselves cannot make it run for
 /// long; what it has not checked by then is left to the server.
 const MAX_STEPS: usize = 10_000;
 
-/// The result of a call whose arguments do not match the tool's input schema: what does not
-/// match and the whole schema.
 #[must_use]
 pub fn mismatch_result(name: &str, problems: &[String], schema: &Value) -> String {
     let mut out =
@@ -31,10 +25,7 @@ pub fn mismatch_result(name: &str, problems: &[String], schema: &Value) -> Strin
     out
 }
 
-/// What in `arguments` does not match `schema`, at most ten problems; none when it matches. Checks
-/// types, required properties, properties the schema rules out, enumerations and constants, and
-/// the combinations (`allOf`, `anyOf`, `oneOf`) and local `$ref`s of those, and leaves every other
-/// keyword to the server, which validates what it receives anyway.
+/// Every other keyword is left to the server, which validates what it receives anyway.
 #[must_use]
 pub fn check_arguments(schema: &Value, arguments: &Map<String, Value>) -> Vec<String> {
     let steps = Cell::new(0);
@@ -51,14 +42,11 @@ pub fn check_arguments(schema: &Value, arguments: &Map<String, Value>) -> Vec<St
 
 struct Checker<'s> {
     root: &'s Value,
-    /// The schemas checked so far, shared with the probes of combinations (see [`MAX_STEPS`]).
     steps: &'s Cell<usize>,
-    /// The problems after which the check stops.
     limit: usize,
     problems: Vec<String>,
 }
 
-/// How a place in the arguments is named in a problem.
 fn place(path: &str) -> String {
     if path.is_empty() {
         "The arguments".to_owned()
@@ -371,7 +359,6 @@ mod tests {
                 "`where.x` is required."
             ]
         );
-        // Keywords this check does not know, and schemas that allow anything, pass.
         assert!(
             check_arguments(
                 &json!({"type": "object", "properties": {"n": {"minimum": 5}}}),
@@ -380,7 +367,6 @@ mod tests {
             .is_empty()
         );
         assert!(check_arguments(&json!(true), &object(json!({"any": 1}))).is_empty());
-        // OpenAPI's `nullable` allows null, and numbers equal by value.
         let open_api = json!({"type": "object", "properties": {
             "name": {"type": "string", "nullable": true, "enum": ["a"]},
             "size": {"type": "integer", "enum": [1, 2]},
@@ -419,7 +405,6 @@ mod tests {
         .collect();
         let schema = json!({ "anyOf": forms });
         assert!(check_arguments(&schema, &object(json!({"a": 1}))).is_empty());
-        // `oneOf` passes with more than one matching form, as the comment in `check` says.
         let either = json!({"oneOf": [{"type": "object"}, {"type": "object"}]});
         assert!(check_arguments(&either, &object(json!({}))).is_empty());
     }

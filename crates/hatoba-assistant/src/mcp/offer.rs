@@ -11,33 +11,26 @@ use crate::dto::{
     McpPromptArgumentView, McpPromptView, McpResourceView, McpToolAnnotations, McpToolView,
 };
 
-/// How long getting a prompt or reading a resource for the panel's menus may take (AI-50, AI-51).
 pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
-/// The most text a prompt or resource attaches: what a whole message may attach (AI-35,
-/// `MESSAGE_MAX_BYTES` in `attachments.ts`). A larger one is refused here rather than sent to the
-/// WebView to be refused there.
+/// What a whole message may attach (`MESSAGE_MAX_BYTES` in `attachments.ts`). A larger one
+/// is refused here rather than sent to the WebView to be refused there.
 pub(super) const MAX_FETCH_BYTES: usize = 512 * 1024;
 
-// ───────────────────────── offers ─────────────────────────
-
-/// An MCP tool as a request offered it.
 #[derive(Clone, Debug)]
 pub struct OfferedTool {
-    /// The name the model sees, `mcp__<server>__<tool>` after cleaning (AI-30).
     pub name: String,
     pub server_id: String,
     pub server_name: String,
     pub tool: McpTool,
 }
 
-/// The MCP tools of one request, in the order they were offered.
 #[derive(Clone, Debug, Default)]
 pub struct Offer {
     pub(super) tools: Vec<OfferedTool>,
 }
 
 impl Offer {
-    /// Names every tool of `servers`, which are `(id, name, tools)` sorted by name, then id.
+    /// The servers are `(id, name, tools)` sorted by name, then id.
     pub(super) fn new(servers: &[(String, String, Vec<McpTool>)]) -> Self {
         let input: Vec<(&str, Vec<&str>)> = servers
             .iter()
@@ -64,8 +57,7 @@ impl Offer {
         Self { tools }
     }
 
-    /// The tool definitions for a provider: descriptions as the server wrote them, schemas
-    /// cleaned for the protocol (AI-30).
+    /// Descriptions as the server wrote them, schemas cleaned for the protocol.
     pub fn tool_defs(&self, protocol: Protocol) -> Vec<ToolDef> {
         self.tools
             .iter()
@@ -77,7 +69,6 @@ impl Offer {
             .collect()
     }
 
-    /// The tools as the deferred list and `search_tools` see them (AI-45), in the offer's order.
     pub fn listed(&self) -> Vec<ListedTool<'_>> {
         self.tools
             .iter()
@@ -90,8 +81,7 @@ impl Offer {
             .collect()
     }
 
-    /// The servers the tools come from, by name, as a response records them and the
-    /// `mcp_change` note names them (AI-30).
+    /// As a response records them and the `mcp_change` note names them.
     pub fn server_names(&self) -> Vec<String> {
         mcp::change::server_names(self.tools.iter().map(|t| t.server_name.as_str()))
     }
@@ -101,14 +91,11 @@ impl Offer {
     }
 }
 
-/// The servers a conversation's requests offer the tools of, read from an unlocked vault.
 pub(super) struct Wanted {
     /// `(id, name, config)` of every server enabled on this device and not switched off for the
-    /// conversation, with or without a terminal tab (AI-09), sorted by name, then id.
+    /// conversation, with or without a terminal tab, sorted by name, then id.
     pub(super) wanted: Vec<(String, String, McpTransportConfig)>,
-    /// Every server's id.
     pub(super) live: Vec<String>,
-    /// The servers off on this device.
     pub(super) off: Vec<String>,
 }
 
@@ -132,7 +119,6 @@ impl Wanted {
     }
 }
 
-/// The view of an offered tool, with its Always allow on this device.
 pub fn tool_view(device: &DeviceState, tool: &OfferedTool) -> McpToolView {
     let a = &tool.tool.annotations;
     McpToolView {
@@ -150,7 +136,6 @@ pub fn tool_view(device: &DeviceState, tool: &OfferedTool) -> McpToolView {
     }
 }
 
-/// The view of a prompt (AI-50).
 pub(super) fn prompt_view(prompt: &McpPrompt) -> McpPromptView {
     McpPromptView {
         name: prompt.name.clone(),
@@ -168,7 +153,6 @@ pub(super) fn prompt_view(prompt: &McpPrompt) -> McpPromptView {
     }
 }
 
-/// The view of a resource (AI-51).
 pub(super) fn resource_view(resource: &McpResource) -> McpResourceView {
     McpResourceView {
         uri: resource.uri.clone(),
@@ -179,10 +163,9 @@ pub(super) fn resource_view(resource: &McpResource) -> McpResourceView {
     }
 }
 
-/// The prompts and resources of a server, each listed when asked for (AI-50, AI-51). `None` for a
-/// list not asked for, or one whose listing failed: a server whose prompts or resources cannot be
-/// listed still serves its tools, so the failure is only logged, and the next menu opening lists
-/// them again.
+/// `None` for a list not asked for, or one whose listing failed: a server whose prompts or
+/// resources cannot be listed still serves its tools, so the failure is only logged, and
+/// the next menu opening lists them again.
 pub(super) async fn list_extras(
     id: &str,
     conn: &McpConnection,
@@ -222,8 +205,6 @@ pub(super) async fn list_extras(
     futures::join!(prompts, resources)
 }
 
-/// The text of a prompt or resource (`what`) of the server `server`, unless it is over
-/// [`MAX_FETCH_BYTES`], more than a message attaches (AI-35).
 pub(super) fn fits_message(text: String, server: &str, what: &str) -> Result<String, String> {
     if text.len() > MAX_FETCH_BYTES {
         return Err(format!(

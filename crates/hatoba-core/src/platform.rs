@@ -1,5 +1,3 @@
-//! Platform capabilities injected into the core (spec §3.4).
-//!
 //! `hatoba-core` must stay free of desktop-only dependencies so it can be reused on mobile.
 //! Anything OS-specific (keychain, biometrics) is reached through the traits in this module.
 
@@ -11,49 +9,31 @@ use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
 
-/// Well-known [`SecretStore`] keys.
 pub mod secret_keys {
-    /// The sync session token (JSON of [`Session`](crate::sync::Session)).
     pub const SYNC_SESSION: &str = "sync/session";
-    /// The Cloudflare API token used by D1 direct mode.
     pub const D1_API_TOKEN: &str = "sync/d1-api-token";
-    /// The vault key wrapped for biometric unlock (P1).
     pub const BIOMETRIC_VAULT_KEY: &str = "vault/biometric-key";
-    /// The vault key wrapped by the PIN key, kept only while the PIN works after a restart
-    /// (SEC-11).
+    /// The vault key wrapped by the PIN key, kept only while the PIN works after a restart.
     pub const PIN_VAULT_KEY: &str = "vault/pin-key";
 }
 
-/// A secret store backed by the OS credential manager (Windows Credential Manager, macOS
-/// Keychain, …). Implemented by the shell; values must never be logged.
+/// Implemented by the shell; values must never be logged.
 pub trait SecretStore: Send + Sync {
-    /// Reads a secret.
-    ///
-    /// # Errors
-    /// Backend failures. A missing entry is `Ok(None)`.
+    /// A missing entry is `Ok(None)`.
     fn get(&self, key: &str) -> Result<Option<Zeroizing<String>>>;
 
-    /// Creates or replaces a secret.
-    ///
-    /// # Errors
-    /// Backend failures.
     fn set(&self, key: &str, value: &str) -> Result<()>;
 
-    /// Removes a secret; removing a missing entry succeeds.
-    ///
-    /// # Errors
-    /// Backend failures.
+    /// Removing a missing entry succeeds.
     fn delete(&self, key: &str) -> Result<()>;
 }
 
-/// In-memory [`SecretStore`] for tests and for platforms without a keychain.
 #[derive(Default)]
 pub struct MemorySecretStore {
     entries: Mutex<HashMap<String, Zeroizing<String>>>,
 }
 
 impl MemorySecretStore {
-    /// An empty store.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -79,13 +59,10 @@ impl SecretStore for MemorySecretStore {
     }
 }
 
-/// What this device calls itself in the device list. Sealed with the vault key before it is
-/// sent, so the Worker never sees it.
+/// Sealed with the vault key before it is sent, so the Worker never sees it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceInfo {
-    /// Human-readable device name, e.g. `Alice's laptop`.
     pub name: String,
-    /// Platform label, e.g. `windows`, `macos`, `linux`.
     pub platform: String,
 }
 

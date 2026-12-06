@@ -11,7 +11,6 @@ export function parentPath(path: string): string {
   return trimmed.slice(0, i);
 }
 
-/** Splits "/srv/api" into ["/srv/", "api"] so the last segment can be emphasised. */
 export function splitLastSegment(path: string): [string, string] {
   if (path === "/") return ["", "/"];
   const trimmed = path.replace(/\/+$/, "");

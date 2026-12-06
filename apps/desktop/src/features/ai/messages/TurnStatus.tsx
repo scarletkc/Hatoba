@@ -6,7 +6,6 @@ import { retryTurn } from "../actions/turns";
 import type { Slot } from "../store";
 import s from "./Messages.module.css";
 
-/** What the turn is doing between messages, and how the last one ended (§9 states). */
 export function TurnStatus({ slotId, slot }: { slotId: string; slot: Slot }) {
   const t = useT();
   const { turn, outcome } = slot;

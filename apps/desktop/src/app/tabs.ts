@@ -3,37 +3,28 @@ import type { LocalShellKind, QuickTarget } from "@/ipc/types";
 
 export type TabStatus = "connecting" | "connected" | "failed" | "disconnected";
 
-/** The shell of this computer that a local tab runs (§7.5). */
 export interface LocalShell {
   id: string;
   name: string;
   kind: LocalShellKind;
 }
 
-/** What a Telnet tab connects to (§7.6): a saved Telnet host, or a quick-connect target (TELNET-05). */
 export type TelnetSource = { hostId: string } | { hostId: null; address: string; port: number };
 
-/**
- * What a tab connects to: a saved host, a quick-connect target that is not one (HOST-12), a shell
- * of this computer (§7.5), or Telnet (§7.6).
- */
 export type TabSource =
   | { hostId: string; target: null; local?: undefined; telnet?: undefined }
   | { hostId: null; target: QuickTarget; local?: undefined; telnet?: undefined }
   | { hostId: null; target: null; local: LocalShell; telnet?: undefined }
   | { hostId: null; target: null; local?: undefined; telnet: TelnetSource };
 
-/** The saved host a tab connects to, SSH or Telnet; null for a quick connection or a local tab. */
 export function tabHostId(tab: TabSource): string | null {
   return tab.hostId ?? tab.telnet?.hostId ?? null;
 }
 
-/** One terminal tab (TERM-01). The same host may be open in several tabs. */
 export type SessionTab = TabSource & {
   id: string;
   title: string;
   status: TabStatus;
-  /** Backend session id once `ssh_connect` or `local_open` resolved; null while connecting or after closing. */
   sessionId: string | null;
 };
 
@@ -41,17 +32,13 @@ type TabPatch = Partial<Pick<SessionTab, "title" | "status" | "sessionId">>;
 
 interface TabsState {
   tabs: SessionTab[];
-  /** "home" or a SessionTab id. */
   active: string;
-  /** A session has connected since launch. */
   connectedOnce: boolean;
   openSession(source: TabSource, title: string): string;
   closeTab(id: string): void;
   activate(id: string): void;
-  /** Moves a tab to `index` among the session tabs, as dragging it in the tab bar does. */
   moveTab(id: string, index: number): void;
   update(id: string, patch: TabPatch): void;
-  /** A quick-connection tab connects to the saved host from now on (HOST-12). */
   adoptHost(id: string, hostId: string, title: string): void;
   cycle(direction: 1 | -1): void;
 }

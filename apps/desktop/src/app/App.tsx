@@ -59,7 +59,7 @@ export function App() {
   useAutoUpdateCheck(phase === "unlocked");
   useLaunches(phase === "unlocked");
   useTrayMenu();
-  // FWD-05: wired once unlocked, and kept, so a connection lost behind the lock screen still notifies.
+  // Wired once unlocked, and kept, so a connection lost behind the lock screen still notifies.
   useEffect(() => {
     if (phase === "unlocked") startForwardListeners();
   }, [phase]);
@@ -82,7 +82,7 @@ export function App() {
   const locked = phase === "locked";
   return (
     <>
-      {/* SEC-03: sessions stay mounted (and connected) behind the lock screen, but are hidden. */}
+      {/* Sessions stay mounted (and connected) behind the lock screen, but are hidden. */}
       {(!locked || hasSessions) && (
         <div
           className={s.main}
@@ -116,12 +116,11 @@ function Main() {
   const { tabs, active } = useTabs();
   // Only the terminals stay mounted behind the lock screen; the home page and its dialogs go.
   const locked = useApp((st) => st.phase === "locked");
-  // The navigation rail, on the home tab only (§9).
   const rail = active === "home" && !locked;
 
   const onShortcut = useCallback((action: ShortcutAction) => {
     const app = useApp.getState();
-    // SEC-03: behind the lock screen the tabs stay as they are.
+    // Behind the lock screen the tabs stay as they are.
     if (app.phase === "locked") return;
     const tabsState = useTabs.getState();
     switch (action) {
@@ -178,7 +177,6 @@ function Main() {
             ))}
             {rail && <StarPrompt />}
           </div>
-          {/* §9: the AI panel shows the active tab's conversation (AI-07). */}
           {aiOpen && <AiPanel slotId={active} />}
         </div>
       </div>
@@ -220,14 +218,13 @@ function HomePage({ page }: { page: Page }) {
   }
 }
 
-/** Backend → UI events (§10.2) that affect the whole app. */
 function useGlobalEvents() {
   // The state of the last sync status, to tell when a round ends.
   const lastSync = useRef<SyncState | null>(null);
   const chromePushed = useRef(false);
 
   useBackendEvent("vault://locked", ({ reason }) => {
-    // HOST-14: the readings are not kept behind the lock screen.
+    // The readings are not kept behind the lock screen.
     clearReadouts();
     useApp.setState({ lockReason: reason });
     useApp.getState().setPhase("locked");
@@ -287,7 +284,6 @@ function useWindowChrome() {
   }, [floating]);
 }
 
-/** Feeds the backend's idle auto-lock timer (SEC-02) with user activity, at most every 20 s. */
 function useActivityPing(enabled: boolean) {
   const last = useRef(0);
   useEffect(() => {

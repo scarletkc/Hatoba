@@ -1,6 +1,6 @@
 # AI provider logos
 
-Settings → AI shows these logos for the brand of each provider, found from its base URL (AI-01). The files are unchanged from [Simple Icons](https://simpleicons.org) 16.36.0 and are all CC0-1.0; `ProviderIcon.module.css` uses them as masks and paints them in each brand's color.
+Settings → AI shows these logos for the brand of each provider, found from its base URL. The files are unchanged from [Simple Icons](https://simpleicons.org) 16.36.0 and are all CC0-1.0; `ProviderIcon.module.css` uses them as masks and paints them in each brand's color.
 
 | File | Logo |
 |---|---|

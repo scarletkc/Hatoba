@@ -69,17 +69,10 @@ interface Data {
   settings: AiSettingsView;
 }
 
-/** Replaces the item with the same ID, or appends it. */
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   return list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? item : x)) : [...list, item];
 }
 
-/**
- * Settings → AI (spec §13): providers and their models (AI-01 to AI-04), Continue with ChatGPT (AI-52), the default model (AI-05),
- * web search (AI-14), custom instructions (AI-36), whether messages send the terminal screen by
- * default (AI-46), the judge of Auto mode (AI-47), and the permission mode and saved approvals of this
- * device (AI-16, AI-19).
- */
 export function AiPane() {
   const t = useT();
   const [data, setData] = useState<Data | null>(null);
@@ -117,13 +110,11 @@ export function AiPane() {
     setLoadError,
   );
 
-  /** Shows a change of the lists that a dialog has saved. */
   const edit = (next: Data) => {
     reads.edited();
     commit(next);
   };
 
-  /** Stores the fields in `patch` of the synced settings. On failure the pane shows what the backend has. */
   const saveSettings = async (patch: Partial<AiSettingsView>) => {
     const cur = dataRef.current;
     if (!cur) return;
@@ -135,7 +126,6 @@ export function AiPane() {
     }
   };
 
-  /** After providers were added, edited, or deleted: keeps the default model pointing at a model that exists. */
   const setProviders = (providers: AiProviderView[]) => {
     const cur = dataRef.current;
     if (!cur) return;
@@ -406,10 +396,6 @@ function ProviderRow({
   );
 }
 
-/**
- * A model picker with `choices` grouped by provider, for the default model (AI-05) and the judge of Auto mode
- * (AI-47). With `noneLabel`, a first entry chooses no model.
- */
 function ModelSelect({
   choices,
   value,
@@ -420,9 +406,7 @@ function ModelSelect({
 }: {
   choices: ModelChoice[];
   value: AiModelRef | null;
-  /** Names the button. */
   label: string;
-  /** Shows while no model is chosen. */
   placeholder: string;
   noneLabel?: string;
   onChange: (ref: AiModelRef | null) => void;
@@ -471,7 +455,6 @@ function ModelSelect({
   );
 }
 
-/** What **Test** beside the judge shows (AI-47), for the judge it ran with. */
 type JudgeTest = { judge: AiModelRef } & (
   { state: "running" } | { state: "done"; outcomes: AiJudgeSampleOutcome[] } | { state: "error"; message: string }
 );
@@ -512,13 +495,11 @@ const DECISION_LABEL: Record<AiJudgeDecision, MessageKey> = {
   ask: "aiSettings.judge.decision.ask",
 };
 
-/** A sample the judge answered with the decision expected; a failure, which asks, does not count. */
 const asExpected = (o: AiJudgeSampleOutcome) => o.verdict.failure === null && o.verdict.decision === o.expected;
 
 /**
- * AI-47: the judge of Auto mode, which syncs: a model of any provider, System One ones included, or none, which
- * leaves Auto unavailable. **Test** runs sample calls with the judge the picker shows and counts the decisions that
- * match the ones expected, since probabilities differ between backends; **Details** lists each one.
+ * **Test** counts the decisions that match the ones expected, since probabilities differ between
+ * backends.
  */
 function JudgeSection({
   providers,
@@ -531,12 +512,10 @@ function JudgeSection({
 }) {
   const t = useT();
   const [test, setTest] = useState<JudgeTest | null>(null);
-  /** Whether the samples of the test's outcome show; each test starts with them hidden. */
   const [details, setDetails] = useState(false);
   /** Bumped by each test, so that only the last one's answer shows. */
   const generation = useRef(0);
   const choices = judgeChoices(providers);
-  // A test shows only while its judge is the one chosen.
   const shown = test && sameRef(test.judge, value) ? test : null;
 
   const run = async () => {
@@ -586,9 +565,8 @@ function JudgeSection({
 }
 
 /**
- * The outcome of **Test** beside the judge (AI-47): how many samples came out as expected, and under **Details** each
- * sample with the decision expected, the judge's, and its answers or why it gave none. A sample that ran when it
- * should have asked is red, one that asked when it could have run orange (it only costs a click).
+ * A sample that ran when it should have asked is red, one that asked when it could have run orange (it
+ * only costs a click).
  */
 function JudgeTestResult({ test, details, onDetails }: { test: JudgeTest; details: boolean; onDetails: () => void }) {
   const t = useT();
@@ -633,7 +611,6 @@ function JudgeTestResult({ test, details, onDetails }: { test: JudgeTest; detail
   );
 }
 
-/** **Details** of a test's outcome: each sample with the decision expected, the judge's, and its answers. */
 function JudgeSamples({ outcomes }: { outcomes: AiJudgeSampleOutcome[] }) {
   const t = useT();
   return (
@@ -675,14 +652,9 @@ function JudgeSamples({ outcomes }: { outcomes: AiJudgeSampleOutcome[] }) {
   );
 }
 
-/** How long after the last keystroke custom instructions are saved. */
 const INSTRUCTIONS_SAVE_MS = 800;
 
-/**
- * AI-36: custom instructions, sent with every request. Saved a moment after typing stops, when the
- * box loses focus, and when the pane closes, unless they are over the limit. A change synced from
- * another device shows while the box is not being edited.
- */
+/** A change synced from another device shows while the box is not being edited. */
 function InstructionsSection({ value, onSave }: { value: string; onSave: (text: string) => void }) {
   const t = useT();
   const [draft, setDraft] = useState(value);
@@ -736,11 +708,9 @@ const ALLOWANCE_ICON: Record<string, string> = {
   send_input: "keyboard",
 };
 
-/** AI-19: the approvals saved with Always Allow on approval cards, as rows that Remove deletes. */
 function SavedApprovals() {
   const t = useT();
   const list = useAllowances((st) => st.list);
-  // TELNET-04: approvals on a Telnet host are saved for it too.
   const hosts = useAllHosts();
   useEffect(() => {
     savedAllowances().catch((e) => toast(aiErrorMessage(t, e), "error"));
@@ -785,10 +755,6 @@ function SavedApprovals() {
   );
 }
 
-/**
- * Settings that stay on this device and are not synced: the permission mode (AI-16) and the saved approvals
- * (AI-19). Auto (AI-47) is offered once a judge is chosen (`judge`; null until the AI settings are read).
- */
 function DeviceSection({ judge }: { judge: boolean | null }) {
   const t = useT();
   const [prefs, setPrefs] = usePrefs();

@@ -20,7 +20,7 @@
   font-weight: 600;
 }
 
-/* AI-24: the search field; the field shows focus with its ring. */
+/* The search field; the field shows focus with its ring. */
 /* A SearchField across the top of the list. */
 .search {
   flex: none;
@@ -110,7 +110,7 @@
   white-space: nowrap;
 }
 
-/* AI-07: as the tab bar marks a tab whose conversation runs or waits for approval. */
+/* As the tab bar marks a tab whose conversation runs or waits for approval. */
 .activity {
   display: inline-flex;
   flex: none;

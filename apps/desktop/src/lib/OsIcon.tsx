@@ -2,7 +2,6 @@ import { Icon } from "@hatoba/ui";
 import { cx } from "./cx";
 import s from "./OsIcon.module.css";
 
-/** The OS ids the backend reports (HOST-11) and the names shown on hover. */
 const OS_NAMES = new Map([
   ["ubuntu", "Ubuntu"],
   ["debian", "Debian"],
@@ -19,11 +18,6 @@ function Glyph({ os, icon }: { os: string | null; icon?: string }) {
   return <Icon name="hard-drives" className={s.server} />;
 }
 
-/**
- * HOST-11: the logo of the host's OS, or a generic server when it is unknown, with a status
- * badge (a CSS color) in the bottom-right corner. `icon` shows that Phosphor icon instead, as a local
- * tab's terminal (§7.5).
- */
 export function OsIcon({ os, badge, icon }: { os: string | null; badge: string; icon?: string }) {
   const name = os === null ? undefined : OS_NAMES.get(os);
   return (

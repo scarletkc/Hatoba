@@ -40,7 +40,7 @@ const status = (server_id: string, state: McpServerStatus["state"], tools = 0): 
   resources: [],
 });
 
-describe("/mcp (AI-30)", () => {
+describe("/mcp", () => {
   const servers = [server("b", "github"), server("a", "filesystem"), server("c", "local", false)];
 
   it("lists the servers enabled on this device by name, with their state and tools", () => {
@@ -71,7 +71,7 @@ describe("/mcp (AI-30)", () => {
     expect(failedServers([])).toEqual([]);
   });
 
-  it("offers the prompts and resources of the running servers the conversation uses (AI-50, AI-51)", () => {
+  it("offers the prompts and resources of the running servers the conversation uses", () => {
     const prompt = { name: "review", title: null, description: "", arguments: [] };
     const resource = { uri: "repo://x/README.md", name: "README.md", title: null, description: "", mime_type: null };
     const running = { ...status("b", "running"), prompts: [prompt], resources: [resource] };
@@ -81,7 +81,6 @@ describe("/mcp (AI-30)", () => {
       prompts: [{ serverId: "b", server: "github", prompt, command: "mcp__github__review" }],
       resources: [{ serverId: "b", server: "github", resource }],
     });
-    // Two running servers of one name offer two commands, numbered by id.
     const twins = [server("y", "docs"), server("x", "docs")];
     const both = { x: { ...running, server_id: "x" }, y: { ...running, server_id: "y" } };
     expect(menuSources(twins, both, []).prompts.map((p) => [p.serverId, p.command])).toEqual([

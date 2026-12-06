@@ -1,6 +1,3 @@
-//! Port forwarding rules: local (FWD-01), remote (FWD-03) and dynamic SOCKS (FWD-04), with
-//! auto-start (FWD-02), which run on the host's connection ([`crate::connection`], FWD-05).
-
 use hatoba_core::model::{ForwardKind, Item, PortForward};
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
@@ -26,7 +23,6 @@ fn view(id: &str, f: &PortForward) -> ForwardView {
     }
 }
 
-/// Every host's forwards, by host and then by bind and destination port.
 #[tauri::command]
 #[specta::specta]
 pub fn forwards_list_all(state: State<'_, AppState>) -> AppResult<Vec<ForwardView>> {
@@ -119,7 +115,6 @@ pub fn forward_save(
     Ok(saved)
 }
 
-/// Deletes the rule, and stops it where it runs.
 #[tauri::command]
 #[specta::specta]
 pub fn forward_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
@@ -137,9 +132,8 @@ pub fn forward_delete(app: AppHandle, state: State<'_, AppState>, id: String) ->
     Ok(())
 }
 
-/// Starts the saved forward on the host's connection (SSH-16), which signs in with `options`
-/// when no tab or forward has it open, and returns the port it listens on (on the server for a
-/// remote forward).
+/// Signs in with `options` when no tab or forward has it open, and returns the port it listens on
+/// (on the server for a remote forward).
 #[tauri::command]
 #[specta::specta]
 pub async fn forward_start(
@@ -162,14 +156,12 @@ pub async fn forward_start(
     connection::start(&app, &host_id, &forward_id, &overrides).await
 }
 
-/// Stops the forward; the host's connection closes when no tab or forward is left on it.
 #[tauri::command]
 #[specta::specta]
 pub fn forward_stop(app: AppHandle, host_id: String, forward_id: String) {
     connection::stop(&app, &host_id, &forward_id);
 }
 
-/// Every saved host's open connection, with the forwards on it.
 #[tauri::command]
 #[specta::specta]
 pub fn connections_list(state: State<'_, AppState>) -> ConnectionsEvent {

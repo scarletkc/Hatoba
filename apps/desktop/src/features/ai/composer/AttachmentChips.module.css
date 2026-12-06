@@ -1,4 +1,4 @@
-/* AI-10: the terminal selection, as a chip in the input area and a card above the user's message. */
+/* The terminal selection, as a chip in the input area and a card above the user's message. */
 
 /* The preview is placed against this row, so it never runs past the panel. */
 .attachments {
@@ -55,7 +55,7 @@
   color: var(--accent);
 }
 
-/* An attachment's size (AI-35), quieter than a warning badge. */
+/* An attachment's size, quieter than a warning badge. */
 .size {
   flex: none;
   color: var(--fg3);
@@ -151,7 +151,7 @@
   color: var(--fg2);
 }
 
-/* Paste as Text (AI-35), at the foot's end. */
+/* Paste as Text, at the foot's end. */
 .previewAction {
   flex: none;
   margin-left: auto;

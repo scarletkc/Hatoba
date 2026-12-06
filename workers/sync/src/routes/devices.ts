@@ -26,7 +26,6 @@ devicesRoutes.get("/devices", requireSession(), async (c) => {
   return c.json({ devices: results.map((row) => ({ ...row, current: row.device_id === currentDeviceId })) });
 });
 
-/** Revokes every session of a device (including the caller's own device). Idempotent. */
 devicesRoutes.delete("/devices/:device_id", requireSession(), async (c) => {
   const deviceId = c.req.param("device_id");
   if (!ID_PATTERN.test(deviceId)) throw invalid("device_id", "has an invalid format");

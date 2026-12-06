@@ -1,6 +1,3 @@
-/** History search (AI-24). */
-
-/** How long the search field waits after the last keystroke before it asks Rust. */
 export const SEARCH_DEBOUNCE_MS = 250;
 
 export interface TextPart {
@@ -8,7 +5,6 @@ export interface TextPart {
   match: boolean;
 }
 
-/** `text` split into the parts that match `query` (case-insensitive) and the parts between them. */
 export function highlightParts(text: string, query: string): TextPart[] {
   const q = query.trim();
   if (!q || !text) return text ? [{ text, match: false }] : [];
@@ -26,7 +22,6 @@ export function highlightParts(text: string, query: string): TextPart[] {
   return parts;
 }
 
-/** A snippet on one line: whitespace runs, including line breaks, become one space. */
 export function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }

@@ -1,4 +1,4 @@
-/* The change an edit_file or write_file call makes, on its approval card (AI-39, AI-40). */
+/* The change an edit_file or write_file call makes, on its approval card. */
 
 .change {
   display: flex;
@@ -20,7 +20,7 @@
   color: var(--fg2);
 }
 
-/* The whole path, wrapped: the card hides nothing of a call's input (AI-17). */
+/* The whole path, wrapped: the card hides nothing of a call's input. */
 .path {
   min-width: 0;
   font-family: var(--font-mono);

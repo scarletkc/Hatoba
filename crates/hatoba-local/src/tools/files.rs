@@ -1,12 +1,12 @@
-//! The file tools on Windows itself (AI-38…41, §7.5), where the hosts' `sh` scripts cannot run:
-//! the same operations as `hatoba_ssh::remote_file`, with the same results and errors, done with
-//! the file system calls. Paths are taken as the scripts take them: `~`, `~/…` and a relative
-//! path from the home directory. They are shown with forward slashes, which Windows accepts too,
-//! so a path the model copies from a result works in the next call.
+//! On Windows itself, where the hosts' `sh` scripts cannot run: the same operations as
+//! `hatoba_ssh::remote_file`, with the same results and errors, done with the file system
+//! calls. Paths are taken as the scripts take them: `~`, `~/…` and a relative path from the
+//! home directory. They are shown with forward slashes, which Windows accepts too, so a
+//! path the model copies from a result works in the next call.
 //!
-//! A write replaces an existing file's content in place, so it keeps its attributes, its owner
-//! and the links to it, and creates a missing one, as the scripts do. The checks that the file is
-//! what the caller expects come right before it.
+//! A write replaces an existing file's content in place, so it keeps its attributes, its
+//! owner and the links to it, and creates a missing one, as the scripts do. The checks that
+//! the file is what the caller expects come right before it.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -38,7 +38,6 @@ pub fn resolve(path: &str, home: &Path) -> PathBuf {
     }
 }
 
-/// `/c/Users/…` as `C:/Users/…`.
 #[cfg(windows)]
 fn git_bash_drive(path: &str) -> Option<String> {
     let rest = path.strip_prefix('/')?;
@@ -54,7 +53,6 @@ fn git_bash_drive(path: &str) -> Option<String> {
     })
 }
 
-/// How a result names a path: with forward slashes, and the drive letter in capitals, on Windows.
 pub fn shown(path: &Path) -> String {
     let text = path.to_string_lossy();
     if cfg!(windows) {
@@ -91,7 +89,6 @@ fn io_error(e: &io::Error) -> RemoteFileError {
     }
 }
 
-/// A file to read: what the read script checks first.
 fn readable(file: &Path) -> Result<fs::Metadata, RemoteFileError> {
     let link = fs::symlink_metadata(file).map_err(|e| io_error(&e))?;
     let meta = match fs::metadata(file) {
@@ -121,7 +118,6 @@ fn mode_of(_meta: &fs::Metadata) -> Option<u32> {
     None
 }
 
-/// Reads the file at `path`, refusing one larger than `max` bytes.
 pub fn read(path: &str, max: u64, home: &Path) -> Result<RemoteFile, RemoteFileError> {
     check_path(path)?;
     let file = resolve(path, home);
@@ -143,8 +139,6 @@ pub fn read(path: &str, max: u64, home: &Path) -> Result<RemoteFile, RemoteFileE
     })
 }
 
-/// Reads at most `max` bytes of the file at `path` from the start of line `from` (1-based), with
-/// the file's line count.
 pub fn read_lines(
     path: &str,
     from: u64,
@@ -222,7 +216,6 @@ pub fn list_dir(path: &str, max: u64, home: &Path) -> Result<RemoteDir, RemoteFi
     })
 }
 
-/// Whether the file holds what `expect` says, right before a write.
 fn expected(file: &Path, exists: bool, expect: Expect<'_>) -> Result<(), RemoteFileError> {
     match expect {
         Expect::Any => Ok(()),

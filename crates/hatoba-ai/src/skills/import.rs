@@ -1,10 +1,6 @@
-//! What folder and `.zip` import share: path rules, collecting the files a source lists, and
-//! turning them into a [`SkillImport`] while reading as little as possible.
-//!
-//! A source first lists its files with a [`Collector`] (checking every path), then calls
-//! [`assemble`] with the files relative to the skill's folder and a reader. `assemble` reads
-//! `SKILL.md` first, stops there when the file count or total size is over the limits, and reads
-//! at most [`MAX_FILE_BYTES`] + 1 bytes of any other file, however large it claims to be.
+//! `assemble` reads `SKILL.md` first, stops there when the file count or total size is over the
+//! limits, and reads at most [`MAX_FILE_BYTES`] + 1 bytes of any other file, however large it
+//! claims to be.
 
 use std::collections::HashSet;
 
@@ -16,30 +12,23 @@ use super::{
     SkillFileData, SkillImport, SkillIssue, SkillPackage, SkipReason, SkippedFile, valid_name,
 };
 
-/// Components in a path, the file name included.
 pub(super) const MAX_PATH_DEPTH: usize = 10;
-/// Bytes in a normalized path.
 const MAX_PATH_BYTES: usize = 256;
-/// Characters of an offending path kept in an [`SkillIssue::UnsafePath`].
 const SHOWN_PATH_CHARS: usize = 120;
 
-/// A file a source lists: its normalized path, its declared size and how to read it.
 pub(super) struct Entry<H> {
     pub path: String,
     pub declared: u64,
     pub handle: H,
 }
 
-/// What a reader returned for one file.
 pub(super) enum Read {
-    /// Up to the requested number of bytes.
     Bytes(Vec<u8>),
     /// The file cannot be read as stored (a `.zip` entry with an unsupported compression method
     /// or encryption). Skipped like a file that is not text; for `SKILL.md` it is an error.
     Unreadable,
 }
 
-/// Directory names that never hold skill files: macOS archive junk and version control data.
 pub(super) fn ignored_dir(name: &str) -> bool {
     name == "__MACOSX" || name == ".git"
 }
@@ -50,9 +39,6 @@ fn ignored(path: &str) -> bool {
     last == ".DS_Store" || last == "Thumbs.db" || parts.any(ignored_dir)
 }
 
-/// The path with forward slashes, `.` and empty parts dropped, or `None` when it is not a safe
-/// relative path: it has a `..` part, starts at the root, a drive (`C:`) or a share (`\\host`),
-/// holds a control character, or is deeper or longer than the limits.
 pub(super) fn normalize_path(raw: &str) -> Option<String> {
     if raw.chars().any(char::is_control) {
         return None;
@@ -86,7 +72,6 @@ pub(super) fn normalize_path(raw: &str) -> Option<String> {
     (path.len() <= MAX_PATH_BYTES).then_some(path)
 }
 
-/// A path for an issue message: cut, with control characters replaced.
 pub(super) fn shown_path(raw: &str) -> String {
     raw.chars()
         .take(SHOWN_PATH_CHARS)
@@ -94,8 +79,6 @@ pub(super) fn shown_path(raw: &str) -> String {
         .collect()
 }
 
-/// Collects the files of a source. Directories and symbolic links are never added; files in
-/// ignored places are dropped; unsafe or duplicate paths become issues.
 pub(super) struct Collector<H> {
     entries: Vec<Entry<H>>,
     issues: Vec<SkillIssue>,
@@ -135,7 +118,6 @@ impl<H> Collector<H> {
             .push(SkillIssue::UnsafePath(shown_path(raw_path)));
     }
 
-    /// Files collected so far.
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -161,7 +143,6 @@ fn as_text(bytes: &[u8], truncated: bool) -> Option<&str> {
     }
 }
 
-/// The issue for a description that is empty or too long, judged without surrounding whitespace.
 pub(super) fn trimmed_description_issue(description: &str) -> Option<SkillIssue> {
     let description = description.trim();
     if description.is_empty() {
@@ -171,8 +152,6 @@ pub(super) fn trimmed_description_issue(description: &str) -> Option<SkillIssue>
     (chars > MAX_DESCRIPTION_CHARS).then_some(SkillIssue::DescriptionTooLong(chars))
 }
 
-/// Takes `name` and `description` out of the frontmatter fields, with their issues. A name that
-/// is missing is an empty one; a description is trimmed.
 fn take_name_and_description(fields: &mut Map<String, Value>) -> (String, String, Vec<SkillIssue>) {
     let mut issues = Vec::new();
     let name = match fields.remove("name") {
@@ -214,11 +193,8 @@ fn without_import(issues: Vec<SkillIssue>) -> SkillImport {
     }
 }
 
-/// Builds the import from the files of a skill, with paths relative to its folder.
-///
-/// `issues` are those found while listing. `stop_at_skill_md` leaves every file but `SKILL.md`
-/// unread (the source already knows the skill is over a limit). `read(handle, limit)` returns
-/// at most `limit` bytes of a file.
+/// `stop_at_skill_md` leaves every file but `SKILL.md` unread (the source already knows the skill
+/// is over a limit).
 pub(super) fn assemble<H>(
     mut entries: Vec<Entry<H>>,
     mut issues: Vec<SkillIssue>,

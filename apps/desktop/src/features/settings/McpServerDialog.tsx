@@ -45,7 +45,6 @@ import s from "./McpSection.module.css";
 
 type Rejected = Partial<Record<"name" | "command" | "url" | "general", string>>;
 
-/** The label of each template's token link (AI-44). */
 const TOKEN_LINK: Record<McpTemplateId, MessageKey> = {
   github: "aiSettings.mcp.tpl.github.token",
   linear: "aiSettings.mcp.tpl.linear.token",
@@ -54,19 +53,13 @@ const TOKEN_LINK: Record<McpTemplateId, MessageKey> = {
 };
 
 interface TokenLink {
-  /** The row the link sits under. */
   uid: number;
   label: MessageKey;
   url: string;
 }
 
-/** The id of a row's name or value field, which a save with a problem in that row focuses. */
 const rowFieldId = (prefix: string, uid: number, part: "key" | "value"): string => `${prefix}-${part}-${uid}`;
 
-/**
- * Add or edit one MCP server (AI-29). Saved straight to the backend.
- * A template (AI-44) only fills in the form of a new server and adds its token link; saving is the same.
- */
 export function McpServerDialog({
   server,
   template = null,
@@ -74,11 +67,8 @@ export function McpServerDialog({
   onClose,
   onSaved,
 }: {
-  /** null adds a server. */
   server: McpServerView | null;
-  /** Fills in the form of a new server. */
   template?: McpTemplate | null;
-  /** The names of the other saved servers. */
   otherNames: string[];
   onClose: () => void;
   onSaved: (saved: McpServerView) => void;
@@ -348,7 +338,6 @@ export function McpServerDialog({
   );
 }
 
-/** Environment variables or headers: a name and a value that behaves like an API key (AI-01, AI-29). */
 function SecretRows({
   kind,
   rows,
@@ -361,11 +350,8 @@ function SecretRows({
   kind: SecretKind;
   rows: SecretRow[];
   problems: (SecretRowProblem | null)[];
-  /** Makes the ids of the fields (`rowFieldId`). */
   idPrefix: string;
-  /** The row whose value field takes the focus when the dialog opens. */
   valueFocusUid: number | null;
-  /** A template's link to where its token is created. */
   tokenLink: TokenLink | null;
   onChange: (rows: SecretRow[]) => void;
 }) {

@@ -1,8 +1,5 @@
-//! Shared helpers for the integration tests: a throw-away OpenSSH `sshd`, a
-//! recording host key verifier and small stream utilities.
-//!
-//! The sshd tests only run when `HATOBA_SSH_IT=1` is set (CI runners may lack
-//! sshd); without it `SshdServer::start()` prints a note and returns `None`.
+//! The sshd tests only run when `HATOBA_SSH_IT=1` is set (CI runners may lack sshd); without it
+//! `SshdServer::start()` prints a note and returns `None`.
 #![allow(dead_code)]
 
 pub mod ask_server;
@@ -34,8 +31,6 @@ pub fn fixture(name: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// `AuthMethod::PrivateKey` built from a fixture (parsed with the crate's own parser,
-/// exactly like the app will store it).
 pub fn key_auth(fixture_name: &str, passphrase: Option<&str>) -> AuthMethod {
     let parsed = parse_private_key(&fixture(fixture_name), passphrase)
         .unwrap_or_else(|e| panic!("{fixture_name}: {e}"));
@@ -47,10 +42,8 @@ pub fn key_auth(fixture_name: &str, passphrase: Option<&str>) -> AuthMethod {
     }
 }
 
-/// Host key verifier that records every call.
 pub struct Verifier {
     pub accept: bool,
-    /// Simulated user think time before answering.
     pub delay: Duration,
     pub calls: Mutex<Vec<(String, u16, HostKeyInfo)>>,
 }
@@ -124,7 +117,6 @@ fn current_user() -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-/// Creates the password test user once per process (root only).
 fn ensure_password_user() -> bool {
     static ONCE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ONCE.get_or_init(|| {
@@ -162,7 +154,6 @@ fn ensure_password_user() -> bool {
     })
 }
 
-/// Which host key type the test server presents.
 #[derive(Clone, Copy)]
 pub enum HostKeyType {
     Ed25519,
@@ -174,17 +165,13 @@ pub struct SshdServer {
     child: Child,
     pub port: u16,
     pub dir: tempfile::TempDir,
-    /// User that the fixture keys log in as (the user running the tests).
     pub key_user: String,
-    /// Dedicated user with a known password (only when running as root).
     pub password_user: Option<(&'static str, &'static str)>,
-    /// `SHA256:...` of the server host key as printed by `ssh-keygen -l`.
     pub host_fingerprint: String,
     pub host_key_type: &'static str,
 }
 
 impl SshdServer {
-    /// Starts sshd, or returns `None` (after printing why) if the integration tests are disabled.
     pub fn start() -> Option<Self> {
         Self::start_with(HostKeyType::Ed25519)
     }
@@ -193,13 +180,10 @@ impl SshdServer {
         Self::start_configured(host_key, "")
     }
 
-    /// Like [`Self::start_with`], with `extra` lines at the end of `sshd_config`.
     pub fn start_configured(host_key: HostKeyType, extra: &str) -> Option<Self> {
         Self::start_sshd(host_key, 100, extra)
     }
 
-    /// Starts sshd allowing `max_sessions` sessions per connection (`MaxSessions`): shells, exec
-    /// channels and SFTP together.
     pub fn start_max_sessions(max_sessions: u32) -> Option<Self> {
         Self::start_sshd(HostKeyType::Ed25519, max_sessions, "")
     }
@@ -244,7 +228,6 @@ impl SshdServer {
             .unwrap()
             .to_owned();
 
-        // Every fixture key may log in.
         let mut pubs: Vec<_> =
             fs::read_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/keys"))
                 .unwrap()
@@ -333,7 +316,6 @@ impl SshdServer {
         fs::read_to_string(self.dir.path().join("sshd.log")).unwrap_or_default()
     }
 
-    /// Kills sshd and all its connection processes' parent; existing connections drop.
     pub fn kill(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
@@ -352,7 +334,6 @@ impl SshdServer {
         .unwrap_or_else(|e| panic!("connect with {fixture_name}: {e}"))
     }
 
-    /// Scratch directory for SFTP tests (created inside the server dir).
     pub fn area(&self, name: &str) -> PathBuf {
         let p = self.dir.path().join(name);
         fs::create_dir_all(&p).unwrap();
@@ -386,7 +367,6 @@ impl Drop for SshdServer {
     }
 }
 
-/// Reads shell events until `done(&collected)` holds; panics on timeout.
 pub async fn read_until(
     rx: &mut Receiver<ShellEvent>,
     timeout: Duration,
@@ -417,10 +397,6 @@ pub fn contains(haystack: &[u8], needle: &str) -> bool {
     String::from_utf8_lossy(haystack).contains(needle)
 }
 
-// ---------------------------------------------------------------------------
-// A TCP proxy whose connections can be cut or silenced, to simulate network faults.
-// ---------------------------------------------------------------------------
-
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener as TokioListener;
@@ -434,7 +410,6 @@ pub struct Proxy {
 }
 
 impl Proxy {
-    /// Forwards `127.0.0.1:<port>` to `upstream_port`.
     pub async fn start(upstream_port: u16) -> Self {
         let listener = TokioListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -467,12 +442,10 @@ impl Proxy {
         }
     }
 
-    /// Keeps connections open but silently discards all traffic in both directions.
     pub fn blackhole(&self) {
         self.blackhole.store(true, Ordering::SeqCst);
     }
 
-    /// Closes every connection (peers see EOF).
     pub fn sever(&self) {
         self.sever.cancel();
     }
@@ -510,7 +483,6 @@ async fn pump(
     }
 }
 
-/// Deterministic pseudo-random bytes (xorshift), so file contents are reproducible.
 pub fn pseudo_random(len: usize, seed: u64) -> Vec<u8> {
     let mut x = seed | 1;
     let mut out = Vec::with_capacity(len + 8);

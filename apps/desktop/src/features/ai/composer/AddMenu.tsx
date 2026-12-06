@@ -32,7 +32,6 @@ import { failedServers, loadMcp, toolsMenuRows, transportLabel, useMcp, type Too
 import { sendsScreen, useAi, type Slot } from "../store";
 import s from "./AddMenu.module.css";
 
-/** The lists that take the + menu's place. */
 type List = "skills" | "tools";
 type View = "main" | List;
 
@@ -42,12 +41,6 @@ const STATE_LABEL: Record<Exclude<McpServerState, "running">, MessageKey> = {
   failed: "ai.tools.failed",
 };
 
-/**
- * The input area's + menu: Add Text Files (AI-35), Slash Commands, which starts the box with `/` and so opens the menu
- * of AI-50, Send Terminal Screen for this conversation (AI-46), and two lists that take the menu's place when chosen,
- * each with a first row that goes back: Skills, whose skills start the box with their command (AI-50), and MCP Tools,
- * the MCP servers that `/mcp` shows too (AI-30). `onCommand`: start the box with `/`, or with a skill's command.
- */
 export function AddButton({
   slotId,
   slot,
@@ -62,7 +55,6 @@ export function AddButton({
   const t = useT();
   const ref = useRef<HTMLButtonElement>(null);
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  // Without a connected terminal, the screen switch is off and disabled, with a note under it.
   const terminal = useTabs((st) => st.tabs.some((x) => x.id === slotId && x.status === "connected"));
   const servers = useMcp((st) => st.servers);
   const status = useMcp((st) => st.status);
@@ -70,7 +62,6 @@ export function AddButton({
     () => (servers ? toolsMenuRows(servers, status, slot.mcpOff) : []),
     [servers, status, slot.mcpOff],
   );
-  // AI-32: a server the conversation uses failed.
   const failed = failedServers(rows).length > 0;
   const label = failed ? `${t("ai.add")} · ${t("ai.tools.someFailed")}` : t("ai.add");
 
@@ -134,9 +125,6 @@ export function AddButton({
   );
 }
 
-/**
- * AI-50 `/mcp`: the MCP servers of `McpList`, above the input box.
- */
 export function McpPopover({
   slotId,
   slot,
@@ -158,12 +146,6 @@ export function McpPopover({
   );
 }
 
-/**
- * The MCP servers enabled on this device with their state (AI-32) and, for one that failed, its error and the last
- * lines of its stderr, a switch that turns each off for this conversation until the app quits (AI-30), and the way to
- * Settings → AI. `/mcp` shows them, and the + menu's tools menu, whose first row (`head`) goes back. `onManage`: the
- * menu closes for the settings.
- */
 function McpList({
   slotId,
   slot,
@@ -215,7 +197,6 @@ function McpList({
   );
 }
 
-/** Settings → AI, where the skills and the MCP servers are managed. */
 function ManageItem({ onManage }: { onManage: () => void }) {
   const t = useT();
   return (
@@ -234,11 +215,6 @@ function ManageItem({ onManage }: { onManage: () => void }) {
   );
 }
 
-/**
- * A menu of buttons and switches above `anchor`, kept inside the window, whose first item takes the focus. A click
- * outside it, Esc and the window losing focus close it; ↑/↓ move between its items. `trigger` is a selector for the
- * button that opened it, which toggles it itself. `layoutKey` changes when its height may have changed.
- */
 function Popover({
   anchor,
   label,
@@ -315,7 +291,6 @@ function Popover({
     };
   }, [onClose, trigger]);
 
-  // ↑/↓ move between the menu's items.
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const el = ref.current;
     if (!el || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return;
@@ -343,7 +318,6 @@ function Popover({
   );
 }
 
-/** The menu's items that take the focus, in order: its buttons and its switches. */
 function items(el: HTMLElement): HTMLElement[] {
   return Array.from(el.querySelectorAll<HTMLElement>("[data-item]:not(:disabled), [role=switch]:not(:disabled)"));
 }
@@ -360,7 +334,6 @@ function MainView({
   slotId: string;
   slot: Slot;
   rows: ToolsMenuRow[];
-  /** Whether the tab is connected: without a terminal, the screen switch is off and disabled. */
   terminal: boolean;
   onAddFiles: () => void;
   onCommand: (skill: string | null) => void;
@@ -387,7 +360,6 @@ function MainView({
   };
 
   if (view !== "main") {
-    // The item that opened the list, as its first row, takes it back.
     const head = (
       <button
         ref={backRow}
@@ -403,7 +375,6 @@ function MainView({
       </button>
     );
     return (
-      // ← goes back to the menu.
       <div
         className={s.view}
         onKeyDown={(e) => {
@@ -421,7 +392,6 @@ function MainView({
     );
   }
 
-  /** An item that opens a list in the menu's place, with → too. */
   const listItem = (list: List, icon: string, label: string, extra: ReactNode, title?: string) => (
     <button
       ref={(el) => {
@@ -495,7 +465,6 @@ function MainView({
   );
 }
 
-/** The + menu's Skills: the enabled skills, each of which starts the box with its command (AI-50). */
 function SkillList({
   head,
   onPick,

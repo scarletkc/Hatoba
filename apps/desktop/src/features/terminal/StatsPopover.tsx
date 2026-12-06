@@ -20,17 +20,11 @@ import {
 } from "./stats";
 import s from "./StatsPopover.module.css";
 
-/** The charts span the popover's content width. */
 const CHART_WIDTH = 276;
 const CHART_HEIGHT = 34;
-/** The network chart's scale never drops below 1 KB/s, so an idle line stays flat at the bottom. */
+/** So an idle line stays flat at the bottom. */
 const MIN_RATE_SCALE = 1024;
 
-/**
- * The status bar's resource usage popover (TERM-12): CPU and network over the last few minutes,
- * memory, swap and the root filesystem, and the switch that hides it for this host. Pointing at a
- * chart shows every value as it was at that reading.
- */
 export function StatsPopover({
   anchor,
   stats,
@@ -42,7 +36,6 @@ export function StatsPopover({
   stats: SessionStats | undefined;
   onRetry(): void;
   onHide(): void;
-  /** `restoreFocus` is true when closed from the keyboard, so typing can continue in the terminal. */
   onClose: (restoreFocus: boolean) => void;
 }) {
   const t = useT();
@@ -207,7 +200,6 @@ function DiskSection({ reading }: { reading: StatsReading }) {
   );
 }
 
-/** A labelled meter: `3.1 GB / 7.8 GB  41%`, the fill turning orange and then red as it fills. */
 function Usage({
   label,
   sub,

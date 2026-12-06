@@ -1,5 +1,3 @@
-//! System sleep detection for auto-lock (SEC-02).
-//!
 //! Windows registers a suspend/resume callback so the vault is locked *before* the machine
 //! sleeps or hibernates. Every platform also runs a wall-clock gap detector as a fallback: if the
 //! process was frozen for much longer than its tick, the system was asleep.
@@ -7,7 +5,6 @@
 use std::time::{Duration, SystemTime};
 use tokio::sync::mpsc;
 
-/// Starts sleep detection; the returned channel yields once per detected suspend.
 pub fn watch_sleep() -> mpsc::UnboundedReceiver<()> {
     let (tx, rx) = mpsc::unbounded_channel();
     #[cfg(target_os = "windows")]

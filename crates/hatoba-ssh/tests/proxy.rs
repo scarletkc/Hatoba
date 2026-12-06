@@ -1,5 +1,4 @@
-//! Connections through SOCKS5 and HTTP CONNECT proxies (SSH-13), against the scripted
-//! in-process SSH server and small proxies written here. No sshd needed.
+//! Runs against the scripted in-process SSH server and small proxies written here. No sshd needed.
 
 mod common;
 
@@ -23,16 +22,13 @@ const SERVER_NAME: &str = "ssh.hatoba.test";
 
 struct TestProxy {
     port: u16,
-    /// Targets asked for, as `host:port`.
     targets: Arc<Mutex<Vec<String>>>,
 }
 
 #[derive(Clone, Copy)]
 struct Behaviour {
     kind: ProxyKind,
-    /// Username and password the proxy wants.
     credentials: Option<(&'static str, &'static str)>,
-    /// Confirm before connecting, like proxies that only then try the server.
     confirm_first: bool,
 }
 
@@ -51,7 +47,6 @@ impl TestProxy {
     }
 }
 
-/// A proxy that maps [`SERVER_NAME`] to `127.0.0.1:upstream` and nothing else.
 async fn start_proxy(behaviour: Behaviour, upstream: Option<u16>) -> TestProxy {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -291,7 +286,6 @@ async fn proxy_credentials() {
         .unwrap_err();
         assert_eq!(err.kind, SshErrorKind::ProxyAuth, "{err}");
     }
-    // The SSH password never went anywhere but the server.
     assert!(server.received().iter().all(|p| p == ASK_PASSWORD));
 }
 
@@ -317,7 +311,6 @@ async fn unreachable_servers_and_proxies() {
     let server = server().await;
     let wrong_port = free_port();
 
-    // The proxy says the server cannot be reached.
     let proxy = start_proxy(socks(None), Some(server.port)).await;
     let err = connect(
         config(wrong_port, proxy.config(ProxyKind::Socks5, None)),
@@ -337,7 +330,6 @@ async fn unreachable_servers_and_proxies() {
     assert_eq!(err.kind, SshErrorKind::Proxy, "{err}");
     assert!(err.message.contains("HTTP 502"), "{err}");
 
-    // A proxy that confirms first, then hangs up because the server is not there.
     let proxy = start_proxy(
         Behaviour {
             confirm_first: true,
@@ -358,14 +350,12 @@ async fn unreachable_servers_and_proxies() {
         "{err}"
     );
 
-    // No proxy listening.
     let nothing = ProxyConfig::new(ProxyKind::Socks5, "127.0.0.1", free_port());
     let err = connect(config(server.port, nothing), Verifier::accepting())
         .await
         .unwrap_err();
     assert_eq!(err.kind, SshErrorKind::ProxyUnreachable, "{err}");
 
-    // The wrong protocol for the proxy.
     let proxy = start_proxy(socks(None), Some(server.port)).await;
     let err = connect(
         config(server.port, proxy.config(ProxyKind::Http, None)),
@@ -387,7 +377,6 @@ async fn probes_go_through_the_proxy_and_wait_for_the_server() {
             .await
             .is_some()
     );
-    // Without the proxy the name does not resolve.
     assert!(
         tcp_probe_via(None, SERVER_NAME, server.port, timeout)
             .await

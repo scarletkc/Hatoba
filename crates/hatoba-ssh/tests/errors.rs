@@ -1,5 +1,3 @@
-//! Error classification (SSH-05) and small utilities. These tests need no sshd.
-
 mod common;
 
 use std::time::{Duration, Instant};
@@ -65,7 +63,6 @@ async fn blackholed_address_times_out() {
 
 #[tokio::test]
 async fn silent_server_times_out_in_the_handshake() {
-    // Accepts the TCP connection but never sends an SSH banner.
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {

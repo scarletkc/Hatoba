@@ -1,7 +1,6 @@
 import { ROOT, git } from "../lib/git.mjs";
 import { NOTES_DIR, VERSION_FILES, compareVersions, isPrerelease } from "./version.mjs";
 
-/** Returns the release tag and HEAD, and refuses a tag that already points to another commit. */
 export function releaseTarget(version, root = ROOT) {
   const tag = `v${version}`;
   const sha = git(["rev-parse", "HEAD"], root);
@@ -35,10 +34,6 @@ export function releaseCommit(version, root = ROOT) {
   return noted && git(["rev-list", "--count", `${found}..${noted}`], root) !== "0" ? noted : found;
 }
 
-/**
- * `version`, the one that HEAD records, when it is greater than the version that the commit `from`
- * recorded and has no release tag yet, as when a release pull request is merged; otherwise null.
- */
 export function raisedVersion(version, from, root = ROOT) {
   const manifest = VERSION_FILES.find((file) => file.path === "Cargo.toml");
   const previous = manifest.read(git(["show", `${from}:${manifest.path}`], root))[0];
@@ -46,10 +41,7 @@ export function raisedVersion(version, from, root = ROOT) {
   return git(["tag", "--list", `v${version}`], root) ? null : version;
 }
 
-/**
- * The release's version, tag, and whether it is a prerelease, as `name=value` lines for
- * $GITHUB_OUTPUT. The package manager jobs in release.yml run only for a stable release.
- */
+/** The package manager jobs in release.yml run only for a stable release. */
 export function releaseOutputs(version) {
   return `version=${version}\ntag=v${version}\nprerelease=${isPrerelease(version)}\n`;
 }

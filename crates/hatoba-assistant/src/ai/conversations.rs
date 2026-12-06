@@ -1,6 +1,3 @@
-//! Conversation operations behind the `ai_*` commands: a conversation with its entries, deleting
-//! it, and forking it (AI-43).
-
 use hatoba_ai::entry::{AiEntry, EntryBody, pair_results};
 use hatoba_core::model::AiConversation;
 use hatoba_core::sync::SharedVault;
@@ -15,7 +12,6 @@ use crate::error::{AppError, AppResult};
 use crate::now_ms;
 
 impl AiManager {
-    /// A conversation with its entries (raw provider messages left out).
     pub fn conversation_detail(
         &self,
         vault: &SharedVault,
@@ -37,7 +33,6 @@ impl AiManager {
         })
     }
 
-    /// Deletes a conversation and its entries, stopping its turn first.
     pub fn delete_conversation(
         &self,
         vault: &SharedVault,
@@ -65,11 +60,6 @@ impl AiManager {
         Ok(())
     }
 
-    /// `ai_conversation_fork` (AI-43): copies the conversation up to the entry `entry_id`, or all
-    /// of it without one, into a new conversation titled `title` ([`fork_copies`]), and returns
-    /// the new conversation. The original is not touched. Refused while a turn of the
-    /// conversation runs, waiting for approval included, or while it is compacted.
-    ///
     /// Decrypts every entry of the conversation and encrypts every copy, so run it off the async
     /// runtime. The vault guard is held to read the entries and to write the fork, and released
     /// while the entries are decoded and the copies chosen.
@@ -182,10 +172,9 @@ impl AiManager {
     }
 }
 
-/// AI-43: the entries a fork copies, by index, in order: every entry up to `at`, `at` included,
-/// and each tool result stored after it that answers a call of a copied assistant entry
-/// ([`pair_results`]), so no copied call loses its result; `whole` copies every entry. `None`
-/// when `at` is no fork point: a user entry, or an assistant entry whose every call has a result.
+/// Each tool result stored after `at` that answers a call of a copied assistant entry
+/// ([`pair_results`]) is copied too, so no copied call loses its result. `None` when `at` is
+/// no fork point: a user entry, or an assistant entry whose every call has a result.
 fn fork_copies(entries: &[AiEntry], at: usize, whole: bool) -> Option<Vec<usize>> {
     if whole {
         return Some((0..entries.len()).collect());

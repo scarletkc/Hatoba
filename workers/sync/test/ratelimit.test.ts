@@ -18,7 +18,6 @@ const loginAttempt = (ip: string, authKey = key32(99), extra: Parameters<typeof 
     ...extra,
   });
 
-/** A limiter that records its keys and allows or denies according to `allow`. */
 const fakeLimiter = (allow: () => boolean | Promise<boolean>) => {
   const keys: string[] = [];
   const limiter = {
@@ -65,9 +64,7 @@ describe("rate limiting (Workers Rate Limiting binding)", () => {
       expect(limited.body).toMatchObject({ error: "rate_limited" });
       expect(limited.headers.get("Retry-After")).toBe("60");
 
-      // Once limited, even the correct key is refused for this IP ...
       expect((await loginAttempt(ip, AUTH_KEY)).status).toBe(429);
-      // ... while other IPs are unaffected.
       expect((await loginAttempt(freshIp(), AUTH_KEY)).status).toBe(200);
     });
   });
@@ -84,7 +81,6 @@ describe("rate limiting (Workers Rate Limiting binding)", () => {
         json: { recovery_auth: RECOVERY_AUTH, device_id: "d", device_name: envelope() },
       });
       expect(recoverLimited.status).toBe(429);
-      // same IP, different endpoint: its own budget
       expect((await loginAttempt(ip, AUTH_KEY)).status).toBe(200);
 
       const setupIp = freshIp();

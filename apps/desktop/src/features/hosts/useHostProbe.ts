@@ -3,10 +3,9 @@ import { api } from "@/ipc/api";
 import type { AnyHostView } from "@/ipc/types";
 
 export const PROBE_INTERVAL_MS = 60_000;
-/** Hosts probed per refresh (HOST-10 probes what is on screen; the list is ordered, so the top comes first). */
+/** The list is ordered, so the top comes first. */
 export const PROBE_LIMIT = 200;
 
-/** TCP reachability of the listed hosts, checked immediately and every 60 seconds while enabled (HOST-10). */
 export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean): Record<string, boolean> {
   const [probe, setProbe] = useState<Record<string, boolean>>({});
   const probeKey = useMemo(

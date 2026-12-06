@@ -6,18 +6,11 @@ import s from "./Sparkline.module.css";
 const PAD = 5;
 
 export interface SparkSeries {
-  /** Oldest first, one per reading; `null` leaves a gap. */
   values: (number | null)[];
-  /** Sets `--spark-line` and `--spark-dot` for the series. */
   className: string;
 }
 
-/**
- * A small line chart of the readings in the last `span` milliseconds, placed by their time with
- * the newest at the right edge (TERM-12). Readings more than `gap` apart are not joined. Pointing
- * at it or moving along it with the arrow keys picks a reading, which the caller shows in place of
- * the current value.
- */
+/** Readings more than `gap` apart are not joined. */
 export function Sparkline({
   series,
   times,
@@ -31,11 +24,9 @@ export function Sparkline({
   onPick,
 }: {
   series: SparkSeries[];
-  /** When each reading arrived, Unix ms, oldest first; one per value of each series. */
   times: number[];
   span: number;
   gap: number;
-  /** The value at the top edge; the bottom edge is 0. */
   max: number;
   width: number;
   height: number;
@@ -65,7 +56,6 @@ export function Sparkline({
     return d;
   };
 
-  // The reading nearest in time to the pointer.
   const pickAt = (e: PointerEvent<SVGSVGElement>) => {
     if (count === 0) return;
     const px = e.clientX - e.currentTarget.getBoundingClientRect().left;

@@ -5,7 +5,6 @@ import { cx } from "@/lib/cx";
 import type { LiveSession } from "@/session/session";
 import s from "./FindBar.module.css";
 
-/** Small inline find bar (TERM-07): Enter / Shift+Enter step through matches, Esc closes. */
 export function FindBar({ session, onClose }: { session: LiveSession; onClose(): void }) {
   const t = useT();
   const [query, setQuery] = useState("");

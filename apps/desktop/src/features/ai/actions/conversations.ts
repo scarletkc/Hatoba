@@ -1,8 +1,3 @@
-/**
- * The providers and models of Settings → AI, and History's conversations: listed, renamed, pinned, forked, exported
- * and deleted.
- */
-
 import { toast } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { getLocale, t } from "@/i18n";
@@ -25,7 +20,6 @@ import {
   stopSlot,
 } from "./slots";
 
-/** Providers and the default model (Settings → AI). */
 export async function loadCatalog() {
   try {
     const [providers, settings] = await Promise.all([api.ai_providers_list(), api.ai_settings_get()]);
@@ -70,11 +64,9 @@ export async function pinConversation(id: string, pinned: boolean) {
 }
 
 /**
- * AI-43: copies a conversation up to the entry `entryId` (all of it with null) into a new conversation, and
- * opens that in the slot as History's Open does (AI-09), so a busy conversation the slot showed goes on in the
- * background (AI-07). Not while the conversation is busy, or while a fork of it is being made. The fork stays in
- * History when the slot moved on while Rust copied (another conversation, or a message, a turn or a compaction
- * started, even one that has ended since), or a file change of its conversation is being reverted (AI-41).
+ * The fork stays in History when the slot moved on while Rust copied (another conversation, or a
+ * message, a turn or a compaction started, even one that has ended since), or a file change of its
+ * conversation is being reverted.
  */
 export async function forkConversation(slotId: string, id: string, entryId: string | null) {
   if (conversationBusy(id) || useAi.getState().forking.includes(id)) return;
@@ -82,14 +74,14 @@ export async function forkConversation(slotId: string, id: string, entryId: stri
   const shown = slotOf(id);
   const source = shown ? getSlot(shown) : null;
   const original = source?.conversation ?? useAi.getState().history?.find((c) => c.id === id) ?? null;
-  // A message the original's next reply answered with another model goes on with that model (AI-05).
+  // A message the original's next reply answered with another model goes on with that model.
   const model = entryId && source ? forkModel(source.entries, entryId) : null;
   // The stored slot itself: one never used is not stored, and getSlot makes a new blank one each time.
   const before = useAi.getState().slots[slotId];
   const changedBefore = lastChange.get(slotId);
   const working = slotWorking(slotId);
   try {
-    // The number in the title skips those History has (AI-43).
+    // The number in the title skips those History has.
     if (!useAi.getState().history) await loadHistory();
     const taken = (useAi.getState().history ?? []).map((c) => c.title);
     const fork = await api.ai_conversation_fork(id, entryId, forkTitle(t, original?.title ?? "", taken));
@@ -118,7 +110,6 @@ export async function forkConversation(slotId: string, id: string, entryId: stri
   }
 }
 
-/** AI-25: saves the conversation as a Markdown file the user picks. */
 export async function exportConversation(id: string) {
   try {
     const detail = await api.ai_conversation_get(id);

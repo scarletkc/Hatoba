@@ -8,10 +8,6 @@ import { callFileChange, prettyArgs } from "../tools";
 import { FileChange } from "./FileChange";
 import s from "../messages/Messages.module.css";
 
-/**
- * AI-39, AI-40: the change an `edit_file` or `write_file` call made, as a diff: from its snapshot while this
- * device keeps one (AI-41), otherwise from the call's arguments. The arguments themselves are one click away.
- */
 export function CallChange({ slotId, call, change }: { slotId: string; call: AiToolCall; change?: AiFileChange }) {
   const t = useT();
   const [input, setInput] = useState(false);

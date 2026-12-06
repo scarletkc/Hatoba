@@ -6,7 +6,6 @@ import { parseSendKey } from "../terminal/sendKeys";
 import { SEND_KEYS } from "../tools";
 import s from "../messages/Messages.module.css";
 
-/** AI-13: the names of the keys `send_input` presses, as keyboards print them. */
 export const KEY_LABEL: Record<string, MessageKey> = {
   enter: "ai.key.enter",
   tab: "ai.key.tab",
@@ -28,10 +27,7 @@ export const KEY_LABEL: Record<string, MessageKey> = {
 
 const MODIFIER_LABEL: Record<string, string> = { ctrl: "Ctrl", alt: "Alt", shift: "Shift" };
 
-/**
- * A key as the card names it: `ctrl+x` as Ctrl+X, `page_up` as Page Up, a space as Space. A letter keeps its
- * case after Alt alone, where Alt+F and Alt+f send different bytes; a key Hatoba can't press shows as given.
- */
+/** A letter keeps its case after Alt alone, where Alt+F and Alt+f send different bytes. */
 function keyLabel(t: ReturnType<typeof useT>, key: string): string {
   const parsed = parseSendKey(key);
   if (parsed === null) return key || '""';
@@ -45,7 +41,6 @@ function keyLabel(t: ReturnType<typeof useT>, key: string): string {
   return [...modifiers.map((m) => MODIFIER_LABEL[m]), name].join("+");
 }
 
-/** AI-13: "Then press" with the keys a `send_input` call presses after its text, each in a chip of its own. */
 export function PressedKeys({ keys }: { keys: string[] }) {
   const t = useT();
   const [before, after] = t("ai.approval.thenKey", { key: "\0" }).split("\0");
@@ -63,18 +58,12 @@ export function PressedKeys({ keys }: { keys: string[] }) {
   );
 }
 
-/** Whether a chip's box comes before the point (x, y) in reading order, the rows of the field first. */
 function before(box: DOMRect, x: number, y: number): boolean {
   if (box.bottom <= y) return true;
   if (box.top > y) return false;
   return box.left + box.width / 2 < x;
 }
 
-/**
- * AI-13: the keys of a `send_input` call as chips in one field that wraps, like a host's tags (TagInput).
- * What is typed goes in at the caret, which a click puts between two chips and ← and → move; Enter or
- * leaving the field adds it. Backspace and Delete remove the key before or after the caret, × any key.
- */
 export function KeysField({ id, keys, onChange }: { id: string; keys: string[]; onChange: (keys: string[]) => void }) {
   const t = useT();
   const field = useRef<HTMLDivElement>(null);
@@ -83,7 +72,7 @@ export function KeysField({ id, keys, onChange }: { id: string; keys: string[]; 
   const [text, setText] = useState("");
   const at = Math.min(caret, keys.length);
 
-  /** The keys with what was typed added at the caret; a lone space is the Space key, not nothing. */
+  /** A lone space is the Space key, not nothing. */
   const typed = () => {
     const raw = text.trim() || text;
     return raw ? [...keys.slice(0, at), parseSendKey(raw) ?? raw, ...keys.slice(at)] : keys;
@@ -100,11 +89,9 @@ export function KeysField({ id, keys, onChange }: { id: string; keys: string[]; 
       ref={field}
       className={s.keysField}
       onMouseDown={(e) => {
-        // A click anywhere in the field puts the caret in the gap nearest to it, as in text.
         if (e.target === input.current || e.button !== 0) return;
         e.preventDefault();
         const next = typed();
-        // What was typed becomes a chip where the input is, before the click or after it.
         let to = next !== keys && before(input.current!.getBoundingClientRect(), e.clientX, e.clientY) ? 1 : 0;
         for (const chip of field.current!.querySelectorAll("[data-key]"))
           if (before(chip.getBoundingClientRect(), e.clientX, e.clientY)) to++;

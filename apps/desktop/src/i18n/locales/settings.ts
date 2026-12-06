@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** Strings for the `settings` feature. Keys are prefixed with "settings.". */
 export default defineMessages({
   "zh-CN": {
     "settings.title": "设置",
@@ -191,7 +190,6 @@ export default defineMessages({
     "settings.about.report": "反馈问题",
     "settings.about.sponsor": "赞助",
 
-    // proxies (SSH-13)
     "settings.tab.proxies": "代理",
     "settings.proxy.default": "这台设备的默认代理",
     "settings.proxy.default.hint": "代理设为“设备默认”的主机和快速连接会使用它。",
@@ -428,7 +426,6 @@ export default defineMessages({
     "settings.about.report": "Report a Problem",
     "settings.about.sponsor": "Sponsor",
 
-    // proxies (SSH-13)
     "settings.tab.proxies": "Proxies",
     "settings.proxy.default": "Default Proxy on This Device",
     "settings.proxy.default.hint": "Used by hosts set to “Device default” and by quick connections.",
@@ -671,7 +668,6 @@ export default defineMessages({
     "settings.about.report": "問題を報告",
     "settings.about.sponsor": "スポンサー",
 
-    // proxies (SSH-13)
     "settings.tab.proxies": "プロキシ",
     "settings.proxy.default": "このデバイスの既定のプロキシ",
     "settings.proxy.default.hint": "プロキシを「デバイスの既定」にしたホストとクイック接続で使われます。",
@@ -903,7 +899,6 @@ export default defineMessages({
     "settings.about.report": "回報問題",
     "settings.about.sponsor": "贊助",
 
-    // proxies (SSH-13)
     "settings.tab.proxies": "代理",
     "settings.proxy.default": "這台裝置的預設代理",
     "settings.proxy.default.hint": "代理設為「裝置預設」的主機和快速連線會使用它。",

@@ -16,7 +16,6 @@ import type {
   AiTurnEvent,
 } from "@/ipc/types";
 
-/** The calls a turn makes, answered by each test. */
 const ipc = vi.hoisted(() => ({
   send: vi.fn<(input: AiSendInput, onEvent: (event: AiTurnEvent) => void) => Promise<AiSendStarted>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
@@ -49,7 +48,6 @@ vi.mock("@/ipc/api", async (importActual) => ({
 }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-// The tab's terminal, which `read_terminal` reads.
 vi.mock("@/session/session", async (importActual) => {
   const line = (text: string) => ({ isWrapped: false, translateToString: () => text });
   const rows = ["$ uptime", " 10:00:00 up 3 days", "$ "];
@@ -165,7 +163,6 @@ async function until(check: () => boolean) {
 
 type Emit = (event: AiTurnEvent) => void;
 
-/** Sends a message in `mode`, and the model answers with `calls`; returns what emits the turn's later events. */
 async function respond(mode: AiPermissionMode, calls: AiToolCall[]): Promise<Emit> {
   patchSlot(TAB, { mode });
   let emit!: Emit;
@@ -248,7 +245,7 @@ afterEach(() => {
   resetForLock();
 });
 
-describe("calls that only read run together (§13.1)", () => {
+describe("calls that only read run together", () => {
   it("runs a run of read-only calls at once, and a call that asks alone, after them and before the rest", async () => {
     await respond("manual", [
       read("call_1"),
@@ -266,14 +263,12 @@ describe("calls that only read run together (§13.1)", () => {
     expect(ipc.result.mock.calls[0][1]).toBe("call_4");
     expect(shown()).toEqual(["call_1:running", "call_2:running", "call_3:running"]);
 
-    // The write waits for every call before it.
     finish("call_2", "call_3");
     await flush();
     expect(shown()).toEqual(["call_1:running"]);
     expect(ran()).toHaveLength(3);
     finish("call_1");
     await until(() => shown().join() === "call_5:approval");
-    // ...and the calls after it wait for the write.
     expect(ran()).toHaveLength(3);
 
     decideCall(TAB, { kind: "run", edited: null });
@@ -344,7 +339,6 @@ describe("calls that only read run together (§13.1)", () => {
     );
     await until(() => running().length === MAX_CONCURRENT_CHANNELS);
     expect(ran()).toEqual(["call_1", "call_2", "call_3", "call_4"]);
-    // call_1 is slow; the reads after it are done on the host, and their results wait for call_1's.
     emit({ kind: "tool_ran", tool_call_id: "call_2" });
     emit({ kind: "tool_ran", tool_call_id: "call_3" });
     await until(() => ran().length === 6);
@@ -358,7 +352,6 @@ describe("calls that only read run together (§13.1)", () => {
     await respond("manual", [read("call_1"), search("call_2"), search("call_3"), read("call_4")]);
     await until(() => running().length === 2);
     await flush();
-    // call_3 waits for call_2's search, and call_4 waits for call_3 to start.
     expect(ran()).toEqual(["call_1", "call_2"]);
     finish("call_2");
     await until(() => ran().length === 4);
@@ -406,7 +399,6 @@ describe("calls that only read run together (§13.1)", () => {
       read("call_5"),
     ]);
     await until(() => running().length === 2);
-    // Asked as the response arrived, while the reads run.
     expect(ipc.judge.mock.calls.map((c) => c[1])).toEqual(["call_3"]);
     finish("call_1", "call_2");
     await until(() => running().join() === "call_3");

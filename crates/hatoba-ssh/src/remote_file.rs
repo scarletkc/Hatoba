@@ -1,7 +1,3 @@
-//! Reading, writing and deleting a file on the host over an exec channel (spec §13.4, "File
-//! tools", and AI-41's revert; the SFTP panel's editor, SFTP-05, is meant to use it too), and
-//! listing a directory for the AI panel's `@` menu (AI-51).
-//!
 //! Each operation runs a fixed `sh -c` script. The path, and for a write the expected state and
 //! the content, travel on stdin, so nothing the caller passes goes through the quoting of the
 //! user's login shell, which may be bash, zsh, fish or csh. The scripts are one line without
@@ -105,53 +101,36 @@ const LIST_SCRIPT: &str = "IFS= read -r f || exit 9; \
      if [ -d \"$e\" ]; then printf d%s \"$e\"; echo; \
      elif [ -e \"$e\" ] || [ -L \"$e\" ]; then printf f%s \"$e\"; echo; fi; done | head -c $1";
 
-/// What a write checks right before it writes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Expect<'a> {
-    /// Nothing: whatever the file holds is replaced.
     Any,
-    /// The file must not exist.
     Missing,
     /// The file must hold these bytes, compared by POSIX `cksum` checksum and size.
     Content(&'a [u8]),
 }
 
-/// Why a read or write did not happen.
 #[derive(Debug)]
 pub enum RemoteFileError {
-    /// The path is empty or has a line break or NUL.
     InvalidPath,
-    /// Read: the file does not exist.
     NotFound,
-    /// Write: the directory the file would be created in does not exist.
     NoDirectory,
-    /// The path is a directory.
     IsDirectory,
-    /// List: the path is not a directory.
     NotDirectory,
-    /// The path is a device, FIFO, socket or another file that is not a regular file.
     NotRegular,
-    /// The path is a symbolic link whose target does not exist.
     DanglingLink,
     /// Delete: a symbolic link is in the file's place, so neither it nor its target was deleted.
     SymbolicLink,
-    /// The user cannot read (or write) the file, or create it in its directory.
     PermissionDenied,
-    /// Read: the file has this many bytes, more than the limit.
     TooLarge(u64),
-    /// Write: the file is not in the state [`Expect`] named, so nothing was written.
     Changed,
     /// Write: the content did not reach the host whole, or the host could not keep it until it
     /// writes the file, so nothing was written. The last line of stderr, empty when there is none.
     Incomplete(String),
-    /// The command failed otherwise: its exit status and the last line of its stderr.
     Failed {
         /// `None` when the command ended without one (a signal).
         status: Option<u32>,
-        /// The last non-empty line of stderr, empty when there is none.
         stderr: String,
     },
-    /// The channel could not run the command.
     Ssh(SshError),
 }
 
@@ -191,53 +170,40 @@ impl fmt::Display for RemoteFileError {
 
 impl std::error::Error for RemoteFileError {}
 
-/// A file read from the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteFile {
     /// The path as the script resolved it: absolute, with a relative path or one that starts
     /// with `~/` taken from the home directory. Symbolic links and `..` are left as they are.
     pub path: String,
-    /// The file's bytes.
     pub bytes: Vec<u8>,
     /// Its permission bits (`0o777` at most), as `ls` showed them; `None` when it showed none
     /// that parse.
     pub mode: Option<u32>,
 }
 
-/// Part of a file read from the host: its bytes from the start of one line on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteLines {
-    /// The path as the script resolved it, as for [`RemoteFile::path`].
     pub path: String,
-    /// The file's line count; a last line without a line break counts too.
     pub lines: u64,
-    /// The bytes from the start of the line read from, at most the number asked for.
     pub bytes: Vec<u8>,
-    /// More of the file followed: `bytes` stopped at the number asked for.
     pub cut: bool,
 }
 
-/// A directory listed on the host.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteDir {
-    /// The path as the script resolved it, as for [`RemoteFile::path`].
     pub path: String,
     /// Its entries but `.` and `..`, in the order the shell's glob gave them (its collation), each
     /// with whether it is a directory or a symbolic link to one.
     pub entries: Vec<RemoteEntry>,
-    /// The listing stopped at the number of bytes asked for, so entries were left out.
     pub cut: bool,
 }
 
-/// One entry of a [`RemoteDir`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RemoteEntry {
     pub name: String,
-    /// A directory, or a symbolic link to one.
     pub dir: bool,
 }
 
-/// Lists the directory at `path`, at most `max` bytes of entries.
 pub async fn list_dir(
     session: &impl Exec,
     path: &str,
@@ -251,8 +217,7 @@ pub async fn list_dir(
     parse_list(&out, max)
 }
 
-/// Reads at most `max` bytes of the file at `path`, from the start of line `from` (1-based) on,
-/// whatever the file's size: for a page of a file too large to read whole.
+/// Whatever the file's size: for a page of a file too large to read whole.
 pub async fn read_lines(
     session: &impl Exec,
     path: &str,
@@ -267,7 +232,6 @@ pub async fn read_lines(
     parse_lines(&out, max)
 }
 
-/// Reads the file at `path`, refusing one larger than `max` bytes.
 pub async fn read(
     session: &impl Exec,
     path: &str,
@@ -323,7 +287,6 @@ fn check_path(path: &str) -> Result<(), RemoteFileError> {
         .ok_or(RemoteFileError::InvalidPath)
 }
 
-/// The command and stdin of a read.
 fn read_request(path: &str, max: u64) -> Result<(String, Vec<u8>), RemoteFileError> {
     check_path(path)?;
     Ok((
@@ -332,8 +295,7 @@ fn read_request(path: &str, max: u64) -> Result<(String, Vec<u8>), RemoteFileErr
     ))
 }
 
-/// The command and stdin of a partial read. One byte more than `max` is asked for, which tells
-/// whether more followed.
+/// One byte more than `max` is asked for, which tells whether more followed.
 fn lines_request(path: &str, from: u64, max: u64) -> Result<(String, Vec<u8>), RemoteFileError> {
     check_path(path)?;
     Ok((
@@ -345,8 +307,7 @@ fn lines_request(path: &str, from: u64, max: u64) -> Result<(String, Vec<u8>), R
     ))
 }
 
-/// The command and stdin of a listing. One byte more than `max` is asked for, which tells whether
-/// more followed.
+/// One byte more than `max` is asked for, which tells whether more followed.
 fn list_request(path: &str, max: u64) -> Result<(String, Vec<u8>), RemoteFileError> {
     check_path(path)?;
     Ok((
@@ -355,7 +316,6 @@ fn list_request(path: &str, max: u64) -> Result<(String, Vec<u8>), RemoteFileErr
     ))
 }
 
-/// The command and stdin of a write.
 fn write_request(
     path: &str,
     content: &[u8],
@@ -377,7 +337,6 @@ fn write_request(
     Ok((command(WRITE_SCRIPT, None), stdin))
 }
 
-/// The command and stdin of a deletion.
 fn delete_request(path: &str, expect: &[u8]) -> Result<(String, Vec<u8>), RemoteFileError> {
     check_path(path)?;
     let (crc, size) = cksum(expect);
@@ -536,7 +495,6 @@ fn parse_write(out: &ExecOutput) -> Result<String, RemoteFileError> {
     }
 }
 
-/// The resolved path of a deletion that succeeded, as for [`parse_write`].
 fn parse_delete(out: &ExecOutput) -> Result<String, RemoteFileError> {
     match out.exit_status {
         Some(0) => after_marker(&out.stdout)
@@ -631,9 +589,7 @@ mod tests {
         let (cmd, stdin) =
             write_request("/tmp/x", b"body", Expect::Content(b"123456789"), None).unwrap();
         assert_eq!(cmd, format!("sh -c '{WRITE_SCRIPT}' sh"));
-        // The content's size follows the state and the mode.
         assert_eq!(stdin, b"/tmp/x\n930766865 9\nnone\n4\nbody");
-        // Permission bits only, in octal.
         let (cmd, stdin) = write_request("/tmp/x", b"", Expect::Missing, Some(0o4640)).unwrap();
         assert_eq!(cmd, format!("sh -c '{WRITE_SCRIPT}' sh"));
         assert_eq!(stdin, b"/tmp/x\nmissing\n640\n0\n");
@@ -661,7 +617,6 @@ mod tests {
                 mode: Some(0o640),
             }
         );
-        // `ls` failed: no mode, the file all the same.
         let noisy = parse_read(&out(b"motd\nhatoba-file\n/x\n\nhatoba-file\n", 0), 20).unwrap();
         assert_eq!(
             (noisy.path.as_str(), &noisy.bytes[..], noisy.mode),
@@ -748,8 +703,6 @@ mod tests {
         }
     }
 
-    /// The scripts against the local `sh`, `wc`, `cksum` and `dirname` (GNU on Linux, BSD on
-    /// macOS), as [`crate::test_sh`] starts them.
     #[cfg(unix)]
     mod local_sh {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
@@ -848,7 +801,6 @@ mod tests {
                     ("nginx", true),
                 ]
             );
-            // `~/`, relative and absolute paths resolve to the same directory.
             let resolved = home.join("etc").to_str().unwrap().to_owned();
             for path in ["~/etc", "etc/", resolved.as_str(), "etc/conf/.."] {
                 assert!(list(home, path, 4096).is_ok(), "{path}");
@@ -857,7 +809,6 @@ mod tests {
             std::fs::create_dir(home.join("empty")).unwrap();
             assert_eq!(list(home, "empty", 4096).unwrap().entries, []);
 
-            // A cut listing keeps only whole lines.
             let cut = list(home, "etc", 12).unwrap();
             assert!(cut.cut);
             assert!(cut.entries.len() < 6, "{:?}", cut.entries);
@@ -906,7 +857,6 @@ mod tests {
             );
             std::fs::write(home.join("notes"), b"in home\n").unwrap();
             assert_eq!(read(home, "~/notes", 100).unwrap(), b"in home\n");
-            // Its permission bits, through a link too.
             std::fs::set_permissions(home.join("notes"), std::fs::Permissions::from_mode(0o640))
                 .unwrap();
             std::os::unix::fs::symlink(home.join("notes"), home.join("notes.link")).unwrap();
@@ -917,7 +867,6 @@ mod tests {
                     "{path}"
                 );
             }
-            // `~/`, relative and absolute paths resolve to the same path.
             let resolved = home.join("notes").to_str().unwrap().to_owned();
             for path in ["~/notes", "notes", resolved.as_str()] {
                 assert_eq!(read_file(home, path, 100).unwrap().path, resolved, "{path}");
@@ -970,7 +919,6 @@ mod tests {
                 (part.lines, &part.bytes[..], part.cut),
                 (4, &b"two\nthree\nfour\n"[..], false)
             );
-            // At most `max` bytes, and whether more followed.
             let part = read_lines(home, "~/log", 2, 6).unwrap();
             assert_eq!((&part.bytes[..], part.cut), (&b"two\nth"[..], true));
             let part = read_lines(home, "log", 2, 15).unwrap();
@@ -978,7 +926,6 @@ mod tests {
                 (&part.bytes[..], part.cut),
                 (&b"two\nthree\nfour\n"[..], false)
             );
-            // A last line without a line break counts; past the end there is nothing.
             std::fs::write(home.join("open"), b"a\nb").unwrap();
             let part = read_lines(home, "open", 9, 10).unwrap();
             assert_eq!((part.lines, part.bytes.len()), (2, 0));
@@ -999,8 +946,6 @@ mod tests {
             ));
         }
 
-        /// A write whose content stops on its way (the channel closed, the connection went)
-        /// leaves the file as it was, and its copy in the temporary directory is removed.
         #[test]
         fn a_write_cut_short_on_its_way_leaves_the_file_alone() {
             let dir = tempfile::tempdir().unwrap();
@@ -1034,7 +979,6 @@ mod tests {
             std::os::unix::fs::symlink(&path, &link).unwrap();
             let before = std::fs::metadata(&path).unwrap();
 
-            // The file changed: nothing is written.
             assert!(matches!(
                 write(home, "app.conf", b"new\n", Expect::Content(b"older\n")),
                 Err(RemoteFileError::Changed)
@@ -1059,11 +1003,9 @@ mod tests {
             );
             write(home, "~/app.conf", b"", Expect::Any).unwrap();
             assert_eq!(std::fs::read(&path).unwrap(), b"");
-            // A mode is for a file the write creates: this one keeps its own.
             write_file(home, "app.conf", b"x", Expect::Any, Some(0o600)).unwrap();
             assert_eq!(mode_of(&path), 0o640);
 
-            // New files: only where the card saw none, and only in a directory that exists.
             assert!(matches!(
                 write(home, "new.txt", b"x", Expect::Content(b"")),
                 Err(RemoteFileError::Changed)
@@ -1127,7 +1069,6 @@ mod tests {
             let path = home.join("new.conf");
             std::fs::write(&path, b"made\n").unwrap();
 
-            // Changed since: kept.
             assert!(matches!(
                 delete_file(home, "new.conf", b"other\n"),
                 Err(RemoteFileError::Changed)

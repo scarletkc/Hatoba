@@ -1,12 +1,11 @@
-//! SecureCRT sessions (SSH-15): one `.ini` file per session in the `Sessions` folder of SecureCRT's
-//! configuration folder, whose subfolders are the session folders. Each line holds one setting,
-//! `S:"Name"=text`, `D:"Name"=` a number in hex, or `Z:"Name"=` the number of the lines that follow
-//! with a list's items. **Tools → Export Settings** writes the same settings to an XML file, in a
-//! `<key>` element for each folder and session, along with the files they name, key files among
-//! them. A session can sign in with the key file set for all sessions, kept in `SSH2.ini`, and
-//! reach its server through another session, which SecureCRT calls a firewall. The passwords
-//! SecureCRT saves are encrypted, with the configuration passphrase when one is set, so they are
-//! not imported.
+//! One `.ini` file per session in the `Sessions` folder of SecureCRT's configuration folder, whose
+//! subfolders are the session folders. Each line holds one setting, `S:"Name"=text`, `D:"Name"=` a
+//! number in hex, or `Z:"Name"=` the number of the lines that follow with a list's items. **Tools →
+//! Export Settings** writes the same settings to an XML file, in a `<key>` element for each folder
+//! and session, along with the files they name, key files among them. A session can sign in with
+//! the key file set for all sessions, kept in `SSH2.ini`, and reach its server through another
+//! session, which SecureCRT calls a firewall. The passwords SecureCRT saves are encrypted, with the
+//! configuration passphrase when one is set, so they are not imported.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -29,7 +28,6 @@ const MAX_EXPORT_BYTES: u64 = 16 * MAX_FILE_BYTES;
 #[cfg(windows)]
 const CONFIG_PATH_KEY: &str = r"Software\VanDyke\SecureCRT";
 
-/// The settings an import reads; the others, passwords among them, are left out.
 const READ: &[&str] = &[
     "Protocol Name",
     "Hostname",
@@ -61,8 +59,6 @@ pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
     })
 }
 
-/// The configuration folder, when known, and the sessions folder for a chosen folder: the
-/// configuration folder, its `Sessions` folder, or the `VanDyke` folder with a `Config` folder.
 /// A session folder may also be called `Sessions`, so a sessions folder, called `Sessions` or
 /// holding the default session's `Default.ini`, is not looked into.
 fn folders(chosen: &Path) -> (Option<PathBuf>, PathBuf) {
@@ -87,8 +83,6 @@ fn folders(chosen: &Path) -> (Option<PathBuf>, PathBuf) {
     (config, chosen.to_path_buf())
 }
 
-/// The configuration folder SecureCRT uses on this device, and its sessions folder: the one set
-/// in SecureCRT's Global Options, or else its default place on each system.
 fn default_folders() -> Option<(Option<PathBuf>, PathBuf)> {
     let chosen = chosen_config();
     let config_dir = dirs::config_dir();
@@ -102,7 +96,6 @@ fn default_folders() -> Option<(Option<PathBuf>, PathBuf)> {
         config_dir
             .as_ref()
             .map(|d| d.join("VanDyke").join("SecureCRT").join("Config")),
-        // Linux.
         dirs::home_dir().map(|h| h.join(".vandyke").join("SecureCRT").join("Config")),
     ]
     .into_iter()
@@ -111,8 +104,6 @@ fn default_folders() -> Option<(Option<PathBuf>, PathBuf)> {
     .map(|config| (Some(config.clone()), config.join("Sessions")))
 }
 
-/// The configuration folder chosen in SecureCRT's Global Options, which may name environment
-/// variables such as `%APPDATA%`.
 #[cfg(windows)]
 fn chosen_config() -> Option<PathBuf> {
     use winreg::RegKey;
@@ -131,7 +122,6 @@ fn chosen_config() -> Option<PathBuf> {
     None
 }
 
-/// `path` with each `%NAME%` that names an environment variable replaced by its value.
 #[cfg(windows)]
 fn expand_env(path: &str) -> String {
     let mut out = String::new();
@@ -157,11 +147,8 @@ fn expand_env(path: &str) -> String {
     out
 }
 
-/// The SSH sessions under `root`, the sessions folder, with the folders between as their folder.
-/// The default session and the files that keep each folder's order are left out.
 fn read_sessions(root: &Path, config: Option<&Path>) -> AppResult<Vec<Entry>> {
     let places = Places::new(config);
-    // The key file of the sessions that use the global setting.
     let global_key = match config.map(|c| c.join("SSH2.ini")).filter(|p| p.is_file()) {
         Some(path) => identity(&parse(&read_text(&path)?)),
         None => None,
@@ -196,9 +183,8 @@ fn read_sessions(root: &Path, config: Option<&Path>) -> AppResult<Vec<Entry>> {
     Ok(entries)
 }
 
-/// The sessions in the XML file that SecureCRT's Export Settings writes, and the key files it
-/// holds. `${VDS_CONFIG_PATH}` in its paths stands for this device's configuration folder, as it
-/// does once SecureCRT imports the file.
+/// `${VDS_CONFIG_PATH}` in its paths stands for this device's configuration folder, as it does once
+/// SecureCRT imports the file.
 fn read_export(path: &Path) -> AppResult<Source> {
     let text = {
         let bytes = Zeroizing::new(text::read_file_up_to(path, MAX_EXPORT_BYTES)?);
@@ -213,8 +199,6 @@ fn read_export(path: &Path) -> AppResult<Source> {
     Ok(export_source(export, &Places::new(config.as_deref())))
 }
 
-/// The SSH sessions of an export, with the key file its `SSH2` settings set for all sessions, and
-/// the files it holds that are their key files.
 fn export_source(export: Export, places: &Places) -> Source {
     let global_key = identity(&export.ssh2);
     let mut entries: Vec<Entry> = export
@@ -265,7 +249,6 @@ fn read_text(path: &Path) -> AppResult<Zeroizing<String>> {
     Ok(Zeroizing::new(text::decode(&bytes)))
 }
 
-/// One setting of a session, or of a file an export holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Setting {
     Text(String),
@@ -275,7 +258,6 @@ enum Setting {
     Bytes(Zeroizing<Vec<u8>>),
 }
 
-/// The settings of a session file that an import reads, by name.
 #[derive(Debug, Default)]
 struct Settings(HashMap<String, Setting>);
 
@@ -334,7 +316,6 @@ fn parse(text: &str) -> Settings {
     settings
 }
 
-/// `T:"Name"=value`, as its type letter, name and value.
 fn setting_line(line: &str) -> Option<(u8, &str, &str)> {
     let (kind, rest) = line.split_once(":\"")?;
     let kind = match kind.as_bytes() {
@@ -345,14 +326,10 @@ fn setting_line(line: &str) -> Option<(u8, &str, &str)> {
     Some((kind, name, value))
 }
 
-/// What an import reads from an XML export.
 #[derive(Debug, Default)]
 struct Export {
-    /// The sessions, each with the folders it is in, its name and its settings.
     sessions: Vec<(Vec<String>, String, Settings)>,
-    /// The settings in the `SSH2` key, which hold the key file for all sessions.
     ssh2: Settings,
-    /// The files it holds, each with the path the settings name it by.
     files: Vec<(String, Zeroizing<Vec<u8>>)>,
 }
 
@@ -386,7 +363,6 @@ fn parse_export(text: &str) -> Result<Export, String> {
     }
 }
 
-/// Whether the `VanDyke` element has been read.
 #[derive(Debug, Default)]
 enum Root {
     #[default]
@@ -395,26 +371,20 @@ enum Root {
     Closed,
 }
 
-/// Reads an export one element at a time.
 #[derive(Debug, Default)]
 struct ExportParser {
     root: Root,
-    /// The keys around the element being read, by name, with the settings each holds.
     keys: Vec<(String, Settings)>,
-    /// The setting being read.
     value: Option<Value>,
     export: Export,
 }
 
-/// A setting being read from its element.
 #[derive(Debug)]
 struct Value {
-    /// `string`, `dword`, `array` or `binary`.
     tag: &'static str,
     name: String,
     /// Wiped when dropped: a key file's bytes are read as text first.
     text: Zeroizing<String>,
-    /// A list's items, and the one being read.
     items: Vec<String>,
     item: Option<String>,
 }
@@ -451,7 +421,6 @@ impl ExportParser {
             "dword" => "dword",
             "array" => "array",
             "binary" => "binary",
-            // An empty key.
             _ => return Ok(()),
         };
         let value = Value {
@@ -505,7 +474,6 @@ impl ExportParser {
         }
     }
 
-    /// Keeps a setting of the key being read, when an import reads it.
     fn set(&mut self, mut value: Value) {
         let in_file = matches!(
             self.keys.as_slice(),
@@ -533,9 +501,6 @@ impl ExportParser {
         settings.0.insert(value.name, setting);
     }
 
-    /// Keeps a key that has been read: a session, which holds settings, in the `Sessions` key or
-    /// a folder in it, the `SSH2` key, or a file in the `Files` key. The default session and the
-    /// folders' order are left out.
     fn close_key(&mut self, name: String, mut settings: Settings) {
         let Some(((top, _), folders)) = self.keys.split_first() else {
             if name.eq_ignore_ascii_case("SSH2") {
@@ -563,7 +528,6 @@ impl ExportParser {
     }
 }
 
-/// The bytes of a binary value, in hex with a space between them.
 fn hex_bytes(hex: &str) -> Option<Zeroizing<Vec<u8>>> {
     // Room for them all, so that no copy is left behind as the buffer grows.
     let mut bytes = Zeroizing::new(Vec::with_capacity(hex.len() / 2 + 1));
@@ -573,7 +537,6 @@ fn hex_bytes(hex: &str) -> Option<Zeroizing<Vec<u8>>> {
     Some(bytes)
 }
 
-/// The `name` attribute of an element.
 fn name_of(e: &BytesStart) -> Result<String, String> {
     match e.try_get_attribute("name").map_err(|e| e.to_string())? {
         Some(name) => Ok(name
@@ -590,7 +553,6 @@ fn identity(settings: &Settings) -> Option<String> {
         .or_else(|| non_empty(settings.text("Identity Filename")))
 }
 
-/// What SecureCRT's placeholders in paths stand for.
 struct Places {
     /// `${VDS_CONFIG_PATH}`: the configuration folder.
     config: Option<PathBuf>,
@@ -627,8 +589,6 @@ impl Places {
     }
 }
 
-/// One session, by its name and the folders it is in; `None` for one that is not SSH2, such as
-/// Telnet, serial, RDP or SSH1.
 fn entry(
     s: &Settings,
     name: String,
@@ -680,7 +640,6 @@ fn entry(
         .filter(|p| *p != 0)
         .unwrap_or(22);
     Some(Entry {
-        // The session's path, as a firewall names it.
         id: folder
             .iter()
             .map(String::as_str)
@@ -739,7 +698,6 @@ mod tests {
         }
     }
 
-    /// A session file with only the given settings.
     fn bare(text: &str) -> Option<Entry> {
         entry(&parse(text), "s".into(), vec![], None, &places())
     }
@@ -811,7 +769,6 @@ mod tests {
         let global = Some("${VDS_USER_DATA_PATH}\\keys\\global.ppk");
         let sep = std::path::MAIN_SEPARATOR_STR;
 
-        // The global setting, by default.
         let entry = entry_of("S:\"Hostname\"=web\r\n", global).unwrap();
         assert_eq!(
             entry.identity_files,
@@ -824,7 +781,6 @@ mod tests {
                 .is_empty()
         );
 
-        // The session's own key.
         let own = "S:\"Hostname\"=web\r\nD:\"Use Global Public Key\"=00000000\r\n\
                    S:\"Identity Filename V2\"=${VDS_CONFIG_PATH}/Keys/id_ed25519\r\n";
         assert_eq!(
@@ -846,7 +802,6 @@ mod tests {
             [format!("C:\\Users\\ops\\.ssh{sep}id_ed25519")]
         );
 
-        // A session that does not sign in with a public key.
         let password =
             "S:\"Hostname\"=web\r\nS:\"SSH2 Authentications V2\"=password,keyboard-interactive\r\n";
         assert!(
@@ -891,7 +846,6 @@ mod tests {
         assert_eq!(via("").skipped_proxy, None);
     }
 
-    /// A configuration folder with sessions in folders, as SecureCRT keeps it.
     struct Config(PathBuf);
 
     impl Config {
@@ -936,7 +890,6 @@ mod tests {
             "Sessions/生产/DB/pg.INI",
             &session("S:\"Hostname\"=10.0.0.2\r\nS:\"Firewall Name\"=Session:jump/bastion\r\n"),
         );
-        // A session called Default is a session outside the top folder.
         config.write(
             "Sessions/生产/Default.ini",
             &session("S:\"Hostname\"=10.0.0.3\r\n"),
@@ -1016,7 +969,6 @@ mod tests {
             source.entries.into_iter().map(|e| e.id).collect()
         };
         assert_eq!(ids(), ["Sessions/cache", "web"]);
-        // A copy without the default session, told by its name.
         std::fs::remove_file(config.0.join("Sessions").join("Default.ini")).unwrap();
         assert_eq!(ids(), ["Sessions/cache", "web"]);
     }
@@ -1227,7 +1179,6 @@ mod tests {
             "the global setting by default"
         );
 
-        // The key files the sessions name; not the known hosts or a public key.
         let mut held: Vec<(&str, &[u8])> = source
             .key_files
             .iter()

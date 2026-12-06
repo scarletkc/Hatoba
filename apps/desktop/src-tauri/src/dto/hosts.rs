@@ -3,8 +3,6 @@ use specta::Type;
 
 use super::SyncKind;
 
-// ───────────────────────── Vault ─────────────────────────
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum VaultState {
@@ -16,24 +14,19 @@ pub enum VaultState {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct VaultStatus {
     pub state: VaultState,
-    /// Consecutive failed unlock attempts (SEC-06).
+    /// Consecutive failed unlock attempts.
     pub failed_attempts: u32,
     /// While throttled, the next attempt is allowed at this time.
     pub retry_at: Option<i64>,
     pub sync_kind: SyncKind,
-    /// Windows Hello or Touch ID is available on this device.
     pub biometric_available: bool,
-    /// Biometric unlock is enrolled for this vault.
     pub biometric_enabled: bool,
-    /// SEC-11: a PIN is set on this device.
     pub pin_enabled: bool,
     /// The PIN also works after the app restarts.
     pub pin_persist: bool,
     /// The PIN can unlock now (the lock screen asks for it instead of the master password).
     pub pin_unlock: bool,
 }
-
-// ───────────────────────── Hosts ─────────────────────────
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -44,13 +37,11 @@ pub enum AuthKind {
     Ask,
 }
 
-/// Which proxy a host's connection goes through (SSH-13).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyMode {
     /// This device's default proxy, if it has one.
     DeviceDefault,
-    /// No proxy.
     Direct,
     /// The saved proxy in `proxy_id`.
     Proxy,
@@ -64,36 +55,34 @@ pub struct HostView {
     pub port: u16,
     pub username: String,
     pub auth_kind: AuthKind,
-    /// A password is saved (HOST-08: it can be replaced but never read back).
+    /// It can be replaced but never read back.
     pub has_password: bool,
     pub key_id: Option<String>,
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// The place in the hosts page's custom order (HOST-16), shared with Telnet hosts: lower comes
-    /// first, and 0 (no place yet) after every place.
+    /// Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place.
     pub sort: i64,
     pub jump_host_id: Option<String>,
-    /// SSH-13. With a jump host, the jump host's choice applies instead.
+    /// With a jump host, the jump host's choice applies instead.
     pub proxy_mode: ProxyMode,
     /// The saved proxy, when `proxy_mode` is `proxy`.
     pub proxy_id: Option<String>,
     pub note: String,
-    /// What the AI assistant is told about the host (AI-37).
+    /// What the AI assistant is told about the host.
     pub ai_notes: String,
     pub updated_at: i64,
-    /// Device-local, never synced (HOST-06).
+    /// Device-local, never synced.
     pub last_connected_at: Option<i64>,
-    /// The server's operating system from its SSH identification string on the last connection
-    /// from this device, such as `ubuntu` (HOST-11). Device-local, like `last_connected_at`.
+    /// The server's operating system from its SSH identification string on the last connection from
+    /// this device, such as `ubuntu`. Device-local, like `last_connected_at`.
     pub os: Option<String>,
-    /// The host's terminals show the server's resource usage on this device (TERM-12).
+    /// The host's terminals show the server's resource usage on this device.
     /// Device-local, like `last_connected_at`, and off until turned on.
     pub show_stats: bool,
-    /// The dashboard shows the host on this device (HOST-14). Device-local, like
-    /// `last_connected_at`, and on until turned off.
+    /// Device-local, like `last_connected_at`, and on until turned off.
     pub dashboard: bool,
-    /// Environment variables the terminal asks the server to set (SSH-14).
+    /// Environment variables the terminal asks the server to set.
     pub env: Vec<HostEnvVar>,
 }
 
@@ -106,7 +95,7 @@ pub struct HostInput {
     pub port: u16,
     pub username: String,
     pub auth_kind: AuthKind,
-    /// `None` keeps the saved password (HOST-08).
+    /// `None` keeps the saved password.
     pub password: Option<String>,
     pub key_id: Option<String>,
     pub group_id: Option<String>,
@@ -117,40 +106,39 @@ pub struct HostInput {
     /// Required when `proxy_mode` is `proxy`, ignored otherwise.
     pub proxy_id: Option<String>,
     pub note: String,
-    /// At most 16 KB of UTF-8 (AI-37).
+    /// At most 16 KB of UTF-8.
     pub ai_notes: String,
-    /// Names are trimmed; see `hatoba_core::model::check_host_env` for the rules (SSH-14).
+    /// Names are trimmed; see `hatoba_core::model::check_host_env` for the rules.
     pub env: Vec<HostEnvVar>,
 }
 
-/// One of a host's environment variables (SSH-14).
 #[derive(Debug, Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
 pub struct HostEnvVar {
     pub name: String,
     pub value: String,
 }
 
-/// A Telnet host (TELNET-01). Its password never leaves Rust: only whether one is saved.
+/// Its password never leaves Rust: only whether one is saved.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct TelnetHostView {
     pub id: String,
     pub name: String,
     pub address: String,
     pub port: u16,
-    /// Typed at the login prompt; empty to type it by hand (TELNET-03).
+    /// Empty to type it by hand.
     pub username: String,
     pub has_password: bool,
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// The place in the hosts page's custom order, as for SSH hosts (HOST-16).
+    /// The place in the hosts page's custom order, as for SSH hosts.
     pub sort: i64,
     pub proxy_mode: ProxyMode,
     pub proxy_id: Option<String>,
     pub note: String,
     pub ai_notes: String,
     pub updated_at: i64,
-    /// Device-local, as for SSH hosts (HOST-06).
+    /// Device-local, as for SSH hosts.
     pub last_connected_at: Option<i64>,
 }
 
@@ -161,7 +149,7 @@ pub struct TelnetHostInput {
     pub address: String,
     pub port: u16,
     pub username: String,
-    /// `None` keeps the saved password (HOST-08); empty removes it.
+    /// `None` keeps the saved password; empty removes it.
     pub password: Option<String>,
     pub group_id: Option<String>,
     pub tags: Vec<String>,
@@ -170,7 +158,7 @@ pub struct TelnetHostInput {
     /// Required when `proxy_mode` is `proxy`, ignored otherwise.
     pub proxy_id: Option<String>,
     pub note: String,
-    /// At most 16 KB of UTF-8 (AI-37).
+    /// At most 16 KB of UTF-8.
     pub ai_notes: String,
 }
 
@@ -180,8 +168,7 @@ pub struct GroupView {
     pub name: String,
     pub parent_id: Option<String>,
     pub sort: i32,
-    /// The dashboard shows the group's hosts on this device (HOST-14). Device-local, and on
-    /// until turned off.
+    /// Device-local, and on until turned off.
     pub dashboard: bool,
 }
 
@@ -199,7 +186,6 @@ pub struct TagCount {
     pub count: u32,
 }
 
-/// Where a host import reads from (SSH-11, SSH-12, SSH-15).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ImportSource {
@@ -222,7 +208,6 @@ pub struct ImportPreview {
     pub candidates: Vec<ImportCandidate>,
 }
 
-/// A host an import can create.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ImportCandidate {
     /// Identifies it within the source, for `hosts_import`.
@@ -266,8 +251,6 @@ pub struct ProbeResult {
     pub latency_ms: Option<u32>,
 }
 
-// ───────────────────────── Proxies (SSH-13) ─────────────────────────
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyKind {
@@ -284,7 +267,7 @@ pub struct ProxyView {
     pub port: u16,
     /// Empty when the proxy needs no sign-in.
     pub username: String,
-    /// A password is saved (as HOST-08: it can be replaced but never read back).
+    /// It can be replaced but never read back.
     pub has_password: bool,
     /// Hosts that name this proxy (not those that use it as the device default).
     pub host_ids: Vec<String>,
@@ -300,11 +283,9 @@ pub struct ProxyInput {
     pub address: String,
     pub port: u16,
     pub username: String,
-    /// `None` keeps the saved password, an empty string removes it (as HOST-08).
+    /// `None` keeps the saved password, an empty string removes it.
     pub password: Option<String>,
 }
-
-// ───────────────────────── Keys ─────────────────────────
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -326,7 +307,7 @@ pub struct KeyView {
     pub has_passphrase: bool,
     pub created_at: i64,
     pub updated_at: i64,
-    /// IDs of the hosts that use this key (KEY-03, KEY-05).
+    /// IDs of the hosts that use this key.
     pub used_by: Vec<String>,
 }
 

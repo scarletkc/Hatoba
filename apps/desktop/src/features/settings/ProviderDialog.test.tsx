@@ -3,10 +3,9 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProviderView } from "@/ipc/types";
 
-// No Tauri here, so the dialog talks to the mock backend. The app store follows the system theme from
-// its first import; jsdom has no matchMedia.
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-// The mock backend has a ChatGPT provider that is signed in on another device only (AI-52).
+// The mock backend has a ChatGPT provider that is signed in on another device only.
 history.replaceState(null, "", "/?ai=chatgptelsewhere");
 
 const { t } = await import("@/i18n");
@@ -41,7 +40,6 @@ function type(field: HTMLInputElement, text: string) {
 }
 
 const byLabel = (label: string) => document.querySelector(`[aria-label="${label}"]`);
-/** The protocol the popup shows, and choosing one from its menu. */
 const protocol = () => byLabel(t("aiSettings.f.protocol"))?.textContent;
 function pickProtocol(label: string) {
   act(() => (byLabel(t("aiSettings.f.protocol")) as HTMLButtonElement).click());
@@ -54,14 +52,13 @@ const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
 const shown = (text: string) => document.body.textContent?.includes(text) ?? false;
 
-/** Lets the dialog's async work and React run until `done`, for up to ten seconds, as a busy test run needs. */
 async function until(done: () => boolean) {
   const end = Date.now() + 10_000;
   while (!done() && Date.now() < end) await act(() => new Promise((r) => setTimeout(r, 10)));
 }
 
 describe("ProviderDialog", () => {
-  it("preselects System One from the base URL until a protocol is chosen (AI-47)", () => {
+  it("preselects System One from the base URL until a protocol is chosen", () => {
     render(null);
     const url = document.querySelector<HTMLInputElement>('input[placeholder="https://api.openai.com/v1"]')!;
     type(url, "https://api.typesafe.ai/v1");
@@ -78,13 +75,12 @@ describe("ProviderDialog", () => {
     expect(protocol()).toBe(t("aiSettings.protocol.responses"));
     expect(shown(t("aiSettings.f.baseUrl.responses"))).toBe(true);
 
-    // A protocol the user picks stays.
     pickProtocol(t("aiSettings.protocol.system_one"));
     type(url, "https://api.openai.com/v1");
     expect(protocol()).toBe(t("aiSettings.protocol.system_one"));
   });
 
-  it("hides what a decision model does not have, and saves its models without it (AI-47)", async () => {
+  it("hides what a decision model does not have, and saves its models without it", async () => {
     let saved: AiProviderView | null = null;
     render(
       {
@@ -139,7 +135,7 @@ describe("ProviderDialog", () => {
     ]);
   }, 30_000);
 
-  it("shows a ChatGPT provider's account and signs it in and out on this device (AI-52)", async () => {
+  it("shows a ChatGPT provider's account and signs it in and out on this device", async () => {
     const views: AiProviderView[] = [];
     const chatgpt: AiProviderView = {
       id: "p-chatgpt",
@@ -153,7 +149,6 @@ describe("ProviderDialog", () => {
       updated_at: 1,
     };
     render(chatgpt, (view) => views.push(view));
-    // No protocol, base URL or key: the account signs in instead.
     expect(byLabel(t("aiSettings.f.protocol"))).toBeNull();
     expect(shown(t("aiSettings.f.baseUrl"))).toBe(false);
     expect(shown(t("aiSettings.f.apiKey"))).toBe(false);
@@ -161,7 +156,6 @@ describe("ProviderDialog", () => {
     expect(shown(t("aiSettings.chatgpt.status.signed_out"))).toBe(true);
     expect(button(t("aiSettings.chatgpt.signOut"))).toBeUndefined();
 
-    // Cancelling the wait for the browser leaves it signed out.
     act(() => button(t("aiSettings.chatgpt.continue"))?.click());
     expect(shown(t("aiSettings.chatgpt.waiting.inline"))).toBe(true);
     act(() => button(t("btn.cancel"))?.click());
@@ -173,7 +167,6 @@ describe("ProviderDialog", () => {
     expect(shown(t("aiSettings.chatgpt.status.signed_in"))).toBe(true);
     expect(views.at(-1)?.id).toBe("p-chatgpt");
     expect(views.at(-1)?.chatgpt?.status).toBe("signed_in");
-    // The provider had no models, so it takes the account's from the sign-in, in the form too.
     expect(views.at(-1)?.models.map((m) => m.id)).toEqual(["gpt-6-astra", "gpt-6-sol", "gpt-6-luna"]);
     expect([...document.querySelectorAll("input")].some((i) => i.value === "gpt-6-astra")).toBe(true);
 

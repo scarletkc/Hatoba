@@ -1,5 +1,4 @@
-//! Telnet terminal tabs (spec §7.6): each tab's connection, by session id. Their ids are UUIDv7
-//! like the SSH and local sessions', so one id never names two kinds of tab.
+//! Their ids are UUIDv7 like the SSH and local sessions', so one id never names two kinds of tab.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,10 +8,9 @@ use hatoba_telnet::TelnetSession;
 use crate::error::AppResult;
 use crate::terminal::SessionRegistry;
 
-/// A Telnet tab's connection.
 pub struct TelnetLive {
     pub session: Arc<TelnetSession>,
-    /// The Telnet host it connects to; `None` for a quick connection (TELNET-05).
+    /// `None` for a quick connection.
     pub host_id: Option<String>,
     closed: AtomicBool,
 }
@@ -34,7 +32,6 @@ impl TelnetLive {
         self.session.close();
     }
 
-    /// `true` once Hatoba closed the connection, on lock, quit or the tab's close.
     pub fn is_closed(&self) -> bool {
         self.closed.load(Ordering::Relaxed)
     }
@@ -61,7 +58,6 @@ impl TelnetManager {
         self.sessions.get(id)
     }
 
-    /// Removes the session only if it is still the given instance.
     pub fn remove_if_same(&self, id: &str, live: &Arc<TelnetLive>) {
         self.sessions.remove_if_same(id, live);
     }
@@ -72,12 +68,11 @@ impl TelnetManager {
         self.sessions.take(id)
     }
 
-    /// SEC-03: the vault locked, so no tab types its saved login any more, also one kept open.
+    /// The vault locked, so no tab types its saved login any more, also one kept open.
     pub fn stop_logins(&self) {
         self.sessions.for_each(|live| live.session.stop_login());
     }
 
-    /// SEC-03 "lock disconnects sessions", and quitting: takes every session out.
     pub fn take_all(&self) -> Vec<Arc<TelnetLive>> {
         self.sessions
             .take_all()

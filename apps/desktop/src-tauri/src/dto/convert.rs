@@ -1,6 +1,3 @@
-//! `From` conversions between the desktop DTO enums and their `hatoba-core` / `hatoba-ssh`
-//! counterparts.
-
 use hatoba_ipc::mirror_enum;
 
 use super::{

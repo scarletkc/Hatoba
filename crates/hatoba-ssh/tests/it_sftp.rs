@@ -1,4 +1,3 @@
-//! SFTP integration tests against a real OpenSSH `sshd` (set `HATOBA_SSH_IT=1`).
 #![cfg(unix)]
 
 mod common;
@@ -83,7 +82,7 @@ async fn home_and_listing_order() {
         [
             "c",
             "link_to_dir",
-            "Zdir", // directories first (the link points to a directory)
+            "Zdir",
             ".hidden",
             "A.txt",
             "a.TXT",
@@ -117,11 +116,9 @@ async fn home_and_listing_order() {
         "mtime {modified} vs now {now_ms}"
     );
 
-    // Trailing slash does not double up.
     let again = sftp.list(&format!("{}/", area.display())).await.unwrap();
     assert_eq!(again[0].path, format!("{}/c", area.display()));
 
-    // Serializes for the frontend.
     let json = serde_json::to_value(by("run.sh")).unwrap();
     assert_eq!(json["is_dir"], false);
     assert_eq!(json["permissions"], "-rwxr-xr-x");
@@ -231,7 +228,6 @@ async fn remove_recursive_deletes_trees_but_never_follows_links() {
         "link target must survive"
     );
 
-    // A plain file works too, and so does a trailing slash.
     fs::write(area.join("single"), b"x").unwrap();
     sftp.remove_recursive(s(&area.join("single")))
         .await
@@ -243,7 +239,6 @@ async fn remove_recursive_deletes_trees_but_never_follows_links() {
         .unwrap();
     assert!(!area.join("slash").exists());
 
-    // Refuse the root and report missing paths.
     assert_eq!(
         sftp.remove_recursive("/").await.unwrap_err().kind,
         SshErrorKind::Sftp
@@ -273,7 +268,6 @@ async fn upload_and_download_round_trip_with_progress() {
     fs::write(&src, &data).unwrap();
     let remote = area.join("remote.bin");
 
-    // Upload.
     let (events, cb) = recorder();
     let started = Instant::now();
     sftp.upload(&src, s(&remote), cb, CancellationToken::new())
@@ -297,7 +291,6 @@ async fn upload_and_download_round_trip_with_progress() {
     );
     assert!(last.bytes_per_sec > 0);
 
-    // Download to a new place.
     let dst = local.path().join("dst.bin");
     let (events, cb) = recorder();
     sftp.download(s(&remote), &dst, cb, CancellationToken::new())
@@ -315,7 +308,6 @@ async fn upload_and_download_round_trip_with_progress() {
         (data.len() as u64, data.len() as u64)
     );
 
-    // Empty files work and still report a final event.
     let empty = local.path().join("empty");
     fs::write(&empty, b"").unwrap();
     let (events, cb) = recorder();
@@ -362,7 +354,6 @@ async fn upload_replaces_existing_files_atomically() {
     names.sort();
     assert_eq!(names, ["doc.txt"], "no .part or backup files remain");
 
-    // Download over an existing local file replaces it.
     let dst = local.path().join("existing");
     fs::write(&dst, "old local content that is longer than the remote one").unwrap();
     sftp.download(s(&remote), &dst, |_| {}, CancellationToken::new())
@@ -417,7 +408,6 @@ async fn upload_cancel_removes_partial_remote_file() {
     names.sort();
     assert_eq!(names, ["huge.bin"], "partial upload removed");
 
-    // The connection is still usable afterwards.
     assert!(sftp.list(s(&area)).await.is_ok());
 }
 
@@ -454,7 +444,6 @@ async fn download_cancel_and_failure_remove_partial_local_file() {
     assert!(!dst.exists());
     assert!(fs::read_dir(local.path()).unwrap().next().is_none());
 
-    // Pre-cancelled token: nothing is created.
     let cancelled = CancellationToken::new();
     cancelled.cancel();
     let err = sftp
@@ -464,7 +453,6 @@ async fn download_cancel_and_failure_remove_partial_local_file() {
     assert_eq!(err.kind, SshErrorKind::Cancelled);
     assert!(fs::read_dir(local.path()).unwrap().next().is_none());
 
-    // Missing remote file and directories fail cleanly.
     let err = sftp
         .download(
             s(&area.join("nope")),
@@ -483,7 +471,6 @@ async fn download_cancel_and_failure_remove_partial_local_file() {
     assert!(err.message.contains("directory"), "{err}");
     assert!(fs::read_dir(local.path()).unwrap().next().is_none());
 
-    // Unwritable local target.
     let err = sftp
         .download(
             s(&remote),
@@ -571,7 +558,6 @@ async fn transfers_leave_existing_part_files_alone() {
     let local = tempfile::tempdir().unwrap();
     let keep = "unrelated irreplaceable data";
 
-    // Upload next to a remote `report.txt.part` that belongs to someone else.
     fs::write(area.join("report.txt.part"), keep).unwrap();
     let src = local.path().join("src.txt");
     fs::write(&src, "uploaded").unwrap();
@@ -593,7 +579,6 @@ async fn transfers_leave_existing_part_files_alone() {
     );
     assert_eq!(names_in(&area), ["report.txt", "report.txt.part"]);
 
-    // Download next to a local `report.txt.part`.
     let dst = local.path().join("report.txt");
     fs::write(local.path().join("report.txt.part"), keep).unwrap();
     sftp.download(
@@ -614,7 +599,6 @@ async fn transfers_leave_existing_part_files_alone() {
         ["report.txt", "report.txt.part", "src.txt"]
     );
 
-    // A cancelled upload removes only its own temporary file.
     let huge = local.path().join("huge");
     fs::File::create(&huge)
         .unwrap()
@@ -673,8 +657,6 @@ async fn concurrent_transfers_to_the_same_destination_do_not_collide() {
     );
     assert_eq!(names_in(&area), ["shared.bin"]);
 
-    // Concurrent uploads over an existing file: at least one wins, no backup
-    // or temporary file is left behind, and later uploads still work.
     for round in 0..5 {
         let (ra, rb) = tokio::join!(
             sftp.upload(&src_a, s(&remote), |_| {}, CancellationToken::new()),
@@ -717,7 +699,6 @@ async fn edits_write_back_through_symlinks_and_keep_the_mode() {
     fs::set_permissions(&script, fs::Permissions::from_mode(0o4750)).unwrap();
     symlink(&script, area.join("link.sh")).unwrap();
 
-    // The link resolves to the script, whose size and mode the edit compares and keeps.
     let target = sftp.resolve(s(&area.join("link.sh"))).await.unwrap();
     assert_eq!(target, s(&fs::canonicalize(&script).unwrap()));
     let before = sftp.stat(&target).await.unwrap().unwrap();
@@ -748,7 +729,6 @@ async fn edits_write_back_through_symlinks_and_keep_the_mode() {
     assert!(link.file_type().is_symlink());
     assert_eq!(names_in(&area), ["link.sh", "run.sh"]);
 
-    // In a folder the login user cannot write, the file itself is written.
     let locked = area.join("locked");
     fs::create_dir(&locked).unwrap();
     let conf = locked.join("app.conf");

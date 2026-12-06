@@ -1,16 +1,10 @@
-//! Sign in with ChatGPT (AI-52) in the shell: this device's sessions, sealed in the vault, and
-//! the sign-in and sign-out of a provider.
+//! The tokens are this device's own: [`VaultStore`] keeps them, with the device's
+//! `ext_agent_host_id`, in the vault's sealed device-local meta value, so they never sync
+//! and never leave the vault unencrypted.
 //!
-//! A ChatGPT provider is a synced `ai_provider` item with `chatgpt` set: the account and the
-//! client id OpenAI issued for Hatoba, which a sign-in on any device reuses. The tokens are this
-//! device's own: [`VaultStore`] keeps them, with the device's `ext_agent_host_id`, in the vault's
-//! sealed device-local meta value, so they never sync and never leave the vault unencrypted. A
-//! device that has the provider from sync but no session of its own shows that it needs a
-//! sign-in here.
-//!
-//! Requests reach the sessions through [`sessions`], one for the process, which
-//! [`install`] binds to the app's vault. It reads the vault itself: never call into it while
-//! holding the vault's guard.
+//! Requests reach the sessions through [`sessions`], one for the process, which [`install`]
+//! binds to the app's vault. It reads the vault itself: never call into it while holding
+//! the vault's guard.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock, Weak};
@@ -28,17 +22,13 @@ use zeroize::Zeroizing;
 
 use crate::error::{AppError, AppResult};
 
-/// This device's sessions and host id, as the vault keeps them (sealed, never synced).
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 struct DeviceSessions {
-    /// This device's `ext_agent_host_id`, made once before its first sign-in.
     host_id: String,
-    /// The sessions by provider id.
     sessions: BTreeMap<String, Credentials>,
 }
 
-/// Reads this device's sessions; nothing stored reads as none.
 fn read(v: &Vault) -> hatoba_core::Result<DeviceSessions> {
     Ok(v.chatgpt_sessions()?
         .and_then(|json| serde_json::from_str(&json).ok())
@@ -50,18 +40,14 @@ fn write(v: &mut Vault, sessions: &DeviceSessions) -> hatoba_core::Result<()> {
     v.set_chatgpt_sessions(&json)
 }
 
-/// The session of provider `id` on this device.
 pub fn credentials(v: &Vault, id: &str) -> Option<Credentials> {
     read(v).ok()?.sessions.remove(id)
 }
 
-/// Where provider `id`'s session stands on this device.
 pub fn status(v: &Vault, id: &str) -> SessionStatus {
     credentials(v, id).map_or(SessionStatus::SignedOut, |c| c.status())
 }
 
-/// The providers this device keeps a session of that no longer exist, such as one deleted on
-/// another device.
 fn orphaned(v: &Vault) -> Vec<String> {
     read(v).map_or_else(
         |_| Vec::new(),
@@ -74,8 +60,6 @@ fn orphaned(v: &Vault) -> Vec<String> {
     )
 }
 
-/// Ends this device's sessions of providers that no longer exist, such as after sync pulled a
-/// deletion from another device: removes them and revokes them at OpenAI.
 pub fn end_orphaned(vault: &SharedVault) {
     let ids = {
         let v = vault.lock().unwrap_or_else(PoisonError::into_inner);
@@ -97,7 +81,6 @@ pub fn end_orphaned(vault: &SharedVault) {
     });
 }
 
-/// This device's `ext_agent_host_id`, made and kept the first time it is asked for.
 pub fn host_id(v: &mut Vault) -> AppResult<String> {
     let mut sessions = read(v)?;
     if sessions.host_id.is_empty() {
@@ -112,7 +95,6 @@ pub fn host_id(v: &mut Vault) -> AppResult<String> {
 /// OpenAI.
 struct VaultStore {
     vault: RwLock<Weak<Mutex<Vault>>>,
-    /// Ends a session the store dropped.
     revoke: Box<dyn Fn(Credentials) + Send + Sync>,
 }
 
@@ -205,7 +187,6 @@ pub fn install(vault: &SharedVault) {
         .unwrap_or_else(PoisonError::into_inner) = Arc::downgrade(vault);
 }
 
-/// This device's ChatGPT sessions.
 pub fn sessions() -> &'static Sessions {
     SESSIONS.get_or_init(|| {
         Sessions::new(
@@ -216,9 +197,6 @@ pub fn sessions() -> &'static Sessions {
     })
 }
 
-/// What a sign-in of provider `provider_id` asks for (`None`: a new account): the device's host
-/// id, the account to sign in again with its hints, and whether to ask for consent again (the
-/// last sign-in did not allow the plan's use).
 pub fn sign_in_request(v: &mut Vault, provider_id: Option<&str>) -> AppResult<SignInRequest> {
     let host_id = host_id(v)?;
     let Some(id) = provider_id else {
@@ -251,7 +229,6 @@ pub fn sign_in_request(v: &mut Vault, provider_id: Option<&str>) -> AppResult<Si
     })
 }
 
-/// The ChatGPT provider of the account `subject`, if there is one.
 pub fn provider_of_account(v: &Vault, subject: &str) -> Option<(String, AiProvider)> {
     v.items().find_map(|(id, item)| {
         let provider = item.as_ai_provider()?;
@@ -259,7 +236,6 @@ pub fn provider_of_account(v: &Vault, subject: &str) -> Option<(String, AiProvid
     })
 }
 
-/// The ChatGPT account of provider `id`.
 pub fn chatgpt_account(v: &Vault, id: &str) -> AppResult<AiChatgptAccount> {
     v.get(id)
         .and_then(Item::as_ai_provider)
@@ -269,7 +245,6 @@ pub fn chatgpt_account(v: &Vault, id: &str) -> AppResult<AiChatgptAccount> {
         .ok_or_else(|| AppError::invalid("provider", "the provider does not sign in with ChatGPT"))
 }
 
-/// The account a sign-in found, as the provider item keeps it.
 pub fn account_of(credentials: &Credentials) -> AiChatgptAccount {
     AiChatgptAccount {
         client_id: credentials.client_id.clone(),
@@ -278,10 +253,8 @@ pub fn account_of(credentials: &Credentials) -> AiChatgptAccount {
     }
 }
 
-/// The display name of a new ChatGPT provider.
 pub const PROVIDER_NAME: &str = "ChatGPT";
 
-/// The base URL every ChatGPT provider has.
 pub const BASE_URL: &str = chatgpt::BASE_URL;
 
 #[cfg(test)]
@@ -348,12 +321,10 @@ mod tests {
             status(&shared.lock().unwrap(), &id),
             SessionStatus::SignedIn
         );
-        // Nothing for a provider that does not exist: the session is revoked instead.
         store.store("gone", Some(&signed_in())).unwrap();
         assert_eq!(store.load("gone").unwrap(), None);
         assert_eq!(*revoked.lock().unwrap(), 1);
 
-        // The host id is made once and kept, also across a sign-out.
         let host = host_id(&mut shared.lock().unwrap()).unwrap();
         assert!(host.starts_with("urn:uuid:"));
         store.store(&id, None).unwrap();
@@ -362,11 +333,8 @@ mod tests {
             status(&shared.lock().unwrap(), &id),
             SessionStatus::SignedOut
         );
-        // The sign-out revokes the session it removes itself.
         assert_eq!(*revoked.lock().unwrap(), 1);
 
-        // A deleted provider's session, such as one deleted on another device, goes with the
-        // next write and is revoked.
         store.store(&id, Some(&signed_in())).unwrap();
         shared.lock().unwrap().delete(&id).unwrap();
         assert_eq!(orphaned(&shared.lock().unwrap()), vec![id.clone()]);
@@ -380,7 +348,6 @@ mod tests {
         assert_eq!(*revoked.lock().unwrap(), 2);
         assert!(orphaned(&shared.lock().unwrap()).is_empty());
 
-        // Locked: nothing is read or written.
         shared.lock().unwrap().lock();
         assert!(matches!(store.load(&other), Err(AiError::SignIn(_))));
         assert!(store.store(&other, None).is_err());
@@ -400,7 +367,6 @@ mod tests {
         assert_eq!(account.email, "user@example.com");
         assert!(account.id_token_hint.is_none(), "signed out here: no hint");
 
-        // Signed in without plan use: the next sign-in asks for consent again.
         let mut no_plan = signed_in();
         no_plan.scopes = vec!["openid".into()];
         let mut sessions = read(&v).unwrap();
@@ -418,14 +384,12 @@ mod tests {
             Some("id-token")
         );
 
-        // A session of another registration of Hatoba gives no hint.
         let mut sessions = read(&v).unwrap();
         sessions.sessions.get_mut(&id).unwrap().client_id = "oaiapp_2".into();
         write(&mut v, &sessions).unwrap();
         let again = sign_in_request(&mut v, Some(&id)).unwrap();
         assert!(again.account.unwrap().id_token_hint.is_none());
 
-        // The account's provider is found by its subject.
         assert_eq!(
             provider_of_account(&v, "user-1").map(|(found, _)| found),
             Some(id.clone())

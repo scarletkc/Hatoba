@@ -4,7 +4,6 @@ import { FRAME_CLOSED, FRAME_DATA, type LocalShellView } from "../types";
 import { delay, fail, frame, type MockDeps } from "./shared";
 import { FakeShell } from "./shell";
 
-/** The shells the mock computer has (LOCAL-02), as the real detection lists them, the default first. */
 export function mockLocalShells(platform: Platform): LocalShellView[] {
   if (platform === "windows") {
     return [

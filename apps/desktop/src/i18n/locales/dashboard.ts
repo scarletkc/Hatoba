@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** Strings for resource usage on the hosts page (HOST-14). Keys are prefixed with "dashboard.". */
 export default defineMessages({
   "zh-CN": {
     "dashboard.sort.status": "状态",

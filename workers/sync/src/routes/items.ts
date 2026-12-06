@@ -65,17 +65,12 @@ function readQueryInteger(raw: string | undefined, name: string, fallback: numbe
   return value;
 }
 
-/**
- * Incremental pull: items with `seq > since`, ordered by `seq`. One extra row is fetched to
- * learn whether more pages exist; `limit` above the maximum is clamped.
- */
+/** One extra row is fetched to learn whether more pages exist. */
 itemsRoutes.get("/items", requireSession(), async (c) => {
   const since = readQueryInteger(c.req.query("since"), "since", 0, 0);
   const limit = Math.min(readQueryInteger(c.req.query("limit"), "limit", DEFAULT_PULL_LIMIT, 1), MAX_PULL_LIMIT);
 
-  const { results } = await c.env.DB.prepare(
-    `SELECT ${ITEM_COLUMNS} FROM items WHERE seq > ? ORDER BY seq LIMIT ?`,
-  )
+  const { results } = await c.env.DB.prepare(`SELECT ${ITEM_COLUMNS} FROM items WHERE seq > ? ORDER BY seq LIMIT ?`)
     .bind(since, limit + 1)
     .all<ItemRow>();
 
@@ -102,7 +97,8 @@ function parseChange(raw: unknown): Change {
     baseRevision: readInteger(raw, "base_revision", { min: 0 }),
     deleted,
     envelope,
-    updatedAt: raw.updated_at === undefined || raw.updated_at === null ? null : readInteger(raw, "updated_at", { min: 0 }),
+    updatedAt:
+      raw.updated_at === undefined || raw.updated_at === null ? null : readInteger(raw, "updated_at", { min: 0 }),
   };
 }
 
@@ -132,12 +128,8 @@ function parseChanges(body: JsonObject): Change[] {
 }
 
 /**
- * Applies all valid changes in one D1 batch (a single transaction): reserve `count` sequence
- * numbers up front on `meta.seq`, then run each insert (`base_revision = 0`) or compare-and-swap
- * update (`revision = base_revision`) in request order with its assigned seq. RETURNING yields the
- * new revision and seq; no row means the optimistic check lost. A lost race still consumes its seq
- * slot - gaps are allowed, only monotonicity matters. Any misses are fetched together in one batch
- * to distinguish `conflict` from `not_found`.
+ * Applies all valid changes in one D1 batch (a single transaction). A lost race still consumes its
+ * seq slot - gaps are allowed, only monotonicity matters.
  *
  * The reservation starts from the larger of `meta.seq` and the highest item `seq`: a client in D1
  * direct mode writes items in single statements and catches `meta.seq` up only afterwards, so

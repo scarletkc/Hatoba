@@ -28,11 +28,6 @@ const TABS: { id: SettingsTab; icon: string; label: MessageKey }[] = [
 
 let lastTab: SettingsTab = "general";
 
-/**
- * Settings: a 700×620 preferences window with General / Appearance / Terminal / Security, plus
- * Proxies for SSH connections (SSH-13), AI for the assistant (spec §13) and About for the version and the
- * update check.
- */
 export function SettingsWindow({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [tab, setTabState] = useState<SettingsTab>(() => {
@@ -50,8 +45,8 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
     setTabState(next);
   };
 
-  // A tab asked for while the window is open, such as About from the tray's update item (WIN-10).
-  // Taking the request clears it, so asking for the same tab again switches back to it.
+  // A tab asked for while the window is open, such as About from the tray's update item. Taking the
+  // request clears it, so asking for the same tab again switches back to it.
   const requested = useApp((st) => st.settingsTab);
   useEffect(() => {
     if (!requested) return;

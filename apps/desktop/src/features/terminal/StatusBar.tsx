@@ -13,26 +13,18 @@ const DOT: Record<TabStatus, string> = {
 };
 
 interface Props {
-  /** A local tab (§7.5): its shell runs on this computer, so it has no resource usage, forwards or SFTP. */
   local: boolean;
-  /** A Telnet tab (§7.6), which has no resource usage, forwards or SFTP either. */
   telnet: boolean;
   status: TabStatus;
-  /** `user@host:port`, when the host still exists. */
   target: string | null;
-  /** Name of the jump host (SSH-10). */
   via: string | null;
   latencyMs: number | null;
   findOpen: boolean;
   sftpOpen: boolean;
-  /** The tab has saved port forwards to offer (FWD-01): not for a quick connection. */
   forwards: boolean;
-  /** Forwards running on this session (FWD-01); shown as a count on the button. */
   forwardCount: number;
   forwardsOpen: boolean;
-  /** The menu of the ⋯ button is open. */
   moreOpen: boolean;
-  /** The server's resource usage shows in this tab (TERM-12). */
   statsOn: boolean;
   stats: SessionStats | undefined;
   statsOpen: boolean;
@@ -45,7 +37,6 @@ interface Props {
   onMore(button: HTMLElement): void;
 }
 
-/** The 36px bar above a terminal. */
 export function StatusBar({
   local,
   telnet,
@@ -158,10 +149,6 @@ export function StatusBar({
   );
 }
 
-/**
- * The resource usage readout (TERM-12): CPU, memory and network rates, which open the details. A
- * narrow bar drops the rates, then everything but the icon.
- */
 function StatsReadout({
   stats,
   open,

@@ -1,12 +1,8 @@
-//! The assistant's memories (AI-53, spec §13.12): `ai_memory` items, oldest first. A global memory
-//! shows in every conversation, a host memory only in the conversations on its saved host or its
-//! computer's local terminal (§7.5). A conversation starts with them in a `memory` note before its
-//! first message and before each summary, and a message on a host whose memories no note of the
-//! context showed starts with a note of those, so the system prompt and the context before them
-//! stay the same. The `memory` tool, Settings → AI and `hatoba memory` (HOST-15) save and delete
-//! them under the same rules.
+//! A conversation starts with them in a `memory` note before its first message and before
+//! each summary, and a message on a host whose memories no note of the context showed starts
+//! with a note of those, so the system prompt and the context before them stay the same.
 //!
-//! Memories reach the model as context, so their text is never logged (SEC-04).
+//! Memories reach the model as context, so their text is never logged.
 
 use hatoba_ai::entry::ToolStatus;
 use hatoba_ai::tools::{
@@ -16,19 +12,15 @@ use hatoba_ai::tools::{
 use hatoba_core::Vault;
 use hatoba_core::model::{AiMemory, Item, SETTINGS_ID};
 
-/// Whose memories (AI-53): every conversation's, a saved host's, or a computer's local
-/// terminal's. Names are unique, and [`MAX_MEMORY_BYTES`] counts, within each scope.
+/// Names are unique, and [`MAX_MEMORY_BYTES`] counts, within each scope.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Scope {
     Global,
-    /// A saved host, by id.
     Host(String),
-    /// A computer, by name.
     Local(String),
 }
 
 impl Scope {
-    /// The scope of a memory stored with `host_id` and `local`: the host when there is one.
     pub fn new(host_id: Option<&str>, local: Option<&str>) -> Self {
         match (host_id, local) {
             (Some(id), _) => Self::Host(id.to_owned()),
@@ -37,7 +29,6 @@ impl Scope {
         }
     }
 
-    /// Whether `m` is one of its memories.
     fn holds(&self, m: &AiMemory) -> bool {
         match self {
             Self::Global => m.host_id.is_none() && m.local.is_none(),
@@ -47,34 +38,24 @@ impl Scope {
     }
 }
 
-/// A saved host or a computer's local terminal that a conversation is on (AI-53): the scope of the
-/// host memories it shows, and how notes name it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Place {
     pub scope: Scope,
     pub name: String,
 }
 
-/// What a `memory` call, and `hatoba memory`, say while memory is off.
 pub const OFF: &str = "Memory is turned off in Hatoba's settings.";
 
-/// Why a memory was not saved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
     EmptyName,
     LongName,
     EmptyContent,
-    /// Another memory of its scope has the name: a rename or a move in Settings → AI.
     Taken,
-    /// With it, the memories of its scope would take `bytes`, over [`MAX_MEMORY_BYTES`].
-    Full {
-        bytes: usize,
-        global: bool,
-    },
+    Full { bytes: usize, global: bool },
 }
 
 impl Refusal {
-    /// What the model reads, and what Settings → AI shows when its own checks let one through.
     pub fn message(self) -> String {
         match self {
             Self::EmptyName => "The memory has no name.".to_owned(),
@@ -92,7 +73,6 @@ impl Refusal {
     }
 }
 
-/// A name as it is stored: one line, control characters as spaces, trimmed.
 pub(crate) fn clean_name(name: &str) -> String {
     let line: String = name
         .chars()
@@ -101,7 +81,6 @@ pub(crate) fn clean_name(name: &str) -> String {
     line.trim().to_owned()
 }
 
-/// A text as it is stored: line breaks as `\n`, trimmed.
 fn clean_content(content: &str) -> String {
     content
         .replace("\r\n", "\n")
@@ -110,7 +89,6 @@ fn clean_content(content: &str) -> String {
         .to_owned()
 }
 
-/// The memories of `scope`, oldest first.
 fn of_scope(v: &Vault, scope: &Scope) -> Vec<(String, AiMemory)> {
     v.ai_memories()
         .into_iter()
@@ -118,9 +96,8 @@ fn of_scope(v: &Vault, scope: &Scope) -> Vec<(String, AiMemory)> {
         .collect()
 }
 
-/// The ids of the memories of `scope` named `name`, as [`clean_name`] stores it, oldest first.
-/// Devices that save under one name before they sync each keep their own, so there can be more
-/// than one.
+/// Devices that save under one name before they sync each keep their own, so there can be
+/// more than one.
 fn named(v: &Vault, scope: &Scope, name: &str) -> Vec<String> {
     of_scope(v, scope)
         .into_iter()
@@ -129,9 +106,8 @@ fn named(v: &Vault, scope: &Scope, name: &str) -> Vec<String> {
         .collect()
 }
 
-/// The memories an edit in Settings → AI saves in place of: the memory `id`, and when the edit
-/// keeps its name and its scope, the other memories of that name there, which count as one with
-/// it. A rename or a move onto another memory's name stays refused.
+/// When the edit keeps its name and its scope, the other memories of that name there count as
+/// one with it. A rename or a move onto another memory's name stays refused.
 pub fn edited(v: &Vault, id: &str, scope: &Scope, name: &str) -> Vec<String> {
     let name = clean_name(name);
     let kept = v
@@ -149,8 +125,7 @@ pub fn edited(v: &Vault, id: &str, scope: &Scope, name: &str) -> Vec<String> {
     ids
 }
 
-/// Saves a memory of `scope` in place of the memories `ids` (none adds one): the first keeps its
-/// place and the others are deleted. Name and text are cleaned first.
+/// The first of `ids` keeps its place and the others are deleted.
 ///
 /// # Errors
 /// The [`Refusal`] when they break a rule; the vault's error when the vault cannot store it.
@@ -209,16 +184,14 @@ pub fn save(
     Ok(Ok((id, stored)))
 }
 
-/// Whether memory is on (`Settings.ai.memory`), read without copying the settings: on while no
-/// settings are stored, as by default.
+/// On while no settings are stored, as by default.
 pub fn on(v: &Vault) -> bool {
     v.get(SETTINGS_ID)
         .and_then(Item::as_settings)
         .is_none_or(|s| s.ai.memory)
 }
 
-/// The memories of `scope` a note shows: oldest first, as many as fit [`MAX_MEMORY_BYTES`]
-/// (memories saved on several devices at once can go past it).
+/// Memories saved on several devices at once can go past [`MAX_MEMORY_BYTES`].
 fn shown(v: &Vault, scope: &Scope) -> Vec<AiMemory> {
     let mut used = 0;
     of_scope(v, scope)
@@ -231,10 +204,7 @@ fn shown(v: &Vault, scope: &Scope) -> Vec<AiMemory> {
         .collect()
 }
 
-/// The `memory` note a conversation's first message and each summary start with: the global
-/// memories, then those of the host or computer the conversation is on, each with the local day
-/// it was last saved, as the system prompt gives today. The days do not count toward the limit.
-/// Empty while memory is off or there are none.
+/// The days do not count toward the limit.
 pub(crate) fn note(v: &Vault, place: Option<&Place>) -> String {
     if !on(v) {
         return String::new();
@@ -243,8 +213,6 @@ pub(crate) fn note(v: &Vault, place: Option<&Place>) -> String {
     block(place, &shown(v, &Scope::Global), &host)
 }
 
-/// The `memory` note of a message on a host whose memories no note of the context showed: only
-/// those. Empty while memory is off or the host has none.
 pub(crate) fn place_note(v: &Vault, place: &Place) -> String {
     if !on(v) {
         return String::new();
@@ -252,12 +220,10 @@ pub(crate) fn place_note(v: &Vault, place: &Place) -> String {
     block(Some(place), &[], &shown(v, &place.scope))
 }
 
-/// A memory of a host as `hatoba memory` lists it (HOST-15).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub name: String,
     pub content: String,
-    /// The local day it was last saved, `YYYY-MM-DD`, or empty.
     pub updated: String,
 }
 
@@ -300,7 +266,6 @@ fn block(place: Option<&Place>, global: &[AiMemory], host: &[AiMemory]) -> Strin
     tools::memory_block(name, &entries)
 }
 
-/// The local day of a Unix ms time as `YYYY-MM-DD`, or empty when it is out of range.
 fn day(ms: i64) -> String {
     use chrono::TimeZone;
     chrono::Local
@@ -310,8 +275,6 @@ fn day(ms: i64) -> String {
         .unwrap_or_default()
 }
 
-/// How a `memory` call's result names the memories of a scope: `(kind, of)`, as in "the host
-/// memory \"sudo\" of prod-db", and "the host memories of prod-db".
 fn words(place: Option<&Place>) -> (&'static str, String) {
     match place {
         None => ("global", String::new()),
@@ -319,15 +282,13 @@ fn words(place: Option<&Place>) -> (&'static str, String) {
     }
 }
 
-/// Runs a `memory` call of a conversation on `place`, whose host memories its `host` scope
-/// changes. A call from a response made while memory was on runs nothing once it is off.
+/// A call from a response made while memory was on runs nothing once it is off.
 pub fn run(v: &mut Vault, place: Option<&Place>, args: &MemoryArgs) -> (ToolStatus, String) {
     change(v, place, args, true)
 }
 
-/// Runs a `hatoba memory save` or `delete` on the memories of `place` (HOST-15), as a `host` call
-/// of a conversation there, except that a delete that finds nothing doesn't point at a global
-/// memory of that name: other programs don't see those.
+/// A delete that finds nothing doesn't point at a global memory of that name: other programs
+/// don't see those.
 pub fn run_on_host(
     v: &mut Vault,
     place: &Place,
@@ -344,7 +305,6 @@ pub fn run_on_host(
     change(v, Some(place), &args, false)
 }
 
-/// [`run`], and with `global_shown` false [`run_on_host`].
 fn change(
     v: &mut Vault,
     place: Option<&Place>,
@@ -502,7 +462,6 @@ mod tests {
             call(&mut v, at, Save, Global, "reply language", Some("Chinese.")),
             "Ok: Saved the global memory \"reply language\"."
         );
-        // A save under a name that exists replaces that memory, in its place.
         call(
             &mut v,
             at,
@@ -521,7 +480,6 @@ mod tests {
             "Error: There is no global memory named \"nope\". The global memories: \"reply \
              language\"."
         );
-        // The other scope the conversation shows is named when it holds the name.
         assert_eq!(
             call(&mut v, at, Delete, Global, "sudo use", None),
             "Error: There is no global memory named \"sudo use\". The global memories: \"reply \
@@ -538,7 +496,6 @@ mod tests {
         );
         assert_eq!(names(&v), ["reply language"]);
 
-        // A conversation on no saved host or local terminal keeps only global memories.
         assert_eq!(
             call(&mut v, None, Save, Host, "sudo", Some("x")),
             "Error: This conversation is not on a saved host or a local terminal, so it has no \
@@ -551,8 +508,6 @@ mod tests {
         assert!(v.ai_memories().is_empty());
     }
 
-    /// Each scope keeps its own names and its own limit, and a call changes only the scope it
-    /// names: the global memories, or those of the conversation's host or computer.
     #[test]
     fn scopes_keep_their_own_names_and_limits() {
         use {MemoryAction::*, MemoryScope::*};
@@ -575,7 +530,6 @@ mod tests {
             [Scope::Global, web.scope.clone(), laptop.scope.clone()]
         );
 
-        // A full scope leaves the others room.
         let big = "x".repeat(MAX_MEMORY_BYTES - "big".len());
         assert!(call(&mut v, Some(&web), Save, Host, "notes", Some(&big)).starts_with("Error"));
         assert!(call(&mut v, Some(&web), Delete, Host, "notes", None).starts_with("Ok"));
@@ -592,8 +546,6 @@ mod tests {
         assert!(call(&mut v, Some(&laptop), Save, Host, "more", Some("y")).starts_with("Ok"));
     }
 
-    /// Two devices that save under one name before they sync each keep their memory. The tool
-    /// handles them as one: a save keeps the oldest and deletes the others, a delete deletes all.
     #[test]
     fn the_tool_handles_memories_synced_under_one_name_together() {
         use {MemoryAction::*, MemoryScope::*};
@@ -601,7 +553,6 @@ mod tests {
         let global = Scope::Global;
         let first = synced(&mut v, &global, "web-1 sudo", "From the laptop.");
         synced(&mut v, &global, "web-1 sudo", "From the desktop.");
-        // The same name in another scope is another memory.
         let host = synced(&mut v, &web1().scope, "web-1 sudo", "On the host.");
         assert_eq!(
             call(&mut v, None, Save, Global, "web-1 sudo", Some("Uses doas.")),
@@ -617,9 +568,6 @@ mod tests {
         assert_eq!(ids, std::slice::from_ref(&host));
         v.delete(&host).unwrap();
 
-        // Settings → AI: an edit that keeps the name and the scope saves in place of all of them;
-        // a rename or a move leaves the others alone, and one onto another memory's name is
-        // refused.
         let laptop = synced(&mut v, &global, "web-1 sudo", "From the laptop.");
         let desktop = synced(&mut v, &global, "web-1 sudo", "From the desktop.");
         let other = synced(&mut v, &global, "web-1 sudo", "Other.");
@@ -638,7 +586,6 @@ mod tests {
             save(&mut v, &ids, &global, "web-1 doas", "x").unwrap(),
             Err(Refusal::Taken)
         );
-        // A move to a host keeps the name and leaves the others of it where they are.
         let web = web1().scope;
         let ids = edited(&v, &other, &web, "web-1 sudo");
         assert_eq!(ids, std::slice::from_ref(&other));
@@ -652,7 +599,6 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(names(&v), ["web-1 doas", "web-1 sudo", "web-1 sudo"]);
-        // Moving it onto the name the host has is refused.
         let ids = edited(&v, &desktop, &web, "web-1 sudo");
         assert_eq!(
             save(&mut v, &ids, &web, "web-1 sudo", "Merged.").unwrap(),
@@ -680,7 +626,6 @@ mod tests {
         }
         assert!(v.ai_memories().is_empty());
 
-        // The limit counts names and texts of all memories of the scope together.
         let half = "x".repeat(MAX_MEMORY_BYTES / 2 - 1);
         let (first, _) = save(&mut v, &[], &global, "a", &half).unwrap().unwrap();
         save(&mut v, &[], &global, "b", &half).unwrap().unwrap();
@@ -691,13 +636,11 @@ mod tests {
                 global: true
             })
         );
-        // Replacing one counts its new size, not both.
         assert!(
             save(&mut v, std::slice::from_ref(&first), &global, "a", "short")
                 .unwrap()
                 .is_ok()
         );
-        // A rename to another memory's name is refused.
         assert_eq!(
             save(&mut v, std::slice::from_ref(&first), &global, "b", "short").unwrap(),
             Err(Refusal::Taken)
@@ -717,7 +660,6 @@ mod tests {
         save(&mut v, &[], &global, "two", "second")
             .unwrap()
             .unwrap();
-        // Another host's memory shows in none of these notes.
         save(&mut v, &[], &Scope::Host("h2".into()), "other", "x")
             .unwrap()
             .unwrap();
@@ -736,7 +678,6 @@ mod tests {
                 days[0], days[2]
             )
         );
-        // On a host, the global memories come first, then the host's.
         assert_eq!(
             note(&v, Some(&web)),
             format!(
@@ -760,7 +701,6 @@ mod tests {
             name: "LAPTOP (local terminal)".into(),
         };
         assert_eq!(place_note(&v, &empty), "");
-        // `hatoba memory` lists a host's own, without the global ones.
         assert_eq!(
             listed(&v, &web.scope),
             [Listed {
@@ -770,14 +710,11 @@ mod tests {
             }]
         );
         assert!(listed(&v, &empty.scope).is_empty());
-        // On one with no memories of its own, the note names it and its entries stay global.
         assert!(note(&v, Some(&empty)).starts_with(
             "<memory entries=\"2\" conversation_host=\"LAPTOP (local terminal)\">\n<entry \
              name=\"one\" scope=\"global\""
         ));
 
-        // Memories saved on several devices at once can go past the limit: the note keeps the
-        // oldest that fit, of each scope.
         synced(&mut v, &global, "big", &"x".repeat(MAX_MEMORY_BYTES));
         synced(&mut v, &web.scope, "big", &"x".repeat(MAX_MEMORY_BYTES));
         assert!(note(&v, None).starts_with("<memory entries=\"2\">"));

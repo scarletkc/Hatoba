@@ -12,9 +12,9 @@ describe("util", () => {
     expect(base64ToBytes("AQID")).toEqual(new Uint8Array([1, 2, 3]));
     expect(base64ToBytes("AQI=")).toEqual(new Uint8Array([1, 2]));
     expect(base64ToBytes("")).toEqual(new Uint8Array());
-    expect(base64ToBytes("AQI")).toBeNull(); // missing padding
+    expect(base64ToBytes("AQI")).toBeNull();
     expect(base64ToBytes("AQJ=")).toBeNull(); // non-canonical trailing bits
-    expect(base64ToBytes("AQ-_")).toBeNull(); // url-safe alphabet
+    expect(base64ToBytes("AQ-_")).toBeNull();
     expect(base64ToBytes("AQ I=")).toBeNull();
     expect(base64ToBytes("A===")).toBeNull();
   });
@@ -38,9 +38,9 @@ describe("util", () => {
   it("measures UTF-8 byte length", () => {
     expect(exceedsBytes("abcd", 4)).toBe(false);
     expect(exceedsBytes("abcde", 4)).toBe(true);
-    expect(exceedsBytes("éé", 4)).toBe(false); // 2 x 2 bytes
-    expect(exceedsBytes("ééé", 4)).toBe(true); // 6 bytes
-    expect(exceedsBytes("€", 3)).toBe(false); // 3 bytes
+    expect(exceedsBytes("éé", 4)).toBe(false);
+    expect(exceedsBytes("ééé", 4)).toBe(true);
+    expect(exceedsBytes("€", 3)).toBe(false);
     expect(exceedsBytes("€", 2)).toBe(true);
   });
 });

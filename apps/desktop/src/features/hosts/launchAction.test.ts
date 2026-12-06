@@ -42,11 +42,10 @@ describe("launchAction", () => {
     expect(launch(["-p", "2222", "deploy@web"])).toEqual(target("web", 2222, "deploy"));
     expect(launch(["ssh", "-l", "deploy", "web"])).toEqual(target("web", 22, "deploy"));
     expect(launch(["ssh://deploy@[2001:db8::1]:2200"])).toEqual(target("2001:db8::1", 2200, "deploy"));
-    // Like `ssh web`: the local user, on port 22.
     expect(launch(["web.example.com"])).toEqual(target("web.example.com", 22, null));
   });
 
-  it("reads telnet arguments (TELNET-05)", () => {
+  it("reads telnet arguments", () => {
     expect(launch(["telnet", "10.0.0.3"])).toEqual(telnet("10.0.0.3", 23));
     expect(launch(["telnet", "10.0.0.3", "2323"])).toEqual(telnet("10.0.0.3", 2323));
     expect(launch(["telnet://10.0.0.3"])).toEqual(telnet("10.0.0.3", 23));

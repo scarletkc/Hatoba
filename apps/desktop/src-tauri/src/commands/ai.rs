@@ -1,8 +1,4 @@
-//! AI assistant commands (spec §13): providers, search providers and the synced settings of
-//! Settings → AI, conversations with history search (AI-24), and the turn protocol of §13.1 with
-//! edit and resend (AI-26) and side questions (AI-42), which run in [`hatoba_assistant::ai`].
-//! Skills and MCP servers have their own modules ([`super::skills`], [`super::mcp`]).
-//! API keys go one way to Rust: views say only whether a key is saved (AI-01).
+//! API keys go one way to Rust: views say only whether a key is saved.
 
 use std::sync::Arc;
 
@@ -38,10 +34,8 @@ use crate::error::{AppError, AppResult};
 use crate::state::{AppState, blocking, state};
 use crate::sync;
 
-/// The query `search_provider_test` sends.
 const TEST_QUERY: &str = "Hatoba SSH client";
 
-/// The app side of the AI runtime: the sync trigger and the terminal tabs' sessions.
 struct AppEnv(AppHandle);
 
 impl AiEnv for AppEnv {
@@ -62,7 +56,6 @@ impl AiEnv for AppEnv {
     }
 }
 
-/// A turn's events, as the `Channel` of `ai_send`, `ai_retry` or `ai_edit_resend`.
 struct TurnChannel(Channel<AiTurnEvent>);
 
 impl EventSink for TurnChannel {
@@ -72,8 +65,6 @@ impl EventSink for TurnChannel {
     }
 }
 
-// ───────────────────────── conversions ─────────────────────────
-
 pub(crate) fn provider_view(v: &Vault, id: &str, p: &AiProvider) -> AiProviderView {
     AiProviderView {
         id: id.to_owned(),
@@ -82,8 +73,7 @@ pub(crate) fn provider_view(v: &Vault, id: &str, p: &AiProvider) -> AiProviderVi
         base_url: p.base_url.clone(),
         has_api_key: !p.api_key.is_empty(),
         auth_header: p.auth_header.into(),
-        // What a row leaves unknown shows as models.dev has it (AI-03), as
-        // requests use it.
+        // What a row leaves unknown shows as models.dev has it, as requests use it.
         models: p
             .models
             .iter()
@@ -150,7 +140,6 @@ fn test_result(outcome: TestOutcome) -> AiTestResult {
     }
 }
 
-/// A failed search provider test, told apart like AI-04 does for model providers.
 fn search_test_failure(e: &AiError) -> AiTestResult {
     let failure = match e {
         AiError::InvalidUrl(_) => AiTestFailure::InvalidUrl,
@@ -177,7 +166,7 @@ fn search_test_failure(e: &AiError) -> AiTestResult {
     }
 }
 
-/// A key from a form: `None` keeps `saved` (HOST-08), `""` clears it.
+/// `None` keeps `saved`, `""` clears it.
 fn api_key(input: Option<&str>, saved: Option<&Zeroizing<String>>) -> Zeroizing<String> {
     match (input, saved) {
         (Some(key), _) => Zeroizing::new(key.trim().to_owned()),
@@ -186,7 +175,6 @@ fn api_key(input: Option<&str>, saved: Option<&Zeroizing<String>>) -> Zeroizing<
     }
 }
 
-/// AI-02: checks a base URL and returns it as entered, trimmed.
 fn checked_base_url(base_url: &str) -> AppResult<String> {
     let base_url = base_url.trim();
     if base_url.is_empty() {
@@ -196,8 +184,6 @@ fn checked_base_url(base_url: &str) -> AppResult<String> {
     Ok(base_url.to_owned())
 }
 
-// ───────────────────────── providers (AI-01…04) ─────────────────────────
-
 fn find_provider(v: &Vault, id: &str) -> AppResult<AiProvider> {
     v.get(id)
         .and_then(Item::as_ai_provider)
@@ -205,8 +191,7 @@ fn find_provider(v: &Vault, id: &str) -> AppResult<AiProvider> {
         .ok_or_else(|| AppError::not_found("provider"))
 }
 
-/// Validates the model list: unique, non-empty ids; a blank name shows the id. Thinking levels
-/// are stored lowest first, each once (AI-05).
+/// Thinking levels are stored lowest first, each once.
 fn models_from(models: &[AiModel]) -> AppResult<Vec<CoreModel>> {
     let mut out: Vec<CoreModel> = Vec::with_capacity(models.len());
     for m in models {
@@ -240,7 +225,6 @@ fn models_from(models: &[AiModel]) -> AppResult<Vec<CoreModel>> {
     Ok(out)
 }
 
-/// Stores a provider from the form; `base_url` is already checked.
 pub(crate) fn save_provider(
     v: &mut Vault,
     input: &AiProviderInput,
@@ -259,8 +243,8 @@ pub(crate) fn save_provider(
     };
     let chatgpt = existing.as_ref().and_then(|p| p.chatgpt.clone());
     let mut provider = if chatgpt.is_some() {
-        // AI-52: a ChatGPT provider keeps its account, protocol and URL; the form edits the
-        // name and the models.
+        // A ChatGPT provider keeps its account, protocol and URL; the form edits the name and the
+        // models.
         AiProvider {
             name: name.to_owned(),
             protocol: CoreProtocol::Responses,
@@ -291,8 +275,7 @@ pub(crate) fn save_provider(
     Ok(provider_view(v, &id, &find_provider(v, &id)?))
 }
 
-/// The connection of a possibly unsaved provider. With an id, a `None` key is the saved key,
-/// and a ChatGPT provider (AI-52) is what its saved item says.
+/// With an id, a `None` key is the saved key, and a ChatGPT provider is what its saved item says.
 pub(crate) fn provider_config_for(v: &Vault, input: &AiProviderInput) -> AppResult<ProviderConfig> {
     if let Some(id) = &input.id {
         let saved = find_provider(v, id)?;
@@ -313,8 +296,6 @@ pub(crate) fn provider_config_for(v: &Vault, input: &AiProviderInput) -> AppResu
     })
 }
 
-/// Deletes a provider, and the default model and the judge of Auto mode (AI-47) that pointed at
-/// it.
 pub(crate) fn delete_provider(v: &mut Vault, id: &str) -> AppResult<()> {
     find_provider(v, id)?;
     v.delete(id)?;
@@ -332,7 +313,6 @@ pub(crate) fn delete_provider(v: &mut Vault, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// AI-01: the providers. API keys go one way to Rust and never come back.
 #[tauri::command]
 #[specta::specta]
 pub fn ai_providers_list(state: State<'_, AppState>) -> AppResult<Vec<AiProviderView>> {
@@ -369,7 +349,7 @@ pub fn ai_provider_delete(app: AppHandle, state: State<'_, AppState>, id: String
         Ok(signed_in)
     })?;
     sync::local_change(&app);
-    // AI-52: this device's session of a ChatGPT provider goes with it, revoked at OpenAI.
+    // This device's session of a ChatGPT provider goes with it, revoked at OpenAI.
     if signed_in {
         tauri::async_runtime::spawn(async move {
             let revoked = chatgpt::sessions()
@@ -381,12 +361,8 @@ pub fn ai_provider_delete(app: AppHandle, state: State<'_, AppState>, id: String
     Ok(())
 }
 
-// ───────────────────────── Sign in with ChatGPT (AI-52) ─────────────────────────
-
-/// AI-52: signs in with ChatGPT in the system browser: a new account (`provider_id` `None`), which
-/// adds a ChatGPT provider with the account's models, or provider `provider_id`'s account again.
-/// Waits until the browser comes back (at most 15 minutes), `ai_chatgpt_sign_in_cancel` cancels
-/// it, or the vault locks.
+/// Waits until the browser comes back (at most 15 minutes), `ai_chatgpt_sign_in_cancel` cancels it,
+/// or the vault locks.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_chatgpt_sign_in(
@@ -530,14 +506,12 @@ pub async fn ai_chatgpt_sign_in(
     })
 }
 
-/// AI-52: cancels the sign-in that waits for the browser.
 #[tauri::command]
 #[specta::specta]
 pub fn ai_chatgpt_sign_in_cancel(state: State<'_, AppState>) {
     state.ai.chatgpt_sign_in_cancel();
 }
 
-/// AI-52: signs provider `provider_id` out on this device and revokes the session at OpenAI.
 /// Returns whether OpenAI confirmed the revocation; the session is gone from this device either
 /// way, and the provider keeps its account for the next sign-in.
 #[tauri::command]
@@ -557,7 +531,6 @@ pub async fn ai_chatgpt_sign_out(
     Ok(revoked)
 }
 
-/// AI-03: the model list of a saved or unsaved provider.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_provider_models(
@@ -593,7 +566,6 @@ pub async fn ai_provider_models(
         .collect())
 }
 
-/// AI-04: a minimal request to the first model, or the model list when there is none.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_provider_test(
@@ -610,9 +582,6 @@ pub async fn ai_provider_test(
     Ok(test_result(outcome))
 }
 
-// ───────────────────────── search providers (AI-14) ─────────────────────────
-
-/// Stores a search provider from the form; `base_url` is the checked SearXNG URL.
 pub(crate) fn save_search_provider(
     v: &mut Vault,
     input: &SearchProviderInput,
@@ -651,7 +620,6 @@ pub(crate) fn save_search_provider(
     Ok(search_provider_view(&id, &find_search_provider(v, &id)?))
 }
 
-/// The configuration of a possibly unsaved search provider.
 fn search_config_for(v: &Vault, input: &SearchProviderInput) -> AppResult<SearchConfig> {
     let kind = CoreSearchKind::from(input.kind);
     let saved = match (&input.api_key, &input.id) {
@@ -670,7 +638,6 @@ fn search_config_for(v: &Vault, input: &SearchProviderInput) -> AppResult<Search
     })
 }
 
-/// Deletes a search provider and the choice that pointed at it.
 pub(crate) fn delete_search_provider(v: &mut Vault, id: &str) -> AppResult<()> {
     find_search_provider(v, id)?;
     v.delete(id)?;
@@ -682,7 +649,6 @@ pub(crate) fn delete_search_provider(v: &mut Vault, id: &str) -> AppResult<()> {
     Ok(())
 }
 
-/// AI-14: the search providers behind `web_search`.
 #[tauri::command]
 #[specta::specta]
 pub fn search_providers_list(state: State<'_, AppState>) -> AppResult<Vec<SearchProviderView>> {
@@ -727,7 +693,6 @@ pub fn search_provider_delete(
     Ok(())
 }
 
-/// A real query through a saved or unsaved search provider.
 #[tauri::command]
 #[specta::specta]
 pub async fn search_provider_test(
@@ -752,15 +717,12 @@ pub async fn search_provider_test(
     })
 }
 
-// ───────────────────────── synced settings ─────────────────────────
-
 #[tauri::command]
 #[specta::specta]
 pub fn ai_settings_get(state: State<'_, AppState>) -> AppResult<AiSettingsView> {
     state.with_unlocked(|v| Ok(ai_settings_view(&v.settings().ai)))
 }
 
-/// Writes the fields `patch` sets, like `settings_save`.
 #[tauri::command]
 #[specta::specta]
 pub fn ai_settings_save(
@@ -773,8 +735,6 @@ pub fn ai_settings_save(
     }
     Ok(())
 }
-
-// ───────────────────────── conversations (AI-23) ─────────────────────────
 
 fn update_conversation(
     v: &mut Vault,
@@ -805,7 +765,6 @@ pub(crate) fn rename_conversation(
     update_conversation(v, id, |c| title.clone_into(&mut c.title))
 }
 
-/// Every conversation, unsorted; the panel sorts by `last_activity`, pinned first.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_conversations_list(
@@ -867,8 +826,6 @@ pub async fn ai_conversation_delete(
         .delete_conversation(&state.vault, &AppEnv(app), &id)
 }
 
-/// AI-43: copies the conversation up to the entry `entry_id`, or all of it without one, into a
-/// new conversation titled `title`, and returns the new conversation.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_conversation_fork(
@@ -883,10 +840,6 @@ pub async fn ai_conversation_fork(
         .await
 }
 
-// ───────────────────────── turns (§13.1) ─────────────────────────
-
-/// Stores the user's message and starts a turn; its events stream on `channel` until
-/// `turn_ended`.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_send(
@@ -904,7 +857,6 @@ pub async fn ai_send(
     Ok(started)
 }
 
-/// Retry after an error: the next request from the stored conversation, on a new channel.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_retry(
@@ -926,7 +878,6 @@ pub async fn ai_retry(
     Ok(())
 }
 
-/// Stores a result the frontend produced (`read_terminal`, `send_input`, a rejection).
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_tool_result(
@@ -948,9 +899,6 @@ pub async fn ai_tool_result(
         .await
 }
 
-/// The change an open `edit_file` or `write_file` call would make to the file on `session_id`'s
-/// host, for its approval card (AI-39, AI-40), with the arguments as the user edited them on the
-/// card, if they did.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_file_preview(
@@ -974,8 +922,6 @@ pub async fn ai_file_preview(
         .await
 }
 
-/// The changes of the conversation's `edit_file` and `write_file` calls that this device keeps
-/// and can revert, or has reverted (AI-41).
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_file_changes(
@@ -985,9 +931,7 @@ pub async fn ai_file_changes(
     state.ai.file_changes(&state.vault, &conversation_id)
 }
 
-/// What an `edit_file` or `write_file` call changed (AI-41), from its snapshot, for its block and
-/// the revert's confirmation: the file before the call and as the call wrote it. `None` once the
-/// change was reverted or dropped.
+/// `None` once the change was reverted or dropped.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_file_change_diff(
@@ -1006,17 +950,15 @@ pub async fn ai_file_change_diff(
     )
 }
 
-/// The server a revert (AI-41) on the tab `session_id` runs on, as `AiFileChange.server` names it;
-/// null while the tab is not connected. Edit and resend asks before it offers to revert changes.
+/// Null while the tab is not connected.
 #[tauri::command]
 #[specta::specta]
 pub fn ai_session_server(app: AppHandle, session_id: Option<String>) -> Option<String> {
     hatoba_assistant::ai::session_server(&AppEnv(app), session_id.as_deref())
 }
 
-/// Reverts the change an `edit_file` or `write_file` call made (AI-41), on the conversation's tab
-/// `session_id`. A file the call created is deleted, so the panel asks first. `restore`: Restore
-/// anyway, over what the diff of the last revert showed, which the panel also asks about first.
+/// A file the call created is deleted, so the panel asks first. `restore`: Restore anyway, over
+/// what the diff of the last revert showed, which the panel also asks about first.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_file_revert(
@@ -1044,11 +986,9 @@ pub async fn ai_file_revert(
         .await
 }
 
-/// Runs a tool that runs in Rust (`run_command` and the file tools on `session_id`,
-/// `web_search`, `fetch_url`, `read_skill`, MCP tools) and stores its result. It also says whether
-/// keeping the snapshot of a file change dropped older ones (AI-41). `judged`: Auto decided the
-/// call (it runs on the judge's verdict, or its approval card showed one), so the result keeps the
-/// verdict (AI-47).
+/// It also says whether keeping the snapshot of a file change dropped older ones. `judged`: Auto
+/// decided the call (it runs on the judge's verdict, or its approval card showed one), so the
+/// result keeps the verdict.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_tool_run(
@@ -1074,10 +1014,8 @@ pub async fn ai_tool_run(
         .await
 }
 
-/// AI-47: asks the judge of Auto mode about an open call that manual approval would ask about,
-/// and returns its verdict: run the call without the approval card, or ask. `screen_tail` is the
-/// screen's last lines, which a `send_input` call shows the judge. Never fails because the judge
-/// does: without a judge, or when it fails, the verdict asks and says why.
+/// `screen_tail` is the screen's last lines, which a `send_input` call shows the judge. Never fails
+/// because the judge does: without a judge, or when it fails, the verdict asks and says why.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_judge(
@@ -1097,9 +1035,8 @@ pub async fn ai_judge(
         .await
 }
 
-/// AI-47: **Test** beside the judge in Settings → AI. Judges sample calls with `judge`, which
-/// need not be saved yet, or with the saved judge when it is `None`, and returns each verdict
-/// with the decision expected. Fails only when the judge does not name a listed model.
+/// Judges sample calls with `judge`, which need not be saved yet, or with the saved judge when it
+/// is `None`. Fails only when the judge does not name a listed model.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_judge_test(
@@ -1109,7 +1046,6 @@ pub async fn ai_judge_test(
     state.ai.judge_test(&state.vault, judge).await
 }
 
-/// Stops the turn: aborts the request and running tools, cancels calls without a result.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_stop(
@@ -1124,8 +1060,7 @@ pub async fn ai_stop(
     Ok(())
 }
 
-/// AI-21: summarizes the context with the given model and moves `context_start` to the summary.
-/// `instructions`: what `/compact <instructions>` asks of the summary (AI-50).
+/// `instructions`: what `/compact <instructions>` asks of the summary.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_compact(
@@ -1147,14 +1082,12 @@ pub async fn ai_compact(
         .await
 }
 
-/// AI-50: the skills the panel's `/` menu offers as commands.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_skill_commands(state: State<'_, AppState>) -> AppResult<Vec<AiSkillCommand>> {
     state.with_unlocked(|v| Ok(hatoba_assistant::ai::skill_commands(v)))
 }
 
-/// AI-50: the `SKILL.md` of the enabled skill `name`, which a `/<skill>` command attaches.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_skill_text(
@@ -1166,8 +1099,6 @@ pub async fn ai_skill_text(
     state.with_unlocked(|v| hatoba_assistant::ai::skill_text(v, &name, &version))
 }
 
-/// AI-51: the entries of the directory `path` on the host of the tab's session `session_id`, for
-/// the `@` menu: to complete a path, and to attach a folder.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_host_list(
@@ -1181,8 +1112,6 @@ pub async fn ai_host_list(
     Ok(hatoba_assistant::ai::mentions::list(session, &path).await)
 }
 
-/// AI-51: the text file `path` on the host of the tab's session `session_id`, which an `@`
-/// mention attaches.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_host_read(
@@ -1196,8 +1125,7 @@ pub async fn ai_host_read(
     Ok(hatoba_assistant::ai::mentions::read(session, &path).await)
 }
 
-/// AI-42: asks a side question about the conversation without stopping its turn. The answer
-/// streams on `channel` and comes back whole; nothing is stored.
+/// Nothing is stored.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_side_question(
@@ -1216,8 +1144,7 @@ pub async fn ai_side_question(
         .await
 }
 
-/// AI-42: stops the conversation's side question `question_id`, if it is on its way; its turn
-/// goes on, and so does a newer side question.
+/// Its turn goes on, and so does a newer side question.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_side_stop(
@@ -1229,7 +1156,6 @@ pub async fn ai_side_stop(
     Ok(())
 }
 
-/// AI-24: conversations whose title or message text contains `query`, ignoring case.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_search(state: State<'_, AppState>, query: String) -> AppResult<Vec<AiSearchHit>> {
@@ -1237,8 +1163,6 @@ pub async fn ai_search(state: State<'_, AppState>, query: String) -> AppResult<V
     blocking(move || hatoba_assistant::ai::search(&vault, &query)).await
 }
 
-/// AI-26: replaces the user's message `entry_id` with `text`, deletes every entry after it, and
-/// starts a turn whose events stream on `channel`, like `ai_send`.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_edit_resend(
@@ -1267,10 +1191,8 @@ pub async fn ai_edit_resend(
     Ok(started)
 }
 
-/// AI-35: text files dropped on the panel in the desktop app, whose webview hands the WebView
-/// only their paths. Reads only paths of the window's last drop, each once
-/// (`crate::dropped`); with any other path, nothing is read. One result per path, in order,
-/// naming the file by its base name. The per-message total stays the panel's to check.
+/// Reads only paths of the window's last drop, each once (`crate::dropped`); with any other path,
+/// nothing is read. The per-message total stays the panel's to check.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_read_dropped_files(
@@ -1335,7 +1257,6 @@ mod tests {
         assert_eq!(view.models[0].id, "m1");
         assert_eq!(view.models[0].name, "m1");
         assert_eq!(view.models[0].max_output_tokens, None);
-        // AI-05: levels are kept lowest first, each once, with the adaptive thinking flag.
         assert_eq!(
             view.models[0].efforts,
             Some(vec![AiEffort::Low, AiEffort::Max])
@@ -1343,7 +1264,6 @@ mod tests {
         assert_eq!(view.models[0].adaptive_thinking, Some(true));
         assert!(!serde_json::to_string(&view).unwrap().contains(KEY));
 
-        // `None` keeps the saved key, and tests with it.
         let keep = provider_input(Some(view.id.clone()), None);
         assert!(!format!("{keep:?}").contains(KEY));
         let config = provider_config_for(&v, &keep).unwrap();
@@ -1354,7 +1274,6 @@ mod tests {
         let listed = v.ai_providers();
         assert_eq!(listed[0].1.api_key.as_str(), KEY);
 
-        // "" clears it.
         let clear = provider_input(Some(view.id.clone()), Some(""));
         assert!(
             !save_provider(&mut v, &clear, clear.base_url.clone())
@@ -1376,9 +1295,7 @@ mod tests {
         };
         let mut input = provider_input(None, None);
         input.models = vec![
-            // A gateway's list named only the id.
             row("claude-opus-4-8"),
-            // The user typed a context window and picked the levels: they stay.
             AiModel {
                 context_window: Some(500_000),
                 efforts: Some(vec![AiEffort::Low]),
@@ -1414,7 +1331,6 @@ mod tests {
             ]
         );
 
-        // The rows stay as saved; requests fill them the same way.
         let saved = find_provider(&v, &view.id).unwrap();
         assert_eq!(saved.models[0].context_window, None);
         let spec = model_spec(&saved, &saved.models[0]);
@@ -1422,9 +1338,6 @@ mod tests {
         assert_eq!(spec.adaptive_thinking, Some(true));
         assert_eq!(spec.efforts.map(|e| e.len()), Some(5));
 
-        // The form saves what the view showed. Moved to Chat Completions, where a gateway
-        // translates Anthropic's levels its own way, models.dev's levels for Anthropic go and only
-        // the limits are filled; the levels the user picked stay.
         let mut moved = input.clone();
         moved.id = Some(view.id.clone());
         moved.protocol = AiProtocol::ChatCompletions;
@@ -1496,7 +1409,6 @@ mod tests {
             api_key: None,
         };
         assert_eq!(search_config_for(&v, &keep).unwrap().api_key.as_str(), KEY);
-        // Switching to another service does not reuse the key.
         let switched = |kind| SearchProviderInput {
             id: Some(view.id.clone()),
             kind,
@@ -1518,7 +1430,6 @@ mod tests {
         assert!(stored[0].1.api_key.is_empty());
     }
 
-    /// A change of `Settings.ai` to save.
     fn patch(change: impl FnOnce(&mut AiSettingsPatch)) -> AiSettingsPatch {
         let mut patch = AiSettingsPatch::default();
         change(&mut patch);
@@ -1556,10 +1467,8 @@ mod tests {
         let view = provider_view(&v, &id, &find_provider(&v, &id).unwrap());
         let account = view.chatgpt.unwrap();
         assert_eq!(account.email, "user@example.com");
-        // Signed in on another device at most: this one has no session.
         assert_eq!(account.status, AiChatgptStatus::SignedOut);
 
-        // The form edits the name and the models; the account, protocol and URL stay, keyless.
         let mut input = provider_input(Some(id.clone()), Some(KEY));
         input.name = "Work".into();
         input.base_url = "https://example.com".into();
@@ -1573,7 +1482,6 @@ mod tests {
         assert_eq!(stored.chatgpt.unwrap().client_id, "oaiapp_1");
         assert!(stored.api_key.is_empty());
 
-        // Its requests carry this device's session, never a key from the form.
         let config = provider_config_for(&v, &input).unwrap();
         assert!(config.is_chatgpt());
         assert!(config.api_key.is_empty());
@@ -1609,28 +1517,24 @@ mod tests {
             })
         );
 
-        // AI-34: the built-in skill's switch is stored with them.
         assert!(ai_settings_view(&v.settings().ai).builtin_skill_enabled);
         let off = patch(|p| p.builtin_skill_enabled = Some(false));
         save_ai_settings(&mut v, &off).unwrap();
         assert!(!v.settings().ai.builtin_skill_enabled);
         assert!(v.settings().ai.default_model.is_some());
 
-        // AI-46: so is the switch of the screen note.
         assert!(ai_settings_view(&v.settings().ai).send_terminal_screen);
         let quiet = patch(|p| p.send_terminal_screen = Some(false));
         save_ai_settings(&mut v, &quiet).unwrap();
         assert!(!ai_settings_view(&v.settings().ai).send_terminal_screen);
         assert!(!v.settings().ai.builtin_skill_enabled);
 
-        // AI-53: and so is memory, on until turned off.
         assert!(ai_settings_view(&v.settings().ai).memory);
         let forgetful = patch(|p| p.memory = Some(false));
         save_ai_settings(&mut v, &forgetful).unwrap();
         assert!(!ai_settings_view(&v.settings().ai).memory);
         assert!(!v.settings().ai.send_terminal_screen);
 
-        // TERM-13: and so is the text size, kept within its range.
         assert_eq!(ai_settings_view(&v.settings().ai).text_size, 13);
         save_ai_settings(&mut v, &patch(|p| p.text_size = Some(16))).unwrap();
         assert_eq!(v.settings().ai.text_size, 16);
@@ -1640,7 +1544,6 @@ mod tests {
         assert_eq!(v.settings().ai.text_size, 11);
         assert!(!v.settings().ai.memory);
 
-        // AI-14: and so is native search, on until turned off.
         assert!(ai_settings_view(&v.settings().ai).native_search);
         let no_search = patch(|p| p.native_search = Some(false));
         save_ai_settings(&mut v, &no_search).unwrap();
@@ -1650,7 +1553,6 @@ mod tests {
             Some(&search.id)
         );
 
-        // AI-05: the default thinking level is stored with them, and Default is `None`.
         let level = patch(|p| p.default_effort = Clearable::Set(AiEffort::Xhigh));
         save_ai_settings(&mut v, &level).unwrap();
         assert_eq!(v.settings().ai.default_effort, Some(CoreEffort::Xhigh));
@@ -1662,7 +1564,6 @@ mod tests {
         save_ai_settings(&mut v, &default).unwrap();
         assert_eq!(v.settings().ai.default_effort, None);
 
-        // AI-36: custom instructions are stored with them.
         let instructions = |text: &str| patch(|p| p.custom_instructions = Some(text.into()));
         let before = ai_settings_view(&v.settings().ai);
         save_ai_settings(
@@ -1677,7 +1578,6 @@ mod tests {
                 ..before
             }
         );
-        // Up to 32 KB of UTF-8.
         let text = format!("{}xy", "日".repeat(MAX_CUSTOM_INSTRUCTIONS_BYTES / 3));
         assert_eq!(text.len(), MAX_CUSTOM_INSTRUCTIONS_BYTES);
         save_ai_settings(&mut v, &instructions(&text)).unwrap();
@@ -1721,8 +1621,6 @@ mod tests {
         assert_eq!(err.field.as_deref(), Some("search_provider_id"));
         assert_eq!(v.settings().ai, AiSettings::default());
 
-        // A reference that synced in before its item is kept when another field changes, and
-        // can be sent back unchanged.
         let mut settings = v.settings();
         settings.ai.default_model = Some(CoreRef {
             provider_id: "elsewhere".into(),
@@ -1749,21 +1647,18 @@ mod tests {
         let provider = save_provider(&mut v, &input, input.base_url.clone()).unwrap();
         let chosen = patch(|p| p.default_model = Clearable::Set(model(&provider.id, "m1")));
         save_ai_settings(&mut v, &chosen).unwrap();
-        // Settings → AI reads the settings, then a sync round pulls another device's changes.
         let shown = ai_settings_view(&v.settings().ai);
         let mut pulled = v.settings();
         pulled.ai.custom_instructions = "Answer in Japanese.".into();
         pulled.ai.builtin_skill_enabled = false;
         pulled.ai.send_terminal_screen = false;
         pulled.ai.memory = false;
-        // AI-47: a judge chosen on another device, which the pane's patch leaves out.
         pulled.ai.judge_model = Some(CoreRef {
             provider_id: "elsewhere".into(),
             model_id: "jev-latest".into(),
         });
         v.put(Some(SETTINGS_ID), Item::Settings(pulled)).unwrap();
 
-        // The user picks a thinking level in that pane.
         assert_eq!(shown.default_effort, None);
         let level = patch(|p| p.default_effort = Clearable::Set(AiEffort::Low));
         assert!(save_ai_settings(&mut v, &level).unwrap());
@@ -1852,19 +1747,16 @@ mod tests {
         }];
         let jev = save_provider(&mut v, &jev, jev.base_url.clone()).unwrap();
 
-        // AI-47: a judge the user picks must exist, and its provider must list it.
         for (provider_id, model_id) in [("nope", "jev-latest"), (jev.id.as_str(), "jev-9")] {
             let missing = patch(|p| p.judge_model = Clearable::Set(model(provider_id, model_id)));
             let err = save_ai_settings(&mut v, &missing).unwrap_err();
             assert_eq!(err.field.as_deref(), Some("judge_model"));
         }
         assert_eq!(v.settings().ai.judge_model, None);
-        // A System One model cannot chat, so it is no default model.
         let default = patch(|p| p.default_model = Clearable::Set(model(&jev.id, "jev-latest")));
         let err = save_ai_settings(&mut v, &default).unwrap_err();
         assert_eq!(err.field.as_deref(), Some("default_model"));
         assert_eq!(v.settings().ai.default_model, None);
-        // A System One model, or any provider's.
         for (provider_id, model_id) in [(jev.id.as_str(), "jev-latest"), (chat.id.as_str(), "m1")] {
             let chosen = patch(|p| p.judge_model = Clearable::Set(model(provider_id, model_id)));
             assert!(save_ai_settings(&mut v, &chosen).unwrap());
@@ -1873,14 +1765,12 @@ mod tests {
                 Some(model(provider_id, model_id))
             );
         }
-        // A patch without it keeps it; `null` clears it.
         let level = patch(|p| p.default_effort = Clearable::Set(AiEffort::Low));
         assert!(save_ai_settings(&mut v, &level).unwrap());
         assert!(v.settings().ai.judge_model.is_some());
         assert!(save_ai_settings(&mut v, &patch(|p| p.judge_model = Clearable::Clear)).unwrap());
         assert_eq!(v.settings().ai.judge_model, None);
 
-        // Deleting a provider clears the judge that named it, and only that.
         let both = patch(|p| {
             p.default_model = Clearable::Set(model(&chat.id, "m1"));
             p.judge_model = Clearable::Set(model(&jev.id, "jev-latest"));

@@ -27,10 +27,8 @@ import s from "./AttachmentChips.module.css";
 
 /** xterm reports every step of a drag; the chip follows once it settles. */
 const SETTLE_MS = 120;
-/** Lines the chip's preview shows. */
 const PREVIEW_LINES = 12;
 
-/** AI-10: follows the selection of the tab's terminal while the panel shows its conversation. */
 export function useTerminalSelection(slotId: string) {
   // A tab's session can appear after the panel; its state changing is a cue to look again.
   const status = useTabs((st) => st.tabs.find((x) => x.id === slotId)?.status);
@@ -77,7 +75,6 @@ export function useTerminalSelection(slotId: string) {
   }, [slotId, status]);
 }
 
-/** The tab host's display name, or a local tab's computer (§7.5), as the selection block carries it. */
 function useTabHostName(slotId: string): string {
   const tab = useTabs((st) => st.tabs.find((x) => x.id === slotId));
   const hostId = tab ? tabHostId(tab) : null;
@@ -87,7 +84,6 @@ function useTabHostName(slotId: string): string {
   return name ?? tab?.title ?? "";
 }
 
-/** The tab's selection as an attachment while its chip shows. */
 function useSelectionAttachment(slotId: string): SelectionAttachment | null {
   const sel = useAi((st) => st.selections[slotId]) ?? NO_SELECTION;
   const host = useTabHostName(slotId);
@@ -97,10 +93,7 @@ function useSelectionAttachment(slotId: string): SelectionAttachment | null {
   );
 }
 
-/**
- * The tab's own chips the input area shows (AI-10): its diagnostics and its selection, unless a message gave
- * back one of that kind (§13.1), which goes with the next message in its place.
- */
+/** Unless a message gave back a chip of that kind, which goes with the next message in its place. */
 function useShownChips(slotId: string): {
   diagnostics: DiagnosticsAttachment | null;
   selection: SelectionAttachment | null;
@@ -120,7 +113,6 @@ function useShownChips(slotId: string): {
   }, [diagnostics, selection, extras]);
 }
 
-/** Everything that goes with the slot's next message, in the order it is stored (AI-10, AI-35). */
 export function usePendingAttachments(slotId: string): Attachment[] {
   const { diagnostics, selection } = useShownChips(slotId);
   const extras = useAi((st) => st.slots[slotId]?.extras);
@@ -134,11 +126,6 @@ export function usePendingAttachments(slotId: string): Attachment[] {
   );
 }
 
-/**
- * The input area's chips for what goes with the tab's next message: connection diagnostics attached
- * from the terminal's error card, the terminal selection (AI-10), then long pastes and text files
- * in the order they were added (AI-35).
- */
 export function ComposerAttachments({
   slotId,
   onPasteAsText,
@@ -165,7 +152,6 @@ export function ComposerAttachments({
   );
 }
 
-/** §13.1: the chips of the queued message, each of which × takes out of it. */
 export function QueuedAttachments({
   attachments,
   onRemove,
@@ -189,7 +175,6 @@ interface ChipAction {
   onClick: () => void;
 }
 
-/** An attachment as a chip: a label, a preview on hover or click, and × to remove it. */
 function AttachmentChip({
   icon,
   label,
@@ -206,18 +191,14 @@ function AttachmentChip({
 }: {
   icon: string;
   label: string;
-  /** A warning next to the label, such as "truncated". */
   badge?: string;
-  /** The attachment's size, such as "≈2.4k tokens". */
   size?: string;
   previewTitle: string;
   removeLabel: string;
   head: string;
   body: string;
   more?: string;
-  /** Wrap long lines in the preview instead of cutting them. */
   wrap?: boolean;
-  /** A button at the foot of the preview. */
   action?: ChipAction;
   onRemove: () => void;
 }) {
@@ -289,16 +270,11 @@ function AttachmentChip({
   );
 }
 
-/** The first lines of a text for a chip's preview, and how many more there are. */
 function previewOf(text: string): { body: string; more: number } {
   const lines = text.split("\n");
   return { body: lines.slice(0, PREVIEW_LINES).join("\n"), more: Math.max(0, lines.length - PREVIEW_LINES) };
 }
 
-/**
- * The chip of any attachment kind. `onPasteAsText` adds Paste as Text to a long paste's preview,
- * which moves the text into the input box.
- */
 export function AttachmentChipFor({
   attachment: a,
   onRemove,
@@ -403,10 +379,6 @@ export function AttachmentChipFor({
 
 type Tr = ReturnType<typeof useT>;
 
-/**
- * How a chip, a sent message's card and the export show what the `/` and `@` menus attached (AI-50, AI-51): its icon,
- * its title, the name × removes, where it came from, and a mark for a listing that was cut.
- */
 export function shownAttachment(
   t: (key: Parameters<Tr>[0], params?: Parameters<Tr>[1]) => string,
   a: Exclude<Attachment, { kind: "diagnostics" | "selection" | "paste" | "file" }>,
@@ -446,7 +418,6 @@ export function shownAttachment(
   }
 }
 
-/** A sent attachment above the user's message: collapsed to its label, the text when opened. */
 function AttachmentCard({
   icon,
   title,
@@ -475,7 +446,6 @@ function AttachmentCard({
   );
 }
 
-/** AI-46: the terminal's screen a message showed, which Hatoba stored before it, collapsed like an attachment. */
 export function ScreenCard({ note }: { note: Extract<Note, { kind: "terminal_state" }> }) {
   const t = useT();
   return (

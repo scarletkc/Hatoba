@@ -1,7 +1,3 @@
-//! Where a conversation is (AI-09): a saved host, a quick-connect target (HOST-12) or a
-//! computer's local terminal (§7.5), how notes name them, where a fork's copies came from (AI-43),
-//! and whose host memories a conversation shows (AI-53).
-
 use hatoba_ai::entry::{AiEntry, EntryBody, EntryPlace, EntryTarget};
 use hatoba_core::Vault;
 use hatoba_core::model::{AiConversation, AiQuickTarget, Item};
@@ -10,13 +6,10 @@ use super::blocks::{HOST_CHANGE, note_attr};
 use super::memory;
 use crate::dto::{AiTurnContext, QuickTarget};
 
-/// How a quick-connect target (HOST-12) is named where a host's display name would be.
 pub(super) fn quick_label(target: &QuickTarget) -> String {
     hatoba_ssh::target_label(&target.username, &target.address, target.port)
 }
 
-/// The quick-connect target of a tab without a saved host, as the conversation item records it
-/// (AI-09).
 pub(super) fn tab_target(context: &AiTurnContext) -> Option<AiQuickTarget> {
     context
         .target
@@ -25,8 +18,6 @@ pub(super) fn tab_target(context: &AiTurnContext) -> Option<AiQuickTarget> {
         .map(|t| AiQuickTarget::new(&t.username, &t.address, t.port))
 }
 
-/// The computer of a local tab (§7.5), or the one a home tab conversation recorded, while the
-/// context names neither a host nor a target.
 pub(super) fn tab_local(context: &AiTurnContext) -> Option<String> {
     context
         .local
@@ -35,8 +26,7 @@ pub(super) fn tab_local(context: &AiTurnContext) -> Option<String> {
         .map(|l| l.device.clone())
 }
 
-/// The shell of a local tab (§7.5) whose terminal tools a turn offers, as the system prompt names
-/// it, which a reply records so that the next message on another shell is noted.
+/// Which a reply records so that the next message on another shell is noted.
 pub(super) fn tab_shell(context: &AiTurnContext) -> Option<String> {
     context
         .local
@@ -45,30 +35,24 @@ pub(super) fn tab_shell(context: &AiTurnContext) -> Option<String> {
         .and_then(|l| l.shell.clone())
 }
 
-/// What a local tab's computer (§7.5) is called where a host's display name would be: in notes,
-/// the judge's state and the system prompt of a conversation without a terminal.
 pub(super) fn local_name(device: &str) -> String {
     format!("{device} {LOCAL_SUFFIX}")
 }
 
-/// What follows a computer's name in [`local_name`].
 const LOCAL_SUFFIX: &str = "(local terminal)";
 
-/// A saved host's address, port, and user in the form a conversation records a target, which is
-/// equal to a target's when HOST-12 would pick the host for it.
+/// A saved host's address, port, and user in the form a conversation records a target, which
+/// is equal to a target's when quick connect would pick the host for it.
 pub(super) fn host_target(v: &Vault, host_id: &str) -> Option<AiQuickTarget> {
     v.get(host_id)
         .and_then(Item::as_host)
         .map(|h| AiQuickTarget::new(&h.username, &h.address, h.port))
 }
 
-/// How a recorded quick-connect target is named in a `host_change` note: `user@host:port`.
 pub(super) fn target_name(target: &AiQuickTarget) -> String {
     hatoba_ssh::target_label(&target.username, &target.address, target.port)
 }
 
-/// Whether a `host_change` note's `from` names the server at `here` (AI-09): the target's name,
-/// or the display name of a saved host with its address, port, and user.
 pub(super) fn names_server(v: &Vault, from: &str, here: &AiQuickTarget) -> bool {
     target_name(here) == from
         || v.hosts().iter().any(|(_, h)| {
@@ -76,11 +60,10 @@ pub(super) fn names_server(v: &Vault, from: &str, here: &AiQuickTarget) -> bool 
         })
 }
 
-/// AI-43: where the copies of a fork came from (AI-09), from `later`, the original's entries after
-/// the fork point, and the fork's `origin` (the field's doc). The first later user message that
-/// records where the entries before it came from tells it. In a conversation from before messages
-/// recorded it, the first later `host_change` note does instead, by name ([`place_named`]). With
-/// neither, the original has stayed where the copies came from.
+/// The first later user message that records where the entries before it came from tells it.
+/// In a conversation from before messages recorded it, the first later `host_change` note
+/// does instead, by name ([`place_named`]). With neither, the original has stayed where the
+/// copies came from.
 pub(super) fn fork_place(
     later: &[AiEntry],
     original: &AiConversation,
@@ -113,11 +96,11 @@ pub(super) fn fork_place(
     (place, original.origin.clone())
 }
 
-/// AI-43: the place a `host_change` note's `from` names, among `hosts` (ids and display names):
-/// the only saved host with that display name, or else the quick-connect target it writes as
-/// `user@host:port`. A display name may look like a target, so the saved host comes first. When it
-/// names neither, as for a host renamed or deleted since (whose name the note leaves empty) or a
-/// name two hosts share, no place, and `from` as the fork's `origin`.
+/// The place a `host_change` note's `from` names, among `hosts` (ids and display names): the
+/// only saved host with that display name, or else the quick-connect target it writes as
+/// `user@host:port`. A display name may look like a target, so the saved host comes first.
+/// When it names neither, as for a host renamed or deleted since (whose name the note leaves
+/// empty) or a name two hosts share, no place, and `from` as the fork's `origin`.
 pub(super) fn place_named(hosts: &[(String, String)], from: String) -> (Place, Option<String>) {
     let mut named = hosts
         .iter()
@@ -151,8 +134,6 @@ pub(super) fn place_named(hosts: &[(String, String)], from: String) -> (Place, O
     (place, origin)
 }
 
-/// Where a conversation is (AI-09, AI-43), as a user message records where the entries before it
-/// came from.
 pub(super) fn entry_place(conversation: &AiConversation) -> EntryPlace {
     EntryPlace {
         host_id: conversation.host_id.clone(),
@@ -166,9 +147,6 @@ pub(super) fn entry_place(conversation: &AiConversation) -> EntryPlace {
     }
 }
 
-/// A quick-connect target as [`target_name`] writes it (`user@host:port`, an IPv6 address in
-/// brackets), in the form a conversation records it. `None` for anything else, such as a display
-/// name.
 pub(super) fn parse_target(label: &str) -> Option<AiQuickTarget> {
     if label.chars().any(char::is_whitespace) {
         return None;
@@ -190,20 +168,16 @@ pub(super) fn parse_target(label: &str) -> Option<AiQuickTarget> {
     Some(AiQuickTarget::new(username, address, port))
 }
 
-/// Where a message moves its conversation (AI-09): to a saved host, to the quick-connect target
-/// it records in place of one (HOST-12), or to a computer's local terminal (§7.5).
 pub(super) struct Place {
     pub(super) host_id: Option<String>,
     pub(super) quick_target: Option<AiQuickTarget>,
     pub(super) local: Option<String>,
 }
 
-/// A host's display name, when the host exists.
 pub(super) fn host_name(v: &Vault, host_id: &str) -> Option<String> {
     saved_host(v, host_id).map(|h| h.name.to_owned())
 }
 
-/// What the assistant is told of a saved host, SSH or Telnet (TELNET-04).
 pub(super) struct SavedHost<'a> {
     pub(super) name: &'a str,
     pub(super) username: &'a str,
@@ -226,9 +200,8 @@ pub(super) fn saved_host<'a>(v: &'a Vault, host_id: &str) -> Option<SavedHost<'a
     }
 }
 
-/// The host or computer whose host memories a conversation on it shows (AI-53), named as notes
-/// name it: a saved host that exists, or a computer's local terminal (§7.5). `None` on a
-/// quick-connect target (HOST-12), which is no saved host, and nowhere.
+/// Named as notes name it: a saved host that exists, or a computer's local terminal. `None`
+/// on a quick-connect target, which is no saved host, and nowhere.
 pub(super) fn memory_place(
     v: &Vault,
     host_id: Option<&str>,
@@ -248,7 +221,6 @@ pub(super) fn memory_place(
     }
 }
 
-/// [`memory_place`] of where a conversation is.
 pub(super) fn conversation_memory_place(
     v: &Vault,
     conversation: &AiConversation,
@@ -261,11 +233,10 @@ pub(super) fn conversation_memory_place(
     )
 }
 
-/// Where a conversation that moves to the host `host_id` or the quick-connect `target` (AI-09)
-/// was, as a `host_change` note names it: its host's display name, empty when the host no longer
-/// exists, or its target (HOST-12), or with neither, a fork's `origin` (AI-43). `None` when it had
-/// none of them, as a home tab chat, or when the move is between a target and the saved host with
-/// its address, port, and user (as **Save as Host…** makes), which is the same server.
+/// Its host's display name, empty when the host no longer exists, or its target, or with
+/// neither, a fork's `origin`. `None` when it had none of them, as a home tab chat, or when
+/// the move is between a target and the saved host with its address, port, and user (as
+/// **Save as Host…** makes), which is the same server.
 pub(super) fn moved_from(
     v: &Vault,
     conversation: &AiConversation,
@@ -287,9 +258,8 @@ pub(super) fn moved_from(
     }
 }
 
-/// AI-09: whether the next message moves the conversation to the tab's host `host_id`, to the
-/// tab's quick-connect `target` (HOST-12) when it has no saved host, or to the computer of a local
-/// tab (§7.5). On the home tab, with none of them, it stays where it was.
+/// On the home tab, with none of the tab's host, quick-connect target or local computer, it
+/// stays where it was.
 pub(super) fn moves_to(
     conversation: &AiConversation,
     host_id: Option<&str>,

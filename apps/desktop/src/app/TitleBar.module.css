@@ -157,7 +157,7 @@
   background: var(--fill);
 }
 
-/* The local terminal menu (LOCAL-01) right after New Tab. */
+/* The local terminal menu right after New Tab. */
 .newTabMenu {
   width: 18px;
   margin-left: -2px;
@@ -174,7 +174,7 @@
   min-width: 24px;
 }
 
-/* AI panel toggle (§9) and the per-tab assistant state (AI-07) */
+/* AI panel toggle and the per-tab assistant state */
 .barButton {
   position: relative;
   width: 30px;
@@ -263,7 +263,7 @@
   }
 }
 
-/* Windows caption buttons (WIN-01) */
+/* Windows caption buttons */
 .caption {
   display: flex;
   align-self: stretch;

@@ -1,12 +1,11 @@
-//! Skills in the vault (spec §13.8, AI-27), behind the `skill_*` commands. A skill is a `skill`
-//! item and one `skill_file` item per file, with the body of `SKILL.md` in the file whose path is
-//! `SKILL.md` (§5.1). Edits and imports are checked against the same rules
-//! (`hatoba_ai::skills::validate`).
+//! A skill is a `skill` item and one `skill_file` item per file, with the body of
+//! `SKILL.md` in the file whose path is `SKILL.md` (§5.1). Edits and imports are checked
+//! against the same rules (`hatoba_ai::skills::validate`).
 //!
-//! The built-in `hatoba` skill (AI-34) is not an item: [`builtin_view`] shows it, its switch is
+//! The built-in `hatoba` skill is not an item: [`builtin_view`] shows it, its switch is
 //! `Settings.ai.builtin_skill_enabled`, and no user skill may take its name.
 //!
-//! Skill text reaches the model as instructions, so it is never logged (SEC-04).
+//! Skill text reaches the model as instructions, so it is never logged.
 
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -26,10 +25,8 @@ use crate::dto::{
 };
 use crate::error::{AppError, AppResult};
 
-/// The file that holds a skill's instructions (its body, without frontmatter).
 const SKILL_MD: &str = "SKILL.md";
 
-/// What a name must be (AI-27), for messages.
 const NAME_RULE: &str = "Use 1 to 64 lowercase letters, digits and hyphens.";
 
 /// The most plaintext a skill or skill file item may have, as for a part of a conversation entry:
@@ -40,8 +37,6 @@ const ITEM_MAX_BYTES: usize = hatoba_core::AI_PART_MAX_BYTES;
 
 /// A skill id as long as any the vault makes, to measure the items of a skill that has none yet.
 const PLACEHOLDER_ID: &str = "00000000-0000-7000-8000-000000000000";
-
-// ───────────────────────── issues ─────────────────────────
 
 fn issue_view(issue: &Issue) -> SkillIssue {
     match issue {
@@ -66,7 +61,6 @@ fn issue_view(issue: &Issue) -> SkillIssue {
     }
 }
 
-/// The form field an issue belongs to.
 fn issue_field(issue: &Issue) -> &'static str {
     match issue {
         Issue::InvalidName(_) => "name",
@@ -80,7 +74,6 @@ fn issue_field(issue: &Issue) -> &'static str {
     }
 }
 
-/// A short sentence for the user, naming the file or the field (§9).
 fn issue_text(issue: &Issue) -> String {
     match issue {
         Issue::MissingSkillMd => "No SKILL.md was found.".to_owned(),
@@ -112,8 +105,6 @@ fn source_error(e: SkillError) -> AppError {
     }
 }
 
-// ───────────────────────── stored skills ─────────────────────────
-
 fn find_skill(v: &Vault, id: &str) -> AppResult<Skill> {
     v.get(id)
         .and_then(Item::as_skill)
@@ -121,15 +112,14 @@ fn find_skill(v: &Vault, id: &str) -> AppResult<Skill> {
         .ok_or_else(|| AppError::not_found("skill"))
 }
 
-/// The frontmatter fields a skill item keeps: all but `name` and `description`.
 fn other_fields(mut fields: Map<String, Value>) -> Map<String, Value> {
     fields.remove("name");
     fields.remove("description");
     fields
 }
 
-/// A skill's files by path, as `(item id, file)`. Of two items with one path (two devices
-/// wrote it), the newest wins; the others are returned to delete.
+/// Of two items with one path (two devices wrote it), the newest wins; the others are
+/// returned to delete.
 fn files_by_path(
     v: &Vault,
     skill_id: &str,
@@ -163,7 +153,6 @@ pub fn skill_view(v: &Vault, id: &str, skill: &Skill) -> SkillView {
     }
 }
 
-/// A stored skill as a package, for export.
 pub fn package_of(v: &Vault, id: &str) -> AppResult<SkillPackage> {
     let skill = find_skill(v, id)?;
     let (mut files, _) = files_by_path(v, id);
@@ -207,7 +196,6 @@ pub fn skill_detail(v: &Vault, id: &str) -> AppResult<SkillDetail> {
     })
 }
 
-/// The id of another skill named `name`.
 fn named(v: &Vault, name: &str, except: Option<&str>) -> Option<String> {
     v.skills()
         .into_iter()
@@ -219,7 +207,6 @@ fn taken(field: &str, name: &str) -> AppError {
     AppError::invalid(field, format!("A skill named \"{name}\" already exists."))
 }
 
-/// AI-34: the built-in skill's name is not for user skills.
 fn reserved(field: &str) -> AppError {
     AppError::invalid(
         field,
@@ -227,7 +214,6 @@ fn reserved(field: &str) -> AppError {
     )
 }
 
-/// The built-in skill as the Settings viewer shows it, with `version` filled in (AI-34).
 pub fn builtin_view(v: &Vault, version: &str) -> BuiltinSkillView {
     let skill = skills::builtin_skill(version);
     BuiltinSkillView {
@@ -246,17 +232,13 @@ pub fn builtin_view(v: &Vault, version: &str) -> BuiltinSkillView {
     }
 }
 
-/// What [`store_skill`] would write that is too large to sync.
 #[derive(Debug, PartialEq, Eq)]
 enum Oversized {
-    /// The skill item: its frontmatter fields (the name and description have limits of their own).
     Frontmatter,
-    /// A file, by path (`SKILL.md` for the instructions).
     File(String),
 }
 
 impl Oversized {
-    /// The form field it belongs to.
     fn field(&self) -> &'static str {
         match self {
             Self::Frontmatter => "body",
@@ -277,7 +259,6 @@ impl Oversized {
     }
 }
 
-/// The first item of `pkg`, stored under `id`, whose plaintext would pass [`ITEM_MAX_BYTES`].
 fn oversized(id: Option<&str>, pkg: &SkillPackage) -> AppResult<Option<Oversized>> {
     let too_large =
         |item: Item| -> AppResult<bool> { Ok(item.to_plaintext()?.len() > ITEM_MAX_BYTES) };
@@ -312,9 +293,8 @@ fn oversized(id: Option<&str>, pkg: &SkillPackage) -> AppResult<Option<Oversized
     Ok(None)
 }
 
-/// Stores a package as a skill and its files: under `id` (its fields and files replaced) or as a
-/// new skill. A file left out is deleted; an unchanged one is not written again. The caller
-/// checked [`oversized`].
+/// A file left out is deleted; an unchanged one is not written again. The caller checked
+/// [`oversized`].
 fn store_skill(
     v: &mut Vault,
     id: Option<&str>,
@@ -364,8 +344,7 @@ fn store_skill(
     Ok(skill_id)
 }
 
-/// `skill_save`: checks the skill like an import (AI-27) and stores it. The frontmatter fields of
-/// a saved skill are kept.
+/// The frontmatter fields of a saved skill are kept.
 pub fn save_skill(v: &mut Vault, input: &SkillInput) -> AppResult<SkillView> {
     let existing = match &input.id {
         Some(id) => Some(find_skill(v, id)?),
@@ -410,9 +389,6 @@ pub fn set_skill_enabled(v: &mut Vault, id: &str, enabled: bool) -> AppResult<()
     Ok(())
 }
 
-// ───────────────────────── import ─────────────────────────
-
-/// Reads a folder, a `.zip`, or the folder of a picked `SKILL.md`.
 pub fn read_source(path: &Path) -> AppResult<SkillImport> {
     let meta = std::fs::metadata(path)
         .map_err(|_| AppError::invalid("path", "The folder or file could not be opened."))?;

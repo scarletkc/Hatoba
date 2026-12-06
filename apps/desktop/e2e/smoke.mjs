@@ -1,8 +1,3 @@
-// End-to-end smoke test of the real Hatoba app (Rust backend + WebView), driven through
-// tauri-driver / WebKitWebDriver. See ./README.md; normally started by ./run-smoke.sh.
-//
-// Usage: node smoke.mjs <app-binary> <screenshot-dir>
-// Env:   HATOBA_E2E_SSH_HOST / _PORT / _USER / _PASSWORD — an SSH server with password auth.
 import { mkdirSync, writeFileSync } from "node:fs";
 
 const [BIN, OUT = "e2e-shots"] = process.argv.slice(2);
@@ -64,7 +59,6 @@ async function shot(name) {
   console.log("  screenshot", name);
 }
 async function keys(...seq) {
-  // seq like ["", "", "l"] → press all, release in reverse
   const down = seq.map((k) => ({ type: "keyDown", value: k }));
   const up = [...seq].reverse().map((k) => ({ type: "keyUp", value: k }));
   await wd("POST", s("/actions"), { actions: [{ type: "key", id: "kbd", actions: [...down, ...up] }] });
@@ -80,7 +74,6 @@ async function main() {
   sid = session.sessionId;
   console.log("session", sid);
 
-  // 1. First launch → create a vault (VAULT-01/02)
   await find(textEl("Create a New Vault"), 30000);
   await shot("onboarding");
   await click(btn("Continue"));
@@ -102,7 +95,6 @@ async function main() {
   await find(textEl("No hosts yet"), 20000);
   await shot("empty-hosts");
 
-  // 2. New host with password auth (HOST-01, HOST-08)
   await click(btn("New Host"));
   await type(`//*[@id="host-name"]`, "e2e-local");
   await type(`//*[@id="host-address"]`, SSH.address);
@@ -119,7 +111,6 @@ async function main() {
   console.log("  host row rendered:", hostView);
   await shot("host-list");
 
-  // 3. Connect: TOFU host-key prompt (SSH-04), terminal I/O over the binary channel (§10.3)
   const row = await find(`//*[normalize-space(text())="e2e-local"]`);
   await wd("POST", s("/actions"), {
     actions: [
@@ -144,7 +135,6 @@ async function main() {
   await click(btn("Trust and Connect"));
   await find(textEl("Connected"), 20000);
   await sleep(1500);
-  // type a command into xterm's helper textarea
   const ta = await find(`//textarea[contains(@class, "xterm-helper-textarea")]`);
   await wd("POST", s(`/element/${ta}/value`), {
     text: "echo e2e-$((6*7)) && printf '\\345\\244\\232\\350\\250\\200\\350\\252\\236\\n'\n",
@@ -152,12 +142,10 @@ async function main() {
   await sleep(1500);
   await shot("terminal");
 
-  // 4. SFTP panel (SFTP-01)
   await click(btn("SFTP"));
-  await find(`//*[contains(text(), " item")]`, 15000); // "N items" in the SFTP path bar
+  await find(`//*[contains(text(), " item")]`, 15000);
   await shot("sftp");
 
-  // 5. Lock and unlock (SEC-02 manual lock, VAULT-03)
   await keys(CTRL, SHIFT, "l");
   await find(textEl("Hatoba is locked"), 10000);
   await shot("locked");

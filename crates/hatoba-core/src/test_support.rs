@@ -1,5 +1,3 @@
-//! Shared fixtures for `hatoba-core` unit tests.
-
 use std::sync::Arc;
 
 use zeroize::Zeroizing;

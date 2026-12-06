@@ -1,6 +1,3 @@
-//! Skill command tests (AI-27, AI-28): import from a folder and a `.zip`, replace and rename,
-//! export round trips, and saves that break a rule.
-
 use std::path::PathBuf;
 
 use hatoba_ai::skills::{SkillFileData, SkillPackage};
@@ -10,7 +7,6 @@ use serde_json::json;
 use super::*;
 use crate::error::ErrorCode;
 
-/// A directory removed on drop.
 struct TempDir(PathBuf);
 
 impl TempDir {
@@ -51,7 +47,6 @@ fn vault() -> Vault {
 
 const BODY: &str = "# nginx\r\nRun `nginx -t` first.\r\n";
 
-/// A skill folder with frontmatter beyond name and description, a reference and a binary file.
 fn skill_folder(tag: &str) -> TempDir {
     let dir = TempDir::new(tag);
     dir.write(
@@ -115,7 +110,6 @@ fn files_that_would_not_fit_a_sync_envelope_are_refused() {
     );
     assert!(v.skills().is_empty(), "nothing was saved");
 
-    // The same goes for an import, and for frontmatter that only an import brings.
     let dir = TempDir::new("escaped");
     dir.write(
         "SKILL.md",
@@ -142,7 +136,6 @@ fn files_that_would_not_fit_a_sync_envelope_are_refused() {
         files: Vec::new(),
     };
     assert_eq!(oversized(None, &pkg).unwrap(), Some(Oversized::Frontmatter));
-    // What fits is saved as before.
     let ok = save_skill(&mut v, &input("plain")).unwrap();
     assert_eq!(
         oversized(Some(&ok.id), &package_of(&v, &ok.id).unwrap()).unwrap(),
@@ -170,7 +163,6 @@ fn a_folder_import_shows_every_file_then_saves_the_skill() {
     assert_eq!(shown.skipped, ["logo.png"]);
     assert!(shown.issues.is_empty());
     assert_eq!(shown.existing_id, None);
-    // A picked SKILL.md reads its folder.
     let picked = read_source(&dir.0.join("SKILL.md")).unwrap();
     assert_eq!(picked, import);
 
@@ -178,7 +170,6 @@ fn a_folder_import_shows_every_file_then_saves_the_skill() {
     assert!(view.enabled);
     assert_eq!(view.files, ["references/tls.md"]);
     let skill = find_skill(&v, &view.id).unwrap();
-    // Other frontmatter fields are kept for export; name and description live in the item.
     assert_eq!(skill.frontmatter.get("license"), Some(&json!("MIT")));
     assert!(
         !skill.frontmatter.contains_key("name") && !skill.frontmatter.contains_key("description")
@@ -191,7 +182,6 @@ fn a_folder_import_shows_every_file_then_saves_the_skill() {
     assert_eq!(detail.body, BODY);
     assert_eq!(detail.frontmatter_keys, ["allowed-tools", "license"]);
 
-    // The name is taken now: the preview names the skill, and a plain import is refused.
     let again = read_source(&dir.0).unwrap();
     assert_eq!(
         preview(&v, &again).existing_id.as_deref(),
@@ -200,7 +190,6 @@ fn a_folder_import_shows_every_file_then_saves_the_skill() {
     let err = import_skill(&mut v, again.clone(), None, None).unwrap_err();
     assert_eq!(err.field.as_deref(), Some("name"));
 
-    // Rename: a second skill, with a valid name that is free.
     let err = import_skill(&mut v, again.clone(), None, Some("Bad Name")).unwrap_err();
     assert_eq!(err.field.as_deref(), Some("rename"));
     let err = import_skill(&mut v, again.clone(), None, Some("nginx-debug")).unwrap_err();
@@ -210,7 +199,6 @@ fn a_folder_import_shows_every_file_then_saves_the_skill() {
     assert_eq!(copy.name, "nginx-copy");
     assert_eq!(v.skills().len(), 2);
 
-    // Replace: the same id and enabled state, the new fields and files; a dropped file goes.
     set_skill_enabled(&mut v, &view.id, false).unwrap();
     std::fs::remove_file(dir.0.join("references/tls.md")).unwrap();
     dir.write("references/new.md", b"New notes");
@@ -271,7 +259,6 @@ fn an_import_with_issues_is_refused_naming_the_problem() {
     assert_eq!(preview(&v, &none).issues, [SkillIssue::MissingSkillMd]);
     assert_eq!(preview(&v, &none).name, None);
 
-    // Neither a folder nor a .zip; nothing there.
     let other = empty.write("notes.txt", b"hello");
     assert_eq!(
         read_source(&other).unwrap_err().field.as_deref(),
@@ -357,13 +344,11 @@ fn saves_follow_the_import_rules_and_name_the_field() {
     assert_eq!(err.detail, "references/a.md is larger than 32 KB.");
     assert!(v.skills().is_empty());
 
-    // A valid skill; its name is then taken.
     let saved = save_skill(&mut v, &input(" ok ")).unwrap();
     assert_eq!(saved.name, "ok");
     assert_eq!(saved.files, ["references/a.md"]);
     assert_eq!(field(&mut v, &input("ok")), "name");
 
-    // An edit: a changed file is rewritten in place, a dropped one deleted, a new one added.
     let file_id = |v: &Vault, path: &str| {
         v.skill_files(&saved.id)
             .into_iter()
@@ -385,7 +370,6 @@ fn saves_follow_the_import_rules_and_name_the_field() {
     assert_eq!(file_id(&v, "references/a.md"), None);
     assert_eq!(skill_detail(&v, &saved.id).unwrap().body, "New steps");
 
-    // Enable and delete.
     set_skill_enabled(&mut v, &saved.id, false).unwrap();
     assert!(!find_skill(&v, &saved.id).unwrap().enabled);
     v.skill_delete(&saved.id).unwrap();
@@ -412,7 +396,6 @@ fn an_edit_keeps_the_imported_frontmatter() {
 #[test]
 fn the_built_in_skills_name_is_reserved() {
     let mut v = vault();
-    // AI-34: saving, importing and renaming to `hatoba` are refused.
     let err = save_skill(&mut v, &input("hatoba")).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidInput);
     assert_eq!(err.field.as_deref(), Some("name"));
@@ -436,7 +419,6 @@ fn the_built_in_skills_name_is_reserved() {
     let err = import_skill(&mut v, other, None, Some("hatoba")).unwrap_err();
     assert_eq!(err.field.as_deref(), Some("rename"));
 
-    // One from an older build stays listed and can be renamed, not saved under the name.
     let old = v
         .put(
             None,

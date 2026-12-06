@@ -32,14 +32,12 @@ type Set = Dispatch<SetStateAction<DeployForm>>;
 export const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const DATABASE = /^[a-z0-9_-]{1,60}$/;
 
-/** Deployment failures in the words of this flow; anything else uses the shared error text. */
 export function deployError(t: T, e: AppError): string {
   if (e.code === "sync_offline") return t("sync.dep.offline");
   if (e.code === "invalid_input" && e.field) return t(`sync.dep.invalid.${e.field}` as MessageKey);
   return errorMessage(t, e);
 }
 
-/** Errors the user fixes by editing the token in the Cloudflare dashboard. */
 export function EditTokenLink({ error }: { error: AppError | null }) {
   const t = useT();
   if (error?.code !== "cloudflare_token" && error?.code !== "cloudflare_permission") return null;
@@ -61,10 +59,8 @@ const target = (f: DeployForm): DeployTarget => ({
 });
 
 /**
- * Step 2, in-app deployment (spec §6.7): the API token, a review of what step 2 found, then the
- * deployment steps with their progress. A Worker that already holds a vault is joined instead
- * (`onJoin`, flow C). The wizard keeps `form`, so leaving for the password step and coming back
- * keeps the deployment.
+ * A Worker that already holds a vault is joined instead (`onJoin`, flow C). The wizard keeps `form`,
+ * so leaving for the password step and coming back keeps the deployment.
  */
 export function DeployStep({
   form,
@@ -101,7 +97,7 @@ function TokenPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
     set((f) => ({ ...f, verifying: true, tokenError: null }));
     try {
       const start = await api.deploy_start(form.apiToken.trim(), form.accountId.trim() || null);
-      // DEPLOY-07: Rust has the token now; the WebView forgets it.
+      // Rust has the token now; the WebView forgets it.
       set((f) => ({
         ...f,
         apiToken: "",
@@ -500,7 +496,6 @@ const STEP_ICON: Record<StepState | "pending", { name: string; fill?: boolean; c
   failed: { name: "x-circle", fill: true, color: "var(--red)" },
 };
 
-/** The deployment steps with their progress, and the error under the step that failed. */
 export function StepList({
   steps,
   states,

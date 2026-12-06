@@ -13,13 +13,11 @@ type Tr = (key: MessageKey, params?: Params) => string;
 export interface ExportSource {
   conversation: AiConversationView;
   entries: AiEntryView[];
-  /** The conversation's host, when it still exists. */
   host: { name: string; target: string } | null;
 }
 
 export interface ExportFormat {
   t: Tr;
-  /** A date and time in the user's language. */
   time: (ms: number) => string;
 }
 
@@ -39,7 +37,6 @@ function callStatus(t: Tr, call: AiToolCall, result: ToolEntry | undefined): str
   }
 }
 
-/** The label above an attachment's fenced block: the kind and size, a file's name. */
 function attachmentLabel(t: Tr, a: Attachment): string {
   switch (a.kind) {
     case "diagnostics":
@@ -76,9 +73,8 @@ function attachmentLabel(t: Tr, a: Attachment): string {
   }
 }
 
-/** A call with its input and result in fenced blocks. A rejected call's result is the user's reason. */
 function toolCall(t: Tr, call: AiToolCall, result: ToolEntry | undefined): string {
-  // AI-45: a `call_mcp_tool` call as the MCP tool it names.
+  // A `call_mcp_tool` call as the MCP tool it names.
   const shown = shownCall(call);
   const parts = [
     `**${toolLabel(t, shown.name, shown.arguments)}** · ${callStatus(t, call, result)}`,
@@ -94,11 +90,6 @@ function toolCall(t: Tr, call: AiToolCall, result: ToolEntry | undefined): strin
   return parts.join("\n\n");
 }
 
-/**
- * AI-25: the conversation as Markdown. The user's and the assistant's messages under headings,
- * reasoning as a quote, each tool call with its input and result in fenced blocks, and summaries, the
- * start of the context, and moves to another host or model and a terminal attached or gone marked.
- */
 export function conversationMarkdown({ conversation, entries, host }: ExportSource, { t, time }: ExportFormat): string {
   const results = new Map<string, ToolEntry>();
   for (const e of entries) if (e.role === "tool") results.set(e.tool_call_id, e);
@@ -121,10 +112,8 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
     switch (entry.role) {
       case "user": {
         const { notes, attachments, typed } = parseMessage(entry.text);
-        // AI-05, AI-09: Hatoba's notes, a line each, before the message they belong to.
         for (const n of notes) if (n.kind !== "terminal_state") blocks.push(`*${noteTitle(t, n)}*`);
         blocks.push(`## ${t("ai.export.you")}`);
-        // AI-46: the screen the message showed, like an attachment.
         for (const n of notes) {
           if (n.kind !== "terminal_state") continue;
           const label = [
@@ -134,7 +123,6 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
           ];
           blocks.push(label.filter(Boolean).join(" · "), fenced(n.body));
         }
-        // AI-10, AI-35: what was attached to the message, each as a labelled fenced block.
         for (const a of attachments) blocks.push(attachmentLabel(t, a), fenced(a.text));
         blocks.push(typed);
         break;
@@ -144,7 +132,6 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
         if (entry.reasoning?.trim()) blocks.push(quoted(`**${t("ai.reasoning")}**\n\n${entry.reasoning.trim()}`));
         if (entry.text.trim()) blocks.push(entry.text.trim());
         for (const call of entry.tool_calls) blocks.push(toolCall(t, call, results.get(call.id)));
-        // No answer: nothing at all, or only reasoning.
         if (!entry.text.trim() && entry.tool_calls.length === 0) blocks.push(`*${t("ai.emptyReply")}*`);
         break;
       }
@@ -152,13 +139,12 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
         blocks.push(`## ${t("ai.summary")}`, splitPermissionNote(entry.text).summary.trim());
         break;
       case "tool":
-        break; // with its call
+        break;
     }
   });
   return `${blocks.join("\n\n")}\n`;
 }
 
-/** A file name for the export: the title without characters file systems refuse, or `fallback`. */
 export function exportFileName(title: string, fallback: string): string {
   const base = title
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")

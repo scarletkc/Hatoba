@@ -1,14 +1,6 @@
-//! An in-memory sync server with the Worker's semantics, for tests.
-//!
-//! One [`FakeServer`] plays the Worker + D1; each simulated device talks to it through its own
-//! [`FakeBackend`] (its own session). It reproduces what the sync engine depends on:
-//! per-item revisions with compare-and-swap pushes, a global monotonically increasing `seq`
-//! (with holes after lost races), paginated pulls, hashed credentials, per-device sessions that
-//! a password change revokes, and restricted recovery sessions.
-//!
-//! Test hooks: take the server offline, run code in the middle of a push (to edit locally while
-//! a push is in flight), inject raw rows, lose a push response after the server applied it, and
-//! hold a pull that never answers.
+//! An in-memory sync server with the Worker's semantics, for tests: compare-and-swap pushes, a
+//! global `seq` with holes after lost races, per-device sessions that a password change revokes,
+//! and restricted recovery sessions.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
@@ -74,7 +66,6 @@ struct State {
     pull_page_cap: Option<usize>,
 }
 
-/// The shared "cloud".
 #[derive(Default)]
 pub(crate) struct FakeServer {
     state: Mutex<State>,
@@ -114,7 +105,6 @@ impl FakeServer {
         }
     }
 
-    /// Limits how many items one pull page returns (to exercise pagination).
     pub(crate) fn set_pull_page_cap(&self, cap: usize) {
         self.st().pull_page_cap = Some(cap);
     }
@@ -143,7 +133,6 @@ impl FakeServer {
         self.st().pushed_change_count
     }
 
-    /// Writes a row directly, as if another client had pushed it.
     pub(crate) fn inject_item(
         &self,
         id: &str,
@@ -167,12 +156,10 @@ impl FakeServer {
         );
     }
 
-    /// Forgets every item row but keeps the vault metadata (simulates a reset database).
     pub(crate) fn reset_items_for_test(&self) {
         self.st().items.clear();
     }
 
-    /// Deletes every session (simulates expiry / revocation).
     pub(crate) fn revoke_all_sessions(&self) {
         self.st().sessions.clear();
     }
@@ -181,7 +168,6 @@ impl FakeServer {
         self.st().sessions.len()
     }
 
-    /// Everything the server stores, as one string (for "only ciphertext" assertions).
     pub(crate) fn dump(&self) -> String {
         let s = self.st();
         let mut out = String::new();
@@ -215,7 +201,6 @@ impl FakeServer {
 
 type PushHook = Box<dyn Fn() + Send + Sync>;
 
-/// One device's connection to the [`FakeServer`].
 pub(crate) struct FakeBackend {
     server: Arc<FakeServer>,
     session: RwLock<Option<Session>>,

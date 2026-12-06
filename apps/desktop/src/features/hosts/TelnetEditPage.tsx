@@ -36,12 +36,10 @@ interface Form {
   name: string;
   address: string;
   port: string;
-  /** Typed at the login prompt (TELNET-03); empty to type it by hand. */
   username: string;
-  /** Only a new or replacement password. The saved one is never loaded (HOST-08). */
+  /** The saved password is never loaded. */
   password: string;
   replacing: boolean;
-  /** The saved password goes when the host is saved. */
   forget: boolean;
   groupId: string | null;
   tags: string[];
@@ -84,7 +82,6 @@ function initialForm(host: TelnetHostView | undefined, groupId: string | null, d
   };
 }
 
-/** Creates or edits a Telnet host (TELNET-01), laid out as the SSH host editor is. */
 export function TelnetEditPage({
   hostId,
   groupId,
@@ -93,9 +90,7 @@ export function TelnetEditPage({
 }: {
   hostId: string | null;
   groupId: string | null;
-  /** The group whose hosts Back and Save return to, or null for every host. */
   back: string | null;
-  /** What a new host carries over from the SSH editor's form, when the protocol was switched. */
   draft?: HostDraft;
 }) {
   const t = useT();
@@ -135,7 +130,7 @@ export function TelnetEditPage({
     address: form.address.trim(),
     port: Number(form.port),
     username: form.username.trim(),
-    // HOST-08: null keeps the saved password; an empty one removes it.
+    // null keeps the saved password; an empty one removes it.
     password: form.password ? form.password : form.forget ? "" : null,
     group_id: form.groupId,
     tags: form.tags,
@@ -220,7 +215,6 @@ export function TelnetEditPage({
   }
 
   const groupName = groups.find((g) => g.id === form.groupId)?.name ?? t("hosts.title");
-  // A new host switches to the SSH editor with what it has typed so far.
   const toSsh = () =>
     navigate({
       kind: "host-edit",

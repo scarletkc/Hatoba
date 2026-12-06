@@ -28,19 +28,12 @@ const TONE: Record<ReturnType<typeof statusText>["tone"], StatusTone> = {
   error: "error",
 };
 
-/** The charts span the sheet's content width. */
 const CHART_WIDTH = 484;
 const CHART_HEIGHT = 44;
-/** The network chart's scale never drops below 1 KB/s. */
 const MIN_RATE_SCALE = 1024;
 
 type T = ReturnType<typeof useT>;
 
-/**
- * A host's detail on the dashboard (HOST-14): CPU and network over the last minutes, memory and swap, every
- * filesystem, the load and uptime, as the terminal's resource usage popover shows them (TERM-12). **Open
- * Terminal** brings the host's tab to the front or opens one.
- */
 export function HostDetail({
   host,
   readout,
@@ -52,7 +45,6 @@ export function HostDetail({
 }: {
   host: HostView;
   readout: HostReadout | undefined;
-  /** Not left out of the dashboard. */
   shown: boolean;
   groups: ReadonlyMap<string, GroupView>;
   interval: number;
@@ -193,7 +185,6 @@ function CpuDetail({ reading, t }: { reading: StatsReading; t: T }) {
   return parts.length > 0 ? <div className={s.detail}>{parts.join(" · ")}</div> : null;
 }
 
-/** `3.1 GB / 7.8 GB` and a meter, red past the threshold. A filesystem is labelled with its mount point (`mono`). */
 function Usage({
   label,
   mono,

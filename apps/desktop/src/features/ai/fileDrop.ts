@@ -3,17 +3,15 @@ import { useApp } from "@/app/store";
 import { isTauri } from "@/ipc/api";
 import { isDropInside } from "@/lib/dropPoint";
 
-/** Where text files dropped on the AI panel go: `File`s in the browser, paths in the desktop app. */
 export interface PanelDrop {
   onFiles: (files: File[]) => void;
   onPaths: (paths: string[]) => void;
 }
 
 /**
- * AI-35: text files dropped on the AI panel. In the browser the WebView's own drag and drop hands
- * over the files, which are read with the File API. The desktop app's webview takes file drops
- * itself (as for the SFTP panel's uploads, `features/sftp/useFileDrop.ts`) and gives only their
- * paths, with positions that `lib/dropPoint.ts` converts; Rust reads those (`ai_read_dropped_files`), and only the
+ * In the browser the WebView's own drag and drop hands over the files. The desktop app's webview takes file
+ * drops itself (as for the SFTP panel's uploads, `features/sftp/useFileDrop.ts`) and gives only their paths,
+ * with positions that `lib/dropPoint.ts` converts; Rust reads those (`ai_read_dropped_files`), and only the
  * paths of the window's last drop.
  */
 export function usePanelFileDrop(panel: RefObject<HTMLElement | null>, enabled: boolean, drop: PanelDrop) {

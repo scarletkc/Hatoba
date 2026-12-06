@@ -4,10 +4,6 @@ import { readTerminal, sendInput } from "./terminalTools";
 
 afterEach(() => vi.useRealTimers());
 
-/**
- * A connected session whose screen shows `$ ` and whose output the test writes with `emit`; `whileCatchingUp` comes
- * while xterm parses what was written so far.
- */
 function liveScreen(whileCatchingUp = "") {
   let listener: (chunk: string) => void = () => {};
   const line = { isWrapped: false, translateToString: () => "$ " };
@@ -31,7 +27,7 @@ function liveScreen(whileCatchingUp = "") {
   return { live, emit: (chunk: string) => listener(chunk) };
 }
 
-describe("read_terminal waiting for output (AI-11)", () => {
+describe("read_terminal waiting for output", () => {
   const screen = "Alternate screen: no. This is all of the terminal's 1 line(s).\n\n$";
 
   it("reads at once without wait_seconds", async () => {

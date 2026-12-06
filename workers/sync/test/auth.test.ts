@@ -65,7 +65,7 @@ describe("POST /v1/login", () => {
     const before = Date.now();
     const { session_token, expires_at } = await login("device-a", AUTH_KEY, "opaque-name-envelope");
 
-    expect(session_token).toMatch(/^[A-Za-z0-9_-]{43}$/); // 32 bytes, base64url, no padding
+    expect(session_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(expires_at).toBeGreaterThanOrEqual(before + SESSION_TTL_MS);
     expect(expires_at).toBeLessThanOrEqual(Date.now() + SESSION_TTL_MS);
 
@@ -350,12 +350,10 @@ describe("POST /v1/recover", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true, relogin_required: true });
 
-    // Every session is gone: the recovery session itself and the pre-existing device session.
     expect(await sessionRows()).toHaveLength(0);
     expect((await call("/v1/vault", { token: existing.session_token })).status).toBe(401);
     expect((await call("/v1/vault/password", { method: "PUT", token, json: passwordChange() })).status).toBe(401);
 
-    // Old credentials are dead, new ones work.
     const oldLogin = await call("/v1/login", {
       json: { auth_key: AUTH_KEY, device_id: "device-a", device_name: envelope() },
     });

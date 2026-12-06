@@ -7,7 +7,6 @@ import { useVaultData } from "./data";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
 
-/** Connects what a command line names, or shows it in the hosts page's search box. */
 function runLaunch(args: string[]) {
   const { hosts, telnetHosts } = useVaultData.getState();
   const action = launchAction(args, hosts, telnetHosts);
@@ -31,10 +30,7 @@ function runLaunch(args: string[]) {
   }
 }
 
-/**
- * Handles `hatoba …` command lines (HOST-13) while the vault is unlocked: the one Hatoba started
- * with, and those later launches hand over. Launches while locked wait in the backend until unlock.
- */
+/** Launches while locked wait in the backend until unlock. */
 export function useLaunches(unlocked: boolean) {
   // The backend hands launches over only while the vault is unlocked, so what this takes runs
   // even if the effect has ended since.

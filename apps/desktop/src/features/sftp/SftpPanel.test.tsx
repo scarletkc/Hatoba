@@ -16,7 +16,7 @@ const backend = vi.hoisted(() => ({
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
   const calls: Record<string, (...args: never[]) => Promise<unknown>> = {
-    // Rust refuses every SFTP command behind the lock screen (SEC-03).
+    // Rust refuses every SFTP command behind the lock screen.
     sftp_home: async () => {
       backend.homes++;
       if (backend.locked) throw actual.appError("locked", "the vault is locked");

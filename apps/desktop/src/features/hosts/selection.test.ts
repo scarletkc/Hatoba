@@ -17,7 +17,6 @@ describe("pickHost", () => {
   it("selects the hosts from the anchor with Shift, the one clicked last", () => {
     expect(pickHost(hosts, ["b"], "b", "d", { range: true, add: false })).toEqual(["b", "c", "d"]);
     expect(pickHost(hosts, ["d"], "d", "b", { range: true, add: false })).toEqual(["c", "d", "b"]);
-    // A second Shift+click starts from the same anchor and leaves out what the first took in.
     expect(pickHost(hosts, ["b", "c", "d", "e"], "b", "c", { range: true, add: false })).toEqual(["b", "c"]);
   });
 

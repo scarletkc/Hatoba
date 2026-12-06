@@ -1,12 +1,10 @@
-//! Request bodies built from stored entries (spec §13.7, the entry-to-message table).
-//!
 //! Every protocol shares one plan: the entries in order, each assistant entry followed by the
 //! results of its calls, so every request is valid even when results were stored out of order,
-//! twice, or not at all. Then each protocol renders the plan into its own message format.
+//! twice, or not at all.
 //!
 //! - An assistant entry is sent as its `raw` message when its provider and model are the
-//!   request's (and `raw` has the protocol's shape); otherwise it is rebuilt from `text` and
-//!   `tool_calls`, which leaves out whatever only `raw` held (reasoning, signatures).
+//!   request's; otherwise it is rebuilt from `text` and `tool_calls`, which leaves out whatever
+//!   only `raw` held (reasoning, signatures).
 //! - Responses requests are stateless (`store: false`), so a replayed `raw` item array goes back
 //!   without the items' `id`s, which would name items the provider never stored, and without
 //!   reasoning items that have neither `encrypted_content` nor reasoning text to stand for
@@ -16,59 +14,44 @@
 //!   servers that parse assistant tool-call arguments (vLLM does) refuse every later request that
 //!   carries it. A `raw` message holding such arguments is not replayed, and a rebuilt call sends
 //!   `{}` for them ([`chat_arguments`]).
-//! - An assistant entry with blank text and no tool calls (e.g. a response that was only
-//!   reasoning, or an empty refusal) is skipped: no protocol accepts an empty assistant message,
-//!   and it carries nothing the model needs.
-//! - A call whose result is missing gets a `cancelled` result; a result whose call is not in the
-//!   context (e.g. before `context_start`) is dropped.
-//! - Tool results carry wording for `rejected` and `cancelled` so the model knows what happened
-//!   ([`tool_result_text`]).
-//! - **A request that offers no tools has no structured tool blocks.** `ChatRequest::tools` is
-//!   empty for the fallback of Compact (AI-21), yet the history may hold calls and results, and
-//!   Anthropic rejects `tool_use` / `tool_result` blocks in a request without `tools` (several
-//!   Chat Completions servers do the same with `tool_calls` and `tool` messages). The history is
-//!   then sent as text: an assistant entry that made calls is rebuilt
-//!   from its fields, never from `raw`, as an assistant message with its text followed by one
-//!   description per call ([`flattened_assistant_text`]), and each result becomes a `user`
-//!   message that names the call it answers ([`flattened_result_text`]). On Anthropic these
-//!   results merge with the user content around them like any other user text. Assistant entries
-//!   without calls still replay `raw`, unless it holds tool blocks (`tool_use`, `tool_result`
-//!   and variants such as `server_tool_use` for Anthropic; `tool_calls` or `function_call` for
-//!   Chat Completions; `function_call` and other `*_call` items for Responses), in which case
-//!   they are rebuilt from `text`. With tools offered nothing changes.
+//! - An assistant entry with blank text and no tool calls is skipped: no protocol accepts an empty
+//!   assistant message, and it carries nothing the model needs.
+//! - **A request that offers no tools has no structured tool blocks.** The history may hold calls
+//!   and results, and Anthropic rejects `tool_use` / `tool_result` blocks in a request without
+//!   `tools` (several Chat Completions servers do the same with `tool_calls` and `tool`
+//!   messages). The history is then sent as text: an assistant entry that made calls is rebuilt
+//!   from its fields, never from `raw`, with its text followed by one description per call
+//!   ([`flattened_assistant_text`]), and each result becomes a `user` message that names the call
+//!   it answers ([`flattened_result_text`]). Assistant entries without calls still replay `raw`,
+//!   unless it holds tool blocks (`tool_use`, `tool_result` and variants such as `server_tool_use`
+//!   for Anthropic; `tool_calls` or `function_call` for Chat Completions; `function_call` and other
+//!   `*_call` items for Responses), in which case they are rebuilt from `text`.
 //!
-//! **Thinking level (AI-05).** [`ChatRequest::effort`] is clamped to the levels the model offers
-//! ([`ModelSpec::effort_for`]); with `with_effort` false (the retry after a 400 that named these
-//! fields) neither protocol sends any of them.
+//! **Thinking level.** With `with_effort` false (the retry after a 400 that named these fields)
+//! neither protocol sends any of them.
 //!
-//! - Chat Completions: a level is `reasoning_effort` (`low`, `medium`, `high`, and `xhigh` or
-//!   `max` only for a model whose levels include them); Default sends nothing.
+//! - Chat Completions: `xhigh` or `max` go out only for a model whose levels include them.
 //! - Responses: a level is `reasoning: {effort, summary: "auto"}`, so the reasoning comes back
 //!   summarized for the panel, with `include: ["reasoning.encrypted_content"]`, so the reasoning
-//!   items in `raw` can go back to the model in a stateless request. At Default only a model
-//!   that reasons anyway ([`reasons_by_default`]: OpenAI's o-series, GPT-5 and later, Codex and
-//!   gpt-oss models) gets them, without `effort`; other models get none, since providers refuse
+//!   items in `raw` can go back to the model in a stateless request. At Default only a model that
+//!   reasons anyway ([`reasons_by_default`]) gets them, without `effort`, since providers refuse
 //!   `reasoning` and encrypted reasoning for models without it. With `with_summary` false (the
-//!   retry after a 4xx about summaries, which an unverified OpenAI organization gets) `summary`
-//!   is left out and the level stays.
-//! - Anthropic: a level is `output_config: {effort}`, and on a model with adaptive thinking also
-//!   `thinking: {type: "adaptive", display: "summarized"}`, which turns thinking on for models
-//!   that otherwise answer without it (Opus 4.8 and 4.7). At Default only a model that thinks
-//!   anyway (a Claude model of the 5 generation or later, [`thinks_by_default`]) gets that
-//!   `thinking`, which changes nothing but the display: its thinking comes back summarized
-//!   instead of empty, so the panel can show it (AI-06). Other models get no `thinking` at
-//!   Default, so they behave as before. Adaptive thinking is what the model list or models.dev
-//!   said ([`known_model`](crate::models::known_model)), or, for a model neither knows, whether
-//!   it thinks by default. `budget_tokens` and `thinking: {type: "disabled"}` are never sent:
-//!   current models refuse both.
-//! - Anthropic, on a model that writes progress updates ([`writes_progress_updates`]): the text
-//!   it writes for the user between tool calls comes back as `thinking` blocks, which the
-//!   summarized display mixes with reasoning beyond telling apart. Such a model gets
-//!   `display: "updates"` instead, with the beta header [`UPDATES_BETA`]: its reasoning comes
-//!   back empty and each progress update as text, which the panel shows as answer text. With
-//!   `with_updates` false (the retry after a 4xx that may refuse that display or its header,
-//!   which a vendor or gateway that does not pass the header on returns) it gets the summarized
-//!   display.
+//!   retry after a 4xx about summaries, which an unverified OpenAI organization gets) `summary` is
+//!   left out and the level stays.
+//! - Anthropic: on a model with adaptive thinking a level also sends
+//!   `thinking: {type: "adaptive", display: "summarized"}`, which turns thinking on for models that
+//!   otherwise answer without it (Opus 4.8 and 4.7). At Default only a model that thinks anyway
+//!   ([`thinks_by_default`]) gets that `thinking`, which changes nothing but the display: its
+//!   thinking comes back summarized instead of empty, so the panel can show it. Other models get no
+//!   `thinking` at Default, so they behave as before. `budget_tokens` and
+//!   `thinking: {type: "disabled"}` are never sent: current models refuse both.
+//! - Anthropic, on a model that writes progress updates ([`writes_progress_updates`]): the text it
+//!   writes for the user between tool calls comes back as `thinking` blocks, which the summarized
+//!   display mixes with reasoning beyond telling apart. Such a model gets `display: "updates"`
+//!   instead, with the beta header [`UPDATES_BETA`]: its reasoning comes back empty and each
+//!   progress update as text, which the panel shows as answer text. With `with_updates` false (the
+//!   retry after a 4xx that may refuse that display or its header, which a vendor or gateway that
+//!   does not pass the header on returns) it gets the summarized display.
 //! - Anthropic `max_tokens` is the model's output limit, at most 128,000, or 16,000 when the limit
 //!   is unknown. Thinking counts against it, but a larger guess could exceed what an
 //!   Anthropic-compatible vendor allows and fail every request, so an unknown limit stays 16,000
@@ -85,32 +68,20 @@ use crate::tools::{
     escape_closing_tag, permission_mode_block, split_memory_note, split_permission_note,
 };
 
-/// `max_tokens` of an Anthropic request when the model's output limit is unknown (AI-02).
 pub(crate) const DEFAULT_MAX_TOKENS: u64 = 16_000;
 
-/// The most `max_tokens` an Anthropic request asks for: the longest output current Claude models
-/// stream. A larger limit from a model list or typed in is sent as this.
+/// The longest output current Claude models stream.
 pub(crate) const MAX_TOKENS_CAP: u64 = 128_000;
 
-/// A request body, whether any assistant entry was replayed from `raw`, and the thinking level
-/// it carries.
 pub(crate) struct Built {
     pub body: Value,
     pub used_raw: bool,
-    /// The body has thinking or effort fields (`reasoning_effort`, `thinking`, `output_config`;
-    /// for Responses `reasoning` or `include`), so a 400 that names them can be retried without.
     pub sent_effort: bool,
-    /// The body asks for summarized reasoning (Responses' `reasoning.summary`), so a 400 about
-    /// summaries can be retried without it.
     pub sent_summary: bool,
-    /// The level the body asks for; `None` at Default.
     pub effort: Option<Effort>,
-    /// The `anthropic-beta` header the body needs: [`UPDATES_BETA`] when it asks for
-    /// `display: "updates"`.
     pub beta: Option<&'static str>,
 }
 
-/// The beta header an Anthropic request needs for `thinking.display: "updates"`.
 pub(crate) const UPDATES_BETA: &str = "thinking-display-updates-2026-08-18";
 
 /// The Claude generation a model id names: `claude-opus-5-5` and `us.anthropic.claude-fable-5-1`
@@ -201,7 +172,6 @@ enum Turn<'a> {
         entry: &'a AssistantEntry,
         raw: bool,
     },
-    /// An assistant entry that made tool calls, as plain text (a request without tools).
     AssistantText(String),
     ToolResult {
         id: &'a str,
@@ -229,7 +199,7 @@ fn raw_usable(protocol: Protocol, raw: &Value, tools_offered: bool) -> bool {
                         }
                 })
         }),
-        // Never the protocol of a chat request (AI-47).
+        // Never the protocol of a chat request.
         Protocol::SystemOne => false,
     };
     shaped && (tools_offered || !raw_has_tool_blocks(protocol, raw))
@@ -268,7 +238,6 @@ fn raw_arguments_are_objects(raw: &Value) -> bool {
     calls && legacy
 }
 
-/// Whether a stored `raw` message carries tool calls or results in its protocol's own format.
 fn raw_has_tool_blocks(protocol: Protocol, raw: &Value) -> bool {
     match protocol {
         Protocol::ChatCompletions => ["tool_calls", "function_call"]
@@ -350,11 +319,10 @@ fn plan<'a>(req: &ChatRequest<'a>, protocol: Protocol, allow_raw: bool) -> (Vec<
     (turns, used_raw)
 }
 
-/// The user message that carries a Compact summary (AI-21), in a `<summary>` block that the
-/// summary cannot close. It says who wrote the summary and that the system prompt wins over it,
-/// so the model neither restates the summary to the user nor argues with it about which tools it
-/// has. The `permission_mode` and `memory` notes Hatoba stored before the summary (AI-16, AI-53)
-/// start the message, outside the block, as they start a user's message.
+/// In a `<summary>` block that the summary cannot close. It says who wrote the summary and that
+/// the system prompt wins over it, so the model neither restates the summary to the user nor
+/// argues with it about which tools it has. The `permission_mode` and `memory` notes Hatoba stored
+/// before the summary start the message, outside the block, as they start a user's message.
 pub(crate) fn summary_text(stored: &str) -> String {
     let (mode, rest) = split_permission_note(stored);
     let (memory, summary) = split_memory_note(rest);
@@ -369,7 +337,6 @@ pub(crate) fn summary_text(stored: &str) -> String {
     )
 }
 
-/// The text of a tool result as the model receives it.
 pub(crate) fn tool_result_text(status: ToolStatus, content: &str) -> Cow<'_, str> {
     match (status, content.is_empty()) {
         (ToolStatus::Ok, true) => Cow::Borrowed("(no output)"),
@@ -388,16 +355,8 @@ pub(crate) fn tool_result_text(status: ToolStatus, content: &str) -> Cow<'_, str
     }
 }
 
-/// An assistant entry that made tool calls, as the text of a request that offers no tools: the
-/// entry's text (when it has any), then one block per call, separated by blank lines:
-///
-/// ```text
-/// [Tool call: run_command (id: call_1)]
-/// Arguments: {"command":"ls"}
-/// ```
-///
-/// The arguments are the stored text, trimmed (`{}` when blank), so cut-off arguments stay as
-/// the model wrote them. Neither protocol's tool-call structure is used, and `raw` is never read,
+/// The arguments are the stored text, trimmed (`{}` when blank), so cut-off arguments stay as the
+/// model wrote them. Neither protocol's tool-call structure is used, and `raw` is never read,
 /// because it carries `tool_use` blocks or `tool_calls`.
 pub(crate) fn flattened_assistant_text(entry: &AssistantEntry) -> String {
     let mut parts = Vec::with_capacity(entry.tool_calls.len() + 1);
@@ -417,15 +376,8 @@ pub(crate) fn flattened_assistant_text(entry: &AssistantEntry) -> String {
     parts.join("\n\n")
 }
 
-/// The result of `call` as the `user` text of a request that offers no tools: a header naming the
-/// call and the status (`ok`, `error`, `rejected` or `cancelled`), then the text the model
-/// receives for the result with tools ([`tool_result_text`], so the wording for rejected,
-/// cancelled and empty results is the same):
-///
-/// ```text
-/// [Tool result: run_command (id: call_1), status: rejected]
-/// The user rejected this tool call. The user's reason: too risky
-/// ```
+/// The text the model receives for the result is that of [`tool_result_text`], so the wording for
+/// rejected, cancelled and empty results is the same as with tools.
 pub(crate) fn flattened_result_text(call: &ToolCall, status: ToolStatus, content: &str) -> String {
     let status_name = match status {
         ToolStatus::Ok => "ok",
@@ -441,7 +393,6 @@ pub(crate) fn flattened_result_text(call: &ToolCall, status: ToolStatus, content
     )
 }
 
-/// Whether `text` is a JSON object.
 fn is_json_object(text: &str) -> bool {
     matches!(serde_json::from_str::<Value>(text), Ok(Value::Object(_)))
 }
@@ -466,9 +417,6 @@ fn chat_arguments(arguments: &str) -> Cow<'_, str> {
     }
 }
 
-/// `POST {base}/chat/completions` body. When the request offers no tools there are no `tool_calls`
-/// and no `tool` messages in it: calls and results are sent as text (see the module docs). With
-/// `with_effort` false there is no `reasoning_effort`.
 pub(crate) fn chat_completions(
     req: &ChatRequest<'_>,
     stream_options: bool,
@@ -601,15 +549,9 @@ fn responses_items(raw: &Value) -> impl Iterator<Item = Value> + '_ {
         })
 }
 
-/// `POST {base}/responses` body: the system prompt as `instructions`, the conversation as `input`
-/// items, `store: false` and `stream: true`. When the request offers no tools there are no
-/// `function_call` or `function_call_output` items in it: calls and results are sent as text
-/// (see the module docs). With `with_effort` false there is no `reasoning` and no `include`,
-/// and with `with_summary` false no `reasoning.summary`.
-///
-/// With a `namespace` (a ChatGPT provider, AI-52) the function tools go in one `namespace` tool
-/// of that name, and a call rebuilt from its fields names it as its `namespace`, as the calls the
-/// model makes do; a replayed `raw` item already does.
+/// With a `namespace` the function tools go in one `namespace` tool of that name, and a call
+/// rebuilt from its fields names it as its `namespace`, as the calls the model makes do; a replayed
+/// `raw` item already does.
 pub(crate) fn responses(
     req: &ChatRequest<'_>,
     with_effort: bool,
@@ -742,12 +684,6 @@ fn push_blocks(messages: &mut Vec<(Role, Vec<Value>)>, role: Role, blocks: Vec<V
     }
 }
 
-/// `POST {base}/v1/messages` body. With `allow_raw` false every assistant entry is rebuilt (the
-/// thinking-binding retry). When the request offers no tools there are no `tool_use` and
-/// `tool_result` blocks in it, which Anthropic refuses without `tools`: calls and results are sent
-/// as text and merge with the neighbouring messages of their role (see the module docs). With
-/// `with_effort` false there is no `thinking` and no `output_config`; with `with_updates` false
-/// thinking is summarized on every model.
 pub(crate) fn anthropic(
     req: &ChatRequest<'_>,
     allow_raw: bool,
@@ -887,7 +823,6 @@ pub(crate) fn anthropic(
     }
 }
 
-/// Results that no call in `entries` pairs with (exposed for tests).
 #[cfg(test)]
 pub(crate) fn orphan_results(entries: &[AiEntry]) -> Vec<usize> {
     use std::collections::HashSet;

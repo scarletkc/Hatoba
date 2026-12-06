@@ -5,35 +5,25 @@ use super::pattern::counts_matches;
 use super::{Search, context};
 use crate::tools::{GrepArgs, GrepOutput, MAX_RESULT_CHARS};
 
-/// Paths a `glob` result lists at most.
 pub const MAX_GLOB_PATHS: usize = 1_000;
-/// Entries a `grep` result lists unless `limit` says otherwise.
 pub const DEFAULT_GREP_LIMIT: u64 = 250;
-/// Characters of a line a `grep` result shows; the rest is cut.
 pub const MAX_LINE_CHARS: usize = 500;
-/// Bytes of `find`, `rg` and `grep` output read from the host; a search stops there.
 pub const MAX_OUTPUT_BYTES: u64 = 4 * 1024 * 1024;
-/// Distinct error lines of `find`, `rg` and `grep` a result quotes.
 const MAX_ERRORS: usize = 3;
 
-/// What `find`, `rg` and `grep` printed on the host, as the desktop shell read it.
 #[derive(Clone, Copy, Debug)]
 pub struct Found<'a> {
     /// Where `find` started, as the script resolved it: a directory with `/.` after it, or a
     /// file.
     pub start: &'a str,
-    /// A path per line for `glob`, the lines of `rg` or `grep` for `grep`.
     pub stdout: &'a [u8],
     /// Each line of a file's content follows the file and a NUL, rather than `:` or `-`.
     pub nul: bool,
-    /// More output followed [`MAX_OUTPUT_BYTES`]; it was not read.
     pub cut: bool,
     pub stderr: &'a [u8],
 }
 
-/// Where the paths `find` printed start.
 pub(super) struct Root {
-    /// The directory or file searched, as the result names it.
     shown: String,
     /// What each path below the directory searched starts with; `None` for a file, which `find`
     /// prints as it is.
@@ -60,7 +50,6 @@ impl Root {
         }
     }
 
-    /// A path `find` printed, as the result shows it, if the search keeps it.
     pub(super) fn kept(&self, printed: &str, search: &Search) -> Option<String> {
         match &self.prefix {
             Some(prefix) => {
@@ -79,7 +68,6 @@ impl Root {
         }
     }
 
-    /// Where the search looked, for the result's first line.
     pub(super) fn place(&self, search: &Search) -> String {
         match self.prefix {
             Some(_) => format!("under {}", search.base(&self.shown)),
@@ -88,7 +76,6 @@ impl Root {
     }
 }
 
-/// The output's lines, without a last one that the cap cut short.
 fn raw_lines<'a>(found: &Found<'a>) -> Vec<&'a [u8]> {
     let mut lines: Vec<&[u8]> = found.stdout.split(|&b| b == b'\n').collect();
     if found.cut || lines.last().is_some_and(|l| l.is_empty()) {
@@ -107,8 +94,6 @@ fn lines(found: &Found<'_>) -> Vec<String> {
         .collect()
 }
 
-/// What `find`, `rg` and `grep` reported: how many files or directories they could not read, and
-/// the other errors worth naming.
 #[derive(Default)]
 pub(super) struct Problems {
     pub(super) denied: usize,
@@ -146,7 +131,6 @@ fn passed_over(message: &str) -> bool {
     message.ends_with("Is a directory") || message.ends_with("No such file or directory")
 }
 
-/// The notes after a result: output past the cap, and what `find`, `rg` and `grep` reported.
 fn notes(out: &mut String, found: &Found<'_>, tool: &str) {
     if found.cut {
         out.push_str(&format!(
@@ -176,8 +160,6 @@ fn count(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// AI-49: the `glob` result: the matching paths, sorted, at most [`MAX_GLOB_PATHS`] and the size
-/// of a result. `pattern` is the glob as the model gave it.
 #[must_use]
 pub fn glob_result(pattern: &str, search: &Search, found: &Found<'_>) -> String {
     let root = Root::of(found.start);
@@ -221,14 +203,11 @@ pub fn glob_result(pattern: &str, search: &Search, found: &Found<'_>) -> String 
     out
 }
 
-/// One entry of a `grep` result: a file, a count, or a line; or the `--` between groups of
-/// lines, which is shown but not counted.
 struct Entry {
     text: String,
     counted: bool,
 }
 
-/// A file's lines in a content result.
 struct Hits {
     path: String,
     rows: Vec<Row>,
@@ -240,11 +219,9 @@ enum Row {
         matched: bool,
         text: String,
     },
-    /// The lines around one match and the next are apart.
     Gap,
 }
 
-/// A line after its file: `N:text` for a matching line, or `N-text` for a line of context.
 fn numbered(rest: &str) -> Option<Row> {
     let digits = rest.find(|c: char| !c.is_ascii_digit())?;
     let matched = match rest[digits..].chars().next() {
@@ -259,8 +236,6 @@ fn numbered(rest: &str) -> Option<Row> {
     })
 }
 
-/// A line `grep -n` printed for the file `printed` without `--null`: `printed:N:text` for a
-/// matching line, or `printed-N-text` for a line of context.
 fn row_of(line: &str, printed: &str) -> Option<Row> {
     let rest = line.strip_prefix(printed)?;
     let separator = rest.chars().next().filter(|&c| c == ':' || c == '-')?;
@@ -331,8 +306,6 @@ fn content(lines: &[String], root: &Root) -> Vec<Hits> {
     files
 }
 
-/// The files and lines of output where each line follows its file and a NUL, as `rg --null` and
-/// `grep --null` print it: by file, with a gap where the line numbers skip.
 fn content_nul(found: &Found<'_>) -> Vec<Hits> {
     let mut files: BTreeMap<String, Vec<Row>> = BTreeMap::new();
     for line in raw_lines(found) {
@@ -364,7 +337,6 @@ fn content_nul(found: &Found<'_>) -> Vec<Hits> {
         .collect()
 }
 
-/// A line's text as a result shows it, cut to [`MAX_LINE_CHARS`]; the flag says it was cut.
 fn shown_text(text: &str) -> (String, bool) {
     let text = text.strip_suffix('\r').unwrap_or(text);
     match text.char_indices().nth(MAX_LINE_CHARS) {
@@ -373,8 +345,6 @@ fn shown_text(text: &str) -> (String, bool) {
     }
 }
 
-/// The counted entries from `offset` on, at most `limit` and what fits `budget` characters, with
-/// the separators between them: the text, and how many were shown.
 fn page(entries: &[Entry], offset: usize, limit: usize, budget: usize) -> (String, usize) {
     let mut body = String::new();
     let (mut used, mut skipped, mut shown, mut separate) = (0, 0, 0, false);
@@ -403,15 +373,12 @@ fn page(entries: &[Entry], offset: usize, limit: usize, budget: usize) -> (Strin
     (body, shown)
 }
 
-/// AI-48: the `grep` result for `args` from what `rg` or `grep` printed: the files, the counts or
-/// the lines, sorted by path, a page of them as `limit` and `offset` ask, with how to read on.
 #[must_use]
 pub fn grep_result(args: &GrepArgs, search: &Search, found: &Found<'_>) -> String {
     let root = Root::of(found.start);
     let mode = args.output_mode.unwrap_or_default();
     let place = root.place(search);
     let mut cut = false;
-    // The entries, the summary of what matched, and what an entry is.
     let (entries, summary, kind) = match mode {
         GrepOutput::FilesWithMatches => {
             let mut paths: Vec<String> = lines(found)

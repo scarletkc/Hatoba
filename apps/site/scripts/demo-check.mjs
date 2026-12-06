@@ -1,7 +1,5 @@
-// Checks the built site's demo in Chrome: the home page's button opens it, the assistant's input
-// holds the suggested question, and sending it gets as far as the first approval card. The Site
-// workflow runs it after the build, so that a release cannot publish a demo that doesn't start.
-// Usage: node scripts/demo-check.mjs (after `pnpm build`, with Chrome installed)
+// The Site workflow runs it after the build, so that a release cannot publish a demo that
+// doesn't start.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright-core";

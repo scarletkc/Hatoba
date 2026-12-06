@@ -1,5 +1,3 @@
-//! Hosts, groups, tags and reachability probes (spec §8.2).
-
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 
@@ -27,10 +25,8 @@ fn find_host(vault: &Vault, id: &str) -> AppResult<Host> {
         .ok_or_else(|| AppError::not_found("host"))
 }
 
-/// The longest host name, in characters (HOST-01).
 pub(crate) const MAX_NAME_CHARS: usize = 128;
 
-/// The proxy a host's form chose (SSH-13).
 pub(crate) fn proxy_from_input(
     mode: ProxyMode,
     proxy_id: Option<&str>,
@@ -51,7 +47,6 @@ pub(crate) fn proxy_from_input(
     })
 }
 
-/// A host's tags as the form gave them: trimmed, without empty ones or repeats.
 pub(crate) fn tags_from_input(input: &[String]) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
     for tag in input {
@@ -63,7 +58,6 @@ pub(crate) fn tags_from_input(input: &[String]) -> Vec<String> {
     tags
 }
 
-/// Validates the form (spec §9 "field validation errors") and builds the stored model.
 pub fn host_from_input(
     input: &HostInput,
     existing: Option<&Host>,
@@ -123,7 +117,7 @@ pub fn host_from_input(
             (Some(pw), _) => HostAuth::Password {
                 password: Zeroizing::new(pw.clone()),
             },
-            // HOST-08: keep the saved password; it is never sent to the WebView.
+            // Keep the saved password; it is never sent to the WebView.
             (None, Some(HostAuth::Password { password })) => HostAuth::Password {
                 password: password.clone(),
             },
@@ -146,8 +140,8 @@ pub fn host_from_input(
     };
     let tags = tags_from_input(&input.tags);
     Ok(Host {
-        // HOST-01: a host without a name is named after its address, cut to the name's limit so
-        // the host saves again as it is.
+        // A host without a name is named after its address, cut to the name's limit so the host
+        // saves again as it is.
         name: if name.is_empty() {
             address.chars().take(MAX_NAME_CHARS).collect()
         } else {
@@ -211,9 +205,7 @@ pub fn host_save(
     Ok(view)
 }
 
-/// Puts the hosts and Telnet hosts in this order on the hosts page (HOST-16): every host, in the
-/// custom order the user made. Writes only the hosts whose places change; ids that name no host
-/// are skipped.
+/// Writes only the hosts whose places change; ids that name no host are skipped.
 #[tauri::command]
 #[specta::specta]
 pub fn hosts_arrange(
@@ -238,7 +230,6 @@ pub(crate) fn check_item_size(vault: &Vault, item: &Item) -> AppResult<()> {
     Ok(())
 }
 
-/// Whether sync is on and `item` is larger than it sends (§6.2).
 pub(crate) fn too_large_to_sync(vault: &Vault, item: &Item) -> AppResult<bool> {
     Ok(vault.sync_config()?.is_some() && item.plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES)
 }
@@ -253,7 +244,7 @@ pub fn host_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> Ap
         Ok(())
     })?;
     sync::local_change(&app);
-    // FWD-05: and stop where they run.
+    // And stop where they run.
     crate::connection::forget_host(&app, &id);
     Ok(())
 }
@@ -308,7 +299,6 @@ pub fn host_set_favorite(
     Ok(())
 }
 
-/// Turns the resource usage in a host's terminals on or off on this device (TERM-12).
 #[tauri::command]
 #[specta::specta]
 pub fn host_set_show_stats(state: State<'_, AppState>, id: String, on: bool) -> AppResult<()> {
@@ -318,7 +308,6 @@ pub fn host_set_show_stats(state: State<'_, AppState>, id: String, on: bool) -> 
     })
 }
 
-/// Leaves a host or a group out of the dashboard on this device, or brings it back (HOST-14).
 #[tauri::command]
 #[specta::specta]
 pub fn dashboard_set_shown(state: State<'_, AppState>, id: String, shown: bool) -> AppResult<()> {
@@ -353,7 +342,7 @@ pub fn group_save(
         if name.is_empty() {
             return Err(AppError::invalid("name", "name is required"));
         }
-        // MVP: one level of nesting (HOST-02).
+        // MVP: one level of nesting.
         if let Some(parent) = &input.parent_id {
             let parent_group = v
                 .get(parent)
@@ -426,12 +415,11 @@ pub fn tags_list(state: State<'_, AppState>) -> AppResult<Vec<TagCount>> {
     })
 }
 
-/// Where a host probe connects: the address, the port, and the proxy on the way.
 type ProbeTarget = (String, u16, Option<hatoba_ssh::ProxyConfig>);
 
-/// The probe target of each existing host among `ids`. SSH-13: the probe goes through the proxy
-/// the connection would use, never around it, so a host whose proxy was deleted gets `None` and
-/// is reported offline (the list keeps the last result of a host it is not told about).
+/// The probe goes through the proxy the connection would use, never around it, so a host whose
+/// proxy was deleted gets `None` and is reported offline (the list keeps the last result of a host
+/// it is not told about).
 fn probe_targets(v: &Vault, ids: &[String]) -> Vec<(String, Option<ProbeTarget>)> {
     ids.iter()
         .take(500)
@@ -440,7 +428,6 @@ fn probe_targets(v: &Vault, ids: &[String]) -> Vec<(String, Option<ProbeTarget>)
                 Item::Host(h) => crate::ssh::connection_proxy(v, h)
                     .ok()
                     .map(|proxy| (h.address.clone(), h.port, proxy)),
-                // TELNET-01: a Telnet host goes through its own proxy.
                 Item::TelnetHost(h) => crate::ssh::resolve_proxy(v, &h.proxy)
                     .ok()
                     .map(|proxy| (h.address.clone(), h.port, proxy)),
@@ -451,7 +438,7 @@ fn probe_targets(v: &Vault, ids: &[String]) -> Vec<(String, Option<ProbeTarget>)
         .collect()
 }
 
-/// HOST-10: TCP connect only (no authentication), 3 s timeout, probed concurrently.
+/// TCP connect only (no authentication), 3 s timeout, probed concurrently.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_probe(
@@ -477,9 +464,8 @@ pub async fn hosts_probe(
     Ok(futures::future::join_all(probes).await)
 }
 
-/// SEC-08: copies a saved host password to the clipboard from Rust (it never reaches the WebView)
-/// and clears it after the device's delay (90 s by default; 0 never clears it) if the clipboard
-/// still holds it.
+/// Copies from Rust, so the password never reaches the WebView, and clears it after the device's
+/// delay (90 s by default; 0 never clears it) if the clipboard still holds it.
 #[tauri::command]
 #[specta::specta]
 pub fn host_copy_password(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
@@ -493,8 +479,6 @@ pub fn host_copy_password(app: AppHandle, state: State<'_, AppState>, id: String
     copy_secret(&app, &state, password)
 }
 
-/// Copies a secret to the clipboard and clears it after the device's delay if the clipboard still
-/// holds it (SEC-08).
 pub(crate) fn copy_secret(
     app: &AppHandle,
     state: &AppState,
@@ -531,7 +515,6 @@ mod tests {
     use super::*;
     use crate::dto::HostEnvVar;
 
-    /// An unlocked vault in memory. Its master password is made up for each run.
     fn vault() -> Vault {
         let mut v = Vault::open_in_memory().unwrap();
         v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
@@ -579,7 +562,6 @@ mod tests {
         let mut v = vault();
         let host = host_from_input(&input(String::new()), None, &v).unwrap();
         let id = v.put(None, Item::Host(host)).unwrap();
-        // This device's default proxy was deleted on another device.
         v.set_local_prefs(r#"{"default_proxy_id":"gone"}"#).unwrap();
         let ids = vec![id.clone(), "no-such-host".to_owned()];
         let targets = probe_targets(&v, &ids);
@@ -599,7 +581,6 @@ mod tests {
     #[test]
     fn env_is_saved_with_the_host_and_checked() {
         let mut v = vault();
-        // SSH-14: names are trimmed, values kept as typed.
         let host = host_from_input(
             &env_input(&[(" TZ ", "Asia/Tokyo"), ("GREETING", " hi ")]),
             None,
@@ -673,7 +654,6 @@ mod tests {
         let named = host_from_input(&input(String::new()), None, &v).unwrap();
         assert_eq!(named.name, "prod-db");
 
-        // A long address gives a name within the limit, which the host editor saves again.
         let long = format!("{}.example.com", "a".repeat(200));
         let unnamed = HostInput {
             name: String::new(),
@@ -692,7 +672,6 @@ mod tests {
     #[test]
     fn ai_notes_are_saved_with_the_host_up_to_their_limit() {
         let mut v = vault();
-        // AI-37: kept as typed, line breaks and placeholders included.
         let notes = "PostgreSQL 16 primary.\nRestart with `systemctl restart <unit>`.";
         let host = host_from_input(&input(notes.into()), None, &v).unwrap();
         assert_eq!(host.ai_notes, notes);

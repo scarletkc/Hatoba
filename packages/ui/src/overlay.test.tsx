@@ -61,7 +61,6 @@ describe("Menu", () => {
   const radios = () => [...document.querySelectorAll("[role=group] [role=menuitemradio]")];
   const checked = () => radios().map((b) => b.getAttribute("aria-checked"));
 
-  /** A model item with the choice row under it, as the AI panel's model selector has. */
   function Picker({ onClose, onSelect }: { onClose: () => void; onSelect: () => void }) {
     const [level, setLevel] = useState("default");
     return (
@@ -93,7 +92,6 @@ describe("Menu", () => {
     expect(checked()).toEqual(["false", "false", "true"]);
     expect(onClose).not.toHaveBeenCalled();
 
-    // Keyboard: down to the row, left and right move the choice, Enter closes.
     key("ArrowDown");
     key("ArrowDown");
     key("ArrowLeft");

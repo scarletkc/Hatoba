@@ -127,7 +127,7 @@
   min-width: 0;
 }
 
-/* AI-37: the hint above the AI notes. */
+/* The hint above the AI notes. */
 .aiNotes {
   display: flex;
   flex-direction: column;

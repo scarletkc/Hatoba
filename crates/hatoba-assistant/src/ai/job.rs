@@ -1,7 +1,3 @@
-//! The tools that run in Rust (§13.4), with what they need read from the vault beforehand
-//! ([`Job`]): `run_command` (AI-12), `web_search` (AI-14), and the MCP tool a `call_mcp_tool` call
-//! reaches (AI-45).
-
 use hatoba_ai::AiError;
 use hatoba_ai::entry::ToolStatus;
 use hatoba_ai::mcp::deferred;
@@ -26,23 +22,16 @@ use super::{AiEnv, MCP_PREFIX, conn, files, lock, memory, parse, search};
 use crate::http::Http;
 use crate::mcp::{McpManager, OfferedTool};
 
-/// The `run_command` result while the tab has no live session (AI-08).
 pub(super) const DISCONNECTED: &str = "The terminal tab is disconnected, so the command did not run. Ask \
      the user to reconnect the tab.";
 
-/// What runs `web_search` (AI-14).
 pub(super) enum WebSearch {
-    /// The search provider `Settings.ai` chose.
     Service(SearchConfig),
-    /// The search of the model's own provider.
     Native(ProviderConfig, ModelSpec),
 }
 
-/// What runs `web_search` for model `model_id` of `provider_id` (AI-14): the search provider
-/// `Settings.ai` chose, when it exists, or else, unless native search is off, the model's provider
-/// with its own search. Every provider that chats has one; one Hatoba does not know is tried as
-/// OpenAI is ([`NativeSearch::Other`]), so the tools a conversation is offered do not depend on
-/// how a search went.
+/// One Hatoba does not know is tried as OpenAI is ([`NativeSearch::Other`]), so the tools a
+/// conversation is offered do not depend on how a search went.
 pub(super) fn web_search_for(v: &Vault, provider_id: &str, model_id: &str) -> Option<WebSearch> {
     let settings = v.settings().ai;
     let chosen = settings
@@ -61,7 +50,6 @@ pub(super) fn web_search_for(v: &Vault, provider_id: &str, model_id: &str) -> Op
     Some(WebSearch::Native(provider, model))
 }
 
-/// Why a `web_search` call cannot run (AI-14).
 fn no_web_search(v: &Vault) -> &'static str {
     if v.settings().ai.native_search {
         "No search provider is chosen in Settings → AI, and the model that made the call is no \
@@ -79,30 +67,20 @@ pub fn search_config(p: &SearchProvider) -> SearchConfig {
     }
 }
 
-/// A tool call that runs in Rust, with what it needs read from the vault beforehand.
 pub(super) enum Job {
-    /// The result is known without running anything: a vault read, or a call that cannot run.
     Ready(ToolStatus, String),
     RunCommand(RunCommandArgs),
-    /// `read_file`, `edit_file` or `write_file`, with what the approval card read for it.
     File(FileJob, Option<files::Base>),
-    /// `grep` or `glob`.
     Search(SearchJob),
-    /// `web_search` through the search provider `Settings.ai` chose.
     WebSearch(SearchConfig, String),
-    /// `web_search` with the search of the model's own provider (AI-14), which
-    /// [`AiManager::native_search`] runs, since it keeps the providers that turned it away.
+    /// [`AiManager::native_search`] runs it, since it keeps the providers that turned it away.
     NativeSearch(Box<(ProviderConfig, ModelSpec)>, String),
-    /// `fetch_url`: the URL, the offset, and whether the whole page is asked for.
     FetchUrl(String, u64, bool),
-    /// An MCP tool the request offered, with its arguments (AI-30), called directly or through
-    /// `call_mcp_tool` (AI-45).
     Mcp(Box<OfferedTool>, Map<String, Value>),
-    /// `search_tools` (AI-45), which [`AiManager::search_tools`] runs, since it reads the
-    /// conversation's MCP tools.
+    /// [`AiManager::search_tools`] runs it, since it reads the conversation's MCP tools.
     SearchTools(deferred::SearchArgs),
-    /// `memory` (AI-53), which writes to the vault: its arguments, and the host or computer of
-    /// the conversation, whose host memories it changes.
+    /// Writes to the vault: its arguments, and the host or computer of the conversation, whose
+    /// host memories it changes.
     Memory(MemoryArgs, Option<memory::Place>),
 }
 
@@ -111,8 +89,8 @@ impl Job {
         Self::Ready(ToolStatus::Error, message.into())
     }
 
-    /// `version`: the app's, for the built-in skill (AI-34). `caller`: the provider and model of
-    /// the response that made the call, whose own search `web_search` may use (AI-14).
+    /// `version`: the app's, for the built-in skill. `caller`: the provider and model of the
+    /// response that made the call, whose own search `web_search` may use.
     pub(super) fn new(
         v: &Vault,
         name: &str,
@@ -226,7 +204,7 @@ impl Job {
                     Err(e) => (ToolStatus::Error, format!("The search failed: {e}")),
                 }
             }
-            // Pages through long content instead of being shortened (§13.4).
+            // Pages through long content instead of being shortened.
             Self::FetchUrl(url, offset, full_page) => {
                 match web::fetch_url(&url, offset, full_page, http.proxy().as_ref(), cancel).await {
                     Ok(page) => (ToolStatus::Ok, web::format_fetch_result(&page)),
@@ -241,17 +219,13 @@ impl Job {
     }
 }
 
-/// A resolved MCP tool call: the offered tool and its parsed JSON object arguments.
 pub type ResolvedCall = (OfferedTool, Map<String, Value>);
 
-/// Resolves an MCP tool call — either a direct `mcp__*` call (AI-30) or a deferred `call_mcp_tool`
-/// call (AI-45) — through the offer recorded last (the newest message's or the latest search's).
-///
-/// Returns `None` when `name` is neither kind of MCP call. `Some(Err(refusal))` is the call's
-/// result when it cannot run, so it neither asks nor runs: arguments that cannot be read, a name
-/// the conversation has no tool of, a deleted server, or arguments that do not match a deferred
-/// tool's input schema. The approval card (`mcp_proxy_info`), the judge (`judge_state`), and the
-/// run (`ai_tool_run`) all resolve here.
+/// `Some(Err(refusal))` is the call's result when it cannot run, so it neither asks nor
+/// runs: arguments that cannot be read, a name the conversation has no tool of, a deleted
+/// server, or arguments that do not match a deferred tool's input schema. The approval card
+/// (`mcp_proxy_info`), the judge (`judge_state`), and the run (`ai_tool_run`) all resolve
+/// here.
 pub fn resolve_call(
     v: &Vault,
     mcp: &McpManager,
@@ -308,22 +282,18 @@ fn check_server(v: &Vault, tool: &OfferedTool) -> Result<(), String> {
     }
 }
 
-/// What the tab's tools run over while it is open (AI-08).
 pub(super) fn live_session(env: &dyn AiEnv, session_id: Option<&str>) -> Option<conn::Conn> {
     session_id
         .and_then(|id| env.session(id))
         .filter(|s| !s.is_closed())
 }
 
-/// The server a revert (AI-41) on the tab `session_id` runs on, as file changes name it; `None`
-/// while the tab is not connected.
 pub fn session_server(env: &dyn AiEnv, session_id: Option<&str>) -> Option<String> {
     live_session(env, session_id).map(|s| s.server())
 }
 
-/// AI-12: `command` on a new exec channel of the tab's connection, or apart from a local tab's
-/// shell (§7.5), in the call's `workdir` and with its timeout. A stop or the timeout ends the
-/// command and the processes it started, and the result says whether they ended (AI-18).
+/// A stop or the timeout ends the command and the processes it started, and the result says
+/// whether they ended.
 async fn run_command(
     env: &dyn AiEnv,
     session_id: Option<&str>,

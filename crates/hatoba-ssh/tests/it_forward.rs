@@ -1,6 +1,4 @@
-//! Port forwarding (local, remote and SOCKS) and ProxyJump integration tests (set
-//! `HATOBA_SSH_IT=1`). The server runs on this machine, so a remote forward's port is reachable
-//! here too.
+//! The server runs on this machine, so a remote forward's port is reachable here too.
 #![cfg(unix)]
 
 mod common;
@@ -35,7 +33,6 @@ fn forward_to(port: u16) -> LocalForward {
     }
 }
 
-/// Echo server on an ephemeral port.
 async fn echo_server() -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -52,8 +49,6 @@ async fn echo_server() -> u16 {
     });
     port
 }
-
-// --------------------------------------------------------------------------- local forward
 
 #[tokio::test]
 async fn forward_reaches_the_ssh_banner() {
@@ -131,16 +126,13 @@ async fn stopping_a_forward_closes_listener_and_connections() {
 
     fwd.stop();
     assert!(!fwd.is_running());
-    // The established connection ends...
     let n = tokio::time::timeout(Duration::from_secs(5), conn.read(&mut buf))
         .await
         .expect("closed")
         .unwrap_or(0);
     assert_eq!(n, 0);
-    // ...and nobody listens any more.
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(TcpStream::connect(("127.0.0.1", port)).await.is_err());
-    // The SSH session is unaffected.
     assert_eq!(session.exec("echo fine", None).await.unwrap().1, b"fine\n");
 }
 
@@ -159,7 +151,6 @@ async fn forward_to_a_closed_port_drops_the_local_connection() {
         .expect("connection should be closed")
         .unwrap_or(0);
     assert_eq!(n, 0);
-    // The forward keeps working for the next connection.
     assert!(fwd.is_running());
 }
 
@@ -171,7 +162,6 @@ async fn forward_bind_errors_and_fixed_ports() {
         .local_forward(forward_to(server.port))
         .await
         .unwrap();
-    // Same port again is an I/O error.
     let err = session
         .local_forward(LocalForward {
             bind_port: first.port(),
@@ -181,7 +171,6 @@ async fn forward_bind_errors_and_fixed_ports() {
         .err()
         .expect("address in use");
     assert_eq!(err.kind, SshErrorKind::Io, "{err}");
-    // An explicit free port is honoured; an empty bind address means loopback.
     let port = free_port();
     let second = session
         .local_forward(LocalForward {
@@ -215,8 +204,6 @@ async fn forward_stops_when_the_session_ends() {
     .expect("forward should stop with its session");
 }
 
-// --------------------------------------------------------------------------- remote forward
-
 fn remote_to(port: u16) -> RemoteForward {
     RemoteForward {
         bind_address: "127.0.0.1".into(),
@@ -226,7 +213,6 @@ fn remote_to(port: u16) -> RemoteForward {
     }
 }
 
-/// A server that sends `tag` to each connection and closes it.
 async fn tag_server(tag: &'static [u8]) -> u16 {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -259,7 +245,6 @@ async fn echo_round_trip(port: u16, data: &[u8]) {
     assert_eq!(got, data);
 }
 
-/// Waits until nothing listens on the port any more.
 async fn until_closed(port: u16) {
     tokio::time::timeout(Duration::from_secs(5), async {
         while TcpStream::connect(("127.0.0.1", port)).await.is_ok() {
@@ -369,7 +354,6 @@ async fn stopping_a_remote_forward_stops_the_server_listening() {
         .unwrap_or(0);
     assert_eq!(n, 0, "the established connection ends");
     until_closed(port).await;
-    // The port is free on the server again, and the session is unaffected.
     let again = session
         .remote_forward(RemoteForward {
             bind_port: port,
@@ -410,7 +394,6 @@ async fn remote_forward_on_a_taken_port_fails() {
         .expect("the port is in use on the server");
     assert_eq!(err.kind, SshErrorKind::Channel, "{err}");
     assert!(err.message.contains("did not listen"), "{err}");
-    // The session is unaffected.
     assert_eq!(session.exec("echo fine", None).await.unwrap().1, b"fine\n");
 }
 
@@ -427,8 +410,6 @@ async fn remote_forward_stops_when_the_session_ends() {
     until_closed(fwd.port()).await;
 }
 
-// --------------------------------------------------------------------------- dynamic forward
-
 fn socks_on_loopback() -> DynamicForward {
     DynamicForward {
         bind_address: "127.0.0.1".into(),
@@ -436,8 +417,6 @@ fn socks_on_loopback() -> DynamicForward {
     }
 }
 
-/// Greets the SOCKS proxy with `greeting` (SOCKS 5 only), sends `request` and returns the
-/// connection and the reply.
 async fn socks(
     proxy: u16,
     greeting: &[u8],
@@ -477,7 +456,6 @@ fn socks5_connect(host: &str, port: u16) -> Vec<u8> {
     request
 }
 
-/// SOCKS 4 to 127.0.0.1, or SOCKS 4a to `host`.
 fn socks4_connect(port: u16, host: Option<&str>) -> Vec<u8> {
     let mut request = vec![4, 1];
     request.extend_from_slice(&port.to_be_bytes());
@@ -518,7 +496,6 @@ async fn socks_proxy_connects_in_each_version() {
     assert_eq!(reply[..2], [5, 0]);
     assert_echoes(conn, &pseudo_random(512 * 1024, 7)).await;
 
-    // The server resolves the name.
     let (conn, reply) = socks(proxy, &[5, 1, 0], &socks5_connect("localhost", echo), 10).await;
     assert_eq!(reply[..2], [5, 0]);
     assert_echoes(conn, b"by name").await;
@@ -585,8 +562,6 @@ async fn socks_proxy_stops_with_stop_and_with_the_session() {
     until_closed(fwd.port()).await;
 }
 
-// --------------------------------------------------------------------------- ProxyJump
-
 fn hop(server: &SshdServer, host: &str, port: u16) -> JumpHop {
     JumpHop {
         host: host.into(),
@@ -607,7 +582,6 @@ async fn proxy_jump_through_one_hop() {
     let verifier = Verifier::accepting();
     let session = connect(cfg, verifier.clone()).await.unwrap();
 
-    // Every hop's host key goes through the verifier, jump first.
     let calls = verifier.calls();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0].1, proxy.port);
@@ -623,7 +597,6 @@ async fn proxy_jump_through_one_hop() {
         b"via-jump\n"
     );
     assert!(session.latency_ms() >= 1);
-    // Shell and SFTP work over the tunnel.
     let (shell, mut rx) = session.open_shell(ShellOptions::default()).await.unwrap();
     shell
         .write(b"echo jumped-$((6*7))\n".to_vec())
@@ -636,7 +609,6 @@ async fn proxy_jump_through_one_hop() {
     let sftp = session.sftp().await.unwrap();
     assert!(sftp.home().await.unwrap().starts_with('/'));
 
-    // The session really depends on the jump connection: cutting it kills the session.
     proxy.sever();
     tokio::time::timeout(Duration::from_secs(10), session.closed())
         .await
@@ -673,7 +645,6 @@ async fn proxy_jump_through_two_hops() {
 async fn proxy_jump_failures_name_the_failing_hop() {
     let server = server!();
 
-    // Jump host auth fails.
     let mut cfg = server.config(key_auth("ed25519", None));
     let stranger = hatoba_ssh::generate_key(hatoba_ssh::GenerateKind::Ed25519, "x", None).unwrap();
     cfg.jump = vec![JumpHop {
@@ -687,7 +658,6 @@ async fn proxy_jump_failures_name_the_failing_hop() {
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
     assert!(err.message.contains("hop 1/2"), "{err}");
 
-    // The jump host cannot reach the target.
     let dead = free_port();
     let mut cfg = ConnectConfig::new(
         "127.0.0.1",
@@ -701,14 +671,12 @@ async fn proxy_jump_failures_name_the_failing_hop() {
     assert!(err.message.contains("hop 2/2"), "{err}");
     assert!(err.message.contains(&format!("127.0.0.1:{dead}")), "{err}");
 
-    // First hop unreachable keeps its precise kind.
     let mut cfg = server.config(key_auth("ed25519", None));
     cfg.jump = vec![hop(&server, "127.0.0.1", free_port())];
     let err = connect(cfg, Verifier::accepting()).await.unwrap_err();
     assert_eq!(err.kind, SshErrorKind::Refused, "{err}");
     assert!(err.message.contains("hop 1/2"), "{err}");
 
-    // Rejecting the second hop's host key.
     struct RejectSecond(std::sync::atomic::AtomicUsize);
     #[async_trait::async_trait]
     impl hatoba_ssh::HostKeyVerifier for RejectSecond {

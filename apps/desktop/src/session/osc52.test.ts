@@ -3,7 +3,7 @@ import { OSC52_MAX_BASE64, osc52Text } from "./osc52";
 
 const base64 = (text: string) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
-describe("OSC 52 clipboard text (TERM-04)", () => {
+describe("OSC 52 clipboard text", () => {
   it.each(["c", "", "pc", "cs0"])("reads the text for the selection %j", (selections) => {
     expect(osc52Text(`${selections};${base64("hello")}`)).toBe("hello");
   });

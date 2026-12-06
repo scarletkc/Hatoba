@@ -1,6 +1,3 @@
-//! Telnet hosts and their terminal tabs (spec §7.6): saving them, and relaying a tab's
-//! connection over its channel in the frames SSH tabs use (§10.3).
-
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,9 +19,7 @@ use crate::sync;
 use crate::telnet::TelnetLive;
 use crate::terminal::{FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, TermFrame, clamp_size, emit_state};
 
-/// How long name resolution and the connect may take, as for SSH (SSH-01).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// The longest saved user name or password, in bytes.
 const MAX_CREDENTIAL_BYTES: usize = 255;
 
 fn find(vault: &Vault, id: &str) -> AppResult<TelnetHost> {
@@ -35,7 +30,6 @@ fn find(vault: &Vault, id: &str) -> AppResult<TelnetHost> {
         .ok_or_else(|| AppError::not_found("host"))
 }
 
-/// Validates the form and builds the stored model, as `host_from_input` does for SSH hosts.
 pub fn telnet_host_from_input(
     input: &TelnetHostInput,
     existing: Option<&TelnetHost>,
@@ -65,7 +59,7 @@ pub fn telnet_host_from_input(
     if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
         return Err(AppError::invalid("username", "username is not valid"));
     }
-    // HOST-08: no password in the input keeps the saved one; an empty one removes it.
+    // No password in the input keeps the saved one; an empty one removes it.
     let password = match (&input.password, existing) {
         (Some(new), _) => Zeroizing::new(new.clone()),
         (None, Some(saved)) => saved.password.clone(),
@@ -87,7 +81,6 @@ pub fn telnet_host_from_input(
     }
     let proxy = proxy_from_input(input.proxy_mode, input.proxy_id.as_deref(), vault)?;
     Ok(TelnetHost {
-        // HOST-01: a host without a name is named after its address.
         name: if name.is_empty() {
             address.chars().take(MAX_NAME_CHARS).collect()
         } else {
@@ -207,8 +200,6 @@ pub fn telnet_host_set_favorite(
     Ok(())
 }
 
-/// SEC-08: copies a Telnet host's saved password to the clipboard from Rust, as
-/// `host_copy_password` does for SSH hosts.
 #[tauri::command]
 #[specta::specta]
 pub fn telnet_host_copy_password(
@@ -229,8 +220,6 @@ pub fn telnet_host_copy_password(
     crate::commands::hosts::copy_secret(&app, &state, password)
 }
 
-/// Connects a tab to the Telnet host `host_id` (TELNET-02) and returns the session id. Its
-/// output streams on `channel` until the connection ends or `telnet_close`.
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_open(
@@ -245,7 +234,6 @@ pub async fn telnet_open(
         let proxy = crate::ssh::resolve_proxy(v, &host.proxy)?;
         Ok((host, proxy))
     })?;
-    // TELNET-03: the saved user name and password are typed at the login prompts.
     let login = AutoLogin::new(
         Some(host.username.clone()),
         Some(host.password.as_str().to_owned()),
@@ -259,8 +247,7 @@ pub async fn telnet_open(
     open(&app, &state, target, login, &options, channel).await
 }
 
-/// Quick connect (TELNET-05): connects a tab to `address:port`, which is not saved as a host,
-/// through this device's default proxy. The user logs in by hand.
+/// Through this device's default proxy. The user logs in by hand.
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_open_target(
@@ -295,7 +282,6 @@ pub async fn telnet_open_target(
     .await
 }
 
-/// Where a Telnet tab connects.
 struct Target<'a> {
     host_id: Option<String>,
     address: &'a str,
@@ -322,9 +308,9 @@ async fn open(
     let (cols, rows) = clamp_size(options.cols, options.rows);
     let session_id = uuid::Uuid::now_v7().to_string();
     let (live, events) = {
-        // SEC-03: the vault may have locked while dialing. Under its guard, a lock either comes
-        // before this check, and nothing starts or types a saved password, or after the session
-        // is registered, which it then counts among the sessions it may close.
+        // The vault may have locked while dialing. Under its guard, a lock either comes before this
+        // check, and nothing starts or types a saved password, or after the session is registered,
+        // which it then counts among the sessions it may close.
         let mut vault = state.require_unlocked()?;
         // As the `telnet` command does, only the Telnet port opens the option negotiation.
         let negotiate = target.port == TELNET_PORT;
@@ -350,7 +336,6 @@ async fn open(
     Ok(session_id)
 }
 
-/// Relays the connection's output to the WebView until it ends, then drops the session.
 fn pump(
     app: AppHandle,
     session_id: String,
@@ -420,8 +405,8 @@ pub async fn telnet_write_bytes(
 }
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
-    // SEC-03: like SSH sessions, Telnet tabs take no input behind the lock screen. The vault's
-    // guard is held until the input is queued, so a lock cannot slip in between.
+    // Like SSH sessions, Telnet tabs take no input behind the lock screen. The vault's guard is
+    // held until the input is queued, so a lock cannot slip in between.
     let _vault = state.require_unlocked()?;
     state
         .telnet

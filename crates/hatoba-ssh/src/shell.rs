@@ -1,5 +1,3 @@
-//! Interactive shell channel with output batching (§10.3).
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,26 +12,18 @@ use crate::error::SshError;
 use crate::handler::CloseReason;
 use crate::session::{SshSession, wait_request_reply};
 
-/// Output is flushed at least this often while data keeps arriving.
 const FLUSH_INTERVAL: Duration = Duration::from_millis(8);
-/// ... or as soon as this much is buffered.
 const FLUSH_BYTES: usize = 32 * 1024;
 /// 128 events of up to 32 KB: at most ~4 MB in flight before reading stops.
 const EVENT_CAPACITY: usize = 128;
 
-/// Parameters of the PTY and shell.
 #[derive(Debug, Clone)]
 pub struct ShellOptions {
-    /// `TERM` value, e.g. `xterm-256color`.
     pub term: String,
-    /// Initial width in character cells.
     pub cols: u32,
-    /// Initial height in character cells.
     pub rows: u32,
-    /// Environment variables to request before the shell starts. Servers
-    /// accept only variables listed in their `AcceptEnv`; refusals are
-    /// ignored. Defaults to `LANG=C.UTF-8` so UTF-8 input works on servers
-    /// that default to the POSIX locale.
+    /// Servers accept only variables listed in their `AcceptEnv`; refusals are ignored. Defaults to
+    /// `LANG=C.UTF-8` so UTF-8 input works on servers that default to the POSIX locale.
     pub env: Vec<(String, String)>,
 }
 
@@ -49,10 +39,10 @@ impl Default for ShellOptions {
 }
 
 impl ShellOptions {
-    /// Adds a host's variables after the ones already set, like OpenSSH's `SetEnv` (SSH-14). A
-    /// variable with the name of one already set replaces its value, so a host's `LANG` replaces
-    /// the default. As with OpenSSH, `TERM` sets the terminal type instead of being requested
-    /// (an empty one keeps the type).
+    /// Adds a host's variables after the ones already set, like OpenSSH's `SetEnv`. A variable with
+    /// the name of one already set replaces its value, so a host's `LANG` replaces the default. As
+    /// with OpenSSH, `TERM` sets the terminal type instead of being requested (an empty one keeps
+    /// the type).
     #[must_use]
     pub fn with_env(mut self, vars: impl IntoIterator<Item = (String, String)>) -> Self {
         for (name, value) in vars {
@@ -70,21 +60,15 @@ impl ShellOptions {
     }
 }
 
-/// What happened on a shell channel.
 #[derive(Debug, Clone)]
 pub enum ShellEvent {
-    /// A batch of terminal output (stdout and stderr merged).
     Data(Bytes),
-    /// The shell ended in an orderly way (exit, logout, `close()`,
-    /// or the server sent a disconnect). Sent exactly once, last.
+    /// Sent exactly once, last.
     Closed {
-        /// Human readable reason.
         reason: String,
-        /// Exit status of the shell if the server reported one.
         exit_status: Option<u32>,
     },
-    /// The connection broke (reset, keepalive timeout, ...). Sent exactly
-    /// once, last, instead of `Closed`.
+    /// Sent exactly once, last, instead of `Closed`.
     Error(SshError),
 }
 
@@ -95,14 +79,12 @@ struct ShellInner {
     write_lock: tokio::sync::Mutex<()>,
 }
 
-/// Input side of a shell. Cheap to clone.
 #[derive(Clone)]
 pub struct ShellHandle {
     inner: Arc<ShellInner>,
 }
 
 impl ShellHandle {
-    /// Sends keyboard input (or pasted text) to the remote shell.
     pub async fn write(&self, data: Vec<u8>) -> Result<(), SshError> {
         if self.inner.cancel.is_cancelled() {
             return Err(SshError::channel("the shell is closed"));
@@ -115,8 +97,7 @@ impl ShellHandle {
             .map_err(SshError::from)
     }
 
-    /// Tells the remote PTY about a new window size. Failures are ignored
-    /// (the shell ending is reported through the event channel).
+    /// Failures are ignored (the shell ending is reported through the event channel).
     pub async fn resize(&self, cols: u32, rows: u32) {
         if let Err(e) = self
             .inner
@@ -128,7 +109,6 @@ impl ShellHandle {
         }
     }
 
-    /// Closes the shell channel; a `Closed` event follows.
     pub async fn close(&self) {
         if self.inner.cancel.is_cancelled() {
             return;
@@ -139,7 +119,6 @@ impl ShellHandle {
     }
 }
 
-/// Terminal modes: sane cooked-mode defaults plus UTF-8 line editing.
 fn terminal_modes() -> Vec<(Pty, u32)> {
     vec![
         (Pty::VINTR, 3),
@@ -215,7 +194,6 @@ pub(crate) async fn start(
     Ok((ShellHandle { inner }, rx))
 }
 
-/// Reads the channel, coalesces output and emits exactly one terminal event.
 async fn pump(
     mut reader: ChannelReadHalf,
     tx: mpsc::Sender<ShellEvent>,
@@ -285,7 +263,6 @@ async fn pump(
     }
     // Further writes should fail fast with "shell is closed".
     inner.cancel.cancel();
-    // Deliver whatever is still buffered, then the final event.
     if !buf.is_empty() {
         flush_all(&tx, &mut buf).await;
     }
@@ -323,8 +300,6 @@ async fn pump(
     let _ = tx.send(event).await;
 }
 
-/// Sends the buffer in events of at most [`FLUSH_BYTES`]. Returns `false` if
-/// the receiver is gone.
 async fn flush(
     tx: &mpsc::Sender<ShellEvent>,
     buf: &mut BytesMut,

@@ -12,7 +12,6 @@ import { cx } from "@/lib/cx";
 import { RecoverSheet } from "./RecoverSheet";
 import s from "./UnlockScreen.module.css";
 
-/** Full-window lock screen (VAULT-03, SEC-06, SEC-07, SEC-10, SEC-11). */
 export function UnlockScreen() {
   const t = useT();
   const vault = useApp((st) => st.vault);
@@ -20,7 +19,7 @@ export function UnlockScreen() {
   const platform = useApp((st) => st.info.platform);
   const sessions = useTabs((st) => st.tabs.filter((tab) => tab.status === "connected").length);
 
-  // SEC-11: the field takes the PIN while it can unlock, unless the user picked the master password.
+  // The field takes the PIN while it can unlock, unless the user picked the master password.
   const [usePassword, setUsePassword] = useState(false);
   const pinMode = !!vault?.pin_unlock && !usePassword;
   const [password, setPassword] = useState("");
@@ -41,8 +40,8 @@ export function UnlockScreen() {
     return () => window.removeEventListener("blur", hide);
   }, []);
 
-  // SEC-06: while throttled the field is disabled and a live countdown replaces the error text. The
-  // delay is the master password's; the PIN has its own limit.
+  // While throttled the field is disabled and a live countdown replaces the error text. The delay is the
+  // master password's; the PIN has its own limit.
   const throttled = !pinMode && retryAt !== null && now < retryAt;
   const remaining = retryAt ? Math.max(1, Math.ceil((retryAt - now) / 1000)) : 0;
 
@@ -86,8 +85,8 @@ export function UnlockScreen() {
     async (e: unknown, auto = false) => {
       const err = toAppError(e);
       if (err.code === "cancelled") return;
-      // SEC-10: with the lid closed every automatic Touch ID prompt is refused, so the reason only
-      // shows after a click on the button.
+      // With the lid closed every automatic Touch ID prompt is refused, so the reason only shows after a
+      // click on the button.
       if (auto && err.code === "biometric_unavailable") return;
       // The backend turned off an enrolment that no longer opens; the refresh removes the button.
       if (err.code === "biometric_stale")
@@ -150,10 +149,10 @@ export function UnlockScreen() {
     }
   };
 
-  // SEC-07, SEC-10: Windows Hello or Touch ID asks on its own, once per lock, when the user comes
-  // back to the window: at once when the app starts in front, when the window gets the focus, or
-  // (after an idle or sleep lock) at the first pointer movement in it. After a manual lock only the
-  // focus counts, so the window has to be left first; otherwise a face would unlock it again at once.
+  // Windows Hello or Touch ID asks on its own, once per lock, when the user comes back to the window: at
+  // once when the app starts in front, when the window gets the focus, or (after an idle or sleep lock)
+  // at the first pointer movement in it. After a manual lock only the focus counts, so the window has to
+  // be left first; otherwise a face would unlock it again at once.
   const prompted = useRef(false);
   const autoPrompt = useRef(() => {});
   autoPrompt.current = () => {

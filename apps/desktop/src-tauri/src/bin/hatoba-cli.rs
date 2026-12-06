@@ -1,6 +1,5 @@
-//! `hatoba.exe` on Windows (HOST-15): the console program behind the `hatoba` command. It runs the
-//! command's own commands, such as `hatoba exec`, which print what they get back, and opens the app
-//! with any other command line (HOST-13). The app's executable has no console, so it cannot.
+//! The app's executable has no console, so this console program runs the commands that print what
+//! they get back, such as `hatoba exec`.
 
 const APP: hatoba_cli::App = hatoba_cli::App {
     identifier: env!("HATOBA_IDENTIFIER"),

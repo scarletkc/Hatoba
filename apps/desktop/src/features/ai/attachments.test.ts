@@ -48,10 +48,9 @@ const file = (name: string, text: string): FileAttachment => {
   if (!r.ok) throw new Error(r.reason);
   return r.file;
 };
-/** A block on its own, as composeMessage writes it before the typed text. */
 const blockOf = (a: Attachment) => composeMessage("", [a]).replace(/\n\n$/, "");
 
-describe("the terminal selection (AI-10)", () => {
+describe("the terminal selection", () => {
   it("cleans terminal text without touching indentation", () => {
     expect(cleanTerminalText("\r\n\n  indented   \r\nnext  \n\n")).toBe("  indented\nnext");
   });
@@ -160,7 +159,7 @@ describe("the stored blocks", () => {
   });
 });
 
-describe("connection diagnostics (AI-10)", () => {
+describe("connection diagnostics", () => {
   it("writes a block with the host's display name only", () => {
     expect(composeMessage("Why?", [diag("Error: ETIMEDOUT")])).toBe(
       '<connection_diagnostics host="staging-web-02">\nError: ETIMEDOUT\n</connection_diagnostics>\n\nWhy?',
@@ -186,7 +185,7 @@ describe("connection diagnostics (AI-10)", () => {
   });
 });
 
-describe("long pastes (AI-35)", () => {
+describe("long pastes", () => {
   it("turns a paste of 2,000 characters or 30 lines into an attachment", () => {
     expect(isLongPaste("x".repeat(1_999))).toBe(false);
     expect(isLongPaste("x".repeat(2_000))).toBe(true);
@@ -215,7 +214,7 @@ describe("long pastes (AI-35)", () => {
   });
 });
 
-describe("text files (AI-35)", () => {
+describe("text files", () => {
   it("keeps only a file's base name, escaped in its attribute", () => {
     expect(baseName("C:\\Users\\kc\\notes.txt")).toBe("notes.txt");
     expect(baseName("/home/kc/notes.txt")).toBe("notes.txt");
@@ -249,7 +248,6 @@ describe("text files (AI-35)", () => {
   });
 
   it("makes files Rust read from a drop on the desktop app into the same attachments", () => {
-    // What `textFile` makes of the same bytes.
     const bytes = new TextEncoder().encode("server {\r\n  listen 80;\r\n}\n");
     const read = textFile("nginx.conf", bytes);
     expect(droppedFile({ status: "ok", name: "nginx.conf", text: "server {\r\n  listen 80;\r\n}\n" })).toEqual(read);
@@ -257,7 +255,6 @@ describe("text files (AI-35)", () => {
       ok: true,
       file: { kind: "file", name: "x.md", lines: 1, text: "x" },
     });
-    // Each refusal keeps its reason and names the file, never a path.
     for (const reason of ["image", "too_large", "binary", "unreadable"] as const)
       expect(droppedFile({ status: "refused", name: "/home/kc/data.bin", reason })).toEqual({
         ok: false,
@@ -274,7 +271,7 @@ describe("text files (AI-35)", () => {
   });
 });
 
-describe("several attachments in one message (AI-35)", () => {
+describe("several attachments in one message", () => {
   it("stores the diagnostics, then the selection, then pastes and files in the order they were added", () => {
     const d = diag();
     const s = att("$ ssh db-1");
@@ -337,7 +334,7 @@ describe("several attachments in one message (AI-35)", () => {
   });
 });
 
-describe("Hatoba's notes (AI-05, AI-09)", () => {
+describe("Hatoba's notes", () => {
   const moved: Note = { kind: "host_change", from: "staging-web", to: "prod-db" };
   const switched: Note = {
     kind: "model_change",
@@ -393,7 +390,6 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
       attachments: [d, s, p],
       typed: "Why is it slow?",
     });
-    // Without attachments, and a message that is only notes.
     expect(parseMessage(composeMessage("hi", [], [moved]))).toEqual({ notes: [moved], attachments: [], typed: "hi" });
     expect(parseMessage(composeMessage("", [], [moved, switched]))).toEqual({
       notes: [moved, switched],
@@ -426,7 +422,7 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
     }
   });
 
-  it("show the terminal's screen as Rust writes it, after the reverts and before the MCP tool list (AI-46)", () => {
+  it("show the terminal's screen as Rust writes it, after the reverts and before the MCP tool list", () => {
     // The cases of the_screen_note_shows_the_screen_without_blank_lines_at_its_ends in
     // crates/hatoba-ai/src/tools/notes.rs.
     const shown = screenStateNote("prod-api", { text: "\n\n$ make\nerror: no rule\n\n$   \n\n", alternate: false })!;
@@ -446,7 +442,6 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
     expect(long).toContain("[… 13 characters left out …]");
     expect(long.endsWith("prompt $\n</terminal_state>")).toBe(true);
 
-    // It reads back, with its place among the notes, and the attachments after it.
     const listed: Note = {
       kind: "mcp_tools",
       servers: 0,
@@ -463,7 +458,6 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
       attachments: [sel],
       typed: "Why?",
     });
-    // Other attributes are typed text.
     for (const text of [
       '<terminal_state host="h" lines="1">\nx\n</terminal_state>\n\nq',
       '<terminal_state host="h" alternate_screen="yes" lines="1">\nx\n</terminal_state>\n\nq',
@@ -472,7 +466,7 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
     }
   });
 
-  it("note each reverted file change, as Rust writes them, after the other notes (AI-41)", () => {
+  it("note each reverted file change, as Rust writes them, after the other notes", () => {
     const edited = fileRevertNote("/etc/nginx/nginx.conf", "toolu_01", "edit_file", false);
     const created = fileRevertNote('/srv/a"</file_revert>', "call_9", "write_file", true);
     // file_revert_block in crates/hatoba-ai/src/tools/notes.rs.
@@ -482,7 +476,6 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
     expect(noteBlock(created)).toBe(
       '<file_revert path="/srv/a&quot;&lt;/file_revert&gt;" tool_call_id="call_9">\nThe user reverted your write_file call call_9, which created /srv/a"<\\/file_revert>, so it was deleted.\n</file_revert>',
     );
-    // One for each reverted call, in the order given, after the model's note; they read back exactly.
     const stored = composeMessage("why?", [], [edited, switched, created]);
     expect(stored.indexOf("<model_change")).toBe(0);
     expect(parseMessage(stored)).toEqual({ notes: [switched, edited, created], attachments: [], typed: "why?" });
@@ -498,7 +491,7 @@ describe("Hatoba's notes (AI-05, AI-09)", () => {
   });
 });
 
-describe("the permission mode notes (AI-16)", () => {
+describe("the permission mode notes", () => {
   const bypass = `<permission_mode mode="bypass">\nFrom this message on, the permission mode is bypass.\n</permission_mode>`;
   const manual = `<permission_mode mode="manual">\nFrom this message on, the permission mode is manual approval.\n</permission_mode>`;
   const auto = `<permission_mode mode="auto">\nFrom this message on, the permission mode is auto.\n</permission_mode>`;
@@ -523,7 +516,7 @@ describe("the permission mode notes (AI-16)", () => {
     expect(parseMessage(`<permission_mode mode="strict">\nx\n</permission_mode>\n\nhi`).notes).toEqual([]);
   });
 
-  it("round-trips the Auto note (AI-47), also before a summary", () => {
+  it("round-trips the Auto note, also before a summary", () => {
     const text = composeMessage("restart nginx", [], [{ kind: "permission_mode", mode: "auto" }]);
     expect(text).toBe(`${auto}\n\nrestart nginx`);
     expect(parseMessage(text)).toMatchObject({
@@ -555,7 +548,7 @@ describe("the permission mode notes (AI-16)", () => {
     expect(splitPermissionNote("We cleaned /tmp.")).toEqual({ mode: null, summary: "We cleaned /tmp." });
   });
 
-  it("reads the memories a first message and a summary start with (AI-53)", () => {
+  it("reads the memories a first message and a summary start with", () => {
     const body = '<entry name="web-1 sudo" scope="global">\nweb-1 uses doas.\n</entry>';
     const memory = noteBlock({ kind: "memory", entries: 1, body });
     expect(memory).toBe(`<memory entries="1">\n${body}\n</memory>`);
@@ -575,7 +568,6 @@ describe("the permission mode notes (AI-16)", () => {
       summary: "We restarted nginx.",
     });
     expect(notedPermission([summary(`${auto}\n\n${memory}\n\nWe restarted nginx.`)])).toBe("auto");
-    // A conversation on a host names it, and so do its host memories.
     const hostBody = '<entry name="sudo" scope="host" host="web-1">\nUses doas.\n</entry>';
     const onHost = noteBlock({ kind: "memory", entries: 1, host: "web-1", body: hostBody });
     expect(onHost).toBe(`<memory entries="1" conversation_host="web-1">\n${hostBody}\n</memory>`);
@@ -624,7 +616,7 @@ describe("the selection chip", () => {
   });
 });
 
-describe("what the / and @ menus attach (AI-50, AI-51)", () => {
+describe("what the / and @ menus attach", () => {
   const hostFile: Attachment = {
     kind: "host_file",
     host: "prod-api",

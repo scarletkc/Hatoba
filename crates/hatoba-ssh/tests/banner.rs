@@ -24,12 +24,9 @@ use zeroize::Zeroizing;
 const CHECK: &str = "# Tailscale SSH requires an additional check.\r\n\
                      # To authenticate, visit: https://login.tailscale.com/a/1234\r\n";
 
-/// The request the server holds.
 #[derive(Clone, Copy)]
 enum Held {
-    /// The "none" probe, which it then lets through.
     None,
-    /// The public key request, after rejecting "none" at once.
     PublicKey,
 }
 
@@ -65,7 +62,6 @@ impl Handler for HoldingHandler {
     }
 }
 
-/// A server that sends [`CHECK`] and lets the `held` request through after `hold`.
 async fn start_holding(held: Held, hold: Duration) -> u16 {
     let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
     let config = Arc::new(Config {
@@ -92,7 +88,6 @@ async fn start_holding(held: Held, hold: Duration) -> u16 {
     port
 }
 
-/// Sets its flag when dropped.
 struct Flag(Arc<AtomicBool>);
 
 impl Drop for Flag {
@@ -101,8 +96,6 @@ impl Drop for Flag {
     }
 }
 
-/// Records the banners. `show` says whether someone sees them; `give_up` how long they wait on
-/// one before giving up (`None`: until the server answers).
 struct Shows {
     show: bool,
     give_up: Option<Duration>,

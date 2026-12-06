@@ -7,7 +7,6 @@ import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import s from "./RecoverSheet.module.css";
 
-/** "ab12 cd34" → "AB12-CD34": accepts dashes and spaces, uppercases, regroups by four. */
 function formatCode(raw: string): string {
   const clean = raw
     .toUpperCase()
@@ -16,7 +15,6 @@ function formatCode(raw: string): string {
   return clean.match(/.{1,4}/g)?.join("-") ?? "";
 }
 
-/** VAULT-06: reset the master password with the recovery code. */
 export function RecoverSheet({ onClose }: { onClose: () => void }) {
   const t = useT();
   const pw = useNewPassword();
@@ -93,7 +91,6 @@ export function RecoverSheet({ onClose }: { onClose: () => void }) {
           confirmLabel={t("vault.field.confirm")}
         />
         {error && <ErrorText>{error}</ErrorText>}
-        {/* Lets Enter submit from any field. */}
         <button type="submit" hidden />
       </form>
     </Sheet>

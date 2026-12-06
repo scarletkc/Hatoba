@@ -1,7 +1,5 @@
-//! SFTP-05: opens the copy of a remote file in the program set in Settings, or in the app the
-//! system opens that kind of file with. A file the system has no app for, a program or script whose
-//! app would run it rather than show it, and a web page, which a browser would run, open in the
-//! platform's text editor.
+//! A file the system has no app for, a program or script whose app would run it rather than show
+//! it, and a web page, which a browser would run, open in the platform's text editor.
 
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
@@ -80,15 +78,12 @@ const RUNS: &[&str] = &[
     "zsh",
 ];
 
-/// Whether the system's app for `path`'s kind of file would run it.
 fn runs(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .is_some_and(|e| RUNS.contains(&e.to_ascii_lowercase().as_str()))
 }
 
-/// Opens `path` in `program`, or with the system's app for it while `program` is `None`. Blocks
-/// for as long as the system takes to start the app.
 pub fn open(path: &Path, program: Option<&str>) -> std::io::Result<()> {
     match program.filter(|p| !p.trim().is_empty()) {
         Some(program) => open_with(path, program),
@@ -151,7 +146,6 @@ fn text_editor(path: &Path) -> std::io::Result<()> {
 
 #[cfg(target_os = "macos")]
 fn default_app(path: &Path) -> std::io::Result<()> {
-    // `open` fails when no app opens the file's kind.
     run_open(&[path.as_os_str()]).or_else(|_| text_editor(path))
 }
 
@@ -202,7 +196,6 @@ fn default_app(path: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// The app the desktop opens plain text with, started through `gio launch`.
 #[cfg(target_os = "linux")]
 fn text_editor(path: &Path) -> std::io::Result<()> {
     let out = Command::new("xdg-mime")

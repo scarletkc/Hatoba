@@ -1,23 +1,5 @@
-// Checks, describes, packages, and publishes the release of the version in the version files.
-// The Release workflow (.github/workflows/release.yml) runs each command, and docs/releasing.md
+// The Release workflow (.github/workflows/release.yml) runs each command; docs/releasing.md
 // describes the steps.
-// Usage: node scripts/release/release.mjs <command> [options]
-//   commit                           Print the release commit, where the release pull request set
-//                                    the version
-//   raised --from SHA                Print the version when it is greater than the one at SHA and
-//                                    has no release tag yet
-//   check                            Check the version files, the release tag, the release note, and
-//                                    the updater's public key
-//   gate                             Require a CI pass, an approval-gated release environment, and a
-//                                    signing environment limited to selected branches
-//   outputs                          Print the version, the tag, and whether it is a prerelease as
-//                                    the step outputs of a GitHub Actions job
-//   notes --output FILE              Write the release notes
-//   dist --platform NAME --bundle DIR --output DIR
-//                                    Collect the platform's installers and their updater signatures
-//                                    from Tauri's bundle directory
-//   publish --notes FILE --dist DIR  Write the checksums and the updater's latest.json, then create
-//                                    the GitHub Release or upload the files it is missing
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";

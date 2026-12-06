@@ -11,16 +11,11 @@ import s from "./FileChange.module.css";
 /** Diff rows the card renders at first and per Show more: a 1 MB file can have hundreds of thousands of lines. */
 const PAGE_ROWS = 400;
 
-/** A path or a line of the file as the approval card shows it: hidden characters as escapes (AI-17). */
 function shown(text: string): { text: string; escaped: boolean } {
   const r = shownText(text);
   return { text: r.lines.join("↵"), escaped: r.escaped };
 }
 
-/**
- * The file a call changes and the change, on its approval card: the path, then a unified diff with 3
- * lines of context, or the whole content of a new file; or why the call cannot apply.
- */
 export function FileChange({ state, replaceAll }: { state: FilePreviewState; replaceAll?: boolean }) {
   const t = useT();
   const { preview, loading, failure } = state;

@@ -1,5 +1,3 @@
-//! The ssh-agent each hop of a connection signs in with (SSH-09).
-//!
 //! On macOS and Linux a hop uses the agent `ssh user@host` would use in a terminal: the
 //! `IdentityAgent` of `~/.ssh/config` that applies to the hop's address, or else the
 //! `SSH_AUTH_SOCK` the login shell exports when it differs from the one Hatoba inherited, with
@@ -11,8 +9,7 @@
 
 use hatoba_ssh::ConnectConfig;
 
-/// Fills the agent sockets of the hops of `cfg` that sign in with the agent. The first call may
-/// wait for the login shell, which runs once (see `platform::login_shell`).
+/// The first call may wait for the login shell, which runs once (see `platform::login_shell`).
 pub async fn resolve(cfg: &mut ConnectConfig) {
     use hatoba_ssh::AuthMethod;
 
@@ -21,7 +18,6 @@ pub async fn resolve(cfg: &mut ConnectConfig) {
     }
     let uses_agent =
         |auth: &AuthMethod| matches!(auth, AuthMethod::Agent | AuthMethod::AgentThenAsk);
-    // Each hop's address, user and port, which `IdentityAgent` is matched and expanded with.
     let hops: Vec<Option<(String, String, u16)>> = cfg
         .jump
         .iter()
@@ -71,11 +67,7 @@ pub async fn resolve(cfg: &mut ConnectConfig) {
     }
 }
 
-/// The sockets one hop tries, in order; empty keeps the agent `SSH_AUTH_SOCK` names.
-///
-/// `identity_agent` is the hop's `IdentityAgent` as `~/.ssh/config` writes it, `inherited` the
-/// `SSH_AUTH_SOCK` Hatoba started with, `env` reads a variable an `IdentityAgent` of `$NAME`
-/// points at, and `shell` the login shell's `SSH_AUTH_SOCK`, asked only when it is needed.
+/// `shell` is the login shell's `SSH_AUTH_SOCK`, asked only when it is needed.
 fn sockets_for(
     identity_agent: Option<&str>,
     inherited: Option<&str>,
@@ -135,7 +127,6 @@ mod tests {
         let env = |name: &str| (name == "BW_SOCK").then(|| "/home/me/bw.sock".to_owned());
         let sockets = sockets_for(Some("$BW_SOCK"), None, env, shell(None));
         assert_eq!(sockets, ["/home/me/bw.sock"]);
-        // A variable that is not set leaves the hop to `SSH_AUTH_SOCK`.
         let sockets = sockets_for(Some("$NOT_SET"), None, env, shell(Some("/tmp/a.sock")));
         assert_eq!(sockets, ["/tmp/a.sock"]);
     }

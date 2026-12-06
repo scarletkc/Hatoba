@@ -1,7 +1,7 @@
-//! Xshell sessions (SSH-15): one `.xsh` file per session, an INI file in UTF-16, in the sessions
-//! folder and its subfolders, which are the session folders. **File → Export** writes them all to
-//! an `.xts` file, a zip of the same files. Xshell keeps its private keys and proxies itself, and
-//! the passwords it saves are encrypted for the Windows account, so none of them are imported.
+//! One `.xsh` file per session, an INI file in UTF-16, in the sessions folder and its subfolders,
+//! which are the session folders. **File → Export** writes them all to an `.xts` file, a zip of the
+//! same files. Xshell keeps its private keys and proxies itself, and the passwords it saves are
+//! encrypted for the Windows account, so none of them are imported.
 
 use std::io::{Read, Seek};
 use std::path::{Path, PathBuf};
@@ -53,7 +53,6 @@ fn sessions_folder(chosen: &Path) -> PathBuf {
     }
 }
 
-/// The sessions folder of the newest Xshell that has one, in its default place.
 fn default_folder() -> Option<PathBuf> {
     let docs = dirs::document_dir()?;
     let netsarang = docs.join("NetSarang Computer");
@@ -182,7 +181,6 @@ fn is_xsh(path: &str) -> bool {
             .is_some_and(|ext| ext.eq_ignore_ascii_case(".xsh"))
 }
 
-/// One `.xsh` file; `None` for a session that is not SSH, such as Telnet, serial or SFTP.
 fn parse_xsh(text: &str, id: String, name: String, folder: Vec<String>) -> Option<Entry> {
     let sections = text::ini(text);
     let connection = text::section(&sections, "CONNECTION")?;
@@ -216,7 +214,6 @@ mod tests {
 
     use super::*;
 
-    /// A session file as Xshell 7 writes it: UTF-16LE with a byte order mark, CRLF lines.
     fn xsh(host: &str, extra: &str) -> Vec<u8> {
         let text = format!(
             "[SessionInfo]\r\nVersion=7.0\r\nDescription=Xshell session file\r\n\
@@ -276,7 +273,6 @@ mod tests {
         .unwrap();
         std::fs::write(root.join("Prod").join("notes.txt"), "not a session").unwrap();
 
-        // A session group called Sessions is a group, not the sessions folder.
         std::fs::create_dir_all(root.join("Sessions")).unwrap();
         std::fs::write(
             root.join("Sessions").join("cache.xsh"),

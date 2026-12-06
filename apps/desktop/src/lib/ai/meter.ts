@@ -1,12 +1,9 @@
 import type { AiEntryView, AiModelRef } from "@/ipc/types";
 
-/** The rough text-to-token ratio used for estimates (AI-20). */
 export const CHARS_PER_TOKEN = 4;
 
-/** At this share of the context window the meter warns and offers Compact (AI-21). */
 export const WARN_RATIO = 0.8;
 
-/** Past this share the next message compacts the context before it is sent (AI-22). */
 export const AUTO_COMPACT_RATIO = 0.9;
 
 export function estimateTokens(text: string): number {
@@ -25,7 +22,6 @@ function entryText(e: AiEntryView): string {
   }
 }
 
-/** The entries sent to the model: from `context_start` on (AI-21). */
 export function contextEntries(entries: AiEntryView[], contextStart: string | null): AiEntryView[] {
   if (!contextStart) return entries;
   const i = entries.findIndex((e) => e.entry_id === contextStart);
@@ -35,29 +31,19 @@ export function contextEntries(entries: AiEntryView[], contextStart: string | nu
 export interface MeterInput {
   entries: AiEntryView[];
   contextStart: string | null;
-  /** The model of the next request. */
   model: AiModelRef | null;
-  /** That model's context window, when known. */
   contextWindow: number | null;
-  /** Text streamed but not stored yet. */
   pending?: string;
 }
 
 export interface MeterState {
   tokens: number;
   window: number | null;
-  /** tokens / window, or null when the window is unknown. */
   ratio: number | null;
-  /** Shown with ≈: the usage was estimated, nothing reported it yet, or the model changed since. */
   estimated: boolean;
   warn: boolean;
 }
 
-/**
- * AI-20: the last response's input and output tokens plus an estimate from text length for what was
- * added since. Without a reported usage in the context the whole count is an estimate, and after a
- * model switch it is one until the next response.
- */
 export function contextUsage({ entries, contextStart, model, contextWindow, pending = "" }: MeterInput): MeterState {
   const inContext = contextEntries(entries, contextStart);
   let base = 0;
@@ -89,7 +75,6 @@ export function contextUsage({ entries, contextStart, model, contextWindow, pend
   return { tokens, window, ratio, estimated, warn: ratio !== null && ratio >= WARN_RATIO };
 }
 
-/** Compact token counts: 950, 12.3k, 128k, 1.2M. */
 export function formatTokens(n: number): string {
   if (n < 1000) return String(n);
   if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
@@ -100,9 +85,8 @@ export function formatTokens(n: number): string {
 export type MessageFit = { level: "ok" } | { level: "warn" | "over"; tokens: number; window: number; ratio: number };
 
 /**
- * AI-35: how the next message, attachments included, fits the model's context window. Past 80% with
- * the current context it warns; Rust then compacts before the request (AI-22). Compaction cannot
- * shrink the new message, so a message larger than the whole window cannot be sent.
+ * Compaction cannot shrink the new message, so a message larger than the whole window cannot
+ * be sent.
  */
 export function messageFit(current: MeterState, messageTokens: number): MessageFit {
   if (current.window === null) return { level: "ok" };

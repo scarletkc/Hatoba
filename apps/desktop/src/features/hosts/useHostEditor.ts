@@ -29,7 +29,6 @@ export function handleHostSaveError<Field extends string>(
   else toast(errorMessage(t, err, errorParams), "error");
 }
 
-/** Ctrl+S saves; Escape leaves an untouched form. Menus and dialogs get the key first. */
 export function useHostEditorShortcuts(form: unknown, save: () => Promise<void>, goBack: () => void) {
   const initialJson = useRef(JSON.stringify(form));
   const dirty = JSON.stringify(form) !== initialJson.current;

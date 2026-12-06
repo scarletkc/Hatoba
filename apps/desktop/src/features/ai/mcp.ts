@@ -4,11 +4,8 @@ import type { McpServerState, McpServerStatus, McpServerView, McpTransportView }
 import { formatCommandLine } from "@/lib/commandLine";
 import { commandNames, type PromptCommand, type ResourceItem } from "./composer/commands";
 
-/** The MCP servers that `/mcp` shows (AI-30), with their live state (AI-32), prompts and resources (AI-50, AI-51). */
 interface McpState {
-  /** null until the list has been read. */
   servers: McpServerView[] | null;
-  /** By server id, from `mcp_server_status` and the `ai://mcp-status` event. */
   status: Record<string, McpServerStatus>;
   failed: boolean;
 }
@@ -17,7 +14,6 @@ export const useMcp = create<McpState>(() => ({ servers: null, status: {}, faile
 
 let loading: Promise<void> | null = null;
 
-/** Reads the servers and the state of each one enabled on this device. */
 export function loadMcp(): Promise<void> {
   loading ??= (async () => {
     try {
@@ -40,11 +36,9 @@ export function loadMcp(): Promise<void> {
   return loading;
 }
 
-/** `ai://mcp-status`: a server started, stopped, failed or relisted its tools. */
 export function applyMcpStatus(status: McpServerStatus) {
   const known = useMcp.getState().servers;
   useMcp.setState((st) => ({ status: { ...st.status, [status.server_id]: status } }));
-  // A server added since the list was read (in Settings or by a sync).
   if (known && !known.some((s) => s.id === status.server_id)) void loadMcp();
 }
 
@@ -53,18 +47,15 @@ export function resetMcp() {
   useMcp.setState({ servers: null, status: {}, failed: false });
 }
 
-/** One server in `/mcp`. */
 export interface ToolsMenuRow {
   server: McpServerView;
   state: McpServerState;
   error: string | null;
   stderr: string[];
   tools: number;
-  /** Not switched off for this conversation. */
   on: boolean;
 }
 
-/** AI-30: the servers enabled on this device, by name, with their state and whether the conversation uses them. */
 export function toolsMenuRows(
   servers: McpServerView[],
   status: Record<string, McpServerStatus>,
@@ -86,15 +77,13 @@ export function toolsMenuRows(
     });
 }
 
-/** The servers the conversation uses that failed, which the input area names (AI-32). */
 export function failedServers(rows: ToolsMenuRow[]): ToolsMenuRow[] {
   return rows.filter((r) => r.on && r.state === "failed");
 }
 
 /**
- * AI-50, AI-51: the prompts the `/` menu and the resources the `@` menu offer, of the running servers enabled on this
- * device that the conversation has not switched off, servers by name, then id. The prompts' commands are named across
- * those servers at once, so two servers of one name never offer the same command.
+ * The prompts' commands are named across those servers at once, so two servers of one name never offer the
+ * same command.
  */
 export function menuSources(
   servers: readonly McpServerView[],
@@ -119,7 +108,6 @@ export function menuSources(
   return { prompts, resources };
 }
 
-/** The transport in one line: the command line of a `stdio` server, as Settings → AI shows it, or the URL of an `http` one. */
 export function transportLabel(t: McpTransportView): string {
   return t.kind === "stdio" ? formatCommandLine(t.command, t.args) : t.url;
 }

@@ -3,7 +3,6 @@ import { cx } from "@/lib/cx";
 import { DEFAULT_SCHEME, schemeFor, schemesFor, type TermMode, type TermScheme } from "@/session/schemes";
 import s from "./SchemePicker.module.css";
 
-/** The built-in colour schemes of one mode, as miniature terminals (TERM-06). */
 export function SchemePicker({
   mode,
   value,
@@ -15,13 +14,11 @@ export function SchemePicker({
   /** The stored id; an unset or unknown one shows the mode's default as picked. */
   value: string | null;
   label: string;
-  /** Shown above the grid, and names it, when both modes are listed. */
   caption?: string;
   onChange: (id: string) => void;
 }) {
   const picked = schemeFor(mode, value).id;
   const schemes = schemesFor(mode);
-  /** One tab stop for the group; the arrow keys pick the previous or next scheme, as radio groups do. */
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const at = schemes.findIndex((x) => x.id === picked);
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];

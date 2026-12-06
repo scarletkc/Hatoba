@@ -1,11 +1,8 @@
-//! The main content of an HTML page (AI-15), in the page's own HTML:
-//!
-//! 1. Where it is: what Readability chooses, widened to the sections alongside it and to the
-//!    `<article>` or `<main>` element holding it, since Readability can take one long section
-//!    of a reference page, or start below the page's opening.
-//! 2. What goes: blocks that look like navigation (menus, sidebars, footers, asides of links),
-//!    and outside Readability's choice, blocks that are mostly links.
-//! 3. What stays whatever it looks like: what Readability chose, and code blocks.
+//! Readability chooses where the content is, and the choice is widened to the sections alongside
+//! it and to the `<article>` or `<main>` element holding it, since Readability can take one long
+//! section of a reference page, or start below the page's opening. Blocks that look like
+//! navigation go, and outside Readability's choice, blocks that are mostly links; what Readability
+//! chose and code blocks stay whatever they look like.
 //!
 //! Readability's own cleanup inside the content is not used: it judges blocks by their class
 //! names, and utility classes such as `scroll-mt-2` make code blocks and headings look like
@@ -16,9 +13,7 @@ use std::collections::HashSet;
 use dom_query::{Document, NodeId, NodeRef};
 use dom_smoothie::{Config, Readability};
 
-/// Elements above which a page is not searched for its main content.
 pub(super) const MAX_ELEMENTS: usize = 50_000;
-/// Marks each element with its position, to find Readability's choice in the page.
 const MARK: &str = "data-hatoba-node";
 /// Class and id parts of navigation-like blocks (Readability's own list, less the words that
 /// also name comments, replies and page headers, which are content here).
@@ -48,7 +43,6 @@ const NAVIGATION_NAMES: &[&str] = &[
     "sponsor",
     "yom-remote",
 ];
-/// Class and id parts that keep a block whatever else its names say.
 const CONTENT_NAMES: &[&str] = &["article", "body", "column", "content", "main", "shadow"];
 
 /// The HTML of the main content of `html`, the page at `url`; `None` when the page does not read
@@ -76,8 +70,6 @@ pub(super) fn main_content(html: &str, url: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
-/// The elements of `page` that Readability chooses as the content of `html`, or `None` when
-/// the page does not read as one text.
 fn readability_choice<'a>(html: &str, url: &str, page: &'a Document) -> Option<Vec<NodeRef<'a>>> {
     // Readability changes the document it reads, so it reads a copy whose elements carry their
     // position in `page`.
@@ -106,8 +98,6 @@ fn readability_choice<'a>(html: &str, url: &str, page: &'a Document) -> Option<V
     )
 }
 
-/// Removes the navigation in `top` that holds nothing of `keep`, and outside Readability's
-/// choice (`roots`), blocks that are mostly links too: language lists, toolbars, file listings.
 fn leave_out_navigation(top: NodeRef, roots: &HashSet<NodeId>, keep: &HashSet<NodeId>) {
     let inside = roots.contains(&top.id);
     let mut stack: Vec<_> = top
@@ -125,7 +115,6 @@ fn leave_out_navigation(top: NodeRef, roots: &HashSet<NodeId>, keep: &HashSet<No
     }
 }
 
-/// The nodes and all their ancestors.
 fn with_ancestors<'a>(nodes: impl Iterator<Item = NodeRef<'a>>) -> HashSet<NodeId> {
     let mut found = HashSet::new();
     for node in nodes {
@@ -140,7 +129,6 @@ fn with_ancestors<'a>(nodes: impl Iterator<Item = NodeRef<'a>>) -> HashSet<NodeI
     found
 }
 
-/// The elements of `chosen` not inside another one, in document order.
 fn outermost<'a>(page: &'a Document, chosen: &HashSet<NodeId>) -> Vec<NodeRef<'a>> {
     let mut roots = Vec::new();
     let mut stack = vec![page.root()];
@@ -156,8 +144,6 @@ fn outermost<'a>(page: &'a Document, chosen: &HashSet<NodeId>) -> Vec<NodeRef<'a
     roots
 }
 
-/// The one element Readability's choice starts from: the only root, or the parent the roots
-/// share. `None` when they share none below `<body>`.
 fn common_start<'a>(roots: &[NodeRef<'a>]) -> Option<NodeRef<'a>> {
     let start = match roots {
         [] => return None,
@@ -176,7 +162,6 @@ fn common_start<'a>(roots: &[NodeRef<'a>]) -> Option<NodeRef<'a>> {
     (!is_page_level(&start)).then_some(start)
 }
 
-/// `<body>`, `<html>` or the document.
 fn is_page_level(n: &NodeRef) -> bool {
     !n.is_element() || n.has_name("body") || n.has_name("html")
 }
@@ -219,7 +204,6 @@ fn marked_content<'a>(roots: &[NodeRef<'a>]) -> Option<NodeRef<'a>> {
     None
 }
 
-/// `n` is `ancestor` or inside it.
 fn is_within(n: &NodeRef, ancestor: &NodeRef) -> bool {
     let mut at = Some(*n);
     while let Some(n) = at {
@@ -231,8 +215,6 @@ fn is_within(n: &NodeRef, ancestor: &NodeRef) -> bool {
     false
 }
 
-/// Navigation, site headers and footers, forms' controls and dialogs, and asides that are
-/// mostly links.
 fn is_navigation(n: &NodeRef) -> bool {
     let Some(tag) = n.node_name() else {
         return false;
@@ -264,7 +246,6 @@ fn is_navigation(n: &NodeRef) -> bool {
         && !CONTENT_NAMES.iter().any(|w| names.contains(w))
 }
 
-/// More than half of the element's text is link text.
 fn mostly_links(n: &NodeRef) -> bool {
     let count = |s: &str| s.chars().filter(|c| !c.is_whitespace()).count();
     let total = count(&n.text());
@@ -333,7 +314,6 @@ mod tests {
 
     #[test]
     fn the_other_sections_and_the_opening_come_back() {
-        // A reference page: one long section among short ones, after an opening outside them.
         let html = format!(
             r#"<html><body><nav><a href="/">Home</a></nav>
             <main>

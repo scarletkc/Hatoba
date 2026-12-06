@@ -76,13 +76,8 @@ import s from "./HostsPage.module.css";
 
 let handledSearchTick = 0;
 
-/** A card's list state while resource usage shows, which then has no use for it. */
 const NO_LIST: ListState = { dot: "var(--fg3)", last: "", failed: false };
 
-/**
- * Every saved host, or a group's (HOST-03), narrowed to favorites and tags, as a list or cards. With resource usage
- * on, the listed hosts are read in the background as the dashboard did (HOST-14).
- */
 export function HostsPage({ group: requested }: { group: string | null }) {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
@@ -92,7 +87,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const [prefs, savePrefs] = usePrefs();
   const hosts = useVaultData((st) => st.hosts);
   const telnetHosts = useVaultData((st) => st.telnetHosts);
-  // TELNET-01: Telnet hosts are listed with the SSH hosts.
   const allHosts = useMemo<AnyHostView[]>(() => [...hosts, ...telnetHosts], [hosts, telnetHosts]);
   const groups = useVaultData((st) => st.groups);
   const tagList = useVaultData((st) => st.tags);
@@ -108,7 +102,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [importing, setImporting] = useState<ImportSource | null>(null);
-  /** The hosts the row menu acts on: the one right-clicked, or every selected host it is one of. */
   const [ctxIds, setCtxIds] = useState<string[]>([]);
   const [ctxGroup, setCtxGroup] = useState<GroupView | null>(null);
   const [editingGroup, setEditingGroup] = useState<GroupView | "new" | null>(null);
@@ -119,7 +112,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const [suggestAt, setSuggestAt] = useState(-1);
   /** The query at which the user last picked a row; until then the typed target stays selected. */
   const [pickedFor, setPickedFor] = useState<string | null>(null);
-  /** A custom order just made (HOST-16), shown until the hosts it was made from reload with their new places. */
+  /** A custom order just made, shown until the hosts it was made from reload with their new places. */
   const [arranged, setArranged] = useState<{ hosts: AnyHostView[]; order: string[] } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -138,7 +131,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   // A group that sync or another window deleted leaves every host.
   const group = scope ? requested : null;
   const title = scope?.name ?? t("hosts.title");
-  // Tags no host has any more drop out of the filter.
   const activeTags = useMemo(
     () => pickedTags.filter((tag) => tagList.some((x) => x.name === tag)),
     [pickedTags, tagList],
@@ -158,14 +150,14 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   );
   const probe = useHostProbe(base, hostProbe);
   const index = useMemo(() => buildHostIndex(base), [base]);
-  // HOST-12: `user@host` and `ssh …` input is also a target to connect to, and TELNET-05:
-  // `telnet host [port]`. The list is then filtered by its destination, without the syntax around it.
+  // `user@host` and `ssh …` input is also a target to connect to, and so is `telnet host [port]`. The
+  // list is then filtered by its destination, without the syntax around it.
   const telnetTyped = useMemo(() => parseTelnet(deferredQuery), [deferredQuery]);
   const parsed = useMemo(() => (telnetTyped ? null : parseQuickConnect(deferredQuery)), [telnetTyped, deferredQuery]);
   const searchText = telnetTyped ? telnetTyped.search : parsed ? parsed.search : deferredQuery;
   const searching = deferredQuery.trim() !== "";
   const found = useMemo(() => searchHosts(index, searchText), [index, searchText]);
-  // HOST-14: a resource order sorts again with each reading; a search keeps its ranking.
+  // A resource order sorts again with each reading; a search keeps its ranking.
   const statsSort = stats && !isListSort(sort) && !searching ? sort : null;
   const ordered = useMemo(
     () => (statsSort ? sortForDashboard(found, statsSort, readouts, t.locale) : found),
@@ -182,7 +174,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     [telnetTyped, telnetHosts, parsed, hosts],
   );
   const visible = useMemo(() => (exact && !ordered.includes(exact) ? [exact, ...ordered] : ordered), [exact, ordered]);
-  // Recent targets that have been saved as hosts since show as those hosts.
   const unsavedRecents = useMemo(() => recents.filter((r) => !savedHostFor(hosts, r)), [recents, hosts]);
   const quickRows = useMemo(() => {
     const rows: QuickRowItem[] = [];
@@ -212,7 +203,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     return counts;
   }, [allHosts]);
 
-  // The latest tab per host tells us whether the last attempt failed (design: red "连接失败").
   const tabStatus = useMemo(() => {
     const m = new Map<string, TabStatus>();
     for (const tab of tabs) {
@@ -222,7 +212,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     return m;
   }, [tabs]);
 
-  // HOST-14: the listed hosts are read while resource usage shows; the search does not change which.
+  // The listed hosts are read while resource usage shows; the search does not change which.
   const interval = prefs.dashboard_interval_secs;
   const watched = useMemo(
     () => filtered.filter((h) => !isTelnetHost(h) && shownOnDashboard(h, groupMap)).map((h) => h.id),
@@ -263,7 +253,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     return best ? [best] : [];
   }, [rowIds, selection, preferred, problem, pickedFor, deferredQuery, searching, visible, quickRows]);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
-  /** The row the arrow keys move on from, and Space shows. */
   const focusId = selected.length > 0 ? selected[selected.length - 1] : null;
   const several = selected.length > 1;
 
@@ -272,7 +261,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   useLayoutEffect(() => {
     latest.current = { deferredQuery, quickRows, hostIds, selected };
   });
-  /** The host Shift picks from: the one last picked without it. */
   const anchor = useRef<string | null>(null);
 
   const pickRows = useCallback(
@@ -283,7 +271,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     [select],
   );
 
-  /** Picks a saved host with Shift and Ctrl (⌘ on macOS) as `keys` say, or any row alone. */
   const pickWith = useCallback(
     (id: string, keys: PickKeys) => {
       const { hostIds, selected } = latest.current;
@@ -306,7 +293,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     pickRows([]);
   };
 
-  // Recent targets under the empty field (HOST-12).
   const suggestions = query.trim() ? [] : unsavedRecents;
   const suggestOpen = searchFocused && !suggestDismissed && suggestions.length > 0;
   const suggestActive = Math.min(suggestAt, suggestions.length - 1);
@@ -336,11 +322,9 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     return () => window.clearInterval(timer);
   }, [stats]);
 
-  // Ctrl+Shift+K focuses the search field (a page mounted by the shortcut handles the tick too).
   useEffect(() => {
     if (searchTick === handledSearchTick) return;
     handledSearchTick = searchTick;
-    // A `hatoba …` command line that cannot connect (HOST-13).
     const text = useApp.getState().searchFocusText;
     if (text !== null) setQuery(text);
     searchRef.current?.focus();
@@ -389,7 +373,6 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     (e: MouseEvent, host: AnyHostView) => {
       e.preventDefault();
       const { hostIds, selected } = latest.current;
-      // On one of several selected hosts, the menu acts on all of them; on another host, it selects that one.
       if (selected.length > 1 && selected.includes(host.id)) {
         const picked = new Set(selected);
         setCtxIds(hostIds.filter((id) => picked.has(id)));
@@ -451,9 +434,8 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const fail = (e: unknown) => toast(errorMessage(t, e), "error");
 
   /**
-   * HOST-16: moves `moving` before the host `before`, or after the last listed host, and keeps the order this makes
-   * as the custom order, which the page then shows. Every host has its place in it, the ones this page does not list
-   * too: from any other order, the custom order starts from the one the page shows.
+   * Every host has its place in the custom order, the ones this page does not list too: from any other
+   * order, the custom order starts from the one the page shows.
    */
   const moveTo = (moving: string[], before: string | null) => {
     const all = orderHosts(allHosts, listSort, t.locale, pending);
@@ -544,7 +526,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     }
   };
 
-  // SEC-08: the backend copies the saved password and clears the clipboard after this device's delay.
+  // The backend copies the saved password and clears the clipboard after this device's delay.
   const copyPassword = async (host: AnyHostView) => {
     try {
       await hostApi(host).copyPassword();
@@ -756,13 +738,12 @@ export function HostsPage({ group: requested }: { group: string | null }) {
         data-several={several || undefined}
         onPointerDown={pointer.down}
         onMouseDown={(e) => {
-          // A press picks, moves or boxes hosts (HOST-16) rather than selecting their text.
+          // A press picks, moves or boxes hosts rather than selecting their text.
           if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
           e.preventDefault();
           listRef.current?.focus({ preventScroll: true });
         }}
         onClick={(e) => {
-          // A click beside the rows selects none.
           if (!(e.target as Element).closest('[role="option"], button')) selectNone();
         }}
       >

@@ -4,8 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { t } from "@/i18n";
 import { McpSection } from "./McpSection";
 
-// No Tauri here, so the section talks to the mock backend.
-
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let unmount: (() => void) | null = null;
@@ -26,7 +24,6 @@ function render(ui: React.ReactNode): HTMLElement {
   return host;
 }
 
-/** Lets the mock backend answer until `find` returns something. */
 async function until<T>(find: () => T | null | undefined): Promise<T> {
   for (let i = 0; i < 200; i++) {
     const found = find();

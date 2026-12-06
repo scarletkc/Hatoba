@@ -1,10 +1,9 @@
 //! A server-sent events parser (the WHATWG event stream format), fed with arbitrary chunks.
 //!
-//! Lines end with LF, CRLF or CR, also when the CR and LF arrive in different chunks. `data`
-//! lines of one event are joined with `\n`, comments (`:`) are skipped, and `id` and `retry` are
-//! ignored. Bytes are buffered until a line is complete, so a multi-byte character split across
-//! chunks decodes correctly. A line that grows over many chunks is scanned for its end once, not
-//! again with every chunk.
+//! Lines end with LF, CRLF or CR, also when the CR and LF arrive in different chunks. Bytes are
+//! buffered until a line is complete, so a multi-byte character split across chunks decodes
+//! correctly. A line that grows over many chunks is scanned for its end once, not again with every
+//! chunk.
 
 use crate::error::AiError;
 
@@ -12,16 +11,12 @@ use crate::error::AiError;
 /// memory).
 const MAX_LINE: usize = 32 * 1024 * 1024;
 
-/// One dispatched event.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SseEvent {
-    /// The `event:` field, when one was given.
     pub event: Option<String>,
-    /// The `data:` lines joined with `\n`.
     pub data: String,
 }
 
-/// Incremental parser state.
 #[derive(Debug, Default)]
 pub(crate) struct SseParser {
     buf: Vec<u8>,
@@ -39,7 +34,6 @@ impl SseParser {
         Self::default()
     }
 
-    /// Feeds one chunk and appends every completed event to `out`.
     pub(crate) fn push(&mut self, chunk: &[u8], out: &mut Vec<SseEvent>) -> Result<(), AiError> {
         let mut chunk = chunk;
         if self.pending_cr && !chunk.is_empty() {
@@ -70,7 +64,6 @@ impl SseParser {
             scan_from = next;
         }
         self.buf.drain(..start);
-        // What is left has no line end in it.
         self.scanned = self.buf.len();
         if self.buf.len() > MAX_LINE {
             return Err(AiError::Protocol("a stream line is too long".into()));
@@ -78,8 +71,6 @@ impl SseParser {
         Ok(())
     }
 
-    /// Ends the stream: a last line without a line end and a last event without a blank line
-    /// are still dispatched.
     pub(crate) fn finish(&mut self, out: &mut Vec<SseEvent>) {
         if !self.buf.is_empty() {
             let line = String::from_utf8_lossy(&self.buf).into_owned();
@@ -184,7 +175,6 @@ mod tests {
         for (i, byte) in stream.as_bytes().chunks(1).enumerate() {
             parser.push(byte, &mut out).unwrap();
             if i < LEN {
-                // Everything buffered has been scanned: the next chunk starts after it.
                 assert_eq!(parser.scanned, parser.buf.len());
             }
         }

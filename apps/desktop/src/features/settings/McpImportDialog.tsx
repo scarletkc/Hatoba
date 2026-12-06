@@ -21,7 +21,6 @@ import { cx } from "@/lib/cx";
 import { transportSummary } from "./mcpLogic";
 import s from "./McpSection.module.css";
 
-/** Reads a file the user picks in the page itself: the JSON is sent to the backend as text, so no path is needed. */
 function readJsonFile(): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
@@ -38,9 +37,8 @@ function readJsonFile(): Promise<string | null> {
 }
 
 /**
- * Import MCP servers from the JSON other clients keep them in (AI-33): paste it or pick the file, review what would be
- * added and what is skipped, then import. Environment variable and header values move into the vault; the text is not
- * kept once the dialog closes.
+ * Environment variable and header values move into the vault; the text is not kept once the dialog
+ * closes.
  */
 export function McpImportDialog({
   onClose,
@@ -74,7 +72,6 @@ export function McpImportDialog({
     }
   };
 
-  /** The reason an import was refused: the backend names the problem in the JSON (a line, a missing key). */
   const failure = (e: unknown): string => {
     const err = toAppError(e);
     return err.code === "invalid_input" && err.detail ? err.detail : errorMessage(t, e);

@@ -36,7 +36,7 @@
   display: flex;
 }
 
-/* The page or terminal, with the AI panel at its right (§9). The tab bar and the home tab's rail are one surface
+/* The page or terminal, with the AI panel at its right. The tab bar and the home tab's rail are one surface
    around it, as in Teams or Windows Terminal, so the line between them is the content's own. */
 .content {
   flex: 1;

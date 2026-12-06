@@ -1,5 +1,5 @@
-//! PIN unlock (SEC-11): a short device-local secret that unlocks the vault again after a lock,
-//! so the master password is needed only at the first unlock after the app starts.
+//! A short device-local secret that unlocks the vault again after a lock, so the master password is
+//! needed only at the first unlock after the app starts.
 //!
 //! The PIN goes through Argon2id with the vault's KDF parameters and its own salt, and HKDF turns
 //! the result into the PIN key. Two values come from it:
@@ -26,37 +26,26 @@ use crate::error::{Error, Result};
 use crate::store::{StoreOps, meta};
 use crate::vault::Vault;
 
-/// Wrong PINs in a row before the PIN stops working until a master password unlock.
 pub const MAX_PIN_ATTEMPTS: u32 = 5;
 
 const HKDF_INFO: &str = "hatoba/pin/v1";
 
-/// The PIN unlock on this device, as the shell shows it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct PinStatus {
-    /// A PIN is set on this device.
     pub enabled: bool,
-    /// The PIN also works after the app restarts: the shell keeps the wrapped vault key in the
-    /// OS credential store.
     pub persist: bool,
-    /// The wrapped vault key is in memory, so the PIN can unlock without the OS store.
     pub armed: bool,
-    /// The PIN ran out of attempts: it unlocks nothing until a full unlock, even with a copy
-    /// still in the OS store.
+    /// Unlocks nothing until a full unlock, even with a copy still in the OS store.
     pub exhausted: bool,
 }
 
-/// The `pin` meta value. Holds no secret in the clear: the PIN key is sealed under the vault key.
+/// Holds no secret in the clear: the PIN key is sealed under the vault key.
 #[derive(Serialize, Deserialize)]
 struct PinRecord {
-    /// Base64 Argon2 salt of this PIN.
     salt: String,
-    /// The KDF parameters the PIN was derived with.
     kdf_params: KdfParams,
-    /// Envelope JSON: the PIN key sealed under the vault key.
     key: String,
     persist: bool,
-    /// Wrong PINs in a row; a full unlock resets it.
     failures: u32,
 }
 
@@ -78,7 +67,6 @@ impl Vault {
             .set_meta(meta::PIN, &serde_json::to_string(record)?)
     }
 
-    /// The PIN unlock on this device. Works while locked.
     #[must_use]
     pub fn pin_status(&self) -> PinStatus {
         match self.pin_record() {
@@ -92,12 +80,7 @@ impl Vault {
         }
     }
 
-    /// Sets or replaces the PIN and returns the vault key wrapped by it, for the shell to keep
-    /// in the OS credential store when `persist` is on. Runs Argon2: call it off the async
-    /// runtime.
-    ///
-    /// # Errors
-    /// [`Error::Locked`], [`Error::EmptyPassword`] for an empty PIN, storage errors.
+    /// Runs Argon2: call it off the async runtime.
     pub fn set_pin(&mut self, pin: &str, persist: bool) -> Result<Zeroizing<String>> {
         let vault_key = self.vault_key_copy()?;
         if pin.is_empty() {
@@ -119,21 +102,11 @@ impl Vault {
         Ok(wrapped)
     }
 
-    /// Turns the PIN off. Works while locked.
-    ///
-    /// # Errors
-    /// Storage errors.
     pub fn clear_pin(&mut self) -> Result<()> {
         self.pin_wrapped = None;
         self.store.delete_meta(meta::PIN)
     }
 
-    /// Records whether the PIN works after a restart. Turning it on returns the wrapped vault key
-    /// for the shell to keep in the OS credential store.
-    ///
-    /// # Errors
-    /// [`Error::PinUnavailable`] without a PIN, [`Error::Locked`] when turning it on while locked,
-    /// storage errors.
     pub fn set_pin_persist(&mut self, persist: bool) -> Result<Option<Zeroizing<String>>> {
         let mut record = self.pin_record()?.ok_or(Error::PinUnavailable)?;
         let wrapped = if persist {
@@ -149,20 +122,14 @@ impl Vault {
         Ok(wrapped)
     }
 
-    /// The vault key wrapped by the PIN key, while the PIN can unlock from memory.
     #[must_use]
     pub fn pin_wrapped_key(&self) -> Option<Zeroizing<String>> {
         self.pin_wrapped.clone()
     }
 
-    /// Unlocks with the PIN. `stored` is the wrapped vault key the shell kept in the OS
-    /// credential store, used when none is in memory (after a restart). Runs Argon2: call it off
-    /// the async runtime.
-    ///
-    /// # Errors
-    /// [`Error::WrongPin`] with the attempts left; [`Error::PinUnavailable`] when no PIN unlock
-    /// is possible (the last wrong PIN also drops the wrapped key from memory, and the shell
-    /// should drop its stored copy); [`Error::WrongVaultKey`], storage errors.
+    /// `stored` is the wrapped vault key the shell kept in the OS credential store, used when none
+    /// is in memory (after a restart). Runs Argon2: call it off the async runtime. The last wrong
+    /// PIN also drops the wrapped key from memory, and the shell should drop its stored copy.
     pub fn unlock_with_pin(&mut self, pin: &str, stored: Option<&str>) -> Result<()> {
         let mut record = self.pin_record()?.ok_or(Error::PinUnavailable)?;
         if record.failures >= MAX_PIN_ATTEMPTS {
@@ -179,7 +146,6 @@ impl Vault {
         self.save_pin_record(&record)?;
         let key = pin_key(pin, &decode_salt(&record.salt)?, &record.kdf_params);
         match unwrap_key(&key, &Aad::PIN_VAULT_KEY, &wrapped) {
-            // A full unlock resets the failures and wraps the key again.
             Ok(vault_key) => self.unlock_with_vault_key(vault_key),
             Err(Error::Decrypt) => {
                 let attempts_left = MAX_PIN_ATTEMPTS.saturating_sub(record.failures);
@@ -192,8 +158,7 @@ impl Vault {
         }
     }
 
-    /// After any unlock: wraps `vault_key` with the PIN key again and resets the failures. A PIN
-    /// whose key this vault key cannot open (another vault's) is turned off. Never fails the
+    /// A PIN whose key this vault key cannot open (another vault's) is turned off. Never fails the
     /// unlock: problems are logged.
     pub(crate) fn arm_pin(&mut self, vault_key: &Key32) {
         self.pin_wrapped = None;
@@ -260,7 +225,6 @@ mod tests {
         vault.unlock_with_pin("2468", None).unwrap();
         assert!(vault.is_unlocked());
 
-        // A restart: the database stays, memory does not.
         vault.lock();
         vault.pin_wrapped = None;
         assert!(!vault.pin_status().armed);
@@ -268,7 +232,6 @@ mod tests {
             vault.unlock_with_pin("2468", None),
             Err(Error::PinUnavailable)
         ));
-        // A stored copy is not used while the PIN is memory-only.
         let stored = {
             let mut other = unlocked();
             other.set_pin("2468", true).unwrap()
@@ -277,7 +240,6 @@ mod tests {
             vault.unlock_with_pin("2468", Some(&stored)),
             Err(Error::PinUnavailable)
         ));
-        // The master password arms it again.
         vault.unlock(PW).unwrap();
         vault.lock();
         vault.unlock_with_pin("2468", None).unwrap();
@@ -311,7 +273,6 @@ mod tests {
             Err(Error::WrongPin { attempts_left: 0 })
         ));
         assert!(!vault.pin_status().armed && vault.pin_status().exhausted);
-        // Neither the right PIN nor the stored key gets in now.
         assert!(matches!(
             vault.unlock_with_pin("2468", Some(&stored)),
             Err(Error::PinUnavailable)
@@ -370,7 +331,6 @@ mod tests {
         assert!(!vault.pin_status().persist);
 
         vault.lock();
-        // Turning it on needs the vault key in memory; turning the PIN off does not.
         assert!(matches!(vault.set_pin_persist(true), Err(Error::Locked)));
         vault.clear_pin().unwrap();
         assert_eq!(vault.pin_status(), PinStatus::default());

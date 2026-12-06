@@ -48,7 +48,7 @@ const settings = (default_effort: AiSettingsView["default_effort"]): AiSettingsV
   judge_model: null,
 });
 
-describe("thinking levels (AI-05)", () => {
+describe("thinking levels", () => {
   it("offers the model's levels, or Low to High when they are unknown", () => {
     expect(modelEfforts(model(["low", "max"]))).toEqual(["low", "max"]);
     expect(modelEfforts(model([]))).toEqual([]);

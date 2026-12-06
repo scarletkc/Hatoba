@@ -1,6 +1,5 @@
 import type { FileEntry } from "@/ipc/types";
 
-/** A file list's glyph: a Phosphor icon name, filled or not, and its color. */
 export interface FileIcon {
   name: string;
   fill: boolean;
@@ -8,9 +7,8 @@ export interface FileIcon {
 }
 
 /**
- * The kinds a file list tells apart, as Finder and Termius do, each with a page-shaped glyph of the bundled Phosphor
- * font so the column keeps one outline. Glyphs that print a type's letters (`file-pdf`, `file-sql`) stay to the types
- * they name.
+ * Each kind has a page-shaped glyph of the bundled Phosphor font so the column keeps one outline.
+ * Glyphs that print a type's letters (`file-pdf`, `file-sql`) stay to the types they name.
  */
 const KINDS: [glyph: string, extensions: string][] = [
   ["file-code", "c cc cjs clj cpp cs css cxx dart erl ex exs go gradle groovy h hpp hs htm html java js jsx kt kts"],
@@ -36,7 +34,6 @@ const BY_EXTENSION = new Map(
   KINDS.flatMap(([glyph, extensions]) => extensions.split(" ").map((ext) => [ext, glyph] as const)),
 );
 
-/** Files known by their whole name, lowercased. */
 const BY_NAME = new Map<string, string>([
   ["dockerfile", "file-code"],
   ["containerfile", "file-code"],
@@ -50,20 +47,12 @@ const BY_NAME = new Map<string, string>([
   ["known_hosts", "file-text"],
 ]);
 
-/** Text that a project or a package ships under a capital name without an extension. */
 const TEXT_NAME =
   /^(readme|license|licence|changelog|changes|authors|contributors|contributing|copying|notice|todo)\b/i;
-/** A private key as `ssh-keygen` names it (its `.pub` goes by the extension). */
 const SSH_KEY = /^id_(rsa|dsa|ecdsa|ed25519)(_sk)?$/;
-/** A dotfile that holds settings: `.bashrc`, `.profile`, `.gitconfig`, `.gitignore`, `.env.production`. */
 const DOT_CONFIG = /^\.(.*rc|.*profile|.*config|.*ignore|gitattributes|gitmodules|editorconfig|env(\..+)?|tmux\.conf)$/;
-/** A rotated log: `syslog.1`, `app.log.2`. */
 const ROTATED_LOG = /\.log\.\d+$|^(syslog|messages|auth\.log|kern\.log)(\.\d+)?$/;
 
-/**
- * The glyph of a file list's entry: a folder; a lock for an owner-only file or a private key; else the file's kind by
- * its extension or name; else a blank page. Only folders take the accent color.
- */
 export function fileIcon(e: Pick<FileEntry, "name" | "is_dir" | "permissions">): FileIcon {
   if (e.is_dir) return { name: "folder-simple", fill: true, color: "var(--accent)" };
   return { name: fileGlyph(e), fill: false, color: "var(--fg2)" };

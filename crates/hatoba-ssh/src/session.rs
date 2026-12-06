@@ -1,5 +1,3 @@
-//! Connecting (including ProxyJump chains) and the [`SshSession`] handle.
-
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,8 +26,6 @@ use crate::stats;
 pub use crate::stats::{MountStats, ServerStats, StatsEvent, StatsHandle};
 use crate::suggest::{self, ServerSuggestions};
 
-/// Upper bound for output collected by [`SshSession::exec_output`] and
-/// [`crate::remote_command::run`].
 pub(crate) const MAX_EXEC_OUTPUT: usize = 64 * 1024 * 1024;
 /// How long the round trip measured through a proxy may take before the proxy's own answer
 /// time stands in for it.
@@ -37,23 +33,16 @@ const PROXY_PING_TIMEOUT: Duration = Duration::from_secs(2);
 /// How long after one of a connection's exec channels closed a channel the server refuses is
 /// still opened again ([`ExecChannels`]).
 const REOPEN_GRACE: Duration = Duration::from_secs(1);
-/// The pause before a channel refused within [`REOPEN_GRACE`] is opened again.
 const REOPEN_PAUSE: Duration = Duration::from_millis(50);
 
-/// How to prove who we are to a server.
 #[derive(Clone)]
 pub enum AuthMethod {
-    /// Password; also answers a lone password prompt of keyboard-interactive.
+    /// Also answers a lone password prompt of keyboard-interactive.
     Password(Zeroizing<String>),
-    /// Private key. `openssh` is normally an OpenSSH private key PEM (as
-    /// produced by [`crate::parse_private_key`]), `passphrase` decrypts it.
     PrivateKey {
-        /// Key text.
         openssh: Zeroizing<String>,
-        /// Passphrase of an encrypted key.
         passphrase: Option<Zeroizing<String>>,
     },
-    /// Keys held by ssh-agent (`SSH_AUTH_SOCK` / Windows OpenSSH pipe).
     Agent,
     /// What the `ssh` command does without saved credentials: the ssh-agent identities
     /// (skipped when no agent runs), then [`AuthMethod::Ask`]. When the server hangs up while
@@ -63,7 +52,6 @@ pub enum AuthMethod {
     /// The server's keyboard-interactive prompts, or else (also when they fail) the login
     /// password asked through [`ConnectConfig::keyboard_interactive`] and used once.
     Ask,
-    /// No credentials (only useful for servers that allow it).
     None,
 }
 
@@ -80,23 +68,16 @@ impl fmt::Debug for AuthMethod {
     }
 }
 
-/// One intermediate host of a ProxyJump chain.
 #[derive(Debug, Clone)]
 pub struct JumpHop {
-    /// Address of the jump host.
     pub host: String,
-    /// SSH port of the jump host.
     pub port: u16,
-    /// Login name on the jump host.
     pub username: String,
-    /// Credentials for the jump host.
     pub auth: AuthMethod,
-    /// The ssh-agent sockets agent authentication tries on this hop, in order (SSH-09). Empty
-    /// uses the platform's agent: `SSH_AUTH_SOCK`, or the OpenSSH pipe on Windows.
+    /// Empty uses the platform's agent: `SSH_AUTH_SOCK`, or the OpenSSH pipe on Windows.
     pub agent_sockets: Vec<String>,
 }
 
-/// `user@host:port`, with an IPv6 address in brackets.
 pub fn target_label(username: &str, host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("{username}@[{host}]:{port}")
@@ -105,38 +86,28 @@ pub fn target_label(username: &str, host: &str, port: u16) -> String {
     }
 }
 
-/// Everything needed to open a session.
 #[derive(Clone)]
 pub struct ConnectConfig {
-    /// Target address (DNS name or IP).
     pub host: String,
-    /// Target SSH port.
     pub port: u16,
-    /// Login name on the target.
     pub username: String,
-    /// Credentials for the target.
     pub auth: AuthMethod,
     /// ProxyJump chain, outermost (first to connect) first.
     pub jump: Vec<JumpHop>,
     /// SOCKS5 or HTTP proxy for the TCP connection of the first hop: the first jump host, or
     /// the target when there is none. Later hops go through the earlier ones.
     pub proxy: Option<ProxyConfig>,
-    /// Budget for DNS + TCP + handshake + authentication of each hop.
     /// Time spent waiting for the host key verifier or the user is not counted.
     pub connect_timeout: Duration,
-    /// Send an SSH keepalive after this much silence (zero disables).
+    /// Zero disables.
     pub keepalive_interval: Duration,
-    /// Unanswered keepalives before the connection is declared dead (0 = never).
+    /// `0` = never.
     pub keepalive_max: u32,
-    /// Answers keyboard-interactive prompts (2FA / OTP).
     pub keyboard_interactive: Option<Arc<dyn KeyboardInteractive>>,
-    /// The ssh-agent sockets agent authentication tries on the target, as
-    /// [`JumpHop::agent_sockets`] does on a jump host (SSH-09).
     pub agent_sockets: Vec<String>,
 }
 
 impl ConnectConfig {
-    /// A config with the defaults: 15 s connect timeout, 30 s keepalive, 3 misses.
     pub fn new(
         host: impl Into<String>,
         port: u16,
@@ -219,7 +190,6 @@ fn russh_config(cfg: &ConnectConfig, known_key_types: &[String]) -> Arc<client::
     })
 }
 
-/// A connected, authenticated hop.
 struct Hop {
     handle: Handle<ClientHandler>,
     shared: Arc<SessionShared>,
@@ -331,13 +301,8 @@ async fn connect_hop(
     })
 }
 
-/// Opens an authenticated SSH session to `cfg.host`, going through the
-/// `cfg.jump` chain if present.
-///
-/// `cfg.connect_timeout` bounds DNS + TCP + handshake + authentication of each
-/// hop; time spent in the `verifier` or the keyboard-interactive callback does
-/// not count, nor does the server's wait after a banner the callback shows.
-/// Failures are classified (see [`SshErrorKind`]).
+/// Time spent in the `verifier` or the keyboard-interactive callback does not count, nor does the
+/// server's wait after a banner the callback shows.
 pub async fn connect(
     cfg: ConnectConfig,
     verifier: Arc<dyn HostKeyVerifier>,
@@ -452,7 +417,6 @@ pub async fn connect(
     Ok(SshSession { inner })
 }
 
-/// An authenticated earlier hop of a ProxyJump chain.
 struct JumpConn {
     label: String,
     /// Must stay alive for as long as the tunnel through it is used.
@@ -529,7 +493,6 @@ struct Inner {
 #[derive(Default)]
 struct ExecChannels {
     state: Mutex<ExecState>,
-    /// Woken whenever the state changes.
     changed: Notify,
     /// Taken by a command that opens a second channel beside its first
     /// ([`SshSession::exec_pair_turn`]).
@@ -540,9 +503,7 @@ struct ExecChannels {
 struct ExecState {
     open: usize,
     opening: usize,
-    /// How many have closed so far.
     closes: u64,
-    /// When one last closed.
     closed_at: Option<Instant>,
 }
 
@@ -557,7 +518,6 @@ impl ExecChannels {
     }
 }
 
-/// An exec channel being opened, counted in [`ExecChannels`] until it opened or failed.
 struct Opening(Option<SshSession>);
 
 impl Opening {
@@ -566,7 +526,6 @@ impl Opening {
         Self(Some(session.clone()))
     }
 
-    /// The channel opened: it counts as open until the slot drops.
     fn opened(mut self) -> ExecSlot {
         let session = self.0.take().expect("an opening is taken once");
         session.inner.exec.update(|s| {
@@ -585,8 +544,6 @@ impl Drop for Opening {
     }
 }
 
-/// Counts an open exec channel in [`ExecChannels`] until it drops, which is when the call is done
-/// with the channel.
 pub(crate) struct ExecSlot(SshSession);
 
 impl Drop for ExecSlot {
@@ -599,28 +556,21 @@ impl Drop for ExecSlot {
     }
 }
 
-/// Why an exec channel did not open.
 enum OpenFailure {
-    /// The server refused the channel.
     Refused(SshError),
-    /// Anything else, such as a closed connection.
     Failed(SshError),
 }
 
-/// Result of [`SshSession::exec_output`].
 #[derive(Debug, Clone, Default)]
 pub struct ExecOutput {
-    /// Exit status, `None` if the command was killed by a signal.
+    /// `None` if the command was killed by a signal.
     pub exit_status: Option<u32>,
-    /// Everything the command wrote to stdout.
     pub stdout: Vec<u8>,
-    /// Everything the command wrote to stderr.
     pub stderr: Vec<u8>,
 }
 
-/// An authenticated SSH connection. Cheap to clone (reference counted);
-/// the connection closes when the last clone, shell, SFTP client and
-/// forward are gone, or on [`disconnect`](Self::disconnect).
+/// The connection closes when the last clone, shell, SFTP client and forward are gone, or on
+/// [`disconnect`](Self::disconnect).
 #[derive(Clone)]
 pub struct SshSession {
     inner: Arc<Inner>,
@@ -638,23 +588,19 @@ impl fmt::Debug for SshSession {
 }
 
 impl SshSession {
-    /// TCP connect round-trip time of the first hop, in milliseconds
-    /// (at least 1). Through a proxy, the round trip of an SSH keepalive to the first hop.
+    /// At least 1. Through a proxy, the round trip of an SSH keepalive to the first hop.
     pub fn latency_ms(&self) -> u32 {
         self.inner.latency_ms
     }
 
-    /// Target host as configured.
     pub fn host(&self) -> &str {
         &self.inner.host
     }
 
-    /// Target port.
     pub fn port(&self) -> u16 {
         self.inner.port
     }
 
-    /// Login name used on the target.
     pub fn username(&self) -> &str {
         &self.inner.username
     }
@@ -666,18 +612,14 @@ impl SshSession {
         self.inner.shared.server_id()
     }
 
-    /// The server's operating system, as far as [`server_id`](Self::server_id) tells (see
-    /// [`server_os()`]).
     pub fn server_os(&self) -> Option<ServerOs> {
         self.server_id().and_then(server_os)
     }
 
-    /// `true` once the connection has ended for any reason.
     pub fn is_closed(&self) -> bool {
         self.inner.shared.is_closed() || self.inner.handle.is_closed()
     }
 
-    /// Completes when the connection ends and returns why.
     pub async fn closed(&self) -> SshError {
         let mut rx = self.inner.shared.subscribe();
         let _ = rx.wait_for(|closed| *closed).await;
@@ -692,7 +634,6 @@ impl SshSession {
         &self.inner.handle
     }
 
-    /// Describes why the connection ended as an error.
     pub(crate) fn close_error(&self) -> SshError {
         match self.inner.shared.reason() {
             Some(CloseReason::Error(e)) => e,
@@ -702,8 +643,6 @@ impl SshSession {
         }
     }
 
-    /// Sends a disconnect message and tears the connection down (including
-    /// any jump hops).
     pub async fn disconnect(&self) {
         self.inner.shared.mark_closed(CloseReason::Local);
         let _ = self
@@ -730,11 +669,8 @@ impl SshSession {
             .map_err(SshError::from)
     }
 
-    /// Opens an interactive login shell on a PTY.
-    ///
-    /// Output arrives batched (every 8 ms or 32 KB) on the returned receiver;
-    /// the receiver is bounded (about 4 MB in flight) and stops reading from
-    /// the SSH channel when it is full.
+    /// Output arrives batched (every 8 ms or 32 KB) on the returned receiver; the receiver is
+    /// bounded (about 4 MB in flight) and stops reading from the SSH channel when it is full.
     pub async fn open_shell(
         &self,
         opts: ShellOptions,
@@ -743,10 +679,8 @@ impl SshSession {
         shell::start(self, channel, opts).await
     }
 
-    /// Starts sampling the server's resource usage from `/proc` every `interval` (whole
-    /// seconds, 1 to 60) on a new exec channel (TERM-12). A server whose identification string
-    /// names a system other than Linux gets [`StatsEvent::Unsupported`] without anything being
-    /// run on it.
+    /// A server whose identification string names a system other than Linux gets
+    /// [`StatsEvent::Unsupported`] without anything being run on it.
     pub async fn open_stats(
         &self,
         interval: Duration,
@@ -755,7 +689,7 @@ impl SshSession {
     }
 
     /// Like [`open_stats`](Self::open_stats), with every mounted filesystem in
-    /// [`ServerStats::mounts`] as well, read every fifth reading (the dashboard, HOST-14).
+    /// [`ServerStats::mounts`] as well, read every fifth reading.
     pub async fn open_dashboard_stats(
         &self,
         interval: Duration,
@@ -779,9 +713,8 @@ impl SshSession {
         }
     }
 
-    /// What command suggestions take from the server (TERM-16), read over an exec channel that
-    /// closes once it has answered. `None` for a server whose identification string names FreeBSD,
-    /// NetBSD or Windows, on which nothing is run.
+    /// Read over an exec channel that closes once it has answered. `None` for a server whose
+    /// identification string names FreeBSD, NetBSD or Windows, on which nothing is run.
     pub async fn suggestions(&self) -> Result<Option<ServerSuggestions>, SshError> {
         match self.server_os() {
             Some(ServerOs::FreeBsd | ServerOs::NetBsd | ServerOs::Windows) => Ok(None),
@@ -789,7 +722,6 @@ impl SshSession {
         }
     }
 
-    /// Starts the `sftp` subsystem on a new channel of this connection.
     pub async fn sftp(&self) -> Result<SftpClient, SshError> {
         let mut channel = self.open_channel().await?;
         channel
@@ -802,21 +734,15 @@ impl SshSession {
         SftpClient::start(self.clone(), channel.into_stream()).await
     }
 
-    /// Listens on a local TCP port and forwards every connection through the
-    /// SSH server to `fwd.dest_host:fwd.dest_port` (`ssh -L`).
     pub async fn local_forward(&self, fwd: LocalForward) -> Result<ForwardHandle, SshError> {
         forward::start_local(self.clone(), fwd).await
     }
 
-    /// Asks the server to listen on `fwd.bind_address:fwd.bind_port` and connects every
-    /// connection it accepts there to `fwd.dest_host:fwd.dest_port` from this computer
-    /// (`ssh -R`). Fails when the server refuses to listen there.
+    /// Fails when the server refuses to listen there.
     pub async fn remote_forward(&self, fwd: RemoteForward) -> Result<ForwardHandle, SshError> {
         forward::start_remote(self.clone(), fwd).await
     }
 
-    /// Listens on a local TCP port as a SOCKS 4, 4a and 5 proxy whose connections the SSH
-    /// server opens (`ssh -D`).
     pub async fn dynamic_forward(&self, fwd: DynamicForward) -> Result<ForwardHandle, SshError> {
         forward::start_dynamic(self.clone(), fwd).await
     }
@@ -835,8 +761,6 @@ impl SshSession {
         Ok((out.exit_status.unwrap_or(255), out.stdout))
     }
 
-    /// Like [`exec`](Self::exec) but also returns stderr and distinguishes
-    /// "killed by a signal" (`exit_status == None`).
     pub async fn exec_output(
         &self,
         command: &str,
@@ -1020,7 +944,6 @@ impl ExecWriter {
         self.half.as_ref().expect("taken only when dropped")
     }
 
-    /// The server closed the channel, or the connection is gone: nothing to close.
     pub(crate) fn ended(&self) {
         self.ended.store(true, Ordering::Relaxed);
     }
@@ -1040,7 +963,6 @@ impl Drop for ExecWriter {
     }
 }
 
-/// Waits for the server's reply to a `want_reply` channel request.
 pub(crate) async fn wait_request_reply(
     channel: &mut Channel<Msg>,
     what: &str,

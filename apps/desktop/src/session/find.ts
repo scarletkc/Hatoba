@@ -4,10 +4,8 @@ import { getInfo, patchInfo } from "./info";
 import { searchColors } from "./schemes";
 import { resolveScheme, useTermSettings } from "./theme";
 
-/** Inline terminal search state and scheme-aware highlight redraw (TERM-07). */
 export class SessionFinder {
   readonly addon = new SearchAddon();
-  /** The find bar's query while it highlights matches, and the colours they were drawn with (JSON). */
   private query = "";
   private drawn = "";
 
@@ -32,7 +30,6 @@ export class SessionFinder {
     return direction === "next" ? this.addon.findNext(query, options) : this.addon.findPrevious(query, options);
   }
 
-  /** The find bar closed: drop the highlights. */
   end() {
     this.query = "";
     this.addon.clearDecorations();

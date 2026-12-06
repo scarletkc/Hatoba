@@ -1,7 +1,7 @@
-//! Tabby's SSH profiles (SSH-15), in its `config.yaml`. A profile's settings fall back to those
-//! of its group, then to the defaults for SSH profiles, then to Tabby's own (port 22, user
-//! `root`). Tabby keeps passwords in the system's credential store or in its vault, and can
-//! encrypt the whole file with the vault's passphrase; then nothing can be read from it.
+//! A profile's settings fall back to those of its group, then to the defaults for SSH profiles,
+//! then to Tabby's own (port 22, user `root`). Tabby keeps passwords in the system's credential
+//! store or in its vault, and can encrypt the whole file with the vault's passphrase; then nothing
+//! can be read from it.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,6 @@ pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
     Ok(source)
 }
 
-/// `config.yaml` in Tabby's folder, or in `TABBY_CONFIG_DIRECTORY` when that is set.
 fn default_file() -> Option<PathBuf> {
     std::env::var_os("TABBY_CONFIG_DIRECTORY")
         .map(PathBuf::from)
@@ -69,7 +68,6 @@ fn parse(text: &str) -> AppResult<Source> {
     })
 }
 
-/// `ssh.options` of a set of defaults.
 fn ssh_options(defaults: Option<&Value>) -> Option<&Value> {
     defaults?.get("ssh")?.get("options")
 }
@@ -175,7 +173,6 @@ fn entry(
     })
 }
 
-/// A private key's path, written `file://` and the path.
 fn key_path(key: &str) -> Option<String> {
     let path = key.strip_prefix("file://").unwrap_or(key);
     // `file:///C:/Users/...`
@@ -186,7 +183,6 @@ fn key_path(key: &str) -> Option<String> {
     non_empty(Some(path))
 }
 
-/// The names of `group` and the groups it is in, outermost first.
 fn group_path(group: &Value, groups: &HashMap<&str, &Value>) -> Vec<String> {
     let mut path = Vec::new();
     let mut current = Some(group);

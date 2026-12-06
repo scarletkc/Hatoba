@@ -58,7 +58,6 @@ describe("PUT /v1/vault/password", () => {
     expect(vault.body).toMatchObject({
       kdf_salt: "bmV3c2FsdG5ld3NhbHRuZXc=",
       protected_vault_key: envelope("pvk2"),
-      // not provided, so the recovery material is untouched
       recovery_vault_key: envelope("rvk"),
     });
     expect(JSON.parse(vault.body.kdf_params)).toMatchObject({ rev: 2 });
@@ -84,7 +83,6 @@ describe("PUT /v1/vault/password", () => {
 
     const row = await env.DB.prepare("SELECT auth_hash, recovery_auth_hash FROM meta").first<Record<string, string>>();
     expect(row!.auth_hash).toBe(await sha256Hex(Uint8Array.from(atob(NEW_AUTH_KEY), (c) => c.charCodeAt(0))));
-    // recovery secret not rotated
     expect(
       (await call("/v1/recover", { json: { recovery_auth: RECOVERY_AUTH, device_id: "d", device_name: envelope() } }))
         .status,

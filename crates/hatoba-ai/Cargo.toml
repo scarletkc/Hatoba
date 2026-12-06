@@ -28,7 +28,7 @@ url = "2.5"
 # Same TLS stack as hatoba-core's sync transport: rustls with the `ring` provider, no native-tls.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy", "socks", "stream", "json"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
-# Sign in with ChatGPT (AI-52): PKCE's SHA-256, random state, nonce and verifier, and the RS256
+# Sign in with ChatGPT: PKCE's SHA-256, random state, nonce and verifier, and the RS256
 # check of OpenAI's ID token. The same ring that rustls uses.
 ring = "0.17"
 base64.workspace = true
@@ -36,7 +36,7 @@ base64.workspace = true
 # (encoding_rs is already in the tree through reqwest's `charset` feature).
 htmd = "0.5"
 encoding_rs = "0.8"
-# models.dev's data (AI-03), fetched gzip-compressed. reqwest's own decompression stays off, so
+# models.dev's data, fetched gzip-compressed. reqwest's own decompression stays off, so
 # provider streams are read as they come. The flate2 that zip already uses.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # fetch_url: the title, base URL and links of the tree htmd converts (the version htmd uses).
@@ -45,16 +45,16 @@ markup5ever_rcdom = "0.38"
 # HTML of it. dom_query is the DOM dom_smoothie works on.
 dom_smoothie = "0.18"
 dom_query = "0.28"
-# MCP client (spec §13.9): client features only, JSON-RPC over a child's pipes and Streamable HTTP.
+# MCP client: client features only, JSON-RPC over a child's pipes and Streamable HTTP.
 rmcp = { version = "3.5", default-features = false, features = ["client", "transport-async-rw", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider"] }
 # MCP stdio servers: PATH/PATHEXT lookup, and spawning in a Job Object (Windows) or process group
 # (Unix) so shutdown kills the whole tree. No `tracing` feature: it would log the command's env.
 which = "8"
 process-wrap = { version = "10", default-features = false, features = ["tokio1", "job-object", "creation-flags", "kill-on-drop", "process-group"] }
-# grep (AI-48): patterns checked as rg checks them, and translated for grep -E. Already in the
+# grep: patterns checked as rg checks them, and translated for grep -E. Already in the
 # desktop app through `regex`, with the same features.
 regex-syntax = "0.8"
-# Skills (spec §13.8): SKILL.md frontmatter and .zip import / export.
+# Skills: SKILL.md frontmatter and .zip import / export.
 serde_yaml_ng = "0.10"
 zip = { version = "9.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 wiremock = { version = "0.6", optional = true }

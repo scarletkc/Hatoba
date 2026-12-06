@@ -108,7 +108,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Resource usage readout (TERM-12): fixed-width figures so the bar does not jitter each reading. */
+/* Resource usage readout: fixed-width figures so the bar does not jitter each reading. */
 .stats {
   display: flex;
   align-items: center;

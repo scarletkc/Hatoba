@@ -1,15 +1,10 @@
 import type { MessageKey, Params } from "@/i18n";
 import type { ForwardView, RunningForwardView } from "@/ipc/types";
 
-/** `host:port`, with IPv6 literals bracketed. */
 export function hostPort(host: string, port: number | string): string {
   return `${host.includes(":") ? `[${host}]` : host}:${port}`;
 }
 
-/**
- * A forward as one line: where it listens (on the server for a remote one) and where it leads, or that it is a SOCKS
- * proxy. `port` is the port it listens on while it runs.
- */
 export function forwardRule(
   t: (key: MessageKey, params?: Params) => string,
   f: ForwardView,
@@ -26,7 +21,6 @@ export function forwardRule(
   }
 }
 
-/** What a forward is called where one line names it: its name, else its rule. */
 export function forwardLabel(t: (key: MessageKey, params?: Params) => string, f: ForwardView): string {
   return f.name || forwardRule(t, f);
 }

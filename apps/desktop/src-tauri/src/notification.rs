@@ -1,6 +1,5 @@
-//! System notifications (AI-07). The WebView decides when one shows: only while the window is
-//! not focused, which includes hidden to the tray (WIN-10). A click on one brings the window back
-//! and tells the WebView what it was about.
+//! The WebView decides when one shows: only while the window is not focused, which includes hidden
+//! to the tray.
 
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
@@ -9,7 +8,6 @@ use tauri_specta::Event;
 use crate::dto::{NotificationInput, NotificationTarget};
 use crate::platform;
 
-/// The key of the notification's extra data that carries its target.
 const TARGET: &str = "target";
 
 /// Reports clicks on notifications. Runs before the first one shows: the plugin reports clicks
@@ -30,8 +28,8 @@ pub fn init(app: &AppHandle) {
     });
 }
 
-/// Shows a notification. One that cannot show (no notification server, notifications turned off
-/// in the system) is only logged.
+/// One that cannot show (no notification server, notifications turned off in the system) is only
+/// logged.
 pub fn show(app: &AppHandle, input: NotificationInput) {
     let shown = app
         .notification()

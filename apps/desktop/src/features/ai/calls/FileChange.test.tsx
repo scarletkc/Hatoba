@@ -25,7 +25,7 @@ function render(preview: AiFilePreview) {
   return host;
 }
 
-describe("the change on the approval card (AI-39, AI-40)", () => {
+describe("the change on the approval card", () => {
   it("renders a long new file a page at a time, and every line on request", () => {
     const after = Array.from({ length: 1000 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
     const el = render({ path: "/srv/big.txt", before: null, after, error: null, crlf: false });

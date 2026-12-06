@@ -57,7 +57,7 @@ const slot = (entries: AiEntryView[], outcome: Slot["outcome"] = null): Slot => 
   outcome,
 });
 
-describe("a reply without an answer (§13.1)", () => {
+describe("a reply without an answer", () => {
   it("says so under a reply of reasoning only", () => {
     expect(render(slot([user, reply("stop", "Thinking it over.")]))).toContain("The model gave no answer.");
   });
@@ -73,7 +73,7 @@ describe("a reply without an answer (§13.1)", () => {
   });
 });
 
-describe("permission mode dividers (AI-16)", () => {
+describe("permission mode dividers", () => {
   const sent = (id: string, mode: "manual" | "auto" | "bypass" | null, text: string): AiEntryView => ({
     role: "user",
     entry_id: id,
@@ -106,7 +106,7 @@ ${text}`
   });
 });
 
-describe("Auto mode on calls (AI-47)", () => {
+describe("Auto mode on calls", () => {
   const restart: AiToolCall = {
     id: "call_1",
     name: "run_command",
@@ -205,7 +205,7 @@ describe("Auto mode on calls (AI-47)", () => {
   });
 });
 
-describe("a command's folder on the approval card (AI-17)", () => {
+describe("a command's folder on the approval card", () => {
   const asking = (args: Record<string, unknown>): Slot => {
     const call: AiToolCall = { id: "call_1", name: "run_command", arguments: JSON.stringify(args) };
     const calling: AiEntryView = {
@@ -234,7 +234,7 @@ describe("a command's folder on the approval card (AI-17)", () => {
   });
 });
 
-describe("terminal key approval (AI-13)", () => {
+describe("terminal key approval", () => {
   const waiting = (args: Record<string, unknown>): Slot => ({
     ...slot([
       user,
@@ -272,7 +272,6 @@ describe("terminal key approval (AI-13)", () => {
       expect(button, label).not.toBeNull();
       button!.click();
     });
-  /** Runs the card and returns the arguments it ran with, or null when Run did nothing. */
   const runWith = async (host: HTMLElement) => {
     const actions = await import("../actions/runner");
     const decide = vi.spyOn(actions, "decideCall").mockImplementation(() => {});
@@ -341,7 +340,6 @@ describe("terminal key approval (AI-13)", () => {
     press(host, "Home");
     type(host, "tab");
     expect(chips(host)).toEqual(["Tab", "Esc", "Space", "n", "Enter"]);
-    // ← and → move the caret over the keys, Backspace and Delete remove the key on either side.
     press(host, "ArrowRight");
     press(host, "Delete");
     press(host, "ArrowLeft");
@@ -406,7 +404,7 @@ describe("terminal key approval (AI-13)", () => {
   });
 });
 
-describe("calls that run together (§13.1)", () => {
+describe("calls that run together", () => {
   const read = (id: string, path: string): AiToolCall => ({
     id,
     name: "read_file",

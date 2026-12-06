@@ -1,6 +1,3 @@
-//! MCP server command tests (AI-29, AI-31, AI-33): saving with values that never come back,
-//! device-local enablement and Always allow, import, export and their errors.
-
 use hatoba_core::KdfParams;
 
 use super::*;
@@ -83,7 +80,6 @@ fn saved_values_stay_in_the_vault_and_out_of_views() {
             env_keys: vec!["API_KEY".into()],
         }
     );
-    // Created on this device: enabled here (AI-29).
     assert!(saved.view.enabled);
     let shown = serde_json::to_string(&servers_list(&v)).unwrap();
     assert!(!shown.contains(ENV_VALUE), "{shown}");
@@ -93,7 +89,6 @@ fn saved_values_stay_in_the_vault_and_out_of_views() {
     };
     assert_eq!(env["API_KEY"].as_str(), ENV_VALUE);
 
-    // `null` keeps the saved value; an unchanged configuration does not restart anything.
     let mut keep = stdio("files", vec![secret("API_KEY", None)]);
     keep.id = Some(id.clone());
     let again = save_server(&mut v, &keep, None).unwrap();
@@ -102,7 +97,6 @@ fn saved_values_stay_in_the_vault_and_out_of_views() {
         panic!("stdio");
     };
     assert_eq!(env["API_KEY"].as_str(), ENV_VALUE);
-    // A new key needs a value; a removed key is gone.
     keep.transport = McpTransportInput::Stdio {
         command: "npx".into(),
         args: Vec::new(),
@@ -120,7 +114,6 @@ fn saved_values_stay_in_the_vault_and_out_of_views() {
     };
     assert!(env.is_empty());
 
-    // Switching to http does not reuse values of the other kind.
     let mut switched = http("files", vec![secret("API_KEY", None)]);
     switched.id = Some(id.clone());
     assert_eq!(field(save_server(&mut v, &switched, url())), "headers");
@@ -149,7 +142,6 @@ fn invalid_servers_are_refused_with_short_messages() {
     let cases: Vec<(McpServerInput, Option<String>, &str)> = vec![
         (stdio("  ", Vec::new()), None, "name"),
         (stdio(&"n".repeat(65), Vec::new()), None, "name"),
-        // Names are unique, ignoring case.
         (stdio(" files ", Vec::new()), None, "name"),
         (
             McpServerInput {
@@ -228,7 +220,6 @@ fn http_urls_follow_the_provider_rules() {
 #[test]
 fn enablement_and_always_allow_are_device_local() {
     let mut v = vault();
-    // Servers that arrived from another device: no device state yet.
     let stdio_id = v
         .put(
             None,
@@ -258,7 +249,6 @@ fn enablement_and_always_allow_are_device_local() {
     set_enabled(&mut v, &stdio_id, true).unwrap();
     set_enabled(&mut v, &http_id, false).unwrap();
     assert!(view(&v, &stdio_id).enabled && !view(&v, &http_id).enabled);
-    // Nothing synced changed: only this device's state did.
     assert_eq!(v.pending_count(), pending);
 
     set_always_allow(&mut v, &stdio_id, Some(" read "), true).unwrap();
@@ -283,7 +273,6 @@ fn enablement_and_always_allow_are_device_local() {
         ErrorCode::NotFound
     );
 
-    // Deleting a server forgets its device state.
     delete_server(&mut v, &stdio_id).unwrap();
     assert_eq!(DeviceState::load(&v).server(&stdio_id), Default::default());
     assert_eq!(servers_list(&v).len(), 1);
@@ -301,7 +290,6 @@ fn a_changed_command_line_keeps_this_devices_choice() {
         view.enabled && view.always_allow
     };
 
-    // Edited here: still on, still allowed.
     let mut edit = stdio("files", Vec::new());
     edit.id = Some(id.clone());
     edit.transport = McpTransportInput::Stdio {
@@ -325,8 +313,6 @@ fn a_changed_command_line_keeps_this_devices_choice() {
             .map(|(k, v)| ((*k).to_owned(), Zeroizing::new((*v).to_owned())))
             .collect(),
     };
-    // Changed on another device: a new environment value, another command, other arguments or
-    // other environment names. Still on here, still allowed.
     set_always_allow(&mut v, &id, Some("read"), true).unwrap();
     for changed in [
         synced("uvx", &["mcp-files"], &[("TOKEN", "rotated")]),
@@ -376,7 +362,6 @@ fn imports_add_servers_and_exports_hide_values() {
     let text = format!("{shown:?}") + &format!("{report:?}");
     assert!(!text.contains("NEVER-SHOWN"), "{text}");
 
-    // A taken name gets a suffix: importing adds another server, never replaces one.
     let views = import_servers(&mut v, report).unwrap();
     let names: Vec<&str> = views.iter().map(|s| s.name.as_str()).collect();
     assert_eq!(names, ["files-2", "web"]);
@@ -394,14 +379,12 @@ fn imports_add_servers_and_exports_hide_values() {
     assert_eq!(again[0].name, "files-3");
     assert_eq!(again[1].name, "web-2");
 
-    // AI-33: placeholders in place of every value.
     let exported = export(&v);
     assert!(!exported.contains("NEVER-SHOWN"), "{exported}");
     assert!(exported.contains("<TOKEN>") && exported.contains("<Authorization>"));
     let json: serde_json::Value = serde_json::from_str(&exported).unwrap();
     assert_eq!(json["mcpServers"].as_object().unwrap().len(), 5);
 
-    // Text that is no server list is refused with a sentence.
     for bad in ["not json", r#"{"other": 1}"#] {
         let err = parse(bad).unwrap_err();
         assert_eq!(err.field.as_deref(), Some("json"));

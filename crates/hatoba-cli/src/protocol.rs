@@ -19,10 +19,8 @@ use serde::{Deserialize, Serialize};
 /// Changes when a request or a frame changes in a way the other side cannot read.
 pub const VERSION: u32 = 3;
 
-/// The largest payload either side sends or takes.
 pub const MAX_FRAME: usize = 1 << 20;
 
-/// The kind byte and the length.
 pub const HEADER: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,7 +44,6 @@ pub enum Op {
         prompt: bool,
         #[serde(default)]
         sudo: bool,
-        /// The command passes its stdin, when [`Frame::SendStdin`] asks for it.
         #[serde(default)]
         stdin: bool,
     },
@@ -69,30 +66,24 @@ pub enum Op {
         #[serde(default)]
         sudo: bool,
     },
-    /// The stdin of the `exec` that [`Frame::SendStdin`] gave `token`, which follows on this
-    /// connection as raw bytes.
     Stdin {
         token: String,
     },
-    /// The AI assistant's memories of `host` (AI-53), as text or as JSON.
     Memories {
         host: String,
         json: bool,
     },
-    /// Saves `content` as the memory `name` of `host`, in place of its memory of that name.
     MemorySave {
         host: String,
         name: String,
         content: String,
     },
-    /// Deletes the memory `name` of `host`.
     MemoryDelete {
         host: String,
         name: String,
     },
 }
 
-/// A saved host, without its credentials.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostInfo {
     pub id: String,
@@ -101,12 +92,9 @@ pub struct HostInfo {
     pub port: u16,
     pub username: String,
     pub auth: AuthKind,
-    /// The group's name.
     pub group: Option<String>,
     pub tags: Vec<String>,
-    /// The jump host's name.
     pub jump: Option<String>,
-    /// What the host's settings tell AI assistants about it (AI-37).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub ai_notes: String,
 }
@@ -128,8 +116,6 @@ pub struct Progress {
     pub total: u64,
 }
 
-/// How a request ended: `status` is the exit status of a command that ran, `error` says why
-/// nothing ran or what went wrong.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct End {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -163,9 +149,7 @@ pub enum Frame {
     Request(Request),
     Stdout(Vec<u8>),
     Stderr(Vec<u8>),
-    /// A line for the person at the terminal, such as what Hatoba waits for.
     Notice(String),
-    /// Asks the command for its stdin on a second connection, with this token ([`Op::Stdin`]).
     SendStdin(String),
     Progress(Progress),
     Hosts(Vec<HostInfo>),
@@ -202,7 +186,6 @@ impl Frame {
         out
     }
 
-    /// The kind byte and payload length of a header, or an error for a payload too large.
     pub fn header(header: [u8; HEADER]) -> io::Result<(u8, usize)> {
         let len = u32::from_le_bytes([header[1], header[2], header[3], header[4]]) as usize;
         if len > MAX_FRAME {
@@ -225,7 +208,6 @@ impl Frame {
         })
     }
 
-    /// Reads the next frame; `None` when the other side closed the endpoint between frames.
     pub fn read(from: &mut impl Read) -> io::Result<Option<Self>> {
         let mut header = [0u8; HEADER];
         match from.read_exact(&mut header) {

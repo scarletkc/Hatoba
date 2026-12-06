@@ -8,7 +8,6 @@ import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import s from "./dialogs.module.css";
 
-/** Asks for the master password before a sensitive action (Windows Hello or Touch ID, new recovery code). */
 export function VerifyPasswordDialog({
   body,
   onVerify,
@@ -80,7 +79,6 @@ export function VerifyPasswordDialog({
   );
 }
 
-/** VAULT-05: change the master password. With sync on, it says that the other devices sign in again. */
 export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const syncOn = useApp((st) => st.sync?.kind !== undefined && st.sync.kind !== "none");
@@ -161,10 +159,10 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** SEC-11: a PIN has at least this many characters, of any kind (as the backend checks). */
+/** A PIN has at least this many characters, of any kind (as the backend checks). */
 const MIN_PIN_CHARS = 4;
 
-/** SEC-11: turns on the PIN after the master password. It starts asking for the master password after a restart. */
+/** It starts asking for the master password after a restart. */
 export function SetPinDialog({ onClose }: { onClose: () => void }) {
   const t = useT();
   const [password, setPassword] = useState("");
@@ -281,7 +279,7 @@ export function SetPinDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Shows a freshly rotated recovery code. The old one is already void, so leaving needs the same confirmation as setup. */
+/** The old one is already void, so leaving needs the same confirmation as setup. */
 export function NewRecoveryDialog({ code, onClose }: { code: string; onClose: () => void }) {
   const t = useT();
   const [confirmed, setConfirmed] = useState(false);

@@ -64,7 +64,6 @@ async fn two_devices_through_a_real_worker() {
     };
     let token = std::env::var("HATOBA_SETUP_TOKEN").ok();
 
-    // Device A: local vault with a host and a key, then flow A (§6.6).
     let a = share(Vault::open_in_memory().unwrap());
     let host_id = {
         let mut v = a.lock().unwrap();
@@ -92,7 +91,6 @@ async fn two_devices_through_a_real_worker() {
         "the Worker must start empty (reset its local D1)"
     );
 
-    // A wrong setup token is rejected before anything is written.
     let wrong = flows::enable_sync(
         &a,
         backend_a.as_ref(),
@@ -114,7 +112,6 @@ async fn two_devices_through_a_real_worker() {
     .expect("enable sync");
     assert_eq!(a.lock().unwrap().pending_count(), 0, "everything pushed");
 
-    // Device B: flow B (restore from cloud).
     let b = share(Vault::open_in_memory().unwrap());
     let backend_b = Arc::new(WorkerBackend::new(&url).unwrap());
     let config = SyncConfig::Worker {
@@ -158,7 +155,6 @@ async fn two_devices_through_a_real_worker() {
         other => panic!("unexpected auth {other:?}"),
     }
 
-    // B edits, A pulls.
     b.lock()
         .unwrap()
         .put(Some(&host_id), host("prod-api", 2222))
@@ -167,8 +163,6 @@ async fn two_devices_through_a_real_worker() {
     sync(&a, &backend_a).await;
     assert_eq!(host_port(&a, "prod-api"), Some(2222));
 
-    // Concurrent edits: A edits first, B edits later; both sync → last writer (B) wins everywhere,
-    // and the conflict is logged on the device that resolved it.
     a.lock()
         .unwrap()
         .put(Some(&host_id), host("prod-api", 2200))
@@ -185,13 +179,11 @@ async fn two_devices_through_a_real_worker() {
     assert_eq!(host_port(&b, "prod-api"), Some(2300));
     assert!(b.lock().unwrap().unreviewed_conflict_count() >= 1);
 
-    // Delete on A, B follows (tombstone).
     a.lock().unwrap().delete(&host_id).unwrap();
     sync(&a, &backend_a).await;
     sync(&b, &backend_b).await;
     assert_eq!(host_port(&b, "prod-api"), None);
 
-    // Devices: both signed in, names decrypted locally.
     let devices = flows::devices(&a, backend_a.as_ref())
         .await
         .expect("devices");
@@ -202,7 +194,6 @@ async fn two_devices_through_a_real_worker() {
     );
     assert_eq!(devices.iter().filter(|d| d.current).count(), 1);
 
-    // Revoking B signs it out.
     let b_id = b.lock().unwrap().device_id();
     flows::revoke_device(backend_a.as_ref(), &b_id)
         .await

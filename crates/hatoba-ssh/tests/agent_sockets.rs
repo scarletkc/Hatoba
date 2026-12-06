@@ -1,5 +1,3 @@
-//! Agent authentication over the sockets a hop is given (SSH-09), against real `ssh-agent`s.
-//!
 //! The desktop app gives a hop the `IdentityAgent` of `~/.ssh/config`, or the login shell's
 //! `SSH_AUTH_SOCK` followed by the inherited one. The scripted server of `common` rejects public
 //! keys, which is enough to see which agent's identities were offered. No `sshd` is needed, so
@@ -25,7 +23,6 @@ struct Agent {
 }
 
 impl Agent {
-    /// Starts `ssh-agent` on `sock`, or returns `None` when the machine has no `ssh-agent`.
     fn start(sock: &Path) -> Option<Self> {
         let child = Command::new("ssh-agent")
             .args(["-D", "-a"])
@@ -46,7 +43,6 @@ impl Agent {
         panic!("the agent socket did not appear");
     }
 
-    /// Adds a new Ed25519 key with `comment` to the agent.
     fn add_key(&self, dir: &Path, comment: &str) {
         let key =
             hatoba_ssh::generate_key(hatoba_ssh::GenerateKind::Ed25519, comment, None).unwrap();
@@ -78,7 +74,6 @@ impl Drop for Agent {
     }
 }
 
-/// Signs in with the agent over `sockets` to a server that rejects every key.
 async fn sign_in(sockets: Vec<String>) -> (SshError, usize) {
     let server = start_ask_server(AskScript::offering(&[MethodKind::PublicKey])).await;
     let cb = AskCallback::new(None);
@@ -100,7 +95,6 @@ async fn the_agent_that_holds_keys_signs_in() {
     };
     full.add_key(dir.path(), "full-key");
 
-    // A given socket is used as it is.
     let (err, offered) = sign_in(vec![full.path()]).await;
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
     assert!(
@@ -109,8 +103,6 @@ async fn the_agent_that_holds_keys_signs_in() {
     );
     assert_eq!(offered, 1);
 
-    // An agent without keys, such as one the login shell started for itself, gives way to the
-    // next socket when that one holds keys.
     let (err, offered) = sign_in(vec![empty.path(), full.path()]).await;
     assert!(
         err.message.contains("none of the 1 ssh-agent identities"),
@@ -118,7 +110,6 @@ async fn the_agent_that_holds_keys_signs_in() {
     );
     assert_eq!(offered, 1);
 
-    // When no agent holds keys, the first that answered is the one reported.
     let (err, offered) = sign_in(vec![empty.path()]).await;
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
     assert!(err.message.contains("holds no identities"), "{err}");
@@ -134,7 +125,6 @@ async fn a_socket_that_does_not_answer_is_named() {
     };
     agent.add_key(dir.path(), "agent-key");
 
-    // A socket that accepts connections without being an agent is passed over.
     let fake = dir.path().join("fake.sock");
     let listener = tokio::net::UnixListener::bind(&fake).unwrap();
     tokio::spawn(async move {

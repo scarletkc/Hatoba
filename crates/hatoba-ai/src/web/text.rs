@@ -1,9 +1,7 @@
 //! Plain text from HTML without a DOM: search snippets, and the fallback for pages whose nesting
 //! is too deep to convert to Markdown safely. Linear time, no recursion.
 
-/// Elements whose content is never text.
 const SKIPPED: &[&str] = &["script", "style", "noscript", "template", "svg", "head"];
-/// Elements that start a new line.
 const BLOCKS: &[&str] = &[
     "address",
     "article",
@@ -37,7 +35,6 @@ const BLOCKS: &[&str] = &[
     "ul",
 ];
 
-/// Decodes the common named entities and every numeric one.
 pub(crate) fn decode_entities(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
@@ -80,7 +77,6 @@ pub(crate) fn decode_entities(s: &str) -> String {
     out
 }
 
-/// The tag name at the start of `tag` (after `<` or `</`), lowercase.
 fn tag_name(tag: &str) -> String {
     tag.chars()
         .take_while(|c| c.is_ascii_alphanumeric())
@@ -88,7 +84,6 @@ fn tag_name(tag: &str) -> String {
         .collect()
 }
 
-/// Text of an HTML fragment or document, with block elements on their own lines.
 pub(crate) fn document_text(html: &str) -> String {
     let lower = html.to_ascii_lowercase();
     let mut raw = String::with_capacity(html.len() / 2);
@@ -145,7 +140,6 @@ pub(crate) fn document_text(html: &str) -> String {
     out
 }
 
-/// Single-line text of an HTML snippet (search results).
 pub(crate) fn plain_text(html: &str) -> String {
     document_text(html)
         .split_whitespace()

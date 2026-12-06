@@ -1,6 +1,3 @@
-//! End-to-end sync scenarios: several `Vault`s ("devices") sharing one in-memory server that has
-//! the Worker's semantics (see `fake.rs`).
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, MutexGuard};
 
@@ -74,7 +71,6 @@ impl Dev {
         self.v().get(id).map(Item::display_name)
     }
 
-    /// Sorted display names of everything except the settings item.
     fn names(&self) -> Vec<String> {
         let v = self.v();
         let mut names: Vec<String> = v
@@ -124,7 +120,6 @@ fn device(
     }
 }
 
-/// A fresh server, shared clock, device A with a vault, and an empty device B.
 fn world() -> (Arc<FakeServer>, Arc<ManualClock>, Dev, Dev) {
     let server = FakeServer::new();
     let clock = Arc::new(ManualClock::new(T0));
@@ -146,7 +141,6 @@ fn config() -> SyncConfig {
     }
 }
 
-/// Flow B followed by the first sync round, as the app runs them.
 async fn restore(dev: &Dev) -> Session {
     let session = restore_from_cloud(&dev.vault, &dev.backend, PW, dev.info(), &config())
         .await
@@ -155,7 +149,6 @@ async fn restore(dev: &Dev) -> Session {
     session
 }
 
-/// A and B both synced and holding the same data.
 async fn two_devices() -> (Arc<FakeServer>, Arc<ManualClock>, Dev, Dev) {
     let (server, clock, a, b) = world();
     a.put(host("seed-host"));
@@ -165,7 +158,6 @@ async fn two_devices() -> (Arc<FakeServer>, Arc<ManualClock>, Dev, Dev) {
     (server, clock, a, b)
 }
 
-/// Syncs A, B, A so both have seen each other's changes, and asserts they agree.
 async fn converge(a: &Dev, b: &Dev) {
     a.sync().await;
     b.sync().await;
@@ -174,8 +166,6 @@ async fn converge(a: &Dev, b: &Dev) {
     assert_eq!(a.snapshot(), b.snapshot(), "devices must converge");
     assert_eq!(a.pending() + b.pending(), 0);
 }
-
-// ---- flows A and B ------------------------------------------------------------------------
 
 #[tokio::test]
 async fn enable_on_a_then_restore_on_b() {
@@ -198,7 +188,6 @@ async fn enable_on_a_then_restore_on_b() {
         "own pushes never advance the pull cursor"
     );
 
-    // Everything on the server is ciphertext.
     let dump = server.dump();
     for secret in [
         "prod-api",
@@ -225,7 +214,6 @@ async fn enable_on_a_then_restore_on_b() {
     assert_eq!(a.snapshot(), b.snapshot());
     assert_eq!(b.v().sync_cursor(), server.current_seq());
 
-    // B really holds the same vault: it unlocks with the same password after a restart.
     b.v().lock();
     b.v().unlock(PW).unwrap();
     assert_eq!(a.snapshot(), b.snapshot());
@@ -246,14 +234,12 @@ async fn enable_sync_requires_unlocked_vault_and_an_empty_remote() {
     );
     a.v().unlock(PW).unwrap();
 
-    // Wrong password: caught locally, before any setup request.
     let err = enable_sync(&a.vault, &a.backend, "nope", Some(SETUP_TOKEN), a.info())
         .await
         .unwrap_err();
     assert!(matches!(err, Error::WrongPassword));
     assert!(!a.backend.health().await.unwrap().initialized);
 
-    // Wrong setup token.
     let err = enable_sync(&a.vault, &a.backend, PW, Some("wrong-token"), a.info())
         .await
         .unwrap_err();
@@ -265,7 +251,6 @@ async fn enable_sync_requires_unlocked_vault_and_an_empty_remote() {
 
     enable(&a).await;
 
-    // A second vault cannot set up an initialised remote; it joins it instead (flow C).
     let other = device(&server, &clock, "other", true);
     let err = enable_sync(
         &other.vault,
@@ -279,8 +264,6 @@ async fn enable_sync_requires_unlocked_vault_and_an_empty_remote() {
     assert!(matches!(err, Error::RemoteInitialized));
 }
 
-/// Enables sync on `a` after `interrupt` broke the first attempt, and checks the result is as
-/// good as an uninterrupted setup: everything uploaded and readable from a second device.
 async fn enable_after_interruption(interrupt: impl FnOnce(&Arc<FakeServer>, &Dev)) {
     let (server, _clock, a, b) = world();
     a.put(host("web-1"));
@@ -369,7 +352,6 @@ async fn enable_sync_still_rejects_another_vault_with_the_same_password() {
 #[tokio::test]
 async fn restore_errors() {
     let (server, clock, a, b) = world();
-    // Nothing deployed yet.
     let err = restore_from_cloud(&b.vault, &b.backend, PW, b.info(), &config())
         .await
         .unwrap_err();
@@ -384,7 +366,6 @@ async fn restore_errors() {
         !b.v().status().initialized,
         "a failed restore must leave no local vault"
     );
-    // Reading the cloud's settings fails after signing in.
     server.fail_next("pull");
     let err = restore_from_cloud(&b.vault, &b.backend, PW, b.info(), &config())
         .await
@@ -399,7 +380,6 @@ async fn restore_errors() {
         2,
         "the retry signs in as the same device, replacing the session the failed attempt left"
     );
-    // Restoring over an existing vault is refused.
     let err = restore_from_cloud(&b.vault, &b.backend, PW, b.info(), &config())
         .await
         .unwrap_err();
@@ -407,11 +387,8 @@ async fn restore_errors() {
     let _ = (server, clock);
 }
 
-// ---- flow C -------------------------------------------------------------------------------
-
 const LOCAL_PW: &str = "this device's own password";
 
-/// A device whose vault was created on its own, with another password.
 fn own_vault_device(server: &Arc<FakeServer>, clock: &Arc<ManualClock>) -> Dev {
     let (vault, _) = unlocked_vault_on(clock, LOCAL_PW);
     Dev {
@@ -422,7 +399,6 @@ fn own_vault_device(server: &Arc<FakeServer>, clock: &Arc<ManualClock>) -> Dev {
     }
 }
 
-/// Flow C followed by the first sync round, as the app runs them.
 async fn join(dev: &Dev) -> Joined {
     let joined = join_remote_vault(&dev.vault, &dev.backend, PW, dev.info(), &config(), |_| {
         Ok(())
@@ -475,7 +451,6 @@ async fn join_merges_another_vault_into_the_cloud() {
     let joined = join_remote_vault(&c.vault, &c.backend, PW, c.info(), &config(), |_| Ok(()))
         .await
         .unwrap();
-    // The cloud's settings are in place as soon as the join commits; only the local items wait.
     assert_eq!(c.v().settings().terminal.font_size, 42);
     assert_eq!(c.pending(), 4, "local host, key, chat and message");
     c.sync().await;
@@ -526,7 +501,6 @@ async fn join_merges_another_vault_into_the_cloud() {
         "settings, cloud host, local host, key, chat and message"
     );
 
-    // The local data reaches the other device, readable under the cloud's vault key.
     a.sync().await;
     assert_eq!(
         a.v().settings().terminal.font_size,
@@ -537,7 +511,6 @@ async fn join_merges_another_vault_into_the_cloud() {
     assert_eq!(a.name_of(&local_host).as_deref(), Some("local-host"));
     assert_eq!(a.name_of(&local_key).as_deref(), Some("local-key"));
 
-    // The master password is now the cloud's.
     c.v().lock();
     assert!(matches!(c.v().unlock(LOCAL_PW), Err(Error::WrongPassword)));
     c.v().unlock(PW).unwrap();
@@ -559,7 +532,6 @@ async fn settings_edited_after_joining_sync_as_usual() {
     a.put(host("cloud-host-1"));
     a.put(host("cloud-host-2"));
     enable(&a).await;
-    // The settings come last in the cloud, and the join reads it one item per page.
     a.edit(SETTINGS_ID, |item| {
         if let Item::Settings(s) = item {
             s.terminal.font_size = 42;
@@ -579,8 +551,6 @@ async fn settings_edited_after_joining_sync_as_usual() {
         .await
         .unwrap();
     assert_eq!(c.v().settings().terminal.font_size, 42);
-    // The first round fails, and the settings are edited meanwhile: the edit builds on the
-    // cloud's settings, so none of this device's earlier values travel with it.
     server.set_offline(true);
     assert!(matches!(c.try_sync().await, Err(Error::Offline)));
     server.set_offline(false);
@@ -601,7 +571,6 @@ async fn settings_edited_after_joining_sync_as_usual() {
 #[tokio::test]
 async fn join_uploads_the_local_settings_when_the_cloud_has_none() {
     let (server, clock, a, b) = world();
-    // Flow A set the remote up but never got to upload anything.
     server.fail_next("login");
     assert!(
         enable_sync(&a.vault, &a.backend, PW, Some(SETUP_TOKEN), a.info())
@@ -630,7 +599,6 @@ async fn join_uploads_the_local_settings_when_the_cloud_has_none() {
 async fn join_replaces_a_damaged_cloud_settings_item_with_the_local_one() {
     let (server, clock, a, _b) = world();
     enable(&a).await;
-    // The cloud's settings item opens under no key the vault has.
     let damaged = seal(
         &random_key().unwrap(),
         &Aad::item(SETTINGS_ID),
@@ -659,7 +627,6 @@ async fn join_replaces_a_damaged_cloud_settings_item_with_the_local_one() {
 
 #[tokio::test]
 async fn the_cloud_vaults_own_settings_win_over_a_joined_device_whenever_they_arrive() {
-    // The first device's upload lands before the joined device's first round, or after it.
     for arrives_first in [true, false] {
         let (server, clock, a, _b) = world();
         a.edit(SETTINGS_ID, |item| {
@@ -667,7 +634,6 @@ async fn the_cloud_vaults_own_settings_win_over_a_joined_device_whenever_they_ar
                 s.terminal.font_size = 42;
             }
         });
-        // Flow A set the remote up but has not uploaded anything yet.
         server.fail_next("login");
         assert!(
             enable_sync(&a.vault, &a.backend, PW, Some(SETUP_TOKEN), a.info())
@@ -676,7 +642,6 @@ async fn the_cloud_vaults_own_settings_win_over_a_joined_device_whenever_they_ar
         );
         let cloud = a.v().settings();
 
-        // The joined device's settings were edited more recently than the first device's.
         let c = own_vault_device(&server, &clock);
         clock.advance(60_000);
         c.edit(SETTINGS_ID, |item| {
@@ -721,12 +686,10 @@ async fn join_reconnects_a_device_that_synced_before() {
 
     let joined = join(&b).await;
     assert!(!joined.rekeyed);
-    // The same vault key: the PIN stays and still unlocks.
     b.v().lock();
     b.v().unlock_with_pin("2468", None).unwrap();
     converge(&a, &b).await;
     assert_eq!(b.names(), ["added-while-disconnected", "renamed-on-a"]);
-    // Only the item that changed elsewhere is logged; unchanged ones converge silently.
     let conflicts = b.v().conflicts(false).unwrap();
     assert_eq!(conflicts.len(), 1);
     assert_eq!(conflicts[0].item_id, shared);
@@ -746,7 +709,6 @@ async fn the_recovery_secret_stays_as_long_as_the_recovery_code_does() {
         .unwrap();
     assert!(a.v().recovery_auth().is_ok());
 
-    // So does reconnecting to the same vault, which can then still be set up on a new remote.
     a.v().set_sync_config(None).unwrap();
     join_remote_vault(&a.vault, &a.backend, "pw2", a.info(), &config(), |_| Ok(()))
         .await
@@ -764,7 +726,6 @@ async fn the_recovery_secret_stays_as_long_as_the_recovery_code_does() {
     .await
     .unwrap();
 
-    // A recovery code rotated elsewhere makes the secret stale.
     rotate_recovery_remote(&b.vault, &b.backend, "pw2")
         .await
         .unwrap();
@@ -785,7 +746,6 @@ async fn join_requires_sync_to_be_off() {
     let c = own_vault_device(&server, &clock);
     c.put(host("local-host"));
 
-    // Another setup finishes while the join reads the cloud: the commit is refused.
     let vault = Arc::clone(&c.vault);
     c.backend.on_next_pull(move || {
         vault
@@ -802,7 +762,6 @@ async fn join_requires_sync_to_be_off() {
     c.v().unlock(LOCAL_PW).unwrap();
     assert_eq!(c.names(), ["local-host"], "still this device's own vault");
 
-    // A device that already syncs is refused before it asks the server anything.
     let pulls = server.pull_calls();
     let err = join_remote_vault(&c.vault, &c.backend, PW, c.info(), &config(), |_| Ok(()))
         .await
@@ -828,7 +787,6 @@ async fn join_errors_leave_the_local_vault_alone() {
         .await
         .unwrap_err();
     assert!(matches!(err, Error::Offline));
-    // The caller's operation ended while signing in (a lock, say): nothing local changes.
     let err = join_remote_vault(&c.vault, &c.backend, PW, c.info(), &config(), |_| {
         Err(Error::Cancelled)
     })
@@ -870,12 +828,10 @@ async fn restore_sets_up_sync_before_the_first_pull() {
     restore_from_cloud(&b.vault, &b.backend, PW, b.info(), &config())
         .await
         .unwrap();
-    // Installed and configured, but nothing pulled yet.
     assert!(b.v().status().unlocked);
     assert_eq!(b.v().sync_config().unwrap(), Some(config()));
     assert!(b.names().is_empty());
 
-    // The network drops before the first page arrives: the next round simply starts over.
     server.set_offline(true);
     assert!(matches!(b.try_sync().await, Err(Error::Offline)));
     server.set_offline(false);
@@ -897,7 +853,6 @@ async fn settings_edited_before_the_first_pull_build_on_the_clouds() {
         .unwrap();
     assert_eq!(b.v().settings().terminal.scrollback, 123);
 
-    // The first round fails, and the settings are edited meanwhile, as the app writes them.
     server.set_offline(true);
     assert!(matches!(b.try_sync().await, Err(Error::Offline)));
     server.set_offline(false);
@@ -939,7 +894,6 @@ async fn interrupted_first_pull_resumes_after_a_restart() {
     restore_from_cloud(&b.vault, &b.backend, PW, b.info(), &config())
         .await
         .unwrap();
-    // The first page is answered, then the network drops.
     let offline = Arc::clone(&server);
     b.backend.on_next_pull(move || offline.set_offline(true));
     assert!(matches!(b.try_sync().await, Err(Error::Offline)));
@@ -948,12 +902,9 @@ async fn interrupted_first_pull_resumes_after_a_restart() {
         cursor > 0 && cursor < server.current_seq(),
         "cursor {cursor}"
     );
-    // The restore brought the settings item; the first page brought three hosts.
     let first_page = b.names().len();
     assert_eq!(first_page, 3);
 
-    // The app restarts: the same database, unlocked with the master password, and the session
-    // the app kept in the credential store (here: the same backend).
     let Dev { vault, backend, .. } = b;
     drop(vault);
     server.set_offline(false);
@@ -981,7 +932,6 @@ async fn interrupted_first_pull_resumes_after_a_restart() {
 async fn restore_rejects_weakened_kdf_parameters_before_deriving_anything() {
     let (_server, _clock, a, b) = world();
     enable(&a).await;
-    // A hostile server swaps in parameters that are structurally unacceptable.
     let hostile = FakeServer::new();
     let evil = FakeBackend::new(&hostile);
     let mut weak = a.v().local_meta().unwrap();
@@ -1008,7 +958,6 @@ async fn restore_rejects_weakened_kdf_parameters_before_deriving_anything() {
         "must not log in (and so must not reveal auth_key) with bad parameters"
     );
 
-    // Unknown algorithm is refused too.
     let hostile2 = FakeServer::new();
     let evil2 = FakeBackend::new(&hostile2);
     evil2
@@ -1030,8 +979,6 @@ async fn restore_rejects_weakened_kdf_parameters_before_deriving_anything() {
     assert!(matches!(err, Error::Format(_)));
     assert_eq!(hostile2.session_count(), 0);
 }
-
-// ---- ordinary two-way sync ------------------------------------------------------------------
 
 #[tokio::test]
 async fn bidirectional_edits_propagate() {
@@ -1076,7 +1023,6 @@ async fn offline_edits_merge_when_back_online() {
     assert!(matches!(b.try_sync().await, Err(Error::Offline)));
     assert_eq!(a.pending(), 2);
     assert_eq!(b.pending(), 1);
-    // Local use is unaffected while offline.
     assert_eq!(a.names().len(), 3);
 
     server.set_offline(false);
@@ -1164,8 +1110,6 @@ async fn host_group_and_key_deletions_sync_their_repairs() {
     assert_eq!(h.auth, HostAuth::Ask);
 }
 
-// ---- conflicts ------------------------------------------------------------------------------
-
 #[tokio::test]
 async fn same_host_edited_on_both_devices_last_writer_wins_and_is_logged() {
     let (_server, clock, a, b) = two_devices().await;
@@ -1174,7 +1118,7 @@ async fn same_host_edited_on_both_devices_last_writer_wins_and_is_logged() {
     clock.advance(1000);
     a.rename(&seed, "edited-by-a");
     clock.advance(1000);
-    b.rename(&seed, "edited-by-b"); // newer
+    b.rename(&seed, "edited-by-b");
 
     let ra = a.sync().await;
     assert_eq!(ra.conflicts_resolved, 0);
@@ -1186,7 +1130,6 @@ async fn same_host_edited_on_both_devices_last_writer_wins_and_is_logged() {
     assert_eq!(b.name_of(&seed).as_deref(), Some("edited-by-b"));
     assert_eq!(a.snapshot(), b.snapshot());
 
-    // The conflict was logged on the device that resolved it, with both versions readable.
     let log = b.v().conflicts(false).unwrap();
     assert_eq!(log.len(), 1);
     let entry = &log[0];
@@ -1238,8 +1181,8 @@ async fn timestamp_tie_goes_to_the_remote_on_both_sides() {
         a.v().get(&seed).unwrap().updated_at(),
         b.v().get(&seed).unwrap().updated_at()
     );
-    a.sync().await; // pushes first: "tie-a" is the server version
-    b.sync().await; // tie: remote ("tie-a") wins
+    a.sync().await;
+    b.sync().await;
     a.sync().await;
     assert_eq!(a.name_of(&seed).as_deref(), Some("tie-a"));
     assert_eq!(b.name_of(&seed).as_deref(), Some("tie-a"));
@@ -1268,7 +1211,6 @@ async fn same_key_edited_on_both_devices_keeps_a_conflict_copy_on_both() {
 
     converge(&a, &b).await;
 
-    // Both devices now hold the winner (B, newer) plus a copy of the loser (A's version).
     for dev in [&a, &b] {
         assert_eq!(dev.names(), ["deploy-key", "deploy-key (conflict copy)"]);
         let Item::Key(winner) = dev.v().get(&key_id).unwrap().clone() else {
@@ -1356,14 +1298,13 @@ async fn localized_conflict_suffix_is_used() {
 
 #[tokio::test]
 async fn delete_vs_modify_the_modified_side_wins() {
-    // Local modifies, remote deletes.
     let (_server, clock, a, b) = two_devices().await;
     let seed = a.find("seed-host").unwrap();
     clock.advance(1000);
     a.v().delete(&seed).unwrap();
     clock.advance(1000);
     b.rename(&seed, "modified-after-delete");
-    a.sync().await; // server: tombstone
+    a.sync().await;
     let rb = b.sync().await;
     assert_eq!(rb.conflicts_resolved, 1);
     a.sync().await;
@@ -1379,7 +1320,6 @@ async fn delete_vs_modify_the_modified_side_wins() {
     );
     converge(&a, &b).await;
 
-    // Local deletes, remote modifies; the deletion is *newer*, the edit still wins.
     let (_server, clock, a, b) = two_devices().await;
     let seed = a.find("seed-host").unwrap();
     clock.advance(1000);
@@ -1430,14 +1370,12 @@ async fn conflict_found_while_pushing_is_resolved_and_a_winning_local_edit_is_re
         (row.envelope.unwrap(), row.updated_at)
     };
 
-    // After A pulls (nothing new), B's edit lands on the server: A's push now conflicts.
     let srv = server.clone();
     let id = seed.clone();
     a.backend
         .on_next_pull(move || srv.inject_item(&id, Some(&b_envelope), false, b_updated));
     let report = a.sync().await;
 
-    // The newer remote wins, A's local edit is discarded, nothing is left to push.
     assert_eq!(report.conflicts_resolved, 1);
     assert_eq!(report.pushed, 0);
     assert_eq!(report.pending_after, 0);
@@ -1447,7 +1385,6 @@ async fn conflict_found_while_pushing_is_resolved_and_a_winning_local_edit_is_re
         Resolution::RemoteWins
     );
 
-    // Now the same race where the local edit is newer: it must win and be retried once.
     clock.advance(1000);
     b.sync().await;
     clock.advance(1000);
@@ -1507,15 +1444,12 @@ async fn lost_push_response_converges_without_a_phantom_conflict() {
     );
 }
 
-// ---- engine mechanics -----------------------------------------------------------------------
-
 #[tokio::test]
 async fn cursor_advances_only_from_pulled_sequence_numbers() {
     let (server, clock, a, b) = two_devices().await;
     let cursor_b = b.v().sync_cursor();
     assert_eq!(cursor_b, server.current_seq());
 
-    // A pushes two items; B's cursor is unchanged until it pulls.
     clock.advance(1000);
     a.put(host("n1"));
     a.put(host("n2"));
@@ -1533,14 +1467,12 @@ async fn cursor_advances_only_from_pulled_sequence_numbers() {
     assert_eq!(b.v().sync_cursor(), server.current_seq());
     assert!(b.v().sync_last_at().is_some());
 
-    // Nothing new: an empty pull, cursor unchanged.
     let cursor = b.v().sync_cursor();
     let rb = b.sync().await;
     assert_eq!((rb.pulled, rb.pushed), (0, 0));
     assert_eq!(b.v().sync_cursor(), cursor);
     assert!(server.pull_calls() > pulls);
 
-    // A catches up on its own items by pulling them back; they are already current, so no-ops.
     let ra = a.sync().await;
     assert_eq!(ra.pulled, 0);
     assert_eq!(a.v().sync_cursor(), server.current_seq());
@@ -1558,8 +1490,6 @@ async fn pagination_walks_every_page() {
     restore(&b).await;
     assert_eq!(b.names().len(), 7);
     assert_eq!(a.snapshot(), b.snapshot());
-    // 8 items (7 + settings) in pages of 3 = 3 pages (+1 for the sync_round after restore's first
-    // pass is already at the end, so the last pull is empty or the final page).
     assert!(server.pull_calls() - pulls_before >= 3);
     assert_eq!(b.v().sync_cursor(), server.current_seq());
 }
@@ -1592,8 +1522,6 @@ async fn edit_during_an_in_flight_push_stays_dirty() {
     a.rename(&seed, "v1-being-pushed");
     let base_revision = server.item(&seed).unwrap().revision;
 
-    // While each push is in flight the user edits the same item again (v2 during the first
-    // push, v3 during the second).
     let vault = a.vault.clone();
     let id = seed.clone();
     let clock2 = a.clock.clone();
@@ -1611,8 +1539,6 @@ async fn edit_during_an_in_flight_push_stays_dirty() {
     let report = a.sync().await;
     a.backend.clear_push_hook();
 
-    // v1 was accepted, the item stayed dirty, so v2 went out in the same round (revision +2);
-    // v3 was typed during that second push and is still pending.
     assert_eq!(report.pushed, 2);
     assert_eq!(
         report.pending_after, 1,
@@ -1636,7 +1562,6 @@ async fn edit_during_an_in_flight_push_stays_dirty() {
     };
     assert_eq!(on_server, "v2-typed-during-push");
 
-    // The next round delivers v3, with no conflict.
     let report = a.sync().await;
     assert_eq!(
         (
@@ -1654,7 +1579,6 @@ async fn edit_during_an_in_flight_push_stays_dirty() {
 async fn undecryptable_remote_items_are_skipped_not_fatal() {
     let (server, _clock, a, b) = two_devices().await;
 
-    // 1. Encrypted under a different key.
     let alien = seal(
         &random_key().unwrap(),
         &Aad::item("alien"),
@@ -1663,7 +1587,6 @@ async fn undecryptable_remote_items_are_skipped_not_fatal() {
     .unwrap()
     .to_json();
     server.inject_item("alien", Some(&alien), false, T0);
-    // 2. Valid ciphertext of an item type from a future app version.
     let vault_key = b.v().vault_key_copy().unwrap();
     let future = seal(
         &vault_key,
@@ -1673,9 +1596,7 @@ async fn undecryptable_remote_items_are_skipped_not_fatal() {
     .unwrap()
     .to_json();
     server.inject_item("future", Some(&future), false, T0);
-    // 3. Not even JSON.
     server.inject_item("junk", Some("not an envelope"), false, T0);
-    // 4. A healthy item alongside, which must still arrive.
     let healthy = a.put(host("healthy"));
     a.sync().await;
 
@@ -1685,10 +1606,8 @@ async fn undecryptable_remote_items_are_skipped_not_fatal() {
     for id in ["alien", "future", "junk"] {
         assert!(b.v().get(id).is_none());
     }
-    // Unknown-but-valid rows are kept for a future version; the round did not fail.
     assert!(b.v().item_row("future").unwrap().is_some());
     assert_eq!(b.v().sync_cursor(), server.current_seq());
-    // Skipped rows are not retried forever: the next round is quiet.
     let report = b.sync().await;
     assert_eq!((report.pulled, report.skipped), (0, 0));
 }
@@ -1708,7 +1627,6 @@ async fn local_edit_overwrites_an_unreadable_remote_version() {
     let report = a.sync().await;
     assert_eq!((report.pushed, report.pending_after), (1, 0));
     assert_eq!(a.name_of(&seed).as_deref(), Some("healthy-local"));
-    // The server now holds a readable version again.
     let stored = server.item(&seed).unwrap();
     assert!(stored.envelope.unwrap().len() > 60);
 }
@@ -1717,7 +1635,6 @@ async fn local_edit_overwrites_an_unreadable_remote_version() {
 async fn server_without_a_row_for_a_known_item_is_recovered_with_base_revision_zero() {
     let (server, clock, a, b) = two_devices().await;
     let seed = a.find("seed-host").unwrap();
-    // Simulate a reset server: forget the row, but keep the vault meta.
     server.reset_items_for_test();
     clock.advance(1000);
     a.rename(&seed, "after-server-reset");
@@ -1733,7 +1650,6 @@ async fn server_without_a_row_for_a_known_item_is_recovered_with_base_revision_z
 #[tokio::test]
 async fn an_item_too_large_to_sync_is_reported_every_round_until_it_shrinks() {
     let (server, clock, a, _b) = two_devices().await;
-    // Saved while sync was off: its envelope is over the server's 64 KiB.
     let big = a.put(Item::Host(Host {
         name: "big".into(),
         address: "big.example.org".into(),
@@ -1755,7 +1671,6 @@ async fn an_item_too_large_to_sync_is_reported_every_round_until_it_shrinks() {
     assert!(server.item(&big).is_none());
     assert!(server.item(&small).is_some());
 
-    // Still pending, it is reported again on the next round.
     let report = a.sync().await;
     assert_eq!(report.too_large, vec![big.clone()]);
     assert_eq!(report.pending_after, 1);
@@ -1783,7 +1698,6 @@ async fn locked_vault_cannot_sync_and_unauthorized_is_reported() {
 
     server.revoke_all_sessions();
     assert!(matches!(a.try_sync().await, Err(Error::Unauthorized)));
-    // Local data and the dirty queue are untouched by the failure.
     a.put(host("while-signed-out"));
     assert_eq!(a.pending(), 1);
     sign_in(&a.vault, &a.backend, PW, a.info()).await.unwrap();
@@ -1805,7 +1719,6 @@ async fn settings_item_syncs_like_any_other() {
 #[tokio::test]
 async fn device_terminal_prefs_move_in_after_the_pull_without_outdating_newer_edits() {
     let (_server, clock, a, b) = two_devices().await;
-    // A edits the settings after B last synced, and records copy/paste for right-click.
     clock.advance(1000);
     let mut s = a.v().settings();
     s.terminal.font_size = 16;
@@ -1813,8 +1726,6 @@ async fn device_terminal_prefs_move_in_after_the_pull_without_outdating_newer_ed
     a.v().put(None, Item::Settings(s)).unwrap();
     a.sync().await;
 
-    // B upgrades later. Its device-local prefs say menu and no paste confirmation; it moves
-    // them in after its first round has pulled A's edit.
     clock.advance(1000);
     b.sync().await;
     assert!(
@@ -1828,13 +1739,9 @@ async fn device_terminal_prefs_move_in_after_the_pull_without_outdating_newer_ed
     assert_eq!(s.terminal.right_click, Some(RightClick::CopyPaste));
     assert_eq!(s.terminal.confirm_multiline_paste, Some(false));
     assert_eq!(s.terminal.font_size, 16);
-    // B wrote on top of A's version, so nothing had to be resolved.
     assert!(b.v().conflicts(false).unwrap().is_empty());
 }
 
-// ---- cancellation (disconnecting or replacing the connection) -------------------------------
-
-/// A round's view of the local sync state, which a cancelled round must leave alone.
 fn sync_state(dev: &Dev) -> (u64, Option<i64>, u64) {
     let v = dev.v();
     (v.sync_cursor(), v.sync_last_at(), v.pending_count())
@@ -1878,7 +1785,6 @@ async fn cancelling_drops_the_pull_in_flight() {
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     assert_eq!(sync_state(&a), before);
     assert_eq!(a.find("from-b"), None);
-    // A round with a live token resumes from the last completed step.
     a.sync().await;
     assert!(a.find("from-b").is_some());
 }
@@ -1891,8 +1797,6 @@ async fn a_round_cancelled_before_its_pull_returns_never_writes_the_next_connect
     b.sync().await;
     a.put(host("from-a"));
 
-    // The pull's answer arrives after the app disconnected (cancel first, then clear the sync
-    // state under the vault lock) and reconnected.
     let options = SyncOptions::default();
     let (cancel, vault) = (options.cancel.clone(), Arc::clone(&a.vault));
     a.backend.on_next_pull(move || {
@@ -1914,7 +1818,6 @@ async fn a_round_cancelled_before_its_pull_returns_never_writes_the_next_connect
         None,
         "the old round's page is not applied"
     );
-    // The new connection's first round starts from scratch and loses nothing.
     let report = a.sync().await;
     assert_eq!(report.pending_after, 0);
     converge(&a, &b).await;
@@ -1930,7 +1833,6 @@ async fn cancelling_during_a_push_drops_its_results_and_the_remaining_chunks() {
     let (items, pushes) = (server.item_count(), server.push_calls());
     let last_at = a.v().sync_last_at();
 
-    // The server applies the first chunk, and the app disconnects before the answer arrives.
     let options = SyncOptions::default();
     let cancel = options.cancel.clone();
     a.backend.on_push(move || cancel.cancel());
@@ -1951,15 +1853,11 @@ async fn cancelling_during_a_push_drops_its_results_and_the_remaining_chunks() {
     );
     assert_eq!(a.v().sync_last_at(), last_at);
 
-    // As after a lost response: the next round adopts what the server applied, without a
-    // conflict, and sends the rest.
     let report = a.sync().await;
     assert_eq!((report.conflicts_resolved, report.pending_after), (0, 0));
     assert_eq!(a.v().unreviewed_conflict_count(), 0);
     assert_eq!(server.item_count(), items + 150);
 }
-
-// ---- password change, recovery, devices -----------------------------------------------------
 
 #[tokio::test]
 async fn password_change_revokes_other_devices_and_they_adopt_the_new_password() {
@@ -1968,7 +1866,6 @@ async fn password_change_revokes_other_devices_and_they_adopt_the_new_password()
         .await
         .unwrap();
 
-    // A keeps working with its own session; B was signed out by the server.
     a.put(host("after-change"));
     a.sync().await;
     assert!(matches!(b.try_sync().await, Err(Error::Unauthorized)));
@@ -1983,11 +1880,9 @@ async fn password_change_revokes_other_devices_and_they_adopt_the_new_password()
         .unwrap();
     b.sync().await;
     assert!(b.find("after-change").is_some());
-    // B's local password now matches too.
     b.v().lock();
     assert!(matches!(b.v().unlock(PW), Err(Error::WrongPassword)));
     b.v().unlock("the new password").unwrap();
-    // And a brand-new device can only join with the new password.
     let c = device(&server, &clock, "device-c", false);
     assert!(matches!(
         restore_from_cloud(&c.vault, &c.backend, PW, c.info(), &config()).await,
@@ -2018,7 +1913,6 @@ async fn failed_remote_password_change_leaves_both_sides_on_the_old_password() {
     a.v().lock();
     a.v().unlock(PW).unwrap();
     assert!(matches!(a.v().unlock("new-pw"), Err(Error::WrongPassword)));
-    // Wrong current password is rejected before anything is sent.
     assert!(matches!(
         change_password_remote(&a.vault, &a.backend, "wrong", "x").await,
         Err(Error::WrongPassword)
@@ -2041,7 +1935,6 @@ async fn recovery_code_resets_the_password_on_an_existing_device() {
     let b = device(&server, &clock, "device-b", false);
     restore(&b).await;
 
-    // The user forgot the password on A.
     a.v().lock();
     let wrong = RecoveryCode::generate().unwrap().to_string();
     assert!(matches!(
@@ -2067,7 +1960,6 @@ async fn recovery_code_resets_the_password_on_an_existing_device() {
     assert!(a.v().is_unlocked());
     assert!(a.find("kept").is_some());
 
-    // Everything agrees on the new password; the old one is dead everywhere.
     a.v().lock();
     assert!(matches!(a.v().unlock(PW), Err(Error::WrongPassword)));
     a.v().unlock("fresh-pw").unwrap();
@@ -2114,7 +2006,6 @@ async fn recovery_code_restores_a_vault_on_a_fresh_device() {
 #[tokio::test]
 async fn recovery_code_for_a_different_vault_is_refused() {
     let (server, clock, a, _b) = two_devices().await;
-    // A second, unrelated local vault tries to "recover" using A's cloud vault code.
     let (other, other_code) = unlocked_vault_on(&clock, "other-pw");
     let dev = Dev {
         vault: share(other),
@@ -2122,7 +2013,6 @@ async fn recovery_code_for_a_different_vault_is_refused() {
         clock: clock.clone(),
         name: "other",
     };
-    // The other vault's own code does not match the server → wrong code.
     assert!(matches!(
         recover_remote(
             &dev.vault,
@@ -2206,8 +2096,6 @@ async fn device_list_shows_decrypted_names_and_revocation_signs_a_device_out() {
     ));
 }
 
-// ---- engine over a real, file-backed vault --------------------------------------------------
-
 #[tokio::test]
 async fn engine_wrapper_and_persistence_across_restart() {
     let dir = tempfile::tempdir().unwrap();
@@ -2240,14 +2128,12 @@ async fn engine_wrapper_and_persistence_across_restart() {
                 deployment: None,
             }))
             .unwrap();
-        // Edit after the first sync, then "quit" with the change still pending.
         vault
             .lock()
             .unwrap()
             .put(None, host("pending-at-exit"))
             .unwrap();
     }
-    // Restart: reopen, unlock, resume via the engine wrapper.
     let mut v = Vault::open(&path).unwrap().with_clock(clock.clone());
     v.unlock(PW).unwrap();
     assert_eq!(v.pending_count(), 1);
@@ -2259,7 +2145,6 @@ async fn engine_wrapper_and_persistence_across_restart() {
         })
     );
     let engine = SyncEngine::new(share(v), Arc::new(FakeBackend::new(&server)));
-    // The saved session would come from the keychain; here the new backend simply signs in again.
     sign_in(
         engine.vault(),
         engine.backend().as_ref(),
@@ -2280,8 +2165,6 @@ async fn engine_wrapper_and_persistence_across_restart() {
     assert_eq!(server.item_count(), 3);
     let _ = new_id;
 }
-
-// ---- locking discipline ---------------------------------------------------------------------
 
 fn assert_send<T: Send>(_: &T) {}
 
@@ -2346,8 +2229,6 @@ async fn the_vault_is_not_locked_while_waiting_for_the_network() {
     );
 }
 
-// ---- conflict log API -----------------------------------------------------------------------
-
 #[tokio::test]
 async fn conflict_log_review_and_restoring_the_loser() {
     let (_server, clock, a, b) = two_devices().await;
@@ -2371,7 +2252,6 @@ async fn conflict_log_review_and_restoring_the_loser() {
         Err(Error::ItemNotFound(_))
     ));
 
-    // Restoring brings the losing version back as a brand-new edit, which then syncs and wins.
     clock.advance(1000);
     let restored = b.v().restore_conflict_loser(id).unwrap();
     assert_eq!(restored, seed);
@@ -2391,7 +2271,6 @@ async fn conflict_log_review_and_restoring_the_loser() {
     converge(&a, &b).await;
     assert_eq!(a.name_of(&seed).as_deref(), Some("loser-from-a"));
 
-    // Marking as reviewed without restoring.
     clock.advance(1000);
     a.rename(&seed, "second-a");
     clock.advance(1000);
@@ -2417,7 +2296,7 @@ async fn restoring_a_losing_deletion_deletes_the_item_again() {
     clock.advance(1000);
     a.rename(&seed, "edited-instead-of-deleted");
     a.sync().await;
-    b.sync().await; // the edit beats the deletion
+    b.sync().await;
     assert_eq!(
         b.name_of(&seed).as_deref(),
         Some("edited-instead-of-deleted")
@@ -2438,8 +2317,6 @@ async fn restoring_a_losing_deletion_deletes_the_item_again() {
     assert!(a.v().get(&seed).is_none());
 }
 
-// ---- AI conversations (spec §13.7) --------------------------------------------------------
-
 fn conversation(title: &str) -> Item {
     Item::AiConversation(AiConversation {
         title: title.into(),
@@ -2452,7 +2329,6 @@ fn user_entry(n: usize, text: &str) -> String {
         .unwrap()
 }
 
-/// A conversation's entries as `(entry_id, json)`.
 fn entries(dev: &Dev, conversation_id: &str) -> Vec<(String, String)> {
     dev.v()
         .ai_entries(conversation_id)
@@ -2462,7 +2338,6 @@ fn entries(dev: &Dev, conversation_id: &str) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Ids of the message items the device holds for a conversation, with their cached `data`.
 fn parts_of(dev: &Dev, conversation_id: &str) -> Vec<(String, String)> {
     dev.v()
         .items()
@@ -2481,8 +2356,6 @@ async fn entries_that_two_devices_append_merge_in_entry_id_order() {
     converge(&a, &b).await;
     assert!(b.v().get(&conv).is_some());
 
-    // Both devices append while offline from each other; the shared clock fixes the order of the
-    // entry ids. One entry is far bigger than a part.
     let big = user_entry(4, &"a \"quoted\" 日本語 😀\n".repeat(9_000));
     assert!(big.len() > 200 * 1024);
     let script = [
@@ -2506,14 +2379,12 @@ async fn entries_that_two_devices_append_merge_in_entry_id_order() {
     converge(&a, &b).await;
     assert_eq!(entries(&a, &conv), expected);
     assert_eq!(entries(&b, &conv), expected);
-    // The big entry travelled as several parts, and nobody keeps message data in memory.
     assert!(parts_of(&a, &conv).len() >= 3 + 5);
     for dev in [&a, &b] {
         assert!(parts_of(dev, &conv).iter().all(|(_, data)| data.is_empty()));
         assert_eq!(dev.pending(), 0);
     }
 
-    // The next entry from either side sorts after everything merged so far.
     clock.advance(10);
     let next = b.v().ai_append_entry(&conv, &user_entry(7, "b3")).unwrap();
     assert!(next > expected.last().unwrap().0);
@@ -2535,7 +2406,6 @@ async fn a_conversations_thinking_level_syncs_with_it() {
             .unwrap()
             .effort
     };
-    // AI-05: a conversation without a stored level is Default.
     assert_eq!(effort(&b), None);
 
     clock.advance(1_000);
@@ -2547,7 +2417,6 @@ async fn a_conversations_thinking_level_syncs_with_it() {
     converge(&a, &b).await;
     assert_eq!(effort(&b), Some(AiEffort::Max));
 
-    // The newer change wins (§6.4), back to Default included.
     clock.advance(1_000);
     b.edit(&conv, |item| {
         if let Item::AiConversation(c) = item {
@@ -2575,7 +2444,6 @@ async fn a_restored_device_keeps_headers_in_memory_and_reads_entries_from_its_st
         expected.push((id, json));
     }
     enable(&a).await;
-    // The server holds ciphertext only.
     assert!(!server.dump().contains("first"));
 
     restore(&b).await;
@@ -2588,7 +2456,6 @@ async fn a_restored_device_keeps_headers_in_memory_and_reads_entries_from_its_st
     );
     assert_eq!(a.snapshot(), b.snapshot());
 
-    // And after a restart.
     b.v().lock();
     b.v().unlock(PW).unwrap();
     assert!(parts_of(&b, &conv).iter().all(|(_, data)| data.is_empty()));
@@ -2639,7 +2506,6 @@ async fn parts_added_to_a_conversation_deleted_elsewhere_are_deleted_after_the_p
     clock.advance(1_000);
     a.v().ai_delete_conversation(&conv).unwrap();
     a.sync().await;
-    // B has not heard yet and adds an entry.
     clock.advance(1_000);
     b.v()
         .ai_append_entry(&conv, &user_entry(2, "late"))
@@ -2651,8 +2517,6 @@ async fn parts_added_to_a_conversation_deleted_elsewhere_are_deleted_after_the_p
         .collect();
     assert_eq!(late.len(), 1);
 
-    // B's pull brings the conversation's tombstone, and the late part is deleted in the same
-    // round: its tombstone is what reaches the server.
     b.sync().await;
     assert!(parts_of(&b, &conv).is_empty());
     let on_server = server.item(&late[0]).unwrap();
@@ -2673,7 +2537,6 @@ async fn parts_whose_conversation_has_not_arrived_yet_are_kept() {
         .ai_append_entry(&conv, &user_entry(1, "first"))
         .unwrap();
     a.sync().await;
-    // The conversation changes again, so a pull reaches it after its part.
     clock.advance(1_000);
     a.edit(&conv, |item| {
         if let Item::AiConversation(c) = item {
@@ -2682,14 +2545,12 @@ async fn parts_whose_conversation_has_not_arrived_yet_are_kept() {
     });
     a.sync().await;
 
-    // B's pull stops after its first page: the part arrived, its conversation did not.
     server.set_pull_page_cap(1);
     let cloud = server.clone();
     b.backend.on_next_pull(move || cloud.set_offline(true));
     assert!(b.try_sync().await.is_err());
     assert!(b.v().get(&conv).is_none());
     assert_eq!(parts_of(&b, &conv).len(), 1);
-    // As after an unlock: the part stays, since its conversation may still come.
     assert_eq!(b.v().ai_sweep_orphaned_parts().unwrap(), 0);
     assert_eq!(parts_of(&b, &conv).len(), 1);
     assert_eq!(b.pending(), 0);
@@ -2706,7 +2567,6 @@ async fn a_message_part_in_the_conflict_log_has_no_data_and_restoring_it_keeps_i
     let conv = a.put(conversation("c"));
     converge(&a, &b).await;
 
-    // Entries never change, so this takes an id written twice: the same item on both devices.
     let id = new_id();
     let part = |data: &str| {
         Item::AiMessage(AiMessage {

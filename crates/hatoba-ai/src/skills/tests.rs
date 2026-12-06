@@ -1,6 +1,3 @@
-//! Skills: `SKILL.md` parsing and rendering, validation, folder and `.zip` import (including
-//! hostile input), and `.zip` export.
-
 use std::fs;
 use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
@@ -56,10 +53,6 @@ fn sample_package() -> SkillPackage {
         ],
     }
 }
-
-// ---------------------------------------------------------------------------------------------
-// Names, parsing and rendering
-// ---------------------------------------------------------------------------------------------
 
 #[test]
 fn names_are_one_to_sixty_four_of_lowercase_digits_and_hyphens() {
@@ -242,10 +235,6 @@ fn render_ignores_name_and_description_inside_the_frontmatter_map() {
     assert!(!text.contains("stale"), "{text}");
 }
 
-// ---------------------------------------------------------------------------------------------
-// validate
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn a_sound_package_has_no_issue() {
     assert_eq!(validate(&sample_package()), vec![]);
@@ -320,7 +309,6 @@ fn validate_checks_the_file_paths() {
             path: path.to_owned(),
             content: String::new(),
         });
-        // The last path duplicates the first file; every other one is unsafe.
         assert_eq!(
             validate(&pkg),
             vec![SkillIssue::UnsafePath(path.to_owned())],
@@ -358,10 +346,6 @@ fn validate_counts_files_and_total_size() {
     let total = 170 * MAX_FILE_BYTES as u64 + pkg.body.len() as u64;
     assert_eq!(validate(&pkg), vec![SkillIssue::TooLarge(total)]);
 }
-
-// ---------------------------------------------------------------------------------------------
-// Folder import
-// ---------------------------------------------------------------------------------------------
 
 fn write_file(root: &Path, rel: &str, data: &[u8]) {
     let path = root.join(rel);
@@ -841,10 +825,6 @@ fn a_symbolic_link_as_skill_md_is_not_a_skill() {
     assert_eq!(import.issues, vec![SkillIssue::MissingSkillMd]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Zip import
-// ---------------------------------------------------------------------------------------------
-
 fn deflated() -> SimpleFileOptions {
     SimpleFileOptions::default().compression_method(CompressionMethod::Deflated)
 }
@@ -881,15 +861,12 @@ fn import_zip(entries: &[(&str, &[u8])]) -> SkillImport {
     read_zip_bytes(&zip_bytes(entries)).unwrap()
 }
 
-/// Positions of `signature` in `bytes`.
 fn find_all(bytes: &[u8], signature: &[u8]) -> Vec<usize> {
     (0..bytes.len().saturating_sub(signature.len() - 1))
         .filter(|&i| bytes[i..].starts_with(signature))
         .collect()
 }
 
-/// Rewrites a field of every central directory header (`offset` from its start) and, when given,
-/// of the local header (`local_offset`).
 fn patch_zip(bytes: &mut [u8], offset: usize, local_offset: Option<usize>, value: &[u8]) {
     for at in find_all(bytes, b"PK\x01\x02") {
         bytes[at + offset..at + offset + value.len()].copy_from_slice(value);
@@ -1094,9 +1071,7 @@ fn a_zip_bomb_that_lies_about_its_size_is_refused_as_corrupt() {
         ("assets/zeros.bin", vec![0u8; 8 * 1024 * 1024]),
     ] {
         let mut bytes = zip_bytes(&[("SKILL.md", GOOD.as_bytes()), (path, &bomb)]);
-        // Central directory, uncompressed size: claim 10 bytes for every entry.
         patch_zip(&mut bytes, 24, None, &10u32.to_le_bytes());
-        // Reading stops at the first byte past the claimed size.
         assert!(
             matches!(read_zip_bytes(&bytes), Err(SkillError::Zip(_))),
             "{path}"
@@ -1160,7 +1135,6 @@ fn an_entry_with_an_unsupported_method_is_skipped() {
             ("references/odd.md", b"text that cannot be unpacked"),
         ],
     );
-    // Entries are in order: SKILL.md first. Give only the second a method nobody supports.
     let central = find_all(&bytes, b"PK\x01\x02");
     let local = find_all(&bytes, b"PK\x03\x04");
     bytes[central[1] + 10..central[1] + 12].copy_from_slice(&17u16.to_le_bytes());
@@ -1186,7 +1160,6 @@ fn a_skill_md_with_an_unsupported_method_is_an_error() {
 #[test]
 fn damaged_archives_are_errors() {
     let good = zip_bytes_with(stored(), &[("SKILL.md", GOOD.as_bytes())]);
-    // Not a zip, empty, cut off.
     assert!(matches!(
         read_zip_bytes(b"not a zip at all"),
         Err(SkillError::Zip(_))
@@ -1196,7 +1169,6 @@ fn damaged_archives_are_errors() {
         read_zip_bytes(&good[..good.len() / 2]),
         Err(SkillError::Zip(_))
     ));
-    // A flipped bit in the stored text fails its checksum.
     let mut corrupt = good.clone();
     let at = find_all(&corrupt, b"nginx-ops")[0];
     corrupt[at] ^= 0x01;
@@ -1240,10 +1212,6 @@ fn an_archive_file_over_the_cap_is_refused() {
     file.set_len(MAX_ZIP_BYTES + 1).unwrap();
     assert!(matches!(read_zip(&path), Err(SkillError::Zip(m)) if m.contains("16 MB")));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Export and round trip
-// ---------------------------------------------------------------------------------------------
 
 fn zip_entry_names(path: &Path) -> Vec<String> {
     let archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();

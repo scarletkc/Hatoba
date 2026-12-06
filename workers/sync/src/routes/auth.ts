@@ -9,7 +9,6 @@ import { readBase64Secret, readDevice, readJsonBody } from "../validate";
 
 export const authRoutes = new Hono<AppEnv>();
 
-/** Exchanges `auth_key` (derived from the master password) for a 30-day session. */
 authRoutes.post("/login", rateLimit("login"), limitBody(MAX_BODY_BYTES_SMALL), async (c) => {
   const body = await readJsonBody(c);
   const authKey = readBase64Secret(body, "auth_key", SECRET_KEY_BYTES);
@@ -25,11 +24,6 @@ authRoutes.post("/login", rateLimit("login"), limitBody(MAX_BODY_BYTES_SMALL), a
   return c.json({ session_token: session.token, expires_at: session.expiresAt });
 });
 
-/**
- * Account recovery with the recovery code. Returns the wrapped recovery key (so the client can
- * recover the vault key) and a 15-minute restricted session that may only call
- * `PUT /v1/vault/password`.
- */
 authRoutes.post("/recover", rateLimit("recover"), limitBody(MAX_BODY_BYTES_SMALL), async (c) => {
   const body = await readJsonBody(c);
   const recoveryAuth = readBase64Secret(body, "recovery_auth", SECRET_KEY_BYTES);

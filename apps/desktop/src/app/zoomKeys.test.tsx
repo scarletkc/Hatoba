@@ -33,7 +33,6 @@ function render(platform: Platform = "windows") {
   unmount = () => root.unmount();
 }
 
-/** Ctrl+wheel over `id`; says whether the page's own handling was kept from it. */
 function ctrlWheel(id: string, deltaY: number): boolean {
   const e = new WheelEvent("wheel", { deltaY, ctrlKey: true, bubbles: true, cancelable: true });
   document.getElementById(id)!.dispatchEvent(e);
@@ -42,7 +41,7 @@ function ctrlWheel(id: string, deltaY: number): boolean {
 
 const fontSize = () => useTermSettings.getState().settings.font_size;
 
-describe("Ctrl+wheel (TERM-13)", () => {
+describe("Ctrl+wheel", () => {
   it("changes the font of the terminal under the pointer, before xterm sees it", () => {
     render();
     let xtermSaw = 0;

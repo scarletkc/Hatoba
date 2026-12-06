@@ -6,23 +6,15 @@ use regex_syntax::hir::{Class, Hir, HirKind, Look};
 
 use crate::tools::GrepArgs;
 
-/// Lines of context `grep` shows at most before and after a matching line.
 pub const MAX_CONTEXT: u64 = 100;
 
-/// AI-48: a pattern as the host's `rg` and `grep -E` get it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pattern {
-    /// The pattern as the model wrote it, which `rg` reads.
     pub rg: String,
-    /// The same pattern for `grep -E`, where the host has no `rg`; `Err` says what in it only
-    /// `rg` can run.
     pub extended: Result<String, &'static str>,
-    /// Letter case is ignored: asked for, or by a `(?i)` that starts the pattern, which `grep -E`
-    /// gets as `-i`.
     pub ignore_case: bool,
 }
 
-/// What only `rg` can run, for the message where the host has none.
 pub(super) const MULTILINE: &str = "a search across lines (multiline)";
 pub(super) const UNICODE_CLASS: &str = "Unicode classes such as \\p{L}";
 pub(super) const FLAGS: &str = "inline flags other than a (?i) that starts the pattern";
@@ -35,11 +27,6 @@ pub(super) const ASCII_CLASS: &str = "[:ascii:]";
 const SPECIAL_RANGE: &str = "a range that starts or ends with ] - ^ or [";
 pub(super) const CONTROL: &str = "a carriage return or NUL";
 
-/// AI-48: `pattern`, a regular expression as `rg` reads it (Rust's `regex` syntax), checked as
-/// `rg` checks it, and translated for `grep -E` where the host has no `rg`, for the same lines:
-/// `\d`, `\s` and `\w` and their negations as POSIX classes, `(?:…)` and named groups as plain
-/// ones, lazy repetitions as greedy ones, which match the same lines, a leading `(?i)` as `-i`,
-/// and escapes as `grep -E` reads them. An error is the message for the model.
 pub fn pattern(given: &str, ignore_case: bool, multiline: bool) -> Result<Pattern, String> {
     if given.is_empty() {
         return Err("The pattern is empty, so nothing was searched.".to_owned());
@@ -91,8 +78,8 @@ fn invalid(kind: &impl Display, span: &ast::Span) -> String {
     )
 }
 
-/// Takes out a `(?i)` that starts the pattern, also when it starts the first of its alternatives,
-/// which it covers too: whether there was one. One inside a group covers only the group.
+/// Also takes it out when it starts the first of its alternatives, which it covers too. One inside
+/// a group covers only the group.
 fn strip_case_flag(ast: &mut Ast) -> bool {
     match ast {
         Ast::Flags(set) if is_case_flag(&set.flags) => {
@@ -163,7 +150,6 @@ fn takes_line_break(hir: &Hir) -> bool {
     }
 }
 
-/// Appends `ast` as `grep -E` reads it.
 fn extended(ast: &Ast, out: &mut String) -> Result<(), &'static str> {
     match ast {
         Ast::Empty(_) => {}
@@ -256,7 +242,6 @@ fn extended(ast: &Ast, out: &mut String) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// The members of a bracket expression, gathered to be written as POSIX reads them.
 #[derive(Default)]
 struct Bracket {
     negated: bool,
@@ -395,8 +380,6 @@ impl Bracket {
     }
 }
 
-/// The lines of context before and after each matching line that `args` ask for: `-B` and `-A`,
-/// or `context` for either, at most [`MAX_CONTEXT`] each.
 #[must_use]
 pub fn context(args: &GrepArgs) -> (u32, u32) {
     let lines = |side: Option<u64>| {

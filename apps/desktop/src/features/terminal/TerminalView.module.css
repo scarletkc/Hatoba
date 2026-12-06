@@ -28,7 +28,7 @@
   overflow: hidden;
 }
 
-/* No transforms here: they would break the IME composition window position (TERM-02). */
+/* No transforms here: they would break the IME composition window position. */
 .term {
   position: absolute;
   inset: 0;

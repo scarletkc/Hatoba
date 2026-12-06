@@ -43,7 +43,6 @@ fn ai_prefs_default_to_manual_and_unknown_values_fall_back() {
     assert!(!prefs.ai_notifications);
     assert_eq!(prefs.ai_panel_width, 520);
 
-    // AI-47: Auto is a mode of its own.
     let prefs = LocalPrefs::from_stored(r#"{"ai_permission_mode":"auto"}"#);
     assert_eq!(prefs.ai_permission_mode, AiPermissionMode::Auto);
 

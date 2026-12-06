@@ -1,8 +1,8 @@
-//! Signed updates (spec §11). Every GitHub release carries a `latest.json`, from which the Tauri
-//! updater installs the installer it names, and only when the installer's signature matches the
-//! public key in tauri.conf.json. A stable version reads `latest.json` from the endpoint there,
-//! which is the latest stable release; a prerelease version reads it from the newest release,
-//! prereleases included. A copy that a package manager installed leaves updates to it.
+//! Every GitHub release carries a `latest.json`, from which the Tauri updater installs the
+//! installer it names, and only when the installer's signature matches the public key in
+//! tauri.conf.json. A stable version reads `latest.json` from the endpoint there, which is the
+//! latest stable release; a prerelease version reads it from the newest release, prereleases
+//! included. A copy that a package manager installed leaves updates to it.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,9 +19,7 @@ use crate::dto::{AvailableUpdate, PackageManager, UpdateCheck, UpdateProgress};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::{AppState, MutexExt};
 
-/// The release page of version X.Y.Z is this followed by X.Y.Z.
 const RELEASE_PAGE: &str = "https://github.com/scarletkc/Hatoba/releases/tag/v";
-/// Where a prerelease version finds the newest release.
 const GITHUB: Releases<'static> = Releases {
     api: "https://api.github.com/repos/scarletkc/Hatoba/releases?per_page=20",
     downloads: "https://github.com/scarletkc/Hatoba/releases/download/",
@@ -32,14 +30,12 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The installer download has no overall time limit; it fails when no data arrives for this long.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
-/// Download progress reaches the WebView at most this often.
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 /// A package manager that installs Hatoba writes its name to a file with this name in the
 /// resource folder: beside `Hatoba.exe` on Windows, `/usr/lib/Hatoba` on Linux. Scoop's manifest
 /// writes `scoop`, as it does for other Tauri apps, and the AUR package `aur`.
 const PACKAGE_MANAGER_MARKER: &str = "managed-by-package-manager";
 
-/// The update the last check found, and whether it is being installed.
 #[derive(Default)]
 pub struct Updates {
     found: Mutex<Option<Update>>,
@@ -59,7 +55,6 @@ struct Releases<'a> {
     downloads: &'a str,
 }
 
-/// Checks for a release newer than the running version and keeps it for [`install`].
 pub async fn check<R: Runtime>(app: &AppHandle<R>, updates: &Updates) -> AppResult<UpdateCheck> {
     check_with(app, updates, &GITHUB, before_exit(app)).await
 }
@@ -110,8 +105,6 @@ async fn check_with<R: Runtime>(
     Ok(check)
 }
 
-/// Downloads the update the last check found, checks its signature, and runs its installer,
-/// which closes Hatoba and starts the new version. Returns only when that fails.
 pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
     if package_manager(app).is_some() {
         // The installer would put a second copy beside the package manager's, or overwrite its
@@ -151,7 +144,6 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
     app.restart()
 }
 
-/// The package manager that installed this copy, from the marker it left.
 pub fn package_manager<R: Runtime>(app: &AppHandle<R>) -> Option<PackageManager> {
     package_manager_in(&app.path().resource_dir().ok()?)
 }
@@ -171,20 +163,19 @@ fn package_manager_in(dir: &Path) -> Option<PackageManager> {
     })
 }
 
-/// SSH-13: the proxy of this device's own connections, while the vault is unlocked.
+/// The proxy of this device's own connections, while the vault is unlocked.
 fn app_proxy<R: Runtime>(app: &AppHandle<R>) -> Option<reqwest::Proxy> {
     app.try_state::<AppState>()
         .and_then(|st| st.app_proxy.reqwest())
 }
 
-/// The updater, whose check and download go through [`app_proxy`] as it is when each starts.
 fn updater<R: Runtime>(
     app: &AppHandle<R>,
     endpoint: Url,
     before_exit: impl Fn() + Send + Sync + 'static,
 ) -> AppResult<Updater> {
     // The update a check finds keeps this client setup until it installs, so it holds no proxy,
-    // whose password must not outlive the unlocked vault (SEC-01).
+    // whose password must not outlive the unlocked vault.
     let handle = app.clone();
     app.updater_builder()
         .endpoints(vec![endpoint])
@@ -216,8 +207,6 @@ fn describe(update: &Update) -> AvailableUpdate {
     }
 }
 
-/// Downloads the installer and checks its signature, reporting progress at most every
-/// [`PROGRESS_INTERVAL`] and always once the last byte arrived.
 async fn download(update: &Update, report: impl Fn(UpdateProgress)) -> AppResult<Vec<u8>> {
     let mut downloaded = 0u64;
     let mut reported: Option<Instant> = None;
@@ -238,7 +227,6 @@ async fn download(update: &Update, report: impl Fn(UpdateProgress)) -> AppResult
         .map_err(classify)
 }
 
-/// Holds [`Updates::installing`] for one install, so a second request does not start another.
 struct Installing<'a>(&'a AtomicBool);
 
 impl<'a> Installing<'a> {
@@ -273,7 +261,6 @@ async fn no_release(endpoint: Url, proxy: Option<reqwest::Proxy>) -> AppResult<(
     }
 }
 
-/// The first endpoint in the updater's configuration.
 fn configured_endpoint<R: Runtime>(app: &AppHandle<R>) -> AppResult<Url> {
     let endpoint = app
         .config()
@@ -302,8 +289,6 @@ struct Asset {
     browser_download_url: String,
 }
 
-/// The `latest.json` of the newest release, prereleases included, or `None` when no release
-/// carries one.
 async fn newest_manifest(
     releases: &Releases<'_>,
     proxy: Option<reqwest::Proxy>,
@@ -346,8 +331,6 @@ fn pick_manifest(list: &[Release], downloads: &str) -> Option<Url> {
         .and_then(|(_, url)| url.parse().ok())
 }
 
-/// The client of the requests beside the updater's, through `proxy`, or the system proxy without
-/// one.
 fn client(proxy: Option<reqwest::Proxy>) -> AppResult<reqwest::Client> {
     // reqwest is built without a bundled crypto provider; this installs the ring provider that
     // hatoba-core's sync transport and the updater also use. Whichever installs it first wins,
@@ -413,8 +396,6 @@ mod tests {
     const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTQmtXOEN1bmlZYXZDMTNSbGdqcU5sWjRFSUVZY0twQTI2NThPRmYxR2FuaGhRRDJOemVET0Y0TDR3ejlEQ0ZqTlpBLzFzcGRWSjEwT2s2WWVhMHI4Mi9oTnIySTNZTFFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkxNTM2Nzc5CWZpbGU6aW5zdGFsbGVyLmV4ZQl2ZXJzaW9uOjAuMi4wCm1IdlhLdVlYMFFHMzIwSFdpU0VIVDMvUzZkNUtEdHg5QkRveitqbFFtWGtuUkl1VGM5QnZYejVtU25hUThsTXI5alFnU1ROdTg4RXJRbFgxZ0g0REJ3PT0K";
     const INSTALLER: &[u8] = b"Hatoba 0.2.0 installer stand-in\n";
 
-    /// An app at version 0.1.0 whose updater reads `endpoint`, configured like tauri.conf.json
-    /// apart from the test key and the plain-HTTP endpoint.
     fn app(endpoint: &str) -> tauri::App<MockRuntime> {
         app_at("0.1.0", endpoint)
     }
@@ -438,8 +419,6 @@ mod tests {
             .expect("build the mock app")
     }
 
-    /// A manifest like the one `release.mjs publish` writes, with an entry for every platform the
-    /// tests may run on.
     fn manifest(server: &MockServer, version: &str) -> Value {
         let platform =
             json!({ "signature": SIGNATURE, "url": format!("{}/installer.exe", server.uri()) });
@@ -716,7 +695,6 @@ mod tests {
         assert!(Installing::start(&flag).is_ok());
     }
 
-    /// GitHub's list of releases as `api` on `server`, each release with the given assets.
     async fn list_releases(server: &MockServer, releases: Value) {
         Mock::given(method("GET"))
             .and(path("/releases"))

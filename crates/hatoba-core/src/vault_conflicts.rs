@@ -1,5 +1,3 @@
-//! Sync conflict log queries and loser restoration on [`Vault`].
-
 use crate::crypto::{self, Aad};
 use crate::error::{Error, Result};
 use crate::model::Item;
@@ -8,11 +6,7 @@ use crate::sync::conflict::{ConflictEntry, Resolution};
 use crate::vault::Vault;
 
 impl Vault {
-    /// Conflicts resolved automatically, newest first, with both versions decrypted (P1 UI).
     /// A message part is returned without its `data`.
-    ///
-    /// # Errors
-    /// [`Error::Locked`], storage errors.
     pub fn conflicts(&self, unreviewed_only: bool) -> Result<Vec<ConflictEntry>> {
         let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
         Ok(self
@@ -23,27 +17,17 @@ impl Vault {
             .collect())
     }
 
-    /// Number of conflicts the user has not reviewed.
     #[must_use]
     pub fn unreviewed_conflict_count(&self) -> u64 {
         self.store.unreviewed_conflict_count().unwrap_or(0)
     }
 
-    /// Marks a conflict as seen.
-    ///
-    /// # Errors
-    /// Storage errors.
     pub fn mark_conflict_reviewed(&mut self, id: i64) -> Result<()> {
         self.store.mark_conflict_reviewed(id)?;
         Ok(())
     }
 
     /// Re-applies the version that lost a conflict as a fresh local edit (so it syncs and wins).
-    /// Returns the affected item id and marks the conflict reviewed.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] for an unknown conflict; [`Error::Decrypt`]
-    /// if the losing version can no longer be read.
     pub fn restore_conflict_loser(&mut self, id: i64) -> Result<String> {
         let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
         // Only here is a message part's `data` kept: restoring has to write it back.
@@ -71,8 +55,7 @@ impl Vault {
     }
 }
 
-/// Decrypts both sides of a logged conflict. `None` for a row whose resolution this build does
-/// not know. A side that cannot be read is `None` in the entry.
+/// `None` for a row whose resolution this build does not know.
 fn conflict_entry(
     key: &[u8; 32],
     row: ConflictRow,

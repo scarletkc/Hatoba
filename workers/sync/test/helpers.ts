@@ -4,7 +4,6 @@ import type { Bindings } from "../src/env";
 
 export const SETUP_TOKEN = env.SETUP_TOKEN as string;
 
-/** Test key material: 32 bytes of a single repeated value, as standard base64. */
 export const key32 = (fill: number): string => btoa(String.fromCharCode(...new Uint8Array(32).fill(fill)));
 export const AUTH_KEY = key32(1);
 export const RECOVERY_AUTH = key32(2);
@@ -30,7 +29,6 @@ export interface CallOptions {
   body?: string;
   headers?: Record<string, string>;
   ip?: string;
-  /** Run against a custom environment instead of the Worker under test. */
   env?: Partial<Bindings>;
 }
 
@@ -107,7 +105,6 @@ export async function login(deviceId = "device-a", authKey = AUTH_KEY, deviceNam
   return res.body as { session_token: string; expires_at: number };
 }
 
-/** Sets up the vault and returns a logged-in session token. */
 export async function loggedIn(deviceId = "device-a"): Promise<string> {
   await setupVault();
   return (await login(deviceId)).session_token;

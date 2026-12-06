@@ -3,22 +3,17 @@ import { create } from "zustand";
 import { api } from "@/ipc/api";
 import type { AnyHostView, GroupView, HostView, KeyView, ProxyView, TagCount, TelnetHostView } from "@/ipc/types";
 
-/**
- * Decrypted-vault metadata shown across the app (group counts, host list, key pickers).
- * Contains no secrets — only the DTOs the backend chooses to expose.
- */
+/** Contains no secrets, only the DTOs the backend chooses to expose. */
 interface VaultData {
   loaded: boolean;
   hosts: HostView[];
-  /** Telnet hosts (§7.6), listed with the SSH hosts but kept apart from what only SSH hosts have. */
+  /** Listed with the SSH hosts but kept apart from what only SSH hosts have. */
   telnetHosts: TelnetHostView[];
   groups: GroupView[];
   tags: TagCount[];
   keys: KeyView[];
-  /** Saved proxies (SSH-13). */
   proxies: ProxyView[];
   reload(): Promise<void>;
-  /** Re-reads only the SSH and Telnet hosts, for the device-local fields a connection updates (HOST-06, HOST-11). */
   reloadHosts(): Promise<void>;
   clear(): void;
 }
@@ -73,7 +68,6 @@ export function telnetHostById(id: string | null | undefined): TelnetHostView | 
   return id ? useVaultData.getState().telnetHosts.find((h) => h.id === id) : undefined;
 }
 
-/** The SSH and Telnet hosts together, for what names a host whichever it is (TELNET-01). */
 export function useAllHosts(): AnyHostView[] {
   const hosts = useVaultData((st) => st.hosts);
   const telnetHosts = useVaultData((st) => st.telnetHosts);

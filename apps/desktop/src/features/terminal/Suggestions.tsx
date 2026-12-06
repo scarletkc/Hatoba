@@ -13,8 +13,8 @@ import s from "./Suggestions.module.css";
 const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
 
 /**
- * TERM-14: the rest of a command, dimmed after the cursor. Each character takes its own cells, so the
- * text lines up with the terminal's grid, and what does not fit on the cursor's row is cut.
+ * Each character takes its own cells, so the text lines up with the terminal's grid, and what does not
+ * fit on the cursor's row is cut.
  */
 export function SuggestionGhost({ session, area }: { session: LiveSession; area: RefObject<HTMLDivElement | null> }) {
   const suggestion = useSyncExternalStore(session.subscribeSuggestion, () => session.suggestion);
@@ -56,16 +56,10 @@ export function SuggestionGhost({ session, area }: { session: LiveSession; area:
   );
 }
 
-/** At most this many rows; typing more narrows them. */
 const MAX_ROWS = 200;
 const WIDTH = 480;
 const MAX_HEIGHT = 300;
 
-/**
- * TERM-14: the list of the tab's commands that Ctrl+Shift+Space (⌘⇧Space) opens at the cursor. Typing
- * filters it, ↑ and ↓ select, Enter, Tab or a click types the command in place of what was typed without
- * running it, Shift+Delete removes it from the history, and Esc or a click elsewhere closes the list.
- */
 export function SuggestionList({ session, onClose }: { session: LiveSession; onClose: () => void }) {
   const t = useT();
   const locked = useOverlaysLocked();
@@ -97,7 +91,6 @@ export function SuggestionList({ session, onClose }: { session: LiveSession; onC
     input.current?.focus();
   }, [pos]);
 
-  // The selected row stays in view as ↑ and ↓ move it.
   useEffect(() => {
     ref.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);

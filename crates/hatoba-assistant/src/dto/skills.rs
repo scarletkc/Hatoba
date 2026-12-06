@@ -3,9 +3,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-// ───────────────────────── AI assistant: skills (§13.8) ─────────────────────────
-//
-// Skill text reaches the model as instructions; it is never logged (SEC-04), so the types that
+// Skill text reaches the model as instructions; it is never logged, so the types that
 // carry it print only sizes.
 
 #[derive(Clone, Serialize, Deserialize, Type, PartialEq, Eq)]
@@ -35,8 +33,8 @@ pub struct SkillView {
     pub updated_at: i64,
 }
 
-/// A memory of the AI assistant (AI-53): a global one, with neither `host_id` nor `local`, or a
-/// host memory of a saved host or of a computer's local terminal.
+/// A global memory has neither `host_id` nor `local`; otherwise it is a host memory of a
+/// saved host or of a computer's local terminal.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiMemoryView {
     pub id: String,
@@ -48,7 +46,7 @@ pub struct AiMemoryView {
     pub updated_at: i64,
 }
 
-/// A memory to save from Settings → AI (AI-53), in the scope `host_id` and `local` name, as in
+/// A memory to save from Settings → AI, in the scope `host_id` and `local` name, as in
 /// [`AiMemoryView`].
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct AiMemoryInput {
@@ -66,11 +64,10 @@ pub struct SkillDetail {
     /// `SKILL.md` without its frontmatter.
     pub body: String,
     pub files: Vec<SkillFileView>,
-    /// Other frontmatter fields, kept for export. They change nothing (AI-27).
+    /// Other frontmatter fields, kept for export. They change nothing.
     pub frontmatter_keys: Vec<String>,
 }
 
-/// The built-in `hatoba` skill (AI-34), read-only.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct BuiltinSkillView {
     pub name: String,
@@ -107,7 +104,6 @@ impl fmt::Debug for SkillInput {
     }
 }
 
-/// Why a skill cannot be imported or saved (AI-27).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum SkillIssue {
@@ -138,7 +134,7 @@ pub enum SkillIssue {
     },
 }
 
-/// Why a file dropped on the AI panel is not attached (AI-35): the panel's own reasons.
+/// Why a file dropped on the AI panel is not attached: the panel's own reasons.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DroppedFileRefusal {
@@ -152,8 +148,7 @@ pub enum DroppedFileRefusal {
     Unreadable,
 }
 
-/// A text file dropped on the AI panel (AI-35), named by its base name only, never its path (a
-/// path can name the local user).
+/// Named by its base name only, never its path (a path can name the local user).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum DroppedFile {
@@ -167,7 +162,6 @@ pub enum DroppedFile {
     },
 }
 
-/// One entry of a directory on the tab's host, for the panel's `@` menu (AI-51).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiHostEntry {
     pub name: String,
@@ -175,11 +169,9 @@ pub struct AiHostEntry {
     pub dir: bool,
 }
 
-/// Why a path on the tab's host cannot be listed or attached (AI-51).
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AiHostRefusal {
-    /// The tab is not connected.
     Disconnected,
     NotFound,
     /// Read: a directory. List: not a directory.
@@ -195,7 +187,6 @@ pub enum AiHostRefusal {
     Failed,
 }
 
-/// A directory on the tab's host (AI-51): its entries, or why it cannot be listed.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum AiHostListing {
@@ -213,7 +204,6 @@ pub enum AiHostListing {
     },
 }
 
-/// A text file on the tab's host for an `@` mention (AI-51), or why it cannot be attached.
 #[derive(Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum AiHostFile {
@@ -239,14 +229,14 @@ impl fmt::Debug for AiHostFile {
     }
 }
 
-/// An enabled skill the panel's `/` menu offers as a command (AI-50), the built-in one included.
+/// An enabled skill the panel's `/` menu offers as a command, the built-in one included.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiSkillCommand {
     pub name: String,
     pub description: String,
 }
 
-/// What an import would save, shown before saving (AI-27). Importable when `issues` is empty.
+/// Importable when `issues` is empty.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct SkillImportPreview {
     /// `None` when `SKILL.md` is missing or unreadable.
@@ -260,6 +250,6 @@ pub struct SkillImportPreview {
     pub issues: Vec<SkillIssue>,
     /// A saved skill with the same name, which the user may replace (or rename the new one).
     pub existing_id: Option<String>,
-    /// The name is the built-in skill's (AI-34): the skill can be imported only under another.
+    /// The name is the built-in skill's: the skill can be imported only under another.
     pub reserved_name: bool,
 }

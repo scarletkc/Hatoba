@@ -1,11 +1,8 @@
-//! A Telnet connection behind a terminal tab (TELNET-02): one task reads the server, answers its
-//! commands, types the saved credentials at the login prompts, and batches the output as SSH
-//! output is batched (§10.3), every 8 ms or once 32 KB have built up, into a bounded channel. When
-//! the WebView falls behind, the channel fills and the server is no longer read, so about 4 MB is
-//! held at most. Writes go out on a task of their own, so a server that stops reading never stalls
-//! the output; once 1 MB of the client's own protocol replies waits for such a server, the
-//! connection closes. While the server leaves echo or line editing to the client, the input goes
-//! through [`LineDiscipline`], whose echo joins the output.
+//! Output is batched as SSH output is batched, every 8 ms or once 32 KB have built up, into a
+//! bounded channel. When the WebView falls behind, the channel fills and the server is no longer
+//! read, so about 4 MB is held at most. Writes go out on a task of their own, so a server that
+//! stops reading never stalls the output; once 1 MB of the client's own protocol replies waits for
+//! such a server, the connection closes.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -24,22 +21,18 @@ use crate::login::{AutoLogin, LOGIN_WINDOW, LastLine};
 const FLUSH_INTERVAL: Duration = Duration::from_millis(8);
 const FLUSH_BYTES: usize = 32 * 1024;
 const EVENT_CAPACITY: usize = 128;
-/// How much of the client's protocol replies may wait to go out before the server is taken to have
-/// stopped reading. A server that keeps sending option offers while it reads nothing would
-/// otherwise grow them without end. The user's input does not count: a large paste waits as long
-/// as it needs.
+/// A server that keeps sending option offers while it reads nothing would otherwise grow them
+/// without end. The user's input does not count: a large paste waits as long as it needs.
 const OUT_LIMIT: usize = 1024 * 1024;
-/// Why the connection closed when [`OUT_LIMIT`] was reached.
 const STALLED: &str = "The server stopped reading what Hatoba sends.";
 
-/// What a Telnet tab sends.
 #[derive(Debug)]
 pub enum TelnetEvent {
-    /// Output, in order.
     Data(Bytes),
-    /// The connection ended, closed by either side when `error` is `None`. Always the last
-    /// event.
-    Closed { error: Option<String> },
+    /// Always the last event.
+    Closed {
+        error: Option<String>,
+    },
 }
 
 enum Command {
@@ -49,7 +42,6 @@ enum Command {
     Close,
 }
 
-/// A running Telnet connection. Dropping it, or [`close`](Self::close), closes the connection.
 pub struct TelnetSession {
     commands: mpsc::UnboundedSender<Command>,
     /// Set by [`stop_login`](Self::stop_login). The task reads it before it types, so output
@@ -58,10 +50,6 @@ pub struct TelnetSession {
 }
 
 impl TelnetSession {
-    /// Starts the protocol on `stream`, a connection to the server, with a window of `cols` ×
-    /// `rows`, and returns the session and its events. With `negotiate`, as on the Telnet port,
-    /// the client opens the option negotiation ([`Telnet::start`]); otherwise it only answers the
-    /// server's.
     pub fn start<S>(
         stream: S,
         cols: u16,
@@ -94,7 +82,6 @@ impl TelnetSession {
         )
     }
 
-    /// Sends the terminal's input to the server, in order with earlier input.
     pub fn write(&self, data: Vec<u8>) -> Result<(), TelnetError> {
         if data.is_empty() {
             return Ok(());
@@ -104,20 +91,17 @@ impl TelnetSession {
             .map_err(|_| TelnetError::Closed)
     }
 
-    /// Tells the server the terminal's new size, when it asked for it (NAWS).
     pub fn resize(&self, cols: u16, rows: u16) {
         let _ = self.commands.send(Command::Resize { cols, rows });
     }
 
-    /// Stops typing the saved login and wipes it, as when the vault locks (SEC-03); the
-    /// connection stays.
+    /// Stops typing the saved login and wipes it, as when the vault locks; the connection stays.
     pub fn stop_login(&self) {
         self.login_stopped.store(true, Ordering::SeqCst);
         // The command wipes the credentials, also while the server sends nothing.
         let _ = self.commands.send(Command::StopLogin);
     }
 
-    /// Closes the connection.
     pub fn close(&self) {
         let _ = self.commands.send(Command::Close);
     }
@@ -198,11 +182,8 @@ async fn run<S>(
             command = commands.recv() => match command {
                 Some(Command::Input(data)) => {
                     login.typed(&data);
-                    // While the server does not echo, the client does, but not at a password
-                    // prompt, and keeps a line until Enter unless the server takes characters.
                     let echo = !telnet.server_echoes();
                     let edit = echo && !telnet.server_suppresses_go_ahead();
-                    // A line at a time, as a paste can bring several.
                     for piece in data.split_inclusive(|&b| b == b'\r' || b == b'\n') {
                         hidden |= screen.asks_password();
                         let typed = line.input(piece, echo && !hidden, edit);
@@ -212,7 +193,6 @@ async fn run<S>(
                             return;
                         }
                         if piece.ends_with(b"\r") || piece.ends_with(b"\n") {
-                            // The prompt has its answer.
                             hidden = false;
                             screen.clear();
                         }
@@ -246,26 +226,20 @@ async fn run<S>(
     let _ = events.send(TelnetEvent::Closed { error }).await;
 }
 
-/// What waits to go out to the server: bytes, and whether they are a protocol reply, which counts
-/// against [`OUT_LIMIT`].
 type Outgoing = (Vec<u8>, bool);
 
 struct Outbox {
     tx: mpsc::UnboundedSender<Outgoing>,
-    /// The protocol replies' bytes that wait.
     queued: Arc<AtomicUsize>,
 }
 
 impl Outbox {
-    /// Queues what the user typed, or a window size or login they caused.
     fn send(&self, data: Vec<u8>) {
         if !data.is_empty() {
             let _ = self.tx.send((data, false));
         }
     }
 
-    /// Queues a reply to the server's commands; `false` when more than [`OUT_LIMIT`] of replies
-    /// would then wait.
     fn reply(&self, data: Vec<u8>) -> bool {
         if data.is_empty() {
             return true;
@@ -295,8 +269,6 @@ async fn write_loop<W: AsyncWrite>(
     Ok(())
 }
 
-/// Adds output for the terminal to what has built up, and sends it when it is due. `false` once
-/// nobody listens.
 async fn show(
     pending: &mut BytesMut,
     flush_at: &mut Option<Instant>,
@@ -316,7 +288,6 @@ async fn show(
     true
 }
 
-/// Sends what has built up, at most [`FLUSH_BYTES`] an event. `false` once nobody listens.
 async fn send_pending(pending: &mut BytesMut, events: &mpsc::Sender<TelnetEvent>) -> bool {
     while !pending.is_empty() {
         let n = pending.len().min(FLUSH_BYTES);
@@ -364,7 +335,6 @@ mod tests {
         let login = AutoLogin::new(Some("admin".into()), Some("pw".into()));
         let (session, mut events) = TelnetSession::start(client, 80, 24, true, login);
 
-        // The client's offers come first.
         assert_eq!(read_some(&mut server).await[..3], [255, 251, 31]);
 
         server.write_all(b"login: ").await.unwrap();
@@ -426,7 +396,6 @@ mod tests {
         let (client, mut server) = duplex(4096);
         let (_session, mut events) =
             TelnetSession::start(client, 80, 24, true, AutoLogin::new(None, None));
-        // The server reads nothing, and offers an option it is refused, over and over.
         tokio::spawn(async move {
             let offer = [255u8, 251, 99].repeat(4096);
             for _ in 0..200 {
@@ -455,7 +424,6 @@ mod tests {
         let (session, mut events) =
             TelnetSession::start(client, 80, 24, true, AutoLogin::new(None, None));
         read_some(&mut server).await;
-        // The server echoes and takes characters, so the paste goes as it is typed.
         server.write_all(&[255, 251, 1, 255, 251, 3]).await.unwrap();
         server.write_all(b"$ ").await.unwrap();
         assert_eq!(next_data(&mut events).await, b"$ ");
@@ -478,7 +446,6 @@ mod tests {
         let mut buf = [0u8; 64];
         let sent = tokio::time::timeout(Duration::from_millis(300), server.read(&mut buf)).await;
         assert!(sent.is_err(), "the client sent {sent:?}");
-        // The server's own requests are answered.
         server.write_all(&[255, 253, 31]).await.unwrap();
         assert_eq!(
             read_some(&mut server).await,
@@ -579,7 +546,6 @@ mod tests {
         let (client, mut server) = duplex(4096);
         let (session, mut events) =
             TelnetSession::start(client, 80, 24, false, AutoLogin::new(None, None));
-        // It echoes, but never suppresses go-ahead.
         server.write_all(&[255, 251, 1]).await.unwrap();
         server.write_all(b"> ").await.unwrap();
         assert_eq!(next_data(&mut events).await, b"> ");

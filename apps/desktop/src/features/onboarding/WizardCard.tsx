@@ -3,7 +3,6 @@ import { Icon } from "@hatoba/ui";
 import { cx } from "@/lib/cx";
 import s from "./WizardCard.module.css";
 
-/** Step indicator: ✓ done · filled current · outlined upcoming. */
 export function Steps({ labels, current }: { labels: string[]; current: number }) {
   return (
     <ol className={s.steps}>
@@ -28,7 +27,6 @@ export function Steps({ labels, current }: { labels: string[]; current: number }
   );
 }
 
-/** The 540px card used by every first-launch step. */
 export function WizardCard({
   steps,
   current,

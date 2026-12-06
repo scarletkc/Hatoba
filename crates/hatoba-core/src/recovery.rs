@@ -1,8 +1,6 @@
-//! The recovery code (spec §4.1, VAULT-02).
-//!
 //! The code is 128 random bits. For display it is extended with a 4-byte checksum
 //! (`SHA-256(secret)[0..4]`) so typos are caught locally, then written as 32 Crockford Base32
-//! characters in eight groups of four: `K7QF-2M9X-…`.
+//! characters in eight groups of four.
 //!
 //! Two independent keys are derived from the secret with HKDF-SHA256:
 //! * `recovery_key` (`info = "hatoba/recovery/v1"`) wraps the vault key;
@@ -17,16 +15,12 @@ use zeroize::Zeroizing;
 use crate::crypto::{Key32, hkdf_sha256, random_bytes};
 use crate::error::{Error, Result};
 
-/// Length of the random secret in bytes (128 bits).
 pub const SECRET_LEN: usize = 16;
 const CHECKSUM_LEN: usize = 4;
 const CODE_BYTES: usize = SECRET_LEN + CHECKSUM_LEN;
-/// Number of Base32 characters in a code: 20 bytes = 160 bits = 32 characters.
 pub const CODE_CHARS: usize = 32;
-/// Characters per displayed group.
 pub const GROUP_LEN: usize = 4;
 
-/// Crockford's alphabet: no `I`, `L`, `O`, `U`.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 fn checksum(secret: &[u8; SECRET_LEN]) -> [u8; CHECKSUM_LEN] {
@@ -36,7 +30,6 @@ fn checksum(secret: &[u8; SECRET_LEN]) -> [u8; CHECKSUM_LEN] {
     out
 }
 
-/// Encodes 20 bytes as exactly 32 Crockford Base32 characters (no separators).
 fn encode_base32(bytes: &[u8; CODE_BYTES]) -> Zeroizing<String> {
     let mut out = Zeroizing::new(String::with_capacity(CODE_CHARS));
     let mut acc: u16 = 0;
@@ -54,7 +47,6 @@ fn encode_base32(bytes: &[u8; CODE_BYTES]) -> Zeroizing<String> {
     out
 }
 
-/// Maps one input character to its 5-bit value, applying Crockford's aliases.
 fn symbol_value(c: char) -> Option<u8> {
     let c = match c.to_ascii_uppercase() {
         'I' | 'L' => '1',
@@ -65,23 +57,17 @@ fn symbol_value(c: char) -> Option<u8> {
     u8::try_from(idx).ok()
 }
 
-/// A recovery code. Holds the 128-bit secret and wipes it on drop.
 pub struct RecoveryCode {
     secret: Zeroizing<[u8; SECRET_LEN]>,
 }
 
 impl RecoveryCode {
-    /// Generates a fresh code from the OS CSPRNG.
-    ///
-    /// # Errors
-    /// [`Error::Random`] if the OS generator fails.
     pub fn generate() -> Result<Self> {
         let mut secret = Zeroizing::new([0u8; SECRET_LEN]);
         getrandom::fill(&mut *secret).map_err(|_| Error::Random)?;
         Ok(Self { secret })
     }
 
-    /// Wraps an existing secret (used by tests and by `recover`).
     #[must_use]
     pub fn from_secret(secret: [u8; SECRET_LEN]) -> Self {
         Self {
@@ -89,11 +75,8 @@ impl RecoveryCode {
         }
     }
 
-    /// Parses user input. Case-insensitive; spaces and dashes are ignored; `I`/`L` read as `1`
-    /// and `O` as `0`; `U` and any other character are rejected; the checksum must match.
-    ///
-    /// # Errors
-    /// [`Error::WrongRecoveryCode`] for any malformed input or checksum mismatch.
+    /// Case-insensitive; spaces and dashes are ignored; `I`/`L` read as `1` and `O` as `0`; `U` and
+    /// any other character are rejected; the checksum must match.
     pub fn parse(input: &str) -> Result<Self> {
         let mut bytes = Zeroizing::new([0u8; CODE_BYTES]);
         let mut acc: u16 = 0;
@@ -130,13 +113,11 @@ impl RecoveryCode {
         Ok(Self { secret })
     }
 
-    /// The raw 128-bit secret.
     #[must_use]
     pub fn secret(&self) -> &[u8; SECRET_LEN] {
         &self.secret
     }
 
-    /// The code as shown to the user: eight dash-separated groups of four characters.
     #[must_use]
     pub fn grouped(&self) -> Zeroizing<String> {
         let mut raw = [0u8; CODE_BYTES];
@@ -155,20 +136,18 @@ impl RecoveryCode {
         out
     }
 
-    /// The final group, which the UI asks the user to re-type to confirm they saved the code.
+    /// The UI asks the user to re-type it to confirm they saved the code.
     #[must_use]
     pub fn last_group(&self) -> String {
         let grouped = self.grouped();
         grouped.rsplit('-').next().unwrap_or_default().to_owned()
     }
 
-    /// `HKDF(secret, "hatoba/recovery/v1")`: wraps the vault key.
     #[must_use]
     pub fn recovery_key(&self) -> Key32 {
         hkdf_sha256(&*self.secret, "hatoba/recovery/v1")
     }
 
-    /// `HKDF(secret, "hatoba/recovery-auth/v1")`: authenticates recovery to the Worker.
     #[must_use]
     pub fn recovery_auth(&self) -> Key32 {
         hkdf_sha256(&*self.secret, "hatoba/recovery-auth/v1")
@@ -195,10 +174,6 @@ impl PartialEq for RecoveryCode {
 
 impl Eq for RecoveryCode {}
 
-/// Fresh random secret bytes (exposed for callers that need a one-off random block).
-///
-/// # Errors
-/// [`Error::Random`] if the OS generator fails.
 pub fn random_secret() -> Result<[u8; SECRET_LEN]> {
     random_bytes::<SECRET_LEN>()
 }
@@ -264,7 +239,6 @@ mod tests {
     fn crockford_aliases() {
         let code = fixed();
         let shown = code.to_string();
-        // Replace every '1' by 'l' / 'I' and every '0' by 'o' / 'O': must still parse.
         let aliased = shown.replace('1', "l").replace('0', "O");
         assert_ne!(aliased, shown);
         assert_eq!(RecoveryCode::parse(&aliased).unwrap(), code);
