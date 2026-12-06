@@ -28,7 +28,9 @@ export function createAiModel(ctx: AiMockCtx) {
       let args: Record<string, unknown> = {};
       try {
         args = JSON.parse(pending.arguments) as Record<string, unknown>;
-      } catch {}
+      } catch {
+        // cut-off arguments name nothing
+      }
       const named = [args.command, args.path, args.url, args.text].find((x) => typeof x === "string") as
         string | undefined;
       const what = named ? `\`${named.split("\n")[0]}\`` : `\`${pending.name}\``;
@@ -63,7 +65,9 @@ export function createAiModel(ctx: AiMockCtx) {
           const tool = status.tools.find((x) => !x.always_allow) ?? status.tools[0];
           if (status.state === "running" && tool) return call(tool.name, args);
         }
-      } catch {}
+      } catch {
+        // fall through to a tool no server offers
+      }
     }
     return call("mcp__github__list_issues", { repo: "scarletkc/Hatoba", state: "open" });
   }

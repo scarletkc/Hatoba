@@ -37,7 +37,9 @@ export async function enterUnlocked() {
   await useVaultData.getState().reload();
   try {
     useApp.getState().setSync(await api.sync_status());
-  } catch {}
+  } catch {
+    /* sync status is optional */
+  }
   void useApp.getState().refreshVault();
   useApp.setState({ phase: "unlocked" });
 }

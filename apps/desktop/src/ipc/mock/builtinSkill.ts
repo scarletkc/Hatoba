@@ -26,7 +26,9 @@ export async function builtinSkill(version: string, enabled: boolean): Promise<B
   let description = /^description:\s*(.*)$/m.exec(yaml)?.[1] ?? "";
   try {
     if (quoted) description = JSON.parse(quoted) as string;
-  } catch {}
+  } catch {
+    // keep the raw line
+  }
   return {
     name: "hatoba",
     description,

@@ -1108,7 +1108,9 @@ export function createAiExtensionsMock(emit: Emit, deps: AiExtensionsDeps): AiEx
         const parsed: unknown = JSON.parse(args);
         if (parsed && typeof parsed === "object" && typeof (parsed as { tool?: unknown }).tool === "string")
           name = (parsed as { tool: string }).tool;
-      } catch {}
+      } catch {
+        // Not JSON: names no tool.
+      }
       const tool = name ? toolInfo(name) : null;
       return { tool, runs: tool !== null };
     },

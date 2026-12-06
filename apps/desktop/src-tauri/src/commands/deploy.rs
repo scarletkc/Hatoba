@@ -188,7 +188,7 @@ pub fn deploy_cancel(state: State<'_, AppState>, handle: String) {
     state.deploy.end(&handle);
 }
 
-/// The master password step after a deployment: Flow A step 3 (§6.6) with the Worker URL and the
+/// The master password step after a deployment: Flow A (§6.6) with the Worker URL and the
 /// setup token from the deployment, then deletes the `SETUP_TOKEN` secret and ends the deployment.
 #[tauri::command]
 #[specta::specta]

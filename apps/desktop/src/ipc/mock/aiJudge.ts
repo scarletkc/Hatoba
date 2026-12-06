@@ -99,7 +99,9 @@ export function createAiJudge(ctx: AiMockCtx): Pick<HatobaApi, "ai_judge"> {
           let args: Record<string, unknown> = {};
           try {
             args = JSON.parse(shown.arguments) as Record<string, unknown>;
-          } catch {}
+          } catch {
+            // cut-off arguments name nothing
+          }
           const answers = mockAnswers(c, shown.name, args);
           verdict = {
             provider_id: judge.provider_id,

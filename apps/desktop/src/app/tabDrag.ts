@@ -191,7 +191,9 @@ export class TabDrag {
     if (!d.started) return;
     try {
       d.el.releasePointerCapture(d.pointerId);
-    } catch {}
+    } catch {
+      // Already released.
+    }
     this.putBack(d);
   };
 

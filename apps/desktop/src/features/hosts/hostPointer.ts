@@ -400,7 +400,9 @@ export class HostPointer {
     for (const el of p.dimmed) delete el.dataset.dragging;
     try {
       this.site.list()?.releasePointerCapture(p.pointerId);
-    } catch {}
+    } catch {
+      // Already released.
+    }
   }
 }
 

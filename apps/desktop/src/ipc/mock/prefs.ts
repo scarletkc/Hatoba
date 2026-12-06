@@ -47,7 +47,9 @@ export function readStoredPrefs(read: () => string | null): LocalPrefs {
   let stored: unknown = null;
   try {
     stored = JSON.parse(read() ?? "null");
-  } catch {}
+  } catch {
+    // Unreadable prefs are all defaults.
+  }
   const prefs: Record<string, unknown> = { ...PREFS };
   if (stored && typeof stored === "object") {
     for (const [key, value] of Object.entries(stored)) {
