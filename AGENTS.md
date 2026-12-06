@@ -45,8 +45,8 @@ of the first three.
 
 ## Rules every change follows
 
-- The [spec](docs/hatoba-spec.md#0-scope-and-conventions) defines the scope, the architecture, the
-  data formats, the sync protocol and the security model, and the implementation follows it.
+- The rules in the [spec](docs/hatoba-spec.md#0-scope-and-conventions) bind the code: the core
+  principles, the security model, the data formats and the sync protocol.
   [Out of scope](docs/hatoba-spec.md#12-out-of-scope) lists what Hatoba doesn't do.
 - [Open a pull request](CONTRIBUTING.md#open-a-pull-request) lists what each change keeps to: UI
   from the shared components and design tokens, copy in the locale files, the spec and the other
@@ -57,6 +57,20 @@ of the first three.
   [Keep the coding agents' skill short](docs/development.md#keep-the-coding-agents-skill-short).
 - A change to the sync Worker raises its version:
   [Raise the Worker version](docs/development.md#raise-the-worker-version).
+
+## Docs and comments
+
+Stated only here.
+
+- The code is the source of truth for what Hatoba does. When a doc or a comment describes it
+  differently, the code wins: fix or delete the description. Rules are the opposite case: code that
+  breaks a core principle, the security model, or a format or protocol that older apps and Workers
+  depend on is a bug in the code.
+- Don't write into a doc how the code works: such text is out of date as soon as the code changes.
+  Docs hold what can't be read from the code: how to build, use and release the app, rules and
+  scope, the contracts with what is deployed separately, and why a decision was made.
+- Comments say why, not what: a reason, an invariant, a trap, or a fact about an external system.
+  Before writing a comment that explains what code does, try a better name or a smaller function.
 
 ## Copy and UI
 
