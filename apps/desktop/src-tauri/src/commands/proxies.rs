@@ -5,7 +5,7 @@ use hatoba_core::vault::Vault;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use crate::convert::proxy_view;
+use crate::convert::{proxy_view, proxy_views};
 use crate::dto::{LocalPrefs, ProxyInput, ProxyKind, ProxyView};
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -101,11 +101,7 @@ pub fn proxy_from_input(input: &ProxyInput, existing: Option<&Proxy>) -> AppResu
 #[specta::specta]
 pub fn proxies_list(state: State<'_, AppState>) -> AppResult<Vec<ProxyView>> {
     state.with_unlocked(|v| {
-        let mut proxies: Vec<ProxyView> = v
-            .proxies()
-            .iter()
-            .map(|(id, p)| proxy_view(id, p, v))
-            .collect();
+        let mut proxies = proxy_views(v);
         proxies.sort_by_cached_key(|p| p.name.to_lowercase());
         Ok(proxies)
     })

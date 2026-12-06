@@ -386,8 +386,121 @@ impl Item {
     /// # Errors
     /// [`Error::Format`] for invalid JSON or an unknown `type` (e.g. written by a newer app).
     pub fn from_plaintext(bytes: &[u8]) -> Result<Self> {
-        serde_json::from_slice(bytes).map_err(|_| Error::Format("unreadable item".into()))
+        Self::from_plaintext_inner(bytes, false)
     }
+
+    /// Parses plaintext JSON for the in-memory item map, skipping `AiMessage.data` without
+    /// allocating or unescaping it (spec §13.7).
+    pub(crate) fn from_plaintext_stripped(bytes: &[u8]) -> Result<Self> {
+        Self::from_plaintext_inner(bytes, true)
+    }
+
+    fn from_plaintext_inner(bytes: &[u8], strip_message_data: bool) -> Result<Self> {
+        // `Item` is internally tagged (`#[serde(tag = "type")]`), which forces serde to buffer the
+        // whole JSON into `serde::Content` first. When `"type"` is the first field (as produced by
+        // `to_plaintext`), dispatch directly to the variant struct with zero intermediate AST.
+        if let Some(kind) = peek_leading_type(bytes) {
+            let parsed = match kind {
+                "host" => serde_json::from_slice(bytes).map(Self::Host),
+                "telnet_host" => serde_json::from_slice(bytes).map(Self::TelnetHost),
+                "group" => serde_json::from_slice(bytes).map(Self::Group),
+                "key" => serde_json::from_slice(bytes).map(Self::Key),
+                "known_host" => serde_json::from_slice(bytes).map(Self::KnownHost),
+                "forward" => serde_json::from_slice(bytes).map(Self::Forward),
+                "snippet" => serde_json::from_slice(bytes).map(Self::Snippet),
+                "proxy" => serde_json::from_slice(bytes).map(Self::Proxy),
+                "ai_provider" => serde_json::from_slice(bytes).map(Self::AiProvider),
+                "search_provider" => serde_json::from_slice(bytes).map(Self::SearchProvider),
+                "ai_conversation" => serde_json::from_slice(bytes).map(Self::AiConversation),
+                "ai_message" if strip_message_data => {
+                    serde_json::from_slice::<AiMessageHeader>(bytes)
+                        .map(|h| Self::AiMessage(h.into_message()))
+                }
+                "ai_message" => serde_json::from_slice(bytes).map(Self::AiMessage),
+                "skill" => serde_json::from_slice(bytes).map(Self::Skill),
+                "skill_file" => serde_json::from_slice(bytes).map(Self::SkillFile),
+                "mcp_server" => serde_json::from_slice(bytes).map(Self::McpServer),
+                "ai_memory" => serde_json::from_slice(bytes).map(Self::AiMemory),
+                "settings" => serde_json::from_slice(bytes).map(Self::Settings),
+                _ => return Err(Error::Format("unreadable item".into())),
+            };
+            return parsed.map_err(|_| Error::Format("unreadable item".into()));
+        }
+        let mut item: Self =
+            serde_json::from_slice(bytes).map_err(|_| Error::Format("unreadable item".into()))?;
+        if strip_message_data {
+            item.strip_message_data();
+        }
+        Ok(item)
+    }
+}
+
+/// Header-only projection of [`AiMessage`] used when loading the in-memory item map; `data` is
+/// skipped in-place by serde_json without allocating or unescaping up to 40 KB of conversation
+/// content.
+#[derive(Deserialize)]
+#[serde(default)]
+#[derive(Default)]
+struct AiMessageHeader {
+    conversation_id: String,
+    entry_id: String,
+    part: u32,
+    part_count: u32,
+    updated_at: i64,
+}
+
+impl AiMessageHeader {
+    fn into_message(self) -> AiMessage {
+        AiMessage {
+            conversation_id: self.conversation_id,
+            entry_id: self.entry_id,
+            part: self.part,
+            part_count: self.part_count,
+            data: String::new(),
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+/// Extracts the value of `"type"` when it appears as the first field of a JSON object and holds a
+/// plain unescaped ASCII string.
+fn peek_leading_type(bytes: &[u8]) -> Option<&str> {
+    let skip_ws = |mut i: usize| -> usize {
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t' | b'\r' | b'\n') {
+            i += 1;
+        }
+        i
+    };
+    let mut i = skip_ws(0);
+    if bytes.get(i) != Some(&b'{') {
+        return None;
+    }
+    i = skip_ws(i + 1);
+    const KEY: &[u8] = b"\"type\"";
+    if !bytes.get(i..)?.starts_with(KEY) {
+        return None;
+    }
+    i = skip_ws(i + KEY.len());
+    if bytes.get(i) != Some(&b':') {
+        return None;
+    }
+    i = skip_ws(i + 1);
+    if bytes.get(i) != Some(&b'"') {
+        return None;
+    }
+    let start = i + 1;
+    let mut end = start;
+    while end < bytes.len() {
+        let b = bytes[end];
+        if b == b'"' {
+            return std::str::from_utf8(&bytes[start..end]).ok();
+        }
+        if b == b'\\' || b < 0x20 {
+            return None;
+        }
+        end += 1;
+    }
+    None
 }
 
 /// An [`io::Write`](std::io::Write) that only counts.
