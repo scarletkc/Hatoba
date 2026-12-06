@@ -56,6 +56,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
 }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+// The tab's terminal, whose last lines a `send_input` call's judge and hard rules read.
 const screen = vi.hoisted(() => ({ rows: ["$ "] }));
 vi.mock("@/session/session", async (importActual) => {
   const line = (text: string) => ({ isWrapped: false, translateToString: () => text });

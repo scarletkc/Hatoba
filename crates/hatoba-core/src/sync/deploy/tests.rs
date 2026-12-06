@@ -17,6 +17,7 @@ const TOKEN: &str = "cf-deploy-token-for-tests";
 const API: &str = "/client/v4";
 const VERSION: &str = "0.3.0";
 const MIGRATION: &str = include_str!("../../../../../workers/sync/migrations/0001_init.sql");
+/// The bundle of the upgrade tests: the next Worker version, with one more migration.
 const NEXT_VERSION: &str = "0.4.0";
 const NEXT_MIGRATION: (&str, &str) = (
     "0002_item_hints.sql",

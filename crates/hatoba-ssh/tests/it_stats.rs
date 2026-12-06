@@ -8,6 +8,7 @@ use common::*;
 use hatoba_ssh::{ServerStats, SshErrorKind, StatsEvent};
 use tokio::sync::mpsc;
 
+/// Whether the script reads this system: the harness's sshd runs on this machine.
 const READ: bool = cfg!(any(target_os = "linux", target_os = "macos"));
 
 macro_rules! server {

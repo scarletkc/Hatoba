@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TabDrag, dropIndex, shiftOf, type Slot } from "./tabDrag";
 import { useTabs } from "./tabs";
 
+// Three tabs 100, 60 and 80 px wide, 2 px apart.
 const slots: Slot[] = [
   { left: 0, width: 100 },
   { left: 102, width: 60 },

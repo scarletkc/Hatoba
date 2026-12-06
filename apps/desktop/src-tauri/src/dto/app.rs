@@ -27,22 +27,27 @@ pub struct AppInfo {
 #[serde(rename_all = "snake_case")]
 pub enum PackageManager {
     Scoop,
+    /// The `hatoba-bin` package in the Arch User Repository.
     Aur,
+    /// One that Hatoba has no instructions for.
     Other,
 }
 
-/// Off while maximized, fullscreen or tiled, and off without a compositor. The WebView mirrors it
-/// to `:root[data-floating]`; `window_floating` reports the same value.
+/// Whether the Linux main window shows its painted chrome right now: off while maximized,
+/// fullscreen or tiled, and off without a compositor. The WebView mirrors it to
+/// `:root[data-floating]`; `window_floating` reports the same value.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "window://chrome")]
 pub struct WindowChromeEvent {
     pub floating: bool,
 }
 
+///: the close button asks whether to hide the window to the tray or quit.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "window://close-prompt")]
 pub struct ClosePromptEvent;
 
+///: the tray menu's **Update to vX.Y.Z** was clicked.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "tray://update")]
 pub struct TrayUpdateEvent;
@@ -55,11 +60,14 @@ pub struct TrayMenuInput {
     pub lock: String,
     pub quit: String,
     pub can_lock: bool,
+    /// **Update to vX.Y.Z** while a check has found a newer release; without it the menu has no
+    /// such item.
     pub update: Option<String>,
     pub can_update: bool,
     pub forwards: String,
     pub copy_address: String,
     pub stop_forward: String,
+    /// Where a remote forward listens, with `{addr}` for its address on the server.
     pub on_server: String,
     pub socks_proxy: String,
 }
@@ -72,6 +80,9 @@ pub struct NotificationInput {
     pub target: NotificationTarget,
 }
 
+/// What a notification is about, which a click on it shows: a tab, and in it a conversation, or
+/// a saved host whose forwards stopped. The click brings the window back and sends this to the
+/// WebView.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "app://notification-click")]
 pub struct NotificationTarget {
@@ -80,6 +91,7 @@ pub struct NotificationTarget {
     pub host_id: Option<String>,
 }
 
+/// A second launch handed its arguments to this window; `launch_take` returns them.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "app://launch")]
 pub struct LaunchEvent;
@@ -97,6 +109,7 @@ pub struct CliCommandView {
     pub access: bool,
 }
 
+/// What a program did through the `hatoba` command, newest first in Settings → General.
 /// Kept in memory until the vault locks.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct CliActivity {
@@ -104,9 +117,11 @@ pub struct CliActivity {
     pub kind: CliActivityKind,
     pub host_id: String,
     pub host_name: String,
+    /// The command, or the file's source and target.
     pub detail: String,
     pub started_at: i64,
     pub state: CliActivityState,
+    /// The exit status of a command that ended.
     pub status: Option<i32>,
     pub error: Option<String>,
 }
@@ -142,6 +157,7 @@ pub struct UpdateCheck {
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AvailableUpdate {
     pub version: String,
+    /// The release notes in Markdown.
     pub notes: Option<String>,
     /// Unix ms.
     pub published_at: Option<i64>,
@@ -151,10 +167,8 @@ pub struct AvailableUpdate {
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum UpdateProgress {
-    Downloading {
-        downloaded: u64,
-        total: Option<u64>,
-    },
+    /// Bytes downloaded so far, and the installer's size when the server sent it.
+    Downloading { downloaded: u64, total: Option<u64> },
     /// The download passed the signature check. Hatoba closes, and the installer starts it again.
     Installing,
 }
@@ -180,6 +194,7 @@ pub enum LockReason {
 #[tauri_specta(event_name = "ai://mcp-status")]
 pub struct McpStatusEvent(pub McpServerStatus);
 
+/// The event's type in TypeScript is `McpServerStatus` itself.
 impl Type for McpStatusEvent {
     fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
         McpServerStatus::definition(types)

@@ -14,13 +14,20 @@ pub enum VaultState {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct VaultStatus {
     pub state: VaultState,
+    /// Consecutive failed unlock attempts.
     pub failed_attempts: u32,
+    /// While throttled, the next attempt is allowed at this time.
     pub retry_at: Option<i64>,
     pub sync_kind: SyncKind,
+    /// Windows Hello or Touch ID is available on this device.
     pub biometric_available: bool,
+    /// Biometric unlock is enrolled for this vault.
     pub biometric_enabled: bool,
+    ///: a PIN is set on this device.
     pub pin_enabled: bool,
+    /// The PIN also works after the app restarts.
     pub pin_persist: bool,
+    /// The PIN can unlock now (the lock screen asks for it instead of the master password).
     pub pin_unlock: bool,
 }
 
@@ -36,8 +43,11 @@ pub enum AuthKind {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyMode {
+    /// This device's default proxy, if it has one.
     DeviceDefault,
+    /// No proxy.
     Direct,
+    /// The saved proxy in `proxy_id`.
     Proxy,
 }
 
@@ -55,13 +65,16 @@ pub struct HostView {
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place.
+    /// The place in the hosts page's custom order, shared with Telnet hosts: lower comes first, and
+    /// 0 (no place yet) after every place.
     pub sort: i64,
     pub jump_host_id: Option<String>,
     /// With a jump host, the jump host's choice applies instead.
     pub proxy_mode: ProxyMode,
+    /// The saved proxy, when `proxy_mode` is `proxy`.
     pub proxy_id: Option<String>,
     pub note: String,
+    /// What the AI assistant is told about the host.
     pub ai_notes: String,
     pub updated_at: i64,
     /// Device-local, never synced.
@@ -69,10 +82,13 @@ pub struct HostView {
     /// The server's operating system from its SSH identification string on the last connection from
     /// this device, such as `ubuntu`. Device-local, like `last_connected_at`.
     pub os: Option<String>,
+    /// The host's terminals show the server's resource usage on this device.
     /// Device-local, like `last_connected_at`, and off until turned on.
     pub show_stats: bool,
-    /// Device-local, like `last_connected_at`, and on until turned off.
+    /// The dashboard shows the host on this device. Device-local, like `last_connected_at`, and on
+    /// until turned off.
     pub dashboard: bool,
+    /// Environment variables the terminal asks the server to set.
     pub env: Vec<HostEnvVar>,
 }
 
@@ -121,6 +137,7 @@ pub struct TelnetHostView {
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
+    /// The place in the hosts page's custom order, as for SSH hosts.
     pub sort: i64,
     pub proxy_mode: ProxyMode,
     pub proxy_id: Option<String>,
@@ -157,7 +174,7 @@ pub struct GroupView {
     pub name: String,
     pub parent_id: Option<String>,
     pub sort: i32,
-    /// Device-local, and on until turned off.
+    /// The dashboard shows the group's hosts on this device. Device-local, and on until turned off.
     pub dashboard: bool,
 }
 
@@ -192,30 +209,37 @@ pub struct ImportPreview {
     /// The file, folder or registry key the hosts were read from; `None` when nothing was found
     /// where the client keeps its sessions.
     pub location: Option<String>,
+    /// The client encrypted the file, so nothing could be read from it.
     pub encrypted: bool,
     pub candidates: Vec<ImportCandidate>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ImportCandidate {
+    /// Identifies it within the source, for `hosts_import`.
     pub id: String,
     pub name: String,
     pub address: String,
     pub port: u16,
     pub username: String,
+    /// The folder it is in, its names joined by ` / `.
     pub folder: Option<String>,
     /// The private key file an import with keys reads: the first one that exists, otherwise the
     /// first one listed.
     pub identity_file: Option<String>,
+    /// Whether `identity_file` exists, so that importing keys would read it.
     pub identity_file_found: bool,
     /// The client keeps the private key itself, so it is not imported; the key's name there, or
     /// empty when the session does not name it.
     pub kept_key: Option<String>,
+    /// The jump host: a `ProxyJump` value, another session's name, or gateways.
     pub jump: Option<String>,
+    /// The proxy it imports, such as `SOCKS5 127.0.0.1:1080`.
     pub proxy: Option<String>,
     /// A proxy setting that is not imported, such as `ProxyCommand …`: the host connects
     /// without it.
     pub skipped_proxy: Option<String>,
+    /// A host with the same name exists.
     pub exists: bool,
 }
 
@@ -247,6 +271,7 @@ pub struct ProxyView {
     pub kind: ProxyKind,
     pub address: String,
     pub port: u16,
+    /// Empty when the proxy needs no sign-in.
     pub username: String,
     /// It can be replaced but never read back.
     pub has_password: bool,
@@ -288,6 +313,7 @@ pub struct KeyView {
     pub has_passphrase: bool,
     pub created_at: i64,
     pub updated_at: i64,
+    /// IDs of the hosts that use this key.
     pub used_by: Vec<String>,
 }
 
@@ -296,6 +322,7 @@ pub struct KeyImportInput {
     pub name: String,
     /// Pasted private key text; ignored when `path` is set.
     pub private_key: Option<String>,
+    /// A file chosen in the native dialog, which Rust reads.
     pub path: Option<String>,
     pub passphrase: Option<String>,
 }

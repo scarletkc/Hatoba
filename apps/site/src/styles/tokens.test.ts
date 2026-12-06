@@ -22,6 +22,7 @@ function files(dir: string): string[] {
   });
 }
 
+/** Only the line breaks of `text`, so that line numbers stay right. */
 const lines = (text: string) => "\n".repeat(text.split("\n").length - 1);
 
 function css(path: string): string {

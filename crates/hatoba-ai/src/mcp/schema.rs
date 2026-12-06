@@ -763,6 +763,7 @@ mod tests {
 
     #[test]
     fn a_top_level_ref_is_resolved() {
+        // zod-to-json-schema with a name.
         let schema = json!({
             "$ref": "#/definitions/Args",
             "definitions": {
@@ -792,6 +793,7 @@ mod tests {
 
     #[test]
     fn top_level_unions_become_one_object() {
+        // A discriminated union, as zod emits it.
         let schema = json!({
             "anyOf": [
                 {

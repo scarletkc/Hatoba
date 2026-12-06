@@ -579,6 +579,7 @@ mod tests {
         );
         assert!(fix_up_missing_results(&fixed).is_empty());
 
+        // A server that reuses ids: the old result does not answer the new call.
         let reused = vec![
             assistant(vec![call("call_0")]),
             AiEntry::tool(0, "call_0", ToolStatus::Ok, "first"),
@@ -586,6 +587,7 @@ mod tests {
             assistant(vec![call("call_0")]),
         ];
         assert_eq!(fix_up_missing_results(&reused), vec!["call_0"]);
+        // A result stored before its call (out of order) never pairs with it.
         let early = vec![
             AiEntry::tool(0, "x", ToolStatus::Ok, "orphan"),
             assistant(vec![call("x")]),

@@ -28,6 +28,7 @@ pub struct SkillView {
     pub name: String,
     pub description: String,
     pub enabled: bool,
+    /// Paths of the files besides `SKILL.md`, sorted.
     pub files: Vec<String>,
     pub updated_at: i64,
 }
@@ -45,8 +46,11 @@ pub struct AiMemoryView {
     pub updated_at: i64,
 }
 
+/// A memory to save from Settings → AI, in the scope `host_id` and `local` name, as in
+/// [`AiMemoryView`].
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct AiMemoryInput {
+    /// `None` creates a memory.
     pub id: Option<String>,
     pub name: String,
     pub content: String,
@@ -68,14 +72,17 @@ pub struct SkillDetail {
 pub struct BuiltinSkillView {
     pub name: String,
     pub description: String,
+    /// `Settings.ai.builtin_skill_enabled`.
     pub enabled: bool,
     /// `SKILL.md` without its frontmatter, with the app's version filled in.
     pub body: String,
+    /// The files besides `SKILL.md`, sorted by path.
     pub files: Vec<SkillFileView>,
 }
 
 #[derive(Clone, Deserialize, Type)]
 pub struct SkillInput {
+    /// `None` creates a skill.
     pub id: Option<String>,
     pub name: String,
     pub description: String,
@@ -108,19 +115,26 @@ pub enum SkillIssue {
     FileTooLarge { path: String, size: u64 },
     UnsafePath { path: String },
     TooManyFiles { count: u64 },
+    /// More than 5 MB in total.
     TooLarge { bytes: u64 },
 }
 
+/// Why a file dropped on the AI panel is not attached: the panel's own reasons.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DroppedFileRefusal {
+    /// An image, which attachments do not take yet.
     Image,
+    /// Over 256 KB.
     TooLarge,
+    /// NUL bytes or invalid UTF-8.
     Binary,
+    /// Not a file, gone, or not readable.
     Unreadable,
 }
 
-/// Named by its base name only, never its path (a path can name the local user).
+/// A text file dropped on the AI panel, named by its base name only, never its path (a path can
+/// name the local user).
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum DroppedFile {
@@ -144,6 +158,7 @@ pub struct AiHostEntry {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum AiHostRefusal {
+    /// The tab is not connected.
     Disconnected,
     NotFound,
     /// Read: a directory. List: not a directory.
@@ -151,7 +166,9 @@ pub enum AiHostRefusal {
     /// A device, FIFO, socket or a symbolic link to nothing.
     NotRegular,
     PermissionDenied,
+    /// Over 256 KB.
     TooLarge,
+    /// NUL bytes or invalid UTF-8.
     Binary,
     /// The command failed or did not finish within 30 seconds.
     Failed,
@@ -164,7 +181,9 @@ pub enum AiHostListing {
         /// The path as the host resolved it: absolute, with `~/` and a relative path taken from
         /// the home directory.
         path: String,
+        /// Sorted by name.
         entries: Vec<AiHostEntry>,
+        /// Entries were left out: the listing passed its size limit.
         cut: bool,
     },
     Refused {
@@ -175,7 +194,11 @@ pub enum AiHostListing {
 #[derive(Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum AiHostFile {
-    Ok { path: String, text: String },
+    Ok {
+        /// The path as the host resolved it.
+        path: String,
+        text: String,
+    },
     Refused { reason: AiHostRefusal },
 }
 
@@ -191,6 +214,7 @@ impl fmt::Debug for AiHostFile {
     }
 }
 
+/// An enabled skill the panel's `/` menu offers as a command, the built-in one included.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiSkillCommand {
     pub name: String,
@@ -206,6 +230,7 @@ pub struct SkillImportPreview {
     pub body: Option<String>,
     pub files: Vec<SkillFileView>,
     pub frontmatter_keys: Vec<String>,
+    /// Files that are not UTF-8 text, which the import skips.
     pub skipped: Vec<String>,
     pub issues: Vec<SkillIssue>,
     /// A saved skill with the same name, which the user may replace (or rename the new one).

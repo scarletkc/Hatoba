@@ -654,6 +654,7 @@ impl Sample {
 mod tests {
     use super::*;
 
+    /// Two blocks as `stats.sh` printed them on Ubuntu, after a login script's greeting.
     const OUTPUT: &str = "\
 Welcome!
 @cpus 4
@@ -1016,6 +1017,7 @@ ext4 /dev/sdb1 500 400 100 80% /data
         assert!(parser.buf.is_empty());
     }
 
+    /// Two blocks as `stats.sh` printed them on macOS 26, the first with the filesystems.
     const DARWIN_OUTPUT: &str = "\
 @cpus 12
 @cpu

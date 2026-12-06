@@ -10,6 +10,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WORKER_DIR = join(ROOT, "workers/sync");
 const MIGRATIONS_DIR = join(WORKER_DIR, "migrations");
+/**
+ * Read by apps/desktop/src-tauri/build.rs, which embeds an empty bundle without an error when the
+ * file is missing, so a moved path breaks in-app deployment silently.
+ */
 export const OUTPUT = join(ROOT, "apps/desktop/src-tauri/gen/worker/bundle.json");
 
 export const FORMAT = 1;

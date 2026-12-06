@@ -509,6 +509,8 @@ pub trait StoreOps {
         Ok(())
     }
 
+    /// The dirty flag clears only while the stored envelope is still exactly what was pushed: an
+    /// edit made while the push was in flight stays dirty and is sent next round.
     fn mark_pushed(&self, id: &str, revision: u64, pushed_envelope: Option<&str>) -> Result<bool> {
         self.conn().execute(
             "UPDATE items SET revision = ?2, dirty = CASE WHEN envelope IS ?3 THEN 0 ELSE dirty END \
@@ -1294,6 +1296,7 @@ mod tests {
     fn local_columns_are_added_without_a_schema_bump() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("v.db");
+        // A database written by a build from before the `os` column.
         let conn = Connection::open(&path).unwrap();
         conn.execute_batch(
             "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);

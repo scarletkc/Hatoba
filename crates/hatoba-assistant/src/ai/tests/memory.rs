@@ -222,6 +222,7 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     let notes = format!("{permission}{screen}");
     let summary = |host: &str| AiEntry::summary(1, format!("{}SUMMARY", shown(host)));
 
+    // The first message showed web-1's memories, but the summary those of db-1.
     let earlier = [
         AiEntry::user(0, format!("{}hello", shown("web-1"))),
         summary("db-1"),

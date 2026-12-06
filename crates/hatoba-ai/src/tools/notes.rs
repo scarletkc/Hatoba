@@ -73,6 +73,7 @@ pub(super) fn section_body(text: &str, tag: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| escape_closing_tag(trimmed, tag))
 }
 
+/// Not escaped.
 #[must_use]
 pub fn model_label(id: &str, name: &str) -> String {
     let (id, name) = (id.trim(), name.trim());

@@ -629,6 +629,7 @@ mod tests {
 
     #[test]
     fn results_over_the_limit_are_refused() {
+        // Refused before the result is built: a megabyte of matches, each made 4,096 bytes.
         let many = file(&"a".repeat(MAX_FILE_BYTES as usize));
         let error = apply_edit("p", &many, &edit("a", &"b".repeat(4_096), true)).unwrap_err();
         assert!(error.contains("4294967296 bytes"), "{error}");

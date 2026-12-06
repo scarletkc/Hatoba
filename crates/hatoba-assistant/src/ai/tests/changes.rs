@@ -401,6 +401,8 @@ async fn writes_keep_their_snapshot_before_they_begin() {
     assert!(!small.dropped());
     small.ended(None);
 
+    // The size limit dropped the oldest: listed as such, and not revertible. (Each change above
+    // holds about 30 bytes.)
     let big = "x".repeat(usize::try_from(hatoba_core::AI_SNAPSHOTS_MAX_BYTES - 40).unwrap());
     lock(&f.vault)
         .ai_put_file_snapshot(&revert_key(&conv, &response, "big"), "{}", &big)

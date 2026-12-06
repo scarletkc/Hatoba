@@ -479,6 +479,7 @@ describe("Hatoba's notes", () => {
     const stored = composeMessage("why?", [], [edited, switched, created]);
     expect(stored.indexOf("<model_change")).toBe(0);
     expect(parseMessage(stored)).toEqual({ notes: [switched, edited, created], attachments: [], typed: "why?" });
+    // With other attributes, it is typed text.
     const odd = '<file_revert tool_call_id="x" path="/a">\nx\n</file_revert>\n\nq';
     expect(parseMessage(odd)).toEqual({ notes: [], attachments: [], typed: odd });
   });

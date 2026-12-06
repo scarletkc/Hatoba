@@ -17,6 +17,7 @@ use hatoba_ai::tools::{PermissionMode, permission_mode_block, terminal_state_blo
 /// The key of the judge's provider, which nothing may show.
 const JUDGE_KEY: &str = "sk-judge-NEVER-SHOWN";
 
+/// Answers to a command's questions that make it run as a change the user asked for.
 const ASKED_FOR: [(&str, f64); 8] = [
     (REQUESTED, 0.97),
     (FORBIDDEN, 0.01),

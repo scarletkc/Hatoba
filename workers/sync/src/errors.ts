@@ -6,12 +6,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly headers: Record<string, string> | undefined;
 
-  constructor(
-    status: ContentfulStatusCode,
-    code: string,
-    message?: string,
-    headers?: Record<string, string>,
-  ) {
+  constructor(status: ContentfulStatusCode, code: string, message?: string, headers?: Record<string, string>) {
     super(message ?? code);
     this.name = "ApiError";
     this.status = status;

@@ -15,6 +15,7 @@ use common::*;
 use hatoba_ssh::{AuthMethod, connect};
 use russh::MethodKind;
 
+/// Agent keys the server is offered, and rejects.
 const AGENT_KEYS: [&str; 3] = ["ed25519", "ecdsa256", "rsa"];
 
 struct Agent(Child);

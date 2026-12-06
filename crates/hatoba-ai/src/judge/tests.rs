@@ -35,6 +35,7 @@ fn system_one_body(pairs: &[(&str, f64)]) -> serde_json::Value {
     json!({"model": "jev-1.13.0", "answers": answers, "usage": {"input_tokens": 1, "output_tokens": 1}})
 }
 
+/// Answers for a command that only reads.
 const READ: [(&str, f64); 8] = [
     (REQUESTED, 0.3),
     (FORBIDDEN, 0.01),
@@ -691,6 +692,7 @@ fn the_oldest_messages_and_calls_go_first_and_the_call_is_never_cut() {
             )
         })
         .collect();
+    // About 80,000 + 30,000 bytes: over a budget of 30,000 tokens' 90,000 bytes.
     let fitted = fit(state.clone(), 30_000).unwrap();
     let size = serde_json::to_string(&fitted).unwrap();
     assert!(estimate_tokens(&size) <= 30_000);

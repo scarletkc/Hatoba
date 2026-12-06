@@ -1987,6 +1987,7 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
         assert_eq!(sent_arguments(&built.body, 2), ["{}"]);
     }
 
+    // Every shape of arguments that is not a JSON object becomes `{}`; objects stay as stored.
     let stored = [
         ("c1", "", "{}"),
         ("c2", "   ", "{}"),
@@ -2544,6 +2545,7 @@ fn anthropic_request_shapes_per_model_and_level() {
     let typed_sonnet = ModelSpec::new("claude-sonnet-5-5");
     let typed_opus = ModelSpec::new("claude-opus-4-8");
     let vendor = ModelSpec::new("deepseek-chat");
+    // (model, chosen level, `thinking`, effort sent)
     let cases = [
         (&opus_5_5, None, Some(&updates), None),
         (&opus_5_5, Some(Low), Some(&updates), Some("low")),

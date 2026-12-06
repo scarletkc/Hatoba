@@ -7,6 +7,7 @@ type Tr = (key: MessageKey, params?: Params) => string;
 type Recorded = Pick<AiConversationView, "host_id" | "quick_target"> &
   Partial<Pick<AiConversationView, "origin" | "local">>;
 
+/** A stored format: it must match what Rust's `local_name` writes. */
 const LOCAL_SUFFIX = " (local terminal)";
 
 export function localName(device: string): string {

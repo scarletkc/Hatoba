@@ -46,6 +46,7 @@ pub const NAMESPACE: &str = "hatoba";
 pub const NAMESPACE_DESCRIPTION: &str =
     "Hatoba's tools: the user's terminal and SSH hosts, files, the web, skills and MCP servers.";
 
+/// The scope that lets an access token use the ChatGPT plan.
 pub const PLAN_SCOPE: &str = "chatgpt.tokens.use.direct";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

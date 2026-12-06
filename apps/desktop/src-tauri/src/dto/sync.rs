@@ -35,10 +35,13 @@ pub struct SyncStatus {
     pub kind: SyncKind,
     /// The Worker's host, or `api.cloudflare.com` in D1 direct mode.
     pub endpoint: Option<String>,
+    /// D1 direct mode: the database's ID.
     pub database: Option<String>,
     pub state: SyncState,
     pub last_synced_at: Option<i64>,
+    /// Local changes not pushed yet.
     pub pending: u32,
+    /// Automatically resolved conflicts not reviewed yet.
     pub conflicts: u32,
     pub auto_sync: bool,
     pub message: Option<String>,
@@ -65,13 +68,16 @@ pub struct TooLargeItem {
 pub enum WorkerUpdateKind {
     /// Older than the bundled version: sync continues, and the update can be dismissed.
     Available,
+    /// Older than the minimum version, or a lower `api`: sync is paused.
     Required,
+    /// A newer `api` than this app speaks: sync is paused until Hatoba is updated.
     AppRequired,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct WorkerUpdate {
     pub kind: WorkerUpdateKind,
+    /// The version the Worker reports.
     pub version: String,
     /// The version "Update Worker" deploys; `None` in builds without the Worker bundle.
     pub bundled: Option<String>,
@@ -101,9 +107,11 @@ pub struct D1Database {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct SyncTestResult {
     pub ok: bool,
+    /// The remote already holds a vault.
     pub initialized: bool,
     pub version: Option<String>,
     pub latency_ms: Option<u32>,
+    /// D1 direct mode: the databases the token can see, to pick from once the token is verified.
     pub databases: Option<Vec<D1Database>>,
     pub error: Option<crate::error::AppError>,
 }
@@ -129,6 +137,8 @@ pub enum ConflictResolution {
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct ConflictField {
+    /// A field key the interface translates, such as `port`, `jump_host`, `tags`, `name` or
+    /// `state`.
     pub field: String,
     pub local: Option<String>,
     pub remote: Option<String>,
@@ -193,6 +203,7 @@ pub struct DeployStart {
     pub account_owned: bool,
     /// The accounts a user token reaches; empty when the user has to enter the account ID.
     pub accounts: Vec<CloudflareAccount>,
+    /// The default Worker and database names.
     pub worker_name: String,
     pub database_name: String,
 }
@@ -202,6 +213,7 @@ pub struct DeployTarget {
     pub account_id: String,
     pub worker_name: String,
     pub database_name: String,
+    /// The workers.dev subdomain to create when the account has none.
     pub subdomain: Option<String>,
 }
 
@@ -210,7 +222,9 @@ pub struct DeployTarget {
 pub enum DeployWorkerAction {
     Create,
     Update,
+    /// A Hatoba Worker whose database holds a vault: the deployment stops.
     HasVault,
+    /// A Worker the app does not recognize: the deployment stops.
     Foreign,
 }
 
@@ -218,10 +232,13 @@ pub enum DeployWorkerAction {
 #[serde(rename_all = "snake_case")]
 pub enum DeployDatabaseAction {
     Create,
+    /// An existing database with nothing but Hatoba's migrations.
     Use,
+    /// The database already bound to the Hatoba Worker.
     Bound,
 }
 
+/// What step 2 found, shown before anything is written.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct DeployPlan {
     /// The account's workers.dev subdomain; `None` means the user has to choose one.
@@ -255,6 +272,7 @@ pub enum DeployStepStatus {
     Skipped,
 }
 
+/// Sent on the `deploy_run` channel as each step starts and ends.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct DeployProgress {
     pub step: DeployStep,
@@ -263,7 +281,9 @@ pub struct DeployProgress {
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct UpgradeDefaults {
+    /// The Worker URL in the sync settings.
     pub url: String,
+    /// The account ID, when the app deployed the Worker.
     pub account_id: Option<String>,
     /// The Worker name: recorded when the app deployed it, or the first label of a workers.dev
     /// URL. `None` for a custom domain, where the user enters it.
@@ -283,19 +303,29 @@ pub struct UpgradeTarget {
 #[serde(rename_all = "snake_case")]
 pub enum UpgradeWorkerAction {
     Upgrade,
+    /// No Worker has the name: the upgrade stops.
     Missing,
+    /// A Worker the app does not recognize: the upgrade stops.
     Foreign,
+    /// A Hatoba Worker without a vault: the upgrade stops.
     NoVault,
+    /// The Worker is newer than the bundled version: the upgrade stops.
     Newer,
 }
 
+/// What step 2 of an upgrade found, shown before anything is written.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct UpgradePlan {
     pub worker: UpgradeWorkerAction,
+    /// The database bound to the Worker.
     pub database_name: Option<String>,
+    /// Migrations step 4 applies.
     pub migrations: u32,
+    /// Step 7 runs: the Worker URL is its workers.dev URL.
     pub route: bool,
+    /// The version the Worker URL reports, when it answers.
     pub version: Option<String>,
+    /// The version the upgrade deploys.
     pub bundled: String,
 }
 

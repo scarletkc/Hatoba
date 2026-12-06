@@ -758,6 +758,7 @@ mod tests {
     fn a_large_entry_splits_within_the_limits_and_reassembles() {
         let (mut vault, _clock) = vault();
         let conv = conversation(&mut vault, "big");
+        // About 300 KB of text; much of it escapes to two or six bytes, the rest is multi-byte.
         let body = nasty(110_000);
         let json = serde_json::to_string(&json!({"role":"tool","content":body})).unwrap();
         assert!(json.len() > 300 * 1024, "{} bytes", json.len());
@@ -945,6 +946,7 @@ mod tests {
         };
         assert_eq!(ids(&vault), [first.clone(), big.clone(), last.clone()]);
 
+        // Hide the second part of the big entry, as if it had not been synced yet.
         let (hidden_id, hidden) = {
             let (id, item) = vault
                 .items()
@@ -967,6 +969,7 @@ mod tests {
         assert_eq!(ids(&vault), [first.clone(), big.clone(), last.clone()]);
         assert_eq!(vault.ai_entries(&conv).unwrap()[1].json.as_str(), json);
 
+        // A part that cannot be read (here: its row is gone) skips the entry without failing.
         let other = {
             let (id, _) = vault
                 .items()

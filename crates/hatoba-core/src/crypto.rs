@@ -156,6 +156,7 @@ pub enum KdfAlg {
     Argon2id,
 }
 
+/// Argon2 version number 0x13 = 19, the only one supported.
 const ARGON2_VERSION: u32 = 19;
 /// Largest memory cost accepted from any source (512 MiB), so a hostile server cannot make a
 /// device allocate gigabytes.
@@ -176,11 +177,13 @@ pub struct KdfFloor {
 }
 
 impl KdfFloor {
+    /// Production floor: the spec defaults, `m = 64 MiB, t = 3, p = 1`.
     pub const PRODUCTION: Self = Self {
         m_kib: 64 * 1024,
         t: 3,
         p: 1,
     };
+    /// Structural minimum only, for unit tests.
     pub const RELAXED: Self = Self {
         m_kib: 8,
         t: 1,
@@ -1073,6 +1076,7 @@ mod tests {
         .unwrap();
         assert_eq!(&*buf, b"hello world");
 
+        // Long item id (> 128 bytes) falls back to heap AAD.
         let long_id = "x".repeat(200);
         let long_env = seal(&key, &Aad::item(&long_id), b"long-id")
             .unwrap()

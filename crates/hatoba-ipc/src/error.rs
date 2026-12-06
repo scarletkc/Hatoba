@@ -39,19 +39,25 @@ pub enum ErrorCode {
     SyncAlreadyConfigured,
     /// In-app deployment (§6.7): Cloudflare rejected the API token.
     CloudflareToken,
+    /// The API token lacks the permission in `permission`.
     CloudflarePermission,
     /// Any other Cloudflare API failure; `cf_code` has Cloudflare's code when it sent one.
     Cloudflare,
     SubdomainRequired,
     SubdomainUnavailable,
     WorkerNameTaken,
+    /// An upgrade found no Hatoba Worker with a vault under the name.
     WorkerNotFound,
+    /// An upgrade found a Worker newer than the one this build deploys.
     WorkerNewer,
+    /// This build does not embed the Worker, so it cannot deploy it.
     NoWorkerBundle,
     /// `http_status` has the status it answered with, when it answered; `detail` is its own
     /// message.
     Ai,
+    /// A downloaded update does not carry a valid signature from the release key.
     UpdateSignature,
+    ///: no editor opened the copy of a remote file.
     Editor,
     Cancelled,
     Io,
@@ -74,9 +80,13 @@ pub enum SshErrorKind {
     Channel,
     Sftp,
     Cancelled,
+    ///: the proxy could not be reached.
     ProxyUnreachable,
+    ///: the proxy wants a username and password, or did not accept them.
     ProxyAuth,
+    ///: the proxy did not open the connection to the server.
     Proxy,
+    ///: the host or the device default names a proxy that was deleted.
     ProxyMissing,
     Other,
 }

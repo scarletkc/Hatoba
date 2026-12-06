@@ -10,6 +10,7 @@ import { normalizeWorkerUrl, type WorkerForm } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
+/** A copy of the manual steps in `workers/sync/README.md`, in its order: the two change together. */
 const WRANGLER_STEPS = [
   "npm install",
   "npx wrangler d1 create hatoba",

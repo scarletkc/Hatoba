@@ -811,6 +811,7 @@ mod tests {
                 .is_empty()
         );
 
+        // A key in the Windows certificate store.
         let capi = "S:\"Hostname\"=web\r\nD:\"Use Global Public Key\"=00000000\r\n\
                     S:\"Identity Filename V2\"=capi::rawkey::my\r\n";
         let entry = entry_of(capi, global).unwrap();
@@ -898,6 +899,7 @@ mod tests {
             "S:\"Protocol Name\"=Serial\r\nS:\"Com Port\"=COM3\r\n",
         );
         config.write("Sessions/readme.txt", "S:\"Hostname\"=not a session\r\n");
+        // Names whose last four bytes do not start at a character.
         config.write("Sessions/文文", "");
         config.write("Sessions/生产/备份.ini.bak", "");
 
@@ -986,6 +988,8 @@ mod tests {
         assert_eq!((in_site("Site 0"), in_site("Site 11")), (100, 100));
     }
 
+    /// An XML export as SecureCRT 9 writes it, with most of each key's settings left out: tabs,
+    /// the settings in order of name, and the files the settings name, such as key files.
     const EXPORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <VanDyke version="3.0">
 	<key name="Security">

@@ -316,6 +316,7 @@ async fn stopping_ends_the_wait_of_results_for_earlier_calls() {
 #[tokio::test]
 async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
     let f = Fixture::new(vec![answer("Back again.")]).await;
+    // The app crashed while a call waited: the conversation ends with an unanswered call.
     let conv = {
         let mut v = lock(&f.vault);
         let conv = v
@@ -495,6 +496,7 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
     let system = messages(&requests[0])[0]["content"].as_str().unwrap();
     assert!(system.contains("nginx: Debug nginx"), "{system}");
 
+    // No live session, so the command does not run; the edit is still reported.
     let edited = r#"{"command":"ls /"}"#;
     let c1 = f
         .run(&conv, "c1", Some("tab-1"), Some(edited))

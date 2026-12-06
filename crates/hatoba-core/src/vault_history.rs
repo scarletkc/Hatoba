@@ -198,6 +198,7 @@ mod tests {
             assert!(!vault.command_history_add(&h, command).unwrap());
         }
         assert!(vault.store.command_history(&h).unwrap().is_none());
+        // The limit counts characters, not bytes, and a space inside is kept.
         let longest = "é".repeat(COMMAND_MAX_CHARS);
         add(&mut vault, &h, &[longest.as_str(), "echo  hi "]);
         assert_eq!(history(&vault, &h), ["echo  hi ", longest.as_str()]);

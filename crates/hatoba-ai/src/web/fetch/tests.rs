@@ -168,6 +168,7 @@ async fn other_content_types_are_refused() {
 #[tokio::test]
 async fn long_content_pages_by_characters() {
     let server = MockServer::start().await;
+    // 40,000 characters, most of them three bytes long.
     let text: String = "日本語ab".repeat(8_000);
     mount(
         &server,

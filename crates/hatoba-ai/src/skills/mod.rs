@@ -32,6 +32,7 @@ pub use self::frontmatter::{parse_skill_md, render_skill_md};
 pub const MAX_FILE_BYTES: usize = 32 * 1024;
 pub const MAX_DESCRIPTION_CHARS: usize = 1024;
 pub const MAX_FILES: usize = 200;
+/// Bytes in one skill, all files together (the zip bomb guard).
 pub const MAX_TOTAL_BYTES: usize = 5 * 1024 * 1024;
 
 const SKILL_MD: &str = "SKILL.md";

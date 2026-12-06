@@ -5,13 +5,11 @@ import type { AppEnv } from "./env";
 import { ApiError, invalidSession } from "./errors";
 import { sha256Hex } from "./util";
 
-/** Returns the token of an `Authorization: Bearer <token>` header, or null. */
 export function bearerToken(header: string | undefined): string | null {
   const match = /^Bearer ([\x21-\x7e]{1,512})$/i.exec(header?.trim() ?? "");
   return match?.[1] ?? null;
 }
 
-/** Rejects request bodies larger than `maxBytes` with 413 (checked before the body is parsed). */
 export const limitBody = (maxBytes: number): MiddlewareHandler<AppEnv> =>
   bodyLimit({
     maxSize: maxBytes,
@@ -21,9 +19,9 @@ export const limitBody = (maxBytes: number): MiddlewareHandler<AppEnv> =>
   });
 
 /**
- * Per-IP, per-endpoint rate limit using the Workers Rate Limiting binding. Skipped when the
- * binding is absent (local development). A failing limiter fails open: it is abuse protection,
- * not an authentication control, since every secret here is a 128+ bit random value.
+ * Skipped when the binding is absent (local development). A failing limiter fails open: it is
+ * abuse protection, not an authentication control, since every secret here is a 128+ bit random
+ * value.
  */
 export const rateLimit =
   (endpoint: string): MiddlewareHandler<AppEnv> =>
@@ -52,9 +50,6 @@ interface SessionRow {
 }
 
 /**
- * Authenticates `Authorization: Bearer <session_token>` against the sessions table.
- *
- * `allow` lists the session scopes accepted by the route; by default only full sessions.
  * Full sessions are renewed on use (sliding 30-day expiry); the write is throttled to once per
  * minute. Recovery sessions have a fixed lifetime and are never extended.
  *

@@ -33,6 +33,7 @@ fn ai_prefs_default_to_manual_and_unknown_values_fall_back() {
     assert!(prefs.ai_notifications);
     assert_eq!(prefs.ai_panel_width, 380);
 
+    // The tool call limit an older version stored is ignored.
     let prefs = LocalPrefs::from_stored(
         r#"{"ai_permission_mode":"bypass","ai_bypass_confirmed":true,"ai_tool_call_limit":40,
             "ai_panel_open":true,"ai_panel_width":520,"ai_notifications":false}"#,
@@ -45,6 +46,7 @@ fn ai_prefs_default_to_manual_and_unknown_values_fall_back() {
     let prefs = LocalPrefs::from_stored(r#"{"ai_permission_mode":"auto"}"#);
     assert_eq!(prefs.ai_permission_mode, AiPermissionMode::Auto);
 
+    // A mode a newer build added, or a broken value, is read as the default.
     let prefs = LocalPrefs::from_stored(
         r#"{"ai_permission_mode":"ask_twice","ai_panel_width":-1,"host_probe":false}"#,
     );

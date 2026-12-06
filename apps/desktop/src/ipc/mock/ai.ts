@@ -23,37 +23,68 @@ export type { AiMockDeps };
 
 /**
  * Mock of the AI conversations and turns for `pnpm dev`. A scripted fake model streams
- * reasoning and then Markdown with timers, and calls tools by keyword in the user's message
- * (English, Chinese or Japanese). Without a connected terminal tab it calls only the tools
- * that need none. An edit or write that ran, or failed after it may have begun, can be
- * reverted from its block while the conversation is idle, and the next message notes it.
- * "listen" then "edit" changes one file twice: reverting the first then shows the diff, says
- * the later call is in the way, and offers Restore Anyway. The mock keeps few snapshots, so
- * "bigfile" after another change drops the older one. `?ai=` demo values (comma-separated,
- * shared with the Settings → AI mock):
- *   history    prefilled history: a pinned conversation, a compacted one near the context
- *              limit, one with tool calls in every state, and one on a host with no context
- *              window
- *   running    history as above, and the newest conversation has a turn "running in Rust"
- *              (started by an earlier page) for 20 s; open it from History to see it, or
- *              Stop it
- *   error      the first request fails with HTTP 529 and the provider's message; Retry
- *              succeeds
+ * reasoning and then Markdown with timers, and calls tools by keyword in the user's message (English,
+ * Chinese or Japanese). Without a connected terminal tab it calls only the tools that need none:
+ *   "disk"            run_command `df -h /`          "fail"     run_command that exits with 5
+ *                     (on a local PowerShell or Command Prompt tab, one in its syntax that only reads)
+ *   "screen"          read_terminal                  "type" / "send"   send_input `uptime` + Enter
+ *   "search"          web_search                     "fetch" / "url"   fetch_url ("whole": the whole page)
+ *   "mcp"          a tool of the first running (or startable) MCP server the conversation uses,
+ *                     from the extensions mock (`?mcp=demo`), preferring a server named in the message
+ *                     ("mcp filesystem"); without one, a tool no server offers
+ *   "unknown"         a tool that does not exist     "sleep"    run_command `sleep 8`, to see Stop
+ *   "hidden"          run_command with several lines, a tab, an escape sequence and a right-to-left
+ *                     override, to see how the approval card shows them
+ *   "read file"       read_file of an nginx site        "edit"     edit_file of its proxy block
+ *   "listen"          edit_file with replace_all         "nomatch"  edit_file whose old_string is missing
+ *   "crlf"            edit_file of a CRLF file           "write"    write_file of a new file
+ *   "bigfile"         write_file of a 1,200-line file, to see the diff paged
+ *   "unread"          edit_file of a file the conversation has not read, which is refused
+ *   "motd"            write_file over an existing file   (the cards show diffs; the files are
+ *                     shared by every tab, and a run changes them for the next card)
+ *   "cutshort"        write_file whose write fails halfway, leaving the file cut short
+ *   "grep"            grep of the proxy lines under /etc   "glob"     glob of the nginx sites
+ *   "rmfile"          run_command `rm /etc/motd`     "symlink"  run_command that puts a link in the place
+ *                     of the file "write" creates, so reverting "motd" offers to create the file again and
+ *                     reverting "write" stops at the link
+ * An edit or write that ran, or failed after it may have begun, can be reverted from its block while the
+ * conversation is idle, and the next message notes it. "listen" then "edit" changes one file twice:
+ * reverting the first then shows the diff, says the later call is in the way, and offers Restore Anyway.
+ * The mock keeps few snapshots, so "bigfile" after another change drops the older one.
+ * It waits for every result, then answers from them. Other messages get a Markdown sample.
+ * Keywords come from the typed text. A message without one gets an answer about what it carries:
+ * pasted text and files with their size, else the terminal selection.
+ * Before a request that would pass 90% of the model's context window, the turn compacts the
+ * conversation first: a `summary` entry arrives and the context starts there.
+ * `?ai=` demo values (comma-separated, shared with the Settings → AI mock):
+ *   history    prefilled history: a pinned conversation, a compacted one near the context limit,
+ *              one with tool calls in every state, and one on a host with no context window
+ *   running    history as above, and the newest conversation has a turn "running in Rust" (started
+ *              by an earlier page) for 20 s; open it from History to see it, or Stop it
+ *   error      the first request fails with HTTP 529 and the provider's message; Retry succeeds
  *   refused    every response is declined by the model
  *   length     every response is cut off at the output limit
  *   autocompact every turn of a conversation that has an answer compacts it first
- *   effortfail every request that carries a thinking level is refused for it and goes
- *              again without it, so the panel says the level was not used
- *   updates    every response thinks for 3 s with no reasoning text, like a Claude model
- *              that writes progress updates: the status says Thinking, and no Reasoning
- *              block shows
- *   showcase   in a connected tab, any message gets the scripted nginx 502 fix that the
- *              README screenshots and demo video show: two commands, a fix, `curl` typed
- *              into the shell, a summary
+ *   effortfail every request that carries a thinking level is refused for it and goes again
+ *              without it, so the panel says the level was not used
+ *   updates    every response thinks for 3 s with no reasoning text, like a Claude model that writes
+ *              progress updates: the status says Thinking, and no Reasoning block shows
+ *   showcase   in a connected tab, any message gets the scripted nginx 502 fix that the README
+ *              screenshots and demo video show: two commands, a fix, `curl` typed into the shell, a summary
  *   noprovider (Settings → AI mock) no provider is configured
  *   nojudge    (Settings → AI mock) no judge is chosen, so Auto mode is unavailable
  *   judgeslow  the judge of Auto mode takes 4 seconds, to show a call being checked
  *   judgefail  the judge of Auto mode times out, so every card says it could not judge
+ * In Auto mode the mock judge runs commands of reading words, and asks about `rm`, `restart`,
+ * `install`, `curl`, redirection and the like unless the message names what the call works on.
+ * A side question gets a short scripted answer, streamed slowly enough to stop: about the call whose
+ * approval card waits, or else about the conversation. It stores nothing, and the turn goes on.
+ * History search matches titles and the text of user, assistant and summary entries.
+ * A fork copies a conversation into a new one, like Rust: Fork from Here on a message or under a
+ * reply, or Fork in History.
+ * Like Rust, a message that moves the conversation to another host or goes to another model
+ * than the last reply is stored with Hatoba's note before it, which the panel shows as a
+ * divider: open a conversation from history in a tab on another host, or pick another model.
  * Nothing here is secure; it never runs inside the Tauri app.
  */
 export function createAiMock(deps: AiMockDeps): AiApi {

@@ -218,6 +218,7 @@ mod tests {
             read(&latin1),
             refused("latin1.txt", DroppedFileRefusal::Binary)
         );
+        // An image is refused by its name, even when its bytes are text (an SVG).
         let svg = dir.file("Logo.SVG", b"<svg/>");
         assert_eq!(read(&svg), refused("Logo.SVG", DroppedFileRefusal::Image));
 

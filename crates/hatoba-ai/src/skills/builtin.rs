@@ -295,6 +295,7 @@ mod tests {
     #[test]
     fn the_version_is_filled_in_and_read_skill_never_shortens_a_file() {
         assert!(FILES[0].1.contains(VERSION_PLACEHOLDER));
+        // Far longer than any real version.
         let version = "10.20.30-really.long.prerelease.identifier.42+build.0123456789abcdef";
         let pkg = builtin_skill(version);
         assert!(pkg.body.contains(version));

@@ -738,6 +738,7 @@ mod tests {
 
     #[tokio::test]
     async fn unreachable_proxy_is_its_own_kind() {
+        // A port that was free a moment ago: the connection is refused.
         let port = {
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.local_addr().unwrap().port()

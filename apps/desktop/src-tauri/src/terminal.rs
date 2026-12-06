@@ -74,6 +74,7 @@ impl<T> Default for SessionRegistry<T> {
 }
 
 impl<T> SessionRegistry<T> {
+    /// Runs `on_remove` under the registry lock whenever a session is removed.
     pub(crate) fn new(on_remove: fn(&T)) -> Self {
         Self {
             sessions: Mutex::new(HashMap::new()),
@@ -165,6 +166,7 @@ mod tests {
         assert!(!reg.remove_if_same("missing", &first));
         assert_eq!(first.0.load(Ordering::Relaxed), 0);
 
+        // Replacing the slot means the stale session cannot remove the newer one.
         reg.insert("s1".into(), Arc::clone(&second));
         assert!(!reg.remove_if_same("s1", &first));
         assert_eq!(first.0.load(Ordering::Relaxed), 0);

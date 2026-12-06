@@ -31,16 +31,20 @@ pub struct TerminalSettings {
     pub font_family: String,
     pub font_size: u32,
     pub theme: ThemeChoice,
+    /// Colour scheme ids for a dark and a light terminal; `None` until one is picked.
     pub dark_scheme: Option<String>,
     pub light_scheme: Option<String>,
     pub cursor_style: CursorChoice,
     pub scrollback: u32,
+    ///: PuTTY-style right click, or a context menu.
     pub right_click: RightClick,
     pub confirm_multiline_paste: bool,
+    ///: show the rest of a matching command dimmed after the cursor at a shell prompt.
     /// The suggestion list opens with its keys either way.
     pub suggest_commands: bool,
 }
 
+/// The synced settings item (§5.1 `Settings`).
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct SettingsView {
     pub terminal: TerminalSettings,
@@ -108,21 +112,30 @@ pub struct LocalPrefs {
     /// The interface zoom in percent, one of [`crate::platform::window::ZOOM_STEPS`]. Kept per
     /// device, since the right size depends on the screen.
     pub ui_zoom: u32,
+    ///: the TCP reachability dots.
     pub host_probe: bool,
     /// Check GitHub for a newer release once after the first unlock of each launch.
     /// On by default; the request carries no identifier.
     pub auto_update_check: bool,
+    ///: the permission mode new conversations start in on this device.
     pub ai_permission_mode: AiPermissionMode,
+    ///: the user confirmed the first switch to bypass on this device.
     pub ai_bypass_confirmed: bool,
+    ///: a system notification when a conversation finishes a turn or waits for approval
+    /// while the window is not focused.
     pub ai_notifications: bool,
     pub ai_panel_open: bool,
+    /// The AI panel's width in CSS pixels.
     pub ai_panel_width: u32,
+    ///: the proxy that hosts set to the device default connect through, on this device.
     pub default_proxy_id: Option<String>,
-    /// The system proxy while `None` or once it is deleted.
+    /// The proxy that Hatoba's own connections (sync, the AI assistant and the update check) go
+    /// through on this device; the system proxy while `None` or once it is deleted.
     pub app_proxy_id: Option<String>,
     /// 0 never locks.
     pub auto_lock_minutes: u32,
     pub lock_on_sleep: bool,
+    ///: disconnect the SSH sessions, and end the local shells, when the vault locks.
     pub lock_disconnects_sessions: bool,
     /// 0 never clears it.
     pub clipboard_clear_secs: u32,
@@ -130,20 +143,23 @@ pub struct LocalPrefs {
     /// A resource usage order applies while resource usage shows; the latest connection comes first
     /// otherwise.
     pub hosts_sort: HostsSort,
-    /// Reads the listed hosts in the background.
+    /// The hosts page shows resource usage, which reads the listed hosts in the background.
     pub hosts_stats: bool,
+    ///: the resource usage columns turned off.
     pub dashboard_hidden_columns: Vec<String>,
     /// 1 to 60.
     pub dashboard_interval_secs: u32,
-    /// 0 turns one off.
+    /// The CPU, memory and disk use, in percent, past which a value stands out; 0 turns one off.
     pub dashboard_cpu_alert: u32,
     pub dashboard_mem_alert: u32,
     pub dashboard_disk_alert: u32,
     /// On Windows and Linux.
     pub close_action: CloseAction,
-    /// The system default while `None` or when the shell is gone.
+    /// The shell new local tabs run on this device, by its id; the system default while `None` or
+    /// when the shell is gone.
     pub local_shell: Option<String>,
-    /// The app the system opens each kind of file with while `None`.
+    /// The program that edits remote files on this device; the app the system opens each kind of
+    /// file with while `None`.
     pub sftp_editor: Option<String>,
 }
 
@@ -182,14 +198,18 @@ impl Default for LocalPrefs {
     }
 }
 
-/// Also sent as `window://zoom` when the window moves to a screen that changes it.
+/// The interface zoom in effect. Also sent as `window://zoom` when the window moves to a screen
+/// that changes it.
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq, tauri_specta::Event)]
 #[tauri_specta(event_name = "window://zoom")]
 pub struct ZoomView {
+    /// The zoom applied, in percent.
     pub zoom: u32,
+    /// The largest step the screen the window is on allows.
     pub max: u32,
 }
 
+///: the window's close button asks, hides the window to the system tray, or quits.
 /// Without a tray it always quits.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -245,9 +265,11 @@ impl LocalPrefs {
     }
 }
 
+/// Device-local state of the home tab's GitHub star prompt, never synced.
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct StarPrompt {
     /// When this device first read the state, Unix ms. The prompt waits a day from then.
     pub first_seen_at: i64,
+    /// The user starred the repository, opened the bug report form, or closed the prompt.
     pub done: bool,
 }

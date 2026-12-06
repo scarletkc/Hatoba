@@ -49,6 +49,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
     prefs_save: () => Promise.resolve(),
   },
 }));
+/** Whether the window has the focus, which decides whether a notification goes. */
 const focus = vi.hoisted(() => ({ focused: false }));
 vi.mock("@/lib/native", async (importActual) => ({
   ...(await importActual<typeof import("@/lib/native")>()),
@@ -69,6 +70,7 @@ vi.mock("@/session/session", async (importActual) => {
     getSession: (tabId: string) => (tabId.startsWith("tab-") ? session : undefined),
   };
 });
+/** `send_input` typing into a tab's terminal: each call that types waits until the test answers it; one without text, or whose write fails, types nothing. */
 const typing = vi.hoisted(() => ({ calls: [] as { args: string; done: (outcome: ToolOutcome) => void }[] }));
 vi.mock("../terminal/terminalTools", async (importActual) => ({
   ...(await importActual<typeof import("../terminal/terminalTools")>()),

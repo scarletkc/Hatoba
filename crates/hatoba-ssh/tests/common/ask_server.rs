@@ -12,6 +12,7 @@ use russh::{MethodKind, MethodSet};
 use tokio::net::TcpListener;
 use zeroize::Zeroizing;
 
+/// The password the server accepts, by `password` or keyboard-interactive.
 pub const ASK_PASSWORD: &str = "s3cret";
 
 pub struct AskScript {

@@ -9,6 +9,7 @@ pub struct ConnectOptions {
     pub rows: u32,
     /// For `ask` auth: used once, never stored.
     pub password: Option<String>,
+    /// For a passphrase-protected key whose passphrase isn't saved.
     pub passphrase: Option<String>,
 }
 
@@ -28,8 +29,10 @@ pub struct SessionStateEvent {
     /// `None` for a quick-connect session.
     pub host_id: Option<String>,
     pub state: SessionState,
+    /// The connection's round-trip time, once connected.
     pub latency_ms: Option<u32>,
     pub error: Option<crate::error::AppError>,
+    /// The remote exit status of a clean `disconnected`.
     pub exit_status: Option<u32>,
 }
 
@@ -94,7 +97,9 @@ pub struct AuthPrompt {
     /// The sudo password of the saved host `name`, for `hatoba exec --sudo` or `hatoba cp --sudo`,
     /// asked like a password; answered with one value.
     pub sudo: bool,
+    /// The sudo password given before was wrong.
     pub wrong: bool,
+    /// `user@host:port` of the hop that asks.
     pub target: String,
 }
 
@@ -109,11 +114,14 @@ pub struct AuthBanner {
     pub request_id: String,
     /// `None` for a connection without a terminal, such as a port forward's.
     pub session_id: Option<String>,
+    /// `user@host:port` of the hop that sent it.
     pub target: String,
     /// Lines end with `\n`; the only other control character is tab.
     pub text: String,
 }
 
+/// An `ssh://auth-prompt` that is no longer waited for, because the request that asked it ended
+/// unanswered: its dialog closes.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "ssh://auth-prompt-closed")]
 pub struct AuthPromptClosed {
@@ -134,16 +142,19 @@ pub struct ServerStatsView {
     /// Busy share of all CPUs since the previous reading, 0 to 100; `None` in the first one.
     pub cpu_percent: Option<f64>,
     pub cpus: Option<u32>,
+    /// Load averages over 1, 5 and 15 minutes.
     pub load: Option<[f64; 3]>,
     pub mem_total: Option<u64>,
     /// The total less what the kernel counts as available.
     pub mem_used: Option<u64>,
+    /// Zero when the server has no swap.
     pub swap_total: Option<u64>,
     pub swap_used: Option<u64>,
     pub net_rx_rate: Option<u64>,
     pub net_tx_rate: Option<u64>,
     /// The interfaces the rates count: those of the default routes, or else all but loopback.
     pub net_interfaces: Vec<String>,
+    /// The root filesystem.
     pub disk_total: Option<u64>,
     pub disk_used: Option<u64>,
     /// Space left for unprivileged users, as `df` counts it.
@@ -160,10 +171,12 @@ pub struct ServerStatsView {
 /// One mounted filesystem's space, in bytes, as `df -P` reports it.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct MountView {
+    /// What is mounted, such as `/dev/sda1` or `nas:/export`.
     pub source: String,
     pub mount_point: String,
     pub total: u64,
     pub used: u64,
+    /// Space left for unprivileged users.
     pub available: u64,
 }
 
@@ -188,6 +201,7 @@ pub enum StatsEvent {
 pub struct ServerSuggestionsView {
     /// The shell's own history, newest first, each command once: the login shell's history first.
     pub history: Vec<String>,
+    /// The names of the executables on its `PATH`, sorted, each once.
     pub commands: Vec<String>,
 }
 
@@ -196,9 +210,13 @@ pub struct ServerSuggestionsView {
 pub enum DashboardHold {
     /// The host or a jump host asks for its password on every connection.
     Password,
+    /// The key's passphrase is not saved, or the saved one is wrong.
     Passphrase,
+    /// The server wants keyboard-interactive answers, such as a verification code.
     Prompt,
+    /// The server's host key is not trusted yet.
     HostKeyNew,
+    /// The server's host key differs from the trusted one.
     HostKeyChanged,
     /// The server rejected the saved credentials. Not tried again until **Retry**.
     SignInFailed,
@@ -213,14 +231,14 @@ pub enum DashboardEvent {
         host_id: String,
         online: bool,
     },
-    Connecting {
-        host_id: String,
-    },
+    /// Waiting for one of the connection slots, or signing in.
+    Connecting { host_id: String },
     /// The host's connection settings changed since its readings were made, so they may be of
     /// another server: they are dropped.
     Reset {
         host_id: String,
     },
+    /// Connected and reading, over the dashboard's own connection or a tab's (`tab`).
     Reading {
         host_id: String,
         os: Option<String>,
@@ -230,10 +248,9 @@ pub enum DashboardEvent {
         host_id: String,
         stats: Box<ServerStatsView>,
     },
-    Unsupported {
-        host_id: String,
-        system: String,
-    },
+    /// The server runs neither Linux nor macOS, so only its online status shows. `system` is
+    /// its name, or empty when unknown.
+    Unsupported { host_id: String, system: String },
     /// The connection needs the user; the dashboard waits for **Retry**, a change to the host,
     /// or a tab on it. `error` is the server's answer, when there was one.
     Held {
@@ -241,6 +258,7 @@ pub enum DashboardEvent {
         hold: DashboardHold,
         error: Option<crate::error::AppError>,
     },
+    /// Connecting or reading failed; tried again after a minute.
     Failed {
         host_id: String,
         error: crate::error::AppError,
@@ -255,6 +273,7 @@ pub struct FileEntry {
     pub is_symlink: bool,
     pub size: u64,
     pub modified: Option<i64>,
+    /// Such as `drwxr-xr-x`.
     pub permissions: String,
 }
 
@@ -291,19 +310,23 @@ pub struct TransferProgressEvent {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RemoteEditState {
+    /// The server has the copy's content.
     Saved,
     /// A save waits to upload: until the file settles, or until the tab connects again.
     Pending,
     Uploading,
     /// The last upload failed (`error`), or was cancelled (no `error`).
     Failed,
+    /// The file changed on the server since it was downloaded or uploaded.
     Conflict,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct RemoteEditView {
     pub edit_id: String,
+    /// The terminal tab it was opened from, whose connection it uploads over.
     pub tab_id: String,
+    /// The name it was opened as, which the copy keeps.
     pub name: String,
     /// The file written back: the path opened, or a symlink's target.
     pub remote_path: String,
@@ -355,6 +378,7 @@ pub struct ForwardView {
     /// a dynamic one.
     pub dest_host: String,
     pub dest_port: u16,
+    ///: starts whenever Hatoba connects to the host.
     pub auto_start: bool,
 }
 
@@ -362,16 +386,18 @@ pub struct ForwardView {
 pub struct ForwardInput {
     pub id: Option<String>,
     pub host_id: String,
+    /// Trimmed; empty for none.
     pub name: String,
     pub kind: ForwardKind,
     pub bind_address: String,
     pub bind_port: u16,
+    /// Ignored for a dynamic forward.
     pub dest_host: String,
     pub dest_port: u16,
     pub auto_start: bool,
 }
 
-/// Used once, never stored.
+/// One-off credentials for the connection a forward's start opens: used once, never stored.
 #[derive(Clone, Default, Deserialize, Type)]
 pub struct ForwardOptions {
     pub password: Option<String>,
@@ -381,6 +407,7 @@ pub struct ForwardOptions {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct RunningForwardView {
     pub forward_id: String,
+    /// Its rule's name, kept current while it runs; empty for none.
     pub name: String,
     pub kind: ForwardKind,
     /// The port it actually listens on (differs from `bind_port` when that was 0), on the server
@@ -403,14 +430,18 @@ pub struct FailedForwardView {
     pub error: crate::error::AppError,
 }
 
+///: a saved host's open connection, which its terminal tabs and forwards share.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct HostConnectionView {
     pub host_id: String,
+    /// The host's name when it connected.
     pub host_name: String,
+    /// By port.
     pub forwards: Vec<RunningForwardView>,
     pub failed: Vec<FailedForwardView>,
 }
 
+/// Every saved host's open connection, sent whenever one opens or closes or its forwards change.
 /// `version` grows with each change, so a list read earlier never replaces a newer one.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "ssh://connections")]

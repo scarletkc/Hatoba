@@ -9,6 +9,7 @@ const at = (id: string, left: number, top: number, width = 100, height = 40): Pl
   bottom: top + height,
 });
 
+// Two rows of cards, 100 wide with a gap of 10, the second row with one card.
 const cards = [at("a", 0, 0), at("b", 110, 0), at("c", 220, 0), at("d", 0, 50)];
 const rows = [at("a", 0, 0, 400), at("b", 0, 40, 400), at("c", 0, 80, 400)];
 

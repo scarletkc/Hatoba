@@ -43,6 +43,8 @@ pub enum PromptTools {
     Terminal,
 }
 
+/// Control characters and line breaks become spaces, so a name cannot add lines of its own, and
+/// `&`, `<` and `>` are escaped, so it cannot open or close a section either.
 fn one_line(s: &str) -> String {
     let cleaned: String = s
         .chars()

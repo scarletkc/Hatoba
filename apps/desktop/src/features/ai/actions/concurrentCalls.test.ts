@@ -191,6 +191,7 @@ async function respond(mode: AiPermissionMode, calls: AiToolCall[]): Promise<Emi
   return emit;
 }
 
+/** `ai_tool_run` calls that end when the test says; each stores its result as it ends. */
 const pending = new Map<string, { finish: () => void; fail: (e: unknown) => void }>();
 function finish(...ids: string[]) {
   for (const id of ids) {

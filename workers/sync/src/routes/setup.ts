@@ -1,29 +1,17 @@
 import { Hono } from "hono";
-import {
-  MAX_BODY_BYTES_SMALL,
-  MAX_KDF_PARAMS_BYTES,
-  MAX_KEY_BLOB_BYTES,
-  SECRET_KEY_BYTES,
-} from "../config";
+import { MAX_BODY_BYTES_SMALL, MAX_KDF_PARAMS_BYTES, MAX_KEY_BLOB_BYTES, SECRET_KEY_BYTES } from "../config";
 import type { AppEnv } from "../env";
 import { ApiError } from "../errors";
 import { bearerToken, limitBody, rateLimit } from "../middleware";
 import { constantTimeEqual, sha256Hex } from "../util";
-import {
-  readBase64Secret,
-  readInteger,
-  readJsonBody,
-  readKdfParams,
-  readKdfSalt,
-  readString,
-} from "../validate";
+import { readBase64Secret, readInteger, readJsonBody, readKdfParams, readKdfSalt, readString } from "../validate";
 
 export const setupRoutes = new Hono<AppEnv>();
 
 /**
- * One-time vault initialisation. Guarded by the SETUP_TOKEN secret so nobody can claim a freshly
- * deployed, still unconfigured Worker. The client sends the raw `auth_key` and `recovery_auth`;
- * only their SHA-256 digests are stored.
+ * Guarded by the SETUP_TOKEN secret so nobody can claim a freshly deployed, still unconfigured
+ * Worker. The client sends the raw `auth_key` and `recovery_auth`; only their SHA-256 digests are
+ * stored.
  */
 setupRoutes.post("/setup", rateLimit("setup"), limitBody(MAX_BODY_BYTES_SMALL), async (c) => {
   const expected = c.env.SETUP_TOKEN;

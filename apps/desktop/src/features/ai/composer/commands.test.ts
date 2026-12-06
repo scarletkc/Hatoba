@@ -128,6 +128,7 @@ describe("the / menu", () => {
     } satisfies McpPromptView,
     command,
   });
+  // Sorted by name, as Rust lists them.
   const skills = [
     { name: "compactor", description: "named like a built-in's start" },
     { name: "model", description: "named like a built-in" },

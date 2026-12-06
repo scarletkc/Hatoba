@@ -34,6 +34,7 @@ describe("readStoredPrefs", () => {
   });
 
   it("falls back to the default for a value this build does not know", () => {
+    // A mode or language a build of another branch stored, a broken number, and a pref it dropped.
     const prefs = readStoredPrefs(
       JSON.stringify({
         ai_permission_mode: "ask_twice",

@@ -31,6 +31,7 @@ pub fn enrolled(app: &AppHandle, secrets: &dyn SecretStore) -> bool {
     available() && imp::enrolled(app, secrets)
 }
 
+/// The caller verifies the master password first; `enroll` only receives the vault key.
 pub async fn enroll(
     app: &AppHandle,
     secrets: &dyn SecretStore,

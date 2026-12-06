@@ -210,6 +210,7 @@ mod tests {
             decode_with(&utf16, encoding_rs::GBK),
             "[CONNECTION]\r\nHost=生产"
         );
+        // Without the byte order mark too, with a character whose low byte is zero.
         let bare: Vec<u8> = "[CONNECTION]\r\nHost=一号机"
             .encode_utf16()
             .flat_map(u16::to_le_bytes)

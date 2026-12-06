@@ -34,7 +34,9 @@ pub struct McpServerView {
     pub always_ask: bool,
     /// A server from another device starts enabled only for `http`.
     pub enabled: bool,
+    /// On this device, every tool of the server runs without asking in manual mode.
     pub always_allow: bool,
+    /// On this device, these tools (the server's own names) run without asking in manual mode.
     pub always_allow_tools: Vec<String>,
     pub updated_at: i64,
 }
@@ -77,6 +79,7 @@ pub enum McpTransportInput {
 
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct McpServerInput {
+    /// `None` creates a server.
     pub id: Option<String>,
     pub name: String,
     pub transport: McpTransportInput,
@@ -106,9 +109,11 @@ pub struct McpToolAnnotations {
 pub struct McpToolView {
     /// The name offered to the model, `mcp__<server>__<tool>` after cleaning.
     pub name: String,
+    /// The server's own tool name.
     pub tool: String,
     pub description: String,
     pub annotations: McpToolAnnotations,
+    /// Always allow on this device (per tool, or because the whole server is).
     pub always_allow: bool,
 }
 
@@ -121,8 +126,11 @@ pub struct McpServerStatus {
     pub error: Option<String>,
     /// The last stderr lines of a `stdio` server, kept in memory only.
     pub stderr: Vec<String>,
+    /// The tools from the last successful listing.
     pub tools: Vec<McpToolView>,
+    /// The prompts from the last successful listing, which the panel's `/` menu offers.
     pub prompts: Vec<McpPromptView>,
+    /// The resources from the last successful listing, which the panel's `@` menu offers.
     pub resources: Vec<McpResourceView>,
 }
 
@@ -144,6 +152,7 @@ impl fmt::Debug for McpServerStatus {
 /// names across the servers a conversation uses, as tool names are.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct McpPromptView {
+    /// The prompt's name on its server.
     pub name: String,
     pub title: Option<String>,
     pub description: String,
@@ -194,7 +203,8 @@ pub struct McpToolInfo {
 
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct McpProxyInfo {
-    /// Null when the conversation has no tool of that name or its server was deleted.
+    /// The tool the call names, as `mcp_tool_info` gives a direct call's; null when the
+    /// conversation has no tool of that name or its server was deleted.
     pub tool: Option<McpToolInfo>,
     /// False when the call cannot run: it then gets its error result without asking.
     pub runs: bool,
@@ -217,5 +227,6 @@ pub struct McpImportSkipped {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct McpImportPreview {
     pub servers: Vec<McpImportServer>,
+    /// Entries that cannot be imported, such as an `sse` server, with the reason.
     pub skipped: Vec<McpImportSkipped>,
 }
