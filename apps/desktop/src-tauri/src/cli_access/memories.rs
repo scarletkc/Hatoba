@@ -30,18 +30,22 @@ fn place(vault: &Vault, host: &str) -> Result<Place, String> {
 }
 
 /// The memories of `host`: as JSON, or each as a line with its name and the day it was last
-/// saved, and its text below, indented, or its description for one read on demand.
+/// saved, and its text below, indented, or its description for one read when needed.
 pub(super) fn list(vault: &Vault, host: &str, json: bool) -> Result<Listing, String> {
     if !memory::on(vault) {
         return Err(memory::OFF.to_owned());
     }
     let place = place(vault, host)?;
     let memories = memory::listed(vault, &place.scope);
+    let hint = memories
+        .iter()
+        .any(|m| m.description.is_some())
+        .then(|| READ_HINT.to_owned());
     if json {
         let entries: Vec<Entry<'_>> = memories.iter().map(Entry::new).collect();
         let mut text = serde_json::to_string_pretty(&entries).unwrap_or_default();
         text.push('\n');
-        return Ok(Listing { text, notice: None });
+        return Ok(Listing { text, notice: hint });
     }
     let notice = if memories.is_empty() {
         Some(format!(
@@ -49,20 +53,17 @@ pub(super) fn list(vault: &Vault, host: &str, json: bool) -> Result<Listing, Str
             place.name
         ))
     } else {
-        memories
-            .iter()
-            .any(|m| m.description.is_some())
-            .then(|| READ_HINT.to_owned())
+        hint
     };
     let text = memories.iter().map(lines).collect::<Vec<_>>().join("\n");
     Ok(Listing { text, notice })
 }
 
-/// What a listing with a memory read on demand says below it.
+/// What a listing with a memory read when needed says below it, on stderr.
 const READ_HINT: &str = "hatoba memory read --host <host> <name> prints the text of a memory \
-                         marked read on demand";
+                         read when needed";
 
-/// A memory in `hatoba memory --json`: its content, or its description for one read on demand.
+/// A memory in `hatoba memory --json`: its content, or its description for one read when needed.
 #[derive(Serialize)]
 struct Entry<'a> {
     name: &'a str,
@@ -87,7 +88,7 @@ impl<'a> Entry<'a> {
 }
 
 /// A memory as text: `name (2026-11-10)`, or the name alone without a day, then its text, each
-/// line two spaces in, so no line of it reads as the start of another memory. One read on demand
+/// line two spaces in, so no line of it reads as the start of another memory. One read when needed
 /// says so after the day, and shows its description in place of the text.
 fn lines(m: &Listed) -> String {
     let mut marks: Vec<&str> = Vec::new();
@@ -95,7 +96,7 @@ fn lines(m: &Listed) -> String {
         marks.push(&m.updated);
     }
     if m.description.is_some() {
-        marks.push("read on demand");
+        marks.push("read when needed");
     }
     let mut out = if marks.is_empty() {
         format!("{}\n", m.name)

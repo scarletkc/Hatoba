@@ -298,7 +298,7 @@ fn memory_commands_follow_the_memory_tools_rules() {
         ])
     );
 
-    // A memory with a description is listed by it, marked, and read on demand.
+    // A memory with a description is listed by it, marked, and read when needed.
     let deploy = |v: &mut _| {
         let description = Some("How db is deployed".to_owned());
         let content = Some("Pull.\nRestart.".to_owned());
@@ -309,18 +309,19 @@ fn memory_commands_follow_the_memory_tools_rules() {
         memories::list(&v, "db", false).unwrap(),
         memories::Listing {
             text: format!(
-                "sudo use ({day})\n  Uses doas,\n\n  not sudo.\n\ndeploy ({day}, read on \
-                 demand)\n  How db is deployed\n"
+                "sudo use ({day})\n  Uses doas,\n\n  not sudo.\n\ndeploy ({day}, read when \
+                 needed)\n  How db is deployed\n"
             ),
             notice: Some(
-                "hatoba memory read --host <host> <name> prints the text of a memory marked \
-                 read on demand"
+                "hatoba memory read --host <host> <name> prints the text of a memory read when \
+                 needed"
                     .into()
             ),
         }
     );
-    let json: serde_json::Value =
-        serde_json::from_str(&memories::list(&v, "db", true).unwrap().text).unwrap();
+    let listing = memories::list(&v, "db", true).unwrap();
+    assert!(listing.notice.unwrap().starts_with("hatoba memory read"));
+    let json: serde_json::Value = serde_json::from_str(&listing.text).unwrap();
     assert_eq!(
         json[1],
         serde_json::json!({

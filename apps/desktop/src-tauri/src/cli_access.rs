@@ -13,7 +13,8 @@
 //! When sudo asks for a password, the one given in the window for the host within the last 15
 //! minutes goes first, then the host's saved password, then the window asks, as for a connection.
 //!
-//! `hatoba memory` lists, saves and deletes the AI assistant's memories of a host ([`memories`]).
+//! `hatoba memory` lists, reads, saves and deletes the AI assistant's memories of a host
+//! ([`memories`]).
 
 mod exec;
 mod hosts;

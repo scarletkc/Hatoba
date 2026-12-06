@@ -9,8 +9,8 @@
 //! comes, closing the connection where the stdin ends. The first connection stays free for the
 //! output, and its end still stops the command.
 //!
-//! The memory requests are answered with what the command prints: the memories or what was done
-//! as [`Frame::Stdout`], and a line for the person as [`Frame::Notice`].
+//! The memory requests are answered with what the command prints: the memories, a memory's
+//! content or what was done as [`Frame::Stdout`], and a line for the person as [`Frame::Notice`].
 
 use std::io::{self, Read};
 

@@ -78,7 +78,7 @@ the host's memory of that name, and delete removes one. Keep a memory to a few
 lines. Give a longer one, such as how the host is deployed, a --description:
 the assistant then starts with the description instead of the text and reads
 the text when it needs it. The list shows such a memory by its description,
-marked read on demand, and read prints its text. Save a fact about the host,
+marked read when needed, and read prints its text. Save a fact about the host,
 or a correction of the user about working on it, that will still matter later
 and can't be found by looking. Leave out what only matters to the task at
 hand, what the host's ai_notes already say, and passwords, keys or tokens.
