@@ -25,9 +25,11 @@
 //! [`forget_credentials`](SyncBackend::forget_credentials) wipes it, and stored by the shell in
 //! the OS credential store.
 
+use std::collections::HashSet;
 use std::sync::RwLock;
 
 use async_trait::async_trait;
+use futures::stream::{self, StreamExt};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,6 +50,8 @@ pub use super::cloudflare::CLOUDFLARE_API_BASE;
 const FAR_FUTURE_MS: i64 = 253_402_300_799_000;
 /// Marker for "the table does not exist yet".
 const NO_SUCH_TABLE: &str = "d1 no such table";
+/// Maximum in-flight D1 query requests during a single [`D1Backend::push`] call.
+pub(super) const PUSH_CONCURRENCY: usize = 16;
 
 pub(super) const SCHEMA: [&str; 3] = [
     "CREATE TABLE IF NOT EXISTS meta (
@@ -492,6 +496,11 @@ pub async fn list_databases_at(
         .collect())
 }
 
+fn has_duplicate_ids(changes: &[Change]) -> bool {
+    let mut seen = HashSet::with_capacity(changes.len());
+    changes.iter().any(|c| !seen.insert(c.id.as_str()))
+}
+
 // ---- the backend ----------------------------------------------------------------------------
 
 #[async_trait]
@@ -610,10 +619,32 @@ impl SyncBackend for D1Backend {
     }
 
     async fn push(&self, changes: Vec<Change>) -> Result<Vec<PushResult>> {
-        let mut results = Vec::with_capacity(changes.len());
-        for change in &changes {
-            results.push(self.push_one(change).await?);
+        if changes.is_empty() {
+            return Ok(Vec::new());
         }
+        let results = if changes.len() == 1 || has_duplicate_ids(&changes) {
+            let mut out = Vec::with_capacity(changes.len());
+            for change in &changes {
+                out.push(self.push_one(change).await?);
+            }
+            out
+        } else {
+            let expected_len = changes.len();
+            let mut slots: Vec<Option<PushResult>> = vec![None; expected_len];
+            let mut in_flight = stream::iter(changes.into_iter().enumerate())
+                .map(|(idx, change)| async move {
+                    let res = self.push_one(&change).await?;
+                    Ok::<_, Error>((idx, res))
+                })
+                .buffer_unordered(PUSH_CONCURRENCY);
+            while let Some(item) = in_flight.next().await {
+                let (idx, res) = item?;
+                slots[idx] = Some(res);
+            }
+            let out: Vec<PushResult> = slots.into_iter().flatten().collect();
+            debug_assert_eq!(out.len(), expected_len);
+            out
+        };
         if results.iter().any(|r| matches!(r, PushResult::Ok { .. })) {
             // Keep `meta.seq` (what a Worker would use) at least as high as any item.
             self.query("UPDATE meta SET seq = (SELECT COALESCE(MAX(seq), 0) FROM items) WHERE id = 1 AND seq < (SELECT COALESCE(MAX(seq), 0) FROM items)", vec![])
