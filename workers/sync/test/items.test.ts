@@ -339,6 +339,70 @@ describe("POST /v1/items", () => {
       expect(res.status).toBe(415);
     });
   });
+
+  it("handles a mixed batch of ok, conflict, not_found, and too_large in request order", async () => {
+    const token = await loggedIn();
+    await push(token, [change(ID_1, 0, "v1"), change(ID_2, 0, "v1")]);
+    await push(token, [change(ID_2, 1, "v2")]);
+    const big = "x".repeat(MAX_ENVELOPE_BYTES + 1);
+
+    const res = await push(token, [
+      { id: uuid(90), base_revision: 0, deleted: false, envelope: big },
+      change(ID_1, 1, "v2"),
+      change(ID_2, 1, "stale"),
+      change(ID_3, 0, "new"),
+      change(uuid(91), 2, "missing"),
+    ]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.results).toEqual([
+      { id: uuid(90), status: "error", error: "too_large" },
+      { id: ID_1, status: "ok", revision: 2, seq: 4 },
+      {
+        id: ID_2,
+        status: "conflict",
+        server: { revision: 2, seq: 3, deleted: false, envelope: envelope("v2"), updated_at: expect.any(Number) },
+      },
+      { id: ID_3, status: "ok", revision: 1, seq: 6 },
+      { id: uuid(91), status: "error", error: "not_found" },
+    ]);
+    const meta = await env.DB.prepare("SELECT seq FROM meta").first<{ seq: number }>();
+    expect(meta!.seq).toBe(7);
+  });
+
+  it("resolves 100 conflicts across chunked IN lookups", async () => {
+    const token = await loggedIn();
+    const initial = Array.from({ length: 100 }, (_, i) => change(uuid(i + 1), 0, `v1-${i}`));
+    expect((await push(token, initial)).status).toBe(200);
+
+    const stale = Array.from({ length: 100 }, (_, i) => change(uuid(i + 1), 0, `dup-${i}`));
+    const res = await push(token, stale);
+    expect(res.status).toBe(200);
+    expect(res.body.results).toHaveLength(100);
+    for (let i = 0; i < 100; i++) {
+      expect(res.body.results[i]).toEqual({
+        id: uuid(i + 1),
+        status: "conflict",
+        server: {
+          revision: 1,
+          seq: i + 1,
+          deleted: false,
+          envelope: envelope(`v1-${i}`),
+          updated_at: expect.any(Number),
+        },
+      });
+    }
+  });
+
+  it("leaves meta.seq untouched when every change is too_large", async () => {
+    const token = await loggedIn();
+    const big = "x".repeat(MAX_ENVELOPE_BYTES + 1);
+    const res = await push(token, [{ id: ID_1, base_revision: 0, deleted: false, envelope: big }]);
+    expect(res.status).toBe(200);
+    expect(res.body.results).toEqual([{ id: ID_1, status: "error", error: "too_large" }]);
+    const meta = await env.DB.prepare("SELECT seq FROM meta").first<{ seq: number }>();
+    expect(meta!.seq).toBe(0);
+  });
 });
 
 describe("GET /v1/items", () => {
