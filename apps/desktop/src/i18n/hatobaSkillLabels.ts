@@ -1229,6 +1229,8 @@ export const AREAS: Area[] = [
           "aiSettings.memory.scope.global",
           "terminal.local.thisComputer",
           "aiSettings.memory.f.scope",
+          "aiSettings.memory.f.description",
+          "aiSettings.memory.onDemand",
         ],
       },
       "references/ai-settings.md": {
