@@ -211,7 +211,10 @@ pub fn rejected(first: &str) -> Option<String> {
     if let Some(hint) = guess(first) {
         return Some(format!("{first} is not a command. {hint}"));
     }
-    let option = first.strip_prefix("--").filter(|o| !o.is_empty())?;
+    // An option has no spaces, so a quoted name of several words that starts with `--` opens.
+    let option = first
+        .strip_prefix("--")
+        .filter(|o| !o.is_empty() && !o.contains(char::is_whitespace))?;
     Some(if COMMANDS.contains(&option) {
         format!("{first} is not an option. Did you mean {option}?")
     } else if let Some(hint) = guess(option) {
@@ -584,6 +587,7 @@ mod tests {
             Ok(Command::Open(_))
         ));
         assert!(parse_words(&["status", "dashboard"]).is_err());
+        assert!(matches!(parse_words(&["--ops box"]), Ok(Command::Open(_))));
     }
 
     #[test]
