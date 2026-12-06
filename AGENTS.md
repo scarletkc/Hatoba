@@ -26,7 +26,7 @@ issue, screenshots, branch names, every check, and a change that keeps to its is
 
 - `pnpm dev` runs the frontend in a browser on a mock backend with sample data, and
   `hatoba-desktop` needs one `pnpm build` before the first `cargo` command:
-  [development guide](docs/development.md#run).
+  [development guide](docs/development.md).
 - Stated only here: CI checks every pull request, so locally run only the tests and checks that
   cover what you changed.
 - Check a changed page at the smallest window size with the AI panel open, in each language:
@@ -49,8 +49,9 @@ issue, screenshots, branch names, every check, and a change that keeps to its is
 Stated only here.
 
 - The code is the source of truth for what Hatoba does. When a doc or a comment describes it
-  differently, the code wins: fix or delete the description. The rules under [Never](#never) are
-  the opposite case: code that breaks one is a bug in the code.
+  differently, the code wins: fix or delete the description. Rules are the opposite case: code that
+  breaks a core principle, the security model, a data format or the sync protocol is a bug in the
+  code.
 - Don't write into a doc how the code works. Docs hold what can't be read from the code: how to
   build, use and release the app, rules and scope, the contracts with what is deployed separately,
   and why a decision was made.
@@ -175,7 +176,7 @@ the owner's sessions.
 CodeRabbit, Devin Review and Codex review each pull request. CI decides the merge, not the bots.
 
 - A bot's comment is a lead, not a verdict. Check its claim against the code, the docs or a primary
-  source before acting on it, and don't write a claim you couldn't confirm into code or docs as fact.
+  source before acting on it, and write no claim you couldn't confirm into code or docs as fact.
 - Fix what a real user or maintainer plausibly runs into. Add no guard or fallback for a case that
   nothing can produce.
 - Decline the rest: reply in the thread with the reason, then resolve it.

@@ -2,7 +2,7 @@
 
 ## 0. Scope and conventions
 
-This document defines Hatoba's feature scope, architecture, data formats, sync protocol, and security model, and the implementation follows it.
+This document defines Hatoba's feature scope, core principles, security model, data formats, and sync protocol, and the code follows them. Where it describes how the implementation works, the code is the source of truth.
 
 The visuals come from the design tokens and shared components in `packages/ui` (`@hatoba/ui`), which the component gallery shows in each state ([development guide](development.md#run)). New pages and elements are built from them in the same style.
 
