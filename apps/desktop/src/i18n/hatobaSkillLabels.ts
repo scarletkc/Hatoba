@@ -624,6 +624,7 @@ export const AREAS: Area[] = [
           "keys.field.passphraseOpt",
           "keys.generate.typeEd25519",
           "keys.generate.typeRsa",
+          "keys.generate.typeMldsa44Ed25519",
           "keys.generate.comment",
           "keys.generate.confirmPassphrase",
           "keys.rename.title",

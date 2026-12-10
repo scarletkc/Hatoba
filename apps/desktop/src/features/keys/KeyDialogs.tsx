@@ -14,9 +14,9 @@ import {
   toast,
 } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
-import { formatDate, useT } from "@/i18n";
+import { formatDate, useT, type MessageKey } from "@/i18n";
 import { api, isTauri, toAppError } from "@/ipc/api";
-import type { HostView, KeyView } from "@/ipc/types";
+import type { GenerateAlgorithm, HostView, KeyView } from "@/ipc/types";
 import { Field } from "./Field";
 import s from "./KeyDialogs.module.css";
 
@@ -185,6 +185,12 @@ export function ImportKeyDialog({ onClose, onDone }: { onClose: () => void; onDo
   );
 }
 
+const GENERATE_HINTS: Record<GenerateAlgorithm, MessageKey> = {
+  ed25519: "keys.generate.hintEd25519",
+  rsa: "keys.generate.hintRsa",
+  mldsa44_ed25519: "keys.generate.hintMldsa44Ed25519",
+};
+
 export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; onDone: (key: KeyView) => void }) {
   const t = useT();
   const nameId = useId();
@@ -193,7 +199,7 @@ export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; on
   const confirmId = useId();
   const formId = useId();
   const [name, setName] = useState(() => `hatoba-${formatDate(Date.now())}`);
-  const [algorithm, setAlgorithm] = useState<"ed25519" | "rsa">("ed25519");
+  const [algorithm, setAlgorithm] = useState<GenerateAlgorithm>("ed25519");
   const [comment, setComment] = useState("user@hatoba");
   const [passphrase, setPassphrase] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -260,10 +266,7 @@ export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; on
             autoFocus
           />
         </Field>
-        <Field
-          label={t("keys.generate.type")}
-          hint={algorithm === "ed25519" ? t("keys.generate.hintEd25519") : t("keys.generate.hintRsa")}
-        >
+        <Field label={t("keys.generate.type")} hint={t(GENERATE_HINTS[algorithm])}>
           <Segmented
             ariaLabel={t("keys.generate.type")}
             value={algorithm}
@@ -271,6 +274,7 @@ export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; on
             options={[
               { value: "ed25519", label: t("keys.generate.typeEd25519") },
               { value: "rsa", label: t("keys.generate.typeRsa") },
+              { value: "mldsa44_ed25519", label: t("keys.generate.typeMldsa44Ed25519") },
             ]}
           />
         </Field>

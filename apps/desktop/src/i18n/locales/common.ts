@@ -162,7 +162,7 @@ export default defineMessages({
     "key.err.unsupported_format": "不支持的私钥格式。请使用 OpenSSH、PEM 或 PuTTY (.ppk) 格式。",
     "key.err.passphrase_required": "这个私钥受口令保护，请输入口令。",
     "key.err.wrong_passphrase": "私钥口令不正确。",
-    "key.err.unsupported_algorithm": "不支持这种密钥算法。支持 Ed25519、ECDSA 和 RSA。",
+    "key.err.unsupported_algorithm": "不支持这种密钥算法。支持 Ed25519、ECDSA、RSA 和 ML-DSA 混合密钥。",
     "key.err.invalid": "私钥内容无效或已损坏。",
 
     "lock.overlay": "Hatoba 已锁定",
@@ -345,7 +345,8 @@ export default defineMessages({
     "key.err.unsupported_format": "Unsupported private key format. Use OpenSSH, PEM or PuTTY (.ppk).",
     "key.err.passphrase_required": "This key is protected by a passphrase. Enter it to continue.",
     "key.err.wrong_passphrase": "Incorrect passphrase for this key.",
-    "key.err.unsupported_algorithm": "Unsupported key algorithm. Ed25519, ECDSA and RSA are supported.",
+    "key.err.unsupported_algorithm":
+      "Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported.",
     "key.err.invalid": "The private key is invalid or damaged.",
 
     "lock.overlay": "Hatoba is locked",
@@ -528,7 +529,8 @@ export default defineMessages({
       "サポートされていない秘密鍵の形式です。OpenSSH、PEM、PuTTY (.ppk) を使用してください。",
     "key.err.passphrase_required": "この鍵はパスフレーズで保護されています。パスフレーズを入力してください。",
     "key.err.wrong_passphrase": "鍵のパスフレーズが正しくありません。",
-    "key.err.unsupported_algorithm": "サポートされていない鍵アルゴリズムです。Ed25519、ECDSA、RSA に対応しています。",
+    "key.err.unsupported_algorithm":
+      "サポートされていない鍵アルゴリズムです。Ed25519、ECDSA、RSA、ML-DSA ハイブリッド鍵に対応しています。",
     "key.err.invalid": "秘密鍵が無効か、破損しています。",
 
     "lock.overlay": "Hatoba はロックされています",
@@ -695,7 +697,7 @@ export default defineMessages({
     "key.err.unsupported_format": "不支援的私鑰格式。請使用 OpenSSH、PEM 或 PuTTY (.ppk) 格式。",
     "key.err.passphrase_required": "這個私鑰受密碼短語保護，請輸入密碼短語。",
     "key.err.wrong_passphrase": "私鑰密碼短語不正確。",
-    "key.err.unsupported_algorithm": "不支援這種金鑰演算法。支援 Ed25519、ECDSA 和 RSA。",
+    "key.err.unsupported_algorithm": "不支援這種金鑰演算法。支援 Ed25519、ECDSA、RSA 和 ML-DSA 混合金鑰。",
     "key.err.invalid": "私鑰內容無效或已損壞。",
 
     "lock.overlay": "Hatoba 已鎖定",

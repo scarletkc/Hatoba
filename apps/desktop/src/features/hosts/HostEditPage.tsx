@@ -23,12 +23,13 @@ import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { InstructionsField } from "@/features/ai/InstructionsField";
+import { keyTypeLabel } from "@/features/keys/keyUtils";
 import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { envInput, envRows, envTooLarge, validateEnvRows, type EnvRow } from "@/lib/envVars";
 import type { HostDraft } from "@/lib/hostDraft";
 import { useT } from "@/i18n";
 import { api, appError } from "@/ipc/api";
-import type { AuthKind, HostInput, HostView, KeyView, ProxyMode, QuickTarget } from "@/ipc/types";
+import type { AuthKind, HostInput, HostView, ProxyMode, QuickTarget } from "@/ipc/types";
 import { proxySummary } from "@/features/settings/proxyLogic";
 import { cx } from "@/lib/cx";
 import { ENV_FOCUS_ID, EnvVarsSection } from "./EnvVarsSection";
@@ -103,10 +104,6 @@ function initialForm(
     favorite: host?.favorite ?? draft?.favorite ?? false,
     env: envRows(host?.env ?? []),
   };
-}
-
-function keyHint(k: KeyView): string {
-  return k.algorithm === "rsa" ? `RSA ${k.bits}` : k.algorithm.toUpperCase();
 }
 
 export function HostEditPage({
@@ -283,7 +280,11 @@ export function HostEditPage({
     }
   };
 
-  const keyOptions: SelectOption<string | null>[] = keys.map((k) => ({ value: k.id, label: k.name, hint: keyHint(k) }));
+  const keyOptions: SelectOption<string | null>[] = keys.map((k) => ({
+    value: k.id,
+    label: k.name,
+    hint: keyTypeLabel(k),
+  }));
   const groupOptions: SelectOption<string | null>[] = [
     { value: null, label: t("hosts.f.none") },
     ...groups.map((g) => ({ value: g.id, label: g.name })),

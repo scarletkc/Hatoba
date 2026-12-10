@@ -961,4 +961,33 @@ mod tests {
         assert_eq!(row.envelope.as_deref(), Some(envelope.as_str()));
         assert!(!row.deleted && !row.dirty);
     }
+
+    #[test]
+    fn keys_with_an_algorithm_this_version_lacks_are_skipped_and_kept() {
+        let (mut vault, _clock, _code) = created();
+        let id = new_id();
+        let key = &vault.unlocked.as_ref().unwrap().vault_key;
+        let plain = br#"{"type":"key","name":"future","algorithm":"some_future_algorithm","private_key":"-----BEGIN OPENSSH PRIVATE KEY-----\nX\n-----END OPENSSH PRIVATE KEY-----","passphrase":null,"public_key":"ssh-future AAAATest","fingerprint":"SHA256:future","comment":"","created_at":1,"updated_at":1}"#;
+        let known = String::from_utf8_lossy(plain).replace("some_future_algorithm", "ed25519");
+        assert!(Item::from_plaintext(known.as_bytes()).is_ok());
+        let envelope = seal(key, &Aad::item(&id), plain).unwrap().to_json();
+        vault
+            .store
+            .upsert_item_row(&ItemRow {
+                id: id.clone(),
+                envelope: Some(envelope.clone()),
+                revision: 1,
+                deleted: false,
+                dirty: false,
+                updated_at: 1,
+            })
+            .unwrap();
+        vault.lock();
+        vault.unlock(PW).unwrap();
+        assert!(vault.get(&id).is_none());
+        assert!(vault.keys().is_empty());
+        let row = vault.store.item_row(&id).unwrap().unwrap();
+        assert_eq!(row.envelope.as_deref(), Some(envelope.as_str()));
+        assert!(!row.deleted && !row.dirty);
+    }
 }

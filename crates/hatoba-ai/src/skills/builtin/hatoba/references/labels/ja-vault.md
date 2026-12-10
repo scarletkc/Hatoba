@@ -102,6 +102,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Passphrase (optional) | パスフレーズ（任意） |
 | Ed25519 | Ed25519 |
 | RSA 4096 | RSA 4096 |
+| MLDSA44-Ed25519 | MLDSA44-Ed25519 |
 | Comment | コメント |
 | Confirm Passphrase | パスフレーズ（確認） |
 | Rename Key | 鍵の名前を変更 |
@@ -239,7 +240,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Unsupported private key format. Use OpenSSH, PEM or PuTTY (.ppk). | サポートされていない秘密鍵の形式です。OpenSSH、PEM、PuTTY (.ppk) を使用してください。 |
 | This key is protected by a passphrase. Enter it to continue. | この鍵はパスフレーズで保護されています。パスフレーズを入力してください。 |
 | Incorrect passphrase for this key. | 鍵のパスフレーズが正しくありません。 |
-| Unsupported key algorithm. Ed25519, ECDSA and RSA are supported. | サポートされていない鍵アルゴリズムです。Ed25519、ECDSA、RSA に対応しています。 |
+| Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported. | サポートされていない鍵アルゴリズムです。Ed25519、ECDSA、RSA、ML-DSA ハイブリッド鍵に対応しています。 |
 | The private key is invalid or damaged. | 秘密鍵が無効か、破損しています。 |
 | This private key can’t be read. | この秘密鍵を読み込めません。 |
 | Ask Each Time | 毎回入力 |

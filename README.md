@@ -60,8 +60,9 @@ between your devices, and puts an AI assistant beside each terminal.
   download, and remote files edited in your own editor, uploaded on every save.
 - **Port forwarding**: local, remote, and SOCKS forwards that can start with
   the connection or run without a terminal.
-- **Authentication**: passwords, Ed25519, ECDSA, and RSA keys, ssh-agent, and
-  2FA, with OpenSSH, PEM, and PuTTY key import and key generation.
+- **Authentication**: passwords, Ed25519, ECDSA, RSA, and post-quantum ML-DSA
+  hybrid keys, ssh-agent, and 2FA, with OpenSSH, PEM, and PuTTY key import and
+  key generation.
 - **Security**: host key verification, a master password with a recovery code,
   and auto-lock.
 - **Sync**: incremental sync between your devices, with conflicts you can

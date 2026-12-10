@@ -13,11 +13,13 @@ use zeroize::Zeroizing;
 use crate::ppk;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum KeyAlgorithm {
     Ed25519,
     Ecdsa,
     Rsa,
+    Mldsa44Ed25519,
+    Mldsa87P384,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +27,7 @@ pub enum GenerateKind {
     Ed25519,
     /// Slow to generate.
     Rsa4096,
+    Mldsa44Ed25519,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -44,7 +47,8 @@ pub enum KeyError {
 #[derive(Clone)]
 pub struct ParsedKey {
     pub algorithm: KeyAlgorithm,
-    /// Key size in bits (256 for Ed25519, curve size for ECDSA, modulus size for RSA).
+    /// Key size in bits as `ssh-keygen -l` prints it: 256 for Ed25519, the curve size for ECDSA,
+    /// the modulus size for RSA, 512 for MLDSA44-Ed25519 and 640 for MLDSA87-P384.
     pub bits: u32,
     /// OpenSSH private key PEM. For OpenSSH input this is the original text
     /// (possibly passphrase-encrypted, see `encrypted`); for every other
@@ -304,6 +308,9 @@ fn describe(key: &PrivateKey) -> Result<(KeyAlgorithm, u32), KeyError> {
                 .unwrap_or(0);
             Ok((KeyAlgorithm::Rsa, bits))
         }
+        // The sizes `ssh-keygen -l` prints for these hybrids.
+        Algorithm::MlDsa44Ed25519 => Ok((KeyAlgorithm::Mldsa44Ed25519, 512)),
+        Algorithm::MlDsa87P384 => Ok((KeyAlgorithm::Mldsa87P384, 640)),
         other => Err(KeyError::UnsupportedAlgorithm(other.to_string())),
     }
 }
@@ -368,6 +375,8 @@ pub fn generate_key(
             PrivateKey::new(KeypairData::from(pair), "")
                 .map_err(|e| KeyError::Invalid(e.to_string()))?
         }
+        GenerateKind::Mldsa44Ed25519 => PrivateKey::random(&mut rng, Algorithm::MlDsa44Ed25519)
+            .map_err(|e| KeyError::Invalid(e.to_string()))?,
     };
     key.set_comment(comment);
 

@@ -1517,6 +1517,42 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
             }),
         ),
         (
+            "key_mldsa44_ed25519.json",
+            include_str!("../../tests/fixtures/items/key_mldsa44_ed25519.json"),
+            Item::Key(SshKey {
+                name: "laptop-mldsa44".into(),
+                algorithm: KeyAlgorithm::Mldsa44Ed25519,
+                private_key: Zeroizing::new(
+                    "-----BEGIN OPENSSH PRIVATE KEY-----\nMLDSA44\n-----END OPENSSH PRIVATE KEY-----"
+                        .into(),
+                ),
+                passphrase: None,
+                public_key: "ssh-mldsa44-ed25519 AAAATest alice@laptop".into(),
+                fingerprint: "SHA256:mldsa44123456".into(),
+                comment: "alice@laptop".into(),
+                created_at: 1_700_000_000_000,
+                updated_at: 1_700_000_000_033,
+            }),
+        ),
+        (
+            "key_mldsa87_p384.json",
+            include_str!("../../tests/fixtures/items/key_mldsa87_p384.json"),
+            Item::Key(SshKey {
+                name: "server-mldsa87".into(),
+                algorithm: KeyAlgorithm::Mldsa87P384,
+                private_key: Zeroizing::new(
+                    "-----BEGIN OPENSSH PRIVATE KEY-----\nMLDSA87\n-----END OPENSSH PRIVATE KEY-----"
+                        .into(),
+                ),
+                passphrase: None,
+                public_key: "ssh-mldsa87-p384 AAAATest".into(),
+                fingerprint: "SHA256:mldsa87123456".into(),
+                comment: String::new(),
+                created_at: 1_700_000_000_000,
+                updated_at: 1_700_000_000_034,
+            }),
+        ),
+        (
             "known_host.json",
             include_str!("../../tests/fixtures/items/known_host.json"),
             Item::KnownHost(KnownHost {
@@ -1931,6 +1967,8 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
                     KeyAlgorithm::Ed25519 => "ed25519",
                     KeyAlgorithm::Ecdsa => "ecdsa",
                     KeyAlgorithm::Rsa => "rsa",
+                    KeyAlgorithm::Mldsa44Ed25519 => "mldsa44_ed25519",
+                    KeyAlgorithm::Mldsa87P384 => "mldsa87_p384",
                 });
             }
             Item::Forward(f) => {
@@ -1993,7 +2031,7 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
     assert_eq!(seen_auth.len(), 4);
     assert_eq!(seen_proxy_choice.len(), 3);
     assert_eq!(seen_proxy_kind.len(), 2);
-    assert_eq!(seen_key_alg.len(), 3);
+    assert_eq!(seen_key_alg.len(), 5);
     assert_eq!(seen_fwd_kind.len(), 3);
     assert_eq!(seen_protocol.len(), 4);
     assert_eq!(seen_auth_header.len(), 2);

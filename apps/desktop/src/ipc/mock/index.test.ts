@@ -146,6 +146,14 @@ describe("createMockApi", () => {
       passphrase: null,
     });
     expect(await mock.key_public(generated.id)).toContain("ssh-ed25519");
+    const hybrid = await mock.key_generate({
+      name: "pq-test",
+      algorithm: "mldsa44_ed25519",
+      comment: "dev@hatoba",
+      passphrase: null,
+    });
+    expect(hybrid).toMatchObject({ algorithm: "mldsa44_ed25519", bits: 512 });
+    expect(await mock.key_public(hybrid.id)).toMatch(/^ssh-mldsa44-ed25519 AAAA\S+ dev@hatoba$/);
     const renamed = await mock.key_rename(generated.id, "ed-renamed");
     expect(renamed.name).toBe("ed-renamed");
 
