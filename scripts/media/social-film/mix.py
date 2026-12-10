@@ -289,9 +289,13 @@ for e in EV:
     elif kind == "click":
         add(fol, press(), t, 0.62)
         add(fol, key(), t, 0.3)
+    elif kind == "tap":
+        add(fol, key(), t, 0.22, 0.3)
+        add(fol, felt(260), t, 0.1, 0.3)
     elif kind == "whip":
         wide = e.get("wide")
-        add(fol, sweep(e["d"] + 0.25, 5200 if wide else 900, 420 if wide else 5200, shape=1.2), t - 0.1, 0.2 if wide else 0.15)
+        gain = 0.2 if wide else 0.09 if e.get("soft") else 0.15
+        add(fol, sweep(e["d"] + 0.25, 5200 if wide else 900, 420 if wide else 5200, shape=1.2), t - 0.1, gain)
     elif kind == "lock_ok":
         if e["i"] == 0:
             add(fol, grains(0.3, 60, PENTATONIC), t - 0.24, 0.05)

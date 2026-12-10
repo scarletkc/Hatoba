@@ -1,5 +1,6 @@
 /* The faces build.sh installs into assets/: the brand's Archivo, Inter for the interface, the app's
-   Cascadia Mono, and Noto Sans SC for the Chinese film. */
+   Cascadia Mono, and Noto Sans SC for the Chinese film. film.js also gives this sheet to every
+   snapshot of the app. */
 
 @font-face {
   font-family: "Archivo Variable";
@@ -40,8 +41,26 @@
   font-family: "Noto Sans SC";
   font-style: normal;
   font-display: block;
+  font-weight: 400;
+  src: url("assets/node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-400-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Noto Sans SC";
+  font-style: normal;
+  font-display: block;
   font-weight: 500;
   src: url("assets/node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-500-normal.woff2")
+    format("woff2");
+}
+
+@font-face {
+  font-family: "Noto Sans SC";
+  font-style: normal;
+  font-display: block;
+  font-weight: 600;
+  src: url("assets/node_modules/@fontsource/noto-sans-sc/files/noto-sans-sc-chinese-simplified-600-normal.woff2")
     format("woff2");
 }
 

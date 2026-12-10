@@ -1,22 +1,28 @@
 /*
- * Hatoba's social film: one nginx 502, fixed by the assistant beside the terminal after one
- * approval, then the same vault on every device through the user's own Cloudflare account.
+ * Hatoba's social film: one nginx 502, fixed by the assistant beside the terminal with every command
+ * approved first, then the same vault on every device through the user's own Cloudflare account.
+ *
+ * The app on screen is the app: the DOM snapshots that the promo film's capture.py saves from the
+ * mock frontend, loaded into iframes and moved by their own elements. The film draws only what is
+ * not the app: the stage, the pointer, the captions, the sync diagram and the end card.
  *
  * Every frame is a pure function of time, so Lemo-Opuscar's render tools can step through the page
  * in any order (window.render, window.DUR, window.EV and window.TEXTS are their contract). Times are
  * seconds on a 120 BPM grid, a beat every half second, and mix.py reads the same times from
  * window.EV. ?lang=zh switches the copy to Chinese.
  */
-import { clamp, lerp, seg, ss, eo, ei, eio, back, hash, TAU } from "/core/lib.js";
+import { clamp, lerp, seg, ss, eo, ei, eio, hash, TAU } from "/core/lib.js";
 
 const Q = new URLSearchParams(location.search);
 const LANG = Q.get("lang") === "zh" ? "zh" : "en";
 const W = 1920;
 const H = 1080;
+// The render tools can ask for a larger frame than the 1920×1080 the film is laid out in.
+const K = innerWidth / W;
 const DUR = 44;
 
-// The headlines are the website's and the promo film's, and the labels are the app's own
-// (apps/desktop/src/i18n/locales/ai.ts), so the film says nothing the product doesn't.
+// The captions are the website's and the promo film's, so the film says nothing the product
+// doesn't. `run` is the label of the app's approve button, which the film looks up by its text.
 const COPY = {
   en: {
     prompt: "nginx keeps returning 502. Find out why and fix it.",
@@ -24,18 +30,6 @@ const COPY = {
     approval: "Each command waits for your approval.",
     sync: "Sync through your own Cloudflare account.",
     e2e: "End-to-end encrypted: your account only ever holds ciphertext.",
-    screen: "Terminal screen · 10 lines",
-    reasoning: "Reasoning",
-    runCommand: "Run command",
-    typeInTerminal: "Type in terminal",
-    exit0: "Exit 0",
-    done: "Done",
-    found: "Found it: nginx forwards to `127.0.0.1:8081`, but `api` listens on `127.0.0.1:8080`.",
-    needsApproval: "Needs approval",
-    timeout: "Timeout 30 s",
-    reject: "Reject",
-    ask: "Ask About This",
-    edit: "Edit",
     run: "Run",
     cloud: "Your Cloudflare account",
     chat: "Fix nginx 502",
@@ -48,18 +42,6 @@ const COPY = {
     approval: "每条命令都要等你批准。",
     sync: "通过你自己的 Cloudflare 账户同步。",
     e2e: "端到端加密：你的账户里只有密文。",
-    screen: "终端屏幕 · 10 行",
-    reasoning: "思考过程",
-    runCommand: "运行命令",
-    typeInTerminal: "向终端输入",
-    exit0: "退出码 0",
-    done: "完成",
-    found: "找到了：nginx 把请求转发到 `127.0.0.1:8081`，但 `api` 监听的是 `127.0.0.1:8080`。",
-    needsApproval: "等待批准",
-    timeout: "超时 30 秒",
-    reject: "拒绝",
-    ask: "先问一下",
-    edit: "编辑",
     run: "运行",
     cloud: "你的 Cloudflare 账户",
     chat: "修复 nginx 502",
@@ -78,19 +60,16 @@ const T = {
   type: [4.5, 6.0],
   send: 6.5,
   sweep: [7.0, 8.3],
-  reasoning: 7.0,
-  toolA: [8.5, 9.0],
-  toolB: [9.5, 10.0],
-  found: 10.5,
+  closer: [8.4, 8.9],
+  runs: [9.5, 10.5, 19.0, 20.5],
+  found: 11.0,
   card: 14.0,
   pointer: [16.5, 17.8],
   hush: 18.5,
-  click: 19.0,
-  ran: 19.5,
-  back: [19.3, 19.8],
-  aiType: [20.0, 20.75],
-  ok: 21.0,
-  dive: [21.75, 22.3],
+  back: [20.6, 21.05],
+  aiType: [21.05, 21.45],
+  ok: [21.5, 21.75, 22.0],
+  dive: [22.25, 22.7],
   whip: [24.0, 24.5],
   node: 24.5,
   chips: [26.0, 27.0, 28.0],
@@ -104,21 +83,23 @@ const T = {
   meta: 38.5,
   url: 39.0,
 };
+// The third approval is the one the film stops for.
+const CLICK = T.runs[2];
+// The app starts a command this long after its approval.
+const LAG = 0.12;
 const FLIGHT = 1;
 const TOASTS = [
-  [7.0, 11.6, C.ai],
-  [14.4, 18.5, C.approval],
+  [4.3, 8.8, C.ai],
+  [14.5, 18.5, C.approval],
   [25.35, 29.9, C.sync],
   [30.2, 35.9, C.e2e],
 ];
 
-// One accent, the sea of the app icon. Red exists only until the click.
+// One accent, the sea of the app icon. Red is the 502's and leaves with it.
 const PAL = {
   bg0: "#07080c",
   bg1: "#131722",
   cool: "#24408a",
-  term: "#10131a",
-  bar: "#171b24",
   panel: "#151922",
   raised: "#1e2330",
   raised2: "#2a3040",
@@ -134,7 +115,7 @@ const PAL = {
   chat: "#9fb0ff",
 };
 
-const UI = LANG === "zh" ? '"Inter Variable", "Noto Sans SC", sans-serif' : '"Inter Variable", sans-serif';
+const UI = '"Inter Variable", "Noto Sans SC", sans-serif';
 const MONO = '"Cascadia Mono", "Noto Sans SC", monospace';
 const DISPLAY = '"Archivo Variable", sans-serif';
 const font = (px, weight = 500, family = UI) => `${weight} ${px}px ${family}`;
@@ -144,78 +125,40 @@ function rgba(hex, a) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
 }
 
-const canvas = document.getElementById("stage");
-const g = canvas.getContext("2d");
+const [BACK, FRONT] = ["back", "front"].map((id) => {
+  const canvas = document.getElementById(id);
+  canvas.width = W * K;
+  canvas.height = H * K;
+  return canvas.getContext("2d");
+});
+let g = BACK;
+const worldEl = document.getElementById("world");
+const winEl = document.getElementById("win");
 
 // ───────────────────────── layout, in world pixels ─────────────────────────
 
-const WIN = { x: 120, y: 60, w: 1680, h: 840 };
-const BAR = 56;
-const PANEL_W = 640;
-const TERM = { x: WIN.x + 28, y: WIN.y + BAR + 20, px: 25, lh: 38, base: 27 };
-const NODE = { x: 2516 - 555, y: 120, w: 1110, h: 720 };
-const PEER = { x: 4072 - 840, y: 60, w: 1680, h: 840 };
+// capture.py saves the assistant's states from a 1400×660 window. Each snapshot is laid out at that
+// size and zoomed by Z, so in the establishing shot its text sits on whole pixels as the app's does.
+const Z = 1.3;
+// A close-up lays the app out again on the film's pixels instead of magnifying that layout: at CLOSE
+// one pixel of the snapshot is one pixel of the frame, so edges stay whole and a scroll or a folding
+// card moves a pixel at a time. Magnified, each step would be CLOSE pixels and the motion would tick.
+const CLOSE = 2.1;
+const WIN = { x: 50, y: 36, w: 1400 * Z, h: 660 * Z, r: 16 };
+const MID = WIN.y + WIN.h / 2;
+const GAP = 170;
+const NODE = { x: WIN.x + WIN.w + GAP, y: MID - 360, w: 1110, h: 720 };
+const PEER = { x: NODE.x + NODE.w + GAP, y: WIN.y, w: WIN.w, h: WIN.h };
 const CHIP = { w: 860, h: 150 };
-const HOST = "deploy@prod-api-tokyo";
-const CURL = "curl -sI http://localhost/v1/hosts";
-const SED = [
-  "sudo sed -i 's/127.0.0.1:8081/127.0.0.1:8080/'",
-  "/etc/nginx/conf.d/api.conf && sudo nginx -t &&",
-  "sudo systemctl reload nginx",
-];
-const BAD_LINE = 6;
-const OK_LINE = 10;
-const STATUS_COL = 9;
+Object.assign(winEl.style, {
+  left: `${WIN.x}px`,
+  top: `${WIN.y}px`,
+  width: `${WIN.w}px`,
+  height: `${WIN.h}px`,
+  borderRadius: `${WIN.r}px`,
+});
 
-const promptSegs = (path) => [
-  [HOST, "dim"],
-  [":", "mute"],
-  [path, "mute"],
-  ["$ ", "mute"],
-];
-const TERM_LINES = [
-  { segs: [["Last login: Thu Oct  8 09:41:12 2026 from 10.0.0.4", "mute"]] },
-  { segs: [...promptSegs("~"), ["cd /srv/api && git log --oneline -3", "soft"]] },
-  { segs: [["a3f91c2 (HEAD -> main, origin/main) fix: retry D1 writes on 429", "dim"]] },
-  { segs: [["7be0d14 chore: bump tokio to 1.41", "dim"]] },
-  { segs: [["e02c5aa feat: add /healthz latency histogram", "dim"]] },
-  { segs: [...promptSegs("/srv/api"), [CURL, "soft"]] },
-  { status: "502", tail: " Bad Gateway" },
-  { segs: [["Server: nginx/1.24.0 (Ubuntu)", "dim"]] },
-  { segs: [["Content-Type: text/html", "dim"]] },
-  { segs: promptSegs("/srv/api"), typed: CURL },
-  { status: "200", tail: " OK", at: T.ok - 0.15 },
-  { segs: [["Server: nginx/1.24.0 (Ubuntu)", "dim"]], at: T.ok + 0.08 },
-  { segs: [["Content-Type: application/json", "dim"]], at: T.ok + 0.16 },
-  { segs: promptSegs("/srv/api"), at: T.ok + 0.3 },
-];
-const PROMPT_COLS = (HOST + ":/srv/api$ ").length;
-
-let CW = 0;
 const POSE = {};
-
-function measure() {
-  g.font = font(TERM.px, 400, MONO);
-  CW = g.measureText("0").width;
-  const digits = (line) => ({
-    x: TERM.x + (STATUS_COL + 1.5) * CW,
-    y: TERM.y + line * TERM.lh + TERM.base - TERM.px * 0.36,
-  });
-  // 26× leaves only the three digits in frame: the spaces around them reach past both edges.
-  POSE.bad = { ...digits(BAD_LINE), z: 26 };
-  POSE.ok = { ...digits(OK_LINE), z: 26 };
-  POSE.wide = { x: 960, y: 540, z: 1 };
-  POSE.work = { x: 978, y: 540, z: 1.035 };
-  POSE.card = { x: WIN.x + WIN.w - PANEL_W / 2, y: 580, z: 1.5 };
-  POSE.shell = { x: 660, y: 500, z: 1.5 };
-  // Three windows in a row are a thin strip at any zoom that holds them all, so the camera shows two
-  // at a time and tracks from the sending pair to the receiving pair.
-  POSE.send = { x: (WIN.x + NODE.x + NODE.w) / 2, y: 597, z: 0.6 };
-  POSE.receive = { x: (NODE.x + PEER.x + PEER.w) / 2, y: 597, z: 0.6 };
-  // The closing frame of the scene holds both halves of the claim: ciphertext in the account,
-  // readable items on the device.
-  POSE.vault = { x: 3190, y: 560, z: 0.74 };
-}
 
 // ───────────────────────── camera ─────────────────────────
 
@@ -230,49 +173,60 @@ function between(a, b, u) {
   const k = (a.z * (1 - u)) / z;
   return { x: b.x - (b.x - a.x) * k, y: b.y - (b.y - a.y) * k, z };
 }
-const pushed = (pose, k) => ({ ...pose, z: pose.z * k });
 
+// The camera cuts between locked-off poses with short moves and never drifts: text that slides a
+// fraction of a pixel per frame lands on a different pixel grid every frame and shimmers.
+const MOVES = [
+  [T.pull, "bad", "main", eio],
+  [T.closer, "main", "panel", eio],
+  [T.back, "panel", "shell", eio],
+  [T.dive, "shell", "ok", eio],
+  [T.whip, "ok", "send", eo],
+  [T.track, "send", "receive", eio],
+  [T.vault, "receive", "vault", eio],
+];
 function cameraAt(t) {
-  const P = POSE;
-  if (t < T.pull[0]) return pushed(P.bad, 1 + 0.04 * (t / T.pull[0]));
-  if (t < T.pull[1]) return between(pushed(P.bad, 1.04), P.wide, eio(seg(t, ...T.pull)));
-  if (t < T.card) return between(P.wide, P.work, seg(t, T.pull[1], T.card));
-  if (t < T.back[0]) {
-    const settle = 0.97 + 0.03 * seg(t, T.card + 2.6, T.click);
-    return between(P.work, pushed(P.card, settle), eo(seg(t, T.card + 0.1, T.card + 2.6)));
+  let pose = POSE.bad;
+  for (const [[t0, t1], from, to, ease] of MOVES) {
+    if (t < t0) break;
+    pose = t < t1 ? between(POSE[from], POSE[to], ease(seg(t, t0, t1))) : POSE[to];
   }
-  if (t < T.back[1]) return between(P.card, P.shell, eo(seg(t, ...T.back)));
-  if (t < T.dive[0]) return pushed(P.shell, 1 + 0.03 * seg(t, T.back[1], T.dive[0]));
-  if (t < T.dive[1]) return between(pushed(P.shell, 1.03), P.ok, eio(seg(t, ...T.dive)));
-  if (t < T.whip[0]) return pushed(P.ok, 1 + 0.04 * seg(t, T.dive[1], T.whip[0]));
-  if (t < T.whip[1]) return between(pushed(P.ok, 1.04), P.send, eo(seg(t, ...T.whip)));
-  if (t < T.track[0]) return pushed(P.send, 1 + 0.03 * seg(t, T.whip[1], T.track[0]));
-  if (t < T.track[1]) return between(pushed(P.send, 1.03), pushed(P.receive, 1.03), eio(seg(t, ...T.track)));
-  if (t < T.vault[0]) return pushed(P.receive, 1.03 + 0.03 * seg(t, T.track[1], T.vault[0]));
-  if (t < T.vault[1]) return between(pushed(P.receive, 1.06), P.vault, eio(seg(t, ...T.vault)));
-  return pushed(P.vault, 1 + 0.04 * seg(t, T.vault[1], T.end));
+  return pose;
 }
 
+// While the camera moves, the picture is turned by an angle too small to see. Text under a transform
+// that only scales and shifts is drawn on whole pixel rows, so in a slow zoom every line would step
+// on its own, a pixel at a time. Turned, the lines move as one. A locked pose is never turned.
+const TURN = (0.04 * Math.PI) / 180;
+const moving = (t) => MOVES.some(([[t0, t1]]) => t > t0 && t < t1);
+
 let CAM = { x: 960, y: 540, z: 1 };
+let turn = 0;
 let inWorld = false;
+// World to screen, as the six numbers that a canvas and a CSS matrix() both take.
+function lens() {
+  const cos = Math.cos(turn) * K * CAM.z;
+  const sin = Math.sin(turn) * K * CAM.z;
+  return [cos, sin, -sin, cos, (K * W) / 2 - cos * CAM.x + sin * CAM.y, (K * H) / 2 - sin * CAM.x - cos * CAM.y];
+}
 function world() {
-  g.setTransform(CAM.z, 0, 0, CAM.z, W / 2 - CAM.x * CAM.z, H / 2 - CAM.y * CAM.z);
+  g.setTransform(...lens());
   inWorld = true;
 }
 function screen() {
-  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.setTransform(K, 0, 0, K, 0, 0);
   inWorld = false;
 }
+const toScreen = (p) => ({ x: (p.x - CAM.x) * CAM.z + W / 2, y: (p.y - CAM.y) * CAM.z + H / 2 });
 
 // ───────────────────────── drawing helpers ─────────────────────────
 
-// What readcheck.mjs times: every text the viewer has to read, with its box on screen.
+// What readcheck.mjs times: every caption the viewer has to read, with its box on screen.
 let texts = [];
 function note(id, text, x, y, w, h, pass = false) {
+  const a = inWorld ? toScreen({ x, y }) : { x, y };
   const k = inWorld ? CAM.z : 1;
-  const ox = inWorld ? W / 2 - CAM.x * k : 0;
-  const oy = inWorld ? H / 2 - CAM.y * k : 0;
-  const entry = { id, text, x0: x * k + ox, y0: y * k + oy, x1: (x + w) * k + ox, y1: (y + h) * k + oy };
+  const entry = { id, text, x0: a.x * K, y0: a.y * K, x1: (a.x + w * k) * K, y1: (a.y + h * k) * K };
   if (pass) entry.pass = true;
   texts.push(entry);
 }
@@ -292,22 +246,26 @@ function glow(x, y, r, color, a) {
   g.fillRect(x - r, y - r, r * 2, r * 2);
 }
 
-function surface(x, y, w, h, { r = 14, fill = PAL.raised, stroke = PAL.line, shadow = 0, alpha = 1 } = {}) {
+// Canvas shadows ignore the transform, so their sizes follow the camera by hand.
+function shadow(strength) {
+  const k = K * (inWorld ? CAM.z : 1);
+  g.shadowColor = `rgba(0,0,0,${0.55 * strength})`;
+  g.shadowBlur = 60 * k;
+  g.shadowOffsetY = 24 * k;
+}
+
+function surface(x, y, w, h, { r = 14, fill = PAL.raised, stroke = PAL.line, lw = 1, lift = 0, alpha = 1 } = {}) {
   g.save();
   g.globalAlpha *= alpha;
-  if (shadow > 0) {
-    g.shadowColor = `rgba(0,0,0,${0.55 * shadow})`;
-    g.shadowBlur = 60;
-    g.shadowOffsetY = 24;
-  }
+  if (lift > 0) shadow(lift);
   g.fillStyle = fill;
   rr(x, y, w, h, r);
   g.fill();
   g.shadowColor = "transparent";
   if (stroke) {
-    g.lineWidth = 1;
+    g.lineWidth = lw;
     g.strokeStyle = stroke;
-    rr(x + 0.5, y + 0.5, w - 1, h - 1, r);
+    rr(x + lw / 2, y + lw / 2, w - lw, h - lw, r);
     g.stroke();
   }
   g.restore();
@@ -341,26 +299,16 @@ function widthOf(s, f, spacing = 0) {
   return w;
 }
 
-// Stroked glyphs on a 24-unit grid, drawn in code so the film needs no icon font.
+// Glyphs on a 24-unit grid for the diagram, which is the film's own drawing and not the app's.
 const GLYPHS = {
-  prompt: "M5 7l5 5-5 5M12.5 17h6.5",
   check: "M5 12.5l4.5 4.5L19 7.5",
-  home: "M4 11l8-7 8 7M6.5 9.5V19h11V9.5",
   server: "M4 5h16v6H4zM4 13h16v6H4zM7.5 8h.01M7.5 16h.01",
   key: "M8 20a4 4 0 1 1 0-8 4 4 0 0 1 0 8zM11 13.2L20 4M16.5 7.5l2.5 2.5",
   lock: "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
-  pencil: "M4 20l1.2-4.2L16 5l3 3L8.2 18.8z",
-  chat: "M4 5h16v11h-9l-4 4v-4H4z",
-  up: "M12 19V5M6 11l6-6 6 6",
   cloud: "M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.75 4.75 0 0 1 .5 9.5z",
-  screen: "M3 5h18v13H3zM7 10l2.5 2L7 14M12 14h4",
-  brain:
-    "M12 5v14M12 5a3 3 0 0 0-5.5 1.5A3 3 0 0 0 5 12a3 3 0 0 0 1.5 5.5A3 3 0 0 0 12 19M12 5a3 3 0 0 1 5.5 1.5A3 3 0 0 1 19 12a3 3 0 0 1-1.5 5.5A3 3 0 0 1 12 19",
-  chevron: "M9 6l6 6-6 6",
 };
 const FILLED = {
   sparkle: "M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2Z",
-  play: "M8 5l11 7-11 7z",
   pointer: "M3 2v17l4.6-4 3 6.6 2.4-1.1-3-6.5h5.4z",
 };
 const paths = {};
@@ -384,12 +332,13 @@ function glyph(name, x, y, size, color, { alpha = 1, weight = 1.8 } = {}) {
   g.restore();
 }
 
-// A pop starts a frame and a half before its beat, so the beat's own frame is already mostly open.
-function pop(t, t0, d = 0.2) {
-  const u = seg(t, t0 - 0.06, t0 - 0.06 + d);
-  return u > 0 ? back(u, 1.3) : 0;
-}
-const shown = (t, t0, d = 0.14) => seg(t, t0 - 0.04, t0 - 0.04 + d);
+// Nothing overshoots. An arrival starts a frame or two before its beat, so the beat's own frame
+// already shows it.
+const rise = (t, t0, d = 0.22) => eo(seg(t, t0 - 0.04, t0 - 0.04 + d));
+const bump = (t, t0, d) => {
+  const u = (t - t0) / d;
+  return u > 0 && u < 1 ? Math.sin(Math.PI * u) : 0;
+};
 
 const NOISE = "0123456789abcdefABCDEF+/=#%$&@<>?*XZ";
 const noiseChar = (seed) => NOISE[Math.floor(hash(seed) * NOISE.length)];
@@ -399,40 +348,9 @@ function noiseText(n, seed) {
   return s;
 }
 
-// Latin words break at spaces and Chinese breaks between any two characters, but never before a
-// closing mark. A `code` span stays whole.
-const CJK = /[　-〿一-鿿＀-￯]/;
-const NO_START = /[，。：；、！？）】]/;
-function atomsOf(text) {
-  const atoms = [];
-  text.split("`").forEach((part, i) => {
-    if (i % 2) atoms.push({ s: part, code: true });
-    else for (const m of part.matchAll(/[　-〿一-鿿＀-￯]|[^\s　-〿一-鿿＀-￯]+\s*|\s+/g)) atoms.push({ s: m[0] });
-  });
-  return atoms;
-}
-function wrap(text, maxW, f, codeFont) {
-  const lines = [[]];
-  let x = 0;
-  for (const atom of atomsOf(text)) {
-    const w = atom.code ? widthOf(atom.s, codeFont) + 12 : widthOf(atom.s, f);
-    const visible = atom.code ? w : widthOf(atom.s.trimEnd(), f);
-    if (x > 0 && x + visible > maxW && !NO_START.test(atom.s[0])) {
-      lines.push([]);
-      x = 0;
-    }
-    if (x === 0 && !atom.code && !atom.s.trim()) continue;
-    lines[lines.length - 1].push({ ...atom, x, w });
-    x += w;
-  }
-  return lines;
-}
-const linesWidth = (lines) => Math.max(...lines.map((l) => (l.length ? l[l.length - 1].x + l[l.length - 1].w : 0)));
-const plain = (text) => text.replaceAll("`", "");
-
 // ───────────────────────── stage ─────────────────────────
 
-function stage(t) {
+function stage() {
   screen();
   g.fillStyle = PAL.bg0;
   g.fillRect(0, 0, W, H);
@@ -478,491 +396,582 @@ function vignette() {
   g.fillRect(0, 0, W, H);
 }
 
-// ───────────────────────── the app window ─────────────────────────
+const retreat = (t) => ei(seg(t, T.end, T.end + 0.25));
 
-const panelOpen = (t) => back(seg(t, T.panel - 0.04, T.panel + 0.3), 1.15);
-
-function windowFrame(box, t, { tab = "prod-api-tokyo", sparkle = 0 } = {}) {
-  surface(box.x, box.y, box.w, box.h, { r: 18, fill: PAL.term, shadow: CAM.z < 3 ? 1 : 0 });
+// The window's shadow and edge are drawn under the iframes: a CSS shadow would be rasterised at
+// forty times its size while the camera is inside the 502.
+function windowBase(t) {
+  if (CAM.z > 6) return;
+  world();
   g.save();
-  rr(box.x, box.y, box.w, box.h, 18);
-  g.clip();
-  g.fillStyle = PAL.bar;
-  g.fillRect(box.x, box.y, box.w, BAR);
-  g.fillStyle = PAL.line;
-  g.fillRect(box.x, box.y + BAR - 1, box.w, 1);
-  g.restore();
-
-  const chrome = box === WIN ? seg(t, 2.6, 3.2) : 1;
-  const y = box.y + BAR / 2;
-  glyph("home", box.x + 24, y - 12, 24, tab ? PAL.dim : PAL.text, { alpha: chrome });
-  if (tab) {
-    const w = widthOf(tab, font(21, 500)) + 62;
-    surface(box.x + 68, y - 19, w, 38, { r: 10, fill: PAL.raised2, alpha: chrome });
-    g.fillStyle = rgba(PAL.soft, 0.9 * chrome);
-    g.beginPath();
-    g.arc(box.x + 88, y, 4.5, 0, TAU);
-    g.fill();
-    label(tab, box.x + 104, y + 7.5, { f: font(21, 500), color: PAL.text, alpha: chrome });
-  }
-  const sx = box.x + box.w - 50;
-  if (sparkle > 0) surface(sx - 9, y - 19, 38, 38, { r: 10, fill: PAL.raised2, alpha: sparkle });
-  glyph("sparkle", sx, y - 10, 20, sparkle > 0 ? PAL.accent : PAL.dim, { alpha: chrome });
-}
-
-function statusDigits(text, x, baseline, t, locks, color) {
-  const f = font(TERM.px, 600, MONO);
-  const frame = Math.floor(t * 24);
-  [...text].forEach((ch, i) => {
-    const cx = x + i * CW;
-    if (t < locks[i]) {
-      // Three stacked copies smear the changing glyph, as a rolling counter does.
-      const c = noiseChar(frame * 13.7 + i * 91.3);
-      [0.85, 0.3, 0.14].forEach((a, k) => label(c, cx, baseline - k * TERM.px * 0.09, { f, color, alpha: a }));
-      return;
-    }
-    const d = t - locks[i];
-    const drop = d < 0.3 ? -TERM.px * 0.12 * Math.exp(-d * 14) * Math.cos(d * 40) : 0;
-    label(ch, cx, baseline + drop, { f, color });
-  });
-}
-
-function terminal(t, right) {
-  const f = font(TERM.px, 400, MONO);
-  const colors = { soft: PAL.soft, dim: PAL.dim, mute: PAL.mute };
-  // The sweep is the assistant reading the screen: each line brightens as the band crosses it.
-  const sweepY = lerp(TERM.y - 60, TERM.y + 10 * TERM.lh + 60, seg(t, ...T.sweep));
-  const sweeping = t > T.sweep[0] && t < T.sweep[1];
-  const solved = seg(t, T.click, T.click + 0.3);
-
-  g.save();
-  g.beginPath();
-  g.rect(WIN.x, WIN.y + BAR, right - WIN.x, WIN.h - BAR);
-  g.clip();
-
-  if (sweeping) {
-    const band = g.createLinearGradient(0, sweepY - 70, 0, sweepY + 26);
-    band.addColorStop(0, rgba(PAL.accent, 0));
-    band.addColorStop(0.8, rgba(PAL.accent, 0.13));
-    band.addColorStop(1, rgba(PAL.accent, 0));
-    g.fillStyle = band;
-    g.fillRect(WIN.x, sweepY - 70, right - WIN.x, 96);
-  }
-
-  TERM_LINES.forEach((line, i) => {
-    const top = TERM.y + i * TERM.lh;
-    const baseline = top + TERM.base;
-    if (line.at !== undefined && t < line.at) return;
-    // The opening holds only the digits; the rest of the screen lights outward from them.
-    const lit =
-      i === BAD_LINE
-        ? seg(t, 2.0, 2.4)
-        : line.at !== undefined
-          ? 1
-          : seg(t, 2.05 + Math.abs(i - BAD_LINE) * 0.07, 2.5 + Math.abs(i - BAD_LINE) * 0.07);
-    const boost = sweeping ? Math.exp(-(((top + TERM.lh / 2 - sweepY) / 46) ** 2)) : 0;
-
-    if (line.status) {
-      const bad = line.status === "502";
-      const x = TERM.x + STATUS_COL * CW;
-      const cx = x + 1.5 * CW;
-      const cy = baseline - TERM.px * 0.36;
-      const color = bad ? PAL.red : PAL.accent;
-      const quiet = bad ? solved : 0;
-      // A tremble of three screen pixels while the problem waits, gone once the camera leaves.
-      const tremble = bad ? (3 / CAM.z) * seg(t, 1.5, 2.0) * (1 - seg(t, 2.0, 2.7)) : 0;
-      const dx = tremble * (hash(Math.floor(t * 24) * 3.1) - 0.5) * 2;
-      const dy = tremble * (hash(Math.floor(t * 24) * 7.7) - 0.5) * 2;
-      const beatPulse = bad ? 0 : 0.5 + 0.5 * Math.cos((t % 0.5) * TAU * 2);
-      glow(cx, cy, 3.2 * CW, color, (bad ? 0.2 : 0.2 + 0.06 * beatPulse) * (1 - quiet) * clamp(CAM.z / 4, 0.35, 1));
-      label("HTTP/1.1", TERM.x, baseline, { f, color: PAL.dim, alpha: lit });
-      g.save();
-      g.translate(dx, dy);
-      if (quiet < 1) {
-        g.globalAlpha = 1 - quiet;
-        statusDigits(line.status, x, baseline, t, bad ? T.lock : [0, 0.125, 0.25].map((d) => T.ok + d), color);
-        label(line.tail, x + 3 * CW, baseline, {
-          f: font(TERM.px, 600, MONO),
-          color,
-          alpha: bad ? lit : shown(t, T.ok + 0.25),
-        });
-      }
-      if (quiet > 0)
-        label(line.status + line.tail, x, baseline, { f: font(TERM.px, 600, MONO), color: PAL.mute, alpha: quiet });
-      g.restore();
-      note(`status-${line.status}`, line.status, x, top, 3 * CW, TERM.lh, CAM.z < 6);
-      return;
-    }
-
-    let col = 0;
-    for (const [s, role] of line.segs) {
-      label(s, TERM.x + col * CW, baseline, {
-        f,
-        color: boost > 0.05 ? PAL.text : colors[role],
-        alpha: lit * (boost > 0.05 ? 0.7 + 0.3 * boost : 1),
-      });
-      col += s.length;
-    }
-    let caretCol = col;
-    if (line.typed) {
-      const n = Math.floor(seg(t, ...T.aiType) * line.typed.length);
-      label(line.typed.slice(0, n), TERM.x + col * CW, baseline, { f, color: PAL.soft });
-      caretCol += n;
-    }
-    const last = TERM_LINES.findLast((l) => l.typed !== undefined || l.at === undefined || t >= l.at);
-    const typing = t > T.aiType[0] && t < T.ok;
-    if (line === last && (typing || t % 1 < 0.5) && line.segs.length > 1) {
-      g.fillStyle = rgba(PAL.soft, 0.85 * lit);
-      g.fillRect(TERM.x + caretCol * CW, top + 5, CW, TERM.lh - 9);
-    }
-  });
-  g.restore();
-}
-
-function toolRow(x, y, w, a, { name, command, state, done }) {
-  if (a <= 0) return;
-  g.save();
-  g.globalAlpha *= clamp(a * 1.4);
-  g.translate(0, (1 - a) * 14);
-  surface(x, y, w, 54, { r: 12, fill: PAL.raised });
-  glyph("prompt", x + 14, y + 15, 24, PAL.dim);
-  const nameW = label(name, x + 48, y + 35, { f: font(21, 600), color: PAL.text });
-  const badge = done;
-  const badgeW = widthOf(badge, font(19, 500)) + 34;
-  const room = Math.floor((w - 48 - nameW - 12 - badgeW - 24) / widthOf("0", font(19, 400, MONO)));
-  label(command.length > room ? `${command.slice(0, room - 1)}…` : command, x + 48 + nameW + 12, y + 34, {
-    f: font(19, 400, MONO),
-    color: PAL.mute,
-  });
-  const bx = x + w - badgeW - 14;
-  if (state >= 1) {
-    const k = pop(state, 1, 0.2);
-    glyph("check", bx, y + 16, 22, PAL.accent, { alpha: clamp(k), weight: 2.2 });
-    label(badge, bx + 28, y + 34, { f: font(19, 500), color: PAL.accent, alpha: clamp(k) });
-  } else {
-    // A running call turns a ring, as the app's spinner does.
-    const turn = state * TAU * 2.2;
-    g.strokeStyle = PAL.dim;
-    g.lineWidth = 2.4;
-    g.lineCap = "round";
-    g.beginPath();
-    g.arc(x + w - 32, y + 27, 9, turn, turn + TAU * 0.7);
-    g.stroke();
-  }
-  g.restore();
-}
-
-function approvalCard(box, t) {
-  const a = pop(t, T.card, 0.26);
-  if (a <= 0) return;
-  const { x, y, w } = box;
-  const press = t >= T.click && t < T.click + 2 / 24;
-  g.save();
-  // The card grows downward out of the conversation, the way the app appends it.
-  g.translate(x, y);
-  g.scale(1, clamp(a, 0, 1.03));
-  g.translate(-x, -y);
-  g.globalAlpha *= clamp(a * 1.5);
-  surface(x, y, w, box.h, { r: 16, fill: PAL.raised, stroke: "rgba(255,255,255,.2)", shadow: 0.8 });
-
-  glyph("prompt", x + 16, y + 20, 26, PAL.soft);
-  label(C.runCommand, x + 52, y + 43, { f: font(23, 600), color: PAL.text });
-  const badgeW = widthOf(C.needsApproval, font(19, 500)) + 26;
-  surface(x + w - 18 - badgeW, y + 20, badgeW, 30, { r: 8, fill: PAL.raised2 });
-  label(C.needsApproval, x + w - 18 - badgeW + 13, y + 42, { f: font(19, 500), color: PAL.soft });
-  note("approval-title", `${C.runCommand} ${C.needsApproval}`, x + 16, y + 18, w - 32, 34);
-
-  glyph("server", x + 18, y + 66, 22, PAL.dim);
-  const hostW = label("prod-api-tokyo", x + 50, y + 84, { f: font(21, 600), color: PAL.text });
-  label("deploy@43.206.118.27:22", x + 62 + hostW, y + 84, { f: font(19, 400, MONO), color: PAL.mute });
-
-  surface(x + 18, y + 106, w - 36, 108, { r: 10, fill: PAL.term });
-  SED.forEach((line, i) => label(line, x + 34, y + 140 + i * 28, { f: font(19, 400, MONO), color: PAL.text }));
-  note("approval-command", SED.join(" "), x + 18, y + 106, w - 36, 108, true);
-  label(C.timeout, x + 18, y + 246, { f: font(19, 400), color: PAL.mute });
-
-  const by = y + 266;
-  const rejectW = label(C.reject, x + 18, by + 33, { f: font(22, 500), color: PAL.red });
-  glyph("chat", x + 40 + rejectW, by + 14, 22, PAL.dim);
-  label(C.ask, x + 68 + rejectW, by + 33, { f: font(22, 500), color: PAL.dim });
-
-  const runW = widthOf(C.run, font(22, 600)) + 66;
-  const editW = widthOf(C.edit, font(22, 500)) + 62;
-  const runX = x + w - 18 - runW;
-  const editX = runX - 10 - editW;
-  surface(editX, by, editW, 50, { r: 10, fill: PAL.raised2 });
-  glyph("pencil", editX + 16, by + 14, 22, PAL.soft);
-  label(C.edit, editX + 46, by + 33, { f: font(22, 500), color: PAL.text });
-
-  // The one accent in the frame: what waits for the viewer's own hand.
-  const hover = seg(t, T.pointer[1] - 0.15, T.pointer[1]);
-  const k = press ? 0.94 : 1;
-  g.save();
-  g.translate(runX + runW / 2, by + 25);
-  g.scale(k, k);
-  g.shadowColor = rgba(PAL.accent, 0.5 + 0.3 * hover);
-  g.shadowBlur = 18 + 16 * hover;
-  g.fillStyle = PAL.accent;
-  rr(-runW / 2, -25, runW, 50, 10);
+  g.translate(-retreat(t) * 1400, 0);
+  shadow(1);
+  g.fillStyle = "#1e1e20";
+  rr(WIN.x, WIN.y, WIN.w, WIN.h, WIN.r);
   g.fill();
   g.shadowColor = "transparent";
-  g.fillStyle = `rgba(255,255,255,${0.1 + 0.12 * hover})`;
-  rr(-runW / 2, -25, runW, 25, 10);
-  g.fill();
-  glyph("play", -runW / 2 + 14, -11, 22, "#04121c");
-  label(C.run, -runW / 2 + 42, 8, { f: font(22, 600), color: "#04121c" });
-  g.restore();
-  note("approval-run", C.run, runX, by, runW, 50);
-  g.restore();
-
-  box.run = { x: runX + runW / 2, y: by + 25 };
-}
-
-// The conversation is a stack whose items open on their beats; it scrolls as the app does, to
-// keep the newest item in view.
-function conversation(t, px, clipTop, clipBottom) {
-  const x = px + 24;
-  const w = PANEL_W - 48;
-  const textFont = font(25, LANG === "zh" ? 500 : 450);
-  const codeFont = font(22, 400, MONO);
-  const promptLines = wrap(C.prompt, 440, textFont, codeFont);
-  const foundLines = wrap(C.found, w, textFont, codeFont);
-  const collapse = eo(seg(t, T.click + 0.04, T.click + 0.3));
-  const items = [
-    { id: "screen", h: 44, gap: 10, a: pop(t, T.send, 0.2) },
-    { id: "prompt", h: promptLines.length * 34 + 28, gap: 18, a: pop(t, T.send, 0.24) },
-    { id: "reasoning", h: 34, gap: 10, a: shown(t, T.reasoning) },
-    { id: "toolA", h: 54, gap: 8, a: pop(t, T.toolA[0]) },
-    { id: "toolB", h: 54, gap: 16, a: pop(t, T.toolB[0]) },
-    { id: "found", h: foundLines.length * 36, gap: 16, a: shown(t, T.found) },
-    { id: "card", h: lerp(334, 54, collapse), gap: 8, a: pop(t, T.card, 0.26) },
-    { id: "typed", h: 54, gap: 8, a: pop(t, T.aiType[0]) },
-  ];
-  const open = (a) => clamp(a);
-  const total = items.reduce((sum, it) => sum + (it.h + it.gap) * open(it.a), 0);
-  let y = clipTop - Math.max(0, total - (clipBottom - clipTop));
-  const at = {};
-  for (const it of items) {
-    at[it.id] = y;
-    y += (it.h + it.gap) * open(it.a);
-  }
-
-  g.save();
-  g.beginPath();
-  g.rect(px, clipTop - 6, PANEL_W, clipBottom - clipTop + 12);
-  g.clip();
-
-  // Attached context: the screen the assistant was given.
-  let it = items[0];
-  if (it.a > 0) {
-    const cw = widthOf(C.screen, font(20, 500)) + 60;
-    g.save();
-    g.globalAlpha = clamp(it.a);
-    surface(x + w - cw, at.screen, cw, 40, { r: 10, fill: PAL.raised });
-    glyph("screen", x + w - cw + 12, at.screen + 9, 22, PAL.accent);
-    label(C.screen, x + w - cw + 44, at.screen + 27, { f: font(20, 500), color: PAL.soft });
-    g.restore();
-    note("screen", C.screen, x + w - cw, at.screen, cw, 40, true);
-  }
-
-  it = items[1];
-  if (it.a > 0) {
-    const bw = linesWidth(promptLines) + 44;
-    g.save();
-    g.globalAlpha = clamp(it.a * 1.4);
-    g.translate(0, (1 - clamp(it.a)) * 24);
-    surface(x + w - bw, at.prompt, bw, it.h, { r: 16, fill: "#1b2a40", stroke: "rgba(255,255,255,.06)" });
-    promptLines.forEach((line, i) =>
-      line.forEach((atom) =>
-        label(atom.s, x + w - bw + 22 + atom.x, at.prompt + 40 + i * 34, { f: textFont, color: PAL.text }),
-      ),
-    );
-    g.restore();
-    note("prompt", C.prompt, x + w - bw, at.prompt, bw, it.h);
-  }
-
-  it = items[2];
-  if (it.a > 0) {
-    glyph("brain", x, at.reasoning + 5, 24, PAL.mute, { alpha: it.a, weight: 1.5 });
-    const rw = label(C.reasoning, x + 34, at.reasoning + 25, { f: font(21, 450), color: PAL.dim, alpha: it.a });
-    glyph("chevron", x + 40 + rw, at.reasoning + 8, 20, PAL.mute, { alpha: it.a });
-  }
-
-  const running = (t0, t1) => (t >= t1 ? 1 + (t - t1) : seg(t, t0, t1) * 0.99);
-  toolRow(x, at.toolA, w, clamp(items[3].a, 0, 1.02), {
-    name: C.runCommand,
-    command: "sudo tail -n 3 /var/log/nginx/error.log",
-    state: running(...T.toolA),
-    done: C.exit0,
-  });
-  toolRow(x, at.toolB, w, clamp(items[4].a, 0, 1.02), {
-    name: C.runCommand,
-    command: "sudo ss -ltnp | grep api",
-    state: running(...T.toolB),
-    done: C.exit0,
-  });
-
-  it = items[5];
-  if (it.a > 0) {
-    // The answer streams in, as it does from a model.
-    const all = foundLines.flat();
-    const count = Math.ceil(all.length * seg(t, T.found, T.found + 0.9));
-    // 8081 is the problem, so it is red until the click and never again.
-    const solved = seg(t, T.click, T.click + 0.3);
-    let n = 0;
-    foundLines.forEach((line, i) => {
-      for (const atom of line) {
-        if (n++ >= count) return;
-        const by = at.found + 27 + i * 36;
-        if (atom.code) {
-          surface(x + atom.x, by - 24, atom.w - 2, 31, { r: 7, fill: PAL.raised2, stroke: null });
-          const wrong = atom.s.endsWith("8081");
-          label(atom.s, x + atom.x + 5, by - 1, { f: codeFont, color: PAL.soft });
-          if (wrong && solved < 1)
-            label(atom.s, x + atom.x + 5, by - 1, { f: codeFont, color: PAL.red, alpha: 1 - solved });
-        } else label(atom.s, x + atom.x, by, { f: textFont, color: PAL.text });
-      }
-    });
-    note("found", plain(C.found), x, at.found, w, it.h);
-  }
-
-  it = items[6];
-  const card = { x, y: at.card, w, h: 334 };
-  if (it.a > 0 && collapse > 0) {
-    toolRow(x, at.card, w, 1, { name: C.runCommand, command: SED[0], state: running(T.click, T.ran), done: C.exit0 });
-  }
-  toolRow(x, at.typed, w, clamp(items[7].a, 0, 1.02), {
-    name: C.typeInTerminal,
-    command: CURL,
-    state: running(T.aiType[0], T.ok),
-    done: C.done,
-  });
-  g.restore();
-  return collapse > 0 ? null : card;
-}
-
-function composer(t, px) {
-  const x = px + 16;
-  const w = PANEL_W - 32;
-  const y = WIN.y + WIN.h - 16 - 104;
-  surface(x, y, w, 104, { r: 16, fill: PAL.raised });
-  const f = font(24, LANG === "zh" ? 500 : 450);
-  const lines = wrap(C.prompt, w - 96, f, f);
-  const atoms = lines.flat();
-  const chars = atoms.reduce((n, a) => n + a.s.length, 0);
-  const typed = t < T.send ? Math.floor(seg(t, ...T.type) * chars) : 0;
-  let left = typed;
-  let caret = { x: x + 22, y: y + 22 };
-  lines.forEach((line, i) => {
-    for (const atom of line) {
-      if (left <= 0) return;
-      const s = atom.s.slice(0, left);
-      left -= atom.s.length;
-      label(s, x + 22 + atom.x, y + 42 + i * 34, { f, color: PAL.text });
-      caret = { x: x + 22 + atom.x + widthOf(s, f), y: y + 22 + i * 34 };
-    }
-  });
-  if (t >= T.type[0] && t < T.send) note("prompt", C.prompt, x + 22, y + 16, w - 96, lines.length * 34 + 8);
-  const idle = t < T.type[0] || t >= T.type[1];
-  if (t < T.click && (!idle || t % 1 < 0.5)) {
-    g.fillStyle = PAL.accent;
-    g.fillRect(caret.x + 1, caret.y - 2, 2.5, 30);
-  }
-  const armed = typed > 0 ? 1 : 0;
-  const sent = t >= T.send && t < T.send + 2 / 24 ? 0.9 : 1;
-  g.save();
-  g.translate(x + w - 38, y + 66);
-  g.scale(sent, sent);
-  g.fillStyle = armed ? PAL.text : PAL.raised2;
-  g.beginPath();
-  g.arc(0, 0, 20, 0, TAU);
-  g.fill();
-  glyph("up", -11, -11, 22, armed ? PAL.term : PAL.mute, { weight: 2.2 });
-  g.restore();
-}
-
-function appWindow(t) {
-  const open = t < T.panel - 0.04 ? 0 : clamp(panelOpen(t), 0, 1.02);
-  const px = WIN.x + WIN.w - PANEL_W * open;
-  windowFrame(WIN, t, { sparkle: clamp(open) });
-  terminal(t, Math.min(px, WIN.x + WIN.w));
-
-  let card = null;
-  if (open > 0) {
-    g.save();
-    rr(WIN.x, WIN.y, WIN.w, WIN.h, 18);
-    g.clip();
-    g.fillStyle = PAL.panel;
-    g.fillRect(px, WIN.y + BAR, PANEL_W + 40, WIN.h - BAR);
-    g.fillStyle = PAL.line;
-    g.fillRect(px, WIN.y + BAR, 1, WIN.h - BAR);
-    const hy = WIN.y + BAR;
-    glyph("sparkle", px + 24, hy + 17, 22, PAL.accent);
-    const title = t >= T.send ? C.chat : "";
-    const tw = title
-      ? label(title, px + 58, hy + 36, { f: font(22, 600), color: PAL.text, alpha: shown(t, T.send) })
-      : 0;
-    label("prod-api-tokyo", px + 58 + (tw ? tw + 14 : 0), hy + 36, { f: font(20, 450), color: PAL.mute });
-    g.fillStyle = PAL.line;
-    g.fillRect(px, hy + 55, PANEL_W, 1);
-    card = conversation(t, px, hy + 56 + 12, WIN.y + WIN.h - 16 - 104 - 12);
-    composer(t, px);
-    g.restore();
-  }
-  return card;
-}
-
-function pointer(t, card) {
-  if (!card?.run || t < T.pointer[0] || t > T.click + 0.3) return;
-  const u = eio(seg(t, ...T.pointer));
-  const from = { x: card.run.x - 330, y: card.run.y + 330 };
-  const to = { x: card.run.x + 34, y: card.run.y + 12 };
-  const bend = { x: lerp(from.x, to.x, 0.75), y: from.y - 60 };
-  // The hand draws back for half a second before it commits.
-  const windup = 7 * ss(seg(t, T.hush - 0.1, T.click - 0.06)) * (t < T.click ? 1 : 0);
-  const x = (1 - u) ** 2 * from.x + 2 * u * (1 - u) * bend.x + u * u * to.x + windup;
-  const y = (1 - u) ** 2 * from.y + 2 * u * (1 - u) * bend.y + u * u * to.y + windup;
-  const k = t >= T.click && t < T.click + 2 / 24 ? 1.5 : 1.75;
-  g.save();
-  g.translate(x, y);
-  g.scale(k, k);
-  g.shadowColor = "rgba(0,0,0,.6)";
-  g.shadowBlur = 8;
-  g.shadowOffsetY = 2;
-  paths.pointer ??= new Path2D(FILLED.pointer);
-  g.translate(-3, -2);
-  g.fillStyle = "#f3f5fa";
-  g.fill(paths.pointer);
-  g.shadowColor = "transparent";
-  g.strokeStyle = "#0b0d12";
-  g.lineWidth = 1.3;
-  g.lineJoin = "round";
-  g.stroke(paths.pointer);
-  g.restore();
-}
-
-function pressRing(t, card) {
-  const u = seg(t, T.click, T.click + 0.4);
-  if (!card?.run || u <= 0 || u >= 1) return;
-  g.strokeStyle = rgba(PAL.accent, 0.8 * (1 - u));
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(card.run.x, card.run.y, 30 + eo(u) * 220, 0, TAU);
+  g.strokeStyle = "rgba(255,255,255,.14)";
+  g.lineWidth = 2;
+  rr(WIN.x - 1, WIN.y - 1, WIN.w + 2, WIN.h + 2, WIN.r + 1);
   g.stroke();
+  g.restore();
+}
+
+// ───────────────────────── the app, from its snapshots ─────────────────────────
+
+// A stage is one snapshot of the conversation, shown from the moment the app would reach it.
+const STAGES = [
+  ["ai-0", T.send],
+  ["ai-1", T.runs[0] + LAG],
+  ["ai-2", T.runs[1] + LAG],
+  ["ai-3", T.runs[2] + LAG],
+  ["ai-done", T.ok[0]],
+];
+// When each block of the conversation first shows, in the order the last snapshot lists them, and
+// how long each answer takes to stream.
+const APPEAR = [
+  T.send,
+  T.sweep[0],
+  T.sweep[0] + 0.3,
+  8.5,
+  8.62,
+  T.runs[1] + 0.3,
+  T.found,
+  T.card,
+  CLICK + 0.3,
+  CLICK + 0.5,
+  T.ok[2] + 0.3,
+  T.ok[2] + 2.0,
+];
+const STREAM = { 2: 0.8, 6: 2.1, 8: 0.25, 10: 1.6 };
+
+// The terminal is xterm's canvas in the app, empty in a snapshot, so the film types its own lines
+// over it in the app's font, size and colours (session/theme.ts and schemes.ts), as the promo does.
+const PROMPT = (path) => `<span class="pu">deploy@prod-api-tokyo</span>:<span class="pp">${path}</span>$ `;
+const PROMPT_COLS = "deploy@prod-api-tokyo:/srv/api$ ".length;
+const STATUS_COL = "HTTP/1.1 ".length;
+const CURL = "curl -sI http://localhost/v1/hosts";
+const LINE_H = 19;
+const TERM_LINES = [
+  { html: "Last login: Thu Oct  8 09:41:12 2026 from 10.0.0.4" },
+  { html: `${PROMPT("~")}cd /srv/api &amp;&amp; git log --oneline -3` },
+  {
+    html: '<span class="y">a3f91c2</span> (<span class="b">HEAD -&gt; main</span>, <span class="r">origin/main</span>) fix: retry D1 writes on 429',
+  },
+  { html: '<span class="y">7be0d14</span> chore: bump tokio to 1.41' },
+  { html: '<span class="y">e02c5aa</span> feat: add /healthz latency histogram' },
+  { html: PROMPT("/srv/api") + CURL },
+  { status: "502", tail: " Bad Gateway", locks: T.lock, tone: "bad" },
+  { html: "Server: nginx/1.24.0 (Ubuntu)", at: T.lock[2] + 0.1 },
+  { html: "Content-Type: text/html", at: T.lock[2] + 0.16 },
+  { html: PROMPT("/srv/api"), at: T.lock[2] + 0.24, type: CURL, typing: T.aiType },
+  { status: "200", tail: " OK", at: T.ok[0], tone: "ok" },
+  { html: "Server: nginx/1.24.0 (Ubuntu)", at: T.ok[1] },
+  { html: "Content-Type: application/json", at: T.ok[2] },
+  { html: PROMPT("/srv/api"), at: T.ok[2] + 0.1 },
+];
+const BAD_LINE = 6;
+const OK_LINE = 10;
+const HALO = { bad: PAL.red, ok: PAL.accent };
+
+// Inter stands in for the system face the app would pick up, and Noto Sans SC for its Chinese: a
+// Linux render machine has neither Segoe UI nor any CJK font, and the film should not depend on
+// which machine renders it.
+const SNAP_CSS = `:root{--font-sans:${UI};--font-mono:${MONO}}
+*,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}
+::-webkit-scrollbar{display:none}
+.ft{position:absolute;left:18px;top:14px;right:0;bottom:0;z-index:5;pointer-events:none;font:13px/${LINE_H}px ${MONO};color:#d5d8de;white-space:pre}
+.ft .l{position:absolute;left:0;height:${LINE_H}px}
+.ft .k{position:absolute;left:0;top:0;height:${LINE_H}px;background:#d5d8de}
+.ft .halo{position:absolute;border-radius:50%}
+.ft .sweep{position:absolute;left:-18px;right:0;top:0;height:${LINE_H * 4}px;background:linear-gradient(to bottom,${rgba(PAL.accent, 0)},${rgba(PAL.accent, 0.16)} 86%,${rgba(PAL.accent, 0.55)} 97%,${rgba(PAL.accent, 0)})}
+.ft .pu,.ft .g{color:#8bd49c}.ft .pp,.ft .b{color:#7ab7ff}.ft .y{color:#e5c07b}.ft .r{color:#f07178}`;
+const ICON_FONTS = "/packages/ui/node_modules/@phosphor-icons/web/src/";
+const CJK = "\\u3000-\\u303f\\u4e00-\\u9fff\\uff00-\\uffef";
+const UNIT = new RegExp(`[${CJK}]|[^\\s${CJK}]+|\\s+`, "g");
+
+const S = {};
+const HD = {};
+let charW = 7.6;
+
+// A CSS-module class by its local name: `_row_nubwf_57` is part "row".
+const one = (root, part) => root.querySelector(`[class*="_${part}_"]`);
+const all = (root, part) => [...root.querySelectorAll(`[class*="_${part}_"]`)];
+const byText = (root, sel, txt) => [...root.querySelectorAll(sel)].find((e) => e.textContent.trim() === txt);
+
+function setText(e, s) {
+  if (e.textContent !== s) e.textContent = s;
+}
+function setVisible(e, on) {
+  const v = on ? "" : "hidden";
+  if (e.style.visibility !== v) e.style.visibility = v;
+  return on;
+}
+
+// A snapshot's own pixels per world pixel: 1, or CLOSE for a close-up.
+function grid(snap, fine) {
+  if (snap.fine === fine) return;
+  snap.fine = fine;
+  Object.assign(snap.f.style, {
+    width: `${WIN.w * fine}px`,
+    height: `${Math.ceil(WIN.h * fine)}px`,
+    transform: fine === 1 ? "" : `scale(${1 / fine})`,
+  });
+  snap.doc.documentElement.style.zoom = Z * fine;
+}
+const fineOf = (e) => e.ownerDocument.documentElement.getBoundingClientRect().width / WIN.w;
+
+// An element's box in world pixels, and its height in its document's CSS pixels, which is what
+// style.height and scrollTop count in. getBoundingClientRect answers in the frame's own pixels.
+function rect(e) {
+  const r = e.getBoundingClientRect();
+  const k = 1 / fineOf(e);
+  return { x: WIN.x + r.x * k, y: WIN.y + r.y * k, w: r.width * k, h: r.height * k };
+}
+const cssHeight = (e) => e.getBoundingClientRect().height / (Z * fineOf(e));
+const centre = (r, dx = 0.5, dy = 0.5) => ({ x: r.x + r.w * dx, y: r.y + r.h * dy });
+
+function termOverlay(doc) {
+  const term = one(doc, "term");
+  if (getComputedStyle(term).position === "static") term.style.position = "relative";
+  const box = doc.createElement("div");
+  box.className = "ft";
+  term.appendChild(box);
+  const add = (cls, parent = box) => {
+    const e = doc.createElement("div");
+    e.className = cls;
+    parent.appendChild(e);
+    return e;
+  };
+  // The light under the text comes first, so every line paints over it.
+  const sweep = add("sweep");
+  const halos = TERM_LINES.map((l) => (l.status ? add("halo") : null));
+  const lines = TERM_LINES.map((l, i) => {
+    const e = add("l");
+    e.style.top = `${i * LINE_H}px`;
+    e.innerHTML = l.status
+      ? `HTTP/1.1 ${[...l.status].map(() => '<span class="d"></span>').join("")}<span class="tail">${l.tail}</span>`
+      : `${l.html}<span class="t"></span>`;
+    return { e, typed: e.querySelector(".t"), digits: [...e.querySelectorAll(".d")], tail: e.querySelector(".tail") };
+  });
+  return { box, lines, halos, sweep, caret: add("k") };
+}
+
+function haloAt(tone, t) {
+  if (tone === "bad") {
+    const n = T.lock.filter((x) => t >= x).length;
+    if (!n) return 0;
+    const flash = Math.exp(-(t - T.lock[n - 1]) * 7);
+    return ((n / 3) * 0.75 + 0.25 * flash) * (1 - ss(seg(t, T.pull[1] - 0.4, T.panel + 0.5)));
+  }
+  return eo(seg(t, T.ok[0], T.ok[0] + 0.2)) * (1 - seg(t, T.whip[0] + 0.15, T.whip[1] + 0.3));
+}
+
+function drawTerm(o, t) {
+  let caretLine = -1;
+  let caretCol = PROMPT_COLS;
+  TERM_LINES.forEach((l, i) => {
+    const line = o.lines[i];
+    if (l.status) o.halos[i].style.opacity = haloAt(l.tone, t).toFixed(3);
+    if (!setVisible(line.e, t >= (l.at ?? 0))) return;
+    if (l.status) {
+      [...l.status].forEach((ch, k) => {
+        const locked = !l.locks || t >= l.locks[k];
+        // Until a digit locks it runs through the others, like a counter that has not settled.
+        setText(line.digits[k], locked ? ch : String(Math.floor(hash(Math.floor(t * 20) * 7.13 + k * 31.7) * 10)));
+        line.digits[k].style.opacity = locked ? "" : "0.45";
+      });
+      setVisible(line.tail, !l.locks || t >= l.locks[2]);
+    }
+    if (l.type != null) {
+      const n = Math.round(seg(t, ...l.typing) * l.type.length);
+      setText(line.typed, l.type.slice(0, n));
+      caretLine = i;
+      caretCol = PROMPT_COLS + n;
+    } else if (i === TERM_LINES.length - 1) {
+      caretLine = i;
+      caretCol = PROMPT_COLS;
+    }
+  });
+  if (setVisible(o.caret, caretLine >= 0)) {
+    o.caret.style.width = `${charW.toFixed(3)}px`;
+    o.caret.style.transform = `translate(${(caretCol * charW).toFixed(2)}px,${caretLine * LINE_H}px)`;
+  }
+  // The assistant reads the screen: one pass of light down the lines it was sent.
+  const u = seg(t, ...T.sweep);
+  if (setVisible(o.sweep, u > 0 && u < 1)) {
+    o.sweep.style.transform = `translateY(${lerp(-4 * LINE_H, 10 * LINE_H, u).toFixed(2)}px)`;
+    o.sweep.style.opacity = Math.sin(Math.PI * u) ** 0.5;
+  }
+}
+
+async function loadSnap(name, faces) {
+  const path = `assets/snapshots/${LANG}/${name}.html`;
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`no ${path}: build.sh copies the snapshots that the promo film's capture.py saves`);
+  const html = (await res.text()).replaceAll(ICON_FONTS, "assets/phosphor/");
+  const f = document.createElement("iframe");
+  f.className = "snap";
+  winEl.appendChild(f);
+  const loaded = new Promise((r) => (f.onload = r));
+  f.srcdoc = html.replace("</head>", () => `<style>${faces}${SNAP_CSS}</style></head>`);
+  await loaded;
+  const doc = f.contentDocument;
+  const snap = { name, f, doc };
+  grid(snap, name === "ai-empty" ? 1 : CLOSE);
+  void doc.body.offsetHeight;
+  for (const e of doc.querySelectorAll("[data-value]")) e.value = e.getAttribute("data-value");
+  for (const e of doc.querySelectorAll("[data-scroll]")) {
+    const [x, y] = e.getAttribute("data-scroll").split(",").map(Number);
+    e.scrollLeft = x;
+    e.scrollTop = y;
+  }
+  const term = termOverlay(doc);
+  // A face that only a later block uses would otherwise load on that block's first frame.
+  const sample = `Aa0 ${doc.body.textContent.replace(/\s+/g, "").slice(0, 4000)}`;
+  const weights = LANG === "zh" ? [400, 500, 600, 700] : [400, 500, 600];
+  await Promise.all([
+    ...weights.map((w) => doc.fonts.load(font(13, w), sample)),
+    ...[400, 600].map((w) => doc.fonts.load(font(13, w, MONO), sample)),
+  ]);
+  await doc.fonts.ready;
+  return Object.assign(snap, { term });
+}
+
+const scrollAt = (snap, t) => snap.moves.reduce((y, m) => y + m.d * eo(seg(t, m.t, m.t + 0.4)), snap.scroll0);
+
+function blocksOf(snap) {
+  const out = [];
+  for (const item of snap.list.children) {
+    const a = one(item, "assistant");
+    if (a) out.push(...a.children);
+    else out.push(item);
+  }
+  return out;
+}
+
+// An answer streams a word at a time: each text node becomes one span per word, and code spans and
+// tables show with their first word rather than as empty boxes ahead of it.
+function split(md, doc) {
+  const walker = doc.createTreeWalker(md, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  md.words = [];
+  for (const node of nodes) {
+    const frag = doc.createDocumentFragment();
+    for (const w of node.textContent.match(UNIT) ?? []) {
+      const span = doc.createElement("span");
+      span.textContent = w;
+      frag.appendChild(span);
+      md.words.push(span);
+    }
+    node.replaceWith(frag);
+  }
+  md.boxes = [...md.querySelectorAll("code, pre, table, tr, th, td")].map((e) => {
+    const k = md.words.findIndex((w) => e.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { e, k: k < 0 ? md.words.length : k };
+  });
+}
+
+function setup() {
+  const empty = S["ai-empty"];
+  const probe = empty.doc.createElement("span");
+  probe.textContent = "M".repeat(40);
+  empty.term.box.appendChild(probe);
+  charW = probe.getBoundingClientRect().width / Z / 40;
+  probe.remove();
+
+  // The host's figures tick between captures. One that changes on a click would read as a glitch.
+  const stats = one(S["ai-0"].doc, "stats").innerHTML;
+  for (const snap of Object.values(S)) {
+    one(snap.doc, "stats").innerHTML = stats;
+    snap.panel = all(snap.doc, "panel").find((e) => one(e, "composer"));
+    snap.list = one(snap.panel, "list");
+    snap.term.halos.forEach((halo, i) => {
+      if (!halo) return;
+      const w = 12 * charW;
+      const h = 3.4 * LINE_H;
+      const c = rgba(HALO[TERM_LINES[i].tone], 1).slice(5, -3);
+      Object.assign(halo.style, {
+        left: `${((STATUS_COL + 1.5) * charW - w / 2).toFixed(2)}px`,
+        top: `${((i + 0.5) * LINE_H - h / 2).toFixed(2)}px`,
+        width: `${w.toFixed(2)}px`,
+        height: `${h.toFixed(2)}px`,
+        background: `radial-gradient(closest-side,rgba(${c},.42),rgba(${c},.2) 45%,rgba(${c},0))`,
+      });
+    });
+  }
+
+  Object.assign(empty.panel.style, { flex: "none", overflow: "hidden", minWidth: "0", maxWidth: "none" });
+  HD.panelW = empty.panel.offsetWidth;
+  HD.textarea = one(empty.panel, "composer").querySelector("textarea");
+  HD.send = [...one(empty.panel, "composer").querySelectorAll("button")].pop();
+  HD.aiButton = one(empty.doc, "aiButton");
+  HD.aiOn = [...HD.aiButton.classList].find((c) => /^_aiButtonOn_/.test(c));
+
+  let seen = 0;
+  let from = 0;
+  let prev = null;
+  STAGES.forEach(([name, t0]) => {
+    const snap = S[name];
+    const blocks = blocksOf(snap);
+    Object.assign(snap, { blocks, first: seen, t0, folds: [] });
+    for (const b of blocks.slice(seen)) if (/_md_/.test(b.className)) split(b, snap.doc);
+    // A card that has run is a row in the next snapshot, and a queued row is a card: each changes
+    // height in place rather than jumping.
+    if (prev)
+      for (let i = 1; i < seen; i++) {
+        const before = cssHeight(prev.blocks[i]);
+        const after = cssHeight(blocks[i]);
+        if (Math.abs(before - after) > 0.5) snap.folds.push({ e: blocks[i], from: before, to: after });
+      }
+    for (const fold of snap.folds)
+      Object.assign(fold.e.style, { boxSizing: "border-box", overflow: "hidden", flexShrink: "0" });
+
+    const list = snap.list;
+    list.scrollTop = 0;
+    const box = list.getBoundingClientRect();
+    const k = Z * fineOf(list);
+    const pad = parseFloat(getComputedStyle(list).paddingBottom);
+    const max = list.scrollHeight - list.clientHeight;
+    // The user's message can change height between snapshots, long after it has scrolled away.
+    const grown = prev ? cssHeight(blocks[0]) - cssHeight(prev.blocks[0]) : 0;
+    let y = clamp(from + grown, 0, max);
+    snap.scroll0 = y;
+    snap.moves = [];
+    blocks.slice(seen).forEach((b, j) => {
+      const r = b.getBoundingClientRect();
+      const want = clamp(
+        Math.min((r.bottom - box.top) / k + pad - list.clientHeight, (r.top - box.top) / k - 14),
+        0,
+        max,
+      );
+      if (want > y + 0.5) snap.moves.push({ t: APPEAR[seen + j], d: want - y });
+      y = Math.max(y, want);
+    });
+    from = y;
+    seen = blocks.length;
+    prev = snap;
+  });
+  if (seen !== APPEAR.length)
+    throw new Error(`the captured conversation has ${seen} blocks and APPEAR times ${APPEAR.length}: retime it`);
+
+  // Each Run button is measured where it sits when it is clicked, with its list scrolled as it is then.
+  const settle = (snap, t) => {
+    for (const fold of snap.folds) fold.e.style.height = `${fold.to.toFixed(3)}px`;
+    snap.list.scrollTop = scrollAt(snap, t);
+  };
+  HD.runs = T.runs.map((t, k) => {
+    const snap = S[STAGES[k][0]];
+    const e = byText(snap.panel, "button", C.run);
+    if (!e) throw new Error(`no "${C.run}" button in the ${snap.name} snapshot`);
+    settle(snap, t);
+    return { e, at: centre(rect(e)) };
+  });
+  settle(S["ai-2"], T.hush);
+  HD.card = S["ai-2"].blocks[S["ai-3"].first - 1];
+  const done = S["ai-done"];
+  drawTerm(empty.term, DUR);
+  drawTerm(done.term, DUR);
+  const digits = (snap, i) => centre(rect(snap.term.lines[i].digits[1]));
+  // A pose at CLOSE sits where the snapshot's pixels land on the frame's.
+  const whole = (v, origin) => origin - Math.round((origin - v) * CLOSE) / CLOSE;
+  const close = (x, y) => ({ x: whole(x, WIN.x), y: whole(y, WIN.y), z: CLOSE });
+
+  // 3 digits fill three fifths of the frame: the spaces around them reach past both edges.
+  const inside = (0.595 * W) / (3 * charW * Z);
+  POSE.bad = { ...digits(empty, BAD_LINE), z: inside };
+  POSE.ok = { ...digits(done, OK_LINE), z: inside };
+  POSE.main = { x: W / 2, y: H / 2, z: 1 };
+  // One pose holds every approval: the conversation column, cut just above the composer's buttons
+  // so that the card the film stops for clears the caption.
+  const list = rect(S["ai-2"].list);
+  const buttons = rect([...one(S["ai-2"].panel, "composer").querySelectorAll("button")].pop());
+  POSE.panel = close(list.x + list.w / 2, buttons.y - 2 - H / CLOSE / 2);
+  const term = rect(done.term.box);
+  POSE.shell = close(WIN.x + 10 + W / CLOSE / 2, term.y + 7 * LINE_H * Z);
+  // Three windows in a row are a thin strip at any zoom that holds them all, so the camera shows two
+  // at a time and tracks from the sending pair to the receiving pair.
+  POSE.send = { x: (WIN.x + NODE.x + NODE.w) / 2, y: MID + 120, z: 0.58 };
+  POSE.receive = { x: (NODE.x + PEER.x + PEER.w) / 2, y: MID + 120, z: 0.58 };
+  // The closing frame of the scene holds both halves of the claim: ciphertext in the account,
+  // readable items on the device.
+  POSE.vault = { x: NODE.x + NODE.w / 2 + 674, y: MID + 95, z: 0.74 };
+
+  const ai = centre(rect(HD.aiButton));
+  empty.panel.style.width = `${HD.panelW}px`;
+  const input = centre(rect(HD.textarea), 0.88);
+  const send = centre(rect(HD.send));
+  const r = HD.runs.map((x) => x.at);
+  const P = pointer;
+  P.show(3.3, T.send + 0.4);
+  P.at(3.3, ai.x - 420, ai.y + 330);
+  P.to(3.4, ai.x, ai.y + 4, 0.5);
+  P.click(T.panel);
+  P.to(T.panel + 0.06, input.x, input.y, 0.36);
+  P.click(T.type[0] - 0.05);
+  P.to(T.type[1] + 0.05, send.x, send.y + 3, 0.38);
+  P.click(T.send);
+  P.show(T.closer[1], T.runs[1] + 0.5);
+  P.at(T.closer[1], r[0].x - 150, r[0].y + 170);
+  P.to(T.closer[1] + 0.05, r[0].x + 10, r[0].y + 4, 0.42);
+  P.click(T.runs[0]);
+  P.to(T.runs[0] + 0.3, r[1].x + 10, r[1].y + 4, 0.42);
+  P.click(T.runs[1]);
+  P.show(T.pointer[0], T.runs[3] + 0.3);
+  P.at(T.pointer[0], r[2].x - 190, r[2].y + 210);
+  P.to(T.pointer[0], r[2].x + 10, r[2].y + 4, T.pointer[1] - T.pointer[0]);
+  P.click(CLICK, true);
+  P.to(CLICK + 0.75, r[3].x + 10, r[3].y + 4, 0.45);
+  P.click(T.runs[3]);
+}
+
+function slide(panel, w, full) {
+  for (const c of panel.children) {
+    c.style.width = `${full}px`;
+    c.style.transform = `translateX(${(w - full).toFixed(2)}px)`;
+  }
+}
+
+function stream(b, t, t1, rate) {
+  const end = t1 + 0.3 + b.words.length / rate;
+  const phase = t < t1 ? 0 : t >= end ? 2 : 1;
+  if (phase !== 1 && b.phase === phase) return;
+  b.phase = phase;
+  const shows = (k) => seg(t, t1 + 0.1 + k / rate, t1 + 0.18 + k / rate).toFixed(2);
+  b.words.forEach((w, k) => (w.style.opacity = shows(k)));
+  b.boxes.forEach((x) => (x.e.style.opacity = shows(x.k)));
+}
+
+function app(t) {
+  let s = -1;
+  STAGES.forEach(([, t0], i) => {
+    if (t >= t0) s = i;
+  });
+  const snap = S[s < 0 ? "ai-empty" : STAGES[s][0]];
+  for (const other of Object.values(S)) setVisible(other.f, other === snap);
+  // The stage on screen when the camera moves in changes grid in the middle of the move.
+  if (s === 0) grid(snap, t < (T.closer[0] + T.closer[1]) / 2 ? 1 : CLOSE);
+  drawTerm(snap.term, t);
+
+  if (s < 0) {
+    const w = HD.panelW * eo(seg(t, T.panel, T.panel + 0.4));
+    snap.panel.style.width = `${w.toFixed(2)}px`;
+    slide(snap.panel, w, HD.panelW);
+    HD.aiButton.classList.toggle(HD.aiOn, t >= T.panel);
+    const chars = [...C.prompt];
+    const value = chars.slice(0, Math.round(seg(t, ...T.type) * chars.length)).join("");
+    if (HD.textarea.value !== value) HD.textarea.value = value;
+    HD.send.disabled = !value;
+    HD.send.style.transform = `scale(${(1 - 0.12 * bump(t, T.send - 0.06, 0.16)).toFixed(4)})`;
+    return;
+  }
+
+  for (const fold of snap.folds)
+    fold.e.style.height = `${lerp(fold.from, fold.to, eo(seg(t, snap.t0, snap.t0 + 0.3))).toFixed(3)}px`;
+  snap.list.scrollTop = scrollAt(snap, t);
+  snap.blocks.forEach((b, i) => {
+    if (i < snap.first) return;
+    const t1 = APPEAR[i];
+    const a = eo(seg(t, t1, t1 + 0.25));
+    b.style.opacity = a.toFixed(3);
+    // The message leaves the composer for the top of the list. Everything after it settles in place.
+    const dy = i === 0 ? (1 - eo(seg(t, t1, t1 + 0.45))) * 220 : (1 - a) * 12;
+    b.style.transform = dy > 0.005 ? `translateY(${dy.toFixed(2)}px)` : "";
+    if (b.words) stream(b, t, t1, b.words.length / (STREAM[i] ?? 1));
+  });
+  const run = HD.runs[s];
+  if (run) {
+    run.e.style.transform = `scale(${(1 - 0.1 * bump(t, T.runs[s] - 0.04, 0.2)).toFixed(4)})`;
+    run.e.parentElement.style.opacity = (1 - 0.6 * seg(t, T.runs[s] + 0.03, T.runs[s] + LAG)).toFixed(3);
+  }
+}
+
+// ───────────────────────── pointer ─────────────────────────
+
+const pointer = (() => {
+  const moves = [];
+  const spans = [];
+  const clicks = [];
+  const where = (t) => {
+    let p = moves[0];
+    for (const m of moves) {
+      if (t < m.t) break;
+      const u = m.d ? eio(seg(t, m.t, m.t + m.d)) : 1;
+      p = { x: lerp(p.x, m.x, u), y: lerp(p.y, m.y, u) };
+    }
+    return p;
+  };
+  return {
+    show: (t0, t1) => spans.push([t0, t1]),
+    at: (t, x, y) => moves.push({ t, x, y, d: 0 }),
+    to: (t, x, y, d) => moves.push({ t, x, y, d }),
+    click: (t, heavy = false) => clicks.push({ t, heavy, ...where(t) }),
+    draw(t) {
+      world();
+      for (const c of clicks) {
+        const u = seg(t, c.t, c.t + (c.heavy ? 0.45 : 0.3));
+        if (u <= 0 || u >= 1) continue;
+        g.strokeStyle = rgba(c.heavy ? PAL.accent : "#ffffff", (c.heavy ? 0.8 : 0.5) * (1 - u));
+        g.lineWidth = c.heavy ? 2 : 1.4;
+        g.beginPath();
+        g.arc(c.x, c.y, c.heavy ? 14 + eo(u) * 110 : 6 + eo(u) * 20, 0, TAU);
+        g.stroke();
+      }
+      const span = spans.find(([t0, t1]) => t >= t0 && t < t1);
+      if (!span) return;
+      const p = where(t);
+      // The hand draws back for half a second before it commits to the one that matters.
+      const windup = t < CLICK ? 4 * ss(seg(t, T.hush - 0.1, CLICK - 0.06)) : 0;
+      const pressed = clicks.some((c) => t >= c.t && t < c.t + 0.09);
+      g.save();
+      g.globalAlpha = Math.min(seg(t, span[0], span[0] + 0.15), 1 - seg(t, span[1] - 0.15, span[1]));
+      g.translate(p.x + windup, p.y + windup);
+      g.scale(pressed ? 1.3 : 1.5, pressed ? 1.3 : 1.5);
+      const k = K * CAM.z;
+      g.shadowColor = "rgba(0,0,0,.6)";
+      g.shadowBlur = 8 * k;
+      g.shadowOffsetY = 2 * k;
+      paths.pointer ??= new Path2D(FILLED.pointer);
+      g.translate(-3, -2);
+      g.fillStyle = "#f3f5fa";
+      g.fill(paths.pointer);
+      g.shadowColor = "transparent";
+      g.strokeStyle = "#0b0d12";
+      g.lineWidth = 1.3;
+      g.lineJoin = "round";
+      g.stroke(paths.pointer);
+      g.restore();
+    },
+  };
+})();
+
+// Everything but the card waits in the dark while the decision is the viewer's.
+function veil(t) {
+  const hold = ss(seg(t, T.card + 0.2, T.card + 0.8)) * (1 - seg(t, CLICK, CLICK + 0.25));
+  if (hold <= 0) return;
+  const r = rect(HD.card);
+  const a = toScreen(r);
+  screen();
+  g.fillStyle = `rgba(4,5,8,${(0.5 * hold).toFixed(3)})`;
+  g.beginPath();
+  g.rect(0, 0, W, H);
+  g.roundRect(a.x - 4, a.y - 4, r.w * CAM.z + 8, r.h * CAM.z + 8, 10 * CAM.z);
+  g.fill("evenodd");
 }
 
 // ───────────────────────── the plan: two devices and the account between them ─────────────────────────
 
-const ROW = { y0: NODE.y + 262, pitch: 72 };
+const ROW = { y0: NODE.y + 304, pitch: 70 };
 const ITEMS = [
   { label: "prod-api-tokyo", icon: "server", color: PAL.host },
   { label: "id_ed25519", icon: "key", color: PAL.key },
   { label: C.chat, icon: "sparkle", color: PAL.chat },
 ];
-const slotY = (i) => 290 + i * 190;
+const slotY = (i) => MID - 190 + i * 190;
 const chipPath = (i) => {
   const from = { x: WIN.x + WIN.w / 2, y: slotY(i) };
-  const to = { x: PEER.x + 490, y: slotY(i) };
+  const to = { x: PEER.x + 540, y: slotY(i) };
   const mid = { x: NODE.x + NODE.w / 2, y: ROW.y0 + i * ROW.pitch };
   const bend = { x: 2 * mid.x - (from.x + to.x) / 2, y: 2 * mid.y - (from.y + to.y) / 2 };
   return (u) => ({
@@ -971,12 +980,7 @@ const chipPath = (i) => {
   });
 };
 
-function retreat(t) {
-  return ei(seg(t, T.end, T.end + 0.25));
-}
-
 function links(t) {
-  const y = 480;
   const gone = retreat(t);
   if (gone >= 1) return;
   g.save();
@@ -987,19 +991,19 @@ function links(t) {
   const b = eo(seg(t, T.node + 0.2, T.node + 0.6));
   g.beginPath();
   if (a > 0) {
-    g.moveTo(WIN.x + WIN.w, y);
-    g.lineTo(lerp(WIN.x + WIN.w, NODE.x, a), y);
+    g.moveTo(WIN.x + WIN.w, MID);
+    g.lineTo(lerp(WIN.x + WIN.w, NODE.x, a), MID);
   }
   if (b > 0) {
-    g.moveTo(NODE.x + NODE.w, y);
-    g.lineTo(lerp(NODE.x + NODE.w, PEER.x, b), y);
+    g.moveTo(NODE.x + NODE.w, MID);
+    g.lineTo(lerp(NODE.x + NODE.w, PEER.x, b), MID);
   }
   g.stroke();
   g.restore();
 }
 
 function account(t) {
-  const a = pop(t, T.node, 0.26);
+  const a = rise(t, T.node, 0.3);
   if (a <= 0) return;
   // It leaves as a screen switches off: flat, then gone.
   const off = seg(t, T.end, T.end + 0.22);
@@ -1010,14 +1014,14 @@ function account(t) {
   const cy = NODE.y + NODE.h / 2;
   g.save();
   g.translate(cx, cy);
-  g.scale(lerp(0.9, 1, clamp(a, 0, 1.04)) * squashX, lerp(0.9, 1, clamp(a, 0, 1.04)) * squashY);
+  g.scale(lerp(0.92, 1, a) * squashX, lerp(0.92, 1, a) * squashY);
   g.translate(-cx, -cy);
   g.globalAlpha = clamp(a * 1.6);
   surface(NODE.x, NODE.y, NODE.w, NODE.h, {
     r: 44,
     fill: off > 0.5 ? PAL.raised2 : PAL.panel,
     stroke: "rgba(255,255,255,.14)",
-    shadow: 1,
+    lift: 1,
   });
 
   glyph("cloud", NODE.x + 64, NODE.y + 58, 84, PAL.soft, { weight: 1.5 });
@@ -1025,7 +1029,7 @@ function account(t) {
   note("cloud", C.cloud, NODE.x + 172, NODE.y + 64, widthOf(C.cloud, font(66, 600)), 80);
   g.save();
   g.shadowColor = rgba(PAL.accent, 0.7);
-  g.shadowBlur = 22;
+  g.shadowBlur = 22 * K * CAM.z;
   glyph("lock", NODE.x + NODE.w - 142, NODE.y + 56, 84, PAL.accent, { weight: 1.9 });
   g.restore();
   label("WORKER  ·  D1", NODE.x + 70, NODE.y + 208, { f: font(30, 400, MONO), color: PAL.mute, spacing: 5 });
@@ -1049,19 +1053,25 @@ function account(t) {
   g.restore();
 }
 
-function peerWindow(t) {
-  const a = pop(t, T.node + 0.3, 0.24);
+// The other device is an outline, not a second copy of the app: what it would show is not the
+// film's to make up.
+function peer(t) {
+  const a = rise(t, T.node + 0.3, 0.3);
   if (a <= 0) return;
-  const out = retreat(t) * 1400;
+  const line = "rgba(255,255,255,.22)";
   g.save();
-  g.translate(out, 0);
-  const cx = PEER.x + PEER.w / 2;
-  const cy = PEER.y + PEER.h / 2;
-  g.translate(cx, cy);
-  g.scale(lerp(0.94, 1, clamp(a, 0, 1.04)), lerp(0.94, 1, clamp(a, 0, 1.04)));
-  g.translate(-cx, -cy);
-  g.globalAlpha = clamp(a * 1.6);
-  windowFrame(PEER, t, { tab: "" });
+  g.translate(retreat(t) * 1400, (1 - a) * 24);
+  g.globalAlpha = a;
+  surface(PEER.x, PEER.y, PEER.w, PEER.h, { r: 40, fill: "rgba(16,19,26,.78)", stroke: line, lw: 3 });
+  g.strokeStyle = "rgba(255,255,255,.07)";
+  g.lineWidth = 2;
+  rr(PEER.x + 30, PEER.y + 30, PEER.w - 60, PEER.h - 60, 16);
+  g.stroke();
+  const by = PEER.y + PEER.h + 14;
+  surface(PEER.x - 70, by, PEER.w + 140, 36, { r: 18, fill: "rgba(16,19,26,.78)", stroke: line, lw: 3 });
+  g.fillStyle = line;
+  rr(PEER.x + PEER.w / 2 - 110, by + 3, 220, 9, 5);
+  g.fill();
   g.restore();
 }
 
@@ -1069,7 +1079,7 @@ function chips(t) {
   const out = retreat(t);
   ITEMS.forEach((item, i) => {
     const t0 = T.chips[i];
-    const born = pop(t, 25.4 + i * 0.12, 0.24);
+    const born = rise(t, 25.4 + i * 0.12, 0.26);
     if (born <= 0) return;
     const u = eio(seg(t, t0, t0 + FLIGHT));
     const path = chipPath(i);
@@ -1096,7 +1106,8 @@ function chips(t) {
       g.restore();
     }
 
-    const scale = lerp(0.6, 1, clamp(born, 0, 1.05)) * (flying ? 0.9 : 1);
+    // It shrinks a little for the flight, over the first and last tenth of it.
+    const scale = lerp(0.7, 1, born) * (1 - 0.1 * Math.min(1, seg(t, t0, t0 + 0.1), 1 - seg(t, t0 + 0.9, t0 + 1)));
     const dx = landed ? out * 1400 : u < 0.01 ? -out * 1400 : 0;
     g.save();
     g.translate(p.x + dx, p.y);
@@ -1109,7 +1120,7 @@ function chips(t) {
       r: 44,
       fill: PAL.raised,
       stroke: `rgba(255,255,255,${0.14 + 0.5 * landing})`,
-      shadow: 0.7,
+      lift: 0.7,
     });
     if (flying) {
       g.strokeStyle = rgba(item.color, 0.5);
@@ -1121,7 +1132,7 @@ function chips(t) {
     }
     glyph(sealed >= 1 ? "lock" : item.icon, x + 44, y + 40, 70, sealed >= 1 ? PAL.dim : item.color, { weight: 1.7 });
 
-    const f = font(68, LANG === "zh" ? 700 : 600);
+    const f = font(68, 600);
     const chars = [...item.label];
     const cut = Math.round(chars.length * sealed);
     const frame = Math.floor(t * 8);
@@ -1138,7 +1149,7 @@ function chips(t) {
     });
     if (landed && sealed <= 0)
       glyph("check", x + CHIP.w - 116, y + 40, 70, PAL.accent, {
-        alpha: clamp(pop(t, t0 + FLIGHT + 0.25, 0.2)),
+        alpha: rise(t, t0 + FLIGHT + 0.25, 0.2),
         weight: 2.4,
       });
     g.restore();
@@ -1166,30 +1177,38 @@ function toast(t) {
     const h = 96;
     const w = tw + 132;
     const x = W / 2 - w / 2;
-    const y = H - 44 - h + (1 - a) * 12;
+    const y = H - 36 - h + (1 - a) * 12;
     g.save();
     g.globalAlpha = a;
+    if (CAM.z > 1.2) {
+      // Inside the window the caption lies over the app, so what is under it goes dark first.
+      const scrim = g.createLinearGradient(0, H - 220, 0, H - 110);
+      scrim.addColorStop(0, "rgba(4,5,8,0)");
+      scrim.addColorStop(1, "rgba(4,5,8,.94)");
+      g.fillStyle = scrim;
+      g.fillRect(0, H - 220, W, 220);
+    }
     g.shadowColor = "rgba(0,0,0,.5)";
-    g.shadowBlur = 40;
-    g.shadowOffsetY = 10;
-    g.fillStyle = "rgba(12,14,19,.82)";
+    g.shadowBlur = 40 * K;
+    g.shadowOffsetY = 10 * K;
+    g.fillStyle = "rgba(12,14,19,.9)";
     rr(x, y, w, h, h / 2);
     g.fill();
     g.shadowColor = "transparent";
-    g.strokeStyle = "rgba(255,255,255,.1)";
+    g.strokeStyle = "rgba(255,255,255,.12)";
     g.lineWidth = 1;
     rr(x + 0.5, y + 0.5, w - 1, h - 1, h / 2);
     g.stroke();
     g.fillStyle = PAL.accent;
     g.shadowColor = rgba(PAL.accent, 0.8);
-    g.shadowBlur = 12;
+    g.shadowBlur = 12 * K;
     g.beginPath();
     g.arc(x + 48, y + h / 2, 8, 0, TAU);
     g.fill();
     g.shadowColor = "transparent";
     label(text, x + 82, y + h / 2 + 18, { f, color: PAL.text });
     g.restore();
-    note(`toast-${t0}`, text, x, H - 44 - h, w, h);
+    note(`toast-${t0}`, text, x, H - 36 - h, w, h);
   }
 }
 
@@ -1197,21 +1216,21 @@ let ICON = null;
 function endCard(t) {
   if (t < T.icon - 0.06) return;
   screen();
-  const a = pop(t, T.icon, 0.34);
-  const size = 196 * clamp(a, 0, 1.08);
+  const a = rise(t, T.icon, 0.34);
+  const size = 196 * a;
   // The icon opens where the account switched off, then takes the centre.
-  const rise = eo(seg(t, T.icon - 0.06, T.icon + 0.3));
+  const lift = eo(seg(t, T.icon - 0.06, T.icon + 0.3));
   const from = {
-    x: W / 2 + (NODE.x + NODE.w / 2 - POSE.vault.x) * POSE.vault.z * 1.04,
-    y: H / 2 + (NODE.y + NODE.h / 2 - POSE.vault.y) * POSE.vault.z * 1.04,
+    x: W / 2 + (NODE.x + NODE.w / 2 - POSE.vault.x) * POSE.vault.z,
+    y: H / 2 + (NODE.y + NODE.h / 2 - POSE.vault.y) * POSE.vault.z,
   };
-  const cx = lerp(from.x, W / 2, rise);
-  const cy = lerp(from.y, 296, rise);
-  glow(cx, cy, 520, PAL.cool, 0.3 * clamp(a));
+  const cx = lerp(from.x, W / 2, lift);
+  const cy = lerp(from.y, 296, lift);
+  glow(cx, cy, 520, PAL.cool, 0.3 * a);
   g.save();
   g.shadowColor = "rgba(0,0,0,.55)";
-  g.shadowBlur = 50;
-  g.shadowOffsetY = 18;
+  g.shadowBlur = 50 * K;
+  g.shadowOffsetY = 18 * K;
   // The icon's artwork is inset 64 of 1024 inside its file.
   const full = size * (1024 / 896);
   g.drawImage(ICON, cx - full / 2, cy - full / 2, full, full);
@@ -1266,7 +1285,7 @@ function endCard(t) {
   }
 
   // The address is typed, by the same caret that opened the film in a terminal.
-  const open = pop(t, T.url, 0.22);
+  const open = rise(t, T.url, 0.22);
   if (open > 0) {
     const f = font(38, 600, MONO);
     const tw = widthOf(URL_TEXT, f);
@@ -1275,12 +1294,12 @@ function endCard(t) {
     const y = 790;
     g.save();
     g.translate(W / 2, y + h / 2);
-    g.scale(clamp(open, 0, 1.04), clamp(open, 0, 1.04));
+    g.scale(lerp(0.9, 1, open), lerp(0.9, 1, open));
     g.globalAlpha = clamp(open * 1.6);
-    surface(-w / 2, -h / 2, w, h, { r: h / 2, fill: PAL.raised, stroke: rgba(PAL.accent, 0.42), shadow: 0.5 });
+    surface(-w / 2, -h / 2, w, h, { r: h / 2, fill: PAL.raised, stroke: rgba(PAL.accent, 0.42), lift: 0.5 });
     const n = Math.floor(seg(t, T.url + 0.1, T.url + 0.8) * URL_TEXT.length);
     g.shadowColor = rgba(PAL.accent, 0.55);
-    g.shadowBlur = 16;
+    g.shadowBlur = 16 * K;
     const typedW = label(URL_TEXT.slice(0, n), -tw / 2 - 8, 13, { f, color: PAL.accent });
     if (n < URL_TEXT.length || t % 1 < 0.5) {
       g.fillStyle = PAL.accent;
@@ -1293,35 +1312,43 @@ function endCard(t) {
 
 // ───────────────────────── the frame ─────────────────────────
 
+let placed = "";
 function render(t) {
   texts = [];
   CAM = cameraAt(t);
-  stage(t);
+  turn = moving(t) ? TURN : 0;
   const worldOn = t < T.end + 0.32;
-  if (worldOn) {
-    world();
-    if (t >= T.whip[0]) {
-      links(t);
-      account(t);
-      peerWindow(t);
-    }
-    g.save();
-    g.translate(-retreat(t) * 1400, 0);
-    const card = appWindow(t);
-    g.restore();
+  const plan = worldOn && t >= T.whip[0];
 
-    if (card) {
-      // Everything but the card waits in the dark while the decision is the viewer's.
-      const hold = ss(seg(t, T.card + 0.1, T.card + 0.7));
-      screen();
-      g.fillStyle = `rgba(5,6,9,${0.42 * hold})`;
-      g.fillRect(0, 0, W, H);
+  g = BACK;
+  stage();
+  if (worldOn) windowBase(t);
+  if (plan) {
+    world();
+    links(t);
+    account(t);
+    peer(t);
+  }
+
+  const place = worldOn ? `matrix(${lens().map((v) => v.toFixed(6))})` : "none";
+  if (place !== placed) {
+    worldEl.style.transform = worldOn ? place : "";
+    worldEl.style.visibility = worldOn ? "" : "hidden";
+    placed = place;
+  }
+  winEl.style.transform = retreat(t) > 0 ? `translateX(${(-retreat(t) * 1400).toFixed(2)}px)` : "";
+  if (worldOn) app(t);
+
+  g = FRONT;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, W * K, H * K);
+  if (worldOn) {
+    veil(t);
+    pointer.draw(t);
+    if (plan) {
       world();
-      approvalCard(card, t);
-      pressRing(t, card);
-      pointer(t, card);
+      chips(t);
     }
-    if (t >= T.whip[0]) chips(t);
   }
   vignette();
   endCard(t);
@@ -1332,27 +1359,30 @@ function render(t) {
 function events() {
   const ev = [];
   const add = (t, type, extra = {}) => ev.push({ t: +t.toFixed(4), type, ...extra });
+  const keys = (text, [t0, t1], extra) => {
+    const n = [...text].filter((c) => c.trim()).length;
+    for (let i = 0; i < n; i++) add(lerp(t0, t1, i / n), "key", extra);
+  };
   T.lock.forEach((t, i) => add(t, "lock_bad", { i }));
   add(T.pull[0], "pull");
   add(T.panel, "panel");
-  const keys = [...C.prompt].filter((c) => c.trim()).length;
-  for (let i = 0; i < keys; i++) add(lerp(T.type[0], T.type[1], i / keys), "key");
+  keys(C.prompt, T.type);
   add(T.send, "send");
   add(T.sweep[0], "sweep", { d: T.sweep[1] - T.sweep[0] });
-  for (const [t0, t1] of [T.toolA, T.toolB]) {
-    add(t0, "row");
-    add(t1, "tick");
-  }
+  add(T.closer[0], "whip", { d: T.closer[1] - T.closer[0], soft: 1 });
+  add(APPEAR[3], "row");
+  T.runs.forEach((t, k) => {
+    add(t, k === 2 ? "click" : "tap");
+    if (k < 3) add(t + LAG, "tick");
+  });
   add(T.found, "found");
   add(T.card, "card");
   add(T.pointer[1], "hover");
-  add(T.hush, "hush", { d: T.click - T.hush });
-  add(T.click, "click");
-  add(T.ran, "tick");
+  add(T.hush, "hush", { d: CLICK - T.hush });
+  add(APPEAR[9], "row");
   add(T.back[0], "whip", { d: T.back[1] - T.back[0] });
-  const typed = [...CURL].filter((c) => c.trim()).length;
-  for (let i = 0; i < typed; i++) add(lerp(T.aiType[0], T.aiType[1], i / typed), "key", { soft: 1 });
-  [0, 0.125, 0.25].forEach((d, i) => add(T.ok + d, "lock_ok", { i }));
+  keys(CURL, T.aiType, { soft: 1 });
+  T.ok.forEach((t, i) => add(t, "lock_ok", { i }));
   add(T.dive[0], "dive", { d: T.dive[1] - T.dive[0] });
   add(T.whip[0], "whip", { d: T.whip[1] - T.whip[0], wide: 1 });
   add(T.node, "land");
@@ -1370,27 +1400,23 @@ function events() {
   add(T.word, "word");
   add(T.tagline, "line");
   add(T.meta, "line");
-  for (let i = 0; i < URL_TEXT.length; i++) add(T.url + 0.1 + (0.7 * i) / URL_TEXT.length, "key", { soft: 1 });
+  keys(URL_TEXT, [T.url + 0.1, T.url + 0.8], { soft: 1 });
   add(T.url + 1, "last");
   return ev.sort((a, b) => a.t - b.t);
 }
 
-const sample = "Hatoba0123456789" + Object.values(C).join("");
+const sample = `Hatoba0123456789${Object.values(C).join("")}`;
 await Promise.all(
-  [
-    font(40, 400),
-    font(40, 500),
-    font(40, 600),
-    font(40, 700),
-    font(40, 400, MONO),
-    font(40, 600, MONO),
-    font(40, 800, DISPLAY),
-  ].map((f) => document.fonts.load(f, sample)),
+  [font(40, 400), font(40, 500), font(40, 600), font(40, 400, MONO), font(40, 600, MONO), font(40, 800, DISPLAY)].map(
+    (f) => document.fonts.load(f, sample),
+  ),
 );
 ICON = new Image();
 ICON.src = "assets/app-icon.svg";
 await ICON.decode();
-measure();
+const faces = await (await fetch("fonts.css")).text();
+for (const name of ["ai-empty", ...STAGES.map((s) => s[0])]) S[name] = await loadSnap(name, faces);
+setup();
 
 window.DUR = DUR;
 window.EV = events();

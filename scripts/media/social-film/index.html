@@ -17,10 +17,33 @@
         top: 0;
         display: block;
       }
+      #world {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 0;
+        height: 0;
+        transform-origin: 0 0;
+      }
+      #win {
+        position: absolute;
+        overflow: hidden;
+        background: #1e1e20;
+      }
+      .snap {
+        position: absolute;
+        left: 0;
+        top: 0;
+        border: 0;
+        pointer-events: none;
+        transform-origin: 0 0;
+      }
     </style>
   </head>
   <body>
-    <canvas id="stage" width="1920" height="1080"></canvas>
+    <canvas id="back"></canvas>
+    <div id="world"><div id="win"></div></div>
+    <canvas id="front"></canvas>
     <script type="module" src="film.js"></script>
   </body>
 </html>
