@@ -153,7 +153,7 @@ describe("the skill's label files", () => {
     expect(unquotable).toEqual([]);
   });
 
-  // `pnpm --filter @hatoba/desktop exec vitest run -u src/i18n/hatobaSkill.test.ts` writes them again.
+  // `pnpm --filter @hatoba/desktop exec vitest run src/i18n/hatobaSkill.test.ts -u` writes them again.
   it.each(generated.map((f) => [f.path, f] as const))("%s matches the message tables", async (path, file) => {
     await expect(file.text).toMatchFileSnapshot(resolve(SKILL_DIR, path));
   });

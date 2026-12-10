@@ -42,7 +42,7 @@ On a new device's first launch choose **Restore from Cloud**: pick the method (*
 
 The header shows the state ("Synced", "Syncing…", "Offline", "Signed out", "Sync error", or a paused state) with the last sync time and counts of hosts, keys and groups, and the **Sync Now** button.
 
-- **Connection** lists the **Method**, **Endpoint** (the Worker URL) and **Database**, and the **Sync automatically** switch. With it off, sync runs only on **Sync Now**.
+- **Connection** lists the **Method**, **Endpoint** (the Worker URL), **Worker Version** and **Database**, and the **Sync automatically** switch. With it off, sync runs only on **Sync Now**.
 - **Offline**: the network or the service is unreachable. Local changes are kept and uploaded automatically later. See `references/troubleshooting-sync.md`.
 - **Signed out**: the session expired or was revoked. A master password field with **Sign In Again** appears on the page.
 - A paused state (**Worker update required** or **Hatoba update required**) means the Worker and the app versions no longer match; see `references/sync-worker.md`.

@@ -57,7 +57,7 @@ Other labels: **Choose a database**.
 
 The app compares the Worker's version with the one it carries whenever the Cloud Sync page opens and at sync time. The status page then shows one of:
 
-- "A sync Worker update is available": sync keeps working. **Update Worker** starts the upgrade; **Dismiss** hides the notice until the next Worker version.
+- "A sync Worker update is available": sync keeps working. **Update Worker** starts the upgrade; **Dismiss** hides the notice until the next Worker version, and **Update Worker** moves next to **Worker Version** under **Connection**.
 - **Worker update required**: this version of Hatoba cannot sync with the old Worker. Sync pauses (local changes stay on the device and upload after the update) until the Worker is updated.
 - **Hatoba update required**: the Worker is newer than this app supports. Update Hatoba (**Check for updates** opens Settings → About). Hatoba never replaces a newer Worker with an older one.
 

@@ -121,7 +121,7 @@ export function syncFooterView(t: ReturnType<typeof useT>, s: SyncStatus | null)
       return {
         icon: "cloud-warning",
         color: "var(--orange)",
-        title: t(s.worker_update?.kind === "app_required" ? "sync.footer.appUpdate" : "sync.footer.workerUpdate"),
+        title: t(s.worker?.update?.kind === "app_required" ? "sync.footer.appUpdate" : "sync.footer.workerUpdate"),
         sub: s.pending > 0 ? t("sync.footer.paused_sub", { n: s.pending }) : t("sync.footer.paused_sub_none"),
         spin: false,
       };

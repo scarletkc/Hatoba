@@ -21,7 +21,8 @@ use tauri_specta::Event;
 use tokio::sync::Notify;
 
 use crate::dto::{
-    SyncCounts, SyncKind, SyncState, SyncStatus, TooLargeItem, WorkerUpdate, WorkerUpdateKind,
+    SyncCounts, SyncKind, SyncState, SyncStatus, TooLargeItem, WorkerStatus, WorkerUpdate,
+    WorkerUpdateKind,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, MutexExt, state};
@@ -386,22 +387,23 @@ pub fn status(app: &AppHandle) -> SyncStatus {
             inner.too_large.clone(),
         )
     };
-    let worker_update = worker.and_then(|(compat, version)| {
-        let bundled = bundled_version();
+    let worker = worker.map(|(compat, version)| {
         let kind = match compat {
-            WorkerCompat::Current => return None,
-            WorkerCompat::UpdateAvailable if vault.worker_update_dismissed() == bundled => {
-                return None;
-            }
-            WorkerCompat::UpdateAvailable => WorkerUpdateKind::Available,
-            WorkerCompat::UpdateRequired => WorkerUpdateKind::Required,
-            WorkerCompat::AppUpdateRequired => WorkerUpdateKind::AppRequired,
+            WorkerCompat::Current => None,
+            WorkerCompat::UpdateAvailable => Some(WorkerUpdateKind::Available),
+            WorkerCompat::UpdateRequired => Some(WorkerUpdateKind::Required),
+            WorkerCompat::AppUpdateRequired => Some(WorkerUpdateKind::AppRequired),
         };
-        Some(WorkerUpdate {
-            kind,
-            version,
-            bundled,
-        })
+        let update = kind.map(|kind| {
+            let bundled = bundled_version();
+            WorkerUpdate {
+                kind,
+                dismissed: kind == WorkerUpdateKind::Available
+                    && vault.worker_update_dismissed() == bundled,
+                bundled,
+            }
+        });
+        WorkerStatus { version, update }
     });
     let (kind, endpoint, database) = match &config {
         None => (SyncKind::None, None, None),
@@ -460,7 +462,7 @@ pub fn status(app: &AppHandle) -> SyncStatus {
         auto_sync: auto,
         message,
         counts,
-        worker_update,
+        worker,
         too_large,
     }
 }

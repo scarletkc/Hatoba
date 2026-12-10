@@ -838,6 +838,7 @@ export const AREAS: Area[] = [
           "sync.syncNow",
           "sync.sec.connection",
           "sync.row.endpoint",
+          "sync.row.workerVersion",
           "sync.database",
           "sync.row.auto",
           "sync.sec.devices",
@@ -918,6 +919,8 @@ export const AREAS: Area[] = [
         "Upgrading the Worker": [
           "sync.wu.update",
           "sync.wu.dismiss",
+          "sync.sec.connection",
+          "sync.row.workerVersion",
           "sync.wu.checkApp",
           "sync.up.title",
           "sync.up.review.title",
