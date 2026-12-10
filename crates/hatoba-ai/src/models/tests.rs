@@ -1098,6 +1098,30 @@ fn newer_models_dev_data_wins_and_keeps_what_it_dropped() {
 }
 
 #[test]
+fn a_refreshed_snapshot_keeps_the_models_models_dev_dropped() {
+    let older = models_dev::ModelsDev::parse(models_dev_data().to_string().as_bytes()).unwrap();
+    let mut data = models_dev_data();
+    data.as_object_mut().unwrap().remove("deepseek");
+    let openai = data["openai"]["models"].as_object_mut().unwrap();
+    openai.remove("o3-mini");
+    openai["gpt-5"]["limit"]["output"] = json!(64_000);
+    openai.insert("gpt-6".into(), openai["gpt-5.5"].clone());
+
+    let refreshed = models_dev::ModelsDev::parse(data.to_string().as_bytes())
+        .unwrap()
+        .over(&older.json)
+        .unwrap();
+
+    let mut expected: serde_json::Value = serde_json::from_str(&older.json).unwrap();
+    let openai = expected["openai"]["models"].as_object_mut().unwrap();
+    openai["gpt-5"]["limit"]["output"] = json!(64_000);
+    openai.insert("gpt-6".into(), openai["gpt-5.5"].clone());
+    let json: serde_json::Value = serde_json::from_str(&refreshed.json).unwrap();
+    assert_eq!(json, expected);
+    assert_eq!(refreshed.catalog.len(), older.catalog.len() + 1);
+}
+
+#[test]
 fn models_dev_data_keeps_what_it_needs_and_refuses_what_is_not_its_data() {
     let full = models_dev::ModelsDev::parse(models_dev_data().to_string().as_bytes()).unwrap();
     let kept = models_dev::ModelsDev::parse(full.json.as_bytes()).unwrap();
