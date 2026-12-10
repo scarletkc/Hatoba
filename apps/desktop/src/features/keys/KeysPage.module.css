@@ -234,12 +234,13 @@
   text-overflow: ellipsis;
 }
 
-/* Wraps at the separators, not inside a CJK word. */
+/* Wraps at the separators, not inside a CJK word. A word wider than the line still breaks. */
 .panelMeta {
   font-size: var(--text-sm);
   color: var(--fg2);
   margin-top: 1px;
   word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .facts {
