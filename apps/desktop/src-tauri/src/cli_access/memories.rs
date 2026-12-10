@@ -4,7 +4,7 @@
 //! Memories reach models as context, so their text is never logged.
 
 use hatoba_ai::entry::ToolStatus;
-use hatoba_ai::tools::MemoryAction;
+use hatoba_ai::tools::MemoryArgs;
 use hatoba_assistant::ai::memory::{self, Listed, Place, Scope};
 use hatoba_core::vault::Vault;
 use serde::Serialize;
@@ -101,16 +101,9 @@ fn lines(m: &Listed) -> String {
     out
 }
 
-pub(super) fn run(
-    vault: &mut Vault,
-    host: &str,
-    action: MemoryAction,
-    name: String,
-    description: Option<String>,
-    content: Option<String>,
-) -> Result<String, String> {
+pub(super) fn run(vault: &mut Vault, host: &str, args: MemoryArgs) -> Result<String, String> {
     let place = place(vault, host)?;
-    match memory::run_on_host(vault, &place, action, name, description, content) {
+    match memory::run_on_host(vault, &place, args) {
         (ToolStatus::Ok, done) => Ok(done),
         (_, refused) => Err(refused),
     }

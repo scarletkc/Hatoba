@@ -84,11 +84,47 @@ export interface MemoryPlace {
   name: string;
 }
 
+export interface MemoryToolArgs {
+  action: string;
+  scope: string;
+  name: string;
+  description: string;
+  content: string;
+  old_string: string | null;
+  new_string: string | null;
+}
+
 export interface AiMemoryMock extends AiMemoryApi {
-  memory_tool(
-    args: { action: string; scope: string; name: string; description: string; content: string },
-    place: MemoryPlace | null,
-  ): { status: "ok" | "error"; content: string };
+  memory_tool(args: MemoryToolArgs, place: MemoryPlace | null): { status: "ok" | "error"; content: string };
+}
+
+/** As Rust's `memory::changed`: the description and the content an edit saves, or why it can't. */
+function changed(
+  kept: AiMemoryView[],
+  { description, old_string: old, new_string: replacement }: MemoryToolArgs,
+  memory: string,
+): { description: string; content: string } | { error: string } {
+  const given = cleanMemoryName(description);
+  const content = kept.map((m) => m.content).join("\n\n");
+  const keep = given || (kept.find((m) => m.description)?.description ?? "");
+  if (old === null && replacement === null)
+    return given
+      ? { description: given, content }
+      : { error: "The arguments are not valid: edit needs a description, or old_string and new_string." };
+  if (old === null || replacement === null)
+    return { error: "The arguments are not valid: an edit of the content needs both old_string and new_string." };
+  if (!old) return { error: "The text to replace is empty. To replace the whole memory, save it again." };
+  const lf = (text: string) => text.replace(/\r\n?/g, "\n");
+  const count = content.split(lf(old)).length - 1;
+  if (count === 0)
+    return {
+      error: `The text to replace was not found in ${memory}, so nothing was changed. It must match the memory exactly, including spaces, tabs and line breaks: read the memory and copy the text from the result.`,
+    };
+  if (count > 1)
+    return {
+      error: `The text to replace appears ${count} times in ${memory}, so nothing was changed. Include more of the text around it to make it unique.`,
+    };
+  return { description: keep, content: content.replace(lf(old), () => lf(replacement)) };
 }
 
 export function createAiMemoryMock(): AiMemoryMock {
@@ -149,7 +185,8 @@ export function createAiMemoryMock(): AiMemoryMock {
     ai_memories_delete_all: async () => {
       memories = [];
     },
-    memory_tool: ({ action, scope, name, description, content }, place) => {
+    memory_tool: (args, place) => {
+      const { action, scope, name, description, content } = args;
       // As Rust's `memory::run`: memories saved under one name before a sync count as one.
       if (scope !== "global" && scope !== "host")
         return { status: "error", content: "The arguments are not valid: scope must be global or host." };
@@ -177,6 +214,13 @@ export function createAiMemoryMock(): AiMemoryMock {
         return { status: "ok", content: `Deleted the ${kind} "${clean}"${of}.` };
       }
       try {
+        if (action === "edit") {
+          const kept = memories.filter((m) => found.includes(m.id));
+          const edit = changed(kept, args, `the ${kind} "${clean}"${of}`);
+          if ("error" in edit) return { status: "error", content: edit.error };
+          save(found, at?.scope ?? "global", clean, edit.description, edit.content);
+          return { status: "ok", content: `Edited the ${kind} "${clean}"${of}.` };
+        }
         const saved = save(found, at?.scope ?? "global", name, description, content);
         return { status: "ok", content: `Saved the ${kind} "${saved.name}"${of}.` };
       } catch (e) {

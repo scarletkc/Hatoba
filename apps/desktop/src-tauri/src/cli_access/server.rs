@@ -1,4 +1,4 @@
-use hatoba_ai::tools::MemoryAction;
+use hatoba_ai::tools::{MemoryAction, MemoryArgs, MemoryScope};
 use hatoba_cli::protocol::{End, Frame, HEADER, Op, Request, VERSION};
 use tauri::AppHandle;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -224,6 +224,7 @@ async fn handle(
         | Op::Memories { .. }
         | Op::MemoryRead { .. }
         | Op::MemorySave { .. }
+        | Op::MemoryEdit { .. }
         | Op::MemoryDelete { .. } => false,
         Op::Exec { prompt, .. } | Op::Upload { prompt, .. } | Op::Download { prompt, .. } => {
             *prompt
@@ -284,7 +285,8 @@ async fn handle(
             }
         }
         Op::MemoryRead { host, name } => {
-            run_memory(&ctx, host, MemoryAction::Read, name, None, None).await
+            let args = MemoryArgs::new(MemoryAction::Read, MemoryScope::Host, name);
+            run_memory(&ctx, host, args).await
         }
         Op::MemorySave {
             host,
@@ -292,25 +294,38 @@ async fn handle(
             description,
             content,
         } => {
-            let content = Some(content);
-            run_memory(&ctx, host, MemoryAction::Save, name, description, content).await
+            let args = MemoryArgs {
+                description,
+                content: Some(content),
+                ..MemoryArgs::new(MemoryAction::Save, MemoryScope::Host, name)
+            };
+            run_memory(&ctx, host, args).await
+        }
+        Op::MemoryEdit {
+            host,
+            name,
+            description,
+            old,
+            new,
+        } => {
+            let args = MemoryArgs {
+                description,
+                old_string: old,
+                new_string: new,
+                ..MemoryArgs::new(MemoryAction::Edit, MemoryScope::Host, name)
+            };
+            run_memory(&ctx, host, args).await
         }
         Op::MemoryDelete { host, name } => {
-            run_memory(&ctx, host, MemoryAction::Delete, name, None, None).await
+            let args = MemoryArgs::new(MemoryAction::Delete, MemoryScope::Host, name);
+            run_memory(&ctx, host, args).await
         }
     }
 }
 
-async fn run_memory(
-    ctx: &Ctx<'_>,
-    host: String,
-    action: MemoryAction,
-    name: String,
-    description: Option<String>,
-    content: Option<String>,
-) -> End {
-    let ran = state(ctx.app)
-        .with_unlocked(|v| Ok(memories::run(v, &host, action, name, description, content)));
+async fn run_memory(ctx: &Ctx<'_>, host: String, args: MemoryArgs) -> End {
+    let action = args.action;
+    let ran = state(ctx.app).with_unlocked(|v| Ok(memories::run(v, &host, args)));
     match ran {
         Ok(Ok(out)) => {
             if action != MemoryAction::Read {

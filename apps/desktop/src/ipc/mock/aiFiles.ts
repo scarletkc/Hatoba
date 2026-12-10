@@ -471,6 +471,10 @@ export function createAiFiles(ctx: AiMockCtx) {
             ? { scope: `local:${local}`, name: localName(local) }
             : null;
         const text = (key: string) => String(args[key] ?? "");
+        const given = (key: string) => {
+          const value = args[key];
+          return typeof value === "string" ? value : null;
+        };
         return deps.memory(
           {
             action: text("action"),
@@ -478,6 +482,8 @@ export function createAiFiles(ctx: AiMockCtx) {
             name: text("name"),
             description: text("description"),
             content: text("content"),
+            old_string: given("old_string"),
+            new_string: given("new_string"),
           },
           place,
         );

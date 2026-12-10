@@ -66,6 +66,31 @@ pub fn run(app: &App, command: Command) -> i32 {
             ),
             Err(message) => fail(&message, FAILED),
         },
+        Command::MemoryEdit {
+            host,
+            name,
+            description,
+            old,
+            new,
+        } => {
+            if [&old, &new]
+                .into_iter()
+                .flatten()
+                .any(|text| text.len() > MAX_MEMORY_TEXT)
+            {
+                return fail("<old> or <new> is too long for a memory", FAILED);
+            }
+            memory(
+                app,
+                Op::MemoryEdit {
+                    host,
+                    name,
+                    description,
+                    old,
+                    new,
+                },
+            )
+        }
         Command::MemoryDelete { host, name } => memory(app, Op::MemoryDelete { host, name }),
         Command::Open(args) => open(app, args),
     }
@@ -91,8 +116,9 @@ fn memory(app: &App, op: Op) -> i32 {
     }
 }
 
-/// The most text `hatoba memory save` reads from stdin: more than Hatoba keeps in a memory, which
-/// it says, and what fits a request however it is escaped.
+/// The most text `hatoba memory save` reads from stdin, and the most each text of `hatoba memory
+/// edit` takes: more than Hatoba keeps in a memory, which it says, and what fits a request however
+/// it is escaped, both texts of an edit together.
 const MAX_MEMORY_TEXT: usize = 64 * 1024;
 
 fn stdin_text() -> Result<String, String> {
@@ -680,6 +706,19 @@ mod tests {
                 name: "n".into(),
                 description: None,
                 content: "\u{1}".repeat(MAX_MEMORY_TEXT),
+            },
+        });
+        assert!(request.encode().len() < crate::protocol::MAX_FRAME);
+        // A description, as in a save, is as long as the command line lets it be; 200 characters
+        // are the most Hatoba keeps.
+        let request = Frame::Request(Request {
+            version: VERSION,
+            op: Op::MemoryEdit {
+                host: "db".into(),
+                name: "n".into(),
+                description: Some("\u{1}".repeat(200)),
+                old: Some("\u{1}".repeat(MAX_MEMORY_TEXT)),
+                new: Some("\u{1}".repeat(MAX_MEMORY_TEXT)),
             },
         });
         assert!(request.encode().len() < crate::protocol::MAX_FRAME);

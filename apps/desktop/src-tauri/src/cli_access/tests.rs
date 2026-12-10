@@ -163,8 +163,8 @@ fn a_missing_password_says_how_to_give_it() {
 #[test]
 fn memory_commands_follow_the_memory_tools_rules() {
     use hatoba_ai::entry::ToolStatus;
-    use hatoba_ai::tools::MemoryAction::{Delete, Read, Save};
-    use hatoba_ai::tools::{MemoryArgs, MemoryScope};
+    use hatoba_ai::tools::MemoryAction::{Delete, Edit, Read, Save};
+    use hatoba_ai::tools::{MemoryAction, MemoryArgs, MemoryScope};
     use hatoba_core::model::SETTINGS_ID;
 
     let mut v = vault();
@@ -197,23 +197,19 @@ fn memory_commands_follow_the_memory_tools_rules() {
     );
 
     let global = MemoryArgs {
-        action: Save,
-        scope: MemoryScope::Global,
-        name: "reply language".into(),
-        description: None,
         content: Some("Chinese.".into()),
+        ..MemoryArgs::new(Save, MemoryScope::Global, "reply language")
     };
     assert_eq!(memory::run(&mut v, None, &global).0, ToolStatus::Ok);
 
+    let on_host =
+        |action: MemoryAction, name: &str| MemoryArgs::new(action, MemoryScope::Host, name);
     let mut change = |host: &str, action, name: &str, content: Option<&str>| {
-        memories::run(
-            &mut v,
-            host,
-            action,
-            name.to_owned(),
-            None,
-            content.map(str::to_owned),
-        )
+        let args = MemoryArgs {
+            content: content.map(str::to_owned),
+            ..on_host(action, name)
+        };
+        memories::run(&mut v, host, args)
     };
     assert_eq!(
         change("DB", Save, "sudo use", Some("Uses doas.")).unwrap(),
@@ -288,9 +284,12 @@ fn memory_commands_follow_the_memory_tools_rules() {
 
     // A memory with a description is listed by it, marked, and read when needed.
     let deploy = |v: &mut _| {
-        let description = Some("How db is deployed".to_owned());
-        let content = Some("Pull.\nRestart.".to_owned());
-        memories::run(v, "db", Save, "deploy".into(), description, content)
+        let args = MemoryArgs {
+            description: Some("How db is deployed".to_owned()),
+            content: Some("Pull.\nRestart.".to_owned()),
+            ..on_host(Save, "deploy")
+        };
+        memories::run(v, "db", args)
     };
     deploy(&mut v).unwrap();
     assert_eq!(
@@ -324,16 +323,56 @@ fn memory_commands_follow_the_memory_tools_rules() {
         })
     );
     assert_eq!(
-        memories::run(&mut v, "db", Read, "deploy".into(), None, None).unwrap(),
+        memories::run(&mut v, "db", on_host(Read, "deploy")).unwrap(),
         "Pull.\nRestart."
     );
+
+    // An edit changes the text, the description, or both, and keeps the rest.
+    let edit = MemoryArgs {
+        old_string: Some("Restart.".into()),
+        new_string: Some("Restart caddy.".into()),
+        ..on_host(Edit, "deploy")
+    };
     assert_eq!(
-        memories::run(&mut v, "db", Delete, "deploy".into(), None, None).unwrap(),
+        memories::run(&mut v, "db", edit).unwrap(),
+        "Edited the host memory \"deploy\" of db."
+    );
+    let describe = MemoryArgs {
+        description: Some("Release steps".into()),
+        ..on_host(Edit, "deploy")
+    };
+    memories::run(&mut v, "db", describe).unwrap();
+    let deployed = &memory::listed(&v, &memory::Scope::Host(db.clone()))[1];
+    assert_eq!(deployed.description.as_deref(), Some("Release steps"));
+    assert_eq!(
+        memories::run(&mut v, "db", on_host(Read, "deploy")).unwrap(),
+        "Pull.\nRestart caddy."
+    );
+    assert_eq!(
+        memories::run(&mut v, "db", on_host(Edit, "reply language")).unwrap_err(),
+        memories::run(&mut v, "db", on_host(Read, "reply language")).unwrap_err()
+    );
+    // A program reaches only a host's memories, whatever the scope it asks for.
+    let global_edit = MemoryArgs {
+        scope: MemoryScope::Global,
+        old_string: Some("Chinese".into()),
+        new_string: Some("English".into()),
+        ..on_host(Edit, "reply language")
+    };
+    assert!(
+        memories::run(&mut v, "db", global_edit)
+            .unwrap_err()
+            .starts_with("There is no host memory named \"reply language\" of db.")
+    );
+    assert_eq!(v.ai_memories()[0].1.content, "Chinese.");
+
+    assert_eq!(
+        memories::run(&mut v, "db", on_host(Delete, "deploy")).unwrap(),
         "Deleted the host memory \"deploy\" of db."
     );
 
     assert_eq!(
-        memories::run(&mut v, "db", Delete, "sudo use".into(), None, None).unwrap(),
+        memories::run(&mut v, "db", on_host(Delete, "sudo use")).unwrap(),
         "Deleted the host memory \"sudo use\" of db."
     );
     assert_eq!(v.ai_memories().len(), 1);
@@ -342,10 +381,11 @@ fn memory_commands_follow_the_memory_tools_rules() {
     settings.ai.memory = false;
     v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
     assert_eq!(memories::list(&v, "db", true).unwrap_err(), memory::OFF);
-    assert_eq!(
-        memories::run(&mut v, "db", Save, "x".into(), None, Some("y".into())).unwrap_err(),
-        memory::OFF
-    );
+    let save = MemoryArgs {
+        content: Some("y".into()),
+        ..on_host(Save, "x")
+    };
+    assert_eq!(memories::run(&mut v, "db", save).unwrap_err(), memory::OFF);
     assert_eq!(v.ai_memories().len(), 1);
 }
 

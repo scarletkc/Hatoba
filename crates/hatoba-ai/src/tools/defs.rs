@@ -587,28 +587,31 @@ fn memory_tool() -> ToolDef {
     tool(
         MEMORY,
         format!(
-            "Save, read or delete one of your memories: notes for yourself that new \
+            "Save, read, edit or delete one of your memories: notes for yourself that new \
              conversations of the user start with, in a <memory> note. A global memory shows \
              in every conversation; a host memory only in conversations on its host (a saved \
              host or a computer's local terminal). `save` stores `content` under `name` in \
              `scope`, replacing the whole memory of that name there if there is one; `read` \
-             returns its content; `delete` removes it. Keep a memory to a few lines on one \
-             subject, which the note shows in full. Give a longer one, such as how a host is \
-             deployed, a `description`: the note then shows the description instead of the \
-             content, which can take up to {MAX_MEMORY_CONTENT_BYTES} bytes of UTF-8 and which \
-             you read when you need it. The global memories, and those of each host, hold at \
-             most {MAX_MEMORY_BYTES} bytes of UTF-8 in the note: the names, the descriptions, \
-             and the content of memories without one. A change shows in new conversations, and \
-             in this one after it is compacted. It runs without asking."
+             returns its content; `edit` replaces `old_string`, which must appear exactly once \
+             in the content, with `new_string`, or sets the description to `description`, or \
+             both, and keeps the rest of the memory; `delete` removes it. Keep a memory to a \
+             few lines on one subject, which the note shows in full. Give a longer one, such \
+             as how a host is deployed, a `description`: the note then shows the description \
+             instead of the content, which can take up to {MAX_MEMORY_CONTENT_BYTES} bytes of \
+             UTF-8 and which you read when you need it. The global memories, and those of each \
+             host, hold at most {MAX_MEMORY_BYTES} bytes of UTF-8 in the note: the names, the \
+             descriptions, and the content of memories without one. A change shows in new \
+             conversations, and in this one after it is compacted. It runs without asking."
         ),
         json!({
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["save", "read", "delete"],
+                    "enum": ["save", "read", "edit", "delete"],
                     "description": "save creates or replaces the memory `name`; read returns \
-                                    its content; delete removes it."
+                                    its content; edit changes part of its content or its \
+                                    description; delete removes it."
                 },
                 "scope": {
                     "type": "string",
@@ -628,7 +631,7 @@ fn memory_tool() -> ToolDef {
                 "description": {
                     "type": "string",
                     "description": format!(
-                        "For save: one line of at most {MAX_MEMORY_DESCRIPTION_CHARS} \
+                        "For save and edit: one line of at most {MAX_MEMORY_DESCRIPTION_CHARS} \
                          characters that says what the memory holds, such as \"How web-1 is \
                          deployed: services, paths, release steps\"."
                     )
@@ -636,6 +639,15 @@ fn memory_tool() -> ToolDef {
                 "content": {
                     "type": "string",
                     "description": "The memory's text, for save."
+                },
+                "old_string": {
+                    "type": "string",
+                    "description": "For edit: the exact text to replace."
+                },
+                "new_string": {
+                    "type": "string",
+                    "description": "For edit: the text to put in its place; empty to delete \
+                                    old_string."
                 }
             },
             "required": ["action", "scope", "name"]
@@ -967,5 +979,19 @@ mod tests {
         assert_eq!((args.offset, args.limit), (None, Some(5)));
         let args: WriteFileArgs = serde_json::from_str(r#"{"path":"a","content":""}"#).unwrap();
         assert_eq!(args.content, "");
+    }
+
+    #[test]
+    fn the_memory_tool_edits_with_the_arguments_of_edit_file() {
+        let tools = builtin_tools(&ALL);
+        for name in [MEMORY, EDIT_FILE] {
+            let tool = tools.iter().find(|t| t.name == name).unwrap();
+            for key in ["old_string", "new_string"] {
+                assert!(
+                    tool.input_schema["properties"][key].is_object(),
+                    "{name} {key}"
+                );
+            }
+        }
     }
 }

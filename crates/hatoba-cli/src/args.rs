@@ -14,6 +14,8 @@ Usage:
   hatoba memory read --host <host> <name>       Print a memory of a host
   hatoba memory save --host <host> [--description <line>] <name> [<text>]
                                                 Save a memory of a host
+  hatoba memory edit --host <host> [--description <line>] <name> [<old> [<new>]]
+                                                Edit a memory of a host
   hatoba memory delete --host <host> <name>     Delete a memory of a host
   hatoba <name> | hatoba [user@]<address>       Open a terminal in Hatoba
   hatoba telnet <address> [<port>]              Open a Telnet terminal in Hatoba
@@ -76,13 +78,15 @@ the host's memory of that name, and delete removes one. Keep a memory to a few
 lines. Give a longer one, such as how the host is deployed, a --description:
 the assistant then starts with the description instead of the text and reads
 the text when it needs it. The list shows such a memory by its description,
-marked read when needed, and read prints its text. Save a fact about the host,
-or a correction of the user about working on it, that will still matter later
-and can't be found by looking. Leave out what only matters to the task at
-hand, what the host's ai_notes already say, and passwords, keys or tokens.
-When a memory turns out wrong or out of date, save it again or delete it
-instead of adding another. Where a memory differs from the host's ai_notes,
-follow those.
+marked read when needed, and read prints its text. edit sets a memory's
+description to --description, or replaces <old>, which has to appear exactly
+once in its text, with <new>, or does both, keeping the rest; without <new>,
+it removes <old>. Save a fact about the host, or a correction of the user
+about working on it, that will still matter later and can't be found by
+looking. Leave out what only matters to the task at hand, what the host's
+ai_notes already say, and passwords, keys or tokens. When a memory turns out
+wrong or out of date, save it again or delete it instead of adding another.
+Where a memory differs from the host's ai_notes, follow those.
 
 Hatoba has to be running and unlocked, with Settings > General >
 \"Let other programs use saved hosts\" on.
@@ -122,6 +126,13 @@ pub enum Command {
     MemoryRead {
         host: String,
         name: String,
+    },
+    MemoryEdit {
+        host: String,
+        name: String,
+        description: Option<String>,
+        old: Option<String>,
+        new: Option<String>,
     },
     MemoryDelete {
         host: String,
@@ -372,20 +383,28 @@ fn copy(args: &[String]) -> Result<Command, String> {
 pub const SAVE_USAGE: &str =
     "hatoba memory save --host <host> [--description <line>] <name> [<text>]";
 
+const EDIT_USAGE: &str =
+    "hatoba memory edit --host <host> [--description <line>] <name> [<old> [<new>]]";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum MemoryAction {
     List,
     Read,
     Save,
+    Edit,
     Delete,
 }
 
-/// `list` (or nothing), `read`, `save` or `delete`, then the name, then for a save its text, which
-/// starts at the first other argument after the name and takes the rest, joined with spaces.
-/// Options come anywhere before the text. `--host` is needed: other programs get only a host's
-/// memories.
+/// `list` (or nothing), `read`, `save`, `edit` or `delete`, then the name, then for a save its
+/// text, which starts at the first other argument after the name and takes the rest, joined with
+/// spaces, and for an edit the text to replace and the new text, one argument each. Options come
+/// anywhere before a save's text. `--host` is needed: other programs get only a host's memories.
+///
+/// An edit's new text has no stdin fallback: some shells drop an empty `""` argument, and leaving
+/// it out removes the old text all the same. A blank `--description` leaves an edit's description
+/// as it is, as the memory tool does.
 fn memory(args: Vec<String>) -> Result<Command, String> {
-    use MemoryAction::{Delete, List, Read, Save};
+    use MemoryAction::{Delete, Edit, List, Read, Save};
     let mut host = None;
     let mut json = false;
     let mut description = None;
@@ -437,10 +456,11 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
                     "list" => List,
                     "read" => Read,
                     "save" => Save,
+                    "edit" => Edit,
                     "delete" => Delete,
                     other => {
                         return Err(format!(
-                            "memory takes list, read, save or delete, not {other}"
+                            "memory takes list, read, save, edit or delete, not {other}"
                         ));
                     }
                 });
@@ -450,6 +470,14 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
             Some(Save) => {
                 text.push(arg);
                 text.extend(args.by_ref());
+            }
+            Some(Edit) if text.len() < 2 => text.push(arg),
+            Some(Edit) => {
+                return Err(format!(
+                    "edit takes a name, the text to replace and the new text; put quotes around \
+                     a text with spaces, such as \"{} {arg}\"",
+                    text[1]
+                ));
             }
             Some(action @ (Read | Delete)) => {
                 return Err(format!(
@@ -468,13 +496,14 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
     if json && action != List {
         return Err("--json is for listing memories".into());
     }
-    if description.is_some() && action != Save {
-        return Err("--description is for saving a memory".into());
+    if description.is_some() && !matches!(action, Save | Edit) {
+        return Err("--description is for saving or editing a memory".into());
     }
     let (word, usage) = match action {
         List => ("memory", "hatoba memory --host <host> [--json]"),
         Read => ("read", "hatoba memory read --host <host> <name>"),
         Save => ("save", SAVE_USAGE),
+        Edit => ("edit", EDIT_USAGE),
         Delete => ("delete", "hatoba memory delete --host <host> <name>"),
     };
     let Some(host) = host else {
@@ -489,6 +518,24 @@ fn memory(args: Vec<String>) -> Result<Command, String> {
             description,
             content: (!text.is_empty()).then(|| text.join(" ")),
         }),
+        (Edit, Some(name)) => {
+            let description = description.filter(|d| !d.trim().is_empty());
+            let mut text = text.into_iter();
+            let old = text.next();
+            if description.is_none() && old.is_none() {
+                return Err(format!(
+                    "edit needs --description or the text to replace: {usage}"
+                ));
+            }
+            let new = old.as_ref().map(|_| text.next().unwrap_or_default());
+            Ok(Command::MemoryEdit {
+                host,
+                name,
+                description,
+                old,
+                new,
+            })
+        }
         (Delete, Some(name)) => Ok(Command::MemoryDelete { host, name }),
         (_, None) => Err(format!("{word} needs a name: {usage}")),
     }
@@ -767,7 +814,7 @@ mod tests {
     }
 
     #[test]
-    fn memory_lists_reads_saves_and_deletes_the_memories_of_a_host() {
+    fn memory_lists_reads_saves_edits_and_deletes_the_memories_of_a_host() {
         let list = |host: &str, json| {
             Ok(Command::Memories {
                 host: host.into(),
@@ -855,6 +902,74 @@ mod tests {
             described("How db is deployed")
         );
 
+        let edit = |description: Option<&str>, old: Option<&str>, new: Option<&str>| {
+            Ok(Command::MemoryEdit {
+                host: "db".into(),
+                name: "deploy".into(),
+                description: description.map(Into::into),
+                old: old.map(Into::into),
+                new: new.map(Into::into),
+            })
+        };
+        assert_eq!(
+            parse_words(&["memory", "edit", "--host", "db", "deploy", "nginx", "caddy"]),
+            edit(None, Some("nginx"), Some("caddy"))
+        );
+        assert_eq!(
+            parse_words(&["memory", "edit", "deploy", "Restart nginx.", "--host=db"]),
+            edit(None, Some("Restart nginx."), Some(""))
+        );
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "edit",
+                "--host",
+                "db",
+                "deploy",
+                "--",
+                "- Uses nginx.",
+                "- Uses caddy."
+            ]),
+            edit(None, Some("- Uses nginx."), Some("- Uses caddy."))
+        );
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "edit",
+                "--host",
+                "db",
+                "--description",
+                "How db is deployed",
+                "deploy"
+            ]),
+            edit(Some("How db is deployed"), None, None)
+        );
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "edit",
+                "--host=db",
+                "deploy",
+                "nginx",
+                "--description=Release steps",
+                "caddy"
+            ]),
+            edit(Some("Release steps"), Some("nginx"), Some("caddy"))
+        );
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "edit",
+                "--host=db",
+                "--description",
+                " ",
+                "deploy",
+                "nginx"
+            ]),
+            edit(None, Some("nginx"), Some(""))
+        );
+        assert!(HELP.contains(EDIT_USAGE));
+
         assert_eq!(
             parse_words(&["memory", "delete", "sudo use", "--host", "db"]),
             Ok(Command::MemoryDelete {
@@ -909,6 +1024,10 @@ mod tests {
                 "deploy",
             ],
             &["memory", "save", "--host", "db", "deploy", "--description"],
+            &["memory", "edit", "deploy", "a", "b"],
+            &["memory", "edit", "--host", "db", "deploy", "-x"],
+            &["memory", "edit", "--json", "--host", "db", "deploy", "a"],
+            &["memory", "edit", "--host", "db", "deploy", "--description"],
             &["memory", "--host"],
             &["memory", "--host", " "],
             &["memory", "--host="],
@@ -926,6 +1045,40 @@ mod tests {
                  \"deploy steps\""
                     .into()
             )
+        );
+        for words in [
+            &["memory", "edit", "--host", "db", "deploy"][..],
+            &["memory", "edit", "--host", "db", "--description=", "deploy"],
+        ] {
+            assert_eq!(
+                parse_words(words),
+                Err(format!(
+                    "edit needs --description or the text to replace: {EDIT_USAGE}"
+                ))
+            );
+        }
+        assert_eq!(
+            parse_words(&[
+                "memory",
+                "read",
+                "--description=x",
+                "--host",
+                "db",
+                "deploy"
+            ]),
+            Err("--description is for saving or editing a memory".into())
+        );
+        assert_eq!(
+            parse_words(&["memory", "edit", "--host", "db", "deploy", "a", "b", "c"]),
+            Err(
+                "edit takes a name, the text to replace and the new text; put quotes around a \
+                 text with spaces, such as \"b c\""
+                    .into()
+            )
+        );
+        assert_eq!(
+            parse_words(&["memory", "forget", "--host", "db", "deploy"]),
+            Err("memory takes list, read, save, edit or delete, not forget".into())
         );
         assert_eq!(
             parse_words(&["memory", "save", "--help"]),

@@ -98,11 +98,11 @@ pub(crate) fn clean_name(name: &str) -> String {
 }
 
 fn clean_content(content: &str) -> String {
-    content
-        .replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .trim()
-        .to_owned()
+    lf(content).trim().to_owned()
+}
+
+fn lf(text: &str) -> String {
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 fn of_scope(v: &Vault, scope: &Scope) -> Vec<(String, AiMemory)> {
@@ -323,27 +323,95 @@ fn words(place: Option<&Place>) -> (&'static str, String) {
     }
 }
 
+/// The first description and the content of the memories `ids`, which devices saved under one
+/// name before they synced: their contents go together, as the note shows them all.
+fn together(v: &Vault, ids: &[String]) -> (String, String) {
+    let memories: Vec<&AiMemory> = ids
+        .iter()
+        .filter_map(|id| v.get(id).and_then(Item::as_ai_memory))
+        .collect();
+    let description = memories
+        .iter()
+        .find_map(|m| m.description.clone())
+        .unwrap_or_default();
+    let content = memories
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    (description, content)
+}
+
+/// The description and the content an edit saves in place of `kept` and `content`. A blank
+/// description keeps the one there: removing one is a save, which a memory short enough to go
+/// without one makes cheap. `old_string` and `new_string` get a saved memory's line breaks but keep
+/// their spaces, which the text around them in the memory may need.
+fn changed(
+    (kept, content): (String, String),
+    args: &MemoryArgs,
+    memory: &str,
+) -> Result<(String, String), String> {
+    let description = clean_name(args.description.as_deref().unwrap_or_default());
+    let (old, new) = match (&args.old_string, &args.new_string) {
+        (Some(old), Some(new)) => (lf(old), lf(new)),
+        (None, None) if !description.is_empty() => return Ok((description, content)),
+        (None, None) => {
+            return Err(
+                "The arguments are not valid: edit needs a description, or old_string and \
+                 new_string."
+                    .to_owned(),
+            );
+        }
+        _ => {
+            return Err(
+                "The arguments are not valid: an edit of the content needs both old_string \
+                 and new_string."
+                    .to_owned(),
+            );
+        }
+    };
+    if old.is_empty() {
+        return Err(
+            "The text to replace is empty. To replace the whole memory, save it again.".to_owned(),
+        );
+    }
+    let content = match content.matches(old.as_str()).count() {
+        1 => content.replacen(old.as_str(), &new, 1),
+        0 => {
+            return Err(format!(
+                "The text to replace was not found in {memory}, so nothing was changed. It must \
+                 match the memory exactly, including spaces, tabs and line breaks: read the memory \
+                 and copy the text from the result."
+            ));
+        }
+        count => {
+            return Err(format!(
+                "The text to replace appears {count} times in {memory}, so nothing was changed. \
+                 Include more of the text around it to make it unique."
+            ));
+        }
+    };
+    Ok((
+        if description.is_empty() {
+            kept
+        } else {
+            description
+        },
+        content,
+    ))
+}
+
 /// A call from a response made while memory was on runs nothing once it is off.
 pub fn run(v: &mut Vault, place: Option<&Place>, args: &MemoryArgs) -> (ToolStatus, String) {
     act(v, place, args, true)
 }
 
-/// A read or a delete that finds nothing doesn't point at a global memory of that name: other
-/// programs don't see those.
-pub fn run_on_host(
-    v: &mut Vault,
-    place: &Place,
-    action: MemoryAction,
-    name: String,
-    description: Option<String>,
-    content: Option<String>,
-) -> (ToolStatus, String) {
+/// `args` acts on the host's memories whatever its scope, and a call that finds nothing doesn't
+/// point at a global memory of that name: other programs don't see those.
+pub fn run_on_host(v: &mut Vault, place: &Place, args: MemoryArgs) -> (ToolStatus, String) {
     let args = MemoryArgs {
-        action,
         scope: MemoryScope::Host,
-        name,
-        description,
-        content,
+        ..args
     };
     act(v, Some(place), &args, false)
 }
@@ -417,14 +485,23 @@ fn act(
                 .map_err(Refusal::message)
         })
         .map_err(|e| format!("The memory could not be saved: {e}")),
-        // Memories that devices saved under one name before they synced are read together, as
-        // the note shows them all.
-        MemoryAction::Read => Ok(Ok(found
-            .iter()
-            .filter_map(|id| v.get(id).and_then(Item::as_ai_memory))
-            .map(|m| m.content.as_str())
-            .collect::<Vec<_>>()
-            .join("\n\n"))),
+        MemoryAction::Read => Ok(Ok(together(v, &found).1)),
+        // The memories of one name become one, as a save makes them.
+        MemoryAction::Edit => {
+            let memory = format!("the {kind} memory \"{name}\"{of}");
+            match changed(together(v, &found), args, &memory) {
+                Err(refused) => Ok(Err(refused)),
+                Ok((description, content)) => {
+                    save(v, &found, &scope, &name, &description, &content)
+                        .map(|saved| {
+                            saved
+                                .map(|_| format!("Edited the {kind} memory \"{name}\"{of}."))
+                                .map_err(Refusal::message)
+                        })
+                        .map_err(|e| format!("The memory could not be saved: {e}"))
+                }
+            }
+        }
         MemoryAction::Delete => found
             .iter()
             .try_for_each(|id| v.delete(id))
@@ -464,11 +541,8 @@ mod tests {
         content: Option<&str>,
     ) -> String {
         let args = MemoryArgs {
-            action,
-            scope,
-            name: name.to_owned(),
-            description: None,
             content: content.map(str::to_owned),
+            ..MemoryArgs::new(action, scope, name)
         };
         call_with(v, place, &args)
     }
@@ -481,11 +555,18 @@ mod tests {
     /// A tool call that saves a global memory with a description.
     fn described(name: &str, description: &str, content: &str) -> MemoryArgs {
         MemoryArgs {
-            action: MemoryAction::Save,
-            scope: MemoryScope::Global,
-            name: name.to_owned(),
             description: Some(description.to_owned()),
             content: Some(content.to_owned()),
+            ..MemoryArgs::new(MemoryAction::Save, MemoryScope::Global, name)
+        }
+    }
+
+    /// A tool call that edits a global memory.
+    fn edit(name: &str, old: Option<&str>, new: Option<&str>) -> MemoryArgs {
+        MemoryArgs {
+            old_string: old.map(str::to_owned),
+            new_string: new.map(str::to_owned),
+            ..MemoryArgs::new(MemoryAction::Edit, MemoryScope::Global, name)
         }
     }
 
@@ -840,7 +921,289 @@ mod tests {
             ),
             "Error: Memory is turned off in Hatoba's settings."
         );
+        assert_eq!(
+            call_with(&mut v, None, &edit("one", Some("first"), Some("1st"))),
+            "Error: Memory is turned off in Hatoba's settings."
+        );
         assert_eq!(names(&v), ["one", "sudo", "two", "other", "big", "big"]);
+    }
+
+    #[test]
+    fn an_edit_replaces_text_that_appears_once_and_keeps_the_rest() {
+        use {MemoryAction::*, MemoryScope::*};
+        let mut v = vault();
+        let web = web1();
+        let steps = "Pull.\nBuild.\n  Restart nginx.";
+        call_with(
+            &mut v,
+            None,
+            &described("deploy", "How web-1 is deployed", steps),
+        );
+        let content = |v: &Vault| v.ai_memories()[0].1.content.clone();
+        assert_eq!(
+            call_with(
+                &mut v,
+                None,
+                &edit(" deploy ", Some("nginx"), Some("caddy"))
+            ),
+            "Ok: Edited the global memory \"deploy\"."
+        );
+        let (_, deploy) = v.ai_memories().remove(0);
+        assert_eq!(
+            (deploy.description.as_deref(), deploy.content.as_str()),
+            (
+                Some("How web-1 is deployed"),
+                "Pull.\nBuild.\n  Restart caddy."
+            )
+        );
+        // Line breaks match whatever their style, and spaces are kept; an empty new_string deletes.
+        call_with(
+            &mut v,
+            None,
+            &edit(
+                "deploy",
+                Some("Pull.\r\nBuild."),
+                Some("Pull.\r\nTest.\rBuild."),
+            ),
+        );
+        call_with(&mut v, None, &edit("deploy", Some(" caddy"), Some("")));
+        assert_eq!(content(&v), "Pull.\nTest.\nBuild.\n  Restart.");
+
+        let what = "in the global memory \"deploy\", so nothing was changed.";
+        assert_eq!(
+            call_with(
+                &mut v,
+                None,
+                &edit("deploy", Some("Restart nginx."), Some("x"))
+            ),
+            format!(
+                "Error: The text to replace was not found {what} It must match the memory exactly, \
+                 including spaces, tabs and line breaks: read the memory and copy the text from \
+                 the result."
+            )
+        );
+        assert_eq!(
+            call_with(&mut v, None, &edit("deploy", Some("."), Some("!"))),
+            format!(
+                "Error: The text to replace appears 4 times {what} Include more of the text \
+                 around it to make it unique."
+            )
+        );
+        assert_eq!(
+            call_with(&mut v, None, &edit("deploy", Some(""), Some("x"))),
+            "Error: The text to replace is empty. To replace the whole memory, save it again."
+        );
+        for args in [
+            edit("deploy", None, Some("x")),
+            MemoryArgs {
+                description: Some("d".into()),
+                ..edit("deploy", Some("Pull."), None)
+            },
+        ] {
+            assert_eq!(
+                call_with(&mut v, None, &args),
+                "Error: The arguments are not valid: an edit of the content needs both old_string \
+                 and new_string."
+            );
+        }
+        for args in [
+            edit("deploy", None, None),
+            MemoryArgs {
+                description: Some(" \n ".into()),
+                ..edit("deploy", None, None)
+            },
+        ] {
+            assert_eq!(
+                call_with(&mut v, None, &args),
+                "Error: The arguments are not valid: edit needs a description, or old_string and \
+                 new_string."
+            );
+        }
+        assert_eq!(content(&v), "Pull.\nTest.\nBuild.\n  Restart.");
+        assert_eq!(
+            v.ai_memories()[0].1.description.as_deref(),
+            Some("How web-1 is deployed")
+        );
+
+        // A name that finds nothing answers as a read or a delete does.
+        call(&mut v, Some(&web), Save, Host, "sudo", Some("Uses doas."));
+        let host_edit = MemoryArgs {
+            scope: Host,
+            ..edit("deploy", Some("Pull."), Some("Fetch."))
+        };
+        assert_eq!(
+            call_with(&mut v, Some(&web), &host_edit),
+            call(&mut v, Some(&web), Read, Host, "deploy", None)
+        );
+        let host_edit = MemoryArgs {
+            scope: Host,
+            ..edit("sudo", Some("doas"), Some("doas, not sudo"))
+        };
+        assert_eq!(
+            call_with(&mut v, Some(&web), &host_edit),
+            "Ok: Edited the host memory \"sudo\" of web-1."
+        );
+        assert_eq!(v.ai_memories()[1].1.content, "Uses doas, not sudo.");
+    }
+
+    #[test]
+    fn an_edit_saves_as_a_save_does() {
+        use {MemoryAction::*, MemoryScope::*};
+        let mut v = vault();
+        call(&mut v, None, Save, Global, "sudo", Some("Uses doas."));
+        assert_eq!(
+            call_with(
+                &mut v,
+                None,
+                &edit("sudo", Some("Uses doas."), Some(" \r\n "))
+            ),
+            "Error: The memory is empty. To remove a memory, delete it."
+        );
+
+        let long = "x".repeat(MAX_MEMORY_CONTENT_BYTES - 1);
+        call_with(&mut v, None, &described("deploy", "d", &format!("{long}y")));
+        assert_eq!(
+            call_with(&mut v, None, &edit("deploy", Some("y"), Some("yz"))),
+            format!("Error: The memory is longer than {MAX_MEMORY_CONTENT_BYTES} bytes.")
+        );
+
+        let rest = MAX_MEMORY_BYTES - "sudo".len() - "deploy".len() - "d".len();
+        let fills = "z".repeat(rest - "fills".len() - "Uses doas.".len());
+        assert!(call(&mut v, None, Save, Global, "fills", Some(&fills)).starts_with("Ok"));
+        assert!(
+            call_with(
+                &mut v,
+                None,
+                &edit("sudo", Some("doas"), Some("doas, not sudo"))
+            )
+            .starts_with("Error: Memory is full")
+        );
+        assert_eq!(v.ai_memories()[0].1.content, "Uses doas.");
+        call(&mut v, None, Delete, Global, "fills", None);
+
+        let controls = format!("{}a", "\u{1}".repeat(MAX_MEMORY_CONTENT_BYTES - 1));
+        assert!(call_with(&mut v, None, &described("controls", "c", &controls)).starts_with("Ok"));
+        let config = hatoba_core::sync::SyncConfig::Worker {
+            url: "https://sync.example.workers.dev".into(),
+            deployment: None,
+        };
+        v.set_sync_config(Some(&config)).unwrap();
+        assert_eq!(
+            call_with(&mut v, None, &edit("controls", Some("a"), Some("\u{1}"))),
+            "Error: The memory is too large to sync. Shorten it."
+        );
+    }
+
+    #[test]
+    fn an_edit_merges_memories_synced_under_one_name() {
+        let mut v = vault();
+        let global = Scope::Global;
+        let laptop = synced(&mut v, &global, "deploy", "From the laptop.");
+        synced(&mut v, &global, "deploy", "From the desktop.");
+        let described = synced(&mut v, &global, "deploy", "Described.");
+        let (_, mut memory) = v.ai_memories().remove(2);
+        memory.description = Some("How it is deployed".into());
+        v.put(Some(&described), Item::AiMemory(memory)).unwrap();
+        let other = synced(&mut v, &web1().scope, "deploy", "On the host.");
+
+        assert_eq!(
+            call_with(
+                &mut v,
+                None,
+                &edit(
+                    "deploy",
+                    Some("laptop.\n\nFrom the desktop"),
+                    Some("desktop")
+                )
+            ),
+            "Ok: Edited the global memory \"deploy\"."
+        );
+        let memories = v.ai_memories();
+        let ids: Vec<&str> = memories.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, [laptop.as_str(), other.as_str()]);
+        assert_eq!(
+            (
+                memories[0].1.description.as_deref(),
+                memories[0].1.content.as_str()
+            ),
+            (
+                Some("How it is deployed"),
+                "From the desktop.\n\nDescribed."
+            )
+        );
+
+        // A description given in the edit wins over theirs.
+        synced(&mut v, &global, "deploy", "Again.");
+        let args = MemoryArgs {
+            description: Some("Deploys".into()),
+            ..edit("deploy", None, None)
+        };
+        assert!(call_with(&mut v, None, &args).starts_with("Ok"));
+        let memories = v.ai_memories();
+        let ids: Vec<&str> = memories.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, [laptop.as_str(), other.as_str()]);
+        assert_eq!(
+            (
+                memories[0].1.description.as_deref(),
+                memories[0].1.content.as_str()
+            ),
+            (Some("Deploys"), "From the desktop.\n\nDescribed.\n\nAgain.")
+        );
+    }
+
+    #[test]
+    fn an_edit_gives_a_description_and_keeps_the_content() {
+        use {MemoryAction::*, MemoryScope::*};
+        let mut v = vault();
+        call(
+            &mut v,
+            None,
+            Save,
+            Global,
+            "deploy",
+            Some("Pull.\n\n  Build.\nRestart."),
+        );
+        let (_, before) = v.ai_memories().remove(0);
+        let describe = |description: &str| MemoryArgs {
+            description: Some(description.to_owned()),
+            ..edit("deploy", None, None)
+        };
+        assert_eq!(
+            call_with(&mut v, None, &describe(" How it\nis deployed ")),
+            "Ok: Edited the global memory \"deploy\"."
+        );
+        let (_, after) = v.ai_memories().remove(0);
+        assert_eq!(after.description.as_deref(), Some("How it is deployed"));
+        assert_eq!(after.content, before.content);
+        assert!(after.updated_at > before.updated_at);
+        assert!(note(&v, None).contains(" description=\"How it is deployed\"/>"));
+
+        // A description and a change of the content in one call.
+        let both = MemoryArgs {
+            description: Some("Release steps".into()),
+            ..edit("deploy", Some("Build."), Some("Test."))
+        };
+        assert_eq!(
+            call_with(&mut v, None, &both),
+            "Ok: Edited the global memory \"deploy\"."
+        );
+        let (_, after) = v.ai_memories().remove(0);
+        assert_eq!(
+            (after.description.as_deref(), after.content.as_str()),
+            (Some("Release steps"), "Pull.\n\n  Test.\nRestart.")
+        );
+
+        let wordy = "d".repeat(MAX_MEMORY_DESCRIPTION_CHARS + 1);
+        assert_eq!(
+            call_with(&mut v, None, &describe(&wordy)),
+            format!(
+                "Error: The description is longer than {MAX_MEMORY_DESCRIPTION_CHARS} characters."
+            )
+        );
+        assert_eq!(
+            v.ai_memories()[0].1.description.as_deref(),
+            Some("Release steps")
+        );
     }
 
     /// A memory with a description is listed by it, without its content: the scope's limit counts
