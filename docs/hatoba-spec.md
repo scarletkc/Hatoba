@@ -429,7 +429,7 @@ In Worker mode the app reads `/v1/health` on the first sync round after unlock, 
 |---|---|
 | A higher `api` than the app speaks | Sync pauses, with a message to update Hatoba |
 | The app's `api`, and a version at or above the bundled one | Nothing. The app never deploys its bundle over a newer Worker, which another device's newer app may have deployed |
-| The app's `api`, and a version below the bundled one but at or above the minimum | Sync continues, and the sync status page offers a Worker update the user can dismiss until the next bundled version |
+| The app's `api`, and a version below the bundled one but at or above the minimum | Sync continues, and the sync status page offers a Worker update. The user can dismiss its notice until the next bundled version |
 | A lower `api`, or a version below the minimum | Sync pauses until the Worker is upgraded, and the notice cannot be dismissed. Local use continues (§3.2), and local changes are pushed after the upgrade |
 
 An upgrade runs the same deployment with an API token: it requires a Hatoba Worker whose database holds a vault, applies only the new migrations before it uploads the new code, never sets a setup token, and keeps the Worker's secrets. A failed upgrade leaves the old code with some or all of the new migrations, or the new code, and each of these works. A Worker deployed with the Deploy to Cloudflare button is deployed again from the user's repository on its next push, which replaces an in-app upgrade, and the dialog says so.

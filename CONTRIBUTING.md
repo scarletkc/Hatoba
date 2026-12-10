@@ -60,7 +60,8 @@ considered.
   version, the authentication method, and whether the connection goes through
   ProxyJump, a SOCKS5 or HTTP proxy, or ssh-agent.
 - **Sync problem**: also whether you sync through a Worker or directly to D1,
-  and for a Worker, the Worker Version that the Cloud Sync page shows.
+  and for a Worker, the Worker Version on the Cloud Sync page, or if it shows
+  none, the `version` that the Worker's `/v1/health` endpoint reports.
 - **Change to security, encryption, data formats, or the sync protocol**: the
   [architecture and requirements](docs/hatoba-spec.md) document holds the
   rules they keep. Agree on the change in the issue first, and change the
