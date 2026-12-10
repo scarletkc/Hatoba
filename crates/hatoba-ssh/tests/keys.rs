@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 use hatoba_ssh::{
     GenerateKind, KeyAlgorithm, KeyError, fingerprint_sha256, generate_key, parse_private_key,
+    try_fingerprint_sha256,
 };
 
 const PASS: &str = "hatoba-test";
@@ -351,6 +352,8 @@ fn every_format_parses_with_correct_metadata() {
                 KeyAlgorithm::Ed25519 => "ssh-ed25519 ",
                 KeyAlgorithm::Rsa => "ssh-rsa ",
                 KeyAlgorithm::Ecdsa => "ecdsa-sha2-nistp",
+                KeyAlgorithm::Mldsa44Ed25519 => "ssh-mldsa44-ed25519 ",
+                KeyAlgorithm::Mldsa87P384 => "ssh-mldsa87-p384 ",
             }),
             "{}: public line {}",
             c.file,
@@ -582,6 +585,81 @@ fn generated_rsa_4096() {
     assert!(key.public_openssh.starts_with("ssh-rsa "));
     let parsed = parse_private_key(&key.openssh_private, None).unwrap();
     assert_eq!(parsed.fingerprint, key.fingerprint);
+}
+
+#[test]
+fn generated_mldsa44_ed25519_round_trips() {
+    let key = generate_key(GenerateKind::Mldsa44Ed25519, "me@laptop", None).unwrap();
+    assert_eq!(key.algorithm, KeyAlgorithm::Mldsa44Ed25519);
+    assert_eq!(key.bits, 512);
+    assert!(!key.encrypted);
+    assert_eq!(key.comment, "me@laptop");
+    assert!(
+        key.public_openssh.starts_with("ssh-mldsa44-ed25519 "),
+        "{}",
+        key.public_openssh
+    );
+    assert!(key.public_openssh.ends_with(" me@laptop"));
+    assert_eq!(
+        try_fingerprint_sha256(&key.public_openssh).unwrap(),
+        key.fingerprint
+    );
+    let parsed = parse_private_key(&key.openssh_private, None).unwrap();
+    assert_eq!(parsed.algorithm, KeyAlgorithm::Mldsa44Ed25519);
+    assert_eq!(parsed.bits, 512);
+    assert_eq!(parsed.public_openssh, key.public_openssh);
+    assert_eq!(parsed.fingerprint, key.fingerprint);
+    assert_eq!(parsed.comment, "me@laptop");
+}
+
+#[test]
+fn generated_mldsa44_ed25519_with_passphrase_is_encrypted() {
+    let key = generate_key(GenerateKind::Mldsa44Ed25519, "enc", Some("s3cret pass")).unwrap();
+    assert!(key.encrypted);
+    assert_eq!(key.comment, "enc");
+    assert!(key.public_openssh.ends_with(" enc"));
+    assert_eq!(
+        parse_private_key(&key.openssh_private, None).unwrap_err(),
+        KeyError::PassphraseRequired
+    );
+    assert_eq!(
+        parse_private_key(&key.openssh_private, Some("nope")).unwrap_err(),
+        KeyError::WrongPassphrase
+    );
+    let parsed = parse_private_key(&key.openssh_private, Some("s3cret pass")).unwrap();
+    assert!(parsed.encrypted);
+    assert_eq!(parsed.algorithm, KeyAlgorithm::Mldsa44Ed25519);
+    assert_eq!(parsed.bits, 512);
+    assert_eq!(parsed.fingerprint, key.fingerprint);
+    assert_eq!(parsed.comment, "enc");
+}
+
+#[test]
+fn mldsa87_p384_openssh_key_imports() {
+    let mut key = russh::keys::PrivateKey::random(
+        &mut russh::keys::key::safe_rng(),
+        russh::keys::Algorithm::MlDsa87P384,
+    )
+    .unwrap();
+    key.set_comment("pq@server");
+    let text = key
+        .to_openssh(russh::keys::ssh_key::LineEnding::LF)
+        .unwrap();
+    let parsed = parse_private_key(&text, None).unwrap();
+    assert_eq!(parsed.algorithm, KeyAlgorithm::Mldsa87P384);
+    assert_eq!(parsed.bits, 640);
+    assert!(!parsed.encrypted);
+    assert_eq!(parsed.openssh_private.as_str(), text.as_str());
+    assert!(
+        parsed.public_openssh.starts_with("ssh-mldsa87-p384 "),
+        "{}",
+        parsed.public_openssh
+    );
+    assert_eq!(parsed.comment, "pq@server");
+    assert_eq!(
+        try_fingerprint_sha256(&parsed.public_openssh).unwrap(),
+        parsed.fingerprint
+    );
 }
 
 #[test]

@@ -293,6 +293,8 @@ pub enum KeyAlgorithm {
     Ed25519,
     Ecdsa,
     Rsa,
+    Mldsa44Ed25519,
+    Mldsa87P384,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -326,6 +328,7 @@ pub struct KeyImportInput {
 pub enum GenerateAlgorithm {
     Ed25519,
     Rsa,
+    Mldsa44Ed25519,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
