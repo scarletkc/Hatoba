@@ -1,23 +1,28 @@
 import type { KeyView } from "@/ipc/types";
 
-/** "ED25519", "RSA 4096", "ECDSA P-256": the type badge in the list. */
+const ALGORITHM_NAMES: Record<KeyView["algorithm"], string> = {
+  ed25519: "ED25519",
+  ecdsa: "ECDSA",
+  rsa: "RSA",
+  mldsa44_ed25519: "MLDSA44-ED25519",
+  mldsa87_p384: "MLDSA87-P384",
+};
+
 export function keyTypeLabel(k: Pick<KeyView, "algorithm" | "bits">): string {
   switch (k.algorithm) {
-    case "ed25519":
-      return "ED25519";
     case "rsa":
       return `RSA ${k.bits}`;
     case "ecdsa":
       return `ECDSA P-${k.bits}`;
+    default:
+      return keyAlgoName(k.algorithm);
   }
 }
 
-/** Algorithm name without the size, for "ED25519 · 256 位". */
 export function keyAlgoName(algorithm: KeyView["algorithm"]): string {
-  return algorithm.toUpperCase();
+  return ALGORITHM_NAMES[algorithm];
 }
 
-/** "SHA256:4f9KxPq2mW…TkVfXw": keeps the prefix and both ends readable. */
 export function shortFingerprint(fp: string): string {
   const colon = fp.indexOf(":");
   const body = fp.slice(colon + 1);

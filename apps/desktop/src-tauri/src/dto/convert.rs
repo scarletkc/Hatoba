@@ -1,6 +1,3 @@
-//! `From` conversions between the desktop DTO enums and their `hatoba-core` / `hatoba-ssh`
-//! counterparts.
-
 use hatoba_ipc::mirror_enum;
 
 use super::{
@@ -29,17 +26,22 @@ mirror_enum!(
     Ed25519,
     Ecdsa,
     Rsa,
+    Mldsa44Ed25519,
+    Mldsa87P384,
 );
 mirror_enum!(
     hatoba_ssh::KeyAlgorithm => KeyAlgorithm:
     Ed25519,
     Ecdsa,
     Rsa,
+    Mldsa44Ed25519,
+    Mldsa87P384,
 );
 mirror_enum!(
     GenerateAlgorithm => hatoba_ssh::GenerateKind:
     Ed25519,
     Rsa => Rsa4096,
+    Mldsa44Ed25519,
 );
 mirror_enum!(
     ThemeChoice <=> hatoba_core::model::ThemeMode:

@@ -1,5 +1,3 @@
-//! Editing a message to send it again (AI-26).
-
 use super::*;
 
 #[tokio::test]
@@ -58,7 +56,6 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
         (conv, ids)
     };
 
-    // Only the user's own messages can be edited.
     let err = f.edit(&conv, &ids[1], "x").await.err().unwrap();
     assert_eq!(err.field.as_deref(), Some("entry_id"));
     let err = f
@@ -69,8 +66,6 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
     assert_eq!(err.field.as_deref(), Some("text"));
     assert_eq!(f.entries(&conv).len(), 8);
 
-    // gamma comes after the context start (summary 2): the start stays. What the model saw of
-    // files (AI-38…40) may be in the deleted entries, so it is forgotten.
     f.manager
         .0
         .seen
@@ -93,7 +88,6 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
             EntryBody::Tool { content, .. } => content.clone(),
         })
         .collect();
-    // The stored summaries name no mode, as before every summary did, so the edit names it.
     assert_eq!(
         texts,
         [
@@ -111,7 +105,6 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
     assert!(request.contains("SUMMARY TWO") && request.contains("gamma-edited"));
     assert!(!request.contains("answer gamma") && !request.contains("beta"));
 
-    // beta comes before it: summary 2 is deleted, so the start moves to summary 1.
     let (started, sink) = f.edit(&conv, &ids[3], "beta-edited").await.unwrap();
     assert_eq!(
         started.conversation.context_start.as_deref(),
@@ -122,7 +115,6 @@ async fn editing_a_message_deletes_it_and_what_followed_and_repairs_the_context_
     assert_eq!(f.entries(&conv).len(), 5);
     assert_eq!(f.context_start(&conv).as_deref(), Some(ids[2].as_str()));
 
-    // alpha comes before every summary: the start is cleared.
     let (started, sink) = f.edit(&conv, &ids[0], "alpha-edited").await.unwrap();
     assert_eq!(started.conversation.context_start, None);
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
@@ -151,7 +143,6 @@ async fn editing_while_a_turn_runs_stops_it_first() {
     assert_eq!(first.ended().await, AiTurnEndReason::Stopped);
     assert_eq!(second.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv).await;
-    // The open call and its cancelled result went with the edited message.
     let entries = f.entries(&conv);
     assert_eq!(entries.len(), 2);
     assert!(matches!(&entries[0].body, EntryBody::User { text, .. } if *text == manual("edited")));

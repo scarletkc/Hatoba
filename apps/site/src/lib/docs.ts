@@ -3,7 +3,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { REPO_URL } from "../consts";
 
-/** The built-in skill, whose reference files are the user docs. */
 export const SKILL_DIR = "crates/hatoba-ai/src/skills/builtin/hatoba";
 export const OVERVIEW = "overview";
 
@@ -35,7 +34,6 @@ export const DOC_GROUPS: { title: string; slugs: string[] }[] = [
   },
 ];
 
-/** The sections of SKILL.md that describe Hatoba to its users, which the overview shows after the introduction. */
 const OVERVIEW_SECTIONS = ["Window layout", "Not in Hatoba (current version)"];
 
 export interface Doc {
@@ -46,7 +44,6 @@ export interface Doc {
   editUrl: string;
 }
 
-/** Where the docs come from: a release tag, or the working tree. */
 export interface DocsSource {
   ref: string | null;
   read(path: string): string;
@@ -76,7 +73,6 @@ export function gitRef(ref: string, root = repoRoot()): DocsSource {
   };
 }
 
-/** Plain text of a Markdown paragraph, shortened to a meta description. */
 export function describe(markdown: string, limit = 160): string {
   const text = markdown
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
@@ -94,14 +90,12 @@ function firstParagraph(body: string): string {
   return body.split(/\n\s*\n/).find((block) => block.trim() && !/^\s*[#|>-]/.test(block)) ?? "";
 }
 
-/** Splits a Markdown file into its `# ` title and the rest. */
 function splitTitle(markdown: string, path: string): { title: string; body: string } {
   const match = /^# (.+)\n/m.exec(markdown);
   if (!match) throw new Error(`${path} has no '# ' title.`);
   return { title: match[1].trim(), body: markdown.slice(match.index + match[0].length).trim() };
 }
 
-/** The `## ` sections of `markdown` named in `names`, in their order there. */
 function sections(markdown: string, names: string[], path: string): string[] {
   const parts = markdown.split(/^(?=## )/m);
   return names.map((name) => {
@@ -132,7 +126,6 @@ export function docPath(slug: string): string {
   return slug === OVERVIEW ? "/docs/" : `/docs/${slug}/`;
 }
 
-/** Reads the docs: the overview from SKILL.md and a page for each reference file. */
 export function readDocs(source: DocsSource, version: string): Doc[] {
   const editUrl = (path: string) => `${REPO_URL}/edit/main/${path}`;
   const references = source
@@ -162,7 +155,6 @@ export function readDocs(source: DocsSource, version: string): Doc[] {
   });
 }
 
-/** The sidebar for `docs`: DOC_GROUPS with the pages that exist, then any other page under "More". */
 export function sidebar(
   docs: { slug: string; title: string }[],
 ): { title: string; pages: { slug: string; title: string }[] }[] {

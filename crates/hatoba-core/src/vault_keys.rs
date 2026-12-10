@@ -1,5 +1,3 @@
-//! Master password, vault creation, unlock, throttling and recovery on [`Vault`].
-
 use std::collections::BTreeMap;
 
 use serde::Serialize;
@@ -13,17 +11,13 @@ use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID, Settings, new_id};
 use crate::recovery::RecoveryCode;
 use crate::store::{ItemRow, KeyMeta, StoreOps, meta};
-use crate::vault::{Unlocked, Vault, decode_row, seal_item};
+use crate::vault::{Unlocked, Vault, decode_envelope_stripped_with_cipher, seal_item};
 
 const VAULT_CHECK_PLAINTEXT: &[u8] = b"hatoba vault check v1";
 
-/// Consecutive wrong passwords allowed before delays start (SEC-06).
 pub const FREE_UNLOCK_ATTEMPTS: u32 = 3;
-/// Upper bound of the unlock delay.
 pub const MAX_UNLOCK_DELAY_SECS: i64 = 60;
 
-/// Delay in milliseconds imposed after `consecutive_failures` wrong passwords (SEC-06):
-/// none for failures 1–3, then `min(2^(n-4), 60)` seconds from the 4th on.
 #[must_use]
 pub fn unlock_delay_ms(consecutive_failures: u32) -> i64 {
     if consecutive_failures <= FREE_UNLOCK_ATTEMPTS {
@@ -33,31 +27,19 @@ pub fn unlock_delay_ms(consecutive_failures: u32) -> i64 {
     (1_i64 << exponent).min(MAX_UNLOCK_DELAY_SECS) * 1000
 }
 
-// ---- public data types --------------------------------------------------------------------
-
-/// What the lock screen needs to know.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct VaultStatusInfo {
-    /// A vault exists in this database.
     pub initialized: bool,
-    /// The vault key is in memory.
     pub unlocked: bool,
-    /// Consecutive wrong passwords so far.
     pub failed_attempts: u32,
-    /// While throttled: the Unix-ms time at which the next attempt is allowed.
     pub retry_at: Option<i64>,
 }
 
-/// New key material after a password change; the sync layer uploads it via
-/// `PUT /v1/vault/password`.
+/// Uploaded by the sync layer via `PUT /v1/vault/password`.
 pub struct PasswordChange {
-    /// Base64 of the new Argon2 salt.
     pub kdf_salt_b64: String,
-    /// JSON of the KDF parameters.
     pub kdf_params_json: String,
-    /// The new `auth_key` (the Worker stores its SHA-256).
     pub auth_key: Key32,
-    /// Envelope JSON of the vault key wrapped by the new `enc_key`.
     pub protected_vault_key_json: String,
 }
 
@@ -67,11 +49,8 @@ impl std::fmt::Debug for PasswordChange {
     }
 }
 
-/// New recovery material after rotating the recovery code.
 pub struct RecoveryChange {
-    /// Envelope JSON of the vault key wrapped by the new `recovery_key`.
     pub recovery_vault_key_json: String,
-    /// The new `recovery_auth`.
     pub recovery_auth: Key32,
 }
 
@@ -81,19 +60,15 @@ impl std::fmt::Debug for RecoveryChange {
     }
 }
 
-/// A recovery rotation computed but not yet applied.
 pub(crate) struct StagedRecovery {
     pub(crate) code: RecoveryCode,
     pub(crate) change: RecoveryChange,
     pub(crate) sealed_auth: String,
-    /// The current `auth_key`, needed because the password endpoint requires it alongside the
-    /// rotated recovery material.
+    /// Needed because the password endpoint requires it alongside the rotated recovery material.
     pub(crate) auth_key: Key32,
 }
 
 impl Vault {
-    // ---- status ----
-
     pub(crate) fn is_initialized(&self) -> bool {
         matches!(self.store.get_meta(meta::PROTECTED_VAULT_KEY), Ok(Some(_)))
     }
@@ -108,7 +83,6 @@ impl Vault {
         u32::try_from(n.max(0)).unwrap_or(u32::MAX)
     }
 
-    /// The time before which unlock attempts are refused, if a delay is in force.
     fn throttle_until(&self) -> Option<i64> {
         let delay = unlock_delay_ms(self.failed_attempts());
         if delay == 0 {
@@ -122,7 +96,6 @@ impl Vault {
         Some(last.saturating_add(delay))
     }
 
-    /// Lock-screen state.
     #[must_use]
     pub fn status(&self) -> VaultStatusInfo {
         let now = self.clock.now_ms();
@@ -134,14 +107,12 @@ impl Vault {
         }
     }
 
-    /// Whether the vault key is in memory.
     #[must_use]
     pub fn is_unlocked(&self) -> bool {
         self.unlocked.is_some()
     }
 
-    /// This device's id (empty before the vault exists, unless a restore from the cloud was
-    /// attempted).
+    /// Empty before the vault exists, unless a restore from the cloud was attempted.
     #[must_use]
     pub fn device_id(&self) -> String {
         self.store
@@ -163,22 +134,11 @@ impl Vault {
         Ok(id)
     }
 
-    // ---- creation ----
-
-    /// Creates the vault with the spec's Argon2id parameters and leaves it unlocked.
-    /// Returns the recovery code, which is shown to the user exactly once.
-    ///
-    /// # Errors
-    /// [`Error::VaultAlreadyInitialized`], [`Error::EmptyPassword`], storage errors.
+    /// The recovery code is shown to the user exactly once.
     pub fn create(&mut self, password: &str) -> Result<RecoveryCode> {
         self.create_with_params(password, KdfParams::default())
     }
 
-    /// As [`create`](Self::create) with explicit KDF parameters (tests use
-    /// `KdfParams::for_tests()` under the `test-util` feature).
-    ///
-    /// # Errors
-    /// As [`create`](Self::create).
     pub fn create_with_params(
         &mut self,
         password: &str,
@@ -237,8 +197,6 @@ impl Vault {
         Ok(recovery)
     }
 
-    // ---- unlocking ----
-
     pub(crate) fn load_kdf(&self) -> Result<([u8; crypto::SALT_LEN], KdfParams)> {
         let salt = self
             .store
@@ -291,8 +249,6 @@ impl Vault {
         }
     }
 
-    /// Checks the password (honouring and updating the throttle) and returns the derived keys
-    /// together with the unwrapped vault key.
     pub(crate) fn unwrap_with_password(&self, password: &str) -> Result<(MasterKeys, Key32)> {
         if !self.is_initialized() {
             return Err(Error::VaultNotInitialized);
@@ -317,21 +273,13 @@ impl Vault {
         }
     }
 
-    /// Unlocks with the master password.
-    ///
-    /// # Errors
-    /// [`Error::WrongPassword`]; [`Error::Throttled`] (without running Argon2) after repeated
-    /// failures; [`Error::VaultNotInitialized`].
+    /// [`Error::Throttled`] is returned without running Argon2 after repeated failures.
     pub fn unlock(&mut self, password: &str) -> Result<()> {
         let (_keys, vault_key) = self.unwrap_with_password(password)?;
         self.finish_unlock(vault_key)
     }
 
-    /// Unlocks with a vault key held by the OS (biometric unlock, P1). The key is verified
-    /// against a check value, so a stale or foreign key is rejected.
-    ///
-    /// # Errors
-    /// [`Error::WrongVaultKey`], [`Error::VaultNotInitialized`].
+    /// The key is verified against a check value, so a stale or foreign key is rejected.
     pub fn unlock_with_vault_key(&mut self, key: Key32) -> Result<()> {
         if !self.is_initialized() {
             return Err(Error::VaultNotInitialized);
@@ -342,17 +290,15 @@ impl Vault {
         self.finish_unlock(key)
     }
 
-    /// Whether `key` is this vault's key. Uses the check value; vaults without one fall back
-    /// to decrypting stored items.
+    /// Uses the check value; vaults without one fall back to decrypting stored items.
     pub(crate) fn verify_vault_key(&self, key: &[u8; 32]) -> Result<bool> {
         if let Some(check) = self.store.get_meta(meta::VAULT_CHECK)? {
             return Ok(open_vault_check(key, &check));
         }
-        for row in self.store.item_rows()? {
-            if row.deleted {
-                continue;
-            }
-            if decode_row(key, &row).is_ok() {
+        let cipher = crypto::VaultCipher::new(key);
+        let mut scratch = Zeroizing::new(Vec::new());
+        for (id, env) in self.store.live_item_envelopes()? {
+            if decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch).is_ok() {
                 return Ok(true);
             }
         }
@@ -372,44 +318,83 @@ impl Vault {
     }
 
     fn load_items(&self, key: &[u8; 32]) -> Result<BTreeMap<String, Item>> {
+        let mut rows = self.store.live_item_envelopes()?;
+        if rows.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let cipher = crypto::VaultCipher::new(key);
+        let threads = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1);
+        const PARALLEL_THRESHOLD: usize = 64;
+        if threads <= 1 || rows.len() < PARALLEL_THRESHOLD {
+            let mut items = BTreeMap::new();
+            let mut scratch = Zeroizing::new(Vec::new());
+            for (id, env) in rows {
+                match decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch) {
+                    Ok(item) => {
+                        items.insert(id, item);
+                    }
+                    // Id only: never the error detail, which could hint at contents.
+                    Err(_) => {
+                        tracing::warn!(item_id = %id, "item could not be decrypted; skipping")
+                    }
+                }
+            }
+            return Ok(items);
+        }
+
+        let workers = threads.min(rows.len() / (PARALLEL_THRESHOLD / 2)).max(1);
+        let chunk_size = rows.len().div_ceil(workers);
+        let decoded_chunks: Vec<Vec<(String, Item)>> = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for chunk in rows.chunks_mut(chunk_size) {
+                let cipher = &cipher;
+                handles.push(scope.spawn(move || {
+                    let mut local = Vec::with_capacity(chunk.len());
+                    let mut scratch = Zeroizing::new(Vec::new());
+                    for (id, env) in chunk.iter_mut() {
+                        match decode_envelope_stripped_with_cipher(cipher, id, env, &mut scratch) {
+                            Ok(item) => local.push((std::mem::take(id), item)),
+                            // Id only: never the error detail, which could hint at contents.
+                            Err(_) => {
+                                tracing::warn!(
+                                    item_id = %id,
+                                    "item could not be decrypted; skipping"
+                                );
+                            }
+                        }
+                    }
+                    local
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("item decode worker panicked"))
+                .collect()
+        });
+
         let mut items = BTreeMap::new();
-        for row in self.store.item_rows()? {
-            match decode_row(key, &row) {
-                Ok(Some(item)) => {
-                    items.insert(row.id, item);
-                }
-                Ok(None) => {}
-                // Id only: never the error detail, which could hint at contents.
-                Err(_) => {
-                    tracing::warn!(item_id = %row.id, "item could not be decrypted; skipping")
-                }
+        for chunk in decoded_chunks {
+            for (id, item) in chunk {
+                items.insert(id, item);
             }
         }
         Ok(items)
     }
 
-    /// A copy of the vault key for biometric enrolment. The caller must wrap it for the OS
-    /// credential store and drop it immediately.
-    ///
-    /// # Errors
-    /// [`Error::Locked`].
+    /// The caller must wrap it for the OS credential store and drop it immediately.
     pub fn vault_key_copy(&self) -> Result<Key32> {
         let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
         Ok(Zeroizing::new(*unlocked.vault_key))
     }
 
-    /// Locks: wipes the vault key and every decrypted item. The vault key wrapped by the PIN
-    /// stays, so the PIN can unlock again (SEC-11).
+    /// The vault key wrapped by the PIN stays, so the PIN can unlock again.
     pub fn lock(&mut self) {
         self.unlocked = None;
     }
 
-    // ---- password operations ----
-
-    /// Checks a password. Wrong guesses count towards the throttle, exactly as for `unlock`.
-    ///
-    /// # Errors
-    /// [`Error::Throttled`], [`Error::VaultNotInitialized`].
+    /// Wrong guesses count towards the throttle, exactly as for `unlock`.
     pub fn verify_password(&self, password: &str) -> Result<bool> {
         match self.unwrap_with_password(password) {
             Ok(_) => Ok(true),
@@ -418,16 +403,11 @@ impl Vault {
         }
     }
 
-    /// Re-derives `enc_key` / `auth_key` from the password (used by sync setup and login).
     /// Counts as a password check.
-    ///
-    /// # Errors
-    /// [`Error::WrongPassword`], [`Error::Throttled`], [`Error::VaultNotInitialized`].
     pub fn master_keys(&self, password: &str) -> Result<MasterKeys> {
         self.unwrap_with_password(password).map(|(keys, _)| keys)
     }
 
-    /// Computes the key material for a new password without touching the database.
     pub(crate) fn derive_password_change(
         vault_key: &[u8; 32],
         new_password: &str,
@@ -446,15 +426,13 @@ impl Vault {
         })
     }
 
-    /// Verifies `current` and prepares a password change without applying it. Used by the
-    /// remote flow, which must update the server first.
+    /// Used by the remote flow, which must update the server first.
     pub(crate) fn stage_password_change(&self, current: &str, new: &str) -> Result<PasswordChange> {
         let (_keys, vault_key) = self.unwrap_with_password(current)?;
         let (_salt, params) = self.load_kdf()?;
         Self::derive_password_change(&vault_key, new, &params)
     }
 
-    /// Writes a staged password change (re-wrapped vault key, new salt) to `meta`.
     pub(crate) fn commit_password_change(&mut self, change: &PasswordChange) -> Result<()> {
         self.store.transaction(|tx| {
             tx.set_meta(meta::KDF_SALT, &change.kdf_salt_b64)?;
@@ -463,22 +441,16 @@ impl Vault {
         })
     }
 
-    /// Changes the master password: new salt, re-wrapped vault key, nothing else. Items are not
-    /// re-encrypted. Works whether or not the vault is unlocked and does not change the lock state.
-    ///
-    /// # Errors
-    /// [`Error::WrongPassword`], [`Error::Throttled`], [`Error::EmptyPassword`].
+    /// Items are not re-encrypted. Works whether or not the vault is unlocked and does not change
+    /// the lock state.
     pub fn change_password(&mut self, current: &str, new: &str) -> Result<PasswordChange> {
         let change = self.stage_password_change(current, new)?;
         self.commit_password_change(&change)?;
         Ok(change)
     }
 
-    /// Resets the master password with the recovery code (VAULT-06). Fully offline: the code
-    /// unwraps `recovery_vault_key`. Leaves the vault unlocked and the throttle cleared.
-    ///
-    /// # Errors
-    /// [`Error::WrongRecoveryCode`] for a malformed code or one that does not belong to this vault.
+    /// Fully offline: the code unwraps `recovery_vault_key`. Leaves the vault unlocked and the
+    /// throttle cleared.
     pub fn recover(&mut self, code: &str, new_password: &str) -> Result<PasswordChange> {
         if !self.is_initialized() {
             return Err(Error::VaultNotInitialized);
@@ -499,8 +471,6 @@ impl Vault {
         Ok(change)
     }
 
-    /// Persists a password reset performed with the recovery code, clears the unlock throttle
-    /// and unlocks with the recovered vault key.
     pub(crate) fn apply_recovered_password(
         &mut self,
         change: &PasswordChange,
@@ -519,7 +489,6 @@ impl Vault {
         self.finish_unlock(vault_key)
     }
 
-    /// Prepares a new recovery code without applying it.
     pub(crate) fn stage_recovery_rotation(&self, password: &str) -> Result<StagedRecovery> {
         let (keys, vault_key) = self.unwrap_with_password(password)?;
         let code = RecoveryCode::generate()?;
@@ -538,7 +507,6 @@ impl Vault {
         })
     }
 
-    /// Writes a staged recovery rotation.
     pub(crate) fn commit_recovery_rotation(&mut self, staged: &StagedRecovery) -> Result<()> {
         self.store.transaction(|tx| {
             tx.set_meta(
@@ -549,22 +517,15 @@ impl Vault {
         })
     }
 
-    /// Replaces the recovery code (after the old one was used or lost). The old code stops working.
-    ///
-    /// # Errors
-    /// [`Error::WrongPassword`], [`Error::Throttled`].
+    /// The old code stops working.
     pub fn rotate_recovery(&mut self, password: &str) -> Result<(RecoveryCode, RecoveryChange)> {
         let staged = self.stage_recovery_rotation(password)?;
         self.commit_recovery_rotation(&staged)?;
         Ok((staged.code, staged.change))
     }
 
-    /// The `recovery_auth` stored sealed under the vault key at creation, so sync setup can
-    /// upload it later without the recovery code.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::RecoveryMaterialMissing`] if this vault was restored from
-    /// the cloud and never had one.
+    /// Stored sealed under the vault key at creation, so sync setup can upload it later without the
+    /// recovery code.
     #[cfg(test)]
     pub(crate) fn recovery_auth(&self) -> Result<Key32> {
         let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
@@ -575,8 +536,6 @@ impl Vault {
         unwrap_key(&unlocked.vault_key, &Aad::RECOVERY_AUTH, &sealed)
     }
 }
-
-// ---- small sealed constants ---------------------------------------------------------------
 
 fn seal_recovery_auth(vault_key: &[u8; 32], recovery_auth: &[u8; 32]) -> Result<String> {
     wrap_key(vault_key, &Aad::RECOVERY_AUTH, recovery_auth)
@@ -623,7 +582,6 @@ mod tests {
                 && status.retry_at.is_none()
         );
         assert!(!vault.device_id().is_empty());
-        // The default settings item exists.
         assert_eq!(
             vault.settings(),
             Settings {
@@ -701,17 +659,14 @@ mod tests {
     fn throttling_blocks_without_running_argon2_and_recovers_with_time() {
         let (mut vault, clock, _code) = created();
         vault.lock();
-        // Failures 1..=3 are free.
         for _ in 0..3 {
             assert!(matches!(vault.unlock("bad"), Err(Error::WrongPassword)));
             assert!(vault.status().retry_at.is_none());
         }
-        // 4th failure: 1 s delay from now.
         let t0 = clock.now_ms();
         assert!(matches!(vault.unlock("bad"), Err(Error::WrongPassword)));
         assert_eq!(vault.status().retry_at, Some(t0 + 1000));
 
-        // While throttled even the right password is refused, and the counter does not move.
         clock.advance(999);
         assert!(
             matches!(vault.unlock(PW), Err(Error::Throttled { retry_at }) if retry_at == t0 + 1000)
@@ -726,7 +681,6 @@ mod tests {
         ));
         assert_eq!(vault.status().failed_attempts, 4);
 
-        // Delay over: attempts are allowed again; 5th failure doubles the delay.
         clock.advance(1);
         let t1 = clock.now_ms();
         assert!(matches!(vault.unlock("bad"), Err(Error::WrongPassword)));
@@ -735,7 +689,6 @@ mod tests {
         assert!(matches!(vault.unlock("bad"), Err(Error::WrongPassword)));
         assert_eq!(vault.status().retry_at, Some(clock.now_ms() + 4000));
 
-        // A correct password after the delay resets everything.
         clock.advance(4000);
         vault.unlock(PW).unwrap();
         let status = vault.status();
@@ -811,7 +764,6 @@ mod tests {
             change.kdf_salt_b64,
             vault.store.get_meta(meta::KDF_SALT).unwrap().unwrap()
         );
-        // No item was re-encrypted.
         assert_eq!(
             vault.store.item_row(&id).unwrap().unwrap().envelope,
             envelope_before
@@ -829,7 +781,6 @@ mod tests {
         vault.unlock("a brand new password").unwrap();
         assert_eq!(vault.get(&id).unwrap().display_name(), "kept");
 
-        // The returned auth_key is what the new password derives.
         let keys = vault.master_keys("a brand new password").unwrap();
         assert_eq!(*keys.auth_key, *change.auth_key);
         assert!(matches!(
@@ -861,7 +812,6 @@ mod tests {
         }
         assert!(vault.status().retry_at.is_some());
 
-        // A wrong or malformed code changes nothing.
         let other = RecoveryCode::generate().unwrap();
         assert!(matches!(
             vault.recover(&other.to_string(), "new-pw"),
@@ -873,7 +823,6 @@ mod tests {
         ));
         assert!(!vault.is_unlocked());
 
-        // Case/format-insensitive code works even while throttled, and unlocks the vault.
         let typed = code.to_string().to_lowercase().replace('-', " ");
         let change = vault.recover(&typed, "new-pw").unwrap();
         assert!(vault.is_unlocked());
@@ -889,7 +838,6 @@ mod tests {
         vault.lock();
         assert!(matches!(vault.unlock(PW), Err(Error::WrongPassword)));
         vault.unlock("new-pw").unwrap();
-        // The recovery code itself keeps working (it was not consumed).
         vault.recover(&code.to_string(), "newer-pw").unwrap();
     }
 
@@ -908,7 +856,6 @@ mod tests {
             Err(Error::WrongRecoveryCode)
         ));
         vault.recover(&new_code.to_string(), "x").unwrap();
-        // The sealed recovery_auth follows the rotation (sync setup relies on it).
         assert_eq!(*vault.recovery_auth().unwrap(), *new_code.recovery_auth());
     }
 
@@ -1010,6 +957,35 @@ mod tests {
         vault.lock();
         vault.unlock(PW).unwrap();
         assert!(vault.get(&id).is_none());
+        let row = vault.store.item_row(&id).unwrap().unwrap();
+        assert_eq!(row.envelope.as_deref(), Some(envelope.as_str()));
+        assert!(!row.deleted && !row.dirty);
+    }
+
+    #[test]
+    fn keys_with_an_algorithm_this_version_lacks_are_skipped_and_kept() {
+        let (mut vault, _clock, _code) = created();
+        let id = new_id();
+        let key = &vault.unlocked.as_ref().unwrap().vault_key;
+        let plain = br#"{"type":"key","name":"future","algorithm":"some_future_algorithm","private_key":"-----BEGIN OPENSSH PRIVATE KEY-----\nX\n-----END OPENSSH PRIVATE KEY-----","passphrase":null,"public_key":"ssh-future AAAATest","fingerprint":"SHA256:future","comment":"","created_at":1,"updated_at":1}"#;
+        let known = String::from_utf8_lossy(plain).replace("some_future_algorithm", "ed25519");
+        assert!(Item::from_plaintext(known.as_bytes()).is_ok());
+        let envelope = seal(key, &Aad::item(&id), plain).unwrap().to_json();
+        vault
+            .store
+            .upsert_item_row(&ItemRow {
+                id: id.clone(),
+                envelope: Some(envelope.clone()),
+                revision: 1,
+                deleted: false,
+                dirty: false,
+                updated_at: 1,
+            })
+            .unwrap();
+        vault.lock();
+        vault.unlock(PW).unwrap();
+        assert!(vault.get(&id).is_none());
+        assert!(vault.keys().is_empty());
         let row = vault.store.item_row(&id).unwrap().unwrap();
         assert_eq!(row.envelope.as_deref(), Some(envelope.as_str()));
         assert!(!row.deleted && !row.dirty);

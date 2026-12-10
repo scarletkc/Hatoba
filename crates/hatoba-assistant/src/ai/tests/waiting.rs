@@ -1,9 +1,5 @@
-//! Waiting for the results of a response's calls: what the wait reads, and how it stops and
-//! fails.
-
 use super::*;
 
-/// A turn that no manager runs: the test wakes it itself, as a stored result would.
 fn bare_turn(f: &Fixture) -> Turn {
     Turn {
         cancel: CancellationToken::new(),
@@ -17,7 +13,6 @@ fn bare_turn(f: &Fixture) -> Turn {
     }
 }
 
-/// A response that calls tools with these ids.
 fn response_calling(ids: &[&str]) -> AiEntry {
     AiEntry::assistant(
         0,
@@ -36,12 +31,10 @@ fn response_calling(ids: &[&str]) -> AiEntry {
     )
 }
 
-/// An entry id after `entry_id`, in the same millisecond, for an entry another device wrote.
 fn later_id(entry_id: &str) -> String {
     format!("{}-7fff-bfff-ffffffffffff", &entry_id[..13])
 }
 
-/// Starts waiting for the results of `entry_id` and polls the wait once.
 async fn wait_once(
     f: &Fixture,
     conversation_id: &str,
@@ -108,7 +101,6 @@ async fn waiting_for_results_reads_only_the_response_and_what_follows_it() {
 
     let turn = bare_turn(&f);
     let mut wait = Box::pin(wait_for_results(&f.vault, &conv, &turn, &entry_id));
-    // Every call is open: the check reads the response and nothing before it.
     let before = parts_read(&f);
     assert!(poll_once(&mut wait).await.is_pending());
     assert_eq!(parts_read(&f) - before, 1);
@@ -129,7 +121,6 @@ async fn waiting_for_results_reads_only_the_response_and_what_follows_it() {
     assert!(poll_once(&mut wait).await.is_pending());
     assert_eq!(parts_read(&f) - before, 2);
 
-    // The rest arrives and `other` gets its result: every call is answered.
     arrive(&f, &conv, &late, &late_result, 1);
     append(
         &mut lock(&f.vault),
@@ -153,7 +144,6 @@ async fn waiting_for_results_stops_and_fails_as_before() {
     let question = append(&mut lock(&f.vault), &conv, &AiEntry::user(0, "q")).unwrap();
     let entry_id = append(&mut lock(&f.vault), &conv, &response_calling(&["call_1"])).unwrap();
 
-    // Stopped before the check, and while it waits.
     let turn = bare_turn(&f);
     turn.cancel.cancel();
     assert!(matches!(
@@ -170,7 +160,6 @@ async fn waiting_for_results_stops_and_fails_as_before() {
     ));
     drop(wait);
 
-    // A response with a part missing is not stored.
     let turn = bare_turn(&f);
     let partial = later_id(&entry_id);
     arrive(&f, &conv, &partial, &response_calling(&["call_2"]), 0);
@@ -179,7 +168,6 @@ async fn waiting_for_results_stops_and_fails_as_before() {
         Poll::Ready(Err(Halt::Failed(m))) if m == GONE
     ));
 
-    // A result stored before the first check is found by it.
     append(
         &mut lock(&f.vault),
         &conv,
@@ -191,7 +179,6 @@ async fn waiting_for_results_stops_and_fails_as_before() {
         Poll::Ready(Ok(()))
     ));
 
-    // AI-26: an edit of the question deleted the response.
     lock(&f.vault)
         .ai_delete_entries_from(&conv, &question)
         .unwrap();

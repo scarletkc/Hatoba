@@ -1,6 +1,3 @@
-//! `From` conversions between `hatoba-assistant`'s DTO enums and their `hatoba-core` / `hatoba-ai`
-//! counterparts.
-
 use hatoba_ipc::mirror_enum;
 
 use super::{

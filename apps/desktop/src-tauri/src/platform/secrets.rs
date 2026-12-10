@@ -1,7 +1,5 @@
-//! OS credential store (Windows Credential Manager / macOS Keychain / Secret Service).
-//!
-//! Holds the sync session token and the D1 API token (spec §5.2): never written to SQLite and
-//! never synced.
+//! Holds the sync session token and the D1 API token (spec §5.2): never written to SQLite and never
+//! synced.
 
 use hatoba_core::platform::SecretStore;
 use zeroize::Zeroizing;
@@ -45,7 +43,6 @@ impl SecretStore for KeyringStore {
 
 #[cfg(test)]
 mod tests {
-    /// Released builds keep the names their records were saved under.
     #[test]
     fn released_builds_keep_their_credential_names() {
         let conf: serde_json::Value =

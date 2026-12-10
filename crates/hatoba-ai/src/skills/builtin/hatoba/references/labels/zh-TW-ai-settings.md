@@ -15,6 +15,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Global | 全域 |
 | This Computer | 本機 |
 | Applies To | 適用於 |
+| Description | 描述 |
+| Read when needed | 需要時讀取 |
 
 ## `references/ai-settings.md`
 

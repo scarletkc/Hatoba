@@ -1,5 +1,3 @@
-/* Command lines of `stdio` MCP servers (AI-29): how one is shown, and how a pasted one is split. No React, no i18n. */
-
 const CONTROL = /[\u0000-\u001f\u007f]/g;
 const PLAIN_ARG = /^[A-Za-z0-9_@%+=:,./\\-]+$/;
 
@@ -8,8 +6,7 @@ const escapeControl = (text: string): string =>
   text.replace(CONTROL, (c) => ESCAPES[c] ?? `\\x${c.charCodeAt(0).toString(16).padStart(2, "0")}`);
 
 /**
- * One argument as it is shown in a command line: unchanged when it has only plain characters, otherwise in double
- * quotes with `"` escaped. Control characters show as escapes, so nothing hides in the line. For display only: a
+ * Control characters show as escapes, so nothing hides in the line. For display only: a
  * backslash is left alone, so a Windows path reads as it is.
  */
 export function quoteArg(arg: string): string {
@@ -17,7 +14,6 @@ export function quoteArg(arg: string): string {
   return `"${escapeControl(arg.replace(/"/g, '\\"'))}"`;
 }
 
-/** The command and its arguments as one line, which the user confirms before a `stdio` server is saved. */
 export function formatCommandLine(command: string, args: readonly string[]): string {
   return [escapeControl(command), ...args.map(quoteArg)].join(" ");
 }

@@ -8,7 +8,6 @@ import { writeClipboard } from "@/lib/clipboard";
 import { clockTime, diagnosticsText, errorCode } from "./diagnostics";
 import s from "./Overlays.module.css";
 
-/** Shown over the terminal while the SSH handshake and authentication run, or a local shell starts. */
 export function ConnectingOverlay({ name, local = false }: { name: string; local?: boolean }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
@@ -23,7 +22,6 @@ export function ConnectingOverlay({ name, local = false }: { name: string; local
   );
 }
 
-/** Connection failed (SSH-05): what happened, in words, plus retry. */
 export function ErrorCard({
   name,
   host,
@@ -37,14 +35,12 @@ export function ErrorCard({
 }: {
   name: string;
   host: HostView | undefined;
-  /** What a quick connection connects to (HOST-12). */
   target: QuickTarget | null;
   error: AppError | null;
   at: number | null;
   attempts: number;
   onRetry(): void;
   onEdit(): void;
-  /** Hands the diagnostics to the AI panel for this tab (AI-10). */
   onAskAi(diagnostics: string): void;
 }) {
   const t = useT();
@@ -98,7 +94,6 @@ export function ErrorCard({
   );
 }
 
-/** TELNET-02: the Telnet connection could not be made. */
 export function TelnetErrorCard({
   name,
   target,
@@ -110,7 +105,6 @@ export function TelnetErrorCard({
   target: { address: string; port: number } | null;
   error: AppError | null;
   onRetry(): void;
-  /** Opens the saved host's editor; null for a quick connection. */
   onEdit: (() => void) | null;
 }) {
   const t = useT();
@@ -147,7 +141,6 @@ export function TelnetErrorCard({
   );
 }
 
-/** LOCAL-01: the tab's shell could not start. */
 export function LocalErrorCard({ name, error, onRetry }: { name: string; error: AppError | null; onRetry(): void }) {
   const t = useT();
   return (
@@ -178,10 +171,7 @@ export function LocalErrorCard({ name, error, onRetry }: { name: string; error: 
   );
 }
 
-/**
- * SSH-07: the session ended; reconnecting is always an explicit action. A local tab's shell that
- * exited with an error says so and offers to start it again (LOCAL-01).
- */
+/** Reconnecting is always an explicit action. */
 export function DisconnectedBanner({
   reason,
   local,

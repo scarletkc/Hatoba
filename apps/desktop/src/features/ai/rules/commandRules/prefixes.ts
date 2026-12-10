@@ -12,10 +12,8 @@ function plain(words: string[], dialect: ShellDialect): boolean {
   return !/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) && words[0] !== "sudo" && words[0] !== "printf";
 }
 
-/** The words of a prefix the user allowed. */
 const prefixWords = (prefix: string) => prefix.trim().split(/\s+/).filter(Boolean);
 
-/** Whether a command starts with a prefix's words; PowerShell and Command Prompt take the command's name in any case. */
 function startsWith(words: readonly string[], prefix: readonly string[], dialect: ShellDialect): boolean {
   if (prefix.length > words.length) return false;
   return prefix.every(
@@ -55,7 +53,6 @@ export function commandAllowed(
   );
 }
 
-/** Whether the command line, run in `workdir`, only reads (§13.5), and so runs without asking in manual approval mode. */
 export function readsOnlyCommand(line: string, dialect: ShellDialect = "posix", workdir = ""): boolean {
   return commandAllowed(line, [], dialect, workdir);
 }
@@ -90,7 +87,6 @@ const SUBCOMMANDS = new Set([
   "ufw",
 ]);
 
-/** {@link SUBCOMMANDS} in PowerShell and Command Prompt, with Windows' own tools that take one. */
 const WINDOWS_SUBCOMMANDS = new Set([
   ...SUBCOMMANDS,
   "winget",
@@ -112,7 +108,6 @@ export function windowsName(word: string): string {
   return base.replace(/\.(exe|com|bat|cmd)$/, "");
 }
 
-/** Whether a command's name without its directory is one of `names`, also with a version: `python3.12` is `python`. */
 function inNames(names: ReadonlySet<string>, base: string): boolean {
   return names.has(base) || names.has(base.replace(/[\d.]+$/, ""));
 }
@@ -151,10 +146,6 @@ const WRAPPERS = new Set([
   "busybox",
 ]);
 
-/**
- * {@link WRAPPERS} in PowerShell and Command Prompt, with the shells, `start`, `call`, dot-sourcing, and the
- * cmdlets that run a command, a script block or what a file opens with.
- */
 const WINDOWS_WRAPPERS = new Set([
   ...WRAPPERS,
   "cmd",
@@ -263,11 +254,7 @@ const NOT_SAVED = new Set([
   "certutil",
 ]);
 
-/**
- * Whether Always allow may save these prefixes (`allowancePrefixes`), which `NOT_SAVED` decides by the
- * prefix's {@link windowsName} in every dialect: a computer's approvals hold in all of its local shells
- * (§7.5), and Git Bash and WSL run Windows programs too.
- */
+/** A computer's approvals hold in all of its local shells, and Git Bash and WSL run Windows programs too. */
 export function savablePrefixes(prefixes: readonly string[]): boolean {
   return prefixes.every((p) => {
     const base = windowsName(prefixWords(p)[0] ?? "");
@@ -275,19 +262,16 @@ export function savablePrefixes(prefixes: readonly string[]): boolean {
   });
 }
 
-/** The most prefixes one allowance on a card names. */
 const MAX_PREFIXES = 3;
 
 /**
- * What Allow for this conversation and Always allow on the approval card of a `run_command` call allow
- * (AI-19): for each command of the line that does not only read, its name, and for a tool such as `git`
- * its subcommand too. Null when the card offers neither: the line uses what `splitCommands` refuses,
- * a command runs another one (`sudo`, `xargs`, `sh -c`, `Start-Process`), sets variables first, is a `printf`
- * that does not only print, or gives no subcommand (in PowerShell and Command Prompt also a `/` switch in its
- * place), or the line would need more than three prefixes. A `workdir` counts as a `cd` before the line; when
- * that `cd` does not only read (in Command Prompt beside any command, in PowerShell to a network path), it is
- * offered for that folder alone (`cd C:\src`), so that allowing it never lets a program of every other folder
- * run, and not for a folder whose name has a space, which a prefix cannot name.
+ * Null when the card offers neither: the line uses what `splitCommands` refuses, a command runs another one
+ * (`sudo`, `xargs`, `sh -c`, `Start-Process`), sets variables first, is a `printf` that does not only print,
+ * or gives no subcommand (in PowerShell and Command Prompt also a `/` switch in its place), or the line
+ * would need more than three prefixes. A `workdir` counts as a `cd` before the line; when that `cd` does not
+ * only read (in Command Prompt beside any command, in PowerShell to a network path), it is offered for that
+ * folder alone (`cd C:\src`), so that allowing it never lets a program of every other folder run, and not
+ * for a folder whose name has a space, which a prefix cannot name.
  */
 export function allowancePrefixes(line: string, dialect: ShellDialect = "posix", workdir = ""): string[] | null {
   const commands = callCommands(line, dialect, workdir);

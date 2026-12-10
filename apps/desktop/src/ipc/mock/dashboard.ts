@@ -4,7 +4,6 @@ import { mockStats, PROBE, type StatsProfile } from "./data";
 
 type DashboardApi = Pick<HatobaApi, "dashboard_watch" | "dashboard_unwatch" | "dashboard_retry">;
 
-/** What the mock dashboard does with a host (HOST-14). Hosts not listed read as a small Linux server. */
 type Scenario =
   | { kind: "read"; profile?: Partial<StatsProfile>; lostAfter?: number }
   | { kind: "sign_in_failed" }
@@ -32,20 +31,13 @@ const SCENARIOS: Record<string, Scenario> = {
     },
   },
   "h-api-tokyo-02": { kind: "read", profile: { cpus: 8, memGib: 16, cpu: 93, mem: 0.71, uptimeDays: 41 } },
-  // A connection that drops after a few readings: the card keeps them, dimmed, with their time.
   "h-db-osaka-02": { kind: "read", profile: { cpus: 16, memGib: 64, cpu: 12, mem: 0.44, uptimeDays: 2 }, lostAfter: 3 },
   "h-staging-worker": { kind: "sign_in_failed" },
   "h-pihole": { kind: "host_key_new" },
 };
 
-/** Systems the mock pretends some servers run, which have no `/proc` to read. */
 const NO_PROC: Record<string, string> = { windows: "Windows", freebsd: "FreeBSD", netbsd: "NetBSD" };
 
-/**
- * The dashboard's background readings for the browser mock (HOST-14): each watched host connects after a
- * short, staggered delay and reads every interval, as `SCENARIOS` says. **Retry** signs in to a host whose
- * sign-in failed, which then reads.
- */
 export function createDashboardMock(ctx: {
   host(id: string): HostView | undefined;
   unlocked(): boolean;

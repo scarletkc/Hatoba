@@ -39,10 +39,6 @@ export async function github(path, { allowMissing = false } = {}) {
 /** How long the gate waits for CI that would cover the release commit. Keep below the Preflight job's timeout. */
 const CI_WAIT_MINUTES = 40;
 
-/**
- * Of the CI runs `runs`, the one that passed and covers `sha`, or else one that would cover it and
- * is still going.
- */
 export function coveringRun(runs, sha, root = ROOT) {
   const covering = runs.filter((run) => ciCovers(run.head_sha, sha, root));
   return (
@@ -97,10 +93,6 @@ export async function gate(repository, root = ROOT) {
   );
 }
 
-/**
- * Whether an environment, as GitHub's API returns it with its deployment branch policies, allows
- * deployments from the main branch and nothing else.
- */
 export function allowsOnlyMain(environment, policies) {
   const rule = environment?.deployment_branch_policy;
   return (

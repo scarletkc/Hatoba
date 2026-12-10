@@ -1,17 +1,10 @@
-//! ssh-agent access (SSH-09).
-//!
-//! A hop without sockets of its own ([`JumpHop::agent_sockets`], [`ConnectConfig::agent_sockets`])
-//! uses the platform's agent:
-//! Unix (Linux/macOS): the Unix socket named by `SSH_AUTH_SOCK`.
-//! Windows: the OpenSSH agent named pipe `\\.\pipe\openssh-ssh-agent`
-//! (or the pipe named by `SSH_AUTH_SOCK` if it points at one).
-//!
 //! Sockets given to a hop are tried in order. One counts only when it answers the agent protocol,
 //! and the first that holds identities is used; when none holds any, the first that answered is,
 //! so the caller reports an empty agent as it always did.
 //!
-//! [`JumpHop::agent_sockets`]: crate::JumpHop::agent_sockets
-//! [`ConnectConfig::agent_sockets`]: crate::ConnectConfig::agent_sockets
+//! A hop without sockets of its own uses the platform's agent: on Unix the socket named by
+//! `SSH_AUTH_SOCK`, on Windows the OpenSSH agent named pipe `\\.\pipe\openssh-ssh-agent` (or the
+//! pipe named by `SSH_AUTH_SOCK` if it points at one).
 
 use std::time::Duration;
 
@@ -23,7 +16,6 @@ use crate::error::SshError;
 /// A connected agent, with the stream type erased so the platform paths agree.
 pub(crate) type Agent = AgentClient<Box<dyn AgentStream + Send + Unpin>>;
 
-/// Name of the Win32-OpenSSH agent pipe.
 #[cfg(windows)]
 const WINDOWS_AGENT_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
 
@@ -31,7 +23,6 @@ const WINDOWS_AGENT_PIPE: &str = r"\\.\pipe\openssh-ssh-agent";
 /// socket that accepts connections without being an agent must not hold the connection up.
 const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// Connects to the agent a hop signs in with and lists the identities it holds.
 pub(crate) async fn connect(sockets: &[String]) -> Result<(Agent, Vec<AgentIdentity>), SshError> {
     if sockets.is_empty() {
         let mut agent = connect_platform().await?;
@@ -73,7 +64,6 @@ pub(crate) async fn connect(sockets: &[String]) -> Result<(Agent, Vec<AgentIdent
     Err(not_available(&failures))
 }
 
-/// Why none of the sockets answered, each with its own reason.
 fn not_available(failures: &[(&str, String)]) -> SshError {
     let message = match failures {
         [(socket, reason)] => format!("ssh-agent is not available at {socket}: {reason}"),
@@ -117,7 +107,6 @@ async fn connect_platform() -> Result<Agent, SshError> {
     ))
 }
 
-/// Opens one given socket. The error is the reason to report.
 #[cfg(unix)]
 async fn open(socket: &str) -> Result<Agent, String> {
     AgentClient::connect_uds(socket)

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { keySequence, parseSendKey, readTerminalInput, SEND_KEYS, showTerminalInput } from "./sendKeys";
 import { HIDDEN } from "../rules/commandRules";
 
-describe("terminal keyboard encoding (AI-13)", () => {
+describe("terminal keyboard encoding", () => {
   it.each([
     ["ctrl+x", "\x18"],
     ["ctrl+o", "\x0f"],

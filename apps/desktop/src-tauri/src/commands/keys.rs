@@ -1,5 +1,3 @@
-//! Key vault (spec §8.3): import, generate, rename, delete, copy public key, deploy (ssh-copy-id).
-
 use std::io::Read;
 use std::path::Path;
 
@@ -8,7 +6,7 @@ use hatoba_ssh::{KeyAlgorithm as SshAlg, ParsedKey};
 use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::convert::key_view;
+use crate::convert::{key_view, key_views};
 use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView};
 use crate::error::{AppError, AppResult, KeyParseErrorKind};
 use crate::state::{AppState, blocking, now_ms};
@@ -17,10 +15,9 @@ use crate::{ssh, sync};
 /// Private key files are small; anything larger is not a key (and must not be slurped into memory).
 const MAX_KEY_FILE: usize = 256 * 1024;
 
-/// Reads a private key file to import, for the Keys page and for `~/.ssh/config` alike. At most
-/// [`MAX_KEY_FILE`] bytes are read, whatever size the file reports, into one buffer that never
-/// grows (so no copy is left behind in freed memory) and is wiped when dropped. Call it off the
-/// async runtime and without the vault lock: the file may be slow to read.
+/// At most [`MAX_KEY_FILE`] bytes are read, whatever size the file reports, into one buffer that
+/// never grows (so no copy is left behind in freed memory) and is wiped when dropped. Call it off
+/// the async runtime and without the vault lock: the file may be slow to read.
 pub(crate) fn read_key_file(path: &Path) -> AppResult<Zeroizing<String>> {
     let file = std::fs::File::open(path)?;
     // One byte over the limit tells a file of exactly the limit from a larger one.
@@ -31,9 +28,7 @@ pub(crate) fn read_key_file(path: &Path) -> AppResult<Zeroizing<String>> {
     key_file_text(bytes)
 }
 
-/// The text of a private key file's bytes, with the same limit as [`read_key_file`]: those of a
-/// file on this device, or of one another client keeps inside its own file, as a SecureCRT export
-/// does. The bytes are wiped when they are not text.
+/// The bytes are wiped when they are not text.
 pub(crate) fn key_file_text(mut bytes: Zeroizing<Vec<u8>>) -> AppResult<Zeroizing<String>> {
     if bytes.len() > MAX_KEY_FILE {
         return Err(AppError::key(
@@ -61,6 +56,16 @@ pub fn core_algorithm(alg: SshAlg) -> CoreAlg {
     KeyAlgorithm::from(alg).into()
 }
 
+fn default_key_name(alg: SshAlg) -> &'static str {
+    match alg {
+        SshAlg::Ed25519 => "ed25519-key",
+        SshAlg::Ecdsa => "ecdsa-key",
+        SshAlg::Rsa => "rsa-key",
+        SshAlg::Mldsa44Ed25519 => "mldsa44-ed25519-key",
+        SshAlg::Mldsa87P384 => "mldsa87-p384-key",
+    }
+}
+
 fn store_parsed(
     state: &AppState,
     name: &str,
@@ -80,7 +85,7 @@ fn store_parsed(
         }
         let name = match name.trim() {
             "" if !parsed.comment.is_empty() => parsed.comment.clone(),
-            "" => format!("{}-key", format!("{:?}", parsed.algorithm).to_lowercase()),
+            "" => default_key_name(parsed.algorithm).to_owned(),
             n => n.to_owned(),
         };
         let key = SshKey {
@@ -114,13 +119,12 @@ fn store_parsed(
 #[specta::specta]
 pub fn keys_list(state: State<'_, AppState>) -> AppResult<Vec<KeyView>> {
     state.with_unlocked(|v| {
-        let mut keys: Vec<KeyView> = v.keys().iter().map(|(id, k)| key_view(id, k, v)).collect();
+        let mut keys = key_views(v);
         keys.sort_by_cached_key(|k| k.name.to_lowercase());
         Ok(keys)
     })
 }
 
-/// KEY-01 / WIN-09: OpenSSH, PEM and PuTTY .ppk, from a file or pasted text, with clear errors.
 #[tauri::command]
 #[specta::specta]
 pub async fn key_import(
@@ -160,7 +164,6 @@ pub async fn key_import(
     Ok(view)
 }
 
-/// KEY-02: Ed25519 by default, RSA 4096 optional.
 #[tauri::command]
 #[specta::specta]
 pub async fn key_generate(
@@ -219,7 +222,7 @@ pub fn key_rename(
     Ok(view)
 }
 
-/// KEY-05: the UI lists the hosts using the key before calling this; they fall back to "ask".
+/// The UI lists the hosts using the key before calling this; they fall back to "ask".
 #[tauri::command]
 #[specta::specta]
 pub fn key_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
@@ -246,7 +249,6 @@ pub fn key_public(state: State<'_, AppState>, id: String) -> AppResult<String> {
     })
 }
 
-/// KEY-06: appends the public key to `~/.ssh/authorized_keys` on a host (like `ssh-copy-id`).
 /// The key travels on stdin, so nothing from it is interpreted by the remote shell.
 #[tauri::command]
 #[specta::specta]
@@ -304,5 +306,29 @@ mod tests {
         assert!(read_key_file(&dir.join("missing")).is_err());
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unnamed_keys_without_a_comment_are_named_after_their_algorithm() {
+        let names: Vec<_> = [
+            SshAlg::Ed25519,
+            SshAlg::Ecdsa,
+            SshAlg::Rsa,
+            SshAlg::Mldsa44Ed25519,
+            SshAlg::Mldsa87P384,
+        ]
+        .into_iter()
+        .map(default_key_name)
+        .collect();
+        assert_eq!(
+            names,
+            [
+                "ed25519-key",
+                "ecdsa-key",
+                "rsa-key",
+                "mldsa44-ed25519-key",
+                "mldsa87-p384-key",
+            ]
+        );
     }
 }

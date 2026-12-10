@@ -2,7 +2,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// No Tauri here, so the dialog talks to the mock backend, and choosing a file gives a made-up path.
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
@@ -29,7 +28,6 @@ function render(ui: React.ReactNode) {
   };
 }
 
-/** Lets the mock backend answer until `find` returns something. */
 async function until<T>(find: () => T | null | undefined): Promise<T> {
   for (let i = 0; i < 200; i++) {
     const found = find();
@@ -54,7 +52,6 @@ describe("ImportDialog", () => {
     expect(text).toContain(t("hosts.import.keyKept", { app: "Xshell" }));
     expect(text).toContain(t("hosts.import.proxySkipped"));
     expect(text).toContain(t("hosts.import.passwordsNote"));
-    // A host that already exists is listed but not ticked.
     expect(button(t("hosts.import.submit", { n: 4 }))).toBeDefined();
   });
 
@@ -63,9 +60,7 @@ describe("ImportDialog", () => {
     await until(() => document.querySelector("[role=dialog] [role=group]"));
     expect(dialogText()).not.toContain("/demo/export.xts");
     await act(async () => button(t("hosts.import.chooseFile"))?.click());
-    // Nothing is ticked, so nothing imports, until the chosen file's sessions are listed.
     expect(button(t("hosts.import.submit", { n: 0 }))?.disabled).toBe(true);
-    // The mock reports the path it was given as where it read the sessions.
     await until(() => dialogText().includes(t("hosts.import.subtitle", { path: "/demo/export.xts" })) || null);
   });
 

@@ -1,6 +1,5 @@
-//! Input schema cleaning (AI-30): MCP servers send any JSON Schema (often draft-07 from
-//! zod-to-json-schema, sometimes draft-04 or 2020-12), and each protocol's providers reject
-//! different parts of it.
+//! MCP servers send any JSON Schema (often draft-07 from zod-to-json-schema, sometimes draft-04 or
+//! 2020-12), and each protocol's providers reject different parts of it.
 //!
 //! What the providers reject, and what is done about it:
 //!
@@ -36,14 +35,11 @@ use serde_json::{Map, Value, json};
 
 use crate::provider::Protocol;
 
-/// Nesting deeper than this is replaced with `{}`.
 const MAX_DEPTH: usize = 32;
-/// `$ref` expansions per schema (Chat Completions), so a schema cannot grow without bound.
+/// So a schema cannot grow without bound.
 const MAX_REF_EXPANSIONS: usize = 500;
-/// `$ref` steps followed at the top level.
 const MAX_TOP_REF_STEPS: usize = 8;
 
-/// Keywords whose value is a map from names to schemas.
 const SCHEMA_MAPS: [&str; 5] = [
     "properties",
     "patternProperties",
@@ -51,7 +47,6 @@ const SCHEMA_MAPS: [&str; 5] = [
     "definitions",
     "dependentSchemas",
 ];
-/// Keywords whose value is one schema.
 const SCHEMA_VALUES: [&str; 11] = [
     "additionalProperties",
     "additionalItems",
@@ -65,9 +60,7 @@ const SCHEMA_VALUES: [&str; 11] = [
     "unevaluatedItems",
     "contentSchema",
 ];
-/// Keywords whose value is a list of schemas.
 const SCHEMA_LISTS: [&str; 4] = ["anyOf", "oneOf", "allOf", "prefixItems"];
-/// Keywords Chat Completions keeps as they are.
 const CHAT_PLAIN: [&str; 15] = [
     "default",
     "description",
@@ -86,10 +79,7 @@ const CHAT_PLAIN: [&str; 15] = [
     "title",
 ];
 
-/// AI-30: drops the input schema keywords `protocol` does not accept and keeps a valid object
-/// schema, with `"type": "object"` and `properties` at the top. Everything both protocols accept
-/// is kept; see the module documentation for the rules. Deterministic for the same input
-/// (object keys come out sorted).
+/// Deterministic for the same input (object keys come out sorted).
 #[must_use]
 pub fn clean_schema(schema: &Value, protocol: Protocol) -> Value {
     let mut cleaner = Cleaner {
@@ -108,7 +98,6 @@ pub fn clean_schema(schema: &Value, protocol: Protocol) -> Value {
 struct Cleaner<'a> {
     root: &'a Value,
     protocol: Protocol,
-    /// `$ref`s being expanded (Chat Completions), to stop recursion.
     stack: Vec<String>,
     budget: usize,
 }
@@ -121,14 +110,13 @@ impl Cleaner<'_> {
         match self.protocol {
             Protocol::Anthropic => self.anthropic(map, depth),
             // Responses reaches the same servers as Chat Completions. A System One provider is
-            // offered no tools (AI-47); its schemas get the stricter cleaning.
+            // offered no tools; its schemas get the stricter cleaning.
             Protocol::ChatCompletions | Protocol::Responses | Protocol::SystemOne => {
                 self.chat(map, depth)
             }
         }
     }
 
-    /// A schema in a schema position. `None`: drop it (a `false` schema for Chat Completions).
     fn node(&mut self, value: &Value, depth: usize) -> Option<Value> {
         match value {
             Value::Object(map) => Some(Value::Object(self.object(map, depth + 1))),
@@ -165,8 +153,6 @@ impl Cleaner<'_> {
         out
     }
 
-    /// Anthropic: 2020-12 as sent, minus `$schema`/`$id` and `$ref`s that cannot resolve, and
-    /// with draft-04 forms rewritten.
     fn anthropic(&mut self, map: &Map<String, Value>, depth: usize) -> Map<String, Value> {
         let mut out = Map::new();
         let tuple = matches!(map.get("items"), Some(Value::Array(_)));
@@ -222,10 +208,8 @@ impl Cleaner<'_> {
         out
     }
 
-    /// Chat Completions: the keywords every provider behind it accepts.
     fn chat(&mut self, map: &Map<String, Value>, depth: usize) -> Map<String, Value> {
         if let Some(Value::String(reference)) = map.get("$ref") {
-            // The target, with the keywords next to the `$ref` (such as a description) on top.
             let mut out = self.reference(reference, depth);
             let siblings: Map<String, Value> = map
                 .iter()
@@ -304,7 +288,6 @@ impl Cleaner<'_> {
             }
         }
         if variants.len() == 1 {
-            // `anyOf` with one variant is that variant.
             if let Some(Value::Object(only)) = variants.pop() {
                 merge_all_of(&mut out, only);
             }
@@ -325,8 +308,6 @@ impl Cleaner<'_> {
         out
     }
 
-    /// The cleaned target of a local `$ref` (Chat Completions). A remote, missing, recursive or
-    /// over-budget reference becomes `{}` with the target's type and description when known.
     fn reference(&mut self, reference: &str, depth: usize) -> Map<String, Value> {
         let Some(Value::Object(target)) = local_target(self.root, reference) else {
             return Map::new();
@@ -348,13 +329,11 @@ impl Cleaner<'_> {
     }
 }
 
-/// The target of a local `$ref` (`#` plus a JSON pointer, percent-encoded as URI fragments are).
 pub(crate) fn local_target<'v>(root: &'v Value, reference: &str) -> Option<&'v Value> {
     let fragment = reference.strip_prefix('#')?;
     root.pointer(&decode_pointer(fragment))
 }
 
-/// Percent-decodes a URI fragment (`%20` and so on); the fragment as it is when that fails.
 fn decode_pointer(fragment: &str) -> String {
     if !fragment.contains('%') {
         return fragment.to_owned();
@@ -379,7 +358,6 @@ fn decode_pointer(fragment: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| fragment.to_owned())
 }
 
-/// A list of strings, without the other elements; `None` when it is not a list.
 fn string_array(value: &Value) -> Option<Value> {
     let items = value.as_array()?;
     let mut names: Vec<Value> = Vec::new();
@@ -391,7 +369,6 @@ fn string_array(value: &Value) -> Option<Value> {
     Some(Value::Array(names))
 }
 
-/// `"T"` stays; `["T", "null"]` becomes `"T"`; other type lists are dropped (any type).
 fn chat_type(value: &Value) -> Option<Value> {
     match value {
         Value::String(_) => Some(value.clone()),
@@ -410,7 +387,6 @@ fn chat_type(value: &Value) -> Option<Value> {
     }
 }
 
-/// The `format` values Gemini accepts for each type.
 fn chat_format_allowed(format: &str, kind: Option<&Value>) -> bool {
     match kind.and_then(Value::as_str) {
         Some("string") => matches!(format, "date-time" | "enum"),
@@ -420,7 +396,6 @@ fn chat_format_allowed(format: &str, kind: Option<&Value>) -> bool {
     }
 }
 
-/// Keeps a dropped `format` as guidance in the description.
 fn note_format(out: &mut Map<String, Value>, format: &str) {
     let format: String = format
         .chars()
@@ -458,8 +433,6 @@ fn keep_declared_required(out: &mut Map<String, Value>) {
     }
 }
 
-/// Merges an `allOf` part: properties and `required` are joined, other keywords added when
-/// missing.
 fn merge_all_of(out: &mut Map<String, Value>, part: Map<String, Value>) {
     for (key, value) in part {
         match (key.as_str(), value) {
@@ -486,7 +459,6 @@ fn merge_all_of(out: &mut Map<String, Value>, part: Map<String, Value>) {
     }
 }
 
-/// Makes the top level an object schema that both protocols accept.
 fn fix_top(mut root: Map<String, Value>, protocol: Protocol) -> Map<String, Value> {
     // A `$ref` at the top (Anthropic keeps `$ref`s; Chat Completions has inlined them).
     for _ in 0..MAX_TOP_REF_STEPS {
@@ -535,7 +507,6 @@ fn fix_top(mut root: Map<String, Value>, protocol: Protocol) -> Map<String, Valu
     root
 }
 
-/// The target of a local `$ref` within the top-level schema.
 fn local_ref(root: &Map<String, Value>, reference: &str) -> Option<Value> {
     if reference == "#" {
         return None;
@@ -544,7 +515,6 @@ fn local_ref(root: &Map<String, Value>, reference: &str) -> Option<Value> {
     local_target(&document, reference).cloned()
 }
 
-/// A top-level variant or `allOf` part with its own `$ref` followed (Anthropic).
 fn resolve_top(root: &Map<String, Value>, value: Value) -> Value {
     let Value::Object(mut map) = value else {
         return value;
@@ -562,7 +532,6 @@ fn resolve_top(root: &Map<String, Value>, value: Value) -> Value {
     Value::Object(map)
 }
 
-/// Whether a union variant describes an object (other variants, such as `null`, are ignored).
 fn is_object_schema(map: &Map<String, Value>) -> bool {
     match map.get("type") {
         Some(Value::String(kind)) => kind == "object",
@@ -571,8 +540,6 @@ fn is_object_schema(map: &Map<String, Value>) -> bool {
     }
 }
 
-/// Folds union variants into the top level: every variant's properties, and `required` for the
-/// names every variant requires.
 fn merge_variants(root: &mut Map<String, Value>, variants: &[Map<String, Value>]) {
     let mut collected: Map<String, Value> = Map::new();
     for variant in variants {
@@ -626,9 +593,6 @@ fn merge_variants(root: &mut Map<String, Value>, variants: &[Map<String, Value>]
     }
 }
 
-/// One schema for a property that union variants define differently: the schema itself when they
-/// agree, one `enum` when they are all enums or constants of one type (a discriminator), else
-/// `anyOf`.
 fn combine(mut schemas: Vec<Value>) -> Value {
     if schemas.len() == 1 {
         return schemas.remove(0);
@@ -685,7 +649,6 @@ mod tests {
         }
     }
 
-    /// What zod-to-json-schema emits for a typical MCP tool.
     fn zod_schema() -> Value {
         json!({
             "$schema": "http://json-schema.org/draft-07/schema#",
@@ -990,7 +953,6 @@ mod tests {
             assert!(text.matches("properties").count() < 40, "{protocol:?}");
         }
 
-        // A wide fan-out of references stays within the expansion budget.
         let mut defs = Map::new();
         for i in 0..20 {
             let next = format!("#/$defs/d{}", i + 1);

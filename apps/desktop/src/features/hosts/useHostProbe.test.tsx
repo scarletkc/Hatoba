@@ -84,14 +84,12 @@ describe("useHostProbe", () => {
     expect(hostsProbe.mock.calls[0][0]).toHaveLength(PROBE_LIMIT);
     expect(latest["h-000"]).toBe(true);
 
-    // Failed refresh leaves previous reachability intact.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS);
     });
     expect(hostsProbe).toHaveBeenCalledTimes(2);
     expect(latest["h-000"]).toBe(true);
 
-    // Next successful refresh updates the state.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS);
     });

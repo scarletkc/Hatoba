@@ -21,13 +21,11 @@ const TYPES = {
   ".ttf": "font/ttf",
 };
 
-/** Starts the server and returns its origin and a function that stops it. */
 export async function serve({ delay } = {}) {
   const server = createServer((request, response) => {
     const pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
     let path = join(DIST, pathname);
     if (relative(DIST, path).startsWith("..")) return void response.writeHead(403).end();
-    // A folder's index.html for the folder.
     if (existsSync(path) && statSync(path).isDirectory()) path = join(path, "index.html");
     if (!existsSync(path)) return void response.writeHead(404).end();
     const send = () => {

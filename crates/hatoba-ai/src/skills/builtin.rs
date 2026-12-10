@@ -1,6 +1,6 @@
-//! The built-in `hatoba` skill (spec §13.8, AI-34): instructions about Hatoba itself, bundled in
-//! the binary from `builtin/hatoba/`. `SKILL.md` holds [`VERSION_PLACEHOLDER`], which
-//! [`builtin_skill`] replaces with the version of the running app, so the caller passes it in.
+//! The built-in `hatoba` skill: instructions about Hatoba itself, bundled in the binary from
+//! `builtin/hatoba/`. `SKILL.md` holds [`VERSION_PLACEHOLDER`], which [`builtin_skill`] replaces
+//! with the version of the running app, so the caller passes it in.
 
 use serde_json::{Map, Value};
 
@@ -9,7 +9,6 @@ use super::{SKILL_MD, SkillFileData, SkillPackage, parse_skill_md};
 /// The built-in skill's name. No user skill may take it.
 pub const BUILTIN_NAME: &str = "hatoba";
 
-/// Replaced with the app's version wherever the skill is served.
 pub const VERSION_PLACEHOLDER: &str = "{{HATOBA_VERSION}}";
 
 /// The skill's files as `(path, content)`: `SKILL.md` first, then the others sorted by path. A
@@ -194,8 +193,6 @@ const FILES: &[(&str, &str)] = &[
     ),
 ];
 
-/// The built-in skill, with `version` in place of every [`VERSION_PLACEHOLDER`]. Its name is
-/// always [`BUILTIN_NAME`]; the tests check that `SKILL.md` parses and passes the import rules.
 #[must_use]
 pub fn builtin_skill(version: &str) -> SkillPackage {
     let fill = |text: &str| text.replace(VERSION_PLACEHOLDER, version);
@@ -219,8 +216,6 @@ pub fn builtin_skill(version: &str) -> SkillPackage {
     }
 }
 
-/// The built-in skill's description, as the system prompt lists it (AI-28), without reading the
-/// rest of the skill.
 #[must_use]
 pub fn builtin_description() -> String {
     parse_skill_md(FILES[0].1)
@@ -243,7 +238,6 @@ mod tests {
     use crate::skills::{MAX_DESCRIPTION_CHARS, valid_name, validate};
     use crate::tools::{MAX_RESULT_CHARS, truncate_result};
 
-    /// Every file under `dir`, as paths relative to `root` with forward slashes.
     fn walk(root: &Path, dir: &Path, out: &mut Vec<String>) {
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
@@ -271,7 +265,6 @@ mod tests {
         listed.extend(others);
         listed.sort();
         assert_eq!(listed, on_disk);
-        // Each path names the file its content came from.
         for (path, content) in FILES {
             assert_eq!(
                 *content,

@@ -1,5 +1,3 @@
-//! The system prompt (§13.1) and the `permission_mode` notes (AI-16).
-
 use super::*;
 
 #[tokio::test]
@@ -32,7 +30,6 @@ async fn the_prompt_names_the_model_and_the_server_and_carries_instructions_and_
         assert!(system.contains(needle), "missing {needle:?} in {system}");
     }
 
-    // Without a connected tab there is no server to name, and the session is not asked.
     let detached = AiTurnContext {
         tab: false,
         ..context.clone()
@@ -42,7 +39,6 @@ async fn the_prompt_names_the_model_and_the_server_and_carries_instructions_and_
     assert!(!system.contains("SSH server"), "{system}");
     assert!(system.contains("<host_notes host=\"prod-db\">"), "{system}");
 
-    // A session that is not open names no server; nothing else changes.
     let closed = AiTurnContext {
         session_id: Some("gone".into()),
         ..context
@@ -62,8 +58,6 @@ async fn a_switch_of_permission_mode_is_noted_once_and_keeps_the_system_prompt()
         permission_mode: AiPermissionMode::Bypass,
         ..f.context()
     };
-    // §13.5: the first message names its mode, manual approval too, since the default is the
-    // user's setting, and only a switch adds another note.
     let (manual, _) = f.exchange(None, "hello", f.context()).await;
     assert_eq!(
         f.user_texts(&manual),
@@ -85,7 +79,6 @@ async fn a_switch_of_permission_mode_is_noted_once_and_keeps_the_system_prompt()
             "fourth".to_owned(),
         ]
     );
-    // The system prompt never changes with the mode, so the provider's cache keeps serving it.
     let requests = f.requests().await;
     let first = system_of(&requests[0]);
     assert!(requests.iter().all(|r| system_of(r) == first));
@@ -117,14 +110,11 @@ async fn a_summary_carries_the_permission_mode_past_a_compaction() {
         .compact(&f.vault, f.env.as_ref(), &conv, &bypass, None)
         .await
         .unwrap();
-    // The model sees nothing before a summary, so the summary keeps the mode it was told of.
     let note = permission_mode_block(PermissionMode::Bypass);
     let AiEntryView::Summary { text, .. } = &summary else {
         panic!("expected a summary, got {summary:?}");
     };
     assert_eq!(text, &format!("{note}SUMMARY: the disk is full."));
-    // So the next message in bypass needs no note of its own, and the request starts the summary's
-    // message with it, outside the summary's block.
     f.exchange(Some(&conv), "next question", bypass).await;
     assert_eq!(f.user_texts(&conv).last().unwrap(), "next question");
     let last = f.requests().await.pop().unwrap();
@@ -146,12 +136,9 @@ fn the_mode_last_noted_reads_back_auto_too() {
             AiEntry::user(1, format!("{note}second")),
         ];
         assert_eq!(crate::ai::notes::noted_permission(&noted), Some(mode));
-        // AI-47: a summary carries the mode, whichever it is.
         let summarized = vec![AiEntry::summary(2, format!("{note}SUMMARY"))];
         assert_eq!(crate::ai::notes::noted_permission(&summarized), Some(mode));
     }
-    // None before any note, and after a summary without one, as in a conversation from before
-    // every first message named its mode: its next message names it.
     assert_eq!(crate::ai::notes::noted_permission(&[]), None);
     let old = vec![AiEntry::user(0, "first"), AiEntry::summary(1, "SUMMARY")];
     assert_eq!(crate::ai::notes::noted_permission(&old), None);

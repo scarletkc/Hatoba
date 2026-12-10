@@ -4,9 +4,9 @@ import { isTauri } from "@/ipc/api";
 import { isDropInside } from "@/lib/dropPoint";
 
 /**
- * Drag & drop upload target (SFTP-02). In the app the webview hands us native file paths
- * (`onDragDropEvent`; `lib/dropPoint.ts` converts the positions); in a plain browser we use HTML5 events and
- * only get file names, which is enough for the mock backend.
+ * In the app the webview hands us native file paths (`onDragDropEvent`; `lib/dropPoint.ts` converts
+ * the positions); in a plain browser we use HTML5 events and only get file names, which is enough for
+ * the mock backend.
  */
 export function useFileDrop(panel: RefObject<HTMLElement | null>, enabled: boolean, onDrop: (paths: string[]) => void) {
   const [dragging, setDragging] = useState(false);

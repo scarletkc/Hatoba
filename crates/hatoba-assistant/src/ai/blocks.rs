@@ -1,63 +1,30 @@
-//! The blocks a user entry starts with (spec §13.3, "Attachment blocks"): the notes Hatoba
-//! puts before a message and the attachments the panel adds, and reading them back.
-
 use hatoba_ai::mcp::{change, deferred};
 use hatoba_ai::tools;
 
-/// The tag of the note Hatoba puts before the first message after a reply the user stopped
-/// (§13.1).
 pub(super) const INTERRUPTED: &str = tools::INTERRUPTED_TAG;
-/// The tag of the note Hatoba puts before a message that moves the conversation to another
-/// host (AI-09).
 pub(super) const HOST_CHANGE: &str = tools::HOST_CHANGE_TAG;
-/// The tag of the note Hatoba puts before a message whose requests offer the terminal tools when
-/// the newest reply's did not, or the other way round (AI-09).
 pub(super) const TERMINAL_CHANGE: &str = tools::TERMINAL_CHANGE_TAG;
-/// The tag of the note Hatoba puts before a message on a local terminal tab of the same computer
-/// that runs another shell than the newest reply's (§7.5).
 pub(super) const SHELL_CHANGE: &str = tools::SHELL_CHANGE_TAG;
-/// The tag of the note Hatoba puts before the first message to another model (AI-05).
 pub(super) const MODEL_CHANGE: &str = tools::MODEL_CHANGE_TAG;
-/// The tag of the note Hatoba puts before a message sent in another permission mode than the
-/// model was last told of (AI-16), and before a summary of a conversation in bypass or Auto
-/// (AI-47).
 pub(super) const PERMISSION_MODE: &str = tools::PERMISSION_MODE_TAG;
-/// The tag of the note Hatoba puts before the first message after the user reverted a change of
-/// a file tool call (AI-41), one for each call.
 pub(super) const FILE_REVERT: &str = tools::FILE_REVERT_TAG;
-/// The tag of the note Hatoba puts before a message that comes with another list of deferred MCP
-/// tools than the model last saw (AI-45). A conversation with one is deferred.
 pub(super) const MCP_TOOLS: &str = deferred::LIST_TAG;
-/// The tag of the note Hatoba puts before a message whose requests offer the MCP tools of other
-/// servers than the model was last told of, while they are offered directly (AI-30).
 pub(super) const MCP_CHANGE: &str = change::TAG;
-/// The tag of the note Hatoba puts before a message sent with a connected terminal attached,
-/// which shows its screen (AI-46).
 pub(super) const TERMINAL_STATE: &str = tools::TERMINAL_STATE_TAG;
-/// The tag of the note Hatoba puts before a conversation's first message and in a summary, which
-/// shows the memories (AI-53).
 pub(super) const MEMORY: &str = tools::MEMORY_TAG;
 
-/// A kind of block a user entry may start with (spec §13.3, "Attachment blocks").
 pub(super) struct AttachmentKind {
     pub(super) tag: &'static str,
-    /// A note Hatoba writes, rather than something the user attached.
     pub(super) note: bool,
-    /// The title of a conversation whose first message has only this block, from its attributes.
     pub(super) title: fn(&[(&str, &str)]) -> String,
-    /// What the judge of Auto mode reads in place of the block (AI-47), from its attributes: its
-    /// kind and size. Empty for a note, which the judge does not read.
     pub(super) placeholder: fn(&[(&str, &str)]) -> String,
-    /// Whether the opening tag's attributes, in order, are the ones this kind writes.
     attributes: fn(&[(&str, &str)]) -> bool,
 }
 
-/// A `lines` attribute: a decimal count.
 fn is_count(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// The size an attachment's `lines` attribute gives, such as `40 lines`, for a placeholder.
 fn lines_of(attrs: &[(&str, &str)]) -> String {
     match attrs.iter().find(|(name, _)| *name == "lines") {
         Some((_, "1")) => "1 line".to_owned(),
@@ -66,7 +33,6 @@ fn lines_of(attrs: &[(&str, &str)]) -> String {
     }
 }
 
-/// An attribute value as written, with `&amp;`, `&quot;`, `&lt;` and `&gt;` read back.
 pub(super) fn attribute_text(value: &str) -> String {
     value
         .replace("&quot;", "\"")
@@ -75,8 +41,8 @@ pub(super) fn attribute_text(value: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// The blocks a user entry may start with. Hatoba writes the notes here, before the blocks the
-/// panel writes (`features/ai/attachments.ts`), whose parser follows the same rules.
+/// Kept in step with the parser of `features/ai/attachments.ts`, which reads the blocks the
+/// panel writes after these notes.
 const ATTACHMENTS: &[AttachmentKind] = &[
     AttachmentKind {
         tag: INTERRUPTED,
@@ -317,19 +283,16 @@ const ATTACHMENTS: &[AttachmentKind] = &[
     },
 ];
 
-/// One block a user entry starts with: its kind and its attributes as written.
 pub(super) struct Block<'a> {
     pub(super) kind: &'static AttachmentKind,
     pub(super) attrs: Vec<(&'a str, &'a str)>,
 }
 
-/// The attachments a message has at most one of, as the panel attaches them (AI-10).
 const SINGLE_ATTACHMENTS: [&str; 2] = ["terminal_selection", "connection_diagnostics"];
 
-/// The blocks `text` starts with, in order, and the text after them. Notes come first, at most
-/// one of each kind but `file_revert`, which comes once for each reverted call: a note after an
-/// attachment, or a second one of another kind, is typed text, and so is a second selection or
-/// diagnostics block.
+/// Notes come first, at most one of each kind but `file_revert`, which comes once for each
+/// reverted call: a note after an attachment, or a second one of another kind, is typed
+/// text, and so is a second selection or diagnostics block.
 pub(super) fn leading_blocks(text: &str) -> (Vec<Block<'_>>, &str) {
     let mut blocks: Vec<Block<'_>> = Vec::new();
     let mut rest = text;
@@ -349,7 +312,6 @@ pub(super) fn leading_blocks(text: &str) -> (Vec<Block<'_>>, &str) {
     (blocks, rest)
 }
 
-/// An attribute of the note `tag` among the notes a user entry starts with, read back.
 pub(super) fn note_attr(text: &str, tag: &str, name: &str) -> Option<String> {
     leading_blocks(text)
         .0
@@ -360,7 +322,6 @@ pub(super) fn note_attr(text: &str, tag: &str, name: &str) -> Option<String> {
         .map(|(_, value)| attribute_text(value))
 }
 
-/// Whether a user entry starts with the note `tag` among its notes.
 pub(super) fn has_note(text: &str, tag: &str) -> bool {
     leading_blocks(text)
         .0
@@ -369,8 +330,6 @@ pub(super) fn has_note(text: &str, tag: &str) -> bool {
         .any(|b| b.kind.tag == tag)
 }
 
-/// The whole text of the note `tag` among the notes a user entry starts with, its blank line
-/// included.
 pub(super) fn note_block<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let (blocks, _) = leading_blocks(text);
     let mut rest = text;
@@ -384,10 +343,8 @@ pub(super) fn note_block<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     None
 }
 
-/// The block `text` starts with (spec §13.3), and the text after it: the opening tag with its
-/// attributes (`name="value"`, values without `"`), a line break, the body, a line break and the
-/// closing tag, then one blank line, one line break or the end. The body ends at the first
-/// closing tag that such a break or the end follows; its writer escapes closing tags inside it.
+/// The body ends at the first closing tag that a blank line, a line break or the end
+/// follows; its writer escapes closing tags inside it.
 pub(super) fn leading_block(text: &str) -> Option<(Block<'_>, &str)> {
     let rest = text.strip_prefix('<')?;
     let kind = ATTACHMENTS.iter().find(|k| {

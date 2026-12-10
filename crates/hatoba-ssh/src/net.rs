@@ -1,5 +1,3 @@
-//! Name resolution, TCP connect and the pausable connect timeout.
-
 use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
@@ -11,14 +9,11 @@ use tokio::time::Instant;
 use crate::error::{SshError, SshErrorKind, classify_io};
 use crate::proxy::{self, ProxyConfig};
 
-/// Which stage of connection setup is currently running (used in timeout messages).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Phase {
     Dns,
     Tcp,
-    /// Resolving and connecting to the proxy.
     Proxy,
-    /// The proxy is opening the connection to the server.
     ProxyTunnel,
     Handshake,
     Auth,
@@ -63,7 +58,6 @@ pub(crate) struct ConnectClock {
     state: Mutex<ClockState>,
 }
 
-/// Resumes the clock when dropped.
 pub(crate) struct PauseGuard {
     clock: Arc<ConnectClock>,
 }
@@ -97,7 +91,6 @@ impl ConnectClock {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).phase = phase;
     }
 
-    /// Stops the clock until the returned guard is dropped.
     pub(crate) fn pause(self: &Arc<Self>) -> PauseGuard {
         let mut s = self.state.lock().unwrap_or_else(|e| e.into_inner());
         if s.pause_depth == 0 {
@@ -123,8 +116,6 @@ impl ConnectClock {
         )
     }
 
-    /// Runs `fut`, failing with [`SshErrorKind::Timeout`] once `budget` of
-    /// *unpaused* time has elapsed.
     pub(crate) async fn run<F: Future>(
         &self,
         budget: Duration,
@@ -157,7 +148,6 @@ impl ConnectClock {
     }
 }
 
-/// Resolves `host:port`, mapping every failure to [`SshErrorKind::Dns`].
 pub(crate) async fn resolve(host: &str, port: u16) -> Result<Vec<SocketAddr>, SshError> {
     let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, port))
         .await
@@ -172,7 +162,6 @@ pub(crate) async fn resolve(host: &str, port: u16) -> Result<Vec<SocketAddr>, Ss
     Ok(addrs)
 }
 
-/// Relative usefulness of a connect error when several addresses failed.
 fn error_rank(kind: SshErrorKind) -> u8 {
     match kind {
         SshErrorKind::Refused => 3,
@@ -182,11 +171,8 @@ fn error_rank(kind: SshErrorKind) -> u8 {
     }
 }
 
-/// Connects to the first reachable address. Returns the stream and the time
-/// the winning `connect` took (the TCP RTT).
-///
-/// Attempts that are not the last one are capped so a black-holed first
-/// address (typically IPv6) cannot eat the whole connect budget.
+/// Attempts that are not the last one are capped so a black-holed first address (typically IPv6)
+/// cannot eat the whole connect budget.
 pub(crate) async fn tcp_connect(
     host: &str,
     port: u16,
@@ -198,8 +184,6 @@ pub(crate) async fn tcp_connect(
     connect_first(&addrs).await
 }
 
-/// Opens a plain TCP connection to `host:port`, through `proxy` when there is one (SSH-13), for a
-/// protocol other than SSH such as Telnet. `budget` bounds name resolution and the connect.
 pub async fn dial(
     proxy: Option<&ProxyConfig>,
     host: &str,
@@ -217,7 +201,6 @@ pub async fn dial(
     Ok(stream)
 }
 
-/// Connects to the first of `addrs` that accepts, as [`tcp_connect`] does after resolving.
 pub(crate) async fn connect_first(addrs: &[SocketAddr]) -> Result<(TcpStream, Duration), SshError> {
     let Some(last) = addrs.len().checked_sub(1) else {
         return Err(SshError::other("no address to connect to"));
@@ -292,7 +275,6 @@ mod tests {
             let _guard = pauser.pause();
             tokio::time::sleep(Duration::from_millis(600)).await;
         });
-        // ~700 ms of wall time, ~100 ms of it unpaused, budget 300 ms.
         let out = clock
             .run(Duration::from_millis(300), async {
                 tokio::time::sleep(Duration::from_millis(700)).await;

@@ -6,7 +6,6 @@ import { cx } from "@/lib/cx";
 import { reopenEdit, stopEditing, tabEdits, uploadEdit, useEdits } from "@/session/edits";
 import s from "./EditList.module.css";
 
-/** SFTP-05: the files the tab is editing in a local editor, between the file list and the transfers. */
 export function EditList({ tabId }: { tabId: string }) {
   const t = useT();
   const items = useEdits((st) => st.items);

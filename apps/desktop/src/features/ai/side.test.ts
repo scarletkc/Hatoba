@@ -11,7 +11,6 @@ import type {
 import type { PasteAttachment } from "@/lib/ai/attachments";
 import { newTurn } from "./turn";
 
-/** The calls the actions make, answered by each test. */
 const side = vi.hoisted(() => ({
   question: vi.fn<(input: AiSideQuestionInput, onEvent: (event: AiSideEvent) => void) => Promise<AiSideAnswer>>(),
   stop: vi.fn<(conversationId: string, questionId: number) => Promise<void>>(),
@@ -73,7 +72,6 @@ function slot(patch: Partial<Slot> = {}): Slot {
   return { ...blankSlot("manual"), conversationId: view.id, conversation: view, entries, ...patch };
 }
 
-/** A side question whose answer the test hands out through `answer` and `fail`. */
 function pending() {
   let events: (event: AiSideEvent) => void = () => {};
   let input: AiSideQuestionInput | null = null;
@@ -105,7 +103,7 @@ beforeEach(() => {
   });
 });
 
-describe("the side question's state (AI-42)", () => {
+describe("the side question's state", () => {
   const q = newSideQuestion(1, "c1", "Is it safe?", "Is it safe?");
 
   it("streams reasoning, then the answer", () => {
@@ -144,7 +142,7 @@ describe("the side question's state (AI-42)", () => {
     expect(approvalCall(slot())).toBeNull();
   });
 
-  it("counts a call Auto's judge is checking as running, not waiting for the user (AI-47)", () => {
+  it("counts a call Auto's judge is checking as running, not waiting for the user", () => {
     const judging = slot({ turn: { ...newTurn(), calls: [{ id: "c9", state: "judging" }] } });
     expect(approvalCall(judging)).toBeNull();
     expect(slotActivity(judging)).toBe("running");
@@ -152,7 +150,7 @@ describe("the side question's state (AI-42)", () => {
   });
 });
 
-describe("askSideQuestion (AI-42)", () => {
+describe("askSideQuestion", () => {
   it("takes the input area and its attachments, names the waiting call, and leaves the turn alone", async () => {
     const turn = { ...newTurn(), phase: "tools" as const, calls: [{ id: "call_1", state: "approval" as const }] };
     patchSlot(HOME_SLOT, { turn, draft: "  Is it safe?  ", extras: [{ id: "x1", attachment: paste }] });
@@ -204,7 +202,6 @@ describe("askSideQuestion (AI-42)", () => {
     expect(side.stop).toHaveBeenCalledWith("c1", id);
     expect(getSlot(HOME_SLOT).side).toMatchObject({ phase: "stopped", answer: "Because" });
     expect(getSlot(HOME_SLOT).turn).toBe(turn);
-    // What Rust sends after the stop changes nothing.
     p.emit({ kind: "text", delta: " late" });
     p.fail("cancelled", "the side question was stopped");
     await flush();
@@ -256,7 +253,6 @@ describe("askSideQuestion (AI-42)", () => {
       expect(getSlot(TAB)).toMatchObject({ draft: "", extras: [] });
       expect(useAi.getState().diagnostics[TAB]).toBeUndefined();
       expect(tabSelection(TAB).hidden).not.toBeNull();
-      // Added while the answer was on its way.
       const later = { id: "x2", attachment: paste };
       patchSlot(TAB, { extras: [later] });
 
@@ -266,7 +262,6 @@ describe("askSideQuestion (AI-42)", () => {
       expect(useAi.getState().diagnostics[TAB]).toBeTruthy();
       expect(tabSelection(TAB).hidden).toBeNull();
     }
-    // Text typed meanwhile stays; the question's attachments still come back.
     useAi.setState({ slots: { [TAB]: slot() }, selections: {}, diagnostics: {} });
     patchSlot(TAB, { extras: [{ id: "x1", attachment: paste }] });
     const p = pending();
@@ -308,7 +303,6 @@ describe("askSideQuestion (AI-42)", () => {
     await flush();
     expect(getSlot(HOME_SLOT)).toMatchObject({ draft: "", side: null });
 
-    // A finished one just goes.
     const done = pending();
     patchSlot(HOME_SLOT, { turn: null });
     askSideQuestion(HOME_SLOT, "and now?");

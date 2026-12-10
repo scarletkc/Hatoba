@@ -6,7 +6,6 @@ import s from "./Wizard.module.css";
 
 export type WizardStep = 1 | 2 | 3;
 
-/** The 540px card with the 3-step progress header, shown inline in the page. */
 export function WizardFrame({
   step,
   footer,
@@ -15,7 +14,6 @@ export function WizardFrame({
 }: {
   step: WizardStep;
   footer: ReactNode;
-  /** Left-aligned footer content (e.g. the "How is my data encrypted?" link or upload progress). */
   footerLead?: ReactNode;
   children: ReactNode;
 }) {

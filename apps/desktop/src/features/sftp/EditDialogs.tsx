@@ -6,9 +6,8 @@ import { discardEdit, settleHeld, uploadEdit, useEdits, useUnsentAsk, type Unsen
 import s from "./EditDialogs.module.css";
 
 /**
- * SFTP-05's questions: a file that changed on the server, saves that did not upload when editing stops,
- * the tab closes or Hatoba quits, and those found after the unlock. Behind the lock screen only quitting
- * asks, naming no file or host, and its saves can only be discarded.
+ * Behind the lock screen only quitting asks, naming no file or host, and its saves can only be
+ * discarded.
  */
 export function EditDialogs({ locked }: { locked: boolean }) {
   const items = useEdits((st) => st.items);
@@ -25,7 +24,6 @@ export function EditDialogs({ locked }: { locked: boolean }) {
   return null;
 }
 
-/** The host a tab is connected to, as its tab names it. */
 function useTabTitle(tabId: string): string {
   return useTabs((st) => st.tabs.find((x) => x.id === tabId)?.title ?? "");
 }
@@ -54,8 +52,8 @@ function ConflictDialog({ edit }: { edit: RemoteEditView }) {
 }
 
 /**
- * Upload or Discard for saves that did not upload. Stopping, closing a tab and quitting can be cancelled;
- * the copies found after the unlock wait for an answer.
+ * Stopping, closing a tab and quitting can be cancelled; the copies found after the unlock wait for an
+ * answer.
  */
 function UnsentDialog({
   edits,

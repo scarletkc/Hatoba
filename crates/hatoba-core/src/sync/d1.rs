@@ -1,8 +1,8 @@
-//! [`D1Backend`]: direct mode (P1), talking to Cloudflare D1 through its REST API with a
-//! Cloudflare API token instead of a Worker.
+//! Direct mode: talks to Cloudflare D1 through its REST API with a Cloudflare API token instead of
+//! a Worker.
 //!
-//! The tables are the Worker's (spec §5.3) minus `sessions`; there is no server logic, so the
-//! guarantees the Worker provides are re-created on the client with plain SQL:
+//! The tables are the Worker's minus `sessions`; there is no server logic, so the guarantees the
+//! Worker provides are re-created on the client with plain SQL:
 //!
 //! * **Login** fetches `auth_hash` and compares it with `SHA-256(auth_key)` in constant time.
 //!   The "session" is a placeholder: the API token is the real credential.
@@ -25,9 +25,11 @@
 //! [`forget_credentials`](SyncBackend::forget_credentials) wipes it, and stored by the shell in
 //! the OS credential store.
 
+use std::collections::HashSet;
 use std::sync::RwLock;
 
 use async_trait::async_trait;
+use futures::stream::{self, StreamExt};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -44,10 +46,9 @@ use crate::sync::backend::{
 use crate::sync::cloudflare::{CfBody, CfClient, CfError, CfFailure, is_identifier};
 
 pub use super::cloudflare::CLOUDFLARE_API_BASE;
-/// Placeholder expiry for the dummy session (year 9999).
 const FAR_FUTURE_MS: i64 = 253_402_300_799_000;
-/// Marker for "the table does not exist yet".
 const NO_SUCH_TABLE: &str = "d1 no such table";
+pub(super) const PUSH_CONCURRENCY: usize = 16;
 
 pub(super) const SCHEMA: [&str; 3] = [
     "CREATE TABLE IF NOT EXISTS meta (
@@ -78,8 +79,6 @@ pub(super) const SCHEMA: [&str; 3] = [
 const NEXT_SEQ: &str = "(SELECT MAX(COALESCE((SELECT seq FROM meta WHERE id = 1), 0), \
                         COALESCE((SELECT MAX(seq) FROM items), 0)) + 1)";
 
-// ---- wire types -----------------------------------------------------------------------------
-
 #[derive(Deserialize)]
 struct StatementWire {
     #[serde(default)]
@@ -100,7 +99,6 @@ struct MetaWire {
     changes: u64,
 }
 
-/// Rows and change count of one statement.
 struct Rows {
     rows: Vec<serde_json::Map<String, Value>>,
     changes: u64,
@@ -150,7 +148,6 @@ fn item_from_row(row: &serde_json::Map<String, Value>) -> Result<RemoteItem> {
     })
 }
 
-/// Maps the Cloudflare error list of a failed call.
 fn map_cf_errors(
     status: StatusCode,
     errors: &[CfError],
@@ -196,7 +193,6 @@ fn map_cf_failure(failure: CfFailure) -> Error {
     }
 }
 
-/// Talks to a D1 database directly over Cloudflare's REST API.
 pub struct D1Backend {
     api: CfClient,
     account_id: String,
@@ -205,18 +201,10 @@ pub struct D1Backend {
 }
 
 impl D1Backend {
-    /// A backend for `database_id` on `account_id`, authenticated by `api_token`.
-    ///
-    /// # Errors
-    /// [`Error::InvalidUrl`] for malformed identifiers; [`Error::Unauthorized`] for an empty token.
     pub fn new(account_id: &str, database_id: &str, api_token: &str) -> Result<Self> {
         Self::with_base_url(CLOUDFLARE_API_BASE, account_id, database_id, api_token)
     }
 
-    /// As [`new`](Self::new) against another API base (tests; `http` allowed for loopback).
-    ///
-    /// # Errors
-    /// As [`new`](Self::new).
     pub fn with_base_url(
         base: &str,
         account_id: &str,
@@ -261,7 +249,6 @@ impl D1Backend {
         })
     }
 
-    /// Runs a query, treating a missing `meta` table as "no rows".
     async fn query_or_empty(&self, sql: &str, params: Vec<Value>) -> Result<Rows> {
         match self.query(sql, params).await {
             Err(Error::Server(m)) if m == NO_SUCH_TABLE => Ok(Rows {
@@ -283,8 +270,6 @@ impl D1Backend {
         session
     }
 
-    /// Fetches the row and checks `presented` against the hash in `column`
-    /// (`auth_hash` or `recovery_auth_hash`).
     async fn stored_hash(
         &self,
         column: &str,
@@ -300,7 +285,6 @@ impl D1Backend {
         let row = rows.first().ok_or(Error::RemoteNotInitialized)?.clone();
         let stored = str_of(&row, column)?;
         let presented = auth_hash(presented);
-        // Constant-time comparison of the hex digests.
         if !bool::from(stored.as_bytes().ct_eq(presented.as_bytes())) {
             return Err(if column == "auth_hash" {
                 Error::WrongPassword
@@ -351,7 +335,6 @@ impl D1Backend {
                 seq: u64_of(row, "seq")?,
             });
         }
-        // Zero rows changed: somebody else changed the item (or it does not exist).
         let current = self
             .query(
                 "SELECT id, envelope, revision, seq, deleted, updated_at FROM items WHERE id = ?",
@@ -371,33 +354,25 @@ impl D1Backend {
     }
 }
 
-// ---- wizard helpers -------------------------------------------------------------------------
-
-/// Result of checking an API token.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenStatus {
     pub id: String,
     /// `active`, `disabled` or `expired`.
     pub status: String,
-    /// Expiry timestamp as Cloudflare reports it, if the token expires.
     pub expires_on: Option<String>,
 }
 
 impl TokenStatus {
-    /// Whether the token can be used.
     #[must_use]
     pub fn is_active(&self) -> bool {
         self.status == "active"
     }
 }
 
-/// A D1 database on the account.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct D1Database {
-    /// Database UUID (what `D1Backend::new` takes as `database_id`).
     pub id: String,
     pub name: String,
-    /// Location hint, if the database has one.
     pub region: Option<String>,
 }
 
@@ -415,19 +390,11 @@ struct DatabaseWire {
     primary_location_hint: Option<String>,
 }
 
-/// Checks an API token (`GET /user/tokens/verify`, falling back to the account-scoped endpoint
-/// for account-owned tokens).
-///
-/// # Errors
-/// [`Error::Unauthorized`] if Cloudflare does not recognise the token; transport errors.
+/// Falls back to the account-scoped endpoint for account-owned tokens.
 pub async fn verify_token(account_id: &str, token: &str) -> Result<TokenStatus> {
     verify_token_at(CLOUDFLARE_API_BASE, account_id, token).await
 }
 
-/// As [`verify_token`] against another API base.
-///
-/// # Errors
-/// As [`verify_token`].
 pub async fn verify_token_at(base: &str, account_id: &str, token: &str) -> Result<TokenStatus> {
     if !is_identifier(account_id) {
         return Err(Error::InvalidUrl("invalid account id".into()));
@@ -457,18 +424,10 @@ pub async fn verify_token_at(base: &str, account_id: &str, token: &str) -> Resul
     })
 }
 
-/// Lists the account's D1 databases.
-///
-/// # Errors
-/// [`Error::D1Permission`] if the token cannot read D1; [`Error::Unauthorized`] for a bad token.
 pub async fn list_databases(account_id: &str, token: &str) -> Result<Vec<D1Database>> {
     list_databases_at(CLOUDFLARE_API_BASE, account_id, token).await
 }
 
-/// As [`list_databases`] against another API base.
-///
-/// # Errors
-/// As [`list_databases`].
 pub async fn list_databases_at(
     base: &str,
     account_id: &str,
@@ -492,7 +451,10 @@ pub async fn list_databases_at(
         .collect())
 }
 
-// ---- the backend ----------------------------------------------------------------------------
+fn has_duplicate_ids(changes: &[Change]) -> bool {
+    let mut seen = HashSet::with_capacity(changes.len());
+    changes.iter().any(|c| !seen.insert(c.id.as_str()))
+}
 
 #[async_trait]
 impl SyncBackend for D1Backend {
@@ -610,10 +572,32 @@ impl SyncBackend for D1Backend {
     }
 
     async fn push(&self, changes: Vec<Change>) -> Result<Vec<PushResult>> {
-        let mut results = Vec::with_capacity(changes.len());
-        for change in &changes {
-            results.push(self.push_one(change).await?);
+        if changes.is_empty() {
+            return Ok(Vec::new());
         }
+        let results = if changes.len() == 1 || has_duplicate_ids(&changes) {
+            let mut out = Vec::with_capacity(changes.len());
+            for change in &changes {
+                out.push(self.push_one(change).await?);
+            }
+            out
+        } else {
+            let expected_len = changes.len();
+            let mut slots: Vec<Option<PushResult>> = vec![None; expected_len];
+            let mut in_flight = stream::iter(changes.into_iter().enumerate())
+                .map(|(idx, change)| async move {
+                    let res = self.push_one(&change).await?;
+                    Ok::<_, Error>((idx, res))
+                })
+                .buffer_unordered(PUSH_CONCURRENCY);
+            while let Some(item) = in_flight.next().await {
+                let (idx, res) = item?;
+                slots[idx] = Some(res);
+            }
+            let out: Vec<PushResult> = slots.into_iter().flatten().collect();
+            debug_assert_eq!(out.len(), expected_len);
+            out
+        };
         if results.iter().any(|r| matches!(r, PushResult::Ok { .. })) {
             // Keep `meta.seq` (what a Worker would use) at least as high as any item.
             self.query("UPDATE meta SET seq = (SELECT COALESCE(MAX(seq), 0) FROM items) WHERE id = 1 AND seq < (SELECT COALESCE(MAX(seq), 0) FROM items)", vec![])

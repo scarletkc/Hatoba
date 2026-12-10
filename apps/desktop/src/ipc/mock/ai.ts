@@ -22,11 +22,11 @@ import { createAiTurns } from "./aiTurns";
 export type { AiMockDeps };
 
 /**
- * Mock of the AI conversations and turns (§13) for `pnpm dev`. A scripted fake model streams
+ * Mock of the AI conversations and turns for `pnpm dev`. A scripted fake model streams
  * reasoning and then Markdown with timers, and calls tools by keyword in the user's message (English,
- * Chinese or Japanese). Without a connected terminal tab it calls only the tools that need none (AI-09):
+ * Chinese or Japanese). Without a connected terminal tab it calls only the tools that need none:
  *   "disk"            run_command `df -h /`          "fail"     run_command that exits with 5
- *                     (on a local PowerShell or Command Prompt tab, one in its syntax that only reads, §13.5)
+ *                     (on a local PowerShell or Command Prompt tab, one in its syntax that only reads)
  *   "screen"          read_terminal                  "type" / "send"   send_input `uptime` + Enter
  *   "search"          web_search                     "fetch" / "url"   fetch_url ("whole": the whole page)
  *   "mcp"          a tool of the first running (or startable) MCP server the conversation uses,
@@ -34,28 +34,26 @@ export type { AiMockDeps };
  *                     ("mcp filesystem"); without one, a tool no server offers
  *   "unknown"         a tool that does not exist     "sleep"    run_command `sleep 8`, to see Stop
  *   "hidden"          run_command with several lines, a tab, an escape sequence and a right-to-left
- *                     override, to see how the approval card shows them (AI-17)
+ *                     override, to see how the approval card shows them
  *   "read file"       read_file of an nginx site        "edit"     edit_file of its proxy block
  *   "listen"          edit_file with replace_all         "nomatch"  edit_file whose old_string is missing
  *   "crlf"            edit_file of a CRLF file           "write"    write_file of a new file
  *   "bigfile"         write_file of a 1,200-line file, to see the diff paged
  *   "unread"          edit_file of a file the conversation has not read, which is refused
- *   "motd"            write_file over an existing file   (AI-38…40: the cards show diffs; the files are
+ *   "motd"            write_file over an existing file   (the cards show diffs; the files are
  *                     shared by every tab, and a run changes them for the next card)
  *   "cutshort"        write_file whose write fails halfway, leaving the file cut short
- *   "grep"            grep of the proxy lines under /etc   "glob"     glob of the nginx sites (AI-48, AI-49)
+ *   "grep"            grep of the proxy lines under /etc   "glob"     glob of the nginx sites
  *   "rmfile"          run_command `rm /etc/motd`     "symlink"  run_command that puts a link in the place
  *                     of the file "write" creates, so reverting "motd" offers to create the file again and
- *                     reverting "write" stops at the link (AI-41)
+ *                     reverting "write" stops at the link
  * An edit or write that ran, or failed after it may have begun, can be reverted from its block while the
- * conversation is idle (AI-41), and the next message notes it. "listen" then "edit" changes one file twice:
+ * conversation is idle, and the next message notes it. "listen" then "edit" changes one file twice:
  * reverting the first then shows the diff, says the later call is in the way, and offers Restore Anyway.
  * The mock keeps few snapshots, so "bigfile" after another change drops the older one.
  * It waits for every result, then answers from them. Other messages get a Markdown sample.
  * Keywords come from the typed text. A message without one gets an answer about what it carries:
- * pasted text and files (AI-35) with their size, else the terminal selection (AI-10).
- * Before a request that would pass 90% of the model's context window, the turn compacts the
- * conversation first (AI-22): a `summary` entry arrives and the context starts there.
+ * pasted text and files with their size, else the terminal selection.
  * `?ai=` demo values (comma-separated, shared with the Settings → AI mock):
  *   history    prefilled history: a pinned conversation, a compacted one near the context limit,
  *              one with tool calls in every state, and one on a host with no context window
@@ -64,27 +62,19 @@ export type { AiMockDeps };
  *   error      the first request fails with HTTP 529 and the provider's message; Retry succeeds
  *   refused    every response is declined by the model
  *   length     every response is cut off at the output limit
- *   autocompact every turn of a conversation that has an answer compacts it first (AI-22)
+ *   autocompact every turn of a conversation that has an answer compacts it first
  *   effortfail every request that carries a thinking level is refused for it and goes again
- *              without it, so the panel says the level was not used (AI-05)
+ *              without it, so the panel says the level was not used
  *   updates    every response thinks for 3 s with no reasoning text, like a Claude model that writes
- *              progress updates (AI-06): the status says Thinking, and no Reasoning block shows
+ *              progress updates: the status says Thinking, and no Reasoning block shows
  *   showcase   in a connected tab, any message gets the scripted nginx 502 fix that the README
  *              screenshots and demo video show: two commands, a fix, `curl` typed into the shell, a summary
  *   noprovider (Settings → AI mock) no provider is configured
- *   nojudge    (Settings → AI mock) no judge is chosen, so Auto mode is unavailable (AI-47)
+ *   nojudge    (Settings → AI mock) no judge is chosen, so Auto mode is unavailable
  *   judgeslow  the judge of Auto mode takes 4 seconds, to show a call being checked
  *   judgefail  the judge of Auto mode times out, so every card says it could not judge
- * In Auto mode (AI-47) the mock judge runs commands of reading words, and asks about `rm`, `restart`,
+ * In Auto mode the mock judge runs commands of reading words, and asks about `rm`, `restart`,
  * `install`, `curl`, redirection and the like unless the message names what the call works on.
- * A side question (AI-42) gets a short scripted answer, streamed slowly enough to stop: about the call whose
- * approval card waits, or else about the conversation. It stores nothing, and the turn goes on.
- * History search (AI-24) matches titles and the text of user, assistant and summary entries.
- * A fork (AI-43) copies a conversation into a new one, like Rust: Fork from Here on a message or under a
- * reply, or Fork in History.
- * Like Rust, a message that moves the conversation to another host (AI-09) or goes to another model
- * than the last reply (AI-05) is stored with Hatoba's note before it, which the panel shows as a
- * divider: open a conversation from history in a tab on another host, or pick another model.
  * Nothing here is secure; it never runs inside the Tauri app.
  */
 export function createAiMock(deps: AiMockDeps): AiApi {
@@ -198,7 +188,6 @@ export function createAiMock(deps: AiMockDeps): AiApi {
         if (recorded) cameFrom.set(entry_id, recorded);
         return { ...e, entry_id };
       });
-      // The copy of the entry the original's context starts at, or the newest copied summary.
       let start = -1;
       const origin = c.view.context_start;
       if (origin) {
@@ -258,7 +247,7 @@ export function createAiMock(deps: AiMockDeps): AiApi {
         c = need(input.conversation_id);
       } else {
         const id = newId();
-        // Like Rust: the new conversation's id goes out before the message waits for the MCP servers (AI-45).
+        // Like Rust: the new conversation's id goes out before the message waits for the MCP servers.
         onEvent({ kind: "opened", conversation_id: id });
         c = {
           view: {
@@ -335,7 +324,7 @@ export function createAiMock(deps: AiMockDeps): AiApi {
       compacting.add(id);
       await delay(1500);
       compacting.delete(id);
-      // The summary no longer holds the files the model read (AI-38…40).
+      // The summary no longer holds the files the model read.
       files.forgetSeen(id);
       const entry: AiEntryView = {
         role: "summary",
@@ -411,8 +400,8 @@ export function createAiMock(deps: AiMockDeps): AiApi {
       await delay(200);
       const q = query.trim().toLowerCase();
       if (!q) return [];
-      // Like Rust, without the screen a message showed (AI-46), whose text is the host's, or the
-      // permission mode note (§13.5).
+      // Like Rust, without the screen a message showed, whose text is the host's, or the permission
+      // mode note (§13.5).
       const withoutNotes = (text: string) =>
         parseMessage(text)
           .notes.filter((n) => n.kind === "terminal_state" || n.kind === "permission_mode")
@@ -445,7 +434,6 @@ export function createAiMock(deps: AiMockDeps): AiApi {
       if (!text.trim()) fail("invalid_input", "the message is empty", { field: "text" });
       await checkModel(context);
       files.forgetSeen(id);
-      // The stopped turn's cancelled results go with everything else after the message.
       stopTurn(id);
       // Like Rust: the earliest move the deleted messages noted still tells where the earlier screens came from.
       const moved = c.entries
@@ -456,7 +444,7 @@ export function createAiMock(deps: AiMockDeps): AiApi {
       // Like Rust: the message records what the edited one did.
       const recorded = cameFrom.get(entryId) ?? null;
       c.entries = c.entries.slice(0, i);
-      // Like Rust: the snapshots of the calls the deleted responses made go with them (AI-41).
+      // Like Rust: the snapshots of the calls the deleted responses made go with them.
       files.keepSnapshots(id, c.entries);
       if (c.view.context_start && !c.entries.some((e) => e.entry_id === c.view.context_start)) {
         const summary = [...c.entries].reverse().find((e) => e.role === "summary");

@@ -69,7 +69,6 @@ const sea = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.
   <path d="${wave(false)}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/>
 </svg>`;
 
-/** The image that links to the site show: the app standing in the sea of its icon, as on the home page. */
 export const GET: APIRoute = async ({ props }) => {
   const root = repoRoot();
   const screenshot = await sharp(join(root, FOLDER[props.locale as Locale], "ai-assistant.png"))

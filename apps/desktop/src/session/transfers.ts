@@ -2,13 +2,11 @@ import { create } from "zustand";
 import type { TransferProgressEvent } from "@/ipc/types";
 
 export interface TransferItem extends TransferProgressEvent {
-  /** Finished transfers start fading before they are removed. */
   fading: boolean;
 }
 
 interface TransfersState {
   items: TransferItem[];
-  /** Per session: how many uploads have completed, so the file list knows when to refresh. */
   uploadsDone: Record<string, number>;
   handle(event: TransferProgressEvent): void;
   dismiss(id: string): void;
@@ -31,7 +29,7 @@ export const useTransfers = create<TransfersState>((set, get) => ({
           ? { ...s.uploadsDone, [ev.session_id]: (s.uploadsDone[ev.session_id] ?? 0) + 1 }
           : s.uploadsDone,
     }));
-    // Done / cancelled transfers fade away; failed ones stay (with the error) until dismissed.
+    // Failed ones stay (with the error) until dismissed.
     if ((ev.state === "done" || ev.state === "cancelled") && prev?.state !== ev.state) {
       setTimeout(
         () =>
@@ -45,7 +43,6 @@ export const useTransfers = create<TransfersState>((set, get) => ({
   purge: (sessionId) => set((s) => ({ items: s.items.filter((i) => i.session_id !== sessionId) })),
 }));
 
-/** "38.2 / 61.6 MB": both numbers in the unit of the total. */
 export function formatProgress(bytes: number, total: number): string {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;

@@ -1,5 +1,3 @@
-//! Integration tests against a real OpenSSH `sshd` (set `HATOBA_SSH_IT=1`):
-//! authentication, host key verification, shells, exec and connection loss.
 #![cfg(unix)]
 
 mod common;
@@ -34,8 +32,6 @@ async fn exec_text(session: &hatoba_ssh::SshSession, cmd: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-// --------------------------------------------------------------------------- auth
-
 #[tokio::test]
 async fn key_auth_all_algorithms() {
     let server = server!();
@@ -59,7 +55,6 @@ async fn key_auth_all_algorithms() {
 
 #[tokio::test]
 async fn key_auth_with_converted_formats() {
-    // PEM and PuTTY keys are converted to OpenSSH by parse_private_key and must work end to end.
     let server = server!();
     for (name, pass) in [
         ("rsa_pkcs1", None),
@@ -82,7 +77,6 @@ async fn key_auth_with_converted_formats() {
 
 #[tokio::test]
 async fn raw_pem_key_text_is_accepted_for_auth() {
-    // AuthMethod::PrivateKey normally carries OpenSSH text but any supported format works.
     let server = server!();
     let auth = AuthMethod::PrivateKey {
         openssh: Zeroizing::new(fixture("rsa_pkcs1_enc")),
@@ -172,8 +166,6 @@ async fn auth_none_fails_against_real_server() {
     assert_eq!(err.kind, SshErrorKind::AuthFailed, "{err}");
 }
 
-// --------------------------------------------------------------------------- host key
-
 #[tokio::test]
 async fn verifier_receives_host_key_details() {
     use base64::Engine as _;
@@ -191,7 +183,6 @@ async fn verifier_receives_host_key_details() {
         assert_eq!(info.key_type, server.host_key_type);
         assert_eq!(info.fingerprint, server.host_fingerprint);
         assert!(info.fingerprint.starts_with("SHA256:") && !info.fingerprint.ends_with('='));
-        // The blob is what `known_hosts` / the .pub file contain after the type.
         let pub_line = std::fs::read_to_string(server.dir.path().join("host_key.pub")).unwrap();
         assert_eq!(info.public_key, pub_line.split_whitespace().nth(1).unwrap());
         assert!(
@@ -219,7 +210,6 @@ async fn slow_verifier_does_not_consume_the_connect_timeout() {
     let server = server!();
     let mut cfg = server.config(key_auth("ed25519", None));
     cfg.connect_timeout = Duration::from_millis(1500);
-    // The user "thinks" for twice the connect timeout.
     let verifier = Verifier::slow(Duration::from_secs(3));
     let started = Instant::now();
     let session = connect(cfg, verifier)
@@ -228,8 +218,6 @@ async fn slow_verifier_does_not_consume_the_connect_timeout() {
     assert!(started.elapsed() >= Duration::from_secs(3));
     assert_eq!(exec_text(&session, "echo ok").await.trim(), "ok");
 }
-
-// --------------------------------------------------------------------------- shell
 
 #[tokio::test]
 async fn shell_round_trip_resize_and_exit() {
@@ -253,7 +241,6 @@ async fn shell_round_trip_resize_and_exit() {
     })
     .await;
 
-    // The PTY has the size we asked for, and resizing updates it.
     shell.write(b"stty size\n".to_vec()).await.unwrap();
     read_until(&mut rx, Duration::from_secs(10), |o| {
         contains(o, "30 100\r\n")
@@ -267,7 +254,6 @@ async fn shell_round_trip_resize_and_exit() {
     })
     .await;
 
-    // TERM and the requested LANG reach the shell.
     shell
         .write(b"echo T=$TERM L=$LANG\n".to_vec())
         .await
@@ -277,7 +263,6 @@ async fn shell_round_trip_resize_and_exit() {
     })
     .await;
 
-    // UTF-8 (CJK) survives the PTY round trip.
     shell
         .write("echo 日本語-中文\n".as_bytes().to_vec())
         .await
@@ -307,9 +292,7 @@ async fn shell_round_trip_resize_and_exit() {
         }
     }
     assert_eq!(closed, 1, "Closed is emitted exactly once");
-    // Writing to a finished shell is an error, not a hang.
     assert!(shell.write(b"x".to_vec()).await.is_err());
-    // The connection itself is still fine.
     assert_eq!(exec_text(&session, "echo alive").await.trim(), "alive");
 }
 
@@ -317,8 +300,8 @@ async fn shell_round_trip_resize_and_exit() {
 async fn shell_gets_host_env_and_ignores_refused_variables() {
     let server = server!();
     let session = server.connect_key("ed25519", None).await;
-    // SSH-14: the test server accepts LANG and HATOBA_*; NOT_ACCEPTED is refused, which must not
-    // keep the shell from starting.
+    // The test server accepts LANG and HATOBA_*; NOT_ACCEPTED is refused, which must not keep the
+    // shell from starting.
     let opts = ShellOptions::default().with_env([
         ("HATOBA_GREETING".to_owned(), "hello world=1".to_owned()),
         ("NOT_ACCEPTED".to_owned(), "x".to_owned()),
@@ -374,10 +357,8 @@ async fn shell_output_is_batched_in_chunks_of_at_most_32k() {
             other => panic!("unexpected {other:?}"),
         }
     }
-    // 400000 lines ~ 2.6 MB of numbers (+ CRLF from the PTY).
     assert!(total > 2_500_000, "total {total}");
     assert!(largest <= 32 * 1024, "event of {largest} bytes");
-    // Far fewer events than packets: batching works (>= 8 KB average).
     assert!(events < total / 4096, "{events} events for {total} bytes");
     eprintln!("{total} bytes in {events} events, {:?}", started.elapsed());
     shell.close().await;
@@ -388,7 +369,6 @@ async fn single_keystroke_echo_is_not_delayed() {
     let server = server!();
     let session = server.connect_key("ed25519", None).await;
     let (shell, mut rx) = session.open_shell(ShellOptions::default()).await.unwrap();
-    // Wait for the prompt to settle.
     tokio::time::sleep(Duration::from_millis(500)).await;
     while rx.try_recv().is_ok() {}
 
@@ -400,7 +380,6 @@ async fn single_keystroke_echo_is_not_delayed() {
         worst = worst.max(t.elapsed());
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    // Loopback; spec target is < 50 ms for the whole echo path.
     assert!(
         worst < Duration::from_millis(50),
         "worst echo latency {worst:?}"
@@ -416,7 +395,7 @@ async fn closing_the_shell_yields_a_single_closed_event() {
     shell.write(b"echo up\n".to_vec()).await.unwrap();
     read_until(&mut rx, Duration::from_secs(10), |o| contains(o, "up")).await;
     shell.close().await;
-    shell.close().await; // idempotent
+    shell.close().await;
     let mut closed = 0;
     while let Some(ev) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
         .await
@@ -488,7 +467,6 @@ async fn disconnect_closes_shells_and_rejects_new_channels() {
     assert_eq!(terminal, 1);
     assert!(session.open_shell(ShellOptions::default()).await.is_err());
     assert!(session.exec("true", None).await.is_err());
-    // `closed()` resolves immediately for a finished session.
     tokio::time::timeout(Duration::from_secs(1), session.closed())
         .await
         .unwrap();
@@ -525,7 +503,6 @@ async fn connection_loss_yields_a_single_error_event() {
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert_eq!(errors[0].kind, SshErrorKind::Disconnected);
     assert!(session.is_closed());
-    // Subsequent use reports the same kind of failure.
     let err = session.exec("true", None).await.unwrap_err();
     assert_eq!(err.kind, SshErrorKind::Disconnected, "{err}");
 }
@@ -570,8 +547,6 @@ async fn keepalive_detects_a_silent_peer() {
     assert!(session.is_closed());
 }
 
-// --------------------------------------------------------------------------- exec
-
 #[tokio::test]
 async fn exec_status_stdout_stderr_and_stdin() {
     let server = server!();
@@ -588,7 +563,6 @@ async fn exec_status_stdout_stderr_and_stdin() {
     let (status, stdout) = session.exec("false", None).await.unwrap();
     assert_eq!((status, stdout.as_slice()), (1, &b""[..]));
 
-    // stdin is delivered and closed (cat terminates).
     let (status, echoed) = session
         .exec("cat", Some(b"hello stdin".to_vec()))
         .await
@@ -596,11 +570,9 @@ async fn exec_status_stdout_stderr_and_stdin() {
     assert_eq!(status, 0);
     assert_eq!(echoed, b"hello stdin");
 
-    // No stdin given: the command sees EOF immediately.
     let (status, echoed) = session.exec("cat; echo done", None).await.unwrap();
     assert_eq!((status, echoed.as_slice()), (0, &b"done\n"[..]));
 
-    // A large stdin round-trips (flow control in both directions).
     let big = pseudo_random(3 * 1024 * 1024, 7);
     let (status, hash) = session
         .exec("sha256sum | cut -d' ' -f1", Some(big.clone()))
@@ -612,14 +584,12 @@ async fn exec_status_stdout_stderr_and_stdin() {
     assert_eq!(echoed.len(), big.len());
     assert_eq!(sha256_hex(&echoed), sha256_hex(&big));
 
-    // Command that exits without reading its stdin.
     let (status, _) = session
         .exec("true", Some(pseudo_random(1024 * 1024, 3)))
         .await
         .unwrap();
     assert_eq!(status, 0);
 
-    // ssh-copy-id style: append a key via stdin.
     let target = server.dir.path().join("copied_keys");
     let cmd = format!("cat >> '{}'", target.display());
     session
@@ -634,7 +604,7 @@ async fn exec_status_stdout_stderr_and_stdin() {
 
 /// A call dropped midway, as a timeout or a stop drops it, closes its channel. The command then
 /// gets the end of its stdin rather than waiting for the rest for good, as `cat > path` in a file
-/// tool's write cut off by its timeout would (AI-39, AI-40).
+/// tool's write cut off by its timeout would.
 #[tokio::test]
 async fn exec_dropped_midway_closes_its_channel() {
     let server = server!();
@@ -665,7 +635,6 @@ async fn exec_dropped_while_its_channel_opens_closes_it() {
     let server = server!();
     let session = server.connect_key("ed25519", None).await;
     for _ in 0..120 {
-        // Polled once, so the open is asked for, then dropped.
         tokio::select! {
             biased;
             _ = session.exec_output("true", None) => {}
@@ -690,11 +659,10 @@ async fn exec_dropped_while_its_channel_opens_closes_it() {
 }
 
 /// Commands on one connection run at once, each on an exec channel of its own, as the AI
-/// assistant runs the calls of a response that only read (§13.1). A server that allows fewer
-/// sessions than they need refuses some channels; those open once another closes.
+/// assistant runs the calls of a response that only read. A server that allows fewer sessions than
+/// they need refuses some channels; those open once another closes.
 #[tokio::test]
 async fn exec_channels_the_server_refuses_open_once_others_close() {
-    // Two sessions per connection, and the shell holds one: one exec channel at a time.
     let Some(server) = SshdServer::start_max_sessions(2) else {
         return;
     };
@@ -719,7 +687,6 @@ async fn exec_channels_the_server_refuses_open_once_others_close() {
         started.elapsed()
     );
 
-    // With room for more, they run together.
     let Some(server) = SshdServer::start() else {
         return;
     };
@@ -755,7 +722,6 @@ async fn exec_channel_refused_with_none_other_open_fails() {
     );
 }
 
-/// The file tools' read and write (AI-38…40) through sshd and the user's login shell.
 #[tokio::test]
 async fn remote_files_are_read_and_written_in_place() {
     use std::os::unix::fs::MetadataExt;
@@ -792,7 +758,6 @@ async fn remote_files_are_read_and_written_in_place() {
     .unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), b"listen 443;\r\n");
     assert_eq!(std::fs::metadata(&path).unwrap().ino(), inode);
-    // What the first read saw is gone, so a second write against it is refused.
     assert!(matches!(
         remote_file::write(&session, name, b"x", Expect::Content(&read), None).await,
         Err(RemoteFileError::Changed)
@@ -816,7 +781,6 @@ async fn remote_files_are_read_and_written_in_place() {
     assert_eq!(std::fs::read(&new).unwrap(), pseudo_random(256 * 1024, 5));
     assert_eq!(std::fs::metadata(&new).unwrap().mode() & 0o777, 0o640);
 
-    // Revert (AI-41) deletes a file the tools created, only while it holds what they wrote.
     assert!(matches!(
         remote_file::delete(&session, new_name, b"other").await,
         Err(RemoteFileError::Changed)
@@ -829,7 +793,6 @@ async fn remote_files_are_read_and_written_in_place() {
     assert!(!new.exists());
 }
 
-/// The search tools' find, and rg or grep (AI-48, AI-49), through sshd and the user's login shell.
 #[tokio::test]
 async fn remote_searches_find_files_and_lines() {
     use hatoba_ssh::remote_search::{self, GrepMode, GrepQuery, RemoteSearchError, Scope};
@@ -889,7 +852,6 @@ async fn remote_searches_find_files_and_lines() {
         String::from_utf8(found.stdout).unwrap(),
         format!("{root}/./conf.d/it's $HOME.conf{separator}1:listen 8080;\n")
     );
-    // Below a file, the file itself.
     let in_file = GrepQuery {
         scope: Scope {
             path: &format!("{root}/nginx.conf"),
@@ -915,8 +877,6 @@ async fn remote_searches_find_files_and_lines() {
         Err(RemoteSearchError::BadPattern { .. })
     ));
 }
-
-// ----------------------------------------------------------------- probe & errors on a live server
 
 #[tokio::test]
 async fn tcp_probe_against_live_and_dead_ports() {
@@ -951,8 +911,6 @@ async fn wrong_port_is_refused_not_auth_failed() {
     assert_eq!(err.kind, SshErrorKind::Refused, "{err}");
 }
 
-// ----------------------------------------------------------------------- throughput & backpressure
-
 /// Turns off echo, newline translation, the prompt and the prompt hooks, and waits until the shell
 /// has done so: output read after this is the next command's own, plus a few bracketed-paste
 /// bytes. systemd's login profile hooks `PS0` and `PROMPT_COMMAND` to print OSC 3008 context
@@ -970,7 +928,6 @@ async fn quiet_shell(
     read_until(rx, Duration::from_secs(10), |o| contains(o, "READY-2")).await;
 }
 
-/// §11: a 50 MB `cat` must not freeze anything, and nothing may be lost.
 #[tokio::test]
 async fn fifty_megabytes_of_output_arrive_complete() {
     let server = server!();
@@ -1017,7 +974,7 @@ async fn fifty_megabytes_of_output_arrive_complete() {
     shell.close().await;
 }
 
-/// §10.3 backpressure: a stalled consumer must stop the reader instead of buffering without bound.
+/// A stalled consumer must stop the reader instead of buffering without bound.
 #[tokio::test]
 async fn a_stalled_consumer_applies_backpressure() {
     let server = server!();
@@ -1034,13 +991,11 @@ async fn a_stalled_consumer_applies_backpressure() {
         .await
         .unwrap();
 
-    // Do not read for a while: the bounded channel (128 events x <= 32 KB) fills up and stays full.
     tokio::time::sleep(Duration::from_millis(2000)).await;
     assert_eq!(rx.len(), 128, "channel should be full");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(rx.len(), 128, "and stay bounded");
 
-    // Everything still arrives once the consumer wakes up.
     let mut total = 0usize;
     let mut tail = Vec::new();
     loop {
@@ -1062,7 +1017,6 @@ async fn a_stalled_consumer_applies_backpressure() {
         }
     }
     assert!((SIZE..SIZE + 64).contains(&total), "total {total}");
-    // The session stayed healthy while stalled.
     assert_eq!(exec_text(&session, "echo fine").await.trim(), "fine");
     shell.close().await;
 }

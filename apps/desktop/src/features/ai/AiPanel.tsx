@@ -40,12 +40,10 @@ import s from "./AiPanel.module.css";
 export const PANEL_DEFAULT_WIDTH = 380;
 const PANEL_MIN = 300;
 const PANEL_MAX = 900;
-/** Room the page or terminal keeps beside the panel (`.panel`'s max-width). */
 const CONTENT_MIN = 480;
 
 const clampWidth = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
 
-/** The AI panel at the right edge of the window, below the tab bar (§9, §13). It shows the active tab's conversation. */
 export function AiPanel({ slotId }: { slotId: string }) {
   const t = useT();
   const prefWidth = useApp((st) => st.prefs.ai_panel_width);
@@ -57,7 +55,6 @@ export function AiPanel({ slotId }: { slotId: string }) {
   const tab = useTabs((st) => (slotId === HOME_SLOT ? undefined : st.tabs.find((x) => x.id === slotId)));
   const hosts = useAllHosts();
   const tabHost = tab ? hosts.find((h) => h.id === tabHostId(tab)) : undefined;
-  // §7.5: a local tab is this computer, named so wherever a tab's host is named.
   const local = tab?.local
     ? {
         name: t("terminal.local.thisComputer"),
@@ -78,7 +75,7 @@ export function AiPanel({ slotId }: { slotId: string }) {
   const model = conversationModel(slot.entries, catalog.providers, catalog.settings, slot.model);
   const ready = catalog.loaded && hasModels(catalog.providers);
   const busy = !!slot.turn || slot.remoteRunning;
-  // AI-35: text files dropped on the panel go with the next message; none behind the lock screen (SEC-03).
+  // None behind the lock screen.
   const unlocked = useApp((st) => st.phase === "unlocked");
   const drop = usePanelFileDrop(panelRef, ready && unlocked, {
     onFiles: (files) => void attachFiles(slotId, files),
@@ -90,7 +87,6 @@ export function AiPanel({ slotId }: { slotId: string }) {
     if (width !== app.prefs.ai_panel_width) void app.setPrefs({ ...app.prefs, ai_panel_width: width }).catch(() => {});
   };
 
-  /** Drag the left edge to resize; the width is a device preference. */
   const onResizeStart = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     e.preventDefault();
@@ -122,12 +118,11 @@ export function AiPanel({ slotId }: { slotId: string }) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
-    // AI-42: a side question on its way stops first, and only it.
+    // A side question on its way stops first, and only it.
     if (sideRunning(slot.side)) {
       e.preventDefault();
       stopSideQuestion(slotId);
     } else if (busy) {
-      // AI-18: Esc while focus is in the panel stops the turn.
       e.preventDefault();
       void stopTurn(slotId);
     }
@@ -144,7 +139,7 @@ export function AiPanel({ slotId }: { slotId: string }) {
     <aside
       ref={panelRef}
       className={s.panel}
-      // TERM-13: the zoom keys change the text size here, which the conversation and input take.
+      // The zoom keys change the text size here, which the conversation and input take.
       data-zoom="ai"
       style={
         {
@@ -260,10 +255,6 @@ function Notice({
   );
 }
 
-/**
- * The tab's state: no terminal (AI-09), disconnected (AI-08), a conversation from another host or
- * quick-connect target, or the home tab's conversation to continue here (AI-09).
- */
 function Notices({
   slotId,
   slot,
@@ -279,7 +270,6 @@ function Notices({
 }) {
   const t = useT();
   const device = useApp((st) => st.info.device_name);
-  // The title of the home tab's conversation while this tab offers to continue it (AI-09).
   const homeTitle = useAi((st) =>
     tab && offersHomeConversation(slot, st.slots[HOME_SLOT]) ? (st.slots[HOME_SLOT]?.conversation?.title ?? "") : null,
   );
@@ -374,7 +364,6 @@ function EmptyConversation({ tab, host }: { tab: SessionTab | undefined; host: A
   );
 }
 
-/** §9: no provider configured, with a link to Settings → AI. */
 function NoProvider({ none }: { none: boolean }) {
   const t = useT();
   return (
@@ -392,7 +381,6 @@ function NoProvider({ none }: { none: boolean }) {
   );
 }
 
-/** The tab bar's AI button (§9) and its shortcut hint. */
 export function AiPanelButton({
   className,
   activeClassName,

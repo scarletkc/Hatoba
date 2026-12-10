@@ -21,7 +21,6 @@ import { TurnStatus } from "./TurnStatus";
 import { UserMessage } from "./UserMessage";
 import s from "./Messages.module.css";
 
-/** How long a revealed entry stays highlighted (AI-24). */
 const FLASH_MS = 2400;
 
 export function MessageList({
@@ -59,7 +58,6 @@ export function MessageList({
   }, [entries]);
   const replies = useMemo(() => findReplies(entries), [entries]);
   const firstUser = entries.find((e) => e.role === "user")?.entry_id;
-  // AI-41: the changes of file tool calls this device keeps, by response and call.
   const changes = useMemo(
     () => new Map(slot.fileChanges.map((c) => [`${c.response_id}:${c.tool_call_id}`, c])),
     [slot.fileChanges],
@@ -71,7 +69,6 @@ export function MessageList({
     if (sending) bottom.stick();
   }, [sending, bottom]);
 
-  // AI-24: a search hit scrolls to its entry and highlights it, or the block of the call a result belongs to.
   const [flash, setFlash] = useState<string | null>(null);
   const reveal = slot.reveal;
   useLayoutEffect(() => {
@@ -79,7 +76,7 @@ export function MessageList({
     if (!reveal || !list) return;
     const entry = entries.find((e) => e.entry_id === reveal);
     if (!entry) {
-      if (!slot.loading && entries.length > 0) patchSlot(slotId, { reveal: null }); // not in this conversation (any more)
+      if (!slot.loading && entries.length > 0) patchSlot(slotId, { reveal: null });
       return;
     }
     const key = revealKey(entries, entry);
@@ -104,9 +101,8 @@ export function MessageList({
     return newest && turn ? { kind: "queued" } : { kind: "none" };
   };
 
-  // AI-26: the user's stored messages can be edited and sent again while nothing runs; AI-43: the
-  // conversation can be forked from them and from finished replies then too, unless a file change is being
-  // reverted (AI-41) or a fork of it is being made.
+  // Edit and fork only while nothing runs, unless a file change is being reverted or a fork of it is being
+  // made.
   const canEdit = !!slot.conversationId && !turn && !slot.remoteRunning && !slot.compacting && !slot.loading;
   const forkable = useMemo(() => forkPoints(entries), [entries]);
   const conversationId = slot.conversationId;
@@ -117,7 +113,7 @@ export function MessageList({
       : undefined;
 
   const isEmpty = entries.length === 0 && !turn && !slot.remoteRunning && !outcome;
-  // AI-41: a revert waits until the conversation is idle, so the next message tells the model before it acts again.
+  // A revert waits until the conversation is idle, so the next message tells the model before it acts again.
   const busy = running || slot.compacting || slot.loading || slot.reverting;
 
   return (
@@ -179,7 +175,7 @@ export function MessageList({
             body = <SummaryBlock text={splitPermissionNote(entry.text).summary} flash={flashed} />;
             break;
           case "tool":
-            return null; // shown in its call's block
+            return null;
         }
         return (
           <Fragment key={entry.entry_id}>
@@ -211,12 +207,8 @@ export function MessageList({
   );
 }
 
-/**
- * What the turn waits for while its reply has nothing to show (§9 states), or null: once something streams, while
- * calls are handled, and while another device runs the conversation.
- */
 function usePendingLine(slot: Slot): MessageKey | null {
-  // AI-45: a message waits for the MCP servers its requests use before it is stored.
+  // A message waits for the MCP servers its requests use before it is stored.
   const mcpStarting = useMcp((st) =>
     Object.values(st.status).some((x) => x.state === "starting" && !slot.mcpOff.includes(x.server_id)),
   );

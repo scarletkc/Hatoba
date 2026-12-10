@@ -10,7 +10,7 @@ import {
 } from "./batches";
 import { concurrencySafe, limitOf, toolKind } from "./tools";
 
-describe("which calls run together (§13.1)", () => {
+describe("which calls run together", () => {
   const safe = (name: string, args: Record<string, unknown> = {}) => concurrencySafe(toolKind(name), args);
 
   it("counts the tools that only read, and run_command only for a command line that only reads", () => {
@@ -45,7 +45,7 @@ describe("which calls run together (§13.1)", () => {
       Array(6).fill("channel"),
     );
     expect(limitOf(toolKind("web_search"))).toBe("search");
-    // AI-14: the chat provider's own search takes no such limit.
+    // The chat provider's own search takes no such limit.
     expect(limitOf(toolKind("web_search"), true)).toBeNull();
     expect(limitOf(toolKind("grep"), true)).toBe("channel");
     expect(limits(["read_terminal", "send_input", "fetch_url", "read_skill", "search_tools", "mcp__a__b"])).toEqual(
@@ -71,7 +71,6 @@ describe("which calls run together (§13.1)", () => {
 });
 
 describe("runConcurrently", () => {
-  /** Calls that settle when the test says, recording how many run at once. */
   function harness() {
     const running = new Set<string>();
     const started: string[] = [];
@@ -103,14 +102,12 @@ describe("runConcurrently", () => {
     ];
     const done = runConcurrently(calls, h.limit, h.run, () => true);
     await flush();
-    // The fifth channel call waits for a channel, and the calls after it wait for it to start.
     expect(h.started).toEqual(["ch0", "ch1", "ch2", "ch3"]);
     h.finish.get("ch0")!();
     await flush();
     expect(h.started).toEqual(["ch0", "ch1", "ch2", "ch3", "ch4"]);
     h.finish.get("ch1")!();
     await flush();
-    // ch2…ch5 and six web calls make ten.
     expect(h.started.length).toBe(12);
     expect(h.running.size).toBe(MAX_CONCURRENT_CALLS);
     while (h.running.size > 0) {
@@ -128,7 +125,6 @@ describe("runConcurrently", () => {
     const calls = ["search0", "web0", "search1", "ch0", "search2"];
     const done = runConcurrently(calls, h.limit, h.run, () => true);
     await flush();
-    // search1 waits for search0, and the calls after it wait for it to start.
     expect(h.started).toEqual(["search0", "web0"]);
     h.finish.get("search0")!();
     await flush();
@@ -180,12 +176,10 @@ describe("runConcurrently", () => {
     );
     await flush();
     expect(started).toEqual(["ch0", "ch1", "ch2", "ch3"]);
-    // ch1's tool ended, but its call waits for ch0's result: its channel is free.
     releases.get("ch1")!();
     releases.get("ch1")!();
     await flush();
     expect(started).toEqual(["ch0", "ch1", "ch2", "ch3", "ch4"]);
-    // A call that settles after releasing frees nothing more.
     finish.get("ch1")!();
     await flush();
     expect(started).toHaveLength(5);
@@ -203,7 +197,6 @@ describe("runConcurrently", () => {
     const first = runConcurrently(["ch0", "ch1", "ch2", "ch3"], h.limit, h.run, () => true, room);
     const second = runConcurrently(["ch4", "ch5"], h.limit, h.run, () => true, room);
     await flush();
-    // The call that runs alone holds one of the four channels.
     expect(h.started).toEqual(["ch0", "ch1", "ch2"]);
     lone();
     lone();
@@ -233,7 +226,6 @@ describe("runConcurrently", () => {
     waits = false;
     room.wake();
     expect(await entered).toBeNull();
-    // It took nothing: the room is as full as before, and has room again once a call gives its back.
     expect(room.full("channel")).toBe(true);
     held[0]();
     expect(await room.enter("channel", () => true)).toBeTypeOf("function");

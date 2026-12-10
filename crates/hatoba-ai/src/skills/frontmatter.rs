@@ -1,15 +1,9 @@
-//! `SKILL.md`: YAML frontmatter between two `---` lines, then the Markdown body.
-
 use serde_json::{Map, Value};
 
 use super::{SkillIssue, SkillPackage};
 
-/// Splits `SKILL.md` into its frontmatter fields (YAML converted to JSON, `name` and
-/// `description` included) and its body, which is the text after the closing `---` line, as
-/// written. A leading byte order mark is dropped and CRLF line endings are understood.
-///
-/// Every failure is an [`SkillIssue::InvalidFrontmatter`] that says what is wrong, with the
-/// line of the file for YAML errors.
+/// The body is the text after the closing `---` line, as written. A leading byte order mark is
+/// dropped and CRLF line endings are understood.
 pub fn parse_skill_md(text: &str) -> Result<(Map<String, Value>, String), SkillIssue> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut lines = text.split_inclusive('\n');
@@ -58,10 +52,6 @@ fn yaml_message(err: &serde_yaml_ng::Error) -> String {
     message
 }
 
-/// Renders `SKILL.md`: a frontmatter with `name`, `description`, then every other field of
-/// [`SkillPackage::frontmatter`] in its order, a closing `---` line, and the body as is.
-///
-/// What [`parse_skill_md`] reads back is the same fields and the same body.
 #[must_use]
 pub fn render_skill_md(pkg: &SkillPackage) -> String {
     let mut fields = serde_yaml_ng::Mapping::new();

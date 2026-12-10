@@ -9,12 +9,9 @@ import { refreshSyncStatus } from "./syncUtils";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
 
 /**
- * Step 3. The vault already exists locally (created at first launch), so this asks for the existing
- * master password to authorise the upload; it does not set a new one. `submit` initialises the
- * remote: `sync_configure`, or `deploy_setup` after an in-app deployment.
- *
- * With `join` the remote already holds a vault, so this asks for that vault's master password and
- * `submit` merges this device into it (`sync_join` or `deploy_join`, flow C).
+ * The vault already exists locally, so this asks for the existing master password to authorise the
+ * upload; it does not set a new one. With `join` the remote already holds a vault, so this asks for
+ * that vault's master password and `submit` merges this device into it.
  */
 export function PasswordStep({
   submit,

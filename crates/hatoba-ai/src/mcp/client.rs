@@ -1,5 +1,3 @@
-//! [`McpConnection`]: one MCP session over `rmcp`, with the stdio child or the HTTP session.
-
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -37,17 +35,11 @@ use super::{
 use crate::error::AiError;
 use crate::net::{clean_message, network_error};
 
-/// How long a stdio server gets to exit by itself after its stdin closes, and an HTTP session to
-/// be deleted, before shutdown kills or drops it.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
-/// How long a failed start waits for the child's exit status, to name it in the error.
 const EXIT_STATUS_WAIT: Duration = Duration::from_millis(500);
-/// How long sending `notifications/cancelled` may take before a cancelled call returns anyway.
 const CANCEL_NOTICE_WAIT: Duration = Duration::from_secs(1);
-/// Most `tools/list`, `prompts/list` or `resources/list` pages read; a server that pages forever
-/// is refused.
+/// A server that pages forever is refused.
 const MAX_TOOL_PAGES: usize = 100;
-/// Headers the Streamable HTTP transport or the HTTP stack sets itself.
 const RESERVED_HEADERS: [&str; 9] = [
     "accept",
     "connection",
@@ -60,12 +52,11 @@ const RESERVED_HEADERS: [&str; 9] = [
     "transfer-encoding",
 ];
 
-/// The client side of the session: declares no capability.
 struct Handler;
 
 impl ClientHandler for Handler {
     fn get_info(&self) -> ClientConfig {
-        // No sampling, elicitation or roots (§13.9). Asks for the newest protocol version that
+        // No sampling, elicitation or roots. Asks for the newest protocol version that
         // still has the `initialize` handshake; a server that speaks only older ones answers
         // with one of those.
         InitializeRequestParams::new(
@@ -89,7 +80,7 @@ struct ListChanges {
 /// A transport that records `tools/list_changed`, `prompts/list_changed` and
 /// `resources/list_changed` as the message is read. The SDK runs notification handlers in tasks
 /// of their own, so one could set the flag only after the answer that followed the notification
-/// was returned, and the next request would miss the change (AI-30). Messages are read in order,
+/// was returned, and the next request would miss the change. Messages are read in order,
 /// so here the flag is set before that answer is.
 struct Watched<T> {
     inner: T,
@@ -148,23 +139,16 @@ struct Inner {
     kind: Kind,
     /// Sends requests; cloned out of the service so calls need no lock.
     peer: Peer<RoleClient>,
-    /// Taken by `shutdown`.
     service: tokio::sync::Mutex<Option<RunningService<RoleClient, Handler>>>,
-    /// The stdio child's process tree, killed by `shutdown` or when this is dropped.
     child: tokio::sync::Mutex<Option<ChildGuard>>,
     changes: Arc<ListChanges>,
     stderr: StderrTail,
     closed: AtomicBool,
-    /// Per-page timeout of `list_tools`: the timeout given to `connect`.
     list_timeout: Duration,
 }
 
-/// A live session with one MCP server (§13.9).
-///
-/// Cloning is cheap and shares the session (an `Arc` inside), so the shell can keep one per
-/// server and hand clones to running calls. Calls may run concurrently. Dropping the last clone
-/// closes the session and kills a stdio server's process tree; [`Self::shutdown`] does the same
-/// gracefully and waits for it.
+/// Dropping the last clone closes the session and kills a stdio server's process tree;
+/// [`Self::shutdown`] does the same gracefully and waits for it.
 #[derive(Clone)]
 pub struct McpConnection {
     inner: Arc<Inner>,
@@ -180,16 +164,9 @@ impl fmt::Debug for McpConnection {
 }
 
 impl McpConnection {
-    /// Starts a stdio child or opens a Streamable HTTP session, then initializes it, all within
-    /// `timeout` (which also becomes the per-page timeout of [`Self::list_tools`]).
-    ///
     /// stdio: the command is looked up on `PATH` like a shell does (with `PATHEXT` on Windows, so
-    /// `npx` finds `npx.cmd`, and with the `PATH` from `env` when it sets one). The child
-    /// inherits the environment plus `env`, gets no console window on Windows, and its stderr
-    /// goes to an in-memory ring of the last [`super::STDERR_LINES`] lines that is never logged.
-    ///
-    /// HTTP: `headers` go with every request; the URL must be `http` or `https` (the provider base
-    /// URL rules, AI-02). `http` is the shared client from [`crate::provider::http_client`].
+    /// `npx` finds `npx.cmd`, and with the `PATH` from `env` when it sets one). The child's stderr
+    /// goes to an in-memory ring that is never logged.
     ///
     /// On failure a started child is killed and its stderr is lost; use
     /// [`Self::connect_with_stderr`] to keep it.
@@ -202,7 +179,7 @@ impl McpConnection {
     }
 
     /// [`Self::connect`] that writes a stdio server's stderr into `stderr`, which the caller
-    /// keeps, so the last lines can be shown when the start fails (AI-32). Unused for HTTP.
+    /// keeps, so the last lines can be shown when the start fails. Unused for HTTP.
     pub async fn connect_with_stderr(
         cfg: &McpTransportConfig,
         http: &reqwest::Client,
@@ -239,7 +216,7 @@ impl McpConnection {
                 list_timeout,
             }),
         };
-        // Whoever lists the prompts and resources first lists them all (AI-50, AI-51).
+        // Whoever lists the prompts and resources first lists them all.
         if conn.offers_prompts() {
             conn.inner.changes.prompts.store(true, Ordering::SeqCst);
         }
@@ -249,8 +226,7 @@ impl McpConnection {
         conn
     }
 
-    /// Every tool of the server, reading all `tools/list` pages. Clears [`Self::tools_changed`]
-    /// (it stays set when the listing fails).
+    /// Clears [`Self::tools_changed`] (it stays set when the listing fails).
     pub async fn list_tools(&self) -> Result<Vec<McpTool>, McpError> {
         let was_changed = self.inner.changes.tools.swap(false, Ordering::SeqCst);
         let result = self.list_all_tools().await;
@@ -309,13 +285,9 @@ impl McpConnection {
         )))
     }
 
-    /// Calls `tool` (its name on the server) with `arguments`. Text content is kept; any other
-    /// content becomes one line naming its type (AI-30). A tool that ran and failed is
-    /// `Ok` with `is_error`; `Err` means the call did not complete.
-    ///
-    /// When `cancel` fires or `timeout` passes, the server is sent `notifications/cancelled`
-    /// and the call returns [`McpError::Cancelled`] or [`McpError::Timeout`]; the session stays
-    /// usable.
+    /// A tool that ran and failed is `Ok` with `is_error`; `Err` means the call did not complete.
+    /// When `cancel` fires or `timeout` passes, the server is sent `notifications/cancelled`; the
+    /// session stays usable.
     pub async fn call_tool(
         &self,
         tool: &str,
@@ -353,7 +325,6 @@ impl McpConnection {
         }
     }
 
-    /// Whether the server offers prompts (its `prompts` capability).
     #[must_use]
     pub fn offers_prompts(&self) -> bool {
         self.inner
@@ -362,7 +333,6 @@ impl McpConnection {
             .is_some_and(|info| info.capabilities.prompts.is_some())
     }
 
-    /// Whether the server offers resources (its `resources` capability).
     #[must_use]
     pub fn offers_resources(&self) -> bool {
         self.inner
@@ -371,9 +341,8 @@ impl McpConnection {
             .is_some_and(|info| info.capabilities.resources.is_some())
     }
 
-    /// Every prompt of the server (AI-50), reading all `prompts/list` pages; none when the server
-    /// does not offer prompts. Clears [`Self::prompts_changed`], or sets it when the listing
-    /// fails, the first one included, so that the next asks again.
+    /// Clears [`Self::prompts_changed`], or sets it when the listing fails, the first one included,
+    /// so that the next asks again.
     pub async fn list_prompts(&self) -> Result<Vec<McpPrompt>, McpError> {
         self.inner.changes.prompts.store(false, Ordering::SeqCst);
         if !self.offers_prompts() {
@@ -391,10 +360,8 @@ impl McpConnection {
         result
     }
 
-    /// Every resource of the server (AI-51), reading all `resources/list` pages; none when the
-    /// server does not offer resources. Resource templates are not listed. Clears
-    /// [`Self::resources_changed`], or sets it when the listing fails, the first one included, so
-    /// that the next asks again.
+    /// Resource templates are not listed. Clears [`Self::resources_changed`], or sets it when the
+    /// listing fails, the first one included, so that the next asks again.
     pub async fn list_resources(&self) -> Result<Vec<McpResource>, McpError> {
         self.inner.changes.resources.store(false, Ordering::SeqCst);
         if !self.offers_resources() {
@@ -453,8 +420,6 @@ impl McpConnection {
         )))
     }
 
-    /// Gets the prompt `name` (its name on the server) with `arguments` (AI-50), and returns its
-    /// messages as text ([`prompt_text`]).
     pub async fn get_prompt(
         &self,
         name: &str,
@@ -472,8 +437,6 @@ impl McpConnection {
             .ok_or_else(|| McpError::Protocol("the answer to prompts/get has no messages".into()))
     }
 
-    /// Reads the resource at `uri` (AI-51), and returns its contents as text
-    /// ([`resource_text`]).
     pub async fn read_resource(&self, uri: &str, timeout: Duration) -> Result<String, McpError> {
         self.check_open()?;
         let request = ClientRequest::ReadResourceRequest(ReadResourceRequest::new(
@@ -483,7 +446,6 @@ impl McpConnection {
         resource_text(&answer)
     }
 
-    /// Sends one request with a timeout and, when given, a cancellation token.
     async fn request(
         &self,
         request: ClientRequest,
@@ -547,47 +509,32 @@ impl McpConnection {
         }
     }
 
-    /// Whether a `notifications/tools/list_changed` arrived since the last [`Self::list_tools`]
-    /// (AI-30: refresh the list before the next request).
     #[must_use]
     pub fn tools_changed(&self) -> bool {
         self.inner.changes.tools.load(Ordering::SeqCst)
     }
 
-    /// Whether the prompts are to be listed: the server offers them and none were listed yet, a
-    /// `notifications/prompts/list_changed` arrived since the last [`Self::list_prompts`], or
-    /// that listing failed.
     #[must_use]
     pub fn prompts_changed(&self) -> bool {
         self.inner.changes.prompts.load(Ordering::SeqCst)
     }
 
-    /// Whether the resources are to be listed: the server offers them and none were listed yet, a
-    /// `notifications/resources/list_changed` arrived since the last [`Self::list_resources`], or
-    /// that listing failed.
     #[must_use]
     pub fn resources_changed(&self) -> bool {
         self.inner.changes.resources.load(Ordering::SeqCst)
     }
 
-    /// The last lines of a stdio server's stderr, oldest first (empty for HTTP). They stay in
-    /// memory only and must not be logged.
+    /// They stay in memory only and must not be logged.
     #[must_use]
     pub fn stderr_tail(&self) -> Vec<String> {
         self.inner.stderr.lines()
     }
 
-    /// Whether the session is over: [`Self::shutdown`] ran, the child exited or closed its
-    /// output, or the HTTP transport stopped. Calls then return [`McpError::Closed`].
     #[must_use]
     pub fn is_closed(&self) -> bool {
         self.inner.closed.load(Ordering::SeqCst) || self.inner.peer.is_transport_closed()
     }
 
-    /// Closes the session: for stdio, closes the child's stdin, gives it a moment to exit, then
-    /// kills its whole process tree (Job Object or process group); for HTTP, deletes the
-    /// session. Waits for that to finish (a few seconds at most). Running calls end with
-    /// [`McpError::Closed`]. Calling it again does nothing.
     pub async fn shutdown(&self) {
         self.inner.closed.store(true, Ordering::SeqCst);
         let service = self.inner.service.lock().await.take();
@@ -664,8 +611,6 @@ fn stdio_init_error(
     }
 }
 
-/// The errors both transports share; transport failures are mapped by the caller. `token` as
-/// in [`http_error_message`].
 fn init_error(err: &ClientInitializeError, token: bool) -> McpError {
     match err {
         ClientInitializeError::JsonRpcError(data) => McpError::Server(server_message(data)),
@@ -716,7 +661,6 @@ async fn connect_http(
     }
 }
 
-/// AI-02's base URL rules, with messages about the server URL.
 fn server_url(url: &str) -> Result<url::Url, McpError> {
     crate::provider::validate_base_url(url).map_err(|e| match e {
         AiError::InvalidUrl(message) => {
@@ -726,7 +670,7 @@ fn server_url(url: &str) -> Result<url::Url, McpError> {
     })
 }
 
-/// The configured headers as sensitive header values. Messages name the header, never its value.
+/// Messages name the header, never its value.
 fn header_map(
     headers: &[(String, Zeroizing<String>)],
 ) -> Result<HashMap<HeaderName, HeaderValue>, McpError> {
@@ -755,8 +699,7 @@ fn header_map(
     Ok(map)
 }
 
-/// A transport failure as one line without the URL (reqwest puts it in its messages). `token`
-/// as in [`http_error_message`].
+/// A transport failure as one line without the URL (reqwest puts it in its messages).
 fn describe(err: &(dyn std::error::Error + Send + Sync + 'static), token: bool) -> String {
     let mut current: Option<&(dyn std::error::Error + 'static)> = Some(err);
     while let Some(e) = current {
@@ -779,7 +722,7 @@ fn network_message(err: &reqwest::Error) -> String {
 }
 
 /// `token`: the configuration sends an `Authorization` header, so a 401, with a challenge or
-/// without one, means the server refused that token. Only the header's name is looked at.
+/// without one, means the server refused that token.
 fn http_error_message(err: &StreamableHttpError<reqwest::Error>, token: bool) -> String {
     const TOKEN_REFUSED: &str = "the token is invalid or has expired (HTTP 401)";
     match err {
@@ -835,7 +778,6 @@ fn strip_urls(message: &str) -> String {
         .join(" ")
 }
 
-/// The server's JSON-RPC error message and code, on one line.
 fn server_message(data: &ErrorData) -> String {
     let message = clean_message(&data.message);
     if message.is_empty() {
@@ -861,8 +803,6 @@ fn convert_tool(tool: Tool) -> McpTool {
     }
 }
 
-/// A tool from JSON the SDK could not parse: the name is required, a missing or malformed
-/// `inputSchema` becomes `{"type": "object"}`, and malformed hints are left out.
 fn tool_from_value(tool: &Value) -> Option<McpTool> {
     let name = tool.get("name")?.as_str()?.to_owned();
     let text = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_owned);
@@ -890,7 +830,6 @@ fn tool_from_value(tool: &Value) -> Option<McpTool> {
     })
 }
 
-/// A result as JSON: what the SDK parsed, written back, or what it could not parse.
 fn result_value(result: ServerResult) -> Value {
     match result {
         ServerResult::CustomResult(CustomResult(value)) => value,
@@ -898,7 +837,6 @@ fn result_value(result: ServerResult) -> Value {
     }
 }
 
-/// A string field of a listed item, or `None` when it is missing or empty.
 fn text_field(item: &Value, key: &str) -> Option<String> {
     item.get(key)
         .and_then(Value::as_str)
@@ -906,7 +844,6 @@ fn text_field(item: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A prompt from `prompts/list`; the name is required.
 fn prompt_from_value(prompt: &Value) -> Option<McpPrompt> {
     let arguments = prompt
         .get("arguments")
@@ -931,7 +868,6 @@ fn prompt_from_value(prompt: &Value) -> Option<McpPrompt> {
     })
 }
 
-/// A resource from `resources/list`; the URI is required, and the name is the URI when missing.
 fn resource_from_value(resource: &Value) -> Option<McpResource> {
     let uri = text_field(resource, "uri")?;
     Some(McpResource {
@@ -943,9 +879,6 @@ fn resource_from_value(resource: &Value) -> Option<McpResource> {
     })
 }
 
-/// The messages of a `prompts/get` result as one text (AI-50): each message's content as a tool
-/// result's would be ([`tool_result`]), a blank line apart. When any message is not the user's,
-/// each starts with a line naming its role, such as `[assistant]`. `None` without messages.
 #[must_use]
 pub fn prompt_text(result: &Value) -> Option<String> {
     let messages = result.get("messages").and_then(Value::as_array)?;
@@ -978,9 +911,7 @@ pub fn prompt_text(result: &Value) -> Option<String> {
     Some(parts.join("\n\n"))
 }
 
-/// The contents of a `resources/read` result as one text (AI-51): each text content, a line
-/// apart, and a line naming every binary one, such as `[binary content omitted]`. A resource
-/// with no text content at all is an error, since there is nothing to attach.
+/// A resource with no text content at all is an error, since there is nothing to attach.
 pub fn resource_text(result: &Value) -> Result<String, McpError> {
     let contents = result
         .get("contents")
@@ -1037,7 +968,6 @@ fn block_text(block: &Value) -> String {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned(),
-        // An embedded text resource is text content too.
         "resource" => match block.pointer("/resource/text").and_then(Value::as_str) {
             Some(text) => text.to_owned(),
             None => "[resource content omitted]".to_owned(),

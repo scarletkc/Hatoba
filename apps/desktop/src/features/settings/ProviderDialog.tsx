@@ -65,7 +65,6 @@ import s from "./ProviderDialog.module.css";
 interface Form {
   name: string;
   protocol: AiProtocol;
-  /** The user picked a protocol, so the base URL no longer suggests one. */
   protocolChosen: boolean;
   baseUrl: string;
   authHeader: AiAuthHeader;
@@ -75,7 +74,6 @@ interface Form {
 
 type Errors = Partial<Record<"name" | "baseUrl" | "general", string>>;
 
-/** The provider's model list, fetched on request (AI-03). */
 type Fetched =
   | { state: "idle" }
   | { state: "loading" }
@@ -102,7 +100,6 @@ function initialForm(p: AiProviderView | null): Form {
   };
 }
 
-/** Add or edit one provider (AI-01 to AI-04). Saved straight to the backend, not with the pane. */
 export function ProviderDialog({
   provider,
   onClose,
@@ -124,11 +121,9 @@ export function ProviderDialog({
   const generation = useRef(0);
 
   const hasSavedKey = !!provider?.has_api_key;
-  /** AI-52: a ChatGPT provider signs in with its account; its protocol and URL are fixed. */
   const [account, setAccount] = useState<AiChatgptView | null>(provider?.chatgpt ?? null);
   const [accountBusy, setAccountBusy] = useState<"sign_in" | "sign_out" | null>(null);
   const live = useRef(true);
-  /** A sign-in waits for the browser. */
   const signingInRef = useRef(false);
   /** The provider as the pane last learned of it from here: a sign-in can change its models. */
   const latest = useRef(provider);
@@ -140,9 +135,7 @@ export function ProviderDialog({
       if (signingInRef.current) void api.ai_chatgpt_sign_in_cancel();
     };
   }, []);
-  /** AI-47: a System One provider's models answer the judge's questions and never chat. */
   const decision = form.protocol === "system_one";
-  /** The rows as the provider keeps them: without what a decision model does not have. */
   const kept = (rows: ModelDraft[]) => (decision ? decisionDrafts(rows) : rows);
   const problems = validateModels(kept(form.models));
   const modelProblem = problems.findIndex(Boolean);
@@ -162,7 +155,6 @@ export function ProviderDialog({
   const setBaseUrl = (baseUrl: string) =>
     patchConnection({ baseUrl, ...(form.protocolChosen ? {} : { protocol: suggestProtocol(baseUrl) }) }, "baseUrl");
 
-  /** Models typed into the add field but not added yet still count when the user moves on. */
   const withPending = (rows: ModelDraft[]): ModelDraft[] => {
     const typed = parseModelIds(adding);
     return typed.length ? addModels(rows, typed.map(typedModel)) : rows;
@@ -231,7 +223,6 @@ export function ProviderDialog({
       const list = await api.ai_provider_models(toInput(form.models));
       if (mine !== generation.current) return;
       setFetched({ state: "ok", list, filter: "" });
-      // AI-05: models already in the form learn their thinking levels from the list.
       setForm((f) => {
         const models = withListedCapabilities(f.models, list);
         return models === f.models ? f : { ...f, models };
@@ -579,7 +570,6 @@ export function ProviderDialog({
   );
 }
 
-/** AI-52: a ChatGPT provider's account, where its sign-in stands on this device, and signing in or out. */
 function ChatgptAccount({
   account,
   busy,
@@ -629,8 +619,8 @@ function ChatgptAccount({
 }
 
 /**
- * AI-05: the thinking levels a model accepts, ticked in a menu. Unknown levels show as what the panel
- * offers for them (Low to High); unticking them all leaves the model with Default only.
+ * Unknown levels show as what the panel offers for them (Low to High); unticking them all leaves the
+ * model with Default only.
  */
 function EffortCell({
   id,
@@ -681,7 +671,6 @@ function EffortCell({
   );
 }
 
-/** The fetched model list: tick a model to add it with its limits, untick to remove it. */
 function ModelPicker({
   list,
   filter,

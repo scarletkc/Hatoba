@@ -10,7 +10,6 @@ import s from "./aiShared.module.css";
 
 type T = ReturnType<typeof useT>;
 
-/** The technical part of an `ai` failure: the HTTP status and the provider's own message. */
 export function aiErrorDetail(t: T, e: unknown): { status: string | null; message: string | null } {
   const err = toAppError(e);
   if (err.code !== "ai") return { status: null, message: null };
@@ -20,7 +19,6 @@ export function aiErrorDetail(t: T, e: unknown): { status: string | null; messag
   };
 }
 
-/** A sentence for any failure; provider errors carry the status and the provider's message. */
 export function aiErrorMessage(t: T, e: unknown): string {
   const err = toAppError(e);
   if (err.code !== "ai") return errorMessage(t, e);
@@ -29,8 +27,8 @@ export function aiErrorMessage(t: T, e: unknown): string {
 }
 
 /**
- * An API key field that behaves like a saved host password (HOST-08, AI-01): once a key is saved
- * it shows only **Saved**, and the key can be replaced or cleared but never viewed.
+ * Once a key is saved it shows only **Saved**, and the key can be replaced or cleared but never
+ * viewed.
  */
 export function SavedKeyField({
   id,
@@ -52,14 +50,10 @@ export function SavedKeyField({
   onChange: (draft: KeyDraft) => void;
   placeholder: string;
   invalid?: boolean;
-  /** Whether a saved key can be removed without a replacement. */
   allowClear?: boolean;
-  /** Replaces the API key wording where the field holds another secret, such as an environment variable's value. */
   newPlaceholder?: string;
   keepLabel?: string;
-  /** Replaces the API key wording of the cleared state. */
   clearedLabel?: string;
-  /** Names the field when no label points at it. */
   ariaLabel?: string;
   autoFocus?: boolean;
 }) {
@@ -126,7 +120,6 @@ export function SavedKeyField({
   );
 }
 
-/** What a Test Connection button shows (AI-04). */
 export type TestState =
   | { state: "idle" }
   | { state: "running" }
@@ -135,10 +128,6 @@ export type TestState =
 
 export const IDLE: TestState = { state: "idle" };
 
-/**
- * The Test Connection button and its result: passed, or failed with the failure kind, the HTTP
- * status, and the provider's own message.
- */
 export function TestConnection({
   scope,
   state,
@@ -149,7 +138,6 @@ export function TestConnection({
   scope: "provider" | "search";
   state: TestState;
   disabled?: boolean;
-  /** A ChatGPT provider (AI-52), which signs in instead of having a key. */
   chatgpt?: boolean;
   onRun: () => void;
 }) {

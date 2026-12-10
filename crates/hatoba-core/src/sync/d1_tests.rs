@@ -1,18 +1,20 @@
-//! D1 direct mode against a local stand-in for Cloudflare's REST API.
-//!
 //! The stand-in (`FakeD1`) answers `POST …/d1/database/{id}/query` by executing the SQL against a
 //! real SQLite database, so the statements `D1Backend` sends are actually run, not just matched.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
+use tokio::sync::Notify;
 use wiremock::matchers::{header, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zeroize::Zeroizing;
 
-use super::d1::{D1Backend, list_databases_at, verify_token_at};
+use super::d1::{D1Backend, PUSH_CONCURRENCY, list_databases_at, verify_token_at};
 use super::*;
 use crate::crypto::{KdfParams, auth_hash, random_key};
 use crate::error::Error;
@@ -26,7 +28,6 @@ const DATABASE: &str = "11111111-2222-3333-4444-555555555555";
 const TOKEN: &str = "cf-api-token-for-tests";
 const PW: &str = "d1-test-password";
 
-/// A SQLite-backed imitation of D1's query endpoint.
 struct FakeD1 {
     db: Mutex<rusqlite::Connection>,
     statements: Mutex<Vec<String>>,
@@ -72,6 +73,85 @@ impl FakeD1 {
         }
         out
     }
+    fn execute_query(&self, request_body: &[u8]) -> (u16, Value) {
+        let body: Value = serde_json::from_slice(request_body).unwrap();
+        let sql = body["sql"].as_str().unwrap().to_owned();
+        let params: Vec<SqlValue> = body["params"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(to_sql)
+            .collect();
+        self.statements.lock().unwrap().push(sql.clone());
+        if self.hold_meta_catch_up.load(Ordering::SeqCst) && sql.starts_with("UPDATE meta SET seq")
+        {
+            return (
+                200,
+                json!({
+                    "success": true, "errors": [], "messages": [],
+                    "result": [{ "results": [], "success": true, "meta": { "changes": 0, "duration": 0.1 } }]
+                }),
+            );
+        }
+
+        let db = self.db.lock().unwrap();
+        let mut stmt = match db.prepare(&sql) {
+            Ok(s) => s,
+            Err(e) => {
+                return (
+                    400,
+                    json!({
+                        "success": false,
+                        "errors": [{"code": 7500, "message": format!("{e}: SQLITE_ERROR")}],
+                        "messages": [],
+                        "result": null
+                    }),
+                );
+            }
+        };
+        let names: Vec<String> = stmt
+            .column_names()
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        let mut results = Vec::new();
+        let outcome = if names.is_empty() {
+            stmt.execute(rusqlite::params_from_iter(params)).map(|_| ())
+        } else {
+            (|| {
+                let mut rows = stmt.query(rusqlite::params_from_iter(params))?;
+                while let Some(row) = rows.next()? {
+                    let mut obj = serde_json::Map::new();
+                    for (i, name) in names.iter().enumerate() {
+                        obj.insert(name.clone(), from_sql(row.get_ref(i)?));
+                    }
+                    results.push(Value::Object(obj));
+                }
+                Ok(())
+            })()
+        };
+        drop(stmt);
+        if let Err(e) = outcome {
+            return (
+                400,
+                json!({
+                    "success": false,
+                    "errors": [{"code": 7500, "message": format!("{e}: SQLITE_ERROR")}],
+                    "messages": [],
+                    "result": null
+                }),
+            );
+        }
+        let changes = db.changes();
+        (
+            200,
+            json!({
+                "success": true, "errors": [], "messages": [],
+                "result": [{ "results": results, "success": true, "meta": { "changes": changes, "duration": 0.1 } }]
+            }),
+        )
+    }
 }
 
 fn to_sql(v: &Value) -> SqlValue {
@@ -115,60 +195,8 @@ impl Respond for Responder {
         if auth != format!("Bearer {TOKEN}") {
             return cf_error(401, 10001, "Unable to authenticate request");
         }
-        let body: Value = serde_json::from_slice(&request.body).unwrap();
-        let sql = body["sql"].as_str().unwrap().to_owned();
-        let params: Vec<SqlValue> = body["params"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default()
-            .iter()
-            .map(to_sql)
-            .collect();
-        self.0.statements.lock().unwrap().push(sql.clone());
-        if self.0.hold_meta_catch_up.load(Ordering::SeqCst)
-            && sql.starts_with("UPDATE meta SET seq")
-        {
-            return ResponseTemplate::new(200).set_body_json(json!({
-                "success": true, "errors": [], "messages": [],
-                "result": [{ "results": [], "success": true, "meta": { "changes": 0, "duration": 0.1 } }]
-            }));
-        }
-
-        let db = self.0.db.lock().unwrap();
-        let mut stmt = match db.prepare(&sql) {
-            Ok(s) => s,
-            Err(e) => return cf_error(400, 7500, &format!("{e}: SQLITE_ERROR")),
-        };
-        let names: Vec<String> = stmt
-            .column_names()
-            .iter()
-            .map(|s| (*s).to_owned())
-            .collect();
-        let mut results = Vec::new();
-        let outcome = if names.is_empty() {
-            stmt.execute(rusqlite::params_from_iter(params)).map(|_| ())
-        } else {
-            (|| {
-                let mut rows = stmt.query(rusqlite::params_from_iter(params))?;
-                while let Some(row) = rows.next()? {
-                    let mut obj = serde_json::Map::new();
-                    for (i, name) in names.iter().enumerate() {
-                        obj.insert(name.clone(), from_sql(row.get_ref(i)?));
-                    }
-                    results.push(Value::Object(obj));
-                }
-                Ok(())
-            })()
-        };
-        drop(stmt);
-        if let Err(e) = outcome {
-            return cf_error(400, 7500, &format!("{e}: SQLITE_ERROR"));
-        }
-        let changes = db.changes();
-        ResponseTemplate::new(200).set_body_json(json!({
-            "success": true, "errors": [], "messages": [],
-            "result": [{ "results": results, "success": true, "meta": { "changes": changes, "duration": 0.1 } }]
-        }))
+        let (status, json_body) = self.0.execute_query(&request.body);
+        ResponseTemplate::new(status).set_body_json(json_body)
     }
 }
 
@@ -225,8 +253,6 @@ fn change(id: &str, base: u64, env: Option<&str>, at: i64) -> Change {
     }
 }
 
-// ---- backend semantics ----------------------------------------------------------------------
-
 #[tokio::test]
 async fn empty_database_is_reported_as_not_initialised() {
     let (server, _fake) = start().await;
@@ -267,7 +293,6 @@ async fn setup_creates_the_schema_and_stores_only_hashes() {
         auth_hash(&recovery)
     );
     assert_eq!(fake.scalar("SELECT seq FROM meta").unwrap(), "0");
-    // Only the Worker's two data tables (no `sessions`) and the seq index exist.
     assert_eq!(fake.scalar("SELECT group_concat(name) FROM (SELECT name FROM sqlite_master WHERE type='table' ORDER BY name)").unwrap(), "items,meta");
     assert!(
         fake.scalar("SELECT name FROM sqlite_master WHERE name = 'idx_items_seq'")
@@ -276,7 +301,6 @@ async fn setup_creates_the_schema_and_stores_only_hashes() {
     let dump = fake.all_text();
     assert!(!dump.contains(&crate::crypto::b64_encode(&*auth)));
 
-    // A second setup must not overwrite the vault.
     assert!(matches!(
         b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
             .await,
@@ -312,7 +336,6 @@ async fn login_and_recover_compare_hashes() {
         b.recover(&[9; 32], &login_info()).await,
         Err(Error::WrongRecoveryCode)
     ));
-    // The password is not a recovery code and vice versa.
     assert!(matches!(
         b.recover(&auth, &login_info()).await,
         Err(Error::WrongRecoveryCode)
@@ -337,29 +360,33 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         ])
         .await
         .unwrap();
-    assert_eq!(
-        results[0],
-        PushResult::Ok {
-            id: "a".into(),
-            revision: 1,
-            seq: 1
-        }
-    );
-    assert_eq!(
-        results[1],
-        PushResult::Ok {
-            id: "b".into(),
-            revision: 1,
-            seq: 2
-        }
-    );
+    let PushResult::Ok {
+        id: id_a,
+        revision: rev_a,
+        seq: seq_a,
+    } = &results[0]
+    else {
+        panic!("expected ok for a, got {:?}", results[0]);
+    };
+    let PushResult::Ok {
+        id: id_b,
+        revision: rev_b,
+        seq: seq_b,
+    } = &results[1]
+    else {
+        panic!("expected ok for b, got {:?}", results[1]);
+    };
+    assert_eq!((id_a.as_str(), *rev_a), ("a", 1));
+    assert_eq!((id_b.as_str(), *rev_b), ("b", 1));
+    let mut seqs = [*seq_a, *seq_b];
+    seqs.sort_unstable();
+    assert_eq!(seqs, [1, 2]);
     assert_eq!(
         fake.scalar("SELECT seq FROM meta").unwrap(),
         "2",
         "meta.seq follows the items"
     );
 
-    // Correct base revision: accepted, gets a new, higher seq.
     let r = b
         .push(vec![change("a", 1, Some("env-a2"), 12)])
         .await
@@ -373,7 +400,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         }
     );
 
-    // Stale base revision: conflict, carrying the server's current row.
     let r = b
         .push(vec![change("a", 1, Some("env-a-stale"), 13)])
         .await
@@ -399,14 +425,12 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         "a lost race changes nothing"
     );
 
-    // Insert of an id that already exists is a conflict too, not an overwrite.
     let r = b
         .push(vec![change("b", 0, Some("env-b-dup"), 14)])
         .await
         .unwrap();
     assert!(matches!(&r[0], PushResult::Conflict { server, .. } if server.revision == 1));
 
-    // Update of an id the server has never seen.
     let r = b
         .push(vec![change("ghost", 3, Some("x"), 15)])
         .await
@@ -419,7 +443,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         }
     );
 
-    // Oversized envelope is rejected per item without touching the others.
     let big = "x".repeat(70 * 1024);
     let r = b
         .push(vec![
@@ -437,7 +460,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
     );
     assert!(matches!(r[1], PushResult::Ok { .. }));
 
-    // Tombstone.
     let r = b.push(vec![change("a", 2, None, 18)]).await.unwrap();
     assert!(matches!(r[0], PushResult::Ok { revision: 3, .. }));
     assert_eq!(
@@ -451,7 +473,6 @@ async fn push_uses_optimistic_concurrency_and_monotonic_seq() {
         "1"
     );
 
-    // seq values are unique and strictly increasing in commit order.
     assert_eq!(
         fake.scalar("SELECT COUNT(*) = COUNT(DISTINCT seq) FROM items")
             .unwrap(),
@@ -490,7 +511,6 @@ async fn direct_mode_and_worker_writes_never_share_a_seq() {
         .await
         .unwrap();
 
-    // A direct-mode write lands, but its `meta.seq` catch-up has not run yet.
     fake.hold_meta_catch_up.store(true, Ordering::SeqCst);
     b.push(vec![change("a", 0, Some("env-a"), 1)])
         .await
@@ -498,12 +518,10 @@ async fn direct_mode_and_worker_writes_never_share_a_seq() {
     fake.hold_meta_catch_up.store(false, Ordering::SeqCst);
     assert_eq!(fake.scalar("SELECT seq FROM meta").unwrap(), "0");
 
-    // Another device pulls it and moves its cursor past it.
     let page = b.pull(0, 100).await.unwrap();
     assert_eq!(page.items.len(), 1);
     let cursor = page.next_since;
 
-    // A device on the Worker writes next: its change must sort after the cursor.
     let seq = worker_insert(&fake, "b");
     assert!(seq > cursor, "worker seq {seq} reused cursor {cursor}");
     let page = b.pull(cursor, 100).await.unwrap();
@@ -550,7 +568,6 @@ async fn pull_orders_by_seq_and_paginates() {
             .await
             .unwrap();
     }
-    // Re-touch i1 so it moves to the end of the sequence.
     b.push(vec![change("i1", 1, Some("e1b"), 99)])
         .await
         .unwrap();
@@ -675,8 +692,6 @@ async fn forgotten_credentials_stop_every_query_before_it_is_sent() {
     );
 }
 
-// ---- error mapping and wizard helpers -------------------------------------------------------
-
 #[tokio::test]
 async fn token_and_permission_errors_are_mapped() {
     let (server, _fake) = start().await;
@@ -724,7 +739,6 @@ async fn token_and_permission_errors_are_mapped() {
     .unwrap();
     assert!(matches!(b.health().await, Err(Error::D1Permission)));
 
-    // Rate limiting and server failures.
     let limited = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(cf_error(429, 971, "rate limited").insert_header("retry-after", "30"))
@@ -882,8 +896,6 @@ async fn list_databases_parses_pages_and_reports_missing_permission() {
     assert!(matches!(err, Error::D1Permission), "{err:?}");
 }
 
-// ---- the engine over D1 ---------------------------------------------------------------------
-
 fn device(
     server: &MockServer,
     clock: &Arc<ManualClock>,
@@ -936,7 +948,6 @@ async fn two_devices_sync_through_d1_direct_mode() {
             }),
         )
         .unwrap();
-    // No setup token in direct mode.
     enable_sync(&a, &a_backend, PW, None, info("a"))
         .await
         .unwrap();
@@ -948,11 +959,9 @@ async fn two_devices_sync_through_d1_direct_mode() {
         .unwrap();
     assert_eq!(names(&b), ["d1-host"]);
 
-    // D1 only ever sees ciphertext.
     let dump = fake.all_text();
     assert!(!dump.contains("d1-host") && !dump.contains(PW));
 
-    // Concurrent edits to the same host: the newer one wins on both devices.
     clock.advance(1000);
     {
         let mut g = a.lock().unwrap();
@@ -980,7 +989,6 @@ async fn two_devices_sync_through_d1_direct_mode() {
     assert_eq!(names(&b), ["edited-on-b"]);
     assert_eq!(b.lock().unwrap().unreviewed_conflict_count(), 1);
 
-    // Password change through D1: the old password stops working for new devices.
     change_password_remote(&a, &a_backend, PW, "new-d1-password")
         .await
         .unwrap();
@@ -997,7 +1005,6 @@ async fn two_devices_sync_through_d1_direct_mode() {
         .unwrap();
     assert_eq!(names(&c), ["edited-on-b"]);
 
-    // meta.seq tracks the highest item seq.
     assert_eq!(
         fake.scalar("SELECT seq FROM meta"),
         fake.scalar("SELECT MAX(seq) FROM items")
@@ -1031,8 +1038,6 @@ async fn direct_mode_push_conflict_triggers_the_engine_retry_path() {
         .await
         .unwrap();
 
-    // B edits and pushes; A, still on the old revision, edits later and syncs (pull first, so
-    // the conflict is resolved at pull time and A's newer edit is pushed on top).
     clock.advance(1000);
     let edit = |vault: &SharedVault, name: &str| {
         let mut g = vault.lock().unwrap();
@@ -1116,4 +1121,212 @@ fn schema_matches_worker_migration_meta_and_items() {
     let d1_objects = schema_objects(&d1_db);
     assert_eq!(d1_objects.len(), 3);
     assert_eq!(d1_objects, schema_objects(&worker_db));
+}
+
+#[tokio::test]
+async fn push_runs_concurrently_bounded_and_preserves_semantics() {
+    let fake = FakeD1::new();
+    let in_flight = Arc::new(AtomicUsize::new(0));
+    let max_in_flight = Arc::new(AtomicUsize::new(0));
+    let gate_enabled = Arc::new(AtomicBool::new(false));
+    let parallel_seen = Arc::new(AtomicBool::new(false));
+    let notify = Arc::new(Notify::new());
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server_task = {
+        let fake = fake.clone();
+        let in_flight = in_flight.clone();
+        let max_in_flight = max_in_flight.clone();
+        let gate_enabled = gate_enabled.clone();
+        let parallel_seen = parallel_seen.clone();
+        let notify = notify.clone();
+        tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    break;
+                };
+                let fake = fake.clone();
+                let in_flight = in_flight.clone();
+                let max_in_flight = max_in_flight.clone();
+                let gate_enabled = gate_enabled.clone();
+                let parallel_seen = parallel_seen.clone();
+                let notify = notify.clone();
+                tokio::spawn(async move {
+                    let mut reader = BufReader::new(stream);
+                    let mut content_length = 0usize;
+                    let mut line = String::new();
+                    loop {
+                        line.clear();
+                        if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
+                            break;
+                        }
+                        if let Some(val) = line
+                            .strip_prefix("content-length:")
+                            .or_else(|| line.strip_prefix("Content-Length:"))
+                        {
+                            content_length = val.trim().parse().unwrap_or(0);
+                        }
+                    }
+                    let mut body = vec![0u8; content_length];
+                    if reader.read_exact(&mut body).await.is_err() {
+                        return;
+                    }
+
+                    let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                    max_in_flight.fetch_max(current, Ordering::SeqCst);
+                    if gate_enabled.load(Ordering::SeqCst) {
+                        if current >= 2 {
+                            parallel_seen.store(true, Ordering::SeqCst);
+                            notify.notify_waiters();
+                        } else if !parallel_seen.load(Ordering::SeqCst) {
+                            let _ =
+                                tokio::time::timeout(Duration::from_millis(200), notify.notified())
+                                    .await;
+                        }
+                    }
+
+                    let (status, json_body) = fake.execute_query(&body);
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
+
+                    let payload = json_body.to_string();
+                    let resp = format!(
+                        "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+                        payload.len()
+                    );
+                    let _ = reader.into_inner().write_all(resp.as_bytes()).await;
+                });
+            }
+        })
+    };
+
+    let b = D1Backend::with_base_url(
+        &format!("http://{addr}/client/v4"),
+        ACCOUNT,
+        DATABASE,
+        TOKEN,
+    )
+    .unwrap();
+    b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
+        .await
+        .unwrap();
+    b.push(vec![
+        change("existing-ok", 0, Some("v1"), 1),
+        change("existing-conflict", 0, Some("v1"), 2),
+    ])
+    .await
+    .unwrap();
+
+    max_in_flight.store(0, Ordering::SeqCst);
+    parallel_seen.store(false, Ordering::SeqCst);
+    gate_enabled.store(true, Ordering::SeqCst);
+
+    let big = "x".repeat(70 * 1024);
+    let mut batch = Vec::with_capacity(PUSH_CONCURRENCY * 2 + 4);
+    batch.push(change("existing-conflict", 0, Some("stale"), 10));
+    batch.push(change("too-big", 0, Some(&big), 11));
+    batch.push(change("missing", 5, Some("v1"), 12));
+    batch.push(change("existing-ok", 1, Some("v2"), 13));
+    for i in 0..(PUSH_CONCURRENCY * 2) {
+        batch.push(change(
+            &format!("new-{i:02}"),
+            0,
+            Some(&format!("env-{i}")),
+            20 + i as i64,
+        ));
+    }
+    let expected_ids: Vec<String> = batch.iter().map(|c| c.id.clone()).collect();
+
+    let results = b.push(batch).await.unwrap();
+    let peak = max_in_flight.load(Ordering::SeqCst);
+    assert!(
+        (2..=PUSH_CONCURRENCY).contains(&peak),
+        "expected concurrent in-flight requests in 2..={PUSH_CONCURRENCY}, got {peak}"
+    );
+    let got_ids: Vec<&str> = results.iter().map(PushResult::id).collect();
+    assert_eq!(got_ids, expected_ids);
+    assert!(matches!(
+        &results[0],
+        PushResult::Conflict { id, server } if id == "existing-conflict" && server.revision == 1
+    ));
+    assert_eq!(
+        results[1],
+        PushResult::Error {
+            id: "too-big".into(),
+            error: "too_large".into(),
+        }
+    );
+    assert_eq!(
+        results[2],
+        PushResult::Error {
+            id: "missing".into(),
+            error: "not_found".into(),
+        }
+    );
+    assert!(matches!(
+        &results[3],
+        PushResult::Ok { id, revision: 2, .. } if id == "existing-ok"
+    ));
+    for (i, res) in results[4..].iter().enumerate() {
+        assert!(matches!(
+            res,
+            PushResult::Ok { id, revision: 1, .. } if id == &format!("new-{i:02}")
+        ));
+    }
+    assert_eq!(
+        fake.scalar("SELECT COUNT(*) = COUNT(DISTINCT seq) FROM items")
+            .unwrap(),
+        "1"
+    );
+    assert_eq!(
+        fake.scalar("SELECT seq FROM meta"),
+        fake.scalar("SELECT MAX(seq) FROM items")
+    );
+
+    gate_enabled.store(false, Ordering::SeqCst);
+    max_in_flight.store(0, Ordering::SeqCst);
+    let dup_results = b
+        .push(vec![
+            change("dup", 0, Some("v1"), 100),
+            change("dup", 1, Some("v2"), 101),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(max_in_flight.load(Ordering::SeqCst), 1);
+    assert!(matches!(
+        &dup_results[0],
+        PushResult::Ok { id, revision: 1, .. } if id == "dup"
+    ));
+    assert!(matches!(
+        &dup_results[1],
+        PushResult::Ok { id, revision: 2, .. } if id == "dup"
+    ));
+    assert_eq!(
+        fake.scalar("SELECT envelope FROM items WHERE id='dup'")
+            .as_deref(),
+        Some("v2")
+    );
+    server_task.abort();
+
+    let err_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(cf_error(429, 971, "rate limited").insert_header("retry-after", "5"))
+        .mount(&err_server)
+        .await;
+    let err_backend = backend(&err_server);
+    let err_batch: Vec<Change> = (0..(PUSH_CONCURRENCY * 3))
+        .map(|i| change(&format!("item-{i:02}"), 0, Some("env"), i as i64))
+        .collect();
+    let err = err_backend.push(err_batch).await.unwrap_err();
+    assert!(matches!(
+        err,
+        Error::RateLimited {
+            retry_after_secs: Some(5)
+        }
+    ));
+    let sent = err_server.received_requests().await.unwrap().len();
+    assert!(
+        (1..=PUSH_CONCURRENCY).contains(&sent),
+        "expected between 1 and {PUSH_CONCURRENCY} requests before short-circuiting, got {sent}"
+    );
 }

@@ -157,12 +157,10 @@ describe("useHostsKeyboard", () => {
     suggestHandler(keyEvent(searchEl, "Escape"));
     expect(suggestOpts.setSuggestDismissed).toHaveBeenCalledWith(true);
 
-    // Typed SSH quick-connect row connects what the input holds now.
     const sshOpts = makeOpts({ focusId: TYPED_ROW, query: "alice@192.168.1.9" });
     mountHook(sshOpts)(keyEvent(searchEl, "Enter"));
     expect(connectTarget).toHaveBeenCalledWith({ address: "192.168.1.9", port: 22, username: "alice" });
 
-    // Typed Telnet row connects via connectTelnetTarget.
     const telnetOpts = makeOpts({ focusId: TELNET_ROW, query: "telnet 192.168.1.10 2323" });
     mountHook(telnetOpts)(keyEvent(searchEl, "Enter"));
     expect(connectTelnetTarget).toHaveBeenCalledWith("192.168.1.10", 2323);

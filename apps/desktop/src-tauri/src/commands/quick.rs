@@ -1,5 +1,3 @@
-//! Quick connect targets (HOST-12): validation and the device-local recent list.
-
 use hatoba_core::vault::Vault;
 use tauri::State;
 
@@ -8,11 +6,10 @@ use crate::error::{AppError, AppResult};
 use crate::platform::system::default_user;
 use crate::state::AppState;
 
-/// Recent targets kept on this device.
 const RECENT_LIMIT: usize = 8;
 
-/// Trims the target and checks it can be connected to. An IPv6 address may come in brackets.
-/// Without a user name, the local one is used, as OpenSSH does.
+/// An IPv6 address may come in brackets. Without a user name, the local one is used, as OpenSSH
+/// does.
 pub fn validate(target: QuickTarget) -> AppResult<QuickTarget> {
     validate_as(target, &default_user())
 }
@@ -69,28 +66,24 @@ fn store(v: &mut Vault, list: &[QuickTarget]) -> AppResult<()> {
     Ok(v.set_recent_targets(&json)?)
 }
 
-/// Moves `target` to the front of the list, keeping at most [`RECENT_LIMIT`] entries.
 fn push_front(list: &mut Vec<QuickTarget>, target: &QuickTarget) {
     list.retain(|t| !same(t, target));
     list.insert(0, target.clone());
     list.truncate(RECENT_LIMIT);
 }
 
-/// Records a target that connected.
 pub fn remember(v: &mut Vault, target: &QuickTarget) -> AppResult<()> {
     let mut list = load(v)?;
     push_front(&mut list, target);
     store(v, &list)
 }
 
-/// The recent quick-connect targets on this device, newest first.
 #[tauri::command]
 #[specta::specta]
 pub fn recent_targets_list(state: State<'_, AppState>) -> AppResult<Vec<QuickTarget>> {
     state.with_unlocked(|v| load(v))
 }
 
-/// Forgets one recent target and returns what is left.
 #[tauri::command]
 #[specta::specta]
 pub fn recent_target_remove(
@@ -168,7 +161,6 @@ mod tests {
                 .count(),
             1
         );
-        // Another port or user is another target.
         push_front(&mut list, &target("h9", 2222, "root"));
         push_front(&mut list, &target("h9", 22, "deploy"));
         assert_eq!(list.iter().filter(|t| t.address == "h9").count(), 3);

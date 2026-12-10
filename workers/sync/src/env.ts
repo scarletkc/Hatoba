@@ -1,6 +1,5 @@
 import type { SessionScope } from "./config";
 
-/** Cloudflare bindings and secrets available to the Worker. */
 export interface Bindings {
   DB: D1Database;
   /** Secret set with `wrangler secret put SETUP_TOKEN`; absent until configured. */

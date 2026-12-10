@@ -114,7 +114,6 @@ describe("POST /v1/items", () => {
     );
     const seqs = responses.flatMap((res) => res.body.results.map((r: { seq: number }) => r.seq));
     expect(new Set(seqs).size).toBe(10);
-    // within one request, results are in increasing seq order
     for (const res of responses) {
       const [first, second] = res.body.results;
       expect(second.seq).toBeGreaterThan(first.seq);
@@ -123,7 +122,7 @@ describe("POST /v1/items", () => {
 
   it("allows seq gaps: a lost conflict still consumes a seq number", async () => {
     const token = await loggedIn();
-    await push(token, [change(ID_1, 0)]); // seq 1
+    await push(token, [change(ID_1, 0)]);
     await push(token, [change(ID_1, 0)]); // conflict, burns seq 2
     const res = await push(token, [change(ID_2, 0)]);
     expect(res.body.results[0].seq).toBe(3);
@@ -131,7 +130,7 @@ describe("POST /v1/items", () => {
 
   it("allocates past items that D1 direct mode wrote before catching meta.seq up", async () => {
     const token = await loggedIn();
-    await push(token, [change(ID_1, 0)]); // seq 1
+    await push(token, [change(ID_1, 0)]);
     // D1 direct mode writes at MAX(seq) + 1 and raises meta.seq only after the push.
     await env.DB.prepare(
       "INSERT INTO items (id, envelope, revision, seq, deleted, updated_at) VALUES (?, ?, 1, 2, 0, 0)",
@@ -257,7 +256,7 @@ describe("POST /v1/items", () => {
 
     it("counts UTF-8 bytes, not characters, for the envelope limit", async () => {
       const token = await loggedIn();
-      const multibyte = "€".repeat(Math.floor(MAX_ENVELOPE_BYTES / 3) + 1); // 3 bytes per char
+      const multibyte = "€".repeat(Math.floor(MAX_ENVELOPE_BYTES / 3) + 1);
       const res = await push(token, [{ id: ID_1, base_revision: 0, deleted: false, envelope: multibyte }]);
       expect(res.body.results[0]).toEqual({ id: ID_1, status: "error", error: "too_large" });
     });

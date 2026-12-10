@@ -1,5 +1,3 @@
-//! `web_search` (AI-14) through a search service: Brave Search API, Tavily or a SearXNG instance.
-
 use std::fmt;
 use std::time::Duration;
 
@@ -15,27 +13,21 @@ use crate::error::AiError;
 use crate::net;
 use crate::provider::validate_base_url;
 
-/// The search services Hatoba supports.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SearchKind {
-    /// Brave Search API (`X-Subscription-Token`).
     #[default]
     Brave,
-    /// Tavily (`Authorization: Bearer`).
     Tavily,
     /// A SearXNG instance with the JSON format enabled.
     Searxng,
 }
 
-/// The chosen search provider. The key is wiped when dropped and never printed.
+/// The key is wiped when dropped and never printed.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SearchConfig {
-    /// Which service.
     pub kind: SearchKind,
-    /// The SearXNG instance URL (ignored for Brave and Tavily).
     pub base_url: Option<String>,
-    /// API key (Brave, Tavily); SearXNG needs none.
     pub api_key: Zeroizing<String>,
 }
 
@@ -56,33 +48,22 @@ impl fmt::Debug for SearchConfig {
     }
 }
 
-/// One search result.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchResult {
-    /// Page title, as plain text.
     pub title: String,
-    /// Page URL.
     pub url: String,
-    /// Snippet, as plain text.
     pub snippet: String,
 }
 
-/// Results returned at most.
 pub(super) const MAX_RESULTS: usize = 10;
-/// Longest snippet kept, in characters.
 const MAX_SNIPPET_CHARS: usize = 1_000;
-/// Overall limit of a search.
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(30);
-/// How many times a search the provider turns away with 429 Too Many Requests is sent again: the
-/// searches of one response go out one after another (§13.1), and a free plan may allow one a
-/// second.
+/// The searches of one response go out one after another, and a free plan may allow one a second.
 const RATE_LIMIT_RETRIES: u32 = 3;
-/// The longest wait before such a retry that the provider's `Retry-After` can ask for.
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(5);
 const BRAVE_ENDPOINT: &str = "https://api.search.brave.com/res/v1/web/search";
 const TAVILY_ENDPOINT: &str = "https://api.tavily.com/search";
 
-/// The fixed service endpoints (replaced in tests).
 pub(crate) struct Endpoints {
     pub brave: String,
     pub tavily: String,
@@ -97,7 +78,6 @@ impl Default for Endpoints {
     }
 }
 
-/// Sends `query` to the configured service and returns up to 10 results (AI-14).
 pub async fn web_search(
     http: &reqwest::Client,
     cfg: &SearchConfig,
@@ -201,9 +181,6 @@ async fn search(
     Ok(parse_results(&body, list_pointer, snippet_key))
 }
 
-/// Sends `request`, and after a 429 sends it again, up to [`RATE_LIMIT_RETRIES`] times: after as
-/// many seconds as `Retry-After` says, at most [`MAX_RETRY_AFTER`], or else a second longer each
-/// time.
 pub(super) async fn send_retrying(
     request: reqwest::RequestBuilder,
     cancel: &CancellationToken,
@@ -261,7 +238,6 @@ fn parse_results(body: &Value, list_pointer: &str, snippet_key: &str) -> Vec<Sea
         .collect()
 }
 
-/// `snippet` cut to [`MAX_SNIPPET_CHARS`], with an ellipsis where it was cut.
 pub(super) fn cut_snippet(mut snippet: String) -> String {
     if let Some((cut, _)) = snippet.char_indices().nth(MAX_SNIPPET_CHARS) {
         snippet.truncate(cut);
@@ -270,8 +246,6 @@ pub(super) fn cut_snippet(mut snippet: String) -> String {
     snippet
 }
 
-/// The `web_search` result text: numbered results with title, URL and snippet, or a line
-/// saying there were none.
 #[must_use]
 pub fn format_search_results(results: &[SearchResult]) -> String {
     if results.is_empty() {
@@ -415,8 +389,8 @@ mod tests {
         assert_eq!(found[0].url, "https://openzfs.org");
     }
 
-    /// The searches of a response go out one after another (§13.1), and a provider's per-second
-    /// limit can still turn one away; it is sent again.
+    /// The searches of a response go out one after another, and a provider's per-second limit can
+    /// still turn one away; it is sent again.
     #[tokio::test]
     async fn a_search_turned_away_for_its_rate_is_sent_again() {
         let server = MockServer::start().await;

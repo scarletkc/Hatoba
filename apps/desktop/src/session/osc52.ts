@@ -1,10 +1,8 @@
-/** The longest base64 text taken from a program, about 750 KB once decoded. */
 export const OSC52_MAX_BASE64 = 1024 * 1024;
 
 /**
- * TERM-04: the text a program asks to put on the clipboard with OSC 52 (`Pc ; Pd`), or null when
- * there is nothing to copy: a query (`?`), which would hand the program what the clipboard holds,
- * a selection other than the clipboard, or data that is too long or not base64.
+ * Null when there is nothing to copy: a query (`?`), which would hand the program what the clipboard
+ * holds, a selection other than the clipboard, or data that is too long or not base64.
  */
 export function osc52Text(data: string): string | null {
   const split = data.indexOf(";");

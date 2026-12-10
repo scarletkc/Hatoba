@@ -8,15 +8,11 @@ import { useUiStrings } from "./strings";
 
 export { o as overlayStyles };
 
-// ───────────────────────── Lock ─────────────────────────
-
 // Overlays render into document.body, outside the app that a lock screen hides, so they hide
 // themselves while the app is locked (setOverlaysLocked).
 const useLockStore = create<{ locked: boolean }>(() => ({ locked: false }));
 
 export const useOverlaysLocked = () => useLockStore((st) => st.locked);
-
-// ───────────────────────── Exit animation ─────────────────────────
 
 const LAYER_ROLES = new Set(["dialog", "alertdialog", "menu", "listbox", "status"]);
 
@@ -62,7 +58,6 @@ export function useExitAnimation(ref: RefObject<HTMLElement | null>, shown = tru
   }, [ref, shown]);
 }
 
-/** Hides modals and closes menus while the app is locked, and cancels a pending `confirm()`. */
 export function setOverlaysLocked(locked: boolean) {
   if (useLockStore.getState().locked === locked) return;
   useLockStore.setState({ locked });
@@ -73,8 +68,6 @@ export function setOverlaysLocked(locked: boolean) {
   }
 }
 
-// ───────────────────────── Menu ─────────────────────────
-
 type MenuItem = {
   kind?: "item";
   label: string;
@@ -83,15 +76,10 @@ type MenuItem = {
   hint?: string;
   danger?: boolean;
   disabled?: boolean;
-  /** Choosing it leaves the menu open, as ticking a box in a list does. */
   keepOpen?: boolean;
   onSelect: () => void;
 };
 
-/**
- * A row of options under a label, like a segmented control: picking one keeps the menu open. With the
- * keyboard, ←/→ pick the previous or next option while the row has the focus.
- */
 export type MenuChoice = {
   kind: "choice";
   label: string;
@@ -107,9 +95,7 @@ const isItem = (e: MenuEntry): e is MenuItem => e.kind === undefined || e.kind =
 export interface MenuAnchor {
   x: number;
   y: number;
-  /** Align the menu's right edge to x instead of its left edge. */
   alignRight?: boolean;
-  /** Where the menu's bottom edge goes when it doesn't fit below: above the button it opened from, not over it. */
   above?: number;
   /** The button it opened from. Pressing it again closes the menu through the button's own click. */
   trigger?: HTMLElement;
@@ -130,7 +116,6 @@ export function windowSurface(): { left: number; top: number; right: number; bot
   return { left: pad, top: pad, right: window.innerWidth - pad, bottom: window.innerHeight - pad };
 }
 
-/** Floating menu. Closes on outside click / Escape. */
 export function Menu({
   anchor,
   entries,
@@ -150,7 +135,6 @@ export function Menu({
   // menu would be squeezed, wrap and measure taller than it ends up, and sit that much too high.
   const [pos, setPos] = useState({ left: 0, top: anchor.y, transformOrigin: "left top" });
   const [focus, setFocus] = useState(-1);
-  // What the arrow keys move through: a disabled item is passed over, as in a native menu.
   const items = entries.flatMap((e, i) =>
     e.kind === "separator" || e.kind === "header" || (isItem(e) && e.disabled) ? [] : [i],
   );
@@ -173,7 +157,6 @@ export function Menu({
     left = Math.max(b.left + 8, Math.min(left, b.right - r.width - 8));
     const flipped = top + r.height > b.bottom - 8;
     if (flipped) top = Math.max(b.top + 8, (anchor.above ?? anchor.y - 8) - r.height);
-    // It grows out of the corner nearest where it was opened.
     const transformOrigin = `${anchor.alignRight ? "right" : "left"} ${flipped ? "bottom" : "top"}`;
     setPos({ left, top, transformOrigin });
   }, [anchor.x, anchor.y, anchor.alignRight, anchor.above]);
@@ -194,7 +177,6 @@ export function Menu({
         e.preventDefault();
         setFocus((f) => {
           const idx = items.indexOf(f);
-          // From nothing highlighted, ↓ goes to the first item and ↑ to the last.
           const next = idx < 0 ? (e.key === "ArrowDown" ? 0 : -1) : e.key === "ArrowDown" ? idx + 1 : idx - 1;
           return items[(next + items.length) % items.length] ?? -1;
         });
@@ -224,7 +206,6 @@ export function Menu({
     };
   }, [entries, focus, items, onClose, anchor.trigger]);
 
-  // As in a native menu, the pointer leaving an entry takes its highlight with it.
   const leave = (i: number) => () => setFocus((f) => (f === i ? -1 : f));
 
   if (locked) return null;
@@ -316,17 +297,13 @@ export function useMenu() {
   return { anchor, openAt, openBelow, close };
 }
 
-// ───────────────────────── PopupSelect ─────────────────────────
-
 export interface SelectOption<V> {
   value: V;
   label: string;
-  /** Secondary monospace text, e.g. key type or `user@host:port`. */
   hint?: string;
   icon?: string;
 }
 
-/** A popup button (label + caret-up-down) with a menu of options. */
 export function PopupSelect<V>({
   value,
   options,
@@ -389,9 +366,6 @@ export function PopupSelect<V>({
   );
 }
 
-// ───────────────────────── Modal / Sheet / Dialog ─────────────────────────
-
-/** Backdrop + focus trap-lite + Escape handling. */
 export function Modal({
   children,
   onClose,
@@ -457,7 +431,6 @@ export function Modal({
   );
 }
 
-/** Wizard-style sheet: 540px card with a footer of actions. */
 export function Sheet({
   children,
   footer,
@@ -497,7 +470,6 @@ export const FooterSpacer = () => <div className={o.sheetFooterSpacer} />;
 export interface ConfirmOptions {
   title: string;
   body?: ReactNode;
-  /** The dialog's width in pixels, for a body that shows more than text (a diff, say). */
   width?: number;
   confirmLabel: string;
   cancelLabel?: string;
@@ -506,7 +478,6 @@ export interface ConfirmOptions {
   iconColor?: string;
 }
 
-/** Alert-style dialog. */
 export function Dialog({
   title,
   body,
@@ -544,7 +515,6 @@ export function Dialog({
   );
 }
 
-// Imperative confirm(): `if (await confirm({...})) ...`
 const useConfirmStore = create<{
   pending: (ConfirmOptions & { resolve: (ok: boolean) => void }) | null;
 }>(() => ({ pending: null }));
@@ -581,8 +551,6 @@ export function ConfirmHost() {
     />
   );
 }
-
-// ───────────────────────── Toasts ─────────────────────────
 
 interface Toast {
   id: number;

@@ -1,5 +1,3 @@
-//! The custom order of the hosts page (HOST-16).
-//!
 //! Each host and Telnet host has a place, its `sort`: the order goes by place, and the hosts
 //! without one (0) come after the others. Places leave room between them, so moving some hosts
 //! writes only those and adding a host writes only it; where two neighbours leave no room, every
@@ -9,12 +7,10 @@ use crate::error::{Error, Result};
 use crate::model::Item;
 use crate::vault::Vault;
 
-/// The room between neighbouring places when hosts are numbered.
 pub const PLACE_STEP: i64 = 1 << 16;
 
-/// The places that put items in the order given, from their places now (0 for none): each
-/// greater than the one before. The places of a longest run that already rises stay as they are,
-/// and the others are spread out between them.
+/// The places of a longest run that already rises stay as they are, and the others are spread out
+/// between them.
 #[must_use]
 pub fn arrange(places: &[i64]) -> Vec<i64> {
     let keep = rising(places);
@@ -51,12 +47,10 @@ pub fn arrange(places: &[i64]) -> Vec<i64> {
     out
 }
 
-/// `n` places, [`PLACE_STEP`] apart.
 fn numbered(n: usize) -> Vec<i64> {
     (1..=n as i64).map(|i| i * PLACE_STEP).collect()
 }
 
-/// Which of `places` make up a longest run of places that rises, leaving out the hosts without one.
 fn rising(places: &[i64]) -> Vec<bool> {
     // `tails[n]`: the item that ends the run of length n + 1 with the lowest last place so far.
     let mut tails: Vec<usize> = Vec::new();
@@ -99,12 +93,8 @@ fn set_place(item: &mut Item, place: i64) {
 }
 
 impl Vault {
-    /// Puts the hosts and Telnet hosts in `order` in that order (HOST-16), writing as few of them
-    /// as it can, in one transaction. Ids that name neither are skipped, and the hosts `order`
-    /// leaves out keep their places.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors, after which nothing has changed.
+    /// Writes as few of them as it can, in one transaction. Ids that name neither are skipped, and
+    /// the hosts `order` leaves out keep their places.
     pub fn arrange_hosts(&mut self, order: &[String]) -> Result<()> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -122,13 +112,10 @@ impl Vault {
         self.write_places(&ids, &places, &arrange(&places))
     }
 
-    /// The place of a host being added, right after the host `after` or else at the end of the
-    /// custom order (HOST-16); other hosts move along where there is no room. 0 while no host has
-    /// a place, as the custom order has not been made yet, and after a host without one, so the
-    /// copy stays beside it among the hosts ordered by name.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
+    /// Right after the host `after` or else at the end of the custom order; other hosts move along
+    /// where there is no room. 0 while no host has a place, as the custom order has not been made
+    /// yet, and after a host without one, so the copy stays beside it among the hosts ordered by
+    /// name.
     pub fn place_new_host(&mut self, after: Option<&str>) -> Result<i64> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -157,8 +144,7 @@ impl Vault {
         Ok(arranged[at])
     }
 
-    /// Writes the places in `arranged` that differ from `places`, skipping the empty id that
-    /// stands for a host not saved yet.
+    /// Skips the empty id that stands for a host not saved yet.
     fn write_places(&mut self, ids: &[String], places: &[i64], arranged: &[i64]) -> Result<()> {
         let mut puts = Vec::new();
         for ((id, &old), &new) in ids.iter().zip(places).zip(arranged) {
@@ -198,13 +184,10 @@ mod tests {
 
     #[test]
     fn a_moved_host_alone_gets_a_new_place() {
-        // The third host moved to the front.
         assert_eq!(
             arrange(&[3 * STEP, STEP, 2 * STEP, 4 * STEP]),
             vec![STEP / 2, STEP, 2 * STEP, 4 * STEP]
         );
-        // The second host moved to the end, which is also the third and fourth moving up: one
-        // host changes, not two.
         assert_eq!(
             arrange(&[STEP, 3 * STEP, 4 * STEP, 2 * STEP]),
             vec![STEP, 3 * STEP, 4 * STEP, 5 * STEP]
@@ -294,7 +277,6 @@ mod tests {
         let legacy = add(&mut vault, "legacy", 0);
         assert_eq!(vault.place_new_host(None).unwrap(), STEP + 1 + STEP);
         assert_eq!(vault.place_new_host(Some(&legacy)).unwrap(), 0);
-        // No room after `a`: every placed host is numbered again, `b` after the copy.
         assert_eq!(vault.place_new_host(Some(&a)).unwrap(), 2 * STEP);
         assert_eq!(place(&vault, &a), STEP);
         assert_eq!(place(&vault, &b), 3 * STEP);

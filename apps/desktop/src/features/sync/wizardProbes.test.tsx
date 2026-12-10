@@ -39,7 +39,6 @@ afterEach(() => {
   host?.remove();
 });
 
-/** Types into an input as a user would, so React sees the change. */
 function type(input: HTMLInputElement, value: string) {
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
@@ -157,7 +156,6 @@ describe("D1 step", () => {
     type(account, "account-a");
     type(token, "token-a");
     act(() => button(/验证 Token|Verify Token/).click());
-    // A single database is picked, and checked, right away.
     await answer(0, result(false, [db("a1")]));
     expect(form.checking).toBe(true);
     act(() => root!.render(<Wizard shown={false} />));

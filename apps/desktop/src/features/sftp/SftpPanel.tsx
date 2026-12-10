@@ -32,7 +32,6 @@ import s from "./SftpPanel.module.css";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
-/** Folders first, then names (dot-files sort before letters). */
 function sortEntries(list: FileEntry[]): FileEntry[] {
   return [...list].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || collator.compare(a.name, b.name));
 }
@@ -43,7 +42,6 @@ function shortDate(ms: number | null): string {
   return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
 }
 
-/** SFTP-04: permissions, exact size and modification time on hover. */
 function tooltip(e: FileEntry): string {
   const lines = [
     e.name,
@@ -61,7 +59,7 @@ function tooltip(e: FileEntry): string {
 }
 
 interface Props {
-  /** The terminal tab, whose edited files (SFTP-05) outlive a reconnect. */
+  /** Its edited files outlive a reconnect. */
   tabId: string;
   sessionId: string;
   hostName: string;
@@ -69,7 +67,6 @@ interface Props {
   active: boolean;
 }
 
-/** Remote file browser to the right of a terminal (SFTP-01..05). */
 export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
@@ -87,7 +84,6 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
 
-  /** Load a directory; `null` means the home directory (SFTP-01). */
   const load = useCallback(
     async (path: string | null) => {
       const seq = ++requestSeq.current;
@@ -120,7 +116,6 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const refresh = useCallback(() => void load(cwdRef.current), [load]);
 
-  // Refresh after an upload finishes.
   const uploadsDone = useTransfers((st) => st.uploadsDone[sessionId] ?? 0);
   const seenUploads = useRef(uploadsDone);
   useEffect(() => {
@@ -130,8 +125,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     }
   }, [uploadsDone, refresh]);
 
-  // SEC-03: nothing reaches the server behind the lock screen; a load refused there runs again
-  // after the unlock.
+  // Nothing reaches the server behind the lock screen; a load refused there runs again after the
+  // unlock.
   const unlocked = useApp((st) => st.phase === "unlocked");
   useEffect(() => {
     if (unlocked && error?.code === "locked") void load(requested.current);
@@ -420,7 +415,6 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   );
 }
 
-/** Inline name editor for rename / new folder. Enter or blur commits, Esc cancels. */
 function NameInput({
   initial,
   selectAll,

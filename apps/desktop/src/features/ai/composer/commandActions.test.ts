@@ -20,7 +20,7 @@ beforeEach(() => {
   skillText.mockReset();
 });
 
-describe("attachCommand (AI-50)", () => {
+describe("attachCommand", () => {
   it("attaches a skill's SKILL.md as a chip of its command", async () => {
     skillText.mockResolvedValue("# nginx");
     await expect(attachCommand(TAB, "nginx", "")).resolves.toBe("attached");

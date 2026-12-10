@@ -1,6 +1,3 @@
-//! Snapshots of the model-facing tool definitions, system prompt, and attachment notes in
-//! `hatoba_ai::tools`.
-
 use hatoba_ai::tools::{
     LocalPrompt, MemoryEntry, PermissionMode, PromptContext, PromptModel, PromptTools, ToolPlace,
     ToolSet, builtin_tools, deferred_mcp_tools, file_revert_block, host_change_block,
@@ -29,7 +26,6 @@ fn builtin_tools_snapshots() {
         builtin_tools(&no_terminal_all)
     );
 
-    // When `terminal` is false, `place` has no effect on the returned definitions.
     for place in [
         ToolPlace::Ssh,
         ToolPlace::Local,
@@ -140,7 +136,6 @@ fn system_prompt_snapshots() {
     ] {
         let prompt = system_prompt(&PromptContext { tools, ..base });
         assert_snapshot!(format!("system_prompt_{label}"), prompt);
-        // local, telnet and memory flags do not alter None or SideQuestion prompts.
         for memory in [false, true] {
             for telnet in [false, true] {
                 for local in [None, Some(local_unix), Some(local_windows)] {
@@ -166,7 +161,6 @@ fn system_prompt_snapshots() {
             ..base
         });
         assert_snapshot!(format!("system_prompt_no_terminal_{mem_label}"), no_term);
-        // local and telnet flags have no effect when tools == NoTerminal.
         assert_eq!(
             system_prompt(&PromptContext {
                 tools: PromptTools::NoTerminal,
@@ -275,13 +269,22 @@ fn note_block_snapshots() {
                     name: "Replies language",
                     updated: "",
                     host: None,
+                    description: None,
                     content: "Answer in English.",
                 },
                 MemoryEntry {
                     name: "sudo",
                     updated: "2026-10-03",
                     host: Some("prod-db"),
+                    description: None,
                     content: "Uses doas.",
+                },
+                MemoryEntry {
+                    name: "deploy",
+                    updated: "2026-11-02",
+                    host: Some("prod-db"),
+                    description: Some("How prod-db is deployed: services, paths, release steps"),
+                    content: "Read on demand.",
                 },
             ]
         )

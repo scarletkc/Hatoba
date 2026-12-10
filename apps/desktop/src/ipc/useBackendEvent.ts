@@ -7,10 +7,7 @@ export interface BackendEventOptions {
   onSubscribed?: (isActive: () => boolean) => void;
 }
 
-/**
- * Subscribes to a backend event (§10.2) while mounted (and `enabled`, if given), calling the latest
- * `handler` without re-subscribing when it changes.
- */
+/** Calls the latest `handler` without re-subscribing when it changes. */
 export function useBackendEvent<K extends keyof EventMap>(
   event: K,
   handler: (payload: EventMap[K]) => void,

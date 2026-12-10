@@ -5,7 +5,6 @@ import { ROOT } from "../lib/git.mjs";
 
 /** Keep in sync with the environment of the build job in release.yml, which holds the update signing key. */
 export const SIGNING_ENVIRONMENT = "release-signing";
-/** Holds the public key that installed apps check updates against. */
 export const TAURI_CONFIG = "apps/desktop/src-tauri/tauri.conf.json";
 
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
@@ -32,7 +31,6 @@ function parsePublicKey(pubkey) {
   return { id: bytes.subarray(2, 10), key };
 }
 
-/** Returns the updater's public key from tauri.conf.json, and refuses an empty or malformed one. */
 export function updaterPubkey(root = ROOT) {
   const config = JSON.parse(readFileSync(join(root, TAURI_CONFIG), "utf8"));
   const pubkey = config.plugins?.updater?.pubkey ?? "";
@@ -45,10 +43,6 @@ export function updaterPubkey(root = ROOT) {
   return pubkey;
 }
 
-/**
- * Checks a Tauri updater signature of `data` against `pubkey` as installed apps do, and returns the
- * version the signature was made for, or null when it names none.
- */
 export function verifyUpdaterSignature(data, signature, pubkey) {
   const { id, key } = parsePublicKey(pubkey);
   const [, line, trustedLine, globalLine] = minisignLines(signature);

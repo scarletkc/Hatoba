@@ -1,11 +1,12 @@
-//! `glob` and `grep` on Windows itself (AI-48, AI-49, §7.5), where `find` and `rg` cannot run:
-//! the walk the hosts' scripts do with `find`, and rg's own regex engine on each file, printing
-//! what `find` and `rg --null` print, so `hatoba_ai::search` reads the result as it reads a
-//! host's. As there, links to files are searched and links to directories are not followed, `.git`
-//! is skipped, binary files (a NUL byte) are left out, and the output stops at the bytes asked for.
-//! Unlike there, `^` and `$` also take CRLF line breaks, which Windows files often have. As with
-//! rg, a multiline search reads a file whole only when the pattern can span lines, and then counts
-//! matches rather than matching lines, which a match across lines would count more than once.
+//! On Windows itself, where `find` and `rg` cannot run: the walk the hosts' scripts do with
+//! `find`, and rg's own regex engine on each file, printing what `find` and `rg --null`
+//! print, so `hatoba_ai::search` reads the result as it reads a host's. As there, links to
+//! files are searched and links to directories are not followed, `.git` is skipped, binary
+//! files (a NUL byte) are left out, and the output stops at the bytes asked for. Unlike
+//! there, `^` and `$` also take CRLF line breaks, which Windows files often have. As with
+//! rg, a multiline search reads a file whole only when the pattern can span lines, and then
+//! counts matches rather than matching lines, which a match across lines would count more
+//! than once.
 
 use std::collections::VecDeque;
 use std::fs::{self, File};
@@ -19,7 +20,6 @@ use regex_syntax::hir::{Class, Hir, HirKind, Look};
 
 use super::files::{resolve, shown};
 
-/// A multiline search reads a file whole, and reports a file larger than this as not searched.
 const MAX_MULTILINE_FILE: u64 = 256 * 1024 * 1024;
 
 fn line(value: &str, empty: bool) -> Result<&str, RemoteSearchError> {
@@ -30,7 +30,6 @@ fn line(value: &str, empty: bool) -> Result<&str, RemoteSearchError> {
     }
 }
 
-/// Where the search starts, resolved as the scripts resolve it.
 fn root(scope: &Scope<'_>, home: &Path) -> Result<PathBuf, RemoteSearchError> {
     line(scope.path, false)?;
     line(scope.below, true)?;
@@ -59,7 +58,6 @@ fn root(scope: &Scope<'_>, home: &Path) -> Result<PathBuf, RemoteSearchError> {
     }
 }
 
-/// What `find` would print for a directory: `dir/.`.
 fn start_of(dir: &Path) -> String {
     let shown = shown(dir);
     if shown.ends_with('/') {
@@ -83,12 +81,10 @@ impl Capped {
         }
     }
 
-    /// The bytes it takes before it is full.
     fn room(&self) -> usize {
         self.max.saturating_add(1) - self.out.len()
     }
 
-    /// `false` once it is full.
     fn push(&mut self, bytes: &[u8]) -> bool {
         let room = self.room();
         if bytes.len() >= room {
@@ -106,9 +102,6 @@ impl Capped {
     }
 }
 
-/// The files and links to files below `dir`, at most `max_depth` levels down, whose names match
-/// one of `names` (any name without one), as `find` lists them: each as the path printed (`start`
-/// and its path below `dir`) and where it is. `false` from `visit` stops the walk.
 fn walk(
     dir: &Path,
     start: &str,
@@ -175,8 +168,6 @@ fn walk(
     }
 }
 
-/// `find -name`: `*`, `?`, `[…]` (with `!` or `^` to negate and ranges), and `\` before a
-/// character that stands for itself.
 pub fn fnmatch(pattern: &str, name: &str) -> bool {
     let p: Vec<char> = pattern.chars().collect();
     let n: Vec<char> = name.chars().collect();
@@ -198,8 +189,6 @@ fn matches_from(p: &[char], n: &[char]) -> bool {
     }
 }
 
-/// A bracket expression after its `[`: what it matches, and how many characters it takes up to
-/// and with its `]`; `None` when it has no `]`.
 #[expect(clippy::type_complexity, reason = "a matcher and its length")]
 fn class(p: &[char]) -> Option<(Box<dyn Fn(char) -> bool>, usize)> {
     let negated = matches!(p.first(), Some('!' | '^'));
@@ -224,7 +213,6 @@ fn class(p: &[char]) -> Option<(Box<dyn Fn(char) -> bool>, usize)> {
     None
 }
 
-/// AI-49: the files in `scope`, a path per line after `start`, at most `max` bytes.
 pub fn glob(
     scope: &Scope<'_>,
     max: u64,
@@ -252,7 +240,6 @@ pub fn glob(
     })
 }
 
-/// AI-48: `query`'s matches, as `rg --null` prints them for its mode, at most `max` bytes.
 pub fn grep(
     query: &GrepQuery<'_>,
     max: u64,
@@ -357,8 +344,6 @@ fn takes_line_break(hir: &Hir) -> bool {
     }
 }
 
-/// Searches one file, whole or line by line, and prints what the mode asks for. `false` once the
-/// output is full.
 fn search_file(
     regex: &Regex,
     whole: bool,
@@ -398,11 +383,8 @@ fn search_file(
 /// may come before the next match, and stops a row past `room`, what the output still holds.
 struct Rows<'a> {
     printed: &'a str,
-    /// The lines of context before and after a match; `None` when the mode prints no lines.
     context: Option<(usize, usize)>,
-    /// The last lines not printed, at most `before`: each with its number.
     waiting: VecDeque<(usize, Vec<u8>)>,
-    /// The lines of context still to print after the last match.
     after_left: usize,
     out: Vec<u8>,
     room: usize,
@@ -424,7 +406,6 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// Line `number` (from 1), without its line break.
     fn line(&mut self, number: usize, text: &[u8], matched: bool) {
         let Some((before, after)) = self.context else {
             return;
@@ -783,12 +764,10 @@ mod tests {
         };
         let expected = ["1-1", "2:x2", "3-3", "5-5", "6:x6", "7-7", "8:x8", "9-9"];
         assert_eq!(rows("x", false, 1, 1), expected);
-        // Read whole, with the same rows.
         assert_eq!(rows("^x", true, 1, 1), expected);
         assert_eq!(rows("x", false, 0, 0), ["2:x2", "6:x6", "8:x8"]);
         assert_eq!(rows("x8", false, 3, 0), ["5-5", "6-x6", "7-7", "8:x8"]);
         assert_eq!(rows(r"x6\n7", true, 0, 1), ["6:x6", "7:7", "8-x8"]);
-        // The output stops at the bytes asked for.
         let q = query(
             scope("c.txt", &[], None),
             ".",
@@ -827,7 +806,6 @@ mod tests {
             assert_eq!(count(pattern, true), format!("{file}:{n}\n"), "{pattern}");
         }
         assert_eq!(count(r"b$|a", false), format!("{file}:2\n"));
-        // A match across two lines is one.
         fs::write(home.join("u.txt"), "Hello\nworld\n").unwrap();
         assert_eq!(count(r"Hello.world", true), format!("{file}:1\n"));
     }

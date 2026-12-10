@@ -1,6 +1,5 @@
 import { defineMessages } from "./define";
 
-/** Strings for the `keys` feature. Keys are prefixed with "keys.". */
 export default defineMessages({
   "zh-CN": {
     "keys.count": "{n} 把",
@@ -71,8 +70,10 @@ export default defineMessages({
     "keys.generate.type": "类型",
     "keys.generate.typeEd25519": "Ed25519",
     "keys.generate.typeRsa": "RSA 4096",
+    "keys.generate.typeMldsa44Ed25519": "MLDSA44-Ed25519",
     "keys.generate.hintEd25519": "推荐：更短、更快，现代服务器普遍支持。",
     "keys.generate.hintRsa": "兼容较旧的服务器。生成需要几秒钟。",
+    "keys.generate.hintMldsa44Ed25519": "结合 Ed25519 的后量子混合密钥。OpenSSH 10.6 及以上版本支持。",
     "keys.generate.comment": "注释",
     "keys.generate.confirmPassphrase": "确认口令",
     "keys.generate.mismatch": "两次输入的口令不一致。",
@@ -150,8 +151,10 @@ export default defineMessages({
     "keys.generate.type": "Type",
     "keys.generate.typeEd25519": "Ed25519",
     "keys.generate.typeRsa": "RSA 4096",
+    "keys.generate.typeMldsa44Ed25519": "MLDSA44-Ed25519",
     "keys.generate.hintEd25519": "Recommended: short, fast and supported by modern servers.",
     "keys.generate.hintRsa": "Compatible with older servers. Generating takes a few seconds.",
+    "keys.generate.hintMldsa44Ed25519": "Post-quantum hybrid with Ed25519. Supported since OpenSSH 10.6.",
     "keys.generate.comment": "Comment",
     "keys.generate.confirmPassphrase": "Confirm Passphrase",
     "keys.generate.mismatch": "The passphrases don’t match.",
@@ -228,8 +231,10 @@ export default defineMessages({
     "keys.generate.type": "種類",
     "keys.generate.typeEd25519": "Ed25519",
     "keys.generate.typeRsa": "RSA 4096",
+    "keys.generate.typeMldsa44Ed25519": "MLDSA44-Ed25519",
     "keys.generate.hintEd25519": "推奨：短くて高速で、最近のサーバーが広く対応しています。",
     "keys.generate.hintRsa": "古いサーバーとの互換性用です。生成には数秒かかります。",
+    "keys.generate.hintMldsa44Ed25519": "Ed25519 併用の耐量子鍵です。OpenSSH 10.6 以降で使えます。",
     "keys.generate.comment": "コメント",
     "keys.generate.confirmPassphrase": "パスフレーズ（確認）",
     "keys.generate.mismatch": "パスフレーズが一致しません。",
@@ -305,8 +310,10 @@ export default defineMessages({
     "keys.generate.type": "類型",
     "keys.generate.typeEd25519": "Ed25519",
     "keys.generate.typeRsa": "RSA 4096",
+    "keys.generate.typeMldsa44Ed25519": "MLDSA44-Ed25519",
     "keys.generate.hintEd25519": "推薦：更短、更快，現代伺服器普遍支援。",
     "keys.generate.hintRsa": "相容較舊的伺服器。產生需要幾秒鐘。",
+    "keys.generate.hintMldsa44Ed25519": "結合 Ed25519 的後量子混合金鑰。OpenSSH 10.6 以上版本支援。",
     "keys.generate.comment": "註解",
     "keys.generate.confirmPassphrase": "確認密碼短語",
     "keys.generate.mismatch": "兩次輸入的密碼短語不一致。",

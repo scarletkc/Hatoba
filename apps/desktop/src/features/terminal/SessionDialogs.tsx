@@ -16,7 +16,6 @@ import {
 } from "@/session/prompts";
 import s from "./SessionDialogs.module.css";
 
-/** Global host-key / keyboard-interactive / server message / one-off secret dialogs (mounted once by App). */
 export function SessionDialogs() {
   const item = usePrompts((st) => st.items[0]);
   // Backend events are wired once, after boot, and stay wired while the vault is locked.
@@ -42,7 +41,6 @@ export function SessionDialogs() {
 
 type HostKeyItem = PromptItem & { kind: "hostkey" };
 
-/** SSH-04: first connection (trust on first use), or a key type not yet saved for a known host. */
 function HostKeyNew({ item }: { item: HostKeyItem }) {
   const t = useT();
   const p = item.prompt;
@@ -82,8 +80,8 @@ function HostKeyNew({ item }: { item: HostKeyItem }) {
 }
 
 /**
- * SSH-04: the host key differs from the saved one. The connection is blocked; disconnecting is the
- * default (first, focused) action and updating the fingerprint is an explicit, danger-styled choice.
+ * The connection is blocked; disconnecting is the default (first, focused) action and updating the
+ * fingerprint is an explicit, danger-styled choice.
  */
 function HostKeyChanged({ item }: { item: HostKeyItem }) {
   const t = useT();
@@ -140,7 +138,6 @@ function Fingerprint({
   );
 }
 
-/** SSH-08: keyboard-interactive / OTP prompts, one input per prompt. */
 function AuthPromptDialog({ item }: { item: PromptItem & { kind: "auth" } }) {
   const t = useT();
   const p = item.prompt;
@@ -240,7 +237,7 @@ function BannerDialog({ item }: { item: PromptItem & { kind: "banner" } }) {
   );
 }
 
-/** SSH-03 / key passphrase: a secret used once and never stored; or a sudo password (HOST-15). */
+/** A secret used once and never stored. */
 function SecretDialog({ item }: { item: PromptItem & { kind: "secret" } }) {
   const t = useT();
   const r = item.request;
@@ -302,7 +299,6 @@ function SecretDialog({ item }: { item: PromptItem & { kind: "secret" } }) {
   );
 }
 
-/** Quick connect without a user name (`ssh host`, HOST-12): who to log in as. */
 function UsernameDialog({ item }: { item: PromptItem & { kind: "username" } }) {
   const t = useT();
   const [value, setValue] = useState("");

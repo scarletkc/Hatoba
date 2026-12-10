@@ -1,16 +1,10 @@
-//! The server side of SOCKS for dynamic forwards (FWD-04): SOCKS 5 CONNECT without
-//! authentication, and SOCKS 4 and 4a CONNECT, as `ssh -D` offers. The client side, for reaching
-//! the first hop through a proxy, is in [`crate::proxy`].
-
 use std::io;
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// Longest SOCKS 4 user id or 4a host name read.
 const MAX_NAME: usize = 255;
 
-/// A SOCKS client's CONNECT request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Request {
     /// An IP address or a host name, which the SSH server resolves.
@@ -25,8 +19,7 @@ enum Version {
     V5,
 }
 
-/// Why a request was not served, as the reply tells a SOCKS 5 client. SOCKS 4 has one code for
-/// every failure.
+/// SOCKS 4 has one code for every failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failure {
     General,
@@ -115,7 +108,6 @@ where
     }
 }
 
-/// A NUL-terminated host name.
 async fn read_name<S>(stream: &mut S) -> io::Result<String>
 where
     S: AsyncRead + Unpin,
@@ -189,7 +181,6 @@ where
 }
 
 impl Request {
-    /// Tells the client the connection is open.
     pub(crate) async fn succeeded<S>(&self, stream: &mut S) -> io::Result<()>
     where
         S: AsyncWrite + Unpin,
@@ -197,7 +188,6 @@ impl Request {
         stream.write_all(&self.reply(None)).await
     }
 
-    /// Tells the client the connection did not open.
     pub(crate) async fn failed<S>(&self, stream: &mut S, failure: Failure) -> io::Result<()>
     where
         S: AsyncWrite + Unpin,
@@ -220,7 +210,6 @@ mod tests {
     use super::*;
     use tokio::io::duplex;
 
-    /// Runs [`accept`] on `sent` and returns its result and everything it wrote back.
     async fn run(sent: &[u8]) -> (io::Result<Request>, Vec<u8>) {
         let (mut client, mut server) = duplex(1024);
         client.write_all(sent).await.unwrap();
@@ -273,24 +262,20 @@ mod tests {
 
     #[tokio::test]
     async fn socks5_refusals() {
-        // Only username/password offered.
         let (r, back) = run(&[5, 1, 2]).await;
         assert!(r.is_err());
         assert_eq!(back, [5, 0xff]);
-        // BIND and UDP ASSOCIATE.
         for command in [2, 3] {
             let (r, back) = run(&[5, 1, 0, 5, command, 0, 1, 127, 0, 0, 1, 0, 80]).await;
             assert!(r.is_err());
             assert_eq!(back[2..], [5, 7, 0, 1, 0, 0, 0, 0, 0, 0]);
         }
-        // An unknown address type, and an empty host name.
         let (r, back) = run(&[5, 1, 0, 5, 1, 0, 9]).await;
         assert!(r.is_err());
         assert_eq!(back[2..4], [5, 8]);
         let (r, back) = run(&[5, 1, 0, 5, 1, 0, 3, 0, 0, 80]).await;
         assert!(r.is_err());
         assert_eq!(back[2..4], [5, 1]);
-        // Neither 4 nor 5, and a request that ends early.
         let (r, back) = run(b"GET / HTTP/1.1\r\n").await;
         assert!(r.is_err());
         assert!(back.is_empty());

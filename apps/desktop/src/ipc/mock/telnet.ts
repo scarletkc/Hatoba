@@ -4,10 +4,6 @@ import { FRAME_CLOSED, FRAME_DATA, type TelnetHostView } from "../types";
 import * as D from "./data";
 import { delay, fail, frame, type MockDeps } from "./shared";
 
-/**
- * A switch's console over Telnet (mock only): it asks for a user name and a password, which a
- * host with saved ones gets typed for it (TELNET-03), then answers a few IOS-style commands.
- */
 class FakeTelnet {
   onExit: (() => void) | null = null;
   private line = "";
@@ -44,13 +40,11 @@ class FakeTelnet {
       }, 200);
   }
 
-  /** The password prompt, where the client types a saved password, also after a user name typed by hand. */
   private askPassword() {
     this.stage = "password";
     this.write("Password: ");
     if (this.host.has_password)
       setTimeout(() => {
-        // The user is typing a password of their own.
         if (this.stage !== "password" || this.line) return;
         this.write("\r\n");
         this.stage = "exec";
@@ -140,7 +134,6 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
   const { state } = ctx;
   const telnets = new Map<string, FakeTelnet>();
 
-  /** TELNET-02 in the mock: a fake switch console; a host refused by the probe refuses the connection too. */
   async function openTelnet(host: TelnetHostView, hostId: string | null, onFrame: FrameHandler): Promise<string> {
     ctx.needUnlocked();
     await delay(300);

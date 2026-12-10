@@ -1,22 +1,15 @@
-// Says whether the pull request that a push to main merged already passed CI on the same files, so
-// that CI can skip the tests on main that would repeat that run. Anything it cannot confirm, such as
-// a direct push or a pull request merged before its CI passed, counts as not tested.
-// Usage: node scripts/ci/tested.mjs, with GITHUB_TOKEN set and HEAD and its parent checked out.
-// Prints tested=true or tested=false for HEAD, and in GitHub Actions also appends it to
-// $GITHUB_OUTPUT.
+// Anything it cannot confirm, such as a direct push or a pull request merged before its CI
+// passed, counts as not tested.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ROOT, git } from "../lib/git.mjs";
 import { githubClient } from "../lib/github.mjs";
 
-/** Of `pulls`, the pull requests the API lists for commit `sha`, the one whose merge made it. */
 export const mergedPull = (pulls, sha) => pulls.find((pull) => pull.merge_commit_sha === sha) ?? null;
 
 /**
- * Why the CI runs on the last commit of pull request `pull` do not cover a commit with the files of
- * `tree`, or null when they do. `behindBy` is how many commits of main, as it was before the merge,
- * the pull request lacked. With none, its CI ran on the pull request's own files, whatever main was
- * at the time. `runs` are the CI runs on its last commit, as the API returns them.
+ * `behindBy` is how many commits of main, as it was before the merge, the pull request lacked.
+ * With none, its CI ran on the pull request's own files, whatever main was at the time.
  */
 export function uncovered({ pull, tree, behindBy, runs }) {
   const name = `#${pull.number}`;
@@ -30,7 +23,6 @@ export function uncovered({ pull, tree, behindBy, runs }) {
   return null;
 }
 
-/** Why the tests still have to run on HEAD of `root`, or null when its pull request passed them. */
 async function untested(repo, token, root = ROOT) {
   const { request } = githubClient(token, { userAgent: "hatoba-ci" });
   const get = (path) => request("GET", `/repos/${repo}/${path}`);

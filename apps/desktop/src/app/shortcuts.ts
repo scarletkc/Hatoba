@@ -5,12 +5,10 @@ export type ShortcutAction =
   "search" | "newTab" | "newLocal" | "closeTab" | "nextTab" | "prevTab" | "settings" | "lock" | "aiPanel";
 
 /**
- * App-level shortcuts (WIN-04). On Windows/Linux every app shortcut uses Ctrl+Shift so that plain
- * Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K…). Exceptions are Ctrl+Tab,
- * Ctrl+, and Ctrl+K while focus is outside the terminal. On macOS ⌘K likewise searches hosts only
- * outside the terminal; inside it clears the terminal (session.ts). ⌘⇧K searches hosts everywhere,
- * like Ctrl+Shift+K. A new local terminal (LOCAL-01) is Ctrl+Shift+` everywhere, ⌃⇧` on macOS, as in
- * VS Code.
+ * On Windows/Linux every app shortcut uses Ctrl+Shift so that plain Ctrl+letter always reaches the
+ * remote shell (Ctrl+L, Ctrl+W, Ctrl+K…). Exceptions are Ctrl+Tab, Ctrl+, and Ctrl+K while focus is
+ * outside the terminal. On macOS ⌘K likewise searches hosts only outside the terminal; inside it
+ * clears the terminal (session.ts).
  */
 export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: boolean): ShortcutAction | null {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
@@ -54,10 +52,9 @@ export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: 
 export type ZoomAction = "in" | "out" | "reset";
 
 /**
- * The zoom keys (TERM-13): Ctrl+= or Ctrl++ makes larger, Ctrl+- smaller, Ctrl+0 the default size;
- * ⌘ on macOS. They go by the character typed, so the number pad's + - 0 count and so do layouts
- * that type = with Shift. Ctrl+Shift+- types `_` and still reaches the terminal as `^_`, and Ctrl+0
- * on the number pad with Num Lock off is Ctrl+Insert, which copies (WIN-05).
+ * They go by the character typed, so the number pad's + - 0 count and so do layouts that type = with
+ * Shift. Ctrl+Shift+- types `_` and still reaches the terminal as `^_`, and Ctrl+0 on the number pad
+ * with Num Lock off is Ctrl+Insert, which copies.
  */
 export function matchZoom(e: KeyboardEvent, platform: Platform): ZoomAction | null {
   const mod = platform === "macos" ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
@@ -74,7 +71,6 @@ export function matchZoom(e: KeyboardEvent, platform: Platform): ZoomAction | nu
   return null;
 }
 
-/** True when the event is an app shortcut or a zoom key, so the terminal must not consume it. */
 export function isAppShortcut(e: KeyboardEvent, platform: Platform): boolean {
   return matchShortcut(e, platform, true) !== null || matchZoom(e, platform) !== null;
 }

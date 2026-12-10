@@ -1,10 +1,5 @@
 // Serves a signed installer as an update from this machine, so that a test build of Hatoba can
 // install it end to end. docs/development.md describes the steps.
-// Usage: node scripts/release/serve-update.mjs --installer FILE --pubkey FILE [--port PORT]
-//   --installer  the NSIS installer, deb package, AppImage, or macOS app tarball that `tauri build`
-//                wrote; its .sig must be next to it
-//   --pubkey     the .pub file of the key that signed it
-//   --port       the port on 127.0.0.1 to serve on (default 18765)
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { basename, extname } from "node:path";

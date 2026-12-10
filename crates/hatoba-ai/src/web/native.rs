@@ -1,19 +1,17 @@
-//! `web_search` (AI-14) through the search the chat provider runs itself, which it uses while no
-//! search service is chosen. The model that made the call is asked, in a request of its own, to
-//! search for the query, and what it found comes back in one shape whichever provider searched:
-//! the pages its answer cites, then the other pages it found, each with a title and URL and a
-//! snippet where the provider gives one, and the model's account of what they say.
+//! The model that made the call is asked, in a request of its own, to search for the query, and
+//! what it found comes back in one shape whichever provider searched: the pages its answer cites,
+//! then the other pages it found, each with a title and URL and a snippet where the provider
+//! gives one, and the model's account of what they say.
 //!
 //! - Anthropic Messages, any provider of that protocol: the `web_search_20250305` server tool,
 //!   at most 5 searches, a paused turn (`pause_turn`) continued up to 3 times.
 //! - OpenRouter: the `openrouter:web_search` server tool on Chat Completions, which searches with
 //!   the model's own provider where it has a search and with Exa elsewhere.
 //! - OpenAI and xAI: the Responses API (`POST {base_url}/responses`) with the `web_search` tool.
-//!   A ChatGPT provider (AI-52) is OpenAI too; its request streams, as that route requires.
+//!   A ChatGPT provider is OpenAI too; its request streams, as that route requires.
 //! - Gemini: `generateContent` with the `google_search` tool, the key in `x-goog-api-key`.
 //! - Any other Chat Completions or Responses provider, which may relay OpenAI: tried as OpenAI
-//!   is.
-//!   [`turned_away`] tells an error that says it has no such search from one that may pass.
+//!   is. [`turned_away`] tells an error that says it has no such search from one that may pass.
 //!
 //! A response in which no search ran is an error, so an answer from the model's memory never
 //! passes for search results.
@@ -32,29 +30,17 @@ use crate::error::AiError;
 use crate::provider::{ModelSpec, Protocol, ProviderConfig, validate_base_url};
 use crate::{chat, net};
 
-/// How a chat provider searches the web itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum NativeSearch {
-    /// Anthropic's `web_search` server tool.
     Anthropic,
-    /// OpenRouter's `openrouter:web_search` server tool.
     OpenRouter,
-    /// OpenAI's Responses API with the `web_search` tool.
     OpenAi,
-    /// xAI's Responses API with the `web_search` tool.
     Xai,
-    /// Gemini's `generateContent` with the `google_search` tool.
     Gemini,
-    /// Another Chat Completions provider, such as a relay of OpenAI's API, tried with the
-    /// Responses API's `web_search` tool as OpenAI is.
     Other,
 }
 
 impl NativeSearch {
-    /// How `provider` searches the web itself: every Anthropic Messages provider with Anthropic's
-    /// server tool, and a Chat Completions or Responses provider by its base URL's host,
-    /// [`Self::Other`] when the host is none Hatoba knows. A System One provider (AI-47) cannot
-    /// chat, so it has none.
     #[must_use]
     pub fn of(provider: &ProviderConfig) -> Option<Self> {
         match provider.protocol {
@@ -90,25 +76,17 @@ pub fn turned_away(err: &AiError) -> bool {
     }
 }
 
-/// What a search of the chat provider found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct NativeResults {
-    /// The pages the answer cites, in the order it first cites them, then the other pages the
-    /// search found; at most 10.
     pub sources: Vec<SearchResult>,
-    /// The model's account of what the results say.
     pub answer: String,
 }
 
 /// Longest a search may take: the model may search several times before it answers.
 const NATIVE_TIMEOUT: Duration = Duration::from_secs(180);
-/// Most searches of one call (Anthropic's `max_uses`).
 const MAX_SEARCHES: u32 = 5;
-/// `max_tokens` of the Anthropic request, or the model's output limit when that is lower.
 const ANTHROPIC_MAX_TOKENS: u64 = 4_096;
-/// How many times a paused Anthropic turn (`pause_turn`) is continued.
 const MAX_CONTINUATIONS: usize = 3;
-/// What the model that searches is told.
 const SYSTEM: &str = "You search the web for another assistant, which reads your reply as the \
     result of its web_search tool. Search the web for the query you are given, then state what \
     the results say that bears on it, such as facts, versions, dates and commands, naming the \
@@ -118,7 +96,6 @@ fn prompt(query: &str) -> String {
     format!("Search the web for: {query}")
 }
 
-/// Asks the model to search the web for `query` with its provider's own search (AI-14).
 pub async fn native_search(
     http: &reqwest::Client,
     provider: &ProviderConfig,
@@ -322,7 +299,7 @@ async fn responses(
     }
     let url = net::endpoint(base, "/responses");
     let response = if provider.is_chatgpt() {
-        // The ChatGPT route (AI-52) takes `input` as a list of items, and only streams.
+        // The ChatGPT route takes `input` as a list of items, and only streams.
         body["input"] = json!([{"type": "message", "role": "user", "content": prompt(query)}]);
         let Value::Object(body) = body else {
             unreachable!("the body is an object");
@@ -429,24 +406,16 @@ async fn gemini(
     Ok(())
 }
 
-/// What the responses of a search held.
 #[derive(Debug, Default)]
 struct Found {
-    /// A search ran.
     searched: bool,
-    /// Every page found or cited, in the order first seen.
     pages: Vec<SearchResult>,
-    /// The cited pages, as indices into `pages`, in the order first cited.
     cited: Vec<usize>,
-    /// The model's answer.
     answer: String,
-    /// The error codes of searches that failed (Anthropic).
     errors: Vec<String>,
 }
 
 impl Found {
-    /// Adds a page, or fills in the title and snippet of one already found. Returns its index,
-    /// or `None` for a page without a URL.
     fn page(&mut self, url: &str, title: &str, snippet: &str) -> Option<usize> {
         let url = url.trim();
         if url.is_empty() {
@@ -562,8 +531,6 @@ impl Found {
     }
 }
 
-/// The `web_search` result text of a native search: the sources as
-/// [`format_search_results`] numbers them, then the model's account of them.
 #[must_use]
 pub fn format_native_results(found: &NativeResults) -> String {
     match (found.sources.is_empty(), found.answer.is_empty()) {
@@ -640,7 +607,6 @@ mod tests {
             ),
             Some(N::Gemini)
         );
-        // Any other host is tried as OpenAI is.
         for url in [
             "https://api.deepseek.com/v1",
             "http://localhost:11434/v1",

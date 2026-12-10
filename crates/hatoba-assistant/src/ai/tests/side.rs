@@ -1,5 +1,3 @@
-//! Side questions (AI-42).
-
 use super::*;
 
 fn streamed_text(events: &[AiSideEvent]) -> String {
@@ -12,10 +10,6 @@ fn streamed_text(events: &[AiSideEvent]) -> String {
         .collect()
 }
 
-/// AI-42 while an approval card waits: the request is the turn's next request, where each call
-/// without a result gets one for this request only (the call whose card waits says so), and the
-/// question comes last. Nothing is stored, the turn keeps waiting, and its next request carries
-/// neither the question nor those results.
 #[tokio::test]
 async fn a_side_question_leaves_a_waiting_turn_alone() {
     let f = Fixture::new(vec![
@@ -36,7 +30,6 @@ async fn a_side_question_leaves_a_waiting_turn_alone() {
     assert_eq!(answer.text, "It deletes /tmp/build and everything in it.");
     assert_eq!(answer.finish, AiFinish::Stop);
     assert_eq!(streamed_text(&events), answer.text);
-    // Nothing stored, and the turn still waits for its calls.
     assert_eq!(f.entries(&conv).len(), 2);
     assert!(f.manager.is_running(&conv));
     assert!(!kinds(&sink.events()).contains(&"turn_ended"));
@@ -69,10 +62,6 @@ async fn a_side_question_leaves_a_waiting_turn_alone() {
     assert_eq!(f.entries(&conv).len(), 5);
 }
 
-/// AI-42 with no turn running: the next message's request with the question after it. A call
-/// that has no result goes as cancelled, as in the next request, and still has none stored; the
-/// question starts with the notes the next message would start with (§13.3), and the stored
-/// entries carry none.
 #[tokio::test]
 async fn a_side_question_of_an_idle_conversation_stores_nothing() {
     let f = Fixture::new(vec![
@@ -81,7 +70,6 @@ async fn a_side_question_of_an_idle_conversation_stores_nothing() {
     ])
     .await;
     let (conv, _) = f.exchange(None, "uptime?", f.context()).await;
-    // A reply the user stopped, its call left without a result, as after a crash.
     append(
         &mut lock(&f.vault),
         &conv,
@@ -132,8 +120,6 @@ async fn a_side_question_of_an_idle_conversation_stores_nothing() {
     );
 }
 
-/// AI-42: a side question splits off the attachment blocks the input area adds with the block
-/// parser messages use; text that starts with a note is typed, since only Hatoba writes notes.
 #[test]
 fn a_side_question_keeps_its_attachments_apart_from_the_question() {
     let pasted = "<pasted_text lines=\"1\">\nerror 42\n</pasted_text>\n\n";
@@ -147,9 +133,6 @@ fn a_side_question_keeps_its_attachments_apart_from_the_question() {
     assert_eq!(side_parts(&noted), ("", noted.as_str()));
 }
 
-/// AI-42 during a turn: only the calls of the turn's newest response get a result that says they
-/// wait. A call of an older response without a result, as one merged from another device, goes
-/// as cancelled, as in the turn's own requests.
 #[tokio::test]
 async fn a_side_question_cancels_the_open_calls_of_older_responses() {
     let f = Fixture::new(vec![
@@ -161,7 +144,6 @@ async fn a_side_question_cancels_the_open_calls_of_older_responses() {
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
     let response = entry_id(sink.entries().last().unwrap()).to_owned();
-    // Another device's reply, which sorts before the turn's response and whose call has no result.
     let stale = AiEntry::assistant(
         0,
         AssistantEntry {
@@ -195,9 +177,6 @@ async fn a_side_question_cancels_the_open_calls_of_older_responses() {
     assert!(f.manager.is_running(&conv));
 }
 
-/// AI-42: an answer that calls tools is dropped (nothing runs or is stored), the panel is told to
-/// discard what streamed, and the question goes once more without tools, with the system prompt
-/// that says why. When that answer calls tools too, the question fails.
 #[tokio::test]
 async fn a_side_answer_that_calls_tools_is_asked_again_without_tools() {
     let f = Fixture::new(vec![
@@ -239,13 +218,9 @@ async fn a_side_answer_that_calls_tools_is_asked_again_without_tools() {
     let err = answer.unwrap_err();
     assert_eq!(err.code, ErrorCode::Ai);
     assert_eq!(f.requests().await.len(), 5);
-    // The calls never ran and were never stored.
     assert_eq!(f.entries(&conv).len(), 2);
 }
 
-/// AI-42: Stop on a side question stops only it, and only the question it names; a newer side
-/// question replaces it, stopping the turn leaves it running, and the lock stops it. It is
-/// refused while the conversation is compacting.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_side_question_stops_on_its_own() {
     let slow = || answer("slow").set_delay(Duration::from_secs(30));
@@ -269,7 +244,6 @@ async fn a_side_question_stops_on_its_own() {
         assert!(!side.is_finished());
     };
 
-    // Stop names the question it stops.
     let side = f.spawn_side(&conv, 1, "what is it doing?");
     f.wait_for_requests(2).await;
     f.manager.side_stop(&conv, 2);
@@ -278,8 +252,6 @@ async fn a_side_question_stops_on_its_own() {
     stopped(tokio::time::timeout(within, side).await.unwrap().unwrap());
     assert!(f.manager.is_running(&conv));
 
-    // A newer side question replaces the one on its way, and a stop meant for that one, which
-    // arrives late, leaves the newer one alone.
     let first = f.spawn_side(&conv, 2, "first");
     f.wait_for_requests(3).await;
     let second = f.spawn_side(&conv, 3, "second");
@@ -288,7 +260,6 @@ async fn a_side_question_stops_on_its_own() {
     f.manager.side_stop(&conv, 2);
     still_running(&second).await;
 
-    // Stopping the turn leaves it running; the lock stops it.
     f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
     still_running(&second).await;
@@ -296,7 +267,6 @@ async fn a_side_question_stops_on_its_own() {
     stopped(tokio::time::timeout(within, second).await.unwrap().unwrap());
     assert!(f.manager.0.ops.lock().unwrap().is_empty());
 
-    // Compacting.
     let compaction = f.manager.start_compaction(&conv);
     let (answer, _) = f.side(&conv, "now?", None).await;
     assert_eq!(answer.unwrap_err().code, ErrorCode::InvalidInput);
@@ -304,8 +274,6 @@ async fn a_side_question_stops_on_its_own() {
     assert!(!f.manager.is_compacting(&conv));
 }
 
-/// AI-42: a Compact counts as compacting from its start until the summary is stored, so a side
-/// question asked meanwhile is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_side_question_is_refused_while_the_conversation_compacts() {
     let f = Fixture::new(vec![
@@ -336,8 +304,6 @@ async fn a_side_question_is_refused_while_the_conversation_compacts() {
     assert_eq!(answer.unwrap().text, "After.");
 }
 
-/// AI-42: the automatic compactions count too (AI-22), the one before a message that would fill
-/// the context and the one between tool calls, so a side question asked during either is refused.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_side_question_is_refused_while_the_context_is_compacted_automatically() {
     let f = Fixture::new(vec![
@@ -354,7 +320,6 @@ async fn a_side_question_is_refused_while_the_context_is_compacted_automatically
         assert_eq!(answer.unwrap_err().code, ErrorCode::InvalidInput);
     };
 
-    // Before the message.
     let (send, sink) = spawn_send(&f, &conv, &"disk ".repeat(720));
     f.wait_for_requests(2).await;
     refused().await;
@@ -362,7 +327,7 @@ async fn a_side_question_is_refused_while_the_context_is_compacted_automatically
     sink.done_with(AiFinish::ToolCalls).await;
     assert!(!f.manager.is_compacting(&conv));
 
-    // Between tool calls: the screen alone is about 1,000 tokens.
+    // The screen alone is about 1,000 tokens.
     f.result(&conv, "c1", AiToolStatus::Ok, &"z".repeat(4_000), None)
         .await
         .unwrap();
@@ -373,9 +338,6 @@ async fn a_side_question_is_refused_while_the_context_is_compacted_automatically
     assert!(!f.manager.is_compacting(&conv));
 }
 
-/// AI-42 on Anthropic: a side question asks for as much output as the conversation's next
-/// request, unlike a Compact request (AI-21), so that its answer is not cut short when thinking is
-/// on or the model's context window is small.
 #[tokio::test]
 async fn an_anthropic_side_question_asks_for_as_much_output_as_the_next_request() {
     let server = MockServer::start().await;

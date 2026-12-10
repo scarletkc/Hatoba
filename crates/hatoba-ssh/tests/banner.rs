@@ -5,8 +5,11 @@
 mod common;
 
 use std::borrow::Cow;
+use std::io;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -17,42 +20,40 @@ use hatoba_ssh::{
 };
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{Auth, Config, Handler, PublicKeyOffer};
-use russh::{MethodKind, MethodSet, SshId};
-use tokio::net::TcpListener;
+use russh::{MethodKind, MethodSet, Preferred, SshId, cipher};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::net::{TcpListener, TcpStream};
+use tokio::time::Sleep;
 use zeroize::Zeroizing;
 
 const CHECK: &str = "# Tailscale SSH requires an additional check.\r\n\
                      # To authenticate, visit: https://login.tailscale.com/a/1234\r\n";
 
-/// The request the server holds.
 #[derive(Clone, Copy)]
 enum Held {
-    /// The "none" probe, which it then lets through.
     None,
-    /// The public key request, after rejecting "none" at once.
     PublicKey,
 }
 
 struct HoldingHandler {
     held: Held,
     hold: Duration,
+    banner_next: Arc<AtomicBool>,
 }
 
 impl Handler for HoldingHandler {
     type Error = russh::Error;
 
     async fn authentication_banner(&mut self) -> Result<Option<String>, Self::Error> {
+        self.banner_next.store(true, Ordering::SeqCst);
         Ok(Some(CHECK.to_owned()))
     }
 
     async fn auth_none(&mut self, _user: &str) -> Result<Auth, Self::Error> {
-        match self.held {
-            Held::None => {
-                tokio::time::sleep(self.hold).await;
-                Ok(Auth::Accept)
-            }
-            Held::PublicKey => Ok(Auth::reject()),
-        }
+        Ok(match self.held {
+            Held::None => Auth::Accept,
+            Held::PublicKey => Auth::reject(),
+        })
     }
 
     async fn auth_publickey_offered(
@@ -65,7 +66,66 @@ impl Handler for HoldingHandler {
     }
 }
 
-/// A server that sends [`CHECK`] and lets the `held` request through after `hold`.
+/// russh's server writes the banner in one piece with its answer to the request the banner came
+/// with, so a handler that waits holds the banner back too. This sends the banner at once and what
+/// follows it after `hold`. It finds the end of the banner's packet from the packet length, which
+/// AES-GCM leaves unencrypted.
+struct HoldAfterBanner {
+    stream: TcpStream,
+    banner_next: Arc<AtomicBool>,
+    hold: Duration,
+    banner_left: usize,
+    held: Option<Pin<Box<Sleep>>>,
+}
+
+const GCM_TAG_LEN: usize = 16;
+
+impl AsyncWrite for HoldAfterBanner {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let this = &mut *self;
+        if this.banner_next.swap(false, Ordering::SeqCst) {
+            let length = u32::from_be_bytes(buf[..4].try_into().unwrap()) as usize;
+            this.banner_left = 4 + length + GCM_TAG_LEN;
+        }
+        if this.banner_left > 0 {
+            let banner = &buf[..this.banner_left.min(buf.len())];
+            let written = ready!(Pin::new(&mut this.stream).poll_write(cx, banner))?;
+            this.banner_left -= written;
+            if this.banner_left == 0 {
+                this.held = Some(Box::pin(tokio::time::sleep(this.hold)));
+            }
+            return Poll::Ready(Ok(written));
+        }
+        if let Some(held) = &mut this.held {
+            ready!(held.as_mut().poll(cx));
+            this.held = None;
+        }
+        Pin::new(&mut this.stream).poll_write(cx, buf)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+}
+
+impl AsyncRead for HoldAfterBanner {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
 async fn start_holding(held: Held, hold: Duration) -> u16 {
     let key = PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
     let config = Arc::new(Config {
@@ -74,6 +134,10 @@ async fn start_holding(held: Held, hold: Duration) -> u16 {
         auth_rejection_time: Duration::from_millis(20),
         auth_rejection_time_initial: Some(Duration::ZERO),
         server_id: SshId::Standard(Cow::Borrowed("SSH-2.0-HatobaMock_1.0 holding")),
+        preferred: Preferred {
+            cipher: Cow::Borrowed(&[cipher::AES_256_GCM]),
+            ..Preferred::DEFAULT
+        },
         ..Config::default()
     });
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -82,7 +146,22 @@ async fn start_holding(held: Held, hold: Duration) -> u16 {
         while let Ok((stream, _)) = listener.accept().await {
             let config = config.clone();
             tokio::spawn(async move {
-                let handler = HoldingHandler { held, hold };
+                let banner_next = Arc::new(AtomicBool::new(false));
+                let handler = HoldingHandler {
+                    held,
+                    hold,
+                    banner_next: Arc::clone(&banner_next),
+                };
+                let stream = HoldAfterBanner {
+                    stream,
+                    banner_next,
+                    hold: match held {
+                        Held::None => hold,
+                        Held::PublicKey => Duration::ZERO,
+                    },
+                    banner_left: 0,
+                    held: None,
+                };
                 if let Ok(running) = russh::server::run_stream(config, stream, handler).await {
                     let _ = running.await;
                 }
@@ -92,7 +171,6 @@ async fn start_holding(held: Held, hold: Duration) -> u16 {
     port
 }
 
-/// Sets its flag when dropped.
 struct Flag(Arc<AtomicBool>);
 
 impl Drop for Flag {
@@ -101,8 +179,6 @@ impl Drop for Flag {
     }
 }
 
-/// Records the banners. `show` says whether someone sees them; `give_up` how long they wait on
-/// one before giving up (`None`: until the server answers).
 struct Shows {
     show: bool,
     give_up: Option<Duration>,

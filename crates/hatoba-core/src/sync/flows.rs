@@ -1,5 +1,3 @@
-//! The user-facing sync flows (spec §6.6) built on [`SyncBackend`] and the vault.
-//!
 //! Every flow follows the same discipline: lock the shared vault only for short local steps,
 //! never across a network `await`, and run Argon2 inside `spawn_blocking`.
 //!
@@ -31,7 +29,6 @@ use crate::sync::engine::{SyncOptions, find_remote_item, sync_round};
 use crate::sync::{SharedVault, SyncConfig, lock_vault};
 use crate::vault::{PasswordChange, Vault};
 
-/// Runs CPU-heavy work (Argon2) off the async executor.
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
     tokio::task::spawn_blocking(f)
         .await
@@ -43,7 +40,6 @@ fn with_vault<T>(vault: &SharedVault, f: impl FnOnce(&mut Vault) -> Result<T>) -
     f(&mut guard)
 }
 
-/// Seals `{"name":…,"platform":…}` for the login request.
 fn seal_device(key: &[u8; 32], device_id: &str, info: &DeviceInfo) -> Result<String> {
     let plain = Zeroizing::new(serde_json::to_vec(info)?);
     Ok(seal(key, &Aad::device(device_id), &plain)?.to_json())
@@ -61,25 +57,13 @@ fn device_login(key: &[u8; 32], device_id: &str, info: &DeviceInfo) -> Result<De
     })
 }
 
-// ---- flow A: first device enables sync ------------------------------------------------------
-
-/// Flow A: publishes this device's vault to an empty remote and uploads everything.
-///
-/// 1. `health`: for an empty remote, every local item is re-queued as new (revision 0), then
-///    `setup` runs with this vault's metadata, `auth_key` and sealed-then-unsealed
-///    `recovery_auth`. A remote that already holds *this* vault (an earlier attempt set it up,
-///    then failed or lost the response) is adopted instead, and any other vault yields
-///    [`Error::RemoteInitialized`] (flow C, [`join_remote_vault`], joins one).
-/// 2. `login`, a check that the remote's wrapped vault keys are this vault's, then a full round.
+/// For an empty remote, every local item is re-queued as new (revision 0) before `setup` runs. A
+/// remote that already holds *this* vault (an earlier attempt set it up, then failed or lost the
+/// response) is adopted instead, and any other vault yields [`Error::RemoteInitialized`] (flow C,
+/// [`join_remote_vault`], joins one).
 ///
 /// A call that fails at any point after `setup` can therefore be retried with the same arguments.
-/// The vault must be unlocked. `setup_token` is the Worker's `SETUP_TOKEN` (`None` for D1 mode).
-/// The caller stores the returned session in the OS credential store and records the backend
-/// with `Vault::set_sync_config`.
-///
-/// # Errors
-/// [`Error::Locked`], [`Error::WrongPassword`], [`Error::Throttled`], [`Error::RemoteInitialized`],
-/// [`Error::InvalidSetupToken`], [`Error::RecoveryMaterialMissing`], transport errors.
+/// `setup_token` is the Worker's `SETUP_TOKEN` (`None` for D1 mode).
 pub async fn enable_sync(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -152,18 +136,14 @@ async fn ensure_own_kdf(backend: &dyn SyncBackend, local: &crate::vault::LocalMe
     }
 }
 
-// ---- authentication shared by flows B and "sign in again" -----------------------------------
-
-/// Result of authenticating against an initialised remote.
 struct Authenticated {
     session: Session,
     meta: VaultMeta,
     vault_key: Key32,
 }
 
-/// `prelogin` → derive keys → `login` → `fetch_vault` → unwrap the vault key → `login` again with
-/// the properly sealed device name. KDF parameters from the server are validated (never weaker
-/// than the spec defaults) *before* any key is derived from the password.
+/// KDF parameters from the server are validated (never weaker than the spec defaults) *before* any
+/// key is derived from the password.
 async fn authenticate(
     backend: &dyn SyncBackend,
     password: &str,
@@ -205,15 +185,6 @@ async fn authenticate(
     })
 }
 
-// ---- flow B: new device joins -------------------------------------------------------------
-
-/// Flow B: sets up this (empty) device from an existing remote vault.
-///
-/// Derives keys from the remote's salt and the master password, logs in, unwraps the vault key
-/// with `enc_key`, reads the remote's settings item, and writes the vault metadata locally under
-/// the device id it signed in with, together with `config` and those settings, in one
-/// transaction. The vault is left unlocked and the local master password becomes the remote one.
-///
 /// Settings are one item that conflicts resolve as a whole (§6.4). Without the remote's, a
 /// settings edit made before the first pull would start from the defaults and, being newer,
 /// replace the remote's settings on every device. Reading them pages through the remote once.
@@ -224,10 +195,6 @@ async fn authenticate(
 /// Other items are not pulled here: the caller stores the returned session and then runs an
 /// ordinary sync round. Once this returns, the device is a configured sync device, so an
 /// interrupted first pull resumes from the saved cursor on the next round, also after a restart.
-///
-/// # Errors
-/// [`Error::VaultAlreadyInitialized`], [`Error::RemoteNotInitialized`], [`Error::WrongPassword`],
-/// [`Error::WeakKdfParams`], transport errors.
 pub async fn restore_from_cloud(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -256,23 +223,16 @@ pub async fn restore_from_cloud(
     Ok(auth.session)
 }
 
-/// The result of [`join_remote_vault`].
 #[derive(Debug)]
 pub struct Joined {
-    /// The session to store in the OS credential store.
     pub session: Session,
     /// The remote was another vault, so the local data now uses its vault key. Whatever still
     /// holds the old key (biometric unlock) no longer works.
     pub rekeyed: bool,
 }
 
-/// Flow C: connects this device's vault to a remote that already holds a vault.
-///
-/// Signs in with the remote's master password under this device's id, reads the remote's
-/// settings item, then merges locally in one transaction (see `Vault::join_remote_vault`): a
-/// remote that holds this same vault is reconciled item by item, and any other vault receives
-/// every local item as a new one and replaces the local settings with its own. Either way the
-/// local master password becomes the remote's and `config` is recorded. The vault must be
+/// A remote that holds this same vault is reconciled item by item, and any other vault receives
+/// every local item as a new one and replaces the local settings with its own. The vault must be
 /// unlocked and have no sync configured, which is checked again in the commit: a setup that
 /// finished meanwhile makes the join fail rather than move a syncing vault to another key.
 ///
@@ -282,11 +242,6 @@ pub struct Joined {
 /// operation ended while signing in (a lock, say), leaves the vault as it was. Nothing is pushed
 /// here: the caller then runs an ordinary sync round, which pulls the remote's items and uploads
 /// the local ones. An interrupted round resumes like any other.
-///
-/// # Errors
-/// [`Error::Locked`], [`Error::SyncAlreadyConfigured`], [`Error::RemoteNotInitialized`],
-/// [`Error::WrongPassword`], [`Error::WeakKdfParams`], transport errors, and whatever
-/// `keep_credentials` returns.
 pub async fn join_remote_vault(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -317,7 +272,6 @@ pub async fn join_remote_vault(
     })
 }
 
-/// Flow C's precondition: an unlocked vault with no sync configured.
 fn joinable(v: &Vault) -> Result<()> {
     if !v.is_unlocked() {
         Err(Error::Locked)
@@ -328,15 +282,9 @@ fn joinable(v: &Vault) -> Result<()> {
     }
 }
 
-/// Signs in again after the session expired or was revoked ("authentication expired").
-///
-/// Works whether the vault is locked or not. The remote must hold *this* vault
-/// ([`Error::VaultMismatch`] otherwise). If the master password was changed on another device,
-/// the new password's metadata is adopted locally, so the local password changes too.
-///
-/// # Errors
-/// [`Error::WrongPassword`], [`Error::VaultMismatch`], [`Error::VaultNotInitialized`], transport
-/// errors.
+/// Works whether the vault is locked or not. The remote must hold *this* vault. If the master
+/// password was changed on another device, the new password's metadata is adopted locally, so the
+/// local password changes too.
 pub async fn sign_in(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -373,8 +321,6 @@ fn local_view(remote: &VaultMeta) -> crate::vault::LocalMeta {
     }
 }
 
-// ---- password change and recovery -----------------------------------------------------------
-
 fn meta_update(change: &PasswordChange) -> VaultMetaUpdate {
     VaultMetaUpdate {
         kdf_salt: change.kdf_salt_b64.clone(),
@@ -385,14 +331,8 @@ fn meta_update(change: &PasswordChange) -> VaultMetaUpdate {
     }
 }
 
-/// Changes the master password locally *and* on the remote (VAULT-05).
-///
 /// The remote is updated first, so a failure leaves both sides on the old password. Other devices'
 /// sessions are revoked by the server and must sign in again with the new password.
-///
-/// # Errors
-/// [`Error::WrongPassword`], [`Error::Throttled`], [`Error::EmptyPassword`],
-/// [`Error::Unauthorized`], transport errors.
 pub async fn change_password_remote(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -409,10 +349,6 @@ pub async fn change_password_remote(
     with_vault(vault, |v| v.commit_password_change(&change))
 }
 
-/// Replaces the recovery code locally and on the remote. Returns the new code, to be shown once.
-///
-/// # Errors
-/// As [`change_password_remote`].
 pub async fn rotate_recovery_remote(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -442,17 +378,9 @@ pub async fn rotate_recovery_remote(
     Ok(staged.code)
 }
 
-/// Resets the master password with the recovery code against the remote (VAULT-06).
-///
 /// Works on a device that already has the vault and on a fresh install (where it also restores
-/// the vault, like flow B). Steps: `POST /v1/recover` proves possession of the code and returns
-/// the recovery-wrapped vault key plus a restricted session; the new password's keys are derived;
-/// `PUT /v1/vault/password` installs them (revoking all sessions); the local vault is updated and
-/// unlocked; finally a normal login with the new password and a sync round.
-///
-/// # Errors
-/// [`Error::WrongRecoveryCode`], [`Error::VaultMismatch`], [`Error::EmptyPassword`],
-/// [`Error::WeakKdfParams`], transport errors.
+/// the vault, like flow B). `PUT /v1/vault/password` installs the new password's keys, revoking all
+/// sessions.
 pub async fn recover_remote(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -517,31 +445,19 @@ pub async fn recover_remote(
     Ok(session)
 }
 
-// ---- device management ----------------------------------------------------------------------
-
-/// A device as shown in "Settings → Cloud sync → Devices".
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeviceEntry {
     pub device_id: String,
     /// Decrypted device name, if it could be read (a device that has not finished signing in
     /// shows `None`).
     pub name: Option<String>,
-    /// Decrypted platform label.
     pub platform: Option<String>,
-    /// First login, Unix ms.
     pub created_at: i64,
-    /// Last request, Unix ms.
     pub last_seen: i64,
-    /// Session expiry, Unix ms.
     pub expires_at: i64,
-    /// Whether this is the calling device.
     pub current: bool,
 }
 
-/// Lists signed-in devices with their names decrypted locally.
-///
-/// # Errors
-/// [`Error::Locked`] (names need the vault key), [`Error::Unauthorized`], transport errors.
 pub async fn devices(vault: &SharedVault, backend: &dyn SyncBackend) -> Result<Vec<DeviceEntry>> {
     let key = with_vault(vault, |v| v.vault_key_copy())?;
     let remote = backend.devices().await?;
@@ -562,10 +478,6 @@ pub async fn devices(vault: &SharedVault, backend: &dyn SyncBackend) -> Result<V
         .collect())
 }
 
-/// Signs a device out everywhere (its sessions are deleted on the server).
-///
-/// # Errors
-/// [`Error::Unauthorized`], transport errors.
 pub async fn revoke_device(backend: &dyn SyncBackend, device_id: &str) -> Result<()> {
     backend.revoke_device(device_id).await
 }

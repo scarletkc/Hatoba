@@ -15,6 +15,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Global | グローバル |
 | This Computer | このコンピューター |
 | Applies To | 適用先 |
+| Description | 説明 |
+| Read when needed | 必要時に読む |
 
 ## `references/ai-settings.md`
 

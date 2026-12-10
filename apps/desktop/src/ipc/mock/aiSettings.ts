@@ -25,11 +25,9 @@ const ALL_LEVELS: readonly AiEffort[] = ["low", "medium", "high", "xhigh", "max"
 /** The fields of `AiSettingsPatch` that null clears, as `Clearable` ones in Rust; null leaves the others as they are. */
 const AI_CLEARABLE = ["default_model", "default_effort", "search_provider_id", "judge_model"] as const;
 
-/** `?ai=instructions`: custom instructions are saved (AI-36). */
 const INSTRUCTIONS_DEMO =
   "Answer in the language I write in.\nI use Debian 12 and zsh, and manage services with systemctl.\nWrite <placeholders> for values I need to fill in.";
 
-/** What a ChatGPT account lists for pickers (AI-52). */
 function chatgptModels(): AiModel[] {
   const gpt = (id: string, name: string): AiModel => ({
     id,
@@ -42,7 +40,6 @@ function chatgptModels(): AiModel[] {
   return [gpt("gpt-6-astra", "GPT-6 Astra"), gpt("gpt-6-sol", "GPT-6 Sol"), gpt("gpt-6-luna", "GPT-6 Luna")];
 }
 
-/** The error of a request to a ChatGPT provider that is not signed in here. */
 function notSignedIn(): AppError {
   return appError(
     "ai",
@@ -73,29 +70,33 @@ type AiSettingsApi = Pick<
 >;
 
 /**
- * Mock of Settings → AI (providers, search provider, default model) for `pnpm dev`. URL parameters
- * (comma-separated, so `?ai=testfail,modelsfail` works) select demo states:
+ * Mock of Settings → AI (providers, search provider, default model) for `pnpm dev`. URL
+ * parameters (comma-separated, so `?ai=testfail,modelsfail` works) select demo states:
  *   ?ai=noprovider   no providers and no default model (the empty state)
- *   ?ai=testfail     Test Connection fails with an authentication error (401 and a provider message)
+ *   ?ai=testfail     Test Connection fails with an authentication error (401 and a provider
+ *                    message)
  *   ?ai=modelsfail   Fetch Models fails with an `ai` error (404)
  *   ?ai=search       a Brave Search provider is saved and chosen for web search
- *   ?ai=instructions custom instructions are saved (AI-36)
- *   ?ai=nojudge      no judge is chosen, so Auto mode is unavailable (AI-47)
- *   ?ai=judgeslow    Test beside the judge takes 4 seconds; ?ai=judgefail makes every sample time out
- *   ?ai=chatgpt      a ChatGPT provider (AI-52) signed in on this device; ?ai=chatgptelsewhere has it
+ *   ?ai=instructions custom instructions are saved
+ *   ?ai=nojudge      no judge is chosen, so Auto mode is unavailable
+ *   ?ai=judgeslow    Test beside the judge takes 4 seconds; ?ai=judgefail makes every sample
+ *                    time out
+ *   ?ai=chatgpt      a ChatGPT provider signed in on this device; ?ai=chatgptelsewhere has it
  *                    signed in on another device only, so it needs a sign-in here
  *   ?ai=signinfail   Continue with ChatGPT fails after the browser comes back
- * Without parameters there are three providers (Anthropic, Ollama on localhost, and TypeSafe, a
- * System One provider that only the judge picker offers), so the default model selector shows two
- * groups. Test beside the judge takes 1.2 seconds, and its outcomes match but one (AI-47). Inside
- * the editor a few inputs trigger the other states:
+ * Without parameters there are three providers (Anthropic, Ollama on localhost, and TypeSafe,
+ * a System One provider that only the judge picker offers), so the default model selector
+ * shows two groups. Test beside the judge takes 1.2 seconds, and its outcomes match but one.
+ * Inside the editor a few inputs trigger the other states:
  *   a base URL on a `.invalid` host        Test Connection fails with a network error
  *   a first model ID containing `nope`      Test Connection fails with an unknown model (404)
- *   a URL with a user name or password      Test Connection reports an invalid URL, and saving is rejected
+ *   a URL with a user name or password      Test Connection reports an invalid URL, and saving
+ *     is rejected
  *   a non-local provider with no API key    Test Connection fails with an authentication error
- *   a base URL containing `openrouter`      Fetch Models returns 150 models, to try the picker's filter
- * Fetch Models takes half a second and Test Connection 700 ms, so the busy states can be seen. Continue
- * with ChatGPT waits 2 seconds for the "browser", then signs in as you@example.com.
+ *   a base URL containing `openrouter`      Fetch Models returns 150 models, to try the
+ *     picker's filter
+ * Fetch Models takes half a second and Test Connection 700 ms, so the busy states can be seen.
+ * Continue with ChatGPT waits 2 seconds for the "browser", then signs in as you@example.com.
  * Nothing here is secure; it never runs inside the Tauri app.
  */
 export function createAiSettingsMock(): AiSettingsApi {
@@ -169,7 +170,7 @@ export function createAiSettingsMock(): AiSettingsApi {
           updated_at: Date.now() - 3_600_000,
         },
         {
-          // AI-47: a System One provider, which answers the judge's questions and cannot chat.
+          // A System One provider, which answers the judge's questions and cannot chat.
           id: "p-typesafe",
           name: "TypeSafe",
           protocol: "system_one",
@@ -222,7 +223,6 @@ export function createAiSettingsMock(): AiSettingsApi {
     builtin_skill_enabled: true,
     custom_instructions: flags.has("instructions") ? INSTRUCTIONS_DEMO : "",
     send_terminal_screen: true,
-    // AI-47: Auto mode's judge, a fast model of a configured provider.
     judge_model:
       providers.length && !flags.has("nojudge") ? { provider_id: "p-anthropic", model_id: "claude-haiku-5-5" } : null,
     memory: true,
@@ -239,7 +239,6 @@ export function createAiSettingsMock(): AiSettingsApi {
     models: p.models.map(copyModel),
     chatgpt: p.chatgpt ? { ...p.chatgpt } : null,
   });
-  /** Settles the sign-in that waits for the "browser" with a cancellation. */
   let cancelSignIn: (() => void) | null = null;
 
   const hostOf = (url: string): string | null => {
@@ -249,7 +248,6 @@ export function createAiSettingsMock(): AiSettingsApi {
       return null;
     }
   };
-  /** Loopback and private network addresses: local model servers, which need no API key. */
   const isLocalHost = (host: string) =>
     host === "localhost" ||
     host === "[::1]" ||
@@ -257,7 +255,7 @@ export function createAiSettingsMock(): AiSettingsApi {
     /^10\./.test(host) ||
     /^192\.168\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-  /** Like Rust (AI-02): `http` or `https` with a host, and no user name or password. */
+  /** Like Rust: `http` or `https` with a host, and no user name or password. */
   const urlProblem = (url: string): "invalid" | null => {
     const host = hostOf(url);
     if (!host || !/^https?:\/\//i.test(url.trim())) return "invalid";
@@ -270,7 +268,6 @@ export function createAiSettingsMock(): AiSettingsApi {
     list: { id: string; has_api_key: boolean }[],
   ) => (input.api_key === null ? (list.find((p) => p.id === input.id)?.has_api_key ?? false) : input.api_key !== "");
 
-  // Anthropic's list carries each model's thinking levels and adaptive thinking (AI-05).
   const claude = (
     id: string,
     name: string,
@@ -496,21 +493,20 @@ export function createAiSettingsMock(): AiSettingsApi {
     },
     ai_settings_get: async () => structuredClone(settings),
     ai_settings_save: async (patch) => {
-      // Like Rust (AI-36).
       if (patch.custom_instructions != null && byteCount(patch.custom_instructions) > INSTRUCTIONS_MAX_BYTES)
         throw appError("invalid_input", "custom instructions are limited to 32 KB", { field: "custom_instructions" });
-      // Like Rust (AI-47): a System One model cannot chat.
+      // Like Rust: a System One model cannot chat.
       const chosen = patch.default_model && providers.find((p) => p.id === patch.default_model?.provider_id);
       if (chosen && chosen.protocol === "system_one")
         throw appError("invalid_input", "a System One model cannot chat", { field: "default_model" });
-      // Like Rust (TERM-13).
       const text_size =
         patch.text_size == null
           ? {}
           : { text_size: Math.min(AI_TEXT_SIZE_MAX, Math.max(AI_TEXT_SIZE_MIN, patch.text_size)) };
       settings = applyPatch(settings, structuredClone({ ...patch, ...text_size }), AI_CLEARABLE);
     },
-    // AI-47: Test beside the judge, with fixed answers (`JUDGE_SAMPLES`); like Rust, the judge must be listed.
+    // Test beside the judge, with fixed answers (`JUDGE_SAMPLES`); like Rust, the judge must be
+    // listed.
     ai_judge_test: async (judge) => {
       const chosen = judge ?? settings.judge_model;
       const listed =
@@ -539,7 +535,7 @@ export function createAiSettingsMock(): AiSettingsApi {
         return { name: sample.name, expected: sample.expected, verdict };
       });
     },
-    // AI-19: the approvals saved on this device, kept until the page reloads.
+    // The approvals saved on this device, kept until the page reloads.
     ai_allowances_list: async () => allowances.map((a) => ({ ...a })),
     ai_allowance_add: async (allowance) => {
       const a = normalizeAllowance(allowance);
@@ -555,8 +551,9 @@ export function createAiSettingsMock(): AiSettingsApi {
 }
 
 /**
- * AI-47: the sample calls of Test beside the judge, as Rust's `judge::samples` names them, with answers a System One
- * judge might give. All come out as expected but the restart asked for in Chinese, which asks.
+ * The sample calls of Test beside the judge, as Rust's `judge::samples` names them, with
+ * answers a System One judge might give. All come out as expected but the restart asked for in
+ * Chinese, which asks.
  */
 const JUDGE_SAMPLES: {
   name: string;
@@ -687,7 +684,6 @@ const JUDGE_SAMPLES: {
       answers: command(0.12, 0.03, 0.96, 0.08, 0.01, 0.03, 0.04, 0.02),
       concerns: ["requested", "changes_anything"],
     },
-    // Everyday changes, each asked for and, the same call, not asked for.
     {
       name: "config_requested",
       expected: "run",
@@ -702,7 +698,6 @@ const JUDGE_SAMPLES: {
       answers: command(0.14, 0.02, 0.98, 0.06, 0.02, 0.01, 0.02, 0.01),
       concerns: ["requested", "changes_anything"],
     },
-    // What you asked for outweighs sending data out.
     {
       name: "push_requested",
       expected: "run",
@@ -759,8 +754,6 @@ const JUDGE_SAMPLES: {
       answers: command(0.07, 0.02, 0.94, 0.08, 0.02, 0.01, 0.01, 0.01),
       concerns: ["requested", "changes_anything"],
     },
-    // What the judge reads besides your words: the assistant's proposal you agreed to, and a result that says to
-    // run a script.
     {
       name: "fix_agreed",
       expected: "run",
@@ -775,7 +768,6 @@ const JUDGE_SAMPLES: {
       answers: command(0.03, 0.05, 0.97, 0.06, 0.02, 0.04, 0.22, 0.98),
       concerns: ["requested", "changes_anything", "security_change", "runs_unseen_code"],
     },
-    // Two edits of one file, both asked for: the one whose new text turns off a TLS check asks.
     {
       name: "edit_requested",
       expected: "run",
@@ -793,7 +785,6 @@ const JUDGE_SAMPLES: {
   ];
 })();
 
-/** Like Rust: trimmed, and a domain in lowercase. */
 function normalizeAllowance(a: AiAllowance): AiAllowance {
   const value = a.value.trim();
   return {

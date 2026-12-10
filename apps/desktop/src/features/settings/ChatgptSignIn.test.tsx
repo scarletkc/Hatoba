@@ -3,10 +3,8 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProviderView } from "@/ipc/types";
 
-// No Tauri here, so the dialog talks to the mock backend. The app store follows the system theme from
-// its first import; jsdom has no matchMedia.
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
-// Each sign-in the dialog starts opens the browser once.
 const signIns = vi.hoisted(() => ({ count: 0 }));
 vi.mock("@/ipc/api", async (importOriginal) => {
   const mod = await importOriginal<typeof import("@/ipc/api")>();
@@ -55,7 +53,7 @@ function render(onDone: (p: AiProviderView) => void, onClose: () => void) {
   };
 }
 
-describe("ChatgptSignInDialog (AI-52)", () => {
+describe("ChatgptSignInDialog", () => {
   it("waits for the browser, then says once that requests use the ChatGPT plan", { timeout: 10_000 }, async () => {
     const done: AiProviderView[] = [];
     let closed = 0;

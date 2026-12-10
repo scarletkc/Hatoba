@@ -2,11 +2,8 @@ import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import { useExitAnimation, useOverlaysLocked, windowSurface, type MenuAnchor } from "@hatoba/ui";
 
 /**
- * Placement and dismissal of a status bar popover: below its button and kept inside the window
- * (`Menu`'s rule), re-measured when anything in `measure` changes, and closed by a click outside it,
- * Escape, the window losing focus, or the vault locking. A click on an element matching `trigger`
- * is left to the button, which toggles the popover itself. `onClose` gets `true` when closed from
- * the keyboard, so typing can continue in the terminal. It animates out as it closes.
+ * A click on an element matching `trigger` is left to the button, which toggles the popover itself.
+ * `onClose` gets `true` when closed from the keyboard, so typing can continue in the terminal.
  */
 export function useStatusPopover(
   ref: RefObject<HTMLElement | null>,

@@ -1,14 +1,6 @@
-//! Deleting a host, group or key together with the items that refer to it.
-//!
-//! Each deletion repairs the references to the deleted item and tombstones what belongs to it,
-//! all in one store transaction: a failed write leaves the database and the item map as they
-//! were, and the item map changes only after the commit.
-//!
-//! - a host: hosts that jumped through it connect directly, and its port forwards and the AI
-//!   assistant's memories of it go with it;
-//! - a Telnet host: the AI assistant's memories of it go with it;
-//! - a group: its hosts, Telnet hosts and child groups move to the top level;
-//! - a key: hosts that signed in with it ask on every connection ([`HostAuth::Ask`]).
+//! Each deletion repairs the references to the deleted item and tombstones what belongs to it, all
+//! in one store transaction: a failed write leaves the database and the item map as they were, and
+//! the item map changes only after the commit.
 
 use zeroize::Zeroize;
 
@@ -18,12 +10,6 @@ use crate::store::{ItemRow, StoreOps};
 use crate::vault::{Vault, next_updated_at, seal_item};
 
 impl Vault {
-    /// Deletes a host, clears it as the jump host of other hosts and deletes its port forwards and
-    /// the AI assistant's memories of it (AI-53).
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] when `id` is not a host; storage errors, after
-    /// which nothing has changed.
     pub fn delete_host(&mut self, id: &str) -> Result<()> {
         self.live(id, Item::as_host)?;
         let puts = self
@@ -51,11 +37,6 @@ impl Vault {
         self.commit_cascade(puts, &deletes)
     }
 
-    /// Deletes a Telnet host and the AI assistant's memories of it (AI-53).
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] when `id` is not a Telnet host; storage errors,
-    /// after which nothing has changed.
     pub fn delete_telnet_host(&mut self, id: &str) -> Result<()> {
         self.live(id, Item::as_telnet_host)?;
         let mut deletes: Vec<String> = self
@@ -68,11 +49,6 @@ impl Vault {
         self.commit_cascade(Vec::new(), &deletes)
     }
 
-    /// Deletes a group and moves its hosts, Telnet hosts and child groups to the top level.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] when `id` is not a group; storage errors, after
-    /// which nothing has changed.
     pub fn delete_group(&mut self, id: &str) -> Result<()> {
         self.live(id, Item::as_group)?;
         let hosts = self
@@ -103,11 +79,6 @@ impl Vault {
         self.commit_cascade(puts, &[id.to_owned()])
     }
 
-    /// Deletes a key. Hosts that signed in with it ask on every connection instead.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] when `id` is not a key; storage errors, after
-    /// which nothing has changed.
     pub fn delete_key(&mut self, id: &str) -> Result<()> {
         self.live(id, Item::as_key)?;
         let puts = self
@@ -122,7 +93,6 @@ impl Vault {
         self.commit_cascade(puts, &[id.to_owned()])
     }
 
-    /// Checks that `id` is a live item of the kind `pick` accepts.
     fn live<T>(&self, id: &str, pick: impl Fn(&Item) -> Option<&T>) -> Result<()> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -133,8 +103,6 @@ impl Vault {
             .ok_or_else(|| Error::ItemNotFound(id.to_owned()))
     }
 
-    /// Writes `puts` as [`Vault::put`] does and tombstones `deletes` as [`Vault::delete`] does,
-    /// in one transaction, then applies both to the item map.
     pub(crate) fn commit_cascade(
         &mut self,
         mut puts: Vec<(String, Item)>,
@@ -253,7 +221,6 @@ mod tests {
             .collect()
     }
 
-    /// Marks every row pushed at revision 7, as after a sync, so a write shows in `dirty`.
     fn settle(vault: &Vault) {
         vault
             .store
@@ -262,7 +229,6 @@ mod tests {
             .unwrap();
     }
 
-    /// The ids whose rows differ between `before` and `after`.
     fn changed(
         before: &BTreeMap<String, ItemRow>,
         after: &BTreeMap<String, ItemRow>,
@@ -274,7 +240,6 @@ mod tests {
             .collect()
     }
 
-    /// Makes every write of the row `id` fail, as a full disk would.
     fn fail_writes_of(vault: &Vault, id: &str) {
         vault
             .store
@@ -316,8 +281,6 @@ mod tests {
             .unwrap();
     }
 
-    /// Runs `op` once with each of `written` failing and once with the commit failing: each time
-    /// it fails and neither the rows nor the item map change.
     fn assert_atomic(vault: &mut Vault, written: &[&str], op: impl Fn(&mut Vault) -> Result<()>) {
         let (rows_before, items_before) = (rows(vault), items(vault));
         for id in written {
@@ -400,7 +363,6 @@ mod tests {
         assert!(v.get(&other).is_some() && v.get(&other_forward).is_some());
         assert!(v.get(&other_memory).is_some() && v.get(&global_memory).is_some());
 
-        // The deletion is in the database, not only in the item map.
         let items_after = items(&v);
         v.lock();
         v.unlock(PW).unwrap();

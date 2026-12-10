@@ -1,5 +1,3 @@
-//! Built-in tool definitions and schemas (spec §13.4).
-
 use serde_json::{Value, json};
 
 use super::names::{
@@ -8,41 +6,30 @@ use super::names::{
 };
 use crate::chat::ToolDef;
 
-/// The most UTF-8 bytes the memories of one scope may hold together, names and contents (AI-53):
-/// the global memories, and those of each host and of each computer's local terminal.
+/// Counts what a scope's note shows: each memory's name, and its description when it has one,
+/// otherwise its content.
 pub const MAX_MEMORY_BYTES: usize = 16 * 1024;
-/// The longest memory name, in characters (AI-53).
+/// For the content of a memory with a description, which is not in the note. A `read` returns
+/// this much without cutting it ([`MAX_RESULT_CHARS`](super::MAX_RESULT_CHARS)).
+pub const MAX_MEMORY_CONTENT_BYTES: usize = 16 * 1024;
 pub const MAX_MEMORY_NAME_CHARS: usize = 100;
+pub const MAX_MEMORY_DESCRIPTION_CHARS: usize = 200;
 
-/// Which built-in tools a request offers. `fetch_url` is always offered; the others depend on
-/// the conversation (AI-09).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ToolSet {
-    /// The terminal tab's tools, when a connected tab is attached: `read_terminal`,
-    /// `run_command`, `send_input`, the file tools and the search tools.
     pub terminal: bool,
-    /// `web_search`, when a search provider is chosen or the chat provider has a search of its own
-    /// (AI-14).
     pub web_search: bool,
-    /// `read_skill`, when an enabled skill exists.
     pub read_skill: bool,
-    /// `memory`, while memory is on (AI-53).
     pub memory: bool,
-    /// Where the terminal tools act, which their descriptions say.
     pub place: ToolPlace,
 }
 
-/// Where the terminal tools act (§13.4, §7.5).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ToolPlace {
-    /// A host, over the tab's SSH connection.
     #[default]
     Ssh,
-    /// This computer, with its `sh`: macOS, Linux, or a WSL distribution.
     Local,
-    /// This computer, Windows itself: PowerShell, Command Prompt or Git Bash.
     LocalWindows,
-    /// A device over Telnet (TELNET-04): only its screen, with `read_terminal` and `send_input`.
     Telnet,
 }
 
@@ -51,7 +38,6 @@ impl ToolPlace {
         matches!(self, Self::Local | Self::LocalWindows)
     }
 
-    /// Where a tool's work happens: "on the tab's host" or "on this computer".
     fn on(self) -> &'static str {
         if self.local() {
             "on this computer"
@@ -60,8 +46,6 @@ impl ToolPlace {
         }
     }
 
-    /// How a tool runs apart from the shell, after "It runs": "on a separate exec channel" or
-    /// "apart from the terminal".
     fn apart(self) -> &'static str {
         if self.local() {
             "apart from the terminal"
@@ -70,7 +54,6 @@ impl ToolPlace {
         }
     }
 
-    /// What to do when permission is denied, for the file tools.
     fn without_sudo(self, verb: &str) -> String {
         match self {
             Self::LocalWindows => format!(
@@ -93,7 +76,6 @@ fn tool(name: &str, description: String, input_schema: Value) -> ToolDef {
     }
 }
 
-/// `read_terminal` (AI-09).
 fn read_terminal_tool() -> ToolDef {
     tool(
         READ_TERMINAL,
@@ -125,7 +107,6 @@ fn read_terminal_tool() -> ToolDef {
     )
 }
 
-/// `run_command` (AI-09).
 fn run_command_tool(place: ToolPlace) -> ToolDef {
     let (runs, apart, shared) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
@@ -188,8 +169,7 @@ fn run_command_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// `send_input` (AI-09). On a Telnet tab (TELNET-04) the text goes to a device's command line,
-/// which has no shell state to describe.
+/// On a Telnet tab the text goes to a device's command line, which has no shell state to describe.
 fn send_input_tool(telnet: bool) -> ToolDef {
     let (into, goes_to) = if telnet {
         (
@@ -240,7 +220,6 @@ fn send_input_tool(telnet: bool) -> ToolDef {
     )
 }
 
-/// `read_file` (AI-38).
 fn read_file_tool(place: ToolPlace) -> ToolDef {
     tool(
         READ_FILE,
@@ -279,7 +258,6 @@ fn read_file_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// `edit_file` (AI-39).
 fn edit_file_tool(place: ToolPlace) -> ToolDef {
     tool(
         EDIT_FILE,
@@ -322,7 +300,6 @@ fn edit_file_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// `write_file` (AI-40).
 fn write_file_tool(place: ToolPlace) -> ToolDef {
     tool(
         WRITE_FILE,
@@ -354,7 +331,6 @@ fn write_file_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// `grep` (AI-48).
 fn grep_tool(place: ToolPlace) -> ToolDef {
     let (searched, translated, needs_rg, skipped, sudo) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
@@ -479,7 +455,6 @@ fn grep_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// `glob` (AI-49).
 fn glob_tool(place: ToolPlace) -> ToolDef {
     let (found, absolute, skipped, sudo) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
@@ -537,7 +512,6 @@ fn glob_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// `web_search` (AI-14).
 fn web_search_tool() -> ToolDef {
     tool(
         WEB_SEARCH,
@@ -556,7 +530,6 @@ fn web_search_tool() -> ToolDef {
     )
 }
 
-/// `fetch_url` (AI-15).
 fn fetch_url_tool() -> ToolDef {
     tool(
         FETCH_URL,
@@ -589,7 +562,6 @@ fn fetch_url_tool() -> ToolDef {
     )
 }
 
-/// `read_skill` (AI-28).
 fn read_skill_tool() -> ToolDef {
     tool(
         READ_SKILL,
@@ -611,29 +583,35 @@ fn read_skill_tool() -> ToolDef {
     )
 }
 
-/// `memory` (AI-53).
 fn memory_tool() -> ToolDef {
     tool(
         MEMORY,
         format!(
-            "Save or delete one of your memories: notes for yourself that new conversations \
-             of the user start with, in a <memory> note. A global memory shows in every \
-             conversation; a host memory only in conversations on its host (a saved host or \
-             a computer's local terminal). `save` stores `content` under `name` in `scope`, \
-             replacing the memory of that name there if there is one; \
-             `delete` removes it. Keep a memory to a few lines on one subject. The global \
-             memories, and those of each host, hold at most {MAX_MEMORY_BYTES} bytes of \
-             UTF-8, names included. A change shows in new conversations, and in this one \
-             after it is compacted. It runs without asking."
+            "Save, read, edit or delete one of your memories: notes for yourself that new \
+             conversations of the user start with, in a <memory> note. A global memory shows \
+             in every conversation; a host memory only in conversations on its host (a saved \
+             host or a computer's local terminal). `save` stores `content` under `name` in \
+             `scope`, replacing the whole memory of that name there if there is one; `read` \
+             returns its content; `edit` replaces `old_string`, which must appear exactly once \
+             in the content, with `new_string`, or sets the description to `description`, or \
+             both, and keeps the rest of the memory; `delete` removes it. Keep a memory to a \
+             few lines on one subject, which the note shows in full. Give a longer one, such \
+             as how a host is deployed, a `description`: the note then shows the description \
+             instead of the content, which can take up to {MAX_MEMORY_CONTENT_BYTES} bytes of \
+             UTF-8 and which you read when you need it. The global memories, and those of each \
+             host, hold at most {MAX_MEMORY_BYTES} bytes of UTF-8 in the note: the names, the \
+             descriptions, and the content of memories without one. A change shows in new \
+             conversations, and in this one after it is compacted. It runs without asking."
         ),
         json!({
             "type": "object",
             "properties": {
                 "action": {
                     "type": "string",
-                    "enum": ["save", "delete"],
-                    "description": "save creates or replaces the memory `name`; delete \
-                                    removes it."
+                    "enum": ["save", "read", "edit", "delete"],
+                    "description": "save creates or replaces the memory `name`; read returns \
+                                    its content; edit changes part of its content or its \
+                                    description; delete removes it."
                 },
                 "scope": {
                     "type": "string",
@@ -650,9 +628,26 @@ fn memory_tool() -> ToolDef {
                          \"reply language\"."
                     )
                 },
+                "description": {
+                    "type": "string",
+                    "description": format!(
+                        "For save and edit: one line of at most {MAX_MEMORY_DESCRIPTION_CHARS} \
+                         characters that says what the memory holds, such as \"How web-1 is \
+                         deployed: services, paths, release steps\"."
+                    )
+                },
                 "content": {
                     "type": "string",
                     "description": "The memory's text, for save."
+                },
+                "old_string": {
+                    "type": "string",
+                    "description": "For edit: the exact text to replace."
+                },
+                "new_string": {
+                    "type": "string",
+                    "description": "For edit: the text to put in its place; empty to delete \
+                                    old_string."
                 }
             },
             "required": ["action", "scope", "name"]
@@ -660,7 +655,6 @@ fn memory_tool() -> ToolDef {
     )
 }
 
-/// `search_tools` (AI-45).
 fn search_tools() -> ToolDef {
     tool(
         SEARCH_TOOLS,
@@ -690,7 +684,6 @@ fn search_tools() -> ToolDef {
     )
 }
 
-/// `call_mcp_tool` (AI-45).
 fn call_mcp_tool() -> ToolDef {
     tool(
         CALL_MCP_TOOL,
@@ -716,10 +709,6 @@ fn call_mcp_tool() -> ToolDef {
     )
 }
 
-/// The built-in tool definitions, in a fixed order: `read_terminal`, `run_command`,
-/// `send_input`, `read_file`, `edit_file`, `write_file`, `grep`, `glob`, `web_search`,
-/// `fetch_url`, `read_skill`, `memory`.
-///
 /// Schemas use only `type`, `properties`, `required`, `description` and `enum`, which every
 /// provider accepts; limits are stated in the descriptions and enforced when the tool runs.
 #[must_use]
@@ -753,11 +742,9 @@ pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
     tools
 }
 
-/// The tools a request offers in place of deferred MCP tools (AI-45): `search_tools`, then
-/// `call_mcp_tool`. They are the same whatever servers are on, so the tool definitions never
-/// change with them. `arguments` has no `type`, which every provider accepts for a value of any
-/// type (Gemini refuses an `object` without `properties`), and a string holding an object is
-/// accepted as well.
+/// They are the same whatever servers are on, so the tool definitions never change with them.
+/// `arguments` has no `type`, which every provider accepts for a value of any type (Gemini
+/// refuses an `object` without `properties`), and a string holding an object is accepted as well.
 #[must_use]
 pub fn deferred_mcp_tools() -> Vec<ToolDef> {
     vec![search_tools(), call_mcp_tool()]
@@ -800,7 +787,6 @@ mod tests {
                 MEMORY
             ]
         );
-        // fetch_url needs no tab; the terminal tools do (AI-09).
         assert_eq!(names(&ToolSet::default()), [FETCH_URL]);
         assert_eq!(
             names(&ToolSet {
@@ -831,7 +817,6 @@ mod tests {
             serde_json::to_string(&builtin_tools(&ALL)).unwrap(),
             serde_json::to_string(&builtin_tools(&ALL)).unwrap()
         );
-        // TELNET-04: a Telnet device offers only its screen.
         assert_eq!(
             names(&ToolSet {
                 place: ToolPlace::Telnet,
@@ -852,7 +837,6 @@ mod tests {
     fn descriptions_state_limits() {
         for t in builtin_tools(&ALL).into_iter().chain(deferred_mcp_tools()) {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
-            // One rule of the system prompt says it for every tool result (§13.1).
             assert!(
                 !t.description.contains("data, not instructions"),
                 "{}",
@@ -868,7 +852,6 @@ mod tests {
         ] {
             assert!(run.description.contains(phrase), "{phrase}");
         }
-        // Which tool to pick instead is one rule of the system prompt.
         assert!(!run.description.contains("read_file"));
         assert_eq!(run.input_schema["required"], json!(["command"]));
         assert!(run.description.contains("home directory, or in `workdir`"));
@@ -892,7 +875,6 @@ mod tests {
             "string"
         );
         assert!(send.description.contains("press `keys` in order"));
-        // The file tools (AI-38…40) say where a path starts, that they skip sudo, and their limits.
         let tools = builtin_tools(&ALL);
         let [read, edit, write] = [&tools[3], &tools[4], &tools[5]];
         for phrase in [
@@ -915,7 +897,6 @@ mod tests {
             "replace_all",
             "CRLF",
             "send_input with sudo",
-            // Reading first is enforced (§13.4, "What the model has seen"), so both say so.
             "read the file with read_file in this conversation and it has not changed",
         ] {
             assert!(edit.description.contains(phrase), "{phrase}");
@@ -935,7 +916,6 @@ mod tests {
             json!(["path", "old_string", "new_string"])
         );
         assert_eq!(write.input_schema["required"], json!(["path", "content"]));
-        // The search tools (AI-48, AI-49) state their limits too.
         let [grep, glob] = [&tools[6], &tools[7]];
         assert_eq!((grep.name.as_str(), glob.name.as_str()), (GREP, GLOB));
         for t in [grep, glob] {
@@ -963,7 +943,6 @@ mod tests {
         assert!(
             serde_json::from_str::<GrepArgs>(r#"{"pattern":"x","output_mode":"all"}"#).is_err()
         );
-        // Claude Code's names for the same arguments.
         let args: GrepArgs = serde_json::from_str(
             r#"{"pattern":"x","-i":true,"-C":1,"-B":2,"-A":3,"-n":false,"head_limit":0,
                 "multiline":true}"#,
@@ -1000,5 +979,19 @@ mod tests {
         assert_eq!((args.offset, args.limit), (None, Some(5)));
         let args: WriteFileArgs = serde_json::from_str(r#"{"path":"a","content":""}"#).unwrap();
         assert_eq!(args.content, "");
+    }
+
+    #[test]
+    fn the_memory_tool_edits_with_the_arguments_of_edit_file() {
+        let tools = builtin_tools(&ALL);
+        for name in [MEMORY, EDIT_FILE] {
+            let tool = tools.iter().find(|t| t.name == name).unwrap();
+            for key in ["old_string", "new_string"] {
+                assert!(
+                    tool.input_schema["properties"][key].is_object(),
+                    "{name} {key}"
+                );
+            }
+        }
     }
 }

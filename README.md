@@ -60,8 +60,9 @@ between your devices, and puts an AI assistant beside each terminal.
   download, and remote files edited in your own editor, uploaded on every save.
 - **Port forwarding**: local, remote, and SOCKS forwards that can start with
   the connection or run without a terminal.
-- **Authentication**: passwords, Ed25519, ECDSA, and RSA keys, ssh-agent, and
-  2FA, with OpenSSH, PEM, and PuTTY key import and key generation.
+- **Authentication**: passwords, Ed25519, ECDSA, RSA, and post-quantum ML-DSA
+  hybrid keys, ssh-agent, and 2FA, with OpenSSH, PEM, and PuTTY key import and
+  key generation.
 - **Security**: host key verification, a master password with a recovery code,
   and auto-lock.
 - **Sync**: incremental sync between your devices, with conflicts you can
@@ -134,8 +135,8 @@ connecting Hatoba, and covers upgrades, resets, and backups.
 
 - [User documentation](https://hatoba.fog.moe/docs/): hosts, the terminal, SFTP, keys and the vault, sync, the AI assistant, and troubleshooting
 - [Deploy the sync Worker](workers/sync/README.md): deployment, upgrades, resets, and backups
-- [Architecture and requirements](docs/hatoba-spec.md): architecture, security model, data formats, the sync protocol and Worker API, and requirements
-- [AI assistant architecture and requirements](docs/ai-assistant.md): providers, tools, permission modes, history, skills, MCP servers, and memory
+- [Architecture and requirements](docs/hatoba-spec.md): core principles, security model, data formats, the sync protocol and Worker API, and scope
+- [AI assistant architecture and requirements](docs/ai-assistant.md): the assistant's security rules, permission modes, and stored formats
 - [Development guide](docs/development.md): building, running, and testing
 - [Contributing](CONTRIBUTING.md): issues, branches, commits, and pull requests
 - [Security policy](SECURITY.md): reporting a vulnerability privately

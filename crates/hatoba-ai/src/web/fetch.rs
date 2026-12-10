@@ -1,9 +1,7 @@
-//! `fetch_url` (AI-15).
-//!
 //! GET only, `http`/`https` only, no cookies, no credentials, at most 5 redirects followed by
 //! hand, through the proxy the caller gives, else the system proxy when one is set. Redirects are
 //! followed only on the host the call named: a redirect to another host ends the fetch with that
-//! URL, so a fetch of it goes through approval like any other (AI-19), and an allowed domain
+//! URL, so a fetch of it goes through approval like any other, and an allowed domain
 //! cannot pass the call on to one that is not. Every hop is checked: an IP-literal host and
 //! `localhost` directly, and a host name the client resolves itself through a resolver that
 //! refuses names resolving to any non-public address. The connection uses exactly the addresses
@@ -11,11 +9,6 @@
 //! A proxy resolves the names it is sent itself, so behind one the check of a name's addresses is
 //! the proxy's to make; the names the resolver sees that no hop requests are the proxy's own,
 //! which may well be local, and resolve unchecked.
-//!
-//! Text, HTML, JSON and XML are accepted. HTML becomes Markdown: the page's main content, or the
-//! whole page when the call asks for it or no main content is found ([`extract`]), with links
-//! made absolute. The download is capped at 5 MB and the whole fetch at 90 s. The result is up to
-//! 30,000 characters from `offset`.
 
 mod extract;
 
@@ -38,19 +31,13 @@ use crate::net::{
     self, BLOCKED_MESSAGE, GuardedResolver, Lookup, is_blocked, refuse_blocked, system_lookup,
 };
 
-/// Characters returned per call.
 pub const MAX_FETCH_CHARS: usize = 30_000;
-/// Bytes downloaded at most; the rest of a longer body is left out.
 const MAX_DOWNLOAD_BYTES: usize = 5 * 1024 * 1024;
-/// Overall limit of one fetch, redirects included.
 const FETCH_TIMEOUT: Duration = Duration::from_secs(90);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_REDIRECTS: usize = 5;
-/// DOM depth above which HTML is reduced to text instead of Markdown.
 const MAX_DOM_DEPTH: usize = 2_000;
-/// Main content shorter than this, in characters of Markdown, gives way to the whole page.
 const MIN_MAIN_CHARS: usize = 500;
-/// Characters of a page title kept.
 const MAX_TITLE_CHARS: usize = 300;
 /// Stack of the thread that converts HTML (the converter recurses once per nesting level).
 const CONVERT_STACK: usize = 64 * 1024 * 1024;
@@ -59,47 +46,29 @@ const ACCEPT_VALUE: &str = "text/html, application/xhtml+xml, text/markdown, tex
 const REDIRECT_BLOCKED: &str = "the URL redirected to an address on a loopback, private, \
      link-local or otherwise non-public network, which fetch_url does not fetch";
 
-/// A fetched page, or one page of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FetchResult {
-    /// The final URL, after redirects.
     pub url: String,
-    /// Where `url` redirected to, on another host, which is not followed. The result then has no
-    /// content.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub redirect: Option<String>,
-    /// The media type, e.g. `text/html` (without parameters).
     pub content_type: String,
-    /// The `<title>` of an HTML page.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Which part of an HTML page `content` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub part: Option<PagePart>,
-    /// Character offset of `content`.
     pub offset: u64,
-    /// Characters in the whole converted content.
     pub total_length: u64,
-    /// Up to 30,000 characters from `offset`.
     pub content: String,
-    /// The body was longer than the 5 MB download limit and was cut.
     pub truncated: bool,
 }
 
-/// Which part of an HTML page a [`FetchResult`] holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PagePart {
-    /// The main content, without navigation, sidebars and footers.
     Main,
-    /// The whole page: the call asked for it, or no main content was found.
     Whole,
 }
 
-/// Fetches `url` and returns up to 30,000 characters from `offset` (characters, not bytes) of
-/// its content, HTML converted to Markdown: the main content, or with `full_page` the whole page
-/// (AI-15). Refuses non-public addresses at every hop. Goes through `proxy`, or the system proxy
-/// without one.
 pub async fn fetch_url(
     url: &str,
     offset: u64,
@@ -114,9 +83,6 @@ pub async fn fetch_url(
     fetcher.fetch(url, offset, full_page, cancel).await
 }
 
-/// The `fetch_url` result text: a header line with the URL, the content type, the part of an
-/// HTML page and the character range, the page title, a line on how to read on when more remains,
-/// then the content.
 #[must_use]
 pub fn format_fetch_result(r: &FetchResult) -> String {
     if let Some(to) = &r.redirect {
@@ -183,26 +149,18 @@ pub(crate) struct Fetcher {
     proxy: Proxy,
 }
 
-/// Where a [`Fetcher`] sends its requests.
 pub(crate) enum Proxy {
-    /// Through the system proxy when one is set, else straight to the host.
     System,
-    /// Straight to the host, whatever proxy the environment sets.
     #[cfg(test)]
     None,
-    /// Through this proxy.
     At(Box<reqwest::Proxy>),
 }
 
-/// How a fetch ended.
 enum Hop {
-    /// The page.
     Page(Fetched),
-    /// `at` redirected to `to`, on another host.
     Elsewhere { at: Url, to: Url },
 }
 
-/// What one successful hop returned.
 struct Fetched {
     url: Url,
     media_type: String,
@@ -445,7 +403,6 @@ fn blocked(redirected: bool) -> AiError {
     )
 }
 
-/// Parses and checks a URL to fetch: `http`/`https`, a host, no user name or password.
 fn parse_url(url: &str) -> Result<Url, AiError> {
     let mut url =
         Url::parse(url.trim()).map_err(|_| AiError::InvalidUrl("not a valid URL".into()))?;
@@ -466,7 +423,6 @@ fn parse_url(url: &str) -> Result<Url, AiError> {
     Ok(url)
 }
 
-/// `(media type, charset)` from a `Content-Type` header, lowercase.
 fn parse_content_type(header: &str) -> (String, Option<String>) {
     let mut parts = header.split(';');
     let media_type = parts.next().unwrap_or("").trim().to_ascii_lowercase();
@@ -479,7 +435,6 @@ fn parse_content_type(header: &str) -> (String, Option<String>) {
     (media_type, charset)
 }
 
-/// Text, HTML, JSON and XML, including `+json` and `+xml` types.
 fn is_text_type(media_type: &str) -> bool {
     media_type.starts_with("text/")
         || matches!(
@@ -490,8 +445,6 @@ fn is_text_type(media_type: &str) -> bool {
         || media_type.ends_with("+xml")
 }
 
-/// A `charset=` label in the first bytes of an HTML document (`<meta charset>` or the
-/// `http-equiv` form).
 fn sniff_meta_charset(body: &[u8]) -> Option<String> {
     let head = String::from_utf8_lossy(&body[..body.len().min(4096)]).to_ascii_lowercase();
     let at = head.find("charset=")? + "charset=".len();
@@ -503,8 +456,6 @@ fn sniff_meta_charset(body: &[u8]) -> Option<String> {
     (!label.is_empty()).then_some(label)
 }
 
-/// Decodes a body: a BOM wins, then the header's charset, then (HTML) a `<meta>` charset, then
-/// UTF-8. Invalid sequences become U+FFFD.
 fn decode(body: &[u8], charset: Option<&str>, html: bool) -> String {
     let label = charset
         .map(str::to_owned)
@@ -516,15 +467,12 @@ fn decode(body: &[u8], charset: Option<&str>, html: bool) -> String {
     text.into_owned()
 }
 
-/// An HTML page as Markdown.
 struct Converted {
     markdown: String,
     title: Option<String>,
     part: PagePart,
 }
 
-/// Converts HTML to Markdown on a thread with a large stack (the converter recurses once per
-/// nesting level). Pages nested deeper than 2,000 levels are reduced to plain text.
 async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted {
     let html = Arc::new(html);
     let (tx, rx) = tokio::sync::oneshot::channel();
@@ -547,8 +495,6 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
     })
 }
 
-/// The main content of the page at `url` as Markdown, or the whole page with `full_page`, when
-/// it has too many elements to search, or when its main content is missing or short.
 fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
     let converter = markdown_converter();
     let Ok(tree) = converter.html_to_tree(html) else {
@@ -595,7 +541,6 @@ fn markdown_converter() -> htmd::HtmlToMarkdown {
     use htmd::element_handler::Handlers;
 
     htmd::HtmlToMarkdown::builder()
-        // The title is in the result's header.
         .skip_tags(vec![
             "title", "script", "style", "noscript", "template", "svg", "canvas", "iframe",
             "object", "embed", "link", "meta",
@@ -625,8 +570,6 @@ fn markdown_converter() -> htmd::HtmlToMarkdown {
         .build()
 }
 
-/// A `<pre>` as a fenced code block: its text as written, without buttons, in the language its
-/// own or its `<code>`'s class names (`language-x` or `lang-x`).
 fn code_block(pre: &Rc<Node>) -> String {
     let mut text = String::new();
     let mut language = None;
@@ -661,7 +604,6 @@ fn code_block(pre: &Rc<Node>) -> String {
     )
 }
 
-/// The language a class attribute names with `language-x` or `lang-x`.
 fn class_language(class: &str) -> Option<String> {
     class
         .split_whitespace()
@@ -677,7 +619,6 @@ fn class_language(class: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The deepest nesting level of a DOM and its number of elements, counted without recursion.
 fn dom_size(root: &Rc<Node>) -> (usize, usize) {
     let (mut deepest, mut elements) = (0, 0);
     let mut stack = vec![(Rc::clone(root), 1usize)];
@@ -693,7 +634,6 @@ fn dom_size(root: &Rc<Node>) -> (usize, usize) {
     (deepest, elements)
 }
 
-/// The first child element of `node` named `name`.
 fn child_element(node: &Node, name: &str) -> Option<Rc<Node>> {
     node.children
         .borrow()
@@ -713,13 +653,11 @@ fn attribute(node: &Node, name: &str) -> Option<String> {
         .map(|a| a.value.to_string())
 }
 
-/// The page's `<head>`.
 fn head(root: &Node) -> Option<Rc<Node>> {
     let html = child_element(root, "html")?;
     child_element(&html, "head")
 }
 
-/// The text of the page's `<title>`, on one line, at most 300 characters.
 fn page_title(root: &Node) -> Option<String> {
     let head = head(root)?;
     let title = child_element(&head, "title")?;
@@ -739,8 +677,6 @@ fn page_title(root: &Node) -> Option<String> {
     (!title.is_empty()).then_some(title)
 }
 
-/// What the page's relative links resolve against: its `<base href>` resolved against `url`, or
-/// `url`.
 fn base_url(root: &Node, url: &Url) -> Url {
     head(root)
         .and_then(|head| child_element(&head, "base"))
@@ -750,7 +686,6 @@ fn base_url(root: &Node, url: &Url) -> Url {
         .unwrap_or_else(|| url.clone())
 }
 
-/// Makes the link targets and image sources in a DOM absolute.
 fn absolute_links(root: &Rc<Node>, base: &Url) {
     let mut stack = vec![Rc::clone(root)];
     while let Some(node) = stack.pop() {
@@ -774,7 +709,6 @@ fn absolute_links(root: &Rc<Node>, base: &Url) {
     }
 }
 
-/// Up to 30,000 characters of `content` from `offset`.
 fn page(
     url: String,
     content_type: String,

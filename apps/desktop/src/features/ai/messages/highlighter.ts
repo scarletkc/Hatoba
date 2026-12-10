@@ -60,10 +60,8 @@ const lowlight = createLowlight({
   yaml,
 });
 
-/** Whether `grammar` is registered. */
 export const registered = (grammar: string) => lowlight.registered(grammar);
 
-/** `code` as tokens of `grammar`, which must be registered. */
 export function highlight(grammar: string, code: string): Token[] {
   return lowlight.highlight(grammar, code).children;
 }

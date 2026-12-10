@@ -1,6 +1,3 @@
-//! Terminal tab output frames, state events, PTY size bounds and session registry
-//! (spec §7.1, §7.5, §7.6, §10.3).
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -20,7 +17,7 @@ pub(crate) const FRAME_ERROR: u8 = 2;
 pub(crate) const FRAME_SESSION: u8 = 3;
 
 /// One terminal frame on the per-session channel: tag byte + payload. Sent through Tauri's raw
-/// binary IPC path (an `ArrayBuffer` in the WebView), never as a JSON number array (§10.3).
+/// binary IPC path (an `ArrayBuffer` in the WebView), never as a JSON number array.
 #[derive(specta::Type)]
 pub struct TermFrame(#[specta(type = Vec<u8>)] Vec<u8>);
 
@@ -58,7 +55,6 @@ pub(crate) fn emit_state(
     let _ = event.emit(app);
 }
 
-/// `cols` in `10..=1000`, `rows` in `2..=500`.
 pub(crate) fn clamp_size(cols: u32, rows: u32) -> (u16, u16) {
     (
         u16::try_from(cols.clamp(10, 1000)).unwrap_or(80),
@@ -177,7 +173,6 @@ mod tests {
         assert_eq!(second.0.load(Ordering::Relaxed), 0);
         assert!(Arc::ptr_eq(&reg.get("s1").unwrap(), &second));
 
-        // Removing with the current instance removes it and invokes the hook once.
         assert!(reg.remove_if_same("s1", &second));
         assert_eq!(second.0.load(Ordering::Relaxed), 1);
         assert!(reg.find("s1").is_none());

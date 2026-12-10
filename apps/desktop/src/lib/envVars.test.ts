@@ -14,7 +14,7 @@ import {
 
 const row = (name: string, value = ""): EnvRow => ({ ...newEnvRow(), name, value });
 
-describe("env rows (SSH-14)", () => {
+describe("env rows", () => {
   it("loads saved variables with their own ids", () => {
     const rows = envRows([
       { name: "TZ", value: "Asia/Tokyo" },

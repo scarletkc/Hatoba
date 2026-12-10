@@ -1,5 +1,3 @@
-//! Painted window chrome on Linux.
-//!
 //! An undecorated, transparent window gets no rounding, shadow or resize border from the
 //! compositor, so the app paints its own chrome on a surface inset by `WIN_PAD` (the CSS side
 //! lives in `:root[data-floating]` rules). This module keeps the transparent margin honest:
@@ -40,7 +38,6 @@ pub const RESIZE_BAND: i32 = 8;
 
 static FLOATING: AtomicBool = AtomicBool::new(false);
 
-/// Whether the main window currently shows its painted chrome.
 pub fn floating() -> bool {
     FLOATING.load(Ordering::Relaxed)
 }
@@ -62,8 +59,6 @@ fn is_floating(composited: bool, state: gdk::WindowState) -> bool {
         )
 }
 
-/// The input region while floating: the painted surface plus the resize band around it, so
-/// the outer `WIN_PAD - RESIZE_BAND` ring of the margin stays click-through.
 fn input_rect(width: i32, height: i32) -> (i32, i32, i32, i32) {
     let inset = WIN_PAD - RESIZE_BAND;
     (
@@ -74,8 +69,7 @@ fn input_rect(width: i32, height: i32) -> (i32, i32, i32, i32) {
     )
 }
 
-/// Hooks the main window's GTK signals so `FLOATING`, the shadow margin and the input shape
-/// follow the window state. Called once from `create_main_window`, on the main thread.
+/// Called once from `create_main_window`, on the main thread.
 pub fn attach(window: &tauri::WebviewWindow) -> tauri::Result<()> {
     let gtk_window = window.gtk_window()?;
     let app = window.app_handle().clone();
@@ -89,7 +83,6 @@ pub fn attach(window: &tauri::WebviewWindow) -> tauri::Result<()> {
         Ordering::Relaxed,
     );
 
-    // The last shadow width applied, so an unchanged value doesn't reconfigure the window.
     let last_shadow = Cell::new(-1);
     let update = {
         let gtk_window = gtk_window.clone();
@@ -183,7 +176,6 @@ mod tests {
         ] {
             assert!(!is_floating(true, state), "{state:?}");
         }
-        // States that leave the window floating keep the chrome on.
         for state in [W::STICKY, W::ABOVE, W::FOCUSED, W::WITHDRAWN] {
             assert!(is_floating(true, state), "{state:?}");
         }

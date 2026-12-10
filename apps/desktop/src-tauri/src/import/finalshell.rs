@@ -1,7 +1,7 @@
-//! FinalShell connections (SSH-15). Its data folder has a `conn` folder with one
-//! `<id>_connect_config.json` per connection and a `folder.json` per folder; both name their
-//! parent folder by id, and deleted ones keep a `delete_time`. FinalShell keeps private keys in its
-//! own config, and the passwords it saves are encoded, so neither is imported.
+//! Its data folder has a `conn` folder with one `<id>_connect_config.json` per connection and a
+//! `folder.json` per folder; both name their parent folder by id, and deleted ones keep a
+//! `delete_time`. FinalShell keeps private keys in its own config, and the passwords it saves are
+//! encoded, so neither is imported.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,6 @@ const PASSWORD_AUTH: i64 = 1;
 
 pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
     let conn = match path {
-        // The data folder, or its `conn` folder.
         Some(path) => {
             let conn = path.join("conn");
             if conn.is_dir() {
@@ -141,7 +140,6 @@ fn entry(c: Connection, folders: &HashMap<String, Folder>) -> Option<Entry> {
     })
 }
 
-/// The names of the folder `id` and those it is in, outermost first.
 fn folder_path<'a>(mut id: Option<&'a str>, folders: &'a HashMap<String, Folder>) -> Vec<String> {
     let mut path = Vec::new();
     // At most once per folder, in case of a loop.
@@ -202,7 +200,6 @@ mod tests {
         write(conn.join("config.json"), r#"{"secret_key_list":[]}"#);
         write(conn.join("1700000000005_connect_config.json"), "{ not json");
 
-        // The data folder and its `conn` folder both work.
         let from_data = read(Some(&root)).unwrap();
         let from_conn = read(Some(&conn)).unwrap();
         let _ = std::fs::remove_dir_all(&root);

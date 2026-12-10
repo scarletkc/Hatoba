@@ -1,5 +1,3 @@
-//! `hatoba cp` uploads and downloads over SFTP or sudo (HOST-15).
-
 use std::future::Future;
 use std::path::{Path, PathBuf};
 
@@ -14,7 +12,6 @@ use crate::dto::CliActivityKind;
 use super::{Ctx, Target, detail, pool};
 
 impl Ctx<'_> {
-    /// Reports a copy's progress to the command.
     fn progress(&self) -> impl Fn(TransferProgress) + Send + Sync + 'static {
         let tx = self.tx.downgrade();
         move |p| {
@@ -27,8 +24,7 @@ impl Ctx<'_> {
         }
     }
 
-    /// Runs a copy that `cancel` stops, until it ends or the request stops; a stopped copy still
-    /// runs to its end, which removes what it left.
+    /// A stopped copy still runs to its end, which removes what it left.
     async fn copy_until_stopped(
         &self,
         copying: impl Future<Output = Result<(), SshError>>,
@@ -144,8 +140,8 @@ async fn run_upload(
     result
 }
 
-/// `hatoba cp --sudo` to the host: the file goes over SFTP into a folder that only the login user
-/// can open, and from there, as root, to `remote` (`hatoba_ssh::sudo::install`).
+/// The file goes over SFTP into a folder that only the login user can open, and from there, as
+/// root, to `remote`.
 #[allow(clippy::too_many_arguments)]
 async fn upload_as_root(
     ctx: &Ctx<'_>,
@@ -238,9 +234,8 @@ async fn run_download(
     result
 }
 
-/// `hatoba cp --sudo` from the host: root reads the file `remote` onto the exec channel
-/// (`hatoba_ssh::sudo::download`), so no copy of it is left on the host. A stopped download still
-/// runs to its end, which removes what it wrote here.
+/// Root reads the file onto the exec channel, so no copy of it is left on the host. A stopped
+/// download still runs to its end, which removes what it wrote here.
 async fn download_as_root(
     ctx: &Ctx<'_>,
     session: &SshSession,
@@ -285,7 +280,6 @@ async fn remove_temp_dir(session: &SshSession, dir: &str) {
     }
 }
 
-/// What a `--sudo` copy of `path` that failed on the host says.
 fn copy_error(path: &str, e: RemoteFileError) -> String {
     match e {
         RemoteFileError::Ssh(e) => e.message,
@@ -296,8 +290,8 @@ fn copy_error(path: &str, e: RemoteFileError) -> String {
     }
 }
 
-/// A remote path with `~` and `~/…` from the home directory. An empty one is the home directory,
-/// and any other relative one is left for the server, which takes it from there too.
+/// An empty one is the home directory, and any other relative one is left for the server, which
+/// takes it from there too.
 async fn expand_home(sftp: &SftpClient, path: &str) -> Result<String, String> {
     let rest = match path {
         "" | "~" => "",
@@ -325,7 +319,6 @@ async fn absolute(sftp: &SftpClient, path: &str) -> Result<String, String> {
     Ok(join_remote(&home, &path))
 }
 
-/// Where an upload goes: into `path` when it is a folder or ends with `/`, under the file's name.
 async fn remote_target(sftp: &SftpClient, path: &str, name: &str) -> Result<String, String> {
     let path = expand_home(sftp, path).await?;
     Ok(

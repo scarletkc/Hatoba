@@ -14,7 +14,6 @@ export const SPONSOR_URL = "https://github.com/sponsors/scarletkc";
 export const SECURITY_MODEL_URL = `${REPO_URL}/blob/main/docs/hatoba-spec.md#4-security-model-and-encryption`;
 export const BUILD_FROM_SOURCE_URL = `${REPO_URL}/blob/main/docs/development.md#build`;
 
-/** The commands that install Hatoba with a package manager, by platform. */
 export const PACKAGE_COMMANDS: Partial<Record<Platform, string[]>> = {
   windows: ["scoop bucket add extras", "scoop install extras/hatoba"],
   linux: ["yay -S hatoba-bin"],

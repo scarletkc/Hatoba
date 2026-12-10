@@ -1,21 +1,12 @@
-//! Tool result formatting and truncation helpers (spec §13.4).
-
-/// Results longer than this many characters are shortened (§13.4).
 pub const MAX_RESULT_CHARS: usize = 30_000;
-/// MCP tool results longer than this many characters are shortened (§13.9): servers such as
-/// documentation or database tools return long results by design.
+/// Servers such as documentation or database tools return long results by design.
 pub const MAX_MCP_RESULT_CHARS: usize = 50_000;
 
-/// Shortens a tool result longer than [`MAX_RESULT_CHARS`] (30,000) characters to its first
-/// 7,500 and last 22,500 characters, with a line between them saying how many were left out
-/// (§13.4). Counts characters, never splitting one.
 #[must_use]
 pub fn truncate_result(s: &str) -> String {
     truncate_result_to(s, MAX_RESULT_CHARS)
 }
 
-/// [`truncate_result`] for a result of at most `max` characters: a quarter of them from its start
-/// and the rest from its end.
 #[must_use]
 pub fn truncate_result_to(s: &str, max: usize) -> String {
     let total = s.chars().count();
@@ -37,10 +28,7 @@ pub fn truncate_result_to(s: &str, max: usize) -> String {
     )
 }
 
-/// The `run_command` result text: a first line `exit status: N` (or `exit status: none (…)` when
-/// the command ended without one), then stdout and stderr, each only when non-empty. The
-/// frontend reads the status from that first line, so keep its wording. Not shortened; pass it
-/// through [`truncate_result`].
+/// The frontend reads the status from that first line, so keep its wording.
 #[must_use]
 pub fn format_exec_result(exit_status: Option<u32>, stdout: &str, stderr: &str) -> String {
     let mut out = match exit_status {
@@ -52,36 +40,24 @@ pub fn format_exec_result(exit_status: Option<u32>, stdout: &str, stderr: &str) 
     out
 }
 
-/// Why Hatoba stopped a `run_command` command before it ended on its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CommandStop {
-    /// The user stopped the turn (AI-18).
     User,
-    /// The call's timeout passed: this many seconds (AI-12).
     Timeout(u64),
 }
 
-/// What Hatoba knows of a `run_command` command it stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoppedCommand {
-    /// The stop came before the command reached the host, so it did not run.
     NotStarted,
-    /// The command and the processes it started ended.
     Ended,
-    /// Hatoba could not confirm that the command ended.
     MayRun,
 }
 
-/// The cancelled result of a `run_command` call whose command still ran when the turn stopped,
-/// and whose end Hatoba could not confirm: the stop did not wait for it, as locking the vault does,
-/// or the command did not report in time (AI-18).
+/// The stop did not wait for it, as locking the vault does, or the command did not report in time.
 pub const COMMAND_STOP_UNCONFIRMED: &str = "The command was still running when the turn stopped. \
      Hatoba told it to end but could not confirm that it did, so it may still be running on the \
      host.";
 
-/// The `run_command` result text of a command Hatoba stopped (AI-12, AI-18): a line that says
-/// what became of it, then what it printed until then, as [`format_exec_result`] shows it, without
-/// the exit status. Not shortened; pass it through [`truncate_result`].
 #[must_use]
 pub fn stopped_command_result(
     stop: CommandStop,
@@ -124,7 +100,6 @@ pub fn stopped_command_result(
     out
 }
 
-/// Adds stdout and stderr to a `run_command` result, each only when non-empty, or `(no output)`.
 fn push_streams(out: &mut String, stdout: &str, stderr: &str) {
     if stdout.is_empty() && stderr.is_empty() {
         out.push_str("(no output)\n");
@@ -162,13 +137,11 @@ mod tests {
         assert!(out.contains("[… 5000 characters left out …]"));
         assert!(!out.contains('m'));
 
-        // Multi-byte characters are counted as characters and never split.
         let wide = "日".repeat(MAX_RESULT_CHARS + 1);
         let out = truncate_result(&wide);
         assert!(out.contains("[… 1 characters left out …]"));
         assert_eq!(out.chars().filter(|&c| c == '日').count(), MAX_RESULT_CHARS);
 
-        // MCP results keep more, in the same proportions.
         let mcp = "x".repeat(MAX_MCP_RESULT_CHARS);
         assert_eq!(truncate_result_to(&mcp, MAX_MCP_RESULT_CHARS), mcp);
         let out = truncate_result_to(&format!("{mcp}yz"), MAX_MCP_RESULT_CHARS);
@@ -197,7 +170,6 @@ mod tests {
         );
     }
 
-    /// AI-12, AI-18: a stopped command's result says whether it ended, and what it printed.
     #[test]
     fn stopped_command_results_say_what_became_of_the_command() {
         use CommandStop::{Timeout, User};
@@ -225,7 +197,6 @@ mod tests {
              confirm that it did, so it may still be running on the host.\n--- stdout ---\na\n\
              --- stderr ---\nb\n"
         );
-        // Nothing ran, so there is no output to show.
         assert_eq!(
             stopped_command_result(User, NotStarted, "", ""),
             "The user stopped the call before the command reached the host, so it did not run."

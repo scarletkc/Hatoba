@@ -2,7 +2,6 @@ import { Icon } from "@hatoba/ui";
 import { cx } from "./cx";
 import s from "./ProviderIcon.module.css";
 
-/** The brands whose logo shows for an AI provider; `openai` is Phosphor's, the others are in `providers/`. */
 export type ProviderBrand =
   | "anthropic"
   | "openai"
@@ -24,7 +23,6 @@ export type ProviderBrand =
   | "vercel"
   | "poe";
 
-/** Each brand's API domains: the domain itself or any subdomain of it. */
 const DOMAINS: [string, ProviderBrand][] = [
   ["anthropic.com", "anthropic"],
   ["openai.com", "openai"],
@@ -47,14 +45,9 @@ const DOMAINS: [string, ProviderBrand][] = [
   ["poe.com", "poe"],
 ];
 
-/** The default ports of local servers, which a base URL on any host keeps. */
 const PORTS: Record<string, ProviderBrand> = { "11434": "ollama", "1234": "lmstudio" };
 
-/**
- * The brand of a provider, from what its record holds: a ChatGPT sign-in is OpenAI, else the base
- * URL's domain, or the default port of Ollama or LM Studio. Null for anything else, such as a relay
- * or a server that could be serving any model.
- */
+/** Null for anything else, such as a relay or a server that could be serving any model. */
 export function providerBrand(p: { base_url: string; chatgpt?: unknown }): ProviderBrand | null {
   if (p.chatgpt) return "openai";
   let url: URL;
@@ -69,10 +62,6 @@ export function providerBrand(p: { base_url: string; chatgpt?: unknown }): Provi
   return PORTS[url.port] ?? null;
 }
 
-/**
- * AI-01: the logo of a provider's brand, painted in its color as the hosts list paints OS logos
- * (HOST-11), or the generic sparkle when the brand is unknown.
- */
 export function ProviderIcon({
   provider,
   className,

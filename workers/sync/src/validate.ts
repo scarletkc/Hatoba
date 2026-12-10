@@ -18,7 +18,6 @@ export function isObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Parses the request body as a JSON object; 415 for other media types, 400 for bad JSON. */
 export async function readJsonBody(c: Context): Promise<JsonObject> {
   const contentType = c.req.header("Content-Type") ?? "";
   if (!/^application\/json\s*(;|$)/i.test(contentType)) {
@@ -64,7 +63,6 @@ export function readId(obj: JsonObject, key: string): string {
   return readString(obj, key, { maxBytes: 64, pattern: ID_PATTERN });
 }
 
-/** A secret sent as standard base64 that must decode to exactly `length` bytes. */
 export function readBase64Secret(obj: JsonObject, key: string, length: number): Uint8Array {
   const value = obj[key];
   if (typeof value !== "string") throw invalid(key, "must be a base64 string");

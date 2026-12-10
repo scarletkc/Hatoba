@@ -9,51 +9,38 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use serde::{Deserialize, Deserializer, Serialize};
 
-/// One stored entry: `{ "created_at": …, "role": …, … }`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AiEntry {
-    /// Creation time, Unix ms.
     #[serde(default)]
     pub created_at: i64,
-    /// The role-tagged body, flattened next to `created_at`.
     #[serde(flatten)]
     pub body: EntryBody,
 }
 
-/// The role-specific part of an entry, tagged by `role`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "role", rename_all = "snake_case")]
 pub enum EntryBody {
-    /// A message the user sent.
     User {
         /// The message text.
         #[serde(default)]
         text: String,
-        /// Where the entries before the message came from (AI-09, AI-43). `None` (absent) in
-        /// entries from before it was recorded.
+        /// Where the entries before the message came from. `None` (absent) in entries from before
+        /// it was recorded.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         came_from: Option<EntryPlace>,
     },
-    /// A model response.
     Assistant(AssistantEntry),
-    /// The result of one tool call.
     Tool {
-        /// Id of the [`ToolCall`] this answers.
         #[serde(default)]
         tool_call_id: String,
-        /// How the call ended.
         #[serde(default)]
         status: ToolStatus,
-        /// The result text, already shortened with
-        /// [`truncate_result`](crate::tools::truncate_result) where that applies. For
-        /// [`ToolStatus::Rejected`] it is the user's reason (may be empty); the adapter adds the
-        /// wording that tells the model the call was rejected or cancelled.
+        /// For [`ToolStatus::Rejected`] it is the user's reason (may be empty); the adapter adds
+        /// the wording that tells the model the call was rejected or cancelled.
         #[serde(default)]
         content: String,
-        /// What the judge of Auto mode decided about the call (AI-47), for display: the panel
-        /// shows why the call ran without a card, or what concerned the judge. Requests never
-        /// send it. `None` (absent) when no judge saw the call, and in entries from before Auto
-        /// mode; a verdict this version cannot read is `None` too.
+        /// Requests never send it. `None` (absent) when no judge saw the call, and in entries from
+        /// before Auto mode; a verdict this version cannot read is `None` too.
         #[serde(
             default,
             skip_serializing_if = "Option::is_none",
@@ -61,45 +48,31 @@ pub enum EntryBody {
         )]
         auto: Option<AutoVerdict>,
     },
-    /// A summary written by Compact (AI-21); the context starts here afterwards.
     Summary {
-        /// The summary text.
         #[serde(default)]
         text: String,
     },
 }
 
-/// What the judge of Auto mode decided about a call (AI-47), stored with the call's result and
-/// synced with it, so history shows why a call ran without a card. Display only: it never reaches
-/// the model.
+/// Display only: it never reaches the model.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AutoVerdict {
-    /// The provider item id of the judge.
     pub provider_id: String,
-    /// The judge's model id.
     pub model_id: String,
-    /// Whether the call ran without a card or the card asked.
     pub decision: AutoDecision,
-    /// The judge's answers by question id: the probability of yes (see
-    /// [`judge`](crate::judge)). Empty when the judge failed.
     pub answers: BTreeMap<String, f64>,
-    /// The ids of the questions whose answers kept the call from running, in the order the
-    /// judge asks them. Empty when it ran or the judge failed.
     pub concerns: Vec<String>,
-    /// Why the judge gave no usable answer, such as `timeout` or `malformed`
-    /// ([`JudgeFailure`](crate::judge::JudgeFailure)); a kind a newer version added stays as
-    /// written. `None` (absent) when it answered.
+    /// A kind a newer version added stays as written.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub failure: Option<String>,
 }
 
-/// The decision of the judge of Auto mode (AI-47). It never rejects a call: it runs it without
-/// the approval card, or the card asks as in manual approval.
+/// It never rejects a call: it runs it without the approval card, or the card asks as in manual
+/// approval.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AutoDecision {
-    /// The call ran without the approval card.
     Run,
     /// The approval card asked. Also what a missing or unknown value reads as.
     #[default]
@@ -107,134 +80,105 @@ pub enum AutoDecision {
     Ask,
 }
 
-/// Reads a `tool` entry's `auto`; a value this version cannot read is `None` rather than an
-/// unreadable entry.
 fn lenient_auto<'de, D: Deserializer<'de>>(d: D) -> Result<Option<AutoVerdict>, D::Error> {
     let value = Option::<serde_json::Value>::deserialize(d)?;
     Ok(value.and_then(|v| serde_json::from_value(v).ok()))
 }
 
-/// The host or quick-connect target a conversation was on when one of its user messages was
-/// stored, before the move the message made (AI-09): where the screens and command output before
-/// the message came from. Empty for none, as for a home tab chat.
+/// The host or quick-connect target a conversation was on when one of its user messages was stored,
+/// before the move the message made: where the screens and command output before the message came
+/// from. Empty for none, as for a home tab chat.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntryPlace {
-    /// The saved host's item id, which may have been deleted since.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub host_id: Option<String>,
-    /// The quick-connect target (HOST-12), while `host_id` is `None`, as the conversation item
-    /// records it: the address in lowercase and without brackets.
+    /// The quick-connect target, while `host_id` is `None`, as the conversation item records it:
+    /// the address in lowercase and without brackets.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quick_target: Option<EntryTarget>,
-    /// With neither, the name of the server, for a fork that knows only that (AI-43: the
-    /// conversation item's `origin`).
+    /// With neither, the name of the server, for a fork that knows only that (the conversation
+    /// item's `origin`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
-    /// §7.5: with neither a host nor a target, the computer whose local terminal tab it was on.
+    /// With neither a host nor a target, the computer whose local terminal tab it was on.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub local: Option<String>,
 }
 
-/// A quick-connect target in an [`EntryPlace`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EntryTarget {
-    /// The user name it connects as.
     pub username: String,
-    /// DNS name or IP address.
     pub address: String,
-    /// The SSH port.
     pub port: u16,
 }
 
-/// A model response as stored (the `assistant` entry).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AssistantEntry {
     /// The provider item id that produced it. With `model_id`, decides whether `raw` is replayed.
     pub provider_id: String,
-    /// The model id that produced it.
     pub model_id: String,
-    /// The answer text (all text blocks, in order).
     pub text: String,
-    /// Reasoning the response carried, for display only (AI-06). It goes back to the model only
-    /// inside `raw`.
+    /// Reasoning the response carried, for display only. It goes back to the model only inside
+    /// `raw`.
     pub reasoning: Option<String>,
-    /// Tool calls, in the order the model made them.
     pub tool_calls: Vec<ToolCall>,
-    /// How the response ended.
     pub finish: Finish,
-    /// Token usage of this response (AI-20).
     pub usage: Option<Usage>,
     /// The assistant message as the provider returned it, every field kept: the Chat Completions
     /// message object, or the Anthropic content block array.
     pub raw: serde_json::Value,
-    /// Whether its request offered the terminal tools (AI-09), which tells when the next message
-    /// needs a `terminal_change` note. `None` in entries from before it was recorded.
+    /// Whether its request offered the terminal tools, which tells when the next message needs a
+    /// `terminal_change` note. `None` in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub terminal: Option<bool>,
-    /// The shell of the local terminal tab (§7.5) whose tools its request offered, as the system
-    /// prompt named it, which tells when the next message needs a `shell_change` note. `None` for
-    /// a host's terminal, without the terminal tools, and in entries from before it was recorded.
+    /// The shell of the local terminal tab whose tools its request offered, as the system prompt
+    /// named it, which tells when the next message needs a `shell_change` note. `None` for a host's
+    /// terminal, without the terminal tools, and in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shell: Option<String>,
-    /// The servers whose MCP tools its request offered directly (AI-30), by name, which tells
-    /// when the next message needs an `mcp_change` note. `None` once the conversation's MCP tools
-    /// are deferred (AI-45), and in entries from before it was recorded.
+    /// The servers whose MCP tools its request offered directly, by name, which tells when the next
+    /// message needs an `mcp_change` note. `None` once the conversation's MCP tools are deferred,
+    /// and in entries from before it was recorded.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mcp_servers: Option<Vec<String>>,
-    /// The user stopped the response while it streamed (spec §13.1): `text` and `tool_calls` are
-    /// what had arrived, `raw` is empty, and the next message gets an `interrupted` note. Stored
-    /// only when true.
+    /// The user stopped the response while it streamed: `text` and `tool_calls` are what had
+    /// arrived, `raw` is empty, and the next message gets an `interrupted` note. Stored only when
+    /// true.
     #[serde(skip_serializing_if = "is_false")]
     pub interrupted: bool,
 }
 
-/// A tool call made by the model.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ToolCall {
-    /// The provider's call id; the `tool` entry answers it.
     pub id: String,
-    /// Tool name, e.g. `run_command`.
     pub name: String,
-    /// The arguments as JSON text (usually an object). May be invalid JSON when the response was
-    /// cut off.
+    /// May be invalid JSON when the response was cut off.
     pub arguments: String,
 }
 
-/// How a response ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Finish {
-    /// The model finished its answer.
     #[default]
     Stop,
-    /// The model wants tool results before going on.
     ToolCalls,
-    /// Cut off at the output limit (or the context window).
     Length,
-    /// Declined by the model or the provider's filter.
     Refused,
 }
 
-/// Token usage of one response (AI-20).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Usage {
     /// Input tokens, cached ones included.
     pub input_tokens: u64,
-    /// Output tokens.
     pub output_tokens: u64,
-    /// True when estimated from text length because the provider reported no usage.
     pub estimated: bool,
-    /// Of the input tokens, those read from the provider's prompt cache, when it said so.
-    /// Stored only when not zero.
     #[serde(skip_serializing_if = "is_zero")]
     pub cache_read_tokens: u64,
-    /// Of the input tokens, those written to the provider's prompt cache, when it said so.
-    /// Stored only when not zero.
     #[serde(skip_serializing_if = "is_zero")]
     pub cache_write_tokens: u64,
 }
@@ -247,23 +191,17 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
-/// How a tool call ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolStatus {
-    /// The tool ran and returned a result.
     #[default]
     Ok,
-    /// The tool failed; `content` says why.
     Error,
-    /// The user rejected the call; `content` is the user's reason, possibly empty.
     Rejected,
-    /// The call was stopped or never ran (stop, lock, crash, merged entries).
     Cancelled,
 }
 
 impl AiEntry {
-    /// A `user` entry.
     #[must_use]
     pub fn user(created_at: i64, text: impl Into<String>) -> Self {
         Self {
@@ -275,7 +213,6 @@ impl AiEntry {
         }
     }
 
-    /// A `user` entry that records where the entries before it came from.
     #[must_use]
     pub fn user_from(created_at: i64, text: impl Into<String>, came_from: EntryPlace) -> Self {
         Self {
@@ -287,7 +224,6 @@ impl AiEntry {
         }
     }
 
-    /// An `assistant` entry.
     #[must_use]
     pub fn assistant(created_at: i64, entry: AssistantEntry) -> Self {
         Self {
@@ -296,7 +232,6 @@ impl AiEntry {
         }
     }
 
-    /// A `tool` entry.
     #[must_use]
     pub fn tool(
         created_at: i64,
@@ -315,8 +250,6 @@ impl AiEntry {
         }
     }
 
-    /// This entry with the verdict of the judge of Auto mode (AI-47) when it is a `tool` entry;
-    /// any other entry is returned as it is.
     #[must_use]
     pub fn with_auto(mut self, verdict: AutoVerdict) -> Self {
         if let EntryBody::Tool { auto, .. } = &mut self.body {
@@ -325,7 +258,6 @@ impl AiEntry {
         self
     }
 
-    /// A `summary` entry.
     #[must_use]
     pub fn summary(created_at: i64, text: impl Into<String>) -> Self {
         Self {
@@ -334,8 +266,6 @@ impl AiEntry {
         }
     }
 
-    /// The `cancelled` result stored for a call that has none (spec §13.1). Its content is empty;
-    /// the adapter tells the model the call was cancelled.
     #[must_use]
     pub fn cancelled_result(created_at: i64, tool_call_id: impl Into<String>) -> Self {
         Self::tool(
@@ -347,12 +277,10 @@ impl AiEntry {
     }
 }
 
-/// The ids of tool calls that have no `tool` entry yet, in conversation order (spec §13.1).
-///
 /// The desktop shell stores an [`AiEntry::cancelled_result`] for each before every request, e.g.
-/// after a crash, or after entries from two devices merged. A call is answered by the first
-/// result with its id stored after it that no earlier call took, so a server that reuses call
-/// ids across responses is handled; such an id is listed once per unanswered call.
+/// after a crash, or after entries from two devices merged. A call is answered by the first result
+/// with its id stored after it that no earlier call took, so a server that reuses call ids across
+/// responses is handled; such an id is listed once per unanswered call.
 #[must_use]
 pub fn fix_up_missing_results(entries: &[AiEntry]) -> Vec<String> {
     let pairs = pair_results(entries);
@@ -369,9 +297,6 @@ pub fn fix_up_missing_results(entries: &[AiEntry]) -> Vec<String> {
     missing
 }
 
-/// For each tool call, keyed by `(assistant entry index, call index)`, the index of the `tool`
-/// entry that answers it: the first result with that id stored after the call and not taken by
-/// an earlier call.
 #[must_use]
 pub fn pair_results(entries: &[AiEntry]) -> HashMap<(usize, usize), usize> {
     let mut results: HashMap<&str, VecDeque<usize>> = HashMap::new();
@@ -459,7 +384,6 @@ mod tests {
         let back: AiEntry = serde_json::from_value(value).unwrap();
         assert_eq!(back, entry);
 
-        // A stopped response is marked; others leave the field out.
         let stopped = AiEntry::assistant(
             8,
             AssistantEntry {
@@ -472,7 +396,6 @@ mod tests {
         assert_eq!(value["interrupted"], json!(true));
         assert_eq!(serde_json::from_value::<AiEntry>(value).unwrap(), stopped);
 
-        // Cache counts are stored only when the provider reported some.
         let cached = Usage {
             input_tokens: 10,
             output_tokens: 2,
@@ -575,7 +498,6 @@ mod tests {
         );
         assert_eq!(serde_json::from_value::<AiEntry>(value).unwrap(), entry);
 
-        // A judge that failed records why; a kind a newer version added stays as written.
         let failed: AiEntry = serde_json::from_value(json!({
             "role": "tool", "tool_call_id": "c2", "status": "ok", "content": "",
             "auto": {"decision": "ask", "failure": "overloaded_v2"}
@@ -591,8 +513,6 @@ mod tests {
         assert_eq!(auto.failure.as_deref(), Some("overloaded_v2"));
         assert!(auto.answers.is_empty() && auto.provider_id.is_empty());
 
-        // An unknown decision reads as ask, and a verdict this version cannot read as none,
-        // never as an unreadable entry.
         let newer: AiEntry = serde_json::from_value(json!({
             "role": "tool", "tool_call_id": "c3", "auto": {"decision": "defer"}
         }))
@@ -619,7 +539,6 @@ mod tests {
             assert_eq!(entry, AiEntry::tool(0, "c4", ToolStatus::Ok, "x"), "{odd}");
         }
 
-        // Results without a verdict are stored without the field, and only tool entries take one.
         let plain = serde_json::to_value(AiEntry::tool(1, "c5", ToolStatus::Ok, "")).unwrap();
         assert!(plain.get("auto").is_none());
         assert_eq!(
@@ -651,7 +570,6 @@ mod tests {
             AiEntry::tool(0, "a", ToolStatus::Ok, "done"),
             assistant(vec![call("c"), call("b")]),
         ];
-        // Both calls named "b" lack a result.
         assert_eq!(fix_up_missing_results(&entries), vec!["b", "c", "b"]);
         let mut fixed = entries.clone();
         fixed.extend(

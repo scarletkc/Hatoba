@@ -1,6 +1,5 @@
 import type { HostLike } from "./order";
 
-/** Lower-cased searchable text of one host, built once per vault reload (HOST-05). */
 export interface HostIndexEntry<T extends HostLike = HostLike> {
   host: T;
   name: string;
@@ -24,10 +23,6 @@ export function buildHostIndex<T extends HostLike>(hosts: T[]): HostIndexEntry<T
 
 const BOUNDARY = /[\s\-_.@:/]/;
 
-/**
- * Score one query token against one field. Exact > prefix > word-start > substring > subsequence;
- * 0 means no match. Cheap: a handful of indexOf calls and one linear scan.
- */
 function scoreField(field: string, token: string, allowFuzzy: boolean): number {
   if (!field) return 0;
   if (field === token) return 100;
@@ -38,7 +33,6 @@ function scoreField(field: string, token: string, allowFuzzy: boolean): number {
     return 60 - Math.min(20, at);
   }
   if (allowFuzzy && token.length >= 2) {
-    // Subsequence: every character of the token appears in order ("pat" ~ "prod-api-tokyo").
     let from = 0;
     let gaps = 0;
     let last = -1;
@@ -63,10 +57,6 @@ function scoreToken(e: HostIndexEntry, token: string): number {
   return best;
 }
 
-/**
- * Case-insensitive token search over name, address, username and tags. Every whitespace-separated
- * token must match; results are ordered best-first and keep the incoming order for equal scores.
- */
 export function searchHosts<T extends HostLike>(index: HostIndexEntry<T>[], query: string): T[] {
   const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return index.map((e) => e.host);

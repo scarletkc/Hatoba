@@ -9,7 +9,7 @@ rust-version.workspace = true
 publish = false
 
 [dependencies]
-# `process`: the scripts of the AI's tools also run with the local `sh` (a local tab, §7.5).
+# `process`: the scripts of the AI's tools also run with the local `sh` (a local tab).
 tokio = { workspace = true, features = ["process"] }
 tokio-util.workspace = true
 serde.workspace = true
@@ -21,8 +21,24 @@ base64.workspace = true
 sha2.workspace = true
 bytes.workspace = true
 futures.workspace = true
-# `ring` instead of the default `aws-lc-rs` backend: no NASM/CMake needed for Windows builds.
-russh = { version = "0.65.0", default-features = false, features = ["ring", "flate2", "rsa"] }
+# russh's default feature set with `ring` instead of `aws-lc-rs`: no NASM/CMake needed for Windows
+# builds. A feature left out here silently drops its ciphers, exchanges or key types.
+russh = { version = "0.66.1", default-features = false, features = [
+    "ring",
+    "flate2",
+    "cipher-aes-cbc",
+    "cipher-aes-ctr",
+    "cipher-aes-gcm",
+    "kex-dh",
+    "kex-ecdh",
+    "kex-mlkem",
+    "kex-mlkem-nistp",
+    "key-ecdsa",
+    "key-mldsa",
+    "key-rsa",
+    "key-encryption",
+    "hash-sha1",
+] }
 russh-sftp = "3"
 # Legacy encrypted PEM (Proc-Type: 4,ENCRYPTED) decryption; versions match russh's own.
 aes = "0.9"

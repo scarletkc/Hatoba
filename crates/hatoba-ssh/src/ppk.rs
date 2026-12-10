@@ -1,10 +1,7 @@
-//! PuTTY `.ppk` (v2 and v3) support (WIN-09).
-//!
-//! The actual container parsing, Argon2 / SHA-1 key derivation, AES-256-CBC
-//! decryption and MAC verification is done by `ssh-key` (re-exported through
-//! `russh::keys`). This module only inspects the plaintext header so callers
-//! can tell whether a passphrase is needed, and maps the opaque `ssh-key`
-//! errors onto [`KeyError`].
+//! The container parsing, Argon2 / SHA-1 key derivation, AES-256-CBC decryption and MAC
+//! verification is done by `ssh-key` (re-exported through `russh::keys`). This module only inspects
+//! the plaintext header so callers can tell whether a passphrase is needed, and maps the opaque
+//! `ssh-key` errors onto [`KeyError`].
 
 use russh::keys::ssh_key::{self, PrivateKey};
 
@@ -12,19 +9,15 @@ use crate::keys::KeyError;
 
 const HEADER_PREFIX: &str = "PuTTY-User-Key-File-";
 
-/// What can be learned from a `.ppk` file without decrypting it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PpkHeader {
-    /// Whether the private part is encrypted with a passphrase.
     pub encrypted: bool,
 }
 
-/// `true` if `text` looks like a PuTTY private key file.
 pub(crate) fn is_ppk(text: &str) -> bool {
     text.trim_start().starts_with(HEADER_PREFIX)
 }
 
-/// Reads the plaintext header fields of a `.ppk` file.
 pub(crate) fn inspect(text: &str) -> Result<PpkHeader, KeyError> {
     let mut lines = text.trim_start().lines();
     let first = lines.next().ok_or(KeyError::UnsupportedFormat)?;
@@ -53,7 +46,6 @@ pub(crate) fn inspect(text: &str) -> Result<PpkHeader, KeyError> {
     Ok(PpkHeader { encrypted })
 }
 
-/// Decodes a `.ppk` file, decrypting it with `passphrase` if required.
 pub(crate) fn decode(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
     let header = inspect(text)?;
     if header.encrypted && passphrase.is_none() {

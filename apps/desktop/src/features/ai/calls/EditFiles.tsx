@@ -8,30 +8,18 @@ import { diffLines, diffStats } from "./diff";
 import { revertFailure, serverLabel } from "./revertText";
 import s from "./EditFiles.module.css";
 
-/** An edit (AI-26) that deletes calls whose file changes this device can revert (AI-41). */
 interface Ask {
-  /** The messages after the edited one, which the edit deletes. */
   later: number;
-  /** Oldest call first. */
   changes: AiFileChange[];
-  /**
-   * The server the slot's tab is connected to, as changes name theirs; null while it is not connected. Only
-   * changes on it can be reverted from the tab.
-   */
+  /** Only changes on it can be reverted from the tab. */
   server: string | null;
-  /** Reverts one change. */
   revert: (change: AiFileChange) => Promise<AiFileRevert>;
-  /** What a change did, for the lines a revert adds and removes; null when it cannot be read. */
   diff?: (change: AiFileChange) => Promise<AiFilePreview | null>;
   resolve: (send: boolean) => void;
 }
 
 const useAsk = create<{ ask: Ask | null }>(() => ({ ask: null }));
 
-/**
- * Asks before an edit deletes the calls that made `changes`: revert them and send, keep the files as they
- * are and send, or cancel. Resolves true when the edit goes ahead.
- */
 export function askEditedFiles(ask: Omit<Ask, "resolve">): Promise<boolean> {
   return new Promise((resolve) => {
     useAsk.getState().ask?.resolve(false);
@@ -44,7 +32,7 @@ function close(ask: Ask, send: boolean) {
   ask.resolve(send);
 }
 
-/** The dialog of [`askEditedFiles`] (mounted once by the panel). The lock cancels it. */
+/** The lock cancels it. */
 export function EditFilesHost() {
   const ask = useAsk((st) => st.ask);
   const locked = useOverlaysLocked();
@@ -59,7 +47,6 @@ const keyOf = (c: AiFileChange) => `${c.response_id}:${c.tool_call_id}`;
 
 type Result = { state: "reverting" } | { state: "reverted" } | { state: "failed"; reason: string };
 
-/** The changes to one file, newest call first. */
 interface FileGroup {
   key: string;
   server: string;
@@ -67,7 +54,6 @@ interface FileGroup {
   changes: AiFileChange[];
 }
 
-/** The changes grouped by file, the file whose newest change is newest first. */
 export function groupChanges(newestFirst: AiFileChange[]): FileGroup[] {
   const groups = new Map<string, FileGroup>();
   for (const c of newestFirst) {
@@ -80,12 +66,9 @@ export function groupChanges(newestFirst: AiFileChange[]): FileGroup[] {
 }
 
 /**
- * Lists each file once, by its path and server, with how many of the deleted calls changed it, the lines a
- * revert adds and removes, and whether reverting deletes it. Reverts go newest call first, of the files on the
- * server the tab is connected to: without one, Revert and Send is off, so Cancel keeps every change revertible
- * once the tab is connected. Neither way of sending is the default. Changes that were not reverted keep their
- * reason, and the user sends anyway, which deletes their copies, or cancels; the reverts done stay done either
- * way.
+ * Without a server, Revert and Send is off, so Cancel keeps every change revertible once the tab is
+ * connected. Changes that were not reverted keep their reason, and the user sends anyway, which deletes their
+ * copies, or cancels; the reverts done stay done either way.
  */
 function EditFilesDialog({ ask }: { ask: Ask }) {
   const t = useT();
@@ -96,13 +79,11 @@ function EditFilesDialog({ ask }: { ask: Ask }) {
   const groups = useMemo(() => groupChanges(newestFirst), [newestFirst]);
   const here = (c: { server: string }) => c.server === ask.server;
   const anyHere = newestFirst.some(here);
-  // Why a file on another server is not reverted from this tab.
   const elsewhere =
     ask.server === null
       ? t("ai.revert.failed.disconnected")
       : t("ai.editFiles.otherServer", { server: serverLabel(t, ask.server) });
 
-  // What reverting each change writes back: from what the call wrote to what the file held before.
   useEffect(() => {
     const diff = ask.diff;
     if (!diff) return;

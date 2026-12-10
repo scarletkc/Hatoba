@@ -1,14 +1,9 @@
-//! Import and export of MCP server lists (AI-33).
+//! VS Code's `.vscode/mcp.json` may have comments and trailing commas. The text is read once;
+//! environment and header values move into [`Zeroizing`] strings for the vault, and the parsed
+//! copies of the text are wiped (best effort: the caller's string is the caller's to wipe).
 //!
-//! Import reads the JSON that other clients keep their servers in: the `mcpServers` object of
-//! Claude Desktop, Claude Code (`.mcp.json`) and Cursor (`mcp.json`), or the `servers` object of
-//! VS Code (`.vscode/mcp.json`, which may have comments and trailing commas). A bare object of
-//! servers is accepted too. The text is read once; environment and header values move into
-//! [`Zeroizing`] strings for the vault, and the parsed copies of the text are wiped (best effort:
-//! the caller's string is the caller's to wipe).
-//!
-//! Export writes the `mcpServers` format with placeholders such as `"<API_KEY>"` in place of
-//! environment and header values, which never leave the vault.
+//! Export writes placeholders such as `"<API_KEY>"` in place of environment and header values,
+//! which never leave the vault.
 
 use std::collections::HashSet;
 use std::fmt;
@@ -19,36 +14,25 @@ use zeroize::Zeroizing;
 
 use super::{McpError, McpTransportConfig};
 
-/// Longest import text read.
 const MAX_IMPORT_BYTES: usize = 1024 * 1024;
 
-/// A server found in an import.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportedServer {
-    /// The key it had in the file, trimmed.
     pub name: String,
-    /// How to reach it.
     pub transport: McpTransportConfig,
 }
 
-/// What an import found, in file order. `Debug` never prints environment or header values.
+/// `Debug` never prints environment or header values.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ImportReport {
-    /// Servers that can be added.
     pub servers: Vec<ImportedServer>,
-    /// Entries that cannot, as `(name, reason)`: an unsupported transport such as `sse`, a
-    /// missing command or URL, malformed fields, or a name used twice.
     pub skipped: Vec<(String, String)>,
 }
 
-/// AI-33: parses pasted JSON or a file's text in the `mcpServers` format (Claude Desktop, Claude
-/// Code, Cursor) or with VS Code's `servers` key.
-///
-/// An entry is stdio when its `type` is `stdio` or it has a `command` (with `args` and `env`),
-/// and Streamable HTTP when its `type` is `http` or `streamable-http`, or it has a `url` (or
-/// Gemini CLI's `httpUrl`, Windsurf's `serverUrl`) and no command (with `headers`). Other
-/// fields (`cwd`, `envFile`, `disabled`, VS Code's `inputs`) are ignored. Entries that cannot be
-/// used are listed in [`ImportReport::skipped`] and do not stop the others.
+/// An entry is stdio when its `type` is `stdio` or it has a `command`, and Streamable HTTP when
+/// its `type` is `http` or `streamable-http`, or it has a `url` (or Gemini CLI's `httpUrl`,
+/// Windsurf's `serverUrl`) and no command. Other fields (`cwd`, `envFile`, `disabled`, VS Code's
+/// `inputs`) are ignored.
 ///
 /// Errors: the text is not JSON (only the line and column are named, never content), or it holds
 /// no server list ([`McpError::InvalidConfig`]).
@@ -109,7 +93,6 @@ pub fn parse_import(json: &str) -> Result<ImportReport, McpError> {
     Ok(report)
 }
 
-/// The top level: the server lists in order, and the other keys (a bare server map, maybe).
 struct TopLevel {
     found_list: bool,
     lists: Vec<(String, Value)>,
@@ -175,11 +158,9 @@ impl<'de> Deserialize<'de> for Entries {
     }
 }
 
-/// Why an `sse` entry is skipped.
 const SSE_UNSUPPORTED: &str =
     "SSE servers are not supported; use the server's Streamable HTTP URL if it has one";
 
-/// Keys that name an HTTP server's URL, in order of preference.
 const URL_KEYS: [&str; 3] = ["httpUrl", "url", "serverUrl"];
 
 fn looks_like_server(value: &Value) -> bool {
@@ -256,7 +237,6 @@ fn http_entry(
     Ok(McpTransportConfig::Http { url, headers })
 }
 
-/// A string, or a number or boolean written without quotes.
 fn scalar(value: Value) -> Option<String> {
     match value {
         Value::String(text) => Some(text),
@@ -269,8 +249,7 @@ fn scalar(value: Value) -> Option<String> {
     }
 }
 
-/// `env` or `headers`: names to secret values, with `null` values left out. The strings are
-/// moved, not copied, into `Zeroizing`.
+/// The strings are moved, not copied, into `Zeroizing`.
 fn secret_pairs(
     value: Option<Value>,
     what: &str,
@@ -341,10 +320,7 @@ fn strip_jsonc(text: &str) -> String {
                 in_string = true;
                 out.push(c);
             }
-            '/' if rest.starts_with('/') => {
-                // A line comment: skip to the line break, which is kept.
-                while chars.next_if(|&(_, n)| n != '\n').is_some() {}
-            }
+            '/' if rest.starts_with('/') => while chars.next_if(|&(_, n)| n != '\n').is_some() {},
             '/' if rest.starts_with('*') => {
                 chars.next();
                 let mut previous = '\0';
@@ -363,7 +339,6 @@ fn strip_jsonc(text: &str) -> String {
     out
 }
 
-/// The next character that is not whitespace or inside a comment.
 fn next_significant(mut rest: &str) -> Option<char> {
     loop {
         let trimmed = rest.trim_start();
@@ -377,10 +352,8 @@ fn next_significant(mut rest: &str) -> Option<char> {
     }
 }
 
-/// AI-33: the servers in the `mcpServers` format (stdio as `command`/`args`/`env`, HTTP as
-/// `"type": "http"` with `url`/`headers`), pretty-printed in the given order. Every environment
-/// and header value is replaced by a placeholder naming it, such as `"<API_KEY>"`. A name used
-/// twice gets `-2`, `-3`, … so every key stays unique.
+/// Every environment and header value is replaced by a placeholder naming it, such as
+/// `"<API_KEY>"`. A name used twice gets `-2`, `-3`, … so every key stays unique.
 #[must_use]
 pub fn export_json(servers: &[(String, McpTransportConfig)]) -> String {
     if servers.is_empty() {
@@ -429,7 +402,6 @@ fn quote(text: &str) -> String {
     serde_json::to_string(text).expect("a string always serializes")
 }
 
-/// `{ "NAME": "<NAME>", … }` for `env` or `headers`, each name once.
 fn placeholders(pairs: &[(String, Zeroizing<String>)]) -> String {
     let mut seen = HashSet::new();
     let lines: Vec<String> = pairs

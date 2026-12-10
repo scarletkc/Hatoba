@@ -6,11 +6,6 @@ import { showTerminalInput } from "../terminal/sendKeys";
 import { shownText } from "../tools";
 import s from "../messages/Messages.module.css";
 
-/**
- * A call's input on the approval card (AI-17), all of it: no scroll fold, every line break marked (a final
- * one presses Enter), the line count when there are several, and hidden characters (controls, bidirectional
- * overrides) as escapes, with a note that there are some.
- */
 export function ShownInput({ text, command, terminal }: { text: string; command?: boolean; terminal?: boolean }) {
   const t = useT();
   const shown = useMemo(() => {
@@ -46,10 +41,6 @@ export function ShownInput({ text, command, terminal }: { text: string; command?
   );
 }
 
-/**
- * The directory a `run_command` call starts in, on its approval card (AI-17): the whole path, wrapped rather than
- * cut, with hidden characters as escapes.
- */
 export function Workdir({ path }: { path: string }) {
   const t = useT();
   const shown = useMemo(() => shownText(path), [path]);

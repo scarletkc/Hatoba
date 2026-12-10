@@ -1,4 +1,4 @@
-/* TERM-14: the dimmed rest of a command after the cursor, over the terminal's screen. */
+/* The dimmed rest of a command after the cursor, over the terminal's screen. */
 .ghost {
   position: absolute;
   z-index: 1;

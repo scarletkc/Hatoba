@@ -1,7 +1,3 @@
-//! The command line (HOST-13): the arguments `hatoba …` was started with, and the `hatoba`
-//! command itself (Settings → General), whose own commands other programs use the saved hosts
-//! with (HOST-15).
-
 use hatoba_core::Vault;
 use serde_json::Value;
 use tauri::{AppHandle, State};
@@ -13,15 +9,14 @@ use crate::launch;
 use crate::platform;
 use crate::state::AppState;
 
-/// Whether the command is on, kept in the local prefs beside the `LocalPrefs` fields. Those leave
-/// it alone (`merge_prefs`), so only `cli_command_set` writes it.
+/// Kept in the local prefs beside the `LocalPrefs` fields, which leave it alone (`merge_prefs`), so
+/// only `cli_command_set` writes it.
 const PREF: &str = "cli_command";
-/// HOST-15: whether other programs may use the saved hosts through the command, kept the same way
-/// and written only by `cli_access_set`.
+/// Kept the same way and written only by `cli_access_set`.
 const ACCESS_PREF: &str = "cli_access";
 
-/// The arguments of the launches the window has not handled yet, oldest first. Each is taken
-/// once, and only while the vault is unlocked: a launch during a lock waits for the unlock.
+/// Each is taken once, and only while the vault is unlocked: a launch during a lock waits for the
+/// unlock.
 #[tauri::command]
 #[specta::specta]
 pub fn launch_take(state: State<'_, AppState>) -> AppResult<Vec<Vec<String>>> {
@@ -34,7 +29,7 @@ pub fn cli_command_get(state: State<'_, AppState>) -> AppResult<CliCommandView> 
     view(&state.vault())
 }
 
-/// Adds or removes the command. On macOS this may wait for an administrator's password.
+/// On macOS this may wait for an administrator's password.
 #[tauri::command]
 #[specta::specta]
 pub async fn cli_command_set(
@@ -55,9 +50,8 @@ pub async fn cli_command_set(
     view(&state.vault())
 }
 
-/// HOST-15: lets other programs use the saved hosts through the command, or stops them. Turning it
-/// on puts the launcher in place again, so one from before HOST-15 runs the command's own
-/// commands; on macOS that may wait for an administrator's password.
+/// Turning it on puts the launcher in place again, so one from before it existed runs the command's
+/// own commands; on macOS that may wait for an administrator's password.
 #[tauri::command]
 #[specta::specta]
 pub async fn cli_access_set(
@@ -73,7 +67,6 @@ pub async fn cli_access_set(
     view(&state.vault())
 }
 
-/// What other programs did through the command since the unlock, newest first (HOST-15).
 #[tauri::command]
 #[specta::specta]
 pub fn cli_activity_list(state: State<'_, AppState>) -> AppResult<Vec<CliActivity>> {
@@ -96,8 +89,7 @@ fn view(vault: &Vault) -> AppResult<CliCommandView> {
     })
 }
 
-/// Whether the app listens for the command's own commands (HOST-15): while the command and the
-/// setting are both on. Readable while the vault is locked.
+/// Readable while the vault is locked.
 pub fn access_on(vault: &Vault) -> bool {
     flag(vault, PREF).unwrap_or(false) && flag(vault, ACCESS_PREF).unwrap_or(false)
 }
@@ -120,10 +112,9 @@ fn set_flag(vault: &mut Vault, key: &str, on: bool) -> AppResult<()> {
     Ok(vault.set_local_prefs(&json)?)
 }
 
-/// At startup, puts the command back when it is on but gone: an uninstall before a reinstall
-/// took it off the `PATH`, or the AppImage moved. Only release builds on Windows and Linux do
-/// this; macOS would ask for an administrator's password at launch, and its launcher needs no
-/// rewrite when an update adds an own command (`platform::cli`).
+/// An uninstall before a reinstall took it off the `PATH`, or the AppImage moved. Only release
+/// builds on Windows and Linux do this; macOS would ask for an administrator's password at launch,
+/// and its launcher needs no rewrite when an update adds an own command (`platform::cli`).
 pub fn restore(state: &AppState) {
     if cfg!(debug_assertions) || cfg!(target_os = "macos") {
         return;
@@ -164,7 +155,6 @@ mod tests {
         assert!(!enabled(&vault).unwrap());
     }
 
-    /// HOST-15: programs reach the hosts only while both switches are on.
     #[test]
     fn access_needs_the_command_and_the_setting() {
         let mut vault = Vault::open_in_memory().unwrap();

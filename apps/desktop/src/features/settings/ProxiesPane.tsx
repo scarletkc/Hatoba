@@ -23,14 +23,9 @@ import { EmptyBlock } from "./sectionParts";
 import { Pane, SettingRow, usePrefs } from "./shared";
 import s from "./ProxiesPane.module.css";
 
-/**
- * Settings → Proxies (SSH-13): the saved SOCKS5 and HTTP proxies, which sync, and this device's
- * default proxy and proxy for Hatoba's own connections, which do not.
- */
 export function ProxiesPane() {
   const t = useT();
   const proxies = useVaultData((st) => st.proxies);
-  // SSH-13: SSH and Telnet hosts both name proxies.
   const hosts = useAllHosts();
   const [prefs, setPrefs] = usePrefs();
   const [dialog, setDialog] = useState<{ proxy: ProxyView | null } | null>(null);

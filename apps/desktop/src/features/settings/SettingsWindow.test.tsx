@@ -2,8 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// No Tauri here, so the window talks to the mock backend. The app store follows the system theme
-// from its first import; jsdom has no matchMedia.
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { useApp } = await import("@/app/store");
@@ -31,7 +30,6 @@ function open() {
   };
 }
 
-/** Lets the mock backend answer until `find` returns something. */
 async function until<T>(find: () => T | null | undefined | false | Promise<T | false>): Promise<T> {
   for (let i = 0; i < 200; i++) {
     const found = await find();
@@ -52,7 +50,6 @@ const blur = (field: HTMLElement) =>
     field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   });
 
-/** Another device changes the settings, and a sync round brings the change into this vault. */
 async function syncIn(terminal: Parameters<typeof api.settings_save>[0]["terminal"]) {
   await act(() => api.settings_save({ terminal }));
 }
@@ -147,7 +144,6 @@ describe("SettingsWindow", () => {
       );
     const checked = (name: string) => card(name)?.getAttribute("aria-checked") === "true";
     await until(() => card("Hatoba Dark"));
-    // Nothing picked yet: Hatoba's own scheme, and only the dark ones while the terminal is always dark.
     expect(checked("Hatoba Dark")).toBe(true);
     expect(card("Solarized Light")).toBeUndefined();
 
@@ -155,7 +151,6 @@ describe("SettingsWindow", () => {
     await until(async () => (await stored()).dark_scheme === "dracula");
     expect(checked("Dracula")).toBe(true);
 
-    // The group is one tab stop, and the arrow keys move the pick.
     expect([...card("Dracula")!.parentElement!.querySelectorAll("[tabindex='0']")]).toEqual([card("Dracula")]);
     act(() => {
       card("Dracula")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));

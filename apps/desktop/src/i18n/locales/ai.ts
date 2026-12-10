@@ -1,9 +1,7 @@
 import { defineMessages } from "./define";
 
-/** Strings for the AI panel (spec §13). Keys are prefixed with "ai.". */
 export default defineMessages({
   "zh-CN": {
-    // panel
     "ai.title": "AI 助手",
     "ai.show": "显示 AI 面板",
     "ai.hide": "隐藏 AI 面板",
@@ -17,12 +15,10 @@ export default defineMessages({
     "ai.loadFailed": "无法打开这个对话。",
     "ai.tabRunning": "AI 助手正在工作",
     "ai.tabWaiting": "AI 助手在等你确认",
-    // system notifications (AI-07)
     "ai.notify.done": "已完成：{title}",
     "ai.notify.failed": "出错停止：{title}",
     "ai.notify.approval": "等你确认：{title}",
 
-    // permission mode (AI-16)
     "ai.mode": "权限模式",
     "ai.mode.menuTitle": "此对话的权限模式",
     "ai.mode.manual": "手动批准",
@@ -36,7 +32,6 @@ export default defineMessages({
     "ai.bypass.body": "助手会运行命令、修改文件、向终端输入内容和打开网页，不再询问你。它读到的文字可能会诱导它。",
     "ai.bypass.confirm": "绕过批准",
 
-    // empty states
     "ai.empty.title": "询问关于 {host} 的问题",
     "ai.empty.body": "助手可以读取屏幕、运行命令、在 shell 中输入，也能搜索和阅读网页。",
     "ai.empty.homeTitle": "和 AI 助手聊聊",
@@ -46,7 +41,6 @@ export default defineMessages({
     "ai.noModels.body": "已添加的服务商还没有模型。请在设置中填写模型 ID，或获取服务商的模型列表。",
     "ai.noProvider.open": "打开设置 → AI",
 
-    // notices (AI-08, AI-09)
     "ai.notice.noTab": "这个对话没有终端。",
     "ai.connectTo": "连接到 {host}",
     "ai.openLocal": "打开本地终端",
@@ -57,7 +51,6 @@ export default defineMessages({
     "ai.notice.moveHost": "这个对话之前在 {from} 上进行。发送下一条消息后，它会转到 {to}。",
     "ai.notice.homeConversation": "对话“{title}”没有终端，可以在这个标签页里继续。",
 
-    // input area
     "ai.input.label": "发给 AI 助手的消息",
     "ai.input.placeholder": "问问这个终端或让助手操作，/ 使用命令，@ 添加文件",
     "ai.input.placeholderChat": "给 AI 助手发消息，/ 使用命令",
@@ -65,13 +58,11 @@ export default defineMessages({
     "ai.stop": "停止",
     "ai.stopHint": "停止（Esc）",
     "ai.stopAndSend": "停止并发送排队的消息（Esc）",
-    // §13.1: the queued message
     "ai.queued": "排队中，当前任务结束后发送",
     "ai.queued.edit": "编辑",
     "ai.queued.editHint": "放回输入框修改（↑）",
     "ai.queued.sendNow": "立即发送",
     "ai.queued.remove": "删除排队的消息",
-    // AI-42: side questions
     "ai.side.ask": "顺便问一句",
     "ai.side.askHint": "顺便问一句（{key}）：不打断当前任务，回答也不会保存",
     "ai.input.placeholderBusy": "Enter 排队，{send} 停止并发送，{side} 顺便问一句",
@@ -95,7 +86,6 @@ export default defineMessages({
     "ai.effort.max": "最高",
     "ai.err.noModel": "请先在设置 → AI 中添加模型。",
 
-    // terminal selection (AI-10)
     "ai.selection": "选中内容 · {n} 行",
     "ai.selection.truncated": "已截断",
     "ai.selection.remove": "不附带选中内容",
@@ -103,14 +93,12 @@ export default defineMessages({
     "ai.selection.from": "来自 {host}",
     "ai.selection.more": "…另外 {n} 行",
 
-    // connection diagnostics from the terminal's error card (AI-10)
     "ai.diagnostics": "连接诊断 · {host}",
     "ai.diagnostics.preview": "预览将要发送的诊断信息",
     "ai.diagnostics.remove": "不附带连接诊断",
     "ai.diagnostics.sent": "随下一条消息发送：",
     "ai.connection.question": "这台主机连不上，帮我看看原因。",
 
-    // long pastes and text files (AI-35)
     "ai.paste": "粘贴的文本 · {n} 行",
     "ai.paste.preview": "预览粘贴的文本",
     "ai.paste.remove": "移除粘贴的文本",
@@ -140,7 +128,6 @@ export default defineMessages({
     "ai.fit.over": "这条消息约 {used} tokens，超过了模型的上下文窗口（{total}）。请移除附件，或换用上下文更大的模型。",
     "ai.fit.blocked": "消息超过了模型的上下文窗口",
 
-    // context meter (AI-20, AI-21)
     "ai.meter": "上下文用量",
     "ai.meter.detail": "已用 {used} / {total} tokens",
     "ai.meter.detailUnknown": "已用 {used} tokens，上下文窗口未知",
@@ -148,7 +135,6 @@ export default defineMessages({
     "ai.compact": "压缩",
     "ai.compact.menu": "压缩对话",
 
-    // messages
     "ai.reasoning": "思考过程",
     "ai.reasoning.active": "正在思考",
     "ai.summary": "已压缩的对话摘要",
@@ -173,7 +159,6 @@ export default defineMessages({
     "ai.note.screen": "终端屏幕 · {n} 行",
     "ai.note.screen.fullScreen": "全屏程序",
 
-    // revert a file tool's change (AI-41)
     "ai.revert.action": "撤销修改",
     "ai.revert.confirmTitle": "撤销对 {path} 的修改？",
     "ai.revert.where": "服务器：{server}",
@@ -220,7 +205,6 @@ export default defineMessages({
     "ai.instructions.tooLong": "最多 {max} 字节，缩短后才能保存。",
     "ai.emptyReply": "模型没有给出回答。",
 
-    // tool calls
     "ai.tool.read_terminal": "读取终端",
     "ai.tool.run_command": "运行命令",
     "ai.tool.send_input": "向终端输入",
@@ -235,6 +219,8 @@ export default defineMessages({
     "ai.tool.search_tools": "搜索 MCP 工具",
     "ai.tool.memory": "记忆",
     "ai.tool.memory.save": "保存记忆",
+    "ai.tool.memory.read": "读取记忆",
+    "ai.tool.memory.edit": "编辑记忆",
     "ai.tool.memory.delete": "删除记忆",
     "ai.tool.mcp": "{server} · {tool}",
     "ai.call.input": "输入",
@@ -257,7 +243,6 @@ export default defineMessages({
     "ai.call.judgingHint": "自动批准模式正在询问判定模型，这次调用能否不经询问直接运行",
     "ai.call.auto": "自动",
 
-    // approval card (AI-17)
     "ai.approval.title": "批准{tool}",
     "ai.approval.command": "命令",
     "ai.approval.text": "要输入的文字",
@@ -314,7 +299,6 @@ export default defineMessages({
     "ai.key.backspace": "Backspace",
     "ai.key.space": "Space",
 
-    // turn states
     "ai.status.waiting": "等待模型响应…",
     "ai.status.mcpStarting": "正在启动 MCP 服务器…",
     "ai.status.working": "正在处理…",
@@ -328,7 +312,6 @@ export default defineMessages({
     "ai.outcome.errorStatus": "服务商返回了错误（HTTP {status}）",
     "ai.effortIgnored": "模型不接受所选的思考程度，这条消息以模型的默认程度发送。",
 
-    // history (AI-23)
     "ai.history.open": "打开",
     "ai.history.pin": "置顶",
     "ai.history.unpin": "取消置顶",
@@ -344,14 +327,12 @@ export default defineMessages({
     "ai.history.export": "导出为 Markdown",
     "ai.history.fork": "创建分支",
 
-    // history search (AI-24)
     "ai.search": "搜索对话",
     "ai.search.clear": "清除搜索",
     "ai.search.searching": "正在搜索…",
     "ai.search.none": "没有匹配“{q}”的对话。",
     "ai.search.failed": "搜索失败。",
 
-    // Markdown export (AI-25)
     "ai.export.done": "已导出对话",
     "ai.export.fileName": "对话",
     "ai.export.you": "你",
@@ -359,7 +340,6 @@ export default defineMessages({
     "ai.export.host": "主机",
     "ai.export.created": "创建时间",
 
-    // edit and resend (AI-26)
     "ai.edit": "编辑并重新发送",
     "ai.edit.label": "修改后的消息",
     "ai.edit.send": "重新发送",
@@ -382,14 +362,12 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "后面的消息里有调用修改过主机上的文件。这台设备没有保存这些修改，删除消息后它们会留在主机上。",
 
-    // fork (AI-43)
     "ai.fork": "从这里创建分支",
     "ai.fork.title": "{title}（分支）",
     "ai.fork.titleNumbered": "{title}（分支 {n}）",
     "ai.fork.done": "已创建分支",
     "ai.fork.inHistory": "已创建分支，新对话在历史对话中。",
 
-    // the + menu's tools menu (AI-30, AI-32)
     "ai.tools.title": "此对话使用的 MCP 服务器",
     "ai.tools.note": "在退出 Hatoba 之前有效。",
     "ai.tools.empty": "这台设备上没有启用的 MCP 服务器。",
@@ -405,7 +383,6 @@ export default defineMessages({
     "ai.mcp.failed": "MCP 服务器 {name} 出错。",
     "ai.mcp.failedMany": "{n} 个 MCP 服务器出错。",
 
-    // `/` commands (AI-50)
     "ai.cmd.menu": "命令",
     "ai.cmd.loading": "正在读取命令…",
     "ai.cmd.none": "没有匹配的命令。按 Enter 会按原样发送。",
@@ -427,7 +404,6 @@ export default defineMessages({
     "ai.cmd.promptChip": "提示词 {name}",
     "ai.cmd.promptFrom": "来自 {server}",
 
-    // `@` mentions (AI-51)
     "ai.mention.menu": "添加上下文",
     "ai.mention.listing": "正在列出 {path}…",
     "ai.mention.folder": "附加这个文件夹的 {n} 个条目",
@@ -448,7 +424,6 @@ export default defineMessages({
     "ai.mention.refused.binary": "{path} 不是 UTF-8 文本文件。",
     "ai.mention.refused.failed": "无法读取 {path}。",
 
-    // MCP approval card (AI-31) and Allow for this conversation (AI-19)
     "ai.approval.server": "MCP 服务器",
     "ai.approval.description": "工具说明",
     "ai.approval.arguments": "参数",
@@ -485,7 +460,6 @@ export default defineMessages({
     "ai.annot.openWorld": "访问外部",
     "ai.annot.closedWorld": "不访问外部",
 
-    // Auto mode (AI-47)
     "ai.auto.ran": "自动批准模式未经询问运行了这次调用。",
     "ai.auto.answers": "判定模型的回答：{answers}",
     "ai.auto.askedBecause": "自动批准模式询问的原因：{concerns}",
@@ -588,13 +562,11 @@ export default defineMessages({
     "ai.stop": "Stop",
     "ai.stopHint": "Stop (Esc)",
     "ai.stopAndSend": "Stop and Send the Queued Message (Esc)",
-    // §13.1: the queued message
     "ai.queued": "Queued: sends when the turn ends",
     "ai.queued.edit": "Edit",
     "ai.queued.editHint": "Move it back to the input box to edit (↑)",
     "ai.queued.sendNow": "Send Now",
     "ai.queued.remove": "Remove the Queued Message",
-    // AI-42: side questions
     "ai.side.ask": "Ask a Side Question",
     "ai.side.askHint": "Ask a side question ({key}): the turn keeps going, and the answer is not saved",
     "ai.input.placeholderBusy": "Enter queues; {send} stops and sends; {side} asks a side question",
@@ -696,7 +668,6 @@ export default defineMessages({
     "ai.note.screen_one": "Terminal screen · 1 line",
     "ai.note.screen.fullScreen": "full-screen program",
 
-    // revert a file tool's change (AI-41)
     "ai.revert.action": "Revert",
     "ai.revert.confirmTitle": "Revert the change to {path}?",
     "ai.revert.where": "On {server}",
@@ -764,6 +735,8 @@ export default defineMessages({
     "ai.tool.search_tools": "Search MCP tools",
     "ai.tool.memory": "Memory",
     "ai.tool.memory.save": "Save memory",
+    "ai.tool.memory.read": "Read memory",
+    "ai.tool.memory.edit": "Edit memory",
     "ai.tool.memory.delete": "Delete memory",
     "ai.tool.mcp": "{server} · {tool}",
     "ai.call.input": "Input",
@@ -909,7 +882,6 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "Calls in the later messages changed files on the host. This device keeps no copy of those changes, so they stay when the messages are deleted.",
 
-    // fork (AI-43)
     "ai.fork": "Fork from Here",
     "ai.fork.title": "{title} (fork)",
     "ai.fork.titleNumbered": "{title} (fork {n})",
@@ -933,7 +905,6 @@ export default defineMessages({
     "ai.mcp.failedMany": "{n} MCP servers failed.",
     "ai.mcp.failedMany_one": "1 MCP server failed.",
 
-    // `/` commands (AI-50)
     "ai.cmd.menu": "Commands",
     "ai.cmd.loading": "Loading commands…",
     "ai.cmd.none": "No command matches. Enter sends the text as typed.",
@@ -956,7 +927,6 @@ export default defineMessages({
     "ai.cmd.promptChip": "Prompt {name}",
     "ai.cmd.promptFrom": "From {server}",
 
-    // `@` mentions (AI-51)
     "ai.mention.menu": "Add context",
     "ai.mention.listing": "Listing {path}…",
     "ai.mention.folder": "Attach this folder’s list of {n} entries",
@@ -1021,7 +991,6 @@ export default defineMessages({
     "ai.annot.openWorld": "Open world",
     "ai.annot.closedWorld": "Closed world",
 
-    // Auto mode (AI-47)
     "ai.auto.ran": "Auto ran this call without asking.",
     "ai.auto.answers": "The judge’s answers: {answers}",
     "ai.auto.askedBecause": "Auto asked because: {concerns}",
@@ -1125,13 +1094,11 @@ export default defineMessages({
     "ai.stop": "停止",
     "ai.stopHint": "停止（Esc）",
     "ai.stopAndSend": "停止して待機中のメッセージを送信（Esc）",
-    // §13.1: the queued message
     "ai.queued": "待機中：作業が終わったら送信します",
     "ai.queued.edit": "編集",
     "ai.queued.editHint": "入力欄に戻して編集（↑）",
     "ai.queued.sendNow": "今すぐ送信",
     "ai.queued.remove": "待機中のメッセージを削除",
-    // AI-42: side questions
     "ai.side.ask": "ついでに質問",
     "ai.side.askHint": "ついでに質問（{key}）：作業は止まらず、回答は保存されません",
     "ai.input.placeholderBusy": "Enter で後で送信、{send} で止めて送信、{side} でついでに質問",
@@ -1227,7 +1194,6 @@ export default defineMessages({
     "ai.note.screen": "ターミナル画面 · {n} 行",
     "ai.note.screen.fullScreen": "全画面プログラム",
 
-    // revert a file tool's change (AI-41)
     "ai.revert.action": "元に戻す",
     "ai.revert.confirmTitle": "{path} への変更を元に戻しますか？",
     "ai.revert.where": "サーバー：{server}",
@@ -1293,6 +1259,8 @@ export default defineMessages({
     "ai.tool.search_tools": "MCP ツールを検索",
     "ai.tool.memory": "メモリ",
     "ai.tool.memory.save": "メモリを保存",
+    "ai.tool.memory.read": "メモリを読む",
+    "ai.tool.memory.edit": "メモリを編集",
     "ai.tool.memory.delete": "メモリを削除",
     "ai.tool.mcp": "{server} · {tool}",
     "ai.call.input": "入力",
@@ -1436,7 +1404,6 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "後のメッセージの呼び出しがホスト上のファイルを変更しました。このデバイスにはその変更の記録がないため、メッセージを削除しても変更はホストに残ります。",
 
-    // fork (AI-43)
     "ai.fork": "ここから分岐",
     "ai.fork.title": "{title}（分岐）",
     "ai.fork.titleNumbered": "{title}（分岐 {n}）",
@@ -1458,7 +1425,6 @@ export default defineMessages({
     "ai.mcp.failed": "MCP サーバー {name} でエラーが発生しました。",
     "ai.mcp.failedMany": "{n} 個の MCP サーバーでエラーが発生しました。",
 
-    // `/` commands (AI-50)
     "ai.cmd.menu": "コマンド",
     "ai.cmd.loading": "コマンドを読み込み中…",
     "ai.cmd.none": "一致するコマンドはありません。Enter で入力どおりに送信します。",
@@ -1480,7 +1446,6 @@ export default defineMessages({
     "ai.cmd.promptChip": "プロンプト {name}",
     "ai.cmd.promptFrom": "{server} から",
 
-    // `@` mentions (AI-51)
     "ai.mention.menu": "コンテキストを追加",
     "ai.mention.listing": "{path} を一覧表示中…",
     "ai.mention.folder": "このフォルダーの {n} 項目の一覧を添付",
@@ -1543,7 +1508,6 @@ export default defineMessages({
     "ai.annot.openWorld": "外部にアクセス",
     "ai.annot.closedWorld": "外部にアクセスしない",
 
-    // Auto mode (AI-47)
     "ai.auto.ran": "自動承認モードが確認せずに実行しました。",
     "ai.auto.answers": "判定モデルの回答：{answers}",
     "ai.auto.askedBecause": "自動承認モードが確認する理由：{concerns}",
@@ -1595,7 +1559,6 @@ export default defineMessages({
     "ai.auto.concern.url_carries_data": "URL にデータが含まれる可能性",
   },
   "zh-TW": {
-    // panel
     "ai.title": "AI 助理",
     "ai.show": "顯示 AI 面板",
     "ai.hide": "隱藏 AI 面板",
@@ -1609,12 +1572,10 @@ export default defineMessages({
     "ai.loadFailed": "無法開啟這個對話。",
     "ai.tabRunning": "AI 助理正在工作",
     "ai.tabWaiting": "AI 助理在等你確認",
-    // system notifications (AI-07)
     "ai.notify.done": "已完成：{title}",
     "ai.notify.failed": "出錯停止：{title}",
     "ai.notify.approval": "等你確認：{title}",
 
-    // permission mode (AI-16)
     "ai.mode": "權限模式",
     "ai.mode.menuTitle": "此對話的權限模式",
     "ai.mode.manual": "手動核准",
@@ -1628,7 +1589,6 @@ export default defineMessages({
     "ai.bypass.body": "助理會執行命令、修改檔案、向終端機輸入內容和開啟網頁，不再詢問你。它讀到的文字可能會誘導它。",
     "ai.bypass.confirm": "繞過核准",
 
-    // empty states
     "ai.empty.title": "詢問關於 {host} 的問題",
     "ai.empty.body": "助理可以讀取螢幕、執行命令、在 shell 中輸入，也能搜尋和閱讀網頁。",
     "ai.empty.homeTitle": "和 AI 助理聊聊",
@@ -1638,7 +1598,6 @@ export default defineMessages({
     "ai.noModels.body": "已新增的供應商還沒有模型。請在設定中填寫模型 ID，或取得供應商的模型清單。",
     "ai.noProvider.open": "開啟設定 → AI",
 
-    // notices (AI-08, AI-09)
     "ai.notice.noTab": "這個對話沒有終端機。",
     "ai.connectTo": "連線到 {host}",
     "ai.openLocal": "開啟本機終端機",
@@ -1649,7 +1608,6 @@ export default defineMessages({
     "ai.notice.moveHost": "這個對話之前在 {from} 上進行。傳送下一則訊息後，它會轉到 {to}。",
     "ai.notice.homeConversation": "對話「{title}」沒有終端機，可以在這個分頁裡繼續。",
 
-    // input area
     "ai.input.label": "傳給 AI 助理的訊息",
     "ai.input.placeholder": "問問這個終端機或讓助理操作，/ 使用命令，@ 新增檔案",
     "ai.input.placeholderChat": "傳訊息給 AI 助理，/ 使用命令",
@@ -1657,13 +1615,11 @@ export default defineMessages({
     "ai.stop": "停止",
     "ai.stopHint": "停止（Esc）",
     "ai.stopAndSend": "停止並傳送排隊的訊息（Esc）",
-    // §13.1: the queued message
     "ai.queued": "排隊中，目前任務結束後傳送",
     "ai.queued.edit": "編輯",
     "ai.queued.editHint": "放回輸入框修改（↑）",
     "ai.queued.sendNow": "立即傳送",
     "ai.queued.remove": "刪除排隊的訊息",
-    // AI-42: side questions
     "ai.side.ask": "順便問一句",
     "ai.side.askHint": "順便問一句（{key}）：不打斷目前任務，回答也不會儲存",
     "ai.input.placeholderBusy": "Enter 排隊，{send} 停止並傳送，{side} 順便問一句",
@@ -1687,7 +1643,6 @@ export default defineMessages({
     "ai.effort.max": "最高",
     "ai.err.noModel": "請先在設定 → AI 中新增模型。",
 
-    // terminal selection (AI-10)
     "ai.selection": "選取內容 · {n} 行",
     "ai.selection.truncated": "已截斷",
     "ai.selection.remove": "不附帶選取內容",
@@ -1695,14 +1650,12 @@ export default defineMessages({
     "ai.selection.from": "來自 {host}",
     "ai.selection.more": "…另外 {n} 行",
 
-    // connection diagnostics from the terminal's error card (AI-10)
     "ai.diagnostics": "連線診斷 · {host}",
     "ai.diagnostics.preview": "預覽將要傳送的診斷資訊",
     "ai.diagnostics.remove": "不附帶連線診斷",
     "ai.diagnostics.sent": "隨下一則訊息傳送：",
     "ai.connection.question": "這台主機連不上，幫我看看原因。",
 
-    // long pastes and text files (AI-35)
     "ai.paste": "貼上的文字 · {n} 行",
     "ai.paste.preview": "預覽貼上的文字",
     "ai.paste.remove": "移除貼上的文字",
@@ -1732,7 +1685,6 @@ export default defineMessages({
     "ai.fit.over": "這則訊息約 {used} tokens，超過了模型的上下文視窗（{total}）。請移除附件，或換用上下文更大的模型。",
     "ai.fit.blocked": "訊息超過了模型的上下文視窗",
 
-    // context meter (AI-20, AI-21)
     "ai.meter": "上下文用量",
     "ai.meter.detail": "已用 {used} / {total} tokens",
     "ai.meter.detailUnknown": "已用 {used} tokens，上下文視窗未知",
@@ -1740,7 +1692,6 @@ export default defineMessages({
     "ai.compact": "壓縮",
     "ai.compact.menu": "壓縮對話",
 
-    // messages
     "ai.reasoning": "思考過程",
     "ai.reasoning.active": "正在思考",
     "ai.summary": "已壓縮的對話摘要",
@@ -1765,7 +1716,6 @@ export default defineMessages({
     "ai.note.screen": "終端機螢幕 · {n} 行",
     "ai.note.screen.fullScreen": "全螢幕程式",
 
-    // revert a file tool's change (AI-41)
     "ai.revert.action": "復原修改",
     "ai.revert.confirmTitle": "復原對 {path} 的修改？",
     "ai.revert.where": "伺服器：{server}",
@@ -1812,7 +1762,6 @@ export default defineMessages({
     "ai.instructions.tooLong": "最多 {max} 位元組，縮短後才能儲存。",
     "ai.emptyReply": "模型沒有給出回答。",
 
-    // tool calls
     "ai.tool.read_terminal": "讀取終端機",
     "ai.tool.run_command": "執行命令",
     "ai.tool.send_input": "向終端機輸入",
@@ -1827,6 +1776,8 @@ export default defineMessages({
     "ai.tool.search_tools": "搜尋 MCP 工具",
     "ai.tool.memory": "記憶",
     "ai.tool.memory.save": "儲存記憶",
+    "ai.tool.memory.read": "讀取記憶",
+    "ai.tool.memory.edit": "編輯記憶",
     "ai.tool.memory.delete": "刪除記憶",
     "ai.tool.mcp": "{server} · {tool}",
     "ai.call.input": "輸入",
@@ -1849,7 +1800,6 @@ export default defineMessages({
     "ai.call.judgingHint": "自動核准模式正在詢問判定模型，這次呼叫能否不經詢問直接執行",
     "ai.call.auto": "自動",
 
-    // approval card (AI-17)
     "ai.approval.title": "核准{tool}",
     "ai.approval.command": "命令",
     "ai.approval.text": "要輸入的文字",
@@ -1906,7 +1856,6 @@ export default defineMessages({
     "ai.key.backspace": "Backspace",
     "ai.key.space": "Space",
 
-    // turn states
     "ai.status.waiting": "等待模型回應…",
     "ai.status.mcpStarting": "正在啟動 MCP 伺服器…",
     "ai.status.working": "正在處理…",
@@ -1920,7 +1869,6 @@ export default defineMessages({
     "ai.outcome.errorStatus": "供應商傳回了錯誤（HTTP {status}）",
     "ai.effortIgnored": "模型不接受所選的思考程度，這則訊息以模型的預設程度傳送。",
 
-    // history (AI-23)
     "ai.history.open": "開啟",
     "ai.history.pin": "釘選",
     "ai.history.unpin": "取消釘選",
@@ -1936,14 +1884,12 @@ export default defineMessages({
     "ai.history.export": "匯出為 Markdown",
     "ai.history.fork": "建立分支",
 
-    // history search (AI-24)
     "ai.search": "搜尋對話",
     "ai.search.clear": "清除搜尋",
     "ai.search.searching": "正在搜尋…",
     "ai.search.none": "沒有符合「{q}」的對話。",
     "ai.search.failed": "搜尋失敗。",
 
-    // Markdown export (AI-25)
     "ai.export.done": "已匯出對話",
     "ai.export.fileName": "對話",
     "ai.export.you": "你",
@@ -1951,7 +1897,6 @@ export default defineMessages({
     "ai.export.host": "主機",
     "ai.export.created": "建立時間",
 
-    // edit and resend (AI-26)
     "ai.edit": "編輯並重新傳送",
     "ai.edit.label": "修改後的訊息",
     "ai.edit.send": "重新傳送",
@@ -1974,14 +1919,12 @@ export default defineMessages({
     "ai.editFiles.untracked":
       "後面的訊息裡有呼叫修改過主機上的檔案。這台裝置沒有儲存這些修改，刪除訊息後它們會留在主機上。",
 
-    // fork (AI-43)
     "ai.fork": "從這裡建立分支",
     "ai.fork.title": "{title}（分支）",
     "ai.fork.titleNumbered": "{title}（分支 {n}）",
     "ai.fork.done": "已建立分支",
     "ai.fork.inHistory": "已建立分支，新對話在歷史對話中。",
 
-    // the + menu's tools menu (AI-30, AI-32)
     "ai.tools.title": "此對話使用的 MCP 伺服器",
     "ai.tools.note": "在結束 Hatoba 之前有效。",
     "ai.tools.empty": "這台裝置上沒有啟用的 MCP 伺服器。",
@@ -1997,7 +1940,6 @@ export default defineMessages({
     "ai.mcp.failed": "MCP 伺服器 {name} 出錯。",
     "ai.mcp.failedMany": "{n} 個 MCP 伺服器出錯。",
 
-    // `/` commands (AI-50)
     "ai.cmd.menu": "命令",
     "ai.cmd.loading": "正在讀取命令…",
     "ai.cmd.none": "沒有符合的命令。按 Enter 會照原樣傳送。",
@@ -2019,7 +1961,6 @@ export default defineMessages({
     "ai.cmd.promptChip": "提示詞 {name}",
     "ai.cmd.promptFrom": "來自 {server}",
 
-    // `@` mentions (AI-51)
     "ai.mention.menu": "新增上下文",
     "ai.mention.listing": "正在列出 {path}…",
     "ai.mention.folder": "附加這個資料夾的 {n} 個項目",
@@ -2040,7 +1981,6 @@ export default defineMessages({
     "ai.mention.refused.binary": "{path} 不是 UTF-8 文字檔案。",
     "ai.mention.refused.failed": "無法讀取 {path}。",
 
-    // MCP approval card (AI-31) and Allow for this conversation (AI-19)
     "ai.approval.server": "MCP 伺服器",
     "ai.approval.description": "工具說明",
     "ai.approval.arguments": "參數",
@@ -2077,7 +2017,6 @@ export default defineMessages({
     "ai.annot.openWorld": "存取外部",
     "ai.annot.closedWorld": "不存取外部",
 
-    // Auto mode (AI-47)
     "ai.auto.ran": "自動核准模式未經詢問執行了這次呼叫。",
     "ai.auto.answers": "判定模型的回答：{answers}",
     "ai.auto.askedBecause": "自動核准模式詢問的原因：{concerns}",

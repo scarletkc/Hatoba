@@ -1,6 +1,5 @@
 import { isTauri } from "@/ipc/api";
 
-/** Copy text through the Tauri clipboard plugin, or the browser clipboard when running in a plain browser. */
 export async function copyText(text: string): Promise<void> {
   if (isTauri()) {
     const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
@@ -11,8 +10,8 @@ export async function copyText(text: string): Promise<void> {
 }
 
 /**
- * Native "save as" dialog; resolves to the chosen path or `null` when cancelled. In a plain browser there is no
- * dialog, so the suggested name is returned (the mock backend turns it into a download).
+ * In a plain browser there is no dialog, so the suggested name is returned (the mock backend
+ * turns it into a download).
  */
 export async function pickSavePath(
   defaultName: string,
@@ -24,9 +23,8 @@ export async function pickSavePath(
 }
 
 /**
- * Native "open" dialog for a file (of the filter's types) or, with `directory`, a folder; resolves to the chosen
- * path or `null` when cancelled. In a plain browser there is no dialog, so a made-up path is returned (the mock
- * backend does not read it).
+ * In a plain browser there is no dialog, so a made-up path is returned (the mock backend does
+ * not read it).
  */
 export async function pickOpenPath(options: {
   title?: string;
@@ -45,8 +43,8 @@ export async function pickOpenPath(options: {
 }
 
 /**
- * Sets the native window's theme, which Mica takes its tint from (WIN-07); `null` follows the system. Tauri also sets
- * the page's prefers-color-scheme to the window's theme, so `null` keeps it following the system.
+ * Mica takes its tint from it. Tauri also sets the page's prefers-color-scheme to the window's
+ * theme, so `null` keeps it following the system.
  */
 export async function setWindowTheme(theme: "light" | "dark" | null): Promise<void> {
   if (!isTauri()) return;
@@ -56,7 +54,10 @@ export async function setWindowTheme(theme: "light" | "dark" | null): Promise<vo
     .catch(() => {});
 }
 
-/** Whether the window has the focus; hidden to the tray (WIN-10) or minimized, it does not. A plain browser asks the page. */
+/**
+ * Hidden to the tray or minimized, the window does not have the focus. A plain browser asks
+ * the page.
+ */
 export async function windowFocused(): Promise<boolean> {
   if (!isTauri()) return document.hasFocus();
   const { getCurrentWindow } = await import("@tauri-apps/api/window");

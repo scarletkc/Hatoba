@@ -23,12 +23,13 @@ import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { InstructionsField } from "@/features/ai/InstructionsField";
+import { keyTypeLabel } from "@/features/keys/keyUtils";
 import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { envInput, envRows, envTooLarge, validateEnvRows, type EnvRow } from "@/lib/envVars";
 import type { HostDraft } from "@/lib/hostDraft";
 import { useT } from "@/i18n";
 import { api, appError } from "@/ipc/api";
-import type { AuthKind, HostInput, HostView, KeyView, ProxyMode, QuickTarget } from "@/ipc/types";
+import type { AuthKind, HostInput, HostView, ProxyMode, QuickTarget } from "@/ipc/types";
 import { proxySummary } from "@/features/settings/proxyLogic";
 import { cx } from "@/lib/cx";
 import { ENV_FOCUS_ID, EnvVarsSection } from "./EnvVarsSection";
@@ -43,21 +44,19 @@ interface Form {
   port: string;
   username: string;
   authKind: AuthKind;
-  /** Only used when typing a new/replacement password. The saved password is never loaded (HOST-08). */
+  /** The saved password is never loaded. */
   password: string;
   replacing: boolean;
   keyId: string | null;
   groupId: string | null;
   tags: string[];
   jumpHostId: string | null;
-  /** SSH-13: with a jump host, the jump host's choice applies instead. */
+  /** With a jump host, the jump host's choice applies instead. */
   proxyMode: ProxyMode;
   proxyId: string | null;
   note: string;
-  /** What the AI assistant is told about the host (AI-37). */
   aiNotes: string;
   favorite: boolean;
-  /** Environment variables sent when a terminal opens (SSH-14). */
   env: EnvRow[];
 }
 
@@ -107,10 +106,6 @@ function initialForm(
   };
 }
 
-function keyHint(k: KeyView): string {
-  return k.algorithm === "rsa" ? `RSA ${k.bits}` : k.algorithm.toUpperCase();
-}
-
 export function HostEditPage({
   hostId,
   groupId,
@@ -120,11 +115,8 @@ export function HostEditPage({
 }: {
   hostId: string | null;
   groupId: string | null;
-  /** The group whose hosts Back and Save return to, or null for every host. */
   back: string | null;
-  /** A quick-connect target the new host starts from (HOST-12). */
   prefill?: QuickTarget;
-  /** What a new host carries over from the Telnet editor's form, when the protocol was switched. */
   draft?: HostDraft;
 }) {
   const t = useT();
@@ -288,7 +280,11 @@ export function HostEditPage({
     }
   };
 
-  const keyOptions: SelectOption<string | null>[] = keys.map((k) => ({ value: k.id, label: k.name, hint: keyHint(k) }));
+  const keyOptions: SelectOption<string | null>[] = keys.map((k) => ({
+    value: k.id,
+    label: k.name,
+    hint: keyTypeLabel(k),
+  }));
   const groupOptions: SelectOption<string | null>[] = [
     { value: null, label: t("hosts.f.none") },
     ...groups.map((g) => ({ value: g.id, label: g.name })),
@@ -307,7 +303,7 @@ export function HostEditPage({
     [hosts, hostId, t],
   );
 
-  // SSH-13: one value per choice, so the picker can hold "a saved proxy" as well.
+  // One value per choice, so the picker can hold "a saved proxy" as well.
   const proxyValue = form.proxyMode === "proxy" ? `proxy:${form.proxyId ?? ""}` : form.proxyMode;
   const defaultProxy = proxies.find((p) => p.id === defaultProxyId);
   // A default deleted on another device stays set here, and connecting fails rather than going direct.
@@ -659,7 +655,6 @@ export function HostEditPage({
   );
 }
 
-/** True if following jump-host links from `start` ever reaches `target` (which would make a loop). */
 function jumpChainReaches(hosts: HostView[], start: string, target: string): boolean {
   const byId = new Map(hosts.map((h) => [h.id, h]));
   const seen = new Set<string>();

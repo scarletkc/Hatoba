@@ -1,41 +1,29 @@
 //! The client's own echo and line editing (RFC 857, RFC 858) for a server that leaves them to it,
-//! as the `telnet` command does. While the server does not echo, what is typed shows from here,
-//! but not at a password prompt; while it neither echoes nor suppresses go-ahead, input goes out
-//! a line at a time, edited here with Backspace, Ctrl+U and Ctrl+W. Network devices echo and get
-//! every key as typed; a mail server or a bare device console does neither.
+//! as the `telnet` command does. Network devices echo and get every key as typed; a mail server or
+//! a bare device console does neither.
 
-/// A line being typed for a server that takes whole lines.
 #[derive(Default)]
 pub struct LineDiscipline {
     line: String,
-    /// The last character was CR, so an LF right after it ends the same line.
     after_cr: bool,
     escape: Escape,
 }
 
-/// Where the input is in an escape sequence, such as an arrow key's.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Escape {
     #[default]
     None,
-    /// After ESC.
     Start,
-    /// In a CSI or SS3 sequence, until its final character.
     Sequence,
 }
 
-/// What a piece of the terminal's input becomes.
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Typed {
-    /// What goes to the server, before Telnet's escaping.
     pub send: Vec<u8>,
-    /// What the terminal shows: the client's echo.
     pub echo: Vec<u8>,
 }
 
 impl LineDiscipline {
-    /// Reads a piece of the terminal's input, as one key or one paste sends it. With `echo`, it
-    /// shows from here; with `edit`, it is kept until Enter. Without either, it goes as it is.
     pub fn input(&mut self, data: &[u8], echo: bool, edit: bool) -> Typed {
         let mut out = Typed::default();
         if !edit {
@@ -77,7 +65,6 @@ impl LineDiscipline {
                         erase(gone, &mut out.echo);
                     }
                 }
-                // Ctrl+U: the whole line.
                 '\x15' if edit => {
                     while let Some(gone) = self.line.pop() {
                         if echo {
@@ -85,7 +72,6 @@ impl LineDiscipline {
                         }
                     }
                 }
-                // Ctrl+W: the last word, and the spaces after it.
                 '\x17' if edit => {
                     let word = self.line.trim_end().rfind(' ').map_or(0, |i| i + 1);
                     for gone in self.line.split_off(word).chars().rev() {
@@ -94,7 +80,6 @@ impl LineDiscipline {
                         }
                     }
                 }
-                // Ctrl+C and the like go at once, as they are.
                 c if c.is_control() && c != '\t' => {
                     if edit {
                         let mut buf = [0; 4];
@@ -116,14 +101,11 @@ impl LineDiscipline {
         }
     }
 
-    /// The line typed so far, which goes as it is once the server takes input a character at a
-    /// time.
     pub fn flush(&mut self) -> Vec<u8> {
         self.escape = Escape::None;
         std::mem::take(&mut self.line).into_bytes()
     }
 
-    /// Whether `c` belongs to an escape sequence.
     fn in_escape(&mut self, c: char) -> bool {
         self.escape = match (self.escape, c) {
             (Escape::None, '\x1b') => Escape::Start,
@@ -136,8 +118,7 @@ impl LineDiscipline {
     }
 }
 
-/// Takes the character `gone` off the screen: two columns for the wide East Asian scripts and
-/// emoji, one for the rest.
+/// Two columns for the wide East Asian scripts and emoji, one for the rest.
 fn erase(gone: char, echo: &mut Vec<u8>) {
     let columns = match u32::from(gone) {
         0x1100..=0x115f
@@ -180,7 +161,6 @@ mod tests {
             l.input(b"\x7fO x\r", true, true),
             typed(b"EHLO x\r", b"\x08 \x08O x\r\n")
         );
-        // A pasted CR LF ends one line.
         assert_eq!(
             l.input(b"a\r\nb\r\n", true, true),
             typed(b"a\rb\r", b"a\r\nb\r\n")

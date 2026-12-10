@@ -43,22 +43,17 @@ export type AiApi = Pick<
   | "ai_read_dropped_files"
 >;
 
-/** What the conversation mock reads from the settings and MCP mocks. */
 export interface AiMockDeps {
   providers: HatobaApi["ai_providers_list"];
   settings: HatobaApi["ai_settings_get"];
-  /** The hosts mock's list, whose names the notes of a move to another host carry (AI-09). */
   hosts?: () => Promise<HostView[]>;
-  /** The server a live session of the shell mock is connected to, as file changes name it (AI-41). */
   sessionServer?: (sessionId: string) => string | null;
-  /** The MCP servers of the extensions mock, whose tools the fake model calls. */
   mcp?: {
     servers: HatobaApi["mcp_servers_list"];
     status: HatobaApi["mcp_server_status"];
     start: HatobaApi["mcp_server_start"];
     toolInfo: HatobaApi["mcp_tool_info"];
   };
-  /** The memory mock's `memory` tool (AI-53), in a conversation on `place`. */
   memory?: AiMemoryMock["memory_tool"];
 }
 
@@ -68,14 +63,10 @@ export type ToolEntry = Extract<AiEntryView, { role: "tool" }>;
 export interface Conv {
   view: Omit<AiConversationView, "last_activity">;
   entries: AiEntryView[];
-  /** `?ai=running`: a turn "runs in Rust" until then, started by an earlier page. */
   runningUntil: number;
 }
 
-/**
- * Like Rust's `EntryPlace` (AI-43), which a user entry records and the view does not carry: where the conversation
- * was when the message was stored, before its move.
- */
+/** Like Rust's `EntryPlace`, which a user entry records and the view does not carry. */
 export type Recorded = Pick<AiConversationView, "host_id" | "quick_target" | "origin" | "local">;
 
 export const placeOf = (c: Recorded): Recorded => ({
@@ -85,12 +76,10 @@ export const placeOf = (c: Recorded): Recorded => ({
   local: c.local,
 });
 
-/** Like Rust's `Place` (AI-09): where a message moves its conversation, and where from (`moveOf`). */
 export interface Move {
   from: string | null;
   host_id: string | null;
   quick_target: QuickTarget | null;
-  /** §7.5: the computer of a local tab. */
   local: string | null;
 }
 
@@ -100,11 +89,8 @@ export interface Turn {
   context: AiTurnContext;
   ended: boolean;
   timers: Set<number>;
-  /** Pending `sleep`s, which end (with false) when the turn ends. */
   sleepers: Set<() => void>;
-  /** AI-22 ran once in this turn. */
   compacted: boolean;
-  /** What the response being streamed has sent so far, which a stop stores (§13.1), and the MCP servers its request offered directly. */
   streamed: {
     provider_id: string;
     model_id: string;
@@ -124,11 +110,8 @@ export interface Plan {
 export const MIN = 60_000;
 export const HOUR = 60 * MIN;
 export const DAY = 24 * HOUR;
-/** The file the "cutshort" write leaves cut short (AI-41). */
 export const CUT_SHORT = "/srv/app/conf.d/cache.conf";
-/** The file "write" creates, which "symlink" puts a link in the place of (AI-41). */
 export const MAINTENANCE = "/srv/app/public/maintenance.html";
-/** What "disk" runs, in the syntax of the tab's shell (§7.5); SSH tabs are `unix`. */
 export const DISK_COMMAND: Record<LocalShellKind, string> = {
   unix: "df -h /",
   git_bash: "df -h /",
@@ -155,10 +138,6 @@ export function lastUser(c: Conv): { text: string; index: number } {
   return { text: "", index: -1 };
 }
 
-/**
- * Like Rust's `title_of` (AI-23): the first non-empty line typed after the attachment blocks
- * (AI-10), or the first block's kind when nothing was typed, cut to 60 characters.
- */
 export function titleOf(text: string): string {
   const { attachments, typed } = parseMessage(text);
   const block = attachments[0];
@@ -171,7 +150,6 @@ export function titleOf(text: string): string {
   return [...line].slice(0, 60).join("");
 }
 
-/** About 40 characters before the first match of `q` (lowercase) in `text` and 100 after, on one line. */
 export function snippetAround(text: string, q: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   const at = flat.toLowerCase().indexOf(q);
@@ -185,33 +163,26 @@ export function createAiShared(deps: AiMockDeps) {
   const zh = mockLocale() === "zh-CN";
   const tw = mockLocale() === "zh-TW";
   const ja = mockLocale() === "ja";
-  /** The text in the mock's language. */
   const say = (en: string, zhText: string, jaText: string, twText: string) =>
     zh ? zhText : tw ? twText : ja ? jaText : en;
-  /** The text of a state that has no Japanese, which stays in English there. */
   const sayZh = (en: string, zhText: string, twText: string) => (zh ? zhText : tw ? twText : en);
   const convs = new Map<string, Conv>();
   const turns = new Map<string, Turn>();
-  /** Conversations being compacted (AI-21, AI-22), which refuse a fork (AI-43) and a side question (AI-42). */
   const compacting = new Set<string>();
-  /** By reply entry id: whether its request offered the terminal tools (AI-09). */
   const replyTerminal = new Map<string, boolean>();
-  /** By reply entry id: the local shell whose terminal tools its request offered (§7.5). */
   const replyShell = new Map<string, string>();
-  /** By reply entry id: the servers whose MCP tools its request offered directly (AI-30). */
   const replyServers = new Map<string, string[]>();
-  /** By user entry id: where the entries before it came from (`Recorded`). */
   const cameFrom = new Map<string, Recorded>();
-  /** Like Rust's `AssistantEntry.interrupted`, which the view does not carry: replies the user stopped (§13.1). */
+  /**
+   * Like Rust's `AssistantEntry.interrupted`, which the view does not carry: replies the user
+   * stopped.
+   */
   const interrupted = new Set<string>();
-  /** AI-42: the side question on its way in each conversation, by the panel's number, and what stops it. */
   const sides = new Map<string, { question: number; stop: () => void }>();
-  /** AI-47: by call id, the verdict `ai_judge` gave, which a result stored as `judged` keeps, as Rust does. */
   const verdicts = new Map<string, AiAutoVerdict>();
   let lastMs = 0;
   let seq = 0;
 
-  /** Increasing ids, like the UUIDv7 entry ids Rust makes. */
   const newId = (ms = Date.now()) => {
     lastMs = Math.max(ms, lastMs + 1);
     return `${lastMs.toString(16).padStart(12, "0")}-7${(++seq).toString(16).padStart(5, "0")}`;
@@ -244,7 +215,6 @@ export function createAiShared(deps: AiMockDeps) {
     turns.get(c.view.id)?.emit({ kind: "entry", entry });
   }
 
-  /** Resolves false once the turn has ended, also when it ends while sleeping. */
   function sleep(turn: Turn, ms: number): Promise<boolean> {
     return new Promise((resolve) => {
       if (turn.ended) return resolve(false);
@@ -265,7 +235,6 @@ export function createAiShared(deps: AiMockDeps) {
     arguments: JSON.stringify(args),
   });
 
-  /** Like Rust: the call must belong to the newest response and have no result yet. */
   function openCall(c: Conv, callId: string): AiToolCall {
     const newest = [...c.entries].reverse().find((e): e is Assistant => e.role === "assistant");
     const x = newest?.tool_calls.find((y) => y.id === callId) ?? fail("not_found", "tool call not found");

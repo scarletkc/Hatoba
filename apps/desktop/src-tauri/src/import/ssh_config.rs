@@ -1,5 +1,3 @@
-//! `~/.ssh/config` (`%USERPROFILE%\.ssh\config` on Windows), SSH-11.
-
 use hatoba_ssh::SshConfigHost;
 
 use super::{Entry, Jump, Source};

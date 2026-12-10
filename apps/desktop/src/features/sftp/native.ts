@@ -1,9 +1,6 @@
 import { isTauri } from "@/ipc/api";
 import type { Platform } from "@/lib/platform";
 
-/** Native file pickers. In a plain browser (mock backend) they fall back to the file input / file name. */
-
-/** Upload picker (SFTP-02). Resolves to local paths, or file names in the browser. */
 export async function pickUploadFiles(): Promise<string[]> {
   if (isTauri()) {
     const { open } = await import("@tauri-apps/plugin-dialog");
@@ -20,7 +17,6 @@ export async function pickUploadFiles(): Promise<string[]> {
   });
 }
 
-/** Save dialog for a download. `null` when the user cancels. */
 export async function pickSavePath(fileName: string): Promise<string | null> {
   if (isTauri()) {
     const { save } = await import("@tauri-apps/plugin-dialog");
@@ -29,7 +25,6 @@ export async function pickSavePath(fileName: string): Promise<string | null> {
   return fileName;
 }
 
-/** SFTP-05: picks the program that edits remote files: an app bundle on macOS, a program elsewhere. */
 export async function pickProgram(platform: Platform): Promise<string | null> {
   if (!isTauri())
     return platform === "macos"
@@ -45,7 +40,6 @@ export async function pickProgram(platform: Platform): Promise<string | null> {
   return typeof picked === "string" ? picked : null;
 }
 
-/** A program's name as a menu shows it: `Code.exe` and `Visual Studio Code.app` without the extension. */
 export function programName(path: string): string {
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   return name.replace(/\.(exe|cmd|bat|app)$/i, "");

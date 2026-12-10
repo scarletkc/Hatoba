@@ -1,45 +1,31 @@
-//! `~/.ssh/config` import (SSH-11), and the `IdentityAgent` of a connection (SSH-09).
-//!
-//! Only the options Hatoba can map onto a host entry are understood: `Host`,
-//! `HostName`, `User`, `Port`, `IdentityFile`, `ProxyJump` and `SetEnv`.
-//! `ProxyCommand` is read only so the import can say it was left out, and
-//! `IdentityAgent` only by [`identity_agent`]. Lookup
-//! follows OpenSSH semantics: blocks are evaluated in file order and the first
-//! value obtained for an option wins (`IdentityFile` accumulates, and the first
-//! `SetEnv` line that applies wins as a whole).
-//! `Match` blocks and `Include` are ignored.
+//! Only the options Hatoba can map onto a host entry are understood. `ProxyCommand` is read only so
+//! the import can say it was left out, and `IdentityAgent` only by [`identity_agent`]. Lookup
+//! follows OpenSSH semantics: blocks are evaluated in file order and the first value obtained for
+//! an option wins (`IdentityFile` accumulates, and the first `SetEnv` line that applies wins as a
+//! whole). `Match` blocks and `Include` are ignored.
 
 use std::path::PathBuf;
 
 use serde::Serialize;
 
-/// One concrete host alias from an SSH config file with all matching
-/// blocks (including `Host *` defaults) already applied.
+/// All matching blocks (including `Host *` defaults) are already applied.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct SshConfigHost {
-    /// The alias used on the `Host` line.
     pub alias: String,
-    /// `HostName` (real address); `None` means the alias itself is the address.
+    /// `None` means the alias itself is the address.
     pub hostname: Option<String>,
-    /// `User`.
     pub user: Option<String>,
-    /// `Port`.
     pub port: Option<u16>,
-    /// `IdentityFile` entries in order of precedence, `~` and `%d` expanded.
     pub identity_files: Vec<String>,
-    /// Raw `ProxyJump` value, e.g. `user@bastion:2222,other`.
     pub proxy_jump: Option<String>,
-    /// Raw `ProxyCommand` value, e.g. `nc -X 5 -x proxy:1080 %h %p`. Never set together with
-    /// `proxy_jump`.
+    /// Never set together with `proxy_jump`.
     pub proxy_command: Option<String>,
-    /// `SetEnv` variables as name and value, in order. Names are not checked;
-    /// arguments without `=` are dropped.
+    /// Names are not checked; arguments without `=` are dropped.
     pub set_env: Vec<(String, String)>,
 }
 
 #[derive(Debug, Default)]
 struct Block {
-    /// Patterns of the `Host` line; empty for the implicit global block.
     patterns: Vec<String>,
     /// `Match` blocks are parsed but never applied.
     ignored: bool,
@@ -60,18 +46,15 @@ enum ProxyDirective {
     Command(String),
 }
 
-/// Parses SSH config text, expanding `~` / `%d` using the current user's home
-/// directory (`HOME`, or `USERPROFILE` on Windows).
+/// The home directory is `HOME`, or `USERPROFILE` on Windows.
 pub fn parse_ssh_config(text: &str) -> Vec<SshConfigHost> {
     parse_ssh_config_with_home(text, home_dir().as_deref())
 }
 
-/// Like [`parse_ssh_config`] with an explicit home directory (for tests and
-/// for importing a config file that belongs to another profile).
+/// For tests and for importing a config file that belongs to another profile.
 pub fn parse_ssh_config_with_home(text: &str, home: Option<&str>) -> Vec<SshConfigHost> {
     let blocks = parse_blocks(text);
 
-    // Concrete aliases in order of first appearance.
     let mut aliases: Vec<String> = Vec::new();
     for block in blocks.iter().filter(|b| !b.ignored) {
         for p in &block.patterns {
@@ -242,7 +225,6 @@ fn resolve_proxy<'a>(
     (set(jump), set(command))
 }
 
-/// The `NAME=value` arguments of one `SetEnv` line; `None` when it has none.
 /// A name given twice keeps its first value, as in OpenSSH.
 fn parse_set_env(args: Vec<String>) -> Option<Vec<(String, String)>> {
     let mut vars: Vec<(String, String)> = Vec::new();
@@ -325,7 +307,6 @@ fn block_applies(block: &Block, alias: &str) -> bool {
     matched
 }
 
-/// Case-insensitive `*` / `?` glob match.
 fn glob_match(pattern: &str, text: &str) -> bool {
     let p: Vec<char> = pattern.to_lowercase().chars().collect();
     let t: Vec<char> = text.to_lowercase().chars().collect();
@@ -361,7 +342,7 @@ struct ExpandCtx<'a> {
     home: Option<&'a str>,
 }
 
-/// Expands `%h %n %p %r %d %%`; unknown tokens are kept verbatim.
+/// Unknown tokens are kept verbatim.
 fn expand_tokens(value: &str, ctx: &ExpandCtx<'_>) -> String {
     let mut out = String::with_capacity(value.len());
     let mut chars = value.chars();
@@ -403,8 +384,6 @@ fn expand_path(value: &str, ctx: &ExpandCtx<'_>) -> String {
     }
 }
 
-/// Splits a config line into its keyword and arguments. Returns `None` for
-/// blank lines and comments.
 fn split_directive(line: &str) -> Option<(String, Vec<String>)> {
     let line = line.trim();
     if line.is_empty() || line.starts_with('#') {
@@ -764,7 +743,6 @@ Host *
         assert_eq!(app1.hostname.as_deref(), Some("app-1.internal.example.com"));
         assert_eq!(app1.user.as_deref(), Some("deploy"));
         assert_eq!(app1.proxy_jump.as_deref(), Some("ops@bastion:2222"));
-        // `!app-legacy` excludes the second block's settings from app-legacy.
         let legacy = &hosts[3];
         assert_eq!(legacy.user, None);
         assert_eq!(legacy.proxy_jump, None);

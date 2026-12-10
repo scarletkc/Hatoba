@@ -1,5 +1,3 @@
-//! The command history behind command suggestions (spec TERM-14, TERM-15, §5.2).
-//!
 //! Each saved host, SSH or Telnet, and each local shell keeps a history of its own, named by its
 //! owner: the host's item id, or [`LOCAL_SHELL_OWNER_PREFIX`] and the shell's id. A history is one
 //! row of the device-local `command_history` table: a JSON array of its commands, newest first,
@@ -19,31 +17,25 @@ use crate::model::Item;
 use crate::store::{CommandHistoryRow, StoreOps};
 use crate::vault::Vault;
 
-/// The most commands a history keeps; adding one more drops the oldest.
 pub const COMMAND_HISTORY_MAX: usize = 1000;
-/// The longest command a history keeps, in characters.
 pub const COMMAND_MAX_CHARS: usize = 4096;
-/// The start of a local shell's owner, which the shell's id follows.
 pub const LOCAL_SHELL_OWNER_PREFIX: &str = "local:";
 
-/// Opens a history; `None` when `vault_key` cannot open it here or it holds no list of commands.
 fn open(vault_key: &[u8; 32], row: &CommandHistoryRow) -> Option<Zeroizing<Vec<String>>> {
     let plain =
         crypto::open_json(vault_key, &Aad::command_history(&row.owner), &row.commands).ok()?;
     serde_json::from_slice(&plain).ok().map(Zeroizing::new)
 }
 
-/// Whether a history keeps `command`: one that is blank, starts with a space (as the shells'
-/// `ignorespace` leaves it out of their own history) or is longer than [`COMMAND_MAX_CHARS`] is
-/// left out.
+/// A command that starts with a space is left out, as the shells' `ignorespace` leaves it out of
+/// their own history.
 fn keeps(command: &str) -> bool {
     !command.trim().is_empty()
         && !command.starts_with(' ')
         && command.chars().count() <= COMMAND_MAX_CHARS
 }
 
-/// Seals every command history again under `new` (the vault joined another vault, flow C). A
-/// history `old` cannot open is deleted.
+/// For when the vault joined another vault (flow C). A history `old` cannot open is deleted.
 pub(crate) fn reseal_command_history(
     tx: &impl StoreOps,
     old: &[u8; 32],
@@ -59,11 +51,6 @@ pub(crate) fn reseal_command_history(
 }
 
 impl Vault {
-    /// The commands of a host's or local shell's history, newest first. A history this device
-    /// has none of, or one this vault key cannot open, is empty.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
     pub fn command_history(&self, owner: &str) -> Result<Zeroizing<Vec<String>>> {
         let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
         Ok(self
@@ -73,14 +60,8 @@ impl Vault {
             .unwrap_or_else(|| Zeroizing::new(Vec::new())))
     }
 
-    /// Puts a command at the top of a host's or local shell's history: one already there moves
-    /// up, and past [`COMMAND_HISTORY_MAX`] the oldest goes. A command that is blank, starts with
-    /// a space or is longer than [`COMMAND_MAX_CHARS`] is not kept, and neither is one for an
-    /// owner that is neither a saved host nor a local shell, such as a tab whose host was deleted.
-    /// Returns whether it kept the command.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
+    /// A command for an owner that is neither a saved host nor a local shell, such as a tab whose
+    /// host was deleted, is not kept.
     pub fn command_history_add(&mut self, owner: &str, command: &str) -> Result<bool> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -104,11 +85,6 @@ impl Vault {
         Ok(true)
     }
 
-    /// Removes a command from a host's or local shell's history. Returns whether the history had
-    /// it.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
     pub fn command_history_remove(&mut self, owner: &str, command: &str) -> Result<bool> {
         let mut commands = self.command_history(owner)?;
         let Some(at) = commands.iter().position(|c| c == command) else {
@@ -123,10 +99,6 @@ impl Vault {
         Ok(true)
     }
 
-    /// Deletes the command history of every host and local shell on this device.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
     pub fn command_history_clear(&mut self) -> Result<()> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -193,16 +165,13 @@ mod tests {
         add(&mut vault, &h, &["ls -la", "cd /srv", "SECRET=1 make"]);
         assert_eq!(history(&vault, &h), ["SECRET=1 make", "cd /srv", "ls -la"]);
 
-        // Nothing readable in the database, and nothing to sync.
         let row = vault.store.command_history(&h).unwrap().unwrap();
         assert!(!row.commands.contains("SECRET"));
         assert_eq!(vault.pending_count(), pending);
 
-        // A command run again moves to the top instead of showing twice.
         add(&mut vault, &h, &["ls -la"]);
         assert_eq!(history(&vault, &h), ["ls -la", "SECRET=1 make", "cd /srv"]);
 
-        // Each owner has its own: a Telnet host and a local shell.
         let t = telnet_host(&mut vault);
         add(&mut vault, &t, &["show run"]);
         add(&mut vault, SHELL, &["git status"]);
@@ -210,7 +179,6 @@ mod tests {
         assert_eq!(history(&vault, SHELL), ["git status"]);
         assert!(history(&vault, "local:bash").is_empty());
 
-        // A history opens only in its own row.
         vault
             .store
             .put_command_history(&CommandHistoryRow {
@@ -235,8 +203,6 @@ mod tests {
         add(&mut vault, &h, &[longest.as_str(), "echo  hi "]);
         assert_eq!(history(&vault, &h), ["echo  hi ", longest.as_str()]);
 
-        // Only saved hosts and local shells keep a history: not an unknown id, another kind of
-        // item, or a host deleted while its tab stays open.
         let gone = host(&mut vault);
         vault.delete_host(&gone).unwrap();
         for owner in ["nope", crate::model::SETTINGS_ID, gone.as_str()] {
@@ -258,7 +224,6 @@ mod tests {
         assert_eq!(commands[0], format!("echo {COMMAND_HISTORY_MAX}"));
         assert_eq!(commands[COMMAND_HISTORY_MAX - 1], "echo 1");
 
-        // One already kept moves up and drops nothing.
         add(&mut vault, SHELL, &["echo 500"]);
         let commands = history(&vault, SHELL);
         assert_eq!(commands.len(), COMMAND_HISTORY_MAX);
@@ -280,7 +245,6 @@ mod tests {
         assert!(!vault.command_history_remove(&h, "ls").unwrap());
         assert!(!vault.command_history_remove("local:bash", "ls").unwrap());
         assert_eq!(history(&vault, &h), ["pwd"]);
-        // The last command takes its row with it.
         assert!(vault.command_history_remove(&h, "pwd").unwrap());
         assert!(vault.store.command_history(&h).unwrap().is_none());
 
@@ -314,7 +278,6 @@ mod tests {
         let h = host(&mut vault);
         add(&mut vault, &h, &["uptime"]);
         add(&mut vault, SHELL, &["git pull", "cargo test"]);
-        // A history no key of this vault opens.
         let damaged = CommandHistoryRow {
             owner: "local:bash".into(),
             commands: seal(
@@ -328,7 +291,6 @@ mod tests {
         };
         vault.store.put_command_history(&damaged).unwrap();
 
-        // Another vault, as flow C finds it in the cloud.
         let cloud = unlocked_vault().0;
         let meta = cloud.local_meta().unwrap();
         let remote = VaultMeta {
@@ -353,7 +315,6 @@ mod tests {
         assert_eq!(history(&vault, &h), ["uptime"]);
         assert_eq!(history(&vault, SHELL), ["cargo test", "git pull"]);
         assert!(vault.store.command_history("local:bash").unwrap().is_none());
-        // The old key no longer opens them.
         let row = vault.store.command_history(SHELL).unwrap().unwrap();
         assert!(open(&old, &row).is_none());
     }
@@ -370,11 +331,9 @@ mod tests {
         }
         add(&mut vault, SHELL, &["ls"]);
 
-        // Deleted on this device.
         vault.delete_host(&ssh).unwrap();
         vault.delete_telnet_host(&telnet).unwrap();
         vault.delete(&plain).unwrap();
-        // Deleted on another device: a sync pull writes its tombstone.
         let row = vault.store.item_row(&pulled).unwrap().unwrap();
         let tombstone = RemoteItem {
             id: pulled.clone(),
@@ -398,12 +357,10 @@ mod tests {
             .collect();
         assert_eq!(owners, [SHELL]);
 
-        // A row dropped outright, as a join drops one its key cannot open, goes too.
         let other = host(&mut vault);
         add(&mut vault, &other, &["ls"]);
         vault.store.delete_item_row(&other).unwrap();
         assert!(vault.store.command_history(&other).unwrap().is_none());
-        // An edit is no deletion.
         let kept = host(&mut vault);
         add(&mut vault, &kept, &["ls"]);
         vault

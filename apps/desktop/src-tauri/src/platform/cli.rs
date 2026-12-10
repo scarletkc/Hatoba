@@ -1,19 +1,14 @@
-//! The `hatoba` command (HOST-13): a launcher on the user's `PATH` that opens Hatoba with what
-//! follows it on the command line, or runs one of the command's own commands, such as
-//! `hatoba exec` (HOST-15), in the terminal. Settings → General adds and removes it.
+//! Windows: the folder goes on the user's `PATH` in `HKCU\Environment`, which is read and written
+//! whole, so a long `PATH` is never cut short. The uninstaller runs Hatoba with
+//! `--uninstall-command` to take it off again.
 //!
-//! - Windows: `hatoba.exe`, a copy of the console program installed beside the executable
-//!   (`src/bin/hatoba-cli.rs`), and `hatoba` for Git Bash and WSL, which runs it, in a `bin`
-//!   folder beside the executable. The folder goes on the user's `PATH` in `HKCU\Environment`,
-//!   which is read and written whole, so a long `PATH` is never cut short. The uninstaller runs
-//!   Hatoba with `--uninstall-command` to take it off again.
-//! - Linux: `~/.local/bin/hatoba`, which starts the executable, or the AppImage.
-//! - macOS: `/usr/local/bin/hatoba`, which opens the app bundle. Writing there usually takes an
-//!   administrator, so macOS asks for one.
+//! macOS: writing to `/usr/local/bin` usually takes an administrator, so macOS asks for one.
 //!
 //! On Linux and macOS the command's own commands run the executable in the foreground, which runs
-//! them before the app would start (`main.rs`). The Linux launcher lists them and is written again
-//! at every startup. The macOS one is written once, so it asks the executable which words they are.
+//! them before the app would start (`main.rs`), and so do the command lines it refuses, such as a
+//! misspelled command, so the terminal shows why. The Linux launcher lists the own commands and is
+//! written again at every startup. The macOS one is written once, so it asks the executable which
+//! words they are; for the words that fail, which can't be listed, both ask.
 
 use std::path::Path;
 
@@ -27,7 +22,6 @@ const MARKER: &str = "Hatoba command line launcher";
 const COMMENT: &str =
     "Hatoba command line launcher. Turn it off in Hatoba's settings, under General.";
 
-/// Writes `contents` unless the file holds them already.
 fn write_if_changed(path: &Path, contents: &str) -> std::io::Result<()> {
     if std::fs::read(path).is_ok_and(|old| old == contents.as_bytes()) {
         return Ok(());
@@ -53,7 +47,6 @@ fn same_dir(a: &str, b: &str) -> bool {
     !a.trim().is_empty() && norm(a) == norm(b)
 }
 
-/// `path` with `dir` added at the end, or `None` when it has it already.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn path_with(path: &str, dir: &str) -> Option<String> {
     if path_has(path, dir) {
@@ -65,7 +58,6 @@ fn path_with(path: &str, dir: &str) -> Option<String> {
     }
 }
 
-/// `path` without `dir`, or `None` when it does not have it. The other entries stay as written.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn path_without(path: &str, dir: &str) -> Option<String> {
     if !path_has(path, dir) {
@@ -85,20 +77,21 @@ fn sh_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
 }
 
-/// A launcher that starts `exe` in the background with its arguments, so the terminal neither
-/// waits for Hatoba nor takes it down when it closes, unless they are one of the command's own
-/// commands (HOST-15).
+/// A launcher that starts `exe` in the background with its arguments, so the terminal neither waits
+/// for Hatoba nor takes it down when it closes, unless they are one of the command's own commands
+/// or a command line it refuses. The own commands are listed, so they start `exe` once; for any
+/// other first word, the launcher asks `exe` whether it fails.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn detached_launcher(exe: &Path) -> String {
     let exe = sh_quote(&exe.to_string_lossy());
     format!(
-        "#!/bin/sh\n# {COMMENT}\n{}nohup {exe} \"$@\" >/dev/null 2>&1 &\n",
-        own_commands(&exe)
+        "#!/bin/sh\n# {COMMENT}\n{}{}nohup {exe} \"$@\" >/dev/null 2>&1 &\n",
+        own_commands(&exe),
+        runs_here(&exe)
     )
 }
 
-/// The lines of a launcher that run `exe`, quoted for sh, in the foreground for the command's own
-/// commands (HOST-15), which print what they get back.
+/// In the foreground for the command's own commands, which print what they get back.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn own_commands(exe: &str) -> String {
     format!(
@@ -107,12 +100,22 @@ fn own_commands(exe: &str) -> String {
     )
 }
 
-/// The macOS launcher, which opens the app bundle `app` with the arguments: `open -n` starts
-/// another copy, which hands them to the one already running. A development build has no bundle
-/// and starts `exe` in the background, as [`detached_launcher`] does. The command's own commands
-/// (HOST-15) run `exe` in the foreground. The launcher asks `exe` whether the first word is one
-/// (`hatoba_cli::ASK`) instead of listing them: it is not written again at startup, so a list
-/// would miss the commands a later version adds.
+/// The lines of a launcher that ask `exe`, quoted for sh, whether the command runs the first word
+/// (`hatoba_cli::ASK`), and then run it in the foreground: one of its own commands, or one it
+/// refuses, whose message only the terminal shows. A bare `hatoba` asks nothing.
+#[cfg_attr(windows, allow(dead_code))]
+fn runs_here(exe: &str) -> String {
+    format!(
+        "if [ -n \"$1\" ] && {exe} {} \"$1\"; then\n  exec {exe} \"$@\"\nfi\n",
+        hatoba_cli::ASK
+    )
+}
+
+/// `open -n` starts another copy, which hands the arguments to the one already running. A
+/// development build has no bundle and starts `exe` in the background, as [`detached_launcher`]
+/// does. The command's own commands, and the command lines it refuses, run `exe` in the foreground.
+/// The launcher asks `exe` which those are ([`runs_here`]) instead of listing the commands: it is
+/// not written again at startup, so a list would miss the commands a later version adds.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn macos_launcher(exe: &Path, app: Option<&Path>) -> String {
     let exe = sh_quote(&exe.to_string_lossy());
@@ -123,16 +126,12 @@ fn macos_launcher(exe: &Path, app: Option<&Path>) -> String {
         ),
         None => format!("nohup {exe} \"$@\" >/dev/null 2>&1 &"),
     };
-    format!(
-        "#!/bin/sh\n# {COMMENT}\nif {exe} {} \"$1\"; then\n  exec {exe} \"$@\"\nfi\n{open}\n",
-        hatoba_cli::ASK
-    )
+    format!("#!/bin/sh\n# {COMMENT}\n{}{open}\n", runs_here(&exe))
 }
 
-/// The `hatoba` that Git Bash and WSL run, which runs `exe` from the same folder. Git Bash turns
-/// each argument that starts with `/` into a Windows path when it starts a Windows program. The
-/// command's own commands (HOST-15) turn that off, so remote paths and commands reach the host as
-/// typed, and `hatoba cp` finds the Windows path of a local one itself. Other command lines keep
+/// Git Bash turns each argument that starts with `/` into a Windows path when it starts a Windows
+/// program. The command's own commands turn that off, so remote paths and commands reach the host
+/// as typed, and `hatoba cp` finds the Windows path of a local one itself. Other command lines keep
 /// it: the app they may start would pass the variables on to every local terminal it opens. From
 /// WSL, the variables stay on the Linux side.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -154,7 +153,6 @@ mod imp {
     use super::{git_bash_launcher, path_with, path_without, write_if_changed};
     use crate::error::{AppError, AppResult, ErrorCode};
 
-    /// The console program installed beside the executable, and its copy in `bin`.
     const CONSOLE: &str = "hatoba-cli.exe";
     const COMMAND: &str = "hatoba.exe";
 
@@ -174,7 +172,6 @@ mod imp {
         let bin = location()?;
         let console = std::env::current_exe()?.with_file_name(CONSOLE);
         if !console.is_file() {
-            // Settings names the file in `detail`.
             return Err(AppError {
                 field: Some("console".into()),
                 ..AppError::new(ErrorCode::NotFound, console.display().to_string())
@@ -210,8 +207,8 @@ mod imp {
         }
     }
 
-    /// Copies `from` over `to` unless they are the same. A `to` that runs now, as `hatoba exec`
-    /// may while Hatoba updates, cannot be written but can be renamed out of the way.
+    /// A `to` that runs now, as `hatoba exec` may while Hatoba updates, cannot be written but can
+    /// be renamed out of the way.
     fn replace_if_changed(from: &Path, to: &Path) -> std::io::Result<()> {
         let new = std::fs::read(from)?;
         if std::fs::read(to).is_ok_and(|old| old == new) {
@@ -231,7 +228,6 @@ mod imp {
         true
     }
 
-    /// Applies `edit` to the user's `PATH` and tells running programs when it changed.
     fn edit_path(edit: impl FnOnce(&str) -> Option<String>) -> AppResult<()> {
         if edit_value("Environment", "Path", edit)? {
             announce();
@@ -239,9 +235,8 @@ mod imp {
         Ok(())
     }
 
-    /// Applies `edit` to a string value of a key under `HKEY_CURRENT_USER`, keeping its type
-    /// (`REG_EXPAND_SZ` unless it was a plain `REG_SZ`) and deleting it when `edit` empties it.
-    /// `edit` returns `None` to leave it as it is. Returns whether the value changed.
+    /// Keeps its type (`REG_EXPAND_SZ` unless it was a plain `REG_SZ`) and deletes the value when
+    /// `edit` empties it.
     fn edit_value(
         key: &str,
         name: &str,
@@ -276,7 +271,6 @@ mod imp {
         Ok(true)
     }
 
-    /// A registry string: UTF-16LE, up to its first NUL.
     fn decode(bytes: &[u8]) -> String {
         let units: Vec<u16> = bytes
             .as_chunks::<2>()
@@ -317,7 +311,6 @@ mod imp {
         use super::{decode, edit_value, replace_if_changed};
         use crate::platform::cli::{path_with, path_without};
 
-        /// HOST-15: the `hatoba.exe` in `bin` follows the console program an update installed.
         #[test]
         fn the_command_is_copied_again_only_when_it_changed() {
             let dir = std::env::temp_dir().join(format!("hatoba-cli-copy-{}", std::process::id()));
@@ -363,11 +356,9 @@ mod imp {
             assert_eq!(decode(&value.bytes), dir);
             assert!(!edit(&|p| path_with(p, dir)));
 
-            // Removing the only entry removes the value.
             assert!(edit(&|p| path_without(p, dir)));
             assert!(key.get_raw_value("Path").is_err());
 
-            // A plain REG_SZ stays one.
             key.set_value("Path", &r"C:\tools").unwrap();
             assert!(edit(&|p| path_with(p, dir)));
             let value = key.get_raw_value("Path").unwrap();
@@ -387,7 +378,6 @@ mod unix {
     use super::{MARKER, write_if_changed};
     use crate::error::{AppError, AppResult};
 
-    /// Refuses a file at `path` that is not Hatoba's launcher.
     pub fn ensure_free(path: &Path) -> AppResult<()> {
         match std::fs::read(path) {
             Ok(old) if !String::from_utf8_lossy(&old).contains(MARKER) => Err(AppError::invalid(
@@ -399,7 +389,6 @@ mod unix {
         }
     }
 
-    /// Whether the file at `path` is Hatoba's launcher.
     pub fn is_ours(path: &Path) -> bool {
         std::fs::read(path).is_ok_and(|c| String::from_utf8_lossy(&c).contains(MARKER))
     }
@@ -506,8 +495,6 @@ mod imp {
         true
     }
 
-    /// The launcher for this executable and the app bundle it is in, which a development build
-    /// does not have.
     fn launcher() -> AppResult<String> {
         let exe = std::env::current_exe()?;
         // …/Hatoba.app/Contents/MacOS/Hatoba
@@ -518,7 +505,6 @@ mod imp {
         Ok(macos_launcher(&exe, bundle))
     }
 
-    /// Runs a shell command as an administrator, after macOS asks for one.
     fn as_admin(command: &str) -> AppResult<()> {
         let quoted = command.replace('\\', "\\\\").replace('"', "\\\"");
         let out = Command::new("/usr/bin/osascript")
@@ -555,7 +541,6 @@ mod tests {
             path_with(r"C:\a;", dir).as_deref(),
             Some(r"C:\a;C:\Users\Ann\AppData\Local\Hatoba\bin")
         );
-        // Already there, written another way.
         assert_eq!(
             path_with(r#"C:\a;"c:\users\ann\appdata\local\hatoba\BIN\""#, dir),
             None
@@ -583,7 +568,6 @@ mod tests {
             Some(r"C:\a;;C:\b")
         );
         assert_eq!(path_without(r"C:\Hatoba\bin", dir).as_deref(), Some(""));
-        // A folder inside it, or one that only starts the same, is someone else's.
         assert_eq!(path_without(r"C:\Hatoba\bin\x;C:\Hatoba\bins", dir), None);
     }
 
@@ -600,14 +584,16 @@ mod tests {
         let launcher = detached_launcher(Path::new("/home/me/Apps/Hatoba.AppImage"));
         assert!(launcher.starts_with("#!/bin/sh\n# Hatoba command line launcher."));
         assert!(launcher.contains("nohup '/home/me/Apps/Hatoba.AppImage' \"$@\""));
-        // HOST-15: `hatoba exec` and the rest run in the foreground.
         assert!(launcher.contains(
             "case \"$1\" in\n  hosts|exec|cp|memory|help|-h|--help|--version) \
              exec '/home/me/Apps/Hatoba.AppImage' \"$@\" ;;\nesac\n"
         ));
+        assert!(launcher.contains(
+            "\nif [ -n \"$1\" ] && '/home/me/Apps/Hatoba.AppImage' --own-command \"$1\"; then\n  \
+             exec '/home/me/Apps/Hatoba.AppImage' \"$@\"\nfi\nnohup "
+        ));
     }
 
-    /// HOST-15: from Git Bash, the command's own commands get their arguments as typed.
     #[test]
     fn the_git_bash_launcher_passes_the_own_commands_arguments_as_typed() {
         let launcher = git_bash_launcher("hatoba.exe");
@@ -619,8 +605,7 @@ mod tests {
         assert!(launcher.ends_with("\nexec \"$(dirname \"$0\")/hatoba.exe\" \"$@\"\n"));
     }
 
-    /// HOST-13: the macOS launcher is written once, so it holds no list of the command's own
-    /// commands.
+    /// The macOS launcher is written once, so it holds no list of the command's own commands.
     #[test]
     fn the_macos_launcher_asks_the_executable_which_commands_are_its_own() {
         assert_eq!(
@@ -630,24 +615,26 @@ mod tests {
             ),
             "#!/bin/sh\n\
              # Hatoba command line launcher. Turn it off in Hatoba's settings, under General.\n\
-             if '/Applications/Hatoba.app/Contents/MacOS/Hatoba' --own-command \"$1\"; then\n  \
+             if [ -n \"$1\" ] && '/Applications/Hatoba.app/Contents/MacOS/Hatoba' --own-command \"$1\"; then\n  \
              exec '/Applications/Hatoba.app/Contents/MacOS/Hatoba' \"$@\"\n\
              fi\n\
              exec open -n -a '/Applications/Hatoba.app' --args \"$@\"\n"
         );
-        // A development build has no bundle to open.
         let launcher = macos_launcher(Path::new("/src/target/debug/hatoba"), None);
-        assert!(launcher.contains("\nif '/src/target/debug/hatoba' --own-command \"$1\"; then\n"));
+        assert!(launcher.contains(
+            "\nif [ -n \"$1\" ] && '/src/target/debug/hatoba' --own-command \"$1\"; then\n"
+        ));
         assert!(
             launcher.ends_with("\nfi\nnohup '/src/target/debug/hatoba' \"$@\" >/dev/null 2>&1 &\n")
         );
     }
 
-    /// HOST-13: sh runs the macOS launcher with stand-ins for `open` and for the executable, which
-    /// has a command the launcher never heard of, as after an update.
+    /// sh runs the macOS and Linux launchers with stand-ins for `open` and for the executable,
+    /// which runs a word the launchers never heard of, as a command that an update adds or a
+    /// misspelled one.
     #[cfg(unix)]
     #[test]
-    fn the_macos_launcher_runs_a_command_a_later_version_adds() {
+    fn the_launchers_run_the_words_the_executable_runs() {
         use std::process::Command;
 
         let dir = std::env::temp_dir().join(format!("hatoba o'launcher {}", std::process::id()));
@@ -669,7 +656,7 @@ mod tests {
         let exe = stand_in(
             "Hatoba",
             &format!(
-                r#"if [ "$1" = {} ]; then [ "$2" = later ]; exit; fi; echo "exe $*"; exit 7"#,
+                r#"if [ "$1" = {} ]; then [ -n "$2" ] || echo asked; [ "$2" = later ]; exit; fi; echo "exe $*"; exit 7"#,
                 hatoba_cli::ASK
             ),
         );
@@ -692,7 +679,6 @@ mod tests {
             (out.status.code(), String::from_utf8(out.stdout).unwrap())
         };
 
-        // The command runs in the foreground: its output and exit status are the launcher's.
         assert_eq!(
             run(&["later", "a  b"]),
             (Some(7), "exe later a  b\n".into())
@@ -703,6 +689,14 @@ mod tests {
             (Some(0), format!("{opened} db a  b\n"))
         );
         assert_eq!(run(&[]), (Some(0), format!("{opened}\n")));
+
+        std::fs::write(&launcher, detached_launcher(&exe)).unwrap();
+        assert_eq!(
+            run(&["later", "a  b"]),
+            (Some(7), "exe later a  b\n".into())
+        );
+        assert_eq!(run(&["exec", "db"]), (Some(7), "exe exec db\n".into()));
+        assert_eq!(run(&["db", "a  b"]), (Some(0), String::new()));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

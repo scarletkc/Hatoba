@@ -1,21 +1,16 @@
-//! Tool names the model sees (AI-30): `mcp__<server>__<tool>`.
-
 use std::collections::HashSet;
 
-/// What every MCP tool name starts with (AI-30).
 pub const MCP_PREFIX: &str = "mcp__";
 
 /// Longest tool name both protocols accept (`^[A-Za-z0-9_-]{1,64}$`).
 pub const MAX_TOOL_NAME_LEN: usize = 64;
 
-/// AI-30 tool names: `mcp__<server>__<tool>` with every character other than ASCII letters,
-/// digits, `_` and `-` replaced by `_`, cut to 64 characters. Names that still collide get a
-/// numeric suffix (`_2`, `_3`, …, cutting more so the name stays within 64), in input order:
-/// the first holder of a name keeps it, and a suffixed name never takes a name another tool has
-/// without a suffix.
+/// Names that still collide get a numeric suffix (`_2`, `_3`, …, cutting more so the name stays
+/// within 64), in input order: the first holder of a name keeps it, and a suffixed name never takes
+/// a name another tool has without a suffix.
 ///
-/// Deterministic for the same input. Returns the names in input order, one `Vec` per server,
-/// so the caller can map a name the model uses back to its server and tool.
+/// Returns the names in input order, one `Vec` per server, so the caller can map a name the model
+/// uses back to its server and tool.
 #[must_use]
 pub fn tool_names(servers: &[(&str, Vec<&str>)]) -> Vec<Vec<String>> {
     let bases: Vec<Vec<String>> = servers
@@ -46,7 +41,6 @@ pub fn tool_names(servers: &[(&str, Vec<&str>)]) -> Vec<Vec<String>> {
     names
 }
 
-/// The cleaned, cut name before collisions are resolved.
 fn base_name(server: &str, tool: &str) -> String {
     let mut name = format!(
         "{MCP_PREFIX}{}__{}",
@@ -124,7 +118,6 @@ mod tests {
             ("s", vec!["get_x_2"]),
             ("long", vec![a.as_str(), b.as_str()]),
         ]);
-        // `get_x_2` keeps its own name; the second `get_x` skips it.
         assert_eq!(
             names[0],
             vec!["mcp__s__get_x", "mcp__s__get_x_3", "mcp__s__get_x_4"]

@@ -6,7 +6,6 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { GroupView } from "@/ipc/types";
 
-/** Names a new group, or renames `group`. */
 export function GroupDialog({
   group,
   count,
@@ -71,7 +70,6 @@ export function GroupDialog({
   );
 }
 
-/** Deletes `group` after asking; its hosts stay, without a group. Resolves to whether it was deleted. */
 export async function deleteGroup(t: ReturnType<typeof useT>, group: GroupView): Promise<boolean> {
   if (
     !(await confirm({

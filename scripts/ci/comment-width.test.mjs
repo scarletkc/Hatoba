@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MAX_WIDTH, commentLines, longComments } from "./comment-width.mjs";
 
-/** A line of exactly `width` characters that starts with `start`. */
 const line = (start, width) => start + "x".repeat(width - [...start].length);
 
 test("comment lines are measured in characters, not bytes", () => {

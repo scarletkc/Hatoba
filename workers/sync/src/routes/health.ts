@@ -5,7 +5,6 @@ import { ApiError, notInitialized } from "../errors";
 
 export const healthRoutes = new Hono<AppEnv>();
 
-/** Unauthenticated: service identity and whether /v1/setup has already been run. */
 healthRoutes.get("/health", async (c) => {
   let initialized: boolean;
   try {

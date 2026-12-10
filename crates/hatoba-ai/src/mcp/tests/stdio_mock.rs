@@ -1,6 +1,6 @@
-//! The mock stdio MCP server: this test binary started again with [`MOCK_ENV`] set, running
-//! only [`mock_stdio_server`]. It speaks newline-delimited JSON-RPC on stdin and stdout; the
-//! harness's own lines before it ("running 1 test") are not JSON, which clients skip.
+//! The mock stdio MCP server: this test binary started again with [`MOCK_ENV`] set, running only
+//! [`mock_stdio_server`]. The harness's own lines before it ("running 1 test") are not JSON, which
+//! clients skip.
 
 use std::io::{BufRead, Write};
 use std::sync::{Arc, Mutex};
@@ -8,19 +8,15 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-/// Selects the mock's behaviour: `serve`, `crash` (stderr line, exit code 3) or `sleep`.
 pub(super) const MOCK_ENV: &str = "HATOBA_MCP_MOCK";
-/// The test that runs the mock, as the harness names it.
 const ENTRY_TEST: &str = "mcp::tests::stdio_mock::mock_stdio_server";
 
-/// Arguments that make this test binary run only the mock.
 pub(super) fn mock_args() -> Vec<String> {
     [ENTRY_TEST, "--exact", "--nocapture", "--test-threads=1"]
         .map(str::to_owned)
         .to_vec()
 }
 
-/// The mock's entry point; does nothing in a normal test run.
 #[test]
 fn mock_stdio_server() {
     match std::env::var(MOCK_ENV).as_deref() {
@@ -73,7 +69,6 @@ fn serve() -> ! {
     let _ = writeln!(std::io::stderr(), "mock server starting");
     let mut capabilities = Value::Null;
     let mut cancelled: Vec<Value> = Vec::new();
-    // The tool `fail_lists` makes the next `prompts/list` and the next `resources/list` fail.
     let (mut fail_prompts, mut fail_resources) = (false, false);
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };

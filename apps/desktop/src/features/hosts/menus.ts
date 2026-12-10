@@ -29,7 +29,6 @@ export interface HostMenuContext {
   onRemove: (list: AnyHostView[]) => void;
 }
 
-/** Resource-usage menu entries for a single SSH host while stats mode is on (HOST-14). */
 export function buildHostStatsEntries(host: AnyHostView, ctx: HostMenuContext): MenuEntry[] {
   if (!ctx.stats || isTelnetHost(host)) return [];
   const r = ctx.readouts[host.id];
@@ -54,7 +53,6 @@ export function buildHostStatsEntries(host: AnyHostView, ctx: HostMenuContext): 
   ];
 }
 
-/** Context menu entries for a single host. */
 export function buildHostMenuEntries(host: AnyHostView, ctx: HostMenuContext): MenuEntry[] {
   const { t } = ctx;
   return [
@@ -83,7 +81,6 @@ export interface MultiHostMenuActions {
   onRemove: (list: AnyHostView[]) => void;
 }
 
-/** Context menu entries for several selected hosts: what applies to all of them at once. */
 export function buildMultiHostMenuEntries(list: AnyHostView[], actions: MultiHostMenuActions): MenuEntry[] {
   const { t } = actions;
   const favorite = list.every((h) => h.favorite);
@@ -110,7 +107,6 @@ export interface GroupMenuActions {
   onDelete: (group: GroupView) => void;
 }
 
-/** Context menu entries for a host group. */
 export function buildGroupMenuEntries(group: GroupView, actions: GroupMenuActions): MenuEntry[] {
   const { t, stats } = actions;
   return [

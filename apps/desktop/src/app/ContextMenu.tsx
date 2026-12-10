@@ -77,11 +77,6 @@ async function paste(field: TextField, restore: () => void) {
   if (field.dispatchEvent(event)) document.execCommand("insertText", false, text);
 }
 
-/**
- * Right-click where the app shows no menu of its own: Cut, Copy, Paste and Select All in a text
- * field, Copy on selected text, and nothing elsewhere, instead of the web view's menu with Back,
- * Reload and Inspect. In development builds, Shift+right-click still opens the web view's menu.
- */
 export function ContextMenuHost({ platform }: { platform: Platform }) {
   const t = useT();
   const locked = useOverlaysLocked();

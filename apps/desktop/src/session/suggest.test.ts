@@ -18,7 +18,6 @@ import {
 
 const COLS = 40;
 
-/** A row of `COLS` cells; cells from `suggestFrom` on are drawn dim, as a shell's own suggestion. */
 function row(text: string, { wrapped = false, suggestFrom = Infinity } = {}): SuggestLine {
   const chars = Array.from(text.padEnd(COLS, " ").slice(0, COLS));
   const cell = (x: number): SuggestCell => ({
@@ -43,12 +42,11 @@ function screen(rows: SuggestLine[], x: number, y: number, type: "normal" | "alt
   return { type, baseY: 0, viewportY: 0, cursorX: x, cursorY: y, getLine: (i) => rows[i] };
 }
 
-/** A prompt line with `typed` after it and the cursor at its end. */
 function at(prompt: string, typed = ""): SuggestBuffer {
   return screen([row(prompt + typed)], prompt.length + typed.length, 0);
 }
 
-describe("isPrompt (TERM-14)", () => {
+describe("isPrompt", () => {
   it("knows the usual prompt endings, with or without a space", () => {
     expect(isPrompt("kc@box:~/src$ ", null)).toBe(true);
     expect(isPrompt("root@box:/# ", null)).toBe(true);
@@ -78,7 +76,7 @@ describe("isPrompt (TERM-14)", () => {
   });
 });
 
-describe("the history list (TERM-15)", () => {
+describe("the history list", () => {
   it("puts a command at the front once", () => {
     expect(withCommand(["ls", "pwd"], "pwd")).toEqual(["pwd", "ls"]);
   });
@@ -109,11 +107,10 @@ describe("suggestions", () => {
     expect(suggestionFor("Git", history)).toBeNull();
   });
 
-  it("completes the first word from the server's command names (TERM-16)", () => {
+  it("completes the first word from the server's command names", () => {
     const names = ["docker", "docker-compose", "git", "ls", "lsblk", "lsof"];
     expect(commandNameFor("do", names)).toBe("cker");
     expect(commandNameFor("lsb", names)).toBe("lk");
-    // A word that is a command already suggests no longer name.
     expect(commandNameFor("ls", names)).toBeNull();
     expect(commandNameFor("docker", names)).toBeNull();
     expect(commandNameFor("git s", names)).toBeNull();
@@ -159,7 +156,7 @@ describe("reading the line", () => {
   });
 });
 
-describe("InputTracker (TERM-15)", () => {
+describe("InputTracker", () => {
   it("records the command typed at a prompt", () => {
     const tr = new InputTracker();
     tr.onInput("l", at("kc@box:~$ "));
@@ -236,7 +233,6 @@ describe("InputTracker (TERM-15)", () => {
     tr.onInput("g", at("$ "));
     expect(tr.clearKeys(at("$ ", "git"), "→")).toBe("\x7f".repeat(3));
     expect(tr.clearKeys(screen([row("$ git status")], 5, 0), "→")).toBe("→".repeat(7) + "\x7f".repeat(10));
-    // The shell's own suggestion after the cursor is no input.
     expect(tr.clearKeys(screen([row("$ git status", { suggestFrom: 5 })], 5, 0), "→")).toBe("\x7f".repeat(3));
     expect(new InputTracker().clearKeys(at("$ ", "git"), "→")).toBe("");
   });

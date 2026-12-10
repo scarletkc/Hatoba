@@ -22,7 +22,6 @@ const CONTEXT: AiTurnContext = {
   screen: null,
 };
 
-/** The tools the mock's first reply to `text` calls, with the page in `lang`. */
 async function toolsFor(lang: string, text: string): Promise<string[]> {
   history.replaceState(null, "", `/?lang=${lang}`);
   const mock = createAiMock({
@@ -42,7 +41,6 @@ async function toolsFor(lang: string, text: string): Promise<string[]> {
 
 afterEach(() => history.replaceState(null, "", "/"));
 
-// The requests the website's demo suggests in each Chinese script, and the tools each one shows.
 describe.each([
   [
     "zh-CN",

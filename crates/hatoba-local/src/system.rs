@@ -1,6 +1,3 @@
-//! This computer: its OS's name and the user's, which the app shows and the AI assistant is told.
-
-/// Human-readable OS name for the device list, e.g. "Windows", "macOS", "Linux".
 pub fn os_label() -> String {
     if cfg!(target_os = "windows") {
         "Windows".into()

@@ -1,14 +1,11 @@
-/** Tunable limits and lifetimes. All durations are in milliseconds. */
-
 export const SERVICE_NAME = "hatoba-sync";
 export const API_VERSION = 1;
 /** Keep in sync with package.json (enforced by a test). */
-export const VERSION = "0.1.4";
+export const VERSION = "0.1.5";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-/** Full sessions live 30 days and are renewed on use (sliding window). */
 export const SESSION_TTL_MS = 30 * DAY;
 /** Restricted sessions issued by /v1/recover may only change the password. */
 export const RECOVERY_SESSION_TTL_MS = 15 * MINUTE;
@@ -25,7 +22,7 @@ export const MAX_KDF_PARAMS_BYTES = 1024;
 export const DEFAULT_PULL_LIMIT = 500;
 export const MAX_PULL_LIMIT = 1000;
 
-/** Request body ceilings (bytes). A push is at most 100 envelopes of 64 KB plus JSON overhead. */
+/** A push is at most 100 envelopes of 64 KB plus JSON overhead. */
 export const MAX_BODY_BYTES_SMALL = 32 * 1024;
 export const MAX_BODY_BYTES_PUSH = 8 * 1024 * 1024;
 

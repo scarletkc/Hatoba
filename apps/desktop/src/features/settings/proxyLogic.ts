@@ -1,7 +1,6 @@
 import type { ProxyKind } from "@/ipc/types";
 import type { KeyDraft } from "./aiLogic";
 
-/** The port a new proxy of each kind starts with. */
 export const DEFAULT_PORT: Record<ProxyKind, number> = { socks5: 1080, http: 8080 };
 
 export const KIND_LABEL: Record<ProxyKind, string> = { socks5: "SOCKS5", http: "HTTP" };
@@ -9,12 +8,10 @@ export const KIND_LABEL: Record<ProxyKind, string> = { socks5: "SOCKS5", http: "
 /** The longest SOCKS5 username or password in bytes (RFC 1929); HTTP proxies get the same limit. */
 export const MAX_CREDENTIAL_BYTES = 255;
 
-/** `host:port`, with an IPv6 address in brackets. */
 export function authority(address: string, port: number): string {
   return address.includes(":") ? `[${address}]:${port}` : `${address}:${port}`;
 }
 
-/** What a proxy row and a picker show under the name: the type and where it is. */
 export function proxySummary(p: { kind: ProxyKind; address: string; port: number; username: string }): string {
   return `${KIND_LABEL[p.kind]} · ${p.username ? `${p.username}@` : ""}${authority(p.address, p.port)}`;
 }
@@ -27,11 +24,7 @@ export interface ParsedProxyUrl {
   password: string;
 }
 
-/**
- * Reads a proxy URL pasted into the address field, such as `socks5://127.0.0.1:7890` or
- * `http://user:pass@proxy.example.com:3128`. `null` for anything else, including schemes Hatoba
- * cannot use (`https://` proxies, SOCKS4).
- */
+/** `null` for anything else, including schemes Hatoba cannot use (`https://` proxies, SOCKS4). */
 export function parseProxyUrl(text: string): ParsedProxyUrl | null {
   const m = /^(socks5h?|socks|http):\/\/(?:([^:@/]*)(?::([^@/]*))?@)?(\[[^\]]+\]|[^:/@[\]]+)(?::(\d{1,5}))?\/?$/i.exec(
     text.trim(),
@@ -68,7 +61,6 @@ export function signInFromUrl(url: ParsedProxyUrl, hasSaved: boolean): { usernam
   };
 }
 
-/** `ProxyInput.password`: null keeps the saved password, a typed one replaces it, "" removes it. */
 export function passwordForInput(draft: KeyDraft, hasSaved: boolean): string | null {
   const typed = draft.mode === "replace" ? draft.value : "";
   if (typed) return typed;
@@ -83,11 +75,9 @@ export interface ProxyFormValues {
   address: string;
   port: string;
   username: string;
-  /** The password being typed; empty when the saved one is kept. */
   password: string;
 }
 
-/** Which field is wrong and why, as message keys (the backend checks the same rules). */
 export function validateProxy(
   f: ProxyFormValues,
 ): Partial<

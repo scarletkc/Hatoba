@@ -15,7 +15,7 @@ interface MdNode {
   children?: MdNode[];
 }
 
-/** Raw HTML in a message shows as the text it is: nothing is ever parsed as HTML (§9). */
+/** Nothing is ever parsed as HTML. */
 function rawHtmlAsText() {
   const walk = (node: MdNode) => {
     if (node.type === "html") node.type = "text";
@@ -28,10 +28,7 @@ const DETAILS = /^<details(\s+open)?\s*>(?:\s*<summary>([^<]*)<\/summary>)?$/i;
 const SUMMARY = /^<summary>([^<]*)<\/summary>$/i;
 const DETAILS_END = /^<\/details>$/i;
 
-/**
- * A `<details>` block with a `<summary>` becomes a section that opens and closes, as release notes
- * use it; the tags are read as markup and nothing else is, so every other tag stays text.
- */
+/** The tags are read as markup and nothing else is, so every other tag stays text. */
 function detailsBlocks() {
   const group = (nodes: MdNode[]): MdNode[] => {
     const out: MdNode[] = [];
@@ -68,7 +65,6 @@ function detailsBlocks() {
 
 const isWebUrl = (url: string | undefined): url is string => !!url && /^https?:\/\//i.test(url);
 
-/** Links open in the system browser (§9); anything else stays text. */
 function Link({ href, children }: { href?: string; children?: ReactNode }) {
   if (!isWebUrl(href)) return <span className={s.badLink}>{children}</span>;
   return (
@@ -85,7 +81,7 @@ function Link({ href, children }: { href?: string; children?: ReactNode }) {
   );
 }
 
-/** No remote images (§9): an image becomes a link to it. */
+/** No remote images: an image becomes a link to it. */
 function ImageLink({ src, alt }: { src?: unknown; alt?: string }) {
   const url = typeof src === "string" ? src : undefined;
   const label = alt || url || "";
@@ -112,7 +108,6 @@ function ImageLink({ src, alt }: { src?: unknown; alt?: string }) {
   );
 }
 
-/** A fenced block's `<code>` element, from the `pre` that react-markdown passes. */
 function codeOf(pre: MdElement | undefined): { className: unknown; text: string } | null {
   const code = pre?.children?.find((c) => c.type === "element" && c.tagName === "code");
   if (!code) return null;
@@ -143,7 +138,6 @@ function tokens(nodes: readonly Token[]): ReactNode[] {
   );
 }
 
-/** A fenced block, colored when its language is one `highlight.ts` knows, with a copy button on hover. */
 function CodeBlock({ node, children }: { node?: MdElement; children?: ReactNode }) {
   const t = useT();
   const code = codeOf(node);
@@ -184,7 +178,6 @@ function CodeBlock({ node, children }: { node?: MdElement; children?: ReactNode 
   );
 }
 
-/** A `<details>` block, whose summary opens and closes it like the reasoning above a reply (AI-06). */
 function Details({ summary, initial, children }: { summary: string; initial: boolean; children?: ReactNode }) {
   const [open, setOpen] = useState(initial);
   return (
@@ -217,7 +210,6 @@ const components: Components = {
 const plugins = [remarkGfm, rawHtmlAsText];
 const pluginsWithDetails = [remarkGfm, detailsBlocks, rawHtmlAsText];
 
-/** A message's Markdown (GFM), with a caret while it streams. `details` reads `<details>` blocks as markup. */
 export const Markdown = memo(function Markdown({
   text,
   streaming,

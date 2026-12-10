@@ -17,20 +17,17 @@ import { PathLister } from "./pathSuggest";
 import { InputTracker, commandNameFor, nextWord, suggestionFor } from "./suggest";
 import { useTermSettings } from "./theme";
 
-/** TERM-14: the dimmed rest of a command after the cursor, at the cursor's cell of the view. */
 export interface Suggestion {
   rest: string;
   x: number;
   y: number;
 }
 
-/** A screen cell in window coordinates. */
 export interface CellBox {
   left: number;
   top: number;
   width: number;
   height: number;
-  /** The right edge of the terminal's screen. */
   screenRight: number;
 }
 
@@ -46,11 +43,8 @@ export interface SuggestHost {
   write(data: string): void;
 }
 
-/** Command suggestions, history tracking, and server-list fetching for one terminal tab (TERM-14..16). */
 export class SessionSuggestions {
-  /** TERM-14, TERM-15: where the input starts on the current prompt. */
   private readonly tracker = new InputTracker();
-  /** The suggestion showing after the cursor; null while none does. */
   current: Suggestion | null = null;
   private readonly listeners = new Set<() => void>();
   private frame = 0;
@@ -58,9 +52,8 @@ export class SessionSuggestions {
   /** Input went to the shell and its echo has not come back: the screen does not show it yet. */
   private awaitingEcho = false;
   private readonly stopHistory: () => void;
-  /** TERM-16: false once the server refused the exec channel. */
   private asksServer = true;
-  /** TERM-16: the server names a system that is not asked (HOST-11), through SFTP neither. */
+  /** The server names a system that is not asked, through SFTP neither. */
   private otherSystem = false;
   private readonly paths = new PathLister(() => this.schedule());
 
@@ -68,7 +61,6 @@ export class SessionSuggestions {
     this.stopHistory = onHistoryChange(() => this.schedule());
   }
 
-  /** Calls `listener` when the suggestion changes. Returns the unsubscribe function. */
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
@@ -76,7 +68,7 @@ export class SessionSuggestions {
     };
   };
 
-  /** The commands the list shows (TERM-14, TERM-16), the same list until it changes. */
+  /** The same list until it changes. */
   commandHistory = (): readonly string[] => listedHistory(this.host.tabId, this.host.history());
 
   onComposition = (e: CompositionEvent) => {
@@ -89,7 +81,7 @@ export class SessionSuggestions {
   }
 
   onConnected(sid: string) {
-    historyOf(this.host.history()); // TERM-15: read before the first suggestion is needed
+    historyOf(this.host.history()); // Read before the first suggestion is needed.
     this.readServerLists(sid);
   }
 
@@ -98,7 +90,6 @@ export class SessionSuggestions {
     this.schedule();
   }
 
-  /** Records submitted commands in the host's history. */
   onInput(data: string) {
     const { command } = this.tracker.onInput(data, this.host.term.buffer.active);
     if (command !== null) addToHistory(this.host.history(), command);
@@ -127,7 +118,6 @@ export class SessionSuggestions {
     });
   }
 
-  /** TERM-16: what an SSH tab's server offers suggestions, read once per connection. */
   private readServerLists(sid: string) {
     // The previous connection's: the host may since name another server.
     dropServerLists(this.host.tabId);
@@ -153,15 +143,11 @@ export class SessionSuggestions {
         // A refusal stays for the tab; a timeout or a lost connection says nothing about the next connection.
         if (toAppError(e).ssh_kind === "channel") this.asksServer = false;
         this.paths.connected(sid);
-        this.schedule(); // a path typed while waiting
+        this.schedule();
       },
     );
   }
 
-  /**
-   * What continues what is typed at a prompt, while one can show: the newest command of the tab's history,
-   * or else of its server's history, or else a command name or a path on the server (TERM-16).
-   */
   private compute(): Suggestion | null {
     if (
       this.host.isDisposed() ||
@@ -186,7 +172,6 @@ export class SessionSuggestions {
     return rest === null ? null : { rest, x: buf.cursorX, y: buf.cursorY };
   }
 
-  /** The screen cell at column `x`, row `y` of the view, in window coordinates; null before the terminal opens. */
   cellBox(x: number, y: number): CellBox | null {
     const screen = this.host.term.element?.querySelector<HTMLElement>(".xterm-screen");
     if (!screen || !this.host.term.cols || !this.host.term.rows) return null;
@@ -196,28 +181,21 @@ export class SessionSuggestions {
     return { left: r.left + x * width, top: r.top + y * height, width, height, screenRight: r.right };
   }
 
-  /** What the list of commands opens with (TERM-14): what is typed and the cursor's cell. */
   listContext(): { typed: string; cursor: CellBox | null } {
     const buf = this.host.term.buffer.active;
     return { typed: this.tracker.typedAtEnd(buf) ?? "", cursor: this.cellBox(buf.cursorX, buf.cursorY) };
   }
 
-  /** Types `command` from the list in place of what is typed, without running it. */
   acceptListed(command: string) {
     const right = this.host.term.modes.applicationCursorKeysMode ? "\x1bOC" : "\x1b[C";
     this.host.write(this.tracker.clearKeys(this.host.term.buffer.active, right) + command);
     this.host.term.focus();
   }
 
-  /** Shift+Delete in the list. */
   removeListed(command: string) {
     removeFromHistory(this.host.tabId, this.host.history(), command);
   }
 
-  /**
-   * →, End and Ctrl+→ (⌥→ on macOS) take the suggestion while one shows, and Ctrl+Shift+Space
-   * (⌘⇧Space) opens the list. True when the key was taken.
-   */
   handleKey(e: KeyboardEvent, mac: boolean): boolean {
     if (e.isComposing) return false;
     const down = e.type === "keydown";

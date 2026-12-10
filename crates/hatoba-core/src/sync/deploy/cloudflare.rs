@@ -1,5 +1,4 @@
-//! The Cloudflare API calls the deployment makes (spec §6.7, deployment steps). The token goes
-//! only to the API base, and nothing here logs a request or response body.
+//! The token goes only to the API base, and nothing here logs a request or response body.
 
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
@@ -16,7 +15,6 @@ const NOT_FOUND: u32 = 10007;
 /// Cloudflare's code for a workers.dev subdomain that another account has.
 const SUBDOMAIN_TAKEN: u32 = 10031;
 
-/// A failed call, before the caller says which permission it needed.
 #[derive(Debug)]
 pub(crate) enum Failure {
     Transport(Error),
@@ -36,7 +34,6 @@ impl Failure {
         matches!(self, Self::Api { codes, .. } if codes.contains(&code))
     }
 
-    /// Maps the failure for a call that needed `permission`.
     pub(crate) fn into_error(self, permission: Permission) -> Error {
         match self {
             Self::Transport(e) => e,
@@ -88,7 +85,6 @@ impl From<CfFailure> for Failure {
 
 type Call<T> = std::result::Result<T, Failure>;
 
-/// An account the token reaches.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Account {
     pub id: String,
@@ -118,14 +114,12 @@ pub(crate) struct ScriptSettings {
     pub bindings: Vec<Value>,
 }
 
-/// The result of one SQL statement.
 #[derive(Deserialize)]
 pub(crate) struct Statement {
     #[serde(default)]
     pub results: Vec<serde_json::Map<String, Value>>,
 }
 
-/// The Cloudflare API, authenticated with one API token.
 pub(crate) struct Client(CfClient);
 
 impl Client {
@@ -150,9 +144,6 @@ impl Client {
         self.0.list(path, 50).await.map_err(Failure::from)
     }
 
-    // ---- step 1 ------------------------------------------------------------------------------
-
-    /// Whether the token is active: as a user token, or else as a token owned by `account_id`.
     pub(crate) async fn verify_token(&self, account_id: Option<&str>) -> Result<bool> {
         let user: Call<TokenStatus> = self
             .call(Method::GET, "/user/tokens/verify", CfBody::Empty)
@@ -192,8 +183,6 @@ impl Client {
             Err(_) => Ok(Vec::new()),
         }
     }
-
-    // ---- workers.dev ------------------------------------------------------------------------
 
     pub(crate) async fn subdomain(&self, account_id: &str) -> Result<Option<String>> {
         match self
@@ -262,8 +251,6 @@ impl Client {
             Err(f) => Err(f.into_error(Permission::WorkersScripts)),
         }
     }
-
-    // ---- Workers ----------------------------------------------------------------------------
 
     pub(crate) async fn script_settings(
         &self,
@@ -388,8 +375,6 @@ impl Client {
             Err(f) => Err(f.into_error(Permission::WorkersScripts)),
         }
     }
-
-    // ---- D1 ---------------------------------------------------------------------------------
 
     /// Databases whose names contain `name` (the filter is a search).
     pub(crate) async fn databases(&self, account_id: &str, name: &str) -> Result<Vec<Database>> {

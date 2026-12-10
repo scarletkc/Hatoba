@@ -1,9 +1,7 @@
-//! Import from a folder on disk.
-//!
-//! The walk never follows a symbolic link or a junction, ignores everything that is neither a
-//! file nor a folder, does not enter `.git` or `__MACOSX`, and is bounded in depth and in the
-//! number of entries it looks at. A file is opened only after it was seen to be a regular file,
-//! checked again right before opening and on the open handle, and read for at most 32 KB + 1.
+//! The walk never follows a symbolic link or a junction, ignores everything that is neither a file
+//! nor a folder, does not enter `.git` or `__MACOSX`, and is bounded in depth and in the number of
+//! entries it looks at. A file is opened only after it was seen to be a regular file, checked again
+//! right before opening and on the open handle, and read for at most 32 KB + 1.
 
 use std::fs;
 use std::io::Read as _;
@@ -20,12 +18,7 @@ fn io_error(err: std::io::Error) -> SkillError {
     SkillError::Io(err.to_string())
 }
 
-/// Reads the skill in the folder `path`: `SKILL.md` directly in it, or inside its single
-/// subfolder that has one. The folder itself is the user's choice and may be a link; nothing
-/// inside it is followed.
-///
-/// A folder with no `SKILL.md`, or with several subfolders that have one, is imported with
-/// [`SkillIssue::MissingSkillMd`]. The folder not existing or not being readable is an error.
+/// The folder itself is the user's choice and may be a link; nothing inside it is followed.
 pub fn read_folder(path: &Path) -> Result<SkillImport, SkillError> {
     if !fs::metadata(path).map_err(io_error)?.is_dir() {
         return Err(SkillError::Io("not a folder".to_owned()));
@@ -88,17 +81,12 @@ fn locate_skill_dir(path: &Path) -> Result<Option<PathBuf>, SkillError> {
 
 struct Walk {
     collector: Collector<PathBuf>,
-    /// Directory entries looked at.
     seen: usize,
-    /// The walk ended early at a limit.
     stopped: bool,
-    /// The limit was [`MAX_WALK_ENTRIES`] (the file limit is reported by the import itself).
     too_many_entries: bool,
 }
 
 impl Walk {
-    /// Lists the files of `dir`, `rel` being its path below the skill folder and `depth` the
-    /// number of folders above it.
     fn dir(&mut self, dir: &Path, rel: &str, depth: usize) -> Result<(), SkillError> {
         let mut children = Vec::new();
         for entry in fs::read_dir(dir).map_err(io_error)? {
@@ -149,7 +137,6 @@ impl Walk {
     }
 }
 
-/// At most `limit` bytes of a regular file.
 fn read_file(path: &Path, limit: u64) -> Result<Read, SkillError> {
     let changed = || SkillError::Io("a file changed while it was read".to_owned());
     if !fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_file()) {

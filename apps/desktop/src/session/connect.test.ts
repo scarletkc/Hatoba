@@ -349,7 +349,6 @@ describe("LiveSession connect and reconnect", () => {
     });
     expect(s1.status).toBe("connected");
 
-    // Exhausting round < 3 fails without a fourth prompt.
     mockedApi.ssh_connect
       .mockRejectedValueOnce(reqErr)
       .mockRejectedValueOnce(wrongErr)
@@ -360,7 +359,7 @@ describe("LiveSession connect and reconnect", () => {
     const s2 = track(new LiveSession("tab-key-limit", { hostId: "h1", target: null }));
     s2.attach(container);
     await flush();
-    expect(askSecret).toHaveBeenCalledTimes(5); // 2 from s1 + 3 from s2
+    expect(askSecret).toHaveBeenCalledTimes(5);
     expect(s2.status).toBe("failed");
   });
 
@@ -462,7 +461,6 @@ describe("LiveSession connect and reconnect", () => {
       ],
     });
 
-    // Cancelled credential collection leaves the existing session untouched.
     await s.reconnect(async () => null);
     expect(mockedApi.ssh_disconnect).not.toHaveBeenCalled();
     expect(s.sessionId).toBe("sid-1");
@@ -478,7 +476,6 @@ describe("LiveSession connect and reconnect", () => {
     );
     expect(s.term.write).toHaveBeenCalledWith(expect.stringContaining("── "));
 
-    // Deleted saved host toasts an error instead of connecting.
     useVaultData.setState({ hosts: [], telnetHosts: [] });
     await s.reconnect(async () => ({ password: null, passphrase: null }));
     expect(toast).toHaveBeenCalledWith(expect.any(String), "error");

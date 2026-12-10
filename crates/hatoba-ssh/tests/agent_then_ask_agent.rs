@@ -1,6 +1,4 @@
-//! `AuthMethod::AgentThenAsk` (quick connect, HOST-12) with a running `ssh-agent` whose keys the
-//! scripted server rejects. Needs `ssh-agent` and `ssh-add`; without them the test says so and
-//! passes.
+//! Needs `ssh-agent` and `ssh-add`; without them the test says so and passes.
 //!
 //! One test function on purpose: it changes `SSH_AUTH_SOCK` for the whole process.
 #![cfg(unix)]
@@ -74,7 +72,6 @@ async fn agent_identities_then_password() {
     unsafe { std::env::set_var("SSH_AUTH_SOCK", &sock) };
     let methods = [MethodKind::PublicKey, MethodKind::Password];
 
-    // Every identity is tried and rejected, then the password is asked on the same connection.
     let server = start_ask_server(AskScript::offering(&methods)).await;
     let cb = AskCallback::new(Some(ASK_PASSWORD));
     let session = connect(
@@ -89,8 +86,6 @@ async fn agent_identities_then_password() {
     assert_eq!(server.received(), vec![ASK_PASSWORD.to_owned()]);
     session.disconnect().await;
 
-    // A server that hangs up after two rejections (like OpenSSH's MaxAuthTries) is connected
-    // to again without the agent, and the password is asked once.
     let server = start_ask_server(AskScript {
         max_auth_attempts: 2,
         ..AskScript::offering(&methods)

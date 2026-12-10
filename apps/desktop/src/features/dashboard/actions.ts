@@ -8,7 +8,6 @@ import type { GroupView, HostView } from "@/ipc/types";
 import { connectHost } from "@/session/connect";
 import { leftOutBy } from "./logic";
 
-/** **Open Terminal**: brings the host's tab to the front, or opens one (which takes over the dashboard's connection). */
 export function openTerminal(hostId: string) {
   const tabs = useTabs.getState();
   const open = tabs.tabs.filter((tab) => tab.hostId === hostId);
@@ -17,7 +16,6 @@ export function openTerminal(hostId: string) {
   else void connectHost(hostId);
 }
 
-/** Leaves a host or a group out of the dashboard on this device, or brings it back. */
 export async function setShownOnDashboard(id: string, shown: boolean) {
   try {
     await api.dashboard_set_shown(id, shown);
@@ -27,10 +25,6 @@ export async function setShownOnDashboard(id: string, shown: boolean) {
   }
 }
 
-/**
- * The switch a host's menu offers: **Include in Dashboard** for a host left out on its own, **Include Group in
- * Dashboard** for one whose group is left out (its own switch is on), else **Leave Out of Dashboard**.
- */
 export function dashboardSwitch(host: HostView, groups: ReadonlyMap<string, GroupView>) {
   switch (leftOutBy(host, groups)) {
     case "host":

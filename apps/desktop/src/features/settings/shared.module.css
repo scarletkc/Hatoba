@@ -49,7 +49,7 @@
   gap: var(--space-8);
 }
 
-/* What programs did through the hatoba command (HOST-15) */
+/* What programs did through the hatoba command */
 .activity {
   display: flex;
   align-items: flex-start;

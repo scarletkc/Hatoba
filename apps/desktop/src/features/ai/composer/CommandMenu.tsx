@@ -45,7 +45,6 @@ import { loadMcp, menuSources, useMcp } from "../mcp";
 import { getSlot, type Slot } from "../store";
 import s from "./CommandMenu.module.css";
 
-/** At most this many rows; typing more narrows them. */
 const MAX_ROWS = 60;
 
 const BUILTIN_ICON: Record<BuiltinName, string> = {
@@ -57,7 +56,6 @@ const BUILTIN_ICON: Record<BuiltinName, string> = {
   model: "cube",
 };
 
-/** The skills the `/` menu and the + menu's Skills offer (AI-50), read again each time either opens. */
 export const useSkills = create<{ skills: AiSkillCommand[] | null }>(() => ({ skills: null }));
 
 export function loadSkills() {
@@ -67,44 +65,28 @@ export function loadSkills() {
   );
 }
 
-/** One row of the menu. Rows without `pick` say something (loading, a failure) and cannot be picked. */
 interface Row {
   key: string;
   icon: string;
   label: string;
-  /** What follows a command's name, such as `<question>`. */
   args?: string;
   description?: string;
-  /** A short tag at the end, such as "Skill" or a server's name. */
   badge?: string;
-  /** The label is text, not a command or a path. */
   plain?: boolean;
   busy?: boolean;
-  /** Enter, or `tab` for Tab, which completes rather than runs. */
   pick?: (how: "enter" | "tab") => void;
 }
 
 export interface CommandMenu {
-  /** The menu, rendered in a portal above the input box; null while closed. */
   element: ReactNode;
-  /** Handles the keys the open menu takes (↑, ↓, Enter, Tab, Esc); true when it took the key. */
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => boolean;
-  /** The caret moved, or the text changed. */
   onCaret: () => void;
-  /** The box lost the focus: the menu closes. */
   onBlur: () => void;
-  /** The textarea's combobox attributes. */
   inputProps: Record<string, string | boolean | undefined>;
   /** An `@` pick is being attached: the message waits for it, so that it does not go without it. */
   busy: boolean;
 }
 
-/**
- * AI-50, AI-51: the menu that opens on `/` at the start of the input box and on `@` at the start of a word. It filters
- * as the user types; ↑ and ↓ move, Enter and Tab pick, and Esc closes it until the word changes. The Enter that
- * commits an input method's candidate never picks. Picking a command completes its name, and Enter runs one that
- * needs nothing after its name (`run`); picking a mention attaches it and leaves `@` and its name in the text.
- */
 export function useCommandMenu({
   slotId,
   slot,
@@ -118,11 +100,8 @@ export function useCommandMenu({
   slot: Slot;
   input: RefObject<HTMLTextAreaElement | null>;
   box: RefObject<HTMLDivElement | null>;
-  /** Puts `text` into the box with the caret at `caret`, giving the box the focus when `focus`. */
   setDraft: (text: string, caret: number, focus: boolean) => void;
-  /** Runs the command the box holds, as Enter in the box would. */
   run: (text: string) => void;
-  /** Opens the file picker for text files from this computer (AI-35). */
   onLocalFiles: () => void;
 }): CommandMenu {
   const t = useT();
@@ -137,7 +116,7 @@ export function useCommandMenu({
   const triggerKey = trigger ? `${trigger.sign}${trigger.start}` : null;
   const open = !!trigger && dismissed !== triggerKey;
 
-  // TELNET-04: a Telnet device has no files to list.
+  // A Telnet device has no files to list.
   const telnet = useTabs((st) => !!st.tabs.find((x) => x.id === slotId)?.telnet);
   const session = useTabs((st) => {
     const tab = st.tabs.find((x) => x.id === slotId);
@@ -159,7 +138,6 @@ export function useCommandMenu({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sign, slotId]);
 
-  // A closed trigger opens again once it changes.
   useEffect(() => {
     if (dismissed && dismissed !== triggerKey) setDismissed(null);
   }, [dismissed, triggerKey]);
@@ -447,7 +425,6 @@ function rowId(listId: string, key: string): string {
   return `${listId}-${encodeURIComponent(key)}`;
 }
 
-/** The menu's list above the input box, as wide as the box. */
 function MenuPopover({
   box,
   id,
@@ -495,7 +472,6 @@ function MenuPopover({
     };
   }, [box]);
 
-  // The active row stays in view as ↑ and ↓ move it.
   useEffect(() => {
     if (!activeKey) return;
     ref.current

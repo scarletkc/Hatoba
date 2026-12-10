@@ -1,6 +1,3 @@
-//! The OAuth side of Sign in with ChatGPT: authorization with PKCE through the system browser and
-//! a loopback callback, the code exchange, ID token validation, refresh and revocation.
-
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,28 +21,19 @@ use crate::net;
 
 /// The client id of a first sign-in, which registers Hatoba for the account. Never saved.
 const DYNAMIC_CLIENT: &str = "dynamic_agent_client";
-/// The name the first sign-in suggests for the registration (the user can change it).
 const AGENT_NAME: &str = "Hatoba";
-/// Identity scopes, then the scopes that let the tokens use the plan.
 const SCOPES: &str =
     "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct";
-/// The API the tokens are for.
 pub(crate) const RESOURCE: &str = "https://api.openai.com/v1";
 /// The callback's path; only the port may change between sign-ins.
 const CALLBACK_PATH: &str = "/auth/callback";
 /// The port a sign-in listens on when it is free, as in OpenAI's examples.
 const PREFERRED_PORT: u16 = 1455;
-/// How long a sign-in waits for the browser to come back.
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-/// Longest a callback request may take to arrive whole.
 const CALLBACK_READ_TIMEOUT: Duration = Duration::from_secs(10);
-/// Largest callback request read.
 const MAX_CALLBACK_BYTES: usize = 16 * 1024;
-/// Overall limit of a token, JWKS or revocation request.
 const TOKEN_TIMEOUT: Duration = Duration::from_secs(30);
-/// How far the clock may be off when the ID token's expiry is checked.
 const CLOCK_SKEW_SECS: i64 = 60;
-/// Attempts of a revocation that fails with a network error or a 5xx.
 const REVOKE_ATTEMPTS: u32 = 3;
 
 /// The refresh errors that mean the refresh token cannot be used again: sign in again.
@@ -58,7 +46,6 @@ const ENDED_CODES: &[&str] = &[
     "refresh_token_reused",
 ];
 
-/// `count` random bytes, base64url without padding.
 fn random_b64(count: usize) -> Result<String, AiError> {
     let mut bytes = Zeroizing::new(vec![0u8; count]);
     SystemRandom::new()
@@ -67,7 +54,6 @@ fn random_b64(count: usize) -> Result<String, AiError> {
     Ok(URL_SAFE_NO_PAD.encode(&*bytes))
 }
 
-/// PKCE S256: base64url of the verifier's SHA-256, without padding.
 pub(crate) fn code_challenge(verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(ring::digest::digest(
         &ring::digest::SHA256,
@@ -75,7 +61,6 @@ pub(crate) fn code_challenge(verifier: &str) -> String {
     ))
 }
 
-/// A new `ext_agent_host_id`: a UUID v4 URN, generated once for a device and kept.
 #[must_use]
 pub fn new_host_id() -> String {
     let mut bytes = [0u8; 16];
@@ -100,25 +85,18 @@ pub fn new_host_id() -> String {
     )
 }
 
-/// The account a sign-in is for, when it was signed in before (with this device or another).
 #[derive(Clone, Debug, Default)]
 pub struct Account {
-    /// Its issued client id.
     pub client_id: String,
     /// Its verified `sub`; the new ID token must name the same account.
     pub subject: String,
-    /// Its email, sent as `login_hint`.
     pub email: String,
-    /// The last ID token this device has of it, sent as `id_token_hint`.
     pub id_token_hint: Option<Zeroizing<String>>,
 }
 
-/// What a sign-in asks for.
 #[derive(Clone, Debug, Default)]
 pub struct SignInRequest {
-    /// This device's `ext_agent_host_id`.
     pub host_id: String,
-    /// The account to sign in again; `None` registers Hatoba for a new account.
     pub account: Option<Account>,
     /// Ask for consent again (`prompt=consent`): the last sign-in did not allow the plan's use.
     pub consent: bool,
@@ -145,7 +123,6 @@ impl std::fmt::Debug for SignIn {
     }
 }
 
-/// The parameters of the callback that answered the sign-in.
 #[derive(Debug, Default)]
 struct Callback {
     code: Zeroizing<String>,
@@ -155,11 +132,6 @@ struct Callback {
 }
 
 impl SignIn {
-    /// Starts listening on `127.0.0.1` (port 1455 when free, else any) and builds the
-    /// authorization URL with fresh `state`, `nonce` and PKCE values.
-    ///
-    /// # Errors
-    /// No loopback port could be opened, or no random numbers.
     pub async fn start(endpoints: &Endpoints, request: &SignInRequest) -> Result<Self, AiError> {
         let listener = match TcpListener::bind(("127.0.0.1", PREFERRED_PORT)).await {
             Ok(listener) => listener,
@@ -221,26 +193,19 @@ impl SignIn {
         })
     }
 
-    /// The page to open in the system browser. It may carry the account's ID token as a hint:
-    /// never log it.
+    /// It may carry the account's ID token as a hint: never log it.
     #[must_use]
     pub fn url(&self) -> &Url {
         &self.url
     }
 
-    /// The callback URI this sign-in listens on.
     #[must_use]
     pub fn redirect_uri(&self) -> &str {
         &self.redirect_uri
     }
 
-    /// Waits for the browser to come back (at most 15 minutes), then exchanges the code and
-    /// checks the ID token. A callback with another `state` (a page left over from an earlier
-    /// attempt) is answered and ignored.
-    ///
-    /// # Errors
-    /// [`AiError::SignIn`] for a refused or failed sign-in, [`AiError::Cancelled`] when `cancel`
-    /// fires, network and HTTP errors of the exchange.
+    /// A callback with another `state` (a page left over from an earlier attempt) is answered and
+    /// ignored.
     pub async fn finish(
         self,
         http: &reqwest::Client,
@@ -338,8 +303,6 @@ impl SignIn {
         ))
     }
 
-    /// Checks the ID token of the code exchange's answer, and that it names the provider's
-    /// account on a sign-in again.
     async fn verify(
         &self,
         http: &reqwest::Client,
@@ -372,7 +335,6 @@ impl SignIn {
         Ok(claims)
     }
 
-    /// Accepts connections until one carries this sign-in's callback.
     async fn callback(&self) -> Result<Callback, AiError> {
         let (sender, mut receiver) = mpsc::channel(1);
         let state: Arc<str> = Arc::from(self.state.as_str());
@@ -403,7 +365,6 @@ impl SignIn {
     }
 }
 
-/// The page the browser shows once it has come back.
 fn page(status: &str, title: &str, text: &str) -> String {
     let body = format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title>\
@@ -418,7 +379,6 @@ fn page(status: &str, title: &str, text: &str) -> String {
     )
 }
 
-/// Reads one request: the callback when it carries `state`, answered with a page either way.
 async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> {
     let mut request = Zeroizing::new(Vec::new());
     let mut chunk = [0u8; 2048];
@@ -497,7 +457,6 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
     callback
 }
 
-/// A token endpoint response.
 struct TokenResponse {
     access_token: Zeroizing<String>,
     refresh_token: Option<Zeroizing<String>>,
@@ -530,7 +489,7 @@ impl TokenResponse {
         })
     }
 
-    /// `base` with these tokens: a refresh keeps what the response leaves out.
+    /// A refresh keeps what the response leaves out.
     fn into_credentials(self, base: Credentials, now: i64) -> Credentials {
         let expires_in = self.expires_in.filter(|s| *s > 0).unwrap_or(3600);
         Credentials {
@@ -560,7 +519,6 @@ fn unix_ms(value: &Value) -> Option<i64> {
     parse_rfc3339_utc(value.as_str()?)
 }
 
-/// `YYYY-MM-DDTHH:MM:SS[.fff]Z` as Unix ms. Other forms are left out.
 fn parse_rfc3339_utc(text: &str) -> Option<i64> {
     let text = text.strip_suffix('Z')?;
     let (date, time) = text.split_once('T')?;
@@ -580,7 +538,6 @@ fn parse_rfc3339_utc(text: &str) -> Option<i64> {
     Some(((days * 86_400) + h * 3600 + min * 60 + s) * 1000)
 }
 
-/// A refused token or revocation request.
 #[derive(Debug)]
 pub(crate) struct OAuthFailure {
     status: u16,
@@ -599,7 +556,6 @@ impl OAuthFailure {
     }
 }
 
-/// Posts a form; a 2xx is its JSON body (`Null` when empty), anything else an [`OAuthFailure`].
 async fn post_form(
     http: &reqwest::Client,
     url: &Url,
@@ -661,7 +617,6 @@ async fn get_json(
     net::read_json(response, cancel).await
 }
 
-/// What a valid ID token says about the account.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct IdClaims {
     pub(crate) subject: String,
@@ -672,8 +627,6 @@ fn b64_json(part: &str) -> Option<Value> {
     serde_json::from_slice(&URL_SAFE_NO_PAD.decode(part.trim_end_matches('=')).ok()?).ok()
 }
 
-/// Checks an ID token: an RS256 signature by a key of `jwks`, the issuer, the audience (the
-/// issued client id), the expiry (with a minute of clock skew), the nonce and a subject.
 pub(crate) fn verify_id_token(
     token: &str,
     jwks: &Value,
@@ -761,17 +714,13 @@ fn header_and_payload_len(token: &str) -> usize {
     token.rfind('.').unwrap_or(token.len())
 }
 
-/// Why a refresh failed.
 #[derive(Debug)]
 pub(crate) enum RefreshError {
-    /// The refresh token cannot be used again (expired, revoked, reused): sign in again.
     Ended(String),
-    /// Anything else, such as a network failure or a 5xx: the session may still work later.
     Failed(AiError),
 }
 
-/// Refreshes a session: a new access token and a replacement refresh token. What the response
-/// leaves out (the ID token, the scopes) stays as it was.
+/// What the response leaves out (the ID token, the scopes) stays as it was.
 pub(crate) async fn refresh(
     http: &reqwest::Client,
     endpoints: &Endpoints,
@@ -809,8 +758,8 @@ pub(crate) async fn refresh(
     Ok(tokens.into_credentials(credentials.clone(), now_ms()))
 }
 
-/// Ends a session at OpenAI: revokes its refresh token, retrying a network failure or a 5xx with
-/// backoff. Returns whether OpenAI confirmed it (an empty 200, also for a token already invalid).
+/// Retries a network failure or a 5xx with backoff. Returns whether OpenAI confirmed it (an empty
+/// 200, also for a token already invalid).
 pub async fn revoke(
     http: &reqwest::Client,
     endpoints: &Endpoints,

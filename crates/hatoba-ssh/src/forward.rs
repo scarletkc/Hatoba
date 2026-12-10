@@ -1,6 +1,3 @@
-//! Port forwarding: local (`ssh -L`, FWD-01), remote (`ssh -R`, FWD-03) and dynamic SOCKS
-//! (`ssh -D`, FWD-04).
-
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -15,7 +12,6 @@ use crate::handler::{Forwarded, SessionShared};
 use crate::session::SshSession;
 use crate::socks::{self, Failure};
 
-/// A `-L bind_address:bind_port:dest_host:dest_port` rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalForward {
     /// Local interface to listen on; empty means `127.0.0.1`.
@@ -24,26 +20,21 @@ pub struct LocalForward {
     pub bind_port: u16,
     /// Destination as seen from the SSH server.
     pub dest_host: String,
-    /// Destination port.
     pub dest_port: u16,
 }
 
-/// A `-R bind_address:bind_port:dest_host:dest_port` rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RemoteForward {
-    /// Interface on the server to listen on; empty means `localhost`. The server's
-    /// `GatewayPorts` decides whether any other address is honoured.
+    /// Empty means `localhost`. The server's `GatewayPorts` decides whether any other address is
+    /// honoured.
     pub bind_address: String,
-    /// Port on the server; `0` lets the server pick one (see [`ForwardHandle::port`]).
+    /// `0` lets the server pick one (see [`ForwardHandle::port`]).
     pub bind_port: u16,
     /// Destination as seen from this computer.
     pub dest_host: String,
-    /// Destination port.
     pub dest_port: u16,
 }
 
-/// A `-D bind_address:bind_port` rule: a SOCKS 4, 4a and 5 proxy whose connections the SSH
-/// server opens.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DynamicForward {
     /// Local interface to listen on; empty means `127.0.0.1`.
@@ -58,7 +49,7 @@ struct ForwardInner {
     cancel: CancellationToken,
 }
 
-/// A running forward of any kind. Cheap to clone; dropping a handle does not stop it.
+/// Cheap to clone; dropping a handle does not stop it.
 #[derive(Clone)]
 pub struct ForwardHandle {
     inner: Arc<ForwardInner>,
@@ -81,12 +72,10 @@ impl ForwardHandle {
         self.inner.port
     }
 
-    /// The address on this computer the forward listens on; `None` for a remote forward.
     pub fn local_addr(&self) -> Option<SocketAddr> {
         self.inner.local_addr
     }
 
-    /// `true` until [`stop`](Self::stop) is called or the SSH connection ends.
     pub fn is_running(&self) -> bool {
         !self.inner.cancel.is_cancelled()
     }
@@ -98,7 +87,6 @@ impl ForwardHandle {
     }
 }
 
-/// Listens on `bind_address:bind_port` on this computer, loopback when the address is empty.
 async fn listen(bind_address: &str, bind_port: u16) -> Result<TcpListener, SshError> {
     let host = match bind_address.trim() {
         "" => "127.0.0.1",
@@ -109,12 +97,9 @@ async fn listen(bind_address: &str, bind_port: u16) -> Result<TcpListener, SshEr
         .map_err(|e| SshError::io_context(&format!("listen on {host}:{bind_port}"), &e))
 }
 
-/// What a local listener does with each connection.
 #[derive(Clone)]
 enum Serve {
-    /// Opens a `direct-tcpip` channel to this destination.
     To(String, u16),
-    /// Asks the connection where to, in SOCKS.
     Socks,
 }
 
@@ -224,7 +209,6 @@ async fn pipe(
     copy(tcp, channel.into_stream(), cancel).await
 }
 
-/// Copies both ways until either side ends or `cancel` fires.
 async fn copy<S>(
     mut tcp: TcpStream,
     mut stream: S,
@@ -285,7 +269,6 @@ async fn serve_socks(
     }
 }
 
-/// `host:port`, with an IPv6 address in brackets.
 fn host_port(host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("[{host}]:{port}")

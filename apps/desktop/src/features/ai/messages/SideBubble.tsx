@@ -12,10 +12,6 @@ import { CopyButton } from "./MessageActions";
 import { Banner } from "./TurnStatus";
 import s from "./Messages.module.css";
 
-/**
- * AI-42: a side question and its answer at the end of the conversation, marked as not saved. Stop (or Esc)
- * stops only it; × discards it.
- */
 export function SideBubble({ slotId, q }: { slotId: string; q: SideQuestion }) {
   const t = useT();
   const running = sideRunning(q);

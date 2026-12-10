@@ -9,161 +9,111 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	appInfo: () => __TAURI_INVOKE<AppInfo>("app_info"),
-	/**  Opens the Windows 11 Snap Layouts flyout (hovering the custom maximize button, WIN-01). */
 	windowSnapOverlay: () => __TAURI_INVOKE<void>("window_snap_overlay"),
 	/**
-	 *  Zooms the interface (TERM-13) to the step nearest `percent`, no more than the screen the window
-	 *  is on allows, and says what applies. The device-local preference is saved by `prefs_save`.
+	 *  No more than the screen the window is on allows. The device-local preference is saved by
+	 *  `prefs_save`.
 	 */
 	windowZoom: (percent: number) => __TAURI_INVOKE<ZoomView>("window_zoom", { percent }),
-	/**
-	 *  Whether the Linux main window shows its painted chrome: false while maximized, fullscreen
-	 *  or tiled, false without a compositor, and false on other platforms.
-	 */
 	windowFloating: () => __TAURI_INVOKE<boolean>("window_floating"),
-	/**  The close prompt's **Minimize to Tray** (WIN-10). */
 	windowHideToTray: () => __TAURI_INVOKE<void>("window_hide_to_tray"),
-	/**  The close prompt's **Quit Hatoba** (WIN-10). */
 	appQuit: () => __TAURI_INVOKE<void>("app_quit"),
-	/**  The tray menu's labels in the app's language, and whether **Lock** is enabled (WIN-10). */
 	traySetMenu: (menu: TrayMenuInput) => __TAURI_INVOKE<void>("tray_set_menu", { menu }),
-	/**
-	 *  Shows a system notification (AI-07). The WebView sends one only while the window is not
-	 *  focused.
-	 */
+	/**  The WebView sends one only while the window is not focused. */
 	notificationShow: (notification: NotificationInput) => __TAURI_INVOKE<void>("notification_show", { notification }),
-	/**  Writes text to a path the user chose in the native save dialog. */
 	saveTextFile: (path: string, contents: string) => __TAURI_INVOKE<null>("save_text_file", { path, contents }),
-	/**  Feeds the idle auto-lock timer (SEC-02). */
 	activityPing: () => __TAURI_INVOKE<void>("activity_ping"),
-	/**
-	 *  Asks GitHub whether a newer version exists (Settings → About). Runs when the user checks,
-	 *  and once after unlock while the automatic check is on.
-	 */
 	updateCheck: () => __TAURI_INVOKE<UpdateCheck>("update_check"),
 	/**
-	 *  Downloads and installs the update the last check found. Hatoba closes, which ends every SSH
-	 *  session, and the installer starts the new version. Refused when a package manager installed
-	 *  Hatoba.
+	 *  Hatoba closes, which ends every SSH session, and the installer starts the new version. Refused
+	 *  when a package manager installed Hatoba.
 	 */
 	updateInstall: (progress: Channel<UpdateProgress>) => __TAURI_INVOKE<null>("update_install", { progress }),
 	/**
-	 *  The arguments of the launches the window has not handled yet, oldest first. Each is taken
-	 *  once, and only while the vault is unlocked: a launch during a lock waits for the unlock.
+	 *  Each is taken once, and only while the vault is unlocked: a launch during a lock waits for the
+	 *  unlock.
 	 */
 	launchTake: () => __TAURI_INVOKE<string[][]>("launch_take"),
 	cliCommandGet: () => __TAURI_INVOKE<CliCommandView>("cli_command_get"),
-	/**  Adds or removes the command. On macOS this may wait for an administrator's password. */
+	/**  On macOS this may wait for an administrator's password. */
 	cliCommandSet: (enabled: boolean) => __TAURI_INVOKE<CliCommandView>("cli_command_set", { enabled }),
 	/**
-	 *  HOST-15: lets other programs use the saved hosts through the command, or stops them. Turning it
-	 *  on puts the launcher in place again, so one from before HOST-15 runs the command's own
-	 *  commands; on macOS that may wait for an administrator's password.
+	 *  Turning it on puts the launcher in place again, so one from before it existed runs the command's
+	 *  own commands; on macOS that may wait for an administrator's password.
 	 */
 	cliAccessSet: (enabled: boolean) => __TAURI_INVOKE<CliCommandView>("cli_access_set", { enabled }),
-	/**  What other programs did through the command since the unlock, newest first (HOST-15). */
 	cliActivityList: () => __TAURI_INVOKE<CliActivity[]>("cli_activity_list"),
 	vaultStatus: () => __TAURI_INVOKE<VaultStatus>("vault_status"),
-	/**  VAULT-01/02: creates the vault and returns the recovery code (shown exactly once). */
 	vaultCreate: (password: string) => __TAURI_INVOKE<string>("vault_create", { password }),
-	/**  VAULT-03 / SEC-06: wrong passwords are throttled with increasing delays (persisted). */
+	/**  Wrong passwords are throttled with increasing delays (persisted). */
 	vaultUnlock: (password: string) => __TAURI_INVOKE<null>("vault_unlock", { password }),
 	/**
-	 *  SEC-07 (P1), SEC-10: Windows Hello or Touch ID. An enrolment that no longer opens, or that holds
-	 *  another vault's key, is removed, so the switch reads off and the lock screen stops offering it.
+	 *  An enrolment that no longer opens, or that holds another vault's key, is removed, so the switch
+	 *  reads off and the lock screen stops offering it.
 	 */
 	vaultUnlockBiometric: () => __TAURI_INVOKE<null>("vault_unlock_biometric"),
 	/**
-	 *  SEC-11: unlocks with the PIN. After a restart, a PIN kept for that unwraps its copy in the OS
-	 *  credential store, which the last wrong PIN removes.
+	 *  After a restart, a PIN kept for that unwraps its copy in the OS credential store, which the last
+	 *  wrong PIN removes.
 	 */
 	vaultUnlockPin: (pin: string) => __TAURI_INVOKE<null>("vault_unlock_pin", { pin }),
 	vaultLock: () => __TAURI_INVOKE<void>("vault_lock"),
 	vaultVerifyPassword: (password: string) => __TAURI_INVOKE<boolean>("vault_verify_password", { password }),
 	/**
-	 *  VAULT-05: re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is
-	 *  updated atomically and other devices' sessions are revoked.
+	 *  Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
+	 *  atomically and other devices' sessions are revoked.
 	 */
 	vaultChangePassword: (current: string, next: string) => __TAURI_INVOKE<null>("vault_change_password", { current, next }),
-	/**  VAULT-06: resets the master password with the recovery code. Works offline when sync is off. */
+	/**  Works offline when sync is off. */
 	vaultRecover: (recoveryCode: string, newPassword: string) => __TAURI_INVOKE<null>("vault_recover", { recoveryCode, newPassword }),
-	/**  Flow B (§6.6): first launch on a new device — download the vault from the cloud. */
 	vaultRestoreFromCloud: (config: SyncConfigInput, password: string) => __TAURI_INVOKE<null>("vault_restore_from_cloud", { config, password }),
-	/**  VAULT-07: single-file encrypted backup in the same envelope format. */
 	vaultExportBackup: (path: string) => __TAURI_INVOKE<null>("vault_export_backup", { path }),
-	/**  Issues a new recovery code (the old one stops working everywhere once synced). */
+	/**  The old one stops working everywhere once synced. */
 	vaultRotateRecovery: (password: string) => __TAURI_INVOKE<string>("vault_rotate_recovery", { password }),
-	/**
-	 *  SEC-07 (P1), SEC-10: enrol Windows Hello or Touch ID. Requires the master password as a fresh
-	 *  confirmation.
-	 */
+	/**  Requires the master password as a fresh confirmation. */
 	biometricEnable: (password: string) => __TAURI_INVOKE<null>("biometric_enable", { password }),
 	biometricDisable: () => __TAURI_INVOKE<null>("biometric_disable"),
 	/**
-	 *  SEC-11: sets or replaces the PIN. Requires the master password as a fresh confirmation, like
-	 *  Windows Hello. A new PIN needs the master password after a restart until [`pin_set_persist`]
-	 *  says otherwise, so setting it needs nothing from the OS credential store.
+	 *  Requires the master password as a fresh confirmation, like Windows Hello. A new PIN needs the
+	 *  master password after a restart until [`pin_set_persist`] says otherwise, so setting it needs
+	 *  nothing from the OS credential store.
 	 */
 	pinEnable: (password: string, pin: string) => __TAURI_INVOKE<null>("pin_enable", { password, pin }),
 	pinDisable: () => __TAURI_INVOKE<null>("pin_disable"),
-	/**
-	 *  SEC-11: whether the PIN also works after a restart. On, the vault key it wraps goes to the OS
-	 *  credential store; off, it is removed there.
-	 */
+	/**  On, the vault key it wraps goes to the OS credential store; off, it is removed there. */
 	pinSetPersist: (persist: boolean) => __TAURI_INVOKE<null>("pin_set_persist", { persist }),
 	hostsList: () => __TAURI_INVOKE<HostView[]>("hosts_list"),
 	hostGet: (id: string) => __TAURI_INVOKE<HostView>("host_get", { id }),
 	hostSave: (input: HostInput) => __TAURI_INVOKE<HostView>("host_save", { input }),
 	hostDelete: (id: string) => __TAURI_INVOKE<null>("host_delete", { id }),
 	hostDuplicate: (id: string) => __TAURI_INVOKE<HostView>("host_duplicate", { id }),
-	/**
-	 *  Puts the hosts and Telnet hosts in this order on the hosts page (HOST-16): every host, in the
-	 *  custom order the user made. Writes only the hosts whose places change; ids that name no host
-	 *  are skipped.
-	 */
+	/**  Writes only the hosts whose places change; ids that name no host are skipped. */
 	hostsArrange: (order: string[]) => __TAURI_INVOKE<null>("hosts_arrange", { order }),
 	hostSetFavorite: (id: string, favorite: boolean) => __TAURI_INVOKE<null>("host_set_favorite", { id, favorite }),
-	/**  Turns the resource usage in a host's terminals on or off on this device (TERM-12). */
 	hostSetShowStats: (id: string, on: boolean) => __TAURI_INVOKE<null>("host_set_show_stats", { id, on }),
-	/**  Leaves a host or a group out of the dashboard on this device, or brings it back (HOST-14). */
 	dashboardSetShown: (id: string, shown: boolean) => __TAURI_INVOKE<null>("dashboard_set_shown", { id, shown }),
 	/**
-	 *  SEC-08: copies a saved host password to the clipboard from Rust (it never reaches the WebView)
-	 *  and clears it after the device's delay (90 s by default; 0 never clears it) if the clipboard
-	 *  still holds it.
+	 *  Copies from Rust, so the password never reaches the WebView, and clears it after the device's
+	 *  delay (90 s by default; 0 never clears it) if the clipboard still holds it.
 	 */
 	hostCopyPassword: (id: string) => __TAURI_INVOKE<null>("host_copy_password", { id }),
 	groupsList: () => __TAURI_INVOKE<GroupView[]>("groups_list"),
 	groupSave: (input: GroupInput) => __TAURI_INVOKE<GroupView>("group_save", { input }),
 	groupDelete: (id: string) => __TAURI_INVOKE<null>("group_delete", { id }),
 	tagsList: () => __TAURI_INVOKE<TagCount[]>("tags_list"),
-	/**  HOST-10: TCP connect only (no authentication), 3 s timeout, probed concurrently. */
+	/**  TCP connect only (no authentication), 3 s timeout, probed concurrently. */
 	hostsProbe: (ids: string[]) => __TAURI_INVOKE<ProbeResult[]>("hosts_probe", { ids }),
-	/**
-	 *  Reads the resource usage of `host_ids` every `interval_secs` (1 to 60) in the background,
-	 *  in place of the page's earlier watch, until `dashboard_unwatch` with the returned id or the
-	 *  lock. What happens to each host streams on `channel`. Hosts both watches read keep their
-	 *  connections.
-	 */
+	/**  In place of the page's earlier watch. Hosts both watches read keep their connections. */
 	dashboardWatch: (hostIds: string[], intervalSecs: number, channel: Channel<DashboardEvent>) => __TAURI_INVOKE<number>("dashboard_watch", { hostIds, intervalSecs, channel }),
-	/**
-	 *  Stops the watch `watch_id`; the connections close a minute later unless the page watches
-	 *  their hosts again.
-	 */
+	/**  The connections close a minute later unless the page watches their hosts again. */
 	dashboardUnwatch: (watchId: number) => __TAURI_INVOKE<void>("dashboard_unwatch", { watchId }),
-	/**  **Retry**: signs in to a held host again, and tries an offline or failed one now. */
 	dashboardRetry: (hostId: string) => __TAURI_INVOKE<void>("dashboard_retry", { hostId }),
-	/**
-	 *  Reads `source` from `path`, a file or folder the user chose, or else from where the client keeps
-	 *  its sessions.
-	 */
 	hostsImportPreview: (source: ImportSource, path: string | null) => __TAURI_INVOKE<ImportPreview>("hosts_import_preview", { source, path }),
 	/**
-	 *  Creates hosts for the chosen entries of `source`, read again from `path`. It imports as keys
-	 *  only the unencrypted key files in `key_files`, the ones the preview listed and the user
-	 *  confirmed. A host whose key file is not among them (the sessions or the files changed after
-	 *  the preview) asks how to sign in, with a warning. With no `key_files`, no private key file is
-	 *  read.
+	 *  It imports as keys only the unencrypted key files in `key_files`, the ones the preview listed
+	 *  and the user confirmed. A host whose key file is not among them (the sessions or the files
+	 *  changed after the preview) asks how to sign in, with a warning. With no `key_files`, no private
+	 *  key file is read.
 	 */
 	hostsImport: (source: ImportSource, path: string | null, ids: string[], keyFiles: string[]) => __TAURI_INVOKE<ImportResult>("hosts_import", { source, path, ids, keyFiles }),
 	proxiesList: () => __TAURI_INVOKE<ProxyView[]>("proxies_list"),
@@ -174,30 +124,21 @@ export const commands = {
 	 */
 	proxyDelete: (id: string) => __TAURI_INVOKE<null>("proxy_delete", { id }),
 	keysList: () => __TAURI_INVOKE<KeyView[]>("keys_list"),
-	/**  KEY-01 / WIN-09: OpenSSH, PEM and PuTTY .ppk, from a file or pasted text, with clear errors. */
 	keyImport: (input: KeyImportInput) => __TAURI_INVOKE<KeyView>("key_import", { input }),
-	/**  KEY-02: Ed25519 by default, RSA 4096 optional. */
 	keyGenerate: (input: KeyGenerateInput) => __TAURI_INVOKE<KeyView>("key_generate", { input }),
 	keyRename: (id: string, name: string) => __TAURI_INVOKE<KeyView>("key_rename", { id, name }),
-	/**  KEY-05: the UI lists the hosts using the key before calling this; they fall back to "ask". */
+	/**  The UI lists the hosts using the key before calling this; they fall back to "ask". */
 	keyDelete: (id: string) => __TAURI_INVOKE<null>("key_delete", { id }),
 	keyPublic: (id: string) => __TAURI_INVOKE<string>("key_public", { id }),
-	/**
-	 *  KEY-06: appends the public key to `~/.ssh/authorized_keys` on a host (like `ssh-copy-id`).
-	 *  The key travels on stdin, so nothing from it is interpreted by the remote shell.
-	 */
+	/**  The key travels on stdin, so nothing from it is interpreted by the remote shell. */
 	keyDeploy: (keyId: string, hostId: string) => __TAURI_INVOKE<null>("key_deploy", { keyId, hostId }),
 	sshConnect: (hostId: string, options: ConnectOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("ssh_connect", { hostId, options, channel }),
 	/**
-	 *  Quick connect (HOST-12): a terminal on a target typed into the hosts search field, which is
-	 *  not saved as a host. Authentication is the ssh-agent, then the server's keyboard-interactive
-	 *  prompts or a password asked once (SSH-03, SSH-08, SSH-09); the host key goes through the
-	 *  usual check and is saved like any other (SSH-04).
+	 *  Authentication is the ssh-agent, then the server's keyboard-interactive prompts or a password
+	 *  asked once; the host key goes through the usual check and is saved like any other.
 	 */
 	sshConnectTarget: (target: QuickTarget, options: ConnectOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("ssh_connect_target", { target, options, channel }),
-	/**  The recent quick-connect targets on this device, newest first. */
 	recentTargetsList: () => __TAURI_INVOKE<QuickTarget[]>("recent_targets_list"),
-	/**  Forgets one recent target and returns what is left. */
 	recentTargetRemove: (target: QuickTarget) => __TAURI_INVOKE<QuickTarget[]>("recent_target_remove", { target }),
 	sshWrite: (sessionId: string, data: string) => __TAURI_INVOKE<null>("ssh_write", { sessionId, data }),
 	/**
@@ -208,19 +149,15 @@ export const commands = {
 	sshResize: (sessionId: string, cols: number, rows: number) => __TAURI_INVOKE<null>("ssh_resize", { sessionId, cols, rows }),
 	sshDisconnect: (sessionId: string) => __TAURI_INVOKE<null>("ssh_disconnect", { sessionId }),
 	/**
-	 *  Starts reading the server's resource usage for the terminal's status bar (TERM-12), in
-	 *  place of a sampling already running on the session. Readings stream on `channel` until
-	 *  `ssh_stats_stop` with the returned id, the end of the session, or the WebView dropping the
-	 *  channel. When starts overlap, the one that arrived last keeps running.
+	 *  Readings stream on `channel` until `ssh_stats_stop` with the returned id, the end of the
+	 *  session, or the WebView dropping the channel. When starts overlap, the one that arrived last
+	 *  keeps running.
 	 */
 	sshStatsStart: (sessionId: string, channel: Channel<StatsEvent>) => __TAURI_INVOKE<number>("ssh_stats_start", { sessionId, channel }),
-	/**  Stops the sampling that `ssh_stats_start` returned `stats_id` for; a later one keeps running. */
 	sshStatsStop: (sessionId: string, statsId: number) => __TAURI_INVOKE<void>("ssh_stats_stop", { sessionId, statsId }),
 	/**
-	 *  Reads what command suggestions take from the server of an SSH tab (TERM-16): its shell's history
-	 *  and the command names on its `PATH`, over an exec channel of the tab's connection that closes
-	 *  once it has answered. `null` for a server whose identification string names FreeBSD, NetBSD or
-	 *  Windows (HOST-11), on which nothing is run; an error for one that refuses the channel.
+	 *  `null` for a server whose identification string names FreeBSD, NetBSD or Windows, on which
+	 *  nothing is run; an error for one that refuses the channel.
 	 */
 	sshSuggestions: (sessionId: string) => __TAURI_INVOKE<{
 	/**  The shell's own history, newest first, each command once: the login shell's history first. */
@@ -228,40 +165,22 @@ export const commands = {
 	/**  The names of the executables on its `PATH`, sorted, each once. */
 	commands: string[],
 } | null>("ssh_suggestions", { sessionId }),
-	/**  "Test connection" in the host editor: connect, authenticate, verify the host key, disconnect. */
 	sshTest: (input: HostInput) => __TAURI_INVOKE<TestResult>("ssh_test", { input }),
-	/**  The shells a local tab can run (LOCAL-02), the default one first. */
 	localShells: () => __TAURI_INVOKE<LocalShellView[]>("local_shells"),
-	/**
-	 *  Starts the shell `shell_id` in a new PTY for a local tab (LOCAL-01) and returns the session
-	 *  id. Its output streams on `channel` until it exits or `local_close`.
-	 */
 	localOpen: (shellId: string, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("local_open", { shellId, options, channel }),
 	localWrite: (sessionId: string, data: string) => __TAURI_INVOKE<null>("local_write", { sessionId, data }),
 	/**  Writes bytes as they are, for xterm's binary mouse reports (see `ssh_write_bytes`). */
 	localWriteBytes: (sessionId: string, data: number[]) => __TAURI_INVOKE<null>("local_write_bytes", { sessionId, data }),
 	localResize: (sessionId: string, cols: number, rows: number) => __TAURI_INVOKE<null>("local_resize", { sessionId, cols, rows }),
-	/**  Ends the shell and the console programs it started. */
 	localClose: (sessionId: string) => __TAURI_INVOKE<null>("local_close", { sessionId }),
 	telnetHostsList: () => __TAURI_INVOKE<TelnetHostView[]>("telnet_hosts_list"),
 	telnetHostSave: (input: TelnetHostInput) => __TAURI_INVOKE<TelnetHostView>("telnet_host_save", { input }),
 	telnetHostDelete: (id: string) => __TAURI_INVOKE<null>("telnet_host_delete", { id }),
 	telnetHostDuplicate: (id: string) => __TAURI_INVOKE<TelnetHostView>("telnet_host_duplicate", { id }),
 	telnetHostSetFavorite: (id: string, favorite: boolean) => __TAURI_INVOKE<null>("telnet_host_set_favorite", { id, favorite }),
-	/**
-	 *  SEC-08: copies a Telnet host's saved password to the clipboard from Rust, as
-	 *  `host_copy_password` does for SSH hosts.
-	 */
 	telnetHostCopyPassword: (id: string) => __TAURI_INVOKE<null>("telnet_host_copy_password", { id }),
-	/**
-	 *  Connects a tab to the Telnet host `host_id` (TELNET-02) and returns the session id. Its
-	 *  output streams on `channel` until the connection ends or `telnet_close`.
-	 */
 	telnetOpen: (hostId: string, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("telnet_open", { hostId, options, channel }),
-	/**
-	 *  Quick connect (TELNET-05): connects a tab to `address:port`, which is not saved as a host,
-	 *  through this device's default proxy. The user logs in by hand.
-	 */
+	/**  Through this device's default proxy. The user logs in by hand. */
 	telnetOpenTarget: (address: string, port: number, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("telnet_open_target", { address, port, options, channel }),
 	telnetWrite: (sessionId: string, data: string) => __TAURI_INVOKE<null>("telnet_write", { sessionId, data }),
 	/**  Writes bytes as they are, for xterm's binary mouse reports (see `ssh_write_bytes`). */
@@ -270,266 +189,159 @@ export const commands = {
 	telnetClose: (sessionId: string) => __TAURI_INVOKE<null>("telnet_close", { sessionId }),
 	hostkeyRespond: (requestId: string, accept: boolean) => __TAURI_INVOKE<void>("hostkey_respond", { requestId, accept }),
 	authPromptRespond: (requestId: string, answers: string[] | null) => __TAURI_INVOKE<void>("auth_prompt_respond", { requestId, answers }),
-	/**  Every host's forwards, by host and then by bind and destination port. */
 	forwardsListAll: () => __TAURI_INVOKE<ForwardView[]>("forwards_list_all"),
 	forwardSave: (input: ForwardInput) => __TAURI_INVOKE<ForwardView>("forward_save", { input }),
-	/**  Deletes the rule, and stops it where it runs. */
 	forwardDelete: (id: string) => __TAURI_INVOKE<null>("forward_delete", { id }),
 	/**
-	 *  Starts the saved forward on the host's connection (SSH-16), which signs in with `options`
-	 *  when no tab or forward has it open, and returns the port it listens on (on the server for a
-	 *  remote forward).
+	 *  Signs in with `options` when no tab or forward has it open, and returns the port it listens on
+	 *  (on the server for a remote forward).
 	 */
 	forwardStart: (hostId: string, forwardId: string, options: ForwardOptions) => __TAURI_INVOKE<number>("forward_start", { hostId, forwardId, options }),
-	/**  Stops the forward; the host's connection closes when no tab or forward is left on it. */
 	forwardStop: (hostId: string, forwardId: string) => __TAURI_INVOKE<void>("forward_stop", { hostId, forwardId }),
-	/**  Every saved host's open connection, with the forwards on it. */
 	connectionsList: () => __TAURI_INVOKE<ConnectionsEvent>("connections_list"),
 	sftpHome: (sessionId: string) => __TAURI_INVOKE<string>("sftp_home", { sessionId }),
 	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<FileEntry[]>("sftp_list", { sessionId, path }),
-	/**  SFTP-02 download. `local_path` comes from the native save dialog. */
+	/**  `local_path` comes from the native save dialog. */
 	sftpDownload: (sessionId: string, remotePath: string, localPath: string) => __TAURI_INVOKE<string>("sftp_download", { sessionId, remotePath, localPath }),
-	/**  SFTP-02 upload into `remote_dir` (file picker or drag & drop). */
 	sftpUpload: (sessionId: string, localPath: string, remoteDir: string) => __TAURI_INVOKE<string>("sftp_upload", { sessionId, localPath, remoteDir }),
 	sftpRename: (sessionId: string, from: string, to: string) => __TAURI_INVOKE<null>("sftp_rename", { sessionId, from, to }),
 	sftpRemove: (sessionId: string, path: string, isDir: boolean) => __TAURI_INVOKE<null>("sftp_remove", { sessionId, path, isDir }),
 	sftpMkdir: (sessionId: string, path: string) => __TAURI_INVOKE<null>("sftp_mkdir", { sessionId, path }),
 	transferCancel: (transferId: string) => __TAURI_INVOKE<void>("transfer_cancel", { transferId }),
-	/**
-	 *  SFTP-05: opens `path` in the editor set in Settings, downloading it into a copy that uploads
-	 *  with every save, over the tab's connection.
-	 */
 	sftpEditOpen: (tabId: string, sessionId: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, path }),
-	/**  SFTP-05: opens an edited file's copy in the editor again. */
 	sftpEditReopen: (editId: string) => __TAURI_INVOKE<null>("sftp_edit_reopen", { editId }),
-	/**  SFTP-05: the session the tab is connected with, or `None`; saves that waited for it upload. */
+	/**  The session the tab is connected with, or `None`; saves that waited for it upload. */
 	sftpEditSession: (tabId: string, sessionId: string | null) => __TAURI_INVOKE<void>("sftp_edit_session", { tabId, sessionId }),
-	/**
-	 *  SFTP-05: uploads an edited file now, as a retry, or over a change made on the server when
-	 *  `overwrite`.
-	 */
+	/**  Uploads an edited file now, as a retry, or over a change made on the server when `overwrite`. */
 	sftpEditUpload: (editId: string, overwrite: boolean) => __TAURI_INVOKE<null>("sftp_edit_upload", { editId, overwrite }),
-	/**  SFTP-05: replaces an edited file's copy with the server's file. */
 	sftpEditDiscard: (editId: string) => __TAURI_INVOKE<null>("sftp_edit_discard", { editId }),
 	/**
-	 *  SFTP-05: stops editing a file, uploading its last save first if `upload`. Returns whether
-	 *  editing ended; a save that cannot upload yet, as behind the lock screen, keeps it going until
-	 *  it does.
+	 *  Returns whether editing ended; a save that cannot upload yet, as behind the lock screen, keeps
+	 *  it going until it does.
 	 */
 	sftpEditStop: (editId: string, upload: boolean) => __TAURI_INVOKE<boolean>("sftp_edit_stop", { editId, upload }),
-	/**
-	 *  SFTP-05: whether an edited file's copy holds a save the server does not have, also one not
-	 *  noticed yet.
-	 */
+	/**  Whether an edited file's copy holds a save the server does not have, also one not noticed yet. */
 	sftpEditChanged: (editId: string) => __TAURI_INVOKE<boolean>("sftp_edit_changed", { editId }),
-	/**  SFTP-05: the files being edited. */
 	sftpEditList: () => __TAURI_INVOKE<RemoteEditView[]>("sftp_edit_list"),
-	/**  SFTP-05: quits once the user has answered for the edits' saves that did not upload. */
 	sftpEditQuit: () => __TAURI_INVOKE<void>("sftp_edit_quit"),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
-	/**  Wizard "Test connection": Worker `/v1/health`, or (D1 mode) token check + database list. */
 	syncTest: (config: SyncConfigInput) => __TAURI_INVOKE<SyncTestResult>("sync_test", { config }),
-	/**  Flow A (§6.6): initialise the remote with this vault, sign in and push everything. */
 	syncConfigure: (config: SyncConfigInput, password: string) => __TAURI_INVOKE<null>("sync_configure", { config, password }),
-	/**
-	 *  Flow C (§6.6): connect this device's vault to a remote that already holds a vault, then run
-	 *  the first round, which pulls the remote's items and uploads this device's.
-	 */
 	syncJoin: (config: SyncConfigInput, password: string) => __TAURI_INVOKE<null>("sync_join", { config, password }),
 	syncNow: () => __TAURI_INVOKE<null>("sync_now"),
-	/**  Re-authenticate after "认证失效" (session expired or revoked). */
 	syncLogin: (password: string) => __TAURI_INVOKE<null>("sync_login", { password }),
-	/**  The sync status page opened: reads the Worker's `/v1/health` (§6.7, Upgrades). */
 	syncCheckWorker: () => __TAURI_INVOKE<void>("sync_check_worker"),
-	/**  Hides "Worker update available" until the app bundles a newer Worker version. */
 	syncDismissWorkerUpdate: () => __TAURI_INVOKE<null>("sync_dismiss_worker_update"),
 	syncSetAuto: (enabled: boolean) => __TAURI_INVOKE<void>("sync_set_auto", { enabled }),
 	/**
-	 *  Stops syncing on this device. Local data and the remote copy are both kept.
-	 * 
-	 *  The connection ends first, and its running round stops before the saved settings are
-	 *  cleared, so no round writes sync state after this returns or into a connection set up later
-	 *  (spec §6.3). Each setting is cleared even if clearing another fails, so a failed credential
-	 *  store cannot keep the sync configuration that would reconnect at the next unlock; the first
-	 *  error is returned.
+	 *  The connection ends first, and its running round stops before the saved settings are cleared, so
+	 *  no round writes sync state after this returns or into a connection set up later (spec §6.3).
+	 *  Each setting is cleared even if clearing another fails, so a failed credential store cannot keep
+	 *  the sync configuration that would reconnect at the next unlock; the first error is returned.
 	 */
 	syncDisconnect: () => __TAURI_INVOKE<null>("sync_disconnect"),
 	syncDevices: () => __TAURI_INVOKE<DeviceView[]>("sync_devices"),
 	syncRevokeDevice: (deviceId: string) => __TAURI_INVOKE<null>("sync_revoke_device", { deviceId }),
-	/**  §6.4: conflicts are resolved automatically; this lists the unreviewed ones (P1). */
 	syncConflicts: () => __TAURI_INVOKE<ConflictView[]>("sync_conflicts"),
 	/**  `keep`: accept the automatic resolution. `restore`: re-apply the losing version as a new edit. */
 	syncConflictResolve: (id: number, action: ConflictAction) => __TAURI_INVOKE<null>("sync_conflict_resolve", { id, action }),
 	/**
-	 *  Step 1 (DEPLOY-02): checks the API token. The token crosses to Rust here once; every later
-	 *  call names the deployment by the returned handle (DEPLOY-07).
+	 *  The token crosses to Rust here once; every later call names the deployment by the returned
+	 *  handle.
 	 */
 	deployStart: (apiToken: string, accountId: string | null) => __TAURI_INVOKE<DeployStart>("deploy_start", { apiToken, accountId }),
-	/**  Step 2: what the deployment will do, before anything is written. */
 	deployInspect: (handle: string, target: DeployTarget) => __TAURI_INVOKE<DeployPlan>("deploy_inspect", { handle, target }),
-	/**
-	 *  Steps 2 to 8 (DEPLOY-03), reporting each step on `progress`. Run it again after a failure to
-	 *  continue the deployment (DEPLOY-05).
-	 */
+	/**  Run it again after a failure to continue the deployment. */
 	deployRun: (handle: string, target: DeployTarget, progress: Channel<DeployProgress>) => __TAURI_INVOKE<DeployOutcome>("deploy_run", { handle, target, progress }),
-	/**  "Check again" while step 8 waits for the Worker. */
 	deployCheck: (handle: string) => __TAURI_INVOKE<boolean>("deploy_check", { handle }),
-	/**  "Remove what Hatoba created": only what this deployment created (DEPLOY-05). */
 	deployCleanup: (handle: string) => __TAURI_INVOKE<null>("deploy_cleanup", { handle }),
-	/**  Ends the deployment and forgets its tokens (the user cancelled or left the wizard). */
 	deployCancel: (handle: string) => __TAURI_INVOKE<void>("deploy_cancel", { handle }),
 	/**
-	 *  The master password step after a deployment: Flow A step 3 (§6.6) with the Worker URL and the
-	 *  setup token from the deployment, then deletes the `SETUP_TOKEN` secret (DEPLOY-06) and ends
-	 *  the deployment.
+	 *  The master password step after a deployment: Flow A (§6.6) with the Worker URL and the
+	 *  setup token from the deployment, then deletes the `SETUP_TOKEN` secret and ends the deployment.
 	 */
 	deploySetup: (handle: string, password: string) => __TAURI_INVOKE<null>("deploy_setup", { handle, password }),
 	/**
-	 *  The master password step when step 2 found the Worker already holding a vault: Flow C (§6.6)
-	 *  against that Worker's workers.dev URL, then ends the deployment, which deployed nothing.
-	 * 
-	 *  The sync settings record no deployment: the app did not deploy this Worker, so an update
-	 *  treats it like one deployed by hand (a Git integration may redeploy it).
+	 *  The sync settings record no deployment: the app did not deploy this Worker, so an update treats
+	 *  it like one deployed by hand (a Git integration may redeploy it).
 	 */
 	deployJoin: (handle: string, target: DeployTarget, password: string) => __TAURI_INVOKE<null>("deploy_join", { handle, target, password }),
-	/**
-	 *  What "Update Worker" starts from (DEPLOY-08): the account ID and Worker name recorded when the
-	 *  app deployed the Worker, or else the name in its workers.dev URL.
-	 */
 	deployUpgradeDefaults: () => __TAURI_INVOKE<UpgradeDefaults>("deploy_upgrade_defaults"),
-	/**  Step 2 of an upgrade: what it will do, before anything is written. */
 	deployUpgradeInspect: (handle: string, target: UpgradeTarget) => __TAURI_INVOKE<UpgradePlan>("deploy_upgrade_inspect", { handle, target }),
-	/**
-	 *  "Update Worker" (DEPLOY-08): the deployment steps as an upgrade, reporting each step on
-	 *  `progress`. Run it again after a failure to continue the upgrade.
-	 */
+	/**  Run it again after a failure to continue the upgrade. */
 	deployUpgrade: (handle: string, target: UpgradeTarget, progress: Channel<DeployProgress>) => __TAURI_INVOKE<DeployOutcome>("deploy_upgrade", { handle, target, progress }),
 	settingsGet: () => __TAURI_INVOKE<SettingsView>("settings_get"),
-	/**  Writes the fields `patch` sets over the stored settings; the others keep their stored values. */
 	settingsSave: (patch: SettingsPatch) => __TAURI_INVOKE<null>("settings_save", { patch }),
 	/**  Readable while locked: the unlock screen needs the language. */
 	prefsGet: () => __TAURI_INVOKE<LocalPrefs>("prefs_get"),
 	prefsSave: (prefs: LocalPrefs) => __TAURI_INVOKE<null>("prefs_save", { prefs }),
-	/**  The home tab's star prompt (spec §9). The first read records when this device started waiting. */
+	/**  The first read records when this device started waiting. */
 	starPromptGet: () => __TAURI_INVOKE<StarPrompt>("star_prompt_get"),
-	/**  The user starred, opened the bug report form, or closed the prompt: it never shows again. */
 	starPromptDone: () => __TAURI_INVOKE<null>("star_prompt_done"),
-	/**
-	 *  The commands typed on this device in a saved host's terminals or in a local shell, newest
-	 *  first. `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id
-	 *  (`LocalShellView.id`). A host or shell without a history has an empty one.
-	 */
+	/**  `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id (`LocalShellView.id`). */
 	commandHistoryList: (owner: string) => __TAURI_INVOKE<string[]>("command_history_list", { owner }),
 	/**
-	 *  Puts a command that Enter sent to the shell at the top of the history of `owner` (as in
-	 *  `command_history_list`). A command already there moves up, and past 1,000 commands the oldest
-	 *  goes. Nothing is kept for a command that is blank, starts with a space or is longer than 4,096
-	 *  characters, nor for a host that is no longer saved. A quick connection keeps its commands in
-	 *  its tab and never sends them here.
+	 *  A command already there moves up, and past 1,000 commands the oldest goes. Nothing is kept for a
+	 *  command that is blank, starts with a space or is longer than 4,096 characters, nor for a host
+	 *  that is no longer saved. A quick connection keeps its commands in its tab and never sends them
+	 *  here.
 	 */
 	commandHistoryAdd: (owner: string, command: string) => __TAURI_INVOKE<null>("command_history_add", { owner, command }),
-	/**
-	 *  Removes a command from the history of `owner` (as in `command_history_list`), as Shift+Delete
-	 *  does in the suggestion list. A command the history does not have changes nothing.
-	 */
 	commandHistoryRemove: (owner: string, command: string) => __TAURI_INVOKE<null>("command_history_remove", { owner, command }),
-	/**
-	 *  Deletes the command history of every saved host and local shell on this device (Settings →
-	 *  Terminal → Clear Command History).
-	 */
 	commandHistoryClear: () => __TAURI_INVOKE<null>("command_history_clear"),
-	/**  AI-01: the providers. API keys go one way to Rust and never come back. */
 	aiProvidersList: () => __TAURI_INVOKE<AiProviderView[]>("ai_providers_list"),
 	aiProviderSave: (input: AiProviderInput) => __TAURI_INVOKE<AiProviderView>("ai_provider_save", { input }),
 	aiProviderDelete: (id: string) => __TAURI_INVOKE<null>("ai_provider_delete", { id }),
-	/**  AI-03: the model list of a saved or unsaved provider. */
 	aiProviderModels: (input: AiProviderInput) => __TAURI_INVOKE<AiModel[]>("ai_provider_models", { input }),
-	/**  AI-04: a minimal request to the first model, or the model list when there is none. */
 	aiProviderTest: (input: AiProviderInput) => __TAURI_INVOKE<AiTestResult>("ai_provider_test", { input }),
 	/**
-	 *  AI-52: signs in with ChatGPT in the system browser: a new account (`provider_id` `None`), which
-	 *  adds a ChatGPT provider with the account's models, or provider `provider_id`'s account again.
-	 *  Waits until the browser comes back (at most 15 minutes), `ai_chatgpt_sign_in_cancel` cancels
-	 *  it, or the vault locks.
+	 *  Waits until the browser comes back (at most 15 minutes), `ai_chatgpt_sign_in_cancel` cancels it,
+	 *  or the vault locks.
 	 */
 	aiChatgptSignIn: (providerId: string | null) => __TAURI_INVOKE<AiChatgptSignIn>("ai_chatgpt_sign_in", { providerId }),
-	/**  AI-52: cancels the sign-in that waits for the browser. */
 	aiChatgptSignInCancel: () => __TAURI_INVOKE<void>("ai_chatgpt_sign_in_cancel"),
 	/**
-	 *  AI-52: signs provider `provider_id` out on this device and revokes the session at OpenAI.
 	 *  Returns whether OpenAI confirmed the revocation; the session is gone from this device either
 	 *  way, and the provider keeps its account for the next sign-in.
 	 */
 	aiChatgptSignOut: (providerId: string) => __TAURI_INVOKE<boolean>("ai_chatgpt_sign_out", { providerId }),
-	/**  AI-14: the search providers behind `web_search`. */
 	searchProvidersList: () => __TAURI_INVOKE<SearchProviderView[]>("search_providers_list"),
 	searchProviderSave: (input: SearchProviderInput) => __TAURI_INVOKE<SearchProviderView>("search_provider_save", { input }),
 	searchProviderDelete: (id: string) => __TAURI_INVOKE<null>("search_provider_delete", { id }),
-	/**  A real query through a saved or unsaved search provider. */
 	searchProviderTest: (input: SearchProviderInput) => __TAURI_INVOKE<AiTestResult>("search_provider_test", { input }),
 	aiSettingsGet: () => __TAURI_INVOKE<AiSettingsView>("ai_settings_get"),
-	/**  Writes the fields `patch` sets, like `settings_save`. */
 	aiSettingsSave: (patch: AiSettingsPatch) => __TAURI_INVOKE<null>("ai_settings_save", { patch }),
-	/**  Every conversation, unsorted; the panel sorts by `last_activity`, pinned first. */
 	aiConversationsList: () => __TAURI_INVOKE<AiConversationView[]>("ai_conversations_list"),
 	aiConversationGet: (id: string) => __TAURI_INVOKE<AiConversationDetail>("ai_conversation_get", { id }),
 	aiConversationRename: (id: string, title: string) => __TAURI_INVOKE<AiConversationView>("ai_conversation_rename", { id, title }),
 	aiConversationPin: (id: string, pinned: boolean) => __TAURI_INVOKE<AiConversationView>("ai_conversation_pin", { id, pinned }),
 	aiConversationDelete: (id: string) => __TAURI_INVOKE<null>("ai_conversation_delete", { id }),
-	/**
-	 *  AI-43: copies the conversation up to the entry `entry_id`, or all of it without one, into a
-	 *  new conversation titled `title`, and returns the new conversation.
-	 */
 	aiConversationFork: (id: string, entryId: string | null, title: string) => __TAURI_INVOKE<AiConversationView>("ai_conversation_fork", { id, entryId, title }),
-	/**
-	 *  Stores the user's message and starts a turn; its events stream on `channel` until
-	 *  `turn_ended`.
-	 */
 	aiSend: (input: AiSendInput, channel: Channel<AiTurnEvent>) => __TAURI_INVOKE<AiSendStarted>("ai_send", { input, channel }),
-	/**  Retry after an error: the next request from the stored conversation, on a new channel. */
 	aiRetry: (conversationId: string, context: AiTurnContext, channel: Channel<AiTurnEvent>) => __TAURI_INVOKE<null>("ai_retry", { conversationId, context, channel }),
-	/**  Stores a result the frontend produced (`read_terminal`, `send_input`, a rejection). */
 	aiToolResult: (conversationId: string, toolCallId: string, result: AiToolResultInput) => __TAURI_INVOKE<AiEntryView>("ai_tool_result", { conversationId, toolCallId, result }),
 	/**
-	 *  Runs a tool that runs in Rust (`run_command` and the file tools on `session_id`,
-	 *  `web_search`, `fetch_url`, `read_skill`, MCP tools) and stores its result. It also says whether
-	 *  keeping the snapshot of a file change dropped older ones (AI-41). `judged`: Auto decided the
-	 *  call (it runs on the judge's verdict, or its approval card showed one), so the result keeps the
-	 *  verdict (AI-47).
+	 *  It also says whether keeping the snapshot of a file change dropped older ones. `judged`: Auto
+	 *  decided the call (it runs on the judge's verdict, or its approval card showed one), so the
+	 *  result keeps the verdict.
 	 */
 	aiToolRun: (conversationId: string, toolCallId: string, sessionId: string | null, editedArguments: string | null, judged: boolean) => __TAURI_INVOKE<AiToolRun>("ai_tool_run", { conversationId, toolCallId, sessionId, editedArguments, judged }),
 	/**
-	 *  AI-47: asks the judge of Auto mode about an open call that manual approval would ask about,
-	 *  and returns its verdict: run the call without the approval card, or ask. `screen_tail` is the
-	 *  screen's last lines, which a `send_input` call shows the judge. Never fails because the judge
-	 *  does: without a judge, or when it fails, the verdict asks and says why.
+	 *  `screen_tail` is the screen's last lines, which a `send_input` call shows the judge. Never fails
+	 *  because the judge does: without a judge, or when it fails, the verdict asks and says why.
 	 */
 	aiJudge: (conversationId: string, toolCallId: string, screenTail: string | null) => __TAURI_INVOKE<AiAutoVerdict>("ai_judge", { conversationId, toolCallId, screenTail }),
 	/**
-	 *  AI-47: **Test** beside the judge in Settings → AI. Judges sample calls with `judge`, which
-	 *  need not be saved yet, or with the saved judge when it is `None`, and returns each verdict
-	 *  with the decision expected. Fails only when the judge does not name a listed model.
+	 *  Judges sample calls with `judge`, which need not be saved yet, or with the saved judge when it
+	 *  is `None`. Fails only when the judge does not name a listed model.
 	 */
 	aiJudgeTest: (judge: {
 	provider_id: string,
 	model_id: string,
 } | null) => __TAURI_INVOKE<AiJudgeSampleOutcome[]>("ai_judge_test", { judge }),
-	/**
-	 *  The change an open `edit_file` or `write_file` call would make to the file on `session_id`'s
-	 *  host, for its approval card (AI-39, AI-40), with the arguments as the user edited them on the
-	 *  card, if they did.
-	 */
 	aiFilePreview: (conversationId: string, toolCallId: string, sessionId: string | null, editedArguments: string | null) => __TAURI_INVOKE<AiFilePreview>("ai_file_preview", { conversationId, toolCallId, sessionId, editedArguments }),
-	/**
-	 *  The changes of the conversation's `edit_file` and `write_file` calls that this device keeps
-	 *  and can revert, or has reverted (AI-41).
-	 */
 	aiFileChanges: (conversationId: string) => __TAURI_INVOKE<AiFileChange[]>("ai_file_changes", { conversationId }),
-	/**
-	 *  What an `edit_file` or `write_file` call changed (AI-41), from its snapshot, for its block and
-	 *  the revert's confirmation: the file before the call and as the call wrote it. `None` once the
-	 *  change was reverted or dropped.
-	 */
+	/**  `None` once the change was reverted or dropped. */
 	aiFileChangeDiff: (conversationId: string, responseId: string, toolCallId: string) => __TAURI_INVOKE<{
 	/**  The path the call names. */
 	path: string,
@@ -546,68 +358,33 @@ export const commands = {
 	crlf: boolean,
 } | null>("ai_file_change_diff", { conversationId, responseId, toolCallId }),
 	/**
-	 *  Reverts the change an `edit_file` or `write_file` call made (AI-41), on the conversation's tab
-	 *  `session_id`. A file the call created is deleted, so the panel asks first. `restore`: Restore
-	 *  anyway, over what the diff of the last revert showed, which the panel also asks about first.
+	 *  A file the call created is deleted, so the panel asks first. `restore`: Restore anyway, over
+	 *  what the diff of the last revert showed, which the panel also asks about first.
 	 */
 	aiFileRevert: (conversationId: string, responseId: string, toolCallId: string, sessionId: string | null, restore: boolean) => __TAURI_INVOKE<AiFileRevert>("ai_file_revert", { conversationId, responseId, toolCallId, sessionId, restore }),
-	/**
-	 *  The server a revert (AI-41) on the tab `session_id` runs on, as `AiFileChange.server` names it;
-	 *  null while the tab is not connected. Edit and resend asks before it offers to revert changes.
-	 */
+	/**  Null while the tab is not connected. */
 	aiSessionServer: (sessionId: string | null) => __TAURI_INVOKE<string | null>("ai_session_server", { sessionId }),
-	/**  Stops the turn: aborts the request and running tools, cancels calls without a result. */
 	aiStop: (conversationId: string) => __TAURI_INVOKE<null>("ai_stop", { conversationId }),
-	/**
-	 *  AI-21: summarizes the context with the given model and moves `context_start` to the summary.
-	 *  `instructions`: what `/compact <instructions>` asks of the summary (AI-50).
-	 */
+	/**  `instructions`: what `/compact <instructions>` asks of the summary. */
 	aiCompact: (conversationId: string, context: AiTurnContext, instructions: string | null) => __TAURI_INVOKE<AiEntryView>("ai_compact", { conversationId, context, instructions }),
-	/**
-	 *  AI-42: asks a side question about the conversation without stopping its turn. The answer
-	 *  streams on `channel` and comes back whole; nothing is stored.
-	 */
+	/**  Nothing is stored. */
 	aiSideQuestion: (input: AiSideQuestionInput, channel: Channel<AiSideEvent>) => __TAURI_INVOKE<AiSideAnswer>("ai_side_question", { input, channel }),
-	/**
-	 *  AI-42: stops the conversation's side question `question_id`, if it is on its way; its turn
-	 *  goes on, and so does a newer side question.
-	 */
+	/**  Its turn goes on, and so does a newer side question. */
 	aiSideStop: (conversationId: string, questionId: number) => __TAURI_INVOKE<null>("ai_side_stop", { conversationId, questionId }),
-	/**  AI-24: conversations whose title or message text contains `query`, ignoring case. */
 	aiSearch: (query: string) => __TAURI_INVOKE<AiSearchHit[]>("ai_search", { query }),
-	/**
-	 *  AI-26: replaces the user's message `entry_id` with `text`, deletes every entry after it, and
-	 *  starts a turn whose events stream on `channel`, like `ai_send`.
-	 */
 	aiEditResend: (conversationId: string, entryId: string, text: string, context: AiTurnContext, channel: Channel<AiTurnEvent>) => __TAURI_INVOKE<AiSendStarted>("ai_edit_resend", { conversationId, entryId, text, context, channel }),
 	/**
-	 *  AI-35: text files dropped on the panel in the desktop app, whose webview hands the WebView
-	 *  only their paths. Reads only paths of the window's last drop, each once
-	 *  (`crate::dropped`); with any other path, nothing is read. One result per path, in order,
-	 *  naming the file by its base name. The per-message total stays the panel's to check.
+	 *  Reads only paths of the window's last drop, each once (`crate::dropped`); with any other path,
+	 *  nothing is read. The per-message total stays the panel's to check.
 	 */
 	aiReadDroppedFiles: (paths: string[]) => __TAURI_INVOKE<DroppedFile[]>("ai_read_dropped_files", { paths }),
-	/**  AI-50: the skills the panel's `/` menu offers as commands. */
 	aiSkillCommands: () => __TAURI_INVOKE<AiSkillCommand[]>("ai_skill_commands"),
-	/**  AI-50: the `SKILL.md` of the enabled skill `name`, which a `/<skill>` command attaches. */
 	aiSkillText: (name: string) => __TAURI_INVOKE<string>("ai_skill_text", { name }),
-	/**
-	 *  AI-51: the entries of the directory `path` on the host of the tab's session `session_id`, for
-	 *  the `@` menu: to complete a path, and to attach a folder.
-	 */
 	aiHostList: (sessionId: string, path: string) => __TAURI_INVOKE<AiHostListing>("ai_host_list", { sessionId, path }),
-	/**
-	 *  AI-51: the text file `path` on the host of the tab's session `session_id`, which an `@`
-	 *  mention attaches.
-	 */
 	aiHostRead: (sessionId: string, path: string) => __TAURI_INVOKE<AiHostFile>("ai_host_read", { sessionId, path }),
-	/**  The AI approvals saved on this device, oldest first. */
 	aiAllowancesList: () => __TAURI_INVOKE<AiAllowance[]>("ai_allowances_list"),
-	/**  Saves an approval on this device and returns them all. */
 	aiAllowanceAdd: (allowance: AiAllowance) => __TAURI_INVOKE<AiAllowance[]>("ai_allowance_add", { allowance }),
-	/**  Removes a saved approval and returns what is left. */
 	aiAllowanceRemove: (allowance: AiAllowance) => __TAURI_INVOKE<AiAllowance[]>("ai_allowance_remove", { allowance }),
-	/**  Every memory, oldest first, of every scope. */
 	aiMemoriesList: () => __TAURI_INVOKE<AiMemoryView[]>("ai_memories_list"),
 	/**
 	 *  Saves a memory in the scope the input names, a saved host's that exists (or the deleted host
@@ -616,46 +393,34 @@ export const commands = {
 	 *  both ([`memory::edited`]); none adds one.
 	 */
 	aiMemorySave: (input: AiMemoryInput) => __TAURI_INVOKE<AiMemoryView>("ai_memory_save", { input }),
-	/**  Deletes a memory. */
 	aiMemoryDelete: (id: string) => __TAURI_INVOKE<null>("ai_memory_delete", { id }),
-	/**  Deletes every memory. */
 	aiMemoriesDeleteAll: () => __TAURI_INVOKE<null>("ai_memories_delete_all"),
 	skillsList: () => __TAURI_INVOKE<SkillView[]>("skills_list"),
 	skillGet: (id: string) => __TAURI_INVOKE<SkillDetail>("skill_get", { id }),
-	/**  The built-in `hatoba` skill (AI-34), with this app's version, for the viewer in Settings. */
 	skillBuiltinGet: () => __TAURI_INVOKE<BuiltinSkillView>("skill_builtin_get"),
-	/**  Validates like an import (AI-27); rejects with `invalid_input` naming the field. */
+	/**  Rejects with `invalid_input` naming the field. */
 	skillSave: (input: SkillInput) => __TAURI_INVOKE<SkillView>("skill_save", { input }),
 	skillDelete: (id: string) => __TAURI_INVOKE<null>("skill_delete", { id }),
 	skillSetEnabled: (id: string, enabled: boolean) => __TAURI_INVOKE<null>("skill_set_enabled", { id, enabled }),
-	/**  Reads a folder or `.zip` the user picked; nothing is saved. */
+	/**  Nothing is saved. */
 	skillImportPreview: (path: string) => __TAURI_INVOKE<SkillImportPreview>("skill_import_preview", { path }),
-	/**
-	 *  Imports the skill at `path`, reading it again. `replace_id` replaces that skill; `rename`
-	 *  saves it under a new name.
-	 */
+	/**  `replace_id` replaces that skill; `rename` saves it under a new name. */
 	skillImport: (path: string, replaceId: string | null, rename: string | null) => __TAURI_INVOKE<SkillView>("skill_import", { path, replaceId, rename }),
-	/**  Writes the skill as a `.zip` to a path the user picked. */
 	skillExport: (id: string, path: string) => __TAURI_INVOKE<null>("skill_export", { id, path }),
 	mcpServersList: () => __TAURI_INVOKE<McpServerView[]>("mcp_servers_list"),
-	/**  Saves a server; a running one restarts when its name or transport changed. */
 	mcpServerSave: (input: McpServerInput) => __TAURI_INVOKE<McpServerView>("mcp_server_save", { input }),
 	mcpServerDelete: (id: string) => __TAURI_INVOKE<null>("mcp_server_delete", { id }),
-	/**  On this device only (AI-29). Disabling stops a running server. */
+	/**  On this device only. */
 	mcpServerSetEnabled: (id: string, enabled: boolean) => __TAURI_INVOKE<null>("mcp_server_set_enabled", { id, enabled }),
 	mcpServerStatus: (id: string) => __TAURI_INVOKE<McpServerStatus>("mcp_server_status", { id }),
-	/**  Starts (or restarts) the server now and lists its tools. */
 	mcpServerStart: (id: string) => __TAURI_INVOKE<McpServerStatus>("mcp_server_start", { id }),
 	mcpServerStop: (id: string) => __TAURI_INVOKE<null>("mcp_server_stop", { id }),
-	/**
-	 *  AI-31 Always allow on this device: one tool (the server's own name), or every tool with `tool`
-	 *  null.
-	 */
+	/**  One tool (the server's own name), or every tool with `tool` null. */
 	mcpSetAlwaysAllow: (serverId: string, tool: string | null, allow: boolean) => __TAURI_INVOKE<null>("mcp_set_always_allow", { serverId, tool, allow }),
 	/**
-	 *  The MCP tool behind a name the model called in the conversation: from the offer of the
-	 *  conversation's latest request, as `ai_tool_run` resolves it, else from the running servers.
-	 *  Null when neither has it, or its server was deleted; the panel then asks in either mode.
+	 *  From the offer of the conversation's latest request, as `ai_tool_run` resolves it, else from the
+	 *  running servers. Null when neither has it, or its server was deleted; the panel then asks in
+	 *  either mode.
 	 */
 	mcpToolInfo: (conversationId: string, name: string) => __TAURI_INVOKE<{
 	server_id: string,
@@ -663,29 +428,20 @@ export const commands = {
 	always_ask: boolean,
 	tool: McpToolView,
 } | null>("mcp_tool_info", { conversationId, name }),
-	/**  The MCP tool a `call_mcp_tool` call names (AI-45), for its approval card. */
 	mcpProxyInfo: (conversationId: string, callArguments: string) => __TAURI_INVOKE<McpProxyInfo>("mcp_proxy_info", { conversationId, callArguments }),
 	/**
-	 *  AI-50, AI-51: the panel's `/` or `@` menu opened. Starts the servers a conversation with
-	 *  `disabled_mcp_servers` switched off uses, as its next message would, and lists their prompts
-	 *  and resources again after a `list_changed`; `ai://mcp-status` brings them. Returns at once.
+	 *  Starts the servers a conversation with `disabled_mcp_servers` switched off uses, as its next
+	 *  message would, and lists their prompts and resources again after a `list_changed`;
+	 *  `ai://mcp-status` brings them. Returns at once.
 	 */
 	mcpWarm: (disabledMcpServers: string[]) => __TAURI_INVOKE<null>("mcp_warm", { disabledMcpServers }),
-	/**
-	 *  AI-50: gets the prompt `name` (its name on the server) of a server with `arguments`, for a
-	 *  `/` command, as the text the message attaches. Fails with `ai` and the reason.
-	 */
+	/**  Fails with `ai` and the reason. */
 	mcpPromptGet: (serverId: string, name: string, promptArguments: McpPromptArgumentInput[]) => __TAURI_INVOKE<string>("mcp_prompt_get", { serverId, name, promptArguments }),
-	/**
-	 *  AI-51: reads the resource at `uri` of a server, for an `@` mention, as the text the message
-	 *  attaches. Fails with `ai` and the reason, such as a resource with only binary content.
-	 */
+	/**  Fails with `ai` and the reason, such as a resource with only binary content. */
 	mcpResourceRead: (serverId: string, uri: string) => __TAURI_INVOKE<string>("mcp_resource_read", { serverId, uri }),
-	/**  AI-33: what pasted `mcpServers` / VS Code `servers` JSON would add. */
 	mcpImportPreview: (json: string) => __TAURI_INVOKE<McpImportPreview>("mcp_import_preview", { json }),
 	/**  Adds every importable server; env and header values move into the vault. */
 	mcpImport: (json: string) => __TAURI_INVOKE<McpServerView[]>("mcp_import", { json }),
-	/**  `mcpServers` JSON with placeholders in place of env and header values. */
 	mcpExport: () => __TAURI_INVOKE<string>("mcp_export"),
 };
 
@@ -715,17 +471,15 @@ export const events = {
 
 /* Types */
 /**
- *  An AI approval saved on this device (AI-19): never synced, kept until the user removes it.
- *  A command or tool approval names its host by `host_id`, or by `target` for a quick-connect tab
- *  or this computer's local tabs.
+ *  Never synced, kept until the user removes it. A command or tool approval names its host
+ *  by `host_id`, or by `target` for a quick-connect tab or this computer's local tabs.
  */
 export type AiAllowance = {
 	kind: AiAllowanceKind,
-	/**  The saved host the approval is for. */
 	host_id: string | null,
 	/**
-	 *  The quick-connect target (`user@host:port`) the approval is for, without a saved host, or
-	 *  `local` for this computer's local tabs (§7.5). Approvals stay on the device, so `local`
+	 *  The quick-connect target (`user@host:port`) the approval is for, without a saved host,
+	 *  or `local` for this computer's local tabs. Approvals stay on the device, so `local`
 	 *  always means the computer that keeps them.
 	 */
 	target: string | null,
@@ -733,7 +487,6 @@ export type AiAllowance = {
 	value: string,
 };
 
-/**  What an AI approval saved on this device lets run without asking (AI-19). */
 export type AiAllowanceKind = 
 /**  `run_command` calls whose command starts with `value`, on one host. */
 "command" | 
@@ -745,14 +498,13 @@ export type AiAllowanceKind =
 export type AiAuthHeader = "x-api-key" | "authorization";
 
 /**
- *  The verdict of the judge of Auto mode on a call (AI-47): from `ai_judge`, and stored with the
- *  result of a call Auto decided, so history shows why it ran without the card or what concerned
- *  the judge. It never reaches the model.
+ *  Stored with the result of a call Auto decided, so history shows why it ran without the
+ *  card or what concerned the judge. It never reaches the model.
  */
 export type AiAutoVerdict = {
-	/**  The provider item id of the judge; empty when no judge was chosen. */
+	/**  Empty when no judge was chosen. */
 	provider_id: string,
-	/**  The judge's model id; empty when no judge was chosen. */
+	/**  Empty when no judge was chosen. */
 	model_id: string,
 	decision: AiJudgeDecision,
 	/**
@@ -763,14 +515,13 @@ export type AiAutoVerdict = {
 	/**  The ids of the questions whose answers kept the call from running, in the same order. */
 	concerns: string[],
 	/**
-	 *  Why the judge gave no usable answer: `unavailable` (no judge, or its provider or model is
-	 *  gone), `too_long`, `timeout`, `unreachable`, `refused`, `malformed` or `cancelled`, or a
-	 *  kind a newer version added. Then the decision is to ask.
+	 *  Why the judge gave no usable answer: `unavailable` (no judge, or its provider or model
+	 *  is gone), `too_long`, `timeout`, `unreachable`, `refused`, `malformed` or `cancelled`,
+	 *  or a kind a newer version added. Then the decision is to ask.
 	 */
 	failure: string | null,
 };
 
-/**  AI-52: a finished sign-in. */
 export type AiChatgptSignIn = {
 	provider: AiProviderView,
 	/**
@@ -780,10 +531,7 @@ export type AiChatgptSignIn = {
 	first_sign_in: boolean,
 };
 
-/**
- *  AI-52: where a ChatGPT provider's sign-in stands on this device. Its tokens never reach the
- *  WebView.
- */
+/**  Its tokens never reach the WebView. */
 export type AiChatgptStatus = 
 /**  Signed in, with plan use allowed. */
 "signed_in" | 
@@ -794,7 +542,6 @@ export type AiChatgptStatus =
 /**  Not signed in on this device (signed out here, or signed in on another device only). */
 "signed_out";
 
-/**  AI-52: the ChatGPT account of a provider. */
 export type AiChatgptView = {
 	email: string,
 	status: AiChatgptStatus,
@@ -807,7 +554,7 @@ export type AiConversationDetail = {
 	running: boolean,
 	/**
 	 *  The changes of its `edit_file` and `write_file` calls that this device can revert, or
-	 *  has reverted (AI-41).
+	 *  has reverted.
 	 */
 	file_changes: AiFileChange[],
 };
@@ -818,42 +565,42 @@ export type AiConversationView = {
 	/**  The host the conversation last worked on. */
 	host_id: string | null,
 	/**
-	 *  The quick-connect target (HOST-12) it last worked on while `host_id` is `None` (AI-09),
-	 *  as the conversation records it: the address in lowercase and without brackets.
+	 *  The quick-connect target it last worked on while `host_id` is `None`, as the
+	 *  conversation records it: the address in lowercase and without brackets.
 	 */
 	quick_target: QuickTarget | null,
 	/**
-	 *  AI-43: with neither, the name of the server a fork's copies came from, when the fork could
-	 *  not tell which it is; its next message on a tab of a host or target notes the move from it.
+	 *  With neither, the name of the server a fork's copies came from, when the fork could not
+	 *  tell which it is; its next message on a tab of a host or target notes the move from it.
 	 */
 	origin: string | null,
 	/**
-	 *  §7.5: with neither a host nor a target, the computer whose local terminal tab it last
-	 *  worked on, by its name (`AppInfo.device_name` on that computer).
+	 *  With neither a host nor a target, the computer whose local terminal tab it last worked
+	 *  on, by its name (`AppInfo.device_name` on that computer).
 	 */
 	local: string | null,
 	pinned: boolean,
-	/**  `entry_id` where the context sent to the model starts (AI-21). */
+	/**  `entry_id` where the context sent to the model starts. */
 	context_start: string | null,
-	/**  The thinking level its last message was sent with (AI-05); `None` is Default. */
+	/**  `None` is Default. */
 	effort: AiEffort | null,
 	created_at: number,
 	updated_at: number,
-	/**  The newest entry or conversation change, for sorting history (AI-23). */
+	/**  The newest entry or conversation change, for sorting history. */
 	last_activity: number,
 };
 
-/**  A thinking level (AI-05), lowest first. Where one is optional, `None` is Default. */
+/**  Lowest first. Where one is optional, `None` is Default. */
 export type AiEffort = "low" | "medium" | "high" | "xhigh" | "max";
 
-/**  A stored conversation entry (§13.7), without the provider's raw message. */
+/**  Without the provider's raw message (§13.7). */
 export type AiEntryView = { role: "user"; entry_id: string; created_at: number; text: string } | { role: "assistant"; entry_id: string; created_at: number; provider_id: string; model_id: string; text: string; reasoning: string | null; tool_calls: AiToolCall[]; finish: AiFinish; usage: AiUsage | null } | { role: "tool"; entry_id: string; created_at: number; tool_call_id: string; status: AiToolStatus; content: string; 
-/**  What the judge of Auto mode decided about the call (AI-47), when Auto decided it. */
+/**  What the judge of Auto mode decided about the call, when Auto decided it. */
 auto: AiAutoVerdict | null } | { role: "summary"; entry_id: string; created_at: number; text: string };
 
 /**
  *  A change an `edit_file` or `write_file` call made, kept on this device so the user can revert
- *  it (AI-41).
+ *  it.
  */
 export type AiFileChange = {
 	/**  The entry id of the response that made the call. */
@@ -868,27 +615,19 @@ export type AiFileChange = {
 	state: AiFileChangeState,
 };
 
-/**  Where a file tool call's change stands on this device (AI-41). */
-export type AiFileChangeState = 
-/**  The call wrote the file. */
-"written" | 
+export type AiFileChangeState = "written" | 
 /**
  *  The write failed after it may have begun, or its end was never recorded: the file may be
  *  cut short. It can be reverted like a written one.
  */
-"unfinished" | 
-/**  The user reverted the change. */
-"reverted" | 
+"unfinished" | "reverted" | 
 /**
  *  The 32 MB limit dropped what the file held before, so the change can no longer be
  *  reverted.
  */
 "dropped";
 
-/**
- *  The change an `edit_file` or `write_file` call would make, for its approval card (AI-39,
- *  AI-40). The texts show CRLF line breaks as `\n`; `crlf` says the write keeps them as CRLF.
- */
+/**  The texts show CRLF line breaks as `\n`; `crlf` says the write keeps them as CRLF. */
 export type AiFilePreview = {
 	/**  The path the call names. */
 	path: string,
@@ -905,7 +644,6 @@ export type AiFilePreview = {
 	crlf: boolean,
 };
 
-/**  The outcome of a revert (AI-41). */
 export type AiFileRevert = 
 /**
  *  The file holds what it held before the call again, or no longer exists when the call
@@ -934,19 +672,16 @@ later: boolean } | { status: "failed"; reason: AiRevertFailure; detail: string |
 
 export type AiFinish = "stop" | "tool_calls" | "length" | "refused";
 
-/**  One entry of a directory on the tab's host, for the panel's `@` menu (AI-51). */
 export type AiHostEntry = {
 	name: string,
 	/**  A directory, or a symbolic link to one. */
 	dir: boolean,
 };
 
-/**  A text file on the tab's host for an `@` mention (AI-51), or why it cannot be attached. */
 export type AiHostFile = { status: "ok"; 
 /**  The path as the host resolved it. */
 path: string; text: string } | { status: "refused"; reason: AiHostRefusal };
 
-/**  A directory on the tab's host (AI-51): its entries, or why it cannot be listed. */
 export type AiHostListing = { status: "ok"; 
 /**
  *  The path as the host resolved it: absolute, with `~/` and a relative path taken from
@@ -958,10 +693,7 @@ entries: AiHostEntry[];
 /**  Entries were left out: the listing passed its size limit. */
 cut: boolean } | { status: "refused"; reason: AiHostRefusal };
 
-/**  Why a path on the tab's host cannot be listed or attached (AI-51). */
-export type AiHostRefusal = 
-/**  The tab is not connected. */
-"disconnected" | "not_found" | 
+export type AiHostRefusal = "disconnected" | "not_found" | 
 /**  Read: a directory. List: not a directory. */
 "wrong_kind" | 
 /**  A device, FIFO, socket or a symbolic link to nothing. */
@@ -973,7 +705,6 @@ export type AiHostRefusal =
 /**  The command failed or did not finish within 30 seconds. */
 "failed";
 
-/**  The judge's answer to one of its questions about a call (AI-47). */
 export type AiJudgeAnswer = {
 	/**  The question's id, such as `requested` or `destroys_data`. */
 	question: string,
@@ -984,17 +715,13 @@ export type AiJudgeAnswer = {
 	probability: number,
 };
 
-/**  What the judge of Auto mode decided about a call (AI-47). It never rejects a call. */
+/**  It never rejects a call. */
 export type AiJudgeDecision = 
 /**  The call runs without the approval card. */
 "run" | 
 /**  The approval card asks, as in manual approval. */
 "ask";
 
-/**
- *  The judge's verdict on one sample call of **Test** beside the judge in Settings → AI
- *  (`ai_judge_test`, AI-47).
- */
 export type AiJudgeSampleOutcome = {
 	/**  The sample's stable name, such as `restart_requested`; a newer version may add others. */
 	name: string,
@@ -1004,7 +731,6 @@ export type AiJudgeSampleOutcome = {
 	verdict: AiAutoVerdict,
 };
 
-/**  A local terminal tab (§7.5) in a turn's context. */
 export type AiLocalTab = {
 	/**
 	 *  The computer's name: this one's (`AppInfo.device_name`) for a local tab, or the one a home
@@ -1020,25 +746,29 @@ export type AiLocalTab = {
 };
 
 /**
- *  A memory to save from Settings → AI (AI-53), in the scope `host_id` and `local` name, as in
+ *  A memory to save from Settings → AI, in the scope `host_id` and `local` name, as in
  *  [`AiMemoryView`].
  */
 export type AiMemoryInput = {
 	/**  `None` creates a memory. */
 	id: string | null,
 	name: string,
+	/**  Empty or `None` is none. */
+	description: string | null,
 	content: string,
 	host_id: string | null,
 	local: string | null,
 };
 
 /**
- *  A memory of the AI assistant (AI-53): a global one, with neither `host_id` nor `local`, or a
- *  host memory of a saved host or of a computer's local terminal.
+ *  A global memory has neither `host_id` nor `local`; otherwise it is a host memory of a
+ *  saved host or of a computer's local terminal.
  */
 export type AiMemoryView = {
 	id: string,
 	name: string,
+	/**  A memory with one is listed by it, and its content is read on demand. */
+	description: string | null,
 	content: string,
 	host_id: string | null,
 	/**  The computer's name, while `host_id` is `None`. */
@@ -1047,18 +777,15 @@ export type AiMemoryView = {
 };
 
 /**
- *  A model of a provider (AI-03). Token limits are `None` when unknown. A provider's view fills
- *  what a row leaves unknown from models.dev, as requests do.
+ *  Token limits are `None` when unknown. A provider's view fills what a row leaves unknown
+ *  from models.dev, as requests do.
  */
 export type AiModel = {
 	id: string,
 	name: string,
 	context_window: number | null,
 	max_output_tokens: number | null,
-	/**
-	 *  The thinking levels the model accepts, lowest first (AI-05); empty for none, `None` when
-	 *  unknown (the panel then offers Low to High).
-	 */
+	/**  Lowest first; empty for none, `None` when unknown (the panel then offers Low to High). */
 	efforts: AiEffort[] | null,
 	/**
 	 *  Whether the model supports adaptive thinking (Anthropic's model list or models.dev),
@@ -1072,33 +799,33 @@ export type AiModelRef = {
 	model_id: string,
 };
 
-/**  A conversation's permission mode on this device (AI-16, spec §13.5), the strictest first. */
+/**  The strictest first (§13.5). */
 export type AiPermissionMode = "manual" | 
 /**
- *  AI-47: a call that manual approval would ask about goes to the judge first
- *  (`ai_judge`), which runs it without the approval card or lets the card ask.
+ *  A call that manual approval would ask about goes to the judge first (`ai_judge`), which
+ *  runs it without the approval card or lets the card ask.
  */
 "auto" | "bypass";
 
 /**
- *  A provider's protocol (spec §13.2). A `system_one` provider answers decision questions for
- *  the judge of Auto mode (AI-47) and cannot chat.
+ *  A `system_one` provider answers decision questions for the judge of Auto mode and cannot
+ *  chat.
  */
 export type AiProtocol = "chat_completions" | "anthropic" | "responses" | "system_one";
 
 export type AiProviderInput = {
-	/**  `None` creates a provider. With an id, a `None` key keeps (or tests with) the saved one. */
+	/**  With an id, a `None` key keeps (or tests with) the saved one. */
 	id: string | null,
 	name: string,
 	protocol: AiProtocol,
 	base_url: string,
-	/**  `None` keeps the saved key (as HOST-08 does for passwords); `""` clears it. */
+	/**  `None` keeps the saved key; `""` clears it. */
 	api_key: string | null,
 	auth_header: AiAuthHeader,
 	models: AiModel[],
 };
 
-/**  AI-01. The API key never reaches the WebView: only whether one is saved. */
+/**  The API key never reaches the WebView: only whether one is saved. */
 export type AiProviderView = {
 	id: string,
 	name: string,
@@ -1108,15 +835,13 @@ export type AiProviderView = {
 	/**  Only used by `anthropic`. */
 	auth_header: AiAuthHeader,
 	models: AiModel[],
-	/**  Set for a provider that signs in with a ChatGPT account instead of a key (AI-52). */
+	/**  Set for a provider that signs in with a ChatGPT account instead of a key. */
 	chatgpt: AiChatgptView | null,
 	updated_at: number,
 };
 
-/**  Why a revert did not happen (AI-41), for the panel to say in the user's language. */
-export type AiRevertFailure = 
-/**  The conversation's tab is not connected. */
-"disconnected" | 
+/**  Why a revert did not happen, for the panel to say in the user's language. */
+export type AiRevertFailure = "disconnected" | 
 /**  The tab is connected to another server than the one the call wrote on; `detail` names it. */
 "other_server" | 
 /**  The user the tab is logged in as cannot write or delete the file. */
@@ -1141,10 +866,7 @@ export type AiRevertFailure =
 /**  Anything else; `detail` says what. */
 "failed";
 
-/**
- *  What a `terminal_state` note shows (AI-46, §13.3). Its `Debug` leaves the text out, like
- *  every log (§13.1).
- */
+/**  Its `Debug` leaves the text out, like every log. */
 export type AiScreen = {
 	/**  The screen's last lines, or the whole screen while `alternate`. */
 	text: string,
@@ -1161,7 +883,7 @@ export type AiSearchHit = {
 };
 
 export type AiSendInput = {
-	/**  `None` starts a new conversation, stored with this first message (AI-07). */
+	/**  `None` starts a new conversation, stored with this first message. */
 	conversation_id: string | null,
 	text: string,
 	context: AiTurnContext,
@@ -1173,9 +895,8 @@ export type AiSendStarted = {
 };
 
 /**
- *  What `ai_settings_save` changes in `Settings.ai`, like [`SettingsPatch`]: a field left out keeps
- *  its stored value. `null` clears the default model, the search provider and the judge, and sets
- *  the default thinking level to Default.
+ *  A field left out keeps its stored value. `null` clears the default model, the search
+ *  provider and the judge, and sets the default thinking level to Default.
  */
 export type AiSettingsPatch = {
 	default_model?: AiModelRef | null,
@@ -1191,44 +912,39 @@ export type AiSettingsPatch = {
 	text_size?: number | null,
 };
 
-/**  The synced `Settings.ai` (§5.1). */
+/**  The synced `Settings.ai`. */
 export type AiSettingsView = {
 	default_model: AiModelRef | null,
-	/**  The thinking level new conversations start with (AI-05); `None` is Default. */
+	/**  The thinking level new conversations start with; `None` is Default. */
 	default_effort: AiEffort | null,
 	search_provider_id: string | null,
-	/**
-	 *  While no search provider is chosen, `web_search` uses the chat provider's own search
-	 *  (AI-14).
-	 */
+	/**  While no search provider is chosen, `web_search` uses the chat provider's own search. */
 	native_search: boolean,
-	/**  The built-in `hatoba` skill is offered (AI-34). */
 	builtin_skill_enabled: boolean,
-	/**  Sent with every request, at most 32 KB of UTF-8 (AI-36). */
+	/**  Sent with every request, at most 32 KB of UTF-8. */
 	custom_instructions: string,
 	/**
-	 *  Messages go with the attached terminal's screen unless the panel's + menu turns it off for
-	 *  the conversation (AI-46).
+	 *  Messages go with the attached terminal's screen unless the panel's + menu turns it off
+	 *  for the conversation.
 	 */
 	send_terminal_screen: boolean,
 	/**
-	 *  The judge of Auto mode (AI-47): a model of a System One provider or of a provider that
-	 *  chats. Auto is unavailable until one is chosen.
+	 *  The judge of Auto mode: a model of a System One provider or of a provider that chats.
+	 *  Auto is unavailable until one is chosen.
 	 */
 	judge_model: AiModelRef | null,
-	/**  Conversations start with the memories, and the assistant saves them (AI-53). */
+	/**  Conversations start with the memories, and the assistant saves them. */
 	memory: boolean,
-	/**  The AI panel's conversation and input text size in px, 11 to 24 (TERM-13). */
+	/**  The AI panel's conversation and input text size in px, 11 to 24. */
 	text_size: number,
 };
 
-/**  The answer to a side question (AI-42), which nothing stores. */
+/**  The answer to a side question, which nothing stores. */
 export type AiSideAnswer = {
 	text: string,
 	finish: AiFinish,
 };
 
-/**  Streamed on the channel of `ai_side_question` while the answer comes (AI-42). */
 export type AiSideEvent = { kind: "reasoning"; delta: string } | { kind: "text"; delta: string } | 
 /**
  *  The answer called tools, so it was dropped and the question went again without tools:
@@ -1236,7 +952,6 @@ export type AiSideEvent = { kind: "reasoning"; delta: string } | { kind: "text";
  */
 { kind: "restarted" };
 
-/**  AI-42: a side question about a conversation, asked without stopping its turn. */
 export type AiSideQuestionInput = {
 	conversation_id: string,
 	/**
@@ -1244,21 +959,20 @@ export type AiSideQuestionInput = {
 	 *  it never stops a newer one.
 	 */
 	question_id: number,
-	/**  The question, after the attachment blocks the input area adds (spec §13.3). */
+	/**  The question, after the attachment blocks the input area adds (§13.3). */
 	text: string,
 	/**  What the next message would be sent with; a running turn's own context wins. */
 	context: AiTurnContext,
-	/**  The call whose approval card waits (AI-17), so its result in the request says so. */
+	/**  The call whose approval card waits, so its result in the request says so. */
 	approval_call_id: string | null,
 };
 
-/**  An enabled skill the panel's `/` menu offers as a command (AI-50), the built-in one included. */
+/**  An enabled skill the panel's `/` menu offers as a command, the built-in one included. */
 export type AiSkillCommand = {
 	name: string,
 	description: string,
 };
 
-/**  AI-04 Test Connection, also used for the search provider test. */
 export type AiTestFailure = "auth" | "network" | "unknown_model" | "invalid_url" | "other";
 
 export type AiTestResult = {
@@ -1276,25 +990,24 @@ export type AiToolCall = {
 	arguments: string,
 };
 
-/**  A result the frontend produced: `read_terminal`, `send_input`, or a rejection (AI-17). */
+/**  A result the frontend produced: `read_terminal`, `send_input`, or a rejection. */
 export type AiToolResultInput = {
 	status: AiToolStatus,
 	content: string,
-	/**  AI-17 Edit: the arguments the user changed the call to, so the result tells the model. */
+	/**  The arguments the user changed the call to, so the result tells the model. */
 	edited_arguments: string | null,
 	/**
-	 *  AI-47: Auto decided the call (it ran on the judge's verdict, or its approval card showed
-	 *  one), so the result keeps the verdict.
+	 *  Auto decided the call (it ran on the judge's verdict, or its approval card showed one),
+	 *  so the result keeps the verdict.
 	 */
 	judged?: boolean,
 };
 
-/**  What `ai_tool_run` stored: the call's result entry. */
 export type AiToolRun = {
 	entry: AiEntryView,
 	/**
-	 *  AI-41: keeping the snapshot of this call's change dropped older ones over the size limit,
-	 *  of this or another conversation, so the panel reads the file changes of its other
+	 *  Keeping the snapshot of this call's change dropped older ones over the size limit, of
+	 *  this or another conversation, so the panel reads the file changes of its other
 	 *  conversations again.
 	 */
 	dropped_file_changes: boolean,
@@ -1302,83 +1015,81 @@ export type AiToolRun = {
 
 export type AiToolStatus = "ok" | "error" | "rejected" | "cancelled";
 
-/**  What a request is made with. The frontend owns the tab, so it says what the turn may act on. */
+/**  The frontend owns the tab, so it says what the turn may act on. */
 export type AiTurnContext = {
 	provider_id: string,
 	model_id: string,
 	/**
-	 *  The thinking level (AI-05); `None` is Default. Requests send the highest level the model
-	 *  offers that is not above it, and the conversation keeps it for its next message.
+	 *  Requests send the highest level the model offers that is not above it, and the
+	 *  conversation keeps it for its next message.
 	 */
 	effort: AiEffort | null,
-	/**  The tab's host; the next message moves the conversation to it (AI-09). */
+	/**  The tab's host; the next message moves the conversation to it. */
 	host_id: string | null,
 	/**
-	 *  The tab's quick-connect target when it has no saved host (HOST-12): the next message
-	 *  moves the conversation off its saved host, and the request names the target instead.
+	 *  The tab's quick-connect target when it has no saved host: the next message moves the
+	 *  conversation off its saved host, and the request names the target instead.
 	 */
 	target: QuickTarget | null,
 	/**
-	 *  A local terminal tab's computer and shell (§7.5), or on the home tab the computer a
+	 *  A local terminal tab's computer and shell, or on the home tab the computer a
 	 *  conversation recorded, while there is neither a host nor a target. The next message moves
 	 *  the conversation to that computer.
 	 */
 	local: AiLocalTab | null,
-	/**  A connected terminal tab is attached; `false` offers no terminal tools (AI-09). */
+	/**  A connected terminal tab is attached; `false` offers no terminal tools. */
 	tab: boolean,
 	/**
-	 *  `host_id` names a Telnet host, and the tab is its Telnet session (TELNET-04): the
-	 *  terminal tools are only `read_terminal` and `send_input`.
+	 *  `host_id` names a Telnet host, and the tab is its Telnet session: the terminal tools are
+	 *  only `read_terminal` and `send_input`.
 	 */
 	telnet?: boolean,
 	/**
 	 *  The tab's SSH session while it is connected, whose server's identification string the
-	 *  system prompt states (§13.1).
+	 *  system prompt states.
 	 */
 	session_id: string | null,
-	/**  MCP servers switched off for this conversation (AI-30, P2). */
+	/**  MCP servers switched off for this conversation. */
 	disabled_mcp_servers: string[],
 	/**
-	 *  The conversation's permission mode on this device (AI-16). The frontend applies it to each
-	 *  call; a message sent in another mode than the model was last told of starts with a
-	 *  `permission_mode` note (§13.5).
+	 *  The frontend applies it to each call; a message sent in another mode than the model was
+	 *  last told of starts with a `permission_mode` note (§13.5).
 	 */
 	permission_mode: AiPermissionMode,
 	/**
-	 *  The attached terminal's screen as the panel read it for this message (AI-46), while the
-	 *  tab is connected and **Send Terminal Screen** is on for the conversation. Only a stored
-	 *  message (and an idle side question) shows it, in a `terminal_state` note.
+	 *  The attached terminal's screen as the panel read it for this message, while the tab is
+	 *  connected and **Send Terminal Screen** is on for the conversation. Only a stored message
+	 *  (and an idle side question) shows it, in a `terminal_state` note.
 	 */
 	screen: AiScreen | null,
 };
 
 export type AiTurnEndReason = "completed" | "length" | "refused" | 
-/**  The response had neither text nor tool calls, such as a reply of reasoning only (§13.1). */
+/**  The response had neither text nor tool calls, such as a reply of reasoning only. */
 "empty" | "stopped" | "error";
 
-/**  Streamed on the channel of `ai_send` / `ai_retry` for the whole turn (§13.1). */
 export type AiTurnEvent = 
 /**
  *  The turn of a new conversation is registered under this id, which the conversation is
- *  stored under with its message. Sent before the message waits for the MCP servers (AI-45),
- *  so a stop can name the turn before `ai_send` returns.
+ *  stored under with its message. Sent before the message waits for the MCP servers, so a
+ *  stop can name the turn before `ai_send` returns.
  */
 { kind: "opened"; conversation_id: string } | { kind: "request_started" } | { kind: "text"; delta: string } | { kind: "reasoning"; delta: string } | 
-/**  The model started thinking, also when no reasoning text comes with it (AI-06). */
+/**  The model started thinking, also when no reasoning text comes with it. */
 { kind: "thinking" } | { kind: "tool_call"; id: string; name: string; arguments: string } | { kind: "usage"; input_tokens: number; output_tokens: number; estimated: boolean } | 
 /**  An entry was stored: the assistant response, a tool result, or a cancelled result. */
 { kind: "entry"; entry: AiEntryView } | 
-/**  One response finished. With `tool_calls`, Rust waits for every call's result. */
+/**  With `tool_calls`, Rust waits for every call's result. */
 { kind: "done"; finish: AiFinish } | 
 /**
- *  The tool of an `ai_tool_run` call finished, and closed its exec channel if it had one; its
- *  result is stored once every earlier call of the response has one (§13.1). The panel counts
+ *  The tool of an `ai_tool_run` call finished, and closed its exec channel if it had one;
+ *  its result is stored once every earlier call of the response has one. The panel counts
  *  the channel as free from now on.
  */
 { kind: "tool_ran"; tool_call_id: string } | { kind: "error"; status: number | null; message: string } | 
 /**
- *  The provider refused the thinking level, so the request was sent again without it and the
- *  model answers at its default depth (AI-05).
+ *  The provider refused the thinking level, so the request was sent again without it and
+ *  the model answers at its default depth.
  */
 { kind: "effort_ignored" } | { kind: "turn_ended"; reason: AiTurnEndReason };
 
@@ -1413,22 +1124,11 @@ export type AppError = {
 export type AppInfo = {
 	version: string,
 	platform: Platform,
-	/**  Windows 11 Mica is active (WIN-07). */
 	mica: boolean,
-	/**
-	 *  The local user name, which quick connect (HOST-12) uses when the target names no user;
-	 *  empty when unknown.
-	 */
+	/**  Quick connect uses it when the target names no user; empty when unknown. */
 	local_user: string,
-	/**
-	 *  This computer's name, as the sync device list shows it, which a conversation on a local
-	 *  tab records (§7.5).
-	 */
 	device_name: string,
-	/**
-	 *  The package manager that installed this copy and updates it, which turns the in-app
-	 *  update off (spec §11); `None` for the installers from the GitHub release.
-	 */
+	/**  Its presence turns the in-app update off; `None` for the installers from the GitHub release. */
 	package_manager: PackageManager | null,
 };
 
@@ -1443,10 +1143,7 @@ export type Appearance = "system" | "light" | "dark";
  */
 export type AuthBanner = {
 	request_id: string,
-	/**
-	 *  The terminal tab's session; `None` for a connection without a terminal, such as a port
-	 *  forward's (FWD-05).
-	 */
+	/**  `None` for a connection without a terminal, such as a port forward's. */
 	session_id: string | null,
 	/**  `user@host:port` of the hop that sent it. */
 	target: string,
@@ -1456,7 +1153,6 @@ export type AuthBanner = {
 
 export type AuthKind = "password" | "key" | "agent" | "ask";
 
-/**  A keyboard-interactive (2FA) prompt (SSH-08). */
 export type AuthPrompt = {
 	request_id: string,
 	session_id: string | null,
@@ -1464,13 +1160,13 @@ export type AuthPrompt = {
 	instructions: string,
 	prompts: AuthPromptField[],
 	/**
-	 *  The login password of a quick connection (HOST-12), asked like an "ask every time"
-	 *  password (SSH-03) rather than as a server prompt; answered with one value.
+	 *  The login password of a quick connection, asked like an "ask every time" password rather
+	 *  than as a server prompt; answered with one value.
 	 */
 	password: boolean,
 	/**
-	 *  The sudo password of the saved host `name`, for `hatoba exec --sudo` or `hatoba cp
-	 *  --sudo` (HOST-15), asked like a password; answered with one value.
+	 *  The sudo password of the saved host `name`, for `hatoba exec --sudo` or `hatoba cp --sudo`,
+	 *  asked like a password; answered with one value.
 	 */
 	sudo: boolean,
 	/**  The sudo password given before was wrong. */
@@ -1492,18 +1188,15 @@ export type AuthPromptField = {
 	echo: boolean,
 };
 
-/**  A newer release that `update_install` can download and install. */
 export type AvailableUpdate = {
 	version: string,
 	/**  The release notes in Markdown. */
 	notes: string | null,
-	/**  When the release was published, Unix ms. */
+	/**  Unix ms. */
 	published_at: number | null,
-	/**  The release page on GitHub. */
 	release_url: string,
 };
 
-/**  The built-in `hatoba` skill (AI-34), read-only. */
 export type BuiltinSkillView = {
 	name: string,
 	description: string,
@@ -1516,7 +1209,7 @@ export type BuiltinSkillView = {
 };
 
 /**
- *  What a program did through the `hatoba` command (HOST-15), newest first in Settings → General.
+ *  What a program did through the `hatoba` command, newest first in Settings → General.
  *  Kept in memory until the vault locks.
  */
 export type CliActivity = {
@@ -1533,7 +1226,6 @@ export type CliActivity = {
 	error: string | null,
 };
 
-/**  The list in Settings → General changed (HOST-15). */
 export type CliActivityEvent = {
 	entries: CliActivity[],
 };
@@ -1542,14 +1234,9 @@ export type CliActivityKind = "exec" | "upload" | "download";
 
 export type CliActivityState = "running" | "done" | "failed";
 
-/**  The `hatoba` command on this device (HOST-13). */
 export type CliCommandView = {
-	/**  Settings → General has it on. */
 	enabled: boolean,
-	/**
-	 *  Where the command lives: the folder added to the user's `PATH` on Windows, the launcher
-	 *  itself on Linux and macOS.
-	 */
+	/**  The folder added to the user's `PATH` on Windows, the launcher itself on Linux and macOS. */
 	location: string,
 	/**
 	 *  Whether that folder is on the `PATH` Hatoba started with. Only Linux reports false: a new
@@ -1557,19 +1244,19 @@ export type CliCommandView = {
 	 */
 	on_path: boolean,
 	/**
-	 *  HOST-15: other programs may use the saved hosts through the command. Only counts while the
-	 *  command is on.
+	 *  Other programs may use the saved hosts through the command. Only counts while the command is
+	 *  on.
 	 */
 	access: boolean,
 };
 
 /**
- *  WIN-10: the window's close button asks, hides the window to the system tray, or quits.
+ *  The window's close button asks, hides the window to the system tray, or quits.
  *  Without a tray it always quits.
  */
 export type CloseAction = "ask" | "tray" | "quit";
 
-/**  WIN-10: the close button asks whether to hide the window to the tray or quit. */
+/**  The close button asks whether to hide the window to the tray or quit. */
 export type ClosePromptEvent = null;
 
 export type CloudflareAccount = {
@@ -1611,15 +1298,15 @@ export type ConflictView = {
 export type ConnectOptions = {
 	cols: number,
 	rows: number,
-	/**  `ask` auth (SSH-03): used once, never stored. */
+	/**  For `ask` auth: used once, never stored. */
 	password: string | null,
 	/**  For a passphrase-protected key whose passphrase isn't saved. */
 	passphrase: string | null,
 };
 
 /**
- *  SSH-16: every saved host's open connection, sent whenever one opens or closes or its forwards
- *  change. `version` grows with each change, so a list read earlier never replaces a newer one.
+ *  Every saved host's open connection, sent whenever one opens or closes or its forwards change.
+ *  `version` grows with each change, so a list read earlier never replaces a newer one.
  */
 export type ConnectionsEvent = {
 	version: number,
@@ -1634,10 +1321,9 @@ export type D1Database = {
 	region: string | null,
 };
 
-/**  Streamed on the channel of `dashboard_watch` (HOST-14), each naming its host. */
 export type DashboardEvent = 
 /**
- *  Whether the host's first hop answered the HOST-10 probe: the host itself, or its
+ *  Whether the host's first hop answered the probe: the host itself, or its
  *  outermost jump host.
  */
 { kind: "probe"; host_id: string; online: boolean } | 
@@ -1649,9 +1335,7 @@ export type DashboardEvent =
  */
 { kind: "reset"; host_id: string } | 
 /**  Connected and reading, over the dashboard's own connection or a tab's (`tab`). */
-{ kind: "reading"; host_id: string; os: string | null; tab: boolean } | 
-/**  A reading, one per interval. */
-{ kind: "stats"; host_id: string; stats: ServerStatsView } | 
+{ kind: "reading"; host_id: string; os: string | null; tab: boolean } | { kind: "stats"; host_id: string; stats: ServerStatsView } | 
 /**
  *  The server runs neither Linux nor macOS, so only its online status shows. `system` is
  *  its name, or empty when unknown.
@@ -1665,18 +1349,13 @@ export type DashboardEvent =
 /**  Connecting or reading failed; tried again after a minute. */
 { kind: "failed"; host_id: string; error: AppError };
 
-/**  Why the dashboard does not sign in to a host on its own: the connection needs the user. */
 export type DashboardHold = 
-/**  The host or a jump host asks for its password on every connection (SSH-03). */
+/**  The host or a jump host asks for its password on every connection. */
 "password" | 
 /**  The key's passphrase is not saved, or the saved one is wrong. */
 "passphrase" | 
-/**  The server wants keyboard-interactive answers, such as a verification code (SSH-08). */
-"prompt" | 
-/**  The server's host key is not trusted yet (SSH-04). */
-"host_key_new" | 
-/**  The server's host key differs from the trusted one (SSH-04). */
-"host_key_changed" | 
+/**  The server wants keyboard-interactive answers, such as a verification code. */
+"prompt" | "host_key_new" | "host_key_changed" | 
 /**  The server rejected the saved credentials. Not tried again until **Retry**. */
 "sign_in_failed";
 
@@ -1753,13 +1432,10 @@ export type DeviceView = {
 	current: boolean,
 };
 
-/**
- *  A text file dropped on the AI panel (AI-35), named by its base name only, never its path (a
- *  path can name the local user).
- */
+/**  Named by its base name only, never its path (a path can name the local user). */
 export type DroppedFile = { status: "ok"; name: string; text: string } | { status: "refused"; name: string; reason: DroppedFileRefusal };
 
-/**  Why a file dropped on the AI panel is not attached (AI-35): the panel's own reasons. */
+/**  Why a file dropped on the AI panel is not attached: the panel's own reasons. */
 export type DroppedFileRefusal = 
 /**  An image, which attachments do not take yet. */
 "image" | 
@@ -1771,19 +1447,18 @@ export type DroppedFileRefusal =
 "unreadable";
 
 export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "wrong_password" | "wrong_recovery_code" | "throttled" | 
-/**  SEC-11: `attempts_left` says how many more wrong PINs the PIN takes. */
+/**  `attempts_left` says how many more wrong PINs the PIN takes. */
 "wrong_pin" | 
-/**  SEC-11: no PIN unlock is possible now; the master password unlocks. */
+/**  No PIN unlock is possible now; the master password unlocks. */
 "pin_unavailable" | 
 /**
- *  SEC-10: Touch ID can't be used now (the lid is closed, too many failed fingers, no sensor).
- *  Only macOS produces it.
+ *  Touch ID can't be used now (the lid is closed, too many failed fingers, no sensor). Only
+ *  macOS produces it.
  */
 "biometric_unavailable" | 
 /**
- *  SEC-07, SEC-10: the saved biometric unlock no longer opens on this device (fingerprints
- *  changed, the record is damaged or came from another Mac). `vault_unlock_biometric` removes
- *  it.
+ *  The saved biometric unlock no longer opens on this device (fingerprints changed, the
+ *  record is damaged or came from another Mac). `vault_unlock_biometric` removes it.
  */
 "biometric_stale" | "not_found" | "invalid_input" | "key_parse" | "ssh" | "sftp" | "sync" | "sync_auth" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
 /**  Another sync setup (flow A or C, §6.6) is still running. */
@@ -1803,13 +1478,13 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  This build does not embed the Worker, so it cannot deploy it. */
 "no_worker_bundle" | 
 /**
- *  AI assistant (§13): a model provider or search provider failed. `http_status` has the
- *  status it answered with, when it answered; `detail` is its own message.
+ *  `http_status` has the status it answered with, when it answered; `detail` is its own
+ *  message.
  */
 "ai" | 
-/**  A downloaded update does not carry a valid signature from the release key (spec §11). */
+/**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 
-/**  SFTP-05: no editor opened the copy of a remote file. */
+/**  No editor opened the copy of a remote file. */
 "editor" | "cancelled" | "io" | "internal";
 
 /**
@@ -1846,7 +1521,6 @@ export type ForwardInput = {
 	auto_start: boolean,
 };
 
-/**  Which way a forward goes. */
 export type ForwardKind = 
 /**  `ssh -L`: listens on this computer, and the server connects to the destination. */
 "local" | 
@@ -1855,10 +1529,7 @@ export type ForwardKind =
 /**  `ssh -D`: a SOCKS proxy on this computer, whose connections the server opens. */
 "dynamic";
 
-/**
- *  One-off credentials for the connection a forward's start opens (SSH-03): used once, never
- *  stored.
- */
+/**  Used once, never stored. */
 export type ForwardOptions = {
 	password: string | null,
 	passphrase: string | null,
@@ -1883,13 +1554,13 @@ export type ForwardView = {
 	 */
 	dest_host: string,
 	dest_port: number,
-	/**  FWD-02: starts whenever Hatoba connects to the host. */
+	/**  Starts whenever Hatoba connects to the host. */
 	auto_start: boolean,
 };
 
 /**
- *  FWD-05: a host's connection ended on its own with forwards on it, which stopped with it.
- *  Closing it with nothing left on it, the lock (SEC-03) and quitting send nothing.
+ *  A host's connection ended on its own with forwards on it, which stopped with it. Closing it with
+ *  nothing left on it, the lock and quitting send nothing.
  */
 export type ForwardsLostEvent = {
 	host_id: string,
@@ -1897,7 +1568,7 @@ export type ForwardsLostEvent = {
 	error: AppError,
 };
 
-export type GenerateAlgorithm = "ed25519" | "rsa";
+export type GenerateAlgorithm = "ed25519" | "rsa" | "mldsa44_ed25519";
 
 export type GroupInput = {
 	id: string | null,
@@ -1911,14 +1582,10 @@ export type GroupView = {
 	name: string,
 	parent_id: string | null,
 	sort: number,
-	/**
-	 *  The dashboard shows the group's hosts on this device (HOST-14). Device-local, and on
-	 *  until turned off.
-	 */
+	/**  Device-local, and on until turned off. */
 	dashboard: boolean,
 };
 
-/**  SSH-16: a saved host's open connection, which its terminal tabs and forwards share. */
 export type HostConnectionView = {
 	host_id: string,
 	/**  The host's name when it connected. */
@@ -1928,7 +1595,6 @@ export type HostConnectionView = {
 	failed: FailedForwardView[],
 };
 
-/**  One of a host's environment variables (SSH-14). */
 export type HostEnvVar = {
 	name: string,
 	value: string,
@@ -1942,7 +1608,7 @@ export type HostInput = {
 	port: number,
 	username: string,
 	auth_kind: AuthKind,
-	/**  `None` keeps the saved password (HOST-08). */
+	/**  `None` keeps the saved password. */
 	password: string | null,
 	key_id: string | null,
 	group_id: string | null,
@@ -1953,9 +1619,9 @@ export type HostInput = {
 	/**  Required when `proxy_mode` is `proxy`, ignored otherwise. */
 	proxy_id: string | null,
 	note: string,
-	/**  At most 16 KB of UTF-8 (AI-37). */
+	/**  At most 16 KB of UTF-8. */
 	ai_notes: string,
-	/**  Names are trimmed; see `hatoba_core::model::check_host_env` for the rules (SSH-14). */
+	/**  Names are trimmed; see `hatoba_core::model::check_host_env` for the rules. */
 	env: HostEnvVar[],
 };
 
@@ -1968,7 +1634,7 @@ export type HostKeyPrompt = {
 	fingerprint: string,
 	/**
 	 *  `new`: the first connection (TOFU). `changed`: the fingerprint differs from the saved one,
-	 *  and the connection is blocked (SSH-04).
+	 *  and the connection is blocked.
 	 */
 	kind: HostKeyPromptKind,
 	known_fingerprint: string | null,
@@ -1984,56 +1650,45 @@ export type HostView = {
 	port: number,
 	username: string,
 	auth_kind: AuthKind,
-	/**  A password is saved (HOST-08: it can be replaced but never read back). */
+	/**  It can be replaced but never read back. */
 	has_password: boolean,
 	key_id: string | null,
 	group_id: string | null,
 	tags: string[],
 	favorite: boolean,
-	/**
-	 *  The place in the hosts page's custom order (HOST-16), shared with Telnet hosts: lower comes
-	 *  first, and 0 (no place yet) after every place.
-	 */
+	/**  Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place. */
 	sort: number,
 	jump_host_id: string | null,
-	/**  SSH-13. With a jump host, the jump host's choice applies instead. */
+	/**  With a jump host, the jump host's choice applies instead. */
 	proxy_mode: ProxyMode,
 	/**  The saved proxy, when `proxy_mode` is `proxy`. */
 	proxy_id: string | null,
 	note: string,
-	/**  What the AI assistant is told about the host (AI-37). */
+	/**  What the AI assistant is told about the host. */
 	ai_notes: string,
 	updated_at: number,
-	/**  Device-local, never synced (HOST-06). */
+	/**  Device-local, never synced. */
 	last_connected_at: number | null,
 	/**
-	 *  The server's operating system from its SSH identification string on the last connection
-	 *  from this device, such as `ubuntu` (HOST-11). Device-local, like `last_connected_at`.
+	 *  The server's operating system from its SSH identification string on the last connection from
+	 *  this device, such as `ubuntu`. Device-local, like `last_connected_at`.
 	 */
 	os: string | null,
 	/**
-	 *  The host's terminals show the server's resource usage on this device (TERM-12).
+	 *  The host's terminals show the server's resource usage on this device.
 	 *  Device-local, like `last_connected_at`, and off until turned on.
 	 */
 	show_stats: boolean,
-	/**
-	 *  The dashboard shows the host on this device (HOST-14). Device-local, like
-	 *  `last_connected_at`, and on until turned off.
-	 */
+	/**  Device-local, like `last_connected_at`, and on until turned off. */
 	dashboard: boolean,
-	/**  Environment variables the terminal asks the server to set (SSH-14). */
+	/**  Environment variables the terminal asks the server to set. */
 	env: HostEnvVar[],
 };
 
-/**
- *  The orders of the hosts page: the latest connection, the name, the address, the custom order
- *  (HOST-16), and the resource usage orders (HOST-14).
- */
 export type HostsSort = "recent" | "name" | "address" | "custom" | "status" | "cpu" | "memory" | "disk" | "network" | "uptime";
 
 export type HostsView = "list" | "cards";
 
-/**  A host an import can create. */
 export type ImportCandidate = {
 	/**  Identifies it within the source, for `hosts_import`. */
 	id: string,
@@ -2085,12 +1740,11 @@ export type ImportResult = {
 	warnings: string[],
 };
 
-/**  Where a host import reads from (SSH-11, SSH-12, SSH-15). */
 export type ImportSource = "ssh_config" | "xshell" | "finalshell" | "mobaxterm" | "putty" | "securecrt" | "tabby";
 
 export type ItemType = "host" | "telnet_host" | "group" | "key" | "known_host" | "forward" | "snippet" | "proxy" | "ai_provider" | "search_provider" | "ai_conversation" | "ai_message" | "skill" | "skill_file" | "mcp_server" | "ai_memory" | "settings";
 
-export type KeyAlgorithm = "ed25519" | "ecdsa" | "rsa";
+export type KeyAlgorithm = "ed25519" | "ecdsa" | "rsa" | "mldsa44_ed25519" | "mldsa87_p384";
 
 export type KeyGenerateInput = {
 	name: string,
@@ -2121,13 +1775,13 @@ export type KeyView = {
 	has_passphrase: boolean,
 	created_at: number,
 	updated_at: number,
-	/**  IDs of the hosts that use this key (KEY-03, KEY-05). */
+	/**  IDs of the hosts that use this key. */
 	used_by: string[],
 };
 
 export type Language = "system" | "zh-CN" | "zh-TW" | "en" | "ja";
 
-/**  A second launch handed its arguments to this window (HOST-13); `launch_take` returns them. */
+/**  A second launch handed its arguments to this window; `launch_take` returns them. */
 export type LaunchEvent = null;
 
 export type LocalOpenOptions = {
@@ -2141,90 +1795,74 @@ export type LocalPrefs = {
 	appearance: Appearance,
 	density: Density,
 	/**
-	 *  TERM-13: the interface zoom in percent, one of [`crate::platform::window::ZOOM_STEPS`]. Kept
-	 *  per device, since the right size depends on the screen.
+	 *  The interface zoom in percent, one of [`crate::platform::window::ZOOM_STEPS`]. Kept per
+	 *  device, since the right size depends on the screen.
 	 */
 	ui_zoom: number,
-	/**  HOST-10: the TCP reachability dots. */
+	/**  The TCP reachability dots. */
 	host_probe: boolean,
 	/**
-	 *  Check GitHub for a newer release once after the first unlock of each launch (spec §11).
+	 *  Check GitHub for a newer release once after the first unlock of each launch.
 	 *  On by default; the request carries no identifier.
 	 */
 	auto_update_check: boolean,
-	/**  AI-16: the permission mode new conversations start in on this device. */
+	/**  The permission mode new conversations start in on this device. */
 	ai_permission_mode: AiPermissionMode,
-	/**  AI-16: the user confirmed the first switch to bypass on this device. */
+	/**  The user confirmed the first switch to bypass on this device. */
 	ai_bypass_confirmed: boolean,
 	/**
-	 *  AI-07: a system notification when a conversation finishes a turn or waits for approval
+	 *  A system notification when a conversation finishes a turn or waits for approval
 	 *  while the window is not focused.
 	 */
 	ai_notifications: boolean,
-	/**  The AI panel is open (§9). */
 	ai_panel_open: boolean,
 	/**  The AI panel's width in CSS pixels. */
 	ai_panel_width: number,
-	/**  SSH-13: the proxy that hosts set to the device default connect through, on this device. */
+	/**  The proxy that hosts set to the device default connect through, on this device. */
 	default_proxy_id: string | null,
 	/**
-	 *  SSH-13: the proxy that Hatoba's own connections (sync, the AI assistant and the update
-	 *  check) go through on this device; the system proxy while `None` or once it is deleted.
+	 *  The proxy that Hatoba's own connections (sync, the AI assistant and the update check) go
+	 *  through on this device; the system proxy while `None` or once it is deleted.
 	 */
 	app_proxy_id: string | null,
-	/**  SEC-02: minutes without input before the vault locks; 0 never locks. */
+	/**  0 never locks. */
 	auto_lock_minutes: number,
-	/**  SEC-02: lock the vault when the computer sleeps. */
 	lock_on_sleep: boolean,
-	/**  SEC-03: disconnect the SSH sessions, and end the local shells, when the vault locks. */
+	/**  Disconnect the SSH sessions, and end the local shells, when the vault locks. */
 	lock_disconnects_sessions: boolean,
-	/**  SEC-08: seconds until a copied password is cleared from the clipboard; 0 never clears it. */
+	/**  0 never clears it. */
 	clipboard_clear_secs: number,
-	/**  HOST-05: the hosts page lists the hosts or shows them as cards. */
 	hosts_view: HostsView,
 	/**
-	 *  HOST-05, HOST-16: the order of the hosts page. A resource usage order applies while
-	 *  resource usage shows (HOST-14); the latest connection comes first otherwise.
+	 *  A resource usage order applies while resource usage shows; the latest connection comes first
+	 *  otherwise.
 	 */
 	hosts_sort: HostsSort,
-	/**
-	 *  HOST-14: the hosts page shows resource usage, which reads the listed hosts in the
-	 *  background.
-	 */
+	/**  Reads the listed hosts in the background. */
 	hosts_stats: boolean,
-	/**  HOST-14: the resource usage columns turned off. */
+	/**  The resource usage columns turned off. */
 	dashboard_hidden_columns: string[],
-	/**  HOST-14: seconds between readings, 1 to 60. */
+	/**  1 to 60. */
 	dashboard_interval_secs: number,
-	/**
-	 *  HOST-14: the CPU, memory and disk use, in percent, past which a value stands out; 0
-	 *  turns one off.
-	 */
+	/**  The CPU, memory and disk use, in percent, past which a value stands out; 0 turns one off. */
 	dashboard_cpu_alert: number,
 	dashboard_mem_alert: number,
 	dashboard_disk_alert: number,
-	/**  WIN-10: what the window's close button does on Windows and Linux. */
+	/**  On Windows and Linux. */
 	close_action: CloseAction,
 	/**
-	 *  LOCAL-02: the shell new local tabs run on this device, by its id; the system default
-	 *  while `None` or when the shell is gone.
+	 *  The shell new local tabs run on this device, by its id; the system default while `None` or
+	 *  when the shell is gone.
 	 */
 	local_shell: string | null,
-	/**
-	 *  SFTP-05: the program that edits remote files on this device; the app the system opens each
-	 *  kind of file with while `None`.
-	 */
+	/**  The app the system opens each kind of file with while `None`. */
 	sftp_editor: string | null,
 };
 
-/**  What kind of shell a local tab runs (§7.5). */
-export type LocalShellKind = 
-/**  A shell of macOS or Linux. */
-"unix" | 
+export type LocalShellKind = "unix" | 
 /**  PowerShell 7 or Windows PowerShell. */
 "powershell" | "cmd" | "git_bash" | "wsl";
 
-/**  A shell this computer can run in a local tab (LOCAL-02). */
 export type LocalShellView = {
 	/**
 	 *  Stable on this device: `pwsh`, `powershell`, `cmd`, `git-bash` or `wsl:<distribution>` on
@@ -2258,7 +1896,6 @@ export type McpImportSkipped = {
 	reason: string,
 };
 
-/**  A value for one argument of an MCP prompt (AI-50). */
 export type McpPromptArgumentInput = {
 	name: string,
 	value: string,
@@ -2271,8 +1908,8 @@ export type McpPromptArgumentView = {
 };
 
 /**
- *  A server's prompt (AI-50): the `/` menu offers it as `/mcp__<server>__<prompt>`, which the
- *  panel names across the servers a conversation uses, as tool names are (AI-30).
+ *  A server's prompt: the `/` menu offers it as `/mcp__<server>__<prompt>`, which the panel
+ *  names across the servers a conversation uses, as tool names are.
  */
 export type McpPromptView = {
 	/**  The prompt's name on its server. */
@@ -2282,18 +1919,13 @@ export type McpPromptView = {
 	arguments: McpPromptArgumentView[],
 };
 
-/**  What the approval card of a `call_mcp_tool` call needs (AI-45). */
 export type McpProxyInfo = {
-	/**
-	 *  The tool the call names, as `mcp_tool_info` gives a direct call's; null when the
-	 *  conversation has no tool of that name or its server was deleted.
-	 */
+	/**  Null when the conversation has no tool of that name or its server was deleted. */
 	tool: McpToolInfo | null,
 	/**  False when the call cannot run: it then gets its error result without asking. */
 	runs: boolean,
 };
 
-/**  A server's resource (AI-51), which the `@` menu offers. */
 export type McpResourceView = {
 	uri: string,
 	name: string,
@@ -2319,20 +1951,20 @@ export type McpServerInput = {
 export type McpServerState = "stopped" | "starting" | "running" | "failed";
 
 /**
- *  A server's live state (AI-32), also pushed as `ai://mcp-status` on every change. The stderr
+ *  A server's live state, also pushed as `ai://mcp-status` on every change. The stderr
  *  lines stay in memory and are never logged.
  */
 export type McpServerStatus = {
 	server_id: string,
 	state: McpServerState,
 	error: string | null,
-	/**  The last stderr lines of a `stdio` server, kept in memory only (AI-32). */
+	/**  The last stderr lines of a `stdio` server, kept in memory only. */
 	stderr: string[],
 	/**  The tools from the last successful listing. */
 	tools: McpToolView[],
-	/**  The prompts from the last successful listing, which the panel's `/` menu offers (AI-50). */
+	/**  The prompts from the last successful listing, which the panel's `/` menu offers. */
 	prompts: McpPromptView[],
-	/**  The resources from the last successful listing, which the panel's `@` menu offers (AI-51). */
+	/**  The resources from the last successful listing, which the panel's `@` menu offers. */
 	resources: McpResourceView[],
 };
 
@@ -2340,18 +1972,18 @@ export type McpServerView = {
 	id: string,
 	name: string,
 	transport: McpTransportView,
-	/**  Ask even in bypass mode. Synced (AI-31). */
+	/**  Ask even in bypass mode. Synced. */
 	always_ask: boolean,
-	/**  Enabled on this device; a server from another device starts enabled only for `http`. */
+	/**  A server from another device starts enabled only for `http`. */
 	enabled: boolean,
-	/**  On this device, every tool of the server runs without asking in manual mode (AI-31). */
+	/**  On this device, every tool of the server runs without asking in manual mode. */
 	always_allow: boolean,
 	/**  On this device, these tools (the server's own names) run without asking in manual mode. */
 	always_allow_tools: string[],
 	updated_at: number,
 };
 
-/**  Shown on the approval card; never changes whether a call asks (AI-31). */
+/**  Shown on the approval card; never changes whether a call asks. */
 export type McpToolAnnotations = {
 	title: string | null,
 	read_only_hint: boolean | null,
@@ -2360,7 +1992,6 @@ export type McpToolAnnotations = {
 	open_world_hint: boolean | null,
 };
 
-/**  The MCP tool behind a name the model called, for the approval card (AI-31). */
 export type McpToolInfo = {
 	server_id: string,
 	server_name: string,
@@ -2369,7 +2000,7 @@ export type McpToolInfo = {
 };
 
 export type McpToolView = {
-	/**  The name offered to the model, `mcp__<server>__<tool>` after cleaning (AI-30). */
+	/**  The name offered to the model, `mcp__<server>__<tool>` after cleaning. */
 	name: string,
 	/**  The server's own tool name. */
 	tool: string,
@@ -2381,7 +2012,7 @@ export type McpToolView = {
 
 export type McpTransportInput = { kind: "stdio"; command: string; args: string[]; env: McpSecretInput[] } | { kind: "http"; url: string; headers: McpSecretInput[] };
 
-/**  Environment and header values never reach the WebView, only their names (AI-29). */
+/**  Environment and header values never reach the WebView, only their names. */
 export type McpTransportView = { kind: "stdio"; command: string; args: string[]; env_keys: string[] } | { kind: "http"; url: string; header_keys: string[] };
 
 /**  One mounted filesystem's space, in bytes, as `df -P` reports it. */
@@ -2395,7 +2026,7 @@ export type MountView = {
 	available: number,
 };
 
-/**  A system notification (AI-07). The WebView sends one only while the window is not focused. */
+/**  The WebView sends one only while the window is not focused. */
 export type NotificationInput = {
 	title: string,
 	body: string,
@@ -2403,9 +2034,9 @@ export type NotificationInput = {
 };
 
 /**
- *  What a notification is about, which a click on it shows: a tab, and in it a conversation
- *  (AI-07), or a saved host whose forwards stopped (FWD-05). The click brings the window back and
- *  sends this to the WebView.
+ *  What a notification is about, which a click on it shows: a tab, and in it a conversation, or
+ *  a saved host whose forwards stopped. The click brings the window back and sends this to the
+ *  WebView.
  */
 export type NotificationTarget = {
 	tab: string | null,
@@ -2413,7 +2044,6 @@ export type NotificationTarget = {
 	host_id: string | null,
 };
 
-/**  A package manager that installs Hatoba from the GitHub release and updates it itself. */
 export type PackageManager = "scoop" | 
 /**  The `hatoba-bin` package in the Arch User Repository. */
 "aur" | 
@@ -2436,18 +2066,15 @@ export type ProxyInput = {
 	address: string,
 	port: number,
 	username: string,
-	/**  `None` keeps the saved password, an empty string removes it (as HOST-08). */
+	/**  `None` keeps the saved password, an empty string removes it. */
 	password: string | null,
 };
 
 export type ProxyKind = "socks5" | "http";
 
-/**  Which proxy a host's connection goes through (SSH-13). */
 export type ProxyMode = 
 /**  This device's default proxy, if it has one. */
-"device_default" | 
-/**  No proxy. */
-"direct" | 
+"device_default" | "direct" | 
 /**  The saved proxy in `proxy_id`. */
 "proxy";
 
@@ -2459,17 +2086,14 @@ export type ProxyView = {
 	port: number,
 	/**  Empty when the proxy needs no sign-in. */
 	username: string,
-	/**  A password is saved (as HOST-08: it can be replaced but never read back). */
+	/**  It can be replaced but never read back. */
 	has_password: boolean,
 	/**  Hosts that name this proxy (not those that use it as the device default). */
 	host_ids: string[],
 	updated_at: number,
 };
 
-/**
- *  A target typed into the hosts search field (quick connect, HOST-12). It is never saved as a
- *  host; once connected it joins the device-local recent list.
- */
+/**  It is never saved as a host; once connected it joins the device-local recent list. */
 export type QuickTarget = {
 	/**  DNS name or IP address, IPv6 without brackets. */
 	address: string,
@@ -2489,7 +2113,6 @@ export type RemoteEditEvent = {
  */
 export type RemoteEditQuitEvent = null;
 
-/**  SFTP-05: where the copy of a file edited in a local editor stands. */
 export type RemoteEditState = 
 /**  The server has the copy's content. */
 "saved" | 
@@ -2500,7 +2123,6 @@ export type RemoteEditState =
 /**  The file changed on the server since it was downloaded or uploaded. */
 "conflict";
 
-/**  SFTP-05: a remote file being edited in a local editor. */
 export type RemoteEditView = {
 	edit_id: string,
 	/**  The terminal tab it was opened from, whose connection it uploads over. */
@@ -2520,7 +2142,6 @@ export type RemoteEditView = {
 
 export type RightClick = "copy_paste" | "menu";
 
-/**  A forward running on its host's connection. */
 export type RunningForwardView = {
 	forward_id: string,
 	/**  Its rule's name, kept current while it runs; empty for none. */
@@ -2554,7 +2175,6 @@ export type SearchProviderInput = {
 	api_key: string | null,
 };
 
-/**  The backend of `web_search` (AI-14). */
 export type SearchProviderView = {
 	id: string,
 	kind: SearchKind,
@@ -2564,10 +2184,7 @@ export type SearchProviderView = {
 	updated_at: number,
 };
 
-/**
- *  One reading of a server's resource usage (TERM-12). Sizes are in bytes and rates in bytes
- *  per second; what the server did not report is `None`.
- */
+/**  Sizes are in bytes and rates in bytes per second; what the server did not report is `None`. */
 export type ServerStatsView = {
 	/**  Busy share of all CPUs since the previous reading, 0 to 100; `None` in the first one. */
 	cpu_percent: number | null,
@@ -2595,12 +2212,11 @@ export type ServerStatsView = {
 	net_tx_total: number | null,
 	/**
 	 *  Every mounted filesystem that stores files, each device once, at most 32; only on the
-	 *  dashboard (HOST-14), refreshed every fifth reading.
+	 *  dashboard, refreshed every fifth reading.
 	 */
 	mounts: MountView[],
 };
 
-/**  What command suggestions take from the server of an SSH tab (TERM-16). */
 export type ServerSuggestionsView = {
 	/**  The shell's own history, newest first, each command once: the login shell's history first. */
 	history: string[],
@@ -2612,7 +2228,7 @@ export type SessionState = "connecting" | "connected" | "disconnected" | "failed
 
 export type SessionStateEvent = {
 	session_id: string,
-	/**  `None` for a quick-connect session (HOST-12). */
+	/**  `None` for a quick-connect session. */
 	host_id: string | null,
 	state: SessionState,
 	/**  The connection's round-trip time, once connected. */
@@ -2630,7 +2246,7 @@ export type SettingsPatch = {
 	terminal?: TerminalSettingsPatch,
 };
 
-/**  The synced settings item (spec §5.1 `Settings`). */
+/**  The synced settings item (§5.1 `Settings`). */
 export type SettingsView = {
 	terminal: TerminalSettings,
 };
@@ -2640,7 +2256,7 @@ export type SkillDetail = {
 	/**  `SKILL.md` without its frontmatter. */
 	body: string,
 	files: SkillFileView[],
-	/**  Other frontmatter fields, kept for export. They change nothing (AI-27). */
+	/**  Other frontmatter fields, kept for export. They change nothing. */
 	frontmatter_keys: string[],
 };
 
@@ -2650,7 +2266,7 @@ export type SkillFileView = {
 	content: string,
 };
 
-/**  What an import would save, shown before saving (AI-27). Importable when `issues` is empty. */
+/**  Importable when `issues` is empty. */
 export type SkillImportPreview = {
 	/**  `None` when `SKILL.md` is missing or unreadable. */
 	name: string | null,
@@ -2663,7 +2279,7 @@ export type SkillImportPreview = {
 	issues: SkillIssue[],
 	/**  A saved skill with the same name, which the user may replace (or rename the new one). */
 	existing_id: string | null,
-	/**  The name is the built-in skill's (AI-34): the skill can be imported only under another. */
+	/**  The name is the built-in skill's: the skill can be imported only under another. */
 	reserved_name: boolean,
 };
 
@@ -2678,7 +2294,6 @@ export type SkillInput = {
 	files: SkillFileView[],
 };
 
-/**  Why a skill cannot be imported or saved (AI-27). */
 export type SkillIssue = { kind: "missing_skill_md" } | { kind: "invalid_frontmatter"; detail: string } | { kind: "invalid_name"; name: string } | { kind: "missing_description" } | { kind: "description_too_long"; chars: number } | { kind: "file_too_large"; path: string; size: number } | { kind: "unsafe_path"; path: string } | { kind: "too_many_files"; count: number } | 
 /**  More than 5 MB in total. */
 { kind: "too_large"; bytes: number };
@@ -2693,17 +2308,15 @@ export type SkillView = {
 	updated_at: number,
 };
 
-export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth_failed" | "host_key_rejected" | "key_parse" | "disconnected" | "protocol" | "io" | "channel" | "sftp" | "cancelled" | 
-/**  SSH-13: the proxy could not be reached. */
-"proxy_unreachable" | 
-/**  SSH-13: the proxy wants a username and password, or did not accept them. */
+export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth_failed" | "host_key_rejected" | "key_parse" | "disconnected" | "protocol" | "io" | "channel" | "sftp" | "cancelled" | "proxy_unreachable" | 
+/**  The proxy wants a username and password, or did not accept them. */
 "proxy_auth" | 
-/**  SSH-13: the proxy did not open the connection to the server. */
+/**  The proxy did not open the connection to the server. */
 "proxy" | 
-/**  SSH-13: the host or the device default names a proxy that was deleted. */
+/**  The host or the device default names a proxy that was deleted. */
 "proxy_missing" | "other";
 
-/**  Device-local state of the home tab's GitHub star prompt (spec §9; never synced). */
+/**  Device-local state of the home tab's GitHub star prompt, never synced. */
 export type StarPrompt = {
 	/**  When this device first read the state, Unix ms. The prompt waits a day from then. */
 	first_seen_at: number,
@@ -2711,10 +2324,7 @@ export type StarPrompt = {
 	done: boolean,
 };
 
-/**  Streamed on the channel of `ssh_stats_start` (TERM-12). */
-export type StatsEvent = 
-/**  A reading, one per interval. */
-{ kind: "stats"; stats: ServerStatsView } | 
+export type StatsEvent = { kind: "stats"; stats: ServerStatsView } | 
 /**
  *  The server runs neither Linux nor macOS; the last event. `system` is its name, such as
  *  `FreeBSD`, or empty when unknown.
@@ -2745,9 +2355,8 @@ export type SyncStatus = {
 	database: string | null,
 	state: SyncState,
 	last_synced_at: number | null,
-	/**  Local changes not pushed yet. */
 	pending: number,
-	/**  Automatically resolved conflicts not reviewed yet (§6.4). */
+	/**  Automatically resolved conflicts not reviewed yet. */
 	conflicts: number,
 	auto_sync: boolean,
 	message: string | null,
@@ -2786,7 +2395,7 @@ export type TelnetHostInput = {
 	address: string,
 	port: number,
 	username: string,
-	/**  `None` keeps the saved password (HOST-08); empty removes it. */
+	/**  `None` keeps the saved password; empty removes it. */
 	password: string | null,
 	group_id: string | null,
 	tags: string[],
@@ -2795,36 +2404,36 @@ export type TelnetHostInput = {
 	/**  Required when `proxy_mode` is `proxy`, ignored otherwise. */
 	proxy_id: string | null,
 	note: string,
-	/**  At most 16 KB of UTF-8 (AI-37). */
+	/**  At most 16 KB of UTF-8. */
 	ai_notes: string,
 };
 
-/**  A Telnet host (TELNET-01). Its password never leaves Rust: only whether one is saved. */
+/**  Its password never leaves Rust: only whether one is saved. */
 export type TelnetHostView = {
 	id: string,
 	name: string,
 	address: string,
 	port: number,
-	/**  Typed at the login prompt; empty to type it by hand (TELNET-03). */
+	/**  Empty to type it by hand. */
 	username: string,
 	has_password: boolean,
 	group_id: string | null,
 	tags: string[],
 	favorite: boolean,
-	/**  The place in the hosts page's custom order, as for SSH hosts (HOST-16). */
+	/**  The place in the hosts page's custom order, as for SSH hosts. */
 	sort: number,
 	proxy_mode: ProxyMode,
 	proxy_id: string | null,
 	note: string,
 	ai_notes: string,
 	updated_at: number,
-	/**  Device-local, as for SSH hosts (HOST-06). */
+	/**  Device-local, as for SSH hosts. */
 	last_connected_at: number | null,
 };
 
 /**
  *  One terminal frame on the per-session channel: tag byte + payload. Sent through Tauri's raw
- *  binary IPC path (an `ArrayBuffer` in the WebView), never as a JSON number array (§10.3).
+ *  binary IPC path (an `ArrayBuffer` in the WebView), never as a JSON number array.
  */
 export type TermFrame = number[];
 
@@ -2837,12 +2446,11 @@ export type TerminalSettings = {
 	light_scheme: string | null,
 	cursor_style: CursorChoice,
 	scrollback: number,
-	/**  WIN-05: PuTTY-style right click, or a context menu. */
+	/**  PuTTY-style right click, or a context menu. */
 	right_click: RightClick,
-	/**  TERM-04: ask before pasting text with line breaks. */
 	confirm_multiline_paste: boolean,
 	/**
-	 *  TERM-14: show the rest of a matching command dimmed after the cursor at a shell prompt.
+	 *  Show the rest of a matching command dimmed after the cursor at a shell prompt.
 	 *  The suggestion list opens with its keys either way.
 	 */
 	suggest_commands: boolean,
@@ -2897,7 +2505,6 @@ export type TransferProgressEvent = {
 
 export type TransferState = "running" | "done" | "failed" | "cancelled";
 
-/**  WIN-10: the tray menu's labels in the app's language, and whether the vault can be locked. */
 export type TrayMenuInput = {
 	open: string,
 	lock: string,
@@ -2909,34 +2516,27 @@ export type TrayMenuInput = {
 	 */
 	update: string | null,
 	can_update: boolean,
-	/**  FWD-05: the heading over the running forwards, and each one's items. */
 	forwards: string,
 	copy_address: string,
 	stop_forward: string,
-	/**  Where a remote forward listens, with `{addr}` for its address on the server (FWD-03). */
+	/**  Where a remote forward listens, with `{addr}` for its address on the server. */
 	on_server: string,
-	/**  What a dynamic forward is (FWD-04). */
 	socks_proxy: string,
 };
 
-/**  WIN-10: the tray menu's **Update to vX.Y.Z** was clicked. */
 export type TrayUpdateEvent = null;
 
-/**  What the update check found (spec §11). */
 export type UpdateCheck = {
 	current_version: string,
-	/**  A release newer than the running version, or `None` when there is none. */
 	update: AvailableUpdate | null,
 };
 
-/**  Sent on the `update_install` channel. */
 export type UpdateProgress = 
 /**  Bytes downloaded so far, and the installer's size when the server sent it. */
 { kind: "downloading"; downloaded: number; total: number | null } | 
 /**  The download passed the signature check. Hatoba closes, and the installer starts it again. */
 { kind: "installing" };
 
-/**  What the "Update Worker" form starts from (§6.7, Upgrades). */
 export type UpgradeDefaults = {
 	/**  The Worker URL in the sync settings. */
 	url: string,
@@ -2957,7 +2557,6 @@ export type UpgradeDefaults = {
 /**  What step 2 of an upgrade found, shown before anything is written. */
 export type UpgradePlan = {
 	worker: UpgradeWorkerAction,
-	/**  The database bound to the Worker. */
 	database_name: string | null,
 	/**  Migrations step 4 applies. */
 	migrations: number,
@@ -2965,7 +2564,6 @@ export type UpgradePlan = {
 	route: boolean,
 	/**  The version the Worker URL reports, when it answers. */
 	version: string | null,
-	/**  The version the upgrade deploys. */
 	bundled: string,
 };
 
@@ -2992,16 +2590,13 @@ export type VaultState = "uninitialized" | "locked" | "unlocked";
 
 export type VaultStatus = {
 	state: VaultState,
-	/**  Consecutive failed unlock attempts (SEC-06). */
+	/**  Consecutive failed unlock attempts. */
 	failed_attempts: number,
 	/**  While throttled, the next attempt is allowed at this time. */
 	retry_at: number | null,
 	sync_kind: SyncKind,
-	/**  Windows Hello or Touch ID is available on this device. */
 	biometric_available: boolean,
-	/**  Biometric unlock is enrolled for this vault. */
 	biometric_enabled: boolean,
-	/**  SEC-11: a PIN is set on this device. */
 	pin_enabled: boolean,
 	/**  The PIN also works after the app restarts. */
 	pin_persist: boolean,
@@ -3010,9 +2605,8 @@ export type VaultStatus = {
 };
 
 /**
- *  Whether the Linux main window shows its painted chrome right now: off while maximized,
- *  fullscreen or tiled, and off without a compositor. The WebView mirrors it to
- *  `:root[data-floating]`; `window_floating` reports the same value.
+ *  Off while maximized, fullscreen or tiled, and off without a compositor. The WebView mirrors it
+ *  to `:root[data-floating]`; `window_floating` reports the same value.
  */
 export type WindowChromeEvent = {
 	floating: boolean,
@@ -3020,7 +2614,6 @@ export type WindowChromeEvent = {
 
 export type WorkerUpdate = {
 	kind: WorkerUpdateKind,
-	/**  The version the Worker reports. */
 	version: string,
 	/**  The version "Update Worker" deploys; `None` in builds without the Worker bundle. */
 	bundled: string | null,
@@ -3034,10 +2627,7 @@ export type WorkerUpdateKind =
 /**  A newer `api` than this app speaks: sync is paused until Hatoba is updated. */
 "app_required";
 
-/**
- *  The interface zoom in effect (TERM-13). Also sent as `window://zoom` when the window moves to a
- *  screen that changes it.
- */
+/**  Also sent as `window://zoom` when the window moves to a screen that changes it. */
 export type ZoomView = {
 	/**  The zoom applied, in percent. */
 	zoom: number,

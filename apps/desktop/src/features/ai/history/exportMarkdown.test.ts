@@ -62,7 +62,7 @@ const entries: AiEntryView[] = [
   { role: "user", entry_id: "u2", created_at: 5, text: "Thanks" },
 ];
 
-describe("Markdown export (AI-25)", () => {
+describe("Markdown export", () => {
   const md = conversationMarkdown(
     { conversation, entries, host: { name: "prod-api", target: "deploy@10.0.0.4:22" } },
     { t, time },
@@ -95,7 +95,7 @@ describe("Markdown export (AI-25)", () => {
     expect(md.endsWith("## You\n\nThanks\n")).toBe(true);
   });
 
-  it("shows a terminal selection sent with a message as a labelled fenced block (AI-10)", () => {
+  it("shows a terminal selection sent with a message as a labelled fenced block", () => {
     const text = composeMessage("What failed?", [makeAttachment("prod-api", "$ make\nmain.c: error ``` here")!]);
     const out = conversationMarkdown(
       { conversation, entries: [{ role: "user", entry_id: "u9", created_at: 1, text }], host: null },
@@ -120,7 +120,7 @@ describe("Markdown export (AI-25)", () => {
     );
   });
 
-  it("shows pasted text and files with their labels, the file named (AI-35)", () => {
+  it("shows pasted text and files with their labels, the file named", () => {
     const file = textFile("/home/kc/nginx.conf", new TextEncoder().encode("server {\n  listen 80;\n}\n"));
     if (!file.ok) throw new Error(file.reason);
     const text = composeMessage("Check these", [makePaste("a\nb\nc")!, file.file]);
@@ -133,7 +133,7 @@ describe("Markdown export (AI-25)", () => {
     );
   });
 
-  it("writes a move to another host or model, or a terminal attached, as a line before the message (AI-05, AI-09)", () => {
+  it("writes a move to another host or model, or a terminal attached, as a line before the message", () => {
     const text = composeMessage(
       "And now?",
       [makePaste("x")!],
@@ -185,7 +185,7 @@ describe("Markdown export (AI-25)", () => {
     expect(out).toBe("# Untitled conversation\n\n- Host: Deleted host\n- Created: T1000\n");
   });
 
-  it("names the quick-connect target a conversation is on, and nothing for a home tab chat (HOST-12)", () => {
+  it("names the quick-connect target a conversation is on, and nothing for a home tab chat", () => {
     const quick = {
       ...conversation,
       host_id: null,

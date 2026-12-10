@@ -1,19 +1,15 @@
-//! The `hatoba` side of a request: it connects to the running app, sends the request, and turns
-//! the frames that come back into output and an exit status.
-
 use std::ffi::OsString;
 use std::io::{self, IsTerminal, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command as Process, Stdio};
 
 use crate::App;
-use crate::args::{Command, Place, SWITCH};
+use crate::args::{Command, Place, SAVE_USAGE, SWITCH};
 use crate::endpoint;
 use crate::protocol::{End, Frame, HostInfo, Op, Request, VERSION};
 
 /// The exit status of `exec` when Hatoba could not run the command, as `ssh` has it.
 const EXEC_FAILED: i32 = 255;
-/// The exit status of `hosts`, `cp` and `memory` when they fail.
 const FAILED: i32 = 1;
 
 pub fn run(app: &App, command: Command) -> i32 {
@@ -52,9 +48,11 @@ pub fn run(app: &App, command: Command) -> i32 {
             mode,
         } => copy(app, source, target, prompt, sudo, mode),
         Command::Memories { host, json } => memory(app, Op::Memories { host, json }),
+        Command::MemoryRead { host, name } => memory(app, Op::MemoryRead { host, name }),
         Command::MemorySave {
             host,
             name,
+            description,
             content,
         } => match content.map_or_else(stdin_text, Ok) {
             Ok(content) => memory(
@@ -62,17 +60,42 @@ pub fn run(app: &App, command: Command) -> i32 {
                 Op::MemorySave {
                     host,
                     name,
+                    description,
                     content,
                 },
             ),
             Err(message) => fail(&message, FAILED),
         },
+        Command::MemoryEdit {
+            host,
+            name,
+            description,
+            old,
+            new,
+        } => {
+            if [&old, &new]
+                .into_iter()
+                .flatten()
+                .any(|text| text.len() > MAX_MEMORY_TEXT)
+            {
+                return fail("<old> or <new> is too long for a memory", FAILED);
+            }
+            memory(
+                app,
+                Op::MemoryEdit {
+                    host,
+                    name,
+                    description,
+                    old,
+                    new,
+                },
+            )
+        }
         Command::MemoryDelete { host, name } => memory(app, Op::MemoryDelete { host, name }),
         Command::Open(args) => open(app, args),
     }
 }
 
-/// A `hatoba memory` request: Hatoba answers with what to print.
 fn memory(app: &App, op: Op) -> i32 {
     let mut stream = match request(app, op) {
         Ok(stream) => stream,
@@ -93,18 +116,16 @@ fn memory(app: &App, op: Op) -> i32 {
     }
 }
 
-/// The most text `hatoba memory save` reads from stdin: more than Hatoba keeps in a memory, which
-/// it says, and what fits a request however it is escaped.
+/// The most text `hatoba memory save` reads from stdin, and the most each text of `hatoba memory
+/// edit` takes: more than Hatoba keeps in a memory, which it says, and what fits a request however
+/// it is escaped, both texts of an edit together.
 const MAX_MEMORY_TEXT: usize = 64 * 1024;
 
-/// The text of a memory from this command's stdin, a pipe or a file as `exec` takes it.
 fn stdin_text() -> Result<String, String> {
     if !passes_stdin() {
-        return Err(
-            "save needs the memory's text, after its name or on stdin: hatoba memory save \
-             --host <host> <name> [<text>]"
-                .into(),
-        );
+        return Err(format!(
+            "save needs the memory's text, after its name or on stdin: {SAVE_USAGE}"
+        ));
     }
     let mut bytes = Vec::new();
     io::stdin()
@@ -318,7 +339,6 @@ fn copy(
                 }
                 eprintln!("hatoba: {text}");
             }
-            // What the server printed while signing in.
             Ok(Some(Frame::Stderr(bytes))) => {
                 if std::mem::take(&mut shown) {
                     eprintln!();
@@ -411,7 +431,6 @@ fn size(bytes: u64) -> String {
     format!("{value:.1} {}", UNITS[unit])
 }
 
-/// The exit status a request ended with, after printing its error.
 fn ended(end: End, failed: i32) -> i32 {
     match end.error {
         Some(message) => fail(&message, failed),
@@ -424,7 +443,6 @@ fn fail(message: &str, status: i32) -> i32 {
     status
 }
 
-/// Connects to the app and sends `op`.
 fn request(app: &App, op: Op) -> Result<Stream, String> {
     let mut stream = connect(app)?;
     let frame = Frame::Request(Request {
@@ -495,7 +513,6 @@ fn connect(app: &App) -> Result<Stream, String> {
     Ok(pipe)
 }
 
-/// Opens Hatoba with the arguments, without waiting for it, as the launcher did (HOST-13).
 fn open(app: &App, args: Vec<OsString>) -> i32 {
     let Some(exe) = main_exe(app) else {
         return fail(
@@ -546,7 +563,6 @@ fn find_main_exe(me: &std::path::Path, main_binary: &str) -> Option<PathBuf> {
         .find(|exe| exe.is_file() && std::fs::canonicalize(exe).is_ok_and(|exe| exe != me))
 }
 
-/// The hosts as a table: name, target and group, with nothing cut short.
 fn table(hosts: &[HostInfo]) -> String {
     let rows: Vec<[String; 3]> =
         std::iter::once(["NAME".to_owned(), "TARGET".to_owned(), "GROUP".to_owned()])
@@ -579,7 +595,6 @@ fn table(hosts: &[HostInfo]) -> String {
     out
 }
 
-/// Columns a terminal gives `text`: two for East Asian wide characters, one for the rest.
 fn width(text: &str) -> usize {
     text.chars()
         .map(|c| {
@@ -598,7 +613,6 @@ mod tests {
     use super::*;
     use crate::protocol::AuthKind;
 
-    /// The copy in `bin` opens the app one folder up, never itself.
     #[test]
     fn the_command_in_bin_finds_the_app_above_it() {
         let dir = std::env::temp_dir().join(format!("hatoba-cli-find-{}", std::process::id()));
@@ -652,7 +666,6 @@ mod tests {
         assert_eq!(size(5 * 1024 * 1024), "5.0 MB");
     }
 
-    /// HOST-15: `hatoba cp` from Git Bash takes the local paths its shell gives it.
     #[cfg(windows)]
     #[test]
     fn msys_paths_become_windows_paths() {
@@ -686,13 +699,26 @@ mod tests {
         assert!(memory_text(vec![0xff, 0xfe]).is_err());
         assert!(memory_text(vec![b'x'; MAX_MEMORY_TEXT]).is_ok());
         assert!(memory_text(vec![b'x'; MAX_MEMORY_TEXT + 1]).is_err());
-        // Escaped at its worst, it still fits a frame.
         let request = Frame::Request(Request {
             version: VERSION,
             op: Op::MemorySave {
                 host: "db".into(),
                 name: "n".into(),
+                description: None,
                 content: "\u{1}".repeat(MAX_MEMORY_TEXT),
+            },
+        });
+        assert!(request.encode().len() < crate::protocol::MAX_FRAME);
+        // A description, as in a save, is as long as the command line lets it be; 200 characters
+        // are the most Hatoba keeps.
+        let request = Frame::Request(Request {
+            version: VERSION,
+            op: Op::MemoryEdit {
+                host: "db".into(),
+                name: "n".into(),
+                description: Some("\u{1}".repeat(200)),
+                old: Some("\u{1}".repeat(MAX_MEMORY_TEXT)),
+                new: Some("\u{1}".repeat(MAX_MEMORY_TEXT)),
             },
         });
         assert!(request.encode().len() < crate::protocol::MAX_FRAME);

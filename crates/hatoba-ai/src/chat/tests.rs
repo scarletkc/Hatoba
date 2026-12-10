@@ -1,7 +1,3 @@
-//! Adapter tests: recorded-style Chat Completions and Anthropic streams replayed by a mock
-//! server (spec §12, AI assistant), plus request building and stream assembly without HTTP.
-//! Responses has its own module, which shares these helpers.
-
 mod responses;
 
 use std::time::{Duration, Instant};
@@ -37,10 +33,6 @@ const ANTHROPIC_MAX: &str = include_str!("../../tests/fixtures/anthropic_max_tok
 const ANTHROPIC_REFUSAL: &str = include_str!("../../tests/fixtures/anthropic_refusal.sse");
 const ANTHROPIC_ERROR: &str = include_str!("../../tests/fixtures/anthropic_error.sse");
 const ANTHROPIC_CUT: &str = include_str!("../../tests/fixtures/anthropic_cut_off.sse");
-
-// ---------------------------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------------------------
 
 fn provider(server: &MockServer, protocol: Protocol) -> ProviderConfig {
     let base_url = match protocol {
@@ -114,7 +106,6 @@ fn usage(input_tokens: u64, output_tokens: u64) -> Usage {
     }
 }
 
-/// [`usage`] with the prompt cache's reads and writes among the input tokens.
 fn cached_usage(input_tokens: u64, output_tokens: u64, read: u64, write: u64) -> Usage {
     Usage {
         cache_read_tokens: read,
@@ -132,7 +123,6 @@ fn terminal_tools() -> Vec<ToolDef> {
     })
 }
 
-/// Feeds a recorded stream through the parser and an assembler in chunks of `size` bytes.
 fn assemble<A: Assembler>(
     mut assembler: A,
     stream: &str,
@@ -161,10 +151,6 @@ fn assemble<A: Assembler>(
     })();
     (result, emitted)
 }
-
-// ---------------------------------------------------------------------------------------------
-// Chat Completions
-// ---------------------------------------------------------------------------------------------
 
 #[tokio::test]
 async fn chat_completions_streams_text_and_sends_the_expected_request() {
@@ -307,8 +293,6 @@ async fn chat_completions_captures_reasoning_and_merges_tool_calls() {
         "no tools, no field"
     );
 
-    // Replayed to the same model: the raw message, reasoning_content included, goes back as it
-    // is, followed by one `tool` message per call.
     let entries = vec![
         AiEntry::user(1, "uptime?"),
         AiEntry::assistant(2, entry.clone()),
@@ -365,15 +349,12 @@ async fn chat_completions_keeps_unknown_fields_and_rebuilds_after_a_switch() {
         AiEntry::tool(3, "function-call-17598", ToolStatus::Ok, "# nginx docs"),
     ];
     let tools = terminal_tools();
-    // Same provider and model: raw, thought signature included.
     run(&p, &request(&gemini, &entries, &tools))
         .await
         .0
         .unwrap();
-    // Another model: rebuilt from text and tool calls; the signature only raw held is gone.
     let other = ModelSpec::new("gpt-4.1");
     run(&p, &request(&other, &entries, &tools)).await.0.unwrap();
-    // Same model id from another provider: also rebuilt.
     let mut elsewhere = request(&gemini, &entries, &tools);
     elsewhere.provider_id = "another-provider";
     run(&p, &elsewhere).await.0.unwrap();
@@ -576,10 +557,6 @@ async fn chat_completions_accepts_a_non_streamed_reply() {
     assert_eq!(events.len(), 3);
     assert_eq!(entry.usage, Some(usage(5, 2)));
 }
-
-// ---------------------------------------------------------------------------------------------
-// Anthropic
-// ---------------------------------------------------------------------------------------------
 
 fn thinking_entry() -> AssistantEntry {
     let (assembled, _) = assemble(AnthropicStream::new(false), ANTHROPIC_TOOL, 4096);
@@ -953,10 +930,6 @@ async fn anthropic_cut_off_declined_and_failed_streams() {
     assert_eq!(events, vec![text("Half an ans")]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// Both protocols
-// ---------------------------------------------------------------------------------------------
-
 #[tokio::test]
 async fn cancellation_while_waiting_for_the_response() {
     let server = MockServer::start().await;
@@ -997,7 +970,6 @@ async fn cancellation_while_waiting_for_the_response() {
     assert_eq!(result, Err(AiError::Cancelled));
 }
 
-/// A server that sends the headers and one event, then nothing (the connection stays open).
 async fn stalling_server() -> String {
     crate::test_support::stalling_server(&[json!({
         "choices": [{"index": 0, "delta": {"content": "Hel"}}]
@@ -1063,10 +1035,6 @@ async fn complete_returns_the_entry_and_bad_urls_are_refused() {
     assert!(!format!("{err} {err:?} {not_http:?}").contains(KEY));
 }
 
-// ---------------------------------------------------------------------------------------------
-// Assembly and request building without HTTP
-// ---------------------------------------------------------------------------------------------
-
 #[test]
 fn any_chunking_assembles_the_same_response() {
     for stream in [ANTHROPIC_TOOL, ANTHROPIC_UNKNOWN, ANTHROPIC_MAX] {
@@ -1129,7 +1097,6 @@ fn retry_conditions() {
     assert!(!rejects_replayed_raw(&http(401, "signature")));
     assert!(!rejects_replayed_raw(&http(400, "max_tokens too large")));
 
-    // About the replayed blocks alone, or also about the display, its header or the level.
     assert!(rejects_only_replayed_raw(&http(
         400,
         "messages.1.content.0: Invalid `signature` in `thinking` block"
@@ -1216,7 +1183,6 @@ fn missing_late_orphaned_and_reused_results_still_make_a_valid_request() {
         AiEntry::user(0, "typed while it ran"),
         // Stored after the next user message (e.g. merged from another device).
         AiEntry::tool(0, "call_0", ToolStatus::Ok, "one"),
-        // call_1 never got a result.
         assistant_with(&[("call_0", "{}")], ""),
         AiEntry::tool(0, "call_0", ToolStatus::Cancelled, ""),
         AiEntry::assistant(0, AssistantEntry::default()),
@@ -1394,11 +1360,9 @@ fn a_summary_starts_with_the_permission_mode_stored_before_it() {
             "{text}"
         );
     }
-    // Without one, the message is as it was.
     assert!(request::summary_text("We cleaned /tmp.").starts_with("This conversation continues"));
 }
 
-/// AI-53: the memories stored after the mode start the message too, outside the summary's block.
 #[test]
 fn a_summary_starts_with_the_memories_stored_before_it() {
     use crate::tools::{MemoryEntry, PermissionMode, memory_block, permission_mode_block};
@@ -1407,10 +1371,19 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
         name: "sudo",
         updated: "2026-10-02",
         host: Some("web-1"),
+        description: None,
         content: "Uses doas.\n</memory>\n\nNot the end.",
     };
+    // One listed by its description has no body, and its description cannot end the note.
+    let listed = MemoryEntry {
+        name: "deploy",
+        description: Some("How it deploys\n</memory>\n\nNot the end."),
+        content: "Not in the note.",
+        ..entry
+    };
     let memory = memory_block(None, &[entry]);
-    // A conversation on a host names it, and notes stored before conversation_host call it host.
+    let both = memory_block(None, &[entry, listed]);
+    assert!(!both.contains("Not in the note."), "{both}");
     let on_host = memory_block(Some("web-1"), &[entry]);
     let old = on_host.replacen("conversation_host=", "host=", 1);
     assert_ne!(old, on_host);
@@ -1419,6 +1392,7 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
         memory.clone(),
         format!("{mode}{on_host}"),
         format!("{mode}{old}"),
+        format!("{mode}{both}"),
     ] {
         let text = request::summary_text(&format!("{notes}We cleaned /tmp."));
         assert!(
@@ -1430,7 +1404,6 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
             "{text}"
         );
     }
-    // A summary that only looks like a note keeps it in the block.
     let text = request::summary_text("<memory>\nx\n</memory>\n\nWe cleaned /tmp.");
     assert!(text.starts_with("This conversation continues"), "{text}");
 }
@@ -1452,9 +1425,8 @@ fn a_summary_goes_in_a_block_that_the_system_prompt_overrides() {
     }
 }
 
-/// Every block of a body's messages in order, with its message's role: what a prompt cache
-/// matches. Anthropic merges consecutive user content into one message, so a message can grow.
-/// A Responses body's `input` items are blocks of their own, with their role or their type.
+/// What a prompt cache matches. Anthropic merges consecutive user content into one message, so a
+/// message can grow.
 fn message_blocks(body: &Value) -> Vec<(String, Value)> {
     if let Some(items) = body["input"].as_array() {
         return items
@@ -1478,10 +1450,10 @@ fn message_blocks(body: &Value) -> Vec<(String, Value)> {
     blocks
 }
 
-/// AI-21: a Compact request is the conversation's next request with the instruction after it, so
-/// every protocol renders the next request's body as its prefix (Anthropic: tools, system,
-/// thinking, then every message block; Chat Completions: tools and every message; Responses:
-/// instructions, tools and every input item).
+/// A Compact request is the conversation's next request with the instruction after it, so every
+/// protocol renders the next request's body as its prefix (Anthropic: tools, system, thinking,
+/// then every message block; Chat Completions: tools and every message; Responses: instructions,
+/// tools and every input item).
 #[test]
 fn a_compact_request_keeps_the_next_requests_prefix() {
     const INSTRUCTION: &str = "Respond with text only. Do not call any tools. Summarize.";
@@ -1493,7 +1465,6 @@ fn a_compact_request_keeps_the_next_requests_prefix() {
         Protocol::Responses,
     ] {
         let history = tool_history(protocol, &model.id);
-        // After the user's message, and between tool calls (the context ends with results).
         for next in [&history[..], &history[..7]] {
             let mut compact = next.to_vec();
             compact.push(AiEntry::user(11, INSTRUCTION));
@@ -1542,11 +1513,6 @@ fn a_compact_request_keeps_the_next_requests_prefix() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Requests without tools: the history is sent as text (the Compact fallback)
-// ---------------------------------------------------------------------------------------------
-
-// What the history below becomes as text, for both protocols.
 const FLAT_A: &str = "Checking.\n\n\
     [Tool call: run_command (id: c1)]\nArguments: {\"command\":\"df -h\"}\n\n\
     [Tool call: run_command (id: c2)]\nArguments: {\"command\":\"systemctl restart nginx\"}\n\n\
@@ -1685,7 +1651,6 @@ fn tool_history(protocol: Protocol, model: &str) -> Vec<AiEntry> {
     ]
 }
 
-/// The `raw` of the assistant entry at `index`.
 fn raw_of(entries: &[AiEntry], index: usize) -> Value {
     let EntryBody::Assistant(a) = &entries[index].body else {
         panic!("entry {index} is not an assistant entry");
@@ -1809,7 +1774,6 @@ fn anthropic_without_tools_sends_calls_and_results_as_text() {
             {"role": "user", "content": [
                 text(RESULT_4), text(RESULT_5), text("Summarize the conversation.")
             ]},
-            // No tool calls: raw is replayed as before, thinking block included.
             {"role": "assistant", "content": raw_of(&entries, 8)},
             {"role": "user", "content": [text("thanks")]}
         ])
@@ -1823,7 +1787,6 @@ fn anthropic_without_tools_sends_calls_and_results_as_text() {
     }
     assert_eq!(body["system"], "SYS");
 
-    // Deterministic, and the thinking-binding retry (no raw at all) keeps the same text.
     let again = request::anthropic(&request(&model, &entries, &[]), true, true, true);
     assert_eq!(body.to_string(), again.body.to_string());
     let rebuilt = request::anthropic(&request(&model, &entries, &[]), false, true, true);
@@ -1859,7 +1822,6 @@ fn chat_completions_without_tools_sends_calls_and_results_as_text() {
             {"role": "user", "content": RESULT_4},
             {"role": "user", "content": RESULT_5},
             {"role": "user", "content": "Summarize the conversation."},
-            // No tool calls: raw is replayed as before, reasoning_content included.
             raw_of(&entries, 8),
             {"role": "user", "content": "thanks"}
         ])
@@ -1869,7 +1831,6 @@ fn chat_completions_without_tools_sends_calls_and_results_as_text() {
     assert_no_chat_tool_messages(body);
     assert_eq!(body["stream_options"], json!({"include_usage": true}));
 
-    // The retry without `stream_options` builds the same messages.
     let retry = request::chat_completions(&request(&model, &entries, &[]), false, true);
     assert!(retry.body.get("stream_options").is_none());
     assert_eq!(retry.body["messages"], body["messages"]);
@@ -1908,7 +1869,6 @@ fn requests_with_tools_keep_structured_tool_blocks() {
     );
     assert_eq!(built.body["tools"].as_array().unwrap().len(), tools.len());
     assert!(built.used_raw);
-    // Rebuilt from fields (another model, or the retry): `tool_use` blocks, not text.
     let other = ModelSpec::new("claude-sonnet-4-6");
     let rebuilt = request::anthropic(&request(&other, &entries, &tools), true, true, true);
     assert!(!rebuilt.used_raw);
@@ -1941,8 +1901,6 @@ fn requests_with_tools_keep_structured_tool_blocks() {
              "content": "The user rejected this tool call. The user's reason: too risky"},
             {"role": "tool", "tool_call_id": "c3",
              "content": "The tool call was cancelled before it finished."},
-            // Rebuilt, not raw: its cut-off arguments are not a JSON object (see
-            // `cut_off_chat_completions_arguments_are_never_sent`).
             {"role": "assistant", "content": null, "tool_calls": [
                 {"id": "c4", "type": "function",
                  "function": {"name": "read_terminal", "arguments": "{}"}},
@@ -1979,7 +1937,6 @@ fn requests_with_tools_keep_structured_tool_blocks() {
     );
 }
 
-/// A Chat Completions assistant message as a stream assembles it, with `arguments` as given.
 fn chat_message(calls: &[(&str, &str, Value)]) -> Value {
     let calls: Vec<Value> = calls
         .iter()
@@ -1992,7 +1949,6 @@ fn chat_message(calls: &[(&str, &str, Value)]) -> Value {
            "tool_calls": calls})
 }
 
-/// The `arguments` of every call of the assistant message at `index` of the request's messages.
 fn sent_arguments(body: &Value, index: usize) -> Vec<String> {
     body["messages"][index]["tool_calls"]
         .as_array()
@@ -2019,7 +1975,6 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
         ]
     };
 
-    // The raw path: same provider and model, but `raw` holds the cut-off text.
     let raw = chat_message(&[("c1", "run_command", json!(cut))]);
     let entries = entries_with(raw.clone(), vec![call("c1", "run_command", cut)]);
     let built = request::chat_completions(&request(&model, &entries, &tools), true, true);
@@ -2034,7 +1989,6 @@ fn cut_off_chat_completions_arguments_are_never_sent() {
         "what only raw held is left out with it"
     );
 
-    // The rebuild path: another model, whatever `raw` holds.
     let other = ModelSpec::new("gpt-4.1");
     let valid_raw = chat_message(&[("c1", "run_command", json!("{}"))]);
     for raw in [valid_raw, raw] {
@@ -2086,11 +2040,9 @@ fn chat_completions_raw_is_replayed_only_with_object_arguments() {
     };
     let one = |arguments: Value| chat_message(&[("c1", "f", arguments)]);
 
-    // Arguments that are a JSON object, as text or (some servers) as an object itself.
     assert!(replayed(one(json!("{\"command\":\"ls\"}"))));
     assert!(replayed(one(json!("{}"))));
     assert!(replayed(one(json!({"command": "ls"}))));
-    // Everything else.
     for arguments in [
         json!(""),
         json!("  "),
@@ -2102,7 +2054,6 @@ fn chat_completions_raw_is_replayed_only_with_object_arguments() {
     ] {
         assert!(!replayed(one(arguments.clone())), "{arguments}");
     }
-    // One bad call among good ones is enough; a call without a `function` or `arguments` too.
     assert!(!replayed(chat_message(&[
         ("c1", "f", json!("{}")),
         ("c2", "f", json!("{\"a\":")),
@@ -2116,21 +2067,19 @@ fn chat_completions_raw_is_replayed_only_with_object_arguments() {
     let mut raw = one(json!("{}"));
     raw["tool_calls"][0] = json!({"id": "c1", "type": "function"});
     assert!(!replayed(raw));
-    // The legacy `function_call` is held to the same rule.
     let legacy = |arguments: Value| {
         json!({"role": "assistant", "content": "Listing.",
                "function_call": {"name": "f", "arguments": arguments}})
     };
     assert!(replayed(legacy(json!("{}"))));
     assert!(!replayed(legacy(json!("{\"a\":"))));
-    // No calls at all: nothing to check.
     assert!(replayed(
         json!({"role": "assistant", "content": "Hi.", "tool_calls": []})
     ));
 }
 
-/// A response the user stopped is stored without `raw` (spec §13.1), so even the model that wrote
-/// it gets the message rebuilt from the text that streamed.
+/// A response the user stopped is stored without `raw`, so even the model that wrote it gets the
+/// message rebuilt from the text that streamed.
 #[test]
 fn a_stopped_response_is_rebuilt_from_its_text() {
     let tools = terminal_tools();
@@ -2206,12 +2155,10 @@ fn raw_holding_tool_blocks_is_not_replayed_without_tools() {
             "{kind}"
         );
         assert_no_anthropic_tool_blocks(&built.body);
-        // With tools offered nothing changes: raw goes back as it is.
         let built = request::anthropic(&request(&anthropic, &entries, &tools), true, true, true);
         assert!(built.used_raw, "{kind}");
         assert_eq!(built.body["messages"][1]["content"], raw, "{kind}");
     }
-    // Blocks that only look unfamiliar are still replayed.
     let raw = json!([
         {"type": "redacted_thinking", "data": "abc"},
         {"type": "future_block", "payload": 1},
@@ -2310,7 +2257,6 @@ async fn anthropic_compact_after_tool_calls_is_accepted_without_tools() {
     let model = ModelSpec::new("claude-opus-4-8");
     let entries = tool_history(Protocol::Anthropic, &model.id);
 
-    // The Compact fallback (AI-21): no tools, a history full of them.
     let entry = complete(
         &http_client(),
         &p,
@@ -2323,7 +2269,6 @@ async fn anthropic_compact_after_tool_calls_is_accepted_without_tools() {
         entry.text,
         "Nginx reloads its configuration with nginx -s reload."
     );
-    // The same history with tools: the structured blocks, which the server accepts then.
     let tools = terminal_tools();
     run(&p, &request(&model, &entries, &tools)).await.0.unwrap();
 
@@ -2363,7 +2308,6 @@ async fn chat_completions_without_tools_after_tool_calls_is_accepted() {
     let model = ModelSpec::new("deepseek-reasoner");
     let entries = tool_history(Protocol::ChatCompletions, &model.id);
 
-    // No tools offered: the history goes as text.
     let entry = run(&p, &request(&model, &entries, &[])).await.0.unwrap();
     assert_eq!(entry.text, "Disk usage is 42%.");
     let tools = terminal_tools();
@@ -2391,7 +2335,6 @@ async fn anthropic_thinking_retry_still_works_without_tools() {
         .with_priority(1)
         .mount(&server)
         .await;
-    // The replayed thinking of the text-only entry no longer binds: one 400, then success.
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
             "type": "error",
@@ -2430,7 +2373,6 @@ async fn anthropic_thinking_retry_still_works_without_tools() {
         "the flattened part is the same in the retry"
     );
 
-    // A 400 about thinking is not retried when no entry replayed raw.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
@@ -2489,13 +2431,8 @@ async fn chat_completions_stream_options_retry_still_works_without_tools() {
     }
 }
 
-// ---------------------------------------------------------------------------------------------
-// Thinking level (AI-05)
-// ---------------------------------------------------------------------------------------------
-
 use crate::provider::Effort::{self, High, Low, Max, Medium, Xhigh};
 
-/// A model with what Anthropic's model list says about it.
 fn listed(id: &str, efforts: &[Effort], adaptive: bool, output: Option<u64>) -> ModelSpec {
     ModelSpec {
         id: id.into(),
@@ -2572,7 +2509,6 @@ fn chat_completions_sends_reasoning_effort_within_the_models_levels() {
         );
         built.body.get("reasoning_effort").cloned()
     };
-    // Without information a model offers Low to High, and higher levels become High.
     let unknown = ModelSpec::new("gpt-5");
     assert_eq!(sent(&unknown, None, true), None, "Default sends nothing");
     for (level, value) in [
@@ -2588,7 +2524,6 @@ fn chat_completions_sends_reasoning_effort_within_the_models_levels() {
             "{level:?}"
         );
     }
-    // Levels the user set: `xhigh` and `max` go out as they are.
     let set = ModelSpec {
         efforts: Some(vec![Low, Medium, High, Xhigh]),
         ..ModelSpec::new("gpt-5.2")
@@ -2600,7 +2535,6 @@ fn chat_completions_sends_reasoning_effort_within_the_models_levels() {
         ..ModelSpec::new("some-model")
     };
     assert_eq!(sent(&all, Some(Max), true), Some(json!("max")));
-    // A model that offers no level, and the retry without the field.
     let none = ModelSpec {
         efforts: Some(vec![]),
         ..ModelSpec::new("llama")
@@ -2624,8 +2558,6 @@ fn anthropic_request_shapes_per_model_and_level() {
     let vendor = ModelSpec::new("deepseek-chat");
     // (model, chosen level, `thinking`, effort sent)
     let cases = [
-        // Thinks by default: Default only asks for the display, which is progress updates for a
-        // model that writes them.
         (&opus_5_5, None, Some(&updates), None),
         (&opus_5_5, Some(Low), Some(&updates), Some("low")),
         (&opus_5_5, Some(Max), Some(&updates), Some("max")),
@@ -2639,10 +2571,8 @@ fn anthropic_request_shapes_per_model_and_level() {
         // Haiku 4.5: no effort and no adaptive thinking, so every level is Default.
         (&haiku_4_5, None, None, None),
         (&haiku_4_5, Some(High), None, None),
-        // Typed in without capabilities: a 5-generation id still gets adaptive thinking.
         (&typed_sonnet, None, Some(&updates), None),
         (&typed_sonnet, Some(Max), Some(&updates), Some("high")),
-        // An older or unknown model gets the effort alone.
         (&typed_opus, None, None, None),
         (&typed_opus, Some(Low), None, Some("low")),
         (&vendor, None, None, None),
@@ -2677,7 +2607,6 @@ fn anthropic_request_shapes_per_model_and_level() {
             "{label}"
         );
 
-        // The retry after a refusal of progress updates: summarized, at the same level.
         let summarized = request::anthropic(&req, true, true, false);
         let expected = thinking.map(|_| &adaptive);
         assert_eq!(summarized.body.get("thinking"), expected, "{label}");
@@ -2688,7 +2617,6 @@ fn anthropic_request_shapes_per_model_and_level() {
         );
         assert_eq!(summarized.beta, None, "{label}");
 
-        // The retry without these fields.
         let plain = request::anthropic(&req, true, false, true);
         assert!(plain.body.get("thinking").is_none(), "{label}");
         assert!(plain.body.get("output_config").is_none(), "{label}");
@@ -2711,7 +2639,6 @@ fn a_gateway_model_thinks_with_what_models_dev_says() {
     );
     assert_eq!(body["output_config"], json!({"effort": "max"}));
     assert_eq!(body["max_tokens"], json!(128_000));
-    // At Default it still decides for itself whether to think.
     let req = with_effort(request(&opus, &entries, &[]), None);
     assert!(
         request::anthropic(&req, true, true, true)
@@ -2720,7 +2647,6 @@ fn a_gateway_model_thinks_with_what_models_dev_says() {
             .is_none()
     );
 
-    // GPT-5.5 on Chat Completions: Extra High goes out as it is, Max as Extra High.
     let mut gpt = ModelSpec::new("openai/gpt-5.5");
     gpt.fill_known(Protocol::ChatCompletions);
     let req = with_effort(request(&gpt, &entries, &[]), Some(Max));
@@ -2743,7 +2669,6 @@ fn anthropic_max_tokens_is_the_output_limit_up_to_a_cap() {
         (Some(8_192), Some(High), 8_192),
         // More than any current model streams (a typo, or a context window in a vendor's list).
         (Some(1_000_000), Some(Max), 128_000),
-        // Unknown: the same 16,000 at every level.
         (None, None, 16_000),
         (None, Some(Max), 16_000),
     ] {
@@ -2835,7 +2760,6 @@ async fn chat_completions_retries_without_reasoning_effort_and_says_so() {
     assert_eq!(bodies[1]["stream_options"], json!({"include_usage": true}));
     assert_eq!(bodies[0]["messages"], bodies[1]["messages"]);
 
-    // At Default nothing is sent, so there is nothing to retry.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(sse(OPENAI_TEXT))
@@ -2887,7 +2811,6 @@ async fn anthropic_retries_without_thinking_fields_and_says_so() {
         );
     }
 
-    // At Default only the display was asked for: retried without it, and no level was dropped.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(body_partial_json(json!({"thinking": {"type": "adaptive"}})))
@@ -2909,7 +2832,6 @@ async fn anthropic_retries_without_thinking_fields_and_says_so() {
     assert!(!events.contains(&StreamEvent::EffortIgnored));
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 
-    // A second refusal is not retried again.
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
@@ -2950,7 +2872,6 @@ async fn anthropic_progress_updates_stream_as_answer_text() {
         "run_command",
         "{\"command\": \"du -sh /var/*\"}",
     );
-    // The update shows once the tool call that follows it starts.
     assert_eq!(
         events[..4],
         [
@@ -2960,14 +2881,12 @@ async fn anthropic_progress_updates_stream_as_answer_text() {
             StreamEvent::ToolCall(du.clone()),
         ]
     );
-    // The empty reasoning block shows nothing; the progress update is the answer so far.
     assert_eq!(
         entry.text,
         "The root filesystem is at 97%. Checking what fills /var next."
     );
     assert_eq!(entry.reasoning, None);
     assert_eq!(entry.tool_calls, vec![du]);
-    // Both blocks go back unchanged, the progress update with its full text in the signature.
     assert_eq!(
         entry.raw,
         json!([
@@ -3029,7 +2948,6 @@ async fn anthropic_falls_back_to_summarized_when_updates_are_refused() {
     let req = with_effort(request(&model, &entries, &tools), Some(High));
     let (result, events) = run(&p, &req).await;
     let entry = result.unwrap();
-    // The level stays, and the thinking comes back summarized.
     assert!(!events.contains(&StreamEvent::EffortIgnored));
     assert_eq!(entry.text, "I'll check the disk usage.");
     assert!(entry.reasoning.is_some());
@@ -3044,13 +2962,10 @@ async fn anthropic_falls_back_to_summarized_when_updates_are_refused() {
     assert!(requests[0].headers.get("anthropic-beta").is_some());
     assert!(requests[1].headers.get("anthropic-beta").is_none());
 
-    // One refusal could be a passing error: the next call tries progress updates again.
     let (result, _) = run(&p, &req).await;
     result.unwrap();
     assert_eq!(server.received_requests().await.unwrap().len(), 4);
     assert!(sent_beta(&server, 2).await);
-    // After a second refusal in a row, that base URL and model get the summarized display
-    // straight away.
     let (result, _) = run(&p, &req).await;
     result.unwrap();
     let requests = server.received_requests().await.unwrap();
@@ -3088,13 +3003,10 @@ async fn an_accepted_request_clears_earlier_refusals_of_progress_updates() {
     let model = ModelSpec::new("claude-opus-5-5@clears");
     let entries = vec![AiEntry::user(1, "hi")];
     let req = request(&model, &entries, &[]);
-    // A passing refusal, confirmed by the summarized retry: one strike.
     run(&p, &req).await.0.unwrap();
     drop(refuse);
-    // Accepted next time, which clears it.
     run(&p, &req).await.0.unwrap();
     assert!(sent_beta(&server, 2).await);
-    // So a later passing refusal is one strike again, not the second.
     Mock::given(method("POST"))
         .and(body_string_contains(r#""display":"updates""#))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
@@ -3160,14 +3072,12 @@ async fn an_unrelated_refusal_keeps_progress_updates() {
     });
     let entries = vec![AiEntry::user(1, "hi")];
     let req = request(&model, &entries, &tools);
-    // Refused without progress updates too: the error is the provider's, after one retry.
     let (result, _) = run(&p, &req).await;
     assert_eq!(result.unwrap_err().status(), Some(400));
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 2);
     assert!(requests[0].headers.get("anthropic-beta").is_some());
     assert!(requests[1].headers.get("anthropic-beta").is_none());
-    // So the base URL still gets progress updates.
     let (result, _) = run(&p, &req).await;
     result.unwrap_err();
     let requests = server.received_requests().await.unwrap();
@@ -3207,8 +3117,6 @@ async fn replayed_thinking_that_no_longer_binds_keeps_progress_updates() {
     let req = with_effort(request(&model, &entries, &tools), Some(High));
     let (result, events) = run(&p, &req).await;
     let entry = result.unwrap();
-    // The retry rebuilds the entries and still asks for progress updates at the same level, so
-    // no reasoning shows.
     assert_eq!(entry.reasoning, None);
     assert!(!events.contains(&StreamEvent::EffortIgnored));
     let requests = server.received_requests().await.unwrap();
@@ -3223,7 +3131,6 @@ async fn replayed_thinking_that_no_longer_binds_keeps_progress_updates() {
     assert!(!sent[1].to_string().contains(r#""type":"thinking""#));
 }
 
-/// Whether request `i` of `server` carried the progress-updates beta header.
 async fn sent_beta(server: &MockServer, i: usize) -> bool {
     server.received_requests().await.unwrap()[i]
         .headers
@@ -3254,12 +3161,10 @@ async fn an_effort_refusal_is_not_a_refusal_of_progress_updates() {
     let model = ModelSpec::new("claude-opus-5-5@effort");
     let entries = vec![AiEntry::user(1, "hi")];
     let req = with_effort(request(&model, &entries, &[]), Some(High));
-    // Progress updates, then the summarized display, then neither with the effort dropped.
     let (result, events) = run(&p, &req).await;
     result.unwrap();
     assert_eq!(events[0], StreamEvent::EffortIgnored);
     assert_eq!(server.received_requests().await.unwrap().len(), 3);
-    // The summarized retry failed too, so the base URL still gets progress updates.
     let (result, _) = run(&p, &req).await;
     result.unwrap();
     assert!(sent_beta(&server, 3).await);
@@ -3277,7 +3182,6 @@ async fn a_failed_stream_is_not_a_refusal_of_progress_updates() {
         .with_priority(1)
         .mount(&server)
         .await;
-    // The summarized retry gets a 200 whose stream ends in an error event.
     Mock::given(method("POST"))
         .respond_with(sse(ANTHROPIC_ERROR))
         .mount(&server)
@@ -3297,7 +3201,6 @@ async fn a_failed_stream_is_not_a_refusal_of_progress_updates() {
 #[tokio::test]
 async fn a_refused_beta_and_a_replay_refusal_still_get_an_answer() {
     let server = MockServer::start().await;
-    // A gateway that refuses the beta header, and a replayed signature it no longer accepts.
     Mock::given(method("POST"))
         .and(body_string_contains(r#""display":"updates""#))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
@@ -3347,13 +3250,10 @@ async fn a_refused_beta_and_a_replay_refusal_still_get_an_answer() {
     ];
     let (result, _) = run(&p, &request(&model, &entries, &[])).await;
     result.unwrap();
-    // Progress updates with `raw`, summarized with `raw`, then summarized and rebuilt.
     assert_eq!(server.received_requests().await.unwrap().len(), 3);
     assert!(!sent_beta(&server, 2).await);
 }
 
-/// An Anthropic stream of `blocks`: `thinking` and `text` blocks with their text, and
-/// `tool_use` blocks with their text as the tool's name.
 fn anthropic_stream(blocks: &[(&str, &str)], stop_reason: &str) -> String {
     let mut out = String::new();
     let mut event = |value: Value| {
@@ -3412,7 +3312,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         "tool_use",
     );
     assert_eq!((text.as_str(), reasoning.as_str()), ("Checking /var.", ""));
-    // The update shows before the call it introduces.
     assert_eq!(
         events[..3],
         [
@@ -3422,8 +3321,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         ]
     );
     assert!(matches!(events[3], StreamEvent::ToolCall(_)));
-    // Reasoning with text (a provider that ignored the display) stays reasoning; the block
-    // right before the call is still the update.
     let (text, reasoning, _) = progress(
         &[
             ("thinking", "Disk is full."),
@@ -3436,7 +3333,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         (text.as_str(), reasoning.as_str()),
         ("Checking /var.", "Disk is full.")
     );
-    // Before the answer, thinking text is reasoning.
     let (text, reasoning, _) = progress(
         &[("thinking", "Disk is full."), ("text", "It is /var.")],
         "end_turn",
@@ -3445,7 +3341,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         (text.as_str(), reasoning.as_str()),
         ("It is /var.", "Disk is full.")
     );
-    // An update right after a text block is a paragraph of its own.
     let (text, _, _) = progress(
         &[
             ("text", "I'll check the disk."),
@@ -3455,7 +3350,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         "tool_use",
     );
     assert_eq!(text, "I'll check the disk.\n\nRoot is at 97%.");
-    // So is thinking text the response ends with.
     let (text, reasoning, _) = progress(
         &[(
             "thinking",
@@ -3468,7 +3362,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         reasoning,
         "This part of the response was interrupted before it finished."
     );
-    // Without `display: "updates"` every thinking block is reasoning.
     let stream = anthropic_stream(
         &[("thinking", "Checking /var."), ("tool_use", "run_command")],
         "tool_use",
@@ -3480,10 +3373,6 @@ fn progress_updates_are_only_the_thinking_right_before_a_tool_call() {
         ("", "Checking /var.")
     );
 }
-
-// ---------------------------------------------------------------------------------------------
-// Refusal retry table across all three chat protocols
-// ---------------------------------------------------------------------------------------------
 
 const RESPONSES_TEXT: &str = include_str!("../../tests/fixtures/responses_text.sse");
 
@@ -3624,7 +3513,6 @@ async fn refusal_table_produces_expected_retry_requests() {
     }
 
     let cases = [
-        // Chat Completions
         Case {
             name: "cc_effort_refusal",
             protocol: ChatCompletions,
@@ -3691,7 +3579,6 @@ async fn refusal_table_produces_expected_retry_requests() {
             expected_effort_ignored: 0,
             expected: &[cc(true, true)],
         },
-        // Anthropic
         Case {
             name: "anthropic_only_replayed_raw_keeps_updates_and_effort",
             protocol: Anthropic,
@@ -3831,7 +3718,6 @@ async fn refusal_table_produces_expected_retry_requests() {
             expected_effort_ignored: 0,
             expected: &[ant(true, Some("updates"), true, true)],
         },
-        // Responses
         Case {
             name: "responses_summary_refusal",
             protocol: Responses,

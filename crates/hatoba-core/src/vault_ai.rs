@@ -1,8 +1,4 @@
-//! AI assistant items in the vault (spec §5.1, §13.7).
-//!
-//! Providers, search providers, skills, MCP servers and memories are plain items with typed
-//! accessors. A
-//! conversation is an `ai_conversation` item plus its entries, which are stored as `ai_message`
+//! A conversation is an `ai_conversation` item plus its entries, which are stored as `ai_message`
 //! items:
 //!
 //! * An entry is written once and never changes, so entries never conflict: two devices that
@@ -10,42 +6,36 @@
 //!   [`Vault::ai_append_entry`] makes greater than every id already in the conversation).
 //! * An entry's JSON is split across as many parts as it takes to keep each part's item plaintext
 //!   within [`AI_PART_MAX_BYTES`], so every envelope stays under the Worker's 64 KB limit (§6.2).
-//! * The item map keeps the header of a part (`conversation_id`, `entry_id`, `part`,
-//!   `part_count`, `updated_at`) and not its `data`. [`Vault::ai_entries`] reads a conversation
-//!   back from the local database and decrypts it again; [`Vault::ai_entries_from`] reads only
-//!   its newest entries, picked by their headers.
-//! * A fork (AI-43) is a new conversation created with copies of entries, all in one transaction
-//!   ([`Vault::ai_create_conversation`]).
+//! * The item map keeps the header of a part and not its `data`. [`Vault::ai_entries`] reads a
+//!   conversation back from the local database and decrypts it again; [`Vault::ai_entries_from`]
+//!   reads only its newest entries, picked by their headers.
 //! * Deleting a conversation or a skill tombstones everything that belongs to it (§6.5), and
-//!   editing a message to send it again (AI-26) tombstones that entry and every later one.
-//!   Parts that another device added to a conversation deleted here (or the other way round)
-//!   are tombstoned after each sync pull and unlock ([`Vault::ai_sweep_orphaned_parts`]).
+//!   editing a message to send it again tombstones that entry and every later one. Parts that
+//!   another device added to a conversation deleted here (or the other way round) are tombstoned
+//!   after each sync pull and unlock ([`Vault::ai_sweep_orphaned_parts`]).
 
 use std::collections::{BTreeMap, HashMap};
 
 use uuid::{Builder, Uuid};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::crypto::{Aad, random_bytes, seal};
+use crate::crypto::{Aad, VaultCipher, random_bytes, seal};
 use crate::error::{Error, Result};
 use crate::model::{
     AiConversation, AiMemory, AiMessage, AiProvider, Item, McpServer, SearchProvider, Skill,
     SkillFile, new_id,
 };
 use crate::store::{ItemRow, StoreOps};
-use crate::vault::{Vault, decode_envelope, next_updated_at};
+use crate::vault::{Vault, decode_envelope_with_cipher, next_updated_at};
 
-/// The most plaintext bytes one `ai_message` item may hold: the whole item JSON, with the
-/// escaped `data`. The envelope adds 16 bytes of tag and base64, about 55 KB in all.
+/// The whole item JSON, with the escaped `data`. The envelope adds 16 bytes of tag and base64,
+/// about 55 KB in all.
 pub const AI_PART_MAX_BYTES: usize = 40 * 1024;
 
-/// A conversation entry as stored: its id and its JSON (spec §13.7), joined from its parts. The
-/// JSON is conversation content and is wiped when dropped.
+/// The JSON is conversation content and is wiped when dropped.
 #[derive(Clone, PartialEq, Eq)]
 pub struct StoredEntry {
-    /// UUIDv7 that orders the entries of a conversation.
     pub entry_id: String,
-    /// The entry's JSON.
     pub json: Zeroizing<String>,
 }
 
@@ -62,8 +52,6 @@ impl std::fmt::Debug for StoredEntry {
 }
 
 impl Vault {
-    // ---- typed accessors ----
-
     #[must_use]
     pub fn ai_providers(&self) -> Vec<(String, AiProvider)> {
         self.collect(Item::as_ai_provider)
@@ -74,7 +62,6 @@ impl Vault {
         self.collect(Item::as_search_provider)
     }
 
-    /// All AI conversations (their entries are read with [`ai_entries`](Self::ai_entries)).
     #[must_use]
     pub fn ai_conversations(&self) -> Vec<(String, AiConversation)> {
         self.collect(Item::as_ai_conversation)
@@ -85,7 +72,6 @@ impl Vault {
         self.collect(Item::as_skill)
     }
 
-    /// The files of one skill.
     #[must_use]
     pub fn skill_files(&self, skill_id: &str) -> Vec<(String, SkillFile)> {
         self.items()
@@ -102,15 +88,12 @@ impl Vault {
         self.collect(Item::as_mcp_server)
     }
 
-    /// The AI assistant's memories (AI-53), oldest first: their ids are UUIDv7s.
+    /// Oldest first: their ids are UUIDv7s.
     #[must_use]
     pub fn ai_memories(&self) -> Vec<(String, AiMemory)> {
         self.collect(Item::as_ai_memory)
     }
 
-    // ---- conversation entries ----
-
-    /// The cached headers of one conversation's message parts, as `(item id, header)`.
     fn message_headers<'a>(
         &'a self,
         conversation_id: &'a str,
@@ -122,25 +105,15 @@ impl Vault {
         })
     }
 
-    /// The entries of a conversation, oldest first (by `entry_id`).
-    ///
-    /// The parts are read from the local database and decrypted again, because the item map
-    /// holds no message data. An entry whose parts have not all arrived yet (sync delivers items
-    /// in any order) or whose parts cannot be decrypted is left out; the log carries the item id
-    /// only. The JSON is a [`Zeroizing`] string, wiped when dropped.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
+    /// The parts are read from the local database and decrypted again, because the item map holds
+    /// no message data. An entry whose parts have not all arrived yet (sync delivers items in any
+    /// order) or whose parts cannot be decrypted is left out; the log carries the item id only.
     pub fn ai_entries(&self, conversation_id: &str) -> Result<Vec<StoredEntry>> {
         self.read_entries(conversation_id, None)
     }
 
-    /// The entries of a conversation from `entry_id` on, that entry included: the tail of
-    /// [`ai_entries`](Self::ai_entries), which leaves out the same incomplete and unreadable
-    /// entries. The headers pick the entries, so earlier ones are neither read nor decrypted.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
+    /// Leaves out the same incomplete and unreadable entries as [`ai_entries`](Self::ai_entries).
+    /// The headers pick the entries, so earlier ones are neither read nor decrypted.
     pub fn ai_entries_from(
         &self,
         conversation_id: &str,
@@ -149,8 +122,6 @@ impl Vault {
         self.read_entries(conversation_id, Some(entry_id))
     }
 
-    /// How many message parts [`ai_entries`](Self::ai_entries) and
-    /// [`ai_entries_from`](Self::ai_entries_from) have read from the database and decrypted.
     #[cfg(any(test, feature = "test-util"))]
     #[must_use]
     pub fn ai_parts_read(&self) -> usize {
@@ -158,13 +129,11 @@ impl Vault {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    /// The entries of a conversation whose `entry_id` is at least `from` (all of them without
-    /// `from`), oldest first.
     fn read_entries(&self, conversation_id: &str, from: Option<&str>) -> Result<Vec<StoredEntry>> {
         let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
 
-        // Group the cached headers by entry. `parts` maps a part number to the item holding it
-        // (the first by item id if two items claim the same part).
+        // `parts` maps a part number to the item holding it (the first by item id if two items
+        // claim the same part).
         struct Pending<'a> {
             part_count: u32,
             consistent: bool,
@@ -186,10 +155,10 @@ impl Vault {
             entry.parts.entry(header.part).or_insert(item_id);
         }
 
-        let mut out = Vec::with_capacity(pending.len());
-        'entries: for (entry_id, entry) in pending {
-            // Distinct part numbers, as many as `part_count`, none above `part_count - 1`:
-            // exactly 0..part_count.
+        type EntryPlan<'a> = (&'a str, u32, Vec<(u32, &'a str)>);
+        let mut complete_entries: Vec<EntryPlan<'_>> = Vec::with_capacity(pending.len());
+        let mut part_ids: Vec<&str> = Vec::with_capacity(pending.len());
+        for (entry_id, entry) in pending {
             let complete = entry.consistent
                 && entry.part_count > 0
                 && usize::try_from(entry.part_count).is_ok_and(|n| n == entry.parts.len())
@@ -202,23 +171,40 @@ impl Vault {
                 );
                 continue;
             }
-            let mut pieces: Vec<Zeroizing<String>> = Vec::with_capacity(entry.parts.len());
-            for (&part, &item_id) in &entry.parts {
+            let parts: Vec<(u32, &str)> = entry.parts.into_iter().collect();
+            for &(_, item_id) in &parts {
+                part_ids.push(item_id);
+            }
+            complete_entries.push((entry_id, entry.part_count, parts));
+        }
+
+        if complete_entries.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let envelopes = self.store.live_envelopes_by_ids(&part_ids)?;
+        let cipher = VaultCipher::new(&unlocked.vault_key);
+        #[cfg(any(test, feature = "test-util"))]
+        let parts_read = &self.ai_parts_read;
+
+        let decode_entry = |entry_id: &str,
+                            part_count: u32,
+                            parts: &[(u32, &str)],
+                            scratch: &mut Zeroizing<Vec<u8>>|
+         -> Option<StoredEntry> {
+            let mut pieces: Vec<Zeroizing<String>> = Vec::with_capacity(parts.len());
+            for &(part, item_id) in parts {
                 #[cfg(any(test, feature = "test-util"))]
-                self.ai_parts_read
-                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let readable = self
-                    .store
-                    .item_row(item_id)?
-                    .filter(|row| !row.deleted)
-                    .and_then(|row| row.envelope)
-                    .and_then(|env| decode_envelope(&unlocked.vault_key, item_id, &env).ok());
+                parts_read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let readable = envelopes.get(item_id).and_then(|env| {
+                    decode_envelope_with_cipher(&cipher, item_id, env, scratch).ok()
+                });
                 match readable {
                     Some(Item::AiMessage(mut m))
                         if m.conversation_id == conversation_id
                             && m.entry_id == entry_id
                             && m.part == part
-                            && m.part_count == entry.part_count =>
+                            && m.part_count == part_count =>
                     {
                         pieces.push(Zeroizing::new(std::mem::take(&mut m.data)));
                     }
@@ -231,36 +217,78 @@ impl Vault {
                             item_id,
                             "conversation entry part could not be read; skipping entry"
                         );
-                        continue 'entries;
+                        return None;
                     }
                 }
             }
             // One allocation of the final size, so no un-wiped copy is left behind.
-            let mut json =
-                Zeroizing::new(String::with_capacity(pieces.iter().map(|p| p.len()).sum()));
-            for piece in &pieces {
-                json.push_str(piece);
-            }
-            out.push(StoredEntry {
+            let json = if pieces.len() == 1 {
+                pieces.pop().expect("len == 1")
+            } else {
+                let mut json =
+                    Zeroizing::new(String::with_capacity(pieces.iter().map(|p| p.len()).sum()));
+                for piece in &pieces {
+                    json.push_str(piece);
+                }
+                json
+            };
+            Some(StoredEntry {
                 entry_id: entry_id.to_owned(),
                 json,
-            });
+            })
+        };
+
+        let threads = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1);
+        const PARALLEL_THRESHOLD: usize = 64;
+        if threads <= 1 || part_ids.len() < PARALLEL_THRESHOLD || complete_entries.len() < 4 {
+            let mut out = Vec::with_capacity(complete_entries.len());
+            let mut scratch = Zeroizing::new(Vec::new());
+            for (entry_id, part_count, parts) in &complete_entries {
+                if let Some(entry) = decode_entry(entry_id, *part_count, parts, &mut scratch) {
+                    out.push(entry);
+                }
+            }
+            return Ok(out);
+        }
+
+        let workers = threads.min(complete_entries.len() / 2).max(1);
+        let chunk_size = complete_entries.len().div_ceil(workers);
+        let decoded_chunks: Vec<Vec<StoredEntry>> = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for chunk in complete_entries.chunks(chunk_size) {
+                let decode_entry = &decode_entry;
+                handles.push(scope.spawn(move || {
+                    let mut local = Vec::with_capacity(chunk.len());
+                    let mut scratch = Zeroizing::new(Vec::new());
+                    for (entry_id, part_count, parts) in chunk {
+                        if let Some(entry) =
+                            decode_entry(entry_id, *part_count, parts, &mut scratch)
+                        {
+                            local.push(entry);
+                        }
+                    }
+                    local
+                }));
+            }
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("ai entry decode worker panicked"))
+                .collect()
+        });
+
+        let mut out = Vec::with_capacity(complete_entries.len());
+        for chunk in decoded_chunks {
+            out.extend(chunk);
         }
         Ok(out)
     }
 
-    /// Appends an entry to a conversation and returns its `entry_id`.
-    ///
-    /// The id is a fresh UUIDv7 greater than every entry id already in the conversation, even
-    /// when this device's clock is behind the device that wrote the last one. `json` is split on
-    /// character boundaries into as many `ai_message` items as it takes to keep each item's
-    /// plaintext (the whole item JSON, escaped `data` included) within [`AI_PART_MAX_BYTES`].
-    /// All parts are stored in one transaction, dirty, so they sync together. The conversation
-    /// item itself is not touched; see [`ai_last_activity`](Self::ai_last_activity).
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] if the conversation does not exist; storage
-    /// errors.
+    /// The id is a fresh UUIDv7 greater than every entry id already in the conversation, even when
+    /// this device's clock is behind the device that wrote the last one. All parts are stored in
+    /// one transaction, dirty, so they sync together. The conversation item itself is not touched;
+    /// see [`ai_last_activity`](Self::ai_last_activity).
     pub fn ai_append_entry(&mut self, conversation_id: &str, json: &str) -> Result<String> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -292,17 +320,13 @@ impl Vault {
         Ok(entry_id)
     }
 
-    /// Creates a conversation that holds these entries, in this order, and returns its id and the
-    /// entries' ids: a fork (AI-43). The conversation item and every part are stored in one
-    /// transaction, dirty, so a fork is never left half written and syncs whole.
+    /// The conversation item and every part are stored in one transaction, dirty, so a fork is
+    /// never left half written and syncs whole.
     ///
     /// Each entry gets a fresh UUIDv7, each greater than the one before, as
     /// [`ai_append_entry`](Self::ai_append_entry) would give them one after another. The JSON is
     /// stored as it is. `context_start` is the index of the entry whose new id becomes the
-    /// conversation's `context_start` (AI-21), which is `None` without one.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
+    /// conversation's `context_start`, which is `None` without one.
     pub fn ai_create_conversation(
         &mut self,
         mut conversation: AiConversation,
@@ -345,8 +369,7 @@ impl Vault {
         Ok((id, entry_ids))
     }
 
-    /// When a conversation last saw activity: the latest `updated_at` of the conversation item
-    /// and of its message parts, from memory (no decryption). 0 for an unknown conversation.
+    /// From memory, with no decryption.
     #[must_use]
     pub fn ai_last_activity(&self, conversation_id: &str) -> i64 {
         let conversation = match self.get(conversation_id) {
@@ -358,9 +381,7 @@ impl Vault {
             .fold(conversation, i64::max)
     }
 
-    /// [`ai_last_activity`](Self::ai_last_activity) of every conversation, by conversation id, in
-    /// one pass over the item map (a list would otherwise pass over every item per
-    /// conversation). Conversations that are not in the map are 0.
+    /// One pass over the item map (a list would otherwise pass over every item per conversation).
     #[must_use]
     pub fn ai_last_activities(&self) -> HashMap<String, i64> {
         let mut last: HashMap<String, i64> = HashMap::new();
@@ -377,17 +398,12 @@ impl Vault {
         last
     }
 
-    /// Deletes the message parts whose conversation was deleted (its item is a tombstone), as
-    /// when another device deleted a conversation while this one added entries offline: the
-    /// tombstone arrived first, or the parts were written after it. Returns how many parts it
-    /// deleted, leaving tombstones that sync. Then sweeps the file snapshots
+    /// As when another device deleted a conversation while this one added entries offline: the
+    /// tombstone arrived first, or the parts were written after it. Then sweeps the file snapshots
     /// ([`ai_sweep_file_snapshots`](Self::ai_sweep_file_snapshots)).
     ///
     /// Parts of a conversation this device has no row for at all are kept: a sync pull may bring
     /// parts before their conversation (pages come in any order).
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
     pub fn ai_sweep_orphaned_parts(&mut self) -> Result<usize> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -418,8 +434,8 @@ impl Vault {
         if !orphans.is_empty() {
             self.tombstone(&orphans)?;
         }
-        // Device-local, so nothing to sync: the file snapshots of conversations and responses
-        // that are gone (AI-41).
+        // Device-local, so nothing to sync: the file snapshots of conversations and responses that
+        // are gone.
         match self.ai_sweep_file_snapshots() {
             Ok(0) => {}
             Ok(snapshots) => tracing::info!(snapshots, "deleted file snapshots of deleted entries"),
@@ -428,15 +444,8 @@ impl Vault {
         Ok(orphans.len())
     }
 
-    /// Deletes a conversation and all of its message parts, leaving tombstones that sync, and its
-    /// file snapshots.
-    ///
     /// Parts without a conversation item (it was deleted on another device while this one added
     /// entries) are deleted too.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] if there is neither a conversation nor parts;
-    /// [`Error::InvalidItem`] if the id belongs to another type of item.
     pub fn ai_delete_conversation(&mut self, conversation_id: &str) -> Result<()> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -454,25 +463,17 @@ impl Vault {
             return Err(Error::ItemNotFound(conversation_id.to_owned()));
         }
         self.tombstone(&ids)?;
-        // The device-local snapshots of its file changes (AI-41). The deletion is committed by
-        // now, so a failure here is logged; the sweep after unlock deletes them later.
+        // The device-local snapshots of its file changes. The deletion is committed by now, so a
+        // failure here is logged; the sweep after unlock deletes them later.
         if let Err(e) = self.store.delete_snapshots(conversation_id, None) {
             tracing::warn!("could not delete the conversation's file snapshots: {e}");
         }
         Ok(())
     }
 
-    /// Deletes the entry `entry_id` of a conversation and every later entry (AI-26), leaving
-    /// tombstones that sync, in one transaction, and the file snapshots of the calls those
-    /// entries made. Returns how many entries were deleted.
-    ///
     /// Entries are ordered by `entry_id`, so "later" means a greater id, wherever it was written.
     /// The conversation item is not touched; a `context_start` that pointed at a deleted entry is
     /// the caller's to move.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] if there is no such conversation or it has no
-    /// entry `entry_id`; storage errors.
     pub fn ai_delete_entries_from(
         &mut self,
         conversation_id: &str,
@@ -498,18 +499,12 @@ impl Vault {
             return Err(Error::ItemNotFound(entry_id.to_owned()));
         }
         self.tombstone(&ids)?;
-        // The snapshots of the calls the deleted responses made (AI-41), as for a conversation.
         if let Err(e) = self.store.delete_snapshots(conversation_id, Some(entry_id)) {
             tracing::warn!("could not delete the deleted entries' file snapshots: {e}");
         }
         Ok(entries.len())
     }
 
-    /// Deletes a skill and its files, leaving tombstones that sync.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; [`Error::ItemNotFound`] if there is no such skill;
-    /// [`Error::InvalidItem`] if the id belongs to another type of item.
     pub fn skill_delete(&mut self, skill_id: &str) -> Result<()> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -524,11 +519,6 @@ impl Vault {
         self.tombstone(&ids)
     }
 
-    /// Deletes every memory of the AI assistant (AI-53) in one transaction, leaving tombstones
-    /// that sync, and returns how many there were.
-    ///
-    /// # Errors
-    /// [`Error::Locked`]; storage errors.
     pub fn ai_memories_delete_all(&mut self) -> Result<usize> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
@@ -538,7 +528,6 @@ impl Vault {
         Ok(ids.len())
     }
 
-    /// Tombstones the given items in one transaction and drops them (wiped) from the item map.
     fn tombstone(&mut self, ids: &[String]) -> Result<()> {
         let now = self.clock.now_ms();
         let Self {
@@ -567,13 +556,9 @@ impl Vault {
     }
 }
 
-// ---- entry ids ----------------------------------------------------------------------------
-
-/// A UUIDv7 for the clock reading `now_ms`, strictly greater than `after` when that is a UUID.
-///
 /// The random bits of a fresh id may fall below the previous id of the same millisecond (or the
-/// previous id may come from a device whose clock is ahead), so the id is then derived from
-/// `after` instead.
+/// previous id may come from a device whose clock is ahead), so the id is then derived from `after`
+/// instead.
 fn next_entry_id(now_ms: i64, after: Option<&str>) -> Result<String> {
     let millis = u64::try_from(now_ms).unwrap_or(0);
     let fresh = Builder::from_unix_timestamp_millis(millis, &random_bytes::<10>()?).into_uuid();
@@ -613,10 +598,6 @@ fn successor(prev: Uuid) -> Uuid {
     }
 }
 
-// ---- splitting ----------------------------------------------------------------------------
-
-/// The `ai_message` items of one entry, sealed: each part's row, dirty, and its header without
-/// `data` for the item map.
 fn seal_entry(
     key: &[u8; 32],
     conversation_id: &str,
@@ -651,7 +632,6 @@ fn seal_entry(
     Ok(parts)
 }
 
-/// How many bytes `c` takes inside a JSON string as `serde_json` writes it.
 fn escaped_len(c: char) -> usize {
     match c {
         '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
@@ -660,9 +640,6 @@ fn escaped_len(c: char) -> usize {
     }
 }
 
-/// Cuts `json` into slices (on character boundaries, never empty unless `json` is) such that each
-/// one, as the `data` of an `ai_message` item of this conversation and entry, serialises to at
-/// most [`AI_PART_MAX_BYTES`].
 fn split_entry<'a>(conversation_id: &str, entry_id: &str, json: &'a str) -> Result<Vec<&'a str>> {
     // The item without data, with the widest numbers it can carry.
     let template = Item::AiMessage(AiMessage {
@@ -715,7 +692,6 @@ mod tests {
             .unwrap()
     }
 
-    /// Every message item the map holds.
     fn cached_messages(vault: &Vault) -> Vec<AiMessage> {
         vault
             .items()
@@ -723,7 +699,6 @@ mod tests {
             .collect()
     }
 
-    /// A string heavy on quotes, backslashes, control characters and multi-byte characters.
     fn nasty(chars: usize) -> String {
         const ALPHABET: [char; 12] = [
             '"', '\\', '\n', '\t', '\u{1}', 'a', '7', '日', '本', 'é', '😀', ' ',
@@ -763,7 +738,6 @@ mod tests {
         assert_eq!(entries[0].json.as_str(), json);
         let headers = cached_messages(&vault);
         assert_eq!((headers[0].part, headers[0].part_count), (0, 1));
-        // Empty JSON still makes an entry.
         let empty = vault.ai_append_entry(&conv, "").unwrap();
         assert_eq!(
             vault.ai_entries(&conv).unwrap().last().unwrap().entry_id,
@@ -790,7 +764,6 @@ mod tests {
         assert!(json.len() > 300 * 1024, "{} bytes", json.len());
         let id = vault.ai_append_entry(&conv, &json).unwrap();
 
-        // Every stored part: plaintext at most 40 KB, envelope well under the 64 KB limit.
         let mut parts = 0;
         for row in vault.store.item_rows().unwrap() {
             if row.id == SETTINGS_ID || row.id == conv {
@@ -823,7 +796,6 @@ mod tests {
             && usize::try_from(h.part_count).unwrap() == parts
             && h.data.is_empty()));
 
-        // Byte-identical after reassembly, also after a lock and unlock.
         let entries = vault.ai_entries(&conv).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].json.as_str(), json);
@@ -835,7 +807,6 @@ mod tests {
 
     #[test]
     fn the_split_respects_the_limit_for_every_alignment() {
-        // Multi-byte and escaped characters straddling the budget must never overflow it.
         let (mut vault, _clock) = vault();
         let conv = conversation(&mut vault, "t");
         let entry_id = "0192f0aa-1111-7000-8000-000000000001";
@@ -869,7 +840,6 @@ mod tests {
         vault
             .ai_append_entry(&conv, &format!(r#"{{"role":"user","text":"{secret}"}}"#))
             .unwrap();
-        // After put (including a direct put of a message item).
         let direct = vault
             .put(
                 None,
@@ -890,20 +860,18 @@ mod tests {
             vault.get(&direct).unwrap().as_ai_message().unwrap().data,
             ""
         );
-        // After unlock.
         vault.lock();
         vault.unlock(PW).unwrap();
         assert_eq!(cached_messages(&vault).len(), 2);
         for (_, item) in vault.items() {
             assert!(!serde_json::to_string(item).unwrap().contains(secret));
         }
-        // The data is still in the store, readable.
         assert!(vault.ai_entries(&conv).unwrap()[0].json.contains(secret));
     }
 
     #[test]
     fn entry_ids_increase_even_within_one_millisecond() {
-        let (mut vault, _clock) = vault(); // the manual clock never moves
+        let (mut vault, _clock) = vault();
         let conv = conversation(&mut vault, "t");
         let mut previous = String::new();
         for i in 0..500 {
@@ -926,7 +894,6 @@ mod tests {
         let (mut vault, clock) = vault();
         let conv = conversation(&mut vault, "t");
         let ahead = vault.ai_append_entry(&conv, "{}").unwrap();
-        // This device's clock now reads an earlier time than the entry above carries.
         clock.advance(-86_400_000);
         let next = vault.ai_append_entry(&conv, "{}").unwrap();
         assert!(next > ahead);
@@ -951,18 +918,14 @@ mod tests {
         };
         let one = successor(at(41, 1000));
         assert_eq!(one, at(42, 1000));
-        // The low field overflows into the high one.
         assert_eq!(successor(at((1 << 62) - 1, 1000)), at(1 << 62, 1000));
-        // The whole counter overflows into the timestamp.
         assert_eq!(successor(at((1 << 74) - 1, 1000)), at(0, 1001));
         for u in [one, successor(at((1 << 74) - 1, 1000))] {
             assert_eq!(u.get_version_num(), 7);
             assert_eq!(u.get_variant(), uuid::Variant::RFC4122);
         }
-        // Not a v7: still greater.
         let v4 = Uuid::parse_str("f81d4fae-7dec-41d0-a765-00a0c91e6bf6").unwrap();
         assert!(successor(v4) > v4);
-        // A negative clock reading does not panic.
         assert!(next_entry_id(-5, None).is_ok());
     }
 
@@ -997,7 +960,6 @@ mod tests {
         vault.unlocked.as_mut().unwrap().items.remove(&hidden_id);
         assert_eq!(ids(&vault), [first.clone(), last.clone()]);
 
-        // It arrives: the entry appears, in order.
         vault
             .unlocked
             .as_mut()
@@ -1040,7 +1002,6 @@ mod tests {
         let (mut vault, _clock) = vault();
         let conv = conversation(&mut vault, "t");
         let id = vault.ai_append_entry(&conv, r#"{"n":1}"#).unwrap();
-        // Two items claim to be part 0 of a two-part entry, and part 1 is missing.
         for _ in 0..2 {
             vault
                 .put(
@@ -1056,7 +1017,6 @@ mod tests {
                 )
                 .unwrap();
         }
-        // A part that disagrees about the part count.
         vault
             .put(
                 None,
@@ -1083,7 +1043,6 @@ mod tests {
                 }),
             )
             .unwrap();
-        // A zero part count.
         vault
             .put(
                 None,
@@ -1120,18 +1079,14 @@ mod tests {
                 .unwrap()
         };
         part(&mut vault, "e1", 0, 1);
-        // Incomplete: part 1 has not arrived.
         part(&mut vault, "e2", 0, 2);
         part(&mut vault, "e3", 1, 2);
         part(&mut vault, "e3", 0, 2);
-        // Two items claim the only part.
         part(&mut vault, "e4", 0, 1);
         part(&mut vault, "e4", 0, 1);
-        // The parts disagree about the part count.
         part(&mut vault, "e5", 0, 1);
         part(&mut vault, "e5", 1, 2);
         part(&mut vault, "e6", 0, 0);
-        // A part that cannot be decrypted.
         let unreadable = part(&mut vault, "e7", 0, 1);
         vault
             .store
@@ -1155,7 +1110,6 @@ mod tests {
             all.iter().map(|e| e.entry_id.as_str()).collect::<Vec<_>>(),
             ["e1", "e3", "e4", "e8"]
         );
-        // From stored, skipped and missing ids alike (the bound is inclusive).
         for from in [
             "", "e0", "e1", "e15", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "f",
         ] {
@@ -1179,7 +1133,6 @@ mod tests {
         let (mut vault, _clock) = vault();
         let conv = conversation(&mut vault, "t");
         let big = serde_json::to_string(&json!({"text": nasty(60_000)})).unwrap();
-        // A long history, every tenth entry in several parts.
         for i in 0..200 {
             let json = if i % 10 == 0 {
                 big.clone()
@@ -1208,7 +1161,6 @@ mod tests {
         );
         assert_eq!(tail[0].json.as_str(), big);
 
-        // Past the newest entry: nothing is read.
         let before = vault.ai_parts_read();
         let after_last = successor(Uuid::parse_str(&last).unwrap()).to_string();
         assert!(
@@ -1219,7 +1171,6 @@ mod tests {
         );
         assert_eq!(vault.ai_parts_read(), before);
 
-        // The full read decrypts every part.
         let before = vault.ai_parts_read();
         assert_eq!(vault.ai_entries(&conv).unwrap().len(), 202);
         assert_eq!(
@@ -1257,11 +1208,9 @@ mod tests {
             .unwrap()
             .clone();
         assert_eq!((item.title.as_str(), item.pinned), ("fork", true));
-        // `context_start` is the new id of the entry it names.
         assert_eq!(item.context_start.as_ref(), Some(&entry_ids[1]));
         assert_eq!(item.updated_at, 1_700_000_005_000);
         assert_eq!(vault.ai_last_activity(&id), 1_700_000_005_000);
-        // Fresh, increasing UUIDv7s, even within one millisecond, and the JSON as it was.
         assert_eq!(entry_ids.len(), 3);
         assert!(entry_ids.windows(2).all(|w| w[0] < w[1]));
         for entry_id in &entry_ids {
@@ -1279,7 +1228,6 @@ mod tests {
             stored.iter().map(|e| e.json.as_str()).collect::<Vec<_>>(),
             jsons
         );
-        // The item and every part are new rows, dirty, so they sync; the original is untouched.
         let parts = cached_messages(&vault)
             .iter()
             .filter(|m| m.conversation_id == id)
@@ -1293,7 +1241,6 @@ mod tests {
         assert!(row.dirty && !row.deleted && row.revision == 0);
         assert_eq!(vault.ai_entries(&original).unwrap().len(), 1);
 
-        // A later entry sorts after the copies; a conversation can start with none.
         let next = vault.ai_append_entry(&id, "{}").unwrap();
         assert!(next > entry_ids[2]);
         let (empty, none) = vault
@@ -1303,7 +1250,6 @@ mod tests {
         let empty = vault.get(&empty).unwrap().as_ai_conversation().unwrap();
         assert_eq!(empty.context_start, None);
 
-        // Everything reads back after a lock and unlock.
         vault.lock();
         assert!(matches!(
             vault.ai_create_conversation(AiConversation::default(), &jsons, None),
@@ -1361,7 +1307,6 @@ mod tests {
         assert_eq!(vault.pending_count(), before + 1);
         assert_eq!(vault.ai_last_activity(&conv), created + 5_000);
 
-        // Another conversation's entries do not count.
         let other = conversation(&mut vault, "other");
         clock.advance(5_000);
         vault.ai_append_entry(&other, r#"{"n":2}"#).unwrap();
@@ -1369,7 +1314,6 @@ mod tests {
         assert_eq!(vault.ai_entries(&conv).unwrap().len(), 1);
         assert_eq!(vault.ai_entries(&other).unwrap().len(), 1);
 
-        // The conversation item itself later than its entries.
         clock.advance(5_000);
         let mut item = vault.get(&conv).unwrap().clone();
         if let Item::AiConversation(c) = &mut item {
@@ -1405,10 +1349,8 @@ mod tests {
             let row = vault.store.item_row(id).unwrap().unwrap();
             assert!(row.deleted && row.dirty && row.envelope.is_none(), "{id}");
         }
-        // Nothing else was touched.
         assert!(vault.get(&keep).is_some());
         assert_eq!(vault.ai_entries(&keep).unwrap().len(), 1);
-        // A second delete finds nothing; so does an id of another type.
         assert!(matches!(
             vault.ai_delete_conversation(&conv),
             Err(Error::ItemNotFound(_))
@@ -1455,7 +1397,6 @@ mod tests {
         assert_eq!(vault.ai_entries(&other).unwrap().len(), 1);
         assert!(vault.get(&conv).is_some());
 
-        // A new entry still sorts after everything the conversation ever had.
         let next = vault.ai_append_entry(&conv, r#"{"n":5}"#).unwrap();
         assert!(next > second);
 
@@ -1479,7 +1420,6 @@ mod tests {
         let (mut vault, _clock) = vault();
         let conv = conversation(&mut vault, "t");
         vault.ai_append_entry(&conv, "{}").unwrap();
-        // The conversation item disappears (deleted elsewhere), the part stays.
         vault.delete(&conv).unwrap();
         assert!(vault.ai_last_activity(&conv) > 0);
         vault.ai_delete_conversation(&conv).unwrap();
@@ -1498,7 +1438,6 @@ mod tests {
         vault.ai_append_entry(&deleted, "{}").unwrap();
         vault.ai_append_entry(&deleted, "{}").unwrap();
         vault.ai_append_entry(&live, "{}").unwrap();
-        // A part of a conversation this device has no row for: it may still arrive.
         let stray = vault
             .put(
                 None,
@@ -1512,7 +1451,6 @@ mod tests {
                 }),
             )
             .unwrap();
-        // The conversation item goes (its tombstone came from another device); its parts stay.
         clock.advance(1_000);
         vault.delete(&deleted).unwrap();
         let parts = |v: &Vault, c: &str| {
@@ -1629,7 +1567,6 @@ mod tests {
         let first = vault.put(None, memory("first")).unwrap();
         let second = vault.put(None, memory("second")).unwrap();
         let skill = vault.put(None, Item::Skill(Skill::default())).unwrap();
-        // Saving the first again keeps its place.
         vault.put(Some(&first), memory("first, edited")).unwrap();
         let names: Vec<String> = vault
             .ai_memories()
@@ -1748,7 +1685,6 @@ mod tests {
         assert!(tomb.envelope.is_none());
         assert!(vault.store.item_row("missing-id").unwrap().is_none());
 
-        // Tombstoning an already-deleted row leaves its timestamp untouched.
         clock.advance(10_000);
         vault.tombstone(std::slice::from_ref(&conv)).unwrap();
         assert_eq!(vault.store.item_row(&conv).unwrap().unwrap(), tomb);

@@ -1,8 +1,3 @@
-//! The file tools on the tab's host (AI-38…40), the preview the approval card shows for
-//! `edit_file` and `write_file`, the record of what the model has seen of each file (spec §13.4,
-//! "File tools"), and the revert of a change those calls made (AI-41). The text work is in
-//! `hatoba_ai::files`, the exec scripts in `hatoba_ssh::remote_file`.
-
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Mutex;
@@ -23,10 +18,8 @@ use zeroize::Zeroizing;
 use super::{guard, parse};
 use crate::dto::{AiFilePreview, AiFileRevert, AiRevertFailure};
 
-/// How long a read or a write may take.
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-/// A file or search tool's result while the tab has no live session (AI-08).
 pub(super) const DISCONNECTED: &str = "The terminal tab is disconnected, so the tool did not \
      run. Ask the user to reconnect the tab.";
 
@@ -36,7 +29,6 @@ pub(super) const WRITE_STOPPED: &str = "If Hatoba had begun writing the file whe
      stopped, the write ran to its end, so the file may have changed. Read it with read_file \
      before you change it.";
 
-/// A call of a file tool, with its arguments.
 pub(super) enum FileJob {
     Read(ReadFileArgs),
     Edit(EditFileArgs),
@@ -44,7 +36,6 @@ pub(super) enum FileJob {
 }
 
 impl FileJob {
-    /// `Some` for a file tool: its arguments, or the message for arguments that do not parse.
     pub(super) fn parse(tool: BuiltinTool, arguments: &str) -> Option<Result<Self, String>> {
         Some(match tool {
             BuiltinTool::ReadFile => parse(arguments).map(Self::Read),
@@ -63,26 +54,20 @@ impl FileJob {
     }
 }
 
-/// What the model has seen of each file, by conversation (§13.4, "What the model has seen"). In
-/// memory only, until the app quits; compaction, edit and resend, and deleting the conversation
-/// free a conversation's.
+/// In memory only, until the app quits; compaction, edit and resend, and deleting the
+/// conversation free a conversation's.
 #[derive(Default)]
 pub(super) struct Seen(Mutex<HashMap<String, SeenFiles>>);
 
-/// One conversation's record, by server and resolved path.
 type SeenFiles = HashMap<(String, String), Sight>;
 
-/// A file as the model last saw it.
 struct Sight {
-    /// Its POSIX `cksum` checksum and size.
     sum: (u32, u64),
     /// The response whose call read or wrote it: the sight counts while that response is in the
     /// conversation's context.
     response: String,
 }
 
-/// Where a call of a file tool is in its conversation: the response that made it and the ids of
-/// the entries in the conversation's context, in order.
 #[derive(Default)]
 pub(super) struct Place {
     pub response: String,
@@ -108,16 +93,11 @@ impl Shown {
     }
 }
 
-/// What a snapshot says about a change (AI-41): stored sealed as its `meta`, and listed.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub(super) struct ChangeMeta {
-    /// The server the call wrote on, as [`server`] names it.
     pub server: String,
-    /// The path as the write script resolved it.
     pub path: String,
-    /// `edit_file` or `write_file`.
     pub tool: String,
-    /// The call created the file.
     pub created: bool,
     /// The file's permission bits before the call, which Restore anyway gives it when it creates
     /// the file again; `None` when the call created it or they could not be read.
@@ -125,14 +105,12 @@ pub(super) struct ChangeMeta {
     pub mode: Option<u32>,
 }
 
-/// The file's content around a change: stored sealed as the snapshot's `content`. Both are UTF-8,
-/// as the file tools write text files only.
+/// Both are UTF-8, as the file tools write text files only.
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub(super) struct ChangeContent {
     /// What the file held before the call, byte order mark included; `None` when it did not
     /// exist.
     pub before: Option<String>,
-    /// What the call wrote.
     pub after: String,
 }
 
@@ -145,15 +123,14 @@ impl std::fmt::Debug for ChangeContent {
     }
 }
 
-/// A change an `edit_file` or `write_file` call makes: what its snapshot keeps.
 #[derive(Clone, Debug)]
 pub(super) struct Change {
     pub meta: ChangeMeta,
     pub content: ChangeContent,
 }
 
-/// Where the snapshot of a change goes (AI-41): kept before the write begins, so a write that
-/// fails midway can be reverted too, and marked once the write ended.
+/// Kept before the write begins, so a write that fails midway can be reverted too, and marked
+/// once the write ended.
 pub(super) trait Keep: Sync {
     /// Keeps `change` before its write begins. `Err` when the vault locked: the write does not
     /// begin.
@@ -190,13 +167,11 @@ impl Change {
         })
     }
 
-    /// The change, with the permission bits the file had before it.
     pub(super) fn with_mode(mut self, mode: Option<u32>) -> Self {
         self.meta.mode = mode;
         self
     }
 
-    /// The snapshot's `meta` and `content` as stored, sealed by the vault.
     pub fn encode(&self) -> Option<(String, Zeroizing<String>)> {
         Some((
             serde_json::to_string(&self.meta).ok()?,
@@ -206,8 +181,6 @@ impl Change {
 }
 
 impl Seen {
-    /// The model has seen `bytes` as the file at `path` on `server`, in a result of a call that
-    /// `response` made.
     #[cfg(test)]
     pub(super) fn record(
         &self,
@@ -220,7 +193,6 @@ impl Seen {
         self.insert(conversation_id, response, Shown::new(server, path, bytes));
     }
 
-    /// The model has seen the file as `shown`, in a stored result of a call that `response` made.
     pub(super) fn insert(&self, conversation_id: &str, response: &str, shown: Shown) {
         guard(&self.0)
             .entry(conversation_id.to_owned())
@@ -240,23 +212,19 @@ impl Seen {
         guard(&self.0).remove(conversation_id);
     }
 
-    /// Forgets what the conversation has seen of one file: a revert put back other content
-    /// (AI-41), so the model reads it again before it changes it.
+    /// A revert put back other content, so the model reads it again before it changes it.
     pub(super) fn forget_file(&self, conversation_id: &str, server: &str, path: &str) {
         if let Some(files) = guard(&self.0).get_mut(conversation_id) {
             files.remove(&(server.to_owned(), path.to_owned()));
         }
     }
 
-    /// The conversation has a record of some file.
     #[cfg(test)]
     pub(super) fn knows(&self, conversation_id: &str) -> bool {
         guard(&self.0).contains_key(conversation_id)
     }
 }
 
-/// Where a file tool checks what the model has seen, and notes what its result shows: the
-/// conversation's record, where the call is in the conversation, and the note.
 #[derive(Clone, Copy)]
 pub(super) struct SeenBy<'a> {
     pub seen: &'a Seen,
@@ -264,20 +232,16 @@ pub(super) struct SeenBy<'a> {
     pub place: &'a Place,
     /// What the call's result shows of a file, for `tool_run` to record once it stores it.
     pub shown: &'a Mutex<Option<Shown>>,
-    /// Where the snapshot of what an `edit_file` or `write_file` call changes goes (AI-41).
     pub keep: Option<&'a dyn Keep>,
 }
 
 impl SeenBy<'_> {
-    /// The call's result shows the model `bytes` as the file at `path` on `server`: it read the
-    /// file, or wrote it.
     fn shows(&self, server: &str, path: &str, bytes: &[u8]) {
         *guard(self.shown) = Some(Shown::new(server, path, bytes));
     }
 
-    /// AI-39, AI-40: `tool` may change `file` on `server` only when the model saw it as it is, in
-    /// a result that is still in the conversation's context. `given` is the path as the model
-    /// wrote it.
+    /// `tool` may change `file` on `server` only when the model saw it as it is, in a result that
+    /// is still in the conversation's context. `given` is the path as the model wrote it.
     fn check(
         &self,
         server: &str,
@@ -310,21 +274,18 @@ impl SeenBy<'_> {
     }
 }
 
-/// The `edit_file` and `write_file` calls running now, by SSH session id. A write that has begun is
-/// not cut off, so a lock that disconnects sessions closes a session once its calls have ended, at
-/// most the 30 seconds of a write (§13.4, "File tools").
+/// A write that has begun is not cut off, so a lock that disconnects sessions closes a
+/// session once its calls have ended, at most the 30 seconds of a write.
 #[derive(Default)]
 pub(super) struct Writes(tokio::sync::watch::Sender<HashMap<String, usize>>);
 
 impl Writes {
-    /// A call that may write on the session runs until the returned guard drops.
     pub(super) fn begin(&self, session_id: &str) -> Writing<'_> {
         self.0
             .send_modify(|runs| *runs.entry(session_id.to_owned()).or_default() += 1);
         Writing(self, session_id.to_owned())
     }
 
-    /// Returns once no call that may write runs on the session.
     pub(super) async fn ended(&self, session_id: &str) {
         // The sender lives as long as `self`, so the wait cannot fail.
         let _ = self
@@ -355,18 +316,14 @@ impl Drop for Writing<'_> {
 /// the change to this content.
 #[derive(Clone, Debug)]
 pub(super) struct Base {
-    /// The path as the call gives it.
     pub path: String,
     pub server: String,
     pub file: Option<RemoteFile>,
 }
 
-/// Why a file tool or a preview ended without a result of its own.
 #[derive(Debug)]
 pub(super) enum Stop {
-    /// The turn stopped or the vault locked before a write began.
     Cancelled,
-    /// The message for the model, or for the approval card.
     Failed(String),
     /// A write failed after it may have begun: the message says the file may be cut short, and
     /// stands when the connection is gone too.
@@ -379,7 +336,6 @@ impl From<String> for Stop {
     }
 }
 
-/// `work`, unless `cancel` fires first.
 async fn unless_cancelled<T>(
     cancel: &CancellationToken,
     work: impl Future<Output = Result<T, String>>,
@@ -391,8 +347,7 @@ async fn unless_cancelled<T>(
     }
 }
 
-/// Runs a file tool. `base` is what the approval card read for the call, if it showed one. A stop
-/// ends the call while it reads, but never cuts a write off once it has begun.
+/// A stop ends the call while it reads, but never cuts a write off once it has begun.
 pub(super) async fn run(
     session: Option<Conn>,
     job: FileJob,
@@ -416,8 +371,6 @@ pub(super) async fn run(
     }
 }
 
-/// An `edit_file` or `write_file` call for its approval card, with its path, or the preview that
-/// says why there is no diff to show.
 pub(super) fn preview_job(name: &str, arguments: &str) -> Result<(FileJob, String), AiFilePreview> {
     match BuiltinTool::from_name(name).and_then(|tool| FileJob::parse(tool, arguments)) {
         Some(Ok(job @ (FileJob::Edit(_) | FileJob::Write(_)))) => {
@@ -429,7 +382,6 @@ pub(super) fn preview_job(name: &str, arguments: &str) -> Result<(FileJob, Strin
     }
 }
 
-/// Reads the file the approval card shows a change to.
 pub(super) async fn read_base(
     session: Option<Conn>,
     path: &str,
@@ -449,8 +401,6 @@ pub(super) async fn read_base(
     }
 }
 
-/// The change `job` makes to `base`, as the approval card shows it, or the refusal running it
-/// would give, such as for a file the model has not read.
 pub(super) fn preview_of(job: &FileJob, base: &Base, seen: SeenBy<'_>) -> AiFilePreview {
     let path = &base.path;
     let tool = match job {
@@ -507,9 +457,8 @@ pub(super) fn failed_preview(path: &str, message: String) -> AiFilePreview {
     }
 }
 
-/// `read_file`: a page of the file. The model has now seen the whole file as it was read. A file
-/// over 1 MB is read a part at a time instead, and recorded as seen by no one: the other file
-/// tools do not change it.
+/// A file over 1 MB is read a part at a time instead, and recorded as seen by no one: the
+/// other file tools do not change it.
 async fn read(session: &Conn, args: &ReadFileArgs, seen: SeenBy<'_>) -> Result<String, String> {
     let file = match tokio::time::timeout(TIMEOUT, session.read(&args.path, MAX_FILE_BYTES)).await {
         Err(_) => return Err(timed_out(&args.path, Op::Read)),
@@ -528,8 +477,6 @@ async fn read(session: &Conn, args: &ReadFileArgs, seen: SeenBy<'_>) -> Result<S
     Ok(page)
 }
 
-/// `read_file` on a file over 1 MB (AI-38): at most [`files::MAX_PAGE_BYTES`] of it from the line
-/// asked for, whatever the file's size.
 async fn read_large(session: &Conn, args: &ReadFileArgs) -> Result<String, String> {
     let from = args.offset.unwrap_or(1).max(1);
     match tokio::time::timeout(
@@ -616,7 +563,6 @@ async fn write(
     Ok(files::write_result(&args.path, &new, file.is_none()))
 }
 
-/// The file `write_file` writes: `content` in the style of the file it replaces.
 fn new_content(path: &str, before: Option<&TextFile>, content: &str) -> Result<TextFile, String> {
     let file = match before {
         Some(before) => before.with_text(content),
@@ -630,8 +576,6 @@ fn new_content(path: &str, before: Option<&TextFile>, content: &str) -> Result<T
     Ok(file)
 }
 
-/// The file to change: what the approval card read, or without a card, the file as it is now.
-/// The flag says it came from the card.
 async fn current(
     session: &Conn,
     server: &str,
@@ -667,7 +611,6 @@ fn card_read(
     }
 }
 
-/// The file, `None` when it does not exist, or the message for the model.
 async fn read_bytes(session: &Conn, path: &str) -> Result<Option<RemoteFile>, String> {
     match tokio::time::timeout(TIMEOUT, session.read(path, MAX_FILE_BYTES)).await {
         Err(_) => Err(timed_out(path, Op::Read)),
@@ -677,10 +620,9 @@ async fn read_bytes(session: &Conn, path: &str) -> Result<Option<RemoteFile>, St
     }
 }
 
-/// Writes `bytes` if the file is as `expect` says, and returns the path as resolved. `from_card`:
-/// `expect` is what the approval card read. A stop before the write prevents it; once it has
-/// begun it runs to the end (or the timeout), because closing the channel midway leaves the file
-/// cut short. `keep` keeps the snapshot of the change before the write begins (AI-41).
+/// `from_card`: `expect` is what the approval card read. A stop before the write prevents it;
+/// once it has begun it runs to the end (or the timeout), because closing the channel midway
+/// leaves the file cut short. `keep` keeps the snapshot of the change before the write begins.
 async fn write_bytes(
     session: &Conn,
     path: &str,
@@ -769,7 +711,6 @@ enum Op {
     Write,
 }
 
-/// The message for the model when a read or write did not happen.
 fn describe(path: &str, op: Op, error: RemoteFileError, from_card: bool) -> String {
     let verb = if op == Op::Read { "read" } else { "write" };
     match error {
@@ -782,7 +723,7 @@ fn describe(path: &str, op: Op, error: RemoteFileError, from_card: bool) -> Stri
              directory first, for example with mkdir -p in run_command."
         ),
         RemoteFileError::IsDirectory => format!("{path} is a directory, not a file."),
-        // Only a listing (the panel's `@` menu, AI-51) asks for a directory.
+        // Only a listing (the panel's `@` menu) asks for a directory.
         RemoteFileError::NotDirectory => format!("{path} is not a directory."),
         RemoteFileError::NotRegular => format!(
             "{path} is not a regular file (it is a device, a pipe or a socket), so the file tools \
@@ -793,7 +734,7 @@ fn describe(path: &str, op: Op, error: RemoteFileError, from_card: bool) -> Stri
              {verb} it: writing would create the link's target, which may be anywhere. Use the \
              path the link should point to, or ask the user."
         ),
-        // Only a deletion (AI-41's revert) refuses a link.
+        // Only a revert's deletion refuses a link.
         RemoteFileError::SymbolicLink => format!("{path} is a symbolic link."),
         RemoteFileError::PermissionDenied => format!(
             "Permission denied: the user this tab is logged in as cannot {verb} {path}. The file \
@@ -832,8 +773,6 @@ fn describe(path: &str, op: Op, error: RemoteFileError, from_card: bool) -> Stri
     }
 }
 
-/// The message for the model when the command of a file or search tool failed: `what` is what it
-/// could not do, such as `read /etc/hosts`.
 pub(super) fn command_failed(what: &str, status: Option<u32>, stderr: &str) -> String {
     let mut message = format!("Could not {what}: ");
     match status {
@@ -847,17 +786,13 @@ pub(super) fn command_failed(what: &str, status: Option<u32>, stderr: &str) -> S
     message
 }
 
-// ---- revert (AI-41) ----
-
 fn revert_failed(reason: AiRevertFailure, detail: Option<String>) -> Revert {
     Revert::from(AiFileRevert::Failed { reason, detail })
 }
 
-/// What a revert found the file holding when it showed the diff: what Restore anyway writes over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Found {
     Missing,
-    /// Its POSIX `cksum` checksum and size.
     File((u32, u64)),
 }
 
@@ -867,7 +802,6 @@ impl Found {
     }
 }
 
-/// What a revert did: the outcome, and for a diff, what the file held as it showed it.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Revert {
     pub outcome: AiFileRevert,
@@ -883,11 +817,8 @@ impl From<AiFileRevert> for Revert {
     }
 }
 
-/// What a revert does with the file it read.
 #[derive(Debug, PartialEq, Eq)]
 enum Plan {
-    /// Writes back what the file held before the call, or deletes the file the call created, over
-    /// what it holds now: what the call wrote, or with Restore anyway, what the diff showed.
     Restore,
     /// The file holds what it held before the call, or the file the call created is gone: there
     /// is nothing to write, as after a revert whose result was lost.
@@ -897,8 +828,6 @@ enum Plan {
     Show,
 }
 
-/// The plan for the file as read (`None`: it does not exist). `shown` is what the diff showed when
-/// the user chose Restore anyway.
 fn plan(change: &Change, current: Option<&[u8]>, shown: Option<Found>) -> Plan {
     let sum = remote_file::cksum;
     match (current, change.content.before.as_deref()) {
@@ -910,8 +839,6 @@ fn plan(change: &Change, current: Option<&[u8]>, shown: Option<Found>) -> Plan {
     }
 }
 
-/// The file at `path` as a revert finds it: its bytes, `None` when it does not exist, or why the
-/// revert stops here.
 async fn current_file(session: &Conn, path: &str) -> Result<Option<Vec<u8>>, Revert> {
     match tokio::time::timeout(TIMEOUT, session.read(path, MAX_FILE_BYTES)).await {
         Err(_) => Err(revert_failed(AiRevertFailure::TimedOut, None)),
@@ -939,8 +866,6 @@ fn shown_text(bytes: &[u8]) -> Option<String> {
     TextFile::decode(bytes).ok().map(|f| f.display_text())
 }
 
-/// The change as the panel diffs it, from what the file held before the call (`None`: the call
-/// created it) to what the call wrote.
 pub(super) fn change_preview(change: &Change) -> AiFilePreview {
     let before = change
         .content
@@ -960,8 +885,6 @@ pub(super) fn change_preview(change: &Change) -> AiFilePreview {
     }
 }
 
-/// The diff from what the file holds now to what it held before the call, which Restore anyway
-/// writes, and what the file held as the diff shows it.
 fn show(change: &Change, current: Option<&[u8]>) -> Revert {
     let text = match current.map(shown_text) {
         Some(None) => return revert_failed(AiRevertFailure::NotText, None),
@@ -1076,11 +999,10 @@ fn written(result: Option<Result<String, RemoteFileError>>) -> Option<Revert> {
     })
 }
 
-/// AI-41: puts back what the file held before `change`, or deletes the file the change created.
-/// It writes only over what the call wrote, or with Restore anyway (`shown`), over what the diff
-/// showed, by `cksum` checksum and size. A file that holds what it held before the call already is
-/// left as it is and counts as reverted. `None` when `cancel` (the lock) fired before anything was
-/// written; once a write or deletion has begun, it runs to its end.
+/// It writes only over what the call wrote, or with Restore anyway (`shown`), over what the
+/// diff showed, by `cksum` checksum and size. A file that holds what it held before the call
+/// already is left as it is and counts as reverted. `None` when `cancel` (the lock) fired
+/// before anything was written; once a write or deletion has begun, it runs to its end.
 pub(super) async fn revert(
     session: Option<Conn>,
     change: &Change,
@@ -1201,8 +1123,6 @@ mod tests {
         preview_job(name, arguments).ok().unwrap().0
     }
 
-    /// A call of response `e3`, with `e1` to `e3` in the conversation's context: a summary
-    /// replaced what came before `e1`.
     fn place() -> Place {
         Place {
             response: "e3".into(),
@@ -1212,7 +1132,6 @@ mod tests {
 
     #[tokio::test]
     async fn previews_show_the_change_against_what_was_read() {
-        // Without a session nothing is read, and the card says why.
         let cancel = CancellationToken::new();
         match read_base(None, "/etc/hosts", &cancel).await {
             Err(Stop::Failed(message)) => assert_eq!(message, DISCONNECTED),
@@ -1246,7 +1165,6 @@ mod tests {
         assert_eq!(card.after.as_deref(), Some("127.0.0.1 a\n"));
         assert!(card.crlf);
 
-        // A new file needs no record.
         let missing = base("/srv/new.txt", None);
         let write = job(
             tools::WRITE_FILE,
@@ -1269,7 +1187,6 @@ mod tests {
         let error = preview_of(&replace_ls, &binary, by).error.unwrap();
         assert!(error.contains("cannot be read as text"), "{error}");
 
-        // Other tools and broken arguments have no diff.
         let no_diff = |name, arguments| preview_job(name, arguments).err().unwrap().error.unwrap();
         assert!(no_diff(tools::READ_FILE, r#"{"path":"a"}"#).contains("shows no diff"));
         assert!(no_diff(tools::EDIT_FILE, "{").starts_with("The arguments are not valid"));
@@ -1283,7 +1200,6 @@ mod tests {
         );
     }
 
-    /// §13.4, "What the model has seen": a file is changed only as the model last saw it.
     #[test]
     fn files_change_only_as_the_model_last_saw_them() {
         let seen = Seen::default();
@@ -1305,7 +1221,6 @@ mod tests {
             r#"{"path":"~/app.conf","content":"port = 9090\n"}"#,
         );
 
-        // Never read: both refused, on the card as in a run.
         for call in [&edit, &overwrite] {
             let error = preview_of(call, &conf, by).error.unwrap();
             assert!(
@@ -1315,7 +1230,6 @@ mod tests {
             assert!(error.contains("Call read_file on it"), "{error}");
         }
 
-        // Read (in any conversation but this one, or on another server): still refused.
         seen.record("c2", "e2", SERVER, "/home/ops/app.conf", b"port = 80\n");
         seen.record(
             "c1",
@@ -1325,8 +1239,6 @@ mod tests {
             b"port = 80\n",
         );
         assert!(preview_of(&edit, &conf, by).error.is_some());
-        // Read in a response the context no longer holds (a compaction or an edit, maybe on
-        // another device): refused too.
         seen.record("c1", "e0", SERVER, "/home/ops/app.conf", b"port = 80\n");
         assert!(
             preview_of(&edit, &conf, by)
@@ -1335,12 +1247,10 @@ mod tests {
                 .contains("has not been read")
         );
 
-        // Read here: allowed.
         seen.record("c1", "e2", SERVER, "/home/ops/app.conf", b"port = 80\n");
         assert_eq!(preview_of(&edit, &conf, by).error, None);
         assert_eq!(preview_of(&overwrite, &conf, by).error, None);
 
-        // Changed outside since (the user edited it in vim): refused until read again.
         let changed = base("~/app.conf", Some(b"port = 81\n"));
         let error = preview_of(&edit, &changed, by).error.unwrap();
         assert!(error.contains("changed since you last read it"), "{error}");
@@ -1365,7 +1275,6 @@ mod tests {
         assert_eq!(preview_of(&again, &after_edit, by).error, None);
         assert!(preview_of(&edit, &conf, by).error.is_some());
 
-        // Compaction and edit and resend forget the conversation's records, and only its.
         seen.forget("c1");
         assert!(
             preview_of(&again, &after_edit, by)
@@ -1383,7 +1292,6 @@ mod tests {
         assert_eq!(preview_of(&edit, &conf, other).error, None);
     }
 
-    /// AI-41: what a write keeps for its revert, before the write begins.
     #[tokio::test]
     async fn changes_are_kept_with_what_the_file_held_before() {
         let change = Change::new(
@@ -1408,7 +1316,6 @@ mod tests {
         let (meta, content) = change.encode().unwrap();
         assert!(meta.contains("\"created\":false"), "{meta}");
         assert!(!meta.contains("mode"), "{meta}");
-        // The permission bits the file had go with it, for Restore anyway to create it again.
         let (with_mode, _) = change.clone().with_mode(Some(0o640)).encode().unwrap();
         assert!(with_mode.contains("\"mode\":416"), "{with_mode}");
         assert_eq!(
@@ -1427,7 +1334,6 @@ mod tests {
         let created = Change::new(SERVER, "new", tools::WRITE_FILE, None, b"x").unwrap();
         assert!(created.meta.created && created.content.before.is_none());
 
-        // Without a live session nothing is read or written.
         let cancel = CancellationToken::new();
         assert_eq!(
             revert(None, &change, None, &cancel).await,
@@ -1438,9 +1344,6 @@ mod tests {
         );
     }
 
-    /// AI-41: how the end of a revert's write or deletion reads. One that may have begun is
-    /// unfinished, a timeout included; a symbolic link in a created file's place stops the revert
-    /// rather than showing its target again.
     #[test]
     fn reverts_tell_what_their_write_or_deletion_did() {
         let failed = |reason| {
@@ -1472,7 +1375,6 @@ mod tests {
                 })
             ));
         }
-        // Changed since the read: read again.
         assert_eq!(deleted(Some(Err(RemoteFileError::Changed))), None);
         assert_eq!(deleted(Some(Err(RemoteFileError::NotFound))), None);
         assert_eq!(written(Some(Err(RemoteFileError::Changed))), None);
@@ -1486,9 +1388,6 @@ mod tests {
         );
     }
 
-    /// AI-41: what a revert does with the file it reads. It writes only over what the call wrote,
-    /// or with Restore anyway over what its diff showed; a file that holds what it held before
-    /// counts as reverted, so a revert whose result was lost can be done again.
     #[test]
     fn reverts_write_only_over_what_they_can_tell() {
         let edit = Change::new(
@@ -1501,22 +1400,15 @@ mod tests {
         .unwrap();
         let created = Change::new(SERVER, "/srv/new", tools::WRITE_FILE, None, b"x\n").unwrap();
 
-        // (a) The file holds what the call wrote: written back, or deleted.
         assert_eq!(plan(&edit, Some(b"b\n"), None), Plan::Restore);
         assert_eq!(plan(&created, Some(b"x\n"), None), Plan::Restore);
-        // (b) It holds what it held before, or the file the call created is gone: nothing to
-        // write. So a revert whose result was lost is done when tried again, and so is an
-        // unfinished write that never changed the file.
         assert_eq!(plan(&edit, Some(b"a\n"), None), Plan::Done);
         assert_eq!(plan(&created, None, None), Plan::Done);
-        // (c) Anything else is shown: changed since, a write cut short, a missing file the call
-        // did not create.
         for current in [Some(&b"c\n"[..]), Some(&b"b"[..]), None] {
             assert_eq!(plan(&edit, current, None), Plan::Show, "{current:?}");
         }
         assert_eq!(plan(&created, Some(b"y\n"), None), Plan::Show);
 
-        // The diff goes from the file now to what it held before, which Restore anyway writes.
         let shown = show(&edit, Some(b"b"));
         assert_eq!(
             shown,
@@ -1530,12 +1422,9 @@ mod tests {
                 found: Some(Found::File(remote_file::cksum(b"b"))),
             }
         );
-        // Restore anyway writes over exactly that, and over nothing else: a file that changed
-        // again since the diff is shown again.
         assert_eq!(plan(&edit, Some(b"b"), shown.found), Plan::Restore);
         assert_eq!(plan(&edit, Some(b"bb"), shown.found), Plan::Show);
         assert_eq!(plan(&edit, None, shown.found), Plan::Show);
-        // A missing file is put back, a changed file the call created deleted, each only as shown.
         let gone = show(&edit, None);
         assert!(matches!(
             gone.outcome,
@@ -1554,13 +1443,10 @@ mod tests {
         ));
         assert_eq!(plan(&created, Some(b"y\n"), changed.found), Plan::Restore);
 
-        // A revert whose own write was cut short leaves the file neither way: shown, and then
-        // restored anyway over what it holds; tried again after that, it is done.
         let cut = show(&edit, Some(b""));
         assert_eq!(plan(&edit, Some(b""), cut.found), Plan::Restore);
         assert_eq!(plan(&edit, Some(b"a\n"), cut.found), Plan::Done);
 
-        // Line breaks as the card shows them; nothing to diff for a file that is not text.
         let crlf = Change::new(
             SERVER,
             "/etc/c.conf",
@@ -1582,7 +1468,6 @@ mod tests {
         );
     }
 
-    /// AI-41: a revert ends the model's record of that file only.
     #[test]
     fn a_revert_forgets_what_the_model_saw_of_the_file() {
         let seen = Seen::default();
@@ -1616,7 +1501,6 @@ mod tests {
         assert_eq!(preview_of(&edit_other, &other, by).error, None);
     }
 
-    /// A lock that disconnects sessions waits for the edits and writes that run on each.
     #[tokio::test]
     async fn writes_are_waited_for_by_session() {
         let writes = Writes::default();
@@ -1636,7 +1520,6 @@ mod tests {
         assert!(wait("s2").await.is_ok());
     }
 
-    /// A run writes over what its approval card read, and only on the server the card read it on.
     #[test]
     fn runs_write_over_what_the_card_showed() {
         let conf = || Some(base("/etc/app.conf", Some(b"x\n")));
@@ -1647,12 +1530,10 @@ mod tests {
             card_read(missing, SERVER, "/srv/new.txt", tools::WRITE_FILE).unwrap(),
             Some(None)
         );
-        // Without a card, the run reads the file itself.
         assert_eq!(
             card_read(None, SERVER, "/etc/app.conf", tools::EDIT_FILE).unwrap(),
             None
         );
-        // The tab reconnected to another server since the card read the file.
         let error = card_read(conf(), "ops@db2:22", "/etc/app.conf", tools::EDIT_FILE).unwrap_err();
         assert!(error.contains("now connected to ops@db2:22"), "{error}");
         assert!(error.contains("Call edit_file again"), "{error}");

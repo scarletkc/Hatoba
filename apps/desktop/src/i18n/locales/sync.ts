@@ -1,18 +1,16 @@
 import { defineMessages } from "./define";
 
 /**
- * Strings for the `sync` feature. Keys are prefixed with "sync.".
- * The footer status strings (`sync.footer.*`) live in common.ts and are reused for the status page title.
+ * The footer status strings (`sync.footer.*`) live in common.ts and are reused for the status
+ * page title.
  */
 export default defineMessages({
   "zh-CN": {
-    // Wizard chrome
     "sync.step.method": "接入方式",
     "sync.step.connect": "连接",
     "sync.step.password": "主密码",
     "sync.wizard.steps": "设置步骤",
 
-    // Step 1
     "sync.w1.title": "连接你自己的 Cloudflare D1",
     "sync.w1.body": "主机、密钥和设置在本机加密后，存进你账户下的 D1 数据库。",
     "sync.opt.deploy": "从 Hatoba 部署 Worker",
@@ -28,7 +26,6 @@ export default defineMessages({
     "sync.enc.vault": "保险库密钥再由主密码经 Argon2id 派生出的密钥加密保管。主密码本身不会上传。",
     "sync.enc.cloud": "Worker 和 D1 里只有密文。没有主密码，任何人都无法解密。",
 
-    // Step 2a: Worker
     "sync.w2.title": "部署同步 Worker",
     "sync.w2.body": "部署完成后，把 Worker 地址和 Setup Token 填到下面。",
     "sync.oneClick": "一键部署",
@@ -135,7 +132,6 @@ export default defineMessages({
     "sync.up.waiting": "新的 Worker 已上传，但还没有以新版本响应。请稍后再次检查。",
     "sync.up.ready": "Worker 已更新到 {version}，同步会继续。",
 
-    // Step 2b: D1 direct
     "sync.d1.title": "填写 API Token",
     "sync.d1.body": "在 Cloudflare 控制台创建一个只授予 D1 编辑权限的 Token。它通常能编辑账户内所有的 D1 数据库。",
     "sync.accountId": "Account ID",
@@ -151,7 +147,6 @@ export default defineMessages({
     "sync.database.pending": "验证 Token 后选择",
     "sync.database.choose": "选择数据库",
 
-    // Step 3
     "sync.w3.title": "输入主密码",
     "sync.w3.body": "输入保险库的主密码。",
     "sync.masterPassword": "主密码",
@@ -165,7 +160,6 @@ export default defineMessages({
     "sync.join.submit": "合并并开启同步",
     "sync.join.busy": "正在合并…",
 
-    // Status
     "sync.syncNow": "立即同步",
     "sync.sub.last": "上次同步：{time}",
     "sync.sub.never": "尚未同步",
@@ -199,13 +193,11 @@ export default defineMessages({
     "sync.link.password": "更改主密码",
     "sync.link.disconnect": "断开云同步",
 
-    // Dialogs
     "sync.password.body": "更改后，其他设备会被登出，需要用新的主密码重新登录。",
     "sync.disconnect.title": "断开云同步？",
     "sync.disconnect.body": "你的数据会保留在这台设备和云端。",
     "sync.disconnect.confirm": "断开",
 
-    // Conflicts (spec 6.4: resolved automatically, reviewable)
     "sync.cf.title": "{n} 项同步冲突已自动解决",
     "sync.cf.sub": "你可以保留当前结果，或恢复另一版本。",
     "sync.cf.keep": "保留当前结果",
@@ -241,6 +233,7 @@ export default defineMessages({
     "sync.type.ai_memory": "AI 记忆",
     "sync.field.name": "名称",
     "sync.field.content": "内容",
+    "sync.field.description": "描述",
     "sync.field.address": "地址",
     "sync.field.port": "端口",
     "sync.field.username": "用户名",
@@ -533,6 +526,7 @@ export default defineMessages({
     "sync.type.ai_memory": "AI memory",
     "sync.field.name": "Name",
     "sync.field.content": "Content",
+    "sync.field.description": "Description",
     "sync.field.address": "Address",
     "sync.field.port": "Port",
     "sync.field.username": "Username",
@@ -821,6 +815,7 @@ export default defineMessages({
     "sync.type.ai_memory": "AI メモリ",
     "sync.field.name": "名前",
     "sync.field.content": "内容",
+    "sync.field.description": "説明",
     "sync.field.address": "アドレス",
     "sync.field.port": "ポート",
     "sync.field.username": "ユーザー名",
@@ -865,13 +860,11 @@ export default defineMessages({
     "sync.value.jump_host.deleted": "削除されたホスト",
   },
   "zh-TW": {
-    // Wizard chrome
     "sync.step.method": "連線方式",
     "sync.step.connect": "連線",
     "sync.step.password": "主密碼",
     "sync.wizard.steps": "設定步驟",
 
-    // Step 1
     "sync.w1.title": "連線到你自己的 Cloudflare D1",
     "sync.w1.body": "主機、金鑰和設定在本機加密後，存進你帳戶下的 D1 資料庫。",
     "sync.opt.deploy": "從 Hatoba 部署 Worker",
@@ -887,7 +880,6 @@ export default defineMessages({
     "sync.enc.vault": "保險庫金鑰再由主密碼經 Argon2id 衍生出的金鑰加密保管。主密碼本身不會上傳。",
     "sync.enc.cloud": "Worker 和 D1 裡只有密文。沒有主密碼，任何人都無法解密。",
 
-    // Step 2a: Worker
     "sync.w2.title": "部署同步 Worker",
     "sync.w2.body": "部署完成後，把 Worker 位址和 Setup Token 填到下面。",
     "sync.oneClick": "一鍵部署",
@@ -994,7 +986,6 @@ export default defineMessages({
     "sync.up.waiting": "新的 Worker 已上傳，但還沒有以新版本回應。請稍後再次檢查。",
     "sync.up.ready": "Worker 已更新到 {version}，同步會繼續。",
 
-    // Step 2b: D1 direct
     "sync.d1.title": "填寫 API 權杖",
     "sync.d1.body": "在 Cloudflare 儀表板建立一個只授予 D1 編輯權限的權杖。它通常能編輯帳戶內所有的 D1 資料庫。",
     "sync.accountId": "Account ID",
@@ -1010,7 +1001,6 @@ export default defineMessages({
     "sync.database.pending": "驗證權杖後選擇",
     "sync.database.choose": "選擇資料庫",
 
-    // Step 3
     "sync.w3.title": "輸入主密碼",
     "sync.w3.body": "輸入保險庫的主密碼。",
     "sync.masterPassword": "主密碼",
@@ -1024,7 +1014,6 @@ export default defineMessages({
     "sync.join.submit": "合併並開啟同步",
     "sync.join.busy": "正在合併…",
 
-    // Status
     "sync.syncNow": "立即同步",
     "sync.sub.last": "上次同步：{time}",
     "sync.sub.never": "尚未同步",
@@ -1058,13 +1047,11 @@ export default defineMessages({
     "sync.link.password": "變更主密碼",
     "sync.link.disconnect": "中斷雲端同步",
 
-    // Dialogs
     "sync.password.body": "變更後，其他裝置會被登出，需要用新的主密碼重新登入。",
     "sync.disconnect.title": "中斷雲端同步？",
     "sync.disconnect.body": "你的資料會保留在這台裝置和雲端。",
     "sync.disconnect.confirm": "中斷連線",
 
-    // Conflicts (spec 6.4: resolved automatically, reviewable)
     "sync.cf.title": "{n} 項同步衝突已自動解決",
     "sync.cf.sub": "你可以保留目前結果，或還原另一版本。",
     "sync.cf.keep": "保留目前結果",
@@ -1100,6 +1087,7 @@ export default defineMessages({
     "sync.type.ai_memory": "AI 記憶",
     "sync.field.name": "名稱",
     "sync.field.content": "內容",
+    "sync.field.description": "描述",
     "sync.field.address": "位址",
     "sync.field.port": "連接埠",
     "sync.field.username": "使用者名稱",

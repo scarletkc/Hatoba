@@ -13,7 +13,6 @@ import s from "./Onboarding.module.css";
 type Flow = "create" | "restore";
 type Step = "choose" | "password" | "recovery" | "connect" | "restorePassword";
 
-/** First launch (spec §6.6 flows A/B, VAULT-01/02): create a new vault or restore one from the cloud. */
 export function Onboarding() {
   const t = useT();
   const [flow, setFlow] = useState<Flow>("create");
@@ -105,7 +104,6 @@ export function Onboarding() {
   );
 }
 
-/** Radio card styled like the sync wizard's method picker. */
 function OptionCard({
   selected,
   icon,

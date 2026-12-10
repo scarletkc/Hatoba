@@ -33,11 +33,10 @@ import {
   type HostRef,
 } from "./tools";
 
-describe("the approval card's view of an input (AI-17)", () => {
+describe("the approval card's view of an input", () => {
   it("keeps plain text as it is, one entry per line", () => {
     expect(shownText("df -h /")).toEqual({ lines: ["df -h /"], escaped: false });
     expect(shownText("cd /srv\nmake deploy")).toEqual({ lines: ["cd /srv", "make deploy"], escaped: false });
-    // A final line break (it presses Enter) leaves an empty last line, so it can be marked.
     expect(shownText("uptime\n").lines).toEqual(["uptime", ""]);
     expect(shownText("日本語 é 😀").escaped).toBe(false);
   });
@@ -76,7 +75,7 @@ describe("tool kinds", () => {
     expect(needsSession("web_search")).toBe(false);
   });
 
-  it("runs the file tools in Rust on the tab's session (AI-38…40)", () => {
+  it("runs the file tools in Rust on the tab's session", () => {
     for (const name of ["read_file", "edit_file", "write_file"]) {
       const kind = toolKind(name);
       expect(kind).toBe(name);
@@ -87,7 +86,7 @@ describe("tool kinds", () => {
     expect(isFileTool("run_command")).toBe(false);
   });
 
-  it("runs the search tools in Rust on the tab's session, without asking (AI-48, AI-49)", () => {
+  it("runs the search tools in Rust on the tab's session, without asking", () => {
     for (const name of ["grep", "glob"]) {
       const kind = toolKind(name);
       expect(kind).toBe(name);
@@ -102,7 +101,7 @@ describe("tool kinds", () => {
   });
 });
 
-describe("permission modes (§13.5)", () => {
+describe("permission modes", () => {
   it("asks in manual mode for everything but reading and searching", () => {
     expect(needsApproval("read_terminal", "manual")).toBe(false);
     expect(needsApproval("read_file", "manual")).toBe(false);
@@ -135,7 +134,7 @@ describe("permission modes (§13.5)", () => {
     }
   });
 
-  it("asks in Auto about what manual approval asks about, for its judge to decide (AI-47)", () => {
+  it("asks in Auto about what manual approval asks about, for its judge to decide", () => {
     for (const kind of [
       "read_terminal",
       "run_command",
@@ -159,7 +158,7 @@ describe("permission modes (§13.5)", () => {
   });
 });
 
-describe("read_terminal arguments (AI-11)", () => {
+describe("read_terminal arguments", () => {
   it("leaves an absent count to the default and clamps to 1..1000", () => {
     expect(parseReadTerminal("{}")).toEqual({ ok: true, value: { lines: null, waitSeconds: 0 } });
     expect(parseReadTerminal("")).toEqual({ ok: true, value: { lines: null, waitSeconds: 0 } });
@@ -187,7 +186,7 @@ describe("read_terminal arguments (AI-11)", () => {
   });
 });
 
-describe("send_input arguments (AI-13)", () => {
+describe("send_input arguments", () => {
   it("parses text, key and wait with defaults and clamps", () => {
     expect(parseSendInput('{"text":"ls -la","key":"enter"}')).toEqual({
       ok: true,
@@ -289,8 +288,8 @@ describe("display helpers", () => {
   });
 });
 
-describe("the mode a call runs in (§13.5)", () => {
-  it("is the stricter of the mode the turn started in and the one chosen since (AI-47)", () => {
+describe("the mode a call runs in", () => {
+  it("is the stricter of the mode the turn started in and the one chosen since", () => {
     // [started, now, the call's mode]: a switch to a stricter mode applies to the turn's next call, and one to a
     // less strict mode waits for the next message.
     const table = [
@@ -308,7 +307,7 @@ describe("the mode a call runs in (§13.5)", () => {
   });
 });
 
-describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)", () => {
+describe("asking with MCP tools and Allow for this conversation", () => {
   const info = (always_allow: boolean, always_ask: boolean): McpToolInfo => ({
     server_id: "s1",
     server_name: "github",
@@ -345,7 +344,7 @@ describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)",
     expect(mustAsk({ kind: "mcp", mode: "bypass", allowed: false, mcp: null })).toBe(true);
   });
 
-  it("asks for MCP tools in Auto as in manual mode, for the judge or a hard rule to decide (AI-47)", () => {
+  it("asks for MCP tools in Auto as in manual mode, for the judge or a hard rule to decide", () => {
     expect(mustAsk({ kind: "mcp", mode: "auto", allowed: false, mcp: info(false, false) })).toBe(true);
     expect(mustAsk({ kind: "mcp", mode: "auto", allowed: false, mcp: info(false, true) })).toBe(true);
     expect(mustAsk({ kind: "mcp", mode: "auto", allowed: false, mcp: info(true, false) })).toBe(false);
@@ -362,7 +361,7 @@ describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)",
     expect(allowanceScope("mcp", {}, null)).toBeNull();
   });
 
-  it("allows a call through call_mcp_tool as the tool it names (AI-45)", () => {
+  it("allows a call through call_mcp_tool as the tool it names", () => {
     const kind = toolKind("call_mcp_tool");
     const args = parseArgs('{"tool":"mcp__github__list_issues","arguments":{}}') ?? {};
     const scope = allowanceScope(kind, args, info(false, false));
@@ -372,7 +371,7 @@ describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)",
     expect(mustAsk({ kind, mode: "manual", allowed: false, mcp: info(true, false) })).toBe(false);
   });
 
-  it("tells the model when a server was switched off during the turn (AI-30)", () => {
+  it("tells the model when a server was switched off during the turn", () => {
     expect(mcpOffResult("github")).toBe(
       'The MCP server "github" was switched off for this conversation, so the tool did not run.',
     );
@@ -385,7 +384,7 @@ describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)",
     expect(mustAsk({ kind: "web_search", mode: "manual", allowed: false })).toBe(false);
   });
 
-  it("allows nothing ahead from a file change's card that shows why it cannot apply (AI-39, AI-40)", () => {
+  it("allows nothing ahead from a file change's card that shows why it cannot apply", () => {
     const refusal = "/etc/motd has not been read in this conversation, so edit_file did not change it.";
     // The runner: a decision with a refusal stores no allowance, whatever it asked for.
     expect(allowanceOf({ allow: "conversation" })).toBe("conversation");
@@ -400,10 +399,14 @@ describe("asking with MCP tools and Allow for this conversation (AI-19, AI-31)",
     expect(toolLabel(t, "run_command")).toBe("ai.tool.run_command");
     expect(toolLabel(t, "mcp__github__list_issues")).toBe('ai.tool.mcp:{"server":"github","tool":"list_issues"}');
     expect(toolLabel(t, "rm_rf")).toBe("rm_rf");
+    // A memory call is named by what it does.
+    for (const action of ["save", "read", "edit", "delete"])
+      expect(toolLabel(t, "memory", JSON.stringify({ action, name: "deploy" }))).toBe(`ai.tool.memory.${action}`);
+    expect(toolLabel(t, "memory")).toBe("ai.tool.memory");
   });
 });
 
-describe("approvals of commands, pages and tools (AI-19)", () => {
+describe("approvals of commands, pages and tools", () => {
   const web: HostRef = { host_id: "h-web", target: null };
   const quick: HostRef = { host_id: null, target: "root@10.0.0.5:22" };
   const saved: AiAllowance[] = [
@@ -421,7 +424,6 @@ describe("approvals of commands, pages and tools (AI-19)", () => {
     expect(callAllowed("run_command", cmd("apt install -y jq"), null, [], saved, quick)).toBe(true);
     expect(callAllowed("run_command", cmd("systemctl stop nginx"), null, [], saved, web)).toBe(false);
     expect(callAllowed("run_command", cmd("git pull"), null, ["run_command:git pull"], [], null)).toBe(true);
-    // A tool allowed for the conversation does not allow commands.
     expect(callAllowed("run_command", cmd("rm -rf /tmp/x"), null, ["run_command", "edit_file"], [], web)).toBe(false);
   });
 
@@ -517,7 +519,7 @@ describe("approvals of commands, pages and tools (AI-19)", () => {
   });
 });
 
-describe("the change of a file call from its arguments (AI-41)", () => {
+describe("the change of a file call from its arguments", () => {
   it("shows an edit's replaced text and a write's content, and nothing for other tools", () => {
     const edit = callFileChange(
       "edit_file",
@@ -534,7 +536,7 @@ describe("the change of a file call from its arguments (AI-41)", () => {
   });
 });
 
-describe("calls through call_mcp_tool (AI-45)", () => {
+describe("calls through call_mcp_tool", () => {
   it("are MCP calls, and search_tools runs without asking", () => {
     expect(toolKind("call_mcp_tool")).toBe("mcp");
     expect(toolKind("search_tools")).toBe("search_tools");
@@ -572,7 +574,6 @@ describe("calls through call_mcp_tool (AI-45)", () => {
       "ai.tool.mcp:gh/create_issue",
     );
     expect(shownCall({ id: "c2", name: "run_command", arguments: "{}" }).name).toBe("run_command");
-    // A call that names a built-in tool shows as the call it is, not as that tool.
     const builtin = {
       id: "c3",
       name: "call_mcp_tool",

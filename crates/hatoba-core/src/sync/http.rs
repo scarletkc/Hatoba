@@ -12,7 +12,6 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
-/// Per-request timeout (spec: 15 s).
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Responses larger than this are refused (a hostile server must not exhaust memory).
@@ -37,8 +36,7 @@ pub fn set_proxy(proxy: Option<reqwest::Proxy>) {
     *PROXY.write().unwrap_or_else(PoisonError::into_inner) = proxy;
 }
 
-/// Builds the shared client, through the proxy of [`set_proxy`]. Loopback targets bypass any
-/// proxy.
+/// Loopback targets bypass any proxy.
 pub(crate) fn build_client(loopback: bool) -> Result<reqwest::Client> {
     ensure_crypto_provider();
     let mut builder = reqwest::Client::builder()
@@ -57,7 +55,6 @@ pub(crate) fn build_client(loopback: bool) -> Result<reqwest::Client> {
         .map_err(|_| Error::Server("could not build the HTTP client".into()))
 }
 
-/// Maps a transport-level failure (no HTTP response) to an error.
 pub(crate) fn map_transport(err: &reqwest::Error) -> Error {
     if err.is_timeout() || err.is_connect() || err.is_request() {
         Error::Offline
@@ -69,7 +66,6 @@ pub(crate) fn map_transport(err: &reqwest::Error) -> Error {
     }
 }
 
-/// Reads a response body with a size cap.
 pub(crate) async fn read_body(
     mut resp: reqwest::Response,
 ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
@@ -85,7 +81,6 @@ pub(crate) async fn read_body(
     Ok((status, headers, body))
 }
 
-/// `{ "error": "<code>", "message"?: "…" }` as the Worker reports failures.
 #[derive(Deserialize)]
 struct ErrorBody {
     error: Option<String>,
@@ -103,12 +98,10 @@ pub(crate) fn error_code(body: &[u8]) -> Option<String> {
     (!clean.is_empty()).then_some(clean)
 }
 
-/// `Retry-After` in whole seconds, if present and numeric.
 pub(crate) fn retry_after(headers: &HeaderMap) -> Option<u64> {
     headers.get(RETRY_AFTER)?.to_str().ok()?.trim().parse().ok()
 }
 
-/// Whether a host is loopback (development servers).
 pub(crate) fn is_loopback_host(host: &str) -> bool {
     matches!(host, "localhost" | "127.0.0.1" | "[::1]" | "::1")
 }

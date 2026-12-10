@@ -2,17 +2,13 @@ import { charCount } from "./ai/instructions";
 import type { HostEnvVar } from "@/ipc/types";
 
 /*
- * SSH-14: a host's environment variables while the host editor edits them. No React, no i18n. Rust checks the same
- * rules when the host is saved (`check_host_env` in crates/hatoba-core/src/model/host.rs).
+ * Rust checks the same rules when the host is saved (`check_host_env` in
+ * crates/hatoba-core/src/model/host.rs).
  */
 
-/** The most variables a host can have. */
 export const ENV_MAX_VARS = 64;
-/** The longest name, in characters. */
 export const ENV_NAME_MAX_CHARS = 128;
-/** The longest value, in characters. */
 export const ENV_VALUE_MAX_CHARS = 4_096;
-/** The most UTF-8 bytes the names and values take together. */
 export const ENV_MAX_BYTES = 16 * 1024;
 
 export interface EnvRow {
@@ -33,18 +29,13 @@ export interface EnvRowProblem {
   value?: "invalid" | "tooLong";
 }
 
-/** A row the user added and left empty: it is dropped when saving. */
 export const isBlankEnvRow = (row: EnvRow): boolean => row.name.trim() === "" && row.value.trim() === "";
 
-// What a POSIX shell accepts as a variable name.
 const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // Control characters other than tab, as Rust's `char::is_control` sees them.
 const BAD_VALUE = /[\u0000-\u0008\u000a-\u001f\u007f-\u009f]/;
 
-/**
- * The problems of each row (null when it is fine), index for index with `rows`. Blank rows are fine. Names are
- * compared as typed, since the server's are case-sensitive.
- */
+/** Names are compared as typed, since the server's are case-sensitive. */
 export function validateEnvRows(rows: readonly EnvRow[]): (EnvRowProblem | null)[] {
   const seen = new Set<string>();
   return rows.map((row) => {
@@ -64,13 +55,11 @@ export function validateEnvRows(rows: readonly EnvRow[]): (EnvRowProblem | null)
 
 const utf8 = new TextEncoder();
 
-/** Whether the rows that are kept take more than `ENV_MAX_BYTES` together, counted as Rust counts them. */
 export function envTooLarge(rows: readonly EnvRow[]): boolean {
   const bytes = envInput(rows).reduce((sum, v) => sum + utf8.encode(v.name).length + utf8.encode(v.value).length, 0);
   return bytes > ENV_MAX_BYTES;
 }
 
-/** The `env` of `HostInput`: names trimmed, values as typed, blank rows dropped. */
 export function envInput(rows: readonly EnvRow[]): HostEnvVar[] {
   return rows.filter((row) => !isBlankEnvRow(row)).map((row) => ({ name: row.name.trim(), value: row.value }));
 }

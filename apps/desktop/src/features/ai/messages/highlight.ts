@@ -1,6 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 
-/** A node of the highlighted code: text, or a span with the token's `hljs-*` classes. */
 export interface Token {
   type: string;
   value?: string;
@@ -45,10 +44,8 @@ const GRAMMARS: Record<string, string[]> = {
 
 const BY_NAME = new Map(Object.entries(GRAMMARS).flatMap(([grammar, names]) => names.map((n) => [n, grammar])));
 
-/** The grammar names the highlighter registers. */
 export const GRAMMAR_NAMES = Object.keys(GRAMMARS);
 
-/** The grammar for a fenced block's `language-*` class, or null to leave it plain. */
 export function grammarOf(className: unknown): string | null {
   const classes = Array.isArray(className) ? className : typeof className === "string" ? className.split(" ") : [];
   for (const c of classes) {
@@ -78,8 +75,7 @@ function load(): Promise<Highlighter> {
 }
 
 /**
- * The tokens of `code` in `grammar`, or null while the grammars load and for plain blocks. While a
- * reply streams, a block's new text is highlighted at a lower priority than the text arriving, and
+ * A block's new text, while a reply streams, is highlighted at a lower priority than the text arriving, and
  * shows plain in `rest` until its tokens catch up; blocks whose text is unchanged keep their tokens.
  */
 export function useHighlight(grammar: string | null, code: string): { tokens: Token[]; rest: string } | null {

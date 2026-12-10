@@ -1,21 +1,11 @@
-/**
- * The line diff the approval card of `edit_file` and `write_file` shows (AI-39, AI-40): what the call
- * changes in the file, as a unified diff with a few lines of context.
- */
-
-/** One line of the diff, with its number in the file before and after the change. */
 export interface DiffLine {
   kind: "same" | "del" | "add";
   text: string;
-  /** 1-based line number before the change; null for an added line. */
   old: number | null;
-  /** 1-based line number after the change; null for a removed line. */
   new: number | null;
-  /** The last line of a text that has no line break at its end, while the other text has one. */
   noEol?: boolean;
 }
 
-/** A run of unchanged lines the diff leaves out. */
 export interface DiffGap {
   kind: "gap";
   count: number;
@@ -69,7 +59,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
     for (let i = start; i < endA; i++) del(i);
     for (let j = start; j < endB; j++) add(j);
   } else if (n > 0 || m > 0) {
-    // lcs[i][j]: the longest common subsequence of a[start + i..endA] and b[start + j..endB].
     const width = m + 1;
     const lcs = new Uint32Array((n + 1) * width);
     for (let i = n - 1; i >= 0; i--)
@@ -95,7 +84,6 @@ export function diffLines(before: string, after: string): DiffLine[] {
   return out;
 }
 
-/** The diff as the card shows it: changed lines with `context` unchanged lines around them, and gaps for the rest. Empty when nothing changes. */
 export function withContext(lines: DiffLine[], context = 3): DiffRow[] {
   const changed = lines.map((l) => l.kind !== "same");
   if (!changed.includes(true)) return [];
@@ -119,7 +107,6 @@ export function withContext(lines: DiffLine[], context = 3): DiffRow[] {
   return rows;
 }
 
-/** How many lines the diff adds and removes. */
 export function diffStats(lines: DiffLine[]): { added: number; removed: number } {
   let added = 0;
   let removed = 0;

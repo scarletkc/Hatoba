@@ -1,6 +1,3 @@
-//! Searching the host's files over an exec channel (spec §13.4, "Search tools"): the `find`, and
-//! the `rg` or `grep`, that the AI assistant's `glob` and `grep` run (AI-48, AI-49).
-//!
 //! Like the file tools' scripts ([`crate::remote_file`]), each is a fixed `sh -c` script whose
 //! arguments travel on stdin, one per line, so none goes through the quoting of the user's login
 //! shell. So does the helper that `find -exec` runs on symbolic links, which may hold quotes. They
@@ -45,7 +42,6 @@ macro_rules! resolve {
     };
 }
 
-/// English messages, whatever `LC_ALL` says.
 macro_rules! english {
     () => {
         "[ -z \"$LC_ALL\" ] || { LC_CTYPE=$LC_ALL; LC_COLLATE=$LC_ALL; \
@@ -53,7 +49,6 @@ macro_rules! english {
     };
 }
 
-/// The `find -name` tests for the names on the rest of stdin, any of which a file may match.
 macro_rules! find_names {
     () => {
         "while IFS= read -r n; do \
@@ -62,7 +57,6 @@ macro_rules! find_names {
     };
 }
 
-/// Puts before the `find` expression the directories it skips and the depth `$d` (`-` for any).
 macro_rules! prune {
     () => {
         "[ \"$r\" = /. ] && set -- \"(\" -path /./proc -o -path /./sys -o -path /./dev \
@@ -182,41 +176,34 @@ const GREP_SCRIPT: &str = concat!(
 const GREP_LINKS: &str = "for f do shift; if [ -f \"$f\" ]; then set -- \"$@\" \"$f\"; fi; done; \
                           [ $# -eq 0 ] || exec grep $o -e \"$p\" \"$@\"";
 
-/// Where a search looks.
 #[derive(Clone, Copy, Debug)]
 pub struct Scope<'a> {
-    /// The file or directory, as the model gave it.
     pub path: &'a str,
     /// The directories below `path` to search instead, as `a/b`, when `path` is a directory; empty
     /// for none. A file given as `path` is searched itself.
     pub below: &'a str,
-    /// How many levels below the directory to search; any without.
     pub max_depth: Option<u32>,
     /// Patterns, one of which each file's name matches; any name without one. Each must mean the
     /// same to `find -name` and to `rg --glob`.
     pub names: &'a [String],
 }
 
-/// What `grep` prints.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrepMode {
-    /// The files with a matching line (`-l`).
     Files,
     /// The number of matching lines of each file with one (`-c`), or of matches where a multiline
     /// pattern can span lines, as `rg -c -U` counts them.
     Count,
-    /// The matching lines, numbered, with this many lines of context before and after each.
-    Lines { before: u32, after: u32 },
+    Lines {
+        before: u32,
+        after: u32,
+    },
 }
 
-/// A search with `rg` or `grep`.
 #[derive(Clone, Copy, Debug)]
 pub struct GrepQuery<'a> {
     pub scope: Scope<'a>,
-    /// The pattern, as `rg` reads it.
     pub pattern: &'a str,
-    /// The pattern as `grep -E` reads it, where the host has no `rg`; `None` when only `rg` can
-    /// run it.
     pub extended: Option<&'a str>,
     pub ignore_case: bool,
     /// Matches may span lines, and `.` matches a line break: `rg` only.
@@ -224,50 +211,28 @@ pub struct GrepQuery<'a> {
     pub mode: GrepMode,
 }
 
-/// Why a search did not run.
 #[derive(Debug)]
 pub enum RemoteSearchError {
-    /// The path, the pattern or a name is empty or has a line break or NUL.
     InvalidArgument,
-    /// The path does not exist.
     NotFound,
-    /// The path is a symbolic link whose target does not exist.
     DanglingLink,
-    /// `glob`: the path is not a directory: the path, with the directories below it when it is
-    /// one, as the script resolved it.
     NotDirectory(String),
-    /// The user cannot read the path, or list the directory.
     PermissionDenied,
-    /// `rg`, or `grep -E` where the host has no `rg`, refused the pattern: the last line of its
-    /// message.
     BadPattern { rg: bool, message: String },
-    /// Only `rg` could run the search, and the host has none that knows the options it needs.
     NeedsRg,
-    /// The command failed otherwise: its exit status and the last line of its stderr.
-    Failed {
-        /// `None` when the command ended without one (a signal).
-        status: Option<u32>,
-        stderr: String,
-    },
-    /// The channel could not run the command.
+    Failed { status: Option<u32>, stderr: String },
     Ssh(SshError),
 }
 
-/// What a search printed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SearchOutput {
     /// Where `find` started, as the script resolved it: the directory with `/.` after it, or the
     /// file. Every path printed starts with it.
     pub start: String,
-    /// `grep`: `rg` ran, rather than `grep -E`.
     pub rg: bool,
-    /// `grep`: each line printed of a file follows the file and a NUL, rather than `:` or `-`.
     pub nul: bool,
-    /// What `find`, `rg` or `grep` printed, at most the bytes asked for.
     pub stdout: Vec<u8>,
-    /// More followed: `stdout` stopped at the bytes asked for.
     pub cut: bool,
-    /// What they reported, such as the files they could not read.
     pub stderr: Vec<u8>,
 }
 
@@ -288,8 +253,6 @@ pub async fn glob(
     parse(&out, max, false)
 }
 
-/// Runs `query`, and reads at most `max` bytes of what `rg` or `grep` prints. The host ends the
-/// search as [`glob`]'s.
 pub async fn grep(
     session: &impl Exec,
     query: &GrepQuery<'_>,
@@ -304,12 +267,10 @@ pub async fn grep(
     parse(&out, max, true)
 }
 
-/// One line of stdin, without a line break or NUL; not empty unless `empty` allows it.
 fn line(value: &str, empty: bool) -> Result<&str, RemoteSearchError> {
     check_line(value, empty).ok_or(RemoteSearchError::InvalidArgument)
 }
 
-/// The scope's path, directories below and depth, a line each.
 fn scope_lines(scope: &Scope<'_>) -> Result<String, RemoteSearchError> {
     let depth = scope
         .max_depth
@@ -339,7 +300,6 @@ fn push_names(stdin: &mut String, names: &[String]) -> Result<(), RemoteSearchEr
     Ok(())
 }
 
-/// The command and stdin of a glob search.
 fn glob_request(
     scope: &Scope<'_>,
     max: u64,
@@ -357,7 +317,6 @@ fn glob_request(
     ))
 }
 
-/// The command and stdin of a grep search.
 fn grep_request(
     query: &GrepQuery<'_>,
     max: u64,
@@ -455,7 +414,6 @@ mod tests {
             // `!` too: csh expands it even inside single quotes when its history is on.
             assert!(!script.contains(['\'', '\\', '\n', '!']), "{script}");
         }
-        // The helpers travel on stdin, a line each.
         assert!(
             ![GLOB_LINKS, GREP_LINKS, RUNNER]
                 .iter()
@@ -550,7 +508,6 @@ mod tests {
         assert!(found.stderr.starts_with(b"find:"));
         let found = parse(&out(b"hatoba-file\n/x/.\n/x/./a\n/x/./b\n", 0), 9, false).unwrap();
         assert_eq!((&found.stdout[..], found.cut), (&b"/x/./a\n/x"[..], true));
-        // grep's output starts with the matcher.
         let found = parse(&out(b"hatoba-file\n/etc/hosts\nrg --null\n", 0), 9, true).unwrap();
         assert_eq!(
             (
@@ -596,8 +553,6 @@ mod tests {
         }
     }
 
-    /// The scripts against the local `sh`, `find`, `grep` and, where installed, `rg`, as
-    /// [`crate::test_sh`] starts them.
     #[cfg(unix)]
     mod local_sh {
         use std::io::{Read, Write};
@@ -611,19 +566,14 @@ mod tests {
         use super::LIMIT;
         use crate::test_sh::{is_root, run_with};
 
-        /// What the scripts find on `PATH`.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         enum Tools {
-            /// The host's, with `rg` hidden.
             Grep,
             /// The host's, with `rg` hidden and a `find` without `-xtype`, as on macOS and BusyBox.
             GrepNoXtype,
-            /// The host's, `rg` included.
             Rg,
         }
 
-        /// The `PATH` for `tools`: a directory of commands in front of the host's that hide `rg`,
-        /// and `-xtype` from `find`, as asked.
         fn path_for(dir: &Path, tools: Tools) -> String {
             let bin = dir.join(format!("bin-{tools:?}"));
             std::fs::create_dir_all(&bin).unwrap();
@@ -660,7 +610,6 @@ mod tests {
                 .then(|| String::from_utf8_lossy(&out.stdout).trim().to_owned())
         }
 
-        /// The tools to try: `rg` too where the host has it.
         fn every_tools() -> Vec<Tools> {
             let mut tools = vec![Tools::Grep, Tools::GrepNoXtype];
             if which("rg").is_some() {
@@ -671,7 +620,6 @@ mod tests {
             tools
         }
 
-        /// The lines printed, sorted, with where `find` started taken off.
         fn listed(found: &SearchOutput) -> Vec<String> {
             let mut lines: Vec<String> = String::from_utf8_lossy(&found.stdout)
                 .lines()
@@ -714,7 +662,6 @@ mod tests {
             )
         }
 
-        /// A grep search with `PATH` set to `path`.
         fn grep_with(
             home: &Path,
             path: &str,
@@ -752,7 +699,6 @@ mod tests {
             grep_with(home, path, &query, &[])
         }
 
-        /// A tree like an nginx configuration, with names a login shell would mangle.
         fn tree(home: &Path) {
             let etc = home.join("etc");
             for dir in ["conf.d", "sites-available", "sites-enabled", ".git/objects"] {
@@ -789,7 +735,6 @@ mod tests {
                     ["/binary.conf", "/conf.d/it's $HOME.conf", "/nginx.conf"],
                     "{tools:?}"
                 );
-                // Any name, links included, .git left out; a depth of 1 stays at the top.
                 let all = glob(home, &path, "~/etc/", None, &[]).unwrap();
                 assert_eq!(listed(&all).len(), 5, "{tools:?} {:?}", listed(&all));
                 assert!(listed(&all).contains(&"/sites-enabled/api".to_owned()));
@@ -797,7 +742,6 @@ mod tests {
                     listed(&glob(home, &path, "etc", Some(1), &["*.conf", "*api*"]).unwrap()),
                     ["/binary.conf", "/nginx.conf"]
                 );
-                // The directories below the path, when it is one.
                 let found = glob_below(home, &path, "etc", "sites-enabled", None, &[]).unwrap();
                 assert_eq!(
                     (listed(&found).len(), found.start),
@@ -813,7 +757,6 @@ mod tests {
                 ));
             }
             let path = path_for(home, Tools::GrepNoXtype);
-            // Through a link to a directory; links to directories and to nothing are not files.
             std::os::unix::fs::symlink(home.join("etc"), home.join("etc-link")).unwrap();
             assert_eq!(
                 listed(&glob(home, &path, "etc-link", Some(1), &["n*"]).unwrap()),
@@ -876,7 +819,6 @@ mod tests {
             std::os::unix::fs::symlink(&fifo, home.join("etc/fifo.conf")).unwrap();
             for tools in every_tools() {
                 let path = path_for(home, tools);
-                // Binary files and .git are skipped; a link to a file is searched.
                 let files = grep(
                     home,
                     &path,
@@ -928,7 +870,6 @@ mod tests {
                     ),
                     "{tools:?}"
                 );
-                // A pattern starting with - is a pattern, and case is ignored when asked.
                 let names: Vec<String> = Vec::new();
                 let mut query = GrepQuery {
                     scope: Scope {
@@ -945,7 +886,6 @@ mod tests {
                 };
                 let found = grep_with(home, &path, &query, &[]).unwrap();
                 assert_eq!(listed(&found), ["/nginx.conf"], "{tools:?}");
-                // A file given as the path is searched, whatever directories follow it.
                 query.scope.path = "etc/nginx.conf";
                 query.scope.below = "conf.d";
                 let found = grep_with(home, &path, &query, &[]).unwrap();
@@ -1183,8 +1123,6 @@ mod tests {
             (child, pid)
         }
 
-        /// Waits for the script to end, then checks that its `find` and the child of that, `pids`,
-        /// ended with it, and that the shell that started it, in the same process group, lived on.
         fn ends_with_find(home: &Path, mut child: std::process::Child, pids: &str) {
             let started = Instant::now();
             while child.try_wait().unwrap().is_none() {

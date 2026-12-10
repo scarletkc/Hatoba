@@ -40,7 +40,6 @@ type Search =
   | { state: "done"; query: string; hits: AiSearchHit[] }
   | { state: "failed" };
 
-/** AI-24: matches for `query`, asked of Rust once typing pauses. */
 function useSearch(query: string): [Search, () => void] {
   const [result, setResult] = useState<Search>({ state: "idle" });
   const [retry, setRetry] = useState(0);
@@ -67,7 +66,6 @@ function useSearch(query: string): [Search, () => void] {
   return [result, () => setRetry((n) => n + 1)];
 }
 
-/** AI-23: conversations by last activity, pinned first, with title, host or quick-connect target, and time. */
 export function History({
   slotId,
   currentId,
@@ -84,7 +82,6 @@ export function History({
   const [renaming, setRenaming] = useState<string | null>(null);
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
-  /** The row whose ⋯ button opened the menu. */
   const [menuRow, setMenuRow] = useState<string | null>(null);
   const list = useMemo(() => (history ? sortConversations(history) : null), [history]);
   const [query, setQuery] = useState("");
@@ -100,7 +97,6 @@ export function History({
     onClose();
   };
 
-  // A hit opens its conversation and scrolls to the matching entry.
   const openHit = (hit: AiSearchHit) => {
     void openConversation(slotId, hit.conversation_id, hit.entry_id);
     onClose();
@@ -126,7 +122,7 @@ export function History({
     e.stopPropagation();
     setMenuEntries([
       { label: t("ai.history.open"), icon: "chat-circle-dots", onSelect: () => open(c) },
-      // AI-43: a copy of the whole conversation, which opens here; not while it is busy in its tab or a fork of it is being made.
+      // Not while it is busy in its tab or a fork of it is being made.
       {
         label: t("ai.history.fork"),
         icon: "git-fork",
@@ -244,10 +240,6 @@ export function History({
   );
 }
 
-/**
- * AI-07: a conversation whose turn is running or waiting for approval, in a tab or in the background, marked as
- * the tab bar marks its tab, so that it can be found and opened again.
- */
 function Activity({ id }: { id: string }) {
   const t = useT();
   const activity = useAi((st) => conversationActivity(st, id));
@@ -367,7 +359,6 @@ function SearchResults({
   );
 }
 
-/** Inline rename: Enter or blur saves, Esc cancels. */
 function TitleInput({ initial, onDone }: { initial: string; onDone: (title: string | null) => void }) {
   const t = useT();
   const ref = useRef<HTMLInputElement>(null);

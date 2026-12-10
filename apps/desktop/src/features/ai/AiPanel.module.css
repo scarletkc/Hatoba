@@ -151,7 +151,7 @@
   color: var(--fg2);
 }
 
-/* AI-35: the drop target while text files are dragged over the panel. */
+/* The drop target while text files are dragged over the panel. */
 .drop {
   position: absolute;
   z-index: 30;

@@ -3,7 +3,6 @@ import { useT } from "@/i18n";
 
 export type HostProtocol = "ssh" | "telnet";
 
-/** A new host's protocol, at the top of the host editors: SSH, or Telnet (TELNET-01). */
 export function ProtocolRow({ value, onChange }: { value: HostProtocol; onChange(protocol: HostProtocol): void }) {
   const t = useT();
   return (

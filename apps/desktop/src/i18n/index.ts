@@ -4,7 +4,6 @@ import { messages, type Locale, type MessageKey } from "./locales";
 export type { Locale, MessageKey };
 export const LOCALES: Locale[] = ["zh-CN", "zh-TW", "en", "ja"];
 
-/** Picks a supported locale from the OS / WebView language list (default: system language). */
 export function detectLocale(languages: readonly string[] = navigator.languages ?? [navigator.language]): Locale {
   for (const raw of languages) {
     const lang = raw.toLowerCase();
@@ -34,10 +33,6 @@ export function setLocale(locale: Locale) {
 
 export type Params = Record<string, string | number>;
 
-/**
- * Translate `key`. `{name}` placeholders are replaced from `params`. When `params.n` is a number
- * and a `key_one` variant exists, it is used for n === 1 (English plurals).
- */
 export function translate(locale: Locale, key: MessageKey, params?: Params): string {
   const table = messages[locale] as Record<string, string>;
   let text: string | undefined;
@@ -57,8 +52,8 @@ function subscribe(cb: () => void) {
 }
 
 /**
- * React hook: re-renders on language change (switching takes effect immediately). The function stays the
- * same until then, so the memoized values and components that take it keep their identity.
+ * The function stays the same until the language changes, so the memoized values and
+ * components that take it keep their identity.
  */
 export function useT() {
   const locale = useSyncExternalStore(subscribe, getLocale);
@@ -71,8 +66,8 @@ export function useT() {
 let zone = { id: "", offset: NaN, at: NaN };
 
 /**
- * The system time zone, which can change while the app runs. Resolving it costs as much as making a
- * formatter, so it is looked up at most once a second, or at once when the UTC offset changes.
+ * Resolving the time zone costs as much as making a formatter, so it is looked up at most once
+ * a second, or at once when the UTC offset changes.
  */
 function timeZone(): string {
   const now = Date.now();
@@ -91,7 +86,7 @@ function fmt(locale: Locale, opts: Intl.DateTimeFormatOptions) {
   return f;
 }
 
-/** Local midnight of the day `ms` falls on, or of a day `days` from it. A day is not always 24 hours (DST). */
+/** A day is not always 24 hours (DST). */
 export function startOfDay(ms: number, days = 0): number {
   const d = new Date(ms);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + days).getTime();
@@ -120,15 +115,10 @@ function clockNow() {
   return clock;
 }
 
-/**
- * React hook: local midnight of today, for labels that name the day. It re-renders when the day or
- * the system time zone changes.
- */
 export function useToday(): number {
   return useSyncExternalStore(subscribeDay, clockNow).today;
 }
 
-/** "2 min ago", "Today 09:12", "Yesterday", "Oct 5" — the hosts list's last-connected style. */
 export function formatRelative(locale: Locale, ms: number, now = Date.now()): string {
   const diff = Math.max(0, now - ms);
   const min = Math.floor(diff / 60_000);
@@ -145,10 +135,6 @@ export function formatRelative(locale: Locale, ms: number, now = Date.now()): st
   ).format(d);
 }
 
-/**
- * A message's time: "09:12" today, "Yesterday 09:12", "Oct 5, 09:12", and the year too before this
- * one. Only the day of `now` matters, so `useToday()` can stand in for it.
- */
 export function formatMessageTime(locale: Locale, ms: number, now = Date.now()): string {
   const d = new Date(ms);
   const clock = { hour: "2-digit", minute: "2-digit", hour12: false } as const;
@@ -160,12 +146,10 @@ export function formatMessageTime(locale: Locale, ms: number, now = Date.now()):
   return fmt(locale, { ...year, month: "short", day: "numeric", ...clock }).format(d);
 }
 
-/** The full date and time, for a tooltip. */
 export function formatDateTime(locale: Locale, ms: number): string {
   return fmt(locale, { dateStyle: "medium", timeStyle: "medium" }).format(new Date(ms));
 }
 
-/** "2026-03-14" */
 export function formatDate(ms: number): string {
   const d = new Date(ms);
   const p = (n: number) => String(n).padStart(2, "0");

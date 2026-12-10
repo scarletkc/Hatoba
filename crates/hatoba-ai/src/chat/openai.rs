@@ -1,11 +1,6 @@
-//! Chat Completions stream assembly.
-//!
-//! `raw` is the assistant message object that the deltas add up to, every field kept: string
-//! fields are concatenated across deltas, tool calls are merged by `index`, objects are merged
-//! recursively and arrays extended. Identifier fields (`id`, `type`, `name`) that a server
-//! repeats in every delta are kept once. The streaming-only `index` of tool calls is removed at
-//! the end, and a missing `role`, call `type` or call `id` is filled in, so `raw` is a valid
-//! message to replay.
+//! Identifier fields (`id`, `type`, `name`) that a server repeats in every delta are kept once,
+//! and a missing `role`, call `type` or call `id` is filled in, so `raw` is a valid message to
+//! replay.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -22,12 +17,10 @@ use crate::error::AiError;
 use crate::net::{clean_message, message_of};
 use crate::provider::ProviderConfig;
 
-/// Keys whose repeated delta values are the same identifier, not fragments to concatenate.
 fn is_identifier(key: &str) -> bool {
     matches!(key, "id" | "type" | "name")
 }
 
-/// Merges one delta field into `target`.
 pub(crate) fn merge_field(target: &mut Map<String, Value>, key: &str, value: &Value) {
     if key == "role" {
         if value.is_string() {
@@ -53,7 +46,6 @@ pub(crate) fn merge_field(target: &mut Map<String, Value>, key: &str, value: &Va
     }
 }
 
-/// Merges a delta object into `target` (tool calls by `index`).
 pub(crate) fn merge_object(target: &mut Map<String, Value>, delta: &Map<String, Value>) {
     for (key, value) in delta {
         match (key.as_str(), value) {
@@ -113,7 +105,6 @@ fn merge_tool_calls(target: &mut Map<String, Value>, calls: &[Value]) {
     }
 }
 
-/// [`AiError::Http`] for an `error` object inside a stream chunk.
 fn stream_error(error: &Value) -> AiError {
     let status = ["code", "status"]
         .iter()
@@ -134,8 +125,8 @@ fn first_u64(object: &Value, keys: &[&str]) -> Option<u64> {
         .find_map(|k| object.get(*k).and_then(Value::as_u64))
 }
 
-/// Maps `finish_reason` (AI-06, §13.7): a response with tool calls is `ToolCalls` unless it was
-/// cut off or filtered, whatever reason the server gave.
+/// A response with tool calls is `ToolCalls` unless it was cut off or filtered, whatever reason
+/// the server gave.
 pub(crate) fn finish_of(reason: Option<&str>, has_calls: bool, refusal: bool) -> Finish {
     match reason {
         Some("length") => Finish::Length,
@@ -146,8 +137,7 @@ pub(crate) fn finish_of(reason: Option<&str>, has_calls: bool, refusal: bool) ->
     }
 }
 
-/// A fresh call id for servers that send none, unique enough that results never pair with the
-/// wrong call.
+/// Unique enough that results never pair with the wrong call.
 pub(crate) fn synthetic_call_id(position: usize) -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -156,7 +146,6 @@ pub(crate) fn synthetic_call_id(position: usize) -> String {
     format!("call_{nanos:x}_{position}")
 }
 
-/// Assembles one Chat Completions response.
 #[derive(Debug, Default)]
 pub(crate) struct ChatCompletionsStream {
     message: Map<String, Value>,
@@ -343,7 +332,6 @@ impl Assembler for ChatCompletionsStream {
     }
 }
 
-/// Request builder and refusal retry state for OpenAI Chat Completions.
 pub(super) struct ChatCompletionsAdapter {
     stream_options: bool,
     with_effort: bool,
