@@ -24,9 +24,30 @@
           }
         ]
       },
+      "qwen-flash-character": {
+        "limit": {
+          "context": 32768,
+          "output": 32768
+        },
+        "reasoning": false
+      },
       "qwen-max": {
         "limit": {
           "context": 32768,
+          "output": 8192
+        },
+        "reasoning": false
+      },
+      "qwen-mt-flash": {
+        "limit": {
+          "context": 16384,
+          "output": 8192
+        },
+        "reasoning": false
+      },
+      "qwen-mt-lite": {
+        "limit": {
+          "context": 16384,
           "output": 8192
         },
         "reasoning": false
@@ -74,6 +95,13 @@
           }
         ]
       },
+      "qwen-plus-character": {
+        "limit": {
+          "context": 131072,
+          "output": 32768
+        },
+        "reasoning": false
+      },
       "qwen-plus-character-ja": {
         "limit": {
           "context": 8192,
@@ -105,8 +133,8 @@
       },
       "qwen-vl-ocr": {
         "limit": {
-          "context": 34096,
-          "output": 4096
+          "context": 38192,
+          "output": 8192
         },
         "reasoning": false
       },
@@ -388,6 +416,22 @@
           }
         ]
       },
+      "qwen3.5-omni-flash": {
+        "limit": {
+          "context": 262144,
+          "input": 196608,
+          "output": 65536
+        },
+        "reasoning": false
+      },
+      "qwen3.5-omni-plus": {
+        "limit": {
+          "context": 262144,
+          "input": 196608,
+          "output": 65536
+        },
+        "reasoning": false
+      },
       "qwen3.5-plus": {
         "limit": {
           "context": 1000000,
@@ -588,6 +632,49 @@
           }
         ]
       },
+      "qwen4-35b-a3b": {
+        "limit": {
+          "context": 1000000,
+          "input": 991808,
+          "output": 262144
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "none",
+              "low",
+              "high",
+              "xhigh"
+            ]
+          },
+          {
+            "type": "budget_tokens"
+          }
+        ]
+      },
+      "qwen4-max": {
+        "limit": {
+          "context": 1000000,
+          "output": 262144
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "none",
+              "low",
+              "high",
+              "xhigh"
+            ]
+          },
+          {
+            "type": "budget_tokens"
+          }
+        ]
+      },
       "qwq-plus": {
         "limit": {
           "context": 131072,
@@ -665,6 +752,9 @@
         "reasoning": true,
         "reasoning_options": [
           {
+            "type": "toggle"
+          },
+          {
             "type": "budget_tokens"
           }
         ]
@@ -676,6 +766,9 @@
         },
         "reasoning": true,
         "reasoning_options": [
+          {
+            "type": "toggle"
+          },
           {
             "type": "budget_tokens"
           }
@@ -711,6 +804,9 @@
         "reasoning": true,
         "reasoning_options": [
           {
+            "type": "toggle"
+          },
+          {
             "type": "effort",
             "values": [
               "low",
@@ -731,6 +827,9 @@
         "reasoning": true,
         "reasoning_options": [
           {
+            "type": "toggle"
+          },
+          {
             "type": "effort",
             "values": [
               "low",
@@ -750,6 +849,9 @@
         },
         "reasoning": true,
         "reasoning_options": [
+          {
+            "type": "toggle"
+          },
           {
             "type": "effort",
             "values": [
@@ -772,6 +874,9 @@
         "reasoning": true,
         "reasoning_options": [
           {
+            "type": "toggle"
+          },
+          {
             "type": "effort",
             "values": [
               "low",
@@ -791,6 +896,9 @@
         "reasoning": true,
         "reasoning_options": [
           {
+            "type": "toggle"
+          },
+          {
             "type": "effort",
             "values": [
               "low",
@@ -809,6 +917,9 @@
         },
         "reasoning": true,
         "reasoning_options": [
+          {
+            "type": "toggle"
+          },
           {
             "type": "effort",
             "values": [
@@ -871,6 +982,9 @@
         },
         "reasoning": true,
         "reasoning_options": [
+          {
+            "type": "toggle"
+          },
           {
             "type": "effort",
             "values": [
@@ -1055,7 +1169,7 @@
       },
       "gemini-2.5-flash-image": {
         "limit": {
-          "context": 32768,
+          "context": 65536,
           "output": 32768
         },
         "reasoning": false
@@ -1410,6 +1524,24 @@
           }
         ]
       },
+      "gemini-4-neon": {
+        "limit": {
+          "context": 1048576,
+          "output": 65536
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          }
+        ]
+      },
       "gemini-embedding-001": {
         "limit": {
           "context": 2048,
@@ -1510,14 +1642,14 @@
       },
       "lyria-3-clip-preview": {
         "limit": {
-          "context": 1048576,
+          "context": 131072,
           "output": 65536
         },
         "reasoning": false
       },
       "lyria-3-pro-preview": {
         "limit": {
-          "context": 1048576,
+          "context": 131072,
           "output": 65536
         },
         "reasoning": false
@@ -1587,7 +1719,7 @@
       "magistral-medium-latest": {
         "limit": {
           "context": 262144,
-          "output": 16384
+          "output": 262144
         },
         "reasoning": true,
         "reasoning_options": [
@@ -1607,6 +1739,13 @@
         },
         "reasoning": false
       },
+      "ministral-14b-latest": {
+        "limit": {
+          "context": 262144,
+          "output": 262144
+        },
+        "reasoning": false
+      },
       "ministral-3b-2512": {
         "limit": {
           "context": 131072,
@@ -1617,7 +1756,7 @@
       "ministral-3b-latest": {
         "limit": {
           "context": 131072,
-          "output": 128000
+          "output": 131072
         },
         "reasoning": false
       },
@@ -1631,7 +1770,7 @@
       "ministral-8b-latest": {
         "limit": {
           "context": 262144,
-          "output": 128000
+          "output": 262144
         },
         "reasoning": false
       },
@@ -2367,6 +2506,26 @@
           }
         ]
       },
+      "gpt-6-astra-healthcare": {
+        "limit": {
+          "context": 1050000,
+          "input": 922000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
       "gpt-6-luna": {
         "limit": {
           "context": 1050000,
@@ -2429,6 +2588,26 @@
           }
         ]
       },
+      "gpt-6.1-sol-healthcare": {
+        "limit": {
+          "context": 1050000,
+          "input": 922000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
       "gpt-6.1-terra": {
         "limit": {
           "context": 1050000,
@@ -2441,6 +2620,86 @@
             "type": "effort",
             "values": [
               "none",
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
+      "gpt-6.2-astra": {
+        "limit": {
+          "context": 1050000,
+          "input": 922000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
+      "gpt-6.2-astra-healthcare": {
+        "limit": {
+          "context": 1050000,
+          "input": 922000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
+      "gpt-6.2-sol": {
+        "limit": {
+          "context": 1050000,
+          "input": 922000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "medium",
+              "high",
+              "xhigh",
+              "max"
+            ]
+          }
+        ]
+      },
+      "gpt-6.2-sol-healthcare": {
+        "limit": {
+          "context": 1050000,
+          "input": 922000,
+          "output": 128000
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
               "low",
               "medium",
               "high",
@@ -2785,6 +3044,13 @@
   },
   "zai": {
     "models": {
+      "glm-4-32b-0414-128k": {
+        "limit": {
+          "context": 128000,
+          "output": 16384
+        },
+        "reasoning": false
+      },
       "glm-4.5": {
         "limit": {
           "context": 131072,
@@ -2835,7 +3101,7 @@
       },
       "glm-4.6": {
         "limit": {
-          "context": 204800,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -2847,7 +3113,7 @@
       },
       "glm-4.6v": {
         "limit": {
-          "context": 128000,
+          "context": 131072,
           "output": 32768
         },
         "reasoning": true,
@@ -2859,7 +3125,7 @@
       },
       "glm-4.6v-flash": {
         "limit": {
-          "context": 128000,
+          "context": 131072,
           "output": 32768
         },
         "reasoning": true,
@@ -2871,7 +3137,7 @@
       },
       "glm-4.7": {
         "limit": {
-          "context": 204800,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -2883,7 +3149,7 @@
       },
       "glm-4.7-flash": {
         "limit": {
-          "context": 200000,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -2895,7 +3161,7 @@
       },
       "glm-4.7-flashx": {
         "limit": {
-          "context": 200000,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -2907,7 +3173,7 @@
       },
       "glm-5": {
         "limit": {
-          "context": 204800,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -2919,7 +3185,7 @@
       },
       "glm-5-turbo": {
         "limit": {
-          "context": 200000,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -2931,7 +3197,7 @@
       },
       "glm-5.1": {
         "limit": {
-          "context": 200000,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,
@@ -3011,9 +3277,43 @@
           }
         ]
       },
+      "glm-5.3-flashx-legal": {
+        "limit": {
+          "context": 1000000,
+          "output": 131072
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        ]
+      },
+      "glm-5.4": {
+        "limit": {
+          "context": 1000000,
+          "output": 131072
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        ]
+      },
       "glm-5v-turbo": {
         "limit": {
-          "context": 200000,
+          "context": 202752,
           "output": 131072
         },
         "reasoning": true,

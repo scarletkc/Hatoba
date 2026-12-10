@@ -321,6 +321,27 @@ impl ModelsDev {
             json,
         })
     }
+
+    /// Over an `older` snapshot's JSON: as with [`Catalog::over`], a model models.dev has dropped
+    /// since stays, because gateways can still serve it.
+    pub fn over(self, older: &str) -> Result<Self, AiError> {
+        let read = |json: &str| {
+            serde_json::from_str::<Snapshot>(json)
+                .map_err(|e| AiError::Protocol(format!("models.dev's snapshot: {e}")))
+        };
+        let mut merged = read(&self.json)?;
+        for (id, older) in read(older)? {
+            let provider = merged.entry(id).or_insert_with(|| SnapshotProvider {
+                models: BTreeMap::new(),
+            });
+            for (id, model) in older.models {
+                provider.models.entry(id).or_insert(model);
+            }
+        }
+        let json = serde_json::to_string(&merged)
+            .map_err(|e| AiError::Protocol(format!("models.dev's data: {e}")))?;
+        Self::parse(json.as_bytes())
+    }
 }
 
 static BUNDLED: LazyLock<Arc<Catalog>> = LazyLock::new(|| {
