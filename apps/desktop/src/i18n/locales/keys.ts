@@ -154,7 +154,7 @@ export default defineMessages({
     "keys.generate.typeMldsa44Ed25519": "MLDSA44-Ed25519",
     "keys.generate.hintEd25519": "Recommended: short, fast and supported by modern servers.",
     "keys.generate.hintRsa": "Compatible with older servers. Generating takes a few seconds.",
-    "keys.generate.hintMldsa44Ed25519": "Post-quantum hybrid with Ed25519. Supported by OpenSSH 10.6 and later.",
+    "keys.generate.hintMldsa44Ed25519": "Post-quantum hybrid with Ed25519. Supported since OpenSSH 10.6.",
     "keys.generate.comment": "Comment",
     "keys.generate.confirmPassphrase": "Confirm Passphrase",
     "keys.generate.mismatch": "The passphrases don’t match.",
@@ -234,8 +234,7 @@ export default defineMessages({
     "keys.generate.typeMldsa44Ed25519": "MLDSA44-Ed25519",
     "keys.generate.hintEd25519": "推奨：短くて高速で、最近のサーバーが広く対応しています。",
     "keys.generate.hintRsa": "古いサーバーとの互換性用です。生成には数秒かかります。",
-    "keys.generate.hintMldsa44Ed25519":
-      "Ed25519 と組み合わせたポスト量子ハイブリッド鍵です。OpenSSH 10.6 以降が対応しています。",
+    "keys.generate.hintMldsa44Ed25519": "Ed25519 併用の耐量子鍵です。OpenSSH 10.6 以降で使えます。",
     "keys.generate.comment": "コメント",
     "keys.generate.confirmPassphrase": "パスフレーズ（確認）",
     "keys.generate.mismatch": "パスフレーズが一致しません。",

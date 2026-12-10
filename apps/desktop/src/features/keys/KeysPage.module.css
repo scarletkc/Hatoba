@@ -32,7 +32,7 @@
 .head,
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) 88px minmax(0, 1.5fr) 78px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) 116px minmax(0, 1.5fr) 78px minmax(0, 1fr);
   gap: var(--space-8);
   align-items: center;
 }
@@ -42,7 +42,7 @@
 @container (max-width: 520px) {
   .head,
   .row {
-    grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr);
   }
 
   .head > :nth-child(n + 4),
@@ -234,10 +234,12 @@
   text-overflow: ellipsis;
 }
 
+/* Wraps at the separators, not inside a CJK word. */
 .panelMeta {
   font-size: var(--text-sm);
   color: var(--fg2);
   margin-top: 1px;
+  word-break: keep-all;
 }
 
 .facts {
