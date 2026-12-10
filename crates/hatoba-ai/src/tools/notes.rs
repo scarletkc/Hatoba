@@ -204,6 +204,9 @@ pub struct MemoryEntry<'a> {
     pub name: &'a str,
     pub updated: &'a str,
     pub host: Option<&'a str>,
+    /// What the memory holds, for one listed without its content; `None` shows the content.
+    pub description: Option<&'a str>,
+    /// The text; left out when there is a description.
     pub content: &'a str,
 }
 
@@ -224,7 +227,6 @@ pub fn memory_block(host: Option<&str>, memories: &[MemoryEntry<'_>]) -> String 
     let body = memories
         .iter()
         .map(|m| {
-            let content = m.content.replace("\r\n", "\n").replace('\r', "\n");
             let scope = m.host.map_or_else(
                 || " scope=\"global\"".to_owned(),
                 |h| format!(" scope=\"host\" host=\"{}\"", note_attribute(h)),
@@ -234,9 +236,16 @@ pub fn memory_block(host: Option<&str>, memories: &[MemoryEntry<'_>]) -> String 
             } else {
                 format!(" updated=\"{}\"", note_attribute(m.updated))
             };
+            let name = note_attribute(m.name);
+            if let Some(description) = m.description {
+                return format!(
+                    "<{ENTRY} name=\"{name}\"{scope}{updated} description=\"{}\"/>",
+                    note_attribute(description)
+                );
+            }
+            let content = m.content.replace("\r\n", "\n").replace('\r', "\n");
             format!(
-                "<{ENTRY} name=\"{}\"{scope}{updated}>\n{}\n</{ENTRY}>",
-                note_attribute(m.name),
+                "<{ENTRY} name=\"{name}\"{scope}{updated}>\n{}\n</{ENTRY}>",
                 escape_closing_tag(content.trim(), ENTRY)
             )
         })
@@ -413,12 +422,14 @@ mod tests {
                         name: "web-1 sudo",
                         updated: "2026-10-02",
                         host: None,
+                        description: None,
                         content: "web-1 uses doas, not sudo.\r\n",
                     },
                     MemoryEntry {
                         name: "Replies\nlanguage",
                         updated: "",
                         host: None,
+                        description: None,
                         content: "  Answer in Chinese.\nKeep commands in English.  ",
                     },
                 ]
@@ -441,6 +452,7 @@ mod tests {
                         name: "sudo",
                         updated: "2026-10-03",
                         host: Some("db \"main\""),
+                        description: None,
                         content: "Uses doas.",
                     },
                 ]
@@ -449,6 +461,29 @@ mod tests {
              name=\"Replies\" scope=\"global\">\nChinese.\n</entry>\n\n<entry name=\"sudo\" \
              scope=\"host\" host=\"db &quot;main&quot;\" updated=\"2026-10-03\">\nUses doas.\n\
              </entry>\n</memory>\n\n"
+        );
+        assert_eq!(
+            memory_block(
+                Some("web-1"),
+                &[
+                    MemoryEntry {
+                        name: "deploy",
+                        updated: "2026-11-02",
+                        host: Some("web-1"),
+                        description: Some("How web-1 deploys:\n\"make\" & <pm2>"),
+                        content: "The steps.",
+                    },
+                    MemoryEntry {
+                        name: "Replies",
+                        content: "Chinese.",
+                        ..MemoryEntry::default()
+                    },
+                ]
+            ),
+            "<memory entries=\"2\" conversation_host=\"web-1\">\n<entry name=\"deploy\" \
+             scope=\"host\" host=\"web-1\" updated=\"2026-11-02\" description=\"How web-1 \
+             deploys: &quot;make&quot; &amp; &lt;pm2&gt;\"/>\n\n<entry name=\"Replies\" \
+             scope=\"global\">\nChinese.\n</entry>\n</memory>\n\n"
         );
         assert_eq!(
             memory_block(

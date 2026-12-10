@@ -598,6 +598,30 @@ fn ai_items_match_the_spec_shape() {
             "local": "KC-PC", "updated_at": 17
         })
     );
+    // A memory with a description counts it in place of its content (AI-53).
+    let listed = AiMemory {
+        name: "deploy".into(),
+        description: Some("How web-1 is deployed".into()),
+        content: "x".repeat(5_000),
+        updated_at: 18,
+        ..AiMemory::default()
+    };
+    assert_eq!(
+        listed.size(),
+        "deploy".len() + "How web-1 is deployed".len()
+    );
+    assert_eq!(
+        AiMemory {
+            description: None,
+            ..listed.clone()
+        }
+        .size(),
+        "deploy".len() + 5_000
+    );
+    assert_eq!(
+        serde_json::to_value(Item::AiMemory(listed)).unwrap()["description"],
+        "How web-1 is deployed"
+    );
 
     let mut settings = Settings::default();
     settings.ai.default_model = Some(AiModelRef {
@@ -1807,6 +1831,7 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
             include_str!("../../tests/fixtures/items/ai_memory.json"),
             Item::AiMemory(AiMemory {
                 name: "sudo".into(),
+                description: Some("How sudo works on this host".into()),
                 content: "Uses doas, not sudo.".into(),
                 host_id: Some("host-1".into()),
                 local: Some("workstation".into()),

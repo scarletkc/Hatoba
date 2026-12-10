@@ -328,6 +328,8 @@ export function toolLabel(t: (key: MessageKey, params?: Params) => string, name:
   if (kind === "memory" && json !== undefined) {
     const action = parseArgs(json)?.action;
     if (action === "save") return t("ai.tool.memory.save");
+    if (action === "read") return t("ai.tool.memory.read");
+    if (action === "edit") return t("ai.tool.memory.edit");
     if (action === "delete") return t("ai.tool.memory.delete");
   }
   if (kind === "mcp") {

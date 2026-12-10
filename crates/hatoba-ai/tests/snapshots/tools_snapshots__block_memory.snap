@@ -1,8 +1,8 @@
 ---
 source: crates/hatoba-ai/tests/tools_snapshots.rs
-expression: "memory_block(Some(\"prod-db\"),\n&[MemoryEntry\n{\n    name: \"Replies language\", updated: \"\", host: None, content:\n    \"Answer in English.\",\n}, MemoryEntry\n{\n    name: \"sudo\", updated: \"2026-10-03\", host: Some(\"prod-db\"), content:\n    \"Uses doas.\",\n},])"
+expression: "memory_block(Some(\"prod-db\"),\n&[MemoryEntry\n{\n    name: \"Replies language\", updated: \"\", host: None, description: None,\n    content: \"Answer in English.\",\n}, MemoryEntry\n{\n    name: \"sudo\", updated: \"2026-10-03\", host: Some(\"prod-db\"), description:\n    None, content: \"Uses doas.\",\n}, MemoryEntry\n{\n    name: \"deploy\", updated: \"2026-11-02\", host: Some(\"prod-db\"), description:\n    Some(\"How prod-db is deployed: services, paths, release steps\"), content:\n    \"Read on demand.\",\n},])"
 ---
-<memory entries="2" conversation_host="prod-db">
+<memory entries="3" conversation_host="prod-db">
 <entry name="Replies language" scope="global">
 Answer in English.
 </entry>
@@ -10,4 +10,6 @@ Answer in English.
 <entry name="sudo" scope="host" host="prod-db" updated="2026-10-03">
 Uses doas.
 </entry>
+
+<entry name="deploy" scope="host" host="prod-db" updated="2026-11-02" description="How prod-db is deployed: services, paths, release steps"/>
 </memory>

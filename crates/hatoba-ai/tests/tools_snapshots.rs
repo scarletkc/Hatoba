@@ -269,13 +269,22 @@ fn note_block_snapshots() {
                     name: "Replies language",
                     updated: "",
                     host: None,
+                    description: None,
                     content: "Answer in English.",
                 },
                 MemoryEntry {
                     name: "sudo",
                     updated: "2026-10-03",
                     host: Some("prod-db"),
+                    description: None,
                     content: "Uses doas.",
+                },
+                MemoryEntry {
+                    name: "deploy",
+                    updated: "2026-11-02",
+                    host: Some("prod-db"),
+                    description: Some("How prod-db is deployed: services, paths, release steps"),
+                    content: "Read on demand.",
                 },
             ]
         )

@@ -109,6 +109,8 @@ pub struct FetchUrlArgs {
 #[serde(rename_all = "snake_case")]
 pub enum MemoryAction {
     Save,
+    Read,
+    Edit,
     Delete,
 }
 
@@ -125,7 +127,29 @@ pub struct MemoryArgs {
     pub scope: MemoryScope,
     pub name: String,
     #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
     pub content: Option<String>,
+    #[serde(default)]
+    pub old_string: Option<String>,
+    #[serde(default)]
+    pub new_string: Option<String>,
+}
+
+impl MemoryArgs {
+    /// A call with nothing but what every action takes, for callers other than a model.
+    #[must_use]
+    pub fn new(action: MemoryAction, scope: MemoryScope, name: impl Into<String>) -> Self {
+        Self {
+            action,
+            scope,
+            name: name.into(),
+            description: None,
+            content: None,
+            old_string: None,
+            new_string: None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -140,18 +164,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn memory_arguments_read_both_actions_and_scopes() {
+    fn memory_arguments_read_every_action_and_scope() {
         let save: MemoryArgs =
             serde_json::from_str(r#"{"action":"save","scope":"global","name":"n","content":"c"}"#)
                 .unwrap();
         assert_eq!(save.action, MemoryAction::Save);
         assert_eq!(save.scope, MemoryScope::Global);
         assert_eq!(save.content.as_deref(), Some("c"));
+        assert_eq!(save.description, None);
+        let described: MemoryArgs = serde_json::from_str(
+            r#"{"action":"save","scope":"host","name":"n","description":"d","content":"c"}"#,
+        )
+        .unwrap();
+        assert_eq!(described.description.as_deref(), Some("d"));
+        let read: MemoryArgs =
+            serde_json::from_str(r#"{"action":"read","scope":"host","name":"n"}"#).unwrap();
+        assert_eq!(read.action, MemoryAction::Read);
+        let edit: MemoryArgs = serde_json::from_str(
+            r#"{"action":"edit","scope":"host","name":"n","old_string":"a","new_string":""}"#,
+        )
+        .unwrap();
+        assert_eq!(edit.action, MemoryAction::Edit);
+        assert_eq!(
+            (edit.old_string.as_deref(), edit.new_string.as_deref()),
+            (Some("a"), Some(""))
+        );
+        assert_eq!(edit.content, None);
         let delete: MemoryArgs =
             serde_json::from_str(r#"{"action":"delete","scope":"host","name":"n"}"#).unwrap();
         assert_eq!(delete.action, MemoryAction::Delete);
         assert_eq!(delete.scope, MemoryScope::Host);
         assert_eq!(delete.content, None);
+        assert_eq!((delete.old_string, delete.new_string), (None, None));
         for wrong in [
             r#"{"action":"forget","scope":"global","name":"n"}"#,
             r#"{"action":"delete","name":"n"}"#,

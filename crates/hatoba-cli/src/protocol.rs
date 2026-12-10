@@ -9,15 +9,15 @@
 //! comes, closing the connection where the stdin ends. The first connection stays free for the
 //! output, and its end still stops the command.
 //!
-//! The memory requests are answered with what the command prints: the memories or what was done
-//! as [`Frame::Stdout`], and a line for the person as [`Frame::Notice`].
+//! The memory requests are answered with what the command prints: the memories, a memory's
+//! content or what was done as [`Frame::Stdout`], and a line for the person as [`Frame::Notice`].
 
 use std::io::{self, Read};
 
 use serde::{Deserialize, Serialize};
 
 /// Changes when a request or a frame changes in a way the other side cannot read.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 
 pub const MAX_FRAME: usize = 1 << 20;
 
@@ -76,7 +76,20 @@ pub enum Op {
     MemorySave {
         host: String,
         name: String,
+        description: Option<String>,
         content: String,
+    },
+    MemoryRead {
+        host: String,
+        name: String,
+    },
+    /// The memory tool's `edit`, with `old` and `new` as its `old_string` and `new_string`.
+    MemoryEdit {
+        host: String,
+        name: String,
+        description: Option<String>,
+        old: Option<String>,
+        new: Option<String>,
     },
     MemoryDelete {
         host: String,
@@ -267,8 +280,36 @@ mod tests {
                 version: VERSION,
                 op: Op::MemorySave {
                     host: "db".into(),
-                    name: "sudo".into(),
+                    name: "deploy".into(),
+                    description: Some("How db is deployed".into()),
                     content: "Uses doas.\nNot sudo.".into(),
+                },
+            }),
+            Frame::Request(Request {
+                version: VERSION,
+                op: Op::MemoryRead {
+                    host: "db".into(),
+                    name: "deploy".into(),
+                },
+            }),
+            Frame::Request(Request {
+                version: VERSION,
+                op: Op::MemoryEdit {
+                    host: "db".into(),
+                    name: "deploy".into(),
+                    description: None,
+                    old: Some("Restart nginx.\n".into()),
+                    new: Some(String::new()),
+                },
+            }),
+            Frame::Request(Request {
+                version: VERSION,
+                op: Op::MemoryEdit {
+                    host: "db".into(),
+                    name: "deploy".into(),
+                    description: Some("How db is deployed".into()),
+                    old: None,
+                    new: None,
                 },
             }),
             Frame::Request(Request {
