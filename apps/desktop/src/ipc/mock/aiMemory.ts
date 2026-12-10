@@ -107,10 +107,10 @@ function changed(
   const given = cleanMemoryName(description);
   const content = kept.map((m) => m.content).join("\n\n");
   const keep = given || (kept.find((m) => m.description)?.description ?? "");
+  const unused = (old === null && replacement === null) || (old === "" && replacement === "");
+  if (given && unused) return { description: given, content };
   if (old === null && replacement === null)
-    return given
-      ? { description: given, content }
-      : { error: "The arguments are not valid: edit needs a description, or old_string and new_string." };
+    return { error: "The arguments are not valid: edit needs a description, or old_string and new_string." };
   if (old === null || replacement === null)
     return { error: "The arguments are not valid: an edit of the content needs both old_string and new_string." };
   if (!old) return { error: "The text to replace is empty. To replace the whole memory, save it again." };

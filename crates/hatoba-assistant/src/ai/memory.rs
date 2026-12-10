@@ -352,9 +352,12 @@ fn changed(
     memory: &str,
 ) -> Result<(String, String), String> {
     let description = clean_name(args.description.as_deref().unwrap_or_default());
-    let (old, new) = match (&args.old_string, &args.new_string) {
+    let (old, new) = match (args.old_string.as_deref(), args.new_string.as_deref()) {
+        // A model may fill the arguments it doesn't use with empty strings.
+        (None, None) | (Some(""), Some("")) if !description.is_empty() => {
+            return Ok((description, content));
+        }
         (Some(old), Some(new)) => (lf(old), lf(new)),
-        (None, None) if !description.is_empty() => return Ok((description, content)),
         (None, None) => {
             return Err(
                 "The arguments are not valid: edit needs a description, or old_string and \
@@ -1177,6 +1180,14 @@ mod tests {
         assert_eq!(after.content, before.content);
         assert!(after.updated_at > before.updated_at);
         assert!(note(&v, None).contains(" description=\"How it is deployed\"/>"));
+        let filled = MemoryArgs {
+            description: Some("How it deploys".into()),
+            ..edit("deploy", Some(""), Some(""))
+        };
+        assert!(call_with(&mut v, None, &filled).starts_with("Ok"));
+        let (_, after) = v.ai_memories().remove(0);
+        assert_eq!(after.description.as_deref(), Some("How it deploys"));
+        assert_eq!(after.content, before.content);
 
         // A description and a change of the content in one call.
         let both = MemoryArgs {
