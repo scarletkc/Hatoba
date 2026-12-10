@@ -1012,8 +1012,13 @@ mod tests {
         );
         assert_eq!(keys[2], Algorithm::Rsa { hash: None });
         let defaults = russh::Preferred::default();
-        assert_eq!(&keys[3..], &defaults.key[..4]);
-        assert_eq!(keys.len(), defaults.key.len());
+        let others: Vec<_> = defaults
+            .key
+            .iter()
+            .filter(|algorithm| !matches!(algorithm, Algorithm::Rsa { .. }))
+            .cloned()
+            .collect();
+        assert_eq!(&keys[3..], others.as_slice());
         assert_eq!(
             cfg.preferred.kex,
             russh_config(&config(), &[]).preferred.kex
@@ -1044,6 +1049,52 @@ mod tests {
         ] {
             assert_eq!(russh_config(&config(), &known).preferred.key, defaults.key);
         }
+    }
+
+    /// The other tests compare with `Preferred::default()`, which loses the same algorithms when a
+    /// russh feature is left out of `Cargo.toml`.
+    #[test]
+    fn the_feature_set_provides_the_algorithms_servers_expect() {
+        let cfg = russh_config(&config(), &[]);
+        let preferred = &cfg.preferred;
+        let ciphers: Vec<&str> = preferred.cipher.iter().map(AsRef::as_ref).collect();
+        for cipher in [
+            "chacha20-poly1305@openssh.com",
+            "aes256-gcm@openssh.com",
+            "aes256-ctr",
+        ] {
+            assert!(
+                ciphers.contains(&cipher),
+                "{cipher} missing from {ciphers:?}"
+            );
+        }
+        let exchanges: Vec<&str> = preferred.kex.iter().map(AsRef::as_ref).collect();
+        for exchange in [
+            "mlkem768x25519-sha256",
+            "curve25519-sha256",
+            "ecdh-sha2-nistp256",
+            "diffie-hellman-group14-sha256",
+        ] {
+            assert!(
+                exchanges.contains(&exchange),
+                "{exchange} missing from {exchanges:?}"
+            );
+        }
+        let keys: Vec<&str> = preferred.key.iter().map(Algorithm::as_str).collect();
+        assert_eq!(
+            keys,
+            [
+                "ssh-ed25519",
+                "ecdsa-sha2-nistp256",
+                "ecdsa-sha2-nistp384",
+                "ecdsa-sha2-nistp521",
+                "rsa-sha2-512",
+                "rsa-sha2-256",
+                "ssh-rsa",
+                "ssh-mldsa44-ed25519",
+                "ssh-mldsa87-p384",
+            ]
+        );
     }
 
     #[test]

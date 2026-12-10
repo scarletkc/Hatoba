@@ -56,6 +56,16 @@ pub fn core_algorithm(alg: SshAlg) -> CoreAlg {
     KeyAlgorithm::from(alg).into()
 }
 
+fn default_key_name(alg: SshAlg) -> &'static str {
+    match alg {
+        SshAlg::Ed25519 => "ed25519-key",
+        SshAlg::Ecdsa => "ecdsa-key",
+        SshAlg::Rsa => "rsa-key",
+        SshAlg::Mldsa44Ed25519 => "mldsa44-ed25519-key",
+        SshAlg::Mldsa87P384 => "mldsa87-p384-key",
+    }
+}
+
 fn store_parsed(
     state: &AppState,
     name: &str,
@@ -75,7 +85,7 @@ fn store_parsed(
         }
         let name = match name.trim() {
             "" if !parsed.comment.is_empty() => parsed.comment.clone(),
-            "" => format!("{}-key", format!("{:?}", parsed.algorithm).to_lowercase()),
+            "" => default_key_name(parsed.algorithm).to_owned(),
             n => n.to_owned(),
         };
         let key = SshKey {
@@ -296,5 +306,29 @@ mod tests {
         assert!(read_key_file(&dir.join("missing")).is_err());
 
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn unnamed_keys_without_a_comment_are_named_after_their_algorithm() {
+        let names: Vec<_> = [
+            SshAlg::Ed25519,
+            SshAlg::Ecdsa,
+            SshAlg::Rsa,
+            SshAlg::Mldsa44Ed25519,
+            SshAlg::Mldsa87P384,
+        ]
+        .into_iter()
+        .map(default_key_name)
+        .collect();
+        assert_eq!(
+            names,
+            [
+                "ed25519-key",
+                "ecdsa-key",
+                "rsa-key",
+                "mldsa44-ed25519-key",
+                "mldsa87-p384-key",
+            ]
+        );
     }
 }

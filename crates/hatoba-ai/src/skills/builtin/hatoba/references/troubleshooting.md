@@ -9,11 +9,12 @@ When importing a key, or connecting with one:
 - "Unsupported private key format. Use OpenSSH, PEM or PuTTY (.ppk)."
 - "This key is protected by a passphrase. Enter it to continue."
 - "Incorrect passphrase for this key."
-- "Unsupported key algorithm. Ed25519, ECDSA and RSA are supported."
+- "Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported."
 - "The private key is invalid or damaged."
 - "This private key can’t be read."
 
-- Supported formats are OpenSSH, PEM and PuTTY (.ppk); supported algorithms are Ed25519, ECDSA and RSA (for example, DSA keys are not).
+- Supported formats are OpenSSH, PEM and PuTTY (.ppk); supported algorithms are Ed25519, ECDSA, RSA and the ML-DSA hybrids MLDSA44-Ed25519 and MLDSA87-P384 (for example, DSA keys are not).
+- An ML-DSA hybrid key works only on servers that support it (OpenSSH 10.6 and later for MLDSA44-Ed25519); other servers reject it.
 - Enter the passphrase in the import form (it is saved encrypted with the key) or when Hatoba asks for it at connect; a wrong one asks again. A key on a jump host needs its passphrase saved.
 - A key that is "invalid or damaged" is usually truncated: copy the whole text including the BEGIN and END lines, or import the file instead of pasting.
 - Deleting a key switches the hosts that used it to **Ask Each Time**.

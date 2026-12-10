@@ -102,6 +102,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Passphrase (optional) | 口令（可选） |
 | Ed25519 | Ed25519 |
 | RSA 4096 | RSA 4096 |
+| MLDSA44-Ed25519 | MLDSA44-Ed25519 |
 | Comment | 注释 |
 | Confirm Passphrase | 确认口令 |
 | Rename Key | 重命名密钥 |
@@ -239,7 +240,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Unsupported private key format. Use OpenSSH, PEM or PuTTY (.ppk). | 不支持的私钥格式。请使用 OpenSSH、PEM 或 PuTTY (.ppk) 格式。 |
 | This key is protected by a passphrase. Enter it to continue. | 这个私钥受口令保护，请输入口令。 |
 | Incorrect passphrase for this key. | 私钥口令不正确。 |
-| Unsupported key algorithm. Ed25519, ECDSA and RSA are supported. | 不支持这种密钥算法。支持 Ed25519、ECDSA 和 RSA。 |
+| Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported. | 不支持这种密钥算法。支持 Ed25519、ECDSA、RSA 和 ML-DSA 混合密钥。 |
 | The private key is invalid or damaged. | 私钥内容无效或已损坏。 |
 | This private key can’t be read. | 无法读取这个私钥。 |
 | Ask Each Time | 每次询问 |

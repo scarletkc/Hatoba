@@ -111,6 +111,8 @@ pub enum KeyAlgorithm {
     Ed25519,
     Ecdsa,
     Rsa,
+    Mldsa44Ed25519,
+    Mldsa87P384,
 }
 
 /// The private key and passphrase are wiped on drop.

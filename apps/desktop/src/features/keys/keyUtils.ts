@@ -1,18 +1,26 @@
 import type { KeyView } from "@/ipc/types";
 
+const ALGORITHM_NAMES: Record<KeyView["algorithm"], string> = {
+  ed25519: "ED25519",
+  ecdsa: "ECDSA",
+  rsa: "RSA",
+  mldsa44_ed25519: "MLDSA44-ED25519",
+  mldsa87_p384: "MLDSA87-P384",
+};
+
 export function keyTypeLabel(k: Pick<KeyView, "algorithm" | "bits">): string {
   switch (k.algorithm) {
-    case "ed25519":
-      return "ED25519";
     case "rsa":
       return `RSA ${k.bits}`;
     case "ecdsa":
       return `ECDSA P-${k.bits}`;
+    default:
+      return keyAlgoName(k.algorithm);
   }
 }
 
 export function keyAlgoName(algorithm: KeyView["algorithm"]): string {
-  return algorithm.toUpperCase();
+  return ALGORITHM_NAMES[algorithm];
 }
 
 export function shortFingerprint(fp: string): string {

@@ -1,0 +1,12 @@
+{
+  "type": "key",
+  "name": "server-mldsa87",
+  "algorithm": "mldsa87_p384",
+  "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\nMLDSA87\n-----END OPENSSH PRIVATE KEY-----",
+  "passphrase": null,
+  "public_key": "ssh-mldsa87-p384 AAAATest",
+  "fingerprint": "SHA256:mldsa87123456",
+  "comment": "",
+  "created_at": 1700000000000,
+  "updated_at": 1700000000034
+}

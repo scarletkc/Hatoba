@@ -1,0 +1,12 @@
+{
+  "type": "key",
+  "name": "laptop-mldsa44",
+  "algorithm": "mldsa44_ed25519",
+  "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\nMLDSA44\n-----END OPENSSH PRIVATE KEY-----",
+  "passphrase": null,
+  "public_key": "ssh-mldsa44-ed25519 AAAATest alice@laptop",
+  "fingerprint": "SHA256:mldsa44123456",
+  "comment": "alice@laptop",
+  "created_at": 1700000000000,
+  "updated_at": 1700000000033
+}

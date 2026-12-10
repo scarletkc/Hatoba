@@ -273,6 +273,9 @@ pub fn key_bits(key: &SshKey) -> u32 {
             }
         }
         CoreAlg::Rsa => rsa_bits(&key.public_key).unwrap_or(0),
+        // The sizes `ssh-keygen -l` prints for these hybrids.
+        CoreAlg::Mldsa44Ed25519 => 512,
+        CoreAlg::Mldsa87P384 => 640,
     }
 }
 
@@ -382,6 +385,17 @@ mod tests {
     fn rsa_bits_from_public_line() {
         let line = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC5yXqO2G+uN7XwKr6wYxn9xmR8PUYBu7T9EE1T+NF4iXL/JdPuRZl735qQOkeXPRqyCFwWCLpoWG/YFoKhIHh2mFa+7eEkQsJ8gXDrt1uiMiTkMEryyxSiDnV883q1SBgdbtPczDrE9qOHttWYk5nSfmK544NjFy8XSE+depQOwtCP2nn4hhcpX+FxJwFOj9ZV5cDToN4NoHS775IySxu8hz2Aa3zgy93eKEQk2R8NMGOB7lBl2kggZZojrJrm6yvMQgMufB9u9FCu3YRukdqk5E/94kir5xXi/Z2bU75Gjz69tf8k5GJDUL63XeNF8jlygqGg+99KLEkxwKfrFqJn test";
         assert_eq!(rsa_bits(line), Some(2048));
+    }
+
+    #[test]
+    fn mldsa_hybrids_have_the_sizes_ssh_keygen_prints() {
+        for (algorithm, bits) in [(CoreAlg::Mldsa44Ed25519, 512), (CoreAlg::Mldsa87P384, 640)] {
+            let key = SshKey {
+                algorithm,
+                ..SshKey::default()
+            };
+            assert_eq!(key_bits(&key), bits, "{algorithm:?}");
+        }
     }
 
     #[test]
