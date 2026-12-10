@@ -948,7 +948,8 @@ const pointer = (() => {
 
 // Everything but the card waits in the dark while the decision is the viewer's.
 function veil(t) {
-  const hold = ss(seg(t, T.card + 0.2, T.card + 0.8)) * (1 - seg(t, CLICK, CLICK + 0.25));
+  // The card folds away LAG after the click, and the light on it has to be gone by then.
+  const hold = ss(seg(t, T.card + 0.2, T.card + 0.8)) * (1 - seg(t, CLICK, CLICK + LAG));
   if (hold <= 0) return;
   const r = rect(HD.card);
   const a = toScreen(r);
@@ -1297,7 +1298,7 @@ function endCard(t) {
     g.scale(lerp(0.9, 1, open), lerp(0.9, 1, open));
     g.globalAlpha = clamp(open * 1.6);
     surface(-w / 2, -h / 2, w, h, { r: h / 2, fill: PAL.raised, stroke: rgba(PAL.accent, 0.42), lift: 0.5 });
-    const n = Math.floor(seg(t, T.url + 0.1, T.url + 0.8) * URL_TEXT.length);
+    const n = Math.ceil(seg(t, T.url + 0.1, T.url + 0.8) * URL_TEXT.length);
     g.shadowColor = rgba(PAL.accent, 0.55);
     g.shadowBlur = 16 * K;
     const typedW = label(URL_TEXT.slice(0, n), -tw / 2 - 8, 13, { f, color: PAL.accent });
@@ -1306,7 +1307,7 @@ function endCard(t) {
       g.fillRect(-tw / 2 - 8 + typedW + 4, -21, 4, 42);
     }
     g.restore();
-    note("url", URL_TEXT, W / 2 - w / 2, y, w, h);
+    if (n === URL_TEXT.length) note("url", URL_TEXT, W / 2 - w / 2, y, w, h);
   }
 }
 
