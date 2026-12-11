@@ -122,7 +122,8 @@ pub(crate) struct Transfer {
     app: AppHandle,
     id: String,
     session_id: String,
-    upload_path: Option<String>,
+    direction: TransferDirection,
+    remote_path: String,
     name: String,
     last: std::sync::Mutex<TransferProgress>,
 }
@@ -137,7 +138,8 @@ impl Transfer {
     fn begin(
         app: AppHandle,
         session_id: String,
-        upload_path: Option<String>,
+        direction: TransferDirection,
+        remote_path: String,
         name: String,
     ) -> (std::sync::Arc<Self>, CancellationToken) {
         let id = uuid::Uuid::now_v7().to_string();
@@ -147,7 +149,8 @@ impl Transfer {
             app,
             id,
             session_id,
-            upload_path,
+            direction,
+            remote_path,
             name,
             last: std::sync::Mutex::new(NO_PROGRESS),
         });
@@ -183,17 +186,11 @@ impl Transfer {
         let _ = TransferProgressEvent {
             transfer_id: self.id.clone(),
             session_id: self.session_id.clone(),
-            direction: if self.upload_path.is_some() {
-                TransferDirection::Upload
-            } else {
-                TransferDirection::Download
-            },
+            direction: self.direction,
             name: self.name.clone(),
-            uploaded_path: if state == TransferState::Done {
-                self.upload_path.clone()
-            } else {
-                None
-            },
+            uploaded_path: (self.direction == TransferDirection::Upload
+                && state == TransferState::Done)
+                .then(|| self.remote_path.clone()),
             bytes: p.bytes,
             total: p.total,
             bytes_per_sec: p.bytes_per_sec,
@@ -216,11 +213,12 @@ type TransferRun = Box<
 fn spawn_transfer(
     app: AppHandle,
     session_id: String,
-    upload_path: Option<String>,
+    direction: TransferDirection,
+    remote_path: String,
     name: String,
     run: TransferRun,
 ) -> String {
-    let (transfer, token) = Transfer::begin(app, session_id, upload_path, name);
+    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
     let id = transfer.id.clone();
     tauri::async_runtime::spawn(async move {
         let result = run(Box::new(transfer.reporter()), token.clone()).await;
@@ -232,11 +230,12 @@ fn spawn_transfer(
 pub(crate) async fn run_transfer(
     app: AppHandle,
     session_id: String,
-    upload_path: Option<String>,
+    direction: TransferDirection,
+    remote_path: String,
     name: String,
     run: TransferRun,
 ) -> Result<(), hatoba_ssh::SshError> {
-    let (transfer, token) = Transfer::begin(app, session_id, upload_path, name);
+    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
     let result = run(Box::new(transfer.reporter()), token.clone()).await;
     transfer.end(&token, &result);
     result
@@ -262,7 +261,8 @@ pub async fn sftp_download(
     Ok(spawn_transfer(
         app,
         session_id,
-        None,
+        TransferDirection::Download,
+        remote_path.clone(),
         name,
         Box::new(move |progress, token| {
             Box::pin(async move { sftp.download(&remote_path, &local, progress, token).await })
@@ -290,7 +290,8 @@ pub async fn sftp_upload(
     Ok(spawn_transfer(
         app,
         session_id,
-        Some(remote.clone()),
+        TransferDirection::Upload,
+        remote.clone(),
         name,
         Box::new(move |progress, token| {
             Box::pin(async move { sftp.upload(&local, &remote, progress, token).await })

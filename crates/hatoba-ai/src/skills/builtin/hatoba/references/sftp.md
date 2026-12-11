@@ -14,7 +14,7 @@ The header shows **SFTP**, the host name and three buttons. Under it, the path b
 
 Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, **This folder is empty**, **Loading…**.
 
-- Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder. Up and Down move the selection and keep it in view.
+- Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder. The arrow keys move the selection.
 - **Can’t read this folder** (with Retry) means the server refused the listing, for example because of permissions.
 
 ## Files and folders
@@ -60,7 +60,7 @@ Other messages:
 
 ## Transfers
 
-Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. The × cancels a running transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open. You can keep browsing or renaming a file while uploads finish.
+Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. The × cancels a running transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
 
 Other labels: **Cancelled**, **Done**.
 
