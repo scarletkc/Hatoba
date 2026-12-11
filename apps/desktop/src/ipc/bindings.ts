@@ -2344,7 +2344,7 @@ export type SyncCounts = {
 export type SyncKind = "none" | "worker" | "d1";
 
 export type SyncState = "off" | "idle" | "syncing" | "offline" | "auth_failed" | "error" | 
-/**  The Worker's version stops sync until it or the app is updated; `worker_update` says which. */
+/**  The Worker's version stops sync until it or the app is updated; `worker.update` says which. */
 "paused";
 
 export type SyncStatus = {
@@ -2362,10 +2362,10 @@ export type SyncStatus = {
 	message: string | null,
 	counts: SyncCounts | null,
 	/**
-	 *  Worker mode: how the Worker's `/v1/health` compares with this build (§6.7, Upgrades).
-	 *  `None` when there is nothing to show, including a dismissed "update available".
+	 *  Worker mode: what the Worker's `/v1/health` last reported (§6.7, Upgrades). `None` until
+	 *  the Worker has answered.
 	 */
-	worker_update: WorkerUpdate | null,
+	worker: WorkerStatus | null,
 	/**
 	 *  The items the last sync round could not upload because they are larger than sync accepts
 	 *  (§6.2). Empty while locked and until a round of this connection has finished.
@@ -2612,11 +2612,18 @@ export type WindowChromeEvent = {
 	floating: boolean,
 };
 
+export type WorkerStatus = {
+	version: string,
+	/**  `None` when this build has nothing newer and can sync with the Worker. */
+	update: WorkerUpdate | null,
+};
+
 export type WorkerUpdate = {
 	kind: WorkerUpdateKind,
-	version: string,
 	/**  The version "Update Worker" deploys; `None` in builds without the Worker bundle. */
 	bundled: string | null,
+	/**  The user dismissed the notice about this bundled version. Only an `Available` update can be. */
+	dismissed: boolean,
 };
 
 export type WorkerUpdateKind = 

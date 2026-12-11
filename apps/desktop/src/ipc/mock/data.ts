@@ -521,6 +521,8 @@ export function cliActivity(): CliActivity[] {
   ];
 }
 
+export const BUNDLED_WORKER = "0.2.0";
+
 export function syncStatus(): SyncStatus {
   return {
     kind: "worker",
@@ -533,7 +535,7 @@ export function syncStatus(): SyncStatus {
     auto_sync: true,
     message: null,
     counts: { hosts: HOSTS.length, keys: KEYS.length, groups: GROUPS.length },
-    worker_update: null,
+    worker: { version: BUNDLED_WORKER, update: null },
     too_large: [],
   };
 }

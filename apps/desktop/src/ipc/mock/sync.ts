@@ -48,7 +48,6 @@ export function createSyncMock(ctx: {
   deployDemo: string | null;
   workerDemo: string | null;
 }): SyncMock {
-  const BUNDLED_WORKER = "0.2.0";
   const { state, emit, id, demo, syncDemo, deployDemo, workerDemo } = ctx;
 
   let conflicts = syncDemo === "conflict" ? [...D.CONFLICTS] : [];
@@ -61,7 +60,16 @@ export function createSyncMock(ctx: {
   function makeSync(): SyncStatus {
     const s = D.syncStatus();
     if (demo === "empty" || syncDemo === "none")
-      return { ...s, kind: "none", state: "off", endpoint: null, database: null, last_synced_at: null, counts: null };
+      return {
+        ...s,
+        kind: "none",
+        state: "off",
+        endpoint: null,
+        database: null,
+        last_synced_at: null,
+        counts: null,
+        worker: null,
+      };
     if (syncDemo === "syncing") return { ...s, state: "syncing", pending: 3 };
     if (syncDemo === "offline") return { ...s, state: "offline", pending: 3 };
     if (syncDemo === "auth") return { ...s, state: "auth_failed" };
@@ -78,17 +86,23 @@ export function createSyncMock(ctx: {
       };
     }
     if (workerDemo === "available")
-      return { ...s, worker_update: { kind: "available", version: "0.1.0", bundled: BUNDLED_WORKER } };
+      return {
+        ...s,
+        worker: { version: "0.1.0", update: { kind: "available", bundled: D.BUNDLED_WORKER, dismissed: false } },
+      };
     if (workerDemo === "required" || workerDemo === "custom")
       return {
         ...s,
         state: "paused",
         pending: 3,
         endpoint: workerDemo === "custom" ? "sync.example.com" : s.endpoint,
-        worker_update: {
-          kind: "required",
+        worker: {
           version: "0.0.9",
-          bundled: deployDemo === "nobundle" ? null : BUNDLED_WORKER,
+          update: {
+            kind: "required",
+            bundled: deployDemo === "nobundle" ? null : D.BUNDLED_WORKER,
+            dismissed: false,
+          },
         },
       };
     if (workerDemo === "app")
@@ -96,7 +110,7 @@ export function createSyncMock(ctx: {
         ...s,
         state: "paused",
         pending: 3,
-        worker_update: { kind: "app_required", version: "1.0.0", bundled: BUNDLED_WORKER },
+        worker: { version: "1.0.0", update: { kind: "app_required", bundled: D.BUNDLED_WORKER, dismissed: false } },
       };
     return s;
   }
@@ -119,7 +133,7 @@ export function createSyncMock(ctx: {
   function upgraded() {
     const paused = sync.state === "paused";
     const gen = syncGen;
-    setSync({ worker_update: null, state: paused ? "syncing" : sync.state });
+    setSync({ worker: { version: D.BUNDLED_WORKER, update: null }, state: paused ? "syncing" : sync.state });
     if (paused)
       setTimeout(() => {
         if (syncGen === gen) setSync({ state: "idle", pending: 0, last_synced_at: Date.now() });
@@ -145,6 +159,7 @@ export function createSyncMock(ctx: {
       database: config.kind === "d1" ? "hatoba" : "hatoba · APAC",
       last_synced_at: Date.now(),
       counts: itemCounts(),
+      ...(config.kind === "d1" && { worker: null }),
     };
   }
 
@@ -161,6 +176,7 @@ export function createSyncMock(ctx: {
         database: null,
         last_synced_at: null,
         counts: null,
+        worker: null,
       };
     },
     resetRestored: (config) => {
@@ -246,7 +262,9 @@ export function createSyncMock(ctx: {
       emit("sync://status", sync);
     },
     sync_dismiss_worker_update: async () => {
-      if (sync.worker_update?.kind === "available") setSync({ worker_update: null });
+      const { worker } = sync;
+      if (worker?.update?.kind === "available")
+        setSync({ worker: { ...worker, update: { ...worker.update, dismissed: true } } });
     },
     sync_disconnect: async () => {
       syncGen++;
@@ -259,6 +277,7 @@ export function createSyncMock(ctx: {
         last_synced_at: null,
         counts: null,
         conflicts: 0,
+        worker: null,
       };
       emit("sync://status", sync);
     },
@@ -393,7 +412,7 @@ export function createSyncMock(ctx: {
       needDeployment(handle);
       await delay(800);
       if (deployDemo === "permission") fail("cloudflare_permission", "token lacks D1 Edit", { permission: "d1" });
-      const version = sync.worker_update?.version ?? null;
+      const version = sync.worker?.version ?? null;
       const stop =
         target.worker_name !== "hatoba-sync"
           ? "missing"
@@ -406,7 +425,7 @@ export function createSyncMock(ctx: {
         migrations: 1,
         route: !!sync.endpoint?.endsWith(".workers.dev"),
         version: stop === "newer" ? "0.3.0" : version,
-        bundled: BUNDLED_WORKER,
+        bundled: D.BUNDLED_WORKER,
       };
     },
     deploy_upgrade: async (handle, _target, onProgress) => {

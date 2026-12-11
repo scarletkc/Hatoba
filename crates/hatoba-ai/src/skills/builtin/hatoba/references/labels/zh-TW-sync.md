@@ -70,6 +70,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Sync Now | 立即同步 |
 | Connection | 連線 |
 | Endpoint | 端點 |
+| Worker Version | Worker 版本 |
 | Database | 資料庫 |
 | Sync automatically | 自動同步 |
 | Devices | 裝置 |
@@ -168,6 +169,8 @@ The labels that these files name in English, as the interface shows them in Trad
 |---|---|
 | Update Worker | 更新 Worker |
 | Dismiss | 忽略 |
+| Connection | 連線 |
+| Worker Version | Worker 版本 |
 | Check for updates | 檢查更新 |
 | Update the Sync Worker | 更新同步 Worker |
 | Review the Update | 確認更新內容 |

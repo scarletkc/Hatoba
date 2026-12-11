@@ -70,6 +70,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Sync Now | 立即同步 |
 | Connection | 连接 |
 | Endpoint | 端点 |
+| Worker Version | Worker 版本 |
 | Database | 数据库 |
 | Sync automatically | 自动同步 |
 | Devices | 设备 |
@@ -168,6 +169,8 @@ The labels that these files name in English, as the interface shows them in Simp
 |---|---|
 | Update Worker | 更新 Worker |
 | Dismiss | 忽略 |
+| Connection | 连接 |
+| Worker Version | Worker 版本 |
 | Check for updates | 检查更新 |
 | Update the Sync Worker | 更新同步 Worker |
 | Review the Update | 确认更新内容 |

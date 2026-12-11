@@ -70,6 +70,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Sync Now | 今すぐ同期 |
 | Connection | 接続 |
 | Endpoint | エンドポイント |
+| Worker Version | Worker のバージョン |
 | Database | データベース |
 | Sync automatically | 自動同期 |
 | Devices | デバイス |
@@ -168,6 +169,8 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Update Worker | Worker を更新 |
 | Dismiss | 閉じる |
+| Connection | 接続 |
+| Worker Version | Worker のバージョン |
 | Check for updates | アップデートを確認 |
 | Update the Sync Worker | 同期 Worker の更新 |
 | Review the Update | 更新内容の確認 |

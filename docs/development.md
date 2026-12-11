@@ -181,7 +181,7 @@ The AI assistant ships with a built-in `hatoba` skill in [`crates/hatoba-ai/src/
 `apps/desktop/src/i18n/hatobaSkill.test.ts` runs with `pnpm test`. It checks the label files against the message tables, the sections they name, the frontmatter, the size limit, and the links between the files. After a label changes, write the label files again:
 
 ```bash
-pnpm --filter @hatoba/desktop exec vitest run -u src/i18n/hatobaSkill.test.ts
+pnpm --filter @hatoba/desktop exec vitest run src/i18n/hatobaSkill.test.ts -u
 ```
 
 ## Keep the coding agents' skill short

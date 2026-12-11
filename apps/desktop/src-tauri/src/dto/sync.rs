@@ -18,7 +18,7 @@ pub enum SyncState {
     Offline,
     AuthFailed,
     Error,
-    /// The Worker's version stops sync until it or the app is updated; `worker_update` says which.
+    /// The Worker's version stops sync until it or the app is updated; `worker.update` says which.
     Paused,
 }
 
@@ -45,9 +45,9 @@ pub struct SyncStatus {
     pub auto_sync: bool,
     pub message: Option<String>,
     pub counts: Option<SyncCounts>,
-    /// Worker mode: how the Worker's `/v1/health` compares with this build (§6.7, Upgrades).
-    /// `None` when there is nothing to show, including a dismissed "update available".
-    pub worker_update: Option<WorkerUpdate>,
+    /// Worker mode: what the Worker's `/v1/health` last reported (§6.7, Upgrades). `None` until
+    /// the Worker has answered.
+    pub worker: Option<WorkerStatus>,
     /// The items the last sync round could not upload because they are larger than sync accepts
     /// (§6.2). Empty while locked and until a round of this connection has finished.
     pub too_large: Vec<TooLargeItem>,
@@ -74,11 +74,19 @@ pub enum WorkerUpdateKind {
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
+pub struct WorkerStatus {
+    pub version: String,
+    /// `None` when this build has nothing newer and can sync with the Worker.
+    pub update: Option<WorkerUpdate>,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
 pub struct WorkerUpdate {
     pub kind: WorkerUpdateKind,
-    pub version: String,
     /// The version "Update Worker" deploys; `None` in builds without the Worker bundle.
     pub bundled: Option<String>,
+    /// The user dismissed the notice about this bundled version. Only an `Available` update can be.
+    pub dismissed: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]
