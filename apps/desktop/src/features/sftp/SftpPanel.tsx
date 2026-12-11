@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import {
   ErrorText,
   HintText,
@@ -58,6 +58,10 @@ function tooltip(e: FileEntry): string {
   return lines.join("\n");
 }
 
+function revealRow(list: Element, index: number) {
+  list.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
+}
+
 interface Props {
   /** Its edited files outlive a reconnect. */
   tabId: string;
@@ -80,18 +84,31 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const [creating, setCreating] = useState(false);
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  /** Set when another folder has been listed: the row to show once it renders, or null for the top. */
+  const reveal = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
     directory.current = browseDirectory(sessionId, {
       loading: setLoading,
       error: setError,
-      listed(dir, list, changedFolder) {
+      listed(dir, list, previous) {
         setCwd(dir);
         setEntries(sortEntries(list));
-        const keep = (path: string | null) => (path && list.some((entry) => entry.path === path) ? path : null);
-        setSelected(keep);
-        setRenaming(keep);
-        if (changedFolder) setCreating(false);
+        if (previous === dir) {
+          const keep = (path: string | null) => (path && list.some((entry) => entry.path === path) ? path : null);
+          setSelected(keep);
+          setRenaming(keep);
+          return;
+        }
+        // As in a file manager, a folder opens at its top, and going up selects the folder you came from.
+        const cameFrom = previous
+          ? list.find((e) => previous === e.path || previous.startsWith(`${e.path}/`))
+          : undefined;
+        setSelected(cameFrom?.path ?? null);
+        setRenaming(null);
+        setCreating(false);
+        reveal.current = cameFrom?.path ?? null;
       },
     });
     return () => {
@@ -99,6 +116,16 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       directory.current = null;
     };
   }, [sessionId]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const path = reveal.current;
+    if (path === undefined || !list) return;
+    reveal.current = undefined;
+    list.scrollTop = 0;
+    const index = entries.findIndex((entry) => entry.path === path);
+    if (index >= 0) revealRow(list, index);
+  }, [entries]);
 
   const refresh = () => directory.current?.refresh();
   const unlocked = useApp((st) => st.phase === "unlocked");
@@ -232,7 +259,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         e.preventDefault();
         const next = Math.max(0, Math.min(entries.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
         setSelected(entries[next]?.path ?? null);
-        e.currentTarget.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
+        revealRow(e.currentTarget, next);
         break;
       }
       case "Enter":
@@ -300,6 +327,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
       <div
         className={s.list}
+        ref={listRef}
         tabIndex={0}
         role="listbox"
         aria-label={t("sftp.title")}

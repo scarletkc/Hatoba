@@ -8,7 +8,8 @@ const UPLOAD_BATCH_MS = 100;
 
 interface Listing {
   loading(value: boolean): void;
-  listed(dir: string, entries: FileEntry[], changedFolder: boolean): void;
+  /** `previous` is the folder shown before, which equals `dir` when the same folder reloads. */
+  listed(dir: string, entries: FileEntry[], previous: string | null): void;
   error(value: AppError | null): void;
 }
 
@@ -59,7 +60,7 @@ export function browseDirectory(sessionId: string, view: Listing) {
       dirty.delete(dir);
       const list = await api.sftp_list(sessionId, dir);
       if (pending !== request) return;
-      view.listed(dir, list, cwd !== dir);
+      view.listed(dir, list, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);
     } catch (e) {

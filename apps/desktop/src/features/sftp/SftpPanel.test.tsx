@@ -198,6 +198,37 @@ async function advance(ms = 200) {
   });
 }
 
+describe("SftpPanel folder changes", () => {
+  it("opens another folder at its top", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    list.scrollTop = 120;
+    await openFolder(host);
+    expect(host.querySelector(`[title="${src}"]`)).not.toBeNull();
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it("selects and shows the folder it came from after going up", async () => {
+    // jsdom has no scrollIntoView, and the rows of the parent folder do not exist yet.
+    const reveal = vi.fn();
+    Element.prototype.scrollIntoView = reveal;
+    try {
+      const host = await render();
+      const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+      await openFolder(host, 1);
+      list.scrollTop = 120;
+      await press(list, "Backspace");
+      const selected = list.querySelector('[aria-selected="true"]');
+      expect(selected?.textContent).toContain("test");
+      expect(list.scrollTop).toBe(0);
+      expect(reveal).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+      expect(reveal.mock.contexts).toEqual([selected]);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+});
+
 describe("SftpPanel refresh after uploads", () => {
   beforeEach(() => {
     vi.useFakeTimers();
