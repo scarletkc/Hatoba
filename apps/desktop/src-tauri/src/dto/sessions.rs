@@ -293,6 +293,8 @@ pub struct TransferProgressEvent {
     pub session_id: String,
     pub direction: TransferDirection,
     pub name: String,
+    /// The remote path, only when an upload succeeds.
+    pub uploaded_path: Option<String>,
     pub bytes: u64,
     pub total: u64,
     pub bytes_per_sec: u64,

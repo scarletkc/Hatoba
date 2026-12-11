@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import {
   ErrorText,
   HintText,
@@ -21,7 +21,7 @@ import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { editFile } from "@/session/edits";
-import { useTransfers } from "@/session/transfers";
+import { browseDirectory } from "./directory";
 import { EditList } from "./EditList";
 import { fileIcon } from "./fileIcon";
 import { pickSavePath, pickUploadFiles } from "./native";
@@ -70,11 +70,8 @@ interface Props {
 export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
-  const requestSeq = useRef(0);
-  /** The folder of the latest load, which the unlock retries when the lock refused it. */
-  const requested = useRef<string | null>(null);
+  const directory = useRef<ReturnType<typeof browseDirectory> | null>(null);
   const [cwd, setCwd] = useState<string | null>(null);
-  const cwdRef = useRef<string | null>(null);
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
@@ -84,60 +81,33 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
 
-  const load = useCallback(
-    async (path: string | null) => {
-      const seq = ++requestSeq.current;
-      requested.current = path;
-      setLoading(true);
-      setError(null);
-      try {
-        const dir = path ?? (await api.sftp_home(sessionId));
-        const list = await api.sftp_list(sessionId, dir);
-        if (seq !== requestSeq.current) return;
-        cwdRef.current = dir;
+  useEffect(() => {
+    directory.current = browseDirectory(sessionId, {
+      loading: setLoading,
+      error: setError,
+      listed(dir, list, changedFolder) {
         setCwd(dir);
         setEntries(sortEntries(list));
-        setSelected(null);
-        setRenaming(null);
-        setCreating(false);
-      } catch (e) {
-        if (seq !== requestSeq.current) return;
-        setError(e as AppError);
-      } finally {
-        if (seq === requestSeq.current) setLoading(false);
-      }
-    },
-    [sessionId],
-  );
+        const keep = (path: string | null) => (path && list.some((entry) => entry.path === path) ? path : null);
+        setSelected(keep);
+        setRenaming(keep);
+        if (changedFolder) setCreating(false);
+      },
+    });
+    return () => {
+      directory.current?.dispose();
+      directory.current = null;
+    };
+  }, [sessionId]);
 
-  useEffect(() => {
-    void load(null);
-  }, [load]);
-
-  const refresh = useCallback(() => void load(cwdRef.current), [load]);
-
-  const uploadsDone = useTransfers((st) => st.uploadsDone[sessionId] ?? 0);
-  const seenUploads = useRef(uploadsDone);
-  useEffect(() => {
-    if (uploadsDone !== seenUploads.current) {
-      seenUploads.current = uploadsDone;
-      refresh();
-    }
-  }, [uploadsDone, refresh]);
-
-  // Nothing reaches the server behind the lock screen; a load refused there runs again after the
-  // unlock.
+  const refresh = () => directory.current?.refresh();
   const unlocked = useApp((st) => st.phase === "unlocked");
-  useEffect(() => {
-    if (unlocked && error?.code === "locked") void load(requested.current);
-  }, [unlocked, error, load]);
 
   const fail = (e: unknown) => toast(errorMessage(t, e), "error");
 
   const upload = async (paths: string[]) => {
-    const dir = cwdRef.current;
-    if (!dir || paths.length === 0) return;
-    const results = await Promise.allSettled(paths.map((p) => api.sftp_upload(sessionId, p, dir)));
+    if (!cwd || paths.length === 0) return;
+    const results = await Promise.allSettled(paths.map((p) => api.sftp_upload(sessionId, p, cwd)));
     const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
     if (failed) fail(failed.reason);
   };
@@ -153,7 +123,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     }
   };
 
-  const open = (entry: FileEntry) => (entry.is_dir ? void load(entry.path) : void download(entry));
+  const open = (entry: FileEntry) => (entry.is_dir ? directory.current?.open(entry.path) : void download(entry));
 
   const validName = (name: string) => {
     const ok = name.trim() !== "" && !name.includes("/");
@@ -163,14 +133,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const createFolder = async (name: string) => {
     setCreating(false);
-    const dir = cwdRef.current;
-    if (!dir || !validName(name)) return;
+    if (!cwd || !validName(name)) return;
     try {
-      await api.sftp_mkdir(sessionId, joinPath(dir, name.trim()));
+      await api.sftp_mkdir(sessionId, joinPath(cwd, name.trim()));
     } catch (e) {
       fail(e);
     }
-    refresh();
+    directory.current?.changed(cwd);
   };
 
   const rename = async (entry: FileEntry, name: string) => {
@@ -181,7 +150,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     } catch (e) {
       fail(e);
     }
-    refresh();
+    directory.current?.changed(parentPath(entry.path));
   };
 
   const remove = async (entry: FileEntry) => {
@@ -197,7 +166,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     } catch (e) {
       fail(e);
     }
-    refresh();
+    directory.current?.changed(parentPath(entry.path));
   };
 
   const copyPath = async (path: string) => {
@@ -276,7 +245,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         if (current) void remove(current);
         break;
       case "Backspace":
-        if (cwd && cwd !== "/") void load(parentPath(cwd));
+        if (cwd && cwd !== "/") directory.current?.open(parentPath(cwd));
         break;
     }
   };
@@ -313,7 +282,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           label={t("sftp.parent")}
           className={s.back}
           disabled={!cwd || cwd === "/"}
-          onClick={() => cwd && void load(parentPath(cwd))}
+          onClick={() => cwd && directory.current?.open(parentPath(cwd))}
         />
         <span className={cx(s.path, "selectable")} title={cwd ?? undefined}>
           {dirPrefix}
@@ -395,7 +364,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           <div className={s.message}>
             <ErrorText>{t("sftp.loadFailed")}</ErrorText>
             <HintText>{errorMessage(t, error)}</HintText>
-            <LinkButton icon="arrows-clockwise" onClick={refresh}>
+            <LinkButton icon="arrows-clockwise" onClick={() => directory.current?.retry()}>
               {t("btn.retry")}
             </LinkButton>
           </div>

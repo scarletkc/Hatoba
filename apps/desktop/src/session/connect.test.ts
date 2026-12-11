@@ -217,7 +217,7 @@ describe("LiveSession connect and reconnect", () => {
     useApp.setState({ phase: "unlocked" });
     useTabs.setState({ tabs: [], active: "home" });
     useVaultData.setState({ hosts: [defaultHost], telnetHosts: [defaultTelnet] });
-    useTransfers.setState({ items: [], uploadsDone: {} });
+    useTransfers.setState({ items: [] });
     container = document.createElement("div");
     document.body.appendChild(container);
   });
@@ -451,6 +451,7 @@ describe("LiveSession connect and reconnect", () => {
           session_id: "sid-1",
           direction: "upload",
           name: "a.txt",
+          uploaded_path: null,
           bytes: 1,
           total: 2,
           bytes_per_sec: 100,

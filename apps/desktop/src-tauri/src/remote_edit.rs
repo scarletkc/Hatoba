@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::commands::sftp::{client, run_transfer};
-use crate::dto::{RemoteEditEvent, RemoteEditState, RemoteEditView, TransferDirection};
+use crate::dto::{RemoteEditEvent, RemoteEditState, RemoteEditView};
 use crate::error::{AppError, AppResult, ErrorCode, SshErrorKind};
 use crate::state::{MutexExt, state as app_state};
 
@@ -271,7 +271,7 @@ pub async fn open(
     let downloaded = run_transfer(
         app.clone(),
         session_id.clone(),
-        TransferDirection::Download,
+        None,
         name.clone(),
         Box::new({
             let (sftp, remote, copy) = (sftp.clone(), remote.clone(), copy.clone());
@@ -661,7 +661,7 @@ impl Worker {
         let written = run_transfer(
             self.app.clone(),
             session_id.clone(),
-            TransferDirection::Upload,
+            Some(remote.clone()),
             self.view_name(),
             Box::new({
                 let (sftp, remote, in_place) = (sftp.clone(), remote.clone(), in_place.clone());
@@ -739,7 +739,7 @@ impl Worker {
         run_transfer(
             self.app.clone(),
             session_id,
-            TransferDirection::Download,
+            None,
             self.view_name(),
             Box::new({
                 let (sftp, copy, got) = (sftp.clone(), self.edit.copy.clone(), got.clone());

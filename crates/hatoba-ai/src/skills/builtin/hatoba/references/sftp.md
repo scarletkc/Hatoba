@@ -4,7 +4,7 @@ The SFTP panel is a remote file browser beside a terminal. It uses the tab's SSH
 
 ## Open it
 
-Click **SFTP** in the status bar of a connected terminal tab; click it again to hide the panel. Each tab has its own panel. It starts in the login (home) directory. Before the tab is connected the panel says "Connect to browse files."
+Once the SSH tab connects, click **SFTP** in the status bar to open the panel. Click it again to hide the panel. Each tab has its own panel. It starts in the login (home) directory.
 
 Other labels: **Show or hide the SFTP file panel**.
 
@@ -60,7 +60,7 @@ Other messages:
 
 ## Transfers
 
-Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. The × cancels a running transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). A download or upload can fail midway; the row then shows the error in red. The list refreshes after an upload finishes.
+Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. The × cancels a running transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open. You can keep browsing or renaming a file while uploads finish.
 
 Other labels: **Cancelled**, **Done**.
 

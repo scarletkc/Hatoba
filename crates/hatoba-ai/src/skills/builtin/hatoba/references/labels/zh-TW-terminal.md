@@ -139,7 +139,6 @@ The labels that these files name in English, as the interface shows them in Trad
 |---|---|
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | 顯示或隱藏 SFTP 檔案面板 |
-| Connect to browse files. | 連線後才能瀏覽檔案。 |
 
 ### Browsing
 

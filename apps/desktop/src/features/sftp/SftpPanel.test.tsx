@@ -1,6 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FileEntry } from "@/ipc/types";
 
 type NativeDrop = (event: { payload: { type: "drop"; paths: string[]; position: { x: number; y: number } } }) => void;
 
@@ -8,6 +9,7 @@ const backend = vi.hoisted(() => ({
   locked: false,
   homes: 0,
   lists: [] as string[],
+  list: vi.fn<(dir: string) => Promise<FileEntry[]>>(),
   uploads: [] as string[],
   tauri: false,
   nativeDrop: null as NativeDrop | null,
@@ -25,10 +27,7 @@ vi.mock("@/ipc/api", async (importActual) => {
     sftp_list: async (_session: string, dir: string) => {
       backend.lists.push(dir);
       if (backend.locked) throw actual.appError("locked", "the vault is locked");
-      const folder = { is_dir: true, is_symlink: false, size: 0, modified: null, permissions: "drwxr-xr-x" };
-      return dir === "/home/me"
-        ? ["src", "test"].map((name) => ({ ...folder, name, path: `${dir}/${name}` }))
-        : [];
+      return backend.list(dir);
     },
     sftp_upload: async (_session: string, path: string) => {
       backend.uploads.push(path);
@@ -61,31 +60,43 @@ vi.mock("@/lib/dropPoint", () => ({ isDropInside: () => true }));
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { useApp } = await import("@/app/store");
+const { useTransfers } = await import("@/session/transfers");
 const { t } = await import("@/i18n");
 const { SftpPanel } = await import("./SftpPanel");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let unmount: (() => void) | null = null;
+const home = "/home/me";
+const src = `${home}/src`;
+
+function folders(...names: string[]): FileEntry[] {
+  const folder = { is_dir: true, is_symlink: false, size: 0, modified: null, permissions: "drwxr-xr-x" };
+  return names.map((name) => ({ ...folder, name, path: `${home}/${name}` }));
+}
+
 beforeEach(() => {
   backend.locked = false;
   backend.homes = 0;
   backend.lists = [];
+  backend.list.mockReset().mockImplementation(async (dir) => (dir === home ? folders("src", "test") : []));
   backend.tauri = false;
   backend.nativeDrop = null;
   backend.uploads = [];
   useApp.setState({ phase: "unlocked" });
+  useTransfers.setState({ items: [] });
 });
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
+  vi.useRealTimers();
 });
 
-async function render() {
+async function render(sessionId = "s1") {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  await act(async () => root.render(<SftpPanel tabId="tab" sessionId="s1" hostName="web" active />));
+  await act(async () => root.render(<SftpPanel tabId="tab" sessionId={sessionId} hostName="web" active />));
   unmount = () => {
     root.unmount();
     host.remove();
@@ -147,6 +158,181 @@ describe("SftpPanel keyboard navigation", () => {
     expect(document.activeElement).toBe(input);
     expect(row.getAttribute("aria-selected")).toBe("true");
     expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
+function holdListing() {
+  let finish!: (entries: FileEntry[]) => void;
+  const listing = new Promise<FileEntry[]>((resolve) => {
+    finish = resolve;
+  });
+  backend.list.mockReturnValueOnce(listing);
+  return async (entries: FileEntry[] = []) => act(async () => finish(entries));
+}
+
+async function openFolder(host: HTMLElement, index = 0) {
+  const row = host.querySelectorAll('[role="option"]')[index];
+  await act(async () => void row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+}
+
+function uploadDone(name: string, dir = home, sessionId = "s1") {
+  act(() =>
+    useTransfers.getState().handle({
+      transfer_id: name,
+      session_id: sessionId,
+      direction: "upload",
+      name,
+      uploaded_path: `${dir}/${name}`,
+      bytes: 1,
+      total: 1,
+      bytes_per_sec: 0,
+      state: "done",
+      error: null,
+    }),
+  );
+}
+
+async function advance(ms = 200) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+describe("SftpPanel refresh after uploads", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it("lets a slow navigation finish without refreshing the parent", async () => {
+    const host = await render();
+    const finish = holdListing();
+    await openFolder(host);
+    uploadDone("one");
+    await advance(32);
+    uploadDone("two");
+    await advance();
+    await finish();
+    await advance();
+    expect(backend.lists).toEqual([home, src]);
+    expect(host.querySelector(`[title="${src}"]`)).not.toBeNull();
+  });
+
+  it("refreshes only the latest destination when it changed during navigation", async () => {
+    const host = await render();
+    const first = holdListing();
+    await openFolder(host);
+    const second = holdListing();
+    await openFolder(host, 1);
+    const test = `${home}/test`;
+    uploadDone("one", src);
+    uploadDone("two", test);
+    uploadDone("three", test);
+    await advance();
+    expect(backend.lists).toEqual([home, src, test]);
+    await second();
+    await first();
+    await advance();
+    expect(backend.lists).toEqual([home, src, test, test]);
+    expect(host.querySelector(`[title="${test}"]`)).not.toBeNull();
+  });
+
+  it("coalesces uploads and keeps the selected row and rename draft through a reorder", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const row = list.querySelector<HTMLElement>('[role="option"]')!;
+    row.scrollIntoView = vi.fn();
+    await act(async () => row.click());
+    await press(list, "F2");
+    const input = row.querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "draft");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    list.scrollTop = 100;
+    backend.list.mockResolvedValueOnce(folders("a", "src", "test"));
+    uploadDone("one");
+    await advance(32);
+    uploadDone("two");
+    await advance();
+    expect(backend.lists).toEqual([home, home]);
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("draft");
+    expect(list.querySelector('[aria-selected="true"]')).toBe(row);
+    expect(list.scrollTop).toBe(100);
+    expect(row.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("preserves a failed navigation and retries the requested folder after the parent refreshes", async () => {
+    const host = await render();
+    const stale = holdListing();
+    uploadDone("one");
+    await advance();
+    backend.list.mockRejectedValueOnce(new Error("denied"));
+    await openFolder(host);
+    await stale();
+    await advance();
+    expect(backend.lists).toEqual([home, home, src, home]);
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+    const retry = [...host.querySelectorAll("button")].find((el) => el.textContent === t("btn.retry"))!;
+    await act(async () => retry.click());
+    expect(backend.lists.at(-1)).toBe(src);
+    expect(host.textContent).not.toContain(t("sftp.loadFailed"));
+  });
+
+  it("keeps a new folder input and clears a selection that no longer exists", async () => {
+    const host = await render();
+    const list = host.querySelector('[role="listbox"]')!;
+    const first = list.querySelector<HTMLElement>('[role="option"]')!;
+    await act(async () => first.click());
+    const create = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.newFolder")}"]`)!;
+    await act(async () => create.click());
+    const input = list.querySelector("input")!;
+    backend.list.mockResolvedValueOnce(folders("test"));
+    uploadDone("one");
+    await advance();
+    expect(document.activeElement).toBe(input);
+    uploadDone("two");
+    await advance();
+    expect(list.querySelector('[aria-selected="true"]')).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("ignores a pre-lock result and reopens the requested folder after unlocking", async () => {
+    const host = await render();
+    const finish = holdListing();
+    await openFolder(host);
+    await setLocked(true);
+    uploadDone("one");
+    await finish();
+    await advance();
+    expect(host.querySelector(`[title="${home}"]`)).not.toBeNull();
+    expect(backend.lists).toEqual([home, src]);
+    await setLocked(false);
+    await advance();
+    expect(backend.lists).toEqual([home, src, src]);
+    expect(host.querySelector(`[title="${src}"]`)).not.toBeNull();
+  });
+
+  it("waits for unlock to refresh an upload that finished behind the lock screen", async () => {
+    await render();
+    await setLocked(true);
+    uploadDone("one");
+    await advance();
+    expect(backend.lists).toEqual([home]);
+    await setLocked(false);
+    await advance();
+    expect(backend.lists).toEqual([home, home]);
+  });
+
+  it("drops queued work on reconnect and ignores other sessions and directories", async () => {
+    await render();
+    uploadDone("one");
+    act(() => unmount!());
+    await render("s2");
+    uploadDone("two", home, "s1");
+    uploadDone("three", src, "s2");
+    await advance();
+    expect(backend.lists).toEqual([home, home]);
   });
 });
 
