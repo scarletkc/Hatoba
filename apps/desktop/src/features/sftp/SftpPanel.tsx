@@ -254,7 +254,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement).tagName === "INPUT") return;
+    if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
     const index = entries.findIndex((x) => x.path === selected);
     const current = index >= 0 ? entries[index] : undefined;
     switch (e.key) {
@@ -262,7 +262,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       case "ArrowUp": {
         e.preventDefault();
         const next = Math.max(0, Math.min(entries.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
-        setSelected(entries[index < 0 ? 0 : next]?.path ?? null);
+        setSelected(entries[next]?.path ?? null);
+        e.currentTarget.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
         break;
       }
       case "Enter":
@@ -353,12 +354,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
             <span />
           </div>
         )}
-        {entries.map((entry) => {
+        {entries.map((entry, index) => {
           const icon = fileIcon(entry);
           return (
             <div
               key={entry.path}
               role="option"
+              data-index={index}
               aria-selected={selected === entry.path}
               className={cx(s.row, selected === entry.path && s.rowSelected)}
               title={renaming === entry.path ? undefined : tooltip(entry)}
