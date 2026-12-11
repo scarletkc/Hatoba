@@ -4,9 +4,16 @@ name: Coverage
 # scripts/ci/tested.mjs and the release gate read the result of the whole CI run. In CI, a pull
 # request merged as soon as the required jobs passed would leave that run unfinished, and the push
 # to main would repeat the tests.
+#
+# Weekly, not on every pull request: nothing gates on the report, and the required Rust jobs already
+# run the same tests. A pull request that changes this workflow runs it, to try the change.
 on:
-  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
   workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/coverage.yml
 
 permissions:
   contents: read
@@ -20,33 +27,8 @@ env:
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  # As in CI: pull requests that change nothing the Rust jobs build or check skip the report, and
-  # manual runs make it. A pull request that changes this workflow makes it too, to try the change.
-  changes:
-    name: Changes for coverage
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      rust: ${{ steps.changes.outputs.rust }}
-      workflow: ${{ steps.workflow.outputs.changed }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          # Compares with the base branch, the parent of the pull request's merge commit.
-          fetch-depth: 2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - id: changes
-        run: node scripts/ci/changes.mjs HEAD^1
-      - id: workflow
-        run: git diff --quiet HEAD^1 HEAD -- .github/workflows/coverage.yml || echo "changed=true" >> "$GITHUB_OUTPUT"
-
   rust:
     name: Rust coverage
-    needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.rust != 'false' || needs.changes.outputs.workflow == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

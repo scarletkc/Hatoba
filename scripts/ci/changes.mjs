@@ -1,7 +1,6 @@
 // Says whether a pull request changes anything that the Rust jobs in ci.yml build or check, so
-// that CI can skip those jobs when it does not, and coverage.yml its report. A change to
-// Cargo.toml or Cargo.lock that only raises the release version, as a release pull request
-// does, does not count.
+// that CI can skip those jobs when it does not. A change to Cargo.toml or Cargo.lock that only
+// raises the release version, as a release pull request does, does not count.
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ROOT, gitRaw, nulSeparated } from "../lib/git.mjs";
