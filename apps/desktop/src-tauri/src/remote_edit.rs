@@ -42,6 +42,9 @@ struct Edit {
     id: String,
     tab_id: String,
     remote: String,
+    /// The path it was opened with, which the SFTP panel lists. Behind a symlink it differs from
+    /// `remote`, so an upload reports this one for the panel to refresh.
+    opened: String,
     dir: PathBuf,
     copy: PathBuf,
     commands: mpsc::UnboundedSender<Command>,
@@ -312,6 +315,7 @@ pub async fn open(
         id: id.clone(),
         tab_id,
         remote,
+        opened: path,
         dir,
         copy: copy.clone(),
         commands,
@@ -663,7 +667,7 @@ impl Worker {
             self.app.clone(),
             session_id.clone(),
             TransferDirection::Upload,
-            remote.clone(),
+            self.edit.opened.clone(),
             self.view_name(),
             Box::new({
                 let (sftp, remote, in_place) = (sftp.clone(), remote.clone(), in_place.clone());
