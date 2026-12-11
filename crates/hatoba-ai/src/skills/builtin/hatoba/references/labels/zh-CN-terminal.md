@@ -139,7 +139,6 @@ The labels that these files name in English, as the interface shows them in Simp
 |---|---|
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | 显示或隐藏 SFTP 文件面板 |
-| Connect to browse files. | 连接后才能浏览文件。 |
 
 ### Browsing
 

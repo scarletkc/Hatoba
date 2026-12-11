@@ -2496,6 +2496,8 @@ export type TransferProgressEvent = {
 	session_id: string,
 	direction: TransferDirection,
 	name: string,
+	/**  The remote path, only when an upload succeeds. */
+	uploaded_path: string | null,
 	bytes: number,
 	total: number,
 	bytes_per_sec: number,

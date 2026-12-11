@@ -7,7 +7,6 @@ export interface TransferItem extends TransferProgressEvent {
 
 interface TransfersState {
   items: TransferItem[];
-  uploadsDone: Record<string, number>;
   handle(event: TransferProgressEvent): void;
   dismiss(id: string): void;
   purge(sessionId: string): void;
@@ -16,19 +15,26 @@ interface TransfersState {
 const FADE_AFTER_MS = 3500;
 const REMOVE_AFTER_MS = 4200;
 
+const uploadListeners = new Set<(sessionId: string, path: string) => void>();
+
+export function onUploadDone(listener: (sessionId: string, path: string) => void): () => void {
+  uploadListeners.add(listener);
+  return () => {
+    uploadListeners.delete(listener);
+  };
+}
+
 export const useTransfers = create<TransfersState>((set, get) => ({
   items: [],
-  uploadsDone: {},
   handle: (ev) => {
     const prev = get().items.find((i) => i.transfer_id === ev.transfer_id);
     const item: TransferItem = { ...ev, fading: false };
     set((s) => ({
       items: prev ? s.items.map((i) => (i.transfer_id === ev.transfer_id ? item : i)) : [...s.items, item],
-      uploadsDone:
-        ev.state === "done" && ev.direction === "upload" && prev?.state !== "done"
-          ? { ...s.uploadsDone, [ev.session_id]: (s.uploadsDone[ev.session_id] ?? 0) + 1 }
-          : s.uploadsDone,
     }));
+    if (ev.uploaded_path && prev?.state !== "done") {
+      for (const listener of uploadListeners) listener(ev.session_id, ev.uploaded_path);
+    }
     // Failed ones stay (with the error) until dismissed.
     if ((ev.state === "done" || ev.state === "cancelled") && prev?.state !== ev.state) {
       setTimeout(

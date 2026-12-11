@@ -123,6 +123,7 @@ pub(crate) struct Transfer {
     id: String,
     session_id: String,
     direction: TransferDirection,
+    remote_path: String,
     name: String,
     last: std::sync::Mutex<TransferProgress>,
 }
@@ -138,6 +139,7 @@ impl Transfer {
         app: AppHandle,
         session_id: String,
         direction: TransferDirection,
+        remote_path: String,
         name: String,
     ) -> (std::sync::Arc<Self>, CancellationToken) {
         let id = uuid::Uuid::now_v7().to_string();
@@ -148,6 +150,7 @@ impl Transfer {
             id,
             session_id,
             direction,
+            remote_path,
             name,
             last: std::sync::Mutex::new(NO_PROGRESS),
         });
@@ -185,6 +188,9 @@ impl Transfer {
             session_id: self.session_id.clone(),
             direction: self.direction,
             name: self.name.clone(),
+            uploaded_path: (self.direction == TransferDirection::Upload
+                && state == TransferState::Done)
+                .then(|| self.remote_path.clone()),
             bytes: p.bytes,
             total: p.total,
             bytes_per_sec: p.bytes_per_sec,
@@ -208,10 +214,11 @@ fn spawn_transfer(
     app: AppHandle,
     session_id: String,
     direction: TransferDirection,
+    remote_path: String,
     name: String,
     run: TransferRun,
 ) -> String {
-    let (transfer, token) = Transfer::begin(app, session_id, direction, name);
+    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
     let id = transfer.id.clone();
     tauri::async_runtime::spawn(async move {
         let result = run(Box::new(transfer.reporter()), token.clone()).await;
@@ -224,10 +231,11 @@ pub(crate) async fn run_transfer(
     app: AppHandle,
     session_id: String,
     direction: TransferDirection,
+    remote_path: String,
     name: String,
     run: TransferRun,
 ) -> Result<(), hatoba_ssh::SshError> {
-    let (transfer, token) = Transfer::begin(app, session_id, direction, name);
+    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
     let result = run(Box::new(transfer.reporter()), token.clone()).await;
     transfer.end(&token, &result);
     result
@@ -254,6 +262,7 @@ pub async fn sftp_download(
         app,
         session_id,
         TransferDirection::Download,
+        remote_path.clone(),
         name,
         Box::new(move |progress, token| {
             Box::pin(async move { sftp.download(&remote_path, &local, progress, token).await })
@@ -282,6 +291,7 @@ pub async fn sftp_upload(
         app,
         session_id,
         TransferDirection::Upload,
+        remote.clone(),
         name,
         Box::new(move |progress, token| {
             Box::pin(async move { sftp.upload(&local, &remote, progress, token).await })

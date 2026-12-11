@@ -139,7 +139,6 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | SFTP ファイルパネルを表示/非表示 |
-| Connect to browse files. | 接続するとファイルを参照できます。 |
 
 ### Browsing
 

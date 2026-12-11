@@ -16,13 +16,13 @@ type SftpApi = Pick<
 >;
 
 export type SftpMockDeps = Pick<MockDeps, "emit" | "id">;
+export type StartTransfer = (sid: string, uploadPath: string | null, name: string, total: number) => string;
 
-export function createSftpMock(ctx: SftpMockDeps): SftpApi & {
-  startTransfer(sid: string, direction: "upload" | "download", name: string, total: number): string;
-} {
+export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: StartTransfer } {
   const { emit, id } = ctx;
 
-  function startTransfer(sid: string, direction: "upload" | "download", name: string, total: number) {
+  const startTransfer: StartTransfer = (sid, uploadPath, name, total) => {
+    const direction = uploadPath === null ? "download" : "upload";
     const tid = id("t");
     let bytes = 0;
     const rate = 3_100_000;
@@ -34,6 +34,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & {
         session_id: sid,
         direction,
         name,
+        uploaded_path: done ? uploadPath : null,
         bytes,
         total,
         bytes_per_sec: rate,
@@ -49,6 +50,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & {
         session_id: sid,
         direction,
         name,
+        uploaded_path: null,
         bytes,
         total,
         bytes_per_sec: 0,
@@ -57,7 +59,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & {
       });
     });
     return tid;
-  }
+  };
 
   return {
     startTransfer,
@@ -78,8 +80,11 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & {
         },
       ] satisfies FileEntry[];
     },
-    sftp_download: async (sid, remote) => startTransfer(sid, "download", remote.split("/").pop() ?? remote, 18_400_000),
-    sftp_upload: async (sid, local) => startTransfer(sid, "upload", local.split(/[\\/]/).pop() ?? local, 61_600_000),
+    sftp_download: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),
+    sftp_upload: async (sid, local, dir) => {
+      const name = local.split(/[\\/]/).pop() ?? local;
+      return startTransfer(sid, `${dir.replace(/\/$/, "")}/${name}`, name, 61_600_000);
+    },
     sftp_rename: async () => {},
     sftp_remove: async () => {},
     sftp_mkdir: async () => {},

@@ -367,7 +367,7 @@ export const AREAS: Area[] = [
         ],
       },
       "references/sftp.md": {
-        "Open it": ["sftp.title", "terminal.sftpToggle", "sftp.notConnected"],
+        "Open it": ["sftp.title", "terminal.sftpToggle"],
         Browsing: [
           "sftp.upload",
           "sftp.newFolder",
