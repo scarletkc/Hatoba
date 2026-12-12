@@ -469,7 +469,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     classes: { box: s.marquee, line: s.dropLine, ghost: s.dragGhost, count: s.dragCount },
   });
 
-  // One write for the whole selection. Its change event reloads the list, also after a failure
+  // One call for the whole selection. Its change event reloads the list, also after a failure
   // partway, which keeps the hosts written before it.
   const markFavorite = async (list: AnyHostView[], favorite: boolean) => {
     const ids = list.filter((h) => h.favorite !== favorite).map((h) => h.id);
