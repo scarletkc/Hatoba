@@ -163,7 +163,15 @@ describe("HostsPage selection", () => {
 describe("HostsPage clock", () => {
   const prefs = useApp.getState().prefs;
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: Date.now() });
+    // A fixed midday clock, so no tick here crosses midnight and turns a time into "yesterday".
+    const real = Date.now();
+    const noon = new Date(real).setHours(12, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: noon });
+    // Keep each host's last connection as far back from the clock as the sample data has it.
+    const shift = <T extends { last_connected_at: number | null }>(h: T) =>
+      h.last_connected_at === null ? h : { ...h, last_connected_at: h.last_connected_at + noon - real };
+    const { hosts, telnetHosts } = useVaultData.getState();
+    useVaultData.setState({ hosts: hosts.map(shift), telnetHosts: telnetHosts.map(shift) });
   });
   afterEach(() => {
     act(() => unmount?.());
