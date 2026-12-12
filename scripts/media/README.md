@@ -1,4 +1,4 @@
-# Update the screenshots, promo film, social film, and social preview
+# Update the screenshots, films, and social preview
 
 The scripts in this folder capture the screenshots and the promo film's product shots from the browser frontend's mock backend. The website's English pages use the screenshots in `docs/media`, and its Chinese and Japanese pages the ones in `apps/site/src/assets/screenshots`. The promo film is in `docs/media` in English and Chinese, and the README opens with the English one. `?ai=showcase` in `apps/desktop/src/ipc/mock/ai.ts` scripts the AI conversation they show. They need Python 3 and ffmpeg with libx264. Start `pnpm dev`, then from the repository root:
 
@@ -21,5 +21,16 @@ LEMO_OPUSCAR=~/lemo-opuscar sh scripts/media/social-film/build.sh zh   # hatoba-
 ```
 
 The first run downloads its fonts from npm (Archivo, Inter, Cascadia Mono, and Noto Sans SC, under the SIL Open Font License) and the VCSL sample library that plays the marimba, vibraphone, and glockenspiel (CC0, about 290 MB). Its captions are the website's and the promo film's lines, in `COPY` at the top of `film.js`.
+
+The 28-second film in `scripts/media/import-film` shows how to try Hatoba with one host from Xshell. It needs the Python packages, Chromium, ffmpeg and `pnpm dev` from the first section, plus a Chinese font such as Noto Sans CJK SC for the Chinese cut. Run from the repository root. The MP4s and captures go in `scripts/media/import-film/out` and stay out of Git.
+
+```sh
+python -B scripts/media/import-film/render.py                  # Chinese, 1080×1350
+python -B scripts/media/import-film/render.py --lang en        # English, 1080×1350
+python -B scripts/media/import-film/render.py --reuse --vertical  # Chinese, 1080×1920
+python -B scripts/media/import-film/render.py --reuse --vertical --lang en
+```
+
+`--reuse` uses the last captures for that language, so you can stop `pnpm dev` between cuts. Omit it after the app changes. Add `--stills 6.5,16.5,22` to check individual frames in place of a full render.
 
 The repository's social preview, the image that links to the repository show, is `docs/media/social-preview.png`: the website's wordmark, tagline, and sea beside the `ai-assistant` screenshot, laid out in `scripts/media/social-preview/index.html`. After either changes, `python scripts/media/social-preview/render.py` writes it again without `pnpm dev`, and it goes to GitHub by hand, under **Social preview** in the repository's general settings.
