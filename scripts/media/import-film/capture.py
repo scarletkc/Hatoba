@@ -53,5 +53,5 @@ def capture(browser, url, lang, folder):
     label("web-02").wait_for(state="detached")
     shot("result", result=label(HOST), folder=label("生产 / Web" if zh else "Production / Web"),
          address=page.get_by_text("root@10.10.1.11:22", exact=True), notice=notice)
-    (folder / "boxes.json").write_text(json.dumps(boxes, indent=2))
+    (folder / "boxes.json").write_text(json.dumps(boxes, indent=2) + "\n")
     page.close()
