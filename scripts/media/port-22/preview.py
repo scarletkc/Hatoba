@@ -24,6 +24,7 @@ def compile_film():
 from PIL import Image, ImageDraw, ImageFont
 from scipy.fft import irfft2
 import sys
+from title import finish
 cv2.setNumThreads(2)
 
 class Sea:
@@ -50,7 +51,14 @@ def label():
     f=ImageFont.truetype('DejaVuSansMono-Bold.ttf',332)
     for i,c in enumerate("ssh tokyo"):
         ImageDraw.Draw(im).text((120+240*i,178),c,255,font=f,anchor="mm")
-    return np.asarray(im,np.float32)/255
+    number=Image.new('L',(1024,1024))
+    font=ImageFont.truetype('DejaVuSans-Bold.ttf',996)
+    ImageDraw.Draw(number).text((512,484),'2',255,font=font,anchor='mm')
+    code=Image.new('L',(1024,64))
+    mono=ImageFont.truetype('DejaVuSansMono-Bold.ttf',51)
+    for i,c in enumerate('01$@>+/-=x#:%&[]'):
+        ImageDraw.Draw(code).text((32+64*i,29),c,255,font=mono,anchor="mm")
+    return np.concatenate([np.asarray(img,np.float32).ravel() for img in (im,number,code)])/255
 
 def grade(image):
     h,w=image.shape[:2]
@@ -66,10 +74,13 @@ def grade(image):
 
 def still(lib,sea,glyphs,t,w):
     h=2*round(w*816/3840)
+    if t>=24.9:
+        return finish(np.zeros((h,w,3),np.uint8),t)
     image=np.empty((h,w,3),np.float32)
     waves=sea.waves(t)
     lib.frame(ct.c_float(t),w,h,ptr(waves),ptr(glyphs),ptr(image))
-    return grade(image)
+    result=grade(image)
+    return finish(result,t) if t>=23.84 else result
 
 if __name__=="__main__":
     start=time.time()
