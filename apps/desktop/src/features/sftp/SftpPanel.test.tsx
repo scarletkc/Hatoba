@@ -52,6 +52,13 @@ vi.mock("@tauri-apps/api/webview", () => ({
     },
   }),
 }));
+// Every render of a file row looks up its icon, so the calls count row renders.
+const icons = vi.hoisted(() => ({ fileIcon: vi.fn<(entry: FileEntry) => unknown>() }));
+vi.mock("./fileIcon", async (importActual) => {
+  const actual = await importActual<typeof import("./fileIcon")>();
+  icons.fileIcon.mockImplementation(actual.fileIcon);
+  return { ...actual, fileIcon: icons.fileIcon };
+});
 // jsdom lays nothing out, so every drop counts as one on the panel.
 vi.mock("@/lib/dropPoint", () => ({ isDropInside: () => true }));
 
@@ -158,6 +165,46 @@ describe("SftpPanel keyboard navigation", () => {
     expect(document.activeElement).toBe(input);
     expect(row.getAttribute("aria-selected")).toBe("true");
     expect(row.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SftpPanel row renders", () => {
+  const renderedRows = () => icons.fileIcon.mock.calls.map(([entry]) => entry.name);
+
+  it("re-renders only the rows whose selection or rename state changed", async () => {
+    const names = Array.from({ length: 50 }, (_, i) => `dir${i}`);
+    backend.list.mockImplementation(async (dir) => (dir === home ? folders(...names) : []));
+    const host = await render();
+    const list = host.querySelector('[role="listbox"]')!;
+    const rows = list.querySelectorAll<HTMLElement>('[role="option"]');
+    rows.forEach((row) => (row.scrollIntoView = vi.fn()));
+
+    icons.fileIcon.mockClear();
+    await press(list, "ArrowDown");
+    expect(renderedRows()).toEqual([names[0]]);
+
+    icons.fileIcon.mockClear();
+    await press(list, "ArrowDown");
+    expect(renderedRows().sort()).toEqual([names[0], names[1]].sort());
+    expect(list.querySelector('[aria-selected="true"]')).toBe(rows[1]);
+
+    // The menu re-renders the panel, but the right-clicked row was already selected.
+    icons.fileIcon.mockClear();
+    await act(async () => void rows[1].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    expect(renderedRows()).toEqual([]);
+    const renameItem = [...document.querySelectorAll('[role="menuitem"]')].find(
+      (el) => el.textContent === t("sftp.menu.rename"),
+    ) as HTMLElement;
+    await act(async () => renameItem.click());
+    expect(renderedRows()).toEqual([names[1]]);
+    expect(document.activeElement).toBe(rows[1].querySelector("input"));
+
+    icons.fileIcon.mockClear();
+    await press(rows[1].querySelector("input")!, "Escape");
+    expect(renderedRows()).toEqual([names[1]]);
+    expect(rows[1].querySelector("input")).toBeNull();
+    await openFolder(host, 1);
+    expect(backend.lists.at(-1)).toBe(`${home}/${names[1]}`);
   });
 });
 

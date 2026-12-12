@@ -1,4 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent,
+} from "react";
 import {
   ErrorText,
   HintText,
@@ -249,6 +258,22 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     menu.openAt({ x: e.clientX, y: e.clientY });
   };
 
+  // The rows reach these through a ref, so the memoized rows keep the same props and still act on the current state.
+  const latest = useRef({ open, rename, showMenu });
+  useLayoutEffect(() => {
+    latest.current = { open, rename, showMenu };
+  });
+  const rowActions = useMemo<RowActions>(
+    () => ({
+      select: setSelected,
+      open: (entry) => latest.current.open(entry),
+      showMenu: (e, entry) => latest.current.showMenu(e, entry),
+      rename: (entry, name) => void latest.current.rename(entry, name),
+      cancelRename: () => setRenaming(null),
+    }),
+    [],
+  );
+
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
     const index = entries.findIndex((x) => x.path === selected);
@@ -351,37 +376,16 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
             <span />
           </div>
         )}
-        {entries.map((entry, index) => {
-          const icon = fileIcon(entry);
-          return (
-            <div
-              key={entry.path}
-              role="option"
-              data-index={index}
-              aria-selected={selected === entry.path}
-              className={cx(s.row, selected === entry.path && s.rowSelected)}
-              title={renaming === entry.path ? undefined : tooltip(entry)}
-              onClick={() => setSelected(entry.path)}
-              onDoubleClick={() => renaming !== entry.path && open(entry)}
-              onContextMenu={(e) => showMenu(e, entry)}
-            >
-              <span className={s.nameCell}>
-                <Icon name={icon.name} fill={icon.fill} size={14} color={icon.color} />
-                {renaming === entry.path ? (
-                  <NameInput
-                    initial={entry.name}
-                    onCommit={(v) => void rename(entry, v)}
-                    onCancel={() => setRenaming(null)}
-                  />
-                ) : (
-                  <span className={s.name}>{entry.name}</span>
-                )}
-              </span>
-              <span className={s.meta}>{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
-              <span className={s.meta}>{shortDate(entry.modified)}</span>
-            </div>
-          );
-        })}
+        {entries.map((entry, index) => (
+          <FileRow
+            key={entry.path}
+            entry={entry}
+            index={index}
+            selected={selected === entry.path}
+            renaming={renaming === entry.path}
+            actions={rowActions}
+          />
+        ))}
         {loading && entries.length === 0 && (
           <div className={s.message}>
             <Spinner size={14} />
@@ -413,6 +417,53 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     </div>
   );
 }
+
+interface RowActions {
+  select(path: string): void;
+  open(entry: FileEntry): void;
+  showMenu(e: MouseEvent, entry: FileEntry): void;
+  rename(entry: FileEntry, name: string): void;
+  cancelRename(): void;
+}
+
+const FileRow = memo(function FileRow({
+  entry,
+  index,
+  selected,
+  renaming,
+  actions,
+}: {
+  entry: FileEntry;
+  index: number;
+  selected: boolean;
+  renaming: boolean;
+  actions: RowActions;
+}) {
+  const icon = fileIcon(entry);
+  return (
+    <div
+      role="option"
+      data-index={index}
+      aria-selected={selected}
+      className={cx(s.row, selected && s.rowSelected)}
+      title={renaming ? undefined : tooltip(entry)}
+      onClick={() => actions.select(entry.path)}
+      onDoubleClick={() => !renaming && actions.open(entry)}
+      onContextMenu={(e) => actions.showMenu(e, entry)}
+    >
+      <span className={s.nameCell}>
+        <Icon name={icon.name} fill={icon.fill} size={14} color={icon.color} />
+        {renaming ? (
+          <NameInput initial={entry.name} onCommit={(v) => actions.rename(entry, v)} onCancel={actions.cancelRename} />
+        ) : (
+          <span className={s.name}>{entry.name}</span>
+        )}
+      </span>
+      <span className={s.meta}>{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
+      <span className={s.meta}>{shortDate(entry.modified)}</span>
+    </div>
+  );
+});
 
 function NameInput({
   initial,
