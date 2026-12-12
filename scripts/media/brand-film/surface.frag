@@ -78,10 +78,11 @@ void main() {
         col*=1.-.44*shade;
         col=col*.64+studio(r)*(.046+edge*.67)+vec3(.09,.27,.36)*edge;
     } else if(material==7) {
-        vec2 p=pos.xy;
+        vec2 p=pos.xy/1.17-vec2(.06,.04);
         float hook=length(p-clamp(p,vec2(.74,-.04),vec2(.74,.56)));
         float shaft=length(p-clamp(p,vec2(-.84,-.17),vec2(.61,-.17)));
-        float corner=abs(length(vec2(max(p.x-.61,0.),min(p.y+.04,0.)))-.13);
+        vec2 bend=p-vec2(.61,-.04);
+        float corner=bend.x>0. && bend.y<0. ? abs(length(bend)-.13) : 1.;
         vec2 elbow=vec2(p.x+.84,abs(p.y+.17));
         float arrow=length(elbow-vec2(clamp(.5*(elbow.x+elbow.y),0.,.41)));
         float mark=1.-smoothstep(.067,.081,min(min(hook,shaft),min(arrow,corner)));

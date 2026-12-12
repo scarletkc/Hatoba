@@ -86,6 +86,7 @@ class Studio:
         self.pins = ctx.vertex_array(self.field, [])
         self.meshes = {}
         self.textures = {}
+        self.glyphs = {}
         self.captions = []
         # Use the site's SVG rasterizer so the end card follows the shipping icon, including its mask.
         icon = subprocess.check_output(
@@ -167,12 +168,15 @@ class Studio:
         self.draw(pier(), m @ M(z=0.24 + spread * 0.66), 1, (1.0, 1.04, 1.16))
         self.draw(ocean(), m @ M(z=0.448 + spread * 1.1), 6, BLUE)
 
-    @lru_cache(None)
     def glyph(self, s, weight, width, tracking):
-        mask = typeset(s, weight, width, tracking)
+        key = (s, weight, width, tracking)
+        if key in self.glyphs:
+            return self.glyphs[key]
+        mask = typeset(*key)
         tex = self.ctx.texture(mask.size, 1, mask.tobytes())
         tex.build_mipmaps()
         tex.repeat_x = tex.repeat_y = False
+        self.glyphs[key] = tex
         return tex
 
     def title(
