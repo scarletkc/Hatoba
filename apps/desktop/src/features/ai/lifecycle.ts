@@ -27,9 +27,10 @@ export function useAiLifecycle() {
     resetForLock();
     resetMcp();
   });
-  // A pull may bring entries, titles and providers from other devices.
-  useBackendEvent("sync://status", (status) => {
-    if (status.state !== "idle" || useApp.getState().phase !== "unlocked") return;
+  // A pull may bring entries, titles and providers from other devices. A round that brings
+  // nothing new sends no change, so it reads nothing again.
+  useBackendEvent("vault://changed", () => {
+    if (useApp.getState().phase !== "unlocked") return;
     refreshAfterSync();
     if (useMcp.getState().servers) void loadMcp();
   });

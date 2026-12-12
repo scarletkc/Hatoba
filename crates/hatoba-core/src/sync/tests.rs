@@ -13,7 +13,7 @@ use crate::model::{
 };
 use crate::platform::DeviceInfo;
 use crate::recovery::RecoveryCode;
-use crate::sync::engine::{SyncOptions, sync_round};
+use crate::sync::engine::{SyncOptions, sync_round, sync_round_into};
 use crate::test_support::{T0, host_item as host, key_item as key, unlocked_vault_on, vault_on};
 use crate::vault::{ManualClock, Vault};
 
@@ -2605,4 +2605,34 @@ async fn a_message_part_in_the_conflict_log_has_no_data_and_restoring_it_keeps_i
     assert!(parts_of(&b, &conv).iter().all(|(_, data)| data.is_empty()));
     converge(&a, &b).await;
     assert_eq!(entries(&a, &conv)[0].1, "from-a");
+}
+
+#[tokio::test]
+async fn a_failed_round_still_reports_what_it_pulled() {
+    let (server, _clock, a, b) = two_devices().await;
+    a.put(host("from-a"));
+    a.sync().await;
+    b.put(host("from-b"));
+    server.lose_next_push_response();
+
+    let mut report = SyncReport::default();
+    let result = sync_round_into(&b.vault, &b.backend, &SyncOptions::default(), &mut report).await;
+
+    assert!(matches!(result, Err(Error::Offline)));
+    assert_eq!(report.pulled, 1);
+    assert!(report.changed_items());
+    assert!(b.names().contains(&"from-a".to_owned()));
+}
+
+#[tokio::test]
+async fn a_round_with_nothing_new_changes_no_items() {
+    let (_server, _clock, a, b) = two_devices().await;
+    a.put(host("from-a"));
+    let pushed = a.sync().await;
+    assert!(
+        !pushed.changed_items(),
+        "pushing alone changes nothing here"
+    );
+    assert!(b.sync().await.changed_items());
+    assert!(!b.sync().await.changed_items());
 }

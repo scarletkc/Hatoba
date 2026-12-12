@@ -12,8 +12,9 @@ use tauri::{AppHandle, State};
 use tauri_specta::Event;
 
 use crate::dto::{
-    ConflictAction, ConflictField, ConflictResolution, ConflictView, D1Database, DeviceView,
-    ItemType, LockReason, SyncConfigInput, SyncStatus, SyncTestResult, VaultLockedEvent,
+    ChangeScope, ConflictAction, ConflictField, ConflictResolution, ConflictView, D1Database,
+    DeviceView, ItemType, LockReason, SyncConfigInput, SyncStatus, SyncTestResult,
+    VaultLockedEvent,
 };
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::AppState;
@@ -163,6 +164,8 @@ pub async fn sync_configure(
     .await?;
     persist(&state, &cfg, &config, &session)?;
     state.sync.set_backend(Some(backend));
+    // Enabling ran a first round, which may have pulled.
+    sync::data_changed(&app, ChangeScope::All);
     sync::emit_status(&app);
     sync::trigger(&app, Trigger::Manual);
     Ok(())
@@ -236,6 +239,8 @@ pub(crate) async fn joined_remote(
         .emit(app);
         return;
     }
+    // The vault now holds the remote's items.
+    sync::data_changed(app, ChangeScope::All);
     if !state.sync.set_backend_if(generation, backend) {
         tracing::info!("sync ended while joining; the joined vault stays configured");
         return;

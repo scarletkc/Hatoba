@@ -121,6 +121,7 @@ export function createSyncMock(ctx: {
   }
 
   function touch() {
+    emit("vault://changed", { scope: "all" });
     if (sync.kind === "none") return;
     if (sync.state === "paused") return setSync({ pending: sync.pending + 1 });
     const gen = syncGen;

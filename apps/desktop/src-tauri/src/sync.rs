@@ -12,8 +12,8 @@ use std::time::Duration;
 use hatoba_core::model::Item;
 use hatoba_core::platform::{SecretStore, secret_keys};
 use hatoba_core::sync::{
-    Backoff, CancelToken, D1Backend, SyncBackend, SyncConfig, SyncEngine, WorkerBackend,
-    WorkerCompat, load_session, worker_compat,
+    Backoff, CancelToken, D1Backend, SyncBackend, SyncConfig, SyncEngine, SyncReport,
+    WorkerBackend, WorkerCompat, load_session, worker_compat,
 };
 use hatoba_core::vault::Vault;
 use tauri::AppHandle;
@@ -21,8 +21,8 @@ use tauri_specta::Event;
 use tokio::sync::Notify;
 
 use crate::dto::{
-    SyncCounts, SyncKind, SyncState, SyncStatus, TooLargeItem, WorkerStatus, WorkerUpdate,
-    WorkerUpdateKind,
+    ChangeScope, SyncCounts, SyncKind, SyncState, SyncStatus, TooLargeItem, VaultChangedEvent,
+    WorkerStatus, WorkerUpdate, WorkerUpdateKind,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, MutexExt, state};
@@ -354,8 +354,23 @@ pub fn stop(app: &AppHandle) {
     emit_status(app);
 }
 
+/// A write here: the UI reads the vault again, and the next round sends the write.
 pub fn local_change(app: &AppHandle) {
+    data_changed(app, ChangeScope::All);
     trigger(app, Trigger::LocalChange);
+}
+
+/// A write by the assistant to its own items. The UI reads only those again, so a turn that
+/// stores each entry as it comes does not make every list read the vault again.
+pub fn local_ai_change(app: &AppHandle) {
+    data_changed(app, ChangeScope::Ai);
+    trigger(app, Trigger::LocalChange);
+}
+
+/// Tells the UI that the vault's items changed. The status alone says nothing about them, so a
+/// round that brings nothing new makes the UI read nothing again.
+pub fn data_changed(app: &AppHandle, scope: ChangeScope) {
+    let _ = VaultChangedEvent { scope }.emit(app);
 }
 
 pub fn trigger(app: &AppHandle, trigger: Trigger) {
@@ -546,9 +561,14 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
     let engine = SyncEngine::new(st.vault.clone(), Arc::clone(&conn.backend))
         .with_conflict_suffix(conflict_suffix(app))
         .with_cancel(conn.cancel.clone());
-    let result = engine.sync().await;
+    let mut report = SyncReport::default();
+    let result = engine.sync_into(&mut report).await;
+    // Pages pulled before a failure stay in the vault, so the UI reads them either way.
+    if report.changed_items() && st.sync.is_current(&conn) {
+        data_changed(app, ChangeScope::All);
+    }
     let outcome = match result {
-        Ok(report) => {
+        Ok(()) => {
             tracing::info!(
                 pulled = report.pulled,
                 pushed = report.pushed,

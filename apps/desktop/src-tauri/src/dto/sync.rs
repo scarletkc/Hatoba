@@ -339,3 +339,21 @@ pub struct DeployOutcome {
     /// `false`: the Worker has not answered yet (step 8 is waiting); `deploy_check` asks again.
     pub ready: bool,
 }
+
+/// What a [`VaultChangedEvent`] may have changed.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeScope {
+    /// Anything the vault holds: a sync round pulled or resolved conflicts, or a write here.
+    All,
+    /// Only the assistant's own items: conversations, their messages and memories.
+    Ai,
+}
+
+/// The vault's items changed, here or by a sync round. Sent apart from [`SyncStatus`], so a
+/// round that brings nothing new makes the UI read nothing again.
+#[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "vault://changed")]
+pub struct VaultChangedEvent {
+    pub scope: ChangeScope,
+}

@@ -25,6 +25,7 @@ import type {
   TelnetHostView,
   TransferProgressEvent,
   TrayUpdateEvent,
+  VaultChangedEvent,
   VaultLockedEvent,
   WindowChromeEvent,
   ZoomView,
@@ -58,6 +59,8 @@ export const FRAME_SESSION = 3;
 export interface EventMap {
   "vault://locked": VaultLockedEvent;
   "sync://status": SyncStatus;
+  /** The vault's items changed, here or by a sync round. The status alone says nothing about them. */
+  "vault://changed": VaultChangedEvent;
   "ssh://hostkey-prompt": HostKeyPrompt;
   "ssh://auth-prompt": AuthPrompt;
   "ssh://auth-banner": AuthBanner;

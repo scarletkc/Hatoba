@@ -239,3 +239,15 @@ describe("a lost connection", () => {
     expect(ui.navigate).not.toHaveBeenCalled();
   });
 });
+
+describe("the forward rules", () => {
+  it("are read again when the vault's items change, not for the assistant's own", async () => {
+    ipc.rules.mockClear();
+    emit("vault://changed", { scope: "ai" });
+    await flush();
+    expect(ipc.rules).not.toHaveBeenCalled();
+    emit("vault://changed", { scope: "all" });
+    await flush();
+    expect(ipc.rules).toHaveBeenCalledTimes(1);
+  });
+});
