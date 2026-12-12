@@ -106,7 +106,7 @@ struct Whale {
 };
 
 struct Surface {
-    float x, y, z, u, v, light, edge;
+    float x, y, z, u, v, light, edge, heightOverDepth;
     int part;
 };
 struct Fragment {
@@ -128,6 +128,9 @@ struct Skin {
         if (a.z <= 0 || b.z <= 0 || c.z <= 0) {
             return;
         }
+        if (max(a.heightOverDepth, max(b.heightOverDepth, c.heightOverDepth)) < 0) {
+            return;
+        }
         int x0 = max(0, int(min(a.x, min(b.x, c.x)))), x1 = min(width - 1, int(max(a.x, max(b.x, c.x))));
         int y0 = max(0, int(min(a.y, min(b.y, c.y)))), y1 = min(height - 1, int(max(a.y, max(b.y, c.y))));
         if (x1 < x0 || y1 < y0) {
@@ -141,9 +144,13 @@ struct Skin {
         float inv = 1 / area;
         for (int j = y0; j <= y1; j++) {
             for (int i = x0; i <= x1; i++) {
-                float dx = i - a.x, dy = j - a.y;
+                float dx = i + .5f - a.x, dy = j + .5f - a.y;
                 float f = (dx * s - dy * r) * inv, g = (x * dy - y * dx) * inv, h = 1 - f - g;
                 if (min(f, min(g, h)) < -.00001f) {
+                    continue;
+                }
+                // Interpolated height/depth has the sign of world height for positive camera depths.
+                if (h * a.heightOverDepth + f * b.heightOverDepth + g * c.heightOverDepth < 0) {
                     continue;
                 }
                 Fragment &out = field[j * width + i];
@@ -176,11 +183,16 @@ struct Skin {
                 V q = cam.project(p);
                 float key = sat(dot(normal, {-.38f, .88f, -.34f}));
                 float edge = 1 - sat(dot(view, normal));
-                if (p.y < 0 && whale.t >= 14) {
-                    q.z = -1;
-                }
-                points[i * (columns + 1) + j] = {
-                    (1 + q.x) * width / 2, (height - q.y * width) / 2, q.z, u, v, key, edge, part};
+                float heightOverDepth = whale.t >= 14 ? p.y / q.z : 1.f;
+                points[i * (columns + 1) + j] = {(1 + q.x) * width / 2,
+                                                 (height - q.y * width) / 2,
+                                                 q.z,
+                                                 u,
+                                                 v,
+                                                 key,
+                                                 edge,
+                                                 heightOverDepth,
+                                                 part};
             }
         }
         for (int i = 0; i < rows; i++) {

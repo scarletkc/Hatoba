@@ -4,9 +4,7 @@ import argparse
 import subprocess
 import time
 
-import cv2
-
-from preview import OUT, Sea, compile_film, label, still
+from preview import OUT, Sea, compile_film, label, save_image, still
 from score import compose
 from title import poster_type
 
@@ -75,7 +73,7 @@ def shoot(index):
 
 def cover():
     poster = still(compile_film(), Sea(), label(), 16.49, W, poster=True)
-    cv2.imwrite(str(OUT / "Hatoba-Port-22-Cover.png"), poster_type(poster)[:, :, ::-1])
+    save_image(OUT / "Hatoba-Port-22-Cover.png", poster_type(poster))
 
 
 def assemble():
@@ -119,7 +117,7 @@ def assemble():
         ],
         check=True,
     )
-    print(master, flush=True)
+    print(f"{master} ({W}×{H} at {FPS} fps)", flush=True)
     subprocess.run(
         [
             "ffmpeg",

@@ -56,8 +56,10 @@ struct Arcade {
         V surface = V(.28f, .91f, 1.4f) * (.74f + 1.65f * glow((t - 3.5f) * 4));
         V haze;
         V slope = ray / ray.z;
-        float radius = max(abs(slope.x), abs(slope.y));
-        int enter = int((eye + 3.46f / max(.001f, radius)) / spacing) - 1;
+        constexpr float gapBase = 4.53f, gapSwing = .19f, hazeReach = .52f;
+        // Rotation preserves the XY length, which bounds either component in every bay.
+        float radius = sqrtf(sq(slope.x) + sq(slope.y));
+        int enter = int((eye + (gapBase - gapSwing - hazeReach) / max(.001f, radius)) / spacing) - 1;
         for (int i = max(0, enter); i < bays; i++) {
             float z = i * spacing;
             float phi = .046f * i + .51f * sinf(i * .216f + 1.25f * t) * ss(0, 20, i) + .21f * ss(2, 3, t);
@@ -66,7 +68,7 @@ struct Arcade {
             float major = max(abs(r.x), abs(r.y));
             float reach = max(.0001f, major);
             float near = z - eye, far = near + spacing;
-            float gap = 4.53f + .19f * cosf(.87f * i + t * 2);
+            float gap = gapBase + gapSwing * cosf(.87f * i + t * 2);
             float atFront = near * major - gap;
             bool ceiling = abs(r.y) > abs(r.x);
             float side = ceiling ? r.x : r.y;
@@ -76,7 +78,7 @@ struct Arcade {
             if (i % 5 == 0) {
                 led = fire;
             }
-            if (near > 0 && atFront > -.52f) {
+            if (near > 0 && atFront > -hazeReach) {
                 float along = side * near;
                 haze += led * .095f * glow(12 * atFront);
                 if (atFront >= 0) {

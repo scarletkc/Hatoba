@@ -63,7 +63,11 @@ void swim(float t, int w, int h, Camera cam, V *canvas, float *glyphs, const Oce
                 float age = skin.whale.flight() - (p.x < 0 ? 13.5f : 17.62f);
                 float broken = ss(0, .3f, age) * ss(4.11f, 2.13f, age);
                 canvas[idx] += ice * (energy * 1.03f + .022f) * glow((r - 2 * age) * .85f) * broken;
-                V q = cam.project(cam.eye + V(d.x, -d.y, d.z) * (-cam.eye.z / d.z));
+                // The reflected ray starts at the sea surface and meets the whale's plane at z = 0.
+                if (p.z >= 0) {
+                    continue;
+                }
+                V q = cam.project(p + V(d.x, -d.y, d.z) * (-p.z / d.z));
                 float wave = ripple.dz * .84f + (noise({i * .138f, j * .75f, t * 2.53f}) - .5f) * .43f;
                 int x = int((q.x + 1 + ripple.dx * .46f) * w / 2);
                 int y = int((h - w * (q.y + wave * .33f)) / 2);

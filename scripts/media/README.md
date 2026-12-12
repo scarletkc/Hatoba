@@ -38,13 +38,12 @@ python -B scripts/media/import-film/render.py --reuse --vertical --lang en
 This 28-second Chinese film takes an SSH connection out to sea. Render it on Linux with Python 3, g++ with C++17 and OpenMP, ffmpeg with libx264 and AAC, DejaVu Sans and Sans Mono, and the Noto Sans CJK Regular TTC. On Debian, the font packages are `fonts-dejavu-core` and `fonts-noto-cjk`. Run `pnpm install` at the repository root for the website font and SVG rasterizer. The render runs on the CPU and needs no desktop session, GPU or running app.
 
 ```sh
-cd scripts/media/port-22
-python3 -m pip install -r requirements.txt
-python3 preview.py 960 2.7 6 16.5 24.3   # frame width in pixels, then times in seconds
-python3 render.py                        # all shots, music, both MP4s and the cover
+python3 -m pip install -r scripts/media/port-22/requirements.txt
+python3 scripts/media/port-22/preview.py 960 2.7 6 16.5 24.3   # frame width in pixels, then times in seconds
+python3 scripts/media/port-22/render.py                        # all shots, music, both MP4s and the cover
 ```
 
-The first render caches the sky. For a revision, `python3 render.py --shots 4 5 6` replaces just the three whale shots. With all shots in `out/`, `python3 render.py --assemble` regenerates the music, exports and cover. Use `Hatoba-Port-22-X.mp4` for X and keep `Hatoba-Port-22-Master.mp4` for editing. Both are 1920×816 at 24 fps. The cover is `Hatoba-Port-22-Cover.png`. All outputs stay out of Git.
+The first render caches the sky. Add `--shots 4 5 6` to the render command to replace just the whale shots. Once all shots are in `scripts/media/port-22/out/`, use `--assemble` to regenerate the music, exports and cover. Use `Hatoba-Port-22-X.mp4` for X and keep `Hatoba-Port-22-Master.mp4` for editing. The cover is `Hatoba-Port-22-Cover.png`. All outputs stay out of Git.
 
 ### Social preview
 

@@ -43,7 +43,7 @@ def compile_film():
     gen = (
         not path.exists()
         or path.stat().st_size != 1024 * 3072 * 8
-        or path.stat().st_mtime < (BASE / "atmosphere.h").stat().st_mtime
+        or any((BASE / header).stat().st_mtime > path.stat().st_mtime for header in ("atmosphere.h", "sea.h"))
     )
     sky = np.empty((1024, 3072, 2), np.float32) if gen else np.fromfile(path, np.float32)
     if gen:
@@ -120,6 +120,11 @@ def still(lib, sea, glyphs, t, w, poster=False):
     return finish(result, t) if t >= 23.84 else result
 
 
+def save_image(path, image, params=()):
+    if not cv2.imwrite(str(path), image[:, :, ::-1], params):
+        raise OSError(f"Could not write {path}")
+
+
 if __name__ == "__main__":
     start = time.time()
     lib = compile_film()
@@ -129,5 +134,5 @@ if __name__ == "__main__":
     for t in map(float, sys.argv[2:]):
         start = time.time()
         im = still(lib, sea, cmd, t, int(sys.argv[1]))
-        cv2.imwrite(str(OUT / f"{t:.3f}.jpg"), im[:, :, ::-1], [1, 96])
+        save_image(OUT / f"{t:.3f}.jpg", im, [cv2.IMWRITE_JPEG_QUALITY, 96])
         print(t, time.time() - start)

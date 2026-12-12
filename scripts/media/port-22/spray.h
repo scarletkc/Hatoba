@@ -16,7 +16,7 @@ struct Spray {
                 if (depth > skin.field[j * w + i].depth + .06f) {
                     continue;
                 }
-                float val = 1 - (sq(i - x) + sq(j - y)) / (r * r);
+                float val = 1 - (sq(i + .5f - x) + sq(j + .5f - y)) / (r * r);
                 if (val > 0) {
                     pixels[j * w + i] += color * sq(val);
                 }
