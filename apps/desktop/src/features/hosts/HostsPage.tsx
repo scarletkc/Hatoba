@@ -469,14 +469,11 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     classes: { box: s.marquee, line: s.dropLine, ghost: s.dragGhost, count: s.dragCount },
   });
 
+  // One call for the whole selection. Its change event reloads the list, also after a failure
+  // partway, which keeps the hosts written before it.
   const markFavorite = async (list: AnyHostView[], favorite: boolean) => {
-    try {
-      for (const host of list) if (host.favorite !== favorite) await hostApi(host).setFavorite(favorite);
-    } catch (e) {
-      fail(e);
-    }
-    // Also after a failure, as the hosts before it changed.
-    await useVaultData.getState().reload().catch(fail);
+    const ids = list.filter((h) => h.favorite !== favorite).map((h) => h.id);
+    if (ids.length > 0) await api.hosts_set_favorite(ids, favorite).catch(fail);
   };
 
   const duplicate = async (host: AnyHostView) => {
@@ -502,13 +499,11 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     });
     if (!ok) return;
     try {
-      for (const host of list) await hostApi(host).remove();
+      await api.hosts_delete(list.map((h) => h.id));
       toast(one ? t("hosts.deleted", { name: one.name }) : t("hosts.deletedMany", { n: list.length }));
     } catch (e) {
       fail(e);
     }
-    // Also after a failure, as the hosts before it are gone.
-    await useVaultData.getState().reload().catch(fail);
   };
 
   const copyAddress = async (host: AnyHostView) => {

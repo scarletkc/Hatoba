@@ -182,26 +182,6 @@ pub fn telnet_host_duplicate(
 
 #[tauri::command]
 #[specta::specta]
-pub fn telnet_host_set_favorite(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    favorite: bool,
-) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        let mut host = find(v, &id)?;
-        if host.favorite != favorite {
-            host.favorite = favorite;
-            v.put(Some(&id), Item::TelnetHost(host))?;
-        }
-        Ok(())
-    })?;
-    sync::local_change(&app);
-    Ok(())
-}
-
-#[tauri::command]
-#[specta::specta]
 pub fn telnet_host_copy_password(
     app: AppHandle,
     state: State<'_, AppState>,

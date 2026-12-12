@@ -2,12 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostView, TelnetHostView } from "@/ipc/types";
 
 const mockedApi = vi.hoisted(() => ({
-  host_set_favorite: vi.fn(async () => {}),
-  telnet_host_set_favorite: vi.fn(async () => {}),
   host_duplicate: vi.fn(),
   telnet_host_duplicate: vi.fn(),
-  host_delete: vi.fn(async () => {}),
-  telnet_host_delete: vi.fn(async () => {}),
   host_copy_password: vi.fn(async () => {}),
   telnet_host_copy_password: vi.fn(async () => {}),
 }));
@@ -94,15 +90,11 @@ describe("hostApi", () => {
     expect(hostApi(sshHost({ port: 2222, username: "" })).addressText()).toBe("10.0.0.1 -p 2222");
 
     await ops.connect();
-    await ops.setFavorite(true);
     await ops.duplicate();
-    await ops.remove();
     await ops.copyPassword();
 
     expect(connectHost).toHaveBeenCalledWith("ssh-1");
-    expect(mockedApi.host_set_favorite).toHaveBeenCalledWith("ssh-1", true);
     expect(mockedApi.host_duplicate).toHaveBeenCalledWith("ssh-1");
-    expect(mockedApi.host_delete).toHaveBeenCalledWith("ssh-1");
     expect(mockedApi.host_copy_password).toHaveBeenCalledWith("ssh-1");
   });
 
@@ -114,15 +106,11 @@ describe("hostApi", () => {
     expect(hostApi(telnetHost({ port: 2323 })).addressText()).toBe("10.0.0.2 2323");
 
     await ops.connect();
-    await ops.setFavorite(false);
     await ops.duplicate();
-    await ops.remove();
     await ops.copyPassword();
 
     expect(connectTelnetHost).toHaveBeenCalledWith("tel-1");
-    expect(mockedApi.telnet_host_set_favorite).toHaveBeenCalledWith("tel-1", false);
     expect(mockedApi.telnet_host_duplicate).toHaveBeenCalledWith("tel-1");
-    expect(mockedApi.telnet_host_delete).toHaveBeenCalledWith("tel-1");
     expect(mockedApi.telnet_host_copy_password).toHaveBeenCalledWith("tel-1");
   });
 });
