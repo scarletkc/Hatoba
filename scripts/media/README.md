@@ -33,4 +33,19 @@ python -B scripts/media/import-film/render.py --reuse --vertical --lang en
 
 `--reuse` uses the last captures for that language, so you can stop `pnpm dev` between cuts. Omit it after the app changes. Add `--stills 6.5,16.5,22` to check individual frames in place of a full render.
 
+### Port 22
+
+This 28-second Chinese film takes an SSH connection out to sea. Render it on Linux with Python 3, g++ with C++17 and OpenMP, ffmpeg with libx264 and AAC, DejaVu Sans and Sans Mono, and the Noto Sans CJK Regular TTC. On Debian, the font packages are `fonts-dejavu-core` and `fonts-noto-cjk`. Run `pnpm install` at the repository root for the website font and SVG rasterizer. The render runs on the CPU and needs no desktop session, GPU or running app.
+
+```sh
+cd scripts/media/port-22
+python3 -m pip install -r requirements.txt
+python3 preview.py 960 2.7 6 16.5 24.3   # frame width in pixels, then times in seconds
+python3 render.py                        # all eight shots, music, both MP4s and the cover
+```
+
+The first render caches the sky. For a revision, `python3 render.py --shots 4 5 6` replaces just the three whale shots. With all eight shots in `out/`, `python3 render.py --assemble` regenerates the music, exports and cover. Use `Hatoba-Port-22-X.mp4` for X and keep `Hatoba-Port-22-Master.mp4` for editing. Both are 1920×816 at 24 fps. The cover is `Hatoba-Port-22-Cover.png`. All outputs stay out of Git.
+
+### Social preview
+
 The repository's social preview, the image that links to the repository show, is `docs/media/social-preview.png`: the website's wordmark, tagline, and sea beside the `ai-assistant` screenshot, laid out in `scripts/media/social-preview/index.html`. After either changes, `python scripts/media/social-preview/render.py` writes it again without `pnpm dev`, and it goes to GitHub by hand, under **Social preview** in the repository's general settings.
