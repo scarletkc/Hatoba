@@ -1,7 +1,0 @@
-numpy
-scipy
-moderngl>=5.10
-opencv-python-headless
-mapbox-earcut
-fonttools[woff]
-Pillow

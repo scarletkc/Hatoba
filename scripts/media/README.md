@@ -33,18 +33,4 @@ python -B scripts/media/import-film/render.py --reuse --vertical --lang en
 
 `--reuse` uses the last captures for that language, so you can stop `pnpm dev` between cuts. Omit it after the app changes. Add `--stills 6.5,16.5,22` to check individual frames in place of a full render.
 
-The 26-second Chinese film in `scripts/media/brand-film` follows one SSH connection. It uses the desktop icon and the Chinese screenshots already in the repository. Install the workspace dependencies with `pnpm install`, then use Python 3.10 or newer, ffmpeg with libx264 and AAC, Noto Sans CJK (Regular and Bold TTC files), and OpenGL 3.3. On headless Linux, install Mesa EGL and `fonts-noto-cjk`. Mesa can render on the CPU.
-
-```sh
-python -m pip install -r scripts/media/brand-film/requirements.txt
-python scripts/media/brand-film/render.py --stills 3.8,11.5,19.5  # PNGs at these times in seconds
-python scripts/media/brand-film/render.py                          # out/hatoba-ssh-zh.mp4, 1920×1080 at 60 fps
-```
-
-For a revision, `--part N` renders one of the seven sections in order. Run `--assemble` with all seven in `scripts/media/brand-film/out` to regenerate the score and combine them. Keep the renders out of Git. For a smaller upload to X, run this from `scripts/media/brand-film`.
-
-```sh
-ffmpeg -v error -i out/hatoba-ssh-zh.mp4 -c:v libx264 -preset faster -crf 16 -g 120 -maxrate 24M -bufsize 36M -threads 2 -c:a copy -movflags +faststart out/hatoba-ssh-zh-x.mp4
-```
-
 The repository's social preview, the image that links to the repository show, is `docs/media/social-preview.png`: the website's wordmark, tagline, and sea beside the `ai-assistant` screenshot, laid out in `scripts/media/social-preview/index.html`. After either changes, `python scripts/media/social-preview/render.py` writes it again without `pnpm dev`, and it goes to GitHub by hand, under **Social preview** in the repository's general settings.

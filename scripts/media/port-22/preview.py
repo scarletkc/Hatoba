@@ -1,0 +1,84 @@
+import ctypes as ct
+import subprocess, time
+from pathlib import Path
+import numpy as np
+import cv2
+
+BASE=Path(__file__).resolve().parent
+OUT=BASE/'out'
+OUT.mkdir(exist_ok=True)
+def compile_film():
+    target = OUT/'port.so'
+    if not target.exists() or any(p.stat().st_mtime>target.stat().st_mtime for p in [*BASE.glob("*.h"),BASE/"film.cpp"]):
+        subprocess.run(['g++','-shared','-fPIC','-march=native','-O3','-ffast-math','-std=c++17','-fopenmp',str(BASE/'film.cpp'),'-o',str(target)],check=True)
+    lib=ct.CDLL(str(target))
+    path=OUT/'clouds.bin'
+    gen=not path.exists()
+    sky=np.empty((1024,3072,2),np.float32) if gen else np.fromfile(path,np.float32)
+    lib.sky_table(ct.c_void_p(sky.ctypes.data),ct.c_bool(gen))
+    if gen: sky.tofile(path)
+    sky=cv2.GaussianBlur(sky.reshape(1024,3072,2),(5,5),1.12)
+    lib.sky_table(ct.c_void_p(sky.ctypes.data),ct.c_bool(False))
+    return lib
+
+from PIL import Image, ImageDraw, ImageFont
+from scipy.fft import irfft2
+import sys
+cv2.setNumThreads(2)
+
+class Sea:
+    def __init__(self):
+        rng=np.random.default_rng(825)
+        x,z=np.meshgrid(np.fft.rfftfreq(512),np.fft.fftfreq(512))
+        x=x*8*np.pi*2
+        z=z*8*np.pi*2
+        k=np.maximum(np.hypot(x,z),.001)
+        amplitude=np.exp(-.35/(k*k)) * (abs(.65*x+.76*z)/k+.14)/k**2
+        data=(rng.normal(size=k.shape)+1j*rng.normal(size=k.shape))*amplitude
+        self.start=(data*.123/irfft2(data).std()).astype(np.complex64)
+        self.speed=(np.sqrt(9.81*k)*np.sign(.65*x+.76*z)).astype('f')
+        self.filters=np.array([np.ones_like(k),1j*x,1j*z,k],np.complex64)
+    def waves(self,t):
+        phase=self.start*np.exp(1j*self.speed*t)
+        return np.ascontiguousarray(irfft2(self.filters*phase).transpose(1,2,0))
+
+def ptr(x):
+    return ct.c_void_p(x.ctypes.data)
+
+def label():
+    im=Image.new('L',(2400,384))
+    f=ImageFont.truetype('DejaVuSansMono-Bold.ttf',332)
+    for i,c in enumerate("ssh tokyo"):
+        ImageDraw.Draw(im).text((120+240*i,178),c,255,font=f,anchor="mm")
+    return np.asarray(im,np.float32)/255
+
+def grade(image):
+    h,w=image.shape[:2]
+    light=cv2.resize(image,(w//4,h//4),interpolation=cv2.INTER_AREA)
+    highlight=np.maximum(0,light-.48)
+    for radius,intensity,ratio in [(3,.21,1),(15,.28,1),(32,.17,6)]:
+        size=radius*w/1440
+        soft=cv2.GaussianBlur(highlight,(0,0),size,sigmaY=size/ratio)
+        image+=cv2.resize(soft,(w,h))*intensity
+    image*=1.14
+    v=image*(2.51*image+.03)/(image*(2.43*image+.59)+.14)
+    return np.clip(np.sqrt(np.maximum(0,v))*255,0,255).astype(np.uint8)
+
+def still(lib,sea,glyphs,t,w):
+    h=2*round(w*816/3840)
+    image=np.empty((h,w,3),np.float32)
+    waves=sea.waves(t)
+    lib.frame(ct.c_float(t),w,h,ptr(waves),ptr(glyphs),ptr(image))
+    return grade(image)
+
+if __name__=="__main__":
+    start=time.time()
+    lib=compile_film()
+    sea=Sea()
+    cmd=label()
+    print("Ready",time.time()-start)
+    for t in map(float,sys.argv[2:]):
+        start=time.time()
+        im=still(lib,sea,cmd,t,int(sys.argv[1]))
+        cv2.imwrite(str(OUT/f'{t:.3f}.jpg'),im[:,:,::-1],[1,96])
+        print(t,time.time()-start)
