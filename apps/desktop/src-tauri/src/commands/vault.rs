@@ -2,6 +2,8 @@ use std::sync::Arc;
 
 use hatoba_core::platform::{SecretStore, secret_keys};
 use hatoba_core::sync::{SyncConfig, flows, save_session};
+use hatoba_core::vault::Vault;
+use hatoba_core::{PinStatus, VaultStatusInfo};
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
@@ -95,28 +97,77 @@ fn after_unlock(app: &AppHandle, state: &AppState) {
     sync::on_unlock(app);
 }
 
+// Runs off the main thread: probing biometrics waits on the platform (Windows Hello answers
+// asynchronously), and a PIN kept for after a restart is looked up in the OS credential store.
 #[tauri::command]
 #[specta::specta]
-pub fn vault_status(app: AppHandle, state: State<'_, AppState>) -> VaultStatus {
-    let vault = state.vault();
-    let info = vault.status();
-    let pin = vault.pin_status();
+pub async fn vault_status(app: AppHandle) -> VaultStatus {
+    tokio::task::spawn_blocking(move || read_status(&app))
+        .await
+        .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()))
+}
+
+/// What the status takes from the vault, read under its lock in one go.
+struct LocalStatus {
+    info: VaultStatusInfo,
+    pin: PinStatus,
+    sync_kind: SyncKind,
+}
+
+impl LocalStatus {
+    fn read(vault: &Vault) -> Self {
+        let sync_kind = match vault.sync_config().ok().flatten() {
+            None => SyncKind::None,
+            Some(SyncConfig::Worker { .. }) => SyncKind::Worker,
+            Some(SyncConfig::D1 { .. }) => SyncKind::D1,
+        };
+        Self {
+            info: vault.status(),
+            pin: vault.pin_status(),
+            sync_kind,
+        }
+    }
+}
+
+fn read_status(app: &AppHandle) -> VaultStatus {
+    let state = crate::state::state(app);
+    // The vault lock is released before the platform is asked anything. The OS credential store
+    // and the biometric enrolment are written outside that lock anyway.
+    let local = LocalStatus::read(&state.vault());
+    status_from(
+        local,
+        biometric::available(),
+        || biometric::enrolled(app, state.secrets.as_ref()),
+        || {
+            state
+                .secrets
+                .get(secret_keys::PIN_VAULT_KEY)
+                .ok()
+                .flatten()
+                .is_some()
+        },
+    )
+}
+
+/// `enrolled` and `pin_stored` are asked at most once, and only when the vault's own state leaves
+/// the answer open.
+fn status_from(
+    local: LocalStatus,
+    biometric_available: bool,
+    enrolled: impl FnOnce() -> bool,
+    pin_stored: impl FnOnce() -> bool,
+) -> VaultStatus {
+    let LocalStatus {
+        info,
+        pin,
+        sync_kind,
+    } = local;
     // After a restart, a PIN kept for that unlocks with its copy in the OS credential store. A PIN
     // out of attempts does not, even when that copy is still there.
-    let pin_unlock = !pin.exhausted
-        && (pin.armed
-            || (pin.persist
-                && state
-                    .secrets
-                    .get(secret_keys::PIN_VAULT_KEY)
-                    .ok()
-                    .flatten()
-                    .is_some()));
-    let sync_kind = match vault.sync_config().ok().flatten() {
-        None => SyncKind::None,
-        Some(SyncConfig::Worker { .. }) => SyncKind::Worker,
-        Some(SyncConfig::D1 { .. }) => SyncKind::D1,
-    };
+    let pin_unlock = info.initialized
+        && pin.enabled
+        && !pin.exhausted
+        && (pin.armed || (pin.persist && pin_stored()));
     VaultStatus {
         state: if !info.initialized {
             VaultState::Uninitialized
@@ -128,11 +179,11 @@ pub fn vault_status(app: AppHandle, state: State<'_, AppState>) -> VaultStatus {
         failed_attempts: info.failed_attempts,
         retry_at: info.retry_at,
         sync_kind,
-        biometric_available: biometric::available(),
-        biometric_enabled: info.initialized && biometric::enrolled(&app, state.secrets.as_ref()),
+        biometric_available,
+        biometric_enabled: info.initialized && biometric_available && enrolled(),
         pin_enabled: pin.enabled,
         pin_persist: pin.persist,
-        pin_unlock: info.initialized && pin.enabled && pin_unlock,
+        pin_unlock,
     }
 }
 
@@ -521,5 +572,149 @@ mod tests {
         assert!(check_new_pin("1234").is_ok());
         assert!(check_new_pin("a$c9").is_ok());
         assert!(check_new_pin("日本語ん").is_ok());
+    }
+
+    fn locked(pin: PinStatus) -> LocalStatus {
+        LocalStatus {
+            info: VaultStatusInfo {
+                initialized: true,
+                unlocked: false,
+                failed_attempts: 0,
+                retry_at: None,
+            },
+            pin,
+            sync_kind: SyncKind::None,
+        }
+    }
+
+    fn not_asked() -> bool {
+        panic!("the platform was asked although the vault state settles the answer")
+    }
+
+    /// A probe that records being asked, for the cases where it has to be.
+    fn probe(answer: bool, asked: &std::cell::Cell<u32>) -> impl FnOnce() -> bool + '_ {
+        move || {
+            asked.set(asked.get() + 1);
+            answer
+        }
+    }
+
+    #[test]
+    fn a_vault_not_created_yet_asks_only_whether_biometrics_exist() {
+        let local = LocalStatus {
+            info: VaultStatusInfo {
+                initialized: false,
+                unlocked: false,
+                failed_attempts: 0,
+                retry_at: None,
+            },
+            pin: PinStatus::default(),
+            sync_kind: SyncKind::None,
+        };
+        let status = status_from(local, true, not_asked, not_asked);
+        assert_eq!(status.state, VaultState::Uninitialized);
+        assert!(status.biometric_available);
+        assert!(!status.biometric_enabled);
+        assert!(!status.pin_unlock);
+    }
+
+    #[test]
+    fn without_windows_hello_or_touch_id_the_enrolment_is_not_read() {
+        // Also what a cancelled or failed Windows Hello support check gives.
+        let status = status_from(locked(PinStatus::default()), false, not_asked, not_asked);
+        assert!(!status.biometric_available);
+        assert!(!status.biometric_enabled);
+    }
+
+    #[test]
+    fn biometrics_count_as_enabled_only_with_an_enrolment() {
+        let asked = std::cell::Cell::new(0);
+        let status = status_from(
+            locked(PinStatus::default()),
+            true,
+            probe(true, &asked),
+            not_asked,
+        );
+        assert!(status.biometric_available && status.biometric_enabled);
+        let status = status_from(
+            locked(PinStatus::default()),
+            true,
+            probe(false, &asked),
+            not_asked,
+        );
+        assert!(status.biometric_available && !status.biometric_enabled);
+        assert_eq!(asked.get(), 2);
+    }
+
+    #[test]
+    fn a_pin_kept_for_a_restart_unlocks_only_with_its_stored_copy() {
+        let pin = PinStatus {
+            enabled: true,
+            persist: true,
+            armed: false,
+            exhausted: false,
+        };
+        let asked = std::cell::Cell::new(0);
+        let status = status_from(locked(pin), false, not_asked, probe(true, &asked));
+        assert!(status.pin_enabled && status.pin_persist && status.pin_unlock);
+        let status = status_from(locked(pin), false, not_asked, probe(false, &asked));
+        assert!(status.pin_enabled && !status.pin_unlock);
+        assert_eq!(asked.get(), 2);
+    }
+
+    #[test]
+    fn an_armed_pin_unlocks_without_reading_the_credential_store() {
+        for persist in [false, true] {
+            let pin = PinStatus {
+                enabled: true,
+                persist,
+                armed: true,
+                exhausted: false,
+            };
+            assert!(status_from(locked(pin), false, not_asked, not_asked).pin_unlock);
+        }
+    }
+
+    #[test]
+    fn a_pin_out_of_attempts_does_not_unlock_even_with_a_stored_copy() {
+        let pin = PinStatus {
+            enabled: true,
+            persist: true,
+            armed: true,
+            exhausted: true,
+        };
+        let status = status_from(locked(pin), false, not_asked, not_asked);
+        assert!(status.pin_enabled && !status.pin_unlock);
+    }
+
+    #[test]
+    fn a_pin_not_kept_for_a_restart_needs_the_master_password_first() {
+        let pin = PinStatus {
+            enabled: true,
+            persist: false,
+            armed: false,
+            exhausted: false,
+        };
+        assert!(!status_from(locked(pin), false, not_asked, not_asked).pin_unlock);
+    }
+
+    #[test]
+    fn the_vault_state_and_throttle_pass_through() {
+        let mut local = locked(PinStatus::default());
+        local.info.failed_attempts = 3;
+        local.info.retry_at = Some(1_700_000_000_000);
+        local.sync_kind = SyncKind::D1;
+        let status = status_from(local, false, not_asked, not_asked);
+        assert_eq!(status.state, VaultState::Locked);
+        assert_eq!(
+            (status.failed_attempts, status.retry_at, status.sync_kind),
+            (3, Some(1_700_000_000_000), SyncKind::D1)
+        );
+        let mut local = locked(PinStatus::default());
+        local.info.unlocked = true;
+        assert_eq!(
+            status_from(local, false, not_asked, not_asked).state,
+            VaultState::Unlocked
+        );
     }
 }

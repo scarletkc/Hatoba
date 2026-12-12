@@ -27,8 +27,10 @@ pub fn available() -> bool {
     imp::available()
 }
 
+/// Whether this machine keeps an enrolment for the vault. It counts only where `available`, which
+/// the caller asks once per status rather than again here.
 pub fn enrolled(app: &AppHandle, secrets: &dyn SecretStore) -> bool {
-    available() && imp::enrolled(app, secrets)
+    imp::enrolled(app, secrets)
 }
 
 /// The caller verifies the master password first; `enroll` only receives the vault key.

@@ -35,7 +35,8 @@ fn computer_name() -> Option<String> {
             .success()
             .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     };
-    first_non_blank([scutil("ComputerName"), scutil("LocalHostName")])
+    // Lazy, so the second `scutil` runs only when the first gives no name.
+    first_non_blank(["ComputerName", "LocalHostName"].into_iter().map(scutil))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -84,6 +85,22 @@ mod tests {
             Some("host".into())
         );
         assert_eq!(pick([Some(""), None, Some("  ")]), None);
+    }
+
+    #[test]
+    fn candidates_after_the_first_with_text_are_not_read() {
+        let read = std::cell::RefCell::new(Vec::new());
+        let candidate = |key: &'static str| {
+            read.borrow_mut().push(key);
+            (key != "Blank").then(|| key.to_owned())
+        };
+        let name = first_non_blank(
+            ["Blank", "ComputerName", "LocalHostName"]
+                .into_iter()
+                .map(candidate),
+        );
+        assert_eq!(name, Some("ComputerName".into()));
+        assert_eq!(*read.borrow(), ["Blank", "ComputerName"]);
     }
 
     #[cfg(target_os = "macos")]
