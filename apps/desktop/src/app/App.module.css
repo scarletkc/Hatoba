@@ -16,11 +16,6 @@
     0 0 0 0.5px var(--winline);
 }
 
-/* The window's content fades in as the app opens and as the vault unlocks. */
-.main:not([data-locked]) {
-  animation: pageIn var(--motion-base) var(--ease-out);
-}
-
 .window {
   flex: 1;
   min-width: 0;
@@ -63,13 +58,15 @@
   position: relative;
 }
 
-/* Opacity only: a transform would make it the box that fixed-position content inside places against. */
+/* Opacity only: a transform would make it the box that fixed-position content inside places against.
+   It is also the window's only fade as the vault unlocks: the tab bar, the rail and a terminal show at
+   once, as a second fade on .main would multiply with this one. */
 .page {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  animation: pageIn var(--motion-fade) var(--ease-out);
+  animation: pageIn var(--motion-page) var(--ease-out);
 }
 
 @keyframes pageIn {
@@ -79,8 +76,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .main,
   .page {
-    animation-duration: var(--motion-fade) !important;
+    animation-duration: var(--motion-page) !important;
   }
 }
