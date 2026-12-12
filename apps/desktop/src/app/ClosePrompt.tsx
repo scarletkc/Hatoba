@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { Button, Checkbox, Dialog } from "@hatoba/ui";
-import { confirmInstall } from "@/features/settings/AboutPane";
 import { translate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
@@ -80,6 +79,9 @@ export function useTrayMenu() {
     const update = useUpdate.getState().result?.update;
     if (useApp.getState().phase !== "unlocked" || !update) return;
     useApp.getState().openSettings(true, "about");
-    void confirmInstall((key, params) => translate(locale, key, params), update);
+    // The settings window that just opened loads the same code.
+    void import("@/features/settings/AboutPane")
+      .then(({ confirmInstall }) => confirmInstall((key, params) => translate(locale, key, params), update))
+      .catch((e: unknown) => console.error("update confirmation failed", e));
   });
 }

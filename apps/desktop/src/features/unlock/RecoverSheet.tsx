@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Button, ErrorText, FooterSpacer, HintText, Sheet, SheetHeader, TextField } from "@hatoba/ui";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
+import { workspace } from "@/app/parts";
 import { NewPasswordFields, useNewPassword } from "@/features/onboarding/PasswordStrength";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
@@ -32,12 +33,15 @@ export function RecoverSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setCodeError(null);
     setError(null);
+    workspace.preload();
     try {
       await api.vault_recover(code, pw.password);
       pw.setPassword("");
       pw.setConfirm("");
       await enterUnlocked();
     } catch (err) {
+      // The vault locked while the workspace loaded: the new password opens it from the lock screen.
+      if (toAppError(err).code === "cancelled") return onClose();
       if (toAppError(err).code === "wrong_recovery_code") setCodeError(errorMessage(t, err));
       else setError(errorMessage(t, err));
       setBusy(false);

@@ -14,7 +14,6 @@ import { useApp } from "@/app/store";
 import { tabHostId, useTabs, type SessionTab } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { AnyHostView } from "@/ipc/types";
-import { shortcutLabel } from "@/lib/platform";
 import { cx } from "@/lib/cx";
 import { reconnectSession } from "@/session/connect";
 import { shellName } from "@/session/localShells";
@@ -34,7 +33,6 @@ import { connectionFor, movedFrom, placeLabel } from "@/lib/ai/place";
 import { sideRunning } from "./side";
 import { aiTextScale } from "@/lib/ai/textSize";
 import { blankSlot, HOME_SLOT, offersHomeConversation, useAi, type Slot } from "./store";
-import { approvalOf } from "./turn";
 import s from "./AiPanel.module.css";
 
 export const PANEL_DEFAULT_WIDTH = 380;
@@ -378,34 +376,5 @@ function NoProvider({ none }: { none: boolean }) {
         </Button>
       }
     />
-  );
-}
-
-export function AiPanelButton({
-  className,
-  activeClassName,
-  dotClassName,
-}: {
-  className: string;
-  activeClassName: string;
-  dotClassName: string;
-}) {
-  const t = useT();
-  const open = useApp((st) => st.prefs.ai_panel_open);
-  const platform = useApp((st) => st.info.platform);
-  const waiting = useAi((st) => Object.values(st.slots).some((x) => !!approvalOf(x.turn)));
-  const label = `${t(open ? "ai.hide" : "ai.show")} (${shortcutLabel(platform, "Ctrl+Shift+A", "⌘⇧A")})`;
-  return (
-    <button
-      type="button"
-      className={cx(className, open && activeClassName)}
-      title={label}
-      aria-label={label}
-      aria-pressed={open}
-      onClick={() => toggleAiPanel()}
-    >
-      <Icon name="sparkle" size={16} />
-      {waiting && !open && <span className={dotClassName} />}
-    </button>
   );
 }

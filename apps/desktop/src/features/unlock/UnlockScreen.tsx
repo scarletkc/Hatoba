@@ -3,9 +3,10 @@ import { Button, Icon, LinkButton, Spinner } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
+import { workspace } from "@/app/parts";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
-import { WindowChrome } from "@/app/TitleBar";
+import { WindowChrome } from "@/app/WindowChrome";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import { cx } from "@/lib/cx";
@@ -127,6 +128,8 @@ export function UnlockScreen() {
     if (!password || busy || throttled) return;
     setBusy(true);
     setError(null);
+    // Only code, while the vault opens: what it shows is read once the vault is open.
+    workspace.preload();
     try {
       await (pinMode ? api.vault_unlock_pin(password) : api.vault_unlock(password));
       setPassword("");
@@ -140,6 +143,7 @@ export function UnlockScreen() {
   const unlockBiometric = async (auto = false) => {
     setBusy(true);
     setError(null);
+    workspace.preload();
     try {
       await api.vault_unlock_biometric();
       await enterUnlocked();
