@@ -64,8 +64,6 @@ void main() {
         float band=pos.x+.65*pos.y+light*2.;
         col=tint*(.26+.53*chrome+.21*sin(band*1.5)+.52*spot(band-.5,.34));
         col+=edge*chrome*.63;
-    } else if(material==2) {
-        col=crystal(n,v,studio(r),edge);
     } else if(material==3) {
         vec2 st=crop.xy+uv*crop.zw;
         vec3 picture=texture(tex,st).rgb;
@@ -79,8 +77,24 @@ void main() {
         col=vec3(.026,.076,.22)+vec3(.04,.15,.46)*spot(d-1.65,.75);
         col*=1.-.44*shade;
         col=col*.64+studio(r)*(.046+edge*.67)+vec3(.09,.27,.36)*edge;
+    } else if(material==7) {
+        vec2 p=pos.xy;
+        float hook=length(p-clamp(p,vec2(.74,-.04),vec2(.74,.56)));
+        float shaft=length(p-clamp(p,vec2(-.84,-.17),vec2(.61,-.17)));
+        float corner=abs(length(vec2(max(p.x-.61,0.),min(p.y+.04,0.)))-.13);
+        vec2 elbow=vec2(p.x+.84,abs(p.y+.17));
+        float arrow=length(elbow-vec2(clamp(.5*(elbow.x+elbow.y),0.,.41)));
+        float mark=1.-smoothstep(.067,.081,min(min(hook,shaft),min(arrow,corner)));
+        vec3 spec=studio(r+pos*.083);
+        col=vec3(.01,.17,.8)+vec3(.03,.45,.69)*(.5+pos.y*.32)
+            +spec*(.12+edge*.5);
+        col*=tint.x;
+        col+=vec3(.3,.53,.82)*(tint.x-1.);
+        col=mix(col,vec3(1.45),mark);
+    } else if(material==8) {
+        float satin=.32+.46*max(n.z,.0)+.23*pos.y;
+        col=tint*satin+studio(r+pos*.036)*(.026+.11*edge);
     } else {
-        float a = pos.x*.55+pos.y+.6*sin(pos.x+light)-.8*light;
         vec3 liquid=crystal(n,v,studio(r),edge);
         vec2 st=.5+pos.xy*vec2(1,-1)*.21875;
         vec3 surface=texture(badge,st).rgb;
