@@ -21,25 +21,46 @@ vi.mock("@/i18n", async (importActual) => {
   const actual = await importActual<typeof import("@/i18n")>();
   return { ...actual, formatRelative: vi.fn(actual.formatRelative) };
 });
-// Readings come only from the tests, so a tick is the one thing that changes.
+// Readings come only from the tests, so a tick is the one thing that changes. Every command is
+// counted.
+const calls = vi.hoisted(() => [] as string[]);
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
   const watch = { dashboard_watch: async () => 1, dashboard_unwatch: async () => {} };
   return {
     ...actual,
-    api: new Proxy(actual.api, { get: (target, prop) => Reflect.get(prop in watch ? watch : target, prop) }),
+    api: new Proxy(actual.api, {
+      get: (target, prop) => {
+        const value: unknown = Reflect.get(prop in watch ? watch : target, prop);
+        if (typeof value !== "function") return value;
+        return (...args: unknown[]) => {
+          calls.push(String(prop));
+          return (value as (...a: unknown[]) => unknown)(...args);
+        };
+      },
+    }),
   };
+});
+vi.mock("@hatoba/ui", async (importActual) => {
+  const actual = await importActual<typeof import("@hatoba/ui")>();
+  return { ...actual, toast: vi.fn(actual.toast) };
 });
 
 const { t, formatRelative } = await import("@/i18n");
 const { useVaultData } = await import("@/app/data");
 const { useApp } = await import("@/app/store");
 const { clearReadouts, dispatchDashboardEvent } = await import("@/features/dashboard/readings");
-const { ConfirmHost } = await import("@hatoba/ui");
+const { ConfirmHost, toast } = await import("@hatoba/ui");
+const { api } = await import("@/ipc/api");
 const { HostsPage } = await import("./HostsPage");
 const { useHostsUi } = await import("./ui");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// As the app does: a write's change event reads the vault again.
+await api.listen("vault://changed", ({ scope }) => {
+  if (scope === "all") void useVaultData.getState().reload();
+});
 
 let unmount: (() => void) | null = null;
 beforeEach(async () => {
@@ -157,6 +178,62 @@ describe("HostsPage selection", () => {
     click(button(t("btn.delete"))!);
     await until(() => !ids().includes(all[0]) || null);
     expect(ids()).toEqual(all.slice(2));
+  });
+
+  /** Waits until a write's reload has settled, then counts each command since `from`. */
+  async function settle(from: number) {
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    const counts: Record<string, number> = {};
+    for (const name of calls.slice(from)) counts[name] = (counts[name] ?? 0) + 1;
+    return counts;
+  }
+
+  it("favorites SSH and Telnet hosts with one write and one read of the list", async () => {
+    const ssh = useVaultData.getState().hosts.find((h) => !h.favorite)!;
+    const telnet = useVaultData.getState().telnetHosts.find((h) => !h.favorite)!;
+    click(rows().find((r) => r.dataset.id === ssh.id)!);
+    click(
+      rows().find((r) => r.dataset.id === telnet.id)!,
+      { ctrlKey: true },
+    );
+    rightClick(rows().find((r) => r.dataset.id === ssh.id)!);
+    const from = calls.length;
+    click(button(t("hosts.menu.favorite"))!);
+    await until(() => useVaultData.getState().hosts.find((h) => h.id === ssh.id)?.favorite || null);
+    const counts = await settle(from);
+    expect(useVaultData.getState().telnetHosts.find((h) => h.id === telnet.id)?.favorite).toBe(true);
+    expect(counts).toMatchObject({ hosts_set_favorite: 1, hosts_list: 1, telnet_hosts_list: 1 });
+  });
+
+  it("keeps the hosts deleted before a failure, with one read of the list and the error shown", async () => {
+    // Copies, so the hosts the clock tests read stay.
+    const source = useVaultData.getState().hosts[0];
+    const [kept, gone] = await act(async () => [
+      await api.host_duplicate(source.id),
+      await api.host_duplicate(source.id),
+    ]);
+    const [keptRow, goneRow] = await until(() => {
+      const found = [kept.id, gone.id].map((id) => rows().find((r) => r.dataset.id === id));
+      return found.every(Boolean) ? (found as HTMLElement[]) : null;
+    });
+    click(keptRow);
+    click(goneRow, { ctrlKey: true });
+    rightClick(keptRow);
+    click(button(t("hosts.menu.delete"))!);
+    await until(() => button(t("btn.delete")));
+    // Deleted elsewhere meanwhile: the batch fails on it, after deleting the other.
+    await act(() => api.hosts_delete([gone.id]));
+    await until(() => !ids().includes(gone.id) || null);
+    const all = ids();
+    const from = calls.length;
+    vi.mocked(toast).mockClear();
+    click(button(t("btn.delete"))!);
+    await until(() => !ids().includes(kept.id) || null);
+    const counts = await settle(from);
+    expect(ids()).toEqual(all.filter((id) => id !== kept.id));
+    expect(counts).toMatchObject({ hosts_delete: 1, hosts_list: 1, telnet_hosts_list: 1 });
+    expect(vi.mocked(toast)).toHaveBeenCalledWith(t("err.not_found"), "error");
+    expect(vi.mocked(toast)).not.toHaveBeenCalledWith(t("hosts.deletedMany", { n: 2 }));
   });
 });
 

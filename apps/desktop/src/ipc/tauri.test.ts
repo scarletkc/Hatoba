@@ -24,8 +24,8 @@ describe("createTauriApi", () => {
   });
 
   it("passes arguments under Rust's parameter names", async () => {
-    await api.host_set_favorite("h1", true);
-    expect(invoke).toHaveBeenLastCalledWith("host_set_favorite", { id: "h1", favorite: true });
+    await api.hosts_set_favorite(["h1"], true);
+    expect(invoke).toHaveBeenLastCalledWith("hosts_set_favorite", { ids: ["h1"], favorite: true });
     await api.mcp_proxy_info("c1", '{"a":1}');
     expect(invoke).toHaveBeenLastCalledWith("mcp_proxy_info", { conversationId: "c1", callArguments: '{"a":1}' });
     await api.ai_conversation_fork("c1", null, "Fork");

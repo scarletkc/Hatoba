@@ -120,7 +120,6 @@ type TelnetApi = Pick<
   | "telnet_host_save"
   | "telnet_host_delete"
   | "telnet_host_duplicate"
-  | "telnet_host_set_favorite"
   | "telnet_host_copy_password"
   | "telnet_open_target"
   | "telnet_open"
@@ -227,10 +226,6 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
       state.telnetHosts = [...state.telnetHosts, copy];
       ctx.touch();
       return copy;
-    },
-    telnet_host_set_favorite: async (hid, favorite) => {
-      state.telnetHosts = state.telnetHosts.map((h) => (h.id === hid ? { ...h, favorite } : h));
-      ctx.touch();
     },
     telnet_host_copy_password: async () => {},
     telnet_open_target: async (address, port, _options, onFrame) => {

@@ -89,7 +89,10 @@ export const commands = {
 	hostDuplicate: (id: string) => __TAURI_INVOKE<HostView>("host_duplicate", { id }),
 	/**  Writes only the hosts whose places change; ids that name no host are skipped. */
 	hostsArrange: (order: string[]) => __TAURI_INVOKE<null>("hosts_arrange", { order }),
-	hostSetFavorite: (id: string, favorite: boolean) => __TAURI_INVOKE<null>("host_set_favorite", { id, favorite }),
+	/**  Favorites or unfavorites SSH and Telnet hosts alike. */
+	hostsSetFavorite: (ids: string[], favorite: boolean) => __TAURI_INVOKE<null>("hosts_set_favorite", { ids, favorite }),
+	/**  Deletes SSH and Telnet hosts alike, and stops the forwards of the SSH hosts it deleted. */
+	hostsDelete: (ids: string[]) => __TAURI_INVOKE<null>("hosts_delete", { ids }),
 	hostSetShowStats: (id: string, on: boolean) => __TAURI_INVOKE<null>("host_set_show_stats", { id, on }),
 	dashboardSetShown: (id: string, shown: boolean) => __TAURI_INVOKE<null>("dashboard_set_shown", { id, shown }),
 	/**
@@ -177,7 +180,6 @@ export const commands = {
 	telnetHostSave: (input: TelnetHostInput) => __TAURI_INVOKE<TelnetHostView>("telnet_host_save", { input }),
 	telnetHostDelete: (id: string) => __TAURI_INVOKE<null>("telnet_host_delete", { id }),
 	telnetHostDuplicate: (id: string) => __TAURI_INVOKE<TelnetHostView>("telnet_host_duplicate", { id }),
-	telnetHostSetFavorite: (id: string, favorite: boolean) => __TAURI_INVOKE<null>("telnet_host_set_favorite", { id, favorite }),
 	telnetHostCopyPassword: (id: string) => __TAURI_INVOKE<null>("telnet_host_copy_password", { id }),
 	telnetOpen: (hostId: string, options: LocalOpenOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("telnet_open", { hostId, options, channel }),
 	/**  Through this device's default proxy. The user logs in by hand. */

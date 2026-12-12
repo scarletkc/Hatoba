@@ -587,10 +587,13 @@ pub fn rules_changed(app: &AppHandle) {
     }
 }
 
-pub fn forget_host(app: &AppHandle, host_id: &str) {
+/// Stops the forwards of deleted hosts, with one update of the connection list for them all.
+pub fn forget_hosts(app: &AppHandle, host_ids: &[String]) {
     let state = state(app);
-    for conn in state.connections.of_host(host_id, None) {
-        conn.stop_forwards();
+    for host_id in host_ids {
+        for conn in state.connections.of_host(host_id, None) {
+            conn.stop_forwards();
+        }
     }
     changed(app);
 }

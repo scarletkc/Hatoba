@@ -1,8 +1,8 @@
 import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { ENV_MAX_VARS, envRows, envTooLarge, validateEnvRows } from "@/lib/envVars";
 import type { Platform } from "@/lib/platform";
-import type { HatobaApi } from "../api";
-import type { GroupView, HostView } from "../types";
+import { appError, type HatobaApi } from "../api";
+import type { AppError, GroupView, HostView } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockDeps } from "./shared";
 
@@ -17,7 +17,8 @@ type HostsApi = Pick<
   | "host_delete"
   | "host_duplicate"
   | "hosts_arrange"
-  | "host_set_favorite"
+  | "hosts_set_favorite"
+  | "hosts_delete"
   | "host_set_show_stats"
   | "dashboard_set_shown"
   | "host_copy_password"
@@ -42,6 +43,26 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
     const place = new Map(order.map((hid, i) => [hid, (i + 1) * PLACE_STEP]));
     state.hosts = state.hosts.map((h) => (place.has(h.id) ? { ...h, sort: place.get(h.id)! } : h));
     state.telnetHosts = state.telnetHosts.map((h) => (place.has(h.id) ? { ...h, sort: place.get(h.id)! } : h));
+  }
+
+  function deleteHost(hid: string) {
+    state.hosts = state.hosts
+      .filter((h) => h.id !== hid)
+      .map((h) => (h.jump_host_id === hid ? { ...h, jump_host_id: null } : h));
+    onHostDeleted(hid);
+  }
+
+  /** As a batch in Rust: what is written before a failure stays, with one change for the batch. */
+  function eachHost(ids: string[], write: (hid: string) => boolean) {
+    let changed = false;
+    let failed: AppError | null = null;
+    for (const hid of ids) {
+      if (state.hosts.some((h) => h.id === hid) || state.telnetHosts.some((h) => h.id === hid))
+        changed = write(hid) || changed;
+      else failed ??= appError("not_found", "host not found");
+    }
+    if (changed) touch();
+    if (failed) throw failed;
   }
 
   function placeNewHost(after?: string): number {
@@ -115,10 +136,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
       return view;
     },
     host_delete: async (hid) => {
-      state.hosts = state.hosts
-        .filter((h) => h.id !== hid)
-        .map((h) => (h.jump_host_id === hid ? { ...h, jump_host_id: null } : h));
-      onHostDeleted(hid);
+      deleteHost(hid);
       touch();
     },
     host_duplicate: async (hid) => {
@@ -145,9 +163,22 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
       );
       touch();
     },
-    host_set_favorite: async (hid, favorite) => {
-      state.hosts = state.hosts.map((h) => (h.id === hid ? { ...h, favorite } : h));
-      touch();
+    hosts_set_favorite: async (ids, favorite) => {
+      needUnlocked();
+      eachHost(ids, (hid) => {
+        const changed = [...state.hosts, ...state.telnetHosts].some((h) => h.id === hid && h.favorite !== favorite);
+        state.hosts = state.hosts.map((h) => (h.id === hid ? { ...h, favorite } : h));
+        state.telnetHosts = state.telnetHosts.map((h) => (h.id === hid ? { ...h, favorite } : h));
+        return changed;
+      });
+    },
+    hosts_delete: async (ids) => {
+      needUnlocked();
+      eachHost(ids, (hid) => {
+        if (state.hosts.some((h) => h.id === hid)) deleteHost(hid);
+        else state.telnetHosts = state.telnetHosts.filter((h) => h.id !== hid);
+        return true;
+      });
     },
     host_set_show_stats: async (hid, on) => {
       needUnlocked();

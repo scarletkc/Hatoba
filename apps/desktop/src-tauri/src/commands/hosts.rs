@@ -245,7 +245,7 @@ pub fn host_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> Ap
     })?;
     sync::local_change(&app);
     // And stop where they run.
-    crate::connection::forget_host(&app, &id);
+    crate::connection::forget_hosts(&app, std::slice::from_ref(&id));
     Ok(())
 }
 
@@ -279,24 +279,104 @@ pub fn host_duplicate(
     Ok(view)
 }
 
+/// What a write to several hosts did. Each host is written on its own, so the hosts written before
+/// a failure stay written, and the first failure is reported once every host was tried.
+#[derive(Default)]
+struct Batch {
+    changed: bool,
+    failed: Option<AppError>,
+}
+
+impl Batch {
+    /// One change notification for the whole batch, so the UI reads the vault once.
+    fn finish(self, app: &AppHandle) -> AppResult<()> {
+        if self.changed {
+            sync::local_change(app);
+        }
+        self.failed.map_or(Ok(()), Err)
+    }
+}
+
+/// Runs `write` on each SSH or Telnet host, which returns whether it changed the vault.
+fn each_host(
+    v: &mut Vault,
+    ids: &[String],
+    mut write: impl FnMut(&mut Vault, &str, Item) -> AppResult<bool>,
+) -> Batch {
+    let mut batch = Batch::default();
+    for id in ids {
+        let result = match v.get(id).cloned() {
+            Some(item @ (Item::Host(_) | Item::TelnetHost(_))) => write(v, id, item),
+            _ => Err(AppError::not_found("host")),
+        };
+        match result {
+            Ok(changed) => batch.changed |= changed,
+            Err(e) => {
+                batch.failed.get_or_insert(e);
+            }
+        }
+    }
+    batch
+}
+
+fn set_favorites(v: &mut Vault, ids: &[String], favorite: bool) -> Batch {
+    each_host(v, ids, |v, id, item| {
+        let item = match item {
+            Item::Host(mut host) if host.favorite != favorite => {
+                host.favorite = favorite;
+                Item::Host(host)
+            }
+            Item::TelnetHost(mut host) if host.favorite != favorite => {
+                host.favorite = favorite;
+                Item::TelnetHost(host)
+            }
+            _ => return Ok(false),
+        };
+        v.put(Some(id), item)?;
+        Ok(true)
+    })
+}
+
+/// Also returns the SSH hosts it deleted.
+fn delete_hosts(v: &mut Vault, ids: &[String]) -> (Batch, Vec<String>) {
+    let mut ssh = Vec::new();
+    let batch = each_host(v, ids, |v, id, item| {
+        if let Item::Host(_) = item {
+            // Hosts that jumped through this one now connect directly; its forwards go with it.
+            v.delete_host(id)?;
+            ssh.push(id.to_owned());
+        } else {
+            v.delete_telnet_host(id)?;
+        }
+        Ok(true)
+    });
+    (batch, ssh)
+}
+
+/// Favorites or unfavorites SSH and Telnet hosts alike.
 #[tauri::command]
 #[specta::specta]
-pub fn host_set_favorite(
+pub fn hosts_set_favorite(
     app: AppHandle,
     state: State<'_, AppState>,
-    id: String,
+    ids: Vec<String>,
     favorite: bool,
 ) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        let mut host = find_host(v, &id)?;
-        if host.favorite != favorite {
-            host.favorite = favorite;
-            v.put(Some(&id), Item::Host(host))?;
-        }
-        Ok(())
-    })?;
-    sync::local_change(&app);
-    Ok(())
+    state
+        .with_unlocked(|v| Ok(set_favorites(v, &ids, favorite)))?
+        .finish(&app)
+}
+
+/// Deletes SSH and Telnet hosts alike, and stops the forwards of the SSH hosts it deleted.
+#[tauri::command]
+#[specta::specta]
+pub fn hosts_delete(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> AppResult<()> {
+    let (batch, ssh) = state.with_unlocked(|v| Ok(delete_hosts(v, &ids)))?;
+    let result = batch.finish(&app);
+    if !ssh.is_empty() {
+        crate::connection::forget_hosts(&app, &ssh);
+    }
+    result
 }
 
 #[tauri::command]
@@ -685,5 +765,76 @@ mod tests {
         let err =
             host_from_input(&input("x".repeat(MAX_HOST_AI_NOTES_BYTES + 1)), None, &v).unwrap_err();
         assert_eq!(err.field.as_deref(), Some("ai_notes"));
+    }
+
+    fn ssh(v: &mut Vault, favorite: bool) -> String {
+        let host = Host {
+            name: "web".into(),
+            address: "10.0.0.1".into(),
+            favorite,
+            ..Host::default()
+        };
+        v.put(None, Item::Host(host)).unwrap()
+    }
+
+    fn telnet(v: &mut Vault, favorite: bool) -> String {
+        let host = hatoba_core::model::TelnetHost {
+            name: "switch".into(),
+            address: "10.0.0.2".into(),
+            favorite,
+            ..Default::default()
+        };
+        v.put(None, Item::TelnetHost(host)).unwrap()
+    }
+
+    fn favorite(v: &Vault, id: &str) -> bool {
+        match v.get(id).unwrap() {
+            Item::Host(h) => h.favorite,
+            Item::TelnetHost(h) => h.favorite,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_batch_favorite_writes_both_kinds_and_keeps_what_it_wrote_past_a_failure() {
+        let mut v = vault();
+        let (a, b, t) = (ssh(&mut v, false), ssh(&mut v, true), telnet(&mut v, false));
+        let group = v.put(None, Item::Group(Group::default())).unwrap();
+        let ids = [a.clone(), group, "gone".into(), b.clone(), t.clone()];
+
+        let batch = set_favorites(&mut v, &ids, true);
+        assert!(batch.changed);
+        assert_eq!(
+            batch.failed.unwrap().code,
+            crate::error::ErrorCode::NotFound
+        );
+        assert!(favorite(&v, &a) && favorite(&v, &b) && favorite(&v, &t));
+
+        // Nothing to change: no notification.
+        let again = set_favorites(&mut v, &[a, b, t], true);
+        assert!(!again.changed && again.failed.is_none());
+    }
+
+    #[test]
+    fn a_batch_delete_removes_both_kinds_and_keeps_what_it_removed_past_a_failure() {
+        let mut v = vault();
+        let (a, t, kept) = (
+            ssh(&mut v, false),
+            telnet(&mut v, false),
+            ssh(&mut v, false),
+        );
+        let ids = [a.clone(), "gone".into(), t.clone()];
+
+        let (batch, ssh_deleted) = delete_hosts(&mut v, &ids);
+        assert!(batch.changed);
+        assert_eq!(
+            batch.failed.unwrap().code,
+            crate::error::ErrorCode::NotFound
+        );
+        assert_eq!(ssh_deleted, std::slice::from_ref(&a));
+        assert!(v.get(&a).is_none() && v.get(&t).is_none() && v.get(&kept).is_some());
+
+        let (none, ssh_deleted) = delete_hosts(&mut v, &["gone".into()]);
+        assert!(!none.changed && none.failed.is_some() && ssh_deleted.is_empty());
     }
 }

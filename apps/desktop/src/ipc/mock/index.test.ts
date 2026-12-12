@@ -104,7 +104,7 @@ describe("createMockApi", () => {
     });
     expect(created.has_password).toBe(true);
 
-    await mock.telnet_host_set_favorite(created.id, true);
+    await mock.hosts_set_favorite([created.id], true);
     const copy = await mock.telnet_host_duplicate(created.id);
     expect(copy.name).toBe("Core Switch-copy");
     expect(copy.favorite).toBe(false);
