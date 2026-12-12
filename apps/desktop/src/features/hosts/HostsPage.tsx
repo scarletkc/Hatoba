@@ -21,6 +21,7 @@ import {
   StatsHead,
   StatsRow,
   fitStatsColumns,
+  staleReadAt,
   useWidth,
   type Alerts,
   type ListState,
@@ -76,6 +77,7 @@ import s from "./HostsPage.module.css";
 
 let handledSearchTick = 0;
 
+/** With resource usage a card shows readings instead, so a tab or probe change leaves it alone. */
 const NO_LIST: ListState = { dot: "var(--fg3)", last: "", failed: false };
 
 export function HostsPage({ group: requested }: { group: string | null }) {
@@ -385,34 +387,26 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     [pick, openRowMenu],
   );
 
-  // Each card's last connection, made only without resource usage, so a batch of readings leaves every card's
-  // props as they were and only the hosts that changed render again.
-  const listStates = useMemo(() => {
-    if (stats) return null;
-    const states = new Map<string, ListState>();
-    for (const h of visible) {
-      const status = tabStatus.get(h.id);
-      const failed = status === "failed";
-      states.set(h.id, {
-        dot:
-          status === "connected" ? "var(--green)" : failed ? "var(--red)" : probe[h.id] ? "var(--green)" : "var(--fg3)",
-        last: failed
-          ? t("hosts.failed")
-          : h.last_connected_at
-            ? formatRelative(t.locale, h.last_connected_at, now)
-            : t("hosts.neverConnected"),
-        failed,
-      });
-    }
-    return states;
-  }, [stats, visible, tabStatus, probe, t, now]);
+  // Rows and cards get the text that depends on the clock rather than the clock itself, so a tick renders
+  // again only the hosts whose text changed.
+  const agoOf = (h: AnyHostView) => (h.last_connected_at ? formatRelative(t.locale, h.last_connected_at, now) : null);
+  const readAtOf = (h: AnyHostView, leftOut: "host" | "group" | null) =>
+    leftOut || isTelnetHost(h) ? null : staleReadAt(t, readouts[h.id], now, interval);
+  const cardList = (h: AnyHostView): ListState => {
+    const status = tabStatus.get(h.id);
+    const failed = status === "failed";
+    return {
+      dot:
+        status === "connected" ? "var(--green)" : failed ? "var(--red)" : probe[h.id] ? "var(--green)" : "var(--fg3)",
+      last: failed ? t("hosts.failed") : (agoOf(h) ?? t("hosts.neverConnected")),
+      failed,
+    };
+  };
 
   const tagRow = useMemo(() => visible.some((h) => h.tags.length > 0), [visible]);
   const itemView: View = useMemo(
     () => ({
       t,
-      now,
-      interval,
       alerts,
       groups: groupMap,
       stats,
@@ -422,7 +416,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
       onConnect: connect,
       onContext,
     }),
-    [t, now, interval, alerts, groupMap, stats, tagRow, clickHost, connect, onContext],
+    [t, alerts, groupMap, stats, tagRow, clickHost, connect, onContext],
   );
 
   const openGroupMenu = (e: MouseEvent, g: GroupView) => {
@@ -768,18 +762,23 @@ export function HostsPage({ group: requested }: { group: string | null }) {
         {view === "list" ? (
           <div className={s.rows}>
             {quickList}
-            {visible.map((h) =>
-              stats ? (
-                <StatsRow
-                  key={h.id}
-                  host={h}
-                  selected={selectedSet.has(h.id)}
-                  readout={readouts[h.id]}
-                  leftOut={isTelnetHost(h) ? null : leftOutBy(h, groupMap)}
-                  columns={columns}
-                  view={itemView}
-                />
-              ) : (
+            {visible.map((h) => {
+              if (stats) {
+                const leftOut = isTelnetHost(h) ? null : leftOutBy(h, groupMap);
+                return (
+                  <StatsRow
+                    key={h.id}
+                    host={h}
+                    selected={selectedSet.has(h.id)}
+                    readout={readouts[h.id]}
+                    leftOut={leftOut}
+                    readAt={readAtOf(h, leftOut)}
+                    columns={columns}
+                    view={itemView}
+                  />
+                );
+              }
+              return (
                 <HostRow
                   key={h.id}
                   host={h}
@@ -787,8 +786,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
                   jumpName={!isTelnetHost(h) && h.jump_host_id ? (hostById.get(h.jump_host_id)?.name ?? null) : null}
                   status={tabStatus.get(h.id)}
                   online={probe[h.id]}
-                  now={now}
-                  locale={t.locale}
+                  ago={agoOf(h)}
                   connectLabel={t("hosts.connect")}
                   failedLabel={t("hosts.failed")}
                   viaTitle={
@@ -800,24 +798,28 @@ export function HostsPage({ group: requested }: { group: string | null }) {
                   onConnect={connect}
                   onContext={onContext}
                 />
-              ),
-            )}
+              );
+            })}
           </div>
         ) : (
           <>
             {(hasQuick || notice) && <div className={s.rows}>{quickList}</div>}
             <div ref={cardsRef} className={s.cards}>
-              {visible.map((h) => (
-                <HostCard
-                  key={h.id}
-                  host={h}
-                  selected={selectedSet.has(h.id)}
-                  readout={stats ? readouts[h.id] : undefined}
-                  leftOut={stats && !isTelnetHost(h) ? leftOutBy(h, groupMap) : null}
-                  list={listStates?.get(h.id) ?? NO_LIST}
-                  view={itemView}
-                />
-              ))}
+              {visible.map((h) => {
+                const leftOut = stats && !isTelnetHost(h) ? leftOutBy(h, groupMap) : null;
+                return (
+                  <HostCard
+                    key={h.id}
+                    host={h}
+                    selected={selectedSet.has(h.id)}
+                    readout={stats ? readouts[h.id] : undefined}
+                    leftOut={leftOut}
+                    readAt={stats ? readAtOf(h, leftOut) : null}
+                    {...(stats ? NO_LIST : cardList(h))}
+                    view={itemView}
+                  />
+                );
+              })}
             </div>
           </>
         )}
