@@ -41,11 +41,12 @@ export interface Alerts {
   disk: number;
 }
 
-/** Stable between readings, so only the hosts that changed render again. */
+/**
+ * Stable between readings and clock ticks, so only the hosts that changed render again. Anything that
+ * depends on the time reaches an item as its own text.
+ */
 export interface View {
   t: T;
-  now: number;
-  interval: number;
   alerts: Alerts;
   groups: ReadonlyMap<string, GroupView>;
   stats: boolean;
@@ -91,16 +92,16 @@ function CardLink({ label, onClick }: { label: string; onClick(): void }) {
   );
 }
 
-function statusLine(
-  t: T,
-  readout: HostReadout | undefined,
-  reading: StatsReading | undefined,
-  stale: boolean,
-  now: number,
-) {
+/** When the latest reading was taken, once it is old enough to show as old; null while readings are fresh. */
+export function staleReadAt(t: T, readout: HostReadout | undefined, now: number, interval: number): string | null {
+  const reading = latestReading(readout);
+  if (!reading || !isStale(readout, now, interval)) return null;
+  return t("dashboard.readAt", { time: formatMessageTime(t.locale, reading.at, now) });
+}
+
+function statusLine(t: T, readout: HostReadout | undefined, readAt: string | null) {
   const status = statusText(t, readout);
-  const read = stale && reading ? t("dashboard.readAt", { time: formatMessageTime(t.locale, reading.at, now) }) : null;
-  return { ...status, full: read ? `${status.text} · ${read}` : status.text };
+  return { ...status, full: readAt ? `${status.text} · ${readAt}` : status.text };
 }
 
 function ConnectButton({ id, view, shown, className }: { id: string; view: View; shown: boolean; className: string }) {
@@ -241,15 +242,13 @@ function DetailLines({ reading, t }: { reading: StatsReading; t: T }) {
 function StaleLines({
   host,
   readout,
-  reading,
+  readAt,
   t,
-  now,
 }: {
   host: HostView;
   readout: HostReadout | undefined;
-  reading: StatsReading;
+  readAt: string;
   t: T;
-  now: number;
 }) {
   const status = statusText(t, readout);
   const { icon } = statusParts(t, readout);
@@ -260,9 +259,7 @@ function StaleLines({
         <span className={s.lineText}>{status.text}</span>
       </div>
       <div className={s.line}>
-        <span className={s.lineText}>
-          {t("dashboard.readAt", { time: formatMessageTime(t.locale, reading.at, now) })}
-        </span>
+        <span className={s.lineText}>{readAt}</span>
         {canRetry(readout) && <CardLink label={t("btn.retry")} onClick={() => retryHost(host.id)} />}
       </div>
     </>
@@ -303,7 +300,8 @@ interface ItemProps {
   selected: boolean;
   readout: HostReadout | undefined;
   leftOut: "host" | "group" | null;
-  list: ListState;
+  /** {@link staleReadAt}'s text; always null for a host whose readings don't show. */
+  readAt: string | null;
   view: View;
 }
 
@@ -311,12 +309,21 @@ interface ItemProps {
  * Every card has the same parts at the same heights, whatever the host's state, so the cards of a row
  * line up.
  */
-export const HostCard = memo(function HostCard({ host, selected, readout, leftOut, list, view }: ItemProps) {
-  const { t, now, interval, alerts, stats } = view;
+export const HostCard = memo(function HostCard({
+  host,
+  selected,
+  readout,
+  leftOut,
+  readAt,
+  dot,
+  last,
+  failed,
+  view,
+}: ItemProps & ListState) {
+  const { t, alerts, stats } = view;
   const telnet = isTelnetHost(host);
   const read = stats && !leftOut && !telnet;
   const reading = read ? latestReading(readout) : undefined;
-  const stale = read && isStale(readout, now, interval);
   const target = telnet
     ? `telnet ${formatTelnetTarget(host)}`
     : `${host.username ? `${host.username}@` : ""}${host.address}:${host.port}`;
@@ -336,11 +343,11 @@ export const HostCard = memo(function HostCard({ host, selected, readout, leftOu
     if (reading) {
       return (
         <>
-          <div className={cx(stale && s.stale)}>
+          <div className={cx(readAt && s.stale)}>
             <Meters reading={reading} alerts={alerts} t={t} />
           </div>
-          {stale ? (
-            <StaleLines host={host} readout={readout} reading={reading} t={t} now={now} />
+          {readAt ? (
+            <StaleLines host={host} readout={readout} readAt={readAt} t={t} />
           ) : (
             <DetailLines reading={reading} t={t} />
           )}
@@ -366,9 +373,9 @@ export const HostCard = memo(function HostCard({ host, selected, readout, leftOu
     >
       <div className={s.cardHead}>
         {telnet ? (
-          <OsIcon os={null} icon="network" badge={stats ? statusColor(undefined, true) : list.dot} />
+          <OsIcon os={null} icon="network" badge={stats ? statusColor(undefined, true) : dot} />
         ) : (
-          <OsIcon os={(stats && readout?.os) || host.os} badge={stats ? statusColor(readout, !!leftOut) : list.dot} />
+          <OsIcon os={(stats && readout?.os) || host.os} badge={stats ? statusColor(readout, !!leftOut) : dot} />
         )}
         <span className={s.name}>{host.name}</span>
         {host.favorite && <Icon name="star" fill className={s.fav} />}
@@ -382,11 +389,7 @@ export const HostCard = memo(function HostCard({ host, selected, readout, leftOu
           ))}
         </div>
       )}
-      {stats ? (
-        <div className={s.body}>{body()}</div>
-      ) : (
-        <div className={cx(s.cardLast, list.failed && s.error)}>{list.last}</div>
-      )}
+      {stats ? <div className={s.body}>{body()}</div> : <div className={cx(s.cardLast, failed && s.error)}>{last}</div>}
     </Card>
   );
 });
@@ -474,14 +477,14 @@ export const StatsRow = memo(function StatsRow({
   selected,
   readout,
   leftOut,
+  readAt,
   columns,
   view,
-}: Omit<ItemProps, "list"> & { columns: DashboardColumn[] }) {
-  const { t, now, interval, alerts } = view;
+}: ItemProps & { columns: DashboardColumn[] }) {
+  const { t, alerts } = view;
   const telnet = isTelnetHost(host);
   const reading = leftOut || telnet ? undefined : latestReading(readout);
-  const stale = !leftOut && !telnet && isStale(readout, now, interval);
-  const status = statusLine(t, readout, reading, stale, now);
+  const status = statusLine(t, readout, readAt);
   const cell = (c: DashboardColumn) => {
     switch (c) {
       case "status":
@@ -537,7 +540,7 @@ export const StatsRow = memo(function StatsRow({
       role="option"
       aria-selected={selected}
       data-id={host.id}
-      className={cx(s.row, s.grid, selected && s.rowSel, (leftOut || telnet) && s.cardLeftOut, stale && s.staleRow)}
+      className={cx(s.row, s.grid, selected && s.rowSel, (leftOut || telnet) && s.cardLeftOut, readAt && s.staleRow)}
       style={gridOf(columns)}
       onClick={(e) => view.onSelect(e, host.id)}
       onDoubleClick={() => view.onConnect(host.id)}

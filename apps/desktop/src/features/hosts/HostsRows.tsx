@@ -1,7 +1,7 @@
 import { memo, type MouseEvent } from "react";
 import { Button, Icon, IconButton, Tag } from "@hatoba/ui";
 import type { TabStatus } from "@/app/tabs";
-import { formatRelative, useT, type Locale } from "@/i18n";
+import { useT } from "@/i18n";
 import { isTelnetHost, type AnyHostView, type QuickTarget } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { OsIcon } from "@/lib/OsIcon";
@@ -34,8 +34,8 @@ export interface RowProps {
   jumpName: string | null;
   status: TabStatus | undefined;
   online: boolean | undefined;
-  now: number;
-  locale: Locale;
+  /** The last connection as relative text, null if never; text rather than the clock, so a tick leaves the row alone. */
+  ago: string | null;
   connectLabel: string;
   failedLabel: string;
   viaTitle: string;
@@ -50,8 +50,7 @@ export const HostRow = memo(function HostRow({
   jumpName,
   status,
   online,
-  now,
-  locale,
+  ago,
   connectLabel,
   failedLabel,
   viaTitle,
@@ -61,11 +60,7 @@ export const HostRow = memo(function HostRow({
 }: RowProps) {
   const failed = status === "failed";
   const dot = status === "connected" ? "var(--green)" : failed ? "var(--red)" : online ? "var(--green)" : "var(--fg3)";
-  const last = failed
-    ? failedLabel
-    : host.last_connected_at
-      ? formatRelative(locale, host.last_connected_at, now)
-      : "—";
+  const last = failed ? failedLabel : (ago ?? "—");
   return (
     <div
       role="option"
