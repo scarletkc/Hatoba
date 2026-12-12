@@ -185,7 +185,8 @@ describe("useTrayMenu", () => {
     useUpdate.setState({ result: found("0.2.0") });
     await render(<Menu />);
     await act(async () => backend.trayUpdate!());
-    expect(backend.calls).toEqual(["settings:true:about", "install"]);
+    // The confirmation's code loads with the settings window.
+    await vi.waitFor(() => expect(backend.calls).toEqual(["settings:true:about", "install"]));
   });
 
   it("ignores the update item while the vault is locked", async () => {

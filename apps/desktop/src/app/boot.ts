@@ -2,6 +2,7 @@ import { api } from "@/ipc/api";
 import { applyZoom } from "@/lib/zoom";
 import { applyPrefs, DEFAULT_PREFS, useApp } from "./store";
 import { useVaultData } from "./data";
+import { onboarding, workspace } from "./parts";
 
 export async function boot() {
   const root = document.documentElement;
@@ -25,7 +26,11 @@ export async function boot() {
 
     const vault = await useApp.getState().refreshVault();
     if (vault.state === "unlocked") await enterUnlocked();
-    else useApp.setState({ phase: vault.state === "uninitialized" ? "onboarding" : "locked" });
+    else if (vault.state === "uninitialized") {
+      // A failure shows in its place, with a retry.
+      await onboarding.load().catch(() => {});
+      useApp.setState({ phase: "onboarding" });
+    } else useApp.setState({ phase: "locked" });
   } catch (e) {
     console.error("boot failed", e);
     applyPrefs(DEFAULT_PREFS);
@@ -33,13 +38,17 @@ export async function boot() {
   }
 }
 
+/** Also loads the workspace's code, which an unlock started loading as it began. */
 export async function enterUnlocked() {
+  // A failure shows in its place, with a retry.
+  const code = workspace.load().catch(() => {});
   await useVaultData.getState().reload();
   try {
     useApp.getState().setSync(await api.sync_status());
   } catch {
     /* sync status is optional */
   }
+  await code;
   void useApp.getState().refreshVault();
   useApp.setState({ phase: "unlocked" });
 }

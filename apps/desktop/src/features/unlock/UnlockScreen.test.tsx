@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/i18n";
 import type { VaultStatus } from "@/ipc/types";
 
-vi.mock("@/app/TitleBar", () => ({ WindowChrome: () => null }));
+vi.mock("@/app/WindowChrome", () => ({ WindowChrome: () => null }));
 
 const backend = vi.hoisted(() => ({
   calls: [] as string[],
@@ -33,6 +33,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
   },
 }));
 vi.mock("@/app/boot", () => ({ enterUnlocked: async () => void backend.calls.push("unlocked") }));
+vi.mock("@/app/parts", () => ({ workspace: { preload: () => void backend.calls.push("preload") } }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
@@ -106,6 +107,30 @@ function show() {
   return { field, reveal };
 }
 
+describe("loading the workspace", () => {
+  it("starts with the master password, before the vault opens", async () => {
+    locked({});
+    show();
+    type(field(), "correct horse");
+    await submit();
+    expect(backend.calls).toEqual(["preload", "password", "unlocked"]);
+  });
+
+  it("starts with Windows Hello, also when it is cancelled", async () => {
+    focused();
+    locked({ biometric_enabled: true });
+    await act(async () => void show());
+    expect(backend.calls).toEqual(["preload", "hello"]);
+  });
+
+  it("waits for an unlock: the lock screen alone loads nothing", () => {
+    locked({});
+    show();
+    type(field(), "correct horse");
+    expect(backend.calls).toEqual([]);
+  });
+});
+
 describe("PIN unlock", () => {
   it("asks for the PIN while it can unlock, and for the master password on request", async () => {
     locked({ pin_unlock: true });
@@ -114,7 +139,7 @@ describe("PIN unlock", () => {
     expect(link("vault.unlock.forgot")).toBeUndefined();
     type(field(), "2468");
     await submit();
-    expect(backend.calls).toEqual(["pin:2468", "unlocked"]);
+    expect(backend.calls).toEqual(["preload", "pin:2468", "unlocked"]);
 
     act(() => link("vault.unlock.usePassword")!.click());
     expect(field().getAttribute("aria-label")).toBe(t("vault.unlock.field"));
