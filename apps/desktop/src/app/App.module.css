@@ -59,8 +59,7 @@
 }
 
 /* Opacity only: a transform would make it the box that fixed-position content inside places against.
-   It is also the window's only fade as the vault unlocks: the tab bar, the rail and a terminal show at
-   once, as a second fade on .main would multiply with this one. */
+   The window around it shows at once, so the page doesn't fade in twice as the vault unlocks. */
 .page {
   flex: 1;
   min-height: 0;

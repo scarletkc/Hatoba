@@ -68,8 +68,8 @@
   --motion-fast: 180ms;
   --motion-base: 260ms;
   --motion-slow: 520ms;
-  /* A screen or page that takes the place of another: the unlock screen, a page of the home tab. Short, so
-     switching never reads as a wait, and a fade only, so it stays with reduced motion. */
+  /* A whole screen or page taking the place of another: short, so switching never reads as a wait, and a
+     fade only, so it stays with reduced motion. */
   --motion-page: 80ms;
   /* How far a popover or dialog travels and grows as it opens: none with reduced motion. */
   --motion-rise: 6px;
