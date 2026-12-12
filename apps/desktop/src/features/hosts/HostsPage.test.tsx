@@ -1,12 +1,40 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ServerStatsView } from "@/ipc/types";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
-const { t } = await import("@/i18n");
+// Every host row and card draws one icon, so its renders count the hosts that rendered.
+const icons = vi.hoisted(() => ({ renders: 0 }));
+vi.mock("@/lib/OsIcon", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/OsIcon")>();
+  return {
+    OsIcon: (props: Parameters<typeof actual.OsIcon>[0]) => {
+      icons.renders++;
+      return actual.OsIcon(props);
+    },
+  };
+});
+vi.mock("@/i18n", async (importActual) => {
+  const actual = await importActual<typeof import("@/i18n")>();
+  return { ...actual, formatRelative: vi.fn(actual.formatRelative) };
+});
+// Readings come only from the tests, so a tick is the one thing that changes.
+vi.mock("@/ipc/api", async (importActual) => {
+  const actual = await importActual<typeof import("@/ipc/api")>();
+  const watch = { dashboard_watch: async () => 1, dashboard_unwatch: async () => {} };
+  return {
+    ...actual,
+    api: new Proxy(actual.api, { get: (target, prop) => Reflect.get(prop in watch ? watch : target, prop) }),
+  };
+});
+
+const { t, formatRelative } = await import("@/i18n");
 const { useVaultData } = await import("@/app/data");
+const { useApp } = await import("@/app/store");
+const { clearReadouts, dispatchDashboardEvent } = await import("@/features/dashboard/readings");
 const { ConfirmHost } = await import("@hatoba/ui");
 const { HostsPage } = await import("./HostsPage");
 const { useHostsUi } = await import("./ui");
@@ -17,6 +45,13 @@ let unmount: (() => void) | null = null;
 beforeEach(async () => {
   await act(() => useVaultData.getState().reload());
   useHostsUi.setState({ selection: [] });
+});
+afterEach(() => {
+  act(() => unmount?.());
+  unmount = null;
+});
+
+function mount() {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -32,11 +67,7 @@ beforeEach(async () => {
     root.unmount();
     host.remove();
   };
-});
-afterEach(() => {
-  act(() => unmount?.());
-  unmount = null;
-});
+}
 
 async function until<T>(find: () => T | null | undefined): Promise<T> {
   for (let i = 0; i < 200; i++) {
@@ -68,6 +99,8 @@ function rightClick(el: Element) {
 }
 
 describe("HostsPage selection", () => {
+  beforeEach(mount);
+
   it("selects no host until one is clicked, and none again after a click beside the rows", () => {
     expect(rows().length).toBeGreaterThan(4);
     expect(selected()).toEqual([]);
@@ -124,5 +157,102 @@ describe("HostsPage selection", () => {
     click(button(t("btn.delete"))!);
     await until(() => !ids().includes(all[0]) || null);
     expect(ids()).toEqual(all.slice(2));
+  });
+});
+
+describe("HostsPage clock", () => {
+  const prefs = useApp.getState().prefs;
+  beforeEach(() => {
+    // A fixed midday clock, so no tick here crosses midnight and turns a time into "yesterday".
+    const real = Date.now();
+    const noon = new Date(real).setHours(12, 0, 0, 0);
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"], now: noon });
+    // Keep each host's last connection as far back from the clock as the sample data has it.
+    const shift = <T extends { last_connected_at: number | null }>(h: T) =>
+      h.last_connected_at === null ? h : { ...h, last_connected_at: h.last_connected_at + noon - real };
+    const { hosts, telnetHosts } = useVaultData.getState();
+    useVaultData.setState({ hosts: hosts.map(shift), telnetHosts: telnetHosts.map(shift) });
+  });
+  afterEach(() => {
+    act(() => unmount?.());
+    unmount = null;
+    vi.useRealTimers();
+    clearReadouts();
+    useApp.setState({ prefs });
+  });
+
+  function show(patch: Partial<typeof prefs>) {
+    useApp.setState({ prefs: { ...prefs, host_probe: false, ...patch } });
+    mount();
+  }
+
+  /** How many hosts rendered during the tick, and how many of the listed hosts look different after it. */
+  function tick(ms: number) {
+    const before = rows().map((r) => r.outerHTML);
+    icons.renders = 0;
+    act(() => void vi.advanceTimersByTime(ms));
+    const after = rows().map((r) => r.outerHTML);
+    return { rendered: icons.renders, changed: before.filter((text, i) => text !== after[i]).length };
+  }
+
+  it("renders again only the rows whose last connection reads differently a minute later", () => {
+    show({ hosts_view: "list", hosts_stats: false });
+    const { rendered, changed } = tick(60_000);
+    expect(changed).toBeGreaterThan(0);
+    expect(changed).toBeLessThan(rows().length);
+    expect(rendered).toBe(changed);
+  });
+
+  it("renders again only the cards whose last connection reads differently a minute later", () => {
+    show({ hosts_view: "cards", hosts_stats: false });
+    const { rendered, changed } = tick(60_000);
+    expect(changed).toBeGreaterThan(0);
+    expect(changed).toBeLessThan(rows().length);
+    expect(rendered).toBe(changed);
+  });
+
+  it("works out each listed host's last connection once a tick in the list", () => {
+    show({ hosts_view: "list", hosts_stats: false });
+    const { hosts, telnetHosts } = useVaultData.getState();
+    const connected = [...hosts, ...telnetHosts].filter((h) => h.last_connected_at).length;
+    vi.mocked(formatRelative).mockClear();
+    tick(60_000);
+    expect(vi.mocked(formatRelative)).toHaveBeenCalledTimes(connected);
+  });
+
+  it("renders again with resource usage only the rows whose readings turn old", async () => {
+    show({ hosts_view: "list", hosts_stats: true });
+    const stats: ServerStatsView = {
+      cpu_percent: 10,
+      cpus: 4,
+      load: [0.5, 0.4, 0.3],
+      mem_total: 8,
+      mem_used: 2,
+      swap_total: 0,
+      swap_used: 0,
+      net_rx_rate: 100,
+      net_tx_rate: 50,
+      net_interfaces: ["eth0"],
+      disk_total: 100,
+      disk_used: 40,
+      disk_available: 55,
+      uptime_secs: 3600,
+      net_rx_total: 1000,
+      net_tx_total: 500,
+      mounts: [],
+    };
+    for (const h of useVaultData.getState().hosts) {
+      dispatchDashboardEvent({ kind: "reading", host_id: h.id, os: null, tab: false });
+      dispatchDashboardEvent({ kind: "stats", host_id: h.id, stats });
+    }
+    await act(() => new Promise((r) => setTimeout(r, 100)));
+
+    // With a reading every 3 s, a reading shows as old once it is 17 s old.
+    for (let i = 0; i < 3; i++) expect(tick(5000)).toEqual({ rendered: 0, changed: 0 });
+    const old = tick(5000);
+    expect(old.changed).toBeGreaterThan(0);
+    expect(old.changed).toBeLessThan(rows().length);
+    expect(old.rendered).toBe(old.changed);
+    expect(tick(5000)).toEqual({ rendered: 0, changed: 0 });
   });
 });
