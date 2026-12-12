@@ -30,13 +30,15 @@ interface TermSettingsState {
   reload(): Promise<void>;
 }
 
-export const useTermSettings = create<TermSettingsState>((set) => ({
+export const useTermSettings = create<TermSettingsState>((set, get) => ({
   settings: defaultTerminalSettings(useApp.getState().info.platform),
   appearanceTick: 0,
   reload: async () => {
     try {
       const { terminal } = await api.settings_get();
-      set({ settings: { ...defaultTerminalSettings(useApp.getState().info.platform), ...terminal } });
+      const settings = { ...defaultTerminalSettings(useApp.getState().info.platform), ...terminal };
+      // A new object with the same settings would set every open terminal's options again.
+      if (JSON.stringify(settings) !== JSON.stringify(get().settings)) set({ settings });
     } catch {
       /* locked or unavailable: keep what we have */
     }
@@ -120,10 +122,9 @@ export function watchTerminalAppearance() {
   useApp.subscribe((s, prev) => {
     if (prev.settingsOpen && !s.settingsOpen) reload();
   });
-  let lastSync = "";
-  void api.listen("sync://status", (status) => {
-    if (status.state === "idle" && lastSync !== "idle") reload();
-    lastSync = status.state;
+  // A pull or a write may have changed the synced terminal settings.
+  void api.listen("vault://changed", ({ scope }) => {
+    if (scope === "all") reload();
   });
   reload();
 }

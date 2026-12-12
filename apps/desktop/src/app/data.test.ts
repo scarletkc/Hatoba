@@ -46,3 +46,73 @@ describe("reloadHosts", () => {
     expect(useVaultData.getState().hosts.map((h) => h.id)).toEqual(["fresh"]);
   });
 });
+
+describe("reload", () => {
+  const settle = async (hosts: HostView[]) => {
+    for (let i = 0; i < 10 && backend.pending.length === 0; i++) await Promise.resolve();
+    backend.pending.shift()!(hosts);
+  };
+
+  it("reads once more for reloads asked during a read, however many", async () => {
+    useVaultData.getState().clear();
+    const first = useVaultData.getState().reload();
+    const second = useVaultData.getState().reload();
+    const third = useVaultData.getState().reload();
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    await settle([host("old")]);
+    await settle([host("new")]);
+    await first;
+    expect(backend.pending).toEqual([]);
+    expect(useVaultData.getState().hosts.map((h) => h.id)).toEqual(["new"]);
+  });
+
+  it("drops a read the vault data was cleared during, unless a reload asked again", async () => {
+    useVaultData.getState().clear();
+    const dropped = useVaultData.getState().reload();
+    useVaultData.getState().clear();
+    await settle([host("before-lock")]);
+    await dropped;
+    expect(useVaultData.getState().loaded).toBe(false);
+
+    const read = useVaultData.getState().reload();
+    useVaultData.getState().clear();
+    void useVaultData.getState().reload();
+    await settle([host("before-lock")]);
+    await settle([host("after-unlock")]);
+    await read;
+    expect(useVaultData.getState().hosts.map((h) => h.id)).toEqual(["after-unlock"]);
+  });
+
+  it("keeps the objects and the list of items that did not change", async () => {
+    useVaultData.getState().clear();
+    const first = useVaultData.getState().reload();
+    await settle([
+      { id: "a", name: "one" },
+      { id: "b", name: "two" },
+    ] as HostView[]);
+    await first;
+    const before = useVaultData.getState();
+
+    const same = useVaultData.getState().reload();
+    await settle([
+      { id: "a", name: "one" },
+      { id: "b", name: "two" },
+    ] as HostView[]);
+    await same;
+    expect(useVaultData.getState().hosts).toBe(before.hosts);
+    expect(useVaultData.getState().groups).toBe(before.groups);
+    expect(useVaultData.getState().tags).toBe(before.tags);
+
+    const renamed = useVaultData.getState().reload();
+    await settle([
+      { id: "a", name: "one" },
+      { id: "b", name: "renamed" },
+    ] as HostView[]);
+    await renamed;
+    const after = useVaultData.getState().hosts;
+    expect(after).not.toBe(before.hosts);
+    expect(after[0]).toBe(before.hosts[0]);
+    expect(after[1].name).toBe("renamed");
+  });
+});

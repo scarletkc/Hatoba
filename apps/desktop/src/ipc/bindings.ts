@@ -463,6 +463,7 @@ export const events = {
 	syncStatus: makeEvent<SyncStatus>("sync://status"),
 	transferProgress: makeEvent<TransferProgressEvent>("transfer://progress"),
 	trayUpdate: makeEvent<TrayUpdateEvent>("tray://update"),
+	vaultChanged: makeEvent<VaultChangedEvent>("vault://changed"),
 	vaultLocked: makeEvent<VaultLockedEvent>("vault://locked"),
 	windowChrome: makeEvent<WindowChromeEvent>("window://chrome"),
 	windowClosePrompt: makeEvent<ClosePromptEvent>("window://close-prompt"),
@@ -1207,6 +1208,13 @@ export type BuiltinSkillView = {
 	/**  The files besides `SKILL.md`, sorted by path. */
 	files: SkillFileView[],
 };
+
+/**  What a [`VaultChangedEvent`] may have changed. */
+export type ChangeScope = 
+/**  Anything the vault holds: a sync round pulled or resolved conflicts, or a write here. */
+"all" | 
+/**  Only the assistant's own items: conversations, their messages and memories. */
+"ai";
 
 /**
  *  What a program did through the `hatoba` command, newest first in Settings → General.
@@ -2583,6 +2591,14 @@ export type UpgradeWorkerAction = "upgrade" |
 "no_vault" | 
 /**  The Worker is newer than the bundled version: the upgrade stops. */
 "newer";
+
+/**
+ *  The vault's items changed, here or by a sync round. Sent apart from [`SyncStatus`], so a
+ *  round that brings nothing new makes the UI read nothing again.
+ */
+export type VaultChangedEvent = {
+	scope: ChangeScope,
+};
 
 export type VaultLockedEvent = {
 	reason: LockReason,

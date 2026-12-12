@@ -72,9 +72,13 @@ export function startForwardListeners() {
     if (host_id && useApp.getState().phase === "unlocked") openForwards(host_id);
   });
   void loadForwardRules();
-  // Read again when the hosts are: a sync may have brought forwards from another device.
+  // A sync may have brought forwards from another device, and deleting a host deletes its own.
+  void api.listen("vault://changed", ({ scope }) => {
+    if (scope === "all" && useApp.getState().phase === "unlocked") void loadForwardRules();
+  });
+  // An unlock reads the vault again.
   useVaultData.subscribe((s, prev) => {
-    if (s.hosts !== prev.hosts) void loadForwardRules();
+    if (s.loaded && !prev.loaded) void loadForwardRules();
   });
 }
 

@@ -39,8 +39,9 @@ const TEST_QUERY: &str = "Hatoba SSH client";
 struct AppEnv(AppHandle);
 
 impl AiEnv for AppEnv {
+    // The assistant writes only its own items here: conversations, messages and memories.
     fn changed(&self) {
-        sync::local_change(&self.0);
+        sync::local_ai_change(&self.0);
     }
 
     fn session(&self, session_id: &str) -> Option<Conn> {

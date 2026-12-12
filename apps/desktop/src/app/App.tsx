@@ -19,7 +19,6 @@ import { SessionDialogs } from "@/features/terminal/SessionDialogs";
 import { TerminalView } from "@/features/terminal/TerminalView";
 import { UnlockScreen } from "@/features/unlock/UnlockScreen";
 import { api } from "@/ipc/api";
-import type { SyncState } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { cx } from "@/lib/cx";
 import { applyZoom } from "@/lib/zoom";
@@ -219,8 +218,6 @@ function HomePage({ page }: { page: Page }) {
 }
 
 function useGlobalEvents() {
-  // The state of the last sync status, to tell when a round ends.
-  const lastSync = useRef<SyncState | null>(null);
   const chromePushed = useRef(false);
 
   useBackendEvent("vault://locked", ({ reason }) => {
@@ -232,16 +229,14 @@ function useGlobalEvents() {
     void useApp.getState().refreshVault();
   });
 
-  useBackendEvent("sync://status", (status) => {
-    useApp.getState().setSync(status);
-    // Pulls may have changed hosts, keys and settings; refresh what the UI shows. A round that
-    // fails after pulling has changed them too.
-    const roundEnded = lastSync.current === "syncing" && status.state !== "syncing";
-    lastSync.current = status.state;
-    if ((status.state === "idle" || roundEnded) && useApp.getState().phase === "unlocked") {
-      void useVaultData.getState().reload();
-      useApp.getState().refreshSynced();
-    }
+  // The status says nothing about the items: a round that brings nothing new reads nothing again.
+  useBackendEvent("sync://status", (status) => useApp.getState().setSync(status));
+
+  // A pull or a write here, the assistant's included, which settings panes may show.
+  useBackendEvent("vault://changed", ({ scope }) => {
+    if (useApp.getState().phase !== "unlocked") return;
+    if (scope === "all") void useVaultData.getState().reload();
+    useApp.getState().refreshSynced();
   });
 
   useBackendEvent("window://zoom", (zoom) => {

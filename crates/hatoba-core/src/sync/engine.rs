@@ -58,6 +58,16 @@ pub struct SyncReport {
     pub pending_after: u64,
 }
 
+impl SyncReport {
+    /// Whether the round changed what the vault holds: items pulled, or conflicts resolved, which
+    /// can add a conflict copy. A round that only pushed or found nothing new changed nothing the
+    /// UI shows.
+    #[must_use]
+    pub fn changed_items(&self) -> bool {
+        self.pulled > 0 || self.conflicts_resolved > 0
+    }
+}
+
 pub struct SyncEngine {
     vault: SharedVault,
     backend: Arc<dyn SyncBackend>,
@@ -97,7 +107,15 @@ impl SyncEngine {
     }
 
     pub async fn sync(&self) -> Result<SyncReport> {
-        sync_round(&self.vault, self.backend.as_ref(), &self.options).await
+        let mut report = SyncReport::default();
+        self.sync_into(&mut report).await?;
+        Ok(report)
+    }
+
+    /// Like [`Self::sync`], but counts into `report`, which keeps what a failed round already
+    /// applied: the pages it pulled stay in the vault.
+    pub async fn sync_into(&self, report: &mut SyncReport) -> Result<()> {
+        sync_round_into(&self.vault, self.backend.as_ref(), &self.options, report).await
     }
 }
 
@@ -121,6 +139,17 @@ pub async fn sync_round(
     backend: &dyn SyncBackend,
     options: &SyncOptions,
 ) -> Result<SyncReport> {
+    let mut report = SyncReport::default();
+    sync_round_into(vault, backend, options, &mut report).await?;
+    Ok(report)
+}
+
+pub(crate) async fn sync_round_into(
+    vault: &SharedVault,
+    backend: &dyn SyncBackend,
+    options: &SyncOptions,
+    report: &mut SyncReport,
+) -> Result<()> {
     let cancel = &options.cancel;
     with_vault(vault, cancel, |v| {
         if v.is_unlocked() {
@@ -129,8 +158,7 @@ pub async fn sync_round(
             Err(Error::Locked)
         }
     })?;
-    let mut report = SyncReport::default();
-    pull_all(vault, backend, options, &mut report).await?;
+    pull_all(vault, backend, options, report).await?;
     // Message parts of conversations deleted on either side, so their tombstones go out with
     // this round's push (§13.7). A failure here leaves the parts for the next round.
     with_vault(vault, cancel, |v| {
@@ -141,7 +169,7 @@ pub async fn sync_round(
         }
         Ok(())
     })?;
-    push_all(vault, backend, options, &mut report).await?;
+    push_all(vault, backend, options, report).await?;
     with_vault(vault, cancel, |v| {
         v.record_sync_completed()?;
         report.pending_after = v.pending_count();
@@ -156,7 +184,7 @@ pub async fn sync_round(
         pending = report.pending_after,
         "sync round finished"
     );
-    Ok(report)
+    Ok(())
 }
 
 async fn pull_all(

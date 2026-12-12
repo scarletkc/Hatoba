@@ -283,6 +283,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .events(collect_events![
             dto::VaultLockedEvent,
             dto::SyncStatus,
+            dto::VaultChangedEvent,
             dto::HostKeyPrompt,
             dto::AuthPrompt,
             dto::AuthBanner,
