@@ -101,6 +101,8 @@ interface AppState {
   lock(): Promise<void>;
 }
 
+let vaultReads = 0;
+
 export const useApp = create<AppState>((set, get) => ({
   phase: "boot",
   info: { version: "0.0.0", platform: "web", mica: false, local_user: "", device_name: "", package_manager: null },
@@ -132,8 +134,10 @@ export const useApp = create<AppState>((set, get) => ({
     return zoom;
   },
   refreshVault: async () => {
+    // Status reads run off the main thread and can finish out of order; keep the latest one asked for.
+    const mine = ++vaultReads;
     const vault = await api.vault_status();
-    set({ vault });
+    if (mine === vaultReads) set({ vault });
     return vault;
   },
   setSync: (sync) => set({ sync }),
