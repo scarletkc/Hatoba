@@ -1,4 +1,4 @@
-import { api } from "@/ipc/api";
+import { api, appError, toAppError } from "@/ipc/api";
 import { applyZoom } from "@/lib/zoom";
 import { applyPrefs, DEFAULT_PREFS, useApp } from "./store";
 import { useVaultData } from "./data";
@@ -25,7 +25,10 @@ export async function boot() {
     }
 
     const vault = await useApp.getState().refreshVault();
-    if (vault.state === "unlocked") await enterUnlocked();
+    if (vault.state === "unlocked")
+      await enterUnlocked().catch((e: unknown) => {
+        if (toAppError(e).code !== "cancelled") throw e;
+      });
     else if (vault.state === "uninitialized") {
       // A failure shows in its place, with a retry.
       await onboarding.load().catch(() => {});
@@ -38,8 +41,19 @@ export async function boot() {
   }
 }
 
-/** Also loads the workspace's code, which an unlock started loading as it began. */
+let locks = 0;
+
+/** Called for each lock the window hears of, so an unlock still loading doesn't open over it. */
+export function noteLocked() {
+  locks++;
+}
+
+/**
+ * Also loads the workspace's code, which an unlock started loading as it began. Throws a
+ * `cancelled` error, and leaves the lock screen up, when the vault locked meanwhile.
+ */
 export async function enterUnlocked() {
+  const locksBefore = locks;
   // A failure shows in its place, with a retry.
   const code = workspace.load().catch(() => {});
   await useVaultData.getState().reload();
@@ -49,6 +63,14 @@ export async function enterUnlocked() {
     /* sync status is optional */
   }
   await code;
-  void useApp.getState().refreshVault();
+  // The status covers a lock no listener heard: after a reload, boot runs before the app listens.
+  const vault = await useApp
+    .getState()
+    .refreshVault()
+    .catch(() => null);
+  if (locks !== locksBefore || (vault && vault.state !== "unlocked")) {
+    useApp.setState({ phase: "locked" });
+    throw appError("cancelled", "the vault locked while the workspace loaded");
+  }
   useApp.setState({ phase: "unlocked" });
 }

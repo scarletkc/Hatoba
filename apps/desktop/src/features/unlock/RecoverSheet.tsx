@@ -40,6 +40,8 @@ export function RecoverSheet({ onClose }: { onClose: () => void }) {
       pw.setConfirm("");
       await enterUnlocked();
     } catch (err) {
+      // The vault locked while the workspace loaded: the new password opens it from the lock screen.
+      if (toAppError(err).code === "cancelled") return onClose();
       if (toAppError(err).code === "wrong_recovery_code") setCodeError(errorMessage(t, err));
       else setError(errorMessage(t, err));
       setBusy(false);

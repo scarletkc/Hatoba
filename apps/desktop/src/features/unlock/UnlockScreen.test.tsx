@@ -11,6 +11,7 @@ const backend = vi.hoisted(() => ({
   status: null as unknown,
   pinError: null as unknown,
   biometricError: null as unknown,
+  enterError: null as unknown,
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
@@ -32,7 +33,12 @@ vi.mock("@/ipc/api", async (importActual) => ({
     },
   },
 }));
-vi.mock("@/app/boot", () => ({ enterUnlocked: async () => void backend.calls.push("unlocked") }));
+vi.mock("@/app/boot", () => ({
+  enterUnlocked: async () => {
+    backend.calls.push("unlocked");
+    if (backend.enterError) throw backend.enterError;
+  },
+}));
 vi.mock("@/app/parts", () => ({ workspace: { preload: () => void backend.calls.push("preload") } }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -52,6 +58,7 @@ afterEach(() => {
   backend.status = null;
   backend.pinError = null;
   backend.biometricError = null;
+  backend.enterError = null;
   vi.restoreAllMocks();
 });
 
@@ -121,6 +128,19 @@ describe("loading the workspace", () => {
     locked({ biometric_enabled: true });
     await act(async () => void show());
     expect(backend.calls).toEqual(["preload", "hello"]);
+  });
+
+  it("stays ready for the next unlock when the vault locks while the workspace loads", async () => {
+    locked({});
+    backend.enterError = { code: "cancelled", detail: "locked" };
+    show();
+    type(field(), "correct horse");
+    await submit();
+    expect(document.querySelector('[role="alert"]')!.textContent).toBe("");
+    backend.enterError = null;
+    type(field(), "correct horse");
+    await submit();
+    expect(backend.calls).toEqual(["preload", "password", "unlocked", "preload", "password", "unlocked"]);
   });
 
   it("waits for an unlock: the lock screen alone loads nothing", () => {

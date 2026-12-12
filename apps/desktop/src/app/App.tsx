@@ -9,6 +9,7 @@ import { applyZoom } from "@/lib/zoom";
 import { ClosePrompt, useTrayMenu } from "./ClosePrompt";
 import { ContextMenuHost } from "./ContextMenu";
 import { LoadFailed } from "./LoadFailed";
+import { noteLocked } from "./boot";
 import { onboarding, workspace } from "./parts";
 import { ResizeHandles } from "./ResizeHandles";
 import { useVaultData } from "./data";
@@ -84,6 +85,7 @@ function useGlobalEvents() {
   const chromePushed = useRef(false);
 
   useBackendEvent("vault://locked", ({ reason }) => {
+    noteLocked();
     // The readings are not kept behind the lock screen.
     clearReadouts();
     useApp.setState({ lockReason: reason });

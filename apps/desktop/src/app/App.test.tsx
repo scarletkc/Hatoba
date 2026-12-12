@@ -5,6 +5,10 @@ const seen = vi.hoisted(() => ({
   workspaceImports: 0,
   onboardingImports: 0,
   failWarm: 0,
+  warmCalls: 0,
+  /** Holds the workspace's code back until it settles. */
+  warmGate: null as Promise<void> | null,
+  listeners: {} as Record<string, (payload: unknown) => void>,
   unlockMounts: 0,
   unlockUnmounts: 0,
   vault: "locked" as VaultStatus["state"],
@@ -16,15 +20,20 @@ vi.mock("@/ipc/api", async (importActual) => ({
   api: new Proxy(
     {},
     {
-      get: (_target, name: string) => async () => {
-        seen.calls.push(name);
-        if (name === "listen") return () => {};
-        if (name === "app_info") return { platform: "windows", mica: false, version: "0.0.0" };
-        if (name === "prefs_get") return {};
-        if (name === "vault_status") return { state: seen.vault, retry_at: null };
-        if (name === "window_floating") return false;
-        return null;
-      },
+      get:
+        (_target, name: string) =>
+        async (...args: unknown[]) => {
+          seen.calls.push(name);
+          if (name === "listen") {
+            seen.listeners[args[0] as string] = args[1] as (payload: unknown) => void;
+            return () => {};
+          }
+          if (name === "app_info") return { platform: "windows", mica: false, version: "0.0.0" };
+          if (name === "prefs_get") return {};
+          if (name === "vault_status") return { state: seen.vault, retry_at: null };
+          if (name === "window_floating") return false;
+          return null;
+        },
     },
   ),
 }));
@@ -57,6 +66,8 @@ async function modules() {
     seen.workspaceImports++;
     return {
       warm: async () => {
+        seen.warmCalls++;
+        await seen.warmGate;
         if (seen.failWarm > 0) {
           seen.failWarm--;
           throw new Error("chunk failed");
@@ -97,6 +108,9 @@ beforeEach(() => {
     workspaceImports: 0,
     onboardingImports: 0,
     failWarm: 0,
+    warmCalls: 0,
+    warmGate: null,
+    listeners: {},
     unlockMounts: 0,
     unlockUnmounts: 0,
     vault: "locked",
@@ -134,33 +148,53 @@ describe("the lock screen", () => {
   });
 });
 
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
+}
+
 describe("entering the workspace", () => {
   it("waits for its code, so the first frame after the lock screen is the workspace", async () => {
     const m = await modules();
     await m.boot();
     await m.render();
-    await m.act(() => m.enterUnlocked());
+    const code = deferred();
+    seen.warmGate = code.promise;
+    seen.vault = "unlocked";
+    const entering = m.enterUnlocked();
+    await vi.waitFor(() => expect(seen.warmCalls).toBe(1));
+    expect(m.useApp.getState().phase).toBe("locked");
+    expect(m.part("unlock")).not.toBeNull();
+    expect(m.part("workspace")).toBeNull();
+    code.resolve();
+    await m.act(() => entering);
     expect(m.useApp.getState().phase).toBe("unlocked");
-    expect(m.workspace.current()).not.toBeNull();
     expect(m.part("unlock")).toBeNull();
     expect(m.part("workspace")).not.toBeNull();
     expect(seen.workspaceImports).toBe(1);
   });
 
-  it("offers a retry when its code doesn't load", async () => {
+  it("loads its code again after a failed preload, and offers a retry when that fails too", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const m = await modules();
     await m.boot();
     await m.render();
-    // The preload at the unlock and the load that follows fail; the retry gets the code.
-    seen.failWarm = 2;
+    // The preload, the load on entering and the workspace's own load fail; the retry gets it.
+    seen.failWarm = 3;
     m.workspace.preload();
+    // The load shares the preload's attempt, so this waits for it to fail.
+    await m.workspace.load().catch(() => {});
+    expect(seen.warmCalls).toBe(1);
+    seen.vault = "unlocked";
     await m.act(() => m.enterUnlocked());
     await vi.waitFor(() => expect(m.retry()).toBeDefined());
+    expect(seen.warmCalls).toBe(3);
     expect(m.useApp.getState().phase).toBe("unlocked");
     expect(m.part("workspace")).toBeNull();
     await m.act(async () => m.retry()!.click());
     await vi.waitFor(() => expect(m.part("workspace")).not.toBeNull());
+    expect(seen.warmCalls).toBe(4);
   });
 
   it("is where a reload of an unlocked window goes, without the lock screen", async () => {
@@ -171,6 +205,45 @@ describe("entering the workspace", () => {
     await m.render();
     expect(m.part("workspace")).not.toBeNull();
     expect(seen.unlockMounts).toBe(0);
+  });
+});
+
+describe("a lock while the workspace's code loads", () => {
+  it("keeps the lock screen up", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    const code = deferred();
+    seen.warmGate = code.promise;
+    // The status still reads unlocked: the event alone has to stop the workspace.
+    seen.vault = "unlocked";
+    const entering = m.enterUnlocked();
+    await vi.waitFor(() => expect(seen.warmCalls).toBe(1));
+    m.act(() => seen.listeners["vault://locked"]!({ reason: "sleep" }));
+    code.resolve();
+    await m.act(() => expect(entering).rejects.toMatchObject({ code: "cancelled" }));
+    expect(m.useApp.getState().phase).toBe("locked");
+    expect(m.useApp.getState().lockReason).toBe("sleep");
+    expect(m.part("unlock")).not.toBeNull();
+    expect([seen.unlockMounts, seen.unlockUnmounts]).toEqual([1, 0]);
+  });
+
+  it("keeps the lock screen up after a reload, before anything listens", async () => {
+    const failed = vi.spyOn(console, "error");
+    seen.vault = "unlocked";
+    const code = deferred();
+    seen.warmGate = code.promise;
+    const m = await modules();
+    const booting = m.boot();
+    await vi.waitFor(() => expect(seen.warmCalls).toBe(1));
+    seen.vault = "locked";
+    code.resolve();
+    await booting;
+    expect(m.useApp.getState().phase).toBe("locked");
+    // Not taken for a failed boot, which would drop the preferences.
+    expect(failed).not.toHaveBeenCalled();
+    await m.render();
+    expect(m.part("unlock")).not.toBeNull();
   });
 });
 
