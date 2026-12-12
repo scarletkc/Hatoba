@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { Button, Callout, ErrorText, FooterSpacer } from "@hatoba/ui";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
+import { workspace } from "@/app/parts";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { NewPasswordFields, useNewPassword } from "./PasswordStrength";
@@ -26,6 +27,8 @@ export function CreatePassword({
     if (!pw.valid || busy) return;
     setBusy(true);
     setError(null);
+    // Only code, while the vault is made: the recovery code's step leaves time for it.
+    workspace.preload();
     try {
       const code = await api.vault_create(pw.password);
       pw.setPassword("");

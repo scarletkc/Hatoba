@@ -7,7 +7,10 @@ import { detachSlot, openNotified, reloadAll, reloadSlot, resetForLock } from ".
 import { applyMcpStatus, loadMcp, resetMcp, useMcp } from "./mcp";
 import { useAi } from "./store";
 
-/** Mounted once at the top of the app, so it also runs while the panel is closed and behind the lock screen. */
+/**
+ * Mounted once in the workspace, which stays mounted behind the lock screen, so it also runs while
+ * the panel is closed and after a lock.
+ */
 export function useAiLifecycle() {
   const phase = useApp((st) => st.phase);
 

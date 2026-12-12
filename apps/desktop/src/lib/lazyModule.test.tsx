@@ -101,6 +101,17 @@ describe("useLazyModule", () => {
     expect(load).toHaveBeenCalledTimes(2);
   });
 
+  it("drops the failure when another load brings the module", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { load } = importer(1);
+    const part = lazyModule(load);
+    const view = mount(part, true);
+    await view.ready;
+    await vi.waitFor(() => expect(view.host.textContent).toBe("retry"));
+    await act(async () => void (await part.load()));
+    expect(view.host.textContent).toBe("part");
+  });
+
   it("tries again on its own when needed again after a failure", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { load } = importer(1);

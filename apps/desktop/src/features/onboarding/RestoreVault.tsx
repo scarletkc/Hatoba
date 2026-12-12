@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, ErrorText, FooterSpacer, Icon, Segmented, StatusLine, TextField } from "@hatoba/ui";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
+import { workspace } from "@/app/parts";
 import { useT } from "@/i18n";
 import { api, appError } from "@/ipc/api";
 import type { SyncConfigInput } from "@/ipc/types";
@@ -225,6 +226,7 @@ export function RestorePassword({
     if (!password || busy) return;
     setBusy(true);
     setError(null);
+    workspace.preload();
     try {
       await api.vault_restore_from_cloud(config, password);
       setPassword("");

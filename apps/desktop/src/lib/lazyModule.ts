@@ -65,5 +65,5 @@ export function useLazyModule<M>(lazy: LazyModule<M>, needed: boolean) {
     };
   }, [lazy, needed, module, failed]);
 
-  return { module, failed: failed && needed, retry: () => setFailed(false) };
+  return { module, failed: failed && needed && !module, retry: () => setFailed(false) };
 }
