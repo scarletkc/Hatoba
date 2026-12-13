@@ -12,6 +12,7 @@ test("Rust sources, manifests and the files they read need the Rust jobs", () =>
     "apps/desktop/src-tauri/tauri.conf.json",
     "apps/desktop/src/ipc/bindings.ts",
     "workers/sync/migrations/0001_init.sql",
+    "skills/hatoba-cli/SKILL.md",
     "scripts/ci/comment-width.mjs",
     "scripts/ci/changes.mjs",
     "scripts/lib/git.mjs",

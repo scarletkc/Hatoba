@@ -5,6 +5,7 @@ import {
   Icon,
   Menu,
   PopupSelect,
+  StatusLine,
   Switch,
   controlStyles,
   toast,
@@ -184,6 +185,7 @@ function LanguageRow() {
 }
 
 const SKILL_INSTALL = "npx skills add scarletkc/Hatoba --skill hatoba-cli -g";
+const SKILL_UPDATE = "npx skills update hatoba-cli -g";
 
 /** The command lives in the system, so the rows ask the backend for its state. */
 function CliCommandRows() {
@@ -225,9 +227,9 @@ function CliCommandRows() {
     }
   };
 
-  const copySkillInstall = async () => {
+  const copySkillCommand = async (command: string) => {
     try {
-      await copyText(SKILL_INSTALL);
+      await copyText(command);
       toast(t("btn.copied"), "success");
     } catch {
       toast(t("err.internal"), "error");
@@ -283,14 +285,28 @@ function CliCommandRows() {
         <SettingRow
           label={t("settings.cliAccess.skill")}
           hint={
-            <>
-              {t("settings.cliAccess.skill.hint")}
-              <br />
-              <span className={cx(s.command, "selectable")}>{SKILL_INSTALL}</span>
-            </>
+            cli.skill_outdated ? (
+              <>
+                <StatusLine tone="neutral" icon="arrow-circle-up">
+                  {t("settings.cliAccess.skill.outdated")}
+                </StatusLine>
+                <span className={cx(s.command, "selectable")}>{SKILL_UPDATE}</span>
+              </>
+            ) : (
+              <>
+                {t("settings.cliAccess.skill.hint")}
+                <br />
+                <span className={cx(s.command, "selectable")}>{SKILL_INSTALL}</span>
+              </>
+            )
           }
         >
-          <Button onClick={() => void copySkillInstall()}>{t("settings.about.copyCommand")}</Button>
+          <Button
+            variant={cli.skill_outdated ? "primary" : undefined}
+            onClick={() => void copySkillCommand(cli.skill_outdated ? SKILL_UPDATE : SKILL_INSTALL)}
+          >
+            {t("settings.about.copyCommand")}
+          </Button>
         </SettingRow>
       )}
       {cli?.enabled && cli.access && <CliActivityList />}

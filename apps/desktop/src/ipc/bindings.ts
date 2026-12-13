@@ -1266,6 +1266,12 @@ export type CliCommandView = {
 	 *  on.
 	 */
 	access: boolean,
+	/**
+	 *  An installed copy of `hatoba-cli` under `~/.agents/skills/hatoba-cli` or Claude Code's
+	 *  global skills directory (`$CLAUDE_CONFIG_DIR/skills/hatoba-cli`, defaulting to
+	 *  `~/.claude/skills/hatoba-cli`) is older than this version's.
+	 */
+	skill_outdated: boolean,
 };
 
 /**

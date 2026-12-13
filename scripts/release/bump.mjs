@@ -1,9 +1,10 @@
 // With --worker, sets the sync Worker version instead, which a change to the Worker raises.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { SKILL_FILE, previousRelease, setSkillVersion, skillChangedSince } from "./notes.mjs";
 import {
   NOTES_DIR,
   ROOT,
@@ -15,6 +16,21 @@ import {
 } from "./version.mjs";
 
 const MODELS_DEV_SNAPSHOT = "crates/hatoba-ai/src/models/models-dev.json";
+
+/**
+ * Raises `metadata.hatoba-version` in `skills/hatoba-cli/SKILL.md` only when the skill itself
+ * substantively changed since the previous release, so unchanged releases never mark existing
+ * installations out of date.
+ */
+export function planSkillBump(root, changes, version) {
+  const previous = previousRelease(version, root);
+  if (previous === null || !skillChangedSince(previous, root)) return null;
+  const current = readFileSync(join(root, SKILL_FILE), "utf8");
+  const updated = setSkillVersion(current, version);
+  if (updated === current) return null;
+  changes.set(SKILL_FILE, updated);
+  return SKILL_FILE;
+}
 
 export function planNote(root, changes, version, title) {
   const heading = title.trim();
@@ -41,6 +57,7 @@ function main() {
   const current = readVersion(ROOT, files);
   const version = nextVersion(current, positionals[0] ?? "patch");
   const changes = planBump(ROOT, version, files);
+  if (!values.worker) planSkillBump(ROOT, changes, version);
   const note = values.note === undefined ? null : planNote(ROOT, changes, version, values.note);
   const dryRun = values["dry-run"];
   for (const [path, contents] of changes) {

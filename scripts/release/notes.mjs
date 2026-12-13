@@ -1,9 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ROOT, git } from "../lib/git.mjs";
+import { ROOT, git, gitRaw } from "../lib/git.mjs";
 import { CHECKSUMS, LATEST, installerNames } from "./installers.mjs";
 import { releaseTarget } from "./target.mjs";
-import { NOTES_DIR, VERSION, compareVersions, isPrerelease } from "./version.mjs";
+import { NOTES_DIR, VERSION, compareVersions, isPrerelease, parseVersion } from "./version.mjs";
+
+const SKILL_DIR = "skills/hatoba-cli";
+export const SKILL_FILE = `${SKILL_DIR}/SKILL.md`;
+const SKILL_UPDATE_COMMAND = "npx skills update hatoba-cli -g";
 
 export function handwrittenNote(version, root = ROOT) {
   const path = `${NOTES_DIR}/${version}.md`;
@@ -110,6 +114,105 @@ function installSection(version) {
   ].join("\n\n");
 }
 
+function splitFrontmatter(text) {
+  const normalized = text.replaceAll("\r\n", "\n");
+  if (!normalized.startsWith("---\n")) return null;
+  const lines = normalized.split("\n");
+  const end = lines.findIndex((line, i) => i > 0 && (line === "---" || line === "..."));
+  if (end === -1) return null;
+  return { lines: lines.slice(1, end), rest: lines.slice(end).join("\n") };
+}
+
+const METADATA_HEADER = /^metadata:\s*$/;
+const INLINE_METADATA_VERSION = /^metadata:\s*\{[^}]*hatoba-version:\s*(?:"([^"]*)"|'([^']*)'|([^\s,}]+))/;
+const HATOBA_VERSION_LINE = /^(\s+hatoba-version:\s*)(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/;
+
+function locateSkillMetadata(lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    if (METADATA_HEADER.test(lines[i])) {
+      let end = i + 1;
+      let versionIndex = -1;
+      let version = null;
+      while (end < lines.length && !/^\S/.test(lines[end])) {
+        if (versionIndex === -1) {
+          const match = HATOBA_VERSION_LINE.exec(lines[end]);
+          if (match) {
+            versionIndex = end;
+            version = match[2] ?? match[3] ?? match[4] ?? null;
+          }
+        }
+        end += 1;
+      }
+      return { start: i, end, versionIndex, version };
+    }
+    const inline = INLINE_METADATA_VERSION.exec(lines[i]);
+    if (inline) {
+      return {
+        start: i,
+        end: i + 1,
+        versionIndex: -1,
+        version: inline[1] ?? inline[2] ?? inline[3] ?? null,
+      };
+    }
+  }
+  return { start: -1, end: -1, versionIndex: -1, version: null };
+}
+
+export function readSkillVersion(text) {
+  const fm = splitFrontmatter(text);
+  if (fm === null) return null;
+  return locateSkillMetadata(fm.lines).version;
+}
+
+export function setSkillVersion(text, version) {
+  parseVersion(version);
+  const fm = splitFrontmatter(text);
+  if (fm === null) throw new Error(`${SKILL_FILE} has no YAML frontmatter.`);
+  const lines = [...fm.lines];
+  const meta = locateSkillMetadata(lines);
+  if (meta.versionIndex !== -1) {
+    lines[meta.versionIndex] = lines[meta.versionIndex].replace(HATOBA_VERSION_LINE, `$1"${version}"`);
+  } else if (meta.start !== -1 && METADATA_HEADER.test(lines[meta.start])) {
+    lines.splice(meta.start + 1, 0, `  hatoba-version: "${version}"`);
+  } else {
+    lines.push("metadata:", `  hatoba-version: "${version}"`);
+  }
+  return `---\n${lines.join("\n")}\n${fm.rest}`;
+}
+
+export function stripSkillVersion(text) {
+  const fm = splitFrontmatter(text);
+  if (fm === null) return text.replaceAll("\r\n", "\n");
+  const lines = [...fm.lines];
+  const meta = locateSkillMetadata(lines);
+  if (meta.start !== -1 && METADATA_HEADER.test(lines[meta.start])) {
+    const kept = lines.slice(meta.start + 1, meta.end).filter((line) => !HATOBA_VERSION_LINE.test(line));
+    if (kept.every((line) => line.trim() === "")) {
+      lines.splice(meta.start, meta.end - meta.start);
+    } else {
+      lines.splice(meta.start + 1, meta.end - meta.start - 1, ...kept);
+    }
+  }
+  return `---\n${lines.join("\n")}\n${fm.rest}`;
+}
+
+export function skillChangedSince(tag, root = ROOT) {
+  const paths = git(["diff", "--name-only", `${tag}..HEAD`, "--", SKILL_DIR], root)
+    .split("\n")
+    .filter(Boolean);
+  for (const path of paths) {
+    if (path !== SKILL_FILE) return true;
+    try {
+      const before = gitRaw(["show", `${tag}:${SKILL_FILE}`], root, { stderr: "ignore" });
+      const after = gitRaw(["show", `HEAD:${SKILL_FILE}`], root, { stderr: "ignore" });
+      if (stripSkillVersion(before) !== stripSkillVersion(after)) return true;
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function composeNotes(version, repository, root = ROOT) {
   const { tag } = releaseTarget(version, root);
   const note = handwrittenNote(version, root);
@@ -118,6 +221,21 @@ export function composeNotes(version, repository, root = ROOT) {
     throw new Error(
       `${NOTES_DIR}/${version}.md is missing. With no earlier release to list changes from, the release notes come only from that file; create it with a '## <title>' heading and a body.`,
     );
+  }
+  if (previous !== null && skillChangedSince(previous, root)) {
+    const skillVersion = existsSync(join(root, SKILL_FILE))
+      ? readSkillVersion(readFileSync(join(root, SKILL_FILE), "utf8"))
+      : null;
+    if (skillVersion !== version) {
+      throw new Error(
+        `${SKILL_DIR} changed since ${previous}, so ${SKILL_FILE} must set metadata.hatoba-version to "${version}" (found ${skillVersion ?? "none"}). Run \`node scripts/release/bump.mjs\` or update it.`,
+      );
+    }
+    if (note === null || !note.includes(SKILL_UPDATE_COMMAND)) {
+      throw new Error(
+        `${SKILL_DIR} changed since ${previous}. Explain what agents now do differently in ${NOTES_DIR}/${version}.md and include \`${SKILL_UPDATE_COMMAND}\`.`,
+      );
+    }
   }
   const parts = [...(note ? [note] : []), installSection(version)];
   if (previous !== null) parts.push(changelog(previous, tag, repository, root));

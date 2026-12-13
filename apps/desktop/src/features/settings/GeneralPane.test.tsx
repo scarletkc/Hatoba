@@ -1,0 +1,108 @@
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { CliCommandView } from "@/ipc/types";
+
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
+vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+
+const copyText = vi.fn(async () => {});
+vi.mock("@/features/keys/clipboard", () => ({ copyText }));
+
+const cliCommandGet = vi.fn<() => Promise<CliCommandView>>();
+vi.mock("@/ipc/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/ipc/api")>();
+  return {
+    ...actual,
+    api: new Proxy(actual.api, {
+      get(target, prop, receiver) {
+        if (prop === "cli_command_get") return cliCommandGet;
+        return Reflect.get(target, prop, receiver);
+      },
+    }),
+  };
+});
+
+const { t } = await import("@/i18n");
+const { GeneralPane } = await import("./GeneralPane");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let unmount: (() => void) | null = null;
+afterEach(() => {
+  act(() => unmount?.());
+  unmount = null;
+  cliCommandGet.mockReset();
+  copyText.mockClear();
+});
+
+function renderGeneralPane() {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  act(() => root.render(<GeneralPane />));
+  unmount = () => {
+    root.unmount();
+    host.remove();
+  };
+  return host;
+}
+
+async function until<T>(find: () => T | null | undefined | false): Promise<T> {
+  for (let i = 0; i < 200; i++) {
+    const found = find();
+    if (found) return found;
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+  }
+  throw new Error("not found in time");
+}
+
+describe("GeneralPane skill row", () => {
+  it("shows the install command when the skill is not outdated", async () => {
+    cliCommandGet.mockResolvedValue({
+      enabled: true,
+      location: "/usr/local/bin/hatoba",
+      on_path: true,
+      access: true,
+      skill_outdated: false,
+    });
+
+    const host = renderGeneralPane();
+    await until(() => host.textContent?.includes("npx skills add scarletkc/Hatoba --skill hatoba-cli -g"));
+    expect(host.textContent).not.toContain("npx skills update hatoba-cli -g");
+    expect(host.textContent).not.toContain(t("settings.cliAccess.skill.outdated"));
+    expect(host.querySelector(".ph-arrow-circle-up")).toBeNull();
+    const copyButton = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === t("settings.about.copyCommand"),
+    );
+    expect(copyButton).toBeTruthy();
+    expect(copyButton?.className).not.toMatch(/primary/);
+  });
+
+  it("says the skill is out of date and copies the update command when outdated", async () => {
+    cliCommandGet.mockResolvedValue({
+      enabled: true,
+      location: "/usr/local/bin/hatoba",
+      on_path: true,
+      access: true,
+      skill_outdated: true,
+    });
+
+    const host = renderGeneralPane();
+    await until(() => host.textContent?.includes(t("settings.cliAccess.skill")));
+    expect(host.textContent).toContain(t("settings.cliAccess.skill.outdated"));
+    expect(host.textContent).toContain("npx skills update hatoba-cli -g");
+    expect(host.textContent).not.toContain("npx skills add scarletkc/Hatoba --skill hatoba-cli -g");
+    expect(host.querySelector(".ph-arrow-circle-up")).not.toBeNull();
+
+    const copyButton = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === t("settings.about.copyCommand"),
+    );
+    expect(copyButton).toBeTruthy();
+    expect(copyButton?.className).toMatch(/primary/);
+    await act(async () => {
+      copyButton?.click();
+    });
+    expect(copyText).toHaveBeenCalledWith("npx skills update hatoba-cli -g");
+  });
+});
