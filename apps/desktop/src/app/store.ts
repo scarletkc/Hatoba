@@ -105,7 +105,15 @@ let vaultReads = 0;
 
 export const useApp = create<AppState>((set, get) => ({
   phase: "boot",
-  info: { version: "0.0.0", platform: "web", mica: false, local_user: "", device_name: "", package_manager: null },
+  info: {
+    version: "0.0.0",
+    platform: "web",
+    mica: false,
+    local_user: "",
+    device_name: "",
+    package_manager: null,
+    zoom: null,
+  },
   floating: false,
   prefs: DEFAULT_PREFS,
   zoom: { zoom: 100, max: 200 },

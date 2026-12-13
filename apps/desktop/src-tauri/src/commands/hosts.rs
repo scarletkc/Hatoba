@@ -12,6 +12,7 @@ use zeroize::Zeroizing;
 use crate::convert::{group_view, group_views, host_view, host_views};
 use crate::dto::{
     AuthKind, GroupInput, GroupView, HostInput, HostView, ProbeResult, ProxyMode, TagCount,
+    WorkspaceSnapshot,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::AppState;
@@ -162,6 +163,12 @@ pub fn host_from_input(
         updated_at: 0,
         env,
     })
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn workspace_snapshot(state: State<'_, AppState>) -> AppResult<WorkspaceSnapshot> {
+    state.with_unlocked(|v| Ok(crate::convert::workspace_snapshot(v)))
 }
 
 #[tauri::command]

@@ -24,13 +24,34 @@ let generation = 0;
 let reading: Promise<void> | null = null;
 let again = false;
 
+function equal(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!equal(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  const keys = Object.keys(ao);
+  if (keys.length !== Object.keys(bo).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!Object.prototype.hasOwnProperty.call(bo, k) || !equal(ao[k], bo[k])) return false;
+  }
+  return true;
+}
+
 /** Keeps the previous object of an item that has not changed, so rows of it do not render again. */
 function reuse<T extends { id: string }>(prev: T[], next: T[]): T[] {
+  if (prev.length === 0) return next.length === 0 ? prev : next;
   const old = new Map(prev.map((x) => [x.id, x]));
   let same = prev.length === next.length;
   const merged = next.map((x, i) => {
     const before = old.get(x.id);
-    if (before && JSON.stringify(before) === JSON.stringify(x)) {
+    if (before && equal(before, x)) {
       if (prev[i] !== before) same = false;
       return before;
     }
@@ -41,7 +62,11 @@ function reuse<T extends { id: string }>(prev: T[], next: T[]): T[] {
 }
 
 function reuseTags(prev: TagCount[], next: TagCount[]): TagCount[] {
-  return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+  if (prev.length !== next.length) return next;
+  for (let i = 0; i < prev.length; i++) {
+    if (prev[i].name !== next[i].name || prev[i].count !== next[i].count) return next;
+  }
+  return prev;
 }
 
 export const useVaultData = create<VaultData>((set, get) => {
@@ -49,14 +74,7 @@ export const useVaultData = create<VaultData>((set, get) => {
     do {
       again = false;
       const started = ++generation;
-      const [hosts, telnetHosts, groups, tags, keys, proxies] = await Promise.all([
-        api.hosts_list(),
-        api.telnet_hosts_list(),
-        api.groups_list(),
-        api.tags_list(),
-        api.keys_list(),
-        api.proxies_list(),
-      ]);
+      const { hosts, telnet_hosts: telnetHosts, groups, tags, keys, proxies } = await api.workspace_snapshot();
       // Cleared meanwhile: drop it, and read again only if a reload asked since.
       if (started !== generation) continue;
       const prev = get();

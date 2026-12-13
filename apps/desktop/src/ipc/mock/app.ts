@@ -75,6 +75,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
       local_user: "demo",
       device_name: platform === "macos" ? "Demo-MacBook" : "DEMO-PC",
       package_manager: packageManager,
+      zoom: null,
     }),
     launch_take: async () => {
       needUnlocked();

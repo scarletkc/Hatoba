@@ -82,6 +82,7 @@ export const commands = {
 	pinDisable: () => __TAURI_INVOKE<null>("pin_disable"),
 	/**  On, the vault key it wraps goes to the OS credential store; off, it is removed there. */
 	pinSetPersist: (persist: boolean) => __TAURI_INVOKE<null>("pin_set_persist", { persist }),
+	workspaceSnapshot: () => __TAURI_INVOKE<WorkspaceSnapshot>("workspace_snapshot"),
 	hostsList: () => __TAURI_INVOKE<HostView[]>("hosts_list"),
 	hostGet: (id: string) => __TAURI_INVOKE<HostView>("host_get", { id }),
 	hostSave: (input: HostInput) => __TAURI_INVOKE<HostView>("host_save", { input }),
@@ -1133,6 +1134,8 @@ export type AppInfo = {
 	device_name: string,
 	/**  Its presence turns the in-app update off; `None` for the installers from the GitHub release. */
 	package_manager: PackageManager | null,
+	/**  The zoom already applied to the main window, so startup does not apply it a second time. */
+	zoom: ZoomView | null,
 };
 
 export type Appearance = "system" | "light" | "dark";
@@ -2653,6 +2656,16 @@ export type WorkerUpdateKind =
 "required" | 
 /**  A newer `api` than this app speaks: sync is paused until Hatoba is updated. */
 "app_required";
+
+/**  Every list the workspace holds in memory, read in one pass under a single vault lock. */
+export type WorkspaceSnapshot = {
+	hosts: HostView[],
+	telnet_hosts: TelnetHostView[],
+	groups: GroupView[],
+	tags: TagCount[],
+	keys: KeyView[],
+	proxies: ProxyView[],
+};
 
 /**  Also sent as `window://zoom` when the window moves to a screen that changes it. */
 export type ZoomView = {

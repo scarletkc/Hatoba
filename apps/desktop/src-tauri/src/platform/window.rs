@@ -142,12 +142,19 @@ pub fn apply_zoom(window: &WebviewWindow, percent: u32) -> tauri::Result<ZoomVie
     if !window.is_maximized()? && !window.is_fullscreen()? {
         grow_to(window, monitor.as_ref(), (min_w, min_h))?;
     }
-    Ok(ZoomView { zoom, max })
+    let view = ZoomView { zoom, max };
+    *CURRENT_ZOOM.lock_unpoisoned() = Some(view);
+    Ok(view)
 }
 
 type ScreenKey = (i32, i32, u32, u32, u64);
 
 static ZOOM_SCREEN: std::sync::Mutex<Option<ScreenKey>> = std::sync::Mutex::new(None);
+static CURRENT_ZOOM: std::sync::Mutex<Option<ZoomView>> = std::sync::Mutex::new(None);
+
+pub fn current_zoom() -> Option<ZoomView> {
+    *CURRENT_ZOOM.lock_unpoisoned()
+}
 
 fn screen_key(m: &Monitor) -> ScreenKey {
     let area = m.work_area();

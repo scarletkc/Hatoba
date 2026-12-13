@@ -1,6 +1,6 @@
 //! The boundary where secret fields are dropped (spec §10.1).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use hatoba_core::model::{
     Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, Proxy, SshKey, TelnetHost,
@@ -11,7 +11,7 @@ use hatoba_ssh::ServerStats;
 
 use crate::dto::{
     AuthKind, GroupView, HostEnvVar, HostView, KeyView, MountView, ProxyMode, ProxyView,
-    ServerStatsView, TelnetHostView,
+    ServerStatsView, TagCount, TelnetHostView, WorkspaceSnapshot,
 };
 
 pub fn host_view(id: &str, host: &Host, vault: &Vault) -> HostView {
@@ -377,6 +377,114 @@ fn is_encrypted_openssh(pem: &str) -> bool {
     rest.get(4..4 + len).is_some_and(|cipher| cipher != b"none")
 }
 
+/// Builds every workspace list in a single pass over `vault.items()` with one local-state query,
+/// producing the same views and sort order as the individual `*_list` commands.
+pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
+    let local = vault.all_local_state();
+    let mut hosts = Vec::new();
+    let mut telnet_hosts = Vec::new();
+    let mut groups = Vec::new();
+    let mut tag_counts: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut used_by_key: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut hosts_by_proxy: HashMap<&str, (Vec<String>, Vec<String>)> = HashMap::new();
+    let mut raw_keys: Vec<(&str, &SshKey)> = Vec::new();
+    let mut raw_proxies: Vec<(&str, &Proxy)> = Vec::new();
+
+    for (id, item) in vault.items() {
+        match item {
+            Item::Host(h) => {
+                hosts.push(host_view_with_local(id, h, local.get(id)));
+                for tag in &h.tags {
+                    *tag_counts.entry(tag.as_str()).or_default() += 1;
+                }
+                if let HostAuth::Key { key_id } = &h.auth {
+                    used_by_key
+                        .entry(key_id.as_str())
+                        .or_default()
+                        .push(id.to_owned());
+                }
+                if let Some(proxy_id) = h.proxy.proxy_id() {
+                    hosts_by_proxy
+                        .entry(proxy_id)
+                        .or_default()
+                        .0
+                        .push(id.to_owned());
+                }
+            }
+            Item::TelnetHost(h) => {
+                telnet_hosts.push(telnet_host_view_with_local(
+                    id,
+                    h,
+                    local.get(id).and_then(|s| s.last_connected_at),
+                ));
+                for tag in &h.tags {
+                    *tag_counts.entry(tag.as_str()).or_default() += 1;
+                }
+                if let Some(proxy_id) = h.proxy.proxy_id() {
+                    hosts_by_proxy
+                        .entry(proxy_id)
+                        .or_default()
+                        .1
+                        .push(id.to_owned());
+                }
+            }
+            Item::Group(g) => {
+                groups.push(group_view_with_local(
+                    id,
+                    g,
+                    local.get(id).is_none_or(LocalItemState::dashboard_shown),
+                ));
+            }
+            Item::Key(k) => raw_keys.push((id, k)),
+            Item::Proxy(p) => raw_proxies.push((id, p)),
+            _ => {}
+        }
+    }
+
+    hosts.sort_by_cached_key(|h| h.name.to_lowercase());
+    telnet_hosts.sort_by_cached_key(|h| h.name.to_lowercase());
+    groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
+
+    let mut tags: Vec<TagCount> = tag_counts
+        .into_iter()
+        .map(|(name, count)| TagCount {
+            name: name.to_owned(),
+            count,
+        })
+        .collect();
+    tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+
+    let mut keys: Vec<KeyView> = raw_keys
+        .into_iter()
+        .map(|(id, key)| key_view_with_used_by(id, key, used_by_key.remove(id).unwrap_or_default()))
+        .collect();
+    keys.sort_by_cached_key(|k| k.name.to_lowercase());
+
+    let mut proxies: Vec<ProxyView> = raw_proxies
+        .into_iter()
+        .map(|(id, proxy)| {
+            let host_ids = match hosts_by_proxy.remove(id) {
+                Some((mut ssh, telnet)) => {
+                    ssh.extend(telnet);
+                    ssh
+                }
+                None => Vec::new(),
+            };
+            proxy_view_with_hosts(id, proxy, host_ids)
+        })
+        .collect();
+    proxies.sort_by_cached_key(|p| p.name.to_lowercase());
+
+    WorkspaceSnapshot {
+        hosts,
+        telnet_hosts,
+        groups,
+        tags,
+        keys,
+        proxies,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,6 +641,38 @@ mod tests {
         assert_eq!(
             serde_json::to_value(proxy_views(&vault)).unwrap(),
             serde_json::to_value(expected_proxies).unwrap()
+        );
+
+        let snap = workspace_snapshot(&vault);
+        let mut sorted_hosts = host_views(&vault);
+        sorted_hosts.sort_by_cached_key(|h| h.name.to_lowercase());
+        let mut sorted_telnet = telnet_host_views(&vault);
+        sorted_telnet.sort_by_cached_key(|h| h.name.to_lowercase());
+        let mut sorted_groups = group_views(&vault);
+        sorted_groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
+        let mut sorted_keys = key_views(&vault);
+        sorted_keys.sort_by_cached_key(|k| k.name.to_lowercase());
+        let mut sorted_proxies = proxy_views(&vault);
+        sorted_proxies.sort_by_cached_key(|p| p.name.to_lowercase());
+        assert_eq!(
+            serde_json::to_value(&snap.hosts).unwrap(),
+            serde_json::to_value(&sorted_hosts).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&snap.telnet_hosts).unwrap(),
+            serde_json::to_value(&sorted_telnet).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&snap.groups).unwrap(),
+            serde_json::to_value(&sorted_groups).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&snap.keys).unwrap(),
+            serde_json::to_value(&sorted_keys).unwrap()
+        );
+        assert_eq!(
+            serde_json::to_value(&snap.proxies).unwrap(),
+            serde_json::to_value(&sorted_proxies).unwrap()
         );
     }
 }
