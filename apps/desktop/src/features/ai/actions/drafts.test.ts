@@ -267,6 +267,28 @@ describe("per-conversation drafts", () => {
     expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "", extras: [] });
   });
 
+  it("keeps a conversation's draft when deletion fails (open or offscreen)", async () => {
+    const aExtras = [{ id: "x1", attachment: paste("log") }];
+    const bExtras = [{ id: "x2", attachment: paste("log2") }];
+    patchSlot(TAB, { draft: "draft A", extras: aExtras });
+    await openConversation(TAB, convB.id);
+    patchSlot(TAB, { draft: "draft B", extras: bExtras });
+
+    // Failed delete of offscreen A keeps A's draft.
+    ipc.remove.mockRejectedValueOnce(new Error("vault locked"));
+    await deleteConversation(convA.id);
+    expect(useAi.getState().drafts[convA.id]).toEqual({ draft: "draft A", extras: aExtras });
+
+    // Failed delete of currently open B preserves B's draft for reopening.
+    ipc.remove.mockRejectedValueOnce(new Error("vault locked"));
+    await deleteConversation(convB.id);
+    await openConversation(TAB, convB.id);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convB.id, draft: "draft B", extras: bExtras });
+
+    await openConversation(TAB, convA.id);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "draft A", extras: aExtras });
+  });
+
   it("returns a stopped message to its own conversation's draft even after switching to another conversation", async () => {
     let fail!: (e: unknown) => void;
     ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
