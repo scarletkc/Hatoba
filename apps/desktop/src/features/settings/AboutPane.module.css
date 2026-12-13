@@ -41,21 +41,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* An update to install is news: the icon takes the accent. */
-.available > i {
-  color: var(--accent);
-}
-
 .links {
   display: flex;
   justify-content: center;
   gap: var(--space-16);
-}
-
-.progress {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
 }
 
 .track {

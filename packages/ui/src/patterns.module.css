@@ -84,6 +84,11 @@
   color: var(--orange);
 }
 
+/* Something new to install is news: the icon takes the accent. */
+.statusUpdate > i {
+  color: var(--accent);
+}
+
 /* A failure's message can be long: it wraps, and the icon stays by its first line. */
 .statusError {
   align-items: flex-start;

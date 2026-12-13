@@ -286,12 +286,14 @@ function CliCommandRows() {
           label={t("settings.cliAccess.skill")}
           hint={
             cli.skill_outdated ? (
-              <>
-                <StatusLine tone="neutral" icon="arrow-circle-up">
-                  {t("settings.cliAccess.skill.outdated")}
-                </StatusLine>
-                <span className={cx(s.command, "selectable")}>{SKILL_UPDATE}</span>
-              </>
+              <span className={s.hintLines}>
+                <StatusLine tone="update">{t("settings.cliAccess.skill.outdated")}</StatusLine>
+                <span>
+                  {t("settings.cliAccess.skill.update")}
+                  <br />
+                  <span className={cx(s.command, "selectable")}>{SKILL_UPDATE}</span>
+                </span>
+              </span>
             ) : (
               <>
                 {t("settings.cliAccess.skill.hint")}

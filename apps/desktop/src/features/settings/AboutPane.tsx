@@ -7,11 +7,11 @@ import { Markdown } from "@/features/ai/messages/Markdown";
 import { copyText } from "@/features/keys/clipboard";
 import { formatBytes, formatDate, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError, AvailableUpdate, PackageManager, UpdateProgress } from "@/ipc/types";
-import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, WEBSITE_URL, bugReportUrl } from "@/lib/github";
 import { useTransfers } from "@/session/transfers";
 import { Pane, SettingRow, usePrefs } from "./shared";
+import shared from "./shared.module.css";
 import s from "./AboutPane.module.css";
 
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
@@ -22,7 +22,6 @@ type T = (key: MessageKey, params?: Params) => string;
 type Install = UpdateProgress | { kind: "starting" };
 interface Status {
   tone: StatusTone;
-  icon?: string;
   text: string;
 }
 
@@ -65,12 +64,7 @@ function updateStatus(
   if (checking) return busy(t("settings.about.checking"));
   if (error) return failed(t(error.code === "sync_offline" ? "settings.about.offline" : "settings.about.failed"));
   if (installError) return failed(t(installErrorKey(installError)));
-  if (found)
-    return {
-      tone: "neutral",
-      icon: "arrow-circle-up",
-      text: t("settings.about.available", { version: found.version }),
-    };
+  if (found) return { tone: "update", text: t("settings.about.available", { version: found.version }) };
   if (checked) return { tone: "success", text: t("settings.about.latest") };
   return null;
 }
@@ -153,14 +147,10 @@ export function AboutPane() {
           label={t("settings.about.update")}
           hint={
             (status || manager) && (
-              <span className={s.progress}>
+              <span className={shared.hintLines}>
                 {status && (
                   <span role="status">
-                    <StatusLine
-                      tone={status.tone}
-                      icon={status.icon}
-                      className={cx(s.status, status.icon && s.available)}
-                    >
+                    <StatusLine tone={status.tone} className={s.status}>
                       {status.text}
                     </StatusLine>
                   </span>
