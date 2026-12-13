@@ -5,7 +5,14 @@ import type { AiHostRefusal } from "@/ipc/types";
 import { addAttachment, selectionHost } from "../actions/attach";
 import { aiErrorMessage } from "../actions/context";
 import { lineCount, pathName } from "@/lib/ai/attachments";
-import { listingText, promptArguments, resourceTarget, type PromptCommand, type ResourceItem } from "./commands";
+import {
+  expandSkillArguments,
+  listingText,
+  promptArguments,
+  resourceTarget,
+  type PromptCommand,
+  type ResourceItem,
+} from "./commands";
 import { menuSources, useMcp } from "../mcp";
 import { getSlot, slotGeneration } from "../store";
 
@@ -48,7 +55,7 @@ export async function attachCommand(
   }
   try {
     const text = await api.ai_skill_text(name);
-    return attach({ kind: "skill", name, text });
+    return attach({ kind: "skill", name, text: expandSkillArguments(text, args) });
   } catch (e) {
     if (toAppError(e).code !== "not_found") {
       toast(aiErrorMessage(e), "error");

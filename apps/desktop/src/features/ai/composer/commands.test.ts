@@ -4,6 +4,7 @@ import {
   commandDraft,
   commandItems,
   commandNames,
+  expandSkillArguments,
   findBuiltin,
   leadingCommand,
   listingText,
@@ -16,6 +17,7 @@ import {
   resourceTarget,
   runsAtOnce,
   splitPath,
+  splitSkillArguments,
   triggerAt,
   type PromptCommand,
 } from "./commands";
@@ -100,6 +102,53 @@ describe("leading commands", () => {
     expect(promptArguments('"all of it"', ["a"])).toEqual([{ name: "a", value: "all of it" }]);
     expect(promptArguments("", ["a"])).toEqual([]);
     expect(promptArguments("x y", [])).toEqual([]);
+  });
+
+  it("splits skill arguments with shell-style quoting", () => {
+    expect(splitSkillArguments("")).toEqual([]);
+    expect(splitSkillArguments("   \t\n  ")).toEqual([]);
+    expect(splitSkillArguments('"hello world" second')).toEqual(["hello world", "second"]);
+    expect(splitSkillArguments("'hello world' second")).toEqual(["hello world", "second"]);
+    expect(splitSkillArguments("\"\" second ''")).toEqual(["", "second", ""]);
+    expect(splitSkillArguments('foo"bar baz"qux')).toEqual(["foobar bazqux"]);
+    expect(splitSkillArguments('a\\ b "say \\"hi\\"" "C:\\Users\\a" "x\\\\y"')).toEqual([
+      "a b",
+      'say "hi"',
+      "C:\\Users\\a",
+      "x\\y",
+    ]);
+    expect(splitSkillArguments('"unclosed quote')).toEqual(["unclosed quote"]);
+  });
+
+  it("expands $ARGUMENTS, $ARGUMENTS[N] and $N in skill text, or appends ARGUMENTS when unused", () => {
+    expect(expandSkillArguments("Fix issue $ARGUMENTS now.", "123 --strict")).toBe("Fix issue 123 --strict now.");
+    expect(
+      expandSkillArguments("Copy $0 to $1 ($ARGUMENTS[0] -> $ARGUMENTS[1], extra $2)", '"hello world" second'),
+    ).toBe("Copy hello world to second (hello world -> second, extra $2)");
+    expect(expandSkillArguments("All: $ARGUMENTS; first: $0", '"hello world" second')).toBe(
+      'All: "hello world" second; first: hello world',
+    );
+    // Out-of-bounds index stays as written and counts as not receiving the text.
+    expect(expandSkillArguments("Only $2 here.", "one")).toBe("Only $2 here.\n\nARGUMENTS: one");
+    expect(expandSkillArguments("Only $ARGUMENTS[2] here.", "one")).toBe("Only $ARGUMENTS[2] here.\n\nARGUMENTS: one");
+    // No placeholder at all appends ARGUMENTS: <text>, trimming trailing whitespace on the body.
+    expect(expandSkillArguments("Run nginx -t first.\n", "web-1")).toBe("Run nginx -t first.\n\nARGUMENTS: web-1");
+    expect(expandSkillArguments("", "web-1")).toBe("ARGUMENTS: web-1");
+    // Escaped placeholders stay literal and do not count as receiving the text; non-placeholders like \$HOME are untouched.
+    expect(expandSkillArguments("Literal \\$ARGUMENTS, \\$ARGUMENTS[0], \\$0 and \\$HOME", "val")).toBe(
+      "Literal $ARGUMENTS, $ARGUMENTS[0], $0 and \\$HOME\n\nARGUMENTS: val",
+    );
+    // Argument values containing placeholders or JS replace tokens are not expanded again.
+    expect(expandSkillArguments("A=$0 B=$1 C=$ARGUMENTS", "$1 $ARGUMENTS $& $$")).toBe(
+      "A=$1 B=$ARGUMENTS C=$1 $ARGUMENTS $& $$",
+    );
+    // Word boundaries prevent matching longer identifiers.
+    expect(expandSkillArguments("$ARGUMENTS_EXTRA $0foo", "x")).toBe("$ARGUMENTS_EXTRA $0foo\n\nARGUMENTS: x");
+    // Empty args: $ARGUMENTS becomes empty, positional indices stay, nothing is appended.
+    expect(expandSkillArguments("Fix [$ARGUMENTS] and $0 and $ARGUMENTS[0] and \\$ARGUMENTS", "")).toBe(
+      "Fix [] and $0 and $ARGUMENTS[0] and $ARGUMENTS",
+    );
+    expect(expandSkillArguments("Run nginx -t first.", "   ")).toBe("Run nginx -t first.");
   });
 
   it("starts the box with / or a skill from the + menu, keeping what was typed", () => {
