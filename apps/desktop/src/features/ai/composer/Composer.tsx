@@ -40,7 +40,7 @@ import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
 import { chats, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import { getSlot, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage, type Slot } from "../store";
+import { getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage, type Slot } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
 
@@ -222,7 +222,14 @@ export function Composer({
           void compactConversation(slotId, args || null).then((done) => {
             if (done) return;
             const target = slotOf(convId);
-            if (target && !getSlot(target).draft) patchSlot(target, { draft: raw });
+            if (target) {
+              if (!getSlot(target).draft) patchSlot(target, { draft: raw });
+            } else {
+              const { history } = useAi.getState();
+              if (!history || history.some((c) => c.id === convId)) {
+                patchDraft(convId, (d) => (d.draft ? d : { ...d, draft: raw }));
+              }
+            }
           });
         }
         return;

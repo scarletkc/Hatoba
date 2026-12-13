@@ -40,6 +40,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 
 const { askAiAboutConnection, noteSelection, selectionAttachment } = await import("./attach");
 const { deleteConversation } = await import("./conversations");
+const { queueMessage } = await import("./queued");
 const { askSideQuestion } = await import("./sideQuestions");
 const { continueHomeConversation, detachSlot, newConversation, openConversation, reloadAll, resetForLock } =
   await import("./slots");
@@ -115,6 +116,7 @@ beforeEach(() => {
     },
     background: {},
     drafts: {},
+    newDrafts: {},
     catalog: { providers: [provider], settings: null, loaded: true },
     selections: {},
     diagnostics: {},
@@ -342,5 +344,94 @@ describe("per-conversation drafts", () => {
     fail({ code: "cancelled", detail: "stopped" });
     expect(await sending).toBe(false);
     expect(getSlot(TAB)).toMatchObject({ conversationId: convB.id, draft: "draft B" });
+  });
+
+  it("does not put a late failed ai_send back into the tab after deleting the foreground conversation", async () => {
+    let fail!: (e: unknown) => void;
+    ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const sending = sendMessage(TAB, "message for deleted A");
+
+    await deleteConversation(convA.id);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "", extras: [] });
+
+    fail({ code: "cancelled", detail: "deleted" });
+    expect(await sending).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "", extras: [] });
+  });
+
+  it("does not clobber another conversation's draft, turn, or queued message when an old ai_send fails after lock", async () => {
+    let failA!: (e: unknown) => void;
+    ipc.send
+      .mockImplementationOnce(() => new Promise((_, reject) => (failA = reject)))
+      .mockImplementationOnce(() => new Promise(() => {}));
+    const sendingA = sendMessage(TAB, "old message for A");
+
+    resetForLock();
+    await openConversation(TAB, convB.id);
+    void sendMessage(TAB, "new turn on B");
+    queueMessage(TAB, "queued on B");
+
+    failA({ code: "cancelled", detail: "locked" });
+    expect(await sendingA).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: convB.id,
+      draft: "",
+      extras: [],
+    });
+    expect(getSlot(TAB).turn).not.toBeNull();
+    expect(getSlot(TAB).queued?.typed).toBe("queued on B");
+  });
+
+  it("preserves returned queued messages and in-flight side-question input when deletion fails", async () => {
+    ipc.send.mockImplementationOnce(() => new Promise(() => {}));
+    ipc.sideQuestion.mockImplementationOnce(() => new Promise(() => {}));
+    void sendMessage(TAB, "running turn");
+    queueMessage(TAB, "queued follow-up");
+    patchSlot(TAB, { draft: "/btw quick check" });
+    expect(askSideQuestion(TAB, "quick check", true, "/btw quick check")).toBe(true);
+    expect(getSlot(TAB).draft).toBe("");
+
+    ipc.remove.mockRejectedValueOnce(new Error("vault locked"));
+    await deleteConversation(convA.id);
+
+    await openConversation(TAB, convA.id);
+    expect(getSlot(TAB).draft).toContain("queued follow-up");
+    expect(getSlot(TAB).draft).toContain("/btw quick check");
+  });
+
+  it("keeps an unsaved new conversation's draft when opening another conversation", async () => {
+    newConversation(TAB);
+    const newExtras = [{ id: "x9", attachment: paste("log") }];
+    patchSlot(TAB, { draft: "long question for a new chat", extras: newExtras });
+
+    await openConversation(TAB, convB.id);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convB.id, draft: "", extras: [] });
+
+    newConversation(TAB);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "long question for a new chat",
+      extras: newExtras,
+    });
+  });
+
+  it("gives back a first message that failed before storage after the tab opened another conversation", async () => {
+    newConversation(TAB);
+    let fail!: (e: unknown) => void;
+    ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const sending = sendMessage(TAB, "please check disk usage on web-1");
+
+    await openConversation(TAB, convB.id);
+    patchSlot(TAB, { draft: "draft B" });
+
+    fail({ code: "internal", detail: "mcp failed" });
+    expect(await sending).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convB.id, draft: "draft B" });
+
+    newConversation(TAB);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "please check disk usage on web-1",
+    });
   });
 });

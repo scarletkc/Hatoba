@@ -234,6 +234,7 @@ beforeEach(() => {
     history: null,
     allowed: {},
     drafts: {},
+    newDrafts: {},
     selections: {},
     diagnostics: {},
   });

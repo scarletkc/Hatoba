@@ -140,13 +140,15 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
     return true;
   } catch (e) {
     // The conversation may have moved meanwhile (Connect to host, or into the background); its runner moved
-    // with it. Closing its tab meanwhile discarded the input area, so nothing goes back.
+    // with it. Closing its tab, deleting it, or locking the vault already disposed the runner, so only an
+    // unstored background slot still needs to be cleaned up and returned to its tab.
     const target = runner.slotId;
+    const active = runners.get(target) === runner;
     runner.dispose();
     const { slots } = useAi.getState();
     const held = target in slots;
     if (held && inBackground(target) && !getSlot(target).conversationId) giveBackUnstored(target, message);
-    else if (held) {
+    else if (held && active) {
       // A message queued meanwhile goes back too, after this one.
       giveBackQueued(target);
       patchSlot(target, (s) => ({ entries: s.entries.filter((x) => x.entry_id !== LOCAL_ENTRY), turn: null }));

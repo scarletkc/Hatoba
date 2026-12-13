@@ -13,16 +13,20 @@ import {
   blankSlot,
   defaultMode,
   dropDraft,
+  dropNewDraft,
   getSlot,
   HOME_SLOT,
   inBackground,
   offersHomeConversation,
+  patchNewDraft,
   patchSlot,
   saveDraft,
+  saveNewDraft,
   setSlot,
   slotOf,
   tabOf,
   takeDraft,
+  takeNewDraft,
   useAi,
   type Slot,
 } from "../store";
@@ -42,6 +46,7 @@ function release(slotId: string) {
     giveBackQueued(slotId);
     const leaving = getSlot(slotId);
     if (leaving.conversationId) saveDraft(leaving.conversationId, leaving);
+    else saveNewDraft(tabOf(slotId), leaving);
   }
 }
 
@@ -73,7 +78,10 @@ export function clearBackground(id: string) {
   const left = getSlot(id);
   const tab = tabOf(id);
   dropBackground(id);
-  if (tab in useAi.getState().slots && !getSlot(tab).conversationId) patchSlot(tab, (s) => joinInput(left, s));
+  if (tab in useAi.getState().slots) {
+    if (!getSlot(tab).conversationId) patchSlot(tab, (s) => joinInput(left, s));
+    else patchNewDraft(tab, (d) => joinInput(left, d));
+  }
 }
 
 function dropBackground(id: string) {
@@ -106,7 +114,8 @@ export function clearSlot(slotId: string) {
 
 export function newConversation(slotId: string) {
   release(slotId);
-  setSlot(slotId, blankSlot());
+  const { draft, extras } = takeNewDraft(tabOf(slotId));
+  setSlot(slotId, blankSlot(defaultMode(), draft, extras));
   focusInput();
 }
 
@@ -245,6 +254,7 @@ export async function connectConversation(source: TabSource | "local") {
 export function continueHomeConversation(tabId: string): boolean {
   if (tabId === HOME_SLOT || slotBusy(HOME_SLOT) || slotBusy(tabId)) return false;
   if (!offersHomeConversation(getSlot(tabId), useAi.getState().slots[HOME_SLOT])) return false;
+  saveNewDraft(tabId, getSlot(tabId));
   moveSlot(HOME_SLOT, tabId);
   focusInput();
   return true;
@@ -254,6 +264,7 @@ export function detachSlot(slotId: string) {
   stopSideQuestion(slotId);
   const current = getSlot(slotId);
   if (current.conversationId) saveDraft(current.conversationId, current);
+  dropNewDraft(slotId);
   stopSlot(slotId);
   setSlot(slotId, null);
   lastChange.delete(slotId);
