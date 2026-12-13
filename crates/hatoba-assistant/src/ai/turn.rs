@@ -20,17 +20,53 @@ use super::notes::{
     mcp_change_note, mcp_deferred, mcp_note, notes_before, pending_reverts, with_place_memories,
 };
 use super::places::{
-    Place, conversation_memory_place, entry_place, host_name, host_target, local_name,
-    memory_place, moved_from, moves_to, names_server, tab_local, tab_shell, tab_target,
-    target_name,
+    Place, conversation_memory_place, conversation_place_name, entry_place, host_target,
+    memory_place, moved_from, moves_to, names_server, place_name, tab_local, tab_shell, tab_target,
 };
 use super::request::{nothing_to_send, prepare, turn_server_id};
 use super::side::SideRequest;
 use super::view::{conversation_view, entry_view, error_kind, error_text, stream_event};
-use super::{AiEnv, AiManager, EventSink, Halt, Streamed, Turn, TurnTask, guard, lock, unlocked};
-use crate::dto::{AiSendInput, AiSendStarted, AiTurnContext, AiTurnEndReason, AiTurnEvent};
+use super::{
+    AiEnv, AiManager, EventSink, Halt, Request, Streamed, Turn, TurnTask, guard, lock, unlocked,
+};
+use crate::dto::{
+    AiEntryView, AiSendInput, AiSendStarted, AiTurnContext, AiTurnEndReason, AiTurnEvent,
+};
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::mcp::Offer;
 use crate::now_ms;
+
+struct TurnRequest<'a> {
+    conversation_id: Option<String>,
+    replace: Option<&'a str>,
+    text: String,
+    context: AiTurnContext,
+    sink: Arc<dyn EventSink>,
+}
+
+struct EditedEntry {
+    entry_id: String,
+    summary_before: Option<String>,
+}
+
+struct TurnPlan {
+    id: String,
+    notes: String,
+    moved_to: Option<Place>,
+    came_from: Option<EntryPlace>,
+    created: Option<AiConversation>,
+    edit: Option<EditedEntry>,
+}
+
+struct OpenedTurn {
+    turn: Arc<Turn>,
+    plan: TurnPlan,
+}
+
+struct CompactionPlan {
+    compact: bool,
+    defers: bool,
+}
 
 impl AiManager {
     /// The context is compacted before the message is stored when it and the message together
@@ -48,8 +84,14 @@ impl AiManager {
             text,
             context,
         } = input;
-        self.start_turn(vault, env, conversation_id, None, text, context, sink)
-            .await
+        let request = TurnRequest {
+            conversation_id,
+            replace: None,
+            text,
+            context,
+            sink,
+        };
+        self.start_turn(vault, env, request).await
     }
 
     /// Entries are written once, so the edited text becomes a new entry. A `context_start` that
@@ -68,116 +110,65 @@ impl AiManager {
         context: AiTurnContext,
         sink: Arc<dyn EventSink>,
     ) -> AppResult<(AiSendStarted, TurnTask)> {
-        self.start_turn(
-            vault,
-            env,
-            Some(conversation_id),
-            Some(entry_id),
+        let request = TurnRequest {
+            conversation_id: Some(conversation_id),
+            replace: Some(entry_id),
             text,
             context,
             sink,
-        )
-        .await
+        };
+        self.start_turn(vault, env, request).await
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the two commands that start a turn pass their own pieces"
-    )]
     async fn start_turn(
         &self,
         vault: &SharedVault,
         env: Arc<dyn AiEnv>,
-        conversation_id: Option<String>,
-        replace: Option<&str>,
-        text: String,
-        context: AiTurnContext,
-        sink: Arc<dyn EventSink>,
+        request: TurnRequest<'_>,
     ) -> AppResult<(AiSendStarted, TurnTask)> {
+        let TurnRequest {
+            conversation_id,
+            replace,
+            text,
+            context,
+            sink,
+        } = request;
         if text.trim().is_empty() {
             return Err(AppError::invalid("text", "The message is empty."));
         }
-        let server_id = turn_server_id(env.as_ref(), &context);
-        let mut stored = false;
-        let registered = self.open_turn(
+        let opened = self.open_turn(
             vault,
+            env.as_ref(),
             conversation_id,
             replace,
             &text,
-            (context, server_id),
+            context,
             sink,
-            &mut stored,
-        );
-        if stored {
-            env.changed();
-        }
-        let (id, turn, notes, moved_to, came_from, created, edit) = registered?;
+        )?;
         // The panel learns a new conversation's id before the servers start, so a stop meanwhile
         // names its turn, as for a conversation it knows.
-        if created.is_some() {
-            turn.emit(AiTurnEvent::Opened {
-                conversation_id: id.clone(),
+        if opened.plan.created.is_some() {
+            opened.turn.emit(AiTurnEvent::Opened {
+                conversation_id: opened.plan.id.clone(),
             });
         }
-        let stopped = || {
-            AppError::new(
-                ErrorCode::Cancelled,
-                "the message was stopped before it was sent",
-            )
-        };
 
         // The servers the message's requests use start, and list their tools again after
         // `tools/list_changed`, before the message is stored, which decides whether it defers them
         // and lists them. A server that fails offers no tools, as for any request.
-        let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
+        let offer = self
+            .0
+            .mcp
+            .offer(vault, &opened.turn.context, &opened.turn.cancel)
+            .await;
 
         // An edit deletes its message and the entries after it only now, so a stop while the
         // servers started leaves them. A new conversation has nothing to compact.
-        let mut deleted = false;
-        let compact = match created {
-            Some(_) => Ok((false, false)),
-            None => (|| {
-                let mut v = unlocked(vault)?;
-                if turn.cancel.is_cancelled() {
-                    return Err(stopped());
-                }
-                if let Some((entry_id, summary_before)) = &edit {
-                    delete_edited(&mut v, &id, entry_id, summary_before.as_deref())?;
-                    // The deleted entries held what the model read of files.
-                    self.0.seen.forget(&id);
-                    deleted = true;
-                }
-                let conversation = find_conversation(&v, &id)?;
-                let entries = Entries::load(&v, &id)?;
-                let from = entries.context_from(conversation.context_start.as_deref());
-                let listed = mcp_note(&v, &turn.context, &entries.list, from, &offer);
-                let changed = mcp_change_note(&entries.list, &offer, &listed);
-                // The message that defers the MCP tools takes their definitions out of its
-                // requests, which the last response's usage counts, and out of its Compact request.
-                let defers = !listed.is_empty() && !mcp_deferred(&entries.list);
-                let saved = if defers {
-                    deferred_saving(&v, &turn.context, &self.0.mcp.latest(&id))
-                } else {
-                    0
-                };
-                let compact = compaction_before(
-                    &v,
-                    &id,
-                    &turn.context,
-                    &format!("{notes}{listed}{changed}{text}"),
-                    saved,
-                )?;
-                Ok((compact, defers))
-            })(),
-        };
-        if deleted {
-            env.changed();
-        }
-        let (compact, defers) = match compact {
-            Ok(decided) => decided,
+        let compaction = match self.prepare_compaction(vault, env.as_ref(), &opened, &offer, &text)
+        {
+            Ok(compaction) => compaction,
             Err(e) => {
-                turn.end(AiTurnEndReason::Stopped);
-                self.forget(&id, &turn);
+                self.abort_turn(&opened.plan.id, &opened.turn);
                 return Err(e);
             }
         };
@@ -185,93 +176,27 @@ impl AiManager {
         // The summary is stored before the message, so the message stays in the context. A failed
         // compaction is logged and the message goes anyway: the request may still fit, and if it
         // does not, the provider's error says so. A stop meanwhile is checked below.
-        if compact
+        if compaction.compact
             && let Err(CompactFailure::Failed { .. }) = self
-                .compact_before(vault, env.as_ref(), &id, &turn, defers)
+                .compact_before(
+                    vault,
+                    env.as_ref(),
+                    &opened.plan.id,
+                    &opened.turn,
+                    compaction.defers,
+                )
                 .await
         {
-            tracing::warn!(conversation_id = %id, "AI message sent without compaction");
+            tracing::warn!(conversation_id = %opened.plan.id, "AI message sent without compaction");
         }
 
-        let started = (|| {
-            let mut v = unlocked(vault)?;
-            // Stopped, or replaced by a newer message, while the servers started or the context
-            // was compacted: the message is not stored, and a new conversation is not created.
-            // Checked under the guard a stop takes, like every write.
-            if turn.cancel.is_cancelled() {
-                return Err(stopped());
-            }
-            if let Some(conversation) = created {
-                v.put(Some(&id), Item::AiConversation(conversation))?;
-            }
-            // The list of deferred MCP tools, when the model has not seen it, read after a
-            // compaction, whose summary leaves it out; or the servers whose tools came or went.
-            // Also the memories of where the message is, which a summary of where the conversation
-            // was can leave out too.
-            let (listed, changed, notes) = {
-                let conversation = find_conversation(&v, &id)?;
-                let entries = Entries::load(&v, &id)?;
-                let place = match &moved_to {
-                    Some(to) => memory_place(
-                        &v,
-                        to.host_id.as_deref(),
-                        to.quick_target.as_ref(),
-                        to.local.as_deref(),
-                    ),
-                    None => conversation_memory_place(&v, &conversation),
-                };
-                let notes = with_place_memories(&v, &entries.list, &notes, place.as_ref());
-                let from = entries.context_from(conversation.context_start.as_deref());
-                let listed = mcp_note(&v, &turn.context, &entries.list, from, &offer);
-                let deferred = mcp_deferred(&entries.list);
-                if !listed.is_empty() && !deferred {
-                    tracing::info!(
-                        conversation_id = %id,
-                        tools = offer.listed().len(),
-                        "AI conversation's MCP tools deferred"
-                    );
-                }
-                // Once deferred, names resolve through the tools the model was told of, which this
-                // message lists (or listed before, unchanged), until a search finds others; the
-                // turn's requests change them no more.
-                if deferred || !listed.is_empty() {
-                    self.0.mcp.record_offer(&id, offer.clone());
-                }
-                let changed = mcp_change_note(&entries.list, &offer, &listed);
-                (listed, changed, notes)
-            };
-            // Hatoba's notes come before what the panel sent.
-            let text = format!("{notes}{listed}{changed}{text}");
-            let entry = match came_from {
-                Some(came_from) => AiEntry::user_from(now_ms(), text, came_from),
-                None => AiEntry::user(now_ms(), text),
-            };
-            let entry_id = append(&mut v, &id, &entry)?;
-            let mut conversation = find_conversation(&v, &id)?;
-            let before = conversation.clone();
-            // The conversation keeps the level of its last message.
-            conversation.effort = turn.context.effort.map(Into::into);
-            if let Some(place) = moved_to {
-                conversation.host_id = place.host_id;
-                conversation.quick_target = place.quick_target;
-                conversation.local = place.local;
-                // The move's note named the server a fork's copies came from.
-                conversation.origin = None;
-            }
-            if conversation != before {
-                v.put(Some(&id), Item::AiConversation(conversation.clone()))?;
-            }
-            Ok(AiSendStarted {
-                conversation: conversation_view(&v, &id, &conversation),
-                user_entry: entry_view(&entry_id, &entry),
-            })
-        })();
-        let started = match started {
+        let id = opened.plan.id.clone();
+        let turn = opened.turn.clone();
+        let started = match self.commit_user_message(vault, opened, &offer, &text) {
             Ok(started) => started,
             Err(e) => {
                 // Stopped, locked or deleted meanwhile: the turn cannot go on.
-                turn.end(AiTurnEndReason::Stopped);
-                self.forget(&id, &turn);
+                self.abort_turn(&id, &turn);
                 return Err(e);
             }
         };
@@ -282,6 +207,11 @@ impl AiManager {
             tracing::info!(conversation_id = %id, "AI turn started");
         }
         Ok((started, self.task(vault.clone(), env, id, turn, false)))
+    }
+
+    fn abort_turn(&self, conversation_id: &str, turn: &Arc<Turn>) {
+        turn.end(AiTurnEndReason::Stopped);
+        self.forget(conversation_id, turn);
     }
 
     /// The move and where the entries before the message came from are stored with the message,
@@ -295,172 +225,328 @@ impl AiManager {
     fn open_turn(
         &self,
         vault: &SharedVault,
+        env: &dyn AiEnv,
         conversation_id: Option<String>,
         replace: Option<&str>,
         text: &str,
-        (context, server_id): (AiTurnContext, Option<String>),
+        context: AiTurnContext,
         sink: Arc<dyn EventSink>,
-        stored: &mut bool,
-    ) -> AppResult<Opened> {
-        let mut v = unlocked(vault)?;
-        let mut cancelled = Vec::new();
-        let (id, notes, moved_to, recorded, created, edit) = match conversation_id {
-            Some(id) => {
-                let conversation = find_conversation(&v, &id)?;
-                self.not_reverting(&id)?;
-                // Checked before the stop, so a refused edit leaves the turn running.
-                let edit = match replace {
-                    Some(entry_id) => Some(edited_entry(&v, &id, entry_id)?),
-                    None => None,
-                };
-                cancelled = self.stop_locked(&mut v, &id);
-                *stored |= !cancelled.is_empty();
-                // The entries before the new message, and the host the context came from before
-                // the entries an edit deletes, as their earliest host_change note names it.
-                let Entries {
-                    ids,
-                    list: mut earlier,
-                } = Entries::load(&v, &id)?;
-                let mut came_from = None;
-                // Where the entries before the message came from, which it records: where the
-                // conversation is, or for an edit, what the edited message recorded.
-                let mut recorded = Some(entry_place(&conversation));
-                if let Some((entry_id, _)) = &edit {
-                    recorded = None;
-                    if let Some(at) = ids.iter().position(|e| e == entry_id) {
-                        if let EntryBody::User {
-                            came_from: edited, ..
-                        } = &earlier[at].body
-                        {
-                            recorded.clone_from(edited);
-                        }
-                        came_from = earlier[at..].iter().find_map(|e| match &e.body {
-                            EntryBody::User { text, .. } => note_attr(text, HOST_CHANGE, "from"),
-                            _ => None,
-                        });
-                        earlier.truncate(at);
-                    }
-                    // What the stop stored came after the edited message, which goes with it
-                    // once the MCP servers run ([`delete_edited`]).
-                    cancelled.clear();
+    ) -> AppResult<OpenedTurn> {
+        let server_id = turn_server_id(env, &context);
+        let mut stored = false;
+        let result = (|| {
+            let mut v = unlocked(vault)?;
+            let (plan, cancelled) = match conversation_id {
+                Some(id) => {
+                    self.open_existing_conversation(&mut v, id, replace, &context, &mut stored)?
                 }
-                let noted = came_from.is_some();
-                // The next message moves the conversation to the tab's host, or to its
-                // quick-connect target, which is no saved host, so the conversation records the
-                // target instead. On the home tab it stays where it was.
-                let target = tab_target(&context);
-                let local = tab_local(&context);
-                let moves = moves_to(
+                None => (open_new_conversation(&v, text, &context), Vec::new()),
+            };
+            let turn = self.register(&plan.id, context, server_id, sink);
+            // The panel stopped listening to the previous turn's channel, so the entries the stop
+            // stored reach it on this one.
+            for entry in cancelled {
+                turn.emit(AiTurnEvent::Entry { entry });
+            }
+            Ok(OpenedTurn { turn, plan })
+        })();
+        if stored {
+            env.changed();
+        }
+        result
+    }
+
+    fn open_existing_conversation(
+        &self,
+        v: &mut Vault,
+        id: String,
+        replace: Option<&str>,
+        context: &AiTurnContext,
+        stored: &mut bool,
+    ) -> AppResult<(TurnPlan, Vec<AiEntryView>)> {
+        let conversation = find_conversation(v, &id)?;
+        self.not_reverting(&id)?;
+        // Checked before the stop, so a refused edit leaves the turn running.
+        let edit = match replace {
+            Some(entry_id) => Some(edited_entry(v, &id, entry_id)?),
+            None => None,
+        };
+        let mut cancelled = self.stop_locked(v, &id);
+        *stored |= !cancelled.is_empty();
+        // The entries before the new message, and the host the context came from before
+        // the entries an edit deletes, as their earliest host_change note names it.
+        let Entries {
+            ids,
+            list: mut earlier,
+        } = Entries::load(v, &id)?;
+        let mut came_from = None;
+        // Where the entries before the message came from, which it records: where the
+        // conversation is, or for an edit, what the edited message recorded.
+        let mut recorded = Some(entry_place(&conversation));
+        if let Some(edit) = &edit {
+            recorded = None;
+            if let Some(at) = ids.iter().position(|e| e == &edit.entry_id) {
+                if let EntryBody::User {
+                    came_from: edited, ..
+                } = &earlier[at].body
+                {
+                    recorded.clone_from(edited);
+                }
+                came_from = earlier[at..].iter().find_map(|e| match &e.body {
+                    EntryBody::User { text, .. } => note_attr(text, HOST_CHANGE, "from"),
+                    _ => None,
+                });
+                earlier.truncate(at);
+            }
+            // What the stop stored came after the edited message, which goes with it
+            // once the MCP servers run ([`delete_edited`]).
+            cancelled.clear();
+        }
+        let noted = came_from.is_some();
+        // The next message moves the conversation to the tab's host, or to its
+        // quick-connect target, which is no saved host, so the conversation records the
+        // target instead. On the home tab it stays where it was.
+        let target = tab_target(context);
+        let local = tab_local(context);
+        let moves = moves_to(
+            &conversation,
+            context.host_id.as_deref(),
+            target.as_ref(),
+            local.as_deref(),
+        );
+        let mut moved_to = None;
+        if moves {
+            if came_from.is_none() {
+                came_from = moved_from(
+                    v,
                     &conversation,
                     context.host_id.as_deref(),
                     target.as_ref(),
-                    local.as_deref(),
                 );
-                let mut moved_to = None;
-                if moves {
-                    if came_from.is_none() {
-                        came_from = moved_from(
-                            &v,
-                            &conversation,
-                            context.host_id.as_deref(),
-                            target.as_ref(),
-                        );
-                    }
-                    moved_to = Some(Place {
-                        host_id: context.host_id.clone(),
-                        quick_target: target,
-                        local,
-                    });
-                }
-                let (host_id, quick_target, local) = match &moved_to {
-                    Some(place) => (&place.host_id, &place.quick_target, &place.local),
-                    None => (
-                        &conversation.host_id,
-                        &conversation.quick_target,
-                        &conversation.local,
-                    ),
-                };
-                // An edit keeps the move the deleted messages noted, unless the note names the
-                // server the message goes from under its other name: a target and the saved host
-                // with its address, port, and user.
-                let here = host_id
-                    .as_deref()
-                    .and_then(|id| host_target(&v, id))
-                    .or_else(|| quick_target.clone());
-                if noted
-                    && let (Some(from), Some(here)) = (&came_from, &here)
-                    && names_server(&v, from, here)
-                {
-                    came_from = None;
-                }
-                let host_now = host_id
-                    .as_deref()
-                    .and_then(|id| host_name(&v, id))
-                    .or_else(|| quick_target.as_ref().map(target_name))
-                    .or_else(|| local.as_deref().map(local_name));
-                let place = memory_place(
-                    &v,
-                    host_id.as_deref(),
-                    quick_target.as_ref(),
-                    local.as_deref(),
-                );
-                let reverts = pending_reverts(&v, &id, &ids[..earlier.len()], &earlier);
-                let notes = notes_before(
-                    &v,
-                    &earlier,
-                    came_from.as_deref(),
-                    (host_now.as_deref(), place.as_ref()),
-                    &context,
-                    &reverts,
-                );
-                (id, notes, moved_to, recorded, None, edit)
             }
-            None => {
-                let created = AiConversation {
-                    title: title_of(text),
-                    host_id: context.host_id.clone(),
-                    quick_target: tab_target(&context),
-                    local: tab_local(&context),
-                    origin: None,
-                    pinned: false,
-                    context_start: None,
-                    effort: context.effort.map(Into::into),
-                    created_at: now_ms(),
-                    updated_at: 0,
-                };
-                let id = hatoba_core::new_id();
-                let host_now = context
-                    .host_id
-                    .as_deref()
-                    .and_then(|id| host_name(&v, id))
-                    .or_else(|| created.quick_target.as_ref().map(target_name))
-                    .or_else(|| created.local.as_deref().map(local_name));
-                let place = conversation_memory_place(&v, &created);
-                let notes = notes_before(
-                    &v,
-                    &[],
-                    None,
-                    (host_now.as_deref(), place.as_ref()),
-                    &context,
-                    &[],
-                );
-                (
+            moved_to = Some(Place {
+                host_id: context.host_id.clone(),
+                quick_target: target,
+                local,
+            });
+        }
+        let (host_id, quick_target, local) = match &moved_to {
+            Some(place) => (&place.host_id, &place.quick_target, &place.local),
+            None => (
+                &conversation.host_id,
+                &conversation.quick_target,
+                &conversation.local,
+            ),
+        };
+        // An edit keeps the move the deleted messages noted, unless the note names the
+        // server the message goes from under its other name: a target and the saved host
+        // with its address, port, and user.
+        let here = host_id
+            .as_deref()
+            .and_then(|id| host_target(v, id))
+            .or_else(|| quick_target.clone());
+        if noted
+            && let (Some(from), Some(here)) = (&came_from, &here)
+            && names_server(v, from, here)
+        {
+            came_from = None;
+        }
+        let host_now = place_name(
+            v,
+            host_id.as_deref(),
+            quick_target.as_ref(),
+            local.as_deref(),
+        );
+        let place = memory_place(
+            v,
+            host_id.as_deref(),
+            quick_target.as_ref(),
+            local.as_deref(),
+        );
+        let reverts = pending_reverts(v, &id, &ids[..earlier.len()], &earlier);
+        let notes = notes_before(
+            v,
+            &earlier,
+            came_from.as_deref(),
+            (host_now.as_deref(), place.as_ref()),
+            context,
+            &reverts,
+        );
+        Ok((
+            TurnPlan {
+                id,
+                notes,
+                moved_to,
+                came_from: recorded,
+                created: None,
+                edit,
+            },
+            cancelled,
+        ))
+    }
+
+    fn prepare_compaction(
+        &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
+        opened: &OpenedTurn,
+        offer: &Offer,
+        text: &str,
+    ) -> AppResult<CompactionPlan> {
+        if opened.plan.created.is_some() {
+            return Ok(CompactionPlan {
+                compact: false,
+                defers: false,
+            });
+        }
+        let mut deleted = false;
+        let result = self.prepare_compaction_locked(vault, opened, offer, text, &mut deleted);
+        if deleted {
+            env.changed();
+        }
+        result
+    }
+
+    fn prepare_compaction_locked(
+        &self,
+        vault: &SharedVault,
+        opened: &OpenedTurn,
+        offer: &Offer,
+        text: &str,
+        deleted: &mut bool,
+    ) -> AppResult<CompactionPlan> {
+        let mut v = unlocked(vault)?;
+        if opened.turn.cancel.is_cancelled() {
+            return Err(stopped_before_send());
+        }
+        if let Some(edit) = &opened.plan.edit {
+            delete_edited(
+                &mut v,
+                &opened.plan.id,
+                &edit.entry_id,
+                edit.summary_before.as_deref(),
+            )?;
+            // The deleted entries held what the model read of files.
+            self.0.seen.forget(&opened.plan.id);
+            *deleted = true;
+        }
+        let conversation = find_conversation(&v, &opened.plan.id)?;
+        let entries = Entries::load(&v, &opened.plan.id)?;
+        let from = entries.context_from(conversation.context_start.as_deref());
+        let listed = mcp_note(&v, &opened.turn.context, &entries.list, from, offer);
+        let changed = mcp_change_note(&entries.list, offer, &listed);
+        // The message that defers the MCP tools takes their definitions out of its
+        // requests, which the last response's usage counts, and out of its Compact request.
+        let defers = !listed.is_empty() && !mcp_deferred(&entries.list);
+        let saved = if defers {
+            deferred_saving(
+                &v,
+                &opened.turn.context,
+                &self.0.mcp.latest(&opened.plan.id),
+            )
+        } else {
+            0
+        };
+        let compact = compaction_before(
+            &v,
+            &opened.plan.id,
+            &opened.turn.context,
+            &format!("{}{listed}{changed}{text}", opened.plan.notes),
+            saved,
+        )?;
+        Ok(CompactionPlan { compact, defers })
+    }
+
+    fn commit_user_message(
+        &self,
+        vault: &SharedVault,
+        opened: OpenedTurn,
+        offer: &Offer,
+        text: &str,
+    ) -> AppResult<AiSendStarted> {
+        let OpenedTurn {
+            turn,
+            plan:
+                TurnPlan {
                     id,
                     notes,
-                    None,
-                    Some(EntryPlace::default()),
-                    Some(created),
-                    None,
-                )
-            }
-        };
-        let turn = self.register(&id, context, server_id, sink);
-        // The panel stopped listening to the previous turn's channel, so the entries the stop
-        // stored reach it on this one.
-        for entry in cancelled {
-            turn.emit(AiTurnEvent::Entry { entry });
+                    moved_to,
+                    came_from,
+                    created,
+                    ..
+                },
+        } = opened;
+        let mut v = unlocked(vault)?;
+        // Stopped, or replaced by a newer message, while the servers started or the context
+        // was compacted: the message is not stored, and a new conversation is not created.
+        // Checked under the guard a stop takes, like every write.
+        if turn.cancel.is_cancelled() {
+            return Err(stopped_before_send());
         }
-        Ok((id, turn, notes, moved_to, recorded, created, edit))
+        if let Some(conversation) = created {
+            v.put(Some(&id), Item::AiConversation(conversation))?;
+        }
+        // The list of deferred MCP tools, when the model has not seen it, read after a
+        // compaction, whose summary leaves it out; or the servers whose tools came or went.
+        // Also the memories of where the message is, which a summary of where the conversation
+        // was can leave out too.
+        let (listed, changed, notes) = {
+            let conversation = find_conversation(&v, &id)?;
+            let entries = Entries::load(&v, &id)?;
+            let place = match &moved_to {
+                Some(to) => memory_place(
+                    &v,
+                    to.host_id.as_deref(),
+                    to.quick_target.as_ref(),
+                    to.local.as_deref(),
+                ),
+                None => conversation_memory_place(&v, &conversation),
+            };
+            let notes = with_place_memories(&v, &entries.list, &notes, place.as_ref());
+            let from = entries.context_from(conversation.context_start.as_deref());
+            let listed = mcp_note(&v, &turn.context, &entries.list, from, offer);
+            let deferred = mcp_deferred(&entries.list);
+            if !listed.is_empty() && !deferred {
+                tracing::info!(
+                    conversation_id = %id,
+                    tools = offer.listed().len(),
+                    "AI conversation's MCP tools deferred"
+                );
+            }
+            // Once deferred, names resolve through the tools the model was told of, which this
+            // message lists (or listed before, unchanged), until a search finds others; the
+            // turn's requests change them no more.
+            if deferred || !listed.is_empty() {
+                self.0.mcp.record_offer(&id, offer.clone());
+            }
+            let changed = mcp_change_note(&entries.list, offer, &listed);
+            (listed, changed, notes)
+        };
+        // Hatoba's notes come before what the panel sent.
+        let text = format!("{notes}{listed}{changed}{text}");
+        let entry = match came_from {
+            Some(came_from) => AiEntry::user_from(now_ms(), text, came_from),
+            None => AiEntry::user(now_ms(), text),
+        };
+        let entry_id = append(&mut v, &id, &entry)?;
+        let mut conversation = find_conversation(&v, &id)?;
+        let before = conversation.clone();
+        // The conversation keeps the level of its last message.
+        conversation.effort = turn.context.effort.map(Into::into);
+        if let Some(place) = moved_to {
+            conversation.host_id = place.host_id;
+            conversation.quick_target = place.quick_target;
+            conversation.local = place.local;
+            // The move's note named the server a fork's copies came from.
+            conversation.origin = None;
+        }
+        if conversation != before {
+            v.put(Some(&id), Item::AiConversation(conversation.clone()))?;
+        }
+        Ok(AiSendStarted {
+            conversation: conversation_view(&v, &id, &conversation),
+            user_entry: entry_view(&entry_id, &entry),
+        })
     }
 
     /// A conversation that ends with the model's answer has nothing to retry: the request would
@@ -481,43 +567,60 @@ impl AiManager {
     ) -> AppResult<TurnTask> {
         let server_id = turn_server_id(env.as_ref(), &context);
         let mut stored = false;
-        let registered = (|| {
-            let mut v = unlocked(vault)?;
-            let mut conversation = find_conversation(&v, &conversation_id)?;
-            self.not_reverting(&conversation_id)?;
-            let cancelled = self.stop_locked(&mut v, &conversation_id);
-            stored = !cancelled.is_empty();
-            let entries = Entries::load(&v, &conversation_id)?;
-            let from = entries.context_from(conversation.context_start.as_deref());
-            if nothing_to_send(&entries.list[from..]) {
-                return Err(AppError::invalid(
-                    "conversation_id",
-                    "nothing to retry: the conversation ends with the model's answer",
-                ));
-            }
-            // A retry at another level is the one the conversation used last, as for a new message.
-            let effort = context.effort.map(Into::into);
-            if conversation.effort != effort {
-                conversation.effort = effort;
-                v.put(
-                    Some(&conversation_id),
-                    Item::AiConversation(conversation.clone()),
-                )?;
-                stored = true;
-            }
-            let compact = compaction_before(&v, &conversation_id, &context, "", 0)?;
-            let turn = self.register(&conversation_id, context, server_id, sink);
-            for entry in cancelled {
-                turn.emit(AiTurnEvent::Entry { entry });
-            }
-            Ok((turn, compact))
-        })();
+        let registered = self.open_retry_locked(
+            vault,
+            &conversation_id,
+            context,
+            server_id,
+            sink,
+            &mut stored,
+        );
         if stored {
             env.changed();
         }
         let (turn, compact) = registered?;
         tracing::info!(conversation_id = %conversation_id, "AI turn retried");
         Ok(self.task(vault.clone(), env, conversation_id, turn, compact))
+    }
+
+    fn open_retry_locked(
+        &self,
+        vault: &SharedVault,
+        conversation_id: &str,
+        context: AiTurnContext,
+        server_id: Option<String>,
+        sink: Arc<dyn EventSink>,
+        stored: &mut bool,
+    ) -> AppResult<(Arc<Turn>, bool)> {
+        let mut v = unlocked(vault)?;
+        let mut conversation = find_conversation(&v, conversation_id)?;
+        self.not_reverting(conversation_id)?;
+        let cancelled = self.stop_locked(&mut v, conversation_id);
+        *stored = !cancelled.is_empty();
+        let entries = Entries::load(&v, conversation_id)?;
+        let from = entries.context_from(conversation.context_start.as_deref());
+        if nothing_to_send(&entries.list[from..]) {
+            return Err(AppError::invalid(
+                "conversation_id",
+                "nothing to retry: the conversation ends with the model's answer",
+            ));
+        }
+        // A retry at another level is the one the conversation used last, as for a new message.
+        let effort = context.effort.map(Into::into);
+        if conversation.effort != effort {
+            conversation.effort = effort;
+            v.put(
+                Some(conversation_id),
+                Item::AiConversation(conversation.clone()),
+            )?;
+            *stored = true;
+        }
+        let compact = compaction_before(&v, conversation_id, &context, "", 0)?;
+        let turn = self.register(conversation_id, context, server_id, sink);
+        for entry in cancelled {
+            turn.emit(AiTurnEvent::Entry { entry });
+        }
+        Ok((turn, compact))
     }
 
     fn task(
@@ -576,23 +679,12 @@ impl AiManager {
             self.forget_file_bases(conversation_id);
             self.forget_verdicts(conversation_id);
             if compaction_due(&request) {
-                let compact = {
-                    let v = lock(vault);
-                    if turn.cancel.is_cancelled() || !v.is_unlocked() {
-                        return AiTurnEndReason::Stopped;
-                    }
-                    SideRequest::compact(&v, &turn.context, request, COMPACT_MID_TURN_INSTRUCTION)
-                };
                 match self
-                    .auto_compact(vault, env, conversation_id, turn, compact)
+                    .try_mid_turn_compact(vault, env, conversation_id, turn, request)
                     .await
                 {
                     Ok(()) => continue,
-                    Err(CompactFailure::Stopped) => return AiTurnEndReason::Stopped,
-                    Err(CompactFailure::Failed { status, message }) => {
-                        turn.emit(AiTurnEvent::Error { status, message });
-                        return AiTurnEndReason::Error;
-                    }
+                    Err(reason) => return reason,
                 }
             }
             // Calls of this response map back through the names this request offered, or, once the
@@ -607,59 +699,12 @@ impl AiManager {
             if !deferred || !self.0.mcp.has_offer(conversation_id) {
                 self.0.mcp.record_offer(conversation_id, offer);
             }
-            turn.emit(AiTurnEvent::RequestStarted);
-            let http = self.http();
-            *guard(&turn.streamed) = Some(Streamed {
-                provider_id: request.provider_id.clone(),
-                model_id: request.model.id.clone(),
-                text: String::new(),
-                tool_calls: Vec::new(),
-                shell: tab_shell(&turn.context),
-                mcp_servers: mcp_servers.clone(),
-            });
-            let result = {
-                let mut forward = |event: StreamEvent| {
-                    if let Some(streamed) = guard(&turn.streamed).as_mut() {
-                        match &event {
-                            StreamEvent::Text(delta) => streamed.text.push_str(delta),
-                            StreamEvent::ToolCall(call) => streamed.tool_calls.push(call.clone()),
-                            _ => {}
-                        }
-                    }
-                    turn.emit(stream_event(event));
-                };
-                stream_chat(
-                    &http,
-                    &request.provider,
-                    &request.chat(),
-                    &turn.cancel,
-                    &mut forward,
-                )
+            let response = match self
+                .stream_request(conversation_id, turn, &request, mcp_servers.clone())
                 .await
-            };
-            // A stop took what had streamed before it cancelled the request; a failed request
-            // stores nothing. A complete response stays until it is stored, so a stop before that
-            // keeps it.
-            if result.is_err() {
-                guard(&turn.streamed).take();
-            }
-            let response = match result {
+            {
                 Ok(response) => response,
-                Err(_) if turn.cancel.is_cancelled() => return AiTurnEndReason::Stopped,
-                Err(AiError::Cancelled) => return AiTurnEndReason::Stopped,
-                Err(e) => {
-                    tracing::warn!(
-                        conversation_id,
-                        kind = error_kind(&e),
-                        status = ?e.status(),
-                        "AI request failed"
-                    );
-                    turn.emit(AiTurnEvent::Error {
-                        status: e.status(),
-                        message: error_text(&e),
-                    });
-                    return AiTurnEndReason::Error;
-                }
+                Err(reason) => return reason,
             };
             let finish = response.finish;
             // The frontend handles calls only after `done { tool_calls }`; calls of a response that
@@ -676,17 +721,153 @@ impl AiManager {
                 Err(halt) => return halted(turn, conversation_id, halt),
             };
             if !wants_results {
-                return match finish {
-                    Finish::Length => AiTurnEndReason::Length,
-                    Finish::Refused => AiTurnEndReason::Refused,
-                    Finish::Stop | Finish::ToolCalls if empty => AiTurnEndReason::Empty,
-                    Finish::Stop | Finish::ToolCalls => AiTurnEndReason::Completed,
-                };
+                return end_reason(finish, empty);
             }
             if let Err(halt) = wait_for_results(vault, conversation_id, turn, &entry_id).await {
                 return halted(turn, conversation_id, halt);
             }
         }
+    }
+
+    async fn try_mid_turn_compact(
+        &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
+        conversation_id: &str,
+        turn: &Turn,
+        request: Request,
+    ) -> Result<(), AiTurnEndReason> {
+        let compact = {
+            let v = lock(vault);
+            if turn.cancel.is_cancelled() || !v.is_unlocked() {
+                return Err(AiTurnEndReason::Stopped);
+            }
+            SideRequest::compact(&v, &turn.context, request, COMPACT_MID_TURN_INSTRUCTION)
+        };
+        match self
+            .auto_compact(vault, env, conversation_id, turn, compact)
+            .await
+        {
+            Ok(()) => Ok(()),
+            Err(CompactFailure::Stopped) => Err(AiTurnEndReason::Stopped),
+            Err(CompactFailure::Failed { status, message }) => {
+                turn.emit(AiTurnEvent::Error { status, message });
+                Err(AiTurnEndReason::Error)
+            }
+        }
+    }
+
+    async fn stream_request(
+        &self,
+        conversation_id: &str,
+        turn: &Turn,
+        request: &Request,
+        mcp_servers: Option<Vec<String>>,
+    ) -> Result<AssistantEntry, AiTurnEndReason> {
+        turn.emit(AiTurnEvent::RequestStarted);
+        let http = self.http();
+        *guard(&turn.streamed) = Some(Streamed {
+            provider_id: request.provider_id.clone(),
+            model_id: request.model.id.clone(),
+            text: String::new(),
+            tool_calls: Vec::new(),
+            shell: tab_shell(&turn.context),
+            mcp_servers,
+        });
+        let result = {
+            let mut forward = |event: StreamEvent| {
+                if let Some(streamed) = guard(&turn.streamed).as_mut() {
+                    match &event {
+                        StreamEvent::Text(delta) => streamed.text.push_str(delta),
+                        StreamEvent::ToolCall(call) => streamed.tool_calls.push(call.clone()),
+                        _ => {}
+                    }
+                }
+                turn.emit(stream_event(event));
+            };
+            stream_chat(
+                &http,
+                &request.provider,
+                &request.chat(),
+                &turn.cancel,
+                &mut forward,
+            )
+            .await
+        };
+        // A stop took what had streamed before it cancelled the request; a failed request
+        // stores nothing. A complete response stays until it is stored, so a stop before that
+        // keeps it.
+        if result.is_err() {
+            guard(&turn.streamed).take();
+        }
+        match result {
+            Ok(response) => Ok(response),
+            Err(_) if turn.cancel.is_cancelled() => Err(AiTurnEndReason::Stopped),
+            Err(AiError::Cancelled) => Err(AiTurnEndReason::Stopped),
+            Err(e) => {
+                tracing::warn!(
+                    conversation_id,
+                    kind = error_kind(&e),
+                    status = ?e.status(),
+                    "AI request failed"
+                );
+                turn.emit(AiTurnEvent::Error {
+                    status: e.status(),
+                    message: error_text(&e),
+                });
+                Err(AiTurnEndReason::Error)
+            }
+        }
+    }
+}
+
+fn open_new_conversation(v: &Vault, text: &str, context: &AiTurnContext) -> TurnPlan {
+    let created = AiConversation {
+        title: title_of(text),
+        host_id: context.host_id.clone(),
+        quick_target: tab_target(context),
+        local: tab_local(context),
+        origin: None,
+        pinned: false,
+        context_start: None,
+        effort: context.effort.map(Into::into),
+        created_at: now_ms(),
+        updated_at: 0,
+    };
+    let id = hatoba_core::new_id();
+    let host_now = conversation_place_name(v, &created);
+    let place = conversation_memory_place(v, &created);
+    let notes = notes_before(
+        v,
+        &[],
+        None,
+        (host_now.as_deref(), place.as_ref()),
+        context,
+        &[],
+    );
+    TurnPlan {
+        id,
+        notes,
+        moved_to: None,
+        came_from: Some(EntryPlace::default()),
+        created: Some(created),
+        edit: None,
+    }
+}
+
+fn stopped_before_send() -> AppError {
+    AppError::new(
+        ErrorCode::Cancelled,
+        "the message was stopped before it was sent",
+    )
+}
+
+fn end_reason(finish: Finish, empty: bool) -> AiTurnEndReason {
+    match finish {
+        Finish::Length => AiTurnEndReason::Length,
+        Finish::Refused => AiTurnEndReason::Refused,
+        Finish::Stop | Finish::ToolCalls if empty => AiTurnEndReason::Empty,
+        Finish::Stop | Finish::ToolCalls => AiTurnEndReason::Completed,
     }
 }
 
@@ -805,11 +986,7 @@ fn shared_call_ids(calls: &[ToolCall]) -> Vec<(String, usize)> {
         .collect()
 }
 
-fn edited_entry(
-    v: &Vault,
-    conversation_id: &str,
-    entry_id: &str,
-) -> AppResult<(String, Option<String>)> {
+fn edited_entry(v: &Vault, conversation_id: &str, entry_id: &str) -> AppResult<EditedEntry> {
     let entries = Entries::load(v, conversation_id)?;
     let Some(at) = entries.ids.iter().position(|id| id == entry_id) else {
         return Err(AppError::not_found("message"));
@@ -820,24 +997,17 @@ fn edited_entry(
             "Only your own messages can be edited.",
         ));
     }
-    let summary = entries.ids[..at]
+    let summary_before = entries.ids[..at]
         .iter()
         .zip(&entries.list[..at])
         .rev()
         .find(|(_, e)| matches!(e.body, EntryBody::Summary { .. }))
         .map(|(id, _)| id.clone());
-    Ok((entry_id.to_owned(), summary))
+    Ok(EditedEntry {
+        entry_id: entry_id.to_owned(),
+        summary_before,
+    })
 }
-
-type Opened = (
-    String,
-    Arc<Turn>,
-    String,
-    Option<Place>,
-    Option<EntryPlace>,
-    Option<AiConversation>,
-    Option<(String, Option<String>)>,
-);
 
 /// Done once the MCP servers run, just before the context is checked for a compaction, so a
 /// stop while they start leaves the conversation as it was.
