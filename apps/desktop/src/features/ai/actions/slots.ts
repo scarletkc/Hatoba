@@ -12,18 +12,24 @@ import { resetAllowances } from "../rules/allowances";
 import {
   blankSlot,
   defaultMode,
+  dropDraft,
+  dropNewDraft,
   getSlot,
   HOME_SLOT,
   inBackground,
   offersHomeConversation,
+  patchNewDraft,
   patchSlot,
+  saveDraft,
+  saveNewDraft,
   setSlot,
   slotOf,
   tabOf,
+  takeDraft,
+  takeNewDraft,
   useAi,
   type Slot,
 } from "../store";
-import { pendingAttachments } from "./attach";
 import { focusInput, toggleAiPanel } from "./panel";
 import { giveBackQueued } from "./queued";
 import { lastChange, noteChange, rooms, runners } from "./runner";
@@ -34,8 +40,14 @@ let backgroundSeq = 0;
 function release(slotId: string) {
   noteChange(slotId);
   stopSideQuestion(slotId);
-  if (slotWorking(slotId)) toBackground(slotId);
-  else giveBackQueued(slotId);
+  if (slotWorking(slotId)) {
+    toBackground(slotId);
+  } else {
+    giveBackQueued(slotId);
+    const leaving = getSlot(slotId);
+    if (leaving.conversationId) saveDraft(leaving.conversationId, leaving);
+    else if (leaving.draft || leaving.extras.length > 0) saveNewDraft(tabOf(slotId), leaving);
+  }
 }
 
 /** Its tools still act on that tab, and its approval card waits there until the conversation is shown again. */
@@ -43,7 +55,7 @@ function toBackground(slotId: string) {
   const id = `bg-${++backgroundSeq}`;
   const source = getSlot(slotId);
   useAi.setState((st) => ({
-    slots: { ...st.slots, [id]: { ...source, draft: "", extras: [], side: null, reveal: null } },
+    slots: { ...st.slots, [id]: { ...source, side: null, reveal: null } },
     background: { ...st.background, [id]: tabOf(slotId) },
   }));
   const runner = runners.get(slotId);
@@ -66,7 +78,10 @@ export function clearBackground(id: string) {
   const left = getSlot(id);
   const tab = tabOf(id);
   dropBackground(id);
-  patchSlot(tab, (s) => joinInput(left, s));
+  if (tab in useAi.getState().slots) {
+    if (!getSlot(tab).conversationId) patchSlot(tab, (s) => joinInput(left, s));
+    else patchNewDraft(tab, (d) => joinInput(left, d));
+  }
 }
 
 function dropBackground(id: string) {
@@ -90,14 +105,21 @@ export function stopSlot(slotId: string) {
   giveBackQueued(slotId);
 }
 
+function resetToNewDraft(slotId: string) {
+  const { draft, extras } = takeNewDraft(tabOf(slotId));
+  setSlot(slotId, blankSlot(defaultMode(), draft, extras));
+}
+
 export function clearSlot(slotId: string) {
-  if (inBackground(slotId)) clearBackground(slotId);
-  else setSlot(slotId, blankSlot(defaultMode(), getSlot(slotId).draft, getSlot(slotId).extras));
+  const id = getSlot(slotId).conversationId;
+  if (id) dropDraft(id);
+  if (inBackground(slotId)) dropBackground(slotId);
+  else resetToNewDraft(slotId);
 }
 
 export function newConversation(slotId: string) {
   release(slotId);
-  setSlot(slotId, blankSlot(defaultMode(), getSlot(slotId).draft, getSlot(slotId).extras));
+  resetToNewDraft(slotId);
   focusInput();
 }
 
@@ -155,18 +177,9 @@ function moveSlot(from: string, to: string) {
   noteChange(to);
   const source = getSlot(from);
   const runner = runners.get(from);
-  const target = getSlot(to);
-  if (inBackground(from)) {
-    // The tab's input area keeps what it holds, after what went back into the conversation's own.
-    setSlot(to, { ...source, ...joinInput(source, target) });
-    dropBackground(from);
-  } else {
-    // The input area of the slot the conversation moves to wins when it holds something, a tab's selection or
-    // diagnostics chip included; the source's then stays.
-    const keep = !!target.draft || pendingAttachments(to).length > 0;
-    setSlot(to, { ...source, draft: keep ? target.draft : source.draft, extras: keep ? target.extras : source.extras });
-    setSlot(from, keep ? blankSlot(defaultMode(), source.draft, source.extras) : blankSlot());
-  }
+  setSlot(to, source);
+  if (inBackground(from)) dropBackground(from);
+  else resetToNewDraft(from);
   if (runner) {
     runners.delete(from);
     runner.slotId = to;
@@ -200,8 +213,7 @@ export async function openConversation(slotId: string, id: string, reveal: strin
   }
   const st = useAi.getState();
   const known = st.history?.find((c) => c.id === id) ?? null;
-  // Read after `release`: a side question it stopped gave back what it took from the input area.
-  const { draft, extras } = getSlot(slotId);
+  const { draft, extras } = takeDraft(id);
   setSlot(slotId, {
     ...blankSlot(st.modes[id] ?? defaultMode(), draft, extras),
     conversationId: id,
@@ -246,17 +258,25 @@ export async function connectConversation(source: TabSource | "local") {
 export function continueHomeConversation(tabId: string): boolean {
   if (tabId === HOME_SLOT || slotBusy(HOME_SLOT) || slotBusy(tabId)) return false;
   if (!offersHomeConversation(getSlot(tabId), useAi.getState().slots[HOME_SLOT])) return false;
+  const cur = getSlot(tabId);
+  if (cur.draft || cur.extras.length > 0) saveNewDraft(tabId, cur);
   moveSlot(HOME_SLOT, tabId);
   focusInput();
   return true;
 }
 
 export function detachSlot(slotId: string) {
+  stopSideQuestion(slotId);
+  const current = getSlot(slotId);
+  if (current.conversationId) saveDraft(current.conversationId, current);
+  dropNewDraft(slotId);
   stopSlot(slotId);
   setSlot(slotId, null);
   lastChange.delete(slotId);
   for (const [id, tab] of Object.entries(useAi.getState().background)) {
     if (tab !== slotId) continue;
+    const bg = getSlot(id);
+    if (bg.conversationId) saveDraft(bg.conversationId, bg);
     stopSlot(id);
     dropBackground(id);
   }

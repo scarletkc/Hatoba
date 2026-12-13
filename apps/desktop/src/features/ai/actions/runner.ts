@@ -150,6 +150,7 @@ export class TurnRunner {
   convId: string | null;
   private ended = false;
   private disposed = false;
+  private wasAbandoned = false;
   private stopping = false;
   private processing = false;
   private waiter: ((d: Decision) => void) | null = null;
@@ -208,6 +209,10 @@ export class TurnRunner {
     return this.disposed;
   }
 
+  get abandoned(): boolean {
+    return this.wasAbandoned;
+  }
+
   /**
    * Rust registered a new conversation's turn under `convId` before storing its message. A stop names it from
    * now on, so it works while the MCP servers start; one asked for before is sent now.
@@ -260,6 +265,7 @@ export class TurnRunner {
   }
 
   abandon() {
+    this.wasAbandoned = true;
     this.stopping = true;
     const id = this.convId;
     this.dispose();

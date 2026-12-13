@@ -6,7 +6,7 @@ use tauri_specta::Event;
 use tokio_util::sync::CancellationToken;
 
 use crate::dto::{
-    FileEntry, RemoteEditView, TransferDirection, TransferProgressEvent, TransferState,
+    FileEntry, FileStat, RemoteEditView, TransferDirection, TransferProgressEvent, TransferState,
 };
 use crate::error::{AppError, AppResult};
 use crate::remote_edit;
@@ -63,6 +63,21 @@ pub async fn sftp_list(
 ) -> AppResult<Vec<FileEntry>> {
     let entries = client(&state, &session_id).await?.list(&path).await?;
     Ok(entries.into_iter().map(entry).collect())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn sftp_stat(
+    state: State<'_, AppState>,
+    session_id: String,
+    path: String,
+) -> AppResult<Option<FileStat>> {
+    let stat = client(&state, &session_id).await?.stat(&path).await?;
+    Ok(stat.map(|s| FileStat {
+        is_dir: s.is_dir(),
+        size: s.size,
+        modified: s.mtime.map(|t| i64::from(t) * 1000),
+    }))
 }
 
 #[tauri::command]

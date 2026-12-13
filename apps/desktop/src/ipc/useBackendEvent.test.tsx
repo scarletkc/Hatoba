@@ -121,8 +121,9 @@ describe("useBackendEvent", () => {
 
     const onEvent = vi.fn();
     const onSubscribed = vi.fn();
+    const onUnsubscribed = vi.fn();
     function Probe() {
-      useBackendEvent("window://close-prompt", onEvent, { onSubscribed });
+      useBackendEvent("window://close-prompt", onEvent, { onSubscribed, onUnsubscribed });
       return null;
     }
 
@@ -141,6 +142,7 @@ describe("useBackendEvent", () => {
     emit!(null);
 
     expect(onSubscribed).not.toHaveBeenCalled();
+    expect(onUnsubscribed).not.toHaveBeenCalled();
     expect(onEvent).not.toHaveBeenCalled();
     expect(unlisten).toHaveBeenCalledTimes(1);
   });
@@ -196,5 +198,27 @@ describe("useBackendEvent", () => {
       await Promise.resolve();
     });
     expect(calls).toEqual(["second"]);
+  });
+
+  it("calls onUnsubscribed on cleanup after api.listen resolved", async () => {
+    const onSubscribed = vi.fn();
+    const onUnsubscribed = vi.fn();
+    mocked.listen.mockResolvedValue(vi.fn());
+
+    function Probe() {
+      useBackendEvent("vault://locked", () => {}, { onSubscribed, onUnsubscribed });
+      return null;
+    }
+
+    await act(async () => {
+      root.render(<Probe />);
+    });
+    expect(onSubscribed).toHaveBeenCalledTimes(1);
+    expect(onUnsubscribed).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root.unmount();
+    });
+    expect(onUnsubscribed).toHaveBeenCalledTimes(1);
   });
 });

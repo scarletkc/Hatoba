@@ -7,6 +7,7 @@ type SftpApi = Pick<
   HatobaApi,
   | "sftp_home"
   | "sftp_list"
+  | "sftp_stat"
   | "sftp_download"
   | "sftp_upload"
   | "sftp_rename"
@@ -64,6 +65,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
   return {
     startTransfer,
     sftp_home: async () => "/srv/api",
+    sftp_stat: async () => ({ is_dir: true, size: 0, modified: MOCK_DIR_MODIFIED }),
     sftp_list: async (_sid, path) => {
       await delay(120);
       if (path === "/srv/api") return D.API_FILES;
@@ -94,4 +96,5 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
   };
 }
 
+const MOCK_DIR_MODIFIED = Date.now();
 const transfers = new Map<string, () => void>();

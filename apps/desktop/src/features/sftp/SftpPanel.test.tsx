@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FileEntry } from "@/ipc/types";
+import type { FileEntry, FileStat } from "@/ipc/types";
 
 type NativeDrop = (event: { payload: { type: "drop"; paths: string[]; position: { x: number; y: number } } }) => void;
 
@@ -10,6 +10,8 @@ const backend = vi.hoisted(() => ({
   homes: 0,
   lists: [] as string[],
   list: vi.fn<(dir: string) => Promise<FileEntry[]>>(),
+  stats: [] as string[],
+  stat: vi.fn<(dir: string) => Promise<FileStat | null>>(),
   uploads: [] as string[],
   tauri: false,
   nativeDrop: null as NativeDrop | null,
@@ -28,6 +30,11 @@ vi.mock("@/ipc/api", async (importActual) => {
       backend.lists.push(dir);
       if (backend.locked) throw actual.appError("locked", "the vault is locked");
       return backend.list(dir);
+    },
+    sftp_stat: async (_session: string, dir: string) => {
+      backend.stats.push(dir);
+      if (backend.locked) throw actual.appError("locked", "the vault is locked");
+      return backend.stat(dir);
     },
     sftp_upload: async (_session: string, path: string) => {
       backend.uploads.push(path);
@@ -87,6 +94,8 @@ beforeEach(() => {
   backend.homes = 0;
   backend.lists = [];
   backend.list.mockReset().mockImplementation(async (dir) => (dir === home ? folders("src", "test") : []));
+  backend.stats = [];
+  backend.stat.mockReset().mockResolvedValue({ is_dir: true, size: 0, modified: 1000 });
   backend.tauri = false;
   backend.nativeDrop = null;
   backend.uploads = [];
@@ -459,6 +468,381 @@ describe("SftpPanel behind the lock screen", () => {
 
     await setLocked(false);
     expect(backend.lists.at(-1)).toBe("/home/me/src");
+    expect(host.textContent).not.toContain(t("sftp.loadFailed"));
+  });
+});
+
+async function renderPanel(initialActive = true) {
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const draw = (active: boolean) =>
+    act(async () => root.render(<SftpPanel tabId="tab" sessionId="s1" hostName="web" active={active} />));
+  await draw(initialActive);
+  unmount = () => {
+    root.unmount();
+    host.remove();
+  };
+  return { host, setActive: draw };
+}
+
+function isSpinning(button: Element | null): boolean {
+  return !!button && [...button.classList].some((name) => name.includes("spin"));
+}
+
+function holdStat() {
+  let release!: (stat: FileStat | null) => void;
+  backend.stat.mockImplementationOnce(
+    () =>
+      new Promise<FileStat | null>((resolve) => {
+        release = resolve;
+      }),
+  );
+  return (stat: FileStat | null) => act(async () => release(stat));
+}
+
+describe("SftpPanel automatic refresh", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    // A fresh jsdom document reports no focus, which stops polling unless an earlier test happened to focus an element.
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("polls modification time every 3 seconds and lists only when it changed", async () => {
+    const host = await render();
+    expect(backend.lists).toEqual([home]);
+
+    backend.stats = [];
+    await advance(3000);
+    expect(backend.stats).toEqual([home]);
+    expect(backend.lists).toEqual([home]);
+
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockResolvedValueOnce(folders("added", "src", "test"));
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home]);
+    expect(host.textContent).toContain("added");
+
+    // One follow-up listing catches same-second changes, then normal mtime comparison resumes.
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("re-lists once on the next poll after a change to catch same-second updates", async () => {
+    const host = await render();
+    expect(backend.lists).toEqual([home]);
+
+    // First change in second 2: poll sees mtime 2000 and lists "a".
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockResolvedValueOnce(folders("a", "src", "test"));
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home]);
+    expect(host.textContent).toContain("a");
+
+    // Second change in the same second: mtime stays 2000, but the next poll re-lists once and picks up "b".
+    backend.list.mockResolvedValueOnce(folders("a", "b", "src", "test"));
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+    expect(host.textContent).toContain("b");
+
+    // After the single follow-up listing, polling returns to normal mtime comparison.
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("stops polling when unfocused, inactive, or locked, and lists again on focus and tab activation", async () => {
+    let focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    const { setActive } = await renderPanel(true);
+    expect(backend.lists).toEqual([home]);
+
+    focused = false;
+    await act(async () => void window.dispatchEvent(new Event("blur")));
+    backend.stats = [];
+    await advance(6000);
+    expect(backend.stats).toEqual([]);
+    expect(backend.lists).toEqual([home]);
+
+    focused = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(backend.lists).toEqual([home, home]);
+
+    await setActive(false);
+    backend.stats = [];
+    await advance(6000);
+    expect(backend.stats).toEqual([]);
+    expect(backend.lists).toEqual([home, home]);
+
+    await setActive(true);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    await setLocked(true);
+    backend.stats = [];
+    await advance(6000);
+    expect(backend.stats).toEqual([]);
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("keeps selection and scroll position on automatic refresh", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const row = list.querySelector<HTMLElement>('[role="option"]')!;
+    await act(async () => row.click());
+    list.scrollTop = 100;
+
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockResolvedValueOnce(folders("a", "src", "test"));
+    await advance(3000);
+
+    expect(backend.lists).toEqual([home, home]);
+    expect(list.querySelector('[aria-selected="true"]')?.textContent).toContain("src");
+    expect(list.scrollTop).toBe(100);
+  });
+
+  it("keeps an open rename or new-folder field open and lists after it closes", async () => {
+    let focused = true;
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const row = list.querySelector<HTMLElement>('[role="option"]')!;
+
+    await act(async () => row.click());
+    await press(list, "F2");
+    const renameInput = row.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home]);
+    expect(document.activeElement).toBe(renameInput);
+
+    await press(renameInput, "Escape");
+    expect(backend.lists).toEqual([home, home]);
+
+    const createBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.newFolder")}"]`)!;
+    await act(async () => createBtn.click());
+    const createInput = list.querySelector("input")!;
+    focused = false;
+    await act(async () => void window.dispatchEvent(new Event("blur")));
+    focused = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(backend.lists).toEqual([home, home]);
+    expect(document.activeElement).toBe(createInput);
+
+    await press(createInput, "Escape");
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("leaves the list untouched on failed stat or automatic listing, with no spinner", async () => {
+    const host = await render();
+    const refreshBtn = host.querySelector(`button[aria-label="${t("sftp.refresh")}"]`);
+
+    backend.stats = [];
+    backend.stat.mockRejectedValueOnce(new Error("timeout"));
+    await advance(3000);
+    expect(backend.stats).toEqual([home]);
+    expect(host.textContent).not.toContain(t("sftp.loadFailed"));
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockRejectedValueOnce(new Error("transient"));
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home]);
+    expect(host.textContent).not.toContain(t("sftp.loadFailed"));
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(isSpinning(refreshBtn)).toBe(false);
+
+    // An empty folder shows no loading spinner during an automatic refresh.
+    backend.list.mockResolvedValueOnce([]);
+    await openFolder(host);
+    const finish = holdListing();
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 3000 });
+    await advance(3000);
+    expect(backend.lists.at(-1)).toBe(src);
+    expect(host.textContent).not.toContain(t("sftp.loading"));
+    expect(isSpinning(refreshBtn)).toBe(false);
+    await finish([]);
+  });
+
+  it("completes the baseline stat before starting list and avoids extra listings on slow stat", async () => {
+    const finishStat = holdStat();
+    const host = await render();
+    // List must not start until the baseline stat completes, so stat cannot observe a newer mtime than list.
+    expect(backend.stats).toEqual([home]);
+    expect(backend.lists).toEqual([]);
+
+    await finishStat({ is_dir: true, size: 0, modified: 1000 });
+    expect(backend.lists).toEqual([home]);
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+
+    // No extra listing when nothing changed after a slow stat.
+    await advance(3000);
+    expect(backend.lists).toEqual([home]);
+
+    // A change after the baseline stat is picked up on the next poll.
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockResolvedValueOnce(folders("added", "src", "test"));
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home]);
+    expect(host.textContent).toContain("added");
+  });
+
+  it("still lists when stat fails, ignores a stale stat after changing folders, and does not loop without mtime", async () => {
+    backend.stat.mockRejectedValueOnce(new Error("unsupported"));
+    const host = await render();
+    expect(backend.lists).toEqual([home]);
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+
+    // Start opening src with a slow stat, then switch away before that stat resolves.
+    const finishSrcStat = holdStat();
+    await openFolder(host);
+    expect(backend.stats).toEqual([home, src]);
+    expect(backend.lists).toEqual([home]);
+
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: null });
+    const refreshBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.refresh")}"]`)!;
+    await act(async () => refreshBtn.click());
+    expect(backend.lists).toEqual([home, home]);
+
+    // Stale stat from the aborted src open arrives late and must be ignored.
+    await finishSrcStat({ is_dir: true, size: 0, modified: 9999 });
+    await advance(6000);
+    expect(backend.lists).toEqual([home, home]);
+  });
+
+  it("does not run a deferred auto-refresh when closing an edit field while blurred, hidden, or inactive", async () => {
+    let focused = true;
+    let visibility: DocumentVisibilityState = "visible";
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    const { host, setActive } = await renderPanel(true);
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const row = list.querySelector<HTMLElement>('[role="option"]')!;
+
+    // Deferred while blurred
+    await act(async () => row.click());
+    await press(list, "F2");
+    const renameInput = row.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home]);
+
+    focused = false;
+    await act(async () => void window.dispatchEvent(new Event("blur")));
+    await press(renameInput, "Escape");
+    expect(backend.lists).toEqual([home]);
+
+    focused = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(backend.lists).toEqual([home, home]);
+
+    // Deferred while inactive tab
+    const createBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.newFolder")}"]`)!;
+    await act(async () => createBtn.click());
+    const createInput = list.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 3000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home]);
+
+    await setActive(false);
+    await press(createInput, "Escape");
+    expect(backend.lists).toEqual([home, home]);
+
+    await setActive(true);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    // Deferred while document hidden
+    await act(async () => createBtn.click());
+    const hiddenInput = list.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 4000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    visibility = "hidden";
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await press(hiddenInput, "Escape");
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("retries a background upload refresh after unlock when it failed with a locked error", async () => {
+    await render();
+    expect(backend.lists).toEqual([home]);
+
+    // Backend locks before the frontend store reflects the lock state.
+    backend.locked = true;
+    uploadDone("one");
+    await advance(100);
+    expect(backend.lists).toEqual([home, home]);
+
+    await setLocked(true);
+    await setLocked(false);
+    await advance(100);
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+});
+
+describe("SftpPanel refresh feedback", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  it("spins the header refresh button for at least 500ms on header and menu refresh", async () => {
+    const host = await render();
+    const refreshBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.refresh")}"]`)!;
+    expect(isSpinning(refreshBtn)).toBe(false);
+
+    await act(async () => refreshBtn.click());
+    expect(isSpinning(refreshBtn)).toBe(true);
+    await advance(499);
+    expect(isSpinning(refreshBtn)).toBe(true);
+    await advance(1);
+    expect(isSpinning(refreshBtn)).toBe(false);
+
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const finish = holdListing();
+    await act(async () => void list.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    const refreshItem = [...document.querySelectorAll('[role="menuitem"]')].find(
+      (el) => el.textContent === t("sftp.menu.refresh"),
+    ) as HTMLElement;
+    await act(async () => refreshItem.click());
+    expect(isSpinning(refreshBtn)).toBe(true);
+    await advance(700);
+    expect(isSpinning(refreshBtn)).toBe(true);
+    await finish(folders("src", "test"));
+    expect(isSpinning(refreshBtn)).toBe(false);
+  });
+
+  it("spins the retry button on the error message while retrying", async () => {
+    const host = await render();
+    backend.list.mockRejectedValueOnce(new Error("denied"));
+    await openFolder(host);
+
+    const retryBtn = () => [...host.querySelectorAll("button")].find((el) => el.textContent === t("btn.retry")) ?? null;
+    expect(isSpinning(retryBtn())).toBe(false);
+
+    let rejectRetry!: (e: Error) => void;
+    backend.list.mockReturnValueOnce(
+      new Promise<FileEntry[]>((_, reject) => {
+        rejectRetry = reject;
+      }),
+    );
+    await act(async () => retryBtn()!.click());
+    expect(retryBtn()).not.toBeNull();
+    expect(isSpinning(retryBtn())).toBe(true);
+
+    await act(async () => rejectRetry(new Error("still denied")));
+    expect(isSpinning(retryBtn())).toBe(true);
+    await advance(499);
+    expect(isSpinning(retryBtn())).toBe(true);
+    await advance(1);
+    expect(isSpinning(retryBtn())).toBe(false);
+
+    await act(async () => retryBtn()!.click());
     expect(host.textContent).not.toContain(t("sftp.loadFailed"));
   });
 });

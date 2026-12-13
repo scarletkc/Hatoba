@@ -53,6 +53,11 @@ export interface PendingAttachment {
   command?: string;
 }
 
+export interface Draft {
+  draft: string;
+  extras: PendingAttachment[];
+}
+
 export type InputChip = DiagnosticsAttachment | SelectionAttachment;
 
 /**
@@ -91,6 +96,10 @@ interface AiState {
   screens: Record<string, boolean>;
   /** Kept until the app quits. */
   allowed: Record<string, string[]>;
+  /** Kept until the app quits. */
+  drafts: Record<string, Draft>;
+  /** Unstored new-conversation drafts, keyed by tab id, kept until the tab or app closes. */
+  newDrafts: Record<string, Draft>;
   selections: Record<string, TabSelection>;
   diagnostics: Record<string, DiagnosticsAttachment>;
   history: AiConversationView[] | null;
@@ -108,6 +117,8 @@ export const useAi = create<AiState>(() => ({
   mcpOff: {},
   screens: {},
   allowed: {},
+  drafts: {},
+  newDrafts: {},
   selections: {},
   diagnostics: {},
   history: null,
@@ -180,6 +191,53 @@ export function setSlot(id: string, slot: Slot | null) {
     return { slots };
   });
 }
+
+type DraftBucket = "drafts" | "newDrafts";
+
+function dropDraftIn(bucket: DraftBucket, key: string) {
+  useAi.setState((st) => {
+    if (!(key in st[bucket])) return {};
+    const next = { ...st[bucket] };
+    delete next[key];
+    return { [bucket]: next };
+  });
+}
+
+function saveDraftIn(bucket: DraftBucket, key: string, input: Pick<Slot, "draft" | "extras">) {
+  if (!input.draft && input.extras.length === 0) {
+    dropDraftIn(bucket, key);
+    return;
+  }
+  useAi.setState((st) => ({
+    [bucket]: { ...st[bucket], [key]: { draft: input.draft, extras: input.extras } },
+  }));
+}
+
+function takeDraftIn(bucket: DraftBucket, key: string): Draft {
+  const saved = useAi.getState()[bucket][key];
+  if (!saved) return { draft: "", extras: [] };
+  dropDraftIn(bucket, key);
+  return saved;
+}
+
+function patchDraftIn(bucket: DraftBucket, key: string, update: (draft: Draft) => Draft) {
+  const cur = useAi.getState()[bucket][key] ?? { draft: "", extras: [] };
+  saveDraftIn(bucket, key, update(cur));
+}
+
+export const dropDraft = (conversationId: string) => dropDraftIn("drafts", conversationId);
+export const saveDraft = (conversationId: string, input: Pick<Slot, "draft" | "extras">) =>
+  saveDraftIn("drafts", conversationId, input);
+export const takeDraft = (conversationId: string) => takeDraftIn("drafts", conversationId);
+export const patchDraft = (conversationId: string, update: (draft: Draft) => Draft) =>
+  patchDraftIn("drafts", conversationId, update);
+
+export const dropNewDraft = (tabId: string) => dropDraftIn("newDrafts", tabId);
+export const saveNewDraft = (tabId: string, input: Pick<Slot, "draft" | "extras">) =>
+  saveDraftIn("newDrafts", tabId, input);
+export const takeNewDraft = (tabId: string) => takeDraftIn("newDrafts", tabId);
+export const patchNewDraft = (tabId: string, update: (draft: Draft) => Draft) =>
+  patchDraftIn("newDrafts", tabId, update);
 
 export function slotOf(conversationId: string): string | undefined {
   return Object.entries(useAi.getState().slots).find(([, s]) => s.conversationId === conversationId)?.[0];

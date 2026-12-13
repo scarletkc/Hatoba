@@ -4,6 +4,8 @@ import { joinMessages, messageAttachments, messageBack, pickInput, withinCap } f
 import {
   getSlot,
   inBackground,
+  patchDraft,
+  patchNewDraft,
   patchSlot,
   useAi,
   type InputChip,
@@ -56,6 +58,16 @@ export function putBack(slotId: string, message: QueuedMessage) {
   const chips = inBackground(slotId) ? message.chips : message.restore(message.chips);
   const stray = chips.map((attachment) => ({ id: extraId(), attachment }));
   patchSlot(slotId, (s) => messageBack(s, { ...message, extras: [...stray, ...message.extras] }));
+}
+
+export function putBackDraft(conversationId: string, message: QueuedMessage) {
+  const stray = message.chips.map((attachment) => ({ id: extraId(), attachment }));
+  patchDraft(conversationId, (d) => messageBack(d, { ...message, extras: [...stray, ...message.extras] }));
+}
+
+export function putBackNewDraft(tabId: string, message: QueuedMessage) {
+  const stray = message.chips.map((attachment) => ({ id: extraId(), attachment }));
+  patchNewDraft(tabId, (d) => messageBack(d, { ...message, extras: [...stray, ...message.extras] }));
 }
 
 export function joinFits(slotId: string, typed: string, queued: QueuedMessage | null): boolean {

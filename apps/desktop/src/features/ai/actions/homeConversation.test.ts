@@ -36,7 +36,12 @@ function homeSlot(patch: Partial<Slot> = {}): Slot {
 }
 
 function setSlots(home: Slot | null, tab: Slot = blankSlot("manual")) {
-  useAi.setState({ slots: { ...(home ? { [HOME_SLOT]: home } : {}), [TAB]: tab }, selections: {}, diagnostics: {} });
+  useAi.setState({
+    slots: { ...(home ? { [HOME_SLOT]: home } : {}), [TAB]: tab },
+    drafts: {},
+    selections: {},
+    diagnostics: {},
+  });
 }
 
 beforeEach(() => setSlots(homeSlot()));
@@ -87,21 +92,21 @@ describe("continueHomeConversation", () => {
     expect(getSlot(HOME_SLOT)).toMatchObject({ draft: "", extras: [] });
   });
 
-  it("keeps each input where it is when the tab's input holds something", () => {
+  it("moves the home conversation's draft with it even when the tab's input holds something", () => {
     setSlots(homeSlot({ draft: "home draft", extras: [{ id: "x1", attachment: paste }] }), {
       ...blankSlot("manual"),
       draft: "tab draft",
     });
     continueHomeConversation(TAB);
-    expect(getSlot(TAB)).toMatchObject({ conversationId: view.id, draft: "tab draft", extras: [] });
-    expect(getSlot(HOME_SLOT)).toMatchObject({
-      conversationId: null,
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: view.id,
       draft: "home draft",
       extras: [{ id: "x1", attachment: paste }],
     });
+    expect(getSlot(HOME_SLOT)).toMatchObject({ conversationId: null, draft: "", extras: [] });
   });
 
-  it("counts the tab's selection and diagnostics chips as input it holds", () => {
+  it("keeps the tab's selection and diagnostics chips while moving the home conversation's draft", () => {
     const attach = [
       () => noteSelection(TAB, "502 Bad Gateway"),
       () => {
@@ -113,8 +118,8 @@ describe("continueHomeConversation", () => {
       setSlots(homeSlot({ draft: "home draft" }));
       chip();
       continueHomeConversation(TAB);
-      expect(getSlot(TAB)).toMatchObject({ conversationId: view.id, draft: "" });
-      expect(getSlot(HOME_SLOT)).toMatchObject({ conversationId: null, draft: "home draft" });
+      expect(getSlot(TAB)).toMatchObject({ conversationId: view.id, draft: "home draft" });
+      expect(getSlot(HOME_SLOT)).toMatchObject({ conversationId: null, draft: "" });
     }
   });
 

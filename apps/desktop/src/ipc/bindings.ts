@@ -204,6 +204,11 @@ export const commands = {
 	connectionsList: () => __TAURI_INVOKE<ConnectionsEvent>("connections_list"),
 	sftpHome: (sessionId: string) => __TAURI_INVOKE<string>("sftp_home", { sessionId }),
 	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<FileEntry[]>("sftp_list", { sessionId, path }),
+	sftpStat: (sessionId: string, path: string) => __TAURI_INVOKE<{
+	is_dir: boolean,
+	size: number,
+	modified: number | null,
+} | null>("sftp_stat", { sessionId, path }),
 	/**  `local_path` comes from the native save dialog. */
 	sftpDownload: (sessionId: string, remotePath: string, localPath: string) => __TAURI_INVOKE<string>("sftp_download", { sessionId, remotePath, localPath }),
 	sftpUpload: (sessionId: string, localPath: string, remoteDir: string) => __TAURI_INVOKE<string>("sftp_upload", { sessionId, localPath, remoteDir }),
@@ -1524,6 +1529,12 @@ export type FileEntry = {
 	modified: number | null,
 	/**  Such as `drwxr-xr-x`. */
 	permissions: string,
+};
+
+export type FileStat = {
+	is_dir: boolean,
+	size: number,
+	modified: number | null,
 };
 
 export type ForwardInput = {
