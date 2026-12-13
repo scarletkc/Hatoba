@@ -13,6 +13,7 @@ import {
   inBackground,
   patchSlot,
   slotOf,
+  tabOf,
   useAi,
   type PendingAttachment,
   type QueuedMessage,
@@ -32,7 +33,7 @@ import { extraId } from "./attach";
 import { aiErrorMessage, turnContext, unlocked } from "./context";
 import { loadHistory } from "./conversations";
 import { fileChangeDiff } from "./fileChanges";
-import { giveBackQueued, joinFits, putBack, queueMessage, takeInput } from "./queued";
+import { giveBackQueued, joinFits, putBack, putBackDraft, putBackNewDraft, queueMessage, takeInput } from "./queued";
 import { revertChange, reverting, revertSession } from "./reverts";
 import { noteChange, runners, TurnRunner } from "./runner";
 import { discardSideQuestion } from "./sideQuestions";
@@ -106,7 +107,8 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
   const taken = typed ? takeInput(slotId, typed, queued) : null;
   const message = queued && taken ? joinMessages(queued, taken) : (taken ?? queued!);
   const text = messageText(message);
-  const runner = new TurnRunner(slotId, slot.conversationId, context.permission_mode, afterTurn);
+  const convId = slot.conversationId;
+  const runner = new TurnRunner(slotId, convId, context.permission_mode, afterTurn);
   runners.set(slotId, runner);
   const local: AiEntryView = { role: "user", entry_id: LOCAL_ENTRY, created_at: Date.now(), text };
   patchSlot(slotId, (s) => ({
@@ -140,21 +142,32 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
     return true;
   } catch (e) {
     // The conversation may have moved meanwhile (Connect to host, or into the background); its runner moved
-    // with it. Closing its tab meanwhile discarded the input area, so nothing goes back.
+    // with it. Closing its tab or deleting it abandoned the runner; locking disposed it without abandoning.
     const target = runner.slotId;
+    const abandoned = runner.abandoned;
+    const disposed = runner.gone;
     runner.dispose();
     const { slots } = useAi.getState();
     const held = target in slots;
     if (held && inBackground(target) && !getSlot(target).conversationId) giveBackUnstored(target, message);
-    else if (held) {
+    else if (abandoned) {
+      // Deleted or tab closed: discard without touching whatever is in the tab now.
+    } else if (!disposed && held && getSlot(target).conversationId === convId) {
       // A message queued meanwhile goes back too, after this one.
       giveBackQueued(target);
       patchSlot(target, (s) => ({ entries: s.entries.filter((x) => x.entry_id !== LOCAL_ENTRY), turn: null }));
       putBack(target, message);
-    } else if (runner.tab in slots) {
-      // Deleted in the background, whose slot went with its input area into the tab's (`clearBackground`): the
-      // message goes there too, before the one queued after it.
-      putBack(runner.tab, message);
+    } else if (convId) {
+      // Locked (or ended before rejecting, then switched away): restore to the originating conversation
+      // without touching another conversation's draft, turn, or queued message.
+      const own = slotOf(convId);
+      if (own) putBack(own, message);
+      else putBackDraft(convId, message);
+    } else if (held) {
+      // Unstored foreground conversation disposed by lock (or ended before rejecting): restore to the tab's
+      // new-chat draft without touching another conversation now shown in the tab.
+      if (!getSlot(target).conversationId) putBack(target, message);
+      else putBackNewDraft(tabOf(target), message);
     }
     // Stopped before it was stored, while the MCP servers started or the context was compacted: nothing was
     // stored, a new conversation was not created, and the message is back in the input.

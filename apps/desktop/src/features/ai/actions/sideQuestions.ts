@@ -4,14 +4,20 @@ import { api, toAppError } from "@/ipc/api";
 import type { AiTurnContext } from "@/ipc/types";
 import { messageText } from "../queue";
 import { approvalCall, canAskSide, newSideQuestion, reduceSideEvent, sideRunning, type SideQuestion } from "../side";
-import { getSlot, patchSlot, slotOf, type QueuedMessage } from "../store";
+import { getSlot, inBackground, patchDraft, patchSlot, slotOf, type QueuedMessage } from "../store";
 import { extraId } from "./attach";
 import { aiErrorMessage, turnContext } from "./context";
 import { takeInput } from "./queued";
 
 let sideSeq = 0;
 
-const sideInputs = new Map<number, { raw: string; message: QueuedMessage }>();
+const sideInputs = new Map<number, { convId: string; raw: string; message: QueuedMessage }>();
+
+export function discardSideInputsFor(convId: string) {
+  for (const [id, entry] of sideInputs) {
+    if (entry.convId === convId) sideInputs.delete(id);
+  }
+}
 
 function patchSide(convId: string, id: number, update: (q: SideQuestion) => SideQuestion) {
   const target = slotOf(convId);
@@ -23,10 +29,12 @@ function giveBackSideInput(convId: string, id: number) {
   if (!taken) return;
   sideInputs.delete(id);
   const { message } = taken;
-  const stray = message.restore(message.chips).map((attachment) => ({ id: extraId(), attachment }));
   const target = slotOf(convId);
+  const chips = target && !inBackground(target) ? message.restore(message.chips) : message.chips;
+  const stray = chips.map((attachment) => ({ id: extraId(), attachment }));
   if (target)
     patchSlot(target, (s) => ({ draft: s.draft || taken.raw, extras: [...stray, ...message.extras, ...s.extras] }));
+  else patchDraft(convId, (d) => ({ draft: d.draft || taken.raw, extras: [...stray, ...message.extras, ...d.extras] }));
 }
 
 /**
@@ -50,7 +58,7 @@ export function askSideQuestion(slotId: string, raw: string, fromInput = true, s
     const taken = takeInput(slotId, typed);
     text = messageText(taken);
     // What goes back into the box when the question fails: what was typed, `/btw` included.
-    sideInputs.set(id, { raw: shown, message: taken });
+    sideInputs.set(id, { convId, raw: shown, message: taken });
   }
   void runSide(slotId, newSideQuestion(id, convId, typed, text), context, approvalCall(slot));
   return true;
