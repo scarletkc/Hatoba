@@ -69,22 +69,26 @@ export async function boot() {
 
 let locks = 0;
 let lockListeners = 0;
+let lockListenerGaps = 0;
+let unlockRuns = 0;
 
 /** Called for each lock the window hears of, so an unlock still loading doesn't open over it. */
 export function noteLocked() {
   locks++;
+  unlockRuns++;
 }
 
 /**
- * Registers an active `vault://locked` listener. While at least one is subscribed, `enterUnlocked`
- * relies on `locks` instead of blocking the unlock transition on `vault_status`.
+ * Registers an active `vault://locked` listener. `enterUnlocked` only skips blocking on
+ * `vault_status` when at least one listener stays continuously subscribed across the transition.
  */
 export function addLockListener() {
   lockListeners++;
 }
 
 export function removeLockListener() {
-  lockListeners = Math.max(0, lockListeners - 1);
+  if (lockListeners > 0) lockListeners--;
+  if (lockListeners === 0) lockListenerGaps++;
 }
 
 /**
@@ -92,7 +96,10 @@ export function removeLockListener() {
  * `cancelled` error, and leaves the lock screen up, when the vault locked meanwhile.
  */
 export async function enterUnlocked() {
+  const run = ++unlockRuns;
   const locksBefore = locks;
+  const hadLockListener = lockListeners > 0;
+  const listenerGapsBefore = lockListenerGaps;
   // A failure shows in its place, with a retry.
   const code = workspace.load().catch(() => {});
   await Promise.all([useVaultData.getState().reload(), code]);
@@ -100,8 +107,9 @@ export async function enterUnlocked() {
     useApp.setState({ phase: "locked" });
     throw appError("cancelled", "the vault locked while the workspace loaded");
   }
-  if (lockListeners === 0) {
-    // The status covers a lock no listener heard: after a reload, boot runs before the app listens.
+  const continuouslyListening = hadLockListener && lockListeners > 0 && lockListenerGaps === listenerGapsBefore;
+  if (!continuouslyListening) {
+    // The status covers a lock no listener heard: during boot/reload, before subscribing, or across a gap.
     const vault = await useApp
       .getState()
       .refreshVault()
@@ -114,6 +122,12 @@ export async function enterUnlocked() {
     void useApp
       .getState()
       .refreshVault()
+      .then((vault) => {
+        // Correct the UI if a lock was missed, without affecting a newer unlock.
+        if (run === unlockRuns && locks === locksBefore && vault.state !== "unlocked") {
+          useApp.setState({ phase: "locked" });
+        }
+      })
       .catch(() => {});
   }
   useApp.setState({ phase: "unlocked" });
@@ -123,8 +137,13 @@ export async function enterUnlocked() {
   void api
     .sync_status()
     .then((status) => {
-      // Drop the read if a lock happened or a live `sync://status` event arrived while in flight.
-      if (locks === locksBefore && useApp.getState().phase === "unlocked" && useApp.getState().sync === syncBefore) {
+      // Drop the read if a lock, a newer unlock, or a live `sync://status` event happened in flight.
+      if (
+        run === unlockRuns &&
+        locks === locksBefore &&
+        useApp.getState().phase === "unlocked" &&
+        useApp.getState().sync === syncBefore
+      ) {
         useApp.getState().setSync(status);
       }
     })
