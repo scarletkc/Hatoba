@@ -33,9 +33,12 @@ const LINES_SCRIPT: &str = "IFS= read -r f || exit 9; \
      case $f in \"~\") f=$HOME;; \"~/\"*) f=$HOME/${f#\"~/\"};; /*) ;; *) f=$HOME/$f;; esac; \
      [ -d \"$f\" ] && exit 3; [ -L \"$f\" ] && { [ -e \"$f\" ] || exit 8; }; \
      [ -e \"$f\" ] || exit 2; [ -f \"$f\" ] || exit 6; \
-     [ -r \"$f\" ] || exit 4; n=$(wc -l < \"$f\") || exit 4; t=$(tail -c 1 -- \"$f\"); \
-     [ -n \"$t\" ] && n=$((n + 1)); echo hatoba-file; printf %s \"$f\"; echo; echo $n; \
-     tail -n +$1 -- \"$f\" | head -c $2";
+     [ -r \"$f\" ] || exit 4; n=$(wc -l < \"$f\") || exit 4; n=$(echo $n); \
+     t=$(tail -c 1 -- \"$f\"); [ -n \"$t\" ] && n=$((n + 1)); \
+     echo hatoba-file; printf %s \"$f\"; echo; echo $n; \
+     if [ \"$1\" -le \"$n\" ]; then \
+     if [ \"$1\" -le 1 ]; then head -c $2 -- \"$f\"; \
+     else tail -n +$1 -- \"$f\" | head -c $2; fi; fi";
 
 /// Writes the rest of stdin to the file named on its first line, resolved as the read script
 /// resolves it, after checking the state on its second line: `any`, `missing`, or the file's
@@ -913,6 +916,11 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let home = dir.path();
             std::fs::write(home.join("log"), b"one\ntwo\nthree\nfour\n").unwrap();
+            let part = read_lines(home, "log", 1, 7).unwrap();
+            assert_eq!(
+                (part.lines, &part.bytes[..], part.cut),
+                (4, &b"one\ntwo"[..], true)
+            );
             let part = read_lines(home, "log", 2, 100).unwrap();
             assert_eq!(part.path, home.join("log").to_str().unwrap());
             assert_eq!(
