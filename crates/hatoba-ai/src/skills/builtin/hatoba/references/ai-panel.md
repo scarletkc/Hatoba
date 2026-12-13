@@ -42,7 +42,7 @@ Type `/` at the start of the box for commands, or `@` at the start of a word to 
 - `/mcp`: the MCP servers of this conversation (below).
 - `/memory`: opens Settings → AI at **Memory** (`references/ai-instructions.md`).
 - `/model`: opens the **Model** picker.
-- `/<skill>`: runs an enabled skill, the built-in `/hatoba` included. Its `SKILL.md` goes with the message, which the panel shows as a chip, so the assistant follows it without reading it first.
+- `/<skill> [arguments]`: runs an enabled skill, the built-in `/hatoba` included. Text after it fills `$ARGUMENTS`, `$ARGUMENTS[N]` and `$N` placeholders in `SKILL.md` (quoted words keep spaces, write `\$1` to keep a literal `$1` such as in shell snippets, and unmatched text is appended as `ARGUMENTS: <text>`). Its `SKILL.md` goes with the message, which the panel shows as a chip, so the assistant follows it without reading it first.
 - `/mcp__<server>__<prompt> [arguments]`: runs a prompt of an MCP server. Words after it fill the prompt's arguments in order, a word in quotes may hold spaces, and the last argument takes the rest. The prompt's text goes with the message.
 - Enter on a command in the menu runs it when it needs nothing more; otherwise, and with Tab, it completes the name. A message that starts with `/` and names no command goes as typed.
 - `@` lists the home directory of the tab's host; type a path (`@/etc/ng`, `@~/app/`) and pick a folder to go into it. Picking a file attaches it, up to 256 KB of UTF-8 text, and picking the first row of a folder attaches its list of entries. The text keeps `@` and the path.
