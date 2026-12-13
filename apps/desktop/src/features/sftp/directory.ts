@@ -1,39 +1,133 @@
 import { useApp } from "@/app/store";
 import { api, toAppError } from "@/ipc/api";
-import type { AppError, FileEntry } from "@/ipc/types";
+import type { AppError, FileEntry, FileStat } from "@/ipc/types";
 import { onUploadDone } from "@/session/transfers";
 import { parentPath } from "./paths";
 
 const UPLOAD_BATCH_MS = 100;
+const POLL_MS = 3000;
+const MIN_SPIN_MS = 500;
+
+type ReadKind = "open" | "refresh" | "retry" | "background" | "auto";
 
 interface Listing {
   loading(value: boolean): void;
+  refreshing(value: boolean): void;
+  retrying(value: boolean): void;
   /** `previous` is the folder shown before, which equals `dir` when the same folder reloads. */
   listed(dir: string, entries: FileEntry[], previous: string | null): void;
   error(value: AppError | null): void;
 }
 
-export function browseDirectory(sessionId: string, view: Listing) {
+interface Options {
+  active?: boolean;
+  editing?: boolean;
+}
+
+function createSpinner(onChange: (value: boolean) => void) {
+  let active = false;
+  let shown = false;
+  let startedAt = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  return {
+    start() {
+      clearTimeout(timer);
+      timer = undefined;
+      active = true;
+      shown = true;
+      startedAt = Date.now();
+      onChange(true);
+    },
+    stop() {
+      if (!active) return;
+      active = false;
+      const remaining = MIN_SPIN_MS - (Date.now() - startedAt);
+      if (remaining <= 0) {
+        shown = false;
+        onChange(false);
+      } else {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          timer = undefined;
+          shown = false;
+          onChange(false);
+        }, remaining);
+      }
+    },
+    reset() {
+      clearTimeout(timer);
+      timer = undefined;
+      active = false;
+      if (shown) {
+        shown = false;
+        onChange(false);
+      }
+    },
+    dispose() {
+      clearTimeout(timer);
+      timer = undefined;
+      active = false;
+      shown = false;
+    },
+  };
+}
+
+function windowHasFocus(): boolean {
+  return document.hasFocus() && document.visibilityState !== "hidden";
+}
+
+export function browseDirectory(sessionId: string, view: Listing, options: Options = {}) {
   let cwd: string | null = null;
   // Retry belongs to the last folder the user asked for, even if the previous folder refreshes.
   let requested: string | null = null;
-  let pending: { background: boolean } | null = null;
+  let pending: { kind: ReadKind } | null = null;
   let retryOnUnlock = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pollTimer: ReturnType<typeof setTimeout> | undefined;
+  let statToken = 0;
+  let statInFlight = false;
+  let lastMtime: { dir: string; value: number } | null = null;
+  let isActive = options.active ?? true;
+  let isEditing = options.editing ?? false;
+  let isFocused = windowHasFocus();
+  let deferredAuto = false;
+  let disposed = false;
   const dirty = new Set<string>();
+  const refreshSpin = createSpinner(view.refreshing);
+  const retrySpin = createSpinner(view.retrying);
+
+  function canPoll() {
+    return !disposed && isActive && isFocused && cwd !== null && useApp.getState().phase === "unlocked";
+  }
+
+  function clearPoll() {
+    clearTimeout(pollTimer);
+    pollTimer = undefined;
+    statToken++;
+    statInFlight = false;
+  }
+
+  function schedulePoll() {
+    if (pollTimer !== undefined || pending || statInFlight || deferredAuto || !canPoll()) return;
+    pollTimer = setTimeout(() => void poll(), POLL_MS);
+  }
 
   function interrupt() {
     clearTimeout(timer);
     timer = undefined;
+    clearPoll();
     // If navigation fails, the old folder still needs the refresh it lost.
-    if (pending?.background && cwd) dirty.add(cwd);
+    if (pending?.kind === "background" && cwd) dirty.add(cwd);
+    if (pending?.kind === "refresh") refreshSpin.stop();
+    if (pending?.kind === "retry") retrySpin.stop();
     pending = null;
   }
 
   function scheduleRefresh(batch = false) {
     if (pending || !cwd || !dirty.has(cwd) || useApp.getState().phase !== "unlocked") return;
-    if (!batch) void read(cwd, true);
-    else timer ??= setTimeout(() => void read(cwd, true), UPLOAD_BATCH_MS);
+    if (!batch) void read(cwd, "background");
+    else timer ??= setTimeout(() => void read(cwd, "background"), UPLOAD_BATCH_MS);
   }
 
   function changed(dir: string, batch = false) {
@@ -42,43 +136,112 @@ export function browseDirectory(sessionId: string, view: Listing) {
     scheduleRefresh(batch);
   }
 
-  async function read(path: string | null, background = false) {
+  function triggerAutoRefresh() {
+    if (disposed || !cwd || useApp.getState().phase !== "unlocked") return;
+    if (isEditing) {
+      deferredAuto = true;
+      return;
+    }
+    if (pending) return;
+    deferredAuto = false;
+    void read(cwd, "auto");
+  }
+
+  async function poll() {
+    pollTimer = undefined;
+    if (!canPoll() || pending || statInFlight) return;
+    const dir = cwd;
+    if (!dir) return;
+    const token = ++statToken;
+    statInFlight = true;
+    let stat: FileStat | null = null;
+    try {
+      stat = await api.sftp_stat(sessionId, dir);
+    } catch {
+      // A check that fails leaves the list as it is.
+    } finally {
+      if (token === statToken) statInFlight = false;
+    }
+    if (token !== statToken || dir !== cwd || !canPoll()) return;
+    if (stat?.modified != null) {
+      if (lastMtime !== null && lastMtime.dir === dir && lastMtime.value !== stat.modified) {
+        triggerAutoRefresh();
+        return;
+      }
+      lastMtime = { dir, value: stat.modified };
+    }
+    schedulePoll();
+  }
+
+  async function read(path: string | null, kind: ReadKind = "open") {
     interrupt();
-    const request = { background };
+    const foreground = kind === "open" || kind === "refresh" || kind === "retry";
+    const request = { kind };
     pending = request;
     retryOnUnlock = false;
-    view.loading(true);
-    if (!background) {
+    deferredAuto = false;
+    if (kind === "open" || kind === "refresh") retrySpin.reset();
+    if (kind === "refresh") refreshSpin.start();
+    if (kind === "retry") retrySpin.start();
+    if (foreground) {
+      view.loading(true);
       requested = path;
-      view.error(null);
+      // Keep the error message mounted while retrying so its Retry button stays visible and spins.
+      if (kind !== "retry") view.error(null);
     }
     try {
       const dir = path ?? (await api.sftp_home(sessionId));
       if (pending !== request) return;
-      if (!background) requested = dir;
+      if (foreground) requested = dir;
       // An upload that finishes after the listing starts may be missing from its result.
       dirty.delete(dir);
-      const list = await api.sftp_list(sessionId, dir);
+      const [list, stat] = await Promise.all([
+        api.sftp_list(sessionId, dir),
+        api.sftp_stat(sessionId, dir).catch(() => null),
+      ]);
       if (pending !== request) return;
+      if (stat?.modified != null) lastMtime = { dir, value: stat.modified };
+      else if (lastMtime?.dir !== dir) lastMtime = null;
       view.listed(dir, list, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);
     } catch (e) {
       if (pending !== request) return;
-      const error = toAppError(e);
-      if (!background || requested === cwd) {
+      if (foreground) {
+        const error = toAppError(e);
         view.error(error);
         retryOnUnlock = error.code === "locked";
       }
     } finally {
       if (pending === request) {
         pending = null;
-        view.loading(false);
+        if (foreground) view.loading(false);
+        if (kind === "refresh") refreshSpin.stop();
+        if (kind === "retry") retrySpin.stop();
         for (const dir of dirty) if (dir !== cwd) dirty.delete(dir);
         scheduleRefresh();
+        schedulePoll();
       }
     }
   }
+
+  function updateFocus(next: boolean) {
+    if (next === isFocused) return;
+    isFocused = next;
+    if (!isFocused) {
+      clearPoll();
+    } else if (isActive) {
+      triggerAutoRefresh();
+      schedulePoll();
+    }
+  }
+
+  const onFocus = () => updateFocus(windowHasFocus());
+  const onBlur = () => updateFocus(false);
+  const onVisibility = () => updateFocus(windowHasFocus());
+  window.addEventListener("focus", onFocus);
+  window.addEventListener("blur", onBlur);
+  document.addEventListener("visibilitychange", onVisibility);
 
   const offUpload = onUploadDone((sid, path) => {
     if (sid === sessionId) changed(parentPath(path), true);
@@ -86,20 +249,52 @@ export function browseDirectory(sessionId: string, view: Listing) {
   const offLock = useApp.subscribe((state, prev) => {
     if (state.phase === prev.phase) return;
     if (state.phase !== "unlocked") {
-      if (pending && !pending.background) retryOnUnlock = true;
+      if (pending && (pending.kind === "open" || pending.kind === "refresh" || pending.kind === "retry")) {
+        retryOnUnlock = true;
+      }
       interrupt();
-    } else if (retryOnUnlock) void read(requested);
-    else scheduleRefresh();
+    } else if (retryOnUnlock) {
+      void read(requested, "open");
+    } else {
+      scheduleRefresh();
+      schedulePoll();
+    }
   });
-  void read(null);
+  void read(null, "open");
 
   return {
-    open: (path: string) => void read(path),
-    refresh: () => void read(cwd),
-    retry: () => void read(requested),
+    open: (path: string) => void read(path, "open"),
+    refresh: () => void read(cwd, "refresh"),
+    retry: () => void read(requested, "retry"),
     changed,
+    setActive(next: boolean) {
+      if (next === isActive) return;
+      isActive = next;
+      if (!isActive) {
+        clearPoll();
+      } else if (isFocused) {
+        triggerAutoRefresh();
+        schedulePoll();
+      }
+    },
+    setEditing(next: boolean) {
+      if (next === isEditing) return;
+      isEditing = next;
+      if (!isEditing && deferredAuto) {
+        deferredAuto = false;
+        triggerAutoRefresh();
+      } else if (!isEditing) {
+        schedulePoll();
+      }
+    },
     dispose() {
+      disposed = true;
       interrupt();
+      refreshSpin.dispose();
+      retrySpin.dispose();
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+      document.removeEventListener("visibilitychange", onVisibility);
       offLock();
       offUpload();
     },

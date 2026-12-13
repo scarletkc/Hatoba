@@ -156,6 +156,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             forwards::connections_list,
             sftp::sftp_home,
             sftp::sftp_list,
+            sftp::sftp_stat,
             sftp::sftp_download,
             sftp::sftp_upload,
             sftp::sftp_rename,
