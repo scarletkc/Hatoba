@@ -1261,7 +1261,7 @@ export type CliCommandView = {
 	 *  on.
 	 */
 	access: boolean,
-	/**  The copy of `hatoba-cli` under `~/.agents/skills/hatoba-cli` differs from this version's. */
+	/**  The copy of `hatoba-cli` under `~/.agents/skills/hatoba-cli` is older than this version's. */
 	skill_outdated: boolean,
 };
 

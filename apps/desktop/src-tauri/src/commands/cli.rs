@@ -1,7 +1,7 @@
-use std::borrow::Cow;
 use std::path::Path;
 
 use hatoba_core::Vault;
+use serde::Deserialize;
 use serde_json::Value;
 use tauri::{AppHandle, State};
 
@@ -112,15 +112,88 @@ fn skill_outdated_in(home: &Path, bundled: &str) -> bool {
     let Ok(installed) = std::fs::read_to_string(path) else {
         return false;
     };
-    normalize_newlines(&installed) != normalize_newlines(bundled)
+    let Some(bundled_version) = skill_version(bundled) else {
+        return false;
+    };
+    // Installed copies come from main, so a newer copy is not out of date; a copy from before
+    // version metadata existed has no version and is treated as out of date.
+    match skill_version(&installed) {
+        Some(installed_version) => installed_version < bundled_version,
+        None => true,
+    }
 }
 
-fn normalize_newlines(s: &str) -> Cow<'_, str> {
-    if s.contains("\r\n") {
-        Cow::Owned(s.replace("\r\n", "\n"))
-    } else {
-        Cow::Borrowed(s)
+#[derive(Deserialize)]
+struct SkillFrontmatter {
+    metadata: Option<SkillMetadata>,
+}
+
+#[derive(Deserialize)]
+struct SkillMetadata {
+    #[serde(rename = "hatoba-version")]
+    hatoba_version: Option<String>,
+}
+
+fn skill_version(text: &str) -> Option<(u64, u64, u64, u8, u64)> {
+    let yaml = frontmatter(text)?;
+    let parsed: SkillFrontmatter = serde_yaml_ng::from_str(&yaml).ok()?;
+    let version = parsed.metadata?.hatoba_version?;
+    parse_release_version(version.trim())
+}
+
+fn frontmatter(text: &str) -> Option<String> {
+    let mut lines = text.lines();
+    if lines.next()?.trim_end_matches('\r') != "---" {
+        return None;
     }
+    let mut out = String::new();
+    for line in lines {
+        let line = line.trim_end_matches('\r');
+        if line == "---" || line == "..." {
+            return Some(out);
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    None
+}
+
+/// Matches `VERSION` in `scripts/release/version.mjs`: `MAJOR.MINOR.PATCH` with an optional
+/// `-alpha.N`, `-beta.N`, or `-rc.N` prerelease suffix.
+fn parse_release_version(version: &str) -> Option<(u64, u64, u64, u8, u64)> {
+    let (core, pre) = match version.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (version, None),
+    };
+    let mut parts = core.split('.');
+    let major = parse_nonneg(parts.next()?)?;
+    let minor = parse_nonneg(parts.next()?)?;
+    let patch = parse_nonneg(parts.next()?)?;
+    if parts.next().is_some() {
+        return None;
+    }
+    let (stage, number) = match pre {
+        None => (3, 0),
+        Some(pre) => {
+            let (label, num) = pre.split_once('.')?;
+            let stage = match label {
+                "alpha" => 0,
+                "beta" => 1,
+                "rc" => 2,
+                _ => return None,
+            };
+            (stage, parse_nonneg(num)?)
+        }
+    };
+    Some((major, minor, patch, stage, number))
+}
+
+fn parse_nonneg(s: &str) -> Option<u64> {
+    if s.is_empty() || (s.len() > 1 && s.starts_with('0')) || !s.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    s.parse().ok()
 }
 
 /// Readable while the vault is locked.
@@ -174,27 +247,61 @@ mod tests {
     use crate::dto::LocalPrefs;
 
     #[test]
-    fn skill_outdated_checks_installed_copy_against_bundled() {
+    fn skill_outdated_compares_version_metadata() {
         let dir = std::env::temp_dir().join(format!("hatoba-skill-check-{}", uuid::Uuid::new_v4()));
         let skill_dir = dir.join(".agents").join("skills").join("hatoba-cli");
         let skill_file = skill_dir.join("SKILL.md");
+        let bundled = "---\nname: hatoba-cli\nmetadata:\n  hatoba-version: \"0.8.5\"\n---\nbody\n";
 
         // Not installed: nothing changes.
-        assert!(!skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
+        assert!(!skill_outdated_in(&dir, bundled));
 
         std::fs::create_dir_all(&skill_dir).unwrap();
         // Matching copy: up to date.
+        std::fs::write(&skill_file, bundled).unwrap();
+        assert!(!skill_outdated_in(&dir, bundled));
+
+        // Windows CRLF line endings with the same version: up to date.
+        std::fs::write(&skill_file, bundled.replace('\n', "\r\n")).unwrap();
+        assert!(!skill_outdated_in(&dir, bundled));
+
+        // Same version with edited body (e.g. main updated before next release): not outdated.
+        std::fs::write(
+            &skill_file,
+            "---\nname: hatoba-cli\nmetadata:\n  hatoba-version: \"0.8.5\"\n---\nnewer body on main\n",
+        )
+        .unwrap();
+        assert!(!skill_outdated_in(&dir, bundled));
+
+        // Newer version installed from main before upgrading the app: not outdated.
+        std::fs::write(
+            &skill_file,
+            "---\nname: hatoba-cli\nmetadata:\n  hatoba-version: \"0.9.0\"\n---\nnewer release\n",
+        )
+        .unwrap();
+        assert!(!skill_outdated_in(&dir, bundled));
+
+        // Older version or prerelease of the bundled version: outdated.
+        std::fs::write(
+            &skill_file,
+            "---\nname: hatoba-cli\nmetadata:\n  hatoba-version: \"0.8.4\"\n---\nold\n",
+        )
+        .unwrap();
+        assert!(skill_outdated_in(&dir, bundled));
+        std::fs::write(
+            &skill_file,
+            "---\nname: hatoba-cli\nmetadata:\n  hatoba-version: \"0.8.5-rc.1\"\n---\nrc\n",
+        )
+        .unwrap();
+        assert!(skill_outdated_in(&dir, bundled));
+
+        // Legacy copy without version metadata: outdated.
+        std::fs::write(&skill_file, "---\nname: hatoba-cli\n---\nold\n").unwrap();
+        assert!(skill_outdated_in(&dir, bundled));
+        // Even against the real bundled skill shipped with this repo.
+        assert!(skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
         std::fs::write(&skill_file, BUNDLED_CLI_SKILL).unwrap();
         assert!(!skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
-
-        // Windows CRLF line endings with the same text: still up to date.
-        let crlf = BUNDLED_CLI_SKILL.replace('\n', "\r\n");
-        std::fs::write(&skill_file, crlf).unwrap();
-        assert!(!skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
-
-        // Outdated copy: detected.
-        std::fs::write(&skill_file, "---\nname: hatoba-cli\n---\nold\n").unwrap();
-        assert!(skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

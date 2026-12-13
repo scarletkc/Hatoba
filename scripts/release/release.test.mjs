@@ -42,8 +42,8 @@ function repository(t) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), contents);
   };
-  const commit = (subject, { body, path = "src/main.rs" } = {}) => {
-    write(path, `${(count += 1)}\n`);
+  const commit = (subject, { body, path = "src/main.rs", contents } = {}) => {
+    write(path, contents ?? `${(count += 1)}\n`);
     run("add", "--all");
     run("commit", "--quiet", "-m", subject, ...(body ? ["-m", body] : []));
     return run("rev-parse", "HEAD");
@@ -147,29 +147,69 @@ test("rejects a note without a level-two heading or a body", (t) => {
   assert.throws(() => composeNotes("0.1.0", REPOSITORY, repo.root), /has a heading but no body/);
 });
 
-test("requires the skill update command in the note when skills/hatoba-cli changed since the previous release", (t) => {
+test("requires the skill version bump and update command when skills/hatoba-cli substantively changed", (t) => {
   const repo = repository(t);
-  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md" });
+  const v1Skill = '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.1.0"\n---\nold body\n';
+  const v2Body = '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.1.0"\n---\nnew body\n';
+  const v2Bumped = '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.2.0"\n---\nnew body\n';
+  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md", contents: v1Skill });
   repo.run("tag", "v0.1.0");
-  repo.commit("feat(cli): mention memory in skill (#10)", { path: "skills/hatoba-cli/SKILL.md" });
+  repo.commit("feat(cli): mention memory in skill (#10)", { path: "skills/hatoba-cli/SKILL.md", contents: v2Body });
 
-  assert.throws(() => composeNotes("0.2.0", REPOSITORY, repo.root), /npx skills update hatoba-cli -g/);
+  // Without bumping metadata.hatoba-version, check fails even if the note has the update command.
+  repo.note("0.2.0", "## Memory\n\nAgents now read host memories. Run `npx skills update hatoba-cli -g` to update.\n");
+  assert.throws(() => composeNotes("0.2.0", REPOSITORY, repo.root), /hatoba-version/);
+
+  // After bumping metadata.hatoba-version, a note without the update command still fails.
+  repo.commit("chore(release): prepare v0.2.0", { path: "skills/hatoba-cli/SKILL.md", contents: v2Bumped });
   repo.note("0.2.0", "## Memory\n\nAgents now read host memories.\n");
   assert.throws(() => composeNotes("0.2.0", REPOSITORY, repo.root), /npx skills update hatoba-cli -g/);
 
+  // With both the version bump and the update command in the note, check passes.
   repo.note("0.2.0", "## Memory\n\nAgents now read host memories. Run `npx skills update hatoba-cli -g` to update.\n");
   const notes = composeNotes("0.2.0", REPOSITORY, repo.root);
   assert.ok(notes.includes("npx skills update hatoba-cli -g"), notes);
 });
 
-test("does not require the skill update command when skills/hatoba-cli did not change since the previous release", (t) => {
+test("does not require the skill update command when skills/hatoba-cli did not substantively change", (t) => {
   const repo = repository(t);
-  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md" });
+  const legacySkill = "---\nname: hatoba-cli\n---\nsame body\n";
+  const taggedSkill = '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.1.0"\n---\nsame body\n';
+  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md", contents: legacySkill });
   repo.run("tag", "v0.1.0");
   repo.commit("fix: unrelated change (#11)");
 
   const notes = composeNotes("0.2.0", REPOSITORY, repo.root);
   assert.ok(notes.includes("- unrelated change (#11)"), notes);
+
+  // Adding only metadata.hatoba-version without changing the skill body is not a substantive change.
+  repo.commit("chore: tag existing skill version", { path: "skills/hatoba-cli/SKILL.md", contents: taggedSkill });
+  const notesAfterMetadataOnly = composeNotes("0.2.0", REPOSITORY, repo.root);
+  assert.ok(notesAfterMetadataOnly.includes("- unrelated change (#11)"), notesAfterMetadataOnly);
+});
+
+test("bump plans a skill version update only when skills/hatoba-cli substantively changed", async (t) => {
+  const { planSkillBump } = await import("./bump.mjs");
+  const repo = repository(t);
+  const v1Skill = '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.1.0"\n---\nold body\n';
+  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md", contents: v1Skill });
+  repo.run("tag", "v0.1.0");
+  repo.commit("fix: unrelated change (#11)");
+
+  // Unchanged skill: bump leaves SKILL.md untouched.
+  const unchanged = new Map();
+  assert.equal(planSkillBump(repo.root, unchanged, "0.2.0"), null);
+  assert.equal(unchanged.size, 0);
+
+  // Substantive skill change: bump updates metadata.hatoba-version to the release version.
+  const v2Body = '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.1.0"\n---\nnew body\n';
+  repo.commit("feat(cli): update skill (#12)", { path: "skills/hatoba-cli/SKILL.md", contents: v2Body });
+  const changed = new Map();
+  assert.equal(planSkillBump(repo.root, changed, "0.2.0"), "skills/hatoba-cli/SKILL.md");
+  assert.equal(
+    changed.get("skills/hatoba-cli/SKILL.md"),
+    '---\nname: hatoba-cli\nmetadata:\n  hatoba-version: "0.2.0"\n---\nnew body\n',
+  );
 });
 
 test("refuses a release tag that points to another commit", (t) => {
