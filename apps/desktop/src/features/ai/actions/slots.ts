@@ -105,20 +105,21 @@ export function stopSlot(slotId: string) {
   giveBackQueued(slotId);
 }
 
+function resetToNewDraft(slotId: string) {
+  const { draft, extras } = takeNewDraft(tabOf(slotId));
+  setSlot(slotId, blankSlot(defaultMode(), draft, extras));
+}
+
 export function clearSlot(slotId: string) {
   const id = getSlot(slotId).conversationId;
   if (id) dropDraft(id);
   if (inBackground(slotId)) dropBackground(slotId);
-  else {
-    const { draft, extras } = takeNewDraft(tabOf(slotId));
-    setSlot(slotId, blankSlot(defaultMode(), draft, extras));
-  }
+  else resetToNewDraft(slotId);
 }
 
 export function newConversation(slotId: string) {
   release(slotId);
-  const { draft, extras } = takeNewDraft(tabOf(slotId));
-  setSlot(slotId, blankSlot(defaultMode(), draft, extras));
+  resetToNewDraft(slotId);
   focusInput();
 }
 
@@ -178,7 +179,7 @@ function moveSlot(from: string, to: string) {
   const runner = runners.get(from);
   setSlot(to, source);
   if (inBackground(from)) dropBackground(from);
-  else setSlot(from, blankSlot());
+  else resetToNewDraft(from);
   if (runner) {
     runners.delete(from);
     runner.slotId = to;

@@ -437,17 +437,21 @@ describe("per-conversation drafts", () => {
     expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "stop then lock" });
   });
 
-  it("keeps a tab's saved new-conversation draft when an open chat moves away and another chat opens", async () => {
+  it("restores a tab's saved new-conversation draft immediately when its open chat moves to another tab", async () => {
     newConversation(TAB);
     const newExtras = [{ id: "x10", attachment: paste("new chat clip") }];
     patchSlot(TAB, { draft: "my new chat draft", extras: newExtras });
 
     await openConversation(TAB, convA.id);
-    // Move convA to OTHER, leaving TAB blank without touching its saved new-chat draft.
+    // Moving convA to OTHER restores TAB's saved new-conversation draft right away instead of hiding it.
     await openConversation(OTHER, convA.id);
-    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "" });
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "my new chat draft",
+      extras: newExtras,
+    });
 
-    // Opening convB in TAB must not overwrite the saved new-chat draft with empty.
+    // Opening convB in TAB saves the restored draft again, and New conversation brings it back.
     await openConversation(TAB, convB.id);
     newConversation(TAB);
     expect(getSlot(TAB)).toMatchObject({
