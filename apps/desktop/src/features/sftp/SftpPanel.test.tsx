@@ -525,8 +525,34 @@ describe("SftpPanel automatic refresh", () => {
     expect(backend.lists).toEqual([home, home]);
     expect(host.textContent).toContain("added");
 
+    // One follow-up listing catches same-second changes, then normal mtime comparison resumes.
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("re-lists once on the next poll after a change to catch same-second updates", async () => {
+    const host = await render();
+    expect(backend.lists).toEqual([home]);
+
+    // First change in second 2: poll sees mtime 2000 and lists "a".
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockResolvedValueOnce(folders("a", "src", "test"));
     await advance(3000);
     expect(backend.lists).toEqual([home, home]);
+    expect(host.textContent).toContain("a");
+
+    // Second change in the same second: mtime stays 2000, but the next poll re-lists once and picks up "b".
+    backend.list.mockResolvedValueOnce(folders("a", "b", "src", "test"));
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+    expect(host.textContent).toContain("b");
+
+    // After the single follow-up listing, polling returns to normal mtime comparison.
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
   });
 
   it("stops polling when unfocused, inactive, or locked, and lists again on focus and tab activation", async () => {

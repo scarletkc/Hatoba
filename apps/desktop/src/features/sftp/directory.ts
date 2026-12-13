@@ -88,6 +88,8 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
   let statToken = 0;
   let statInFlight = false;
   let lastMtime: { dir: string; value: number } | null = null;
+  // SFTP mtime has 1-second resolution; after a change, re-list once on the next poll to catch same-second writes.
+  let recheckDir: string | null = null;
   let isActive = options.active ?? true;
   let isEditing = options.editing ?? false;
   let isFocused = windowHasFocus();
@@ -152,6 +154,11 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
     if (!canPoll() || pending || statInFlight) return;
     const dir = cwd;
     if (!dir) return;
+    if (recheckDir === dir) {
+      recheckDir = null;
+      triggerAutoRefresh();
+      return;
+    }
     const token = ++statToken;
     statInFlight = true;
     let stat: FileStat | null = null;
@@ -197,7 +204,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       // An upload that finishes after the listing starts may be missing from its result.
       dirty.delete(dir);
 
-      // Read the directory mtime before listing so a change during the listing is caught on the next poll.
+      // Read the directory mtime before listing so the baseline never records a newer second than the snapshot.
       const stat = knownMtime === undefined ? await api.sftp_stat(sessionId, dir).catch(() => null) : null;
       if (pending !== request) return;
       const list = await api.sftp_list(sessionId, dir);
@@ -208,6 +215,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       } else if (lastMtime?.dir !== dir) {
         lastMtime = null;
       }
+      recheckDir = knownMtime !== undefined ? dir : null;
       view.listed(dir, list, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);
