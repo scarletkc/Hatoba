@@ -509,4 +509,52 @@ describe("per-conversation drafts", () => {
       draft: "please check disk usage on web-1",
     });
   });
+
+  it("restores the tab's saved new-conversation draft when deleting the open conversation", async () => {
+    newConversation(TAB);
+    const newExtras = [{ id: "x11", attachment: paste("unsent log") }];
+    patchSlot(TAB, { draft: "draft X for new chat", extras: newExtras });
+
+    await openConversation(TAB, convA.id);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "", extras: [] });
+
+    await deleteConversation(convA.id);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "draft X for new chat",
+      extras: newExtras,
+    });
+  });
+
+  it("restores the tab's new-conversation draft while preserving A's own draft when deleting A fails", async () => {
+    newConversation(TAB);
+    patchSlot(TAB, { draft: "draft X for new chat" });
+
+    await openConversation(TAB, convA.id);
+    const aExtras = [{ id: "x12", attachment: paste("a context") }];
+    patchSlot(TAB, { draft: "draft for A", extras: aExtras });
+
+    ipc.remove.mockRejectedValueOnce(new Error("vault locked"));
+    await deleteConversation(convA.id);
+
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "draft X for new chat",
+      extras: [],
+    });
+    expect(useAi.getState().drafts[convA.id]).toEqual({ draft: "draft for A", extras: aExtras });
+
+    await openConversation(TAB, convA.id);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: convA.id,
+      draft: "draft for A",
+      extras: aExtras,
+    });
+    newConversation(TAB);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "draft X for new chat",
+      extras: [],
+    });
+  });
 });

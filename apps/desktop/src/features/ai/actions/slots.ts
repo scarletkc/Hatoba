@@ -109,7 +109,10 @@ export function clearSlot(slotId: string) {
   const id = getSlot(slotId).conversationId;
   if (id) dropDraft(id);
   if (inBackground(slotId)) dropBackground(slotId);
-  else setSlot(slotId, blankSlot());
+  else {
+    const { draft, extras } = takeNewDraft(tabOf(slotId));
+    setSlot(slotId, blankSlot(defaultMode(), draft, extras));
+  }
 }
 
 export function newConversation(slotId: string) {
