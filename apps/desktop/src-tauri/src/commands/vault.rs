@@ -40,31 +40,45 @@ fn check_new_pin(pin: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Serializes writes and deletes of `PIN_VAULT_KEY` so a background refresh from `after_unlock`
+/// cannot restore a copy that was removed meanwhile. Always acquired before the vault lock.
+static PIN_STORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// A PIN that works after a restart keeps the vault key it wraps in the OS credential store.
 /// Written again after every unlock, since the last wrong PIN removes it there.
 fn keep_pin_for_restart(state: &AppState) {
-    let wrapped = {
+    {
         let vault = state.vault();
-        if !vault.pin_status().persist {
+        if !vault.pin_status().persist || vault.pin_wrapped_key().is_none() {
             return;
         }
-        vault.pin_wrapped_key()
-    };
-    if let Some(wrapped) = wrapped {
-        let secrets = Arc::clone(&state.secrets);
-        // Writing to the OS credential store does not affect this session's unlock, so keep it off
-        // the unlock command's critical path.
-        tokio::task::spawn_blocking(move || {
-            if let Err(e) = secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped) {
-                tracing::warn!("could not keep the PIN for after a restart: {e}");
-            }
-        });
     }
+    let vault = Arc::clone(&state.vault);
+    let secrets = Arc::clone(&state.secrets);
+    // Writing to the OS credential store does not affect this session's unlock, so keep it off
+    // the unlock command's critical path. Re-read under `PIN_STORE_LOCK` so a concurrent
+    // `forget_stored_pin` or lock cannot be undone by a late write.
+    tokio::task::spawn_blocking(move || {
+        let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let wrapped = {
+            let v = vault.lock().unwrap_or_else(|e| e.into_inner());
+            if !v.is_unlocked() || !v.pin_status().persist {
+                return;
+            }
+            v.pin_wrapped_key()
+        };
+        if let Some(wrapped) = wrapped
+            && let Err(e) = secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped)
+        {
+            tracing::warn!("could not keep the PIN for after a restart: {e}");
+        }
+    });
 }
 
 /// Removes the PIN's copy in the OS credential store. A copy left behind is harmless: it is read
 /// only while the PIN is kept for after a restart, and setting that writes it again.
 fn forget_stored_pin(state: &AppState) {
+    let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Err(e) = state.secrets.delete(secret_keys::PIN_VAULT_KEY) {
         tracing::warn!("could not remove the PIN kept for after a restart: {e}");
     }
@@ -549,7 +563,9 @@ pub fn pin_set_persist(state: State<'_, AppState>, persist: bool) -> AppResult<(
     let wrapped = state.vault().set_pin_persist(persist)?;
     match wrapped {
         Some(wrapped) => {
+            let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
             if let Err(e) = state.secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped) {
+                drop(_guard);
                 if let Err(undo) = state.vault().set_pin_persist(false) {
                     tracing::warn!(
                         "could not record that the PIN needs the master password after a restart: {undo}"
