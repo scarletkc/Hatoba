@@ -74,6 +74,11 @@
   color: var(--red);
 }
 
+/* Inherited, so a disabled item's icon grays out with its label. */
+.menuItemDanger .menuIcon {
+  color: inherit;
+}
+
 .menuCheck {
   width: 16px;
   display: inline-flex;
