@@ -44,7 +44,7 @@ const { queueMessage } = await import("./queued");
 const { askSideQuestion } = await import("./sideQuestions");
 const { continueHomeConversation, detachSlot, newConversation, openConversation, reloadAll, resetForLock } =
   await import("./slots");
-const { sendMessage } = await import("./turns");
+const { sendMessage, stopTurn } = await import("./turns");
 const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("../store");
 
 const TAB = "tab-1";
@@ -424,6 +424,17 @@ describe("per-conversation drafts", () => {
     fail({ code: "cancelled", detail: "stopped" });
     expect(await sending).toBe(false);
     expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "stopped early" });
+  });
+
+  it("recovers the message when the user clicks Stop and the vault locks before ai_send rejects", async () => {
+    let fail!: (e: unknown) => void;
+    ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    const sending = sendMessage(TAB, "stop then lock");
+    void stopTurn(TAB);
+    resetForLock();
+    fail({ code: "cancelled", detail: "locked" });
+    expect(await sending).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "stop then lock" });
   });
 
   it("keeps a tab's saved new-conversation draft when an open chat moves away and another chat opens", async () => {

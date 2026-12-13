@@ -150,6 +150,7 @@ export class TurnRunner {
   convId: string | null;
   private ended = false;
   private disposed = false;
+  private wasAbandoned = false;
   private stopping = false;
   private processing = false;
   private waiter: ((d: Decision) => void) | null = null;
@@ -209,7 +210,7 @@ export class TurnRunner {
   }
 
   get abandoned(): boolean {
-    return this.disposed && this.stopping;
+    return this.wasAbandoned;
   }
 
   /**
@@ -264,6 +265,7 @@ export class TurnRunner {
   }
 
   abandon() {
+    this.wasAbandoned = true;
     this.stopping = true;
     const id = this.convId;
     this.dispose();
