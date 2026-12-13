@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { VaultStatus } from "@/ipc/types";
+import type { SyncStatus, VaultStatus } from "@/ipc/types";
 
 const seen = vi.hoisted(() => ({
   workspaceImports: 0,
@@ -8,6 +8,11 @@ const seen = vi.hoisted(() => ({
   warmCalls: 0,
   /** Holds the workspace's code back until it settles. */
   warmGate: null as Promise<void> | null,
+  syncGate: null as Promise<void> | null,
+  vaultGate: null as Promise<void> | null,
+  syncQueue: [] as Array<Promise<SyncStatus | null>>,
+  vaultQueue: [] as Array<Promise<VaultStatus["state"]>>,
+  syncStatus: null as SyncStatus | null,
   listeners: {} as Record<string, (payload: unknown) => void>,
   unlockMounts: 0,
   unlockUnmounts: 0,
@@ -30,7 +35,18 @@ vi.mock("@/ipc/api", async (importActual) => ({
           }
           if (name === "app_info") return { platform: "windows", mica: false, version: "0.0.0" };
           if (name === "prefs_get") return {};
-          if (name === "vault_status") return { state: seen.vault, retry_at: null };
+          if (name === "vault_status") {
+            const queued = seen.vaultQueue.shift();
+            if (queued) return { state: await queued, retry_at: null };
+            await seen.vaultGate;
+            return { state: seen.vault, retry_at: null };
+          }
+          if (name === "sync_status") {
+            const queued = seen.syncQueue.shift();
+            if (queued) return await queued;
+            await seen.syncGate;
+            return seen.syncStatus;
+          }
           if (name === "window_floating") return false;
           return null;
         },
@@ -88,17 +104,44 @@ async function modules() {
   const { workspace } = await import("./parts");
   const { useApp } = await import("./store");
   const { t } = await import("@/i18n");
-  const host = document.createElement("div");
+  let host = document.createElement("div");
   document.body.appendChild(host);
-  const root = createRoot(host);
-  const render = () => act(async () => root.render(<App />));
+  let root: ReturnType<typeof createRoot> | null = createRoot(host);
+  const render = () => {
+    if (!root) {
+      host = document.createElement("div");
+      document.body.appendChild(host);
+      root = createRoot(host);
+    }
+    const current = root;
+    unmount = () => {
+      act(() => current.unmount());
+      host.remove();
+      if (root === current) root = null;
+    };
+    return act(async () => current.render(<App />));
+  };
   unmount = () => {
-    act(() => root.unmount());
+    if (!root) return;
+    act(() => root!.unmount());
     host.remove();
+    root = null;
   };
   const part = (name: string) => host.querySelector(`[data-part="${name}"]`);
   const retry = () => [...host.querySelectorAll("button")].find((b) => b.textContent === t("btn.retry"));
-  return { act, boot, enterUnlocked, workspace, useApp, host, render, part, retry };
+  return {
+    act,
+    boot,
+    enterUnlocked,
+    workspace,
+    useApp,
+    get host() {
+      return host;
+    },
+    render,
+    part,
+    retry,
+  };
 }
 
 let unmount: (() => void) | null = null;
@@ -110,6 +153,11 @@ beforeEach(() => {
     failWarm: 0,
     warmCalls: 0,
     warmGate: null,
+    syncGate: null,
+    vaultGate: null,
+    syncQueue: [],
+    vaultQueue: [],
+    syncStatus: null,
     listeners: {},
     unlockMounts: 0,
     unlockUnmounts: 0,
@@ -206,6 +254,129 @@ describe("entering the workspace", () => {
     expect(m.part("workspace")).not.toBeNull();
     expect(seen.unlockMounts).toBe(0);
   });
+
+  it("opens the workspace without waiting on sync_status or vault_status once listening", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    const sync = deferred();
+    const vault = deferred();
+    seen.syncGate = sync.promise;
+    seen.vaultGate = vault.promise;
+    seen.syncStatus = { kind: "worker", state: "idle" } as SyncStatus;
+    seen.vault = "unlocked";
+
+    await m.act(() => m.enterUnlocked());
+    expect(m.useApp.getState().phase).toBe("unlocked");
+    expect(m.part("workspace")).not.toBeNull();
+    expect(m.useApp.getState().sync).toBeNull();
+
+    sync.resolve();
+    vault.resolve();
+    await vi.waitFor(() => {
+      expect(m.useApp.getState().sync?.kind).toBe("worker");
+      expect(m.useApp.getState().vault?.state).toBe("unlocked");
+    });
+  });
+
+  it("drops a background sync_status that resolves after a lock or a live sync event", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+
+    const syncAfterLock = deferred();
+    seen.syncGate = syncAfterLock.promise;
+    seen.syncStatus = { kind: "worker", state: "idle" } as SyncStatus;
+    seen.vault = "unlocked";
+    await m.act(() => m.enterUnlocked());
+    m.act(() => seen.listeners["vault://locked"]!({ reason: "manual" }));
+    syncAfterLock.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(m.useApp.getState().sync).toBeNull();
+
+    const syncAfterEvent = deferred();
+    seen.syncGate = syncAfterEvent.promise;
+    seen.syncStatus = { kind: "worker", state: "idle" } as SyncStatus;
+    const live = { kind: "worker", state: "syncing" } as SyncStatus;
+    await m.act(() => m.enterUnlocked());
+    m.act(() => seen.listeners["sync://status"]!(live));
+    syncAfterEvent.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(m.useApp.getState().sync).toBe(live);
+  });
+
+  it("drops a stale sync_status from an earlier unlock after locking and unlocking again", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    seen.vault = "unlocked";
+
+    let resolveFirst!: (status: SyncStatus | null) => void;
+    let resolveSecond!: (status: SyncStatus | null) => void;
+    const first = new Promise<SyncStatus | null>((r) => (resolveFirst = r));
+    const second = new Promise<SyncStatus | null>((r) => (resolveSecond = r));
+    seen.syncQueue.push(first, second);
+
+    await m.act(() => m.enterUnlocked());
+    m.act(() => seen.listeners["vault://locked"]!({ reason: "manual" }));
+    await m.act(() => m.enterUnlocked());
+
+    const stale = { kind: "worker", state: "error" } as SyncStatus;
+    const fresh = { kind: "worker", state: "idle" } as SyncStatus;
+    resolveFirst(stale);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(m.useApp.getState().sync).toBeNull();
+
+    resolveSecond(fresh);
+    await vi.waitFor(() => {
+      expect(m.useApp.getState().sync).toBe(fresh);
+    });
+  });
+
+  it("re-locks the UI if background vault_status discovers a lock, without affecting a newer unlock", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    seen.vault = "unlocked";
+
+    let resolveFirstVault!: (state: VaultStatus["state"]) => void;
+    const firstVault = new Promise<VaultStatus["state"]>((r) => (resolveFirstVault = r));
+    seen.vaultQueue.push(firstVault);
+
+    await m.act(() => m.enterUnlocked());
+    expect(m.useApp.getState().phase).toBe("unlocked");
+    resolveFirstVault("locked");
+    await vi.waitFor(() => {
+      expect(m.useApp.getState().phase).toBe("locked");
+      expect(m.part("unlock")).not.toBeNull();
+    });
+
+    // A stale locked response from an earlier unlock must not lock a newer unlock.
+    let resolveStaleVault!: (state: VaultStatus["state"]) => void;
+    let resolveFreshVault!: (state: VaultStatus["state"]) => void;
+    seen.vaultQueue.push(
+      new Promise<VaultStatus["state"]>((r) => (resolveStaleVault = r)),
+      new Promise<VaultStatus["state"]>((r) => (resolveFreshVault = r)),
+    );
+    await m.act(() => m.enterUnlocked());
+    m.act(() => seen.listeners["vault://locked"]!({ reason: "manual" }));
+    await m.act(() => m.enterUnlocked());
+    expect(m.useApp.getState().phase).toBe("unlocked");
+
+    resolveStaleVault("locked");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(m.useApp.getState().phase).toBe("unlocked");
+
+    resolveFreshVault("unlocked");
+    await vi.waitFor(() => {
+      expect(m.useApp.getState().vault?.state).toBe("unlocked");
+    });
+    expect(m.useApp.getState().phase).toBe("unlocked");
+  });
 });
 
 describe("a lock while the workspace's code loads", () => {
@@ -243,6 +414,53 @@ describe("a lock while the workspace's code loads", () => {
     // Not taken for a failed boot, which would drop the preferences.
     expect(failed).not.toHaveBeenCalled();
     await m.render();
+    expect(m.part("unlock")).not.toBeNull();
+  });
+
+  it("falls back to checking vault_status after the lock listener unmounts", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    unmount?.();
+    unmount = null;
+    seen.vault = "locked";
+    await expect(m.enterUnlocked()).rejects.toMatchObject({ code: "cancelled" });
+    expect(m.useApp.getState().phase).toBe("locked");
+  });
+
+  it("checks vault_status when the lock listener only subscribes after enterUnlocked starts", async () => {
+    const m = await modules();
+    await m.boot();
+    const code = deferred();
+    seen.warmGate = code.promise;
+    seen.vault = "locked";
+
+    const entering = m.enterUnlocked();
+    await vi.waitFor(() => expect(seen.warmCalls).toBe(1));
+    await m.render();
+    code.resolve();
+    await m.act(() => expect(entering).rejects.toMatchObject({ code: "cancelled" }));
+    expect(m.useApp.getState().phase).toBe("locked");
+    expect(m.part("unlock")).not.toBeNull();
+  });
+
+  it("checks vault_status if the lock listener unsubscribes and resubscribes during enterUnlocked", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    const code = deferred();
+    seen.warmGate = code.promise;
+    seen.vault = "unlocked";
+
+    const entering = m.enterUnlocked();
+    await vi.waitFor(() => expect(seen.warmCalls).toBe(1));
+    unmount?.();
+    unmount = null;
+    seen.vault = "locked";
+    await m.render();
+    code.resolve();
+    await m.act(() => expect(entering).rejects.toMatchObject({ code: "cancelled" }));
+    expect(m.useApp.getState().phase).toBe("locked");
     expect(m.part("unlock")).not.toBeNull();
   });
 });

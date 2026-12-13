@@ -68,10 +68,27 @@ export async function boot() {
 }
 
 let locks = 0;
+let lockListeners = 0;
+let lockListenerGaps = 0;
+let unlockRuns = 0;
 
 /** Called for each lock the window hears of, so an unlock still loading doesn't open over it. */
 export function noteLocked() {
   locks++;
+  unlockRuns++;
+}
+
+/**
+ * Registers an active `vault://locked` listener. `enterUnlocked` only skips blocking on
+ * `vault_status` when at least one listener stays continuously subscribed across the transition.
+ */
+export function addLockListener() {
+  lockListeners++;
+}
+
+export function removeLockListener() {
+  if (lockListeners > 0) lockListeners--;
+  if (lockListeners === 0) lockListenerGaps++;
 }
 
 /**
@@ -79,26 +96,56 @@ export function noteLocked() {
  * `cancelled` error, and leaves the lock screen up, when the vault locked meanwhile.
  */
 export async function enterUnlocked() {
+  const run = ++unlockRuns;
   const locksBefore = locks;
+  const hadLockListener = lockListeners > 0;
+  const listenerGapsBefore = lockListenerGaps;
   // A failure shows in its place, with a retry.
   const code = workspace.load().catch(() => {});
-  const syncBefore = useApp.getState().sync;
-  const sync = api
-    .sync_status()
-    .then((status) => {
-      // A live `sync://status` event that arrived while this call was in flight is newer.
-      if (useApp.getState().sync === syncBefore) useApp.getState().setSync(status);
-    })
-    .catch(() => {});
-  await Promise.all([useVaultData.getState().reload(), sync, code]);
-  // The status covers a lock no listener heard: after a reload, boot runs before the app listens.
-  const vault = await useApp
-    .getState()
-    .refreshVault()
-    .catch(() => null);
-  if (locks !== locksBefore || (vault && vault.state !== "unlocked")) {
+  await Promise.all([useVaultData.getState().reload(), code]);
+  if (locks !== locksBefore) {
     useApp.setState({ phase: "locked" });
     throw appError("cancelled", "the vault locked while the workspace loaded");
   }
+  const continuouslyListening = hadLockListener && lockListeners > 0 && lockListenerGaps === listenerGapsBefore;
+  if (!continuouslyListening) {
+    // The status covers a lock no listener heard: during boot/reload, before subscribing, or across a gap.
+    const vault = await useApp
+      .getState()
+      .refreshVault()
+      .catch(() => null);
+    if (locks !== locksBefore || (vault && vault.state !== "unlocked")) {
+      useApp.setState({ phase: "locked" });
+      throw appError("cancelled", "the vault locked while the workspace loaded");
+    }
+  } else {
+    void useApp
+      .getState()
+      .refreshVault()
+      .then((vault) => {
+        // Correct the UI if a lock was missed, without affecting a newer unlock.
+        if (run === unlockRuns && locks === locksBefore && vault.state !== "unlocked") {
+          useApp.setState({ phase: "locked" });
+        }
+      })
+      .catch(() => {});
+  }
   useApp.setState({ phase: "unlocked" });
+  // Sync status only populates the sidebar footer and sync page; read it after unlocking so it
+  // neither contends with `workspace_snapshot` on the vault lock nor delays the first frame.
+  const syncBefore = useApp.getState().sync;
+  void api
+    .sync_status()
+    .then((status) => {
+      // Drop the read if a lock, a newer unlock, or a live `sync://status` event happened in flight.
+      if (
+        run === unlockRuns &&
+        locks === locksBefore &&
+        useApp.getState().phase === "unlocked" &&
+        useApp.getState().sync === syncBefore
+      ) {
+        useApp.getState().setSync(status);
+      }
+    })
+    .catch(() => {});
 }
