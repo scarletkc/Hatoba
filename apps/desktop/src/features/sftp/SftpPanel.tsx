@@ -87,10 +87,17 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const [cwd, setCwd] = useState<string | null>(null);
   const [entries, setEntries] = useState<FileEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const editing = renaming !== null || creating;
+  const initial = useRef({ active, editing });
+  useLayoutEffect(() => {
+    initial.current = { active, editing };
+  });
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -98,33 +105,47 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const reveal = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
-    directory.current = browseDirectory(sessionId, {
-      loading: setLoading,
-      error: setError,
-      listed(dir, list, previous) {
-        setCwd(dir);
-        setEntries(sortEntries(list));
-        if (previous === dir) {
-          const keep = (path: string | null) => (path && list.some((entry) => entry.path === path) ? path : null);
-          setSelected(keep);
-          setRenaming(keep);
-          return;
-        }
-        // As in a file manager, a folder opens at its top, and going up selects the folder you came from.
-        const cameFrom = previous
-          ? list.find((e) => previous === e.path || previous.startsWith(`${e.path}/`))
-          : undefined;
-        setSelected(cameFrom?.path ?? null);
-        setRenaming(null);
-        setCreating(false);
-        reveal.current = cameFrom?.path ?? null;
+    directory.current = browseDirectory(
+      sessionId,
+      {
+        loading: setLoading,
+        refreshing: setRefreshing,
+        retrying: setRetrying,
+        error: setError,
+        listed(dir, list, previous) {
+          setCwd(dir);
+          setEntries(sortEntries(list));
+          if (previous === dir) {
+            const keep = (path: string | null) => (path && list.some((entry) => entry.path === path) ? path : null);
+            setSelected(keep);
+            setRenaming(keep);
+            return;
+          }
+          // As in a file manager, a folder opens at its top, and going up selects the folder you came from.
+          const cameFrom = previous
+            ? list.find((e) => previous === e.path || previous.startsWith(`${e.path}/`))
+            : undefined;
+          setSelected(cameFrom?.path ?? null);
+          setRenaming(null);
+          setCreating(false);
+          reveal.current = cameFrom?.path ?? null;
+        },
       },
-    });
+      initial.current,
+    );
     return () => {
       directory.current?.dispose();
       directory.current = null;
     };
   }, [sessionId]);
+
+  useEffect(() => {
+    directory.current?.setActive(active);
+  }, [active]);
+
+  useEffect(() => {
+    directory.current?.setEditing(editing);
+  }, [editing]);
 
   useLayoutEffect(() => {
     const list = listRef.current;
@@ -323,7 +344,12 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           disabled={!cwd}
           onClick={() => setCreating(true)}
         />
-        <IconButton icon="arrows-clockwise" label={t("sftp.refresh")} className={s.iconBtn} onClick={refresh} />
+        <IconButton
+          icon="arrows-clockwise"
+          label={t("sftp.refresh")}
+          className={cx(s.iconBtn, refreshing && s.spin)}
+          onClick={refresh}
+        />
       </div>
 
       <div className={s.pathBar}>
@@ -386,7 +412,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
             actions={rowActions}
           />
         ))}
-        {loading && entries.length === 0 && (
+        {loading && !error && entries.length === 0 && (
           <div className={s.message}>
             <Spinner size={14} />
             {t("sftp.loading")}
@@ -396,7 +422,11 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           <div className={s.message}>
             <ErrorText>{t("sftp.loadFailed")}</ErrorText>
             <HintText>{errorMessage(t, error)}</HintText>
-            <LinkButton icon="arrows-clockwise" onClick={() => directory.current?.retry()}>
+            <LinkButton
+              icon="arrows-clockwise"
+              className={cx(retrying && s.spin)}
+              onClick={() => directory.current?.retry()}
+            >
               {t("btn.retry")}
             </LinkButton>
           </div>

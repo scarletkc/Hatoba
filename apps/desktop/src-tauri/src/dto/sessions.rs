@@ -270,6 +270,13 @@ pub struct FileEntry {
     pub permissions: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Type)]
+pub struct FileStat {
+    pub is_dir: bool,
+    pub size: u64,
+    pub modified: Option<i64>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferDirection {
