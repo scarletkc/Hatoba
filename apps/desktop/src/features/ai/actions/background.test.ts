@@ -233,6 +233,7 @@ beforeEach(() => {
     catalog: { providers: [provider], settings: null, loaded: true },
     history: null,
     allowed: {},
+    drafts: {},
     selections: {},
     diagnostics: {},
   });
@@ -292,38 +293,40 @@ describe("leaving a conversation while its turn runs", () => {
     expect(useAi.getState().background).toEqual({});
   });
 
-  it("sends the queued message when the turn ends, while the tab keeps its input area", async () => {
+  it("sends the queued message when the turn ends, while each conversation keeps its own draft", async () => {
     const sent = turns();
     await sendMessage(TAB, "check the logs");
     sent[0].emit({ kind: "request_started" });
     queueMessage(TAB, "then restart it");
-    patchSlot(TAB, { draft: "something else" });
+    patchSlot(TAB, { draft: "nginx follow-up" });
     newConversation(TAB);
-    expect(getSlot(TAB)).toMatchObject({ queued: null, draft: "something else" });
-    expect(nginxSlot().queued?.typed).toBe("then restart it");
+    expect(getSlot(TAB)).toMatchObject({ queued: null, draft: "" });
+    expect(nginxSlot()).toMatchObject({ queued: { typed: "then restart it" }, draft: "nginx follow-up" });
+    patchSlot(TAB, { draft: "something else" });
 
     sent[0].emit({ kind: "turn_ended", reason: "completed" });
     await until(() => sent.length === 2);
     expect(sent[1]).toMatchObject({ text: "then restart it", conversationId: nginx.id });
-    expect(nginxSlot().queued).toBeNull();
+    expect(nginxSlot()).toMatchObject({ queued: null, draft: "nginx follow-up" });
     expect(getSlot(TAB).draft).toBe("something else");
     expect(tabActivity(useAi.getState(), TAB)).toBe("running");
   });
 
-  it("puts a queued message that cannot go into the conversation's own input area, which comes back with it", async () => {
+  it("puts a queued message that cannot go into the conversation's own draft, which comes back with it", async () => {
     const sent = turns();
     await sendMessage(TAB, "check the logs");
     sent[0].emit({ kind: "request_started" });
     queueMessage(TAB, "then restart it");
+    patchSlot(TAB, { draft: "nginx draft" });
     newConversation(TAB);
     patchSlot(TAB, { draft: "typed since" });
     sent[0].emit({ kind: "turn_ended", reason: "refused" });
     await flush();
     expect(ipc.send).toHaveBeenCalledTimes(1);
-    expect(nginxSlot()).toMatchObject({ queued: null, draft: "then restart it" });
+    expect(nginxSlot()).toMatchObject({ queued: null, draft: "then restart it\n\nnginx draft" });
 
     await openConversation(TAB, nginx.id);
-    expect(getSlot(TAB)).toMatchObject({ conversationId: nginx.id, draft: "then restart it\n\ntyped since" });
+    expect(getSlot(TAB)).toMatchObject({ conversationId: nginx.id, draft: "then restart it\n\nnginx draft" });
   });
 
   it("gives a new conversation's first message back to the tab when it fails after the conversation was left", async () => {
@@ -368,7 +371,7 @@ describe("leaving a conversation while its turn runs", () => {
     expect(sent[1].text).toMatch(/^<terminal_selection [^]*502 Bad Gateway[^]*why\?$/);
   });
 
-  it("gives the queued message of a background conversation that is deleted back to its tab", async () => {
+  it("drops the queued message of a background conversation that is deleted without touching the tab's input", async () => {
     const sent = turns();
     await sendMessage(TAB, "check the logs");
     sent[0].emit({ kind: "request_started" });
@@ -379,10 +382,10 @@ describe("leaving a conversation while its turn runs", () => {
     await deleteConversation(nginx.id);
     expect(ipc.stop).toHaveBeenCalledWith(nginx.id);
     expect(useAi.getState().background).toEqual({});
-    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "then restart it\n\ntyped since" });
+    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "typed since" });
   });
 
-  it("gives a message still on its way in a background conversation that is deleted back to its tab", async () => {
+  it("drops a message still on its way in a background conversation that is deleted without touching the tab's input", async () => {
     let fail!: (e: unknown) => void;
     ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
     const sending = sendMessage(TAB, "check the logs");
@@ -397,7 +400,7 @@ describe("leaving a conversation while its turn runs", () => {
     expect(getSlot(TAB)).toMatchObject({
       conversationId: null,
       turn: null,
-      draft: "check the logs\n\nthen restart it\n\ntyped since",
+      draft: "typed since",
     });
   });
 

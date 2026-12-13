@@ -151,10 +151,6 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
       giveBackQueued(target);
       patchSlot(target, (s) => ({ entries: s.entries.filter((x) => x.entry_id !== LOCAL_ENTRY), turn: null }));
       putBack(target, message);
-    } else if (runner.tab in slots) {
-      // Deleted in the background, whose slot went with its input area into the tab's (`clearBackground`): the
-      // message goes there too, before the one queued after it.
-      putBack(runner.tab, message);
     }
     // Stopped before it was stored, while the MCP servers started or the context was compacted: nothing was
     // stored, a new conversation was not created, and the message is back in the input.

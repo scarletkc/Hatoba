@@ -6,10 +6,11 @@ import { pickSavePath } from "@/lib/native";
 import { hostInfo } from "../calls/hostInfo";
 import { conversationMarkdown, exportFileName } from "../history/exportMarkdown";
 import { forkModel, forkTitle } from "@/lib/ai/fork";
-import { getSlot, slotOf, updateConversation, useAi } from "../store";
+import { dropDraft, getSlot, slotOf, updateConversation, useAi } from "../store";
 import { aiErrorMessage } from "./context";
 import { focusInput } from "./panel";
 import { lastChange, runners } from "./runner";
+import { discardSideInputsFor } from "./sideQuestions";
 import {
   clearSlot,
   conversationBusy,
@@ -138,6 +139,8 @@ export async function exportConversation(id: string) {
 }
 
 export async function deleteConversation(id: string) {
+  discardSideInputsFor(id);
+  dropDraft(id);
   const slotId = slotOf(id);
   if (slotId) {
     stopSlot(slotId);

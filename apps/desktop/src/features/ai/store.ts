@@ -53,6 +53,11 @@ export interface PendingAttachment {
   command?: string;
 }
 
+export interface Draft {
+  draft: string;
+  extras: PendingAttachment[];
+}
+
 export type InputChip = DiagnosticsAttachment | SelectionAttachment;
 
 /**
@@ -91,6 +96,8 @@ interface AiState {
   screens: Record<string, boolean>;
   /** Kept until the app quits. */
   allowed: Record<string, string[]>;
+  /** Kept until the app quits. */
+  drafts: Record<string, Draft>;
   selections: Record<string, TabSelection>;
   diagnostics: Record<string, DiagnosticsAttachment>;
   history: AiConversationView[] | null;
@@ -108,6 +115,7 @@ export const useAi = create<AiState>(() => ({
   mcpOff: {},
   screens: {},
   allowed: {},
+  drafts: {},
   selections: {},
   diagnostics: {},
   history: null,
@@ -179,6 +187,37 @@ export function setSlot(id: string, slot: Slot | null) {
     else delete slots[id];
     return { slots };
   });
+}
+
+export function dropDraft(conversationId: string) {
+  useAi.setState((st) => {
+    if (!(conversationId in st.drafts)) return {};
+    const drafts = { ...st.drafts };
+    delete drafts[conversationId];
+    return { drafts };
+  });
+}
+
+export function saveDraft(conversationId: string, input: Pick<Slot, "draft" | "extras">) {
+  if (!input.draft && input.extras.length === 0) {
+    dropDraft(conversationId);
+    return;
+  }
+  useAi.setState((st) => ({
+    drafts: { ...st.drafts, [conversationId]: { draft: input.draft, extras: input.extras } },
+  }));
+}
+
+export function takeDraft(conversationId: string): Draft {
+  const saved = useAi.getState().drafts[conversationId];
+  if (!saved) return { draft: "", extras: [] };
+  dropDraft(conversationId);
+  return saved;
+}
+
+export function patchDraft(conversationId: string, update: (draft: Draft) => Draft) {
+  const cur = useAi.getState().drafts[conversationId] ?? { draft: "", extras: [] };
+  saveDraft(conversationId, update(cur));
 }
 
 export function slotOf(conversationId: string): string | undefined {
