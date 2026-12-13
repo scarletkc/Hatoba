@@ -16,7 +16,7 @@ use super::blocks::leading_blocks;
 use super::calls::{calls_of, open_call_at};
 use super::entries::{Entries, find_conversation};
 use super::job::resolve_call;
-use super::places::{host_name, local_name, saved_host, target_name};
+use super::places::{conversation_place_name, saved_host};
 use super::request::{bytes_prefix, resolve_model};
 use super::{AiManager, MCP_PREFIX, guard, unlocked};
 use crate::dto::{AiAutoVerdict, AiJudgeAnswer, AiJudgeSampleOutcome, AiModelRef};
@@ -200,12 +200,7 @@ pub(super) fn judge_state(
     (at, index): (usize, usize),
     screen: Option<&str>,
 ) -> JudgeState {
-    let host = conversation
-        .host_id
-        .as_deref()
-        .and_then(|id| host_name(v, id))
-        .or_else(|| conversation.quick_target.as_ref().map(target_name))
-        .or_else(|| conversation.local.as_deref().map(local_name));
+    let host = conversation_place_name(v, conversation);
     let messages = entries[..=at]
         .iter()
         .filter_map(|e| match &e.body {

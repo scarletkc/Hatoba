@@ -40,7 +40,7 @@ import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
 import { chats, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import { getSlot, patchSlot, slotGeneration, useAi, type QueuedMessage, type Slot } from "../store";
+import { getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage, type Slot } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
 
@@ -202,8 +202,9 @@ export function Composer({
         askSideQuestion(slotId, args, true, raw);
         return;
       case "clear":
-        patchSlot(slotId, { draft: rest });
+        patchSlot(slotId, { draft: "" });
         newConversation(slotId);
+        if (rest) patchSlot(slotId, (cur) => ({ draft: cur.draft ? `${rest}\n\n${cur.draft}` : rest }));
         return;
       case "compact":
         if (!s.conversationId || s.entries.length === 0) {
@@ -214,11 +215,23 @@ export function Composer({
           toast(t("ai.cmd.compact.busy"), "error");
           return;
         }
-        patchSlot(slotId, { draft: "" });
-        // What was typed comes back when no summary was stored (refused or failed), unless the box holds something new.
-        void compactConversation(slotId, args || null).then((done) => {
-          if (!done && !getSlot(slotId).draft) patchSlot(slotId, { draft: raw });
-        });
+        {
+          const convId = s.conversationId;
+          patchSlot(slotId, { draft: "" });
+          // What was typed comes back when no summary was stored (refused or failed), unless the box holds something new.
+          void compactConversation(slotId, args || null).then((done) => {
+            if (done) return;
+            const target = slotOf(convId);
+            if (target) {
+              if (!getSlot(target).draft) patchSlot(target, { draft: raw });
+            } else {
+              const { history } = useAi.getState();
+              if (!history || history.some((c) => c.id === convId)) {
+                patchDraft(convId, (d) => (d.draft ? d : { ...d, draft: raw }));
+              }
+            }
+          });
+        }
         return;
       case "mcp":
         patchSlot(slotId, { draft: rest });
@@ -250,8 +263,7 @@ export function Composer({
         setResolving(true);
         const generation = slotGeneration(slotId);
         const outcome = await attachCommand(slotId, command.name, command.args).finally(() => setResolving(false));
-        // Not when it failed, or when the box changed or the tab opened another conversation meanwhile (New and
-        // History keep the box).
+        // Not when it failed, or when the box changed or the tab opened another conversation meanwhile.
         if (outcome === "failed" || getSlot(slotId).draft !== raw || slotGeneration(slotId) !== generation) return;
         if (
           outcome === "attached" &&

@@ -84,6 +84,90 @@ export function promptArguments(args: string, names: readonly string[]): { name:
   return out;
 }
 
+const SKILL_PLACEHOLDER = /(\\?)\$(?:ARGUMENTS(?:\[(\d+)\]|(?![A-Za-z0-9_]))|(\d+)(?![A-Za-z0-9_]))/g;
+
+/**
+ * Splits skill command arguments with shell-style quoting: single quotes keep everything literal,
+ * double quotes keep spaces and allow `\"` and `\\`, and a backslash outside quotes escapes the
+ * next character. Adjacent segments join into one argument, and an empty quoted string stays as `""`.
+ */
+export function splitSkillArguments(args: string): string[] {
+  const out: string[] = [];
+  let current = "";
+  let inToken = false;
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < args.length; i++) {
+    const ch = args[i];
+    if (quote === "'") {
+      if (ch === "'") quote = null;
+      else current += ch;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') {
+        quote = null;
+      } else if (ch === "\\" && i + 1 < args.length && (args[i + 1] === '"' || args[i + 1] === "\\")) {
+        current += args[++i];
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (inToken) {
+        out.push(current);
+        current = "";
+        inToken = false;
+      }
+      continue;
+    }
+    inToken = true;
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === "\\" && i + 1 < args.length) {
+      current += args[++i];
+    } else {
+      current += ch;
+    }
+  }
+  if (inToken) out.push(current);
+  return out;
+}
+
+/**
+ * Fills `$ARGUMENTS`, `$ARGUMENTS[N]` and `$N` placeholders in a skill's `SKILL.md` from the text
+ * after `/<name>`, matching Claude Code's skill argument rules. Single-pass so argument values are
+ * never expanded again; `\$` keeps a placeholder's `$` literal; when text is present and no
+ * placeholder receives it, appends `ARGUMENTS: <text>`.
+ */
+export function expandSkillArguments(text: string, args: string): string {
+  const raw = args.trim();
+  const parts = raw ? splitSkillArguments(raw) : [];
+  let used = false;
+  const expanded = text.replace(
+    SKILL_PLACEHOLDER,
+    (match, escape: string, bracketIdx: string | undefined, shortIdx: string | undefined) => {
+      if (escape) return match.slice(1);
+      const indexText = bracketIdx ?? shortIdx;
+      if (indexText !== undefined) {
+        const index = Number(indexText);
+        if (index < parts.length) {
+          used = true;
+          return parts[index];
+        }
+        return match;
+      }
+      if (raw) used = true;
+      return raw;
+    },
+  );
+  if (raw && !used) {
+    const base = expanded.trimEnd();
+    return base ? `${base}\n\nARGUMENTS: ${raw}` : `ARGUMENTS: ${raw}`;
+  }
+  return expanded;
+}
+
 export function mentionText(target: string): string {
   return /[\s"]/.test(target) ? `@"${target.replace(/"/g, "")}" ` : `@${target} `;
 }
