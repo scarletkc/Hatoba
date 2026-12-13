@@ -561,12 +561,14 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
     assert_eq!(status.tools[0].name, "mcp__files__echo");
     assert_eq!(status.tools[0].annotations.read_only_hint, Some(true));
     assert_eq!(status.tools[0].annotations.title.as_deref(), Some("Echo"));
-    assert!(
-        status
+    // A task of its own reads stderr, so the line can arrive after the reply on stdout.
+    eventually("the server's stderr", || {
+        mcp.status(&device, &files)
             .stderr
             .iter()
             .any(|l| l.contains("mock server starting"))
-    );
+    })
+    .await;
 
     let offer = mcp.offer(&vault, &context(&[&files]), &cancel).await;
     assert_eq!(names(&offer.tools), ["mcp__Alpha_Web__lookup"]);
