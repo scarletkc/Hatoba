@@ -641,36 +641,50 @@ describe("SftpPanel automatic refresh", () => {
     await finish([]);
   });
 
-  it("renders immediately when stat is slow and catches changes between list and stat", async () => {
+  it("completes the baseline stat before starting list and avoids extra listings on slow stat", async () => {
     const finishStat = holdStat();
     const host = await render();
-    // Opening a folder must not wait for a slow stat round-trip.
+    // List must not start until the baseline stat completes, so stat cannot observe a newer mtime than list.
+    expect(backend.stats).toEqual([home]);
+    expect(backend.lists).toEqual([]);
+
+    await finishStat({ is_dir: true, size: 0, modified: 1000 });
+    expect(backend.lists).toEqual([home]);
     expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+
+    // No extra listing when nothing changed after a slow stat.
+    await advance(3000);
     expect(backend.lists).toEqual([home]);
 
-    // A file is added after the listing completed and before the slow stat returns.
-    backend.list.mockResolvedValueOnce(folders("added", "src", "test"));
+    // A change after the baseline stat is picked up on the next poll.
     backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
-    await finishStat({ is_dir: true, size: 0, modified: 2000 });
+    backend.list.mockResolvedValueOnce(folders("added", "src", "test"));
     await advance(3000);
-
-    expect(host.textContent).toContain("added");
     expect(backend.lists).toEqual([home, home]);
+    expect(host.textContent).toContain("added");
   });
 
-  it("ignores a late stat from a previous folder and does not loop when modification time is missing", async () => {
-    const finishHomeStat = holdStat();
+  it("still lists when stat fails, ignores a stale stat after changing folders, and does not loop without mtime", async () => {
+    backend.stat.mockRejectedValueOnce(new Error("unsupported"));
     const host = await render();
+    expect(backend.lists).toEqual([home]);
     expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
 
-    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: null });
+    // Start opening src with a slow stat, then switch away before that stat resolves.
+    const finishSrcStat = holdStat();
     await openFolder(host);
-    expect(backend.lists).toEqual([home, src]);
+    expect(backend.stats).toEqual([home, src]);
+    expect(backend.lists).toEqual([home]);
 
-    // Stale stat from the previous folder arrives late and must be ignored.
-    await finishHomeStat({ is_dir: true, size: 0, modified: 9999 });
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: null });
+    const refreshBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.refresh")}"]`)!;
+    await act(async () => refreshBtn.click());
+    expect(backend.lists).toEqual([home, home]);
+
+    // Stale stat from the aborted src open arrives late and must be ignored.
+    await finishSrcStat({ is_dir: true, size: 0, modified: 9999 });
     await advance(6000);
-    expect(backend.lists).toEqual([home, src]);
+    expect(backend.lists).toEqual([home, home]);
   });
 
   it("does not run a deferred auto-refresh when closing an edit field while blurred, hidden, or inactive", async () => {

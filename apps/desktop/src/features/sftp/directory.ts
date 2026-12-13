@@ -197,38 +197,14 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       // An upload that finishes after the listing starts may be missing from its result.
       dirty.delete(dir);
 
-      // Start stat before list so the baseline mtime precedes the listing without adding a round-trip.
-      const statState: { done: boolean; value: FileStat | null } = {
-        done: knownMtime !== undefined,
-        value: null,
-      };
-      if (knownMtime === undefined) {
-        const token = ++statToken;
-        const target = dir;
-        statInFlight = true;
-        const onStat = (value: FileStat | null) => {
-          statState.value = value;
-          statState.done = true;
-          if (token !== statToken) return;
-          statInFlight = false;
-          if (pending === request || target !== cwd || !canPoll()) return;
-          if (value?.modified != null) {
-            if (lastMtime === null || lastMtime.dir !== target || lastMtime.value !== value.modified) {
-              triggerAutoRefresh(value.modified);
-              return;
-            }
-          }
-          schedulePoll();
-        };
-        void api.sftp_stat(sessionId, target).then(onStat, () => onStat(null));
-      }
-
+      // Read the directory mtime before listing so a change during the listing is caught on the next poll.
+      const stat = knownMtime === undefined ? await api.sftp_stat(sessionId, dir).catch(() => null) : null;
+      if (pending !== request) return;
       const list = await api.sftp_list(sessionId, dir);
       if (pending !== request) return;
-      if (knownMtime !== undefined) {
-        lastMtime = { dir, value: knownMtime };
-      } else if (statState.done && statState.value?.modified != null) {
-        lastMtime = { dir, value: statState.value.modified };
+      const mtime = knownMtime ?? stat?.modified ?? null;
+      if (mtime !== null) {
+        lastMtime = { dir, value: mtime };
       } else if (lastMtime?.dir !== dir) {
         lastMtime = null;
       }
