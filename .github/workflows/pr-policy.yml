@@ -5,6 +5,9 @@ name: PR policy
 # they are ready for review, and a pull request a maintainer reopened is left alone.
 # pull_request_target gives the token write access to pull requests from forks, so the job runs the
 # script from main and never checks out or runs the pull request's code.
+# GitHub blocks pull_request_target in public repositories unless an Actions policy allows it. The
+# repository's "PR policy" policy (Settings > Actions > Policies) allows the two events below for
+# this file's path only, so renaming the file or adding a trigger means updating the policy too.
 on:
   pull_request_target:
     branches: [main]
