@@ -19,6 +19,7 @@ pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
         local_user: platform::system::default_user(),
         device_name: platform::system::device_name(),
         package_manager: update::package_manager(&app),
+        zoom: platform::window::current_zoom(),
     }
 }
 

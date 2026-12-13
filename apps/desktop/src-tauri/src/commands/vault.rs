@@ -50,10 +50,15 @@ fn keep_pin_for_restart(state: &AppState) {
         }
         vault.pin_wrapped_key()
     };
-    if let Some(wrapped) = wrapped
-        && let Err(e) = state.secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped)
-    {
-        tracing::warn!("could not keep the PIN for after a restart: {e}");
+    if let Some(wrapped) = wrapped {
+        let secrets = Arc::clone(&state.secrets);
+        // Writing to the OS credential store does not affect this session's unlock, so keep it off
+        // the unlock command's critical path.
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped) {
+                tracing::warn!("could not keep the PIN for after a restart: {e}");
+            }
+        });
     }
 }
 
@@ -73,13 +78,6 @@ fn after_unlock(app: &AppHandle, state: &AppState) {
             e.detail
         );
     }
-    // Message parts of conversations deleted while this device added to them (§13.7); every
-    // sync round does the same after its pull.
-    match state.with_unlocked(|v| Ok(v.ai_sweep_orphaned_parts()?)) {
-        Ok(0) => {}
-        Ok(parts) => tracing::info!(parts, "deleted message parts of deleted conversations"),
-        Err(e) => tracing::warn!("could not delete orphaned message parts: {}", e.detail),
-    }
     keep_pin_for_restart(state);
     lock::refresh_policy(state);
     state.touch_activity();
@@ -95,6 +93,18 @@ fn after_unlock(app: &AppHandle, state: &AppState) {
     // Before sync connects.
     crate::app_proxy::refresh(app);
     sync::on_unlock(app);
+    // Message parts of conversations deleted while this device added to them (§13.7), and orphaned
+    // file snapshots; housekeeping runs in the background so unlocking does not wait on it.
+    let sweep_app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let st = crate::state::state(&sweep_app);
+        match st.with_unlocked(|v| Ok(v.ai_sweep_orphaned_parts()?)) {
+            Ok(0) => {}
+            Ok(parts) => tracing::info!(parts, "deleted message parts of deleted conversations"),
+            Err(e) if e.code == ErrorCode::Locked => {}
+            Err(e) => tracing::warn!("could not delete orphaned message parts: {}", e.detail),
+        }
+    });
 }
 
 // Runs off the main thread: probing biometrics waits on the platform (Windows Hello answers
@@ -235,16 +245,23 @@ pub async fn vault_unlock(
 #[specta::specta]
 pub async fn vault_unlock_biometric(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
     let unlocked = match biometric::unlock(&app, state.secrets.as_ref()).await {
-        Ok(key) => state
-            .vault()
-            .unlock_with_vault_key(key)
-            .map_err(|e| match e {
-                hatoba_core::Error::WrongVaultKey => AppError::new(
-                    ErrorCode::BiometricStale,
-                    "biometric unlock holds another vault's key",
-                ),
-                e => e.into(),
-            }),
+        Ok(key) => {
+            let vault = state.vault.clone();
+            blocking(move || {
+                vault
+                    .lock()
+                    .map_err(|_| AppError::internal("vault poisoned"))?
+                    .unlock_with_vault_key(key)
+                    .map_err(|e| match e {
+                        hatoba_core::Error::WrongVaultKey => AppError::new(
+                            ErrorCode::BiometricStale,
+                            "biometric unlock holds another vault's key",
+                        ),
+                        e => e.into(),
+                    })
+            })
+            .await
+        }
         Err(e) => Err(e),
     };
     if let Err(e) = &unlocked

@@ -119,6 +119,7 @@ function useGlobalEvents() {
       // A chrome change between the boot-time read and this listener would be lost, so
       // re-read once the listener is registered. Errors are ignored: the next event wins.
       onSubscribed: (isActive) => {
+        if (useApp.getState().info.platform !== "linux") return;
         chromePushed.current = false;
         void api
           .window_floating()

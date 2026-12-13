@@ -85,6 +85,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             vault::pin_enable,
             vault::pin_disable,
             vault::pin_set_persist,
+            hosts::workspace_snapshot,
             hosts::hosts_list,
             hosts::host_get,
             hosts::host_save,

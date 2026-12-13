@@ -7,12 +7,14 @@ import type { TelnetHostView } from "@/ipc/types";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const mockApi = {
-  hosts_list: vi.fn(async () => []),
-  telnet_hosts_list: vi.fn<() => Promise<TelnetHostView[]>>(async () => []),
-  groups_list: vi.fn(async () => []),
-  keys_list: vi.fn(async () => []),
-  proxies_list: vi.fn(async () => []),
-  tags_list: vi.fn(async () => []),
+  workspace_snapshot: vi.fn(async () => ({
+    hosts: [],
+    telnet_hosts: [] as TelnetHostView[],
+    groups: [],
+    tags: [],
+    keys: [],
+    proxies: [],
+  })),
   telnet_host_save: vi.fn(),
   telnet_host_delete: vi.fn(),
 };
@@ -74,7 +76,14 @@ function mount(hostId: string | null = TELNET_HOST.id, back: string | null = "g-
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockApi.telnet_hosts_list.mockResolvedValue([TELNET_HOST]);
+  mockApi.workspace_snapshot.mockResolvedValue({
+    hosts: [],
+    telnet_hosts: [TELNET_HOST],
+    groups: [],
+    tags: [],
+    keys: [],
+    proxies: [],
+  });
   mockApi.telnet_host_save.mockResolvedValue(TELNET_HOST);
   mockApi.telnet_host_delete.mockResolvedValue(undefined);
   useVaultData.setState({ hosts: [], telnetHosts: [TELNET_HOST], groups: [], keys: [], proxies: [], tags: [] });

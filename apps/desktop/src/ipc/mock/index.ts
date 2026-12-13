@@ -221,6 +221,17 @@ export function createMockApi(): HatobaApi {
     ...telnetApi,
     ...appApi,
     ...hostsApi,
+    workspace_snapshot: async () => {
+      const [hosts, telnet_hosts, groups, tags, keys, proxies] = await Promise.all([
+        hostsApi.hosts_list(),
+        telnetApi.telnet_hosts_list(),
+        hostsApi.groups_list(),
+        hostsApi.tags_list(),
+        keysProxiesApi.keys_list(),
+        keysProxiesApi.proxies_list(),
+      ]);
+      return { hosts, telnet_hosts, groups, tags, keys, proxies };
+    },
     ...dashboard,
     ...sshApi,
     ...localApi,

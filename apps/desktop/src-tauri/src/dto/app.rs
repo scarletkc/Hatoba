@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::McpServerStatus;
+use super::{McpServerStatus, ZoomView};
 
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -21,6 +21,8 @@ pub struct AppInfo {
     pub device_name: String,
     /// Its presence turns the in-app update off; `None` for the installers from the GitHub release.
     pub package_manager: Option<PackageManager>,
+    /// The zoom already applied to the main window, so startup does not apply it a second time.
+    pub zoom: Option<ZoomView>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
