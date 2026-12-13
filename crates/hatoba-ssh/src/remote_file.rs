@@ -34,7 +34,8 @@ const LINES_SCRIPT: &str = "IFS= read -r f || exit 9; \
      [ -d \"$f\" ] && exit 3; [ -L \"$f\" ] && { [ -e \"$f\" ] || exit 8; }; \
      [ -e \"$f\" ] || exit 2; [ -f \"$f\" ] || exit 6; \
      [ -r \"$f\" ] || exit 4; n=$(wc -l < \"$f\") || exit 4; n=$(echo $n); \
-     [ -s \"$f\" ] && [ $(tail -c 1 -- \"$f\" | wc -l) -eq 0 ] && n=$((n + 1)); \
+     [ $(tail -c 1 -- \"$f\" | wc -c) -eq 1 ] && \
+     [ $(tail -c 1 -- \"$f\" | wc -l) -eq 0 ] && n=$((n + 1)); \
      echo hatoba-file; printf %s \"$f\"; echo; echo $n; \
      if [ \"$1\" -le \"$n\" ]; then \
      if [ \"$1\" -le 1 ]; then head -c $2 -- \"$f\"; \
