@@ -5,6 +5,7 @@ import {
   Icon,
   Menu,
   PopupSelect,
+  StatusLine,
   Switch,
   controlStyles,
   toast,
@@ -286,7 +287,9 @@ function CliCommandRows() {
           hint={
             cli.skill_outdated ? (
               <>
-                <span className={s.warn}>{t("settings.cliAccess.skill.outdated")}</span>
+                <StatusLine tone="neutral" icon="arrow-circle-up">
+                  {t("settings.cliAccess.skill.outdated")}
+                </StatusLine>
                 <br />
                 <span className={cx(s.command, "selectable")}>{SKILL_UPDATE}</span>
               </>
@@ -299,7 +302,10 @@ function CliCommandRows() {
             )
           }
         >
-          <Button onClick={() => void copySkillCommand(cli.skill_outdated ? SKILL_UPDATE : SKILL_INSTALL)}>
+          <Button
+            variant={cli.skill_outdated ? "primary" : undefined}
+            onClick={() => void copySkillCommand(cli.skill_outdated ? SKILL_UPDATE : SKILL_INSTALL)}
+          >
             {t("settings.about.copyCommand")}
           </Button>
         </SettingRow>

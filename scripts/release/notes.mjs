@@ -123,29 +123,45 @@ function splitFrontmatter(text) {
   return { lines: lines.slice(1, end), rest: lines.slice(end).join("\n") };
 }
 
+const METADATA_HEADER = /^metadata:\s*$/;
+const INLINE_METADATA_VERSION = /^metadata:\s*\{[^}]*hatoba-version:\s*(?:"([^"]*)"|'([^']*)'|([^\s,}]+))/;
 const HATOBA_VERSION_LINE = /^(\s+hatoba-version:\s*)(?:"([^"]*)"|'([^']*)'|(\S+))\s*$/;
+
+function locateSkillMetadata(lines) {
+  for (let i = 0; i < lines.length; i += 1) {
+    if (METADATA_HEADER.test(lines[i])) {
+      let end = i + 1;
+      let versionIndex = -1;
+      let version = null;
+      while (end < lines.length && !/^\S/.test(lines[end])) {
+        if (versionIndex === -1) {
+          const match = HATOBA_VERSION_LINE.exec(lines[end]);
+          if (match) {
+            versionIndex = end;
+            version = match[2] ?? match[3] ?? match[4] ?? null;
+          }
+        }
+        end += 1;
+      }
+      return { start: i, end, versionIndex, version };
+    }
+    const inline = INLINE_METADATA_VERSION.exec(lines[i]);
+    if (inline) {
+      return {
+        start: i,
+        end: i + 1,
+        versionIndex: -1,
+        version: inline[1] ?? inline[2] ?? inline[3] ?? null,
+      };
+    }
+  }
+  return { start: -1, end: -1, versionIndex: -1, version: null };
+}
 
 export function readSkillVersion(text) {
   const fm = splitFrontmatter(text);
   if (fm === null) return null;
-  let inMetadata = false;
-  for (const line of fm.lines) {
-    if (/^metadata:\s*$/.test(line)) {
-      inMetadata = true;
-      continue;
-    }
-    const inline = /^metadata:\s*\{[^}]*hatoba-version:\s*(?:"([^"]*)"|'([^']*)'|([^\s,}]+))/.exec(line);
-    if (inline) return inline[1] ?? inline[2] ?? inline[3] ?? null;
-    if (inMetadata) {
-      if (/^\S/.test(line)) {
-        inMetadata = false;
-        continue;
-      }
-      const match = HATOBA_VERSION_LINE.exec(line);
-      if (match) return match[2] ?? match[3] ?? match[4] ?? null;
-    }
-  }
-  return null;
+  return locateSkillMetadata(fm.lines).version;
 }
 
 export function setSkillVersion(text, version) {
@@ -153,24 +169,11 @@ export function setSkillVersion(text, version) {
   const fm = splitFrontmatter(text);
   if (fm === null) throw new Error(`${SKILL_FILE} has no YAML frontmatter.`);
   const lines = [...fm.lines];
-  let metadataIndex = -1;
-  let versionIndex = -1;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (/^metadata:\s*$/.test(lines[i])) {
-      metadataIndex = i;
-      for (let j = i + 1; j < lines.length && !/^\S/.test(lines[j]); j += 1) {
-        if (HATOBA_VERSION_LINE.test(lines[j])) {
-          versionIndex = j;
-          break;
-        }
-      }
-      break;
-    }
-  }
-  if (versionIndex !== -1) {
-    lines[versionIndex] = lines[versionIndex].replace(HATOBA_VERSION_LINE, `$1"${version}"`);
-  } else if (metadataIndex !== -1) {
-    lines.splice(metadataIndex + 1, 0, `  hatoba-version: "${version}"`);
+  const meta = locateSkillMetadata(lines);
+  if (meta.versionIndex !== -1) {
+    lines[meta.versionIndex] = lines[meta.versionIndex].replace(HATOBA_VERSION_LINE, `$1"${version}"`);
+  } else if (meta.start !== -1 && METADATA_HEADER.test(lines[meta.start])) {
+    lines.splice(meta.start + 1, 0, `  hatoba-version: "${version}"`);
   } else {
     lines.push("metadata:", `  hatoba-version: "${version}"`);
   }
@@ -181,17 +184,14 @@ export function stripSkillVersion(text) {
   const fm = splitFrontmatter(text);
   if (fm === null) return text.replaceAll("\r\n", "\n");
   const lines = [...fm.lines];
-  for (let i = 0; i < lines.length; i += 1) {
-    if (!/^metadata:\s*$/.test(lines[i])) continue;
-    let end = i + 1;
-    while (end < lines.length && !/^\S/.test(lines[end])) end += 1;
-    const kept = lines.slice(i + 1, end).filter((line) => !HATOBA_VERSION_LINE.test(line));
+  const meta = locateSkillMetadata(lines);
+  if (meta.start !== -1 && METADATA_HEADER.test(lines[meta.start])) {
+    const kept = lines.slice(meta.start + 1, meta.end).filter((line) => !HATOBA_VERSION_LINE.test(line));
     if (kept.every((line) => line.trim() === "")) {
-      lines.splice(i, end - i);
+      lines.splice(meta.start, meta.end - meta.start);
     } else {
-      lines.splice(i + 1, end - i - 1, ...kept);
+      lines.splice(meta.start + 1, meta.end - meta.start - 1, ...kept);
     }
-    break;
   }
   return `---\n${lines.join("\n")}\n${fm.rest}`;
 }

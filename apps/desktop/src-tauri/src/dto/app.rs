@@ -107,7 +107,9 @@ pub struct CliCommandView {
     /// Other programs may use the saved hosts through the command. Only counts while the command is
     /// on.
     pub access: bool,
-    /// The copy of `hatoba-cli` under `~/.agents/skills/hatoba-cli` is older than this version's.
+    /// An installed copy of `hatoba-cli` under `~/.agents/skills/hatoba-cli` or Claude Code's
+    /// global skills directory (`$CLAUDE_CONFIG_DIR/skills/hatoba-cli`, defaulting to
+    /// `~/.claude/skills/hatoba-cli`) is older than this version's.
     pub skill_outdated: bool,
 }
 

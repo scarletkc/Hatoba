@@ -71,6 +71,12 @@ describe("GeneralPane skill row", () => {
     await until(() => host.textContent?.includes("npx skills add scarletkc/Hatoba --skill hatoba-cli -g"));
     expect(host.textContent).not.toContain("npx skills update hatoba-cli -g");
     expect(host.textContent).not.toContain(t("settings.cliAccess.skill.outdated"));
+    expect(host.querySelector(".ph-arrow-circle-up")).toBeNull();
+    const copyButton = Array.from(host.querySelectorAll("button")).find(
+      (b) => b.textContent?.trim() === t("settings.about.copyCommand"),
+    );
+    expect(copyButton).toBeTruthy();
+    expect(copyButton?.className).not.toMatch(/primary/);
   });
 
   it("says the skill is out of date and copies the update command when outdated", async () => {
@@ -87,11 +93,13 @@ describe("GeneralPane skill row", () => {
     expect(host.textContent).toContain(t("settings.cliAccess.skill.outdated"));
     expect(host.textContent).toContain("npx skills update hatoba-cli -g");
     expect(host.textContent).not.toContain("npx skills add scarletkc/Hatoba --skill hatoba-cli -g");
+    expect(host.querySelector(".ph-arrow-circle-up")).not.toBeNull();
 
     const copyButton = Array.from(host.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === t("settings.about.copyCommand"),
     );
     expect(copyButton).toBeTruthy();
+    expect(copyButton?.className).toMatch(/primary/);
     await act(async () => {
       copyButton?.click();
     });
