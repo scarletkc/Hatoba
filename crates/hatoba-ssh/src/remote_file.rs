@@ -34,7 +34,8 @@ const LINES_SCRIPT: &str = "IFS= read -r f || exit 9; \
      [ -d \"$f\" ] && exit 3; [ -L \"$f\" ] && { [ -e \"$f\" ] || exit 8; }; \
      [ -e \"$f\" ] || exit 2; [ -f \"$f\" ] || exit 6; \
      [ -r \"$f\" ] || exit 4; n=$(wc -l < \"$f\") || exit 4; n=$(echo $n); \
-     t=$(tail -c 1 -- \"$f\"); [ -n \"$t\" ] && n=$((n + 1)); \
+     t=$(tail -c 1 -- \"$f\" | od -An -tu1); t=$(echo $t); \
+     [ -n \"$t\" ] && [ \"$t\" -ne 10 ] && n=$((n + 1)); \
      echo hatoba-file; printf %s \"$f\"; echo; echo $n; \
      if [ \"$1\" -le \"$n\" ]; then \
      if [ \"$1\" -le 1 ]; then head -c $2 -- \"$f\"; \
@@ -939,6 +940,12 @@ mod tests {
             assert_eq!((part.lines, part.bytes.len()), (2, 0));
             std::fs::write(home.join("empty"), b"").unwrap();
             assert_eq!(read_lines(home, "empty", 1, 10).unwrap().lines, 0);
+            std::fs::write(home.join("nuls"), b"\0\0\0").unwrap();
+            let part = read_lines(home, "nuls", 1, 10).unwrap();
+            assert_eq!(
+                (part.lines, &part.bytes[..], part.cut),
+                (1, &b"\0\0\0"[..], false)
+            );
 
             assert!(matches!(
                 read_lines(home, "missing", 1, 10),
