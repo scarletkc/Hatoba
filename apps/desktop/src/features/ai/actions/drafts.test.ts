@@ -380,6 +380,70 @@ describe("per-conversation drafts", () => {
     });
     expect(getSlot(TAB).turn).not.toBeNull();
     expect(getSlot(TAB).queued?.typed).toBe("queued on B");
+
+    // A's unsent message was still recovered into A's own draft.
+    await openConversation(OTHER, convA.id);
+    expect(getSlot(OTHER)).toMatchObject({ conversationId: convA.id, draft: "old message for A" });
+  });
+
+  it("recovers an unstored foreground conversation's message after lock whether staying or switching to B", async () => {
+    // Staying on the new conversation after lock.
+    newConversation(TAB);
+    let fail1!: (e: unknown) => void;
+    ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail1 = reject)));
+    const sending1 = sendMessage(TAB, "first unsaved after lock");
+    resetForLock();
+    fail1({ code: "cancelled", detail: "locked" });
+    expect(await sending1).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "first unsaved after lock" });
+
+    // Switching to B after lock does not pollute B and recovers into the tab's new-chat draft.
+    patchSlot(TAB, { draft: "" });
+    let fail2!: (e: unknown) => void;
+    ipc.send.mockImplementationOnce(() => new Promise((_, reject) => (fail2 = reject)));
+    const sending2 = sendMessage(TAB, "second unsaved after lock");
+    resetForLock();
+    await openConversation(TAB, convB.id);
+    patchSlot(TAB, { draft: "draft B" });
+    fail2({ code: "cancelled", detail: "locked" });
+    expect(await sending2).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convB.id, draft: "draft B" });
+    newConversation(TAB);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "second unsaved after lock" });
+  });
+
+  it("recovers a stopped message even when the runner ended before ai_send rejected", async () => {
+    let fail!: (e: unknown) => void;
+    let emit!: (ev: AiTurnEvent) => void;
+    ipc.send.mockImplementationOnce((_input, onEvent) => {
+      emit = onEvent;
+      return new Promise((_, reject) => (fail = reject));
+    });
+    const sending = sendMessage(TAB, "stopped early");
+    emit({ kind: "turn_ended", reason: "stopped" });
+    fail({ code: "cancelled", detail: "stopped" });
+    expect(await sending).toBe(false);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: convA.id, draft: "stopped early" });
+  });
+
+  it("keeps a tab's saved new-conversation draft when an open chat moves away and another chat opens", async () => {
+    newConversation(TAB);
+    const newExtras = [{ id: "x10", attachment: paste("new chat clip") }];
+    patchSlot(TAB, { draft: "my new chat draft", extras: newExtras });
+
+    await openConversation(TAB, convA.id);
+    // Move convA to OTHER, leaving TAB blank without touching its saved new-chat draft.
+    await openConversation(OTHER, convA.id);
+    expect(getSlot(TAB)).toMatchObject({ conversationId: null, draft: "" });
+
+    // Opening convB in TAB must not overwrite the saved new-chat draft with empty.
+    await openConversation(TAB, convB.id);
+    newConversation(TAB);
+    expect(getSlot(TAB)).toMatchObject({
+      conversationId: null,
+      draft: "my new chat draft",
+      extras: newExtras,
+    });
   });
 
   it("preserves returned queued messages and in-flight side-question input when deletion fails", async () => {

@@ -46,7 +46,7 @@ function release(slotId: string) {
     giveBackQueued(slotId);
     const leaving = getSlot(slotId);
     if (leaving.conversationId) saveDraft(leaving.conversationId, leaving);
-    else saveNewDraft(tabOf(slotId), leaving);
+    else if (leaving.draft || leaving.extras.length > 0) saveNewDraft(tabOf(slotId), leaving);
   }
 }
 
@@ -254,7 +254,8 @@ export async function connectConversation(source: TabSource | "local") {
 export function continueHomeConversation(tabId: string): boolean {
   if (tabId === HOME_SLOT || slotBusy(HOME_SLOT) || slotBusy(tabId)) return false;
   if (!offersHomeConversation(getSlot(tabId), useAi.getState().slots[HOME_SLOT])) return false;
-  saveNewDraft(tabId, getSlot(tabId));
+  const cur = getSlot(tabId);
+  if (cur.draft || cur.extras.length > 0) saveNewDraft(tabId, cur);
   moveSlot(HOME_SLOT, tabId);
   focusInput();
   return true;

@@ -204,7 +204,7 @@ export function Composer({
       case "clear":
         patchSlot(slotId, { draft: "" });
         newConversation(slotId);
-        if (rest) patchSlot(slotId, { draft: rest });
+        if (rest) patchSlot(slotId, (cur) => ({ draft: cur.draft ? `${rest}\n\n${cur.draft}` : rest }));
         return;
       case "compact":
         if (!s.conversationId || s.entries.length === 0) {

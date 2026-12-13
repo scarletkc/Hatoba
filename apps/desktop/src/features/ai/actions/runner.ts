@@ -208,6 +208,10 @@ export class TurnRunner {
     return this.disposed;
   }
 
+  get abandoned(): boolean {
+    return this.disposed && this.stopping;
+  }
+
   /**
    * Rust registered a new conversation's turn under `convId` before storing its message. A stop names it from
    * now on, so it works while the MCP servers start; one asked for before is sent now.
