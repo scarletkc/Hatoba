@@ -504,6 +504,8 @@ function holdStat() {
 describe("SftpPanel automatic refresh", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    // A fresh jsdom document reports no focus, which stops polling unless an earlier test happened to focus an element.
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
   });
 
   afterEach(() => {
