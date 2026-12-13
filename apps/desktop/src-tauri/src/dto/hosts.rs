@@ -338,3 +338,14 @@ pub struct KeyGenerateInput {
     pub comment: String,
     pub passphrase: Option<String>,
 }
+
+/// Every list the workspace holds in memory, read in one pass under a single vault lock.
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct WorkspaceSnapshot {
+    pub hosts: Vec<HostView>,
+    pub telnet_hosts: Vec<TelnetHostView>,
+    pub groups: Vec<GroupView>,
+    pub tags: Vec<TagCount>,
+    pub keys: Vec<KeyView>,
+    pub proxies: Vec<ProxyView>,
+}

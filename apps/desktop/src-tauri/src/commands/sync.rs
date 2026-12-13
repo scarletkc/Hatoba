@@ -228,8 +228,8 @@ pub(crate) async fn joined_remote(
     if rekeyed && let Err(e) = crate::platform::biometric::remove(app, state.secrets.as_ref()) {
         tracing::warn!("could not remove the biometric unlock: {}", e.detail);
     }
-    if rekeyed && let Err(e) = state.secrets.delete(secret_keys::PIN_VAULT_KEY) {
-        tracing::warn!("could not remove the PIN kept for after a restart: {e}");
+    if rekeyed {
+        crate::commands::vault::forget_stored_pin(state);
     }
     if !state.vault().is_unlocked() {
         crate::lock::lock_vault(app, LockReason::Manual).await;

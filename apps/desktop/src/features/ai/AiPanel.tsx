@@ -42,7 +42,7 @@ const CONTENT_MIN = 480;
 
 const clampWidth = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
 
-export function AiPanel({ slotId }: { slotId: string }) {
+export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: boolean }) {
   const t = useT();
   const prefWidth = useApp((st) => st.prefs.ai_panel_width);
   const defaultMode = useApp((st) => st.prefs.ai_permission_mode);
@@ -136,7 +136,7 @@ export function AiPanel({ slotId }: { slotId: string }) {
   return (
     <aside
       ref={panelRef}
-      className={s.panel}
+      className={cx(s.panel, animate && s.panelAnimate)}
       // The zoom keys change the text size here, which the conversation and input take.
       data-zoom="ai"
       style={

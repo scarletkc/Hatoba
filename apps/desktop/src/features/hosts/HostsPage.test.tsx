@@ -202,7 +202,7 @@ describe("HostsPage selection", () => {
     await until(() => useVaultData.getState().hosts.find((h) => h.id === ssh.id)?.favorite || null);
     const counts = await settle(from);
     expect(useVaultData.getState().telnetHosts.find((h) => h.id === telnet.id)?.favorite).toBe(true);
-    expect(counts).toMatchObject({ hosts_set_favorite: 1, hosts_list: 1, telnet_hosts_list: 1 });
+    expect(counts).toMatchObject({ hosts_set_favorite: 1, workspace_snapshot: 1 });
   });
 
   it("keeps the hosts deleted before a failure, with one read of the list and the error shown", async () => {
@@ -231,7 +231,7 @@ describe("HostsPage selection", () => {
     await until(() => !ids().includes(kept.id) || null);
     const counts = await settle(from);
     expect(ids()).toEqual(all.filter((id) => id !== kept.id));
-    expect(counts).toMatchObject({ hosts_delete: 1, hosts_list: 1, telnet_hosts_list: 1 });
+    expect(counts).toMatchObject({ hosts_delete: 1, workspace_snapshot: 1 });
     expect(vi.mocked(toast)).toHaveBeenCalledWith(t("err.not_found"), "error");
     expect(vi.mocked(toast)).not.toHaveBeenCalledWith(t("hosts.deletedMany", { n: 2 }));
   });

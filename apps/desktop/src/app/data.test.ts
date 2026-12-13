@@ -7,6 +7,15 @@ vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
     hosts_list: () => new Promise<HostView[]>((resolve) => backend.pending.push(resolve)),
+    workspace_snapshot: () =>
+      new Promise<HostView[]>((resolve) => backend.pending.push(resolve)).then((hosts) => ({
+        hosts,
+        telnet_hosts: [],
+        groups: [],
+        tags: [],
+        keys: [],
+        proxies: [],
+      })),
     groups_list: async () => [],
     tags_list: async () => [],
     keys_list: async () => [],

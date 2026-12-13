@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "@hatoba/ui";
 import { toggleAiPanel } from "@/features/ai/actions";
 import { EditFilesHost } from "@/features/ai/calls/EditFiles";
@@ -102,6 +102,11 @@ function Main() {
   const page = useApp((st) => st.page);
   const platform = useApp((st) => st.info.platform);
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
+  // A panel restored open after unlocking appears right away; opening it by hand still slides in.
+  const [restoredAiOpen, setRestoredAiOpen] = useState(aiOpen);
+  useEffect(() => {
+    if (!aiOpen && restoredAiOpen) setRestoredAiOpen(false);
+  }, [aiOpen, restoredAiOpen]);
   const { tabs, active } = useTabs();
   // Only the terminals stay mounted behind the lock screen; the home page and its dialogs go.
   const locked = useApp((st) => st.phase === "locked");
@@ -172,7 +177,7 @@ function Main() {
             ))}
             {rail && <StarPrompt />}
           </div>
-          {aiOpen && AiPanel && <AiPanel slotId={active} />}
+          {aiOpen && AiPanel && <AiPanel slotId={active} animate={!restoredAiOpen} />}
         </div>
       </div>
     </div>
