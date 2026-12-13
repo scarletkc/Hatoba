@@ -9,7 +9,7 @@
 //! the file is what the caller expects come right before it.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use hatoba_ssh::remote_file::{
@@ -139,6 +139,8 @@ pub fn read(path: &str, max: u64, home: &Path) -> Result<RemoteFile, RemoteFileE
     })
 }
 
+const READ_LINES_CHUNK: usize = 64 * 1024;
+
 pub fn read_lines(
     path: &str,
     from: u64,
@@ -148,35 +150,94 @@ pub fn read_lines(
     check_path(path)?;
     let file = resolve(path, home);
     readable(&file)?;
-    let mut reader = BufReader::new(File::open(&file).map_err(|e| io_error(&e))?);
-    let max_len = usize::try_from(max).unwrap_or(usize::MAX);
-    let (mut lines, mut bytes, mut cut) = (0u64, Vec::new(), false);
-    let mut line = Vec::new();
-    loop {
-        line.clear();
-        let n = reader
-            .read_until(b'\n', &mut line)
-            .map_err(|e| io_error(&e))?;
-        if n == 0 {
-            break;
-        }
-        lines += 1;
-        if lines >= from.max(1) && !cut {
-            let room = max_len - bytes.len();
-            if line.len() > room {
-                bytes.extend_from_slice(&line[..room]);
-                cut = true;
-            } else {
-                bytes.extend_from_slice(&line);
-            }
-        }
-    }
+    let reader = File::open(&file).map_err(|e| io_error(&e))?;
+    let (lines, bytes, cut) = read_lines_chunked(reader, from, max).map_err(|e| io_error(&e))?;
     Ok(RemoteLines {
         path: shown(&file),
         lines,
         bytes,
         cut,
     })
+}
+
+/// Scans in fixed chunks so a single long line never grows an unbounded buffer while still
+/// counting total lines and collecting at most `max` bytes from 1-based line `from`.
+fn read_lines_chunked<R: Read>(
+    mut reader: R,
+    from: u64,
+    max: u64,
+) -> io::Result<(u64, Vec<u8>, bool)> {
+    let start_line = from.max(1);
+    let max_len = usize::try_from(max).unwrap_or(usize::MAX);
+    let mut buf = vec![0u8; READ_LINES_CHUNK];
+    let mut bytes = Vec::new();
+    let mut newlines = 0u64;
+    let mut current_line = 1u64;
+    let mut saw_any = false;
+    let mut last_was_nl = false;
+    let mut cut = false;
+
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        let chunk = &buf[..n];
+        saw_any = true;
+        last_was_nl = chunk[n - 1] == b'\n';
+
+        if cut {
+            newlines += count_newlines(chunk);
+            continue;
+        }
+
+        let rem = if current_line < start_line {
+            let need = start_line - current_line;
+            let mut skipped = 0u64;
+            let mut found = None;
+            for (i, &b) in chunk.iter().enumerate() {
+                if b == b'\n' {
+                    skipped += 1;
+                    if skipped == need {
+                        found = Some(i + 1);
+                        break;
+                    }
+                }
+            }
+            newlines += skipped;
+            current_line += skipped;
+            let Some(offset) = found else {
+                continue;
+            };
+            &chunk[offset..]
+        } else {
+            chunk
+        };
+
+        newlines += count_newlines(rem);
+        let room = max_len - bytes.len();
+        if rem.len() > room {
+            bytes.extend_from_slice(&rem[..room]);
+            cut = true;
+        } else {
+            bytes.extend_from_slice(rem);
+        }
+    }
+
+    let lines = if !saw_any {
+        0
+    } else if last_was_nl {
+        newlines
+    } else {
+        newlines + 1
+    };
+    Ok((lines, bytes, cut))
+}
+
+fn count_newlines(chunk: &[u8]) -> u64 {
+    chunk.iter().filter(|&&b| b == b'\n').count() as u64
 }
 
 /// Lists the directory at `path`, at most `max` bytes of entries as the list script counts them
@@ -444,5 +505,69 @@ mod tests {
             list_dir("f.txt", 100, home),
             Err(RemoteFileError::NotDirectory)
         ));
+    }
+
+    #[test]
+    fn read_lines_bounds_memory_on_large_single_line_and_handles_chunk_boundaries() {
+        let dir = home();
+        let home = dir.path();
+
+        // Multi-MiB single-line file without newlines.
+        let size = 4 * 1024 * 1024;
+        let big = vec![b'a'; size];
+        fs::write(home.join("minified.js"), &big).unwrap();
+        let page = read_lines("minified.js", 1, 256 * 1024, home).unwrap();
+        assert_eq!(page.lines, 1);
+        assert_eq!(page.bytes.len(), 256 * 1024);
+        assert!(page.cut);
+        assert!(page.bytes.iter().all(|&b| b == b'a'));
+        let past = read_lines("minified.js", 2, 256 * 1024, home).unwrap();
+        assert_eq!((past.lines, past.bytes.len(), past.cut), (1, 0, false));
+
+        // Large many-line log with offsets near the start, near the end, and past the end.
+        let total = 20_000u64;
+        let mut log = String::new();
+        for i in 1..=total {
+            use std::fmt::Write as _;
+            writeln!(log, "entry-{i:05}").unwrap();
+        }
+        fs::write(home.join("app.log"), &log).unwrap();
+
+        let head = read_lines("app.log", 1, 24, home).unwrap();
+        assert_eq!(
+            (head.lines, head.bytes.as_slice(), head.cut),
+            (total, b"entry-00001\nentry-00002\n".as_slice(), true)
+        );
+        let tail = read_lines("app.log", total - 1, 100, home).unwrap();
+        assert_eq!(
+            (tail.lines, tail.bytes.as_slice(), tail.cut),
+            (total, b"entry-19999\nentry-20000\n".as_slice(), false)
+        );
+        let exact = read_lines("app.log", total - 1, 24, home).unwrap();
+        assert_eq!(
+            (exact.lines, exact.bytes.as_slice(), exact.cut),
+            (total, b"entry-19999\nentry-20000\n".as_slice(), false)
+        );
+        let past = read_lines("app.log", total + 1, 100, home).unwrap();
+        assert_eq!((past.lines, past.bytes.len(), past.cut), (total, 0, false));
+
+        // UTF-8 multi-byte characters crossing the 64 KiB chunk boundary, and a newline sitting
+        // right on the boundary.
+        let mut utf8 = String::new();
+        utf8.push_str(&"x".repeat(READ_LINES_CHUNK - 1));
+        utf8.push('\n');
+        utf8.push_str(&"y".repeat(READ_LINES_CHUNK - 2));
+        utf8.push_str("鳩羽\n第三行");
+        fs::write(home.join("utf8.txt"), &utf8).unwrap();
+        let part = read_lines("utf8.txt", 2, (READ_LINES_CHUNK + 64) as u64, home).unwrap();
+        assert_eq!(part.lines, 3);
+        assert!(!part.cut);
+        let text = std::str::from_utf8(&part.bytes).unwrap();
+        assert!(text.ends_with("鳩羽\n第三行"));
+
+        // Empty file.
+        fs::write(home.join("empty.txt"), b"").unwrap();
+        let empty = read_lines("empty.txt", 1, 10, home).unwrap();
+        assert_eq!((empty.lines, empty.bytes.len(), empty.cut), (0, 0, false));
     }
 }
