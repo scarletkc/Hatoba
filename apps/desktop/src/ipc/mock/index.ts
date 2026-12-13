@@ -36,7 +36,7 @@ import { version as appVersion } from "../../../package.json";
  *   ?worker=available | required | custom | app
  *   ?ssh=timeout | refused | dns | unreachable | auth_failed | disconnected |
  *     proxy_unreachable | proxy_auth | proxy
- *   ?launch=<command line>                  ?cli=offpath
+ *   ?launch=<command line>                  ?cli=offpath | access | outdated
  *   ?close=prompt                           ?hello=off   ?pin=on | persist
  *   ?edit=conflict | fail | held            (see `createEditsMock`)
  *   ?biometric=unavailable | stale | cancelled   (how Windows Hello or Touch ID fails)

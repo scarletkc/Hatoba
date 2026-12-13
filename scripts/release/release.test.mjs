@@ -147,6 +147,31 @@ test("rejects a note without a level-two heading or a body", (t) => {
   assert.throws(() => composeNotes("0.1.0", REPOSITORY, repo.root), /has a heading but no body/);
 });
 
+test("requires the skill update command in the note when skills/hatoba-cli changed since the previous release", (t) => {
+  const repo = repository(t);
+  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md" });
+  repo.run("tag", "v0.1.0");
+  repo.commit("feat(cli): mention memory in skill (#10)", { path: "skills/hatoba-cli/SKILL.md" });
+
+  assert.throws(() => composeNotes("0.2.0", REPOSITORY, repo.root), /npx skills update hatoba-cli -g/);
+  repo.note("0.2.0", "## Memory\n\nAgents now read host memories.\n");
+  assert.throws(() => composeNotes("0.2.0", REPOSITORY, repo.root), /npx skills update hatoba-cli -g/);
+
+  repo.note("0.2.0", "## Memory\n\nAgents now read host memories. Run `npx skills update hatoba-cli -g` to update.\n");
+  const notes = composeNotes("0.2.0", REPOSITORY, repo.root);
+  assert.ok(notes.includes("npx skills update hatoba-cli -g"), notes);
+});
+
+test("does not require the skill update command when skills/hatoba-cli did not change since the previous release", (t) => {
+  const repo = repository(t);
+  repo.commit("Initial commit", { path: "skills/hatoba-cli/SKILL.md" });
+  repo.run("tag", "v0.1.0");
+  repo.commit("fix: unrelated change (#11)");
+
+  const notes = composeNotes("0.2.0", REPOSITORY, repo.root);
+  assert.ok(notes.includes("- unrelated change (#11)"), notes);
+});
+
 test("refuses a release tag that points to another commit", (t) => {
   const repo = repository(t);
   repo.commit("Initial commit");

@@ -44,7 +44,7 @@ node scripts/release/bump.mjs minor --note "Release title"
 
 The version argument is `patch` (the default), `minor`, `major`, or an explicit version such as `1.2.3` or `v1.3.0-rc.1`. A version is `MAJOR.MINOR.PATCH`, optionally followed by `-alpha.N`, `-beta.N`, or `-rc.N`, and the new version must be greater than the current one. From a prerelease, `patch` moves to its final release. The script also refreshes the snapshot of [models.dev](https://models.dev)'s data that the app uses until it fetches the data itself (`crates/hatoba-ai/src/models/models-dev.json`) with Cargo; when models.dev cannot be reached, it says so and the snapshot stays as it is. Add `--dry-run` to list the files without changing them.
 
-`--note` creates `docs/release-notes/X.Y.Z.md` with a `## Release title` heading. Below the heading, write what users get and what they must do, such as redeploying their Worker. A note is optional when an earlier release exists, but a note file must have both the heading and a body.
+`--note` creates `docs/release-notes/X.Y.Z.md` with a `## Release title` heading. Below the heading, write what users get and what they must do, such as redeploying their Worker. A note is optional when an earlier release exists, except when `skills/hatoba-cli` changed since the previous release: then the note must explain what agents now do differently and include `npx skills update hatoba-cli -g`, or `node scripts/release/release.mjs check` fails. Every note file must have both the heading and a body.
 
 To release the version that the files already record, such as the first release, skip `bump.mjs` and create the note by hand. Without an earlier release there is no changelog, so the note is required.
 
@@ -62,7 +62,7 @@ Commit the changes, open a pull request titled `chore(release): prepare vX.Y.Z`,
 1. The [Start release workflow](../.github/workflows/start-release.yml) runs the Release workflow on `main` when a push to `main` raises the version to one without a release tag. To run it yourself, choose `main` in **Actions → Release → Run workflow**. The workflow releases the release pull request's commit, where `main` got the version it records, or a later commit that changed that version's release note, such as a fix to it (`releaseCommit` in [`scripts/release/target.mjs`](../scripts/release/target.mjs)). It does not release the latest commit: what is merged after them goes into the next release. The installers are built from that commit, and the release tags it.
 2. **Preflight** runs the script tests and checks that:
    - the version files agree, and `vX.Y.Z` does not point to another commit
-   - the release note is valid, or an earlier release exists to list changes from
+   - the release note is valid (including `npx skills update hatoba-cli -g` when `skills/hatoba-cli` changed since the previous release), or an earlier release exists to list changes from
    - `plugins.updater.pubkey` in `tauri.conf.json` is a public key
    - CI passed on the commit, or on an earlier commit that differs from it only in files CI skips (Markdown files and `docs/`) and in the release version. CI on the commit before the release pull request on `main` therefore covers it, unless `bump.mjs` also refreshed the models.dev snapshot. While such a run is still going, Preflight waits up to 40 minutes for it. A run on `main` passes without repeating the tests that the commit's pull request passed on the same files
    - the `release` environment requires a reviewer, and the `release-signing` environment allows deployments only from `main`

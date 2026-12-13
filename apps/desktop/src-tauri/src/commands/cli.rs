@@ -1,3 +1,6 @@
+use std::borrow::Cow;
+use std::path::Path;
+
 use hatoba_core::Vault;
 use serde_json::Value;
 use tauri::{AppHandle, State};
@@ -79,6 +82,12 @@ async fn blocking(f: impl FnOnce() -> AppResult<()> + Send + 'static) -> AppResu
         .map_err(|e| AppError::internal(e.to_string()))?
 }
 
+/// The `hatoba-cli` skill shipped with this version of Hatoba.
+const BUNDLED_CLI_SKILL: &str = include_str!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../../skills/hatoba-cli/SKILL.md"
+));
+
 fn view(vault: &Vault) -> AppResult<CliCommandView> {
     let location = platform::cli::location()?;
     Ok(CliCommandView {
@@ -86,7 +95,32 @@ fn view(vault: &Vault) -> AppResult<CliCommandView> {
         on_path: platform::cli::on_path(&location),
         location: location.display().to_string(),
         access: flag(vault, ACCESS_PREF)?,
+        skill_outdated: skill_outdated(),
     })
+}
+
+fn skill_outdated() -> bool {
+    dirs::home_dir().is_some_and(|home| skill_outdated_in(&home, BUNDLED_CLI_SKILL))
+}
+
+fn skill_outdated_in(home: &Path, bundled: &str) -> bool {
+    let path = home
+        .join(".agents")
+        .join("skills")
+        .join("hatoba-cli")
+        .join("SKILL.md");
+    let Ok(installed) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    normalize_newlines(&installed) != normalize_newlines(bundled)
+}
+
+fn normalize_newlines(s: &str) -> Cow<'_, str> {
+    if s.contains("\r\n") {
+        Cow::Owned(s.replace("\r\n", "\n"))
+    } else {
+        Cow::Borrowed(s)
+    }
 }
 
 /// Readable while the vault is locked.
@@ -133,9 +167,37 @@ pub fn restore(state: &AppState) {
 mod tests {
     use hatoba_core::Vault;
 
-    use super::{ACCESS_PREF, PREF, access_on, enabled, set_flag};
+    use super::{
+        ACCESS_PREF, BUNDLED_CLI_SKILL, PREF, access_on, enabled, set_flag, skill_outdated_in,
+    };
     use crate::commands::settings::merge_prefs;
     use crate::dto::LocalPrefs;
+
+    #[test]
+    fn skill_outdated_checks_installed_copy_against_bundled() {
+        let dir = std::env::temp_dir().join(format!("hatoba-skill-check-{}", uuid::Uuid::new_v4()));
+        let skill_dir = dir.join(".agents").join("skills").join("hatoba-cli");
+        let skill_file = skill_dir.join("SKILL.md");
+
+        // Not installed: nothing changes.
+        assert!(!skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
+
+        std::fs::create_dir_all(&skill_dir).unwrap();
+        // Matching copy: up to date.
+        std::fs::write(&skill_file, BUNDLED_CLI_SKILL).unwrap();
+        assert!(!skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
+
+        // Windows CRLF line endings with the same text: still up to date.
+        let crlf = BUNDLED_CLI_SKILL.replace('\n', "\r\n");
+        std::fs::write(&skill_file, crlf).unwrap();
+        assert!(!skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
+
+        // Outdated copy: detected.
+        std::fs::write(&skill_file, "---\nname: hatoba-cli\n---\nold\n").unwrap();
+        assert!(skill_outdated_in(&dir, BUNDLED_CLI_SKILL));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Startup reads the setting before any unlock, so the vault here is never unlocked.
     #[test]

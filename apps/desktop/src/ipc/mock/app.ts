@@ -53,7 +53,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     done: false,
   };
   const launches = q.get("launch")?.trim() ? [q.get("launch")!.trim().split(/\s+/)] : VISITOR ? [[VISITOR_HOST]] : [];
-  let cliCommand = q.get("cli") === "access";
+  let cliCommand = q.get("cli") === "access" || q.get("cli") === "outdated";
   let cliAccess = cliCommand;
   const cliView = () => ({
     enabled: cliCommand,
@@ -65,6 +65,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
           : "/home/demo/.local/bin/hatoba",
     on_path: q.get("cli") !== "offpath",
     access: cliAccess,
+    skill_outdated: q.get("cli") === "outdated",
   });
 
   return {

@@ -107,6 +107,8 @@ pub struct CliCommandView {
     /// Other programs may use the saved hosts through the command. Only counts while the command is
     /// on.
     pub access: bool,
+    /// The copy of `hatoba-cli` under `~/.agents/skills/hatoba-cli` differs from this version's.
+    pub skill_outdated: bool,
 }
 
 /// What a program did through the `hatoba` command, newest first in Settings → General.

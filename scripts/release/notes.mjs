@@ -5,6 +5,9 @@ import { CHECKSUMS, LATEST, installerNames } from "./installers.mjs";
 import { releaseTarget } from "./target.mjs";
 import { NOTES_DIR, VERSION, compareVersions, isPrerelease } from "./version.mjs";
 
+const SKILL_DIR = "skills/hatoba-cli";
+const SKILL_UPDATE_COMMAND = "npx skills update hatoba-cli -g";
+
 export function handwrittenNote(version, root = ROOT) {
   const path = `${NOTES_DIR}/${version}.md`;
   if (!existsSync(join(root, path))) return null;
@@ -110,6 +113,10 @@ function installSection(version) {
   ].join("\n\n");
 }
 
+export function skillChangedSince(tag, root = ROOT) {
+  return git(["diff", "--name-only", `${tag}..HEAD`, "--", SKILL_DIR], root).trim().length > 0;
+}
+
 export function composeNotes(version, repository, root = ROOT) {
   const { tag } = releaseTarget(version, root);
   const note = handwrittenNote(version, root);
@@ -117,6 +124,15 @@ export function composeNotes(version, repository, root = ROOT) {
   if (previous === null && note === null) {
     throw new Error(
       `${NOTES_DIR}/${version}.md is missing. With no earlier release to list changes from, the release notes come only from that file; create it with a '## <title>' heading and a body.`,
+    );
+  }
+  if (
+    previous !== null &&
+    skillChangedSince(previous, root) &&
+    (note === null || !note.includes(SKILL_UPDATE_COMMAND))
+  ) {
+    throw new Error(
+      `${SKILL_DIR} changed since ${previous}. Explain what agents now do differently in ${NOTES_DIR}/${version}.md and include \`${SKILL_UPDATE_COMMAND}\`.`,
     );
   }
   const parts = [...(note ? [note] : []), installSection(version)];
