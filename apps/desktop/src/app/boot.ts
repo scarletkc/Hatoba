@@ -78,10 +78,15 @@ export async function enterUnlocked() {
   const locksBefore = locks;
   // A failure shows in its place, with a retry.
   const code = workspace.load().catch(() => {});
-  const sync = api.sync_status().catch(() => null);
+  const syncBefore = useApp.getState().sync;
+  const sync = api
+    .sync_status()
+    .then((status) => {
+      // A live `sync://status` event that arrived while this call was in flight is newer.
+      if (useApp.getState().sync === syncBefore) useApp.getState().setSync(status);
+    })
+    .catch(() => {});
   await Promise.all([useVaultData.getState().reload(), sync, code]);
-  const syncStatus = await sync;
-  if (syncStatus) useApp.getState().setSync(syncStatus);
   // The status covers a lock no listener heard: after a reload, boot runs before the app listens.
   const vault = await useApp
     .getState()
