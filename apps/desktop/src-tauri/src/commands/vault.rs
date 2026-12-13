@@ -77,7 +77,7 @@ fn keep_pin_for_restart(state: &AppState) {
 
 /// Removes the PIN's copy in the OS credential store. A copy left behind is harmless: it is read
 /// only while the PIN is kept for after a restart, and setting that writes it again.
-fn forget_stored_pin(state: &AppState) {
+pub(crate) fn forget_stored_pin(state: &AppState) {
     let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Err(e) = state.secrets.delete(secret_keys::PIN_VAULT_KEY) {
         tracing::warn!("could not remove the PIN kept for after a restart: {e}");

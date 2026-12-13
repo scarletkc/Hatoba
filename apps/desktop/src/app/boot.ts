@@ -8,14 +8,17 @@ export async function boot() {
   const root = document.documentElement;
   try {
     const [info, rawPrefs, vault] = await Promise.all([
-      api.app_info(),
+      api.app_info().then((info) => {
+        root.dataset.platform = info.platform;
+        if (info.mica) root.dataset.material = "mica";
+        useApp.setState({ info });
+        return info;
+      }),
       api.prefs_get(),
       useApp.getState().refreshVault(),
     ]);
-    root.dataset.platform = info.platform;
-    if (info.mica) root.dataset.material = "mica";
     const prefs = { ...DEFAULT_PREFS, ...rawPrefs };
-    useApp.setState({ info, prefs });
+    useApp.setState({ prefs });
     applyPrefs(prefs);
 
     const pending: Promise<unknown>[] = [];
@@ -27,9 +30,10 @@ export async function boot() {
           .catch(() => useApp.setState({ floating: false })),
       );
     }
-    // The window opened at this zoom already; use what Rust applied, and fall back to querying it
-    // only when no startup zoom was recorded (browser mock or failed setup).
-    if (info.zoom) {
+    // The window opened at this zoom already; use what Rust applied on macOS/Windows, and still
+    // query on Linux (where a hidden Wayland window has no monitor to clamp against) or when no
+    // startup zoom was recorded.
+    if (info.zoom && info.platform !== "linux") {
       useApp.setState({ zoom: info.zoom });
       applyZoom(info.zoom.zoom);
     } else {
