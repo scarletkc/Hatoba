@@ -46,12 +46,13 @@ export function ListRow({
   );
 }
 
-export type StatusTone = "success" | "error" | "warning" | "progress" | "neutral";
+export type StatusTone = "success" | "error" | "warning" | "update" | "progress" | "neutral";
 
 const STATUS_ICON: Record<StatusTone, string | null> = {
   success: "check-circle",
   error: "warning-circle",
   warning: "warning",
+  update: "arrow-circle-up",
   progress: null,
   neutral: null,
 };
@@ -76,10 +77,15 @@ export function StatusLine({
         tone === "success" && p.statusSuccess,
         tone === "warning" && p.statusWarning,
         tone === "error" && p.statusError,
+        tone === "update" && p.statusUpdate,
         className,
       )}
     >
-      {tone === "progress" ? <Spinner size={14} /> : name && <Icon name={name} fill={tone !== "neutral"} />}
+      {tone === "progress" ? (
+        <Spinner size={14} />
+      ) : (
+        name && <Icon name={name} fill={tone !== "neutral" && tone !== "update"} />
+      )}
       <span className={p.statusText}>{children}</span>
     </span>
   );
