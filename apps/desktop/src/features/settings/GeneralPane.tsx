@@ -290,7 +290,6 @@ function CliCommandRows() {
                 <StatusLine tone="neutral" icon="arrow-circle-up">
                   {t("settings.cliAccess.skill.outdated")}
                 </StatusLine>
-                <br />
                 <span className={cx(s.command, "selectable")}>{SKILL_UPDATE}</span>
               </>
             ) : (
