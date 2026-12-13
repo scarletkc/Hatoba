@@ -12,8 +12,8 @@ use super::blocks::{
 use super::compact::estimate_tokens;
 use super::entries::Entries;
 use super::places::{
-    conversation_memory_place, host_name, local_name, memory_place, moved_from, moves_to,
-    tab_local, tab_shell, tab_target, target_name,
+    conversation_memory_place, conversation_place_name, memory_place, moved_from, moves_to,
+    place_name, tab_local, tab_shell, tab_target,
 };
 use super::request::{builtin_tools, resolve_model};
 use super::{files, memory};
@@ -177,19 +177,11 @@ pub(super) fn next_message_notes(
     let (came_from, host_now, place) =
         if moves_to(conversation, host_id, target.as_ref(), local.as_deref()) {
             let came_from = moved_from(v, conversation, host_id, target.as_ref());
-            let host_now = host_id
-                .and_then(|id| host_name(v, id))
-                .or_else(|| target.as_ref().map(target_name))
-                .or_else(|| local.as_deref().map(local_name));
+            let host_now = place_name(v, host_id, target.as_ref(), local.as_deref());
             let place = memory_place(v, host_id, target.as_ref(), local.as_deref());
             (came_from, host_now, place)
         } else {
-            let host_now = conversation
-                .host_id
-                .as_deref()
-                .and_then(|id| host_name(v, id))
-                .or_else(|| conversation.quick_target.as_ref().map(target_name))
-                .or_else(|| conversation.local.as_deref().map(local_name));
+            let host_now = conversation_place_name(v, conversation);
             (None, host_now, conversation_memory_place(v, conversation))
         };
     let reverts = pending_reverts(v, conversation_id, &earlier.ids, &earlier.list);

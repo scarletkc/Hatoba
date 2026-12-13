@@ -200,6 +200,27 @@ pub(super) fn saved_host<'a>(v: &'a Vault, host_id: &str) -> Option<SavedHost<'a
     }
 }
 
+pub(super) fn place_name(
+    v: &Vault,
+    host_id: Option<&str>,
+    quick_target: Option<&AiQuickTarget>,
+    local: Option<&str>,
+) -> Option<String> {
+    host_id
+        .and_then(|id| host_name(v, id))
+        .or_else(|| quick_target.map(target_name))
+        .or_else(|| local.map(local_name))
+}
+
+pub(super) fn conversation_place_name(v: &Vault, conversation: &AiConversation) -> Option<String> {
+    place_name(
+        v,
+        conversation.host_id.as_deref(),
+        conversation.quick_target.as_ref(),
+        conversation.local.as_deref(),
+    )
+}
+
 /// Named as notes name it: a saved host that exists, or a computer's local terminal. `None`
 /// on a quick-connect target, which is no saved host, and nowhere.
 pub(super) fn memory_place(
