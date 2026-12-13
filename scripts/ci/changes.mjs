@@ -15,6 +15,8 @@ const RUST_INPUTS = [
   "apps/desktop/src/ipc/bindings.ts",
   // A hatoba-core test reads the migrations.
   "workers/sync/migrations/",
+  // hatoba-desktop embeds the coding agents' skill.
+  "skills/hatoba-cli/SKILL.md",
   // comment-width.mjs runs in the Linux job, this script decides which jobs run, and both import
   // scripts/lib/git.mjs. The other scripts run in other jobs or workflows.
   "scripts/ci/comment-width.mjs",
