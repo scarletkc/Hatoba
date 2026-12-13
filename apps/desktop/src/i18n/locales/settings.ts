@@ -559,7 +559,7 @@ export default defineMessages({
     "settings.cliAccess.skill.hint":
       "Claude Code や Codex などのコーディングエージェントに、保存済みのホストの使い方を教えます。次のコマンドでインストールします：",
     "settings.cliAccess.skill.outdated":
-      "インストール済みのスキルは現在の Hatoba のバージョンより古い状態です。次のコマンドで更新します：",
+      "インストール済みのスキルは、このバージョンの Hatoba には古くなっています。次のコマンドで更新します：",
     "settings.cliAccess.activity": "最近の利用",
     "settings.cliAccess.activity.hint": "{n} 件。ロックすると消去されます。",
     "settings.cliAccess.activity.details": "詳細",
