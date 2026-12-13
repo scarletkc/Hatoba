@@ -490,6 +490,17 @@ function isSpinning(button: Element | null): boolean {
   return !!button && [...button.classList].some((name) => name.includes("spin"));
 }
 
+function holdStat() {
+  let release!: (stat: FileStat | null) => void;
+  backend.stat.mockImplementationOnce(
+    () =>
+      new Promise<FileStat | null>((resolve) => {
+        release = resolve;
+      }),
+  );
+  return (stat: FileStat | null) => act(async () => release(stat));
+}
+
 describe("SftpPanel automatic refresh", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -628,6 +639,108 @@ describe("SftpPanel automatic refresh", () => {
     expect(host.textContent).not.toContain(t("sftp.loading"));
     expect(isSpinning(refreshBtn)).toBe(false);
     await finish([]);
+  });
+
+  it("renders immediately when stat is slow and catches changes between list and stat", async () => {
+    const finishStat = holdStat();
+    const host = await render();
+    // Opening a folder must not wait for a slow stat round-trip.
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+    expect(backend.lists).toEqual([home]);
+
+    // A file is added after the listing completed and before the slow stat returns.
+    backend.list.mockResolvedValueOnce(folders("added", "src", "test"));
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    await finishStat({ is_dir: true, size: 0, modified: 2000 });
+    await advance(3000);
+
+    expect(host.textContent).toContain("added");
+    expect(backend.lists).toEqual([home, home]);
+  });
+
+  it("ignores a late stat from a previous folder and does not loop when modification time is missing", async () => {
+    const finishHomeStat = holdStat();
+    const host = await render();
+    expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
+
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: null });
+    await openFolder(host);
+    expect(backend.lists).toEqual([home, src]);
+
+    // Stale stat from the previous folder arrives late and must be ignored.
+    await finishHomeStat({ is_dir: true, size: 0, modified: 9999 });
+    await advance(6000);
+    expect(backend.lists).toEqual([home, src]);
+  });
+
+  it("does not run a deferred auto-refresh when closing an edit field while blurred, hidden, or inactive", async () => {
+    let focused = true;
+    let visibility: DocumentVisibilityState = "visible";
+    vi.spyOn(document, "hasFocus").mockImplementation(() => focused);
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+    const { host, setActive } = await renderPanel(true);
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const row = list.querySelector<HTMLElement>('[role="option"]')!;
+
+    // Deferred while blurred
+    await act(async () => row.click());
+    await press(list, "F2");
+    const renameInput = row.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 2000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home]);
+
+    focused = false;
+    await act(async () => void window.dispatchEvent(new Event("blur")));
+    await press(renameInput, "Escape");
+    expect(backend.lists).toEqual([home]);
+
+    focused = true;
+    await act(async () => void window.dispatchEvent(new Event("focus")));
+    expect(backend.lists).toEqual([home, home]);
+
+    // Deferred while inactive tab
+    const createBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.newFolder")}"]`)!;
+    await act(async () => createBtn.click());
+    const createInput = list.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 3000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home]);
+
+    await setActive(false);
+    await press(createInput, "Escape");
+    expect(backend.lists).toEqual([home, home]);
+
+    await setActive(true);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    // Deferred while document hidden
+    await act(async () => createBtn.click());
+    const hiddenInput = list.querySelector("input")!;
+    backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: 4000 });
+    await advance(3000);
+    expect(backend.lists).toEqual([home, home, home]);
+
+    visibility = "hidden";
+    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    await press(hiddenInput, "Escape");
+    expect(backend.lists).toEqual([home, home, home]);
+  });
+
+  it("retries a background upload refresh after unlock when it failed with a locked error", async () => {
+    await render();
+    expect(backend.lists).toEqual([home]);
+
+    // Backend locks before the frontend store reflects the lock state.
+    backend.locked = true;
+    uploadDone("one");
+    await advance(100);
+    expect(backend.lists).toEqual([home, home]);
+
+    await setLocked(true);
+    await setLocked(false);
+    await advance(100);
+    expect(backend.lists).toEqual([home, home, home]);
   });
 });
 

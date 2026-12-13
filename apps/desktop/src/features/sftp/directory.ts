@@ -136,15 +136,15 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
     scheduleRefresh(batch);
   }
 
-  function triggerAutoRefresh() {
-    if (disposed || !cwd || useApp.getState().phase !== "unlocked") return;
+  function triggerAutoRefresh(knownMtime?: number) {
+    if (!canPoll()) return;
     if (isEditing) {
       deferredAuto = true;
       return;
     }
     if (pending) return;
     deferredAuto = false;
-    void read(cwd, "auto");
+    void read(cwd, "auto", knownMtime);
   }
 
   async function poll() {
@@ -164,22 +164,23 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
     }
     if (token !== statToken || dir !== cwd || !canPoll()) return;
     if (stat?.modified != null) {
-      if (lastMtime !== null && lastMtime.dir === dir && lastMtime.value !== stat.modified) {
-        triggerAutoRefresh();
+      if (lastMtime === null || lastMtime.dir !== dir || lastMtime.value !== stat.modified) {
+        triggerAutoRefresh(stat.modified);
         return;
       }
-      lastMtime = { dir, value: stat.modified };
     }
     schedulePoll();
   }
 
-  async function read(path: string | null, kind: ReadKind = "open") {
+  async function read(path: string | null, kind: ReadKind = "open", knownMtime?: number) {
     interrupt();
     const foreground = kind === "open" || kind === "refresh" || kind === "retry";
     const request = { kind };
     pending = request;
     retryOnUnlock = false;
     deferredAuto = false;
+    let dir: string | null = null;
+    let lockedError = false;
     if (kind === "open" || kind === "refresh") retrySpin.reset();
     if (kind === "refresh") refreshSpin.start();
     if (kind === "retry") retrySpin.start();
@@ -190,27 +191,61 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       if (kind !== "retry") view.error(null);
     }
     try {
-      const dir = path ?? (await api.sftp_home(sessionId));
+      dir = path ?? (await api.sftp_home(sessionId));
       if (pending !== request) return;
       if (foreground) requested = dir;
       // An upload that finishes after the listing starts may be missing from its result.
       dirty.delete(dir);
-      const [list, stat] = await Promise.all([
-        api.sftp_list(sessionId, dir),
-        api.sftp_stat(sessionId, dir).catch(() => null),
-      ]);
+
+      // Start stat before list so the baseline mtime precedes the listing without adding a round-trip.
+      const statState: { done: boolean; value: FileStat | null } = {
+        done: knownMtime !== undefined,
+        value: null,
+      };
+      if (knownMtime === undefined) {
+        const token = ++statToken;
+        const target = dir;
+        statInFlight = true;
+        const onStat = (value: FileStat | null) => {
+          statState.value = value;
+          statState.done = true;
+          if (token !== statToken) return;
+          statInFlight = false;
+          if (pending === request || target !== cwd || !canPoll()) return;
+          if (value?.modified != null) {
+            if (lastMtime === null || lastMtime.dir !== target || lastMtime.value !== value.modified) {
+              triggerAutoRefresh(value.modified);
+              return;
+            }
+          }
+          schedulePoll();
+        };
+        void api.sftp_stat(sessionId, target).then(onStat, () => onStat(null));
+      }
+
+      const list = await api.sftp_list(sessionId, dir);
       if (pending !== request) return;
-      if (stat?.modified != null) lastMtime = { dir, value: stat.modified };
-      else if (lastMtime?.dir !== dir) lastMtime = null;
+      if (knownMtime !== undefined) {
+        lastMtime = { dir, value: knownMtime };
+      } else if (statState.done && statState.value?.modified != null) {
+        lastMtime = { dir, value: statState.value.modified };
+      } else if (lastMtime?.dir !== dir) {
+        lastMtime = null;
+      }
       view.listed(dir, list, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);
     } catch (e) {
       if (pending !== request) return;
+      clearPoll();
+      const error = toAppError(e);
       if (foreground) {
-        const error = toAppError(e);
         view.error(error);
         retryOnUnlock = error.code === "locked";
+      } else if (error.code === "locked") {
+        lockedError = true;
+        if (kind === "background" && dir) dirty.add(dir);
+        if (kind === "auto") deferredAuto = true;
       }
     } finally {
       if (pending === request) {
@@ -218,9 +253,11 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
         if (foreground) view.loading(false);
         if (kind === "refresh") refreshSpin.stop();
         if (kind === "retry") retrySpin.stop();
-        for (const dir of dirty) if (dir !== cwd) dirty.delete(dir);
-        scheduleRefresh();
-        schedulePoll();
+        for (const entry of dirty) if (entry !== cwd) dirty.delete(entry);
+        if (!lockedError) {
+          scheduleRefresh();
+          schedulePoll();
+        }
       }
     }
   }
@@ -229,6 +266,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
     if (next === isFocused) return;
     isFocused = next;
     if (!isFocused) {
+      deferredAuto = false;
       clearPoll();
     } else if (isActive) {
       triggerAutoRefresh();
@@ -252,11 +290,16 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       if (pending && (pending.kind === "open" || pending.kind === "refresh" || pending.kind === "retry")) {
         retryOnUnlock = true;
       }
+      if (pending?.kind === "auto") deferredAuto = true;
       interrupt();
     } else if (retryOnUnlock) {
       void read(requested, "open");
-    } else {
+    } else if (cwd && dirty.has(cwd)) {
       scheduleRefresh();
+    } else if (deferredAuto) {
+      triggerAutoRefresh();
+      schedulePoll();
+    } else {
       schedulePoll();
     }
   });
@@ -271,6 +314,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       if (next === isActive) return;
       isActive = next;
       if (!isActive) {
+        deferredAuto = false;
         clearPoll();
       } else if (isFocused) {
         triggerAutoRefresh();
@@ -280,10 +324,12 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
     setEditing(next: boolean) {
       if (next === isEditing) return;
       isEditing = next;
-      if (!isEditing && deferredAuto) {
+      if (isEditing) return;
+      if (deferredAuto && canPoll()) {
         deferredAuto = false;
         triggerAutoRefresh();
-      } else if (!isEditing) {
+      } else {
+        if (!isActive || !isFocused) deferredAuto = false;
         schedulePoll();
       }
     },
