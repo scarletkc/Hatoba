@@ -227,7 +227,7 @@ Custom instructions (`Settings.ai.custom_instructions`, synced) apply to every c
 The input box takes commands and mentions as Claude Code does: `/` at the start runs a command, and `@` at the start of a word attaches context.
 
 - Each enabled skill is a command, and so is each prompt of a running MCP server.
-- A skill command attaches the skill's `SKILL.md` in a `skill` block, filling `$ARGUMENTS`, `$ARGUMENTS[N]`, and `$N` from the text after the command (shell-style quoting for positional arguments, `\$` literal, single-pass, or appending `ARGUMENTS: <text>` when none receives it), which saves a `read_skill` round trip and leaves the system prompt and tools as they were.
+- A skill command attaches the skill's `SKILL.md` in a `skill` block, filling `$ARGUMENTS`, `$ARGUMENTS[N]`, and `$N` from the text after the command (shell-style quoting for positional arguments; values are not expanded again; write `\$1` for a literal `$1` such as in `awk`; or appending `ARGUMENTS: <text>` when none receives it), which saves a `read_skill` round trip and leaves the system prompt and tools as they were.
 - `@` lists files and folders on the tab's host over an exec channel with a fixed script that never uses `sudo`, and the resources of the conversation's running MCP servers. A picked item is read when it is picked.
 - Opening the menu starts the conversation's MCP servers, as its next message would. Logs carry whether a prompt or resource was fetched, never its arguments, URI, or text, nor a path on the host.
 
