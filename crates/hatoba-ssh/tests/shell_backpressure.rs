@@ -277,7 +277,7 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
     .await
     .expect("trailing marker must survive overflow");
 
-    // 4 MiB ring buffer + 16 * 32 KiB event channel, well below the 16 MiB sent.
+    // 4 MiB buffer + 16 * 32 KiB event channel, well below the 16 MiB sent.
     let max_expected = 4 * 1024 * 1024 + 16 * 32 * 1024 + 64 * 1024;
     assert!(
         received <= max_expected,
@@ -399,10 +399,13 @@ async fn each_gap_in_a_flood_is_reported_once_before_the_output_after_it() {
         .await
         .expect("open shell");
 
-    // A consumer slower than the flood, as a tab that falls behind.
+    // A consumer slower than the flood, as a tab that falls behind. Every run of output between
+    // two gaps is at least the half of the shell's 4 MiB buffer that is never dropped.
+    const RUN: usize = 2 * 1024 * 1024;
     let mut gaps = 0;
+    let mut run = 0usize;
     let mut after_gap = false;
-    while gaps < 5 {
+    while gaps < 3 {
         let event = tokio::time::timeout(Duration::from_secs(10), rx.recv())
             .await
             .expect("events keep coming")
@@ -411,13 +414,18 @@ async fn each_gap_in_a_flood_is_reported_once_before_the_output_after_it() {
             ShellEvent::Skipped(n) => {
                 assert!(n > 0);
                 assert!(!after_gap, "a gap reported twice, with no output between");
+                assert!(run >= RUN, "only {run} bytes since the last gap");
                 after_gap = true;
                 gaps += 1;
+                run = 0;
             }
-            ShellEvent::Data(_) => after_gap = false,
+            ShellEvent::Data(d) => {
+                after_gap = false;
+                run += d.len();
+            }
             other => panic!("unexpected event: {other:?}"),
         }
-        tokio::time::sleep(Duration::from_millis(2)).await;
+        tokio::time::sleep(Duration::from_millis(1)).await;
     }
 
     stop.cancel();

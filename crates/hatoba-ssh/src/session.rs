@@ -670,9 +670,9 @@ impl SshSession {
     }
 
     /// Output arrives batched (every 8 ms or 32 KB) on the returned receiver. When the consumer
-    /// falls behind, the shell task keeps draining the SSH channel into a 4 MiB ring buffer and
-    /// discards the oldest output past 4 MiB so a stalled tab cannot block other channels on the
-    /// shared connection.
+    /// falls behind, the shell task keeps draining the SSH channel into a bounded buffer, so a
+    /// stalled tab cannot block other channels on the shared connection, and reports the output it
+    /// drops as `ShellEvent::Skipped`.
     pub async fn open_shell(
         &self,
         opts: ShellOptions,

@@ -563,7 +563,7 @@ tauri-specta generates the events into the same file. Event names are grouped by
 ### 10.3 Terminal data flow
 
 - Each session has its own Tauri `Channel`, and output bytes take the raw binary path of Tauri 2 channels (an `ArrayBuffer` in the WebView). Serializing them as JSON arrays would ruin throughput.
-- When a tab falls behind its output, the local terminal and Telnet stop reading until it catches up, and lose nothing. An SSH shell keeps reading, so that a stalled tab does not hold up the other channels of its connection: it drops the oldest output beyond a bounded buffer and marks the gap, with its size, in the terminal and in the output the assistant reads.
+- When a tab falls behind its output, the local terminal and Telnet stop reading until it catches up, and lose nothing. An SSH shell keeps reading, so that a stalled tab does not hold up the other channels of its connection: within a bounded buffer it keeps the output next in line and the newest output, drops what comes between them, and marks the gap, with its size, in the terminal and in the output the assistant reads.
 
 ---
 

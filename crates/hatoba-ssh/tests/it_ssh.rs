@@ -1040,7 +1040,7 @@ async fn a_stalled_consumer_applies_backpressure() {
             other => panic!("unexpected {other:?}"),
         }
     }
-    // The 4 MiB ring and 16 events of 32 KiB, with room for what was in flight.
+    // The 4 MiB buffer and 16 events of 32 KiB, with room for what was in flight.
     assert!(
         total <= 5 * 1024 * 1024,
         "backlog should stay bounded, got {total}"
