@@ -453,12 +453,12 @@ mod tests {
 
         assert_eq!(winner, fast);
         assert!(
-            total >= Duration::from_millis(230) && total < Duration::from_millis(1500),
+            total >= Duration::from_millis(230) && total < Duration::from_secs(2),
             "expected ~265ms total, got {total:?}"
         );
         assert!(
-            rtt < Duration::from_millis(200),
-            "rtt should reflect winning attempt only, got {rtt:?}"
+            total.saturating_sub(rtt) >= Duration::from_millis(220),
+            "rtt ({rtt:?}) should exclude the 250ms stagger delay (total {total:?})"
         );
         assert!(
             first_dropped.load(Ordering::SeqCst),
@@ -474,7 +474,7 @@ mod tests {
         let started = std::time::Instant::now();
         let (winner, _) = connect_first_with(
             &[refused, fast],
-            HAPPY_EYEBALLS_DELAY,
+            Duration::from_secs(2),
             move |addr| async move {
                 if addr == refused {
                     Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
@@ -488,7 +488,7 @@ mod tests {
 
         assert_eq!(winner, fast);
         assert!(
-            started.elapsed() < Duration::from_millis(200),
+            started.elapsed() < Duration::from_millis(500),
             "should not wait for stagger timer after immediate failure: {:?}",
             started.elapsed()
         );
@@ -497,6 +497,7 @@ mod tests {
     #[tokio::test]
     async fn slower_first_address_can_still_win_after_second_starts() {
         use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::sync::Notify;
 
         struct DropFlag(Arc<AtomicBool>);
         impl Drop for DropFlag {
@@ -508,8 +509,10 @@ mod tests {
         let slow_live: SocketAddr = "[2001:db8::1]:22".parse().unwrap();
         let blackhole: SocketAddr = "192.0.2.1:22".parse().unwrap();
         let second_started = Arc::new(AtomicBool::new(false));
+        let second_started_notify = Arc::new(Notify::new());
         let second_dropped = Arc::new(AtomicBool::new(false));
         let started_clone = Arc::clone(&second_started);
+        let notify_clone = Arc::clone(&second_started_notify);
         let dropped_clone = Arc::clone(&second_dropped);
 
         let (winner, _) = connect_first_with(
@@ -517,13 +520,15 @@ mod tests {
             Duration::from_millis(50),
             move |addr| {
                 let s = Arc::clone(&started_clone);
+                let n = Arc::clone(&notify_clone);
                 let d = Arc::clone(&dropped_clone);
                 async move {
                     if addr == slow_live {
-                        tokio::time::sleep(Duration::from_millis(150)).await;
+                        n.notified().await;
                         Ok(addr)
                     } else {
                         s.store(true, Ordering::SeqCst);
+                        n.notify_one();
                         let _guard = DropFlag(d);
                         std::future::pending::<std::io::Result<SocketAddr>>().await
                     }
@@ -603,22 +608,34 @@ mod tests {
 
     #[tokio::test]
     async fn earlier_failure_keeps_latest_stagger_while_latest_failure_advances() {
+        use tokio::sync::Notify;
+
         let a: SocketAddr = "[2001:db8::1]:22".parse().unwrap();
         let b: SocketAddr = "192.0.2.1:22".parse().unwrap();
         let c: SocketAddr = "[2001:db8::2]:22".parse().unwrap();
         let attempted = Arc::new(Mutex::new(Vec::new()));
         let attempted_clone = Arc::clone(&attempted);
+        let b_started = Arc::new(Notify::new());
+        let a_failed = Arc::new(Notify::new());
+        let b_started_clone = Arc::clone(&b_started);
+        let a_failed_clone = Arc::clone(&a_failed);
 
-        // `a` fails after `b` has started; `b` still gets its stagger window before `c` starts.
-        let (winner, _) = connect_first_with(&[a, b, c], Duration::from_millis(200), move |addr| {
+        // `a` fails only after `b` has started; `b` still gets its stagger window before `c` starts.
+        let (winner, _) = connect_first_with(&[a, b, c], Duration::from_millis(500), move |addr| {
             let log = Arc::clone(&attempted_clone);
+            let b_started = Arc::clone(&b_started_clone);
+            let a_failed = Arc::clone(&a_failed_clone);
             async move {
                 log.lock().unwrap().push(addr);
                 if addr == a {
-                    tokio::time::sleep(Duration::from_millis(240)).await;
+                    b_started.notified().await;
+                    a_failed.notify_one();
                     Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
                 } else if addr == b {
-                    tokio::time::sleep(Duration::from_millis(80)).await;
+                    b_started.notify_one();
+                    a_failed.notified().await;
+                    // Give `connect_first_with` time to process `a`'s failure (well under 500ms).
+                    tokio::time::sleep(Duration::from_millis(30)).await;
                     Ok(addr)
                 } else {
                     Ok(addr)
@@ -632,27 +649,37 @@ mod tests {
 
         // When the latest attempt (`b`) fails right away while `a` stalls, `c` starts immediately
         // instead of waiting another stagger interval.
-        let started = std::time::Instant::now();
-        let (winner, _) = connect_first_with(
-            &[a, b, c],
-            Duration::from_millis(200),
-            move |addr| async move {
+        let b_failed_at = Arc::new(Mutex::new(None::<std::time::Instant>));
+        let c_started_at = Arc::new(Mutex::new(None::<std::time::Instant>));
+        let b_failed_clone = Arc::clone(&b_failed_at);
+        let c_started_clone = Arc::clone(&c_started_at);
+
+        let (winner, _) = connect_first_with(&[a, b, c], Duration::from_millis(250), move |addr| {
+            let b_failed = Arc::clone(&b_failed_clone);
+            let c_started = Arc::clone(&c_started_clone);
+            async move {
                 if addr == a {
                     std::future::pending::<std::io::Result<SocketAddr>>().await
                 } else if addr == b {
+                    *b_failed.lock().unwrap() = Some(std::time::Instant::now());
                     Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
                 } else {
+                    *c_started.lock().unwrap() = Some(std::time::Instant::now());
                     Ok(addr)
                 }
-            },
-        )
+            }
+        })
         .await
         .unwrap();
-        let elapsed = started.elapsed();
+        let gap = c_started_at
+            .lock()
+            .unwrap()
+            .unwrap()
+            .saturating_duration_since(b_failed_at.lock().unwrap().unwrap());
         assert_eq!(winner, c);
         assert!(
-            elapsed >= Duration::from_millis(180) && elapsed < Duration::from_millis(360),
-            "expected one stagger interval, got {elapsed:?}"
+            gap < Duration::from_millis(100),
+            "expected `c` to start immediately after `b` failed, gap was {gap:?}"
         );
     }
 
