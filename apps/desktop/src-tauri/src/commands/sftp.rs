@@ -1,7 +1,7 @@
-use std::io::ErrorKind;
+use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
-use hatoba_ssh::{SftpClient, TransferProgress};
+use hatoba_ssh::{SftpClient, SshError, SshErrorKind, TransferProgress};
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
 use tokio_util::sync::CancellationToken;
@@ -303,7 +303,8 @@ pub async fn sftp_download_into(
         .next()
         .unwrap_or(&remote_path)
         .to_owned();
-    let local = reserve_local(Path::new(&local_dir), &local_name(&name)?)?;
+    let local_name = local_name(&name)?;
+    let dir = PathBuf::from(local_dir);
     Ok(spawn_transfer(
         app,
         session_id,
@@ -312,11 +313,17 @@ pub async fn sftp_download_into(
         name,
         Box::new(move |progress, token| {
             Box::pin(async move {
-                let result = sftp.download(&remote_path, &local, progress, token).await;
-                if result.is_err() {
-                    remove_placeholder(&local);
-                }
-                result
+                // The file takes its name only once it is complete, so quitting midway leaves no
+                // empty or partial file under it.
+                let tag = uuid::Uuid::new_v4().simple().to_string();
+                let staged = dir.join(format!("{local_name}.{}", &tag[..8]));
+                sftp.download(&remote_path, &staged, progress, token)
+                    .await?;
+                publish(&staged, &dir, &local_name).map_err(|e| {
+                    let target = dir.join(&local_name);
+                    SshError::new(SshErrorKind::Io, format!("save {}: {e}", target.display()))
+                })?;
+                Ok(())
             })
         }),
     ))
@@ -350,9 +357,24 @@ fn local_name(name: &str) -> AppResult<String> {
 
 const NUMBERED_NAMES: u32 = 100;
 
-/// Creates the file empty, so a download running beside it can't take the same name, even one that
-/// differs only in case on the server but not on this computer.
-fn reserve_local(dir: &Path, name: &str) -> AppResult<PathBuf> {
+/// Moves a finished download to `name` in `dir`, or to the first numbered name that no entry has.
+fn publish(staged: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
+    let result = reserve_local(dir, name).and_then(|local| match std::fs::rename(staged, &local) {
+        Ok(()) => Ok(local),
+        Err(e) => {
+            let _ = std::fs::remove_file(&local);
+            Err(e)
+        }
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(staged);
+    }
+    result
+}
+
+/// Creates the file empty, so a download finishing at the same moment can't take the same name,
+/// even one that differs only in case on the server but not on this computer.
+fn reserve_local(dir: &Path, name: &str) -> io::Result<PathBuf> {
     let (stem, extension) = split_extension(name);
     for n in 0..NUMBERED_NAMES {
         let path = match n {
@@ -367,13 +389,13 @@ fn reserve_local(dir: &Path, name: &str) -> AppResult<PathBuf> {
             Ok(_) => return Ok(path),
             // Windows refuses a file where a folder has the name with another error.
             Err(e) if e.kind() == ErrorKind::AlreadyExists || path.exists() => {}
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(e),
         }
     }
-    Err(AppError::io(format!(
-        "{name} and its numbered names are taken in {}",
-        dir.display()
-    )))
+    Err(io::Error::new(
+        ErrorKind::AlreadyExists,
+        "the name and its numbered names are taken",
+    ))
 }
 
 /// A `.tar.gz` stays whole, so the number goes before it, as browsers place it.
@@ -387,13 +409,6 @@ fn split_extension(name: &str) -> (&str, &str) {
         .filter(|&i| i > 0)
         .unwrap_or(dot);
     name.split_at(start)
-}
-
-/// Only while it is still the empty file [`reserve_local`] made.
-fn remove_placeholder(path: &Path) {
-    if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0) {
-        let _ = std::fs::remove_file(path);
-    }
 }
 
 #[tauri::command]
@@ -518,7 +533,7 @@ fn editor(vault: &hatoba_core::vault::Vault) -> Option<String> {
 mod tests {
     use hatoba_core::{KdfParams, Vault};
 
-    use super::{client, local_name, remove_placeholder, reserve_local, split_extension};
+    use super::{client, local_name, publish, reserve_local, split_extension};
     use crate::error::ErrorCode;
     use crate::state::AppState;
 
@@ -572,16 +587,28 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_download_removes_only_its_empty_file() {
+    fn a_finished_download_takes_the_first_free_name() {
         let dir = tempfile::tempdir().unwrap();
-        let empty = reserve_local(dir.path(), "a").unwrap();
-        remove_placeholder(&empty);
-        assert!(!empty.exists());
+        std::fs::write(dir.path().join("notes.txt"), "old").unwrap();
+        let staged = dir.path().join("notes.txt.1a2b3c4d");
+        std::fs::write(&staged, "new").unwrap();
 
-        let written = reserve_local(dir.path(), "b").unwrap();
-        std::fs::write(&written, "kept").unwrap();
-        remove_placeholder(&written);
-        assert!(written.exists());
+        let saved = publish(&staged, dir.path(), "notes.txt").unwrap();
+        assert_eq!(saved.file_name().unwrap(), "notes (1).txt");
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+            "old"
+        );
+        assert!(!staged.exists());
+    }
+
+    #[test]
+    fn a_failed_move_leaves_no_empty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("gone.1a2b3c4d");
+        assert!(publish(&missing, dir.path(), "gone").is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     #[tokio::test]

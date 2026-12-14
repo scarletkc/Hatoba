@@ -348,6 +348,19 @@ describe("SftpPanel multiple selection", () => {
     expect(menuItem(t("sftp.menu.rename"))).toBeDefined();
   });
 
+  it("leaves the keys to an open menu", async () => {
+    const host = await render();
+    const list = host.querySelector('[role="listbox"]')!;
+    await clickRow(host, 1);
+    await clickRow(host, 2, { ctrlKey: true });
+    await rightClickRow(host, 2);
+    await press(list, "ArrowDown");
+    expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
+    await press(list, "Enter");
+    expect(menuItem(t("sftp.menu.download"))).toBeUndefined();
+    await vi.waitFor(() => expect(backend.downloads).toEqual([`Downloads: ${home}/a.log`, `Downloads: ${home}/b.log`]));
+  });
+
   it("uses ⌘ on macOS, where ⌘⌫ deletes the selection", async () => {
     const info = useApp.getState().info;
     useApp.setState({ info: { ...info, platform: "macos" } });
