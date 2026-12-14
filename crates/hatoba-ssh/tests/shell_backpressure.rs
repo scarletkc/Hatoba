@@ -388,6 +388,44 @@ async fn output_retained_when_the_server_goes_away_arrives_before_the_end() {
 }
 
 #[tokio::test]
+async fn each_gap_in_a_flood_is_reported_once_before_the_output_after_it() {
+    let stop = CancellationToken::new();
+    let port = start_server(FloodMode::Continuous { stop: stop.clone() }).await;
+    let session = connect(client_config(port), Verifier::accepting())
+        .await
+        .expect("connect");
+    let (shell, mut rx) = session
+        .open_shell(ShellOptions::default())
+        .await
+        .expect("open shell");
+
+    // A consumer slower than the flood, as a tab that falls behind.
+    let mut gaps = 0;
+    let mut after_gap = false;
+    while gaps < 5 {
+        let event = tokio::time::timeout(Duration::from_secs(10), rx.recv())
+            .await
+            .expect("events keep coming")
+            .expect("the shell stays open");
+        match event {
+            ShellEvent::Skipped(n) => {
+                assert!(n > 0);
+                assert!(!after_gap, "a gap reported twice, with no output between");
+                after_gap = true;
+                gaps += 1;
+            }
+            ShellEvent::Data(_) => after_gap = false,
+            other => panic!("unexpected event: {other:?}"),
+        }
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
+
+    stop.cancel();
+    shell.close().await;
+    session.disconnect().await;
+}
+
+#[tokio::test]
 async fn closing_stalled_shell_terminates_cleanly_while_flooding() {
     let stop = CancellationToken::new();
     let port = start_server(FloodMode::Continuous { stop: stop.clone() }).await;

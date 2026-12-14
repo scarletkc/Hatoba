@@ -400,6 +400,9 @@ async fn pump(
     loop {
         let can_send = backlog.has_full_chunk() || (!backlog.is_empty() && flush_at.is_none());
         let wait_flush = !can_send && !backlog.is_empty() && flush_at.is_some();
+        // A gap goes with the output that resumes after it: a drop between the two would report
+        // another gap at the same place.
+        let events = if backlog.skipped > 0 { 2 } else { 1 };
         tokio::select! {
             biased;
             () = inner.cancel.cancelled() => {
@@ -410,9 +413,12 @@ async fn pump(
                 receiver_gone = true;
                 break;
             }
-            permit = tx.reserve(), if can_send => match permit {
-                Ok(permit) => {
-                    if let Some(event) = backlog.next_event() {
+            permits = tx.reserve_many(events), if can_send => match permits {
+                Ok(permits) => {
+                    for permit in permits {
+                        let Some(event) = backlog.next_event() else {
+                            break;
+                        };
                         permit.send(event);
                         flush_at = Some(Instant::now() + FLUSH_INTERVAL);
                     }

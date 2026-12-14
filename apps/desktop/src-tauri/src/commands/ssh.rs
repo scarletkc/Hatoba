@@ -232,50 +232,69 @@ fn pump(
 ) {
     tauri::async_runtime::spawn(async move {
         let host_id = host_id.as_deref();
-        let end = deliver(&mut events, &live.credits, |tag, payload| {
-            channel.send(TermFrame::new(tag, payload)).is_ok()
-        })
-        .await;
-        match end {
-            End::Closed { exit_status } => {
-                emit_state(
-                    &app,
-                    &session_id,
-                    host_id,
-                    SessionState::Disconnected,
-                    |e| e.exit_status = exit_status,
-                );
-            }
-            End::Error(err) => {
-                let err: AppError = err.into();
-                emit_state(
-                    &app,
-                    &session_id,
-                    host_id,
-                    SessionState::Disconnected,
-                    |e| e.error = Some(err),
-                );
-            }
-            End::ClosedLocally => {
-                emit_state(
-                    &app,
-                    &session_id,
-                    host_id,
-                    SessionState::Disconnected,
-                    |_| {},
-                );
-            }
-            End::Stopped => {}
-        }
         let state = crate::state::state(&app);
-        state.ssh.remove_if_same(&session_id, &live);
-        // A vault lock takes the session out of the registry, which ends `deliver` at once, and
-        // closes it only once the assistant's file writes on it have ended. Closing it here
-        // before then would cut a quick connection's upload off, as would the last tab leaving a
-        // saved host's connection.
-        state.ai.file_writes_ended(&session_id).await;
-        live.close().await;
+        let report = |end| {
+            match end {
+                End::Closed { exit_status } => {
+                    emit_state(
+                        &app,
+                        &session_id,
+                        host_id,
+                        SessionState::Disconnected,
+                        |e| e.exit_status = exit_status,
+                    );
+                }
+                End::Error(err) => {
+                    let err: AppError = err.into();
+                    emit_state(
+                        &app,
+                        &session_id,
+                        host_id,
+                        SessionState::Disconnected,
+                        |e| e.error = Some(err),
+                    );
+                }
+                End::ClosedLocally => {
+                    emit_state(
+                        &app,
+                        &session_id,
+                        host_id,
+                        SessionState::Disconnected,
+                        |_| {},
+                    );
+                }
+                End::Stopped => {}
+            }
+            state.ssh.remove_if_same(&session_id, &live);
+        };
+        run(
+            &mut events,
+            &live.credits,
+            |tag, payload| channel.send(TermFrame::new(tag, payload)).is_ok(),
+            report,
+            state.ai.file_writes_ended(&session_id),
+            live.close(),
+        )
+        .await;
     });
+}
+
+/// Delivers the output, reports how it ended, then closes the session once the assistant's file
+/// writes on it have ended. A vault lock takes the session out of the registry, which ends the
+/// delivery at once, and closes the session only after those writes itself: closing it here first
+/// would cut a quick connection's upload off, as would the last tab leaving a saved host's
+/// connection.
+async fn run(
+    events: &mut mpsc::Receiver<ShellEvent>,
+    credits: &OutputCredits,
+    send: impl FnMut(u8, &[u8]) -> bool,
+    report: impl FnOnce(End),
+    writes_ended: impl Future<Output = ()>,
+    close: impl Future<Output = ()>,
+) {
+    report(deliver(events, credits, send).await);
+    writes_ended.await;
+    close.await;
 }
 
 /// How a tab's output ended.
@@ -596,6 +615,54 @@ mod tests {
                 frame(FRAME_CLOSED, "closed by the client"),
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn a_lock_during_stalled_output_closes_the_session_after_file_writes() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let credits = Arc::new(OutputCredits::with_window(4));
+        let (tx, mut rx) = mpsc::channel(16);
+        tx.send(data("aaaa")).await.unwrap();
+        tx.send(data("bbbb")).await.unwrap();
+        let (write_done, write_ended) = tokio::sync::oneshot::channel::<()>();
+        let reported = Arc::new(Mutex::new(None));
+        let closed = Arc::new(AtomicBool::new(false));
+        let task = {
+            let (credits, reported, closed) = (
+                Arc::clone(&credits),
+                Arc::clone(&reported),
+                Arc::clone(&closed),
+            );
+            tokio::spawn(async move {
+                run(
+                    &mut rx,
+                    &credits,
+                    |_, _| true,
+                    |end| *reported.lock().unwrap() = Some(format!("{end:?}")),
+                    async {
+                        let _ = write_ended.await;
+                    },
+                    async { closed.store(true, Ordering::SeqCst) },
+                )
+                .await;
+            })
+        };
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        // The lock takes the session out of the registry, whose hook closes the credits, while an
+        // upload of the assistant is still running on the session.
+        credits.close();
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(reported.lock().unwrap().as_deref(), Some("ClosedLocally"));
+        assert!(!closed.load(Ordering::SeqCst), "closed during a file write");
+
+        write_done.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(closed.load(Ordering::SeqCst));
     }
 
     #[tokio::test]
