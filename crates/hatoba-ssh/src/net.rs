@@ -203,9 +203,10 @@ pub async fn dial(
 /// RFC 8305 §5 Connection Attempt Delay.
 const HAPPY_EYEBALLS_DELAY: Duration = Duration::from_millis(250);
 
-/// Attempts that are not the last one are capped so a black-holed address (typically IPv6) cannot
-/// hold the result back until the whole connect budget runs out after another address has already
-/// failed with a clearer error.
+/// Every address but the resolver's last is capped, so a black-holed one (typically IPv6) cannot
+/// hold the result back until the connect budget runs out. The last one keeps the whole budget for
+/// a host that is only slow. These are the limits the sequential loop had, and every attempt now
+/// starts no later than it did there, so nothing that connected then fails now.
 const ATTEMPT_CAP: Duration = Duration::from_secs(4);
 
 /// Interleaves address families starting with the first address's family (RFC 8305 §4).
@@ -264,6 +265,7 @@ where
         return Err(SshError::other("no address to connect to"));
     }
 
+    let uncapped = addrs.last().copied();
     let mut in_flight = FuturesUnordered::new();
     let mut next_idx = 0usize;
     let mut last_started = 0usize;
@@ -279,7 +281,7 @@ where
             next_idx += 1;
             last_started = idx;
             let addr = ordered[idx];
-            let capped = idx + 1 < ordered.len();
+            let capped = Some(addr) != uncapped;
             let fut = dial(addr);
             in_flight.push(async move {
                 let started = Instant::now();
@@ -785,6 +787,65 @@ mod tests {
             started.elapsed(),
             HAPPY_EYEBALLS_DELAY + Duration::from_secs(6)
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_last_resolved_address_keeps_the_budget_when_dialed_second() {
+        let blackholes: [SocketAddr; 2] = [
+            "[2001:db8::1]:22".parse().unwrap(),
+            "[2001:db8::2]:22".parse().unwrap(),
+        ];
+        let slow_live: SocketAddr = "192.0.2.1:22".parse().unwrap();
+
+        let started = Instant::now();
+        let (winner, _) = connect_first_with(
+            &[blackholes[0], blackholes[1], slow_live],
+            HAPPY_EYEBALLS_DELAY,
+            |addr| async move {
+                if addr == slow_live {
+                    tokio::time::sleep(Duration::from_secs(6)).await;
+                    Ok(addr)
+                } else {
+                    std::future::pending::<std::io::Result<SocketAddr>>().await
+                }
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(winner, slow_live);
+        assert_eq!(
+            started.elapsed(),
+            HAPPY_EYEBALLS_DELAY + Duration::from_secs(6)
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn blackholes_dialed_after_a_refused_last_address_are_capped() {
+        let blackholes: [SocketAddr; 2] = [
+            "[2001:db8::1]:22".parse().unwrap(),
+            "[2001:db8::2]:22".parse().unwrap(),
+        ];
+        let refused: SocketAddr = "192.0.2.1:22".parse().unwrap();
+
+        let started = Instant::now();
+        let err = connect_first_with(
+            &[blackholes[0], blackholes[1], refused],
+            HAPPY_EYEBALLS_DELAY,
+            |addr| async move {
+                if addr == refused {
+                    Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
+                } else {
+                    os_syn_timeout().await
+                }
+            },
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(err.kind, SshErrorKind::Refused);
+        // The refusal starts the second black hole at once, and its cap ends the attempt.
+        assert_eq!(started.elapsed(), HAPPY_EYEBALLS_DELAY + ATTEMPT_CAP);
     }
 
     #[tokio::test]
