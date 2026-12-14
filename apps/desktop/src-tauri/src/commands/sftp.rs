@@ -182,8 +182,8 @@ impl Transfer {
             name,
             last: std::sync::Mutex::new(NO_PROGRESS),
         });
-        // hatoba-ssh reports progress from the moment the transfer begins, which turns a waiting one
-        // into a running one.
+        // hatoba-ssh reports progress from the moment the transfer begins, which turns a waiting
+        // one into a running one.
         transfer.emit(NO_PROGRESS, first, None);
         (transfer, token)
     }
