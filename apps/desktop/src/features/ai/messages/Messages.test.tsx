@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AiAutoVerdict, AiEntryView, AiFinish, AiToolCall } from "@/ipc/types";
+import type { AiAutoVerdict, AiEntryView, AiFileChange, AiFinish, AiToolCall } from "@/ipc/types";
 import type { Slot } from "../store";
 import type { CallInfo } from "../turn";
 
@@ -9,23 +9,26 @@ import type { CallInfo } from "../turn";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { MessageList } = await import("./Messages");
-const { blankSlot } = await import("../store");
+const { blankSlot, patchSlot, useAi } = await import("../store");
 const { newTurn } = await import("../turn");
 const { noteBlock } = await import("@/lib/ai/attachments");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const catalog = useAi.getState().catalog;
 let unmount: (() => void) | null = null;
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
+  useAi.setState({ slots: {}, catalog });
 });
 
 function mount(slot: Slot): HTMLDivElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<MessageList slotId="home" slot={slot} host={null} empty={null} />));
+  useAi.setState({ slots: { home: slot } });
+  act(() => root.render(<MessageList slotId="home" host={null} empty={null} />));
   unmount = () => {
     root.unmount();
     host.remove();
@@ -436,5 +439,86 @@ describe("calls that run together", () => {
     expect(chips[0]).toContain("Running");
     expect(chips[1]).not.toContain("Running");
     expect(chips[2]).toContain("Queued");
+  });
+});
+
+describe("following the bottom", () => {
+  const editing: AiEntryView = {
+    ...(reply("tool_calls") as Extract<AiEntryView, { role: "assistant" }>),
+    tool_calls: [{ id: "call_1", name: "write_file", arguments: JSON.stringify({ path: "/etc/motd", content: "hi" }) }],
+  };
+  const wrote: AiEntryView = {
+    role: "tool",
+    entry_id: "t1",
+    created_at: 0,
+    tool_call_id: "call_1",
+    status: "ok",
+    content: "Wrote /etc/motd",
+    auto: null,
+  };
+  const change = (state: AiFileChange["state"]): AiFileChange => ({
+    response_id: "a1",
+    tool_call_id: "call_1",
+    server: "root@localhost:22",
+    path: "/etc/motd",
+    created: false,
+    state,
+  });
+
+  function measured(host: HTMLDivElement, start: number) {
+    // jsdom lays nothing out: the list's heights come from here, and its scroll position is clamped to them.
+    const list = host.firstElementChild as HTMLDivElement;
+    const size = { content: start, top: start - 100 };
+    Object.defineProperties(list, {
+      scrollHeight: { get: () => size.content },
+      clientHeight: { get: () => 100 },
+      scrollTop: {
+        get: () => size.top,
+        set: (v: number) => {
+          size.top = Math.max(0, Math.min(v, size.content - 100));
+        },
+      },
+    });
+    return size;
+  }
+
+  it("keeps an idle list at the bottom when a revert changes the height of its last block", () => {
+    const host = mount({ ...slot([user, editing, wrote]), fileChanges: [change("written")] });
+    const size = measured(host, 500);
+
+    size.content = 600;
+    act(() => patchSlot("home", { reverting: true }));
+    expect(size.top).toBe(500);
+
+    size.content = 700;
+    act(() => patchSlot("home", { reverting: false, fileChanges: [change("reverted")] }));
+    expect(size.top).toBe(600);
+  });
+
+  it("keeps an idle list at the bottom when Text Size changes", () => {
+    const host = mount(slot([user, editing, wrote]));
+    const size = measured(host, 500);
+
+    size.content = 650;
+    act(() =>
+      useAi.setState((st) => ({
+        catalog: {
+          ...st.catalog,
+          settings: {
+            default_model: null,
+            default_effort: null,
+            search_provider_id: null,
+            native_search: true,
+            builtin_skill_enabled: true,
+            custom_instructions: "",
+            send_terminal_screen: true,
+            memory: true,
+            text_size: 16,
+            judge_model: null,
+          },
+        },
+      })),
+    );
+    expect(size.top).toBe(550);
   });
 });

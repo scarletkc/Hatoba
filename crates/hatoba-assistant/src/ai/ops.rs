@@ -31,6 +31,11 @@ impl AiManager {
         guard(&self.0.turns).get(conversation_id).cloned()
     }
 
+    pub(super) fn open_response(&self, conversation_id: &str) -> Option<String> {
+        let turn = self.running(conversation_id)?;
+        guard(&turn.response).clone()
+    }
+
     /// Registers a turn. The caller stopped the previous one under the same vault guard.
     pub(super) fn register(
         &self,
@@ -48,6 +53,7 @@ impl AiManager {
             waiting: Notify::new(),
             ended: AtomicBool::new(false),
             streamed: Mutex::new(None),
+            response: Mutex::new(None),
         });
         guard(&self.0.turns).insert(conversation_id.to_owned(), Arc::clone(&turn));
         turn
@@ -231,6 +237,24 @@ impl AiManager {
         stored
     }
 
+    /// Like [`Self::stop_locked`], sharing `entries` already loaded under `v` and updating it in
+    /// place with any stopped response or cancelled tool results.
+    pub(super) fn stop_locked_with(
+        &self,
+        v: &mut Vault,
+        conversation_id: &str,
+        entries: &mut Entries,
+    ) -> Vec<AiEntryView> {
+        let mut stored = Vec::new();
+        let waiting = guard(&self.0.stopping).remove(conversation_id);
+        if let Some(Waiting { halted, waited, .. }) = waiting {
+            stored = self.settle_with(v, conversation_id, halted, &waited, entries);
+        }
+        let halted = self.halt(conversation_id);
+        stored.extend(self.settle_with(v, conversation_id, halted, &[], entries));
+        stored
+    }
+
     fn halt(&self, conversation_id: &str) -> Halted {
         // Taken before the cancel wakes the turn's task, which drops what streamed when its
         // request ends.
@@ -250,14 +274,47 @@ impl AiManager {
         &self,
         v: &mut Vault,
         conversation_id: &str,
+        halted: Halted,
+        waited: &[String],
+    ) -> Vec<AiEntryView> {
+        let mut entries = if v.is_unlocked() && find_conversation(v, conversation_id).is_ok() {
+            match Entries::load(v, conversation_id) {
+                Ok(entries) => Some(entries),
+                Err(e) => {
+                    tracing::warn!(
+                        conversation_id,
+                        code = ?e.code,
+                        "could not load conversation entries on stop"
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        match entries.as_mut() {
+            Some(entries) => self.settle_with(v, conversation_id, halted, waited, entries),
+            None => {
+                if let Some(turn) = halted.turn {
+                    turn.end(AiTurnEndReason::Stopped);
+                    tracing::info!(conversation_id, "AI turn stopped");
+                }
+                Vec::new()
+            }
+        }
+    }
+
+    fn settle_with(
+        &self,
+        v: &mut Vault,
+        conversation_id: &str,
         Halted { turn, streamed }: Halted,
         waited: &[String],
+        entries: &mut Entries,
     ) -> Vec<AiEntryView> {
         let mut stored = Vec::new();
         if v.is_unlocked() && find_conversation(v, conversation_id).is_ok() {
-            if !waited.is_empty()
-                && let Ok(entries) = Entries::load(v, conversation_id)
-            {
+            if !waited.is_empty() {
                 stored.extend(entries.newest_results(waited));
             }
             if let Some(response) =
@@ -265,7 +322,10 @@ impl AiManager {
             {
                 let entry = AiEntry::assistant(now_ms(), response);
                 match append(v, conversation_id, &entry) {
-                    Ok(entry_id) => stored.push(entry_view(&entry_id, &entry)),
+                    Ok(entry_id) => {
+                        stored.push(entry_view(&entry_id, &entry));
+                        entries.push(entry_id, entry);
+                    }
                     Err(e) => tracing::warn!(
                         conversation_id,
                         code = ?e.code,
@@ -273,27 +333,25 @@ impl AiManager {
                     ),
                 }
             }
-            let cancelled = Entries::load(v, conversation_id).and_then(|entries| {
-                let mut known: HashMap<String, (ToolStatus, String)> = self
-                    .running_writes(conversation_id, &entries)
-                    .into_iter()
-                    .chain(self.running_commands(conversation_id))
-                    .map(|(id, content)| (id, (ToolStatus::Cancelled, content.to_owned())))
-                    .collect();
-                // A call whose tool has ended keeps its result.
-                let mut shown = Vec::new();
-                for (id, ran) in self.take_ran_of(conversation_id) {
-                    shown.extend(ran.shown);
-                    known.insert(id, (ran.status, ran.content));
+            let mut known: HashMap<String, (ToolStatus, String)> = self
+                .running_writes(conversation_id, entries)
+                .into_iter()
+                .chain(self.running_commands(conversation_id))
+                .map(|(id, content)| (id, (ToolStatus::Cancelled, content.to_owned())))
+                .collect();
+            // A call whose tool has ended keeps its result.
+            let mut shown = Vec::new();
+            for (id, ran) in self.take_ran_of(conversation_id) {
+                shown.extend(ran.shown);
+                known.insert(id, (ran.status, ran.content));
+            }
+            match cancel_open_calls(v, conversation_id, entries, known) {
+                Ok(views) => {
+                    for (response, file) in shown {
+                        self.0.seen.insert(conversation_id, &response, file);
+                    }
+                    stored.extend(views);
                 }
-                let stored = cancel_open_calls(v, conversation_id, &entries, known)?;
-                for (response, file) in shown {
-                    self.0.seen.insert(conversation_id, &response, file);
-                }
-                Ok(stored)
-            });
-            match cancelled {
-                Ok(views) => stored.extend(views),
                 Err(e) => tracing::warn!(
                     conversation_id,
                     code = ?e.code,

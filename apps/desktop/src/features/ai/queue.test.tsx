@@ -437,16 +437,11 @@ describe("the input area", () => {
     unmount = null;
   });
 
-  function Harness() {
-    const s = useAi((st) => st.slots[HOME_SLOT]);
-    return <Composer slotId={HOME_SLOT} slot={s} model={{ provider_id: "p1", model_id: "m1" }} tools={false} />;
-  }
-
   function render(): HTMLTextAreaElement {
     const host = document.createElement("div");
     document.body.appendChild(host);
     const root = createRoot(host);
-    act(() => root.render(<Harness />));
+    act(() => root.render(<Composer slotId={HOME_SLOT} tools={false} />));
     unmount = () => {
       root.unmount();
       host.remove();

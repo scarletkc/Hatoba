@@ -56,7 +56,12 @@ describe("context meter", () => {
     const m = contextUsage({ entries: fresh, contextStart: null, model: M1, contextWindow: null });
     expect(m).toMatchObject({ tokens: 2, estimated: true, ratio: null, window: null, warn: false });
 
-    const switched = [user("1", "hi"), assistant("2", { input_tokens: 10, output_tokens: 5, estimated: false })];
+    const switched = [
+      user("1", "hi"),
+      assistant("2", { input_tokens: 10, output_tokens: 5, estimated: false }),
+      tool("3", "ok"),
+      user("4", "next"),
+    ];
     expect(
       contextUsage({
         entries: switched,
@@ -65,6 +70,14 @@ describe("context meter", () => {
         contextWindow: 100,
       }).estimated,
     ).toBe(true);
+    expect(
+      contextUsage({
+        entries: switched,
+        contextStart: null,
+        model: M1,
+        contextWindow: 100,
+      }).estimated,
+    ).toBe(false);
   });
 
   it("counts only entries from context_start", () => {

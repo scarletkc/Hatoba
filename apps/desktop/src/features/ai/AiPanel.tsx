@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useMemo,
   useRef,
@@ -8,6 +9,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Button, EmptyState, Icon, IconButton, LinkButton, Spinner } from "@hatoba/ui";
 import { useAllHosts } from "@/app/data";
 import { useApp } from "@/app/store";
@@ -28,11 +30,11 @@ import { usePanelFileDrop } from "./fileDrop";
 import { History } from "./history/History";
 import { hostInfo } from "./calls/hostInfo";
 import { MessageList } from "./messages/Messages";
-import { chats, conversationModel, hasModels } from "@/lib/ai/models";
+import { chats, hasModels } from "@/lib/ai/models";
 import { connectionFor, movedFrom, placeLabel } from "@/lib/ai/place";
 import { sideRunning } from "./side";
 import { aiTextScale } from "@/lib/ai/textSize";
-import { blankSlot, HOME_SLOT, offersHomeConversation, useAi, type Slot } from "./store";
+import { getSlot, HOME_SLOT, offersHomeConversation, useAi } from "./store";
 import s from "./AiPanel.module.css";
 
 export const PANEL_DEFAULT_WIDTH = 380;
@@ -45,22 +47,38 @@ const clampWidth = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_
 export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: boolean }) {
   const t = useT();
   const prefWidth = useApp((st) => st.prefs.ai_panel_width);
-  const defaultMode = useApp((st) => st.prefs.ai_permission_mode);
-  const stored = useAi((st) => st.slots[slotId]);
-  const blank = useMemo(() => blankSlot(defaultMode), [defaultMode]);
-  const slot = stored ?? blank;
+  const { conversationId, conversationTitle, hasEntries, busy, loadFailed } = useAi(
+    useShallow((st) => {
+      const slot = st.slots[slotId];
+      return {
+        conversationId: slot?.conversationId ?? null,
+        conversationTitle: slot?.conversation?.title ?? "",
+        hasEntries: (slot?.entries.length ?? 0) > 0,
+        busy: !!(slot?.turn || slot?.remoteRunning),
+        loadFailed: !!slot?.loadFailed,
+      };
+    }),
+  );
   const catalog = useAi((st) => st.catalog);
   const tab = useTabs((st) => (slotId === HOME_SLOT ? undefined : st.tabs.find((x) => x.id === slotId)));
   const hosts = useAllHosts();
-  const tabHost = tab ? hosts.find((h) => h.id === tabHostId(tab)) : undefined;
-  const local = tab?.local
-    ? {
-        name: t("terminal.local.thisComputer"),
-        target: shellName(tab.local, t),
-        local: true,
-        dialect: dialectOf(tab.local.kind),
-      }
-    : null;
+  const tabHost = useMemo(() => (tab ? hosts.find((h) => h.id === tabHostId(tab)) : undefined), [tab, hosts]);
+  const tabLocal = tab?.local;
+  const local = useMemo(
+    () =>
+      tabLocal
+        ? {
+            name: t("terminal.local.thisComputer"),
+            target: shellName(tabLocal, t),
+            local: true,
+            dialect: dialectOf(tabLocal.kind),
+          }
+        : null,
+    [tabLocal, t],
+  );
+  const tabHostInfo = useMemo(() => hostInfo(tabHost), [tabHost]);
+  const host = local ?? tabHostInfo;
+  const empty = useMemo(() => <EmptyConversation tab={tab} host={tabHost} />, [tab, tabHost]);
   const [view, setView] = useState<"chat" | "history">("chat");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const panelRef = useRef<HTMLElement>(null);
@@ -70,9 +88,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
   const focusTick = useAi((st) => st.focusTick);
   useEffect(() => setView("chat"), [focusTick]);
 
-  const model = conversationModel(slot.entries, catalog.providers, catalog.settings, slot.model);
   const ready = catalog.loaded && hasModels(catalog.providers);
-  const busy = !!slot.turn || slot.remoteRunning;
   // None behind the lock screen.
   const unlocked = useApp((st) => st.phase === "unlocked");
   const drop = usePanelFileDrop(panelRef, ready && unlocked, {
@@ -116,17 +132,18 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
+    const cur = getSlot(slotId);
     // A side question on its way stops first, and only it.
-    if (sideRunning(slot.side)) {
+    if (sideRunning(cur.side)) {
       e.preventDefault();
       stopSideQuestion(slotId);
-    } else if (busy) {
+    } else if (cur.turn || cur.remoteRunning) {
       e.preventDefault();
       void stopTurn(slotId);
     }
   };
 
-  const title = slot.conversation?.title || (slot.conversationId ? t("ai.untitled") : t("ai.newConversation"));
+  const title = conversationTitle || (conversationId ? t("ai.untitled") : t("ai.newConversation"));
   const hostLabel = tab
     ? local
       ? `${local.name} · ${local.target}`
@@ -170,7 +187,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
           <span className={s.title} title={title}>
             {title}
           </span>
-          <span className={s.host} title={hostInfo(tabHost)?.target}>
+          <span className={s.host} title={tabHostInfo?.target}>
             {hostLabel}
           </span>
         </div>
@@ -183,7 +200,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
         <IconButton
           icon="note-pencil"
           label={t("ai.newConversation")}
-          disabled={!slot.conversationId && slot.entries.length === 0 && !busy}
+          disabled={!conversationId && !hasEntries && !busy}
           onClick={() => {
             setView("chat");
             newConversation(slotId);
@@ -195,7 +212,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
       {view === "history" ? (
         <History
           slotId={slotId}
-          currentId={slot.conversationId}
+          currentId={conversationId}
           onClose={() => {
             setView("chat");
             focusInput();
@@ -209,8 +226,8 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
         <NoProvider none={!catalog.providers.some(chats)} />
       ) : (
         <>
-          <Notices slotId={slotId} slot={slot} tab={tab} tabHost={tabHost} hosts={hosts} />
-          {slot.loadFailed ? (
+          <Notices slotId={slotId} tab={tab} tabHost={tabHost} hosts={hosts} />
+          {loadFailed ? (
             <div className={s.center}>
               <span>{t("ai.loadFailed")}</span>
               <LinkButton icon="arrows-clockwise" onClick={() => void reloadSlot(slotId)}>
@@ -218,15 +235,9 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
               </LinkButton>
             </div>
           ) : (
-            <MessageList
-              key={`${slotId}:${slot.conversationId ?? ""}`}
-              slotId={slotId}
-              slot={slot}
-              host={local ?? hostInfo(tabHost)}
-              empty={<EmptyConversation tab={tab} host={tabHost} />}
-            />
+            <MessageList key={`${slotId}:${conversationId ?? ""}`} slotId={slotId} host={host} empty={empty} />
           )}
-          <Composer slotId={slotId} slot={slot} model={model} tools={!!tab} />
+          <Composer slotId={slotId} tools={!!tab} />
         </>
       )}
     </aside>
@@ -253,27 +264,35 @@ function Notice({
   );
 }
 
-function Notices({
+const Notices = memo(function Notices({
   slotId,
-  slot,
   tab,
   tabHost,
   hosts,
 }: {
   slotId: string;
-  slot: Slot;
   tab: SessionTab | undefined;
   tabHost: AnyHostView | undefined;
   hosts: AnyHostView[];
 }) {
   const t = useT();
   const device = useApp((st) => st.info.device_name);
-  const homeTitle = useAi((st) =>
-    tab && offersHomeConversation(slot, st.slots[HOME_SLOT]) ? (st.slots[HOME_SLOT]?.conversation?.title ?? "") : null,
+  const { conversation, hasEntries, homeTitle } = useAi(
+    useShallow((st) => {
+      const slot = st.slots[slotId];
+      return {
+        conversation: slot?.conversation ?? null,
+        hasEntries: (slot?.entries.length ?? 0) > 0,
+        homeTitle:
+          tab && offersHomeConversation(slot, st.slots[HOME_SLOT])
+            ? (st.slots[HOME_SLOT]?.conversation?.title ?? "")
+            : null,
+      };
+    }),
   );
   const items: ReactNode[] = [];
   if (!tab) {
-    const connection = slot.conversation ? connectionFor(slot.conversation, hosts, device) : null;
+    const connection = conversation ? connectionFor(conversation, hosts, device) : null;
     if (connection)
       items.push(
         <Notice
@@ -288,7 +307,7 @@ function Notices({
           {t("ai.notice.noTab")}
         </Notice>,
       );
-    else if (slot.entries.length > 0)
+    else if (hasEntries)
       items.push(
         <Notice key="tab" icon={<Icon name="terminal-window" size={14} />}>
           {t("ai.notice.noTab")}
@@ -332,7 +351,7 @@ function Notices({
         </Notice>,
       );
     // Only for a move the next message notes, named as its divider will name them.
-    const move = slot.conversation ? movedFrom(slot.conversation, tab, hosts, device) : null;
+    const move = conversation ? movedFrom(conversation, tab, hosts, device) : null;
     if (move)
       items.push(
         <Notice key="move" icon={<Icon name="arrows-left-right" size={14} />}>
@@ -344,7 +363,7 @@ function Notices({
       );
   }
   return items.length > 0 ? <div className={s.notices}>{items}</div> : null;
-}
+});
 
 function EmptyConversation({ tab, host }: { tab: SessionTab | undefined; host: AnyHostView | undefined }) {
   const t = useT();

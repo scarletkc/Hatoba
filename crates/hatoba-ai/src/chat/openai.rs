@@ -9,8 +9,8 @@ use serde_json::{Map, Value, json};
 use super::request;
 use super::sse::SseEvent;
 use super::{
-    Assembled, Assembler, ChatRequest, ProtocolAdapter, StreamEvent, rejects_effort,
-    rejects_stream_options,
+    Assembled, Assembler, ChatRequest, ProtocolAdapter, RefusalKey, RefusalMemory, StreamEvent,
+    rejects_effort, rejects_stream_options,
 };
 use crate::entry::{Finish, ToolCall, Usage};
 use crate::error::AiError;
@@ -332,15 +332,23 @@ impl Assembler for ChatCompletionsStream {
     }
 }
 
+static REFUSED_STREAM_OPTIONS: RefusalMemory = RefusalMemory::new();
+
 pub(super) struct ChatCompletionsAdapter {
+    key: RefusalKey,
     stream_options: bool,
+    confirming_stream_options: bool,
     with_effort: bool,
 }
 
 impl ChatCompletionsAdapter {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(provider: &ProviderConfig, req: &ChatRequest<'_>) -> Self {
+        let key = (provider.base_url.clone(), req.model.id.clone());
+        let stream_options = !REFUSED_STREAM_OPTIONS.refused(&key);
         Self {
-            stream_options: true,
+            key,
+            stream_options,
+            confirming_stream_options: false,
             with_effort: true,
         }
     }
@@ -369,6 +377,7 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
         }
         if self.stream_options && rejects_stream_options(err) {
             self.stream_options = false;
+            self.confirming_stream_options = true;
             return true;
         }
         false
@@ -376,6 +385,22 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
 
     fn stream(&self, _built: &request::Built) -> Self::Stream {
         ChatCompletionsStream::new()
+    }
+
+    fn finish_stream(
+        &self,
+        _built: &request::Built,
+        result: Result<Assembled, AiError>,
+        _request_id: Option<String>,
+    ) -> Result<Assembled, AiError> {
+        if result.is_ok() {
+            if self.confirming_stream_options {
+                REFUSED_STREAM_OPTIONS.note_refused(&self.key);
+            } else if self.stream_options {
+                REFUSED_STREAM_OPTIONS.note_accepted(&self.key);
+            }
+        }
+        result
     }
 }
 

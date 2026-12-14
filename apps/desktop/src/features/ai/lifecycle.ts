@@ -31,11 +31,15 @@ export function useAiLifecycle() {
     resetMcp();
   });
   // A pull may bring entries, titles and providers from other devices. A round that brings
-  // nothing new sends no change, so it reads nothing again.
-  useBackendEvent("vault://changed", () => {
+  // nothing new sends no change, so it reads nothing again. Scope `ai` covers only conversations,
+  // messages and memories, so providers, settings and MCP servers do not need a reload.
+  useBackendEvent("vault://changed", ({ scope }) => {
     if (useApp.getState().phase !== "unlocked") return;
     refreshAfterSync();
-    if (useMcp.getState().servers) void loadMcp();
+    if (scope !== "ai") {
+      void loadCatalog();
+      if (useMcp.getState().servers) void loadMcp();
+    }
   });
   // Servers start, stop and fail on their own.
   useBackendEvent("ai://mcp-status", (status) => {

@@ -45,29 +45,37 @@ export interface MeterState {
 }
 
 export function contextUsage({ entries, contextStart, model, contextWindow, pending = "" }: MeterInput): MeterState {
-  const inContext = contextEntries(entries, contextStart);
+  let start = 0;
+  if (contextStart) {
+    const at = entries.findIndex((e) => e.entry_id === contextStart);
+    if (at >= 0) start = at;
+  }
   let base = 0;
   let estimated = false;
-  let rest = inContext;
-  for (let i = inContext.length - 1; i >= 0; i--) {
-    const e = inContext[i];
+  let from = start;
+  let hasUsage = false;
+  for (let i = entries.length - 1; i >= start; i--) {
+    const e = entries[i];
     if (e.role === "assistant" && e.usage) {
       base = e.usage.input_tokens + e.usage.output_tokens;
       estimated = e.usage.estimated;
-      rest = inContext.slice(i + 1);
+      from = i + 1;
+      hasUsage = true;
       break;
     }
   }
-  if (rest === inContext && inContext.length > 0) estimated = true;
-  const added = rest.reduce((n, e) => n + estimateTokens(entryText(e)), 0) + estimateTokens(pending);
+  if (!hasUsage && entries.length > start) estimated = true;
+  let added = estimateTokens(pending);
+  for (let i = from; i < entries.length; i++) added += estimateTokens(entryText(entries[i]));
 
-  const last = [...entries].reverse().find((e) => e.role === "assistant");
-  if (
-    model &&
-    last?.role === "assistant" &&
-    (last.provider_id !== model.provider_id || last.model_id !== model.model_id)
-  )
-    estimated = true;
+  if (model) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const e = entries[i];
+      if (e.role !== "assistant") continue;
+      if (e.provider_id !== model.provider_id || e.model_id !== model.model_id) estimated = true;
+      break;
+    }
+  }
 
   const tokens = base + added;
   const window = contextWindow && contextWindow > 0 ? contextWindow : null;

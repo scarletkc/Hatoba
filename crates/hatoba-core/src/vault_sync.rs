@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use crate::crypto::{self, Aad, Key32, unwrap_key};
 use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID};
@@ -8,6 +6,7 @@ use crate::sync::SyncConfig;
 use crate::sync::backend::{RemoteItem, VaultMeta};
 use crate::sync::engine::remote_row;
 use crate::vault::{Vault, decode_envelope, decode_row, seal_item};
+use crate::vault_items::ItemMap;
 use crate::vault_keys::seal_vault_check;
 use crate::vault_local::SealedLocal;
 
@@ -24,7 +23,7 @@ pub struct LocalMeta {
 fn refresh_item(
     store: &impl StoreOps,
     key: &[u8; 32],
-    items: &mut BTreeMap<String, Item>,
+    items: &mut ItemMap,
     id: &str,
 ) -> Result<bool> {
     match store.item_row(id)? {
