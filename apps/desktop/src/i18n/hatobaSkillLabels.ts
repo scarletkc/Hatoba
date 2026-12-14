@@ -774,6 +774,7 @@ export const AREAS: Area[] = [
           "sftp.loadFailed",
           "sftp.invalidName",
           "sidebar.forwards",
+          "terminal.outputSkipped",
         ],
         Updates: [
           "settings.about.offline",

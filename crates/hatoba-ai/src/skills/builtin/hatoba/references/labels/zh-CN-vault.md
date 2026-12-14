@@ -274,6 +274,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Can’t read this folder | 无法读取此目录 |
 | The name can’t be empty or contain /. | 名称不能为空，也不能包含 /。 |
 | Port Forwarding | 端口转发 |
+| Skipped {size} of output | 已跳过 {size} 的输出 |
 
 ### Updates
 
