@@ -150,6 +150,11 @@ function Rates({ reading }: { reading: StatsReading }) {
 
 const hasRates = (r: StatsReading) => r.net_rx_rate != null || r.net_tx_rate != null;
 
+function fillTransform(percent: number | null): string {
+  const clamped = Math.max(0, Math.min(100, percent ?? 0));
+  return `translateX(${clamped - 100}%)`;
+}
+
 function Meter({
   label,
   sub,
@@ -178,7 +183,7 @@ function Meter({
         aria-valuemax={100}
         aria-valuenow={percent == null ? undefined : Math.round(percent)}
       >
-        <span className={s.meterFill} style={{ width: `${percent ?? 0}%` }} />
+        <span className={s.meterFill} style={{ transform: fillTransform(percent) }} />
       </span>
       <span className={cx(s.meterValue, alert && s.alert)} title={title}>
         {alert && <Icon name="warning" fill />}
@@ -465,7 +470,7 @@ function MiniMeter({ percent, alert, title }: { percent: number | null; alert: b
   return (
     <span className={cx(s.mini, alert && s.alert)} title={title}>
       <span className={s.meter}>
-        <span className={s.meterFill} style={{ width: `${percent}%` }} />
+        <span className={s.meterFill} style={{ transform: fillTransform(percent) }} />
       </span>
       <span className={s.miniValue}>{formatPercent(percent)}</span>
     </span>

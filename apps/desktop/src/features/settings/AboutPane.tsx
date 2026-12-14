@@ -91,7 +91,7 @@ function managerText(t: T, manager: PackageManager): string {
 function downloadPercent(install: Install): number | null {
   if (install.kind === "installing") return 100;
   if (install.kind !== "downloading" || !install.total) return null;
-  return Math.min(100, Math.round((install.downloaded / install.total) * 100));
+  return Math.max(0, Math.min(100, Math.round((install.downloaded / install.total) * 100)));
 }
 
 export async function confirmInstall(t: T, target: AvailableUpdate) {
@@ -182,7 +182,7 @@ export function AboutPane() {
                   >
                     <span
                       className={percent === null ? `${s.fill} ${s.fillUnknown}` : s.fill}
-                      style={percent === null ? undefined : { width: `${percent}%` }}
+                      style={percent === null ? undefined : { transform: `translateX(${percent - 100}%)` }}
                     />
                   </span>
                 )}

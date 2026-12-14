@@ -142,17 +142,19 @@
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--meter) 16%, transparent);
   overflow: hidden;
+  isolation: isolate;
   transition: background-color var(--motion-slow) var(--ease-out);
 }
 
-/* Each new reading glides to its value rather than jumping there. */
+/* Each new reading glides to its value by translating a full-width fill inside the clipped track. */
 .meterFill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-full);
   background: var(--meter);
   transition:
-    width var(--motion-slow) var(--ease-out),
+    transform var(--motion-slow) var(--ease-out),
     background-color var(--motion-slow) var(--ease-out);
 }
 
