@@ -13,6 +13,8 @@ const backend = vi.hoisted(() => ({
   stats: [] as string[],
   stat: vi.fn<(dir: string) => Promise<FileStat | null>>(),
   uploads: [] as string[],
+  removed: [] as string[],
+  downloads: [] as string[],
   tauri: false,
   nativeDrop: null as NativeDrop | null,
 }));
@@ -38,6 +40,14 @@ vi.mock("@/ipc/api", async (importActual) => {
     },
     sftp_upload: async (_session: string, path: string) => {
       backend.uploads.push(path);
+      return "transfer";
+    },
+    sftp_remove: async (_session: string, path: string) => {
+      backend.removed.push(path);
+      return null;
+    },
+    sftp_download_into: async (_session: string, path: string, dir: string) => {
+      backend.downloads.push(`${dir}: ${path}`);
       return "transfer";
     },
   };
@@ -73,6 +83,7 @@ vi.mock("@/lib/dropPoint", () => ({ isDropInside: () => true }));
 // first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
+const { ConfirmHost } = await import("@hatoba/ui");
 const { useApp } = await import("@/app/store");
 const { useTransfers } = await import("@/session/transfers");
 const { t } = await import("@/i18n");
@@ -99,6 +110,8 @@ beforeEach(() => {
   backend.tauri = false;
   backend.nativeDrop = null;
   backend.uploads = [];
+  backend.removed = [];
+  backend.downloads = [];
   useApp.setState({ phase: "unlocked" });
   useTransfers.setState({ items: [] });
 });
@@ -112,7 +125,14 @@ async function render(sessionId = "s1") {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  await act(async () => root.render(<SftpPanel tabId="tab" sessionId={sessionId} hostName="web" active />));
+  await act(async () =>
+    root.render(
+      <>
+        <SftpPanel tabId="tab" sessionId={sessionId} hostName="web" active />
+        <ConfirmHost />
+      </>,
+    ),
+  );
   unmount = () => {
     root.unmount();
     host.remove();
@@ -133,6 +153,10 @@ async function drop(host: HTMLElement, name: string) {
 
 async function press(target: Element, key: string, isComposing = false) {
   await act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key, isComposing, bubbles: true })));
+}
+
+async function chord(target: Element, key: string, keys: KeyboardEventInit) {
+  await act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...keys })));
 }
 
 describe("SftpPanel keyboard navigation", () => {
@@ -214,6 +238,131 @@ describe("SftpPanel row renders", () => {
     expect(rows[1].querySelector("input")).toBeNull();
     await openFolder(host, 1);
     expect(backend.lists.at(-1)).toBe(`${home}/${names[1]}`);
+  });
+});
+
+function files(...names: string[]): FileEntry[] {
+  const file = { is_dir: false, is_symlink: false, size: 10, modified: null, permissions: "-rw-r--r--" };
+  return names.map((name) => ({ ...file, name, path: `${home}/${name}` }));
+}
+
+const rowsOf = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('[role="option"]')];
+// A row's tooltip starts with its name.
+const selectedNames = (host: HTMLElement) =>
+  rowsOf(host)
+    .filter((row) => row.getAttribute("aria-selected") === "true")
+    .map((row) => row.title.split("\n")[0]);
+
+async function clickRow(host: HTMLElement, index: number, keys: MouseEventInit = {}) {
+  await act(async () => void rowsOf(host)[index].dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys })));
+}
+
+async function rightClickRow(host: HTMLElement, index: number) {
+  await act(async () => void rowsOf(host)[index].dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+}
+
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === label);
+
+describe("SftpPanel multiple selection", () => {
+  beforeEach(() => {
+    backend.list.mockImplementation(async (dir) =>
+      dir === home ? [...folders("src"), ...files("a.log", "b.log", "c.log")] : [],
+    );
+    // jsdom has no scrollIntoView, which the keyboard selection calls.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("adds rows with Ctrl+click, takes ranges with Shift, and selects all or none from the keyboard", async () => {
+    const host = await render();
+    const list = host.querySelector('[role="listbox"]')!;
+    expect(list.getAttribute("aria-multiselectable")).toBe("true");
+
+    await clickRow(host, 1);
+    await clickRow(host, 3, { ctrlKey: true });
+    expect(selectedNames(host)).toEqual(["a.log", "c.log"]);
+    await clickRow(host, 3, { ctrlKey: true });
+    expect(selectedNames(host)).toEqual(["a.log"]);
+    await clickRow(host, 1);
+    await clickRow(host, 3, { shiftKey: true });
+    expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
+    await clickRow(host, 2);
+    await chord(list, "ArrowUp", { shiftKey: true });
+    await chord(list, "ArrowUp", { shiftKey: true });
+    expect(selectedNames(host)).toEqual(["src", "a.log", "b.log"]);
+
+    await chord(list, "a", { ctrlKey: true });
+    expect(selectedNames(host)).toEqual(["src", "a.log", "b.log", "c.log"]);
+    await press(list, "Escape");
+    expect(selectedNames(host)).toEqual([]);
+  });
+
+  it("deletes the selection after one confirmation", async () => {
+    const host = await render();
+    const list = host.querySelector('[role="listbox"]')!;
+    await clickRow(host, 1);
+    await clickRow(host, 2, { ctrlKey: true });
+    await press(list, "Delete");
+    expect(document.body.textContent).toContain(t("sftp.delete.titleMany", { n: 2 }));
+    expect(document.body.textContent).toContain(t("sftp.delete.files"));
+    const cancel = [...document.querySelectorAll("button")].find((el) => el.textContent === t("btn.cancel"))!;
+    await act(async () => cancel.click());
+
+    await clickRow(host, 0, { ctrlKey: true });
+    await press(list, "Delete");
+    expect(document.body.textContent).toContain(t("sftp.delete.titleMany", { n: 3 }));
+    expect(document.body.textContent).toContain(t("sftp.delete.items"));
+    const confirmDelete = [...document.querySelectorAll("button")].find((el) => el.textContent === t("btn.delete"))!;
+    await act(async () => confirmDelete.click());
+    await vi.waitFor(() => expect(backend.removed).toEqual([`${home}/src`, `${home}/a.log`, `${home}/b.log`]));
+  });
+
+  it("keeps several rows selected for their menu and downloads the files into one folder", async () => {
+    const host = await render();
+    await clickRow(host, 1);
+    await clickRow(host, 3, { shiftKey: true });
+    await rightClickRow(host, 2);
+    expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
+    expect(menuItem(t("sftp.menu.rename"))).toBeUndefined();
+    await act(async () => menuItem(t("sftp.menu.download"))!.click());
+    await vi.waitFor(() =>
+      expect(backend.downloads).toEqual([
+        `Downloads: ${home}/a.log`,
+        `Downloads: ${home}/b.log`,
+        `Downloads: ${home}/c.log`,
+      ]),
+    );
+
+    // Folders have no download, and a row outside the selection takes the menu alone.
+    await clickRow(host, 0, { ctrlKey: true });
+    await rightClickRow(host, 1);
+    expect(menuItem(t("sftp.menu.download"))).toBeUndefined();
+    expect(menuItem(t("sftp.menu.delete"))).toBeDefined();
+    await clickRow(host, 1);
+    await clickRow(host, 2, { ctrlKey: true });
+    await rightClickRow(host, 3);
+    expect(selectedNames(host)).toEqual(["c.log"]);
+    expect(menuItem(t("sftp.menu.rename"))).toBeDefined();
+  });
+
+  it("uses ⌘ on macOS, where ⌘⌫ deletes the selection", async () => {
+    const info = useApp.getState().info;
+    useApp.setState({ info: { ...info, platform: "macos" } });
+    try {
+      const host = await render();
+      const list = host.querySelector('[role="listbox"]')!;
+      await clickRow(host, 1);
+      await clickRow(host, 2, { metaKey: true });
+      expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
+      await chord(list, "Backspace", { metaKey: true });
+      expect(document.body.textContent).toContain(t("sftp.delete.titleMany", { n: 2 }));
+      expect(backend.lists).toEqual([home]);
+    } finally {
+      useApp.setState({ info });
+    }
   });
 });
 

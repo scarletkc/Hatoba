@@ -82,6 +82,8 @@ wiremock = "0.6"
 tauri = { version = "2.12", features = ["test"] }
 # The stdin test waits out a time limit on a paused clock.
 tokio = { workspace = true, features = ["test-util"] }
+# The SFTP download tests pick names in a temporary folder.
+tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]
 window-vibrancy = "0.8"

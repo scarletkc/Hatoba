@@ -15,18 +15,20 @@ The header shows **SFTP**, the host name and three buttons. Under it, the path b
 Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, **This folder is empty**, **Loading…**.
 
 - Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder and selects the folder you were in. The arrow keys move the selection.
+- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none.
 - While the panel is open in the active tab and the window has focus, the current folder refreshes on its own when entries are added, removed or renamed, and again when the window gets focus back or you switch back to the tab.
 - **Can’t read this folder** (with Retry) means the server refused the listing, for example because of permissions.
 
 ## Files and folders
 
-Right-click a file or folder, or the empty area of the list, for the menu. Keyboard: Enter opens, F2 renames, Delete deletes.
+Right-click a file or folder, or the empty area of the list, for the menu. Keyboard: Enter opens, F2 renames, Delete (⌘⌫ on macOS) deletes.
 
-- **Download** is for files: it asks where to save the file locally. Folders cannot be downloaded.
+- **Several selected rows**: right-clicking one of them gives a menu for all of them, with **Download** (only when they are all files), **Delete** and **New Folder**. Enter downloads several selected files, and Delete deletes the selected rows after one question ("Delete 2 items?"). Right-clicking a row outside the selection selects that row alone.
+- **Download** is for files: for one file it asks where to save it locally; for several it asks for a folder, and a name that folder already has gets a number, such as "notes (1).txt". On Windows, characters a Windows file name can't hold, such as `:`, become `_`. Folders cannot be downloaded.
 - **Edit** is for files: it opens the file in an editor on this computer and uploads every save; see "Edit files" below.
 - **Upload Files** (or the upload button) picks local files, and dropping files from the desktop onto the panel uploads them to the folder that is open ("Drop to upload to …"). Only files are uploaded, not folders. An upload to an existing name replaces the file.
 - **New Folder** adds a row where you type the name. **Rename** edits the name in place; Enter or leaving the field commits and Esc cancels. A name cannot be empty or contain `/`.
-- **Delete** asks first. A file is deleted for good; a folder is deleted with everything in it ("permanently deleted from the server. This can’t be undone"). The root directory cannot be deleted.
+- **Delete** asks first, once for all the selected rows. A file is deleted for good; a folder is deleted with everything in it ("permanently deleted from the server. This can’t be undone"). The root directory cannot be deleted.
 - **Copy Path** copies the full remote path to the clipboard.
 
 Other labels: **Path copied**.
@@ -36,6 +38,8 @@ Other messages:
 - "The name can’t be empty or contain /."
 - "This file will be permanently deleted from the server. This can’t be undone."
 - "This folder and everything in it will be permanently deleted from the server. This can’t be undone."
+- "These files will be permanently deleted from the server. This can’t be undone."
+- "These items and everything in the selected folders will be permanently deleted from the server. This can’t be undone."
 
 ## Edit files
 
@@ -67,6 +71,6 @@ Other labels: **Cancelled**, **Done**.
 
 ## Not supported
 
-A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, moving files by drag and drop inside the panel, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
+A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, selecting rows by dragging a box, moving files by drag and drop inside the panel, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
 
 The error "The SFTP subsystem isn’t available." is explained in `references/troubleshooting-connections.md`, and other file errors in `references/troubleshooting.md`.

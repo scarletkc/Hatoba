@@ -29,11 +29,13 @@ import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { isMac } from "@/lib/platform";
+import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { editFile } from "@/session/edits";
 import { browseDirectory } from "./directory";
 import { EditList } from "./EditList";
 import { fileIcon } from "./fileIcon";
-import { pickSavePath, pickUploadFiles } from "./native";
+import { pickDownloadFolder, pickSavePath, pickUploadFiles } from "./native";
 import { joinPath, parentPath, splitLastSegment } from "./paths";
 import { TransferList } from "./TransferList";
 import { useFileDrop } from "./useFileDrop";
@@ -90,7 +92,9 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const [refreshing, setRefreshing] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  /** Paths in the order they were picked; the last one is the focused row. */
+  const [selected, setSelected] = useState<string[]>([]);
+  const anchor = useRef<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const editing = renaming !== null || creating;
@@ -116,16 +120,20 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           setCwd(dir);
           setEntries(sortEntries(list));
           if (previous === dir) {
-            const keep = (path: string | null) => (path && list.some((entry) => entry.path === path) ? path : null);
-            setSelected(keep);
-            setRenaming(keep);
+            const listed = new Set(list.map((entry) => entry.path));
+            setSelected((paths) =>
+              paths.every((path) => listed.has(path)) ? paths : paths.filter((p) => listed.has(p)),
+            );
+            if (anchor.current !== null && !listed.has(anchor.current)) anchor.current = null;
+            setRenaming((path) => (path !== null && listed.has(path) ? path : null));
             return;
           }
           // As in a file manager, a folder opens at its top, and going up selects the folder you came from.
           const cameFrom = previous
             ? list.find((e) => previous === e.path || previous.startsWith(`${e.path}/`))
             : undefined;
-          setSelected(cameFrom?.path ?? null);
+          setSelected(cameFrom ? [cameFrom.path] : []);
+          anchor.current = cameFrom?.path ?? null;
           setRenaming(null);
           setCreating(false);
           reveal.current = cameFrom?.path ?? null;
@@ -159,14 +167,19 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const refresh = () => directory.current?.refresh();
   const unlocked = useApp((st) => st.phase === "unlocked");
+  const platform = useApp((st) => st.info.platform);
+  const selectedSet = useMemo(() => new Set(selected), [selected]);
+  const focus = selected.length > 0 ? selected[selected.length - 1] : null;
 
   const fail = (e: unknown) => toast(errorMessage(t, e), "error");
+  const failOnAny = (results: PromiseSettledResult<unknown>[]) => {
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed) fail(failed.reason);
+  };
 
   const upload = async (paths: string[]) => {
     if (!cwd || paths.length === 0) return;
-    const results = await Promise.allSettled(paths.map((p) => api.sftp_upload(sessionId, p, cwd)));
-    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
-    if (failed) fail(failed.reason);
+    failOnAny(await Promise.allSettled(paths.map((p) => api.sftp_upload(sessionId, p, cwd))));
   };
 
   const download = async (entry: FileEntry) => {
@@ -178,6 +191,12 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     } catch (e) {
       fail(e);
     }
+  };
+
+  const downloadInto = async (files: FileEntry[]) => {
+    const dir = await pickDownloadFolder();
+    if (!dir) return;
+    failOnAny(await Promise.allSettled(files.map((f) => api.sftp_download_into(sessionId, f.path, dir))));
   };
 
   const open = (entry: FileEntry) => (entry.is_dir ? directory.current?.open(entry.path) : void download(entry));
@@ -210,20 +229,20 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     directory.current?.changed(parentPath(entry.path));
   };
 
-  const remove = async (entry: FileEntry) => {
+  const remove = async (list: FileEntry[]) => {
+    if (list.length === 0) return;
+    const one = list.length === 1 ? list[0] : null;
     const ok = await confirm({
-      title: t("sftp.delete.title", { name: entry.name }),
-      body: t(entry.is_dir ? "sftp.delete.dir" : "sftp.delete.file"),
+      title: one ? t("sftp.delete.title", { name: one.name }) : t("sftp.delete.titleMany", { n: list.length }),
+      body: one
+        ? t(one.is_dir ? "sftp.delete.dir" : "sftp.delete.file")
+        : t(list.some((e) => e.is_dir) ? "sftp.delete.items" : "sftp.delete.files"),
       confirmLabel: t("btn.delete"),
       danger: true,
     });
     if (!ok) return;
-    try {
-      await api.sftp_remove(sessionId, entry.path, entry.is_dir);
-    } catch (e) {
-      fail(e);
-    }
-    directory.current?.changed(parentPath(entry.path));
+    failOnAny(await Promise.allSettled(list.map((e) => api.sftp_remove(sessionId, e.path, e.is_dir))));
+    directory.current?.changed(parentPath(list[0].path));
   };
 
   const copyPath = async (path: string) => {
@@ -239,10 +258,34 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const { dragging, html5 } = useFileDrop(rootRef, active && unlocked, (paths) => void upload(paths));
 
+  const pickWith = (path: string, keys: PickKeys) => {
+    const from = anchor.current ?? focus ?? path;
+    anchor.current = keys.range ? from : path;
+    setSelected(
+      nextSelection(
+        entries.map((e) => e.path),
+        selected,
+        from,
+        path,
+        keys,
+      ),
+    );
+  };
+
+  const click = (e: MouseEvent, path: string) =>
+    pickWith(path, { range: e.shiftKey, add: isMac(platform) ? e.metaKey : e.ctrlKey });
+
+  const selectNone = () => {
+    anchor.current = null;
+    setSelected([]);
+  };
+
   const showMenu = (e: MouseEvent, entry: FileEntry | null) => {
     e.preventDefault();
     e.stopPropagation();
-    setSelected(entry?.path ?? null);
+    const several = entry !== null && selected.length > 1 && selectedSet.has(entry.path);
+    if (!entry) selectNone();
+    else if (!several) pickWith(entry.path, ALONE);
     const common: MenuEntry[] = [
       { label: t("sftp.menu.newFolder"), icon: "folder-plus", onSelect: () => setCreating(true) },
       { label: t("sftp.menu.upload"), icon: "upload-simple", onSelect: () => void pickAndUpload() },
@@ -253,6 +296,16 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         ...common,
         { kind: "separator" },
         { label: t("sftp.menu.copyPath"), icon: "copy", disabled: !cwd, onSelect: () => cwd && void copyPath(cwd) },
+      ]);
+    } else if (several) {
+      const picked = entries.filter((x) => selectedSet.has(x.path));
+      setMenuEntries([
+        ...(picked.some((x) => x.is_dir)
+          ? []
+          : [{ label: t("sftp.menu.download"), icon: "download-simple", onSelect: () => void downloadInto(picked) }]),
+        { label: t("sftp.menu.delete"), icon: "trash", danger: true, onSelect: () => void remove(picked) },
+        { kind: "separator" },
+        ...common.slice(0, 1),
       ]);
     } else {
       setMenuEntries([
@@ -269,7 +322,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
               },
             ]),
         { label: t("sftp.menu.rename"), icon: "pencil-simple", onSelect: () => setRenaming(entry.path) },
-        { label: t("sftp.menu.delete"), icon: "trash", danger: true, onSelect: () => void remove(entry) },
+        { label: t("sftp.menu.delete"), icon: "trash", danger: true, onSelect: () => void remove([entry]) },
         { kind: "separator" },
         { label: t("sftp.menu.copyPath"), icon: "copy", onSelect: () => void copyPath(entry.path) },
         { kind: "separator" },
@@ -280,13 +333,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   };
 
   // The rows reach these through a ref, so the memoized rows keep the same props and still act on the current state.
-  const latest = useRef({ open, rename, showMenu });
+  const latest = useRef({ click, open, rename, showMenu });
   useLayoutEffect(() => {
-    latest.current = { open, rename, showMenu };
+    latest.current = { click, open, rename, showMenu };
   });
   const rowActions = useMemo<RowActions>(
     () => ({
-      select: setSelected,
+      click: (e, path) => latest.current.click(e, path),
       open: (entry) => latest.current.open(entry),
       showMenu: (e, entry) => latest.current.showMenu(e, entry),
       rename: (entry, name) => void latest.current.rename(entry, name),
@@ -297,28 +350,46 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
-    const index = entries.findIndex((x) => x.path === selected);
-    const current = index >= 0 ? entries[index] : undefined;
+    const mac = isMac(platform);
+    const picked = entries.filter((x) => selectedSet.has(x.path));
+    const only = picked.length === 1 ? picked[0] : undefined;
+    if ((mac ? e.metaKey : e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "a") {
+      e.preventDefault();
+      const paths = entries.map((x) => x.path);
+      anchor.current = focus;
+      setSelected(focus ? [...paths.filter((p) => p !== focus), focus] : paths);
+      return;
+    }
     switch (e.key) {
       case "ArrowDown":
       case "ArrowUp": {
         e.preventDefault();
+        if (entries.length === 0) break;
+        const index = entries.findIndex((x) => x.path === focus);
         const next = Math.max(0, Math.min(entries.length - 1, index + (e.key === "ArrowDown" ? 1 : -1)));
-        setSelected(entries[next]?.path ?? null);
+        pickWith(entries[next].path, { range: e.shiftKey, add: false });
         revealRow(e.currentTarget, next);
         break;
       }
+      case "Escape":
+        if (selected.length > 0) {
+          e.preventDefault();
+          selectNone();
+        }
+        break;
       case "Enter":
-        if (current) open(current);
+        if (only) open(only);
+        else if (picked.length > 1 && !picked.some((x) => x.is_dir)) void downloadInto(picked);
         break;
       case "F2":
-        if (current) setRenaming(current.path);
+        if (only) setRenaming(only.path);
         break;
       case "Delete":
-        if (current) void remove(current);
+        void remove(picked);
         break;
       case "Backspace":
-        if (cwd && cwd !== "/") directory.current?.open(parentPath(cwd));
+        if (mac && e.metaKey) void remove(picked);
+        else if (cwd && cwd !== "/") directory.current?.open(parentPath(cwd));
         break;
     }
   };
@@ -382,9 +453,10 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         tabIndex={0}
         role="listbox"
         aria-label={t("sftp.title")}
+        aria-multiselectable
         aria-busy={loading}
         onKeyDown={onKeyDown}
-        onClick={(e) => e.target === e.currentTarget && setSelected(null)}
+        onClick={(e) => e.target === e.currentTarget && selectNone()}
         onContextMenu={(e) => showMenu(e, null)}
       >
         {creating && (
@@ -407,7 +479,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
             key={entry.path}
             entry={entry}
             index={index}
-            selected={selected === entry.path}
+            selected={selectedSet.has(entry.path)}
             renaming={renaming === entry.path}
             actions={rowActions}
           />
@@ -449,7 +521,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 }
 
 interface RowActions {
-  select(path: string): void;
+  click(e: MouseEvent, path: string): void;
   open(entry: FileEntry): void;
   showMenu(e: MouseEvent, entry: FileEntry): void;
   rename(entry: FileEntry, name: string): void;
@@ -477,7 +549,7 @@ const FileRow = memo(function FileRow({
       aria-selected={selected}
       className={cx(s.row, selected && s.rowSelected)}
       title={renaming ? undefined : tooltip(entry)}
-      onClick={() => actions.select(entry.path)}
+      onClick={(e) => actions.click(e, entry.path)}
       onDoubleClick={() => !renaming && actions.open(entry)}
       onContextMenu={(e) => actions.showMenu(e, entry)}
     >

@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::io::ErrorKind;
+use std::path::{Component, Path, PathBuf};
 
 use hatoba_ssh::{SftpClient, TransferProgress};
 use tauri::{AppHandle, State};
@@ -285,6 +286,116 @@ pub async fn sftp_download(
     ))
 }
 
+/// `local_dir` comes from the native folder dialog. The file keeps its name there, or gets " (1)",
+/// " (2)" and so on when the name is taken, as browsers number downloads.
+#[tauri::command]
+#[specta::specta]
+pub async fn sftp_download_into(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    remote_path: String,
+    local_dir: String,
+) -> AppResult<String> {
+    let sftp = client(&state, &session_id).await?;
+    let name = remote_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(&remote_path)
+        .to_owned();
+    let local = reserve_local(Path::new(&local_dir), &local_name(&name)?)?;
+    Ok(spawn_transfer(
+        app,
+        session_id,
+        TransferDirection::Download,
+        remote_path.clone(),
+        name,
+        Box::new(move |progress, token| {
+            Box::pin(async move {
+                let result = sftp.download(&remote_path, &local, progress, token).await;
+                if result.is_err() {
+                    remove_placeholder(&local);
+                }
+                result
+            })
+        }),
+    ))
+}
+
+/// The server names the file, so the name must stay one entry of the chosen folder. Characters
+/// that Windows refuses in a name become `_`, as browsers save them.
+fn local_name(name: &str) -> AppResult<String> {
+    #[cfg(windows)]
+    let name: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    #[cfg(not(windows))]
+    let name = name.to_owned();
+    let mut parts = Path::new(&name).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(part)), None) if part == name.as_str() => Ok(name),
+        _ => Err(AppError::invalid(
+            "name",
+            "not a file name on this computer",
+        )),
+    }
+}
+
+const NUMBERED_NAMES: u32 = 100;
+
+/// Creates the file empty, so a download running beside it can't take the same name, even one that
+/// differs only in case on the server but not on this computer.
+fn reserve_local(dir: &Path, name: &str) -> AppResult<PathBuf> {
+    let (stem, extension) = split_extension(name);
+    for n in 0..NUMBERED_NAMES {
+        let path = match n {
+            0 => dir.join(name),
+            n => dir.join(format!("{stem} ({n}){extension}")),
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(_) => return Ok(path),
+            // Windows refuses a file where a folder has the name with another error.
+            Err(e) if e.kind() == ErrorKind::AlreadyExists || path.exists() => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(AppError::io(format!(
+        "{name} and its numbered names are taken in {}",
+        dir.display()
+    )))
+}
+
+/// A `.tar.gz` stays whole, so the number goes before it, as browsers place it.
+fn split_extension(name: &str) -> (&str, &str) {
+    let Some(dot) = name.rfind('.').filter(|&i| i > 0) else {
+        return (name, "");
+    };
+    let start = name[..dot]
+        .strip_suffix(".tar")
+        .map(str::len)
+        .filter(|&i| i > 0)
+        .unwrap_or(dot);
+    name.split_at(start)
+}
+
+/// Only while it is still the empty file [`reserve_local`] made.
+fn remove_placeholder(path: &Path) {
+    if std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == 0) {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_upload(
@@ -407,9 +518,71 @@ fn editor(vault: &hatoba_core::vault::Vault) -> Option<String> {
 mod tests {
     use hatoba_core::{KdfParams, Vault};
 
-    use super::client;
+    use super::{client, local_name, remove_placeholder, reserve_local, split_extension};
     use crate::error::ErrorCode;
     use crate::state::AppState;
+
+    #[test]
+    fn a_server_name_stays_one_entry_of_the_folder() {
+        assert_eq!(local_name("notes.txt").unwrap(), "notes.txt");
+        for name in ["", ".", ".."] {
+            assert!(local_name(name).is_err(), "{name:?}");
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(local_name(r"..\..\run.bat").unwrap(), ".._.._run.bat");
+            assert_eq!(local_name("../run.bat").unwrap(), ".._run.bat");
+            assert_eq!(local_name("C:run.bat").unwrap(), "C_run.bat");
+            assert_eq!(
+                local_name("backup-12:00.tar.gz").unwrap(),
+                "backup-12_00.tar.gz"
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(local_name("../run.sh").is_err());
+            assert!(local_name("a/").is_err());
+            assert_eq!(local_name(r"a\b:c").unwrap(), r"a\b:c");
+        }
+    }
+
+    #[test]
+    fn numbers_go_before_the_extension() {
+        assert_eq!(split_extension("notes.txt"), ("notes", ".txt"));
+        assert_eq!(split_extension("logs.tar.gz"), ("logs", ".tar.gz"));
+        assert_eq!(split_extension(".bashrc"), (".bashrc", ""));
+        assert_eq!(split_extension(".tar.gz"), (".tar", ".gz"));
+        assert_eq!(split_extension("Makefile"), ("Makefile", ""));
+    }
+
+    #[test]
+    fn a_taken_name_gets_the_next_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = |n: usize| {
+            (0..n)
+                .map(|_| reserve_local(dir.path(), "notes.txt").unwrap())
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(3), ["notes.txt", "notes (1).txt", "notes (2).txt"]);
+
+        std::fs::create_dir(dir.path().join("logs")).unwrap();
+        let file = reserve_local(dir.path(), "logs").unwrap();
+        assert_eq!(file.file_name().unwrap(), "logs (1)");
+    }
+
+    #[test]
+    fn a_failed_download_removes_only_its_empty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = reserve_local(dir.path(), "a").unwrap();
+        remove_placeholder(&empty);
+        assert!(!empty.exists());
+
+        let written = reserve_local(dir.path(), "b").unwrap();
+        std::fs::write(&written, "kept").unwrap();
+        remove_placeholder(&written);
+        assert!(written.exists());
+    }
 
     #[tokio::test]
     async fn sftp_commands_fail_behind_the_lock_screen() {
