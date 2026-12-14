@@ -1,3 +1,5 @@
+import { formatBytes } from "@/i18n";
+
 export interface BufferLineLike {
   readonly isWrapped: boolean;
   translateToString(trimRight?: boolean): string;
@@ -68,10 +70,11 @@ export function screenTail(buf: BufferLike, rows: number): string {
 
 /**
  * Escape sequences: CSI (7- and 8-bit), OSC (ended by BEL or ST), DCS / SOS / PM / APC strings, and
- * two-character ESC sequences such as `ESC =` or charset selection `ESC ( B`.
+ * two-character ESC sequences such as `ESC =` or charset selection `ESC ( B`. CAN and SUB end any of
+ * them, as in a terminal.
  */
 const ESCAPE =
-  /\x1b\[[0-?]*[ -/]*[@-~]|\x9b[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|\x1b[PX^_][^\x1b]*(?:\x1b\\)?|\x1b[ -/]*[0-~]?/y;
+  /\x1b\[[0-?]*[ -/]*[@-~\x18\x1a]|\x9b[0-?]*[ -/]*[@-~\x18\x1a]|\x1b\][^\x07\x1b\x18\x1a]*(?:[\x07\x18\x1a]|\x1b\\)?|\x1b[PX^_][^\x1b\x18\x1a]*(?:[\x18\x1a]|\x1b\\)?|\x1b[ -/]*[0-~]?/y;
 
 export function stripAnsi(s: string): string {
   return s.replace(new RegExp(ESCAPE.source, "g"), "");
@@ -166,6 +169,13 @@ export class OutputCapture {
       this.dropped += cut;
       this.tail = this.tail.slice(cut);
     }
+  }
+
+  /** Output the terminal never got: the text says so at this point. */
+  skip(bytes: number) {
+    const atLineStart = (this.tail || this.head).endsWith("\n");
+    // CAN ends a sequence that the gap cut, so that cleaning keeps the marker.
+    this.push(`\x18${atLineStart ? "" : "\n"}[${formatBytes(bytes)} of output skipped]\n`);
   }
 
   get empty(): boolean {

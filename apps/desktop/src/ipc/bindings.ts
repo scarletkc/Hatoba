@@ -190,6 +190,7 @@ export const commands = {
 	telnetWriteBytes: (sessionId: string, data: number[]) => __TAURI_INVOKE<null>("telnet_write_bytes", { sessionId, data }),
 	telnetResize: (sessionId: string, cols: number, rows: number) => __TAURI_INVOKE<null>("telnet_resize", { sessionId, cols, rows }),
 	telnetClose: (sessionId: string) => __TAURI_INVOKE<null>("telnet_close", { sessionId }),
+	terminalAck: (sessionId: string, bytes: number) => __TAURI_INVOKE<void>("terminal_ack", { sessionId, bytes }),
 	hostkeyRespond: (requestId: string, accept: boolean) => __TAURI_INVOKE<void>("hostkey_respond", { requestId, accept }),
 	authPromptRespond: (requestId: string, answers: string[] | null) => __TAURI_INVOKE<void>("auth_prompt_respond", { requestId, answers }),
 	forwardsListAll: () => __TAURI_INVOKE<ForwardView[]>("forwards_list_all"),

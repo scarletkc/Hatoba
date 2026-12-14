@@ -274,6 +274,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Can’t read this folder | 無法讀取此目錄 |
 | The name can’t be empty or contain /. | 名稱不能空白，也不能包含 /。 |
 | Port Forwarding | 連接埠轉送 |
+| Skipped {size} of output | 已略過 {size} 的輸出 |
 
 ### Updates
 

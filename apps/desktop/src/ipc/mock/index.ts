@@ -237,6 +237,7 @@ export function createMockApi(): HatobaApi {
     ...localApi,
     ...sftpApi,
     ...edits,
+    terminal_ack: async () => {},
     listen: async (event, handler): Promise<Unlisten> => {
       let set = listeners.get(event);
       if (!set) listeners.set(event, (set = new Set()));

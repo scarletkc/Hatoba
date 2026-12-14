@@ -23,7 +23,7 @@ use crate::dto::{
 use crate::error::{AppError, AppResult, SshErrorKind};
 use crate::host_chain::{ChainStop, first_hop, walk_jumps};
 use crate::state::{AppState, MutexExt, now_ms, state};
-use crate::terminal::SessionRegistry;
+use crate::terminal::{OutputCredits, SessionRegistry};
 use crate::{connection, sync};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(600);
@@ -31,6 +31,7 @@ const PROMPT_TIMEOUT: Duration = Duration::from_secs(600);
 pub struct LiveSession {
     pub session: SshSession,
     pub shell: ShellHandle,
+    pub credits: Arc<OutputCredits>,
     link: Link,
     pub sftp: OnceCell<SftpClient>,
     /// Resource usage sampling while the terminal shows it, with the id of its start.
@@ -59,6 +60,7 @@ impl LiveSession {
         Self {
             session,
             shell,
+            credits: Arc::new(OutputCredits::new()),
             link,
             sftp: OnceCell::new(),
             stats: Mutex::new(None),
@@ -82,6 +84,7 @@ impl LiveSession {
     }
 
     pub async fn close(&self) {
+        self.credits.close();
         self.stats.lock_unpoisoned().take();
         if let Some(sftp) = self.sftp.get() {
             sftp.close().await;
@@ -94,12 +97,22 @@ impl LiveSession {
     }
 }
 
-#[derive(Default)]
 pub struct SshManager {
     sessions: SessionRegistry<LiveSession>,
     hostkey_waiters: Mutex<HashMap<String, oneshot::Sender<bool>>>,
     auth_waiters: Mutex<HashMap<String, oneshot::Sender<Option<Vec<String>>>>>,
     transfers: Mutex<HashMap<String, CancellationToken>>,
+}
+
+impl Default for SshManager {
+    fn default() -> Self {
+        Self {
+            sessions: SessionRegistry::new(|live| live.credits.close()),
+            hostkey_waiters: Mutex::new(HashMap::new()),
+            auth_waiters: Mutex::new(HashMap::new()),
+            transfers: Mutex::new(HashMap::new()),
+        }
+    }
 }
 
 impl SshManager {
@@ -109,6 +122,10 @@ impl SshManager {
 
     pub fn get(&self, id: &str) -> AppResult<Arc<LiveSession>> {
         self.sessions.get(id)
+    }
+
+    pub fn find(&self, id: &str) -> Option<Arc<LiveSession>> {
+        self.sessions.find(id)
     }
 
     /// Removes the session only if it is still the given instance (a reconnect may have replaced

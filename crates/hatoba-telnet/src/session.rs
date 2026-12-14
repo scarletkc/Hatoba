@@ -154,8 +154,28 @@ async fn run<S>(
     let mut pending = BytesMut::new();
     let mut flush_at: Option<Instant> = None;
     let error = loop {
+        let can_send = pending.len() >= FLUSH_BYTES || (!pending.is_empty() && flush_at.is_none());
+        let wait_flush = !can_send && !pending.is_empty() && flush_at.is_some();
+        // Pause socket reads once one batch waits on a full event channel, while keeping
+        // `commands` live so Ctrl+C, resize, lock and close still run immediately.
+        let can_read = pending.len() < FLUSH_BYTES;
         tokio::select! {
-            read = reader.read(&mut buf) => match read {
+            permit = events.reserve(), if can_send => match permit {
+                Ok(permit) => {
+                    let n = pending.len().min(FLUSH_BYTES);
+                    let chunk = pending.split_to(n).freeze();
+                    permit.send(TelnetEvent::Data(chunk));
+                    flush_at = Some(Instant::now() + FLUSH_INTERVAL);
+                }
+                Err(_) => {
+                    write_task.abort();
+                    return;
+                }
+            },
+            () = sleep_until(flush_at), if wait_flush => {
+                flush_at = None;
+            }
+            read = reader.read(&mut buf), if can_read => match read {
                 Ok(0) => break None,
                 Ok(n) => {
                     let received = telnet.receive(&buf[..n]);
@@ -172,10 +192,7 @@ async fn run<S>(
                     if let Some(answer) = login.output(&received.data) {
                         out.send(telnet.encode(answer.as_bytes()));
                     }
-                    if !show(&mut pending, &mut flush_at, &events, &received.data).await {
-                        write_task.abort();
-                        return;
-                    }
+                    queue_output(&mut pending, &mut flush_at, &received.data);
                 }
                 Err(e) => break Some(e.to_string()),
             },
@@ -188,10 +205,7 @@ async fn run<S>(
                         hidden |= screen.asks_password();
                         let typed = line.input(piece, echo && !hidden, edit);
                         out.send(telnet.encode(&typed.send));
-                        if !show(&mut pending, &mut flush_at, &events, &typed.echo).await {
-                            write_task.abort();
-                            return;
-                        }
+                        queue_output(&mut pending, &mut flush_at, &typed.echo);
                         if piece.ends_with(b"\r") || piece.ends_with(b"\n") {
                             hidden = false;
                             screen.clear();
@@ -207,17 +221,6 @@ async fn run<S>(
                     Ok(Err(e)) => Some(e.to_string()),
                     _ => None,
                 };
-            }
-            () = sleep_until(flush_at), if flush_at.is_some() => {
-                if pending.is_empty() {
-                    flush_at = None;
-                } else {
-                    if !send_pending(&mut pending, &events).await {
-                        write_task.abort();
-                        return;
-                    }
-                    flush_at = Some(Instant::now() + FLUSH_INTERVAL);
-                }
             }
         }
     };
@@ -269,23 +272,14 @@ async fn write_loop<W: AsyncWrite>(
     Ok(())
 }
 
-async fn show(
-    pending: &mut BytesMut,
-    flush_at: &mut Option<Instant>,
-    events: &mpsc::Sender<TelnetEvent>,
-    data: &[u8],
-) -> bool {
+fn queue_output(pending: &mut BytesMut, flush_at: &mut Option<Instant>, data: &[u8]) {
     if data.is_empty() {
-        return true;
+        return;
+    }
+    if flush_at.is_some_and(|deadline| Instant::now() >= deadline) {
+        *flush_at = None;
     }
     pending.extend_from_slice(data);
-    if flush_at.is_none() || pending.len() >= FLUSH_BYTES {
-        if !send_pending(pending, events).await {
-            return false;
-        }
-        *flush_at = Some(Instant::now() + FLUSH_INTERVAL);
-    }
-    true
 }
 
 async fn send_pending(pending: &mut BytesMut, events: &mpsc::Sender<TelnetEvent>) -> bool {
@@ -570,5 +564,47 @@ mod tests {
             read_some(&mut server).await,
             [255, 250, 31, 0, 120, 0, 40, 255, 240]
         );
+    }
+
+    #[tokio::test]
+    async fn a_stalled_consumer_pauses_reads_without_blocking_commands() {
+        let (client, server) = duplex(4096);
+        let (session, events) =
+            TelnetSession::start(client, 80, 24, false, AutoLogin::new(None, None));
+        let (mut server_read, mut server_write) = tokio::io::split(server);
+
+        // Flood the session while nobody reads `events`; once the bounded channel fills, reads
+        // stop and the server's writes stall on the duplex buffer.
+        let writer = tokio::spawn(async move {
+            let chunk = vec![b'x'; 16 * 1024];
+            for _ in 0..400 {
+                if server_write.write_all(&chunk).await.is_err() {
+                    break;
+                }
+            }
+            server_write
+        });
+
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while events.len() < EVENT_CAPACITY {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .expect("event channel should fill");
+
+        // Even while output is completely stalled, input (Ctrl+C) still reaches the server.
+        session.write(vec![3]).unwrap();
+        let mut received = [0u8; 16];
+        let n = tokio::time::timeout(Duration::from_secs(2), server_read.read(&mut received))
+            .await
+            .expect("input must not block behind stalled output")
+            .unwrap();
+        assert_eq!(&received[..n], &[3]);
+
+        // Dropping the consumer ends the session cleanly instead of hanging.
+        drop(events);
+        session.close();
+        let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
     }
 }

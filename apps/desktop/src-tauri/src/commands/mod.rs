@@ -22,4 +22,5 @@ pub mod skills;
 pub mod ssh;
 pub mod sync;
 pub mod telnet;
+pub mod terminal;
 pub mod vault;

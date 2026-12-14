@@ -762,8 +762,10 @@ impl SshSession {
             .map_err(SshError::from)
     }
 
-    /// Output arrives batched (every 8 ms or 32 KB) on the returned receiver; the receiver is
-    /// bounded (about 4 MB in flight) and stops reading from the SSH channel when it is full.
+    /// Output arrives batched (every 8 ms or 32 KB) on the returned receiver. When the consumer
+    /// falls behind, the shell task keeps draining the SSH channel into a bounded buffer, so a
+    /// stalled tab cannot block other channels on the shared connection, and reports the output it
+    /// drops as `ShellEvent::Skipped`.
     pub async fn open_shell(
         &self,
         opts: ShellOptions,

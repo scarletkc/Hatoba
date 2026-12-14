@@ -31,7 +31,7 @@ use commands::{
     ai as ai_cmd, allowances, app, cli, dashboard as dashboard_cmd, deploy as deploy_cmd, forwards,
     history, hosts, import as import_cmd, keys, local as local_cmd, mcp as mcp_cmd,
     memory as memory_cmd, proxies, quick, settings, sftp, skills, ssh as ssh_cmd, sync as sync_cmd,
-    telnet as telnet_cmd, vault,
+    telnet as telnet_cmd, terminal as terminal_cmd, vault,
 };
 // `crate::error`: `AppError`, which every command returns, is in a crate the assistant's shares.
 use hatoba_ipc::error;
@@ -146,6 +146,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             telnet_cmd::telnet_write_bytes,
             telnet_cmd::telnet_resize,
             telnet_cmd::telnet_close,
+            terminal_cmd::terminal_ack,
             ssh_cmd::hostkey_respond,
             ssh_cmd::auth_prompt_respond,
             forwards::forwards_list_all,

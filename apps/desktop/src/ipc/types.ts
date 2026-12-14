@@ -55,6 +55,8 @@ export const FRAME_CLOSED = 1;
 export const FRAME_ERROR = 2;
 /** The backend session id, sent before connecting, so a tab can answer its prompts if it closes. */
 export const FRAME_SESSION = 3;
+/** Output an SSH shell dropped because the tab fell behind: the number of bytes, in decimal. */
+export const FRAME_SKIPPED = 4;
 
 export interface EventMap {
   "vault://locked": VaultLockedEvent;

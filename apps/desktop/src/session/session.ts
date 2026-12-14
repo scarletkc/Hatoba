@@ -16,6 +16,7 @@ import {
   FRAME_DATA,
   FRAME_ERROR,
   FRAME_SESSION,
+  FRAME_SKIPPED,
   type AppError,
   type AuthBanner,
   type HostView,
@@ -33,6 +34,7 @@ import { confirmMultilinePaste } from "./paste";
 import { askPassword, askSecret, cancelSessionPrompts, pushAuthBanner, stopWaiting } from "./prompts";
 import { useRecentTargets } from "./recent";
 import { SessionSuggestions, type CellBox, type Suggestion } from "./sessionSuggest";
+import { skippedNotice } from "./skipped";
 import { terminalOptions, useTermSettings } from "./theme";
 import { useTransfers } from "./transfers";
 
@@ -45,6 +47,49 @@ export interface Credentials {
 }
 
 const decoder = new TextDecoder();
+
+/** Output as text, or the number of bytes an SSH shell dropped at this point. */
+export type TerminalOutput = string | { skipped: number };
+
+const logged = new WeakSet<object>();
+
+/** Errors that would repeat with every frame are logged once for each place they come from. */
+function logOnce(source: object, error: unknown) {
+  if (logged.has(source)) return;
+  logged.add(source);
+  console.error(error);
+}
+
+/**
+ * Bytes acknowledged back to Rust in one IPC batch (1/8th of Rust's 2 MiB window, so idle
+ * sessions leave >= 1.75 MiB of credit without sending an ACK per keystroke echo).
+ */
+export const OUTPUT_ACK_BATCH_BYTES = 256 * 1024;
+
+class OutputCreditTracker {
+  private sessionId: string | null = null;
+  private pending = 0;
+
+  constructor(private readonly batchBytes = OUTPUT_ACK_BATCH_BYTES) {}
+
+  setSession(sid: string) {
+    this.sessionId = sid;
+    this.flush();
+  }
+
+  release(bytes: number) {
+    if (bytes <= 0) return;
+    this.pending += bytes;
+    this.flush();
+  }
+
+  private flush() {
+    if (this.sessionId === null || this.pending < this.batchBytes) return;
+    const amount = this.pending;
+    this.pending = 0;
+    void api.terminal_ack(this.sessionId, amount).catch(() => {});
+  }
+}
 
 const byTab = new Map<string, LiveSession>();
 const bySession = new Map<string, LiveSession>();
@@ -175,7 +220,7 @@ export class LiveSession {
   private container: HTMLElement | null = null;
   private observer: ResizeObserver | null = null;
   private fitTimer: number | undefined;
-  private readonly outputListeners = new Set<(text: string) => void>();
+  private readonly outputListeners = new Set<(output: TerminalOutput) => void>();
   private readonly outputDecoder = new TextDecoder();
   private readonly suggest: SessionSuggestions;
   readonly subscribeSuggestion: (listener: () => void) => () => void;
@@ -442,7 +487,8 @@ export class LiveSession {
     for (let round = 0; ; round++) {
       const sentSize = { cols: this.term.cols, rows: this.term.rows };
       const options = { cols: sentSize.cols, rows: sentSize.rows, password, passphrase };
-      const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen);
+      const credits = new OutputCreditTracker();
+      const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
       const source = this.source;
       try {
         // A quick connection asks for its password while authenticating (an `ssh://auth-prompt`).
@@ -454,6 +500,7 @@ export class LiveSession {
           void api.ssh_disconnect(sid).catch(() => {});
           return;
         }
+        credits.setSession(sid);
         this.onConnected(sid, sentSize);
         return;
       } catch (e) {
@@ -491,12 +538,14 @@ export class LiveSession {
 
   private async startLocal(gen: number, shell: LocalShell) {
     const sentSize = { cols: this.term.cols, rows: this.term.rows };
+    const credits = new OutputCreditTracker();
     try {
-      const sid = await api.local_open(shell.id, sentSize, (frame) => this.onFrame(frame, gen));
+      const sid = await api.local_open(shell.id, sentSize, (frame) => this.onFrame(frame, gen, credits));
       if (gen !== this.gen || this.disposed) {
         void api.local_close(sid).catch(() => {});
         return;
       }
+      credits.setSession(sid);
       this.onConnected(sid, sentSize);
     } catch (e) {
       if (gen !== this.gen || this.disposed) return;
@@ -506,7 +555,8 @@ export class LiveSession {
 
   private async startTelnet(gen: number, telnet: TelnetSource) {
     const sentSize = { cols: this.term.cols, rows: this.term.rows };
-    const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen);
+    const credits = new OutputCreditTracker();
+    const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
     try {
       const sid =
         telnet.hostId !== null
@@ -516,6 +566,7 @@ export class LiveSession {
         void api.telnet_close(sid).catch(() => {});
         return;
       }
+      credits.setSession(sid);
       this.onConnected(sid, sentSize);
     } catch (e) {
       if (gen !== this.gen || this.disposed) return;
@@ -606,29 +657,70 @@ export class LiveSession {
     return null;
   }
 
-  private onFrame(frame: Uint8Array, gen: number) {
-    if (gen !== this.gen || this.disposed || frame.length === 0) return;
-    switch (frame[0]) {
-      case FRAME_DATA:
-        if (frame.length > 1) {
-          const data = frame.subarray(1);
-          if (this.outputListeners.size > 0) {
-            const text = this.outputDecoder.decode(data, { stream: true });
-            this.outputListeners.forEach((listener) => listener(text));
-          }
-          this.term.write(data);
-        }
-        break;
-      case FRAME_CLOSED:
-        this.markDisconnected(decoder.decode(frame.subarray(1)).trim() || null, true);
-        break;
-      case FRAME_ERROR:
-        this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);
-        break;
-      case FRAME_SESSION:
-        this.pendingSessionId = decoder.decode(frame.subarray(1));
-        break;
+  private onFrame(frame: Uint8Array, gen: number, credits: OutputCreditTracker) {
+    if (frame.length === 0) return;
+    if (frame[0] === FRAME_SESSION) {
+      const sid = decoder.decode(frame.subarray(1));
+      credits.setSession(sid);
+      if (gen === this.gen && !this.disposed) this.pendingSessionId = sid;
+      return;
     }
+    if (gen !== this.gen || this.disposed) {
+      // Frames dropped here never reach xterm, so return their credits immediately.
+      if (frame[0] === FRAME_DATA && frame.length > 1) credits.release(frame.length - 1);
+      return;
+    }
+    // `@tauri-apps/api` advances a channel's index only after `onmessage` returns, so an uncaught
+    // throw here stalls every later frame on the tab.
+    try {
+      switch (frame[0]) {
+        case FRAME_DATA:
+          if (frame.length > 1) {
+            const data = frame.subarray(1);
+            const len = data.length;
+            if (this.outputListeners.size > 0) this.emitOutput(this.outputDecoder.decode(data, { stream: true }));
+            let released = false;
+            const release = () => {
+              if (released) return;
+              released = true;
+              credits.release(len);
+            };
+            try {
+              this.term.write(data, release);
+            } catch {
+              release();
+            }
+          }
+          break;
+        case FRAME_CLOSED:
+          this.markDisconnected(decoder.decode(frame.subarray(1)).trim() || null, true);
+          break;
+        case FRAME_ERROR:
+          this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);
+          break;
+        case FRAME_SKIPPED: {
+          const bytes = Number(decoder.decode(frame.subarray(1)));
+          // A character the drop cut would come out as U+FFFD.
+          this.outputDecoder.decode();
+          if (this.outputListeners.size > 0) this.emitOutput({ skipped: bytes });
+          this.term.write(skippedNotice(bytes));
+          break;
+        }
+      }
+    } catch (e) {
+      logOnce(this, e);
+    }
+  }
+
+  /** A listener that throws gets later output all the same, and costs the terminal nothing. */
+  private emitOutput(output: TerminalOutput) {
+    this.outputListeners.forEach((listener) => {
+      try {
+        listener(output);
+      } catch (e) {
+        logOnce(listener, e);
+      }
+    });
   }
 
   private releaseSession() {
@@ -723,7 +815,7 @@ export class LiveSession {
     await this.io.write(sid, data);
   }
 
-  onOutput(listener: (text: string) => void): () => void {
+  onOutput(listener: (output: TerminalOutput) => void): () => void {
     this.outputListeners.add(listener);
     return () => {
       this.outputListeners.delete(listener);

@@ -17,7 +17,9 @@ use crate::error::{AppError, AppResult, SshErrorKind};
 use crate::state::{AppState, blocking, now_ms};
 use crate::sync;
 use crate::telnet::TelnetLive;
-use crate::terminal::{FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, TermFrame, clamp_size, emit_state};
+use crate::terminal::{
+    FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, FRAME_SESSION, TermFrame, clamp_size, emit_state,
+};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_CREDENTIAL_BYTES: usize = 255;
@@ -308,6 +310,7 @@ async fn open(
         (live, events)
     };
     tracing::info!("telnet connected");
+    let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
     emit_state(
         app,
         &session_id,
@@ -330,6 +333,17 @@ fn pump(
         while let Some(event) = events.recv().await {
             match event {
                 TelnetEvent::Data(bytes) => {
+                    if !live.credits.acquire(bytes.len()).await {
+                        let _ = channel.send(TermFrame::new(FRAME_CLOSED, b""));
+                        emit_state(
+                            &app,
+                            &session_id,
+                            live.host_id.as_deref(),
+                            SessionState::Disconnected,
+                            |_| {},
+                        );
+                        break;
+                    }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
                         // The WebView went away (reload / window closed): the connection goes too.
                         live.close();

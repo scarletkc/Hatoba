@@ -48,7 +48,10 @@ impl AiEnv for AppEnv {
         let state = state(&self.0);
         match state.ssh.get(session_id) {
             Ok(live) => Some(Conn::Ssh(live.session.clone())),
-            Err(_) => state.local.find(session_id).map(Conn::Local),
+            Err(_) => state
+                .local
+                .find(session_id)
+                .map(|l| Conn::Local(l.session.clone())),
         }
     }
 

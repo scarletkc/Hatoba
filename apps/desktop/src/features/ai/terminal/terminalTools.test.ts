@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { LiveSession } from "@/session/session";
+import type { LiveSession, TerminalOutput } from "@/session/session";
 import { readTerminal, sendInput } from "./terminalTools";
 
 afterEach(() => vi.useRealTimers());
@@ -115,6 +115,27 @@ describe("send_input terminal delivery", () => {
     await vi.advanceTimersByTimeAsync(1200);
     expect(await pending).toEqual({ status: "ok", content: "Output after the input:\n\n(no output)" });
     expect(live.sendInput).toHaveBeenCalledExactlyOnceWith(bytes);
+  });
+
+  it("marks output that the terminal skipped", async () => {
+    vi.useFakeTimers();
+    let listener: (output: TerminalOutput) => void = () => {};
+    const live = session();
+    vi.mocked(live.onOutput).mockImplementation((fn) => {
+      listener = fn;
+      return () => {};
+    });
+    vi.mocked(live.sendInput).mockImplementation(async () => {
+      listener("building\r\n");
+      listener({ skipped: 4_404_019 });
+      listener("done\r\n");
+    });
+    const pending = sendInput(live, JSON.stringify({ text: "make", key: "enter" }), new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(await pending).toEqual({
+      status: "ok",
+      content: "Output after the input:\n\nbuilding\n[4.2 MB of output skipped]\ndone",
+    });
   });
 
   it.each(["pagedown", "\u200d", "enter\r"])(
