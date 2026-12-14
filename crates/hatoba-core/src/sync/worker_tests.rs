@@ -725,3 +725,148 @@ fn rejects_unsafe_urls_at_construction() {
     ));
     assert!(WorkerBackend::new("sync.example.workers.dev").is_ok());
 }
+
+async fn read_http_head(socket: &mut tokio::net::TcpStream) {
+    use tokio::io::AsyncReadExt;
+    let mut buf = Vec::new();
+    let mut tmp = [0u8; 1024];
+    while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = socket.read(&mut tmp).await.unwrap_or(0);
+        if n == 0 {
+            break;
+        }
+        buf.extend_from_slice(&tmp[..n]);
+    }
+}
+
+fn signed_in_with_read_timeout(url: &str, read_timeout: std::time::Duration) -> WorkerBackend {
+    let b = WorkerBackend::new_with_read_timeout(url, read_timeout).unwrap();
+    b.set_session(Some(Session {
+        token: Zeroizing::new(TOKEN.into()),
+        expires_at: 1,
+    }));
+    b
+}
+
+#[tokio::test]
+async fn slow_drip_pull_completes_past_read_timeout() {
+    use std::time::{Duration, Instant};
+    use tokio::io::AsyncWriteExt;
+
+    let read_timeout = Duration::from_millis(800);
+    let drip_gap = Duration::from_millis(200);
+    let payload = serde_json::to_vec(&json!({
+        "items": [
+            {"id": "item-1", "envelope": "{\"v\":1,\"n\":\"a\",\"c\":\"b\"}", "revision": 1, "seq": 1, "deleted": false, "updated_at": 100},
+            {"id": "item-2", "envelope": "{\"v\":1,\"n\":\"c\",\"c\":\"d\"}", "revision": 1, "seq": 2, "deleted": false, "updated_at": 200}
+        ],
+        "has_more": false,
+        "next_since": 2
+    }))
+    .unwrap();
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        read_http_head(&mut socket).await;
+        socket
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n",
+            )
+            .await
+            .unwrap();
+        socket.flush().await.unwrap();
+
+        // Split into 6 chunks so 5 inter-chunk pauses exceed `read_timeout` while each gap stays
+        // well below it.
+        let chunk_size = payload.len().div_ceil(6);
+        let chunks: Vec<&[u8]> = payload.chunks(chunk_size).collect();
+        for (i, chunk) in chunks.iter().enumerate() {
+            if i > 0 {
+                tokio::time::sleep(drip_gap).await;
+            }
+            let head = format!("{:x}\r\n", chunk.len());
+            socket.write_all(head.as_bytes()).await.unwrap();
+            socket.write_all(chunk).await.unwrap();
+            socket.write_all(b"\r\n").await.unwrap();
+            socket.flush().await.unwrap();
+        }
+        socket.write_all(b"0\r\n\r\n").await.unwrap();
+        socket.flush().await.unwrap();
+    });
+
+    let b = signed_in_with_read_timeout(&format!("http://{addr}"), read_timeout);
+    let started = Instant::now();
+    let page = b.pull(0, 500).await.unwrap();
+    let elapsed = started.elapsed();
+    server.await.unwrap();
+
+    assert!(
+        elapsed >= read_timeout,
+        "expected slow drip ({elapsed:?}) to exceed per-read timeout ({read_timeout:?})"
+    );
+    assert_eq!(page.items.len(), 2);
+    assert_eq!(page.items[0].id, "item-1");
+    assert_eq!(page.items[1].id, "item-2");
+    assert_eq!(page.next_since, 2);
+    assert!(!page.has_more);
+}
+
+#[tokio::test]
+async fn mid_body_stall_times_out_to_offline() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::io::AsyncWriteExt;
+    use tokio::sync::Notify;
+
+    let read_timeout = Duration::from_millis(150);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let release = Arc::new(Notify::new());
+    let server_release = Arc::clone(&release);
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        read_http_head(&mut socket).await;
+        let _ = socket
+            .write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n",
+            )
+            .await;
+        let _ = socket.write_all(b"a\r\n{\"items\":[\r\n").await;
+        let _ = socket.flush().await;
+        server_release.notified().await;
+    });
+
+    let b = signed_in_with_read_timeout(&format!("http://{addr}"), read_timeout);
+    let result = b.pull(0, 500).await;
+    release.notify_one();
+    server.await.unwrap();
+
+    assert!(matches!(result, Err(Error::Offline)));
+}
+
+#[tokio::test]
+async fn header_stall_times_out_to_offline() {
+    use std::sync::Arc;
+    use std::time::Duration;
+    use tokio::sync::Notify;
+
+    let read_timeout = Duration::from_millis(150);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let release = Arc::new(Notify::new());
+    let server_release = Arc::clone(&release);
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        read_http_head(&mut socket).await;
+        server_release.notified().await;
+    });
+
+    let b = signed_in_with_read_timeout(&format!("http://{addr}"), read_timeout);
+    let result = b.pull(0, 500).await;
+    release.notify_one();
+    server.await.unwrap();
+
+    assert!(matches!(result, Err(Error::Offline)));
+}

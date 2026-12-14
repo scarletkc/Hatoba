@@ -1,4 +1,4 @@
-//! All requests are JSON over HTTPS with a 15 s timeout. Secrets cross the wire as standard
+//! All requests are JSON over HTTPS with a 15 s read timeout. Secrets cross the wire as standard
 //! padded base64 of the raw 32-byte keys (`auth_key`, `recovery_auth`); the Worker stores only
 //! their SHA-256. Session tokens travel in `Authorization: Bearer …` and are never logged.
 
@@ -18,9 +18,7 @@ use crate::sync::backend::{
     RemoteDevice, RemoteItem, ServerInfo, Session, SyncBackend, VaultInit, VaultMeta,
     VaultMetaUpdate,
 };
-use crate::sync::http::{
-    build_client, error_code, is_loopback_host, map_transport, read_body, retry_after,
-};
+use crate::sync::http::{error_code, is_loopback_host, map_transport, read_body, retry_after};
 
 pub fn normalize_worker_url(input: &str) -> Result<String> {
     let trimmed = input.trim();
@@ -82,6 +80,10 @@ pub struct WorkerBackend {
 
 impl WorkerBackend {
     pub fn new(url: &str) -> Result<Self> {
+        Self::with_read_timeout(url, crate::sync::http::READ_TIMEOUT)
+    }
+
+    fn with_read_timeout(url: &str, read_timeout: std::time::Duration) -> Result<Self> {
         let base = normalize_worker_url(url)?;
         let loopback = Url::parse(&base)
             .ok()
@@ -89,9 +91,17 @@ impl WorkerBackend {
             .unwrap_or(false);
         Ok(Self {
             base,
-            client: build_client(loopback)?,
+            client: crate::sync::http::build_client_with_read_timeout(loopback, read_timeout)?,
             session: RwLock::new(None),
         })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn new_with_read_timeout(
+        url: &str,
+        read_timeout: std::time::Duration,
+    ) -> Result<Self> {
+        Self::with_read_timeout(url, read_timeout)
     }
 
     #[must_use]
