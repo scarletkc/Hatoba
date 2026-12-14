@@ -529,6 +529,20 @@ describe("Menu", () => {
     expect(document.activeElement?.id).toBe("opener");
   });
 
+  it("keeps text that comes without a key press from the field behind it", () => {
+    render(
+      <>
+        <input id="field" autoFocus />
+        <Later>
+          <Menu anchor={{ x: 0, y: 0 }} onClose={() => {}} entries={[{ label: "Edit", onSelect: () => {} }]} />
+        </Later>
+      </>,
+    );
+    const text = new InputEvent("beforeinput", { inputType: "insertText", data: "x", bubbles: true, cancelable: true });
+    act(() => void menu()!.dispatchEvent(text));
+    expect(text.defaultPrevented).toBe(true);
+  });
+
   it("tells what opened it when the app goes to the background", () => {
     const told: string[] = [];
     const onClose = vi.fn();

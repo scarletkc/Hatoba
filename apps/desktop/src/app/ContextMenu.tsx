@@ -23,7 +23,7 @@ function fieldEntries(field: TextField, t: (key: MessageKey) => string, platform
   const selected = start !== null && end !== null ? field.value.slice(start, end) : "";
   const editable = !field.readOnly && !field.disabled;
   const secret = field.type === "password";
-  // The menu had the focus, and the clipboard answers later: put it and the selection back before editing.
+  // The clipboard answers later, by when the focus may be elsewhere: put it and the selection back before editing.
   const restore = () => {
     field.focus();
     if (start !== null && end !== null) field.setSelectionRange(start, end);

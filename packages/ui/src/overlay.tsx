@@ -183,10 +183,7 @@ export function Menu({
   // A choice's highlight is on its current option.
   const activeId =
     highlighted?.kind === "choice"
-      ? `${id}-${focus}-${Math.max(
-          0,
-          highlighted.options.findIndex((opt) => opt.value === highlighted.value),
-        )}`
+      ? `${id}-${focus}-${highlighted.options.findIndex((o) => o.value === highlighted.value)}`
       : highlighted && `${id}-${focus}`;
 
   const giveBack = useCallback(() => {
@@ -198,8 +195,8 @@ export function Menu({
     opener.dispatchEvent(new FocusEvent("blur", { relatedTarget: to }));
     opener.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }));
   };
-  // Before an item's action runs, which may take the focus itself or open a dialog that gives the
-  // focus back to what had it.
+  // The focus goes back before an item's action runs, which may move it on or open a dialog that
+  // returns it to what had it.
   const close = () => {
     giveBack();
     onClose();
@@ -274,18 +271,24 @@ export function Menu({
         else if (!highlighted.disabled) select(highlighted);
       }
     };
-    // Another app took the focus. The browser has told the menu already, and tells what has the focus
-    // when the app comes back.
+    // Text inserted without a key press goes to the caret, which stays in the text field behind the menu.
+    const onInput = (e: InputEvent) => {
+      if (document.activeElement === ref.current) e.preventDefault();
+    };
+    // Another app took the focus. What opened the menu hears that it lost the focus, and has it again
+    // when the app comes back, as it would without the menu.
     const onLeave = () => {
       tellOpener(null);
       close();
     };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener("beforeinput", onInput, true);
     window.addEventListener("blur", onLeave);
     return () => {
       window.removeEventListener("mousedown", onDown, true);
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("beforeinput", onInput, true);
       window.removeEventListener("blur", onLeave);
     };
   });

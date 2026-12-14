@@ -350,7 +350,6 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
-    if (e.defaultPrevented) return;
     const mac = isMac(platform);
     const picked = entries.filter((x) => selectedSet.has(x.path));
     const only = picked.length === 1 ? picked[0] : undefined;
