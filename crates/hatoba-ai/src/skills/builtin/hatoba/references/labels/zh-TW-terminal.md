@@ -214,6 +214,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Transfers | 傳輸 |
 | Cancel transfer | 取消傳輸 |
 | Dismiss | 清除 |
+| Waiting | 等待中 |
 | Cancelled | 已取消 |
 | Done | 已完成 |
 

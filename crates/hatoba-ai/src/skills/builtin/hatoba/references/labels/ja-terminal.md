@@ -214,6 +214,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Transfers | 転送 |
 | Cancel transfer | 転送をキャンセル |
 | Dismiss | 消去 |
+| Waiting | 待機中 |
 | Cancelled | キャンセルしました |
 | Done | 完了 |
 

@@ -66,7 +66,7 @@ describe("PathLister", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     backend.home.mockResolvedValue("/home/kc");
-    backend.list.mockResolvedValue([dir("bin")]);
+    backend.list.mockResolvedValue({ entries: [dir("bin")], stat: null });
     onChange = vi.fn<() => void>();
     lister = new PathLister(onChange);
     lister.connected("s1");
@@ -105,11 +105,11 @@ describe("PathLister", () => {
   it("drops an answer of the previous connection", async () => {
     await read("ls /bi");
     backend.list.mockClear();
-    let answer: (entries: unknown[]) => void = () => {};
+    let answer: (listing: { entries: unknown[]; stat: null }) => void = () => {};
     backend.list.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
     lister.rest("ls /usr/bi");
     lister.connected(null);
-    answer([dir("bin")]);
+    answer({ entries: [dir("bin")], stat: null });
     await settle();
     expect(lister.rest("ls /usr/bi")).toBeNull();
   });

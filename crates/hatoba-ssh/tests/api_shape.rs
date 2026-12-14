@@ -60,6 +60,7 @@ fn futures_are_send() {
             bind_port: 0,
         }));
         assert_send(&sftp.list("/"));
+        assert_send(&sftp.list_with_stat("/"));
         assert_send(&sftp.home());
         assert_send(&sftp.remove_recursive("/x"));
         assert_send(&sftp.download("/a", std::path::Path::new("b"), |_| {}, Default::default()));

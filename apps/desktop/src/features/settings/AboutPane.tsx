@@ -97,7 +97,9 @@ function downloadPercent(install: Install): number | null {
 export async function confirmInstall(t: T, target: AvailableUpdate) {
   // One line per count, so that each picks its own plural form.
   const sessions = useTabs.getState().tabs.filter((tab) => tab.status === "connected").length;
-  const transfers = useTransfers.getState().items.filter((item) => item.state === "running").length;
+  const transfers = useTransfers
+    .getState()
+    .items.filter((item) => item.state === "running" || item.state === "waiting").length;
   const ok =
     (sessions === 0 && transfers === 0) ||
     (await confirm({
