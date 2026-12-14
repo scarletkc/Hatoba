@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Terminal } from "@xterm/xterm";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Terminal } from "@xterm/xterm";
 import { addToHistory, forgetHistory } from "./history";
-import { SessionSuggestions, type Suggestion } from "./sessionSuggest";
+import { SessionSuggestions, certainCellWidth, type Suggestion } from "./sessionSuggest";
 import type { SuggestBuffer, SuggestCell, SuggestLine } from "./suggest";
 import { useTermSettings } from "./theme";
 
@@ -12,18 +12,67 @@ vi.hoisted(() => {
   });
 });
 
-const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+/** Characters the tests type or draw, with the width a real xterm gives each. */
+const MEASURED = [
+  ...Array.from({ length: 0x7f - 0x20 }, (_, i) => String.fromCharCode(0x20 + i)),
+  ..."你好世界",
+  "\u{1F680}", // 🚀
+  "\u0301", // combining acute accent
+  "\u4dc0",
+  "\u4dff",
+  "\ufe10",
+  "\ufe19",
+  "\ufe50",
+  "\ufe6f",
+  "\u303f",
+  "\u302a",
+  "\u3099",
+];
+const widths = new Map<string, number>();
+let xterm: Terminal;
+
+function xtermWrite(data: string): Promise<void> {
+  return new Promise((resolve) => xterm.write(data, resolve));
+}
+
+/** The column the cursor moves by when the text is written on an empty line. */
+async function measure(text: string): Promise<number> {
+  await xtermWrite("\r\x1b[2K" + text);
+  return xterm.buffer.active.cursorX;
+}
+
+beforeAll(async () => {
+  xterm = new Terminal({ cols: 40, rows: 4, allowProposedApi: true });
+  const base = await measure("e");
+  for (const ch of MEASURED) {
+    // A combining mark is measured after a base character, as it is typed.
+    widths.set(ch, /\p{M}/u.test(ch) ? (await measure("e" + ch)) - base : await measure(ch));
+  }
+});
+
+afterAll(() => xterm.dispose());
+
+function widthOf(ch: string): number {
+  const width = widths.get(ch);
+  if (width === undefined) throw new Error(`no measured width for U+${ch.codePointAt(0)!.toString(16)}`);
+  return width;
+}
 
 function cellWidth(text: string): number {
   let width = 0;
-  for (const ch of text) width += WIDE.test(ch) ? 2 : 1;
+  for (const ch of text) width += widthOf(ch);
   return width;
 }
 
 function makeLine(text: string, cols: number): SuggestLine {
   const cells: Array<{ chars: string; width: number }> = [];
   for (const ch of text) {
-    const w = WIDE.test(ch) ? 2 : 1;
+    const w = widthOf(ch);
+    if (w === 0) {
+      const last = cells.findLast((c) => c.width > 0);
+      if (last) last.chars += ch;
+      continue;
+    }
     if (cells.length + w > cols) break;
     cells.push({ chars: ch, width: w });
     if (w === 2) cells.push({ chars: "", width: 0 });
@@ -208,7 +257,7 @@ describe("SessionSuggestions ghost text while echoing", () => {
     expect(seen).toEqual([{ rest: "t status", x: 4, y: 0 }]);
   });
 
-  it("refuses ArrowRight, End, and Ctrl+ArrowRight until the real echo arrives", () => {
+  it("keeps ArrowRight and End pressed before the echo and accepts once it lands", () => {
     const h = createHarness({ history: ["git status"] });
     cleanup = h.cleanup;
 
@@ -217,18 +266,63 @@ describe("SessionSuggestions ghost text while echoing", () => {
     h.flushFrame();
     expect(h.suggest.current).toEqual({ rest: "it status", x: 3, y: 0 });
 
-    // Type 'i': ghost stays drawn, but accept keys must wait for the real echo.
+    // Type 'i': the ghost stays drawn; the key neither reaches the shell nor accepts yet.
     h.type("i");
     expect(h.suggest.current).toEqual({ rest: "t status", x: 4, y: 0 });
-    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(false);
-    expect(h.suggest.handleKey(makeKey("End"), false)).toBe(false);
-    expect(h.suggest.handleKey(makeKey("ArrowRight", { ctrlKey: true }), false)).toBe(false);
+    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(true);
+    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(true);
     expect(h.written).toEqual([]);
 
-    // Once 'i' echoes, ArrowRight accepts the remaining rest.
+    // Once 'i' echoes, the rest is sent once.
     h.echo("$ gi");
-    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(true);
     expect(h.written).toEqual(["t status"]);
+
+    // End, and Ctrl+ArrowRight for a word, the same way.
+    h.echo("$ g");
+    h.flushFrame();
+    h.type("i");
+    expect(h.suggest.handleKey(makeKey("End"), false)).toBe(true);
+    h.echo("$ gi");
+    expect(h.written).toEqual(["t status", "t status"]);
+
+    h.echo("$ g");
+    h.flushFrame();
+    h.type("i");
+    expect(h.suggest.handleKey(makeKey("ArrowRight", { ctrlKey: true }), false)).toBe(true);
+    h.echo("$ gi");
+    expect(h.written).toEqual(["t status", "t status", "t"]);
+    expect(h.suggest.current).toEqual({ rest: " status", x: 5, y: 0 });
+  });
+
+  it("drops a key pressed before the echo when the echo differs or more is typed", () => {
+    const h = createHarness({ history: ["git status", "gX other"] });
+    cleanup = h.cleanup;
+
+    h.type("g");
+    h.echo("$ g");
+    h.flushFrame();
+
+    h.type("i");
+    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(true);
+    h.echo("$ gX");
+    expect(h.written).toEqual([]);
+    h.flushFrame();
+    expect(h.suggest.current).toEqual({ rest: " other", x: 4, y: 0 });
+
+    h.echo("$ g");
+    h.flushFrame();
+    h.type("i");
+    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(true);
+    h.type("t");
+    h.echo("$ git");
+    h.flushFrame();
+    expect(h.written).toEqual([]);
+    expect(h.suggest.current).toEqual({ rest: " status", x: 5, y: 0 });
+
+    // With no ghost drawn the key goes to the shell.
+    h.type("x");
+    expect(h.suggest.current).toBeNull();
+    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(false);
   });
 
   it("handles multiple keystrokes in flight with partial echoes and interleaved typing", () => {
@@ -248,7 +342,6 @@ describe("SessionSuggestions ghost text while echoing", () => {
     h.echo("$ gi");
     h.flushFrame();
     expect(h.suggest.current).toEqual({ rest: "status", x: 6, y: 0 });
-    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(false);
 
     // User types 's' before 't ' finishes echoing.
     h.type("s");
@@ -258,7 +351,7 @@ describe("SessionSuggestions ghost text while echoing", () => {
     h.echo("$ git ");
     h.flushFrame();
     expect(h.suggest.current).toEqual({ rest: "tatus", x: 7, y: 0 });
-    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(false);
+    expect(h.written).toEqual([]);
 
     h.echo("$ git s");
     h.flushFrame();
@@ -267,7 +360,7 @@ describe("SessionSuggestions ghost text while echoing", () => {
     expect(h.written).toEqual(["tatus"]);
   });
 
-  it("shifts remaining ghost text on word accept and blocks a second accept until echoed", () => {
+  it("shifts remaining ghost text on word accept and holds a second accept until echoed", () => {
     const h = createHarness({ history: ["git commit -m fix"] });
     cleanup = h.cleanup;
 
@@ -280,12 +373,11 @@ describe("SessionSuggestions ghost text while echoing", () => {
     expect(h.written).toEqual(["it"]);
     expect(h.suggest.current).toEqual({ rest: " commit -m fix", x: 5, y: 0 });
 
-    // Second Ctrl+Right before 'it' echoes is blocked.
-    expect(h.suggest.handleKey(makeKey("ArrowRight", { ctrlKey: true }), false)).toBe(false);
+    // Second Ctrl+Right before 'it' echoes waits for the echo.
+    expect(h.suggest.handleKey(makeKey("ArrowRight", { ctrlKey: true }), false)).toBe(true);
     expect(h.written).toEqual(["it"]);
 
     h.echo("$ git");
-    expect(h.suggest.handleKey(makeKey("ArrowRight", { ctrlKey: true }), false)).toBe(true);
     expect(h.written).toEqual(["it", " commit"]);
     expect(h.suggest.current).toEqual({ rest: " -m fix", x: 12, y: 0 });
   });
@@ -436,5 +528,60 @@ describe("SessionSuggestions ghost text while echoing", () => {
     h.suggest.schedule();
     h.flushFrame();
     expect(h.suggest.current).toBeNull();
+  });
+
+  it("gives a width only where xterm's Unicode 6 table does, and the same one", () => {
+    expect(xterm.unicode.activeVersion).toBe("6");
+    // The table itself is not public; the measured cases below go through the public API.
+    const unicode = (xterm as unknown as { _core: { unicodeService: { wcwidth(cp: number): number } } })._core
+      .unicodeService;
+    for (let cp = 0; cp <= 0xffff; cp++) {
+      const ours = certainCellWidth(String.fromCharCode(cp));
+      const theirs = unicode.wcwidth(cp);
+      if (ours !== null) expect(ours, `U+${cp.toString(16)}`).toBe(theirs);
+      else expect(theirs, `U+${cp.toString(16)}`).not.toBe(2);
+    }
+  });
+
+  it.each(["\u4dc0", "\u4dff", "\ufe10", "\ufe19", "\ufe50", "\ufe6f"])(
+    "shifts the ghost past %s by the cells xterm gives it",
+    (ch) => {
+      const h = createHarness({ history: [`echo ${ch}x`] });
+      cleanup = h.cleanup;
+
+      h.type("echo ");
+      h.echo("$ echo ");
+      h.flushFrame();
+      expect(h.suggest.current).toEqual({ rest: `${ch}x`, x: 7, y: 0 });
+
+      h.type(ch);
+      expect(h.suggest.current).toEqual({ rest: "x", x: 7 + widthOf(ch), y: 0 });
+      h.echo(`$ echo ${ch}`);
+      h.flushFrame();
+      expect(h.suggest.current).toEqual({ rest: "x", x: 7 + widthOf(ch), y: 0 });
+    },
+  );
+
+  it.each([
+    ["an emoji", "echo ", "\u{1F680}", " done"],
+    ["a combining mark", "echo cafe", "\u0301", " ok"],
+    ["U+303F", "echo ", "\u303f", " x"],
+    ["U+302A", "echo \u4e16", "\u302a", " x"],
+    ["U+3099", "echo \u4e16", "\u3099", " x"],
+  ])("waits for the echo before moving the ghost past %s", (_, before, ch, after) => {
+    const h = createHarness({ history: [before + ch + after] });
+    cleanup = h.cleanup;
+    const x = 2 + cellWidth(before);
+
+    h.type(before);
+    h.echo("$ " + before);
+    h.flushFrame();
+    expect(h.suggest.current).toEqual({ rest: ch + after, x, y: 0 });
+
+    h.type(ch);
+    expect(h.suggest.current).toBeNull();
+    h.echo("$ " + before + ch);
+    h.flushFrame();
+    expect(h.suggest.current).toEqual({ rest: after, x: x + widthOf(ch), y: 0 });
   });
 });

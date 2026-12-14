@@ -43,20 +43,39 @@ export interface SuggestHost {
   write(data: string): void;
 }
 
-/** East Asian wide and fullwidth characters, and emoji, which take two cells. */
-const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+/**
+ * The two-cell ranges of xterm's Unicode 6 width table (`UnicodeV6.ts`), which the terminal uses
+ * because no other Unicode version is loaded. U+303F and the combining marks U+302A-302F and
+ * U+3099-309A sit inside U+2E80-A4CF but are not wide.
+ */
+const WIDE_V6: ReadonlyArray<readonly [number, number]> = [
+  [0x1100, 0x115f],
+  [0x2329, 0x232a],
+  [0x2e80, 0x3029],
+  [0x3030, 0x303e],
+  [0x3040, 0x3098],
+  [0x309b, 0xa4cf],
+  [0xac00, 0xd7a3],
+  [0xf900, 0xfaff],
+  [0xfe10, 0xfe19],
+  [0xfe30, 0xfe6f],
+  [0xff00, 0xff60],
+  [0xffe0, 0xffe6],
+];
 
-function isPrintable(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return false;
-  }
-  return text.length > 0;
-}
-
-function cellWidth(text: string): number {
+/**
+ * Cells the terminal will give the text, or null when that is not certain before the echo: any
+ * character but printable ASCII and the wide ranges above, such as emoji, combining marks, joiners
+ * and variation selectors.
+ */
+export function certainCellWidth(text: string): number | null {
   let width = 0;
-  for (const ch of text) width += WIDE.test(ch) ? 2 : 1;
+  for (const ch of text) {
+    const code = ch.codePointAt(0)!;
+    if (code >= 0x20 && code < 0x7f) width += 1;
+    else if (WIDE_V6.some(([from, to]) => code >= from && code <= to)) width += 2;
+    else return null;
+  }
   return width;
 }
 
@@ -76,6 +95,8 @@ export class SessionSuggestions {
   private awaitingEcho = false;
   /** Remaining ghost text kept drawn shifted right while a matching typed prefix echoes. */
   private pendingEcho: PendingEcho | null = null;
+  /** → or End pressed on that ghost: it is accepted once the echo lands where the ghost is drawn. */
+  private acceptOnEcho: "rest" | "word" | null = null;
   private readonly stopHistory: () => void;
   private readonly stopSettings: () => void;
   private asksServer = true;
@@ -105,7 +126,7 @@ export class SessionSuggestions {
   onComposition = (e: CompositionEvent) => {
     this.composing = e.type === "compositionstart";
     if (this.composing) {
-      this.pendingEcho = null;
+      this.dropPendingEcho();
       this.setCurrent(null);
     }
     this.schedule();
@@ -113,7 +134,7 @@ export class SessionSuggestions {
 
   resetPrompt() {
     this.tracker.reset();
-    this.pendingEcho = null;
+    this.dropPendingEcho();
     this.awaitingEcho = false;
     this.setCurrent(null);
   }
@@ -142,14 +163,16 @@ export class SessionSuggestions {
         const echoed = typed.slice(baseTyped.length);
         if (echoed === pending && buf.cursorX === suggestion.x) {
           // Real echo matched the optimistic prefix: commit and allow accepting.
-          this.pendingEcho = null;
+          const accept = this.acceptOnEcho;
+          this.dropPendingEcho();
           this.awaitingEcho = false;
+          if (accept) this.host.write(accept === "word" ? nextWord(suggestion.rest) : suggestion.rest);
           this.schedule();
           return;
         }
         if (echoed.length > 0 && echoed.length < pending.length && pending.startsWith(echoed)) {
           const remaining = pending.slice(echoed.length);
-          if (buf.cursorX + cellWidth(remaining) === suggestion.x) {
+          if (buf.cursorX + certainCellWidth(remaining)! === suggestion.x) {
             this.pendingEcho = { baseTyped: typed, pending: remaining, suggestion };
             this.schedule();
             return;
@@ -157,7 +180,7 @@ export class SessionSuggestions {
         }
       }
       // Echo diverged from the optimistic prefix: clear stale ghost before recomputing.
-      this.pendingEcho = null;
+      this.dropPendingEcho();
       this.setCurrent(null);
     }
     this.awaitingEcho = false;
@@ -174,11 +197,12 @@ export class SessionSuggestions {
     // type the same rest again. Keep a matching typed prefix drawn shifted right, but accept only once echoed.
     this.awaitingEcho = true;
     const optimistic = this.advanceGhost(data);
+    this.acceptOnEcho = null;
     if (optimistic) {
       this.pendingEcho = optimistic;
       this.setCurrent(optimistic.suggestion);
     } else {
-      this.pendingEcho = null;
+      this.dropPendingEcho();
       this.setCurrent(null);
     }
     this.schedule();
@@ -191,10 +215,16 @@ export class SessionSuggestions {
     this.listeners.forEach((listener) => listener());
   }
 
+  private dropPendingEcho() {
+    this.pendingEcho = null;
+    this.acceptOnEcho = null;
+  }
+
   private advanceGhost(data: string): PendingEcho | null {
     const shown = this.current;
     if (!shown || this.composing || !useTermSettings.getState().settings.suggest_commands) return null;
-    if (!isPrintable(data)) return null;
+    const width = certainCellWidth(data);
+    if (!width) return null;
     if (!shown.rest.startsWith(data) || data.length >= shown.rest.length) return null;
 
     let baseTyped: string;
@@ -212,7 +242,7 @@ export class SessionSuggestions {
       pending = data;
     }
 
-    const nextX = shown.x + cellWidth(data);
+    const nextX = shown.x + width;
     if (this.host.term.cols > 0 && nextX >= this.host.term.cols) return null;
     return {
       baseTyped,
@@ -271,13 +301,13 @@ export class SessionSuggestions {
       this.composing ||
       !useTermSettings.getState().settings.suggest_commands
     ) {
-      this.pendingEcho = null;
+      this.dropPendingEcho();
       return null;
     }
     this.ensureServerLists();
     const buf = this.host.term.buffer.active;
     if (buf.type === "alternate" || buf.viewportY !== buf.baseY) {
-      this.pendingEcho = null;
+      this.dropPendingEcho();
       return null;
     }
     if (this.awaitingEcho) {
@@ -285,10 +315,10 @@ export class SessionSuggestions {
       if (
         !pending ||
         buf.cursorY !== pending.suggestion.y ||
-        buf.cursorX + cellWidth(pending.pending) !== pending.suggestion.x ||
+        buf.cursorX + certainCellWidth(pending.pending)! !== pending.suggestion.x ||
         (this.host.term.cols > 0 && pending.suggestion.x >= this.host.term.cols)
       ) {
-        this.pendingEcho = null;
+        this.dropPendingEcho();
         return null;
       }
       return pending.suggestion;
@@ -343,19 +373,24 @@ export class SessionSuggestions {
       return true;
     }
     const shown = this.current;
-    if (!shown || this.awaitingEcho || (e.key !== "ArrowRight" && e.key !== "End")) return false;
+    if (!shown || (e.key !== "ArrowRight" && e.key !== "End")) return false;
+    if (this.awaitingEcho && !this.pendingEcho) return false;
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
     const word =
       e.key === "ArrowRight" && !e.shiftKey && !e.metaKey && (mac ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey);
     if (!plain && !word) return false;
     e.preventDefault();
-    if (down) this.host.write(word ? nextWord(shown.rest) : shown.rest);
+    if (!down) return true;
+    // Drawn ahead of the echo, the ghost is accepted when the echo lands; sent on, the key would only move
+    // the shell's cursor.
+    if (this.awaitingEcho) this.acceptOnEcho = word ? "word" : "rest";
+    else this.host.write(word ? nextWord(shown.rest) : shown.rest);
     return true;
   }
 
   dispose() {
     cancelAnimationFrame(this.frame);
-    this.pendingEcho = null;
+    this.dropPendingEcho();
     this.stopHistory();
     this.stopSettings();
     if (!this.host.history().saved) dropTabHistory(this.host.tabId);
