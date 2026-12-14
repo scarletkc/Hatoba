@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -12,7 +13,7 @@ import {
 import { Icon, LinkButton, Menu, confirm, isImeEvent, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT, type MessageKey } from "@/i18n";
-import type { AiEffort, AiModelRef, AiPermissionMode } from "@/ipc/types";
+import type { AiConversationView, AiEffort, AiModelRef, AiPermissionMode } from "@/ipc/types";
 import { readClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { shortcutLabel } from "@/lib/platform";
@@ -27,7 +28,7 @@ import { useCommandMenu } from "./CommandMenu";
 import { commandDraft, findBuiltin, leadingCommand, type BuiltinCommand } from "./commands";
 import { ComposerAttachments, QueuedAttachments, usePendingAttachments, useTerminalSelection } from "./AttachmentChips";
 import { composeMessage, isLongPaste } from "@/lib/ai/attachments";
-import { chosenEffort, effectiveEffort, effortKey, modelEfforts } from "@/lib/ai/effort";
+import { chosenEffort, effectiveEffort, effortKey, modelEfforts, type EffortPick } from "@/lib/ai/effort";
 import {
   AUTO_COMPACT_RATIO,
   contextUsage,
@@ -37,10 +38,10 @@ import {
   type MeterState,
 } from "@/lib/ai/meter";
 import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
-import { chats, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
+import { chats, conversationModel, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import { getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage, type Slot } from "../store";
+import { blankSlot, getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
 
@@ -70,17 +71,7 @@ const noModifier = (e: KeyboardEvent) => !e.shiftKey && !e.altKey && !e.ctrlKey 
 
 type Submit = "enter" | "now" | "side";
 
-export function Composer({
-  slotId,
-  slot,
-  model,
-  tools,
-}: {
-  slotId: string;
-  slot: Slot;
-  model: AiModelRef | null;
-  tools: boolean;
-}) {
+export const Composer = memo(function Composer({ slotId, tools }: { slotId: string; tools: boolean }) {
   const t = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -90,6 +81,15 @@ export function Composer({
   const [resolving, setResolving] = useState(false);
   const focusTick = useAi((st) => st.focusTick);
   const providers = useAi((st) => st.catalog.providers);
+  const settings = useAi((st) => st.catalog.settings);
+  const defaultMode = useApp((st) => st.prefs.ai_permission_mode);
+  const stored = useAi((st) => st.slots[slotId]);
+  const blank = useMemo(() => blankSlot(defaultMode), [defaultMode]);
+  const slot = stored ?? blank;
+  const model = useMemo(
+    () => conversationModel(slot.entries, providers, settings, slot.model),
+    [slot.entries, providers, settings, slot.model],
+  );
   const platform = useApp((st) => st.info.platform);
   const busy = !!slot.turn || slot.remoteRunning;
   const queued = slot.queued;
@@ -143,6 +143,7 @@ export function Composer({
   }, [meter, pending, slot.draft, queued]);
   const blocked = fit.level === "over";
 
+  const canCompact = !!slot.conversationId && !slot.turn && !slot.compacting && slot.entries.length > 0;
   const canSend = (!!slot.draft.trim() || !!queued) && !!model && !blocked;
   // While a turn runs, Rust asks with the turn's model, not the one picked here that the fit is measured
   // against, so the provider's own limit decides.
@@ -429,8 +430,15 @@ export function Composer({
             }}
           />
           <div className={s.grow} data-grow />
-          <ContextMeter slotId={slotId} slot={slot} m={meter} />
-          <ModelPicker slotId={slotId} slot={slot} value={model} openRef={openModels} />
+          <ContextMeter slotId={slotId} canCompact={canCompact} m={meter} />
+          <ModelPicker
+            slotId={slotId}
+            effort={slot.effort}
+            conversationId={slot.conversationId}
+            conversation={slot.conversation}
+            value={model}
+            openRef={openModels}
+          />
           {slot.conversationId && (
             <button
               type="button"
@@ -480,7 +488,7 @@ export function Composer({
       )}
     </div>
   );
-}
+});
 
 function QueuedCard({ slotId, queued }: { slotId: string; queued: QueuedMessage }) {
   const t = useT();
@@ -517,14 +525,18 @@ function QueuedCard({ slotId, queued }: { slotId: string; queued: QueuedMessage 
   );
 }
 
-function ModelPicker({
+const ModelPicker = memo(function ModelPicker({
   slotId,
-  slot,
+  effort: slotEffort,
+  conversationId,
+  conversation,
   value,
   openRef,
 }: {
   slotId: string;
-  slot: Slot;
+  effort: EffortPick;
+  conversationId: string | null;
+  conversation: AiConversationView | null;
   value: AiModelRef | null;
   openRef: MutableRefObject<(() => void) | null>;
 }) {
@@ -538,7 +550,7 @@ function ModelPicker({
   const current = findModel(providers, value);
   const offered = modelEfforts(current?.model);
   const effort = current
-    ? effectiveEffort(chosenEffort(slot.effort, slot.conversationId, slot.conversation, settings), offered)
+    ? effectiveEffort(chosenEffort(slotEffort, conversationId, conversation, settings), offered)
     : null;
 
   const entries = useMemo(() => {
@@ -604,7 +616,7 @@ function ModelPicker({
       {menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={220} />}
     </>
   );
-}
+});
 
 /**
  * The first switch to bypass on a device asks first; Auto needs no confirmation, but a judge chosen in
@@ -740,7 +752,25 @@ function ModelLabel({
   );
 }
 
-function ContextMeter({ slotId, slot, m }: { slotId: string; slot: Slot; m: MeterState }) {
+const numberFormats = new Map<string, Intl.NumberFormat>();
+function numberFormat(locale: string): Intl.NumberFormat {
+  let nf = numberFormats.get(locale);
+  if (!nf) {
+    nf = new Intl.NumberFormat(locale);
+    numberFormats.set(locale, nf);
+  }
+  return nf;
+}
+
+const ContextMeter = memo(function ContextMeter({
+  slotId,
+  canCompact,
+  m,
+}: {
+  slotId: string;
+  canCompact: boolean;
+  m: MeterState;
+}) {
   const t = useT();
   const menu = useMenu();
   const ref = useRef<HTMLButtonElement>(null);
@@ -748,14 +778,13 @@ function ContextMeter({ slotId, slot, m }: { slotId: string; slot: Slot; m: Mete
   const percent = m.ratio !== null ? Math.min(999, Math.round(m.ratio * 100)) : null;
   const share = percent === null ? null : percent === 0 && m.tokens > 0 ? `${approx}<1%` : `${approx}${percent}%`;
   const full = m.ratio !== null && m.ratio >= AUTO_COMPACT_RATIO;
-  const nf = new Intl.NumberFormat(t.locale);
+  const nf = numberFormat(t.locale);
   const detail =
     m.window !== null
       ? t("ai.meter.detail", { used: nf.format(m.tokens), total: nf.format(m.window) })
       : t("ai.meter.detailUnknown", { used: nf.format(m.tokens) });
   const summary = share ? `${share} · ${detail}` : detail;
   const title = m.estimated ? `${summary}\n${t("ai.meter.estimated")}` : summary;
-  const canCompact = !!slot.conversationId && !slot.turn && !slot.compacting && slot.entries.length > 0;
 
   return (
     <>
@@ -796,7 +825,7 @@ function ContextMeter({ slotId, slot, m }: { slotId: string; slot: Slot; m: Mete
       )}
     </>
   );
-}
+});
 
 function Ring({ ratio }: { ratio: number }) {
   const r = 6;

@@ -107,7 +107,8 @@ function Main() {
   useEffect(() => {
     if (!aiOpen && restoredAiOpen) setRestoredAiOpen(false);
   }, [aiOpen, restoredAiOpen]);
-  const { tabs, active } = useTabs();
+  const tabs = useTabs((st) => st.tabs);
+  const active = useTabs((st) => st.active);
   // Only the terminals stay mounted behind the lock screen; the home page and its dialogs go.
   const locked = useApp((st) => st.phase === "locked");
   const rail = active === "home" && !locked;

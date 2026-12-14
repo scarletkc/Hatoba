@@ -7,7 +7,7 @@ import type { Platform } from "@/lib/platform";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 const { defaultTerminalSettings, useTermSettings } = await import("@/session/theme");
 const { useApp } = await import("./store");
-const { nextSize, nextZoom, useZoomKeys } = await import("./zoomKeys");
+const { nextSize, nextZoom, useTerminalWheelZoom, useZoomKeys } = await import("./zoomKeys");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -16,21 +16,29 @@ beforeEach(() => useTermSettings.setState({ settings: defaultTerminalSettings("w
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
-function Keys({ platform }: { platform: Platform }) {
+function Harness({ container, platform }: { container: { current: HTMLElement | null }; platform: Platform }) {
   useZoomKeys(platform);
+  useTerminalWheelZoom(container, platform);
   return null;
 }
 
 function render(platform: Platform = "windows") {
-  document.body.innerHTML = `<div class="xterm"><canvas id="screen"></canvas></div><aside data-zoom="ai"><p id="ai"></p></aside><p id="list"></p>`;
+  document.body.innerHTML = `<div id="term"><div class="xterm"><canvas id="screen"></canvas></div></div><aside data-zoom="ai"><p id="ai"></p></aside><p id="list"></p>`;
+  const term = document.getElementById("term")!;
+  const winAdd = vi.spyOn(window, "addEventListener");
+  const termAdd = vi.spyOn(term, "addEventListener");
+  const termRemove = vi.spyOn(term, "removeEventListener");
+  const ref = { current: term };
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<Keys platform={platform} />));
+  act(() => root.render(<Harness container={ref} platform={platform} />));
   unmount = () => root.unmount();
+  return { winAdd, termAdd, termRemove };
 }
 
 function ctrlWheel(id: string, deltaY: number): boolean {
@@ -42,6 +50,21 @@ function ctrlWheel(id: string, deltaY: number): boolean {
 const fontSize = () => useTermSettings.getState().settings.font_size;
 
 describe("Ctrl+wheel", () => {
+  it("registers no wheel listener on window and attaches capture/non-passive only to the terminal container", () => {
+    const { winAdd, termAdd, termRemove } = render("windows");
+
+    expect(winAdd.mock.calls.filter(([type]) => type === "wheel")).toHaveLength(0);
+    const termWheelCalls = termAdd.mock.calls.filter(([type]) => type === "wheel");
+    expect(termWheelCalls).toHaveLength(1);
+    expect(termWheelCalls[0]?.[2]).toEqual({ capture: true, passive: false });
+
+    act(() => unmount?.());
+    unmount = null;
+    const removeCalls = termRemove.mock.calls.filter(([type]) => type === "wheel");
+    expect(removeCalls).toHaveLength(1);
+    expect(removeCalls[0]?.[2]).toEqual({ capture: true });
+  });
+
   it("changes the font of the terminal under the pointer, before xterm sees it", () => {
     render();
     let xtermSaw = 0;
@@ -69,8 +92,11 @@ describe("Ctrl+wheel", () => {
     expect(fontSize()).toBe(13);
   });
 
-  it("does nothing on macOS, which has the keys only", () => {
-    render("macos");
+  it("skips registering any wheel listener on macOS", () => {
+    const { winAdd, termAdd } = render("macos");
+
+    expect(winAdd.mock.calls.filter(([type]) => type === "wheel")).toHaveLength(0);
+    expect(termAdd.mock.calls.filter(([type]) => type === "wheel")).toHaveLength(0);
     expect(ctrlWheel("screen", -100)).toBe(false);
     expect(fontSize()).toBe(13);
   });

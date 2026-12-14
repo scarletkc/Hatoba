@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Icon, IconButton } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
@@ -17,7 +17,8 @@ import s from "./Messages.module.css";
  * the new message. The conversation's `first` message shows no permission mode divider: its note only tells
  * the model the mode the conversation started in, which is no switch.
  */
-export function UserMessage({
+export const UserMessage = memo(function UserMessage({
+  entryId,
   text,
   at,
   pending,
@@ -26,13 +27,14 @@ export function UserMessage({
   onFork,
   untracked,
 }: {
+  entryId: string;
   text: string;
   at: number;
   pending: boolean;
   first: boolean;
-  onResend?: (text: string) => Promise<boolean>;
-  onFork?: () => void;
-  untracked: () => number;
+  onResend?: (entryId: string, text: string) => Promise<boolean>;
+  onFork?: (entryId: string) => void;
+  untracked: (entryId: string) => number;
 }) {
   const t = useT();
   const [editing, setEditing] = useState(false);
@@ -50,9 +52,9 @@ export function UserMessage({
         {notes}
         <EditMessage
           parts={parts}
-          untracked={untracked() > 0}
+          untracked={untracked(entryId) > 0}
           onCancel={() => setEditing(false)}
-          onSend={onResend}
+          onSend={(next) => onResend(entryId, next)}
           onSent={() => setEditing(false)}
         />
       </>
@@ -72,7 +74,7 @@ export function UserMessage({
               onClick={() => setEditing(true)}
             />
           )}
-          {onFork && <ForkButton onFork={onFork} />}
+          {onFork && <ForkButton onFork={() => onFork(entryId)} />}
         </div>
         <div className={s.userStack}>
           {screen?.kind === "terminal_state" && <ScreenCard note={screen} />}
@@ -85,7 +87,7 @@ export function UserMessage({
       </div>
     </>
   );
-}
+});
 
 const NOTE_ICONS = {
   interrupted: "stop-circle",

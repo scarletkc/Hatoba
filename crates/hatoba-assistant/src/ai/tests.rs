@@ -1047,6 +1047,7 @@ mod judge;
 mod memory;
 mod notes;
 mod prompt;
+mod reads;
 mod side;
 mod skills;
 mod stop;

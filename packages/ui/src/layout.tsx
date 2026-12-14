@@ -255,9 +255,12 @@ function words(text: string, locale?: string): { segment: string; index: number 
   return result;
 }
 
+/** A command-line option, which browsers break after the hyphen that starts it (ssh -|L). */
+const OPTION = /((?<=^|[\s(（「『])--?[\p{L}\p{N}][\p{L}\p{N}-]*)/u;
+
 /**
  * Only for an element with `word-break: keep-all`, which leaves the `<wbr>`s put between the runs of `wordRuns` as the
- * only breaks inside CJK. Anything but a string passes through without them.
+ * only breaks inside CJK. A command-line option stays whole (ssh -L). Anything but a string passes through unchanged.
  */
 export function WordBreaks({ children }: { children: ReactNode }) {
   if (typeof children !== "string") return children;
@@ -265,7 +268,9 @@ export function WordBreaks({ children }: { children: ReactNode }) {
   return wordRuns(children, lang).map((run, i) => (
     <Fragment key={i}>
       {i > 0 && <wbr />}
-      {run}
+      {run.split(OPTION).map((part, j) => (
+        <Fragment key={j}>{j % 2 ? <span className={l.option}>{part}</span> : part}</Fragment>
+      ))}
     </Fragment>
   ));
 }

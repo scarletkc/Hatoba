@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use futures::stream::{self, StreamExt};
 use hatoba_core::model::{ForwardKind, Item, PortForward};
 use hatoba_core::vault::Vault;
 use hatoba_ssh::{
@@ -507,25 +508,44 @@ async fn open_kind(session: &SshSession, f: &PortForward) -> AppResult<RunningFo
     })
 }
 
-/// One already running on another of the host's connections stays there.
-async fn start_auto(state: &AppState, conn: &Connection) {
+/// Caps in-flight auto-start forwards per newly opened connection.
+const AUTO_START_CONCURRENCY: usize = 16;
+
+fn pending_auto_forwards(state: &AppState, host_id: &str) -> Vec<String> {
     let auto: Vec<String> = state
         .with_unlocked(|v| {
             Ok(v.forwards()
                 .into_iter()
-                .filter(|(_, f)| f.host_id == conn.host_id && f.auto_start)
+                .filter(|(_, f)| f.host_id == host_id && f.auto_start)
                 .map(|(id, _)| id)
                 .collect())
         })
         .unwrap_or_default();
-    for id in auto {
-        if running_port(state, &conn.host_id, &id).is_some() {
-            continue;
-        }
+    let conns = state.connections.of_host(host_id, None);
+    auto.into_iter()
+        .filter(|id| !conns.iter().any(|c| c.forward_port(id).is_some()))
+        .collect()
+}
+
+async fn run_bounded<F, Fut>(ids: Vec<String>, limit: usize, start: F)
+where
+    F: Fn(String) -> Fut,
+    Fut: std::future::Future<Output = ()>,
+{
+    stream::iter(ids).for_each_concurrent(limit, start).await;
+}
+
+/// Starts the host's auto-start forwards concurrently before the shell opens, while still behind
+/// the host's gate so a manual start cannot race them. One already running on another of the
+/// host's connections stays there.
+async fn start_auto(state: &AppState, conn: &Connection) {
+    let pending = pending_auto_forwards(state, &conn.host_id);
+    run_bounded(pending, AUTO_START_CONCURRENCY, |id| async move {
         if let Err(e) = open_forward(state, conn, &id).await {
             tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
         }
-    }
+    })
+    .await;
 }
 
 pub fn stop(app: &AppHandle, host_id: &str, forward_id: &str) {
@@ -772,6 +792,11 @@ fn watch(app: AppHandle, conn: Arc<Connection>) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use hatoba_core::crypto::KdfParams;
+    use tokio::sync::{Barrier, watch};
+
     use super::*;
 
     #[test]
@@ -784,5 +809,152 @@ mod tests {
         assert_eq!(at("127.0.1.1:5433"), "127.0.1.1:5433");
         assert_eq!(at("192.168.1.10:5433"), "192.168.1.10:5433");
         assert_eq!(at("[fd00::5]:5433"), "[fd00::5]:5433");
+    }
+
+    #[tokio::test]
+    async fn auto_start_forwards_run_concurrently() {
+        let ids: Vec<String> = (0..4).map(|i| format!("fwd-{i}")).collect();
+        let barrier = Arc::new(Barrier::new(ids.len()));
+        let finished = Arc::new(Mutex::new(Vec::new()));
+
+        // A sequential loop would deadlock on the 4-party barrier.
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            run_bounded(ids.clone(), AUTO_START_CONCURRENCY, |id| {
+                let barrier = Arc::clone(&barrier);
+                let finished = Arc::clone(&finished);
+                async move {
+                    barrier.wait().await;
+                    finished.lock_unpoisoned().push(id);
+                }
+            }),
+        )
+        .await
+        .expect("all auto-start forwards must make progress concurrently");
+
+        let mut got = finished.lock_unpoisoned().clone();
+        got.sort();
+        assert_eq!(got, ids);
+    }
+
+    #[tokio::test]
+    async fn auto_start_respects_concurrency_limit_and_waits_for_all() {
+        let ids: Vec<String> = (0..6).map(|i| format!("fwd-{i}")).collect();
+        let active = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let first_pair = Arc::new(Barrier::new(2));
+        let done = Arc::new(AtomicUsize::new(0));
+
+        run_bounded(ids.clone(), 2, |id| {
+            let active = Arc::clone(&active);
+            let peak = Arc::clone(&peak);
+            let first_pair = Arc::clone(&first_pair);
+            let done = Arc::clone(&done);
+            async move {
+                let now = active.fetch_add(1, Ordering::SeqCst) + 1;
+                peak.fetch_max(now, Ordering::SeqCst);
+                if id == "fwd-0" || id == "fwd-1" {
+                    first_pair.wait().await;
+                } else {
+                    tokio::task::yield_now().await;
+                }
+                active.fetch_sub(1, Ordering::SeqCst);
+                done.fetch_add(1, Ordering::SeqCst);
+            }
+        })
+        .await;
+
+        assert_eq!(peak.load(Ordering::SeqCst), 2);
+        assert_eq!(done.load(Ordering::SeqCst), ids.len());
+    }
+
+    #[tokio::test]
+    async fn host_gate_holds_manual_start_until_auto_forwards_finish() {
+        let connections = Arc::new(Connections::default());
+        let gate = connections.gate("host-1");
+        let held = gate.lock().await;
+
+        let all_started = Arc::new(Barrier::new(4));
+        let (release_tx, release_rx) = watch::channel(false);
+        let auto_done = Arc::new(AtomicBool::new(false));
+        let manual_entered_before_done = Arc::new(AtomicBool::new(false));
+
+        let connections_manual = Arc::clone(&connections);
+        let auto_done_manual = Arc::clone(&auto_done);
+        let raced = Arc::clone(&manual_entered_before_done);
+        let manual = tokio::spawn(async move {
+            let gate = connections_manual.gate("host-1");
+            let _held = gate.lock().await;
+            if !auto_done_manual.load(Ordering::SeqCst) {
+                raced.store(true, Ordering::SeqCst);
+            }
+        });
+
+        let ids: Vec<String> = (0..3).map(|i| format!("auto-{i}")).collect();
+        let releaser_barrier = Arc::clone(&all_started);
+        let releaser = tokio::spawn(async move {
+            releaser_barrier.wait().await;
+            let _ = release_tx.send(true);
+        });
+
+        run_bounded(ids, AUTO_START_CONCURRENCY, |_id| {
+            let barrier = Arc::clone(&all_started);
+            let mut release_rx = release_rx.clone();
+            async move {
+                barrier.wait().await;
+                let _ = release_rx.wait_for(|&go| go).await;
+            }
+        })
+        .await;
+        auto_done.store(true, Ordering::SeqCst);
+        drop(held);
+
+        releaser.await.unwrap();
+        manual.await.unwrap();
+        assert!(
+            !manual_entered_before_done.load(Ordering::SeqCst),
+            "manual start must wait for the host gate until auto-start forwards finish"
+        );
+    }
+
+    #[test]
+    fn pending_auto_forwards_filters_by_host_and_auto_start() {
+        let mut vault = Vault::open_in_memory().unwrap();
+        vault
+            .create_with_params("correct horse battery staple", KdfParams::for_tests())
+            .unwrap();
+        let rule = |host_id: &str, name: &str, auto_start: bool| PortForward {
+            host_id: host_id.to_owned(),
+            name: name.to_owned(),
+            kind: ForwardKind::Local,
+            bind_address: "127.0.0.1".to_owned(),
+            bind_port: 0,
+            dest_host: Some("127.0.0.1".to_owned()),
+            dest_port: Some(80),
+            auto_start,
+            updated_at: 0,
+        };
+        let a1 = vault
+            .put(None, Item::Forward(rule("host-1", "a1", true)))
+            .unwrap();
+        let a2 = vault
+            .put(None, Item::Forward(rule("host-1", "a2", true)))
+            .unwrap();
+        let _manual = vault
+            .put(None, Item::Forward(rule("host-1", "m1", false)))
+            .unwrap();
+        let _other = vault
+            .put(None, Item::Forward(rule("host-2", "o1", true)))
+            .unwrap();
+
+        let state = AppState::new(vault, false);
+        let mut got = pending_auto_forwards(&state, "host-1");
+        got.sort();
+        let mut want = vec![a1, a2];
+        want.sort();
+        assert_eq!(got, want);
+
+        state.vault().lock();
+        assert!(pending_auto_forwards(&state, "host-1").is_empty());
     }
 }

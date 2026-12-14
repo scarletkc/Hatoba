@@ -16,8 +16,8 @@ use super::openai::synthetic_call_id;
 use super::request;
 use super::sse::SseEvent;
 use super::{
-    Assembled, Assembler, ChatRequest, ProtocolAdapter, StreamEvent, rejects_reasoning,
-    rejects_summary,
+    Assembled, Assembler, ChatRequest, ProtocolAdapter, RefusalKey, RefusalMemory, StreamEvent,
+    rejects_reasoning, rejects_summary,
 };
 use crate::chatgpt;
 use crate::entry::{Finish, ToolCall, Usage};
@@ -559,15 +559,23 @@ pub(super) fn attach_request_id(
     result
 }
 
+static REFUSED_SUMMARY: RefusalMemory = RefusalMemory::new();
+
 pub(super) struct ResponsesAdapter {
+    key: RefusalKey,
     with_summary: bool,
+    confirming_summary: bool,
     with_effort: bool,
 }
 
 impl ResponsesAdapter {
-    pub(super) fn new() -> Self {
+    pub(super) fn new(provider: &ProviderConfig, req: &ChatRequest<'_>) -> Self {
+        let key = (provider.base_url.clone(), req.model.id.clone());
+        let with_summary = !REFUSED_SUMMARY.refused(&key);
         Self {
-            with_summary: true,
+            key,
+            with_summary,
+            confirming_summary: false,
             with_effort: true,
         }
     }
@@ -590,6 +598,7 @@ impl ProtocolAdapter for ResponsesAdapter {
     ) -> bool {
         if built.sent_summary && rejects_summary(err) {
             self.with_summary = false;
+            self.confirming_summary = true;
             return true;
         }
         if built.sent_effort && rejects_reasoning(err) {
@@ -612,10 +621,17 @@ impl ProtocolAdapter for ResponsesAdapter {
 
     fn finish_stream(
         &self,
-        _built: &request::Built,
+        built: &request::Built,
         result: Result<Assembled, AiError>,
         request_id: Option<String>,
     ) -> Result<Assembled, AiError> {
+        if result.is_ok() {
+            if self.confirming_summary {
+                REFUSED_SUMMARY.note_refused(&self.key);
+            } else if built.sent_summary {
+                REFUSED_SUMMARY.note_accepted(&self.key);
+            }
+        }
         attach_request_id(result, request_id)
     }
 }

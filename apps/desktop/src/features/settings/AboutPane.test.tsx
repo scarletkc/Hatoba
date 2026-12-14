@@ -17,6 +17,7 @@ let unmount: (() => void) | null = null;
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
+  useUpdate.setState({ install: null });
 });
 
 function open(manager: PackageManager | null) {
@@ -70,5 +71,29 @@ describe("AboutPane", () => {
     expect(buttons(host)).not.toContain(t("settings.about.install"));
     expect(buttons(host)).not.toContain(t("settings.about.copyCommand"));
     expect(autoSwitch(host)).toBeNull();
+  });
+
+  it("moves the update progress bar with translateX for determinate downloads and leaves indeterminate animated by CSS", () => {
+    const host = open(null);
+
+    act(() => useUpdate.setState({ install: { kind: "starting" } }));
+    let bar = host.querySelector<HTMLElement>('[role="progressbar"]');
+    let fill = bar?.firstElementChild as HTMLElement | null;
+    expect(bar?.getAttribute("aria-valuenow")).toBeNull();
+    expect(fill?.style.transform).toBe("");
+    expect(fill?.style.width).toBe("");
+
+    act(() => useUpdate.setState({ install: { kind: "downloading", downloaded: 40, total: 100 } }));
+    bar = host.querySelector<HTMLElement>('[role="progressbar"]');
+    fill = bar?.firstElementChild as HTMLElement | null;
+    expect(bar?.getAttribute("aria-valuenow")).toBe("40");
+    expect(fill?.style.transform).toBe("translateX(-60%)");
+    expect(fill?.style.width).toBe("");
+
+    act(() => useUpdate.setState({ install: { kind: "installing" } }));
+    bar = host.querySelector<HTMLElement>('[role="progressbar"]');
+    fill = bar?.firstElementChild as HTMLElement | null;
+    expect(bar?.getAttribute("aria-valuenow")).toBe("100");
+    expect(fill?.style.transform).toBe("translateX(0%)");
   });
 });

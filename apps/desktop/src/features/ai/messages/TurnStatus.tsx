@@ -1,21 +1,34 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 import { Button, Icon, StatusLine } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { retryTurn } from "../actions/turns";
-import type { Slot } from "../store";
+import type { TurnOutcome, TurnState } from "../turn";
 import s from "./Messages.module.css";
 
-export function TurnStatus({ slotId, slot }: { slotId: string; slot: Slot }) {
+export const TurnStatus = memo(function TurnStatus({
+  slotId,
+  conversationId,
+  turn,
+  outcome,
+  remoteRunning,
+  compacting,
+}: {
+  slotId: string;
+  conversationId: string | null;
+  turn: TurnState | null;
+  outcome: TurnOutcome | null;
+  remoteRunning: boolean;
+  compacting: boolean;
+}) {
   const t = useT();
-  const { turn, outcome } = slot;
 
-  if (slot.remoteRunning) return <StatusLine tone="progress">{t("ai.status.remote")}</StatusLine>;
+  if (remoteRunning) return <StatusLine tone="progress">{t("ai.status.remote")}</StatusLine>;
   // A running turn shows itself: its reply, what that reply waits for (`usePendingLine`), and its calls.
   if (turn) return null;
-  if (slot.compacting) return <StatusLine tone="progress">{t("ai.status.compacting")}</StatusLine>;
+  if (compacting) return <StatusLine tone="progress">{t("ai.status.compacting")}</StatusLine>;
   if (!outcome) return null;
-  const retry = slot.conversationId ? (
+  const retry = conversationId ? (
     <Button size="sm" icon="arrows-clockwise" onClick={() => void retryTurn(slotId)}>
       {t("btn.retry")}
     </Button>
@@ -40,7 +53,7 @@ export function TurnStatus({ slotId, slot }: { slotId: string; slot: Slot }) {
         />
       );
   }
-}
+});
 
 export function Banner({
   icon,
