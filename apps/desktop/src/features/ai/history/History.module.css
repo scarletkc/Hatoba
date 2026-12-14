@@ -154,14 +154,15 @@
   white-space: nowrap;
 }
 
+/* Hidden with opacity, so Tab reaches it and a closing rename or dialog can give it the focus back. */
 .more {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .row:hover .more,
 .more:focus-visible,
 .more[aria-expanded="true"] {
-  visibility: visible;
+  opacity: 1;
 }
 
 .renameInput {
