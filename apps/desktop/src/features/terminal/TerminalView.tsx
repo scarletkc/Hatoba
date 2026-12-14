@@ -5,6 +5,7 @@ import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import type { SessionTab } from "@/app/tabs";
+import { useTerminalWheelZoom } from "@/app/zoomKeys";
 import { askAi as askAiAbout, askAiAboutConnection } from "@/features/ai/actions";
 import { SftpPanel } from "@/features/sftp/SftpPanel";
 import { useT } from "@/i18n";
@@ -66,6 +67,8 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     session.attach(el);
     return () => session.detach(el);
   }, [session]);
+
+  useTerminalWheelZoom(containerRef, platform);
 
   useEffect(() => {
     session.setActive(active);

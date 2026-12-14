@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, type RefObject } from "react";
 import { toast } from "@hatoba/ui";
 import { useAi } from "@/features/ai/store";
 import { AI_TEXT_SIZE_DEFAULT, AI_TEXT_SIZE_MAX, AI_TEXT_SIZE_MIN } from "@/lib/ai/textSize";
@@ -114,11 +114,6 @@ function zoom(action: ZoomAction, el: Element | null, platform: Platform) {
 const WHEEL_STEP = 50;
 const WHEEL_IDLE_MS = 300;
 
-/**
- * Ctrl+wheel changes only the font of the terminal under the pointer, as in Windows Terminal, and also
- * while a program reads the mouse there. Elsewhere a stray Ctrl+wheel or touchpad pinch would zoom the
- * whole window, which editors leave to the keys.
- */
 export function useZoomKeys(platform: Platform) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -128,11 +123,27 @@ export function useZoomKeys(platform: Platform) {
       e.stopPropagation();
       zoom(action, document.activeElement, platform);
     };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [platform]);
+}
+
+/**
+ * Ctrl+wheel changes only the font of the terminal under the pointer, as in Windows Terminal, and
+ * also while a program reads the mouse there. Attached to each terminal container rather than
+ * `window` (and skipped on macOS, which has keys only) so scrolling elsewhere runs without a
+ * non-passive wheel listener.
+ */
+export function useTerminalWheelZoom(container: RefObject<HTMLElement | null>, platform: Platform) {
+  useEffect(() => {
+    if (platform === "macos") return;
+    const el = container.current;
+    if (!el) return;
     let wheel = 0;
     let lastWheel = 0;
     const onWheel = (e: WheelEvent) => {
-      if (!e.ctrlKey || e.metaKey || e.altKey || platform === "macos") return;
-      const target = e.target instanceof Element ? e.target : null;
+      if (!e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target instanceof Element ? e.target : e.target instanceof Node ? e.target.parentElement : null;
       if (zoomTarget(target) !== "terminal") return;
       // Before xterm, which would scroll or report it to the program.
       e.preventDefault();
@@ -146,11 +157,7 @@ export function useZoomKeys(platform: Platform) {
       wheel = 0;
       zoomTerminal(action, target, platform);
     };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("wheel", onWheel, { capture: true, passive: false });
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("wheel", onWheel, { capture: true });
-    };
-  }, [platform]);
+    el.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => el.removeEventListener("wheel", onWheel, { capture: true });
+  }, [container, platform]);
 }
