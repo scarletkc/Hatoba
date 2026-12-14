@@ -29,6 +29,8 @@ issue, screenshots, branch names, every check, and a change that keeps to its is
   [development guide](docs/development.md).
 - Stated only here: CI checks every pull request, so locally run only the tests and checks that
   cover what you changed.
+- Stated only here: never run the same check twice on unchanged code. Once the author or CI has
+  already run a test, clippy, lint or build, running it again during review is forbidden.
 - Check a changed page at the smallest window size with the AI panel open, in each language:
   [Run](docs/development.md#run).
 - CI fails on stale TypeScript bindings and on a Worker change without a new Worker version:
