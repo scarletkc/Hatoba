@@ -294,7 +294,7 @@ describe("SessionSuggestions ghost text while echoing", () => {
     expect(h.suggest.current).toEqual({ rest: " status", x: 5, y: 0 });
   });
 
-  it("drops a key pressed before the echo when the echo differs or more is typed", () => {
+  it("drops a key pressed before the echo when the echo differs or more is typed, not on a partial echo", () => {
     const h = createHarness({ history: ["git status", "gX other"] });
     cleanup = h.cleanup;
 
@@ -318,6 +318,17 @@ describe("SessionSuggestions ghost text while echoing", () => {
     h.flushFrame();
     expect(h.written).toEqual([]);
     expect(h.suggest.current).toEqual({ rest: " status", x: 5, y: 0 });
+
+    // A partial echo keeps it waiting for the rest.
+    h.echo("$ g");
+    h.flushFrame();
+    h.type("i");
+    h.type("t");
+    expect(h.suggest.handleKey(makeKey("ArrowRight"), false)).toBe(true);
+    h.echo("$ gi");
+    expect(h.written).toEqual([]);
+    h.echo("$ git");
+    expect(h.written).toEqual([" status"]);
 
     // With no ghost drawn the key goes to the shell.
     h.type("x");
