@@ -212,7 +212,11 @@ export function wordRuns(text: string, locale?: string): string[] {
   return runs;
 }
 
-function WordBreaks({ children }: { children: ReactNode }) {
+/**
+ * Only for an element with `word-break: keep-all`, which leaves the `<wbr>`s put between the runs of `wordRuns` as the
+ * only breaks inside CJK. Anything but a string passes through without them.
+ */
+export function WordBreaks({ children }: { children: ReactNode }) {
   if (typeof children !== "string") return children;
   const lang = typeof document === "undefined" ? undefined : document.documentElement.lang || undefined;
   return wordRuns(children, lang).map((run, i) => (

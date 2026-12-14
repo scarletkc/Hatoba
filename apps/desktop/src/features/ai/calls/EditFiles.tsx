@@ -141,11 +141,7 @@ function EditFilesDialog({ ask }: { ask: Ask }) {
       title={t("ai.edit.confirmTitle")}
       icon="warning-circle"
       iconColor="var(--red)"
-      body={
-        <>
-          {t("ai.edit.confirmBody", { n: ask.later })} {t("ai.editFiles.body", { n: groups.length })}
-        </>
-      }
+      body={`${t("ai.edit.confirmBody", { n: ask.later })} ${t("ai.editFiles.body", { n: groups.length })}`}
       onClose={reverting ? undefined : () => close(ask, false)}
       actions={
         <>

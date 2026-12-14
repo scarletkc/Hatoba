@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Spinner, toast } from "@hatoba/ui";
+import { Button, Dialog, Spinner, WordBreaks, overlayStyles, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AiChatgptSignIn, AiChatgptStatus, AiProviderView } from "@/ipc/types";
@@ -134,7 +134,9 @@ export function ChatgptSignInDialog({
       body={
         <span className={s.waiting}>
           <Spinner />
-          <span>{t("aiSettings.chatgpt.waiting.body")}</span>
+          <span className={overlayStyles.dialogText}>
+            <WordBreaks>{t("aiSettings.chatgpt.waiting.body")}</WordBreaks>
+          </span>
         </span>
       }
       onClose={cancel}
