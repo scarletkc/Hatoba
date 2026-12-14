@@ -8,8 +8,8 @@ use super::*;
 use crate::crypto::{Aad, KdfParams, random_key, seal};
 use crate::error::Error;
 use crate::model::{
-    AiConversation, AiEffort, AiMessage, Group, Host, HostAuth, Item, PortForward, RightClick,
-    SETTINGS_ID, new_id,
+    AiConversation, AiEffort, AiMemory, AiMessage, AiProvider, Group, Host, HostAuth, Item,
+    McpServer, PortForward, RightClick, SETTINGS_ID, new_id,
 };
 use crate::platform::DeviceInfo;
 use crate::recovery::RecoveryCode;
@@ -2806,4 +2806,72 @@ async fn locking_during_empty_pull_returns_locked_without_writing_sync_last_at()
 
     assert!(matches!(a.try_sync().await, Err(Error::Locked)));
     assert_eq!(a.v().sync_last_at(), last_at);
+}
+
+#[tokio::test]
+async fn ai_only_pulls_report_ai_scope_while_non_ai_and_mixed_pulls_report_all() {
+    let (_server, clock, a, b) = two_devices().await;
+    converge(&a, &b).await;
+
+    // Conversation + message part + memory: strictly AI scope.
+    let conv = a.put(conversation("chat"));
+    a.v()
+        .ai_append_entry(&conv, &user_entry(1, "hello"))
+        .unwrap();
+    a.put(Item::AiMemory(AiMemory {
+        name: "note".into(),
+        content: "remember this".into(),
+        ..AiMemory::default()
+    }));
+    a.sync().await;
+    let ai_pull = b.sync().await;
+    assert!(ai_pull.changed_items());
+    assert!(ai_pull.changed_ai_only());
+
+    // Deleting an AI conversation stays within AI scope.
+    clock.advance(1_000);
+    a.v().ai_delete_conversation(&conv).unwrap();
+    a.sync().await;
+    let ai_delete = b.sync().await;
+    assert!(ai_delete.changed_items());
+    assert!(ai_delete.changed_ai_only());
+
+    // Mixed pull (AI conversation + host) widens to full scope.
+    clock.advance(1_000);
+    let conv2 = a.put(conversation("chat-2"));
+    let host_id = a.put(host("web"));
+    a.sync().await;
+    let mixed = b.sync().await;
+    assert!(mixed.changed_items());
+    assert!(!mixed.changed_ai_only());
+    assert!(b.v().get(&conv2).is_some());
+
+    // Deleting a non-AI item (host) widens to full scope.
+    clock.advance(1_000);
+    a.v().delete(&host_id).unwrap();
+    a.sync().await;
+    let host_delete = b.sync().await;
+    assert!(host_delete.changed_items());
+    assert!(!host_delete.changed_ai_only());
+
+    // AI providers and MCP servers live outside AI-only scope so catalogs and MCP reload.
+    clock.advance(1_000);
+    a.put(Item::AiProvider(AiProvider {
+        name: "openai".into(),
+        ..AiProvider::default()
+    }));
+    a.sync().await;
+    let provider_pull = b.sync().await;
+    assert!(provider_pull.changed_items());
+    assert!(!provider_pull.changed_ai_only());
+
+    clock.advance(1_000);
+    a.put(Item::McpServer(McpServer {
+        name: "docs".into(),
+        ..McpServer::default()
+    }));
+    a.sync().await;
+    let mcp_pull = b.sync().await;
+    assert!(mcp_pull.changed_items());
+    assert!(!mcp_pull.changed_ai_only());
 }

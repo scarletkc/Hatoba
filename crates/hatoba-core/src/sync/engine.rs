@@ -24,6 +24,7 @@ use crate::sync::backend::{
 use crate::sync::conflict::{DEFAULT_CONFLICT_SUFFIX, Decision, Side, conflict_copy, decide};
 use crate::sync::{CancelToken, SharedVault, lock_vault};
 use crate::vault::{Vault, decode_envelope, seal_item};
+use crate::vault_sync::RefreshSummary;
 
 pub const PULL_PAGE_SIZE: u32 = 500;
 const MAX_PUSH_ATTEMPTS: u8 = 2;
@@ -56,6 +57,10 @@ pub struct SyncReport {
     /// refused by the server as `too_large`. They stay pending, and every round tries them again.
     pub too_large: Vec<String>,
     pub pending_after: u64,
+    /// Whether any pulled or conflict-resolved item in this round was outside the assistant's own
+    /// items ([`Item::is_ai_data`]).
+    #[serde(skip)]
+    pub touched_non_ai: bool,
 }
 
 impl SyncReport {
@@ -65,6 +70,13 @@ impl SyncReport {
     #[must_use]
     pub fn changed_items(&self) -> bool {
         self.pulled > 0 || self.conflicts_resolved > 0
+    }
+
+    /// Whether the round changed items and every changed item belongs to the assistant's own state
+    /// (conversations, message parts, and memories).
+    #[must_use]
+    pub fn changed_ai_only(&self) -> bool {
+        self.changed_items() && !self.touched_non_ai
     }
 }
 
@@ -258,6 +270,7 @@ struct Batch {
     pulled: u32,
     conflicts: u32,
     max_seq: u64,
+    touched_non_ai: bool,
 }
 
 fn apply_pull_page(
@@ -267,7 +280,7 @@ fn apply_pull_page(
     options: &SyncOptions,
     report: &mut SyncReport,
 ) -> Result<bool> {
-    let (skipped, (changed, batch)) = vault.sync_transaction(|tx, key, now| {
+    let (summary, (changed, batch)) = vault.sync_transaction(|tx, key, now| {
         let mut batch = Batch::default();
         for remote in items {
             batch.max_seq = batch.max_seq.max(remote.seq);
@@ -293,14 +306,15 @@ fn apply_pull_page(
         let changed = !touched.is_empty() || batch.conflicts > 0;
         Ok((touched, (changed, batch)))
     })?;
-    finish_batch(skipped, batch, report);
+    finish_batch(summary, batch, report);
     Ok(changed)
 }
 
-fn finish_batch(skipped: u32, batch: Batch, report: &mut SyncReport) {
-    report.skipped += skipped;
+fn finish_batch(summary: RefreshSummary, batch: Batch, report: &mut SyncReport) {
+    report.skipped += summary.skipped;
     report.pulled += batch.pulled;
     report.conflicts_resolved += batch.conflicts;
+    report.touched_non_ai |= summary.touched_non_ai || batch.touched_non_ai;
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -427,6 +441,11 @@ fn resolve_conflict(
             created_at: now,
         })?;
         batch.conflicts += 1;
+        if local_item.as_ref().is_some_and(|i| !i.is_ai_data())
+            || remote_item.as_ref().is_some_and(|i| !i.is_ai_data())
+        {
+            batch.touched_non_ai = true;
+        }
     }
 
     match decision {
@@ -557,7 +576,7 @@ fn apply_push_results(
     let mut too_large = Vec::new();
     let mut given_up = Vec::new();
 
-    let (skipped, batch) = vault.sync_transaction(|tx, key, now| {
+    let (summary, batch) = vault.sync_transaction(|tx, key, now| {
         let mut batch = Batch::default();
         for result in results {
             let Some(sent) = by_id.get(result.id()) else {
@@ -604,7 +623,7 @@ fn apply_push_results(
     report.pushed += pushed_ok;
     report.failed += failed;
     report.too_large.extend(too_large);
-    finish_batch(skipped, batch, report);
+    finish_batch(summary, batch, report);
     Ok(given_up)
 }
 

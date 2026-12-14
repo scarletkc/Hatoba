@@ -529,6 +529,16 @@ fn conflict_suffix(app: &AppHandle) -> &'static str {
     }
 }
 
+fn pull_change_scope(report: &SyncReport) -> Option<ChangeScope> {
+    if !report.changed_items() {
+        None
+    } else if report.changed_ai_only() {
+        Some(ChangeScope::Ai)
+    } else {
+        Some(ChangeScope::All)
+    }
+}
+
 /// Runs one sync round now. Errors are reflected in the status and returned. A round whose
 /// connection ends before or while it runs stops and returns `Ok`, leaving the status alone.
 pub async fn run_round(app: &AppHandle) -> AppResult<()> {
@@ -564,8 +574,10 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
     let mut report = SyncReport::default();
     let result = engine.sync_into(&mut report).await;
     // Pages pulled before a failure stay in the vault, so the UI reads them either way.
-    if report.changed_items() && st.sync.is_current(&conn) {
-        data_changed(app, ChangeScope::All);
+    if let Some(scope) = pull_change_scope(&report)
+        && st.sync.is_current(&conn)
+    {
+        data_changed(app, scope);
     }
     let outcome = match result {
         Ok(()) => {
@@ -584,7 +596,7 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             if current {
                 adopt_legacy_prefs(app);
                 // A ChatGPT provider deleted on another device ends its session here.
-                if report.pulled > 0 {
+                if report.pulled > 0 && report.touched_non_ai {
                     hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
                     // A rule deleted on another device stops here, and one renamed there is renamed
                     // in the tray.
@@ -701,15 +713,15 @@ mod tests {
 
     use hatoba_core::KdfParams;
     use hatoba_core::model::{Host, Item, SETTINGS_ID};
-    use hatoba_core::sync::{Session, SyncBackend, WorkerBackend};
+    use hatoba_core::sync::{Session, SyncBackend, SyncReport, WorkerBackend};
     use hatoba_core::vault::Vault;
     use tokio::sync::Notify;
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
     use zeroize::Zeroizing;
 
-    use super::{SyncController, too_large_items};
-    use crate::dto::{ItemType, SyncState};
+    use super::{SyncController, pull_change_scope, too_large_items};
+    use crate::dto::{ChangeScope, ItemType, SyncState};
 
     async fn worker() -> MockServer {
         let server = MockServer::start().await;
@@ -889,5 +901,30 @@ mod tests {
         ));
         drop(guard);
         round.await.unwrap();
+    }
+
+    #[test]
+    fn pull_change_scope_narrows_ai_only_rounds() {
+        assert_eq!(pull_change_scope(&SyncReport::default()), None);
+
+        let ai_only = SyncReport {
+            pulled: 2,
+            ..SyncReport::default()
+        };
+        assert_eq!(pull_change_scope(&ai_only), Some(ChangeScope::Ai));
+
+        let mixed = SyncReport {
+            pulled: 2,
+            touched_non_ai: true,
+            ..SyncReport::default()
+        };
+        assert_eq!(pull_change_scope(&mixed), Some(ChangeScope::All));
+
+        let host_conflict = SyncReport {
+            conflicts_resolved: 1,
+            touched_non_ai: true,
+            ..SyncReport::default()
+        };
+        assert_eq!(pull_change_scope(&host_conflict), Some(ChangeScope::All));
     }
 }
