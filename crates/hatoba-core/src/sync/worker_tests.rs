@@ -870,3 +870,99 @@ async fn header_stall_times_out_to_offline() {
 
     assert!(matches!(result, Err(Error::Offline)));
 }
+
+fn gzip_body(raw: &[u8]) -> Vec<u8> {
+    use std::io::Write;
+    let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    enc.write_all(raw).unwrap();
+    enc.finish().unwrap()
+}
+
+#[tokio::test]
+async fn sync_requests_advertise_gzip_and_decode_gzipped_responses() {
+    let server = MockServer::start().await;
+    let pull_json = serde_json::to_vec(&json!({
+        "items": [{
+            "id": "h1",
+            "envelope": "{\"v\":1,\"n\":\"n\",\"c\":\"c\"}",
+            "revision": 3,
+            "seq": 12,
+            "deleted": false,
+            "updated_at": 1700000000000_i64
+        }],
+        "next_since": 12,
+        "has_more": false
+    }))
+    .unwrap();
+    Mock::given(method("GET"))
+        .and(path("/v1/items"))
+        .and(header("accept-encoding", "gzip"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-encoding", "gzip")
+                .set_body_raw(gzip_body(&pull_json), "application/json"),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+
+    let b = signed_in(&server);
+    let page = b.pull(0, 50).await.unwrap();
+    assert_eq!(page.next_since, 12);
+    assert!(!page.has_more);
+    assert_eq!(page.items.len(), 1);
+    assert_eq!(page.items[0].id, "h1");
+
+    // Gzipped error responses are decoded before reading the error code.
+    let err_json = serde_json::to_vec(&json!({ "error": "boom" })).unwrap();
+    Mock::given(method("GET"))
+        .and(path("/v1/items"))
+        .and(header("accept-encoding", "gzip"))
+        .respond_with(
+            ResponseTemplate::new(500)
+                .insert_header("content-encoding", "gzip")
+                .set_body_raw(gzip_body(&err_json), "application/json"),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        b.pull(12, 50).await,
+        Err(Error::Server(msg)) if msg == "http 500 boom"
+    ));
+
+    // Corrupt gzip or unsupported content encodings fail with Error::Protocol.
+    Mock::given(method("GET"))
+        .and(path("/v1/items"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-encoding", "gzip")
+                .set_body_raw(b"not-valid-gzip".to_vec(), "application/json"),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    assert!(matches!(b.pull(12, 50).await, Err(Error::Protocol(_))));
+
+    Mock::given(method("GET"))
+        .and(path("/v1/items"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .insert_header("content-encoding", "br")
+                .set_body_raw(b"fake-brotli".to_vec(), "application/json"),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    assert!(matches!(b.pull(12, 50).await, Err(Error::Protocol(_))));
+
+    // Empty body with content-encoding: gzip (e.g. 204 No Content) does not fail decompression.
+    Mock::given(method("DELETE"))
+        .and(path("/v1/devices/dev-1"))
+        .and(header("accept-encoding", "gzip"))
+        .respond_with(ResponseTemplate::new(204).insert_header("content-encoding", "gzip"))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    b.revoke_device("dev-1").await.unwrap();
+}
