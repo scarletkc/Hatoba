@@ -92,6 +92,9 @@ export type MenuEntry = MenuItem | MenuChoice | { kind: "separator" } | { kind: 
 
 const isItem = (e: MenuEntry): e is MenuItem => e.kind === undefined || e.kind === "item";
 
+/** Taken while a menu is open; other keys, such as Delete, still reach what has the focus. */
+const MENU_KEYS = new Set(["Escape", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
+
 export interface MenuAnchor {
   x: number;
   y: number;
@@ -168,29 +171,30 @@ export function Menu({
       if (ref.current && !ref.current.contains(target) && !anchor.trigger?.contains(target)) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
+      if (!MENU_KEYS.has(e.key)) return;
+      // The focus stays on what opened the menu, such as a list or the terminal, which would act on
+      // the same key. For Escape that is the sheet the menu opened in, which would close and drop the
+      // form's edits.
+      e.preventDefault();
+      e.stopPropagation();
       if (e.key === "Escape") {
-        // Only the menu closes: not the sheet it opened in, which would drop the form's edits.
-        e.preventDefault();
-        e.stopPropagation();
         onClose();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        e.preventDefault();
         setFocus((f) => {
           const idx = items.indexOf(f);
           const next = idx < 0 ? (e.key === "ArrowDown" ? 0 : -1) : e.key === "ArrowDown" ? idx + 1 : idx - 1;
           return items[(next + items.length) % items.length] ?? -1;
         });
-      } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && entries[focus]?.kind === "choice") {
-        e.preventDefault();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        if (entries[focus]?.kind !== "choice") return;
         const choice = entries[focus] as MenuChoice;
         const at = choice.options.findIndex((o) => o.value === choice.value);
         const next = choice.options[at + (e.key === "ArrowRight" ? 1 : -1)];
         if (next) choice.onChange(next.value);
-      } else if (e.key === "Enter" && focus >= 0) {
-        e.preventDefault();
+      } else {
         const entry = entries[focus];
-        if (entry?.kind === "choice") onClose();
-        else if (entry && isItem(entry) && !entry.disabled) {
+        if (!entry || !isItem(entry)) onClose();
+        else if (!entry.disabled) {
           if (!entry.keepOpen) onClose();
           entry.onSelect();
         }
