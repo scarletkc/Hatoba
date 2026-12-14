@@ -96,20 +96,13 @@ beforeEach(() => {
   });
 });
 
-const EMPTY = blankSlot("manual");
-
-function Harness() {
-  const s = useAi((st) => st.slots[TAB] ?? EMPTY);
-  return <Composer slotId={TAB} slot={s} model={{ provider_id: "p1", model_id: "m1" }} tools={false} />;
-}
-
 function submitCompact(raw: string) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
   act(() => {
     patchSlot(TAB, { draft: raw });
-    root.render(<Harness />);
+    root.render(<Composer slotId={TAB} tools={false} />);
   });
   unmount = () => {
     root.unmount();

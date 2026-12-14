@@ -6,8 +6,7 @@
 //! answer text, not reasoning. Thinking text anywhere else (from a provider that ignored the
 //! display) stays reasoning, so the text is held until the next block starts and shows which.
 
-use std::collections::{BTreeMap, HashMap};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 
@@ -15,8 +14,8 @@ use super::openai::merge_field;
 use super::request;
 use super::sse::SseEvent;
 use super::{
-    Assembled, Assembler, ChatRequest, ProtocolAdapter, StreamEvent, may_refuse_updates,
-    rejects_effort, rejects_only_replayed_raw, rejects_replayed_raw,
+    Assembled, Assembler, ChatRequest, ProtocolAdapter, RefusalKey, RefusalMemory, StreamEvent,
+    may_refuse_updates, rejects_effort, rejects_only_replayed_raw, rejects_replayed_raw,
 };
 use crate::entry::{Finish, ToolCall, Usage};
 use crate::error::AiError;
@@ -459,35 +458,7 @@ impl Assembler for AnthropicStream {
     }
 }
 
-type UpdatesKey = (String, String);
-
-/// One refusal could be a passing error, so it takes this many in a row, each confirmed by the
-/// summarized retry.
-pub(super) const UPDATES_STRIKES: u8 = 2;
-
-static REFUSED_UPDATES: LazyLock<Mutex<HashMap<UpdatesKey, u8>>> = LazyLock::new(Mutex::default);
-
-fn refused_updates() -> std::sync::MutexGuard<'static, HashMap<UpdatesKey, u8>> {
-    REFUSED_UPDATES
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-}
-
-fn refuses_updates(key: &UpdatesKey) -> bool {
-    refused_updates()
-        .get(key)
-        .is_some_and(|strikes| *strikes >= UPDATES_STRIKES)
-}
-
-fn note_updates_refused(key: &UpdatesKey) {
-    let mut refused = refused_updates();
-    let strikes = refused.entry(key.clone()).or_default();
-    *strikes = strikes.saturating_add(1);
-}
-
-fn note_updates_accepted(key: &UpdatesKey) {
-    refused_updates().remove(key);
-}
+static REFUSED_UPDATES: RefusalMemory = RefusalMemory::new();
 
 /// Logs the refusal's status and not the provider's message.
 fn log_retry(err: &AiError, without: &str) {
@@ -497,7 +468,7 @@ fn log_retry(err: &AiError, without: &str) {
 pub(super) struct AnthropicAdapter {
     allow_raw: bool,
     with_effort: bool,
-    updates_key: UpdatesKey,
+    updates_key: RefusalKey,
     with_updates: bool,
     /// This request is the retry without progress updates, so a complete answer to it says they
     /// were what the provider refused. A failure says nothing either way, and they stay off for
@@ -508,7 +479,7 @@ pub(super) struct AnthropicAdapter {
 impl AnthropicAdapter {
     pub(super) fn new(provider: &ProviderConfig, req: &ChatRequest<'_>) -> Self {
         let updates_key = (provider.base_url.clone(), req.model.id.clone());
-        let with_updates = !refuses_updates(&updates_key);
+        let with_updates = !REFUSED_UPDATES.refused(&updates_key);
         Self {
             allow_raw: true,
             with_effort: true,
@@ -575,9 +546,9 @@ impl ProtocolAdapter for AnthropicAdapter {
     ) -> Result<Assembled, AiError> {
         if result.is_ok() {
             if self.confirming {
-                note_updates_refused(&self.updates_key);
+                REFUSED_UPDATES.note_refused(&self.updates_key);
             } else if built.beta.is_some() {
-                note_updates_accepted(&self.updates_key);
+                REFUSED_UPDATES.note_accepted(&self.updates_key);
             }
         }
         result

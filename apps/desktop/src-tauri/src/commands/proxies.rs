@@ -6,7 +6,7 @@ use zeroize::Zeroizing;
 use crate::convert::{proxy_view, proxy_views};
 use crate::dto::{LocalPrefs, ProxyInput, ProxyKind, ProxyView};
 use crate::error::{AppError, AppResult};
-use crate::state::AppState;
+use crate::state::{AppState, blocking};
 use crate::sync;
 
 /// The longest SOCKS5 username or password (RFC 1929); HTTP proxies get the same limit.
@@ -95,44 +95,48 @@ pub fn proxy_from_input(input: &ProxyInput, existing: Option<&Proxy>) -> AppResu
 
 #[tauri::command]
 #[specta::specta]
-pub fn proxies_list(state: State<'_, AppState>) -> AppResult<Vec<ProxyView>> {
-    state.with_unlocked(|v| {
-        let mut proxies = proxy_views(v);
-        proxies.sort_by_cached_key(|p| p.name.to_lowercase());
-        Ok(proxies)
-    })
+pub async fn proxies_list(state: State<'_, AppState>) -> AppResult<Vec<ProxyView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut proxies = proxy_views(v);
+            proxies.sort_by_cached_key(|p| p.name.to_lowercase());
+            Ok(proxies)
+        })
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn proxy_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    input: ProxyInput,
-) -> AppResult<ProxyView> {
-    let view = state.with_unlocked(|v| {
-        let existing = match &input.id {
-            Some(id) => Some(find_proxy(v, id)?),
-            None => None,
-        };
-        let proxy = proxy_from_input(&input, existing.as_ref())?;
-        let id = v.put(input.id.as_deref(), Item::Proxy(proxy))?;
-        Ok(proxy_view(&id, &find_proxy(v, &id)?, v))
-    })?;
-    sync::local_change(&app);
-    crate::app_proxy::refresh(&app);
-    Ok(view)
+pub async fn proxy_save(app: AppHandle, input: ProxyInput) -> AppResult<ProxyView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let existing = match &input.id {
+                Some(id) => Some(find_proxy(v, id)?),
+                None => None,
+            };
+            let proxy = proxy_from_input(&input, existing.as_ref())?;
+            let id = v.put(input.id.as_deref(), Item::Proxy(proxy))?;
+            Ok(proxy_view(&id, &find_proxy(v, &id)?, v))
+        })?;
+        sync::local_change(&app);
+        crate::app_proxy::refresh(&app);
+        Ok(view)
+    })
+    .await
 }
 
 /// Hosts that named the proxy go back to the device default; this device stops using it as its
 /// default and for its own connections.
 #[tauri::command]
 #[specta::specta]
-pub fn proxy_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    state.with_unlocked(|v| remove(v, &id))?;
-    sync::local_change(&app);
-    crate::app_proxy::refresh(&app);
-    Ok(())
+pub async fn proxy_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| remove(v, &id))?;
+        sync::local_change(&app);
+        crate::app_proxy::refresh(&app);
+        Ok(())
+    })
+    .await
 }
 
 fn remove(v: &mut Vault, id: &str) -> AppResult<()> {

@@ -16,7 +16,7 @@ use hatoba_core::model::{
 use hatoba_core::sync::SharedVault;
 use zeroize::Zeroizing;
 
-use super::entries::{Entries, cancel_open_calls, find_conversation};
+use super::entries::{CachedEntries, cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::notes::mcp_deferred;
 use super::places::{local_name, quick_label, saved_host};
@@ -33,9 +33,17 @@ pub(super) fn prepare(
     conversation_id: &str,
     turn: &Turn,
     offer: &Offer,
+    cached: &mut Option<CachedEntries>,
 ) -> Result<Request, Halt> {
     let mut stored = false;
-    let result = prepare_locked(&mut lock(vault), conversation_id, turn, offer, &mut stored);
+    let result = prepare_locked(
+        &mut lock(vault),
+        conversation_id,
+        turn,
+        offer,
+        cached,
+        &mut stored,
+    );
     if stored {
         env.changed();
     }
@@ -47,6 +55,7 @@ fn prepare_locked(
     conversation_id: &str,
     turn: &Turn,
     offer: &Offer,
+    cached: &mut Option<CachedEntries>,
     stored: &mut bool,
 ) -> Result<Request, Halt> {
     if turn.cancel.is_cancelled() || !v.is_unlocked() {
@@ -54,18 +63,26 @@ fn prepare_locked(
     }
     let conversation = find_conversation(v, conversation_id)
         .map_err(|_| Halt::Failed("The conversation no longer exists.".into()))?;
-    let mut entries = Entries::load(v, conversation_id)?;
-    let cancelled = cancel_open_calls(v, conversation_id, &entries, HashMap::new())?;
+    let cached = match cached.as_mut() {
+        Some(cached) => {
+            cached.sync(v, conversation_id)?;
+            cached
+        }
+        None => cached.insert(CachedEntries::load(v, conversation_id)?),
+    };
+    let cancelled = cancel_open_calls(v, conversation_id, &mut cached.entries, HashMap::new())?;
     if !cancelled.is_empty() {
         *stored = true;
+        cached.stamp = v.ai_entries_stamp();
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
-        entries = Entries::load(v, conversation_id)?;
     }
-    let from = entries.context_from(conversation.context_start.as_deref());
-    let deferred = mcp_deferred(&entries.list);
-    let context = entries.list.split_off(from);
+    let from = cached
+        .entries
+        .context_from(conversation.context_start.as_deref());
+    let deferred = mcp_deferred(&cached.entries.list);
+    let context = cached.entries.list[from..].to_vec();
     if nothing_to_send(&context) {
         return Err(Halt::Idle);
     }

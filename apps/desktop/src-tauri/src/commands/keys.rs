@@ -117,12 +117,14 @@ fn store_parsed(
 
 #[tauri::command]
 #[specta::specta]
-pub fn keys_list(state: State<'_, AppState>) -> AppResult<Vec<KeyView>> {
-    state.with_unlocked(|v| {
-        let mut keys = key_views(v);
-        keys.sort_by_cached_key(|k| k.name.to_lowercase());
-        Ok(keys)
-    })
+pub async fn keys_list(state: State<'_, AppState>) -> AppResult<Vec<KeyView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut keys = key_views(v);
+            keys.sort_by_cached_key(|k| k.name.to_lowercase());
+            Ok(keys)
+        })
+        .await
 }
 
 #[tauri::command]
@@ -193,60 +195,63 @@ pub async fn key_generate(
 
 #[tauri::command]
 #[specta::specta]
-pub fn key_rename(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-    name: String,
-) -> AppResult<KeyView> {
-    let view = state.with_unlocked(|v| {
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(AppError::invalid("name", "name is required"));
-        }
-        let mut key = v
-            .get(&id)
-            .and_then(Item::as_key)
-            .cloned()
-            .ok_or_else(|| AppError::not_found("key"))?;
-        key.name = name.to_owned();
-        v.put(Some(&id), Item::Key(key))?;
-        let saved = v
-            .get(&id)
-            .and_then(Item::as_key)
-            .cloned()
-            .ok_or_else(|| AppError::not_found("key"))?;
-        Ok(key_view(&id, &saved, v))
-    })?;
-    sync::local_change(&app);
-    Ok(view)
+pub async fn key_rename(app: AppHandle, id: String, name: String) -> AppResult<KeyView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let name = name.trim();
+            if name.is_empty() {
+                return Err(AppError::invalid("name", "name is required"));
+            }
+            let mut key = v
+                .get(&id)
+                .and_then(Item::as_key)
+                .cloned()
+                .ok_or_else(|| AppError::not_found("key"))?;
+            key.name = name.to_owned();
+            v.put(Some(&id), Item::Key(key))?;
+            let saved = v
+                .get(&id)
+                .and_then(Item::as_key)
+                .cloned()
+                .ok_or_else(|| AppError::not_found("key"))?;
+            Ok(key_view(&id, &saved, v))
+        })?;
+        sync::local_change(&app);
+        Ok(view)
+    })
+    .await
 }
 
 /// The UI lists the hosts using the key before calling this; they fall back to "ask".
 #[tauri::command]
 #[specta::specta]
-pub fn key_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        v.get(&id)
-            .and_then(Item::as_key)
-            .ok_or_else(|| AppError::not_found("key"))?;
-        // Hosts that signed in with it ask on every connection.
-        v.delete_key(&id)?;
+pub async fn key_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| {
+            v.get(&id)
+                .and_then(Item::as_key)
+                .ok_or_else(|| AppError::not_found("key"))?;
+            // Hosts that signed in with it ask on every connection.
+            v.delete_key(&id)?;
+            Ok(())
+        })?;
+        sync::local_change(&app);
         Ok(())
-    })?;
-    sync::local_change(&app);
-    Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn key_public(state: State<'_, AppState>, id: String) -> AppResult<String> {
-    state.with_unlocked(|v| {
-        v.get(&id)
-            .and_then(Item::as_key)
-            .map(|k| k.public_key.clone())
-            .ok_or_else(|| AppError::not_found("key"))
-    })
+pub async fn key_public(state: State<'_, AppState>, id: String) -> AppResult<String> {
+    state
+        .with_unlocked_blocking(move |v| {
+            v.get(&id)
+                .and_then(Item::as_key)
+                .map(|k| k.public_key.clone())
+                .ok_or_else(|| AppError::not_found("key"))
+        })
+        .await
 }
 
 /// The key travels on stdin, so nothing from it is interpreted by the remote shell.
@@ -258,7 +263,7 @@ pub async fn key_deploy(
     key_id: String,
     host_id: String,
 ) -> AppResult<()> {
-    let public = key_public(state.clone(), key_id)?;
+    let public = key_public(state.clone(), key_id).await?;
     let line = public.lines().next().unwrap_or_default().trim().to_owned();
     let session = ssh::connect_for_task(&app, &state, &host_id, None).await?;
     const SCRIPT: &str = "umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && read -r key && \

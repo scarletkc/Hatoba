@@ -271,8 +271,8 @@ export function conversationActivity(st: Pick<AiState, "slots">, conversationId:
 }
 
 /** A turn or a compaction finishes where it started. */
-export function offersHomeConversation(slot: Slot, home: Slot | undefined): boolean {
-  if (slot.conversationId || slot.entries.length > 0 || slot.turn || slot.compacting) return false;
+export function offersHomeConversation(slot: Slot | undefined, home: Slot | undefined): boolean {
+  if (slot && (slot.conversationId || slot.entries.length > 0 || slot.turn || slot.compacting)) return false;
   return !!home?.conversationId && home.entries.length > 0 && !home.turn && !home.remoteRunning && !home.compacting;
 }
 

@@ -308,11 +308,15 @@ fn workers_dev_name(url: &str) -> Option<String> {
     labels.next().is_none().then(|| name.to_owned())
 }
 
-fn configured_url(state: &AppState) -> AppResult<(String, Option<WorkerDeployment>)> {
-    match state.vault().sync_config()? {
+fn configured_url_in(vault: &hatoba_core::Vault) -> AppResult<(String, Option<WorkerDeployment>)> {
+    match vault.sync_config()? {
         Some(SyncConfig::Worker { url, deployment }) => Ok((url, deployment)),
         _ => Err(AppError::new(ErrorCode::Sync, "sync does not use a Worker")),
     }
+}
+
+fn configured_url(state: &AppState) -> AppResult<(String, Option<WorkerDeployment>)> {
+    configured_url_in(&state.vault())
 }
 
 fn upgrade_target(state: &AppState, input: UpgradeTarget) -> AppResult<core_deploy::UpgradeTarget> {
@@ -330,8 +334,8 @@ fn upgraded(app: &AppHandle) {
 
 #[tauri::command]
 #[specta::specta]
-pub fn deploy_upgrade_defaults(state: State<'_, AppState>) -> AppResult<UpgradeDefaults> {
-    let (url, deployment) = configured_url(&state)?;
+pub async fn deploy_upgrade_defaults(state: State<'_, AppState>) -> AppResult<UpgradeDefaults> {
+    let (url, deployment) = state.vault_blocking(|v| configured_url_in(v)).await?;
     Ok(match deployment {
         Some(d) => UpgradeDefaults {
             url,

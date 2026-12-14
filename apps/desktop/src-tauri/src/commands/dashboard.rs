@@ -4,7 +4,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
 use crate::dto::DashboardEvent;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::state::AppState;
 
 /// In place of the page's earlier watch. Hosts both watches read keep their connections.
@@ -17,7 +17,11 @@ pub fn dashboard_watch(
     interval_secs: u32,
     channel: Channel<DashboardEvent>,
 ) -> AppResult<u64> {
-    drop(state.require_unlocked()?);
+    // Sync and lock-free, so watches replace each other in the order the page asked for them.
+    // Waiting on the vault mutex could let an older watch finish last and outlive the unwatch.
+    if !state.is_unlocked() {
+        return Err(AppError::locked());
+    }
     let sink = Arc::new(move |event| channel.send(event).is_ok());
     Ok(state.dashboard.watch(&app, &host_ids, interval_secs, sink))
 }

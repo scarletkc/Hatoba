@@ -41,7 +41,6 @@ export async function loadHistory() {
 
 /** A sync pull may have brought entries from another device (§13.7). Running turns keep their state. */
 export function refreshAfterSync() {
-  void loadCatalog();
   if (useAi.getState().history) void loadHistory();
   for (const [id, s] of Object.entries(useAi.getState().slots)) {
     if (s.conversationId && !s.turn && !s.loading && !s.compacting && !runners.has(id)) void reloadSlot(id);

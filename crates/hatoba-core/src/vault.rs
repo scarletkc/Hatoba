@@ -6,10 +6,9 @@
 //! Argon2 (`create`, `unlock`, `verify_password`, `change_password`, …) take about a second:
 //! call them from `spawn_blocking`.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use zeroize::{Zeroize, Zeroizing};
 
@@ -20,6 +19,7 @@ use crate::model::{
     TelnetHost,
 };
 use crate::store::{ItemRow, Store, StoreOps};
+use crate::vault_items::ItemMap;
 
 pub use crate::vault_keys::{
     FREE_UNLOCK_ATTEMPTS, MAX_UNLOCK_DELAY_SECS, PasswordChange, RecoveryChange, VaultStatusInfo,
@@ -68,15 +68,12 @@ impl Clock for ManualClock {
 
 pub(crate) struct Unlocked {
     pub(crate) vault_key: Key32,
-    pub(crate) items: BTreeMap<String, Item>,
+    pub(crate) items: ItemMap,
 }
 
 impl Drop for Unlocked {
     fn drop(&mut self) {
-        for item in self.items.values_mut() {
-            item.zeroize();
-        }
-        self.items.clear();
+        self.items.zeroize();
     }
 }
 
@@ -146,6 +143,10 @@ pub struct Vault {
     pub(crate) store: Store,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) unlocked: Option<Unlocked>,
+    /// Mirrors `unlocked.is_some()` so callers outside the vault mutex (such as UI window events)
+    /// can check lock state without blocking. Flipped to `false` under the guard before `Unlocked`
+    /// is dropped and wiped.
+    pub(crate) unlocked_flag: Arc<AtomicBool>,
     /// Kept across [`Vault::lock`] and never written to the database.
     pub(crate) pin_wrapped: Option<Zeroizing<String>>,
     #[cfg(any(test, feature = "test-util"))]
@@ -166,10 +167,17 @@ impl Vault {
             store,
             clock: Arc::new(SystemClock),
             unlocked: None,
+            unlocked_flag: Arc::new(AtomicBool::new(false)),
             pin_wrapped: None,
             #[cfg(any(test, feature = "test-util"))]
             ai_parts_read: std::sync::atomic::AtomicUsize::new(0),
         }
+    }
+
+    /// Lock-free mirror of [`Self::is_unlocked`].
+    #[must_use]
+    pub fn unlocked_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.unlocked_flag)
     }
 
     #[must_use]

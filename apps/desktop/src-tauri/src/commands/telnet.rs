@@ -14,7 +14,7 @@ use crate::commands::hosts::{MAX_NAME_CHARS, check_item_size, proxy_from_input, 
 use crate::convert::{telnet_host_view, telnet_host_views};
 use crate::dto::{LocalOpenOptions, SessionState, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
-use crate::state::{AppState, now_ms};
+use crate::state::{AppState, blocking, now_ms};
 use crate::sync;
 use crate::telnet::TelnetLive;
 use crate::terminal::{
@@ -105,101 +105,104 @@ pub fn telnet_host_from_input(
 
 #[tauri::command]
 #[specta::specta]
-pub fn telnet_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<TelnetHostView>> {
-    state.with_unlocked(|v| {
-        let mut hosts = telnet_host_views(v);
-        hosts.sort_by_cached_key(|h| h.name.to_lowercase());
-        Ok(hosts)
+pub async fn telnet_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<TelnetHostView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut hosts = telnet_host_views(v);
+            hosts.sort_by_cached_key(|h| h.name.to_lowercase());
+            Ok(hosts)
+        })
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn telnet_host_save(app: AppHandle, input: TelnetHostInput) -> AppResult<TelnetHostView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let existing = match &input.id {
+                Some(id) => Some(find(v, id)?),
+                None => None,
+            };
+            let mut host = telnet_host_from_input(&input, existing.as_ref(), v)?;
+            if existing.is_none() {
+                host.sort = v.place_new_host(None)?;
+            }
+            let item = Item::TelnetHost(host);
+            check_item_size(v, &item)?;
+            let id = v.put(input.id.as_deref(), item)?;
+            Ok(telnet_host_view(&id, &find(v, &id)?, v))
+        })?;
+        sync::local_change(&app);
+        Ok(view)
     })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn telnet_host_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    input: TelnetHostInput,
-) -> AppResult<TelnetHostView> {
-    let view = state.with_unlocked(|v| {
-        let existing = match &input.id {
-            Some(id) => Some(find(v, id)?),
-            None => None,
-        };
-        let mut host = telnet_host_from_input(&input, existing.as_ref(), v)?;
-        if existing.is_none() {
-            host.sort = v.place_new_host(None)?;
-        }
-        let item = Item::TelnetHost(host);
-        check_item_size(v, &item)?;
-        let id = v.put(input.id.as_deref(), item)?;
-        Ok(telnet_host_view(&id, &find(v, &id)?, v))
-    })?;
-    sync::local_change(&app);
-    Ok(view)
+pub async fn telnet_host_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| Ok(v.delete_telnet_host(&id)?))?;
+        sync::local_change(&app);
+        // Its open tabs stay connected, as an SSH host's do.
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn telnet_host_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    state.with_unlocked(|v| Ok(v.delete_telnet_host(&id)?))?;
-    sync::local_change(&app);
-    // Its open tabs stay connected, as an SSH host's do.
-    Ok(())
+pub async fn telnet_host_duplicate(app: AppHandle, id: String) -> AppResult<TelnetHostView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let mut host = find(v, &id)?;
+            let names: HashSet<String> = v
+                .telnet_hosts()
+                .into_iter()
+                .map(|(_, h)| h.name)
+                .chain(v.hosts().into_iter().map(|(_, h)| h.name))
+                .collect();
+            let base = format!("{}-copy", host.name);
+            host.name = (1..)
+                .map(|n| {
+                    if n == 1 {
+                        base.clone()
+                    } else {
+                        format!("{base}-{n}")
+                    }
+                })
+                .find(|n| !names.contains(n))
+                .unwrap_or(base);
+            host.favorite = false;
+            host.sort = v.place_new_host(Some(&id))?;
+            let new_id = v.put(None, Item::TelnetHost(host))?;
+            Ok(telnet_host_view(&new_id, &find(v, &new_id)?, v))
+        })?;
+        sync::local_change(&app);
+        Ok(view)
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn telnet_host_duplicate(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> AppResult<TelnetHostView> {
-    let view = state.with_unlocked(|v| {
-        let mut host = find(v, &id)?;
-        let names: HashSet<String> = v
-            .telnet_hosts()
-            .into_iter()
-            .map(|(_, h)| h.name)
-            .chain(v.hosts().into_iter().map(|(_, h)| h.name))
-            .collect();
-        let base = format!("{}-copy", host.name);
-        host.name = (1..)
-            .map(|n| {
-                if n == 1 {
-                    base.clone()
-                } else {
-                    format!("{base}-{n}")
-                }
-            })
-            .find(|n| !names.contains(n))
-            .unwrap_or(base);
-        host.favorite = false;
-        host.sort = v.place_new_host(Some(&id))?;
-        let new_id = v.put(None, Item::TelnetHost(host))?;
-        Ok(telnet_host_view(&new_id, &find(v, &new_id)?, v))
-    })?;
-    sync::local_change(&app);
-    Ok(view)
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn telnet_host_copy_password(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> AppResult<()> {
-    let password = state.with_unlocked(|v| {
-        let password = find(v, &id)?.password;
-        if password.is_empty() {
-            return Err(AppError::invalid(
-                "password",
-                "this host has no saved password",
-            ));
-        }
-        Ok(password)
-    })?;
-    crate::commands::hosts::copy_secret(&app, &state, password)
+pub async fn telnet_host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        let state = crate::state::state(&app);
+        let password = state.with_unlocked(|v| {
+            let password = find(v, &id)?.password;
+            if password.is_empty() {
+                return Err(AppError::invalid(
+                    "password",
+                    "this host has no saved password",
+                ));
+            }
+            Ok(password)
+        })?;
+        crate::commands::hosts::copy_secret(&app, &state, password)
+    })
+    .await
 }
 
 #[tauri::command]

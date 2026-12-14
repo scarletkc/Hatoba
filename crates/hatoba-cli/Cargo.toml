@@ -14,7 +14,7 @@ serde_json.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # The app's data folder, which holds the socket.
-dirs = "6"
+dirs = "7"
 
 [target.'cfg(windows)'.dependencies]
 # The user's SID, which names the pipe and is the only one let in, and the pipe server's owner.

@@ -354,9 +354,7 @@ pub fn run() {
             // Copies of edited files that a crash left behind go.
             app.state::<state::AppState>().edits.init(&data_dir);
             // The page opens at this device's zoom, before the window shows.
-            let zoom = prefs::read(&app.state::<state::AppState>().vault())
-                .ok()
-                .map_or(100, |p| p.ui_zoom);
+            let zoom = app.state::<state::AppState>().ui_zoom();
             if let Err(e) = platform::window::apply_zoom(&window, zoom) {
                 tracing::warn!("could not apply the interface zoom: {e}");
             }
@@ -394,8 +392,8 @@ pub fn run() {
                     return;
                 };
                 let percent = || {
-                    let state = app.state::<state::AppState>();
-                    prefs::read(&state.vault()).ok().map_or(100, |p| p.ui_zoom)
+                    app.try_state::<state::AppState>()
+                        .map_or(100, |s| s.ui_zoom())
                 };
                 if let Some(zoom) = platform::window::follow_screen(&webview, percent) {
                     let _ = tauri_specta::Event::emit(&zoom, app);
@@ -405,7 +403,7 @@ pub fn run() {
             // behind the lock screen.
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
                 if let Some(state) = window.app_handle().try_state::<state::AppState>()
-                    && state.vault().is_unlocked()
+                    && state.is_unlocked()
                 {
                     state.dropped.record(paths);
                 }

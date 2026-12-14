@@ -140,6 +140,16 @@ impl Item {
         matches!(self, Self::Key(_))
     }
 
+    /// Whether this item belongs solely to the assistant's own state: conversations, their message
+    /// parts, and memories. Providers, skills, MCP servers, and settings stay outside this scope.
+    #[must_use]
+    pub fn is_ai_data(&self) -> bool {
+        matches!(
+            self,
+            Self::AiConversation(_) | Self::AiMessage(_) | Self::AiMemory(_)
+        )
+    }
+
     #[must_use]
     pub fn as_host(&self) -> Option<&Host> {
         if let Self::Host(h) = self {
