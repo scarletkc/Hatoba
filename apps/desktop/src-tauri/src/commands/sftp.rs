@@ -330,7 +330,8 @@ pub async fn sftp_download_into(
 }
 
 /// The server names the file, so the name must stay one entry of the chosen folder. Characters
-/// that Windows refuses in a name become `_`, as browsers save them.
+/// that Windows refuses in a name become `_`, and a device name gets `_` in front, as browsers save
+/// them.
 fn local_name(name: &str) -> AppResult<String> {
     #[cfg(windows)]
     let name: String = name
@@ -343,6 +344,12 @@ fn local_name(name: &str) -> AppResult<String> {
             }
         })
         .collect();
+    #[cfg(windows)]
+    let name = if names_a_device(&name) {
+        format!("_{name}")
+    } else {
+        name
+    };
     #[cfg(not(windows))]
     let name = name.to_owned();
     let mut parts = Path::new(&name).components();
@@ -353,6 +360,17 @@ fn local_name(name: &str) -> AppResult<String> {
             "not a file name on this computer",
         )),
     }
+}
+
+/// Windows opens the device for these names, also with an extension: `nul.tar.gz` is `NUL`.
+#[cfg(windows)]
+fn names_a_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default();
+    let stem = stem.trim_end().to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'))
 }
 
 const NUMBERED_NAMES: u32 = 100;
@@ -572,6 +590,11 @@ mod tests {
                 local_name("backup-12:00.tar.gz").unwrap(),
                 "backup-12_00.tar.gz"
             );
+            assert_eq!(local_name("CON").unwrap(), "_CON");
+            assert_eq!(local_name("nul.tar.gz").unwrap(), "_nul.tar.gz");
+            assert_eq!(local_name("com1.log").unwrap(), "_com1.log");
+            assert_eq!(local_name("console.txt").unwrap(), "console.txt");
+            assert_eq!(local_name("com10").unwrap(), "com10");
         }
         #[cfg(not(windows))]
         {
