@@ -42,11 +42,12 @@ impl AiManager {
         tool_call_id: &str,
         screen_tail: Option<&str>,
     ) -> AppResult<AiAutoVerdict> {
-        let (chosen, asked) = {
+        let (chosen, asked, response) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
             let entries = Entries::load(&v, conversation_id)?;
             let (at, index) = open_call_at(&entries, tool_call_id)?;
+            let response = entries.ids[at].clone();
             let chosen = v.settings().ai.judge_model;
             let asked = chosen
                 .as_ref()
@@ -64,7 +65,7 @@ impl AiManager {
                     (provider, model, state, self.start_op(conversation_id))
                 });
             // No judge names no provider or model.
-            (chosen.unwrap_or_default(), asked)
+            (chosen.unwrap_or_default(), asked, response)
         };
         let (verdict, op) = match asked {
             None => (Verdict::failed(JudgeFailure::Unavailable), None),
@@ -99,7 +100,12 @@ impl AiManager {
             };
             let auto = verdict.to_auto(&chosen.provider_id, &chosen.model_id);
             // Kept only while the call waits: not after its result, a stop or the lock.
-            if open_call_at(&Entries::load(&v, conversation_id)?, tool_call_id).is_ok() {
+            if open_call_at(
+                &Entries::load_open(&v, conversation_id, Some(&response))?,
+                tool_call_id,
+            )
+            .is_ok()
+            {
                 guard(&self.0.pending_verdicts).insert(
                     (conversation_id.to_owned(), tool_call_id.to_owned()),
                     auto.clone(),

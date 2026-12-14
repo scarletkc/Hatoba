@@ -1,10 +1,11 @@
 import "@xterm/xterm/css/xterm.css";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Menu, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import type { SessionTab } from "@/app/tabs";
+import { useTerminalWheelZoom } from "@/app/zoomKeys";
 import { askAi as askAiAbout, askAiAboutConnection } from "@/features/ai/actions";
 import { SftpPanel } from "@/features/sftp/SftpPanel";
 import { useT } from "@/i18n";
@@ -29,11 +30,11 @@ import { SuggestionGhost, SuggestionList } from "./Suggestions";
 import s from "./TerminalView.module.css";
 
 /** Inactive tabs stay mounted so their sessions keep running. */
-export function TerminalView({ tab, active }: { tab: SessionTab; active: boolean }) {
+export const TerminalView = memo(function TerminalView({ tab, active }: { tab: SessionTab; active: boolean }) {
   const session = ensureSession(tab.id);
   if (!session) return null;
   return <TerminalBody tab={tab} active={active} session={session} />;
-}
+});
 
 function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boolean; session: LiveSession }) {
   const t = useT();
@@ -67,6 +68,8 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     return () => session.detach(el);
   }, [session]);
 
+  useTerminalWheelZoom(containerRef, platform);
+
   useEffect(() => {
     session.setActive(active);
   }, [session, active]);
@@ -95,16 +98,19 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const areaRef = useRef<HTMLDivElement>(null);
 
   const connected = tab.status === "connected";
+  const closeMenu = menu.close;
   const closeForwards = forwardsMenu.close;
   const closeStats = statsMenu.close;
   useEffect(() => {
-    // A popover must not outlive its tab being visible / connected.
+    // A popover must not outlive its tab being visible / connected, nor a menu its tab being visible: the
+    // menu would stay over the next tab and keep the keys for this one.
+    if (!active) closeMenu();
     if (!active || !connected) {
       closeForwards();
       closeStats();
       setListOpen(false);
     }
-  }, [active, connected, closeForwards, closeStats]);
+  }, [active, connected, closeMenu, closeForwards, closeStats]);
 
   // A saved host remembers the switch on this device; a quick connection keeps it for the tab.
   const statsOn = host ? host.show_stats : info.statsOn;

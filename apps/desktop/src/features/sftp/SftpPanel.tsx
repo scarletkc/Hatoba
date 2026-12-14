@@ -107,6 +107,11 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
   /** Set when another folder has been listed: the row to show once it renders, or null for the top. */
   const reveal = useRef<string | null | undefined>(undefined);
+  /**
+   * Where the selection goes once a listing shows `to`: a renamed row's new path takes the place of `from`,
+   * and a new folder (`from` null) becomes the whole selection.
+   */
+  const follow = useRef<{ from: string | null; to: string } | null>(null);
 
   useEffect(() => {
     directory.current = browseDirectory(
@@ -121,6 +126,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           setEntries(sortEntries(list));
           if (previous === dir) {
             const listed = new Set(list.map((entry) => entry.path));
+            const moved = follow.current;
+            if (moved && listed.has(moved.to)) {
+              setSelected((paths) =>
+                moved.from === null ? [moved.to] : paths.map((p) => (p === moved.from ? moved.to : p)),
+              );
+              if (moved.from === null || anchor.current === moved.from) anchor.current = moved.to;
+            }
             setSelected((paths) =>
               paths.every((path) => listed.has(path)) ? paths : paths.filter((p) => listed.has(p)),
             );
@@ -136,6 +148,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           anchor.current = cameFrom?.path ?? null;
           setRenaming(null);
           setCreating(false);
+          follow.current = null;
           reveal.current = cameFrom?.path ?? null;
         },
       },
@@ -147,9 +160,12 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     };
   }, [sessionId]);
 
+  const closeMenu = menu.close;
   useEffect(() => {
     directory.current?.setActive(active);
-  }, [active]);
+    // The menu would stay over the next tab and keep the keys for this one.
+    if (!active) closeMenu();
+  }, [active, closeMenu]);
 
   useEffect(() => {
     directory.current?.setEditing(editing);
@@ -170,6 +186,18 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const platform = useApp((st) => st.info.platform);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const focus = selected.length > 0 ? selected[selected.length - 1] : null;
+
+  // A renamed row moves to where its new name sorts, and a new folder appears where its name sorts.
+  // Either shows there if it has the keyboard selection, as in a file manager.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const moved = follow.current;
+    if (!moved || !list) return;
+    const index = entries.findIndex((entry) => entry.path === moved.to);
+    if (index < 0) return;
+    follow.current = null;
+    if (focus === moved.to) revealRow(list, index);
+  }, [entries, focus]);
 
   const fail = (e: unknown) => toast(errorMessage(t, e), "error");
   const failOnAny = (results: PromiseSettledResult<unknown>[]) => {
@@ -207,11 +235,14 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     return ok;
   };
 
-  const createFolder = async (name: string) => {
+  /** `select` when it was named with Enter: the keys then go on from the new folder. */
+  const createFolder = async (name: string, select: boolean) => {
     setCreating(false);
     if (!cwd || !validName(name)) return;
+    const path = joinPath(cwd, name.trim());
     try {
-      await api.sftp_mkdir(sessionId, joinPath(cwd, name.trim()));
+      await api.sftp_mkdir(sessionId, path);
+      if (select) follow.current = { from: null, to: path };
     } catch (e) {
       fail(e);
     }
@@ -221,8 +252,10 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const rename = async (entry: FileEntry, name: string) => {
     setRenaming(null);
     if (name === entry.name || !validName(name)) return;
+    const path = joinPath(parentPath(entry.path), name.trim());
     try {
-      await api.sftp_rename(sessionId, entry.path, joinPath(parentPath(entry.path), name.trim()));
+      await api.sftp_rename(sessionId, entry.path, path);
+      follow.current = { from: entry.path, to: path };
     } catch (e) {
       fail(e);
     }
@@ -344,15 +377,20 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       showMenu: (e, entry) => latest.current.showMenu(e, entry),
       rename: (entry, name) => void latest.current.rename(entry, name),
       cancelRename: () => setRenaming(null),
+      focusList: () => listRef.current?.focus(),
     }),
     [],
   );
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
-    // An open menu takes the keys while the list keeps focus, and the Enter that picks an item may
-    // have closed it already.
-    if (menu.anchor || e.defaultPrevented) return;
+    // A held Enter or Escape acts once. After it closed a name field, its repeats come here and would open
+    // the row or clear the selection.
+    if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const mac = isMac(platform);
     const picked = entries.filter((x) => selectedSet.has(x.path));
     const only = picked.length === 1 ? picked[0] : undefined;
@@ -469,8 +507,9 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
               <NameInput
                 initial={t("sftp.newFolderName")}
                 selectAll
-                onCommit={(v) => void createFolder(v)}
+                onCommit={(v, byKey) => void createFolder(v, byKey)}
                 onCancel={() => setCreating(false)}
+                returnFocus={rowActions.focusList}
               />
             </span>
             <span />
@@ -529,6 +568,7 @@ interface RowActions {
   showMenu(e: MouseEvent, entry: FileEntry): void;
   rename(entry: FileEntry, name: string): void;
   cancelRename(): void;
+  focusList(): void;
 }
 
 const FileRow = memo(function FileRow({
@@ -559,7 +599,12 @@ const FileRow = memo(function FileRow({
       <span className={s.nameCell}>
         <Icon name={icon.name} fill={icon.fill} size={14} color={icon.color} />
         {renaming ? (
-          <NameInput initial={entry.name} onCommit={(v) => actions.rename(entry, v)} onCancel={actions.cancelRename} />
+          <NameInput
+            initial={entry.name}
+            onCommit={(v) => actions.rename(entry, v)}
+            onCancel={actions.cancelRename}
+            returnFocus={actions.focusList}
+          />
         ) : (
           <span className={s.name}>{entry.name}</span>
         )}
@@ -575,11 +620,15 @@ function NameInput({
   selectAll,
   onCommit,
   onCancel,
+  returnFocus,
 }: {
   initial: string;
   selectAll?: boolean;
-  onCommit(value: string): void;
+  /** `byKey` when Enter commits it, rather than the focus leaving it. */
+  onCommit(value: string, byKey: boolean): void;
   onCancel(): void;
+  /** Takes the focus when Enter or Escape closes the field, which would otherwise drop it to the page. */
+  returnFocus(): void;
 }) {
   const t = useT();
   const ref = useRef<HTMLInputElement>(null);
@@ -594,11 +643,13 @@ function NameInput({
     el.setSelectionRange(0, selectAll || dot <= 0 ? initial.length : dot);
   }, [initial, selectAll]);
 
-  const finish = (commit: boolean) => {
+  const finish = (commit: boolean, byKey: boolean) => {
     if (finished.current) return;
     finished.current = true;
-    if (commit) onCommit(value);
+    if (commit) onCommit(value, byKey);
     else onCancel();
+    // After `finished` is set, so the blur this causes doesn't commit what Escape cancelled.
+    if (byKey) returnFocus();
   };
 
   return (
@@ -612,16 +663,16 @@ function NameInput({
       onChange={(e) => setValue(e.target.value)}
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
-      onBlur={() => finish(true)}
+      onBlur={() => finish(true, false)}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter") {
           if (isImeEvent(e)) return;
           e.preventDefault();
-          finish(true);
+          finish(true, true);
         } else if (e.key === "Escape") {
           e.preventDefault();
-          finish(false);
+          finish(false, true);
         }
       }}
     />

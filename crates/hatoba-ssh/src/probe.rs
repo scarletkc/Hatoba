@@ -1,22 +1,16 @@
 use std::time::Duration;
 
 use tokio::io::AsyncReadExt;
-use tokio::net::TcpStream;
 use tokio::time::Instant;
 
-use crate::net::{ceil_ms, resolve};
+use crate::net::{ceil_ms, connect_first, resolve};
 use crate::proxy::{self, ProxyConfig};
 
 pub async fn tcp_probe(host: &str, port: u16, timeout: Duration) -> Option<u32> {
     let attempt = async {
         let addrs = resolve(host, port).await.ok()?;
-        for addr in addrs {
-            let started = Instant::now();
-            if TcpStream::connect(addr).await.is_ok() {
-                return Some(ceil_ms(started.elapsed()));
-            }
-        }
-        None
+        let (_stream, rtt) = connect_first(&addrs).await.ok()?;
+        Some(ceil_ms(rtt))
     };
     tokio::time::timeout(timeout, attempt).await.ok().flatten()
 }

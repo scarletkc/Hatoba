@@ -15,6 +15,7 @@
 //!   by sync rounds and at unlock ([`Vault::ai_sweep_orphaned_parts`]).
 
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Bound;
 
 use uuid::{Builder, Uuid};
 use zeroize::{Zeroize, Zeroizing};
@@ -31,6 +32,15 @@ use crate::vault::{Vault, decode_envelope_with_cipher, next_updated_at};
 /// The whole item JSON, with the escaped `data`. The envelope adds 16 bytes of tag and base64,
 /// about 55 KB in all.
 pub const AI_PART_MAX_BYTES: usize = 40 * 1024;
+
+/// Changes to the AI message parts of the whole vault since unlock. While `rewrite_version` stays,
+/// every change was a new entry newer than all the others, so entries read before are still
+/// current and [`Vault::ai_entries_after`] brings what was added.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AiEntriesStamp {
+    pub version: u64,
+    pub rewrite_version: u64,
+}
 
 /// The JSON is conversation content and is wiped when dropped.
 #[derive(Clone, PartialEq, Eq)]
@@ -109,7 +119,7 @@ impl Vault {
     /// no message data. An entry whose parts have not all arrived yet (sync delivers items in any
     /// order) or whose parts cannot be decrypted is left out; the log carries the item id only.
     pub fn ai_entries(&self, conversation_id: &str) -> Result<Vec<StoredEntry>> {
-        self.read_entries(conversation_id, None)
+        self.read_entries(conversation_id, Bound::Unbounded)
     }
 
     /// Leaves out the same incomplete and unreadable entries as [`ai_entries`](Self::ai_entries).
@@ -119,7 +129,42 @@ impl Vault {
         conversation_id: &str,
         entry_id: &str,
     ) -> Result<Vec<StoredEntry>> {
-        self.read_entries(conversation_id, Some(entry_id))
+        self.read_entries(conversation_id, Bound::Included(entry_id))
+    }
+
+    /// Like [`ai_entries_from`](Self::ai_entries_from), without the entry `entry_id` itself.
+    pub fn ai_entries_after(
+        &self,
+        conversation_id: &str,
+        entry_id: &str,
+    ) -> Result<Vec<StoredEntry>> {
+        self.read_entries(conversation_id, Bound::Excluded(entry_id))
+    }
+
+    /// The ids of the entries [`ai_entries_from`](Self::ai_entries_from) would return if every
+    /// part could be decrypted, from the headers alone.
+    pub fn ai_entry_ids_from(
+        &self,
+        conversation_id: &str,
+        from: Option<&str>,
+    ) -> Result<Vec<String>> {
+        if !self.is_unlocked() {
+            return Err(Error::Locked);
+        }
+        let from = from.map_or(Bound::Unbounded, Bound::Included);
+        Ok(self
+            .entry_plan(conversation_id, from)
+            .into_iter()
+            .map(|(entry_id, _, _)| entry_id.to_owned())
+            .collect())
+    }
+
+    #[must_use]
+    pub fn ai_entries_stamp(&self) -> AiEntriesStamp {
+        self.unlocked
+            .as_ref()
+            .map(|u| u.items.ai_stamp())
+            .unwrap_or_default()
     }
 
     #[cfg(any(test, feature = "test-util"))]
@@ -129,9 +174,7 @@ impl Vault {
             .load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    fn read_entries(&self, conversation_id: &str, from: Option<&str>) -> Result<Vec<StoredEntry>> {
-        let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
-
+    fn entry_plan<'a>(&'a self, conversation_id: &'a str, from: Bound<&str>) -> Vec<EntryPlan<'a>> {
         // `parts` maps a part number to the item holding it (the first by item id if two items
         // claim the same part).
         struct Pending<'a> {
@@ -141,7 +184,13 @@ impl Vault {
         }
         let mut pending: BTreeMap<&str, Pending<'_>> = BTreeMap::new();
         for (item_id, header) in self.message_headers(conversation_id) {
-            if from.is_some_and(|from| header.entry_id.as_str() < from) {
+            let id = header.entry_id.as_str();
+            let wanted = match from {
+                Bound::Included(from) => id >= from,
+                Bound::Excluded(from) => id > from,
+                Bound::Unbounded => true,
+            };
+            if !wanted {
                 continue;
             }
             let entry = pending
@@ -155,9 +204,7 @@ impl Vault {
             entry.parts.entry(header.part).or_insert(item_id);
         }
 
-        type EntryPlan<'a> = (&'a str, u32, Vec<(u32, &'a str)>);
         let mut complete_entries: Vec<EntryPlan<'_>> = Vec::with_capacity(pending.len());
-        let mut part_ids: Vec<&str> = Vec::with_capacity(pending.len());
         for (entry_id, entry) in pending {
             let complete = entry.consistent
                 && entry.part_count > 0
@@ -171,16 +218,25 @@ impl Vault {
                 );
                 continue;
             }
-            let parts: Vec<(u32, &str)> = entry.parts.into_iter().collect();
-            for &(_, item_id) in &parts {
-                part_ids.push(item_id);
-            }
-            complete_entries.push((entry_id, entry.part_count, parts));
+            complete_entries.push((
+                entry_id,
+                entry.part_count,
+                entry.parts.into_iter().collect(),
+            ));
         }
+        complete_entries
+    }
 
+    fn read_entries(&self, conversation_id: &str, from: Bound<&str>) -> Result<Vec<StoredEntry>> {
+        let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
+        let complete_entries = self.entry_plan(conversation_id, from);
         if complete_entries.is_empty() {
             return Ok(Vec::new());
         }
+        let part_ids: Vec<&str> = complete_entries
+            .iter()
+            .flat_map(|(_, _, parts)| parts.iter().map(|&(_, item_id)| item_id))
+            .collect();
 
         let envelopes = self.store.live_envelopes_by_ids(&part_ids)?;
         let cipher = VaultCipher::new(&unlocked.vault_key);
@@ -314,9 +370,10 @@ impl Vault {
             }
             Ok(())
         })?;
-        unlocked
-            .items
-            .extend(parts.into_iter().map(|(row, header)| (row.id, header)));
+        unlocked.items.insert_entry(
+            &entry_id,
+            parts.into_iter().map(|(row, header)| (row.id, header)),
+        );
         Ok(entry_id)
     }
 
@@ -345,10 +402,10 @@ impl Vault {
         let unlocked = unlocked.as_mut().ok_or(Error::Locked)?;
         let key = &unlocked.vault_key;
         let mut entry_ids: Vec<String> = Vec::with_capacity(entries.len());
-        let mut parts = Vec::new();
+        let mut parts = Vec::with_capacity(entries.len());
         for json in entries {
             let entry_id = next_entry_id(now, entry_ids.last().map(String::as_str))?;
-            parts.extend(seal_entry(key, &id, &entry_id, json, now)?);
+            parts.push(seal_entry(key, &id, &entry_id, json, now)?);
             entry_ids.push(entry_id);
         }
         conversation.context_start = context_start.and_then(|i| entry_ids.get(i)).cloned();
@@ -357,15 +414,18 @@ impl Vault {
         let envelope = seal(key, &Aad::item(&id), &item.to_plaintext()?)?;
         store.transaction(|tx| {
             tx.upsert_item_row(&ItemRow::live(id.clone(), envelope.to_json(), 0, now))?;
-            for (row, _) in &parts {
+            for (row, _) in parts.iter().flatten() {
                 tx.upsert_item_row(row)?;
             }
             Ok(())
         })?;
         unlocked.items.insert(id.clone(), item);
-        unlocked
-            .items
-            .extend(parts.into_iter().map(|(row, header)| (row.id, header)));
+        for (entry_id, parts) in entry_ids.iter().zip(parts) {
+            unlocked.items.insert_entry(
+                entry_id,
+                parts.into_iter().map(|(row, header)| (row.id, header)),
+            );
+        }
         Ok((id, entry_ids))
     }
 
@@ -555,6 +615,8 @@ impl Vault {
         Ok(())
     }
 }
+
+type EntryPlan<'a> = (&'a str, u32, Vec<(u32, &'a str)>);
 
 /// The random bits of a fresh id may fall below the previous id of the same millisecond (or the
 /// previous id may come from a device whose clock is ahead), so the id is then derived from `after`
@@ -1688,5 +1750,176 @@ mod tests {
         clock.advance(10_000);
         vault.tombstone(std::slice::from_ref(&conv)).unwrap();
         assert_eq!(vault.store.item_row(&conv).unwrap().unwrap(), tomb);
+    }
+
+    #[track_caller]
+    fn assert_append(vault: &Vault, before: AiEntriesStamp) -> AiEntriesStamp {
+        let now = vault.ai_entries_stamp();
+        assert_ne!(now.version, before.version, "the change is counted");
+        assert_eq!(now.rewrite_version, before.rewrite_version, "an append");
+        now
+    }
+
+    #[track_caller]
+    fn assert_rewrite(vault: &Vault, before: AiEntriesStamp) -> AiEntriesStamp {
+        let now = vault.ai_entries_stamp();
+        assert_ne!(now.version, before.version, "the change is counted");
+        assert_ne!(now.rewrite_version, before.rewrite_version, "a rewrite");
+        now
+    }
+
+    fn long_entry() -> String {
+        let body = "x".repeat(AI_PART_MAX_BYTES + 1024);
+        format!(r#"{{"body":"{body}"}}"#)
+    }
+
+    fn part_ids(vault: &Vault, conversation_id: &str) -> Vec<String> {
+        vault
+            .message_headers(conversation_id)
+            .map(|(id, _)| id.to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn local_changes_to_message_parts_move_the_entries_stamp() {
+        let (mut vault, clock) = vault();
+        let conv = conversation(&mut vault, "local");
+        let s = vault.ai_entries_stamp();
+        vault
+            .put(None, crate::test_support::host_item("web"))
+            .unwrap();
+        assert_eq!(vault.ai_entries_stamp(), s, "other items are not counted");
+
+        clock.advance(1);
+        let e1 = vault.ai_append_entry(&conv, r#"{"n":1}"#).unwrap();
+        let s = assert_append(&vault, s);
+        clock.advance(1);
+        let e2 = vault.ai_append_entry(&conv, &long_entry()).unwrap();
+        assert_eq!(part_ids(&vault, &conv).len(), 3);
+        let s = assert_append(&vault, s);
+
+        let before = vault.ai_parts_read();
+        let after = vault.ai_entries_after(&conv, &e1).unwrap();
+        assert_eq!(after.len(), 1);
+        assert_eq!(after[0].entry_id, e2);
+        assert_eq!(vault.ai_parts_read() - before, 2);
+        let before = vault.ai_parts_read();
+        assert_eq!(
+            vault.ai_entry_ids_from(&conv, None).unwrap(),
+            [e1.clone(), e2.clone()]
+        );
+        assert_eq!(
+            vault.ai_entry_ids_from(&conv, Some(&e2)).unwrap(),
+            std::slice::from_ref(&e2)
+        );
+        assert_eq!(vault.ai_parts_read(), before, "ids come from the headers");
+
+        clock.advance(1);
+        let (fork, _) = vault
+            .ai_create_conversation(
+                AiConversation::default(),
+                &[r#"{"n":1}"#, &long_entry()],
+                None,
+            )
+            .unwrap();
+        let s = assert_append(&vault, s);
+
+        vault.ai_delete_entries_from(&conv, &e2).unwrap();
+        let s = assert_rewrite(&vault, s);
+
+        let fork_parts = part_ids(&vault, &fork);
+        vault.delete(&fork_parts[0]).unwrap();
+        let s = assert_rewrite(&vault, s);
+        vault.ai_delete_conversation(&fork).unwrap();
+        let s = assert_rewrite(&vault, s);
+
+        // Without its conversation, the remaining part goes in the sweep.
+        vault.delete(&conv).unwrap();
+        assert_eq!(vault.ai_entries_stamp(), s);
+        assert_eq!(vault.ai_sweep_orphaned_parts().unwrap(), 1);
+        assert_rewrite(&vault, s);
+    }
+
+    #[test]
+    fn message_parts_from_a_sync_pull_move_the_entries_stamp() {
+        fn pull(vault: &mut Vault, rows: &[ItemRow]) {
+            vault
+                .sync_transaction(|tx, _, _| {
+                    for row in rows {
+                        tx.upsert_item_row(row)?;
+                    }
+                    Ok((rows.iter().map(|r| r.id.clone()).collect(), ()))
+                })
+                .unwrap();
+        }
+        fn sealed(vault: &Vault, conv: &str, entry_id: &str, json: &str) -> Vec<ItemRow> {
+            let key = &vault.unlocked.as_ref().unwrap().vault_key;
+            seal_entry(key, conv, entry_id, json, vault.clock.now_ms())
+                .unwrap()
+                .into_iter()
+                .map(|(row, _)| row)
+                .collect()
+        }
+
+        let (mut vault, clock) = vault();
+        let conv = conversation(&mut vault, "synced");
+        clock.advance(1);
+        let e1 = vault.ai_append_entry(&conv, r#"{"n":1}"#).unwrap();
+        let s = vault.ai_entries_stamp();
+
+        clock.advance(1);
+        let e2 = next_entry_id(clock.now_ms(), Some(&e1)).unwrap();
+        let rows = sealed(&vault, &conv, &e2, r#"{"n":2}"#);
+        pull(&mut vault, &rows);
+        let s = assert_append(&vault, s);
+
+        // The same part again replaces the copy in the map.
+        pull(&mut vault, &rows);
+        let s = assert_rewrite(&vault, s);
+
+        let older = next_entry_id(clock.now_ms() - 60_000, None).unwrap();
+        assert!(older < e1);
+        let rows = sealed(&vault, &conv, &older, r#"{"n":0}"#);
+        pull(&mut vault, &rows);
+        let s = assert_rewrite(&vault, s);
+
+        clock.advance(1);
+        let e3 = next_entry_id(clock.now_ms(), Some(&e2)).unwrap();
+        let rows = sealed(&vault, &conv, &e3, &long_entry());
+        assert_eq!(rows.len(), 2);
+        pull(&mut vault, &rows[..1]);
+        let s = assert_rewrite(&vault, s);
+        pull(&mut vault, &rows[1..]);
+        let s = assert_rewrite(&vault, s);
+        assert_eq!(
+            vault.ai_entry_ids_from(&conv, None).unwrap(),
+            [older, e1, e2, e3]
+        );
+
+        pull(
+            &mut vault,
+            &[ItemRow::tombstone(rows[0].id.clone(), 1, clock.now_ms())],
+        );
+        assert_rewrite(&vault, s);
+    }
+
+    #[test]
+    fn the_entries_stamp_never_repeats_after_a_lock() {
+        let (mut vault, clock) = vault();
+        let conv = conversation(&mut vault, "locked");
+        vault.ai_append_entry(&conv, r#"{"n":1}"#).unwrap();
+        clock.advance(1);
+        let e2 = vault.ai_append_entry(&conv, r#"{"n":2}"#).unwrap();
+        let cached = vault.ai_entries_stamp();
+        vault.ai_delete_entries_from(&conv, &e2).unwrap();
+        vault.lock();
+        vault.unlock(PW).unwrap();
+        clock.advance(1);
+        vault.ai_append_entry(&conv, r#"{"n":3}"#).unwrap();
+        // Counted again from zero at unlock, these would be back at `cached`, with a different
+        // second entry.
+        let now = vault.ai_entries_stamp();
+        assert_ne!(now.version, cached.version);
+        assert_ne!(now.rewrite_version, cached.rewrite_version);
     }
 }

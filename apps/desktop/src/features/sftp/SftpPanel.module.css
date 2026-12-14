@@ -132,6 +132,9 @@
   padding: 0 8px;
   border-radius: var(--radius-xs);
   font-size: var(--text-sm);
+  /* Skip layout and paint for off-screen rows in large directories. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 26px;
 }
 
 .row:hover {

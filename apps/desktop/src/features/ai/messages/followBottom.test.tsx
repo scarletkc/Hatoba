@@ -41,20 +41,26 @@ afterAll(() => {
 
 // The observer the hook makes, to report a size change as the browser would.
 let resized: ((entries: { target: Element }[]) => void) | null = null;
+const observed: Element[] = [];
+const unobserved: Element[] = [];
 vi.stubGlobal(
   "ResizeObserver",
   class {
     constructor(callback: (entries: { target: Element }[]) => void) {
       resized = callback;
     }
-    observe() {}
-    unobserve() {}
+    observe(el: Element) {
+      observed.push(el);
+    }
+    unobserve(el: Element) {
+      unobserved.push(el);
+    }
     disconnect() {}
   },
 );
 
 let bottom: FollowBottom;
-function List({ content, live }: { content: number; live: boolean }) {
+function List({ content, live, items = 1 }: { content: number; live: boolean; items?: number }) {
   const ref = useRef<HTMLDivElement>(null);
   bottom = useFollowBottom(ref, live);
   return (
@@ -66,7 +72,9 @@ function List({ content, live }: { content: number; live: boolean }) {
       onWheel={bottom.onWheel}
       onKeyDown={bottom.onKeyDown}
     >
-      <p>reply</p>
+      {Array.from({ length: items }, (_, i) => (
+        <p key={i}>reply {i}</p>
+      ))}
       <textarea />
       <div className="inner" style={{ overflowY: "auto" }} data-content={200} data-view={50} />
     </div>
@@ -190,5 +198,35 @@ describe("following the bottom of the conversation", () => {
     expect(list.scrollTop).toBe(550);
     act(() => resized!([{ target: list }]));
     expect(list.scrollTop).toBe(700);
+  });
+
+  it("watches the children a render adds, and stops watching those it removes", async () => {
+    observed.length = 0;
+    unobserved.length = 0;
+    host = document.createElement("div");
+    document.body.appendChild(host);
+    root = createRoot(host);
+    act(() => root!.render(<List content={500} live items={2} />));
+    const list = host.firstElementChild as HTMLDivElement;
+    expect(list.scrollTop).toBe(400);
+    // The list and its four children: two replies, the textarea and the inner box.
+    expect(observed).toHaveLength(5);
+
+    observed.length = 0;
+    act(() => root!.render(<List content={700} live items={2} />));
+    await act(() => Promise.resolve());
+    expect(observed).toHaveLength(0);
+    expect(list.scrollTop).toBe(600);
+
+    act(() => root!.render(<List content={700} live items={3} />));
+    await act(() => Promise.resolve());
+    expect(observed).toHaveLength(1);
+    expect(unobserved).toHaveLength(0);
+
+    observed.length = 0;
+    act(() => root!.render(<List content={700} live items={1} />));
+    await act(() => Promise.resolve());
+    expect(observed).toHaveLength(0);
+    expect(unobserved).toHaveLength(2);
   });
 });

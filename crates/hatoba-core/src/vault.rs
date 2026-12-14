@@ -6,7 +6,6 @@
 //! Argon2 (`create`, `unlock`, `verify_password`, `change_password`, …) take about a second:
 //! call them from `spawn_blocking`.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
@@ -20,6 +19,7 @@ use crate::model::{
     TelnetHost,
 };
 use crate::store::{ItemRow, Store, StoreOps};
+use crate::vault_items::ItemMap;
 
 pub use crate::vault_keys::{
     FREE_UNLOCK_ATTEMPTS, MAX_UNLOCK_DELAY_SECS, PasswordChange, RecoveryChange, VaultStatusInfo,
@@ -68,15 +68,12 @@ impl Clock for ManualClock {
 
 pub(crate) struct Unlocked {
     pub(crate) vault_key: Key32,
-    pub(crate) items: BTreeMap<String, Item>,
+    pub(crate) items: ItemMap,
 }
 
 impl Drop for Unlocked {
     fn drop(&mut self) {
-        for item in self.items.values_mut() {
-            item.zeroize();
-        }
-        self.items.clear();
+        self.items.zeroize();
     }
 }
 

@@ -60,7 +60,6 @@ export function useFollowBottom(ref: RefObject<HTMLElement | null>, live: boolea
     else toBottom();
   }, [ref, toBottom]);
 
-  const watched = useRef<{ observer: ResizeObserver; nodes: Set<Element> } | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -68,29 +67,36 @@ export function useFollowBottom(ref: RefObject<HTMLElement | null>, live: boolea
       if (liveNow.current || entries.some((e) => e.target === el)) pin();
     });
     observer.observe(el);
-    watched.current = { observer, nodes: new Set() };
+    const nodes = new Set<Element>();
+    const watch = (node: Node) => {
+      if (!(node instanceof Element) || nodes.has(node)) return;
+      observer.observe(node);
+      nodes.add(node);
+    };
+    const unwatch = (node: Node) => {
+      if (!(node instanceof Element) || !nodes.delete(node)) return;
+      observer.unobserve(node);
+    };
+    for (const child of el.children) watch(child);
+    const mutations =
+      typeof MutationObserver !== "undefined"
+        ? new MutationObserver((records) => {
+            for (const r of records) {
+              for (const node of r.removedNodes) unwatch(node);
+              for (const node of r.addedNodes) watch(node);
+            }
+          })
+        : null;
+    mutations?.observe(el, { childList: true });
     return () => {
+      mutations?.disconnect();
       observer.disconnect();
-      watched.current = null;
     };
   }, [ref, pin]);
 
   useLayoutEffect(() => {
     liveNow.current = live;
     pin();
-    const el = ref.current;
-    const w = watched.current;
-    if (!el || !w) return;
-    for (const node of w.nodes) {
-      if (node.parentElement === el) continue;
-      w.observer.unobserve(node);
-      w.nodes.delete(node);
-    }
-    for (const node of el.children) {
-      if (w.nodes.has(node)) continue;
-      w.observer.observe(node);
-      w.nodes.add(node);
-    }
   });
 
   return useMemo(
