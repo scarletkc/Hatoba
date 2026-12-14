@@ -361,6 +361,14 @@ describe("SftpPanel multiple selection", () => {
     await vi.waitFor(() => expect(backend.downloads).toEqual([`Downloads: ${home}/a.log`, `Downloads: ${home}/b.log`]));
   });
 
+  it("closes its menu when its tab is hidden", async () => {
+    const { host, setActive } = await renderPanel();
+    await rightClickRow(host, 1);
+    expect(menuItem(t("sftp.menu.download"))).toBeDefined();
+    await setActive(false);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
   it("uses ⌘ on macOS, where ⌘⌫ deletes the selection", async () => {
     const info = useApp.getState().info;
     useApp.setState({ info: { ...info, platform: "macos" } });

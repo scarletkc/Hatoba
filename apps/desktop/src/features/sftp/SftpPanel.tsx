@@ -147,9 +147,12 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     };
   }, [sessionId]);
 
+  const closeMenu = menu.close;
   useEffect(() => {
     directory.current?.setActive(active);
-  }, [active]);
+    // The menu would stay over the next tab and keep the keys for this one.
+    if (!active) closeMenu();
+  }, [active, closeMenu]);
 
   useEffect(() => {
     directory.current?.setEditing(editing);
@@ -350,9 +353,6 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
-    // An open menu takes the keys while the list keeps focus, and the Enter that picks an item may
-    // have closed it already.
-    if (menu.anchor || e.defaultPrevented) return;
     const mac = isMac(platform);
     const picked = entries.filter((x) => selectedSet.has(x.path));
     const only = picked.length === 1 ? picked[0] : undefined;
