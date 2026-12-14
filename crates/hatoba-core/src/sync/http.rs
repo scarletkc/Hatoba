@@ -18,6 +18,10 @@ pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Responses larger than this are refused (a hostile server must not exhaust memory).
 pub(crate) const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
+/// A body that trickles in under [`READ_TIMEOUT`] per read would otherwise hold the sync round,
+/// and everything waiting for it, forever. 34 minutes: `MAX_RESPONSE_BYTES` at 32 KiB/s, while a
+/// full pull page is about 27 MB.
+const BODY_DEADLINE: Duration = Duration::from_secs((MAX_RESPONSE_BYTES / (32 * 1024)) as u64);
 
 static INSTALL_PROVIDER: Once = Once::new();
 
@@ -78,19 +82,29 @@ pub(crate) fn map_transport(err: &reqwest::Error) -> Error {
     }
 }
 
-pub(crate) async fn read_body(
+pub(crate) async fn read_body(resp: reqwest::Response) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
+    read_body_within(resp, BODY_DEADLINE).await
+}
+
+async fn read_body_within(
     mut resp: reqwest::Response,
+    deadline: Duration,
 ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
     let status = resp.status();
     let headers = resp.headers().clone();
     let gzip = is_gzip(&headers)?;
-    let mut body = Vec::new();
-    while let Some(chunk) = resp.chunk().await.map_err(|e| map_transport(&e))? {
-        if chunk.len() > MAX_RESPONSE_BYTES - body.len() {
-            return Err(Error::Protocol("response too large".into()));
+    let body = tokio::time::timeout(deadline, async {
+        let mut body = Vec::new();
+        while let Some(chunk) = resp.chunk().await.map_err(|e| map_transport(&e))? {
+            if chunk.len() > MAX_RESPONSE_BYTES - body.len() {
+                return Err(Error::Protocol("response too large".into()));
+            }
+            body.extend_from_slice(&chunk);
         }
-        body.extend_from_slice(&chunk);
-    }
+        Ok(body)
+    })
+    .await
+    .map_err(|_| Error::Offline)??;
     let body = if gzip && !body.is_empty() {
         // A full pull page takes tens of milliseconds to inflate; off the runtime's threads.
         tokio::task::spawn_blocking(move || gunzip_limited(&body, MAX_RESPONSE_BYTES))
@@ -191,6 +205,35 @@ mod tests {
         let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
         enc.write_all(raw).unwrap();
         enc.finish().unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_body_that_trickles_past_the_deadline_fails_as_offline() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut head = [0u8; 1024];
+            let _ = socket.read(&mut head).await;
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+                .await;
+            // One byte every 50 ms: each read beats the read timeout, the whole body never ends.
+            for _ in 0..40 {
+                if socket.write_all(b"1\r\nx\r\n").await.is_err() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+
+        let client = build_client_with_read_timeout(true, Duration::from_millis(500)).unwrap();
+        let resp = client.get(format!("http://{addr}/")).send().await.unwrap();
+        let result = read_body_within(resp, Duration::from_millis(300)).await;
+        assert!(matches!(result, Err(Error::Offline)));
+        server.abort();
     }
 
     #[test]
