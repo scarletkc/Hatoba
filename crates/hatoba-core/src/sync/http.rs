@@ -109,8 +109,8 @@ fn is_gzip(headers: &HeaderMap) -> Result<bool> {
             if token.eq_ignore_ascii_case("identity") {
                 continue;
             }
-            if (token.eq_ignore_ascii_case("gzip") || token.eq_ignore_ascii_case("x-gzip")) && !gzip
-            {
+            let gz = token.eq_ignore_ascii_case("gzip") || token.eq_ignore_ascii_case("x-gzip");
+            if gz && !gzip {
                 gzip = true;
                 continue;
             }
