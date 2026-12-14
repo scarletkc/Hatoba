@@ -57,6 +57,52 @@ export function toAppError(e: unknown): AppError {
   return appError("internal", e instanceof Error ? e.message : String(e));
 }
 
+/**
+ * Commands whose last call wins. The backend runs them off the main thread, where two calls can
+ * finish in either order, so each call starts only once the previous call has settled. None is
+ * dropped: most take a partial patch, and a dropped call would lose its fields.
+ */
+const IN_CALL_ORDER = {
+  settings_save: true,
+  prefs_save: true,
+  ai_settings_save: true,
+  hosts_arrange: true,
+  hosts_set_favorite: true,
+  host_set_show_stats: true,
+  dashboard_set_shown: true,
+  command_history_add: true,
+  host_save: true,
+  telnet_host_save: true,
+  group_save: true,
+  forward_save: true,
+  proxy_save: true,
+  key_rename: true,
+  sync_set_auto: true,
+  pin_set_persist: true,
+} satisfies Partial<Record<keyof HatobaApi, true>>;
+
+/** Runs each call after the previous one has settled; every caller gets its own result or error. */
+export function serialQueue(): <T>(call: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return (call) => {
+    const result = tail.then(call);
+    tail = result.catch(() => undefined);
+    return result;
+  };
+}
+
+const queues = new Map<string, ReturnType<typeof serialQueue>>();
+
+function queueFor(command: string): ReturnType<typeof serialQueue> | null {
+  if (!Object.hasOwn(IN_CALL_ORDER, command)) return null;
+  let queue = queues.get(command);
+  if (!queue) {
+    queue = serialQueue();
+    queues.set(command, queue);
+  }
+  return queue;
+}
+
 let impl: Promise<HatobaApi> | null = null;
 
 /** Cached promise so concurrent first calls share one backend instance. */
@@ -70,15 +116,19 @@ function load(): Promise<HatobaApi> {
 /** Calls are forwarded lazily so the Tauri or mock implementation is chosen at runtime. */
 export const api: HatobaApi = new Proxy({} as HatobaApi, {
   get(_target, prop: string) {
-    return async (...args: unknown[]) => {
-      const backend = await load();
-      const fn = (backend as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[prop];
-      if (typeof fn !== "function") throw toAppError(new Error(`unknown command ${prop}`));
-      try {
-        return await fn.apply(backend, args);
-      } catch (e) {
-        throw toAppError(e);
-      }
+    return (...args: unknown[]) => {
+      const call = async () => {
+        const backend = await load();
+        const fn = (backend as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[prop];
+        if (typeof fn !== "function") throw toAppError(new Error(`unknown command ${prop}`));
+        try {
+          return await fn.apply(backend, args);
+        } catch (e) {
+          throw toAppError(e);
+        }
+      };
+      const queue = queueFor(prop);
+      return queue ? queue(call) : call();
     };
   },
 });
