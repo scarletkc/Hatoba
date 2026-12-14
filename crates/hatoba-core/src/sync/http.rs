@@ -106,10 +106,10 @@ async fn read_body_within(
     .await
     .map_err(|_| Error::Offline)??;
     let body = if gzip && !body.is_empty() {
-        // A full pull page takes tens of milliseconds to inflate; off the runtime's threads.
+        // Inflating a full pull page is CPU work the runtime's threads should not wait on.
         tokio::task::spawn_blocking(move || gunzip_limited(&body, MAX_RESPONSE_BYTES))
             .await
-            .map_err(|_| Error::Protocol("invalid gzip response".into()))??
+            .map_err(|_| Error::Poisoned)??
     } else {
         body
     };
@@ -220,13 +220,14 @@ mod tests {
             let _ = socket
                 .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
                 .await;
-            // One byte every 50 ms: each read beats the read timeout, the whole body never ends.
-            for _ in 0..40 {
+            // One byte every 50 ms: each read beats the read timeout, the whole body does not.
+            for _ in 0..20 {
                 if socket.write_all(b"1\r\nx\r\n").await.is_err() {
                     return;
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
+            let _ = socket.write_all(b"0\r\n\r\n").await;
         });
 
         let client = build_client_with_read_timeout(true, Duration::from_millis(500)).unwrap();

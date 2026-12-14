@@ -141,8 +141,7 @@ impl AppState {
     }
 
     /// Cached device-local zoom preference so window events never lock the vault mutex.
-    /// `prefs_save` writes both; every other writer of the local prefs, those after unlock and
-    /// after a sync round included, rewrites only its own keys.
+    /// `prefs_save` writes both; every other writer of the local prefs keeps the stored `ui_zoom`.
     pub fn ui_zoom(&self) -> u32 {
         self.ui_zoom.load(Ordering::Relaxed)
     }
