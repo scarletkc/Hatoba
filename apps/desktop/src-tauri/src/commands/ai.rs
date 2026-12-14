@@ -316,16 +316,18 @@ pub(crate) fn delete_provider(v: &mut Vault, id: &str) -> AppResult<()> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_providers_list(state: State<'_, AppState>) -> AppResult<Vec<AiProviderView>> {
-    state.with_unlocked(|v| {
-        let mut list: Vec<AiProviderView> = v
-            .ai_providers()
-            .iter()
-            .map(|(id, p)| provider_view(v, id, p))
-            .collect();
-        list.sort_by_cached_key(|p| p.name.to_lowercase());
-        Ok(list)
-    })
+pub async fn ai_providers_list(state: State<'_, AppState>) -> AppResult<Vec<AiProviderView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut list: Vec<AiProviderView> = v
+                .ai_providers()
+                .iter()
+                .map(|(id, p)| provider_view(v, id, p))
+                .collect();
+            list.sort_by_cached_key(|p| p.name.to_lowercase());
+            Ok(list)
+        })
+        .await
 }
 
 #[tauri::command]
@@ -343,13 +345,19 @@ pub async fn ai_provider_save(
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_provider_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    let signed_in = state.with_unlocked(|v| {
-        let signed_in = chatgpt::credentials(v, &id).is_some();
-        delete_provider(v, &id)?;
+pub async fn ai_provider_delete(app: AppHandle, id: String) -> AppResult<()> {
+    let delete_id = id.clone();
+    let signed_in = blocking(move || {
+        let st = state(&app);
+        let signed_in = st.with_unlocked(|v| {
+            let signed_in = chatgpt::credentials(v, &delete_id).is_some();
+            delete_provider(v, &delete_id)?;
+            Ok(signed_in)
+        })?;
+        sync::local_change(&app);
         Ok(signed_in)
-    })?;
-    sync::local_change(&app);
+    })
+    .await?;
     // This device's session of a ChatGPT provider goes with it, revoked at OpenAI.
     if signed_in {
         tauri::async_runtime::spawn(async move {
@@ -652,16 +660,20 @@ pub(crate) fn delete_search_provider(v: &mut Vault, id: &str) -> AppResult<()> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn search_providers_list(state: State<'_, AppState>) -> AppResult<Vec<SearchProviderView>> {
-    state.with_unlocked(|v| {
-        let mut list: Vec<SearchProviderView> = v
-            .search_providers()
-            .iter()
-            .map(|(id, p)| search_provider_view(id, p))
-            .collect();
-        list.sort_by_key(|p| p.updated_at);
-        Ok(list)
-    })
+pub async fn search_providers_list(
+    state: State<'_, AppState>,
+) -> AppResult<Vec<SearchProviderView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut list: Vec<SearchProviderView> = v
+                .search_providers()
+                .iter()
+                .map(|(id, p)| search_provider_view(id, p))
+                .collect();
+            list.sort_by_key(|p| p.updated_at);
+            Ok(list)
+        })
+        .await
 }
 
 #[tauri::command]
@@ -684,14 +696,13 @@ pub async fn search_provider_save(
 
 #[tauri::command]
 #[specta::specta]
-pub fn search_provider_delete(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> AppResult<()> {
-    state.with_unlocked(|v| delete_search_provider(v, &id))?;
-    sync::local_change(&app);
-    Ok(())
+pub async fn search_provider_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        state(&app).with_unlocked(|v| delete_search_provider(v, &id))?;
+        sync::local_change(&app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -720,21 +731,22 @@ pub async fn search_provider_test(
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_settings_get(state: State<'_, AppState>) -> AppResult<AiSettingsView> {
-    state.with_unlocked(|v| Ok(ai_settings_view(&v.settings().ai)))
+pub async fn ai_settings_get(state: State<'_, AppState>) -> AppResult<AiSettingsView> {
+    state
+        .with_unlocked_blocking(|v| Ok(ai_settings_view(&v.settings().ai)))
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_settings_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    patch: AiSettingsPatch,
-) -> AppResult<()> {
-    if state.with_unlocked(|v| save_ai_settings(v, &patch))? {
-        sync::local_change(&app);
-    }
-    Ok(())
+pub async fn ai_settings_save(app: AppHandle, patch: AiSettingsPatch) -> AppResult<()> {
+    blocking(move || {
+        if state(&app).with_unlocked(|v| save_ai_settings(v, &patch))? {
+            sync::local_change(&app);
+        }
+        Ok(())
+    })
+    .await
 }
 
 fn update_conversation(

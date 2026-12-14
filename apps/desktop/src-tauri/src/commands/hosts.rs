@@ -15,7 +15,7 @@ use crate::dto::{
     WorkspaceSnapshot,
 };
 use crate::error::{AppError, AppResult};
-use crate::state::AppState;
+use crate::state::{AppState, blocking};
 use crate::sync;
 
 fn find_host(vault: &Vault, id: &str) -> AppResult<Host> {
@@ -167,62 +167,66 @@ pub fn host_from_input(
 
 #[tauri::command]
 #[specta::specta]
-pub fn workspace_snapshot(state: State<'_, AppState>) -> AppResult<WorkspaceSnapshot> {
-    state.with_unlocked(|v| Ok(crate::convert::workspace_snapshot(v)))
+pub async fn workspace_snapshot(state: State<'_, AppState>) -> AppResult<WorkspaceSnapshot> {
+    state
+        .with_unlocked_blocking(|v| Ok(crate::convert::workspace_snapshot(v)))
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn hosts_list(state: State<'_, AppState>) -> AppResult<Vec<HostView>> {
-    state.with_unlocked(|v| {
-        let mut hosts = host_views(v);
-        hosts.sort_by_cached_key(|h| h.name.to_lowercase());
-        Ok(hosts)
+pub async fn hosts_list(state: State<'_, AppState>) -> AppResult<Vec<HostView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut hosts = host_views(v);
+            hosts.sort_by_cached_key(|h| h.name.to_lowercase());
+            Ok(hosts)
+        })
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn host_get(state: State<'_, AppState>, id: String) -> AppResult<HostView> {
+    state
+        .with_unlocked_blocking(move |v| Ok(host_view(&id, &find_host(v, &id)?, v)))
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn host_save(app: AppHandle, input: HostInput) -> AppResult<HostView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let existing = match &input.id {
+                Some(id) => Some(find_host(v, id)?),
+                None => None,
+            };
+            let mut host = host_from_input(&input, existing.as_ref(), v)?;
+            if existing.is_none() {
+                host.sort = v.place_new_host(None)?;
+            }
+            let item = Item::Host(host);
+            check_item_size(v, &item)?;
+            let id = v.put(input.id.as_deref(), item)?;
+            Ok(host_view(&id, &find_host(v, &id)?, v))
+        })?;
+        sync::local_change(&app);
+        Ok(view)
     })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn host_get(state: State<'_, AppState>, id: String) -> AppResult<HostView> {
-    state.with_unlocked(|v| Ok(host_view(&id, &find_host(v, &id)?, v)))
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn host_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    input: HostInput,
-) -> AppResult<HostView> {
-    let view = state.with_unlocked(|v| {
-        let existing = match &input.id {
-            Some(id) => Some(find_host(v, id)?),
-            None => None,
-        };
-        let mut host = host_from_input(&input, existing.as_ref(), v)?;
-        if existing.is_none() {
-            host.sort = v.place_new_host(None)?;
-        }
-        let item = Item::Host(host);
-        check_item_size(v, &item)?;
-        let id = v.put(input.id.as_deref(), item)?;
-        Ok(host_view(&id, &find_host(v, &id)?, v))
-    })?;
-    sync::local_change(&app);
-    Ok(view)
+    .await
 }
 
 /// Writes only the hosts whose places change; ids that name no host are skipped.
 #[tauri::command]
 #[specta::specta]
-pub fn hosts_arrange(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    order: Vec<String>,
-) -> AppResult<()> {
-    state.with_unlocked(|v| Ok(v.arrange_hosts(&order)?))?;
-    sync::local_change(&app);
-    Ok(())
+pub async fn hosts_arrange(app: AppHandle, order: Vec<String>) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| Ok(v.arrange_hosts(&order)?))?;
+        sync::local_change(&app);
+        Ok(())
+    })
+    .await
 }
 
 /// With sync on, refuses a host too large to sync: the Worker and D1 would reject its envelope on
@@ -243,47 +247,49 @@ pub(crate) fn too_large_to_sync(vault: &Vault, item: &Item) -> AppResult<bool> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn host_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        find_host(v, &id)?;
-        // Hosts that jumped through this one now connect directly; its forwards go with it.
-        v.delete_host(&id)?;
+pub async fn host_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| {
+            find_host(v, &id)?;
+            // Hosts that jumped through this one now connect directly; its forwards go with it.
+            v.delete_host(&id)?;
+            Ok(())
+        })?;
+        sync::local_change(&app);
+        // And stop where they run.
+        crate::connection::forget_hosts(&app, std::slice::from_ref(&id));
         Ok(())
-    })?;
-    sync::local_change(&app);
-    // And stop where they run.
-    crate::connection::forget_hosts(&app, std::slice::from_ref(&id));
-    Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn host_duplicate(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> AppResult<HostView> {
-    let view = state.with_unlocked(|v| {
-        let mut host = find_host(v, &id)?;
-        let names: HashSet<String> = v.hosts().into_iter().map(|(_, h)| h.name).collect();
-        let base = format!("{}-copy", host.name);
-        host.name = (1..)
-            .map(|n| {
-                if n == 1 {
-                    base.clone()
-                } else {
-                    format!("{base}-{n}")
-                }
-            })
-            .find(|n| !names.contains(n))
-            .unwrap_or(base);
-        host.favorite = false;
-        host.sort = v.place_new_host(Some(&id))?;
-        let new_id = v.put(None, Item::Host(host))?;
-        Ok(host_view(&new_id, &find_host(v, &new_id)?, v))
-    })?;
-    sync::local_change(&app);
-    Ok(view)
+pub async fn host_duplicate(app: AppHandle, id: String) -> AppResult<HostView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let mut host = find_host(v, &id)?;
+            let names: HashSet<String> = v.hosts().into_iter().map(|(_, h)| h.name).collect();
+            let base = format!("{}-copy", host.name);
+            host.name = (1..)
+                .map(|n| {
+                    if n == 1 {
+                        base.clone()
+                    } else {
+                        format!("{base}-{n}")
+                    }
+                })
+                .find(|n| !names.contains(n))
+                .unwrap_or(base);
+            host.favorite = false;
+            host.sort = v.place_new_host(Some(&id))?;
+            let new_id = v.put(None, Item::Host(host))?;
+            Ok(host_view(&new_id, &find_host(v, &new_id)?, v))
+        })?;
+        sync::local_change(&app);
+        Ok(view)
+    })
+    .await
 }
 
 /// What a write to several hosts did. Each host is written on its own, so the hosts written before
@@ -363,143 +369,164 @@ fn delete_hosts(v: &mut Vault, ids: &[String]) -> (Batch, Vec<String>) {
 /// Favorites or unfavorites SSH and Telnet hosts alike.
 #[tauri::command]
 #[specta::specta]
-pub fn hosts_set_favorite(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    ids: Vec<String>,
-    favorite: bool,
-) -> AppResult<()> {
-    state
-        .with_unlocked(|v| Ok(set_favorites(v, &ids, favorite)))?
-        .finish(&app)
+pub async fn hosts_set_favorite(app: AppHandle, ids: Vec<String>, favorite: bool) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app)
+            .with_unlocked(|v| Ok(set_favorites(v, &ids, favorite)))?
+            .finish(&app)
+    })
+    .await
 }
 
 /// Deletes SSH and Telnet hosts alike, and stops the forwards of the SSH hosts it deleted.
 #[tauri::command]
 #[specta::specta]
-pub fn hosts_delete(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> AppResult<()> {
-    let (batch, ssh) = state.with_unlocked(|v| Ok(delete_hosts(v, &ids)))?;
-    let result = batch.finish(&app);
-    if !ssh.is_empty() {
-        crate::connection::forget_hosts(&app, &ssh);
-    }
-    result
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn host_set_show_stats(state: State<'_, AppState>, id: String, on: bool) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        find_host(v, &id)?;
-        Ok(v.set_host_show_stats(&id, on)?)
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn dashboard_set_shown(state: State<'_, AppState>, id: String, shown: bool) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        match v.get(&id) {
-            Some(Item::Host(_) | Item::Group(_)) => {}
-            _ => return Err(AppError::not_found("host or group")),
+pub async fn hosts_delete(app: AppHandle, ids: Vec<String>) -> AppResult<()> {
+    blocking(move || {
+        let (batch, ssh) =
+            crate::state::state(&app).with_unlocked(|v| Ok(delete_hosts(v, &ids)))?;
+        let result = batch.finish(&app);
+        if !ssh.is_empty() {
+            crate::connection::forget_hosts(&app, &ssh);
         }
-        Ok(v.set_dashboard_shown(&id, shown)?)
+        result
     })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn groups_list(state: State<'_, AppState>) -> AppResult<Vec<GroupView>> {
-    state.with_unlocked(|v| {
-        let mut groups = group_views(v);
-        groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
-        Ok(groups)
-    })
-}
-
-#[tauri::command]
-#[specta::specta]
-pub fn group_save(
-    app: AppHandle,
+pub async fn host_set_show_stats(
     state: State<'_, AppState>,
-    input: GroupInput,
-) -> AppResult<GroupView> {
-    let view = state.with_unlocked(|v| {
-        let name = input.name.trim();
-        if name.is_empty() {
-            return Err(AppError::invalid("name", "name is required"));
-        }
-        // MVP: one level of nesting.
-        if let Some(parent) = &input.parent_id {
-            let parent_group = v
-                .get(parent)
-                .and_then(Item::as_group)
-                .ok_or_else(|| AppError::invalid("parent_id", "group not found"))?;
-            if parent_group.parent_id.is_some() || input.id.as_deref() == Some(parent.as_str()) {
-                return Err(AppError::invalid(
-                    "parent_id",
-                    "groups can only be nested one level",
-                ));
-            }
-        }
-        let group = Group {
-            name: name.to_owned(),
-            parent_id: input.parent_id.clone(),
-            sort: input.sort.into(),
-            updated_at: 0,
-        };
-        let id = v.put(input.id.as_deref(), Item::Group(group))?;
-        let saved = v
-            .get(&id)
-            .and_then(Item::as_group)
-            .cloned()
-            .ok_or_else(|| AppError::not_found("group"))?;
-        Ok(group_view(&id, &saved, v))
-    })?;
-    sync::local_change(&app);
-    Ok(view)
+    id: String,
+    on: bool,
+) -> AppResult<()> {
+    state
+        .with_unlocked_blocking(move |v| {
+            find_host(v, &id)?;
+            Ok(v.set_host_show_stats(&id, on)?)
+        })
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn group_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        v.get(&id)
-            .and_then(Item::as_group)
-            .ok_or_else(|| AppError::not_found("group"))?;
-        // Its hosts and child groups move to the top level.
-        v.delete_group(&id)?;
-        Ok(())
-    })?;
-    sync::local_change(&app);
-    Ok(())
+pub async fn dashboard_set_shown(
+    state: State<'_, AppState>,
+    id: String,
+    shown: bool,
+) -> AppResult<()> {
+    state
+        .with_unlocked_blocking(move |v| {
+            match v.get(&id) {
+                Some(Item::Host(_) | Item::Group(_)) => {}
+                _ => return Err(AppError::not_found("host or group")),
+            }
+            Ok(v.set_dashboard_shown(&id, shown)?)
+        })
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn tags_list(state: State<'_, AppState>) -> AppResult<Vec<TagCount>> {
-    state.with_unlocked(|v| {
-        let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
-        for (_, item) in v.items() {
-            let tags = match item {
-                Item::Host(h) => h.tags.as_slice(),
-                Item::TelnetHost(h) => h.tags.as_slice(),
-                _ => continue,
-            };
-            for tag in tags {
-                *counts.entry(tag.as_str()).or_default() += 1;
+pub async fn groups_list(state: State<'_, AppState>) -> AppResult<Vec<GroupView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut groups = group_views(v);
+            groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
+            Ok(groups)
+        })
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn group_save(app: AppHandle, input: GroupInput) -> AppResult<GroupView> {
+    blocking(move || {
+        let view = crate::state::state(&app).with_unlocked(|v| {
+            let name = input.name.trim();
+            if name.is_empty() {
+                return Err(AppError::invalid("name", "name is required"));
             }
-        }
-        let mut tags: Vec<TagCount> = counts
-            .into_iter()
-            .map(|(name, count)| TagCount {
+            // MVP: one level of nesting.
+            if let Some(parent) = &input.parent_id {
+                let parent_group = v
+                    .get(parent)
+                    .and_then(Item::as_group)
+                    .ok_or_else(|| AppError::invalid("parent_id", "group not found"))?;
+                if parent_group.parent_id.is_some() || input.id.as_deref() == Some(parent.as_str())
+                {
+                    return Err(AppError::invalid(
+                        "parent_id",
+                        "groups can only be nested one level",
+                    ));
+                }
+            }
+            let group = Group {
                 name: name.to_owned(),
-                count,
-            })
-            .collect();
-        tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
-        Ok(tags)
+                parent_id: input.parent_id.clone(),
+                sort: input.sort.into(),
+                updated_at: 0,
+            };
+            let id = v.put(input.id.as_deref(), Item::Group(group))?;
+            let saved = v
+                .get(&id)
+                .and_then(Item::as_group)
+                .cloned()
+                .ok_or_else(|| AppError::not_found("group"))?;
+            Ok(group_view(&id, &saved, v))
+        })?;
+        sync::local_change(&app);
+        Ok(view)
     })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn group_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| {
+            v.get(&id)
+                .and_then(Item::as_group)
+                .ok_or_else(|| AppError::not_found("group"))?;
+            // Its hosts and child groups move to the top level.
+            v.delete_group(&id)?;
+            Ok(())
+        })?;
+        sync::local_change(&app);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn tags_list(state: State<'_, AppState>) -> AppResult<Vec<TagCount>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
+            for (_, item) in v.items() {
+                let tags = match item {
+                    Item::Host(h) => h.tags.as_slice(),
+                    Item::TelnetHost(h) => h.tags.as_slice(),
+                    _ => continue,
+                };
+                for tag in tags {
+                    *counts.entry(tag.as_str()).or_default() += 1;
+                }
+            }
+            let mut tags: Vec<TagCount> = counts
+                .into_iter()
+                .map(|(name, count)| TagCount {
+                    name: name.to_owned(),
+                    count,
+                })
+                .collect();
+            tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+            Ok(tags)
+        })
+        .await
 }
 
 type ProbeTarget = (String, u16, Option<hatoba_ssh::ProxyConfig>);
@@ -555,15 +582,19 @@ pub async fn hosts_probe(
 /// delay (90 s by default; 0 never clears it) if the clipboard still holds it.
 #[tauri::command]
 #[specta::specta]
-pub fn host_copy_password(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    let password = state.with_unlocked(|v| match find_host(v, &id)?.auth {
-        HostAuth::Password { password } if !password.is_empty() => Ok(password),
-        _ => Err(AppError::invalid(
-            "password",
-            "this host has no saved password",
-        )),
-    })?;
-    copy_secret(&app, &state, password)
+pub async fn host_copy_password(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        let state = crate::state::state(&app);
+        let password = state.with_unlocked(|v| match find_host(v, &id)?.auth {
+            HostAuth::Password { password } if !password.is_empty() => Ok(password),
+            _ => Err(AppError::invalid(
+                "password",
+                "this host has no saved password",
+            )),
+        })?;
+        copy_secret(&app, &state, password)
+    })
+    .await
 }
 
 pub(crate) fn copy_secret(
