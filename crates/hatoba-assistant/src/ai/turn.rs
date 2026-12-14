@@ -15,7 +15,7 @@ use super::compact::{
     COMPACT_MID_TURN_INSTRUCTION, CompactFailure, compaction_before, compaction_due,
     deferred_saving, offers_deferred,
 };
-use super::entries::{Entries, append, find_conversation, title_of};
+use super::entries::{CachedEntries, Entries, append, find_conversation, title_of};
 use super::notes::{
     mcp_change_note, mcp_deferred, mcp_note, notes_before, pending_reverts, with_place_memories,
 };
@@ -61,11 +61,18 @@ struct TurnPlan {
 struct OpenedTurn {
     turn: Arc<Turn>,
     plan: TurnPlan,
+    cached: Option<CachedEntries>,
 }
 
-struct CompactionPlan {
-    compact: bool,
-    defers: bool,
+enum AfterOffer {
+    Compact {
+        opened: OpenedTurn,
+        defers: bool,
+    },
+    Committed {
+        started: AiSendStarted,
+        cached: Option<CachedEntries>,
+    },
 }
 
 impl AiManager {
@@ -162,51 +169,48 @@ impl AiManager {
             .offer(vault, &opened.turn.context, &opened.turn.cancel)
             .await;
 
-        // An edit deletes its message and the entries after it only now, so a stop while the
-        // servers started leaves them. A new conversation has nothing to compact.
-        let compaction = match self.prepare_compaction(vault, env.as_ref(), &opened, &offer, &text)
-        {
-            Ok(compaction) => compaction,
-            Err(e) => {
-                self.abort_turn(&opened.plan.id, &opened.turn);
-                return Err(e);
-            }
-        };
-
-        // The summary is stored before the message, so the message stays in the context. A failed
-        // compaction is logged and the message goes anyway: the request may still fit, and if it
-        // does not, the provider's error says so. A stop meanwhile is checked below.
-        if compaction.compact
-            && let Err(CompactFailure::Failed { .. }) = self
-                .compact_before(
-                    vault,
-                    env.as_ref(),
-                    &opened.plan.id,
-                    &opened.turn,
-                    compaction.defers,
-                )
-                .await
-        {
-            tracing::warn!(conversation_id = %opened.plan.id, "AI message sent without compaction");
-        }
-
         let id = opened.plan.id.clone();
         let turn = opened.turn.clone();
-        let started = match self.commit_user_message(vault, opened, &offer, &text) {
-            Ok(started) => started,
-            Err(e) => {
-                // Stopped, locked or deleted meanwhile: the turn cannot go on.
-                self.abort_turn(&id, &turn);
-                return Err(e);
-            }
-        };
-        env.changed();
+        // An edit deletes its message and the entries after it only now, so a stop while the
+        // servers started leaves them. When no compaction is due, the message commits under the
+        // same vault guard without re-reading the conversation.
+        let (started, cached) =
+            match self.prepare_or_commit(vault, env.as_ref(), opened, &offer, &text) {
+                Ok(AfterOffer::Committed { started, cached }) => (started, cached),
+                Ok(AfterOffer::Compact { opened, defers }) => {
+                    // The summary is stored before the message, so the message stays in the
+                    // context. A failed compaction is logged and the message goes anyway: the
+                    // request may still fit, and if it does not, the provider's error says so. A
+                    // stop meanwhile is checked below.
+                    if let Err(CompactFailure::Failed { .. }) = self
+                        .compact_before(vault, env.as_ref(), &id, &turn, defers)
+                        .await
+                    {
+                        tracing::warn!(conversation_id = %id, "AI message sent without compaction");
+                    }
+                    match self.commit_user_message(vault, env.as_ref(), opened, &offer, &text) {
+                        Ok(committed) => committed,
+                        Err(e) => {
+                            // Stopped, locked or deleted meanwhile: the turn cannot go on.
+                            self.abort_turn(&id, &turn);
+                            return Err(e);
+                        }
+                    }
+                }
+                Err(e) => {
+                    self.abort_turn(&id, &turn);
+                    return Err(e);
+                }
+            };
         if replace.is_some() {
             tracing::info!(conversation_id = %id, "AI message edited; turn started");
         } else {
             tracing::info!(conversation_id = %id, "AI turn started");
         }
-        Ok((started, self.task(vault.clone(), env, id, turn, false)))
+        Ok((
+            started,
+            self.task(vault.clone(), env, id, turn, false, cached),
+        ))
     }
 
     fn abort_turn(&self, conversation_id: &str, turn: &Arc<Turn>) {
@@ -236,11 +240,11 @@ impl AiManager {
         let mut stored = false;
         let result = (|| {
             let mut v = unlocked(vault)?;
-            let (plan, cancelled) = match conversation_id {
+            let (plan, cancelled, cached) = match conversation_id {
                 Some(id) => {
                     self.open_existing_conversation(&mut v, id, replace, &context, &mut stored)?
                 }
-                None => (open_new_conversation(&v, text, &context), Vec::new()),
+                None => (open_new_conversation(&v, text, &context), Vec::new(), None),
             };
             let turn = self.register(&plan.id, context, server_id, sink);
             // The panel stopped listening to the previous turn's channel, so the entries the stop
@@ -248,7 +252,7 @@ impl AiManager {
             for entry in cancelled {
                 turn.emit(AiTurnEvent::Entry { entry });
             }
-            Ok(OpenedTurn { turn, plan })
+            Ok(OpenedTurn { turn, plan, cached })
         })();
         if stored {
             env.changed();
@@ -263,45 +267,45 @@ impl AiManager {
         replace: Option<&str>,
         context: &AiTurnContext,
         stored: &mut bool,
-    ) -> AppResult<(TurnPlan, Vec<AiEntryView>)> {
+    ) -> AppResult<(TurnPlan, Vec<AiEntryView>, Option<CachedEntries>)> {
         let conversation = find_conversation(v, &id)?;
         self.not_reverting(&id)?;
+        let mut entries = Entries::load(v, &id)?;
         // Checked before the stop, so a refused edit leaves the turn running.
         let edit = match replace {
-            Some(entry_id) => Some(edited_entry(v, &id, entry_id)?),
+            Some(entry_id) => Some(edited_entry_from(&entries, entry_id)?),
             None => None,
         };
-        let mut cancelled = self.stop_locked(v, &id);
+        let mut cancelled = self.stop_locked_with(v, &id, &mut entries);
         *stored |= !cancelled.is_empty();
+        let stamp = v.ai_entries_stamp(&id);
         // The entries before the new message, and the host the context came from before
         // the entries an edit deletes, as their earliest host_change note names it.
-        let Entries {
-            ids,
-            list: mut earlier,
-        } = Entries::load(v, &id)?;
         let mut came_from = None;
         // Where the entries before the message came from, which it records: where the
         // conversation is, or for an edit, what the edited message recorded.
         let mut recorded = Some(entry_place(&conversation));
+        let mut earlier_len = entries.list.len();
         if let Some(edit) = &edit {
             recorded = None;
-            if let Some(at) = ids.iter().position(|e| e == &edit.entry_id) {
+            if let Some(at) = entries.ids.iter().position(|e| e == &edit.entry_id) {
                 if let EntryBody::User {
                     came_from: edited, ..
-                } = &earlier[at].body
+                } = &entries.list[at].body
                 {
                     recorded.clone_from(edited);
                 }
-                came_from = earlier[at..].iter().find_map(|e| match &e.body {
+                came_from = entries.list[at..].iter().find_map(|e| match &e.body {
                     EntryBody::User { text, .. } => note_attr(text, HOST_CHANGE, "from"),
                     _ => None,
                 });
-                earlier.truncate(at);
+                earlier_len = at;
             }
             // What the stop stored came after the edited message, which goes with it
             // once the MCP servers run ([`delete_edited`]).
             cancelled.clear();
         }
+        let earlier = &entries.list[..earlier_len];
         let noted = came_from.is_some();
         // The next message moves the conversation to the tab's host, or to its
         // quick-connect target, which is no saved host, so the conversation records the
@@ -363,10 +367,10 @@ impl AiManager {
             quick_target.as_ref(),
             local.as_deref(),
         );
-        let reverts = pending_reverts(v, &id, &ids[..earlier.len()], &earlier);
+        let reverts = pending_reverts(v, &id, &entries.ids[..earlier_len], earlier);
         let notes = notes_before(
             v,
-            &earlier,
+            earlier,
             came_from.as_deref(),
             (host_now.as_deref(), place.as_ref()),
             context,
@@ -382,88 +386,136 @@ impl AiManager {
                 edit,
             },
             cancelled,
+            Some(CachedEntries::from_parts(entries, stamp)),
         ))
     }
 
-    fn prepare_compaction(
+    fn prepare_or_commit(
         &self,
         vault: &SharedVault,
         env: &dyn AiEnv,
-        opened: &OpenedTurn,
+        opened: OpenedTurn,
         offer: &Offer,
         text: &str,
-    ) -> AppResult<CompactionPlan> {
-        if opened.plan.created.is_some() {
-            return Ok(CompactionPlan {
-                compact: false,
-                defers: false,
-            });
-        }
-        let mut deleted = false;
-        let result = self.prepare_compaction_locked(vault, opened, offer, text, &mut deleted);
-        if deleted {
+    ) -> AppResult<AfterOffer> {
+        let mut changed = false;
+        let result = self.prepare_or_commit_locked(vault, opened, offer, text, &mut changed);
+        if changed {
             env.changed();
         }
         result
     }
 
-    fn prepare_compaction_locked(
+    fn prepare_or_commit_locked(
         &self,
         vault: &SharedVault,
-        opened: &OpenedTurn,
+        mut opened: OpenedTurn,
         offer: &Offer,
         text: &str,
-        deleted: &mut bool,
-    ) -> AppResult<CompactionPlan> {
+        changed: &mut bool,
+    ) -> AppResult<AfterOffer> {
         let mut v = unlocked(vault)?;
         if opened.turn.cancel.is_cancelled() {
             return Err(stopped_before_send());
         }
-        if let Some(edit) = &opened.plan.edit {
-            delete_edited(
-                &mut v,
-                &opened.plan.id,
-                &edit.entry_id,
-                edit.summary_before.as_deref(),
-            )?;
-            // The deleted entries held what the model read of files.
-            self.0.seen.forget(&opened.plan.id);
-            *deleted = true;
+        if opened.plan.created.is_some() {
+            let (started, cached) =
+                self.commit_user_message_locked(&mut v, opened, offer, text, None)?;
+            *changed = true;
+            return Ok(AfterOffer::Committed { started, cached });
         }
-        let conversation = find_conversation(&v, &opened.plan.id)?;
-        let entries = Entries::load(&v, &opened.plan.id)?;
-        let from = entries.context_from(conversation.context_start.as_deref());
-        let listed = mcp_note(&v, &opened.turn.context, &entries.list, from, offer);
-        let changed = mcp_change_note(&entries.list, offer, &listed);
+        let id = opened.plan.id.clone();
+        let was_fresh = opened
+            .cached
+            .as_ref()
+            .is_some_and(|c| c.stamp.version == v.ai_entries_stamp(&id).version);
+        if let Some(edit) = &opened.plan.edit {
+            delete_edited(&mut v, &id, &edit.entry_id, edit.summary_before.as_deref())?;
+            // The deleted entries held what the model read of files.
+            self.0.seen.forget(&id);
+            *changed = true;
+            if was_fresh {
+                let stamp = v.ai_entries_stamp(&id);
+                if let Some(cached) = opened.cached.as_mut() {
+                    cached.truncate_from(&edit.entry_id, stamp);
+                }
+            } else {
+                opened.cached = None;
+            }
+        }
+        let conversation = find_conversation(&v, &id)?;
+        let cached = match opened.cached.take() {
+            Some(mut cached) => {
+                cached.sync(&v, &id)?;
+                cached
+            }
+            None => CachedEntries::load(&v, &id)?,
+        };
+        let from = cached
+            .entries
+            .context_from(conversation.context_start.as_deref());
+        let listed = mcp_note(&v, &opened.turn.context, &cached.entries.list, from, offer);
+        let changed_note = mcp_change_note(&cached.entries.list, offer, &listed);
         // The message that defers the MCP tools takes their definitions out of its
         // requests, which the last response's usage counts, and out of its Compact request.
-        let defers = !listed.is_empty() && !mcp_deferred(&entries.list);
+        let defers = !listed.is_empty() && !mcp_deferred(&cached.entries.list);
         let saved = if defers {
-            deferred_saving(
-                &v,
-                &opened.turn.context,
-                &self.0.mcp.latest(&opened.plan.id),
-            )
+            deferred_saving(&v, &opened.turn.context, &self.0.mcp.latest(&id))
         } else {
             0
         };
         let compact = compaction_before(
             &v,
-            &opened.plan.id,
             &opened.turn.context,
-            &format!("{}{listed}{changed}{text}", opened.plan.notes),
+            &cached.entries.list[from..],
+            &format!("{}{listed}{changed_note}{text}", opened.plan.notes),
             saved,
+        );
+        if compact {
+            opened.cached = Some(cached);
+            return Ok(AfterOffer::Compact { opened, defers });
+        }
+        let (started, cached) = self.commit_user_message_locked(
+            &mut v,
+            opened,
+            offer,
+            text,
+            Some((conversation, cached, listed, changed_note)),
         )?;
-        Ok(CompactionPlan { compact, defers })
+        *changed = true;
+        Ok(AfterOffer::Committed { started, cached })
     }
 
     fn commit_user_message(
         &self,
         vault: &SharedVault,
+        env: &dyn AiEnv,
         opened: OpenedTurn,
         offer: &Offer,
         text: &str,
-    ) -> AppResult<AiSendStarted> {
+    ) -> AppResult<(AiSendStarted, Option<CachedEntries>)> {
+        let committed = {
+            let mut v = unlocked(vault)?;
+            // Stopped, or replaced by a newer message, while the servers started or the context
+            // was compacted: the message is not stored, and a new conversation is not created.
+            // Checked under the guard a stop takes, like every write.
+            if opened.turn.cancel.is_cancelled() {
+                return Err(stopped_before_send());
+            }
+            self.commit_user_message_locked(&mut v, opened, offer, text, None)?
+        };
+        env.changed();
+        Ok(committed)
+    }
+
+    fn commit_user_message_locked(
+        &self,
+        v: &mut Vault,
+        opened: OpenedTurn,
+        offer: &Offer,
+        text: &str,
+        preloaded: Option<(AiConversation, CachedEntries, String, String)>,
+    ) -> AppResult<(AiSendStarted, Option<CachedEntries>)> {
         let OpenedTurn {
             turn,
             plan:
@@ -475,37 +527,62 @@ impl AiManager {
                     created,
                     ..
                 },
+            mut cached,
         } = opened;
-        let mut v = unlocked(vault)?;
-        // Stopped, or replaced by a newer message, while the servers started or the context
-        // was compacted: the message is not stored, and a new conversation is not created.
-        // Checked under the guard a stop takes, like every write.
-        if turn.cancel.is_cancelled() {
-            return Err(stopped_before_send());
-        }
-        if let Some(conversation) = created {
-            v.put(Some(&id), Item::AiConversation(conversation))?;
-        }
+        let is_new = created.is_some();
+        let (mut conversation, mut cached, pre_mcp) = match preloaded {
+            Some((conversation, cached, listed, changed_note)) => {
+                (conversation, cached, Some((listed, changed_note)))
+            }
+            None => {
+                let conversation = match created {
+                    Some(conversation) => {
+                        v.put(Some(&id), Item::AiConversation(conversation.clone()))?;
+                        conversation
+                    }
+                    None => find_conversation(v, &id)?,
+                };
+                let cached = if is_new {
+                    CachedEntries::from_parts(Entries::empty(), v.ai_entries_stamp(&id))
+                } else {
+                    match cached.take() {
+                        Some(mut c) => {
+                            c.sync(v, &id)?;
+                            c
+                        }
+                        None => CachedEntries::load(v, &id)?,
+                    }
+                };
+                (conversation, cached, None)
+            }
+        };
         // The list of deferred MCP tools, when the model has not seen it, read after a
         // compaction, whose summary leaves it out; or the servers whose tools came or went.
         // Also the memories of where the message is, which a summary of where the conversation
         // was can leave out too.
-        let (listed, changed, notes) = {
-            let conversation = find_conversation(&v, &id)?;
-            let entries = Entries::load(&v, &id)?;
+        let (listed, changed_note, notes) = {
             let place = match &moved_to {
                 Some(to) => memory_place(
-                    &v,
+                    v,
                     to.host_id.as_deref(),
                     to.quick_target.as_ref(),
                     to.local.as_deref(),
                 ),
-                None => conversation_memory_place(&v, &conversation),
+                None => conversation_memory_place(v, &conversation),
             };
-            let notes = with_place_memories(&v, &entries.list, &notes, place.as_ref());
-            let from = entries.context_from(conversation.context_start.as_deref());
-            let listed = mcp_note(&v, &turn.context, &entries.list, from, offer);
-            let deferred = mcp_deferred(&entries.list);
+            let notes = with_place_memories(v, &cached.entries.list, &notes, place.as_ref());
+            let (listed, changed_note) = match pre_mcp {
+                Some(pair) => pair,
+                None => {
+                    let from = cached
+                        .entries
+                        .context_from(conversation.context_start.as_deref());
+                    let listed = mcp_note(v, &turn.context, &cached.entries.list, from, offer);
+                    let changed_note = mcp_change_note(&cached.entries.list, offer, &listed);
+                    (listed, changed_note)
+                }
+            };
+            let deferred = mcp_deferred(&cached.entries.list);
             if !listed.is_empty() && !deferred {
                 tracing::info!(
                     conversation_id = %id,
@@ -519,17 +596,17 @@ impl AiManager {
             if deferred || !listed.is_empty() {
                 self.0.mcp.record_offer(&id, offer.clone());
             }
-            let changed = mcp_change_note(&entries.list, offer, &listed);
-            (listed, changed, notes)
+            (listed, changed_note, notes)
         };
         // Hatoba's notes come before what the panel sent.
-        let text = format!("{notes}{listed}{changed}{text}");
+        let text = format!("{notes}{listed}{changed_note}{text}");
         let entry = match came_from {
             Some(came_from) => AiEntry::user_from(now_ms(), text, came_from),
             None => AiEntry::user(now_ms(), text),
         };
-        let entry_id = append(&mut v, &id, &entry)?;
-        let mut conversation = find_conversation(&v, &id)?;
+        let entry_id = append(v, &id, &entry)?;
+        let user_entry = entry_view(&entry_id, &entry);
+        cached.push(entry_id, entry, v.ai_entries_stamp(&id));
         let before = conversation.clone();
         // The conversation keeps the level of its last message.
         conversation.effort = turn.context.effort.map(Into::into);
@@ -543,10 +620,13 @@ impl AiManager {
         if conversation != before {
             v.put(Some(&id), Item::AiConversation(conversation.clone()))?;
         }
-        Ok(AiSendStarted {
-            conversation: conversation_view(&v, &id, &conversation),
-            user_entry: entry_view(&entry_id, &entry),
-        })
+        Ok((
+            AiSendStarted {
+                conversation: conversation_view(v, &id, &conversation),
+                user_entry,
+            },
+            Some(cached),
+        ))
     }
 
     /// A conversation that ends with the model's answer has nothing to retry: the request would
@@ -578,9 +658,16 @@ impl AiManager {
         if stored {
             env.changed();
         }
-        let (turn, compact) = registered?;
+        let (turn, compact, cached) = registered?;
         tracing::info!(conversation_id = %conversation_id, "AI turn retried");
-        Ok(self.task(vault.clone(), env, conversation_id, turn, compact))
+        Ok(self.task(
+            vault.clone(),
+            env,
+            conversation_id,
+            turn,
+            compact,
+            Some(cached),
+        ))
     }
 
     fn open_retry_locked(
@@ -591,13 +678,13 @@ impl AiManager {
         server_id: Option<String>,
         sink: Arc<dyn EventSink>,
         stored: &mut bool,
-    ) -> AppResult<(Arc<Turn>, bool)> {
+    ) -> AppResult<(Arc<Turn>, bool, CachedEntries)> {
         let mut v = unlocked(vault)?;
         let mut conversation = find_conversation(&v, conversation_id)?;
         self.not_reverting(conversation_id)?;
-        let cancelled = self.stop_locked(&mut v, conversation_id);
+        let mut entries = Entries::load(&v, conversation_id)?;
+        let cancelled = self.stop_locked_with(&mut v, conversation_id, &mut entries);
         *stored = !cancelled.is_empty();
-        let entries = Entries::load(&v, conversation_id)?;
         let from = entries.context_from(conversation.context_start.as_deref());
         if nothing_to_send(&entries.list[from..]) {
             return Err(AppError::invalid(
@@ -615,12 +702,13 @@ impl AiManager {
             )?;
             *stored = true;
         }
-        let compact = compaction_before(&v, conversation_id, &context, "", 0)?;
+        let compact = compaction_before(&v, &context, &entries.list[from..], "", 0);
+        let stamp = v.ai_entries_stamp(conversation_id);
         let turn = self.register(conversation_id, context, server_id, sink);
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
-        Ok((turn, compact))
+        Ok((turn, compact, CachedEntries::from_parts(entries, stamp)))
     }
 
     fn task(
@@ -630,6 +718,7 @@ impl AiManager {
         conversation_id: String,
         turn: Arc<Turn>,
         compact: bool,
+        cached: Option<CachedEntries>,
     ) -> TurnTask {
         let manager = self.clone();
         Box::pin(async move {
@@ -652,7 +741,7 @@ impl AiManager {
                         );
                     }
                     manager
-                        .turn_loop(&vault, env.as_ref(), &conversation_id, &turn)
+                        .turn_loop(&vault, env.as_ref(), &conversation_id, &turn, cached)
                         .await
                 }
             };
@@ -668,10 +757,11 @@ impl AiManager {
         env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
+        mut cached: Option<CachedEntries>,
     ) -> AiTurnEndReason {
         loop {
             let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
-            let request = match prepare(vault, env, conversation_id, turn, &offer) {
+            let request = match prepare(vault, env, conversation_id, turn, &offer, &mut cached) {
                 Ok(request) => request,
                 Err(halt) => return halted(turn, conversation_id, halt),
             };
@@ -901,6 +991,7 @@ fn store_response(
         guard(&turn.streamed).take();
         let entry = AiEntry::assistant(now_ms(), response);
         let entry_id = append(&mut v, conversation_id, &entry)?;
+        *guard(&turn.response) = Some(entry_id.clone());
         turn.emit(AiTurnEvent::Entry {
             entry: entry_view(&entry_id, &entry),
         });
@@ -986,8 +1077,7 @@ fn shared_call_ids(calls: &[ToolCall]) -> Vec<(String, usize)> {
         .collect()
 }
 
-fn edited_entry(v: &Vault, conversation_id: &str, entry_id: &str) -> AppResult<EditedEntry> {
-    let entries = Entries::load(v, conversation_id)?;
+fn edited_entry_from(entries: &Entries, entry_id: &str) -> AppResult<EditedEntry> {
     let Some(at) = entries.ids.iter().position(|id| id == entry_id) else {
         return Err(AppError::not_found("message"));
     };

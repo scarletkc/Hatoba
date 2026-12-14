@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use crate::crypto::{self, Aad, Key32, unwrap_key};
 use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID};
@@ -7,7 +5,7 @@ use crate::store::{ItemRow, KeyMeta, StoreOps, StoreTx, meta};
 use crate::sync::SyncConfig;
 use crate::sync::backend::{RemoteItem, VaultMeta};
 use crate::sync::engine::remote_row;
-use crate::vault::{Vault, decode_envelope, decode_row, seal_item};
+use crate::vault::{Unlocked, Vault, decode_envelope, decode_row, seal_item};
 use crate::vault_keys::seal_vault_check;
 use crate::vault_local::SealedLocal;
 
@@ -21,28 +19,23 @@ pub struct LocalMeta {
 }
 
 /// Rows that cannot be decrypted are logged (id only) and skipped, which is reported as `false`.
-fn refresh_item(
-    store: &impl StoreOps,
-    key: &[u8; 32],
-    items: &mut BTreeMap<String, Item>,
-    id: &str,
-) -> Result<bool> {
+fn refresh_item(store: &impl StoreOps, unlocked: &mut Unlocked, id: &str) -> Result<bool> {
     match store.item_row(id)? {
-        Some(row) => match decode_row(key, &row) {
+        Some(row) => match decode_row(&unlocked.vault_key, &row) {
             Ok(Some(item)) => {
-                items.insert(id.to_owned(), item);
+                unlocked.insert(id.to_owned(), item);
             }
             Ok(None) => {
-                items.remove(id);
+                unlocked.remove_and_zeroize(id);
             }
             Err(_) => {
                 tracing::warn!(item_id = id, "item could not be decrypted; skipping");
-                items.remove(id);
+                unlocked.remove_and_zeroize(id);
                 return Ok(false);
             }
         },
         None => {
-            items.remove(id);
+            unlocked.remove_and_zeroize(id);
         }
     }
     Ok(true)
@@ -211,11 +204,10 @@ impl Vault {
             store, unlocked, ..
         } = self;
         let unlocked = unlocked.as_mut().ok_or(Error::Locked)?;
-        let key = &unlocked.vault_key;
-        let (touched, out) = store.transaction(|tx| f(tx, key, now))?;
+        let (touched, out) = store.transaction(|tx| f(tx, &unlocked.vault_key, now))?;
         let mut skipped = 0u32;
         for id in &touched {
-            if !refresh_item(store, key, &mut unlocked.items, id)? {
+            if !refresh_item(store, unlocked, id)? {
                 skipped += 1;
             }
         }

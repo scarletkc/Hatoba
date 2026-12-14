@@ -199,6 +199,9 @@ struct Turn {
     ended: AtomicBool,
     /// A stop takes it under the vault guard and stores what the user saw.
     streamed: Mutex<Option<Streamed>>,
+    /// Entry id of the newest assistant response stored in this turn, so tool and judge checks
+    /// can read only from that response onward.
+    response: Mutex<Option<String>>,
 }
 
 struct Waiting {
