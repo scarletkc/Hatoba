@@ -143,6 +143,17 @@
   background: var(--rowsel);
 }
 
+/* Adjacent selected rows read as one block, like Finder: only its outer corners stay round. */
+.rowSelected:has(+ .rowSelected) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.rowSelected + .rowSelected {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .nameCell {
   display: flex;
   align-items: center;
