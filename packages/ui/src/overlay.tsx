@@ -93,9 +93,6 @@ export type MenuEntry = MenuItem | MenuChoice | { kind: "separator" } | { kind: 
 
 const isItem = (e: MenuEntry): e is MenuItem => e.kind === undefined || e.kind === "item";
 
-/** Taken while a menu is open; other keys, such as Delete, still reach what has the focus. */
-const MENU_KEYS = new Set(["Escape", "Enter", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
-
 export interface MenuAnchor {
   x: number;
   y: number;
@@ -172,14 +169,12 @@ export function Menu({
       if (ref.current && !ref.current.contains(target) && !anchor.trigger?.contains(target)) onClose();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (!MENU_KEYS.has(e.key)) return;
-      // The focus stays on what opened the menu, such as a list or the terminal, which would act on
-      // the same key. For Escape that is the sheet the menu opened in, which would close and drop the
-      // form's edits.
-      e.stopPropagation();
-      // An item reached with Tab is a button: Enter presses it, as Space does.
-      if (e.key === "Enter" && focus < 0 && e.target instanceof Node && ref.current?.contains(e.target)) return;
+      // The focus stays on what opened the menu, such as a list or the terminal, so the menu takes
+      // every key while it is open, as native menus do. Otherwise Delete would ask to delete the row
+      // behind it, typing would reach the shell, and Escape would close the sheet the menu opened in
+      // and drop the form's edits.
       e.preventDefault();
+      e.stopPropagation();
       if (e.key === "Escape") {
         onClose();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
