@@ -659,7 +659,7 @@ export class LiveSession {
     // Enter at a prompt adds the command, read from the screen before the shell answers.
     this.suggest.onInput(data);
     void this.io.write(sid, data).catch(() => {});
-    this.suggest.afterInputSent();
+    this.suggest.afterInputSent(data);
   }
 
   /**
