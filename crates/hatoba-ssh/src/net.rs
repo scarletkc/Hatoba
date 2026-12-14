@@ -203,6 +203,11 @@ pub async fn dial(
 /// RFC 8305 §5 Connection Attempt Delay.
 const HAPPY_EYEBALLS_DELAY: Duration = Duration::from_millis(250);
 
+/// Attempts that are not the last one are capped so a black-holed address (typically IPv6) cannot
+/// hold the result back until the whole connect budget runs out after another address has already
+/// failed with a clearer error.
+const ATTEMPT_CAP: Duration = Duration::from_secs(4);
+
 /// Interleaves address families starting with the first address's family (RFC 8305 §4).
 fn interleave_addresses(addrs: &[SocketAddr]) -> Vec<SocketAddr> {
     let Some(first) = addrs.first() else {
@@ -274,10 +279,22 @@ where
             next_idx += 1;
             last_started = idx;
             let addr = ordered[idx];
+            let capped = idx + 1 < ordered.len();
             let fut = dial(addr);
             in_flight.push(async move {
                 let started = Instant::now();
-                let res = fut.await;
+                let res = if capped {
+                    tokio::time::timeout(ATTEMPT_CAP, fut)
+                        .await
+                        .unwrap_or_else(|_| {
+                            Err(std::io::Error::new(
+                                std::io::ErrorKind::TimedOut,
+                                "connect attempt timed out",
+                            ))
+                        })
+                } else {
+                    fut.await
+                };
                 (idx, addr, started.elapsed(), res)
             });
             launch_now = false;
@@ -681,6 +698,92 @@ mod tests {
         assert!(
             gap < Duration::from_millis(100),
             "expected `c` to start immediately after `b` failed, gap was {gap:?}"
+        );
+    }
+
+    /// A black-holed address as the OS reports it: SYN retransmits until it gives up.
+    async fn os_syn_timeout() -> std::io::Result<SocketAddr> {
+        tokio::time::sleep(Duration::from_secs(21)).await;
+        Err(std::io::Error::from(std::io::ErrorKind::TimedOut))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn capped_blackhole_does_not_hide_a_refused_last_address() {
+        let blackhole: SocketAddr = "[2001:db8::1]:22".parse().unwrap();
+        let refused: SocketAddr = "192.0.2.1:22".parse().unwrap();
+
+        let started = Instant::now();
+        let err = connect_first_with(
+            &[blackhole, refused],
+            HAPPY_EYEBALLS_DELAY,
+            |addr| async move {
+                if addr == blackhole {
+                    os_syn_timeout().await
+                } else {
+                    Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
+                }
+            },
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(err.kind, SshErrorKind::Refused);
+        assert!(err.message.contains("192.0.2.1:22"), "{err}");
+        assert_eq!(started.elapsed(), ATTEMPT_CAP);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn refused_first_address_wins_over_uncapped_blackholed_last() {
+        let refused: SocketAddr = "[2001:db8::1]:22".parse().unwrap();
+        let blackhole: SocketAddr = "192.0.2.1:22".parse().unwrap();
+
+        let started = Instant::now();
+        let err = connect_first_with(
+            &[refused, blackhole],
+            HAPPY_EYEBALLS_DELAY,
+            |addr| async move {
+                if addr == refused {
+                    Err(std::io::Error::from(std::io::ErrorKind::ConnectionRefused))
+                } else {
+                    os_syn_timeout().await
+                }
+            },
+        )
+        .await
+        .unwrap_err();
+
+        assert_eq!(err.kind, SshErrorKind::Refused);
+        assert!(err.message.contains("[2001:db8::1]:22"), "{err}");
+        // The last attempt is left to the connect budget, so only the OS ends it here.
+        assert_eq!(started.elapsed(), Duration::from_secs(21));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_last_address_connects_after_earlier_attempts_are_capped() {
+        let blackhole: SocketAddr = "[2001:db8::1]:22".parse().unwrap();
+        let slow_live: SocketAddr = "192.0.2.1:22".parse().unwrap();
+
+        let started = Instant::now();
+        let (winner, rtt) = connect_first_with(
+            &[blackhole, slow_live],
+            HAPPY_EYEBALLS_DELAY,
+            |addr| async move {
+                if addr == blackhole {
+                    std::future::pending::<std::io::Result<SocketAddr>>().await
+                } else {
+                    tokio::time::sleep(Duration::from_secs(6)).await;
+                    Ok(addr)
+                }
+            },
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(winner, slow_live);
+        assert_eq!(rtt, Duration::from_secs(6));
+        assert_eq!(
+            started.elapsed(),
+            HAPPY_EYEBALLS_DELAY + Duration::from_secs(6)
         );
     }
 
