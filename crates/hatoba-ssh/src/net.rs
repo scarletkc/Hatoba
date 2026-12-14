@@ -620,7 +620,8 @@ mod tests {
         let b_started_clone = Arc::clone(&b_started);
         let a_failed_clone = Arc::clone(&a_failed);
 
-        // `a` fails only after `b` has started; `b` still gets its stagger window before `c` starts.
+        // `a` fails only after `b` has started; `b` still gets its stagger window before `c`
+        // starts.
         let (winner, _) = connect_first_with(&[a, b, c], Duration::from_millis(500), move |addr| {
             let log = Arc::clone(&attempted_clone);
             let b_started = Arc::clone(&b_started_clone);
