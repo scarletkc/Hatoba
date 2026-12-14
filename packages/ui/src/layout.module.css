@@ -266,6 +266,10 @@
   overflow-wrap: anywhere;
 }
 
+.option {
+  white-space: nowrap;
+}
+
 .emptyTitle {
   font-size: var(--text-xl);
   font-weight: 600;
