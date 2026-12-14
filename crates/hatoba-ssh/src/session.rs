@@ -6,8 +6,9 @@ use std::time::Duration;
 use bytes::Bytes;
 use russh::client::{self, Handle, Msg};
 use russh::{Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Disconnect, kex};
-use tokio::sync::{Notify, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot, watch};
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::auth::{self, AuthContext};
@@ -335,7 +336,7 @@ pub async fn connect(
     for (i, spec) in specs.iter().enumerate() {
         let known_key_types = verifier.known_key_types(spec.host, spec.port).await;
         let config = russh_config(&cfg, &known_key_types);
-        let via = jumps.last().map(|j| &j.handle);
+        let via = jumps.last().map(|j| j.handle.as_ref());
         let proxy = cfg.proxy.as_ref().filter(|_| i == 0);
         let mut hop = connect_hop(
             &config,
@@ -385,7 +386,7 @@ pub async fn connect(
         if i + 1 < total {
             jumps.push(JumpConn {
                 label: format!("{}:{}", spec.host, spec.port),
-                handle: hop.handle,
+                handle: Arc::new(hop.handle),
                 shared: hop.shared,
             });
         } else {
@@ -393,35 +394,88 @@ pub async fn connect(
         }
     }
     let hop = last.ok_or_else(|| SshError::other("no hop to connect to"))?;
-    if cfg.proxy.is_some() {
-        // The proxy's answer says little about the network (some answer before they connect),
-        // so the first hop's round trip is measured through the tunnel.
-        let first = jumps.first().map_or(&hop.handle, |j| &j.handle);
-        let started = tokio::time::Instant::now();
-        if let Ok(Ok(())) = tokio::time::timeout(PROXY_PING_TIMEOUT, first.send_ping()).await {
-            first_rtt = Some(started.elapsed());
-        }
-    }
+    let has_proxy = cfg.proxy.is_some();
+    let initial_latency = LatencyState {
+        ms: first_rtt.map(ceil_ms).unwrap_or(0),
+        pending: has_proxy,
+    };
 
     let inner = Arc::new(Inner {
-        handle: hop.handle,
+        handle: Arc::new(hop.handle),
         jumps,
         shared: hop.shared,
         exec: ExecChannels::default(),
-        latency_ms: first_rtt.map(ceil_ms).unwrap_or(0),
+        latency: watch::Sender::new(initial_latency),
+        ping_cancel: CancellationToken::new(),
         host: cfg.host,
         port: cfg.port,
         username: cfg.username,
     });
     spawn_monitor(&inner);
+    if has_proxy {
+        spawn_proxy_ping(&inner);
+    }
     Ok(SshSession { inner })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LatencyState {
+    ms: u32,
+    pending: bool,
 }
 
 struct JumpConn {
     label: String,
     /// Must stay alive for as long as the tunnel through it is used.
-    handle: Handle<ClientHandler>,
+    handle: Arc<Handle<ClientHandler>>,
     shared: Arc<SessionShared>,
+}
+
+/// The proxy's answer says little about the network (some answer before they connect), so the
+/// first hop's round trip is measured through the tunnel in the background instead of blocking
+/// `connect()`.
+fn spawn_proxy_ping(inner: &Arc<Inner>) {
+    let (first_handle, first_shared) = inner.jumps.first().map_or_else(
+        || (Arc::clone(&inner.handle), Arc::clone(&inner.shared)),
+        |j| (Arc::clone(&j.handle), Arc::clone(&j.shared)),
+    );
+    let session_shared = Arc::clone(&inner.shared);
+    let cancel = inner.ping_cancel.clone();
+    let weak = Arc::downgrade(inner);
+    tokio::spawn(async move {
+        let mut first_closed = first_shared.subscribe();
+        let mut session_closed = session_shared.subscribe();
+        let started = Instant::now();
+        let measured = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return,
+            _ = first_closed.wait_for(|c| *c) => None,
+            _ = session_closed.wait_for(|c| *c) => None,
+            res = tokio::time::timeout(PROXY_PING_TIMEOUT, first_handle.send_ping()) => {
+                // russh's `send_ping()` returns `Ok(())` even when the transport closes while
+                // awaiting the pong, so confirm the hop is still open.
+                match res {
+                    Ok(Ok(()))
+                        if !first_shared.is_closed()
+                            && !first_handle.is_closed()
+                            && !session_shared.is_closed() =>
+                    {
+                        Some(ceil_ms(started.elapsed()))
+                    }
+                    _ => None,
+                }
+            }
+        };
+        let Some(inner) = weak.upgrade() else {
+            return;
+        };
+        inner.latency.send_modify(|s| {
+            if let Some(ms) = measured {
+                s.ms = ms;
+            }
+            s.pending = false;
+        });
+    });
 }
 
 /// russh does not always call the handler when a connection dies (for
@@ -472,14 +526,21 @@ fn spawn_monitor(inner: &Arc<Inner>) {
 }
 
 struct Inner {
-    handle: Handle<ClientHandler>,
+    handle: Arc<Handle<ClientHandler>>,
     jumps: Vec<JumpConn>,
     shared: Arc<SessionShared>,
     exec: ExecChannels,
-    latency_ms: u32,
+    latency: watch::Sender<LatencyState>,
+    ping_cancel: CancellationToken,
     host: String,
     port: u16,
     username: String,
+}
+
+impl Drop for Inner {
+    fn drop(&mut self) {
+        self.ping_cancel.cancel();
+    }
 }
 
 /// The exec channels of a connection that [`SshSession::exec_output`] holds or is opening. A
@@ -588,9 +649,25 @@ impl fmt::Debug for SshSession {
 }
 
 impl SshSession {
-    /// At least 1. Through a proxy, the round trip of an SSH keepalive to the first hop.
+    /// At least 1. Through a proxy, starts at the proxy handshake duration and updates once the
+    /// background SSH keepalive ping to the first hop answers.
     pub fn latency_ms(&self) -> u32 {
-        self.inner.latency_ms
+        self.inner.latency.borrow().ms
+    }
+
+    /// Returns the measured latency once any background proxy ping has settled, or `None` while
+    /// the ping is still in flight.
+    pub fn settled_latency_ms(&self) -> Option<u32> {
+        let state = *self.inner.latency.borrow();
+        (!state.pending).then_some(state.ms)
+    }
+
+    /// Waits for any in-flight background proxy ping to finish (returning immediately for direct
+    /// connections) and yields the settled latency in milliseconds.
+    pub async fn wait_latency_ms(&self) -> u32 {
+        let mut rx = self.inner.latency.subscribe();
+        let _ = rx.wait_for(|s| !s.pending).await;
+        rx.borrow().ms
     }
 
     pub fn host(&self) -> &str {
