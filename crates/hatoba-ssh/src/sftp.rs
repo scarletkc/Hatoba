@@ -97,7 +97,8 @@ fn sftp_config() -> SftpConfig {
     // Match OpenSSH's sftp write window (64 x 32 KiB = 2 MiB in flight). Keep 32 KiB write
     // packets because without `limits@openssh.com`, russh-sftp bounds writes only by this
     // setting. Leave `max_concurrent_reads` at the default (16) because reads probe up to
-    // `max_packet_len` (256 KiB), where 64 requests would queue 16 MiB against the 30 s timeout.
+    // `max_packet_len` (256 KiB), where 64 requests would queue 16 MiB, and the timeout a transfer
+    // gets grows with its window (`transfer_timeout_secs`).
     SftpConfig {
         max_concurrent_writes: SFTP_CONCURRENT_WRITES,
         max_write_packet_len: SFTP_WRITE_PACKET_LEN,
@@ -2629,11 +2630,11 @@ mod tests {
         tokio::task::yield_now().await;
 
         cancel.cancel();
-        let ended = tokio::time::timeout(Duration::from_millis(100), waiting)
-            .await
-            .expect("a cancelled transfer stops waiting at once");
-        assert_eq!(ended.unwrap(), Err("cancelled".to_owned()));
-        assert!(!first.is_finished());
+        assert_eq!(waiting.await.unwrap(), Err("cancelled".to_owned()));
+        assert!(
+            !first.is_finished(),
+            "the cancelled one stopped waiting at once"
+        );
         first.await.unwrap().unwrap();
         next.await.unwrap().unwrap();
         assert_eq!(
@@ -2645,9 +2646,10 @@ mod tests {
         let waiting = upload("closed.bin", CancellationToken::new());
         tokio::task::yield_now().await;
         transfers.close();
-        let ended = tokio::time::timeout(Duration::from_millis(100), waiting)
+        // The turn is still held, so only the close can end the wait.
+        let ended = tokio::time::timeout(Duration::from_secs(10), waiting)
             .await
-            .expect("closing the session ends a waiting transfer at once");
+            .expect("closing the session ends a waiting transfer");
         assert_eq!(ended.unwrap(), Err("closed".to_owned()));
         drop(held);
         assert_eq!(server.file("closed.bin"), Vec::<u8>::new());

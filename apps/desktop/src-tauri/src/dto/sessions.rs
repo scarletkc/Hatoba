@@ -293,7 +293,7 @@ pub enum TransferDirection {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferState {
-    /// Behind another transfer of the same session, which run one at a time.
+    /// Not begun yet: a session's transfers run one at a time.
     Waiting,
     Running,
     Done,
