@@ -55,29 +55,34 @@
   border-radius: var(--radius-mark);
   background: var(--fill2);
   overflow: hidden;
+  isolation: isolate;
 }
 
 .fill {
   display: block;
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-mark);
   background: var(--accent);
-  transition: width var(--motion-base) var(--ease-out);
+  transition: transform var(--motion-base) var(--ease-out);
 }
 
-/* The size is not known yet: a segment slides along the track. */
+/* The size is not known yet: a 30%-wide segment slides across the track (333.333% of its own width = 100% of track). */
 .fillUnknown {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 30%;
+  transition: none;
   animation: slide 1.2s ease-in-out infinite;
 }
 
 @keyframes slide {
   from {
-    left: -30%;
+    transform: translateX(-100%);
   }
   to {
-    left: 100%;
+    transform: translateX(333.333%);
   }
 }
 

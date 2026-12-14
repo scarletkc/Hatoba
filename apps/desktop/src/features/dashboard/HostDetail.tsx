@@ -222,7 +222,10 @@ function Usage({
         aria-valuemax={100}
         aria-valuenow={Math.round(percent)}
       >
-        <div className={s.meterFill} style={{ width: `${percent}%` }} />
+        <div
+          className={s.meterFill}
+          style={{ transform: `translateX(${Math.max(0, Math.min(100, percent)) - 100}%)` }}
+        />
       </div>
     </div>
   );
