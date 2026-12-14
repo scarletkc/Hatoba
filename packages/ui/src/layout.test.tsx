@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { EmptyState, wordRuns } from "./layout";
+import { EmptyState, WordBreaks, wordRuns } from "./layout";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -67,6 +67,24 @@ describe("wordRuns", () => {
     for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
       expect(ends.filter((e) => e > at && e < at + word.length)).toEqual([]);
     }
+  });
+});
+
+describe("WordBreaks", () => {
+  it.each([
+    ["ローカル（ssh -L）、リモート（ssh -R）を使えます。", ["-L", "-R"]],
+    ["Run git push --no-verify over Wi-Fi.", ["--no-verify"]],
+  ])("keeps the options in %s whole", (text, options) => {
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() => root.render(<WordBreaks>{text}</WordBreaks>));
+    unmount = () => {
+      root.unmount();
+      host.remove();
+    };
+    expect(host.textContent).toBe(text);
+    expect([...host.querySelectorAll("span")].map((span) => span.textContent)).toEqual(options);
   });
 });
 

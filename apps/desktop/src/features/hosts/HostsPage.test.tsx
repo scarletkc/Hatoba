@@ -54,6 +54,7 @@ const { ConfirmHost, toast } = await import("@hatoba/ui");
 const { api } = await import("@/ipc/api");
 const { HostsPage } = await import("./HostsPage");
 const { useHostsUi } = await import("./ui");
+const { PROBE_INTERVAL_MS } = await import("./useHostProbe");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -331,5 +332,55 @@ describe("HostsPage clock", () => {
     expect(old.changed).toBeLessThan(rows().length);
     expect(old.rendered).toBe(old.changed);
     expect(tick(5000)).toEqual({ rendered: 0, changed: 0 });
+  });
+});
+
+describe("HostsPage host probing", () => {
+  const prefs = useApp.getState().prefs;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  });
+
+  afterEach(() => {
+    act(() => unmount?.());
+    unmount = null;
+    vi.useRealTimers();
+    clearReadouts();
+    useApp.setState({ prefs });
+  });
+
+  function probeCallsSince(from: number) {
+    return calls.slice(from).filter((name) => name === "hosts_probe").length;
+  }
+
+  it("does not probe hosts while Dashboard mode (resource usage) is active", () => {
+    const from = calls.length;
+    useApp.setState({ prefs: { ...prefs, host_probe: true, hosts_stats: true, hosts_view: "list" } });
+    mount();
+    act(() => void vi.advanceTimersByTime(PROBE_INTERVAL_MS * 2));
+    expect(probeCallsSince(from)).toBe(0);
+
+    act(() => useApp.setState({ prefs: { ...prefs, host_probe: true, hosts_stats: true, hosts_view: "cards" } }));
+    act(() => void vi.advanceTimersByTime(PROBE_INTERVAL_MS));
+    expect(probeCallsSince(from)).toBe(0);
+  });
+
+  it("probes outside Dashboard mode and stops or resumes as Dashboard mode toggles", () => {
+    const from = calls.length;
+    useApp.setState({ prefs: { ...prefs, host_probe: true, hosts_stats: true } });
+    mount();
+    expect(probeCallsSince(from)).toBe(0);
+
+    // Turning Dashboard mode off starts probing immediately and repeats on interval.
+    act(() => useApp.setState({ prefs: { ...prefs, host_probe: true, hosts_stats: false } }));
+    expect(probeCallsSince(from)).toBe(1);
+    act(() => void vi.advanceTimersByTime(PROBE_INTERVAL_MS));
+    expect(probeCallsSince(from)).toBe(2);
+
+    // Turning Dashboard mode back on clears the probe interval.
+    act(() => useApp.setState({ prefs: { ...prefs, host_probe: true, hosts_stats: true } }));
+    act(() => void vi.advanceTimersByTime(PROBE_INTERVAL_MS * 2));
+    expect(probeCallsSince(from)).toBe(2);
   });
 });

@@ -37,15 +37,15 @@ describe("McpSection", () => {
   it("gives the focus back to Add from Template when a dialog opened from its menu closes", async () => {
     const host = render(<McpSection />);
     const button = await until(() => host.querySelector<HTMLButtonElement>("button[aria-haspopup=menu]"));
-    act(() => button.click());
+    act(() => {
+      // A click focuses the button first, as it does in the app.
+      button.focus();
+      button.click();
+    });
     const item = [...document.querySelectorAll<HTMLButtonElement>("[role=menuitem]")].find(
       (x) => x.textContent === "GitHub",
     );
-    act(() => {
-      // A click focuses the menu item first, as it does in the app.
-      item?.focus();
-      item?.click();
-    });
+    act(() => item?.click());
     expect(document.querySelector("[role=menu]")).toBeNull();
     expect(document.querySelector("[role=dialog]")).not.toBeNull();
 

@@ -80,6 +80,8 @@ export function History({
   const failed = useAi((st) => st.historyFailed);
   const hosts = useAllHosts();
   const [renaming, setRenaming] = useState<string | null>(null);
+  /** The More button of the row being renamed. */
+  const renamingMore = useRef<HTMLButtonElement>(null);
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
   const [menuRow, setMenuRow] = useState<string | null>(null);
@@ -204,6 +206,7 @@ export function History({
                         if (title !== null && title.trim() && title.trim() !== c.title)
                           void renameConversation(c.id, title.trim());
                       }}
+                      returnFocus={() => renamingMore.current?.focus()}
                     />
                   ) : (
                     <div className={s.rowTitle}>
@@ -222,6 +225,7 @@ export function History({
                   </div>
                 </div>
                 <IconButton
+                  ref={renaming === c.id ? renamingMore : undefined}
                   icon="dots-three"
                   label={t("ai.history.more")}
                   className={s.more}
@@ -229,6 +233,14 @@ export function History({
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
                   onClick={(e) => showMenu(e, c, e.currentTarget)}
+                  // A held Enter or Escape acts once. After it closed the title field, its repeats come here,
+                  // where Enter would open the menu and Escape would stop the reply in the AI panel.
+                  onKeyDown={(e) => {
+                    if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  }}
                 />
               </div>
             );
@@ -359,7 +371,16 @@ function SearchResults({
   );
 }
 
-function TitleInput({ initial, onDone }: { initial: string; onDone: (title: string | null) => void }) {
+function TitleInput({
+  initial,
+  onDone,
+  returnFocus,
+}: {
+  initial: string;
+  onDone: (title: string | null) => void;
+  /** Takes the focus when Enter or Escape closes the field, which would otherwise drop it to the page. */
+  returnFocus: () => void;
+}) {
   const t = useT();
   const ref = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -368,10 +389,12 @@ function TitleInput({ initial, onDone }: { initial: string; onDone: (title: stri
     ref.current?.focus();
     ref.current?.select();
   }, []);
-  const finish = (v: string | null) => {
+  const finish = (v: string | null, byKey: boolean) => {
     if (done.current) return;
     done.current = true;
     onDone(v);
+    // After `done` is set, so the blur this causes doesn't save what Escape cancelled.
+    if (byKey) returnFocus();
   };
   return (
     <input
@@ -382,15 +405,15 @@ function TitleInput({ initial, onDone }: { initial: string; onDone: (title: stri
       aria-label={t("ai.history.renameLabel")}
       onChange={(e) => setValue(e.target.value)}
       onClick={(e) => e.stopPropagation()}
-      onBlur={() => finish(value)}
+      onBlur={() => finish(value, false)}
       onKeyDown={(e) => {
         e.stopPropagation();
         if (e.key === "Enter" && !isImeEvent(e)) {
           e.preventDefault();
-          finish(value);
+          finish(value, true);
         } else if (e.key === "Escape") {
           e.preventDefault();
-          finish(null);
+          finish(null, true);
         }
       }}
     />

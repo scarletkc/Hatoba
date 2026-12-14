@@ -39,6 +39,11 @@
   font-size: var(--text-md);
 }
 
+/* The menu has the focus while it is open; its highlight shows where the keys go. */
+.menu:focus-visible {
+  outline: none;
+}
+
 .menuItem {
   display: flex;
   align-items: center;
