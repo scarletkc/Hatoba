@@ -455,8 +455,10 @@ pub async fn vault_restore_from_cloud(
 
 #[tauri::command]
 #[specta::specta]
-pub fn vault_export_backup(state: State<'_, AppState>, path: String) -> AppResult<()> {
-    state.with_unlocked(|v| Ok(v.export_backup(std::path::Path::new(&path))?))
+pub async fn vault_export_backup(state: State<'_, AppState>, path: String) -> AppResult<()> {
+    state
+        .with_unlocked_blocking(move |v| Ok(v.export_backup(std::path::Path::new(&path))?))
+        .await
 }
 
 /// The old one stops working everywhere once synced.
@@ -512,8 +514,9 @@ pub async fn biometric_enable(
 
 #[tauri::command]
 #[specta::specta]
-pub fn biometric_disable(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
-    biometric::remove(&app, state.secrets.as_ref())
+pub async fn biometric_disable(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    let secrets = Arc::clone(&state.secrets);
+    blocking(move || biometric::remove(&app, secrets.as_ref())).await
 }
 
 /// Requires the master password as a fresh confirmation, like Windows Hello. A new PIN needs the
@@ -550,33 +553,41 @@ pub async fn pin_enable(
 
 #[tauri::command]
 #[specta::specta]
-pub fn pin_disable(state: State<'_, AppState>) -> AppResult<()> {
-    state.vault().clear_pin()?;
-    forget_stored_pin(&state);
-    Ok(())
+pub async fn pin_disable(app: AppHandle) -> AppResult<()> {
+    blocking(move || {
+        let state = crate::state::state(&app);
+        state.vault().clear_pin()?;
+        forget_stored_pin(&state);
+        Ok(())
+    })
+    .await
 }
 
 /// On, the vault key it wraps goes to the OS credential store; off, it is removed there.
 #[tauri::command]
 #[specta::specta]
-pub fn pin_set_persist(state: State<'_, AppState>, persist: bool) -> AppResult<()> {
-    let wrapped = state.vault().set_pin_persist(persist)?;
-    match wrapped {
-        Some(wrapped) => {
-            let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-            if let Err(e) = state.secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped) {
-                drop(_guard);
-                if let Err(undo) = state.vault().set_pin_persist(false) {
-                    tracing::warn!(
-                        "could not record that the PIN needs the master password after a restart: {undo}"
-                    );
+pub async fn pin_set_persist(app: AppHandle, persist: bool) -> AppResult<()> {
+    blocking(move || {
+        let state = crate::state::state(&app);
+        let wrapped = state.vault().set_pin_persist(persist)?;
+        match wrapped {
+            Some(wrapped) => {
+                let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                if let Err(e) = state.secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped) {
+                    drop(_guard);
+                    if let Err(undo) = state.vault().set_pin_persist(false) {
+                        tracing::warn!(
+                            "could not record that the PIN needs the master password after a restart: {undo}"
+                        );
+                    }
+                    return Err(e.into());
                 }
-                return Err(e.into());
             }
+            None => forget_stored_pin(&state),
         }
-        None => forget_stored_pin(&state),
-    }
-    Ok(())
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]

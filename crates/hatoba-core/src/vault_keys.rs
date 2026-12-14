@@ -313,6 +313,8 @@ impl Vault {
         self.arm_pin(&vault_key);
         // Replacing `Some(old)` drops it, which wipes it.
         self.unlocked = Some(Unlocked { vault_key, items });
+        self.unlocked_flag
+            .store(true, std::sync::atomic::Ordering::Release);
         Ok(())
     }
 
@@ -390,6 +392,8 @@ impl Vault {
 
     /// The vault key wrapped by the PIN stays, so the PIN can unlock again.
     pub fn lock(&mut self) {
+        self.unlocked_flag
+            .store(false, std::sync::atomic::Ordering::Release);
         self.unlocked = None;
     }
 
@@ -988,5 +992,40 @@ mod tests {
         let row = vault.store.item_row(&id).unwrap().unwrap();
         assert_eq!(row.envelope.as_deref(), Some(envelope.as_str()));
         assert!(!row.deleted && !row.dirty);
+    }
+
+    #[test]
+    fn unlocked_flag_tracks_every_lock_and_unlock_transition() {
+        use std::sync::atomic::Ordering;
+
+        let mut vault = Vault::open_in_memory().unwrap();
+        let flag = vault.unlocked_flag();
+        assert!(!flag.load(Ordering::Acquire));
+
+        let code = vault
+            .create_with_params(PW, KdfParams::for_tests())
+            .unwrap();
+        assert!(flag.load(Ordering::Acquire));
+
+        vault.set_pin("2468", false).unwrap();
+        vault.lock();
+        assert!(!flag.load(Ordering::Acquire));
+
+        vault.unlock_with_pin("2468", None).unwrap();
+        assert!(flag.load(Ordering::Acquire));
+
+        vault.lock();
+        assert!(!flag.load(Ordering::Acquire));
+
+        vault.unlock(PW).unwrap();
+        assert!(flag.load(Ordering::Acquire));
+
+        vault.lock();
+        assert!(!flag.load(Ordering::Acquire));
+
+        vault
+            .recover(&code.to_string(), "another-password")
+            .unwrap();
+        assert!(flag.load(Ordering::Acquire));
     }
 }

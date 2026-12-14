@@ -80,22 +80,24 @@ pub fn remember(v: &mut Vault, target: &QuickTarget) -> AppResult<()> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn recent_targets_list(state: State<'_, AppState>) -> AppResult<Vec<QuickTarget>> {
-    state.with_unlocked(|v| load(v))
+pub async fn recent_targets_list(state: State<'_, AppState>) -> AppResult<Vec<QuickTarget>> {
+    state.with_unlocked_blocking(|v| load(v)).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn recent_target_remove(
+pub async fn recent_target_remove(
     state: State<'_, AppState>,
     target: QuickTarget,
 ) -> AppResult<Vec<QuickTarget>> {
-    state.with_unlocked(|v| {
-        let mut list = load(v)?;
-        list.retain(|t| !same(t, &target));
-        store(v, &list)?;
-        Ok(list)
-    })
+    state
+        .with_unlocked_blocking(move |v| {
+            let mut list = load(v)?;
+            list.retain(|t| !same(t, &target));
+            store(v, &list)?;
+            Ok(list)
+        })
+        .await
 }
 
 #[cfg(test)]

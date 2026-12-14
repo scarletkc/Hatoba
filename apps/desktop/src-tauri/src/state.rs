@@ -1,5 +1,6 @@
 //! Process-wide state managed by Tauri. Secrets only ever live here, in Rust (spec §3.2).
 
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use std::time::Instant;
@@ -46,6 +47,8 @@ pub struct AppState {
     pub edits: RemoteEdits,
     pub mica: bool,
     pub lock_policy: LockPolicy,
+    unlocked: Arc<AtomicBool>,
+    ui_zoom: AtomicU32,
     last_activity: Mutex<Instant>,
 }
 
@@ -57,6 +60,8 @@ impl AppState {
         // On macOS, MCP stdio servers get the login shell's PATH, which an app started from the
         // Dock lacks.
         mcp.set_default_path(crate::platform::login_shell::default_path);
+        let unlocked = vault.unlocked_flag();
+        let ui_zoom = crate::prefs::read(&vault).ok().map_or(100, |p| p.ui_zoom);
         let vault = Arc::new(Mutex::new(vault));
         hatoba_assistant::ai::chatgpt::install(&vault);
         Self {
@@ -78,6 +83,8 @@ impl AppState {
             edits: RemoteEdits::default(),
             mica,
             lock_policy: LockPolicy::default(),
+            unlocked,
+            ui_zoom: AtomicU32::new(ui_zoom),
             last_activity: Mutex::new(Instant::now()),
         }
     }
@@ -99,6 +106,48 @@ impl AppState {
     pub fn with_unlocked<R>(&self, f: impl FnOnce(&mut Vault) -> AppResult<R>) -> AppResult<R> {
         let mut vault = self.require_unlocked()?;
         f(&mut vault)
+    }
+
+    pub async fn vault_blocking<R: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
+    ) -> AppResult<R> {
+        let vault = Arc::clone(&self.vault);
+        blocking(move || {
+            let mut guard = vault.lock_unpoisoned();
+            f(&mut guard)
+        })
+        .await
+    }
+
+    pub async fn with_unlocked_blocking<R: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
+    ) -> AppResult<R> {
+        let vault = Arc::clone(&self.vault);
+        blocking(move || {
+            let mut guard = vault.lock_unpoisoned();
+            if !guard.is_unlocked() {
+                return Err(AppError::locked());
+            }
+            f(&mut guard)
+        })
+        .await
+    }
+
+    /// Lock-free check for window events on the main thread.
+    pub fn is_unlocked(&self) -> bool {
+        self.unlocked.load(Ordering::Acquire)
+    }
+
+    /// Cached device-local zoom preference so window events never lock the vault mutex.
+    /// `prefs_save` writes both; every other writer of the local prefs keeps the stored `ui_zoom`.
+    pub fn ui_zoom(&self) -> u32 {
+        self.ui_zoom.load(Ordering::Relaxed)
+    }
+
+    pub fn set_ui_zoom(&self, percent: u32) {
+        self.ui_zoom.store(percent, Ordering::Relaxed);
     }
 
     pub fn touch_activity(&self) {
@@ -137,4 +186,68 @@ pub async fn blocking<R: Send + 'static>(
     tauri::async_runtime::spawn_blocking(f)
         .await
         .map_err(|e| AppError::internal(format!("background task failed: {e}")))?
+}
+
+#[cfg(test)]
+mod tests {
+    use hatoba_core::{KdfParams, Vault};
+
+    use super::*;
+    use crate::error::ErrorCode;
+
+    const PW: &str = "correct horse battery staple";
+
+    #[test]
+    fn atomics_read_without_waiting_for_the_vault_mutex() {
+        let mut vault = Vault::open_in_memory().unwrap();
+        vault.set_local_prefs(r#"{"ui_zoom":125}"#).unwrap();
+        let state = AppState::new(vault, false);
+
+        // Hold the vault mutex on the current thread while reading both atomics.
+        {
+            let mut guard = state.vault();
+            assert!(!state.is_unlocked());
+            assert_eq!(state.ui_zoom(), 125);
+
+            guard
+                .create_with_params(PW, KdfParams::for_tests())
+                .unwrap();
+            assert!(state.is_unlocked());
+
+            state.set_ui_zoom(150);
+            assert_eq!(state.ui_zoom(), 150);
+
+            guard.lock();
+            assert!(!state.is_unlocked());
+        }
+    }
+
+    #[tokio::test]
+    async fn blocking_helpers_run_off_the_caller_thread_and_check_lock_state() {
+        let vault = Vault::open_in_memory().unwrap();
+        let state = AppState::new(vault, false);
+
+        let err = state.with_unlocked_blocking(|_| Ok(())).await.unwrap_err();
+        assert_eq!(err.code, ErrorCode::Locked);
+
+        let caller = std::thread::current().id();
+        let worker = state
+            .vault_blocking(|v| {
+                v.create_with_params(PW, KdfParams::for_tests())?;
+                Ok(std::thread::current().id())
+            })
+            .await
+            .unwrap();
+        assert_ne!(worker, caller);
+        assert!(state.is_unlocked());
+
+        let unlocked_worker = state
+            .with_unlocked_blocking(|v| {
+                assert!(v.is_unlocked());
+                Ok(std::thread::current().id())
+            })
+            .await
+            .unwrap();
+        assert_ne!(unlocked_worker, caller);
+    }
 }

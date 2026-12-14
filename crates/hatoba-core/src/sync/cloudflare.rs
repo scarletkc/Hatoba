@@ -457,4 +457,32 @@ mod tests {
         let accounts: Vec<String> = client.list("/accounts?direction=asc", 50).await.unwrap();
         assert_eq!(accounts, ["acc-1"]);
     }
+
+    #[tokio::test]
+    async fn advertises_gzip_and_decodes_gzipped_cloudflare_responses() {
+        use std::io::Write;
+        let server = MockServer::start().await;
+        let raw = serde_json::to_vec(&json!({ "success": true, "result": ["db-1"] })).unwrap();
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(&raw).unwrap();
+        let gz = enc.finish().unwrap();
+
+        Mock::given(method("GET"))
+            .and(path("/client/v4/dbs"))
+            .and(header("accept-encoding", "gzip"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-encoding", "gzip")
+                    .set_body_raw(gz, "application/json"),
+            )
+            .mount(&server)
+            .await;
+
+        let client = CfClient::new(&format!("{}/client/v4", server.uri()), "tok").unwrap();
+        let dbs: Vec<String> = client
+            .call(Method::GET, "/dbs", CfBody::Empty)
+            .await
+            .unwrap();
+        assert_eq!(dbs, ["db-1"]);
+    }
 }

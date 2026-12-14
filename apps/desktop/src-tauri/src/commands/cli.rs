@@ -9,7 +9,7 @@ use crate::dto::{CliActivity, CliCommandView};
 use crate::error::{AppError, AppResult};
 use crate::launch;
 use crate::platform;
-use crate::state::AppState;
+use crate::state::{AppState, blocking};
 
 /// Kept in the local prefs beside the `LocalPrefs` fields, which leave it alone (`merge_prefs`), so
 /// only `cli_command_set` writes it.
@@ -21,14 +21,16 @@ const ACCESS_PREF: &str = "cli_access";
 /// unlock.
 #[tauri::command]
 #[specta::specta]
-pub fn launch_take(state: State<'_, AppState>) -> AppResult<Vec<Vec<String>>> {
-    state.with_unlocked(|_| Ok(launch::QUEUE.take()))
+pub async fn launch_take(state: State<'_, AppState>) -> AppResult<Vec<Vec<String>>> {
+    state
+        .with_unlocked_blocking(|_| Ok(launch::QUEUE.take()))
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn cli_command_get(state: State<'_, AppState>) -> AppResult<CliCommandView> {
-    view(&state.vault())
+pub async fn cli_command_get(state: State<'_, AppState>) -> AppResult<CliCommandView> {
+    state.vault_blocking(|v| view(v)).await
 }
 
 /// On macOS this may wait for an administrator's password.
@@ -71,14 +73,12 @@ pub async fn cli_access_set(
 
 #[tauri::command]
 #[specta::specta]
-pub fn cli_activity_list(state: State<'_, AppState>) -> AppResult<Vec<CliActivity>> {
-    state.with_unlocked(|_| Ok(state.cli.activity()))
-}
-
-async fn blocking(f: impl FnOnce() -> AppResult<()> + Send + 'static) -> AppResult<()> {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))?
+pub async fn cli_activity_list(app: AppHandle) -> AppResult<Vec<CliActivity>> {
+    blocking(move || {
+        let state = crate::state::state(&app);
+        state.with_unlocked(|_| Ok(state.cli.activity()))
+    })
+    .await
 }
 
 /// The `hatoba-cli` skill shipped with this version of Hatoba.

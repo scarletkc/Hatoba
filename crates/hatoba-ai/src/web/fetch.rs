@@ -495,15 +495,26 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
     })
 }
 
+fn parse_html(html: &str) -> Rc<Node> {
+    use html5ever::tendril::TendrilSink;
+    use html5ever::tree_builder::TreeBuilderOpts;
+    use html5ever::{ParseOpts, parse_document};
+
+    let opts = ParseOpts {
+        tree_builder: TreeBuilderOpts {
+            scripting_enabled: true,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    parse_document(markup5ever_rcdom::RcDom::default(), opts)
+        .one(html)
+        .document
+}
+
 fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
     let converter = markdown_converter();
-    let Ok(tree) = converter.html_to_tree(html) else {
-        return Converted {
-            markdown: document_text(html),
-            title: None,
-            part: PagePart::Whole,
-        };
-    };
+    let tree = parse_html(html);
     let title = page_title(&tree);
     let (depth, elements) = dom_size(&tree);
     if depth > MAX_DOM_DEPTH {
@@ -517,17 +528,20 @@ fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
     let main = (!full_page && elements <= extract::MAX_ELEMENTS)
         .then(|| extract::main_content(html, url.as_str()))
         .flatten()
-        .and_then(|main| converter.html_to_tree(&main).ok())
-        .map(|main| {
+        .and_then(|main| {
+            let main = parse_html(&main);
             absolute_links(&main, &base);
-            converter.tree_to_markdown(&main)
+            converter.convert(&main).ok()
         })
         .filter(|markdown| markdown.chars().count() >= MIN_MAIN_CHARS);
     let (markdown, part) = match main {
         Some(markdown) => (markdown, PagePart::Main),
         None => {
             absolute_links(&tree, &base);
-            (converter.tree_to_markdown(&tree), PagePart::Whole)
+            let markdown = converter
+                .convert(&tree)
+                .unwrap_or_else(|_| document_text(html));
+            (markdown, PagePart::Whole)
         }
     };
     Converted {
@@ -545,56 +559,96 @@ fn markdown_converter() -> htmd::HtmlToMarkdown {
             "title", "script", "style", "noscript", "template", "svg", "canvas", "iframe",
             "object", "embed", "link", "meta",
         ])
-        // Inline `data:` images would flood the page with base64; keep their alt text only.
+        .add_handler(vec!["img"], |_: &dyn Handlers, element: &htmd::Element| {
+            image(element.node).map(Into::into)
+        })
         .add_handler(
-            vec!["img"],
-            |handlers: &dyn Handlers, element: htmd::Element| {
-                let attr = |name: &str| {
-                    element
-                        .attrs
-                        .iter()
-                        .find(|a| &*a.name.local == name)
-                        .map(|a| a.value.to_string())
-                };
-                if attr("src").is_some_and(|src| src.trim_start().starts_with("data:")) {
-                    Some(attr("alt").unwrap_or_default().into())
-                } else {
-                    handlers.fallback(element)
-                }
-            },
+            vec!["a"],
+            |handlers: &dyn Handlers, element: &htmd::Element| Some(link(handlers, element)),
         )
         // htmd drops the line breaks that end the per-line `<span>`s highlighters wrap code in.
-        .add_handler(vec!["pre"], |_: &dyn Handlers, element: htmd::Element| {
+        .add_handler(vec!["pre"], |_: &dyn Handlers, element: &htmd::Element| {
             Some(code_block(element.node).into())
         })
         .build()
 }
 
-fn code_block(pre: &Rc<Node>) -> String {
+/// Written here rather than by htmd for its destination; see [`destination`].
+fn image(img: &htmd::node::Node<'_>) -> Option<String> {
+    let src = img.attr("src")?;
+    let alt = img
+        .attr("alt")
+        .map(|alt| one_line(&alt))
+        .unwrap_or_default();
+    // Inline `data:` images would flood the page with base64; keep their alt text only.
+    if src.trim_start().starts_with("data:") {
+        return Some(alt);
+    }
+    let alt = alt.replace('[', "\\[").replace(']', "\\]");
+    Some(format!(
+        "![{alt}]({})",
+        destination(&src, img.attr("title").as_deref())
+    ))
+}
+
+fn link(
+    handlers: &dyn htmd::element_handler::Handlers,
+    element: &htmd::Element,
+) -> htmd::element_handler::HandlerResult {
+    use htmd::element_handler::{Context, ContextKind};
+
+    let Some(href) = element.node.attr("href") else {
+        return handlers.walk_children(element.node, element.context);
+    };
+    let text = handlers.walk_children_content(
+        element.node,
+        Context {
+            kind: ContextKind::Inline,
+            ..element.context
+        },
+    );
+    // One line: the blank line between a card link's blocks would end the link. Trailing
+    // whitespace moves outside, as htmd 0.5 did, so the next word does not join the link.
+    let after = if text.ends_with(char::is_whitespace) {
+        " "
+    } else {
+        ""
+    };
+    let title = element.node.attr("title");
+    format!(
+        "[{}]({}){after}",
+        one_line(&text),
+        destination(&href, title.as_deref())
+    )
+    .into()
+}
+
+/// The URL as the page has it. The model copies URLs out of the Markdown verbatim, and the
+/// backslashes htmd 0.6 puts before `&` and `\` would end up in the next URL it fetches.
+fn destination(url: &str, title: Option<&str>) -> String {
+    let mut out = if url.contains([' ', '(', ')']) {
+        format!("<{url}>")
+    } else {
+        url.to_owned()
+    };
+    if let Some(title) = title.map(one_line).filter(|t| !t.is_empty()) {
+        out.push_str(&format!(" \"{}\"", title.replace('"', "\\\"")));
+    }
+    out
+}
+
+fn one_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn code_block(pre: &htmd::node::Node<'_>) -> String {
     let mut text = String::new();
     let mut language = None;
-    let mut stack = vec![Rc::clone(pre)];
-    while let Some(node) = stack.pop() {
-        match &node.data {
-            NodeData::Text { contents } => text.push_str(&contents.borrow()),
-            NodeData::Element { name, attrs, .. } => {
-                match &*name.local {
-                    "button" | "script" | "style" | "template" => continue,
-                    "br" => text.push('\n'),
-                    _ => {}
-                }
-                if language.is_none() {
-                    language = attrs
-                        .borrow()
-                        .iter()
-                        .find(|a| &*a.name.local == "class")
-                        .and_then(|a| class_language(&a.value));
-                }
-                stack.extend(node.children.borrow().iter().rev().cloned());
-            }
-            _ => {}
-        }
-    }
+    collect_code(pre, &mut text, &mut language);
     let code = text.strip_suffix('\n').unwrap_or(&text);
     let longest = code.split(|c| c != '`').map(str::len).max().unwrap_or(0);
     let fence = "`".repeat(longest.max(2) + 1);
@@ -602,6 +656,32 @@ fn code_block(pre: &Rc<Node>) -> String {
         "\n\n{fence}{}\n{code}\n{fence}\n\n",
         language.unwrap_or_default()
     )
+}
+
+fn collect_code(node: &htmd::node::Node<'_>, text: &mut String, language: &mut Option<String>) {
+    use htmd::node::NodeType;
+
+    match node.node_type() {
+        NodeType::Text => {
+            if let Some(contents) = node.text() {
+                text.push_str(&contents);
+            }
+        }
+        NodeType::Element => {
+            match node.tag_name() {
+                Some("button" | "script" | "style" | "template") => return,
+                Some("br") => text.push('\n'),
+                _ => {}
+            }
+            if language.is_none() {
+                *language = node.attr("class").and_then(|c| class_language(&c));
+            }
+            for child in node.children().iter() {
+                collect_code(&child, text, language);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn class_language(class: &str) -> Option<String> {

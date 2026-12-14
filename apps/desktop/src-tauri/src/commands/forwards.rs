@@ -6,7 +6,7 @@ use super::hosts::MAX_NAME_CHARS;
 use crate::dto::{ConnectionsEvent, ForwardInput, ForwardOptions, ForwardView};
 use crate::error::{AppError, AppResult};
 use crate::ssh::Overrides;
-use crate::state::AppState;
+use crate::state::{AppState, blocking};
 use crate::{connection, sync};
 
 fn view(id: &str, f: &PortForward) -> ForwardView {
@@ -25,14 +25,17 @@ fn view(id: &str, f: &PortForward) -> ForwardView {
 
 #[tauri::command]
 #[specta::specta]
-pub fn forwards_list_all(state: State<'_, AppState>) -> AppResult<Vec<ForwardView>> {
-    state.with_unlocked(|v| {
-        let mut list: Vec<ForwardView> = v.forwards().iter().map(|(id, f)| view(id, f)).collect();
-        list.sort_by(|a, b| {
-            (&a.host_id, a.bind_port, a.dest_port).cmp(&(&b.host_id, b.bind_port, b.dest_port))
-        });
-        Ok(list)
-    })
+pub async fn forwards_list_all(state: State<'_, AppState>) -> AppResult<Vec<ForwardView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut list: Vec<ForwardView> =
+                v.forwards().iter().map(|(id, f)| view(id, f)).collect();
+            list.sort_by(|a, b| {
+                (&a.host_id, a.bind_port, a.dest_port).cmp(&(&b.host_id, b.bind_port, b.dest_port))
+            });
+            Ok(list)
+        })
+        .await
 }
 
 /// An address as it is listened on or connected to: an IPv6 literal typed as ssh writes it, in
@@ -48,12 +51,8 @@ fn unbracketed(address: &str) -> &str {
 
 #[tauri::command]
 #[specta::specta]
-pub fn forward_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    input: ForwardInput,
-) -> AppResult<ForwardView> {
-    let name = input.name.trim();
+pub async fn forward_save(app: AppHandle, input: ForwardInput) -> AppResult<ForwardView> {
+    let name = input.name.trim().to_owned();
     if name.chars().count() > MAX_NAME_CHARS {
         return Err(AppError::invalid("name", "name is too long"));
     }
@@ -86,50 +85,56 @@ pub fn forward_save(
             Some((dest_host, input.dest_port))
         }
     };
-    let saved = state.with_unlocked(|v| {
-        v.get(&input.host_id)
-            .and_then(Item::as_host)
-            .ok_or_else(|| AppError::not_found("host"))?;
-        let (dest_host, dest_port) = dest.unzip();
-        let forward = PortForward {
-            host_id: input.host_id.clone(),
-            name: name.to_owned(),
-            kind,
-            bind_address,
-            bind_port: input.bind_port,
-            dest_host,
-            dest_port,
-            auto_start: input.auto_start,
-            updated_at: 0,
-        };
-        let id = v.put(input.id.as_deref(), Item::Forward(forward))?;
-        let f = v
-            .get(&id)
-            .and_then(Item::as_forward)
-            .cloned()
-            .ok_or_else(|| AppError::not_found("forward"))?;
-        Ok(view(&id, &f))
-    })?;
-    sync::local_change(&app);
-    connection::rules_changed(&app);
-    Ok(saved)
+    blocking(move || {
+        let saved = crate::state::state(&app).with_unlocked(|v| {
+            v.get(&input.host_id)
+                .and_then(Item::as_host)
+                .ok_or_else(|| AppError::not_found("host"))?;
+            let (dest_host, dest_port) = dest.unzip();
+            let forward = PortForward {
+                host_id: input.host_id.clone(),
+                name,
+                kind,
+                bind_address,
+                bind_port: input.bind_port,
+                dest_host,
+                dest_port,
+                auto_start: input.auto_start,
+                updated_at: 0,
+            };
+            let id = v.put(input.id.as_deref(), Item::Forward(forward))?;
+            let f = v
+                .get(&id)
+                .and_then(Item::as_forward)
+                .cloned()
+                .ok_or_else(|| AppError::not_found("forward"))?;
+            Ok(view(&id, &f))
+        })?;
+        sync::local_change(&app);
+        connection::rules_changed(&app);
+        Ok(saved)
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn forward_delete(app: AppHandle, state: State<'_, AppState>, id: String) -> AppResult<()> {
-    let host_id = state.with_unlocked(|v| {
-        let host_id = v
-            .get(&id)
-            .and_then(Item::as_forward)
-            .map(|f| f.host_id.clone())
-            .ok_or_else(|| AppError::not_found("forward"))?;
-        v.delete(&id)?;
-        Ok(host_id)
-    })?;
-    sync::local_change(&app);
-    connection::stop(&app, &host_id, &id);
-    Ok(())
+pub async fn forward_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        let host_id = crate::state::state(&app).with_unlocked(|v| {
+            let host_id = v
+                .get(&id)
+                .and_then(Item::as_forward)
+                .map(|f| f.host_id.clone())
+                .ok_or_else(|| AppError::not_found("forward"))?;
+            v.delete(&id)?;
+            Ok(host_id)
+        })?;
+        sync::local_change(&app);
+        connection::stop(&app, &host_id, &id);
+        Ok(())
+    })
+    .await
 }
 
 /// Signs in with `options` when no tab or forward has it open, and returns the port it listens on

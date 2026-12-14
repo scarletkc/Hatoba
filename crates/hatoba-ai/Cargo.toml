@@ -34,17 +34,18 @@ ring = "0.17"
 base64.workspace = true
 # fetch_url: HTML to Markdown (pure Rust, html5ever based), and charset decoding of fetched pages
 # (encoding_rs is already in the tree through reqwest's `charset` feature).
-htmd = "0.5"
+htmd = { version = "0.6", default-features = false, features = ["rcdom"] }
 encoding_rs = "0.8"
 # models.dev's data, fetched gzip-compressed. reqwest's own decompression stays off, so
 # provider streams are read as they come. The flate2 that zip already uses.
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 # fetch_url: the title, base URL and links of the tree htmd converts (the version htmd uses).
-markup5ever_rcdom = "0.38"
+html5ever = "0.40"
+markup5ever_rcdom = "0.40"
 # fetch_url: where a page's main content is (a port of Mozilla's Readability), and the page's own
 # HTML of it. dom_query is the DOM dom_smoothie works on.
-dom_smoothie = "0.18"
-dom_query = "0.28"
+dom_smoothie = "0.19"
+dom_query = "0.29"
 # MCP client: client features only, JSON-RPC over a child's pipes and Streamable HTTP.
 rmcp = { version = "3.5", default-features = false, features = ["client", "transport-async-rw", "transport-streamable-http-client-reqwest", "reqwest-tls-no-provider"] }
 # MCP stdio servers: PATH/PATHEXT lookup, and spawning in a Job Object (Windows) or process group

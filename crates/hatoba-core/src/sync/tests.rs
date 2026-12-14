@@ -8,8 +8,8 @@ use super::*;
 use crate::crypto::{Aad, KdfParams, random_key, seal};
 use crate::error::Error;
 use crate::model::{
-    AiConversation, AiEffort, AiMessage, Group, Host, HostAuth, Item, PortForward, RightClick,
-    SETTINGS_ID, new_id,
+    AiConversation, AiEffort, AiMemory, AiMessage, AiProvider, Group, Host, HostAuth, Item,
+    McpServer, PortForward, RightClick, SETTINGS_ID, new_id,
 };
 use crate::platform::DeviceInfo;
 use crate::recovery::RecoveryCode;
@@ -2635,4 +2635,243 @@ async fn a_round_with_nothing_new_changes_no_items() {
     );
     assert!(b.sync().await.changed_items());
     assert!(!b.sync().await.changed_items());
+}
+
+#[tokio::test]
+async fn empty_pull_page_writes_only_sync_last_at_while_echoes_still_advance_cursor() {
+    let (server, clock, a, b) = two_devices().await;
+    converge(&a, &b).await;
+
+    // Empty pull page on an up-to-date device: skip meta.sync_cursor and write only sync_last_at.
+    clock.advance(5_000);
+    let cursor_before = a.v().sync_cursor();
+    let last_at_before = a.v().sync_last_at();
+    let changes_before = a.v().store_total_changes();
+    let empty = a.sync().await;
+    assert_eq!(
+        (empty.pulled, empty.pushed, empty.conflicts_resolved),
+        (0, 0, 0)
+    );
+    assert_eq!(a.v().sync_cursor(), cursor_before);
+    assert!(a.v().sync_last_at() > last_at_before);
+    assert_eq!(
+        a.v().store_total_changes() - changes_before,
+        1,
+        "an empty round should only write sync_last_at"
+    );
+
+    // Push a local item so the next pull returns only this device's own echo (pulled == 0).
+    clock.advance(1_000);
+    a.put(host("echo-test"));
+    let pushed = a.sync().await;
+    assert_eq!((pushed.pulled, pushed.pushed), (0, 1));
+    assert!(a.v().sync_cursor() < server.current_seq());
+
+    clock.advance(5_000);
+    let changes_before = a.v().store_total_changes();
+    let echo = a.sync().await;
+    assert_eq!((echo.pulled, echo.pushed), (0, 0));
+    assert_eq!(
+        a.v().sync_cursor(),
+        server.current_seq(),
+        "own echoes must still advance sync_cursor"
+    );
+    assert_eq!(
+        a.v().store_total_changes() - changes_before,
+        2,
+        "echo round writes sync_cursor and sync_last_at"
+    );
+
+    // The next round sees an empty page again and writes only sync_last_at.
+    clock.advance(5_000);
+    let changes_before = a.v().store_total_changes();
+    a.sync().await;
+    assert_eq!(a.v().store_total_changes() - changes_before, 1);
+
+    // A fresh device's initial pull against an empty server leaves sync_cursor unset while still
+    // recording sync_last_at; the next round pulls its own settings echo and advances the cursor.
+    let (_empty_server, _empty_clock, fresh, _) = world();
+    enable(&fresh).await;
+    assert_eq!(fresh.v().sync_cursor_raw().unwrap(), None);
+    assert!(fresh.v().sync_last_at().is_some());
+    let fresh_report = fresh.sync().await;
+    assert_eq!((fresh_report.pulled, fresh_report.pushed), (0, 0));
+    assert_eq!(fresh.v().sync_cursor_raw().unwrap().as_deref(), Some("1"));
+    let fresh_changes = fresh.v().store_total_changes();
+    fresh.sync().await;
+    assert_eq!(fresh.v().store_total_changes() - fresh_changes, 1);
+}
+
+#[tokio::test]
+async fn orphan_sweep_runs_only_after_pull_or_with_pending_ai_rows() {
+    use crate::vault_snapshots::SnapshotKey;
+
+    let (_server, clock, a, b) = two_devices().await;
+    let conv = a.put(conversation("sweep-gate"));
+    a.v()
+        .ai_append_entry(&conv, &user_entry(1, "hello"))
+        .unwrap();
+    converge(&a, &b).await;
+
+    let add_orphan_snapshot = |dev: &Dev, id: &str| {
+        dev.v()
+            .ai_put_file_snapshot(
+                &SnapshotKey {
+                    conversation_id: &conv,
+                    response_id: "missing-response",
+                    tool_call_id: id,
+                },
+                "meta",
+                "content",
+            )
+            .unwrap();
+    };
+    add_orphan_snapshot(&b, "orphan-1");
+    assert_eq!(b.v().ai_file_snapshots(&conv).unwrap().len(), 1);
+
+    // Empty round: orphan sweep is skipped.
+    b.sync().await;
+    assert_eq!(b.v().ai_file_snapshots(&conv).unwrap().len(), 1);
+
+    // Pending non-AI row: orphan sweep is still skipped.
+    clock.advance(1_000);
+    b.put(host("non-ai"));
+    b.sync().await;
+    assert_eq!(b.v().ai_file_snapshots(&conv).unwrap().len(), 1);
+
+    // Echo-only pull of that non-AI row: orphan sweep is still skipped.
+    b.sync().await;
+    assert_eq!(b.v().ai_file_snapshots(&conv).unwrap().len(), 1);
+
+    // Pending AI row on an empty pull: orphan sweep runs.
+    clock.advance(1_000);
+    b.v()
+        .ai_append_entry(&conv, &user_entry(2, "trigger"))
+        .unwrap();
+    b.sync().await;
+    assert!(b.v().ai_file_snapshots(&conv).unwrap().is_empty());
+
+    // Pulling remote changes: orphan sweep runs even with no pending local rows.
+    converge(&a, &b).await;
+    add_orphan_snapshot(&b, "orphan-2");
+    assert_eq!(b.v().ai_file_snapshots(&conv).unwrap().len(), 1);
+    clock.advance(1_000);
+    a.put(host("from-a"));
+    a.sync().await;
+    b.sync().await;
+    assert!(b.v().ai_file_snapshots(&conv).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn late_local_ai_part_for_already_tombstoned_conversation_is_swept_on_empty_pull() {
+    let (server, clock, a, b) = two_devices().await;
+    let conv = a.put(conversation("gone"));
+    a.v()
+        .ai_append_entry(&conv, &user_entry(1, "first"))
+        .unwrap();
+    converge(&a, &b).await;
+
+    clock.advance(1_000);
+    a.v().ai_delete_conversation(&conv).unwrap();
+    converge(&a, &b).await;
+
+    // A late message part written after the conversation tombstone arrived is pending on an empty
+    // pull, so the sweep must still run and tombstone it before pushing.
+    clock.advance(1_000);
+    let late = b.put(Item::AiMessage(AiMessage {
+        conversation_id: conv.clone(),
+        entry_id: "0192f0aa-1111-7000-8000-000000000099".into(),
+        part: 0,
+        part_count: 1,
+        data: "late-orphan".into(),
+        ..AiMessage::default()
+    }));
+
+    let report = b.sync().await;
+    assert_eq!(report.pulled, 0);
+    assert!(parts_of(&b, &conv).is_empty());
+    let on_server = server.item(&late).unwrap();
+    assert!(on_server.deleted && on_server.envelope.is_none());
+}
+
+#[tokio::test]
+async fn locking_during_empty_pull_returns_locked_without_writing_sync_last_at() {
+    let (_server, clock, a, b) = two_devices().await;
+    converge(&a, &b).await;
+    let last_at = a.v().sync_last_at();
+
+    clock.advance(5_000);
+    let vault = Arc::clone(&a.vault);
+    a.backend.on_next_pull(move || vault.lock().unwrap().lock());
+
+    assert!(matches!(a.try_sync().await, Err(Error::Locked)));
+    assert_eq!(a.v().sync_last_at(), last_at);
+}
+
+#[tokio::test]
+async fn ai_only_pulls_report_ai_scope_while_non_ai_and_mixed_pulls_report_all() {
+    let (_server, clock, a, b) = two_devices().await;
+    converge(&a, &b).await;
+
+    // Conversation + message part + memory: strictly AI scope.
+    let conv = a.put(conversation("chat"));
+    a.v()
+        .ai_append_entry(&conv, &user_entry(1, "hello"))
+        .unwrap();
+    a.put(Item::AiMemory(AiMemory {
+        name: "note".into(),
+        content: "remember this".into(),
+        ..AiMemory::default()
+    }));
+    a.sync().await;
+    let ai_pull = b.sync().await;
+    assert!(ai_pull.changed_items());
+    assert!(ai_pull.changed_ai_only());
+
+    // Deleting an AI conversation stays within AI scope.
+    clock.advance(1_000);
+    a.v().ai_delete_conversation(&conv).unwrap();
+    a.sync().await;
+    let ai_delete = b.sync().await;
+    assert!(ai_delete.changed_items());
+    assert!(ai_delete.changed_ai_only());
+
+    // Mixed pull (AI conversation + host) widens to full scope.
+    clock.advance(1_000);
+    let conv2 = a.put(conversation("chat-2"));
+    let host_id = a.put(host("web"));
+    a.sync().await;
+    let mixed = b.sync().await;
+    assert!(mixed.changed_items());
+    assert!(!mixed.changed_ai_only());
+    assert!(b.v().get(&conv2).is_some());
+
+    // Deleting a non-AI item (host) widens to full scope.
+    clock.advance(1_000);
+    a.v().delete(&host_id).unwrap();
+    a.sync().await;
+    let host_delete = b.sync().await;
+    assert!(host_delete.changed_items());
+    assert!(!host_delete.changed_ai_only());
+
+    // AI providers and MCP servers live outside AI-only scope so catalogs and MCP reload.
+    clock.advance(1_000);
+    a.put(Item::AiProvider(AiProvider {
+        name: "openai".into(),
+        ..AiProvider::default()
+    }));
+    a.sync().await;
+    let provider_pull = b.sync().await;
+    assert!(provider_pull.changed_items());
+    assert!(!provider_pull.changed_ai_only());
+
+    clock.advance(1_000);
+    a.put(Item::McpServer(McpServer {
+        name: "docs".into(),
+        ..McpServer::default()
+    }));
+    a.sync().await;
+    let mcp_pull = b.sync().await;
+    assert!(mcp_pull.changed_items());
+    assert!(!mcp_pull.changed_ai_only());
 }
