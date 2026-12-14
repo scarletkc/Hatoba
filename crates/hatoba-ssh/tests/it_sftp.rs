@@ -119,6 +119,12 @@ async fn home_and_listing_order() {
     let again = sftp.list(&format!("{}/", area.display())).await.unwrap();
     assert_eq!(again[0].path, format!("{}/c", area.display()));
 
+    let (dir_stat, with_stat) = sftp.list_with_stat(s(&area)).await.unwrap();
+    let dir_stat = dir_stat.expect("folder stat");
+    assert!(dir_stat.is_dir());
+    assert!(dir_stat.mtime.is_some());
+    assert_eq!(with_stat, entries);
+
     let json = serde_json::to_value(by("run.sh")).unwrap();
     assert_eq!(json["is_dir"], false);
     assert_eq!(json["permissions"], "-rwxr-xr-x");

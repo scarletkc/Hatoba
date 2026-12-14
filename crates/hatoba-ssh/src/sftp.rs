@@ -1,6 +1,8 @@
+use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use russh_sftp::client::{Config as SftpConfig, SftpSession};
@@ -125,13 +127,7 @@ impl SftpClient {
 
     pub async fn stat(&self, path: &str) -> Result<Option<RemoteStat>, SshError> {
         match self.sftp.metadata(path).await {
-            Ok(meta) => Ok(Some(RemoteStat {
-                size: meta.size.unwrap_or(0),
-                mtime: meta.mtime,
-                mode: meta.permissions,
-                uid: meta.uid,
-                gid: meta.gid,
-            })),
+            Ok(meta) => Ok(Some(remote_stat(meta))),
             Err(SftpError::Status(status)) if status.status_code == StatusCode::NoSuchFile => {
                 Ok(None)
             }
@@ -152,59 +148,17 @@ impl SftpClient {
     }
 
     pub async fn list(&self, path: &str) -> Result<Vec<FileEntry>, SshError> {
-        let dir = self
-            .sftp
-            .read_dir(path)
-            .await
-            .map_err(|e| self.err("list", path, e))?;
+        list_on(&self.sftp, path, |op, p, e| self.err(op, p, e)).await
+    }
 
-        let mut entries: Vec<FileEntry> = dir
-            .map(|entry| {
-                let name = entry.file_name();
-                let meta = entry.metadata();
-                let mode = meta.permissions.unwrap_or(0);
-                let kind = mode & S_IFMT;
-                FileEntry {
-                    path: join_remote(path, &name),
-                    name,
-                    is_dir: kind == S_IFDIR,
-                    is_symlink: kind == S_IFLNK,
-                    size: meta.size.unwrap_or(0),
-                    modified: meta.mtime.map(|t| i64::from(t) * 1000),
-                    permissions: permissions_string(mode),
-                    mode,
-                }
-            })
-            .collect();
-
-        let links: Vec<usize> = entries
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.is_symlink)
-            .map(|(i, _)| i)
-            .collect();
-        let stats = futures::future::join_all(links.iter().map(|&i| {
-            let sftp = Arc::clone(&self.sftp);
-            let target = entries[i].path.clone();
-            async move { sftp.metadata(target).await }
-        }))
-        .await;
-        for (i, stat) in links.into_iter().zip(stats) {
-            if let Ok(meta) = stat {
-                entries[i].is_dir = meta.permissions.unwrap_or(0) & S_IFMT == S_IFDIR;
-                if !entries[i].is_dir {
-                    entries[i].size = meta.size.unwrap_or(entries[i].size);
-                }
-            }
-        }
-
-        entries.sort_by(|a, b| {
-            b.is_dir
-                .cmp(&a.is_dir)
-                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
-                .then_with(|| a.name.cmp(&b.name))
-        });
-        Ok(entries)
+    /// Sends the folder `stat` strictly before `opendir` on the same SFTP channel so the baseline
+    /// mtime is never newer than the snapshot without paying an extra round trip between them.
+    /// A failed `stat` yields `None` when the listing succeeds.
+    pub async fn list_with_stat(
+        &self,
+        path: &str,
+    ) -> Result<(Option<RemoteStat>, Vec<FileEntry>), SshError> {
+        list_with_stat_on(&self.sftp, path, |op, p, e| self.err(op, p, e)).await
     }
 
     pub async fn mkdir(&self, path: &str) -> Result<(), SshError> {
@@ -761,6 +715,117 @@ impl SftpClient {
     }
 }
 
+fn remote_stat(meta: russh_sftp::protocol::FileAttributes) -> RemoteStat {
+    RemoteStat {
+        size: meta.size.unwrap_or(0),
+        mtime: meta.mtime,
+        mode: meta.permissions,
+        uid: meta.uid,
+        gid: meta.gid,
+    }
+}
+
+async fn list_on(
+    sftp: &Arc<SftpSession>,
+    path: &str,
+    map_err: impl Fn(&str, &str, SftpError) -> SshError,
+) -> Result<Vec<FileEntry>, SshError> {
+    let dir = sftp
+        .read_dir(path)
+        .await
+        .map_err(|e| map_err("list", path, e))?;
+
+    let mut entries: Vec<FileEntry> = dir
+        .map(|entry| {
+            let name = entry.file_name();
+            let meta = entry.metadata();
+            let mode = meta.permissions.unwrap_or(0);
+            let kind = mode & S_IFMT;
+            FileEntry {
+                path: join_remote(path, &name),
+                name,
+                is_dir: kind == S_IFDIR,
+                is_symlink: kind == S_IFLNK,
+                size: meta.size.unwrap_or(0),
+                modified: meta.mtime.map(|t| i64::from(t) * 1000),
+                permissions: permissions_string(mode),
+                mode,
+            }
+        })
+        .collect();
+
+    let links: Vec<usize> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.is_symlink)
+        .map(|(i, _)| i)
+        .collect();
+    let stats = futures::future::join_all(links.iter().map(|&i| {
+        let sftp = Arc::clone(sftp);
+        let target = entries[i].path.clone();
+        async move { sftp.metadata(target).await }
+    }))
+    .await;
+    for (i, stat) in links.into_iter().zip(stats) {
+        if let Ok(meta) = stat {
+            entries[i].is_dir = meta.permissions.unwrap_or(0) & S_IFMT == S_IFDIR;
+            if !entries[i].is_dir {
+                entries[i].size = meta.size.unwrap_or(entries[i].size);
+            }
+        }
+    }
+
+    entries.sort_by(|a, b| {
+        b.is_dir
+            .cmp(&a.is_dir)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    Ok(entries)
+}
+
+async fn list_with_stat_on(
+    sftp: &Arc<SftpSession>,
+    path: &str,
+    map_err: impl Fn(&str, &str, SftpError) -> SshError,
+) -> Result<(Option<RemoteStat>, Vec<FileEntry>), SshError> {
+    let stat_fut = sftp.metadata(path);
+    let list_fut = list_on(sftp, path, map_err);
+    tokio::pin!(stat_fut);
+    tokio::pin!(list_fut);
+
+    let mut stat_done: Option<Option<RemoteStat>> = None;
+    let mut list_done: Option<Vec<FileEntry>> = None;
+
+    std::future::poll_fn(|cx| {
+        // Poll `stat` first so `SSH_FXP_STAT` enters russh-sftp's FIFO send queue strictly before
+        // `SSH_FXP_OPENDIR`, keeping both in the first round trip while guaranteeing the server
+        // runs `stat` before `opendir`.
+        if stat_done.is_none()
+            && let Poll::Ready(res) = stat_fut.as_mut().poll(cx)
+        {
+            stat_done = Some(res.ok().map(remote_stat));
+        }
+        if list_done.is_none()
+            && let Poll::Ready(res) = list_fut.as_mut().poll(cx)
+        {
+            match res {
+                Ok(entries) => list_done = Some(entries),
+                Err(e) => return Poll::Ready(Err(e)),
+            }
+        }
+        if stat_done.is_some() && list_done.is_some() {
+            Poll::Ready(Ok((
+                stat_done.take().expect("checked"),
+                list_done.take().expect("checked"),
+            )))
+        } else {
+            Poll::Pending
+        }
+    })
+    .await
+}
+
 pub(crate) struct Tracker {
     started: Instant,
     total: u64,
@@ -985,5 +1050,255 @@ mod tests {
             .unwrap();
         let mode = std::fs::metadata(&part).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
+    }
+
+    struct ListServer {
+        ops: Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
+        fail_stat: bool,
+        fail_opendir: bool,
+        mtime: u32,
+        stat_seen: Arc<std::sync::atomic::AtomicBool>,
+        release_replies: tokio::sync::watch::Sender<bool>,
+        handles: std::collections::HashMap<String, bool>,
+    }
+
+    impl russh_sftp::server::Handler for ListServer {
+        type Error = StatusCode;
+
+        fn unimplemented(&self) -> Self::Error {
+            StatusCode::OpUnsupported
+        }
+
+        async fn stat(
+            &mut self,
+            id: u32,
+            path: String,
+        ) -> Result<russh_sftp::protocol::Attrs, Self::Error> {
+            self.ops.lock().unwrap().push(("stat", path.clone()));
+            self.stat_seen.store(true, Ordering::Release);
+            if path == "/dir" {
+                if self.fail_stat {
+                    return Err(StatusCode::PermissionDenied);
+                }
+                return Ok(russh_sftp::protocol::Attrs {
+                    id,
+                    attrs: russh_sftp::protocol::FileAttributes {
+                        size: Some(4096),
+                        mtime: Some(self.mtime),
+                        permissions: Some(S_IFDIR | 0o755),
+                        ..Default::default()
+                    },
+                });
+            }
+            if path == "/dir/link_to_dir" {
+                return Ok(russh_sftp::protocol::Attrs {
+                    id,
+                    attrs: russh_sftp::protocol::FileAttributes {
+                        size: Some(4096),
+                        mtime: Some(1234),
+                        permissions: Some(S_IFDIR | 0o755),
+                        ..Default::default()
+                    },
+                });
+            }
+            Err(StatusCode::NoSuchFile)
+        }
+
+        async fn opendir(
+            &mut self,
+            id: u32,
+            path: String,
+        ) -> Result<russh_sftp::protocol::Handle, Self::Error> {
+            self.ops.lock().unwrap().push(("opendir", path.clone()));
+            let _ = self.release_replies.send(true);
+            if self.fail_opendir || path != "/dir" {
+                return Err(StatusCode::NoSuchFile);
+            }
+            self.handles.insert("d1".to_owned(), false);
+            Ok(russh_sftp::protocol::Handle {
+                id,
+                handle: "d1".to_owned(),
+            })
+        }
+
+        async fn readdir(
+            &mut self,
+            id: u32,
+            handle: String,
+        ) -> Result<russh_sftp::protocol::Name, Self::Error> {
+            let done = self.handles.get_mut(&handle).ok_or(StatusCode::Failure)?;
+            if *done {
+                return Err(StatusCode::Eof);
+            }
+            *done = true;
+            Ok(russh_sftp::protocol::Name {
+                id,
+                files: vec![
+                    russh_sftp::protocol::File::new(
+                        "b.txt",
+                        russh_sftp::protocol::FileAttributes {
+                            size: Some(12),
+                            mtime: Some(100),
+                            permissions: Some(S_IFREG | 0o644),
+                            ..Default::default()
+                        },
+                    ),
+                    russh_sftp::protocol::File::new(
+                        "link_to_dir",
+                        russh_sftp::protocol::FileAttributes {
+                            size: Some(5),
+                            mtime: Some(100),
+                            permissions: Some(S_IFLNK | 0o777),
+                            ..Default::default()
+                        },
+                    ),
+                ],
+            })
+        }
+
+        async fn close(
+            &mut self,
+            id: u32,
+            handle: String,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            self.handles.remove(&handle);
+            Ok(russh_sftp::protocol::Status {
+                id,
+                status_code: StatusCode::Ok,
+                error_message: String::new(),
+                language_tag: String::new(),
+            })
+        }
+    }
+
+    fn stat_gated_pipe(
+        stat_seen: Arc<AtomicBool>,
+        mut release_rx: tokio::sync::watch::Receiver<bool>,
+    ) -> (tokio::io::DuplexStream, tokio::io::DuplexStream) {
+        let (client, client_peer) = tokio::io::duplex(256 * 1024);
+        let (server, server_peer) = tokio::io::duplex(256 * 1024);
+        let (mut c_rd, mut c_wr) = tokio::io::split(client_peer);
+        let (mut s_rd, mut s_wr) = tokio::io::split(server_peer);
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut c_rd, &mut s_wr).await;
+            let _ = s_wr.shutdown().await;
+        });
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                match s_rd.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if stat_seen.load(Ordering::Acquire) && !*release_rx.borrow() {
+                            let _ = release_rx.wait_for(|&open| open).await;
+                        }
+                        if c_wr.write_all(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+            let _ = c_wr.shutdown().await;
+        });
+        (client, server)
+    }
+
+    fn map_sftp_err(op: &str, path: &str, e: SftpError) -> SshError {
+        let mut err = SshError::from(e);
+        err.message = format!("{op} {path}: {}", err.message);
+        err
+    }
+
+    #[tokio::test]
+    async fn list_with_stat_sends_stat_before_opendir_in_one_round_trip() {
+        let ops = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let stat_seen = Arc::new(AtomicBool::new(false));
+        let (release_tx, release_rx) = tokio::sync::watch::channel(false);
+        let (client, server) = stat_gated_pipe(Arc::clone(&stat_seen), release_rx);
+        russh_sftp::server::run(
+            server,
+            ListServer {
+                ops: Arc::clone(&ops),
+                fail_stat: false,
+                fail_opendir: false,
+                mtime: 1_700_000_000,
+                stat_seen: Arc::clone(&stat_seen),
+                release_replies: release_tx,
+                handles: std::collections::HashMap::new(),
+            },
+        )
+        .await;
+        let sftp = Arc::new(SftpSession::new(client).await.unwrap());
+
+        // The gate holds the `stat` reply until `opendir` also arrives, proving both requests go
+        // out together in the same round trip with `stat` strictly first.
+        let (stat, entries) = tokio::time::timeout(
+            Duration::from_secs(5),
+            list_with_stat_on(&sftp, "/dir", map_sftp_err),
+        )
+        .await
+        .expect("opendir should be pipelined without waiting for stat reply")
+        .unwrap();
+
+        let recorded = ops.lock().unwrap().clone();
+        assert_eq!(recorded[0], ("stat", "/dir".to_owned()));
+        assert_eq!(recorded[1], ("opendir", "/dir".to_owned()));
+
+        let stat = stat.expect("folder stat");
+        assert!(stat.is_dir());
+        assert_eq!(stat.mtime, Some(1_700_000_000));
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[0].name, "link_to_dir");
+        assert!(entries[0].is_dir && entries[0].is_symlink);
+        assert_eq!(entries[1].name, "b.txt");
+    }
+
+    #[tokio::test]
+    async fn list_with_stat_handles_stat_and_list_errors() {
+        // Failed stat still returns the listing with `stat: None`.
+        let (release_tx, _) = tokio::sync::watch::channel(true);
+        let (client, server) = tokio::io::duplex(256 * 1024);
+        russh_sftp::server::run(
+            server,
+            ListServer {
+                ops: Arc::new(std::sync::Mutex::new(Vec::new())),
+                fail_stat: true,
+                fail_opendir: false,
+                mtime: 0,
+                stat_seen: Arc::new(AtomicBool::new(false)),
+                release_replies: release_tx,
+                handles: std::collections::HashMap::new(),
+            },
+        )
+        .await;
+        let sftp = Arc::new(SftpSession::new(client).await.unwrap());
+        let (stat, entries) = list_with_stat_on(&sftp, "/dir", map_sftp_err)
+            .await
+            .unwrap();
+        assert_eq!(stat, None);
+        assert_eq!(entries.len(), 2);
+
+        // Failed listing returns the listing error.
+        let (release_tx, _) = tokio::sync::watch::channel(true);
+        let (client, server) = tokio::io::duplex(256 * 1024);
+        russh_sftp::server::run(
+            server,
+            ListServer {
+                ops: Arc::new(std::sync::Mutex::new(Vec::new())),
+                fail_stat: false,
+                fail_opendir: true,
+                mtime: 100,
+                stat_seen: Arc::new(AtomicBool::new(false)),
+                release_replies: release_tx,
+                handles: std::collections::HashMap::new(),
+            },
+        )
+        .await;
+        let sftp = Arc::new(SftpSession::new(client).await.unwrap());
+        let err = list_with_stat_on(&sftp, "/dir", map_sftp_err)
+            .await
+            .unwrap_err();
+        assert_eq!(err.kind, SshErrorKind::Sftp);
+        assert!(err.message.contains("list /dir"), "{err}");
     }
 }
