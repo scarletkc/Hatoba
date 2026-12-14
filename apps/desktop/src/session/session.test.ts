@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useApp } from "@/app/store";
 import { appError } from "@/ipc/api";
 import { confirmMultilinePaste } from "./paste";
@@ -8,29 +8,95 @@ import { PathLister } from "./pathSuggest";
 import { LiveSession } from "./session";
 import { useTermSettings } from "./theme";
 
+const resizeCallbacks = vi.hoisted(() => new Map<Element, () => void>());
+const proposedDims = vi.hoisted(() => ({
+  current: { cols: 80, rows: 24 } as { cols: number; rows: number } | undefined,
+}));
+const fitPropose = vi.hoisted(() => vi.fn(() => proposedDims.current));
+const fitRun = vi.hoisted(() => vi.fn());
+
 vi.hoisted(() => {
   Object.defineProperty(window, "matchMedia", {
     value: () => ({ matches: false, addEventListener() {} }),
+    configurable: true,
+  });
+  class MockResizeObserver {
+    private observed = new Set<Element>();
+    constructor(private readonly cb: () => void) {}
+    observe = vi.fn((el: Element) => {
+      this.observed.add(el);
+      resizeCallbacks.set(el, this.cb);
+    });
+    disconnect = vi.fn(() => {
+      this.observed.forEach((el) => {
+        if (resizeCallbacks.get(el) === this.cb) resizeCallbacks.delete(el);
+      });
+      this.observed.clear();
+    });
+  }
+  Object.defineProperty(globalThis, "ResizeObserver", {
+    value: MockResizeObserver,
     configurable: true,
   });
 });
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
-    loadAddon = vi.fn();
+    cols = 80;
+    rows = 24;
+    element: HTMLElement | null = null;
+    textarea: HTMLTextAreaElement | null = null;
+    private resizeListeners: Array<(size: { cols: number; rows: number }) => void> = [];
+    loadAddon = vi.fn((addon: { _attachMockTerm?: (term: unknown) => void }) => {
+      addon._attachMockTerm?.(this);
+    });
     attachCustomKeyEventHandler = vi.fn();
     parser = { registerOscHandler: vi.fn() };
     onData = vi.fn();
     onBinary = vi.fn();
-    onResize = vi.fn();
+    onResize = vi.fn((cb: (size: { cols: number; rows: number }) => void) => {
+      this.resizeListeners.push(cb);
+    });
     onWriteParsed = vi.fn();
     onCursorMove = vi.fn();
     onScroll = vi.fn();
+    open = vi.fn((el: HTMLElement) => {
+      const root = document.createElement("div");
+      el.appendChild(root);
+      this.element = root;
+    });
+    write = vi.fn();
     paste = vi.fn();
     focus = vi.fn();
+    dispose = vi.fn();
+    resize = vi.fn((cols: number, rows: number) => {
+      this.cols = cols;
+      this.rows = rows;
+      this.resizeListeners.forEach((cb) => cb({ cols, rows }));
+    });
     options = {};
-    buffer = { active: { viewportY: 0 } };
+    buffer = { active: { viewportY: 0, cursorX: 0 } };
     scrollToLine = vi.fn();
+  },
+}));
+vi.mock("@xterm/addon-fit", () => ({
+  FitAddon: class {
+    private term: { resize(cols: number, rows: number): void } | null = null;
+    _attachMockTerm(term: { resize(cols: number, rows: number): void }) {
+      this.term = term;
+    }
+    proposeDimensions = () => fitPropose();
+    fit = () => {
+      fitRun();
+      const dims = proposedDims.current;
+      if (dims && this.term) this.term.resize(dims.cols, dims.rows);
+    };
+  },
+}));
+vi.mock("@xterm/addon-webgl", () => ({
+  WebglAddon: class {
+    onContextLoss = vi.fn();
+    dispose = vi.fn();
   },
 }));
 vi.mock("./paste", () => ({ confirmMultilinePaste: vi.fn(async () => true) }));
@@ -43,13 +109,35 @@ const toast = vi.hoisted(() => vi.fn());
 vi.mock("@hatoba/ui", async (importActual) => ({ ...(await importActual<typeof import("@hatoba/ui")>()), toast }));
 const writeBytes = vi.hoisted(() => vi.fn(async () => {}));
 const suggestions = vi.hoisted(() => vi.fn());
+const sshConnect = vi.hoisted(() => vi.fn(async () => "ssh-1"));
+const sshDisconnect = vi.hoisted(() => vi.fn(async () => {}));
+const sshResize = vi.hoisted(() => vi.fn(async () => {}));
+const localOpen = vi.hoisted(() => vi.fn(async () => "local-1"));
+const localClose = vi.hoisted(() => vi.fn(async () => {}));
+const localResize = vi.hoisted(() => vi.fn(async () => {}));
+const telnetOpen = vi.hoisted(() => vi.fn(async () => "telnet-1"));
+const telnetClose = vi.hoisted(() => vi.fn(async () => {}));
+const telnetResize = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
+  const overrides: Record<string, unknown> = {
+    ssh_write_bytes: writeBytes,
+    ssh_suggestions: suggestions,
+    ssh_connect: sshConnect,
+    ssh_disconnect: sshDisconnect,
+    ssh_resize: sshResize,
+    local_open: localOpen,
+    local_close: localClose,
+    local_resize: localResize,
+    telnet_open: telnetOpen,
+    telnet_close: telnetClose,
+    telnet_resize: telnetResize,
+  };
   return {
     ...actual,
     api: new Proxy(actual.api, {
       get: (target, prop) =>
-        prop === "ssh_write_bytes" ? writeBytes : prop === "ssh_suggestions" ? suggestions : Reflect.get(target, prop),
+        typeof prop === "string" && prop in overrides ? overrides[prop] : Reflect.get(target, prop),
     }),
   };
 });
@@ -57,6 +145,12 @@ vi.mock("@/ipc/api", async (importActual) => {
 let session: LiveSession;
 beforeEach(() => {
   vi.clearAllMocks();
+  resizeCallbacks.clear();
+  proposedDims.current = { cols: 80, rows: 24 };
+  fitPropose.mockImplementation(() => proposedDims.current);
+  sshConnect.mockResolvedValue("ssh-1");
+  localOpen.mockResolvedValue("local-1");
+  telnetOpen.mockResolvedValue("telnet-1");
   vi.mocked(confirmMultilinePaste).mockResolvedValue(true);
   useApp.setState({ phase: "unlocked" });
   useTermSettings.setState((s) => ({ settings: { ...s.settings, confirm_multiline_paste: true } }));
@@ -254,5 +348,211 @@ describe("what the server offers suggestions", () => {
     session = new LiveSession("telnet-test", { hostId: null, target: null, telnet: { hostId: "t" } } as never);
     await connectAs("s2");
     expect(suggestions).not.toHaveBeenCalled();
+  });
+});
+
+describe("hidden tab resize", () => {
+  const opened: LiveSession[] = [];
+  let container: HTMLDivElement;
+
+  const makeContainer = (width = 1000) => {
+    const el = document.createElement("div");
+    Object.defineProperty(el, "clientWidth", { value: width, configurable: true });
+    document.body.appendChild(el);
+    return el;
+  };
+
+  const openAttached = async (tabId: string, source: ConstructorParameters<typeof LiveSession>[1]) => {
+    const s = new LiveSession(tabId, source);
+    opened.push(s);
+    s.attach(container);
+    await Promise.resolve();
+    await Promise.resolve();
+    s.setActive(true);
+    fitPropose.mockClear();
+    fitRun.mockClear();
+    sshResize.mockClear();
+    localResize.mockClear();
+    telnetResize.mockClear();
+    return s;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    suggestions.mockResolvedValue(null);
+    container = makeContainer(1000);
+  });
+
+  afterEach(async () => {
+    while (opened.length > 0) {
+      await opened.pop()!.dispose();
+    }
+    container.remove();
+    vi.useRealTimers();
+  });
+
+  it("defers container resizes while hidden and fits once on re-activation", async () => {
+    const s = await openAttached("ssh-hide", { hostId: "host", target: null });
+    s.setActive(false);
+
+    proposedDims.current = { cols: 64, rows: 24 };
+    resizeCallbacks.get(container)?.();
+    proposedDims.current = { cols: 72, rows: 28 };
+    resizeCallbacks.get(container)?.();
+    vi.advanceTimersByTime(200);
+
+    expect(fitPropose).not.toHaveBeenCalled();
+    expect(fitRun).not.toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+
+    s.setActive(true);
+    expect(fitPropose).toHaveBeenCalledTimes(1);
+    expect(fitRun).toHaveBeenCalledTimes(1);
+    expect(sshResize).toHaveBeenCalledTimes(1);
+    expect(sshResize).toHaveBeenCalledWith("ssh-1", 72, 28);
+  });
+
+  it("sends no resize on hidden local and telnet tabs until re-activated", async () => {
+    const local = await openAttached("local-hide", {
+      hostId: null,
+      target: null,
+      local: { id: "bash", name: "Bash", kind: "unix" },
+    });
+    local.setActive(false);
+
+    proposedDims.current = { cols: 60, rows: 20 };
+    resizeCallbacks.get(container)?.();
+    vi.advanceTimersByTime(200);
+    expect(localResize).not.toHaveBeenCalled();
+
+    local.setActive(true);
+    expect(localResize).toHaveBeenCalledTimes(1);
+    expect(localResize).toHaveBeenCalledWith("local-1", 60, 20);
+
+    proposedDims.current = { cols: 80, rows: 24 };
+    const telnet = await openAttached("telnet-hide", {
+      hostId: null,
+      target: null,
+      telnet: { hostId: "t1" },
+    });
+    telnet.setActive(false);
+
+    proposedDims.current = { cols: 90, rows: 30 };
+    resizeCallbacks.get(container)?.();
+    vi.advanceTimersByTime(200);
+    expect(telnetResize).not.toHaveBeenCalled();
+
+    telnet.setActive(true);
+    expect(telnetResize).toHaveBeenCalledTimes(1);
+    expect(telnetResize).toHaveBeenCalledWith("telnet-1", 90, 30);
+  });
+
+  it("does not reflow or resize when returning to the original size after visiting Home", async () => {
+    const s = await openAttached("home-roundtrip", { hostId: "host", target: null });
+    s.setActive(false);
+
+    // Home rail narrows .body, then unmounts when returning to the tab.
+    proposedDims.current = { cols: 62, rows: 24 };
+    resizeCallbacks.get(container)?.();
+    vi.advanceTimersByTime(200);
+    expect(fitRun).not.toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+
+    proposedDims.current = { cols: 80, rows: 24 };
+    s.setActive(true);
+    expect(fitPropose).toHaveBeenCalledTimes(1);
+    expect(fitRun).not.toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+  });
+
+  it("skips fitNow on re-activation when nothing changed while hidden", async () => {
+    const s = await openAttached("no-resize", { hostId: "host", target: null });
+    s.setActive(false);
+    s.setActive(true);
+
+    expect(fitPropose).not.toHaveBeenCalled();
+    expect(fitRun).not.toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+  });
+
+  it("cancels a pending resize timer when hidden and applies it when shown again", async () => {
+    const s = await openAttached("pending-timer", { hostId: "host", target: null });
+
+    proposedDims.current = { cols: 96, rows: 30 };
+    resizeCallbacks.get(container)?.();
+    vi.advanceTimersByTime(20);
+    s.setActive(false);
+    vi.advanceTimersByTime(200);
+
+    expect(fitRun).not.toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+
+    s.setActive(true);
+    expect(fitRun).toHaveBeenCalledTimes(1);
+    expect(sshResize).toHaveBeenCalledTimes(1);
+    expect(sshResize).toHaveBeenCalledWith("ssh-1", 96, 30);
+  });
+
+  it("defers font and settings fits while hidden until re-activation", async () => {
+    let resolveFonts!: () => void;
+    const fontsReady = new Promise<void>((res) => {
+      resolveFonts = res;
+    });
+    const prevFonts = Object.getOwnPropertyDescriptor(document, "fonts");
+    Object.defineProperty(document, "fonts", { value: { ready: fontsReady }, configurable: true });
+    try {
+      const s = await openAttached("fonts-settings", { hostId: "host", target: null });
+      s.setActive(false);
+
+      proposedDims.current = { cols: 70, rows: 22 };
+      resolveFonts();
+      await Promise.resolve();
+      await Promise.resolve();
+      s.applySettings();
+      vi.advanceTimersByTime(200);
+
+      expect(fitRun).not.toHaveBeenCalled();
+      expect(sshResize).not.toHaveBeenCalled();
+
+      s.setActive(true);
+      expect(fitRun).toHaveBeenCalledTimes(1);
+      expect(sshResize).toHaveBeenCalledTimes(1);
+      expect(sshResize).toHaveBeenCalledWith("ssh-1", 70, 22);
+    } finally {
+      if (prevFonts) Object.defineProperty(document, "fonts", prevFonts);
+      else Reflect.deleteProperty(document, "fonts");
+    }
+  });
+
+  it("measures initial size on first attach before setActive, but defers hidden re-attach", async () => {
+    proposedDims.current = { cols: 120, rows: 40 };
+    const s = new LiveSession("initial-measure", { hostId: "host", target: null });
+    opened.push(s);
+    s.attach(container);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(sshConnect).toHaveBeenCalledWith(
+      "host",
+      { cols: 120, rows: 40, password: null, passphrase: null },
+      expect.any(Function),
+    );
+
+    s.setActive(true);
+    s.setActive(false);
+    fitPropose.mockClear();
+    fitRun.mockClear();
+    sshResize.mockClear();
+
+    s.detach(container);
+    proposedDims.current = { cols: 90, rows: 30 };
+    s.attach(container);
+    expect(fitPropose).not.toHaveBeenCalled();
+    expect(fitRun).not.toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+
+    s.setActive(true);
+    expect(fitRun).toHaveBeenCalledTimes(1);
+    expect(sshResize).toHaveBeenCalledWith("ssh-1", 90, 30);
   });
 });
