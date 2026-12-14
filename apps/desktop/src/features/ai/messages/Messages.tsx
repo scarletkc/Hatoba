@@ -21,7 +21,7 @@ import type { CallView, ToolEntry } from "../calls/ToolBlock";
 import type { HostInfo } from "../calls/hostInfo";
 import { forkPoints } from "@/lib/ai/fork";
 import { useMcp } from "../mcp";
-import { patchSlot, useAi, type Slot } from "../store";
+import { patchSlot, useAi } from "../store";
 import { editedFiles, LOCAL_ENTRY, revealKey, type CallInfo, type TurnState } from "../turn";
 import { AssistantMessage, LiveMessage } from "./AssistantMessage";
 import { useFollowBottom } from "./followBottom";
@@ -63,20 +63,32 @@ function handledView(info: CallInfo): CallView {
 
 export const MessageList = memo(function MessageList({
   slotId,
-  slot: slotProp,
   host,
   empty,
 }: {
   slotId: string;
-  slot?: Slot;
   host: HostInfo | null;
   empty: ReactNode;
 }) {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
-  const subscribed = useAi(
+  const {
+    conversationId,
+    contextStart,
+    entries,
+    fileChanges,
+    reverting,
+    loading,
+    compacting,
+    turn,
+    outcome,
+    remoteRunning,
+    effortIgnored,
+    mcpOff,
+    reveal,
+    side,
+  } = useAi(
     useShallow((st) => {
-      if (slotProp) return null;
       const slot = st.slots[slotId];
       return {
         conversationId: slot?.conversationId ?? null,
@@ -96,20 +108,6 @@ export const MessageList = memo(function MessageList({
       };
     }),
   );
-  const conversationId = slotProp ? slotProp.conversationId : subscribed!.conversationId;
-  const contextStart = slotProp ? (slotProp.conversation?.context_start ?? null) : subscribed!.contextStart;
-  const entries = slotProp ? slotProp.entries : subscribed!.entries;
-  const fileChanges = slotProp ? slotProp.fileChanges : subscribed!.fileChanges;
-  const reverting = slotProp ? slotProp.reverting : subscribed!.reverting;
-  const loading = slotProp ? slotProp.loading : subscribed!.loading;
-  const compacting = slotProp ? slotProp.compacting : subscribed!.compacting;
-  const turn = slotProp ? slotProp.turn : subscribed!.turn;
-  const outcome = slotProp ? slotProp.outcome : subscribed!.outcome;
-  const remoteRunning = slotProp ? slotProp.remoteRunning : subscribed!.remoteRunning;
-  const effortIgnored = slotProp ? slotProp.effortIgnored : subscribed!.effortIgnored;
-  const mcpOff = slotProp ? slotProp.mcpOff : subscribed!.mcpOff;
-  const reveal = slotProp ? slotProp.reveal : subscribed!.reveal;
-  const side = slotProp ? slotProp.side : subscribed!.side;
 
   // The reply at the end may still grow while a turn runs: it shows its time and Copy once it is finished,
   // and until then the list follows what grows in it on its own.

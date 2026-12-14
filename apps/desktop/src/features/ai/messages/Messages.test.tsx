@@ -9,7 +9,7 @@ import type { CallInfo } from "../turn";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { MessageList } = await import("./Messages");
-const { blankSlot } = await import("../store");
+const { blankSlot, useAi } = await import("../store");
 const { newTurn } = await import("../turn");
 const { noteBlock } = await import("@/lib/ai/attachments");
 
@@ -19,13 +19,15 @@ let unmount: (() => void) | null = null;
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
+  useAi.setState({ slots: {} });
 });
 
 function mount(slot: Slot): HTMLDivElement {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<MessageList slotId="home" slot={slot} host={null} empty={null} />));
+  useAi.setState({ slots: { home: slot } });
+  act(() => root.render(<MessageList slotId="home" host={null} empty={null} />));
   unmount = () => {
     root.unmount();
     host.remove();

@@ -50,7 +50,6 @@ import {
   slotOf,
   useAi,
   type QueuedMessage,
-  type Slot,
 } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
@@ -81,17 +80,7 @@ const noModifier = (e: KeyboardEvent) => !e.shiftKey && !e.altKey && !e.ctrlKey 
 
 type Submit = "enter" | "now" | "side";
 
-export const Composer = memo(function Composer({
-  slotId,
-  slot: slotProp,
-  model: modelProp,
-  tools,
-}: {
-  slotId: string;
-  slot?: Slot;
-  model?: AiModelRef | null;
-  tools: boolean;
-}) {
+export const Composer = memo(function Composer({ slotId, tools }: { slotId: string; tools: boolean }) {
   const t = useT();
   const ref = useRef<HTMLTextAreaElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -103,12 +92,12 @@ export const Composer = memo(function Composer({
   const providers = useAi((st) => st.catalog.providers);
   const settings = useAi((st) => st.catalog.settings);
   const defaultMode = useApp((st) => st.prefs.ai_permission_mode);
-  const stored = useAi((st) => (slotProp ? undefined : st.slots[slotId]));
+  const stored = useAi((st) => st.slots[slotId]);
   const blank = useMemo(() => blankSlot(defaultMode), [defaultMode]);
-  const slot = slotProp ?? stored ?? blank;
+  const slot = stored ?? blank;
   const model = useMemo(
-    () => (modelProp !== undefined ? modelProp : conversationModel(slot.entries, providers, settings, slot.model)),
-    [modelProp, slot.entries, providers, settings, slot.model],
+    () => conversationModel(slot.entries, providers, settings, slot.model),
+    [slot.entries, providers, settings, slot.model],
   );
   const platform = useApp((st) => st.info.platform);
   const busy = !!slot.turn || slot.remoteRunning;
