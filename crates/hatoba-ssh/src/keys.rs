@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use crate::error::SshError;
 use crate::ppk;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -355,8 +356,35 @@ pub fn parse_private_key(text: &str, passphrase: Option<&str>) -> Result<ParsedK
     build_parsed(&key, pem, false)
 }
 
-pub(crate) fn load_for_auth(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
-    decode(text, passphrase).map(|(key, ..)| key)
+/// Loads a private key for SSH authentication, offloading passphrase KDF/decryption
+/// (bcrypt-pbkdf, Argon2, PBKDF2/scrypt) to a blocking thread so async workers stay free.
+pub(crate) async fn load_for_auth(
+    text: &str,
+    passphrase: Option<&str>,
+) -> Result<PrivateKey, SshError> {
+    // Without a passphrase `decode` stops at `PassphraseRequired` before any KDF runs, so this
+    // inline call is cheap and only an encrypted key goes to the blocking thread.
+    match decode(text, None) {
+        Err(KeyError::PassphraseRequired) => {}
+        other => return Ok(other?.0),
+    }
+    let pw = Zeroizing::new(
+        normalize_passphrase(passphrase)
+            .ok_or(KeyError::PassphraseRequired)?
+            .to_owned(),
+    );
+    let raw = Zeroizing::new(text.to_owned());
+    run_blocking(move || decode(raw.as_str(), Some(pw.as_str())).map(|(key, ..)| key)).await
+}
+
+async fn run_blocking<F>(f: F) -> Result<PrivateKey, SshError>
+where
+    F: FnOnce() -> Result<PrivateKey, KeyError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| SshError::other(format!("key decryption task failed: {e}")))?
+        .map_err(SshError::from)
 }
 
 /// RSA 4096 can take seconds to minutes; call from `spawn_blocking`.
@@ -418,4 +446,89 @@ pub fn try_fingerprint_sha256(public_openssh_line_or_blob: &str) -> Result<Strin
     }
     let digest = Sha256::digest(&blob);
     Ok(format!("SHA256:{}", STANDARD_NO_PAD.encode(digest)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+    use crate::error::SshErrorKind;
+
+    fn fixture(name: &str) -> String {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/keys")
+                .join(name),
+        )
+        .unwrap()
+    }
+
+    fn fixture_pass() -> String {
+        fixture("pass.txt").trim().to_owned()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn encrypted_keys_decrypt_off_async_worker_thread() {
+        let pass = fixture_pass();
+        for name in ["ed25519_enc", "ed25519_v3_enc.ppk"] {
+            let text = fixture(name);
+            let expected = parse_private_key(&text, Some(&pass)).unwrap().fingerprint;
+
+            // On a single-threaded runtime, `probe` can only run before `decrypt_done` is set
+            // if `load_for_auth` actually suspends at `spawn_blocking` instead of blocking the
+            // worker thread synchronously.
+            let decrypt_done = Arc::new(AtomicBool::new(false));
+            let saw_in_flight = Arc::new(AtomicBool::new(false));
+            let d = Arc::clone(&decrypt_done);
+            let s = Arc::clone(&saw_in_flight);
+            let probe = tokio::spawn(async move {
+                if !d.load(Ordering::SeqCst) {
+                    s.store(true, Ordering::SeqCst);
+                }
+            });
+
+            let key = load_for_auth(&text, Some(&pass)).await.unwrap();
+            decrypt_done.store(true, Ordering::SeqCst);
+            probe.await.unwrap();
+
+            assert!(
+                saw_in_flight.load(Ordering::SeqCst),
+                "{name} decryption blocked the async worker thread"
+            );
+            assert_eq!(key.fingerprint(HashAlg::Sha256).to_string(), expected);
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn load_for_auth_handles_unencrypted_pem_and_error_cases() {
+        let plain = fixture("ed25519");
+        let expected = parse_private_key(&plain, None).unwrap().fingerprint;
+        let key = load_for_auth(&plain, None).await.unwrap();
+        assert_eq!(key.fingerprint(HashAlg::Sha256).to_string(), expected);
+
+        let pass = fixture_pass();
+        for name in ["ed25519_pkcs8_enc", "rsa_pkcs1_enc"] {
+            let text = fixture(name);
+            let expected = parse_private_key(&text, Some(&pass)).unwrap().fingerprint;
+            let key = load_for_auth(&text, Some(&pass)).await.unwrap();
+            assert_eq!(key.fingerprint(HashAlg::Sha256).to_string(), expected);
+        }
+
+        let enc = fixture("ed25519_enc");
+        let missing = load_for_auth(&enc, None).await.unwrap_err();
+        assert_eq!(missing.kind, SshErrorKind::KeyParse);
+        assert_eq!(missing.message, KeyError::PassphraseRequired.to_string());
+
+        let empty = load_for_auth(&enc, Some("")).await.unwrap_err();
+        assert_eq!(empty.kind, SshErrorKind::KeyParse);
+        assert_eq!(empty.message, KeyError::PassphraseRequired.to_string());
+
+        let wrong = load_for_auth(&enc, Some("wrong-passphrase"))
+            .await
+            .unwrap_err();
+        assert_eq!(wrong.kind, SshErrorKind::KeyParse);
+        assert_eq!(wrong.message, KeyError::WrongPassphrase.to_string());
+    }
 }
