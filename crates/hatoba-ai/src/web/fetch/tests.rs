@@ -841,3 +841,47 @@ fn links_resolve_against_the_base_element() {
     );
     assert_eq!(converted.title, None);
 }
+
+/// Pins what htmd writes for links, tables and escapes, so an upgrade shows its changes here.
+#[test]
+fn links_keep_their_urls_as_the_page_has_them() {
+    let html = r##"<h2>Install <a href="#install">#</a></h2>
+<p><a href="https://x.example/a?b=1&amp;c=2">query</a>
+<a href="https://en.wikipedia.org/wiki/Rust_(programming_language)">Rust (lang)</a>
+<a href="https://x.example/a b">space</a> <a href="https://x.example/a\b">backslash</a>
+<a href="https://x.example/t" title="The &quot;best&quot; page">titled</a></p>
+<p><a href="https://x.example/auto">https://x.example/auto</a> <a href="mailto:me@x.example">mail me</a></p>
+<p>Nested <a href="https://x.example/n"><strong>bold</strong> and <code>code</code></a>, padded <a href="https://x.example/p">
+   Edit this page
+</a> and no href <a name="x">anchor</a>.</p>
+<a href="https://x.example/card"><div><h3>Card</h3><p>Description</p></div></a>
+<table><tr><th>Key</th><th>Value</th></tr>
+<tr><td>a|b</td><td><a href="https://x.example/t?a=1&amp;b=2">cell<br>link</a></td></tr></table>
+<p>Edit ~/.bashrc, press <kbd>Ctrl</kbd>+<kbd>C</kbd>, mail &lt;me@x.example&gt; or use *k* and snake_case.</p>
+<p># not a heading</p>
+<p><img src="https://x.example/i(1).png?a=1&amp;b=2" alt="An [alt] text" title="Img title">
+<img src="https://x.example/i 2.png" alt="spaced"> <img src="data:image/png;base64,AAAA" alt="inline"></p>"##;
+    let markdown = markdown_converter().convert(parse_html(html)).unwrap();
+    assert_eq!(
+        markdown,
+        r##"## Install [\#](#install)
+
+[query](https://x.example/a?b=1&c=2) [Rust (lang)](<https://en.wikipedia.org/wiki/Rust_(programming_language)>) [space](<https://x.example/a b>) [backslash](https://x.example/a\b) [titled](https://x.example/t "The \"best\" page")
+
+[https://x.example/auto](https://x.example/auto) [mail me](mailto:me@x.example)
+
+Nested [**bold** and `code`](https://x.example/n), padded [Edit this page](https://x.example/p) and no href anchor.
+
+[Card Description](https://x.example/card)
+
+| Key  | Value                                    |
+| ---- | ---------------------------------------- |
+| a\|b | [cell link](https://x.example/t?a=1&b=2) |
+
+Edit \~/.bashrc, press Ctrl\+C, mail \<me@x.example> or use \*k\* and snake\_case.
+
+\# not a heading
+
+![An \[alt\] text](<https://x.example/i(1).png?a=1&b=2> "Img title") ![spaced](<https://x.example/i 2.png>) inline"##
+    );
+}

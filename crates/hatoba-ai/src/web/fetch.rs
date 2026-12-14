@@ -559,23 +559,84 @@ fn markdown_converter() -> htmd::HtmlToMarkdown {
             "title", "script", "style", "noscript", "template", "svg", "canvas", "iframe",
             "object", "embed", "link", "meta",
         ])
-        // Inline `data:` images would flood the page with base64; keep their alt text only.
+        .add_handler(vec!["img"], |_: &dyn Handlers, element: &htmd::Element| {
+            image(element.node).map(Into::into)
+        })
         .add_handler(
-            vec!["img"],
-            |handlers: &dyn Handlers, element: &htmd::Element| {
-                let attr = |name: &str| element.node.attr(name).as_deref().map(str::to_owned);
-                if attr("src").is_some_and(|src| src.trim_start().starts_with("data:")) {
-                    Some(attr("alt").unwrap_or_default().into())
-                } else {
-                    handlers.fallback(element)
-                }
-            },
+            vec!["a"],
+            |handlers: &dyn Handlers, element: &htmd::Element| Some(link(handlers, element)),
         )
         // htmd drops the line breaks that end the per-line `<span>`s highlighters wrap code in.
         .add_handler(vec!["pre"], |_: &dyn Handlers, element: &htmd::Element| {
             Some(code_block(element.node).into())
         })
         .build()
+}
+
+/// Written here rather than by htmd for its destination; see [`destination`].
+fn image(img: &htmd::node::Node<'_>) -> Option<String> {
+    let src = img.attr("src")?;
+    let alt = img
+        .attr("alt")
+        .map(|alt| one_line(&alt))
+        .unwrap_or_default();
+    // Inline `data:` images would flood the page with base64; keep their alt text only.
+    if src.trim_start().starts_with("data:") {
+        return Some(alt);
+    }
+    let alt = alt.replace('[', "\\[").replace(']', "\\]");
+    Some(format!(
+        "![{alt}]({})",
+        destination(&src, img.attr("title").as_deref())
+    ))
+}
+
+fn link(
+    handlers: &dyn htmd::element_handler::Handlers,
+    element: &htmd::Element,
+) -> htmd::element_handler::HandlerResult {
+    use htmd::element_handler::{Context, ContextKind};
+
+    let Some(href) = element.node.attr("href") else {
+        return handlers.walk_children(element.node, element.context);
+    };
+    let text = handlers.walk_children_content(
+        element.node,
+        Context {
+            kind: ContextKind::Inline,
+            ..element.context
+        },
+    );
+    // One line: the blank line between a card link's blocks would end the link.
+    let title = element.node.attr("title");
+    format!(
+        "[{}]({})",
+        one_line(&text),
+        destination(&href, title.as_deref())
+    )
+    .into()
+}
+
+/// The URL as the page has it. The model copies URLs out of the Markdown verbatim, and the
+/// backslashes htmd 0.6 puts before `&` and `\` would end up in the next URL it fetches.
+fn destination(url: &str, title: Option<&str>) -> String {
+    let mut out = if url.contains([' ', '(', ')']) {
+        format!("<{url}>")
+    } else {
+        url.to_owned()
+    };
+    if let Some(title) = title.map(one_line).filter(|t| !t.is_empty()) {
+        out.push_str(&format!(" \"{}\"", title.replace('"', "\\\"")));
+    }
+    out
+}
+
+fn one_line(text: &str) -> String {
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn code_block(pre: &htmd::node::Node<'_>) -> String {
