@@ -288,7 +288,7 @@ describe("Menu", () => {
     expect(document.querySelector("[role=menu]")).toBeNull();
   });
 
-  it("keeps its keys from the focused list behind it", () => {
+  it("keeps every key from the focused list behind it", () => {
     const onClose = vi.fn();
     const onSelect = vi.fn();
     const behind: string[] = [];
@@ -299,8 +299,11 @@ describe("Menu", () => {
       </>,
     );
     const list = document.getElementById("list")!;
-    const press = (k: string) =>
-      act(() => void list.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+    const press = (k: string) => {
+      const e = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      act(() => void list.dispatchEvent(e));
+      return e;
+    };
     press("Enter");
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSelect).not.toHaveBeenCalled();
@@ -308,20 +311,11 @@ describe("Menu", () => {
     press("ArrowRight");
     press("Enter");
     expect(onSelect).toHaveBeenCalledTimes(1);
+    // Typing doesn't reach a text field or the shell either.
+    expect(press("a").defaultPrevented).toBe(true);
     press("Delete");
-    expect(behind).toEqual(["Delete"]);
-  });
-
-  it("leaves Enter to an item reached with Tab while nothing is highlighted", () => {
-    const onClose = vi.fn();
-    render(<Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect: () => {} }]} />);
-    const item = document.querySelector<HTMLElement>("[role=menuitem]")!;
-    item.focus();
-    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
-    act(() => void item.dispatchEvent(enter));
-    // The browser then presses the button; jsdom doesn't.
-    expect(enter.defaultPrevented).toBe(false);
-    expect(onClose).not.toHaveBeenCalled();
+    press("Tab");
+    expect(behind).toEqual([]);
   });
 });
 
