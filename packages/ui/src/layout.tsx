@@ -176,9 +176,14 @@ const LETTER_START = /^[\p{L}\p{N}]/u;
 const LETTER_END = /[\p{L}\p{N}ー]$/u;
 /** Japanese particles and endings, also those that go on in Han (を通して, に従って): part of the word before. */
 const PARTICLE = /^(?:[\p{Script=Hiragana}ー]+$|[をに])/u;
-/** A Han character the segmenter leaves alone may belong to the word on either side (服务|器, 不|完整, 再|起動). */
+/** A Han character the segmenter leaves alone, mostly the end of the word before it (服务|器). */
 const LONE_HAN = /^\p{Script=Han}$/u;
-/** Particles after which a new word starts, also a lone Han character (的|密钥, を|再入力). */
+/**
+ * Prefixes, which start the word after them (不|完整, 主|密码, 再|起動). After another lone Han character they stay with
+ * it too, as the two can be one word (从|不).
+ */
+const PREFIX = /^[不未无無非新主再重自云雲子全各最总總]$/u;
+/** Particles after which even a lone Han character starts the next word (的|密钥, を|待って). */
 const PHRASE_END = /^(?:[的了]|[\p{Script=Hiragana}ー]*[をにがはでとのもへやかて])$/u;
 const KATAKANA = /^[\p{Script=Katakana}ー]+$/u;
 /** A Japanese verb stem before a verb: one compound verb (貼り|付け, 切り|替わります). */
@@ -194,9 +199,9 @@ const segmenters = new Map<string, Intl.Segmenter>();
  * The runs of `text` that a line must not break inside, for a `<wbr>` between each two under `word-break: keep-all`.
  * CJK has no spaces between words, so a browser would break between any two characters, also inside a word.
  * `Intl.Segmenter` finds the words, and a run ends between two words of which one is CJK. Its dictionary splits some
- * words, so a lone Han character stays with the words on both sides, kana endings and katakana with the word before
- * them, and a Japanese compound verb stays whole. Spaces and punctuation keep their own breaks under `keep-all`. Text
- * without CJK is one run.
+ * words, so a lone Han character, kana endings and katakana stay with the word before them, a prefix with the word
+ * after it, and a Japanese compound verb stays whole. Spaces and punctuation keep their own breaks under `keep-all`.
+ * Text without CJK is one run.
  */
 export function wordRuns(text: string, locale?: string): string[] {
   if (!CJK.test(text) || typeof Intl.Segmenter !== "function") return [text];
@@ -210,6 +215,10 @@ export function wordRuns(text: string, locale?: string): string[] {
   let previous = "";
   for (const { segment, index } of words(text, locale)) {
     const last = runs.at(-1);
+    const startsWord =
+      !LONE_HAN.test(segment) ||
+      PHRASE_END.test(previous) ||
+      (PREFIX.test(segment) && !LONE_HAN.test(previous));
     const breaks =
       last !== undefined &&
       !inWord.has(index) &&
@@ -217,7 +226,8 @@ export function wordRuns(text: string, locale?: string): string[] {
       LETTER_START.test(segment) &&
       (CJK.test(previous) || CJK.test(segment)) &&
       !PARTICLE.test(segment) &&
-      !((LONE_HAN.test(segment) || LONE_HAN.test(previous)) && !PHRASE_END.test(previous)) &&
+      startsWord &&
+      !PREFIX.test(previous) &&
       !(KATAKANA.test(previous) && KATAKANA.test(segment)) &&
       !(VERB_STEM.test(last) && VERB.test(segment));
     if (last === undefined || breaks) runs.push(segment);

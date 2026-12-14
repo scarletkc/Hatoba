@@ -51,6 +51,7 @@ describe("wordRuns", () => {
     ["上傳", "zh-TW", "放開以上傳到 /srv/www"],
     ["工作階段", "zh-TW", "目前開啟的 2 個 SSH 工作階段會中斷連線。"],
     ["不完整", "zh-CN", "正在进行的 2 个文件传输会中止，留下不完整的文件。"],
+    ["主密码", "zh-CN", "请输入主密码。旧的恢复码会失效。"],
     ["用户名", "zh-CN", "代理要求用户名和密码，或者不接受已保存的用户名和密码。"],
   ])("keeps %s whole in %s", (word, locale, text) => {
     const runs = wordRuns(text, locale);
