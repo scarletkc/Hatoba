@@ -406,12 +406,12 @@ pub async fn connect(
         shared: hop.shared,
         exec: ExecChannels::default(),
         latency: watch::Sender::new(initial_latency),
-        ping_cancel: CancellationToken::new(),
+        bg_cancel: CancellationToken::new(),
         host: cfg.host,
         port: cfg.port,
         username: cfg.username,
     });
-    spawn_monitor(&inner);
+    spawn_jump_monitor(&inner);
     if has_proxy {
         spawn_proxy_ping(&inner);
     }
@@ -440,7 +440,7 @@ fn spawn_proxy_ping(inner: &Arc<Inner>) {
         |j| (Arc::clone(&j.handle), Arc::clone(&j.shared)),
     );
     let session_shared = Arc::clone(&inner.shared);
-    let cancel = inner.ping_cancel.clone();
+    let cancel = inner.bg_cancel.clone();
     let weak = Arc::downgrade(inner);
     tokio::spawn(async move {
         let mut first_closed = first_shared.subscribe();
@@ -478,51 +478,67 @@ fn spawn_proxy_ping(inner: &Arc<Inner>) {
     });
 }
 
-/// russh does not always call the handler when a connection dies (for
-/// example when shutting down the transport fails first), and a connection
-/// tunnelled through a jump host dies silently with the jump host. This task
-/// notices both and records a close reason so `closed()`, shells and forwards
-/// are notified. It ends once the connection is marked closed or the session
-/// is dropped.
-fn spawn_monitor(inner: &Arc<Inner>) {
-    const TICK: Duration = Duration::from_millis(250);
-    let weak = Arc::downgrade(inner);
+/// Watches the jump hosts of a tunnelled connection and marks the inner session closed as soon as
+/// any jump host ends, with zero polling timers. Direct connections need no monitor because
+/// [`ClientHandler`]'s `Drop` marks the session closed even when russh exits before calling
+/// `Handler::disconnected`.
+fn spawn_jump_monitor(inner: &Arc<Inner>) {
+    if inner.jumps.is_empty() {
+        return;
+    }
+    let jumps: Vec<(String, Arc<SessionShared>)> = inner
+        .jumps
+        .iter()
+        .map(|j| (j.label.clone(), Arc::clone(&j.shared)))
+        .collect();
+    let shared = Arc::clone(&inner.shared);
+    let handle = Arc::clone(&inner.handle);
+    let cancel = inner.bg_cancel.clone();
     tokio::spawn(async move {
-        let mut suspected = false;
-        loop {
-            tokio::time::sleep(TICK).await;
-            let Some(inner) = weak.upgrade() else { return };
-            if inner.shared.is_closed() {
-                return;
-            }
-            let jump_down = inner.jumps.iter().find(|j| j.handle.is_closed());
-            if jump_down.is_none() && !inner.handle.is_closed() {
-                suspected = false;
-                continue;
-            }
-            // Give the handler one tick to report the precise reason first.
-            if !suspected {
-                suspected = true;
-                continue;
-            }
-            let err = match jump_down {
-                Some(j) => {
-                    let cause = match j.shared.reason() {
-                        Some(CloseReason::Error(e)) => e.message,
-                        Some(CloseReason::Remote(m)) => m,
-                        _ => "connection closed".to_owned(),
-                    };
-                    SshError::disconnected(format!(
-                        "the connection through jump host {} was lost: {cause}",
-                        j.label
-                    ))
-                }
-                None => SshError::disconnected("connection closed"),
-            };
-            inner.shared.mark_closed(CloseReason::Error(err));
-            return;
+        if watch_jumps(jumps, &shared, &cancel).await {
+            let _ = handle.disconnect(Disconnect::ByApplication, "", "en").await;
         }
     });
+}
+
+/// Waits for `cancel`, `shared` closing, or any jump host closing. When a jump host closes first,
+/// marks `shared` closed with the jump's cause and returns `true`.
+async fn watch_jumps(
+    jumps: Vec<(String, Arc<SessionShared>)>,
+    shared: &SessionShared,
+    cancel: &CancellationToken,
+) -> bool {
+    if jumps.is_empty() {
+        return false;
+    }
+    let mut inner_closed = shared.subscribe();
+    let waiters: Vec<_> = jumps
+        .into_iter()
+        .map(|(label, jump_shared)| {
+            Box::pin(async move {
+                let mut rx = jump_shared.subscribe();
+                let _ = rx.wait_for(|c| *c).await;
+                (label, jump_shared)
+            })
+        })
+        .collect();
+    let any_jump_closed = futures::future::select_all(waiters);
+    let (label, jump_shared) = tokio::select! {
+        biased;
+        () = cancel.cancelled() => return false,
+        _ = inner_closed.wait_for(|c| *c) => return false,
+        ((label, jump_shared), _, _) = any_jump_closed => (label, jump_shared),
+    };
+    let cause = match jump_shared.reason() {
+        Some(CloseReason::Error(e)) => e.message,
+        Some(CloseReason::Remote(m)) => m,
+        _ => "connection closed".to_owned(),
+    };
+    let err = SshError::disconnected(format!(
+        "the connection through jump host {label} was lost: {cause}"
+    ));
+    shared.mark_closed(CloseReason::Error(err));
+    true
 }
 
 struct Inner {
@@ -531,7 +547,7 @@ struct Inner {
     shared: Arc<SessionShared>,
     exec: ExecChannels,
     latency: watch::Sender<LatencyState>,
-    ping_cancel: CancellationToken,
+    bg_cancel: CancellationToken,
     host: String,
     port: u16,
     username: String,
@@ -539,7 +555,7 @@ struct Inner {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        self.ping_cancel.cancel();
+        self.bg_cancel.cancel();
     }
 }
 
@@ -1185,5 +1201,66 @@ mod tests {
                 hash: Some(HashAlg::Sha512)
             }
         );
+    }
+
+    #[tokio::test]
+    async fn watch_jumps_marks_inner_closed_when_any_jump_dies() {
+        let jump_a = SessionShared::new();
+        let jump_b = SessionShared::new();
+        let inner = SessionShared::new();
+        let cancel = CancellationToken::new();
+
+        let jumps = vec![
+            ("bastion-1:22".to_owned(), Arc::clone(&jump_a)),
+            ("bastion-2:2222".to_owned(), Arc::clone(&jump_b)),
+        ];
+        let s = Arc::clone(&inner);
+        let c = cancel.clone();
+        let task = tokio::spawn(async move { watch_jumps(jumps, &s, &c).await });
+
+        jump_b.mark_closed(CloseReason::Remote("jump rebooting".to_owned()));
+
+        let jump_triggered = tokio::time::timeout(Duration::from_secs(2), task)
+            .await
+            .expect("watch_jumps should wake immediately")
+            .unwrap();
+        assert!(jump_triggered);
+        assert!(inner.is_closed());
+        match inner.reason() {
+            Some(CloseReason::Error(err)) => {
+                assert_eq!(err.kind, SshErrorKind::Disconnected);
+                assert!(err.message.contains("bastion-2:2222"), "{err}");
+                assert!(err.message.contains("jump rebooting"), "{err}");
+            }
+            other => panic!("expected jump-host disconnect error, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn watch_jumps_exits_without_overwriting_when_inner_closes_or_cancelled() {
+        let jump = SessionShared::new();
+        let inner = SessionShared::new();
+        let cancel = CancellationToken::new();
+
+        let jumps = vec![("bastion:22".to_owned(), Arc::clone(&jump))];
+        let s = Arc::clone(&inner);
+        let c = cancel.clone();
+        let task = tokio::spawn(async move { watch_jumps(jumps, &s, &c).await });
+
+        inner.mark_closed(CloseReason::Local);
+        assert!(!task.await.unwrap());
+        assert!(matches!(inner.reason(), Some(CloseReason::Local)));
+
+        let jump = SessionShared::new();
+        let inner = SessionShared::new();
+        let cancel = CancellationToken::new();
+        let jumps = vec![("bastion:22".to_owned(), Arc::clone(&jump))];
+        let s = Arc::clone(&inner);
+        let c = cancel.clone();
+        let task = tokio::spawn(async move { watch_jumps(jumps, &s, &c).await });
+
+        cancel.cancel();
+        assert!(!task.await.unwrap());
+        assert!(!inner.is_closed());
     }
 }

@@ -162,12 +162,12 @@ impl SessionShared {
 
     /// Records why the connection ended (first reason wins) and wakes watchers.
     pub(crate) fn mark_closed(&self, reason: CloseReason) {
-        {
-            let mut slot = self.reason.lock().unwrap_or_else(|e| e.into_inner());
-            if slot.is_none() {
-                *slot = Some(reason);
-            }
+        let mut slot = self.reason.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some() {
+            return;
         }
+        *slot = Some(reason);
+        drop(slot);
         self.closed_tx.send_replace(true);
     }
 
@@ -254,6 +254,15 @@ impl ClientHandler {
             banners,
             banners_shown: 0,
         }
+    }
+}
+
+impl Drop for ClientHandler {
+    fn drop(&mut self) {
+        // russh returns before calling `disconnected` if shutting down the transport fails,
+        // so dropping the handler guarantees watchers wake even on an abrupt exit.
+        let err = SshError::disconnected("connection closed");
+        self.shared.mark_closed(CloseReason::Error(err));
     }
 }
 
@@ -424,5 +433,68 @@ mod tests {
         assert_eq!(clean_banner("\r\n \t\r\n"), "");
         let long = "a".repeat(MAX_BANNER_CHARS + 10);
         assert_eq!(clean_banner(&long).chars().count(), MAX_BANNER_CHARS);
+    }
+
+    struct NoopVerifier;
+
+    #[async_trait::async_trait]
+    impl HostKeyVerifier for NoopVerifier {
+        async fn verify(&self, _host: &str, _port: u16, _key: &HostKeyInfo) -> bool {
+            true
+        }
+    }
+
+    fn test_handler(shared: &Arc<SessionShared>) -> ClientHandler {
+        let (waits, _rx) = mpsc::unbounded_channel();
+        ClientHandler::new(
+            "example.test".to_owned(),
+            22,
+            Arc::new(NoopVerifier),
+            Arc::clone(shared),
+            ConnectClock::new(),
+            Banners {
+                username: "alice".to_owned(),
+                interactive: None,
+                waits,
+            },
+        )
+    }
+
+    #[test]
+    fn dropping_handler_marks_session_closed_without_disconnected() {
+        let shared = SessionShared::new();
+        let mut rx = shared.subscribe();
+        let handler = test_handler(&shared);
+        assert!(!shared.is_closed());
+
+        drop(handler);
+
+        assert!(shared.is_closed());
+        assert!(*rx.borrow_and_update());
+        match shared.reason() {
+            Some(CloseReason::Error(err)) => {
+                assert_eq!(err.kind, SshErrorKind::Disconnected);
+                assert_eq!(err.message, "connection closed");
+            }
+            other => panic!("expected disconnected error on handler drop, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn dropping_handler_preserves_prior_close_reason() {
+        let shared = SessionShared::new();
+        let handler = test_handler(&shared);
+        shared.mark_closed(CloseReason::Remote("maintenance".to_owned()));
+        drop(handler);
+        let Some(CloseReason::Remote(msg)) = shared.reason() else {
+            panic!("expected remote disconnect reason");
+        };
+        assert_eq!(msg, "maintenance");
+
+        let local = SessionShared::new();
+        let handler = test_handler(&local);
+        local.mark_closed(CloseReason::Local);
+        drop(handler);
+        assert!(matches!(local.reason(), Some(CloseReason::Local)));
     }
 }
