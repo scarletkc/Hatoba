@@ -28,7 +28,7 @@ regex = "1.11"
 regex-syntax = "0.8"
 # The shells on PATH (PowerShell 7).
 which = "8"
-dirs = "6"
+dirs = "7"
 
 [target.'cfg(windows)'.dependencies]
 # Git for Windows and the WSL distributions are found in the registry.

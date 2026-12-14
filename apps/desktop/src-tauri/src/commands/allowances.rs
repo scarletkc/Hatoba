@@ -95,26 +95,30 @@ fn remove(v: &mut Vault, allowance: &AiAllowance) -> AppResult<Vec<AiAllowance>>
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_allowances_list(state: State<'_, AppState>) -> AppResult<Vec<AiAllowance>> {
-    state.with_unlocked(|v| load(v))
+pub async fn ai_allowances_list(state: State<'_, AppState>) -> AppResult<Vec<AiAllowance>> {
+    state.with_unlocked_blocking(|v| load(v)).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_allowance_add(
+pub async fn ai_allowance_add(
     state: State<'_, AppState>,
     allowance: AiAllowance,
 ) -> AppResult<Vec<AiAllowance>> {
-    state.with_unlocked(|v| add(v, &allowance))
+    state
+        .with_unlocked_blocking(move |v| add(v, &allowance))
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn ai_allowance_remove(
+pub async fn ai_allowance_remove(
     state: State<'_, AppState>,
     allowance: AiAllowance,
 ) -> AppResult<Vec<AiAllowance>> {
-    state.with_unlocked(|v| remove(v, &allowance))
+    state
+        .with_unlocked_blocking(move |v| remove(v, &allowance))
+        .await
 }
 
 #[cfg(test)]

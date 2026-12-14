@@ -7,7 +7,7 @@ use crate::dto::{
     LocalPrefs, SettingsPatch, SettingsView, StarPrompt, TerminalSettings, TerminalSettingsPatch,
 };
 use crate::error::{AppError, AppResult};
-use crate::state::{AppState, now_ms};
+use crate::state::{AppState, blocking, now_ms};
 use crate::{lock, sync};
 
 /// Keys that builds before the terminal behaviour was synced kept in `local_prefs`.
@@ -35,21 +35,22 @@ pub fn settings_view(s: &Settings) -> SettingsView {
 
 #[tauri::command]
 #[specta::specta]
-pub fn settings_get(state: State<'_, AppState>) -> AppResult<SettingsView> {
-    state.with_unlocked(|v| Ok(settings_view(&v.settings())))
+pub async fn settings_get(state: State<'_, AppState>) -> AppResult<SettingsView> {
+    state
+        .with_unlocked_blocking(|v| Ok(settings_view(&v.settings())))
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn settings_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    patch: SettingsPatch,
-) -> AppResult<()> {
-    if state.with_unlocked(|v| save_settings(v, &patch))? {
-        sync::local_change(&app);
-    }
-    Ok(())
+pub async fn settings_save(app: AppHandle, patch: SettingsPatch) -> AppResult<()> {
+    blocking(move || {
+        if crate::state::state(&app).with_unlocked(|v| save_settings(v, &patch))? {
+            sync::local_change(&app);
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// The other fields keep their stored values, which may be newer than what the window that sent
@@ -131,17 +132,13 @@ fn is_scheme_id(id: &str) -> bool {
 /// Readable while locked: the unlock screen needs the language.
 #[tauri::command]
 #[specta::specta]
-pub fn prefs_get(state: State<'_, AppState>) -> AppResult<LocalPrefs> {
-    crate::prefs::read(&state.vault())
+pub async fn prefs_get(state: State<'_, AppState>) -> AppResult<LocalPrefs> {
+    state.vault_blocking(|v| crate::prefs::read(v)).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn prefs_save(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    mut prefs: LocalPrefs,
-) -> AppResult<()> {
+pub async fn prefs_save(app: AppHandle, mut prefs: LocalPrefs) -> AppResult<()> {
     prefs.auto_lock_minutes = prefs.auto_lock_minutes.min(MAX_AUTO_LOCK_MINUTES);
     prefs.ui_zoom = crate::platform::window::zoom_step(prefs.ui_zoom);
     prefs.dashboard_interval_secs = prefs.dashboard_interval_secs.clamp(1, 60);
@@ -154,16 +151,21 @@ pub fn prefs_save(
     }
     prefs.dashboard_hidden_columns.retain(|c| c.len() <= 32);
     prefs.dashboard_hidden_columns.truncate(32);
-    {
-        let mut vault = state.vault();
-        let json = merge_prefs(vault.local_prefs()?.as_deref(), &prefs)?;
-        vault.set_local_prefs(&json)?;
-    }
-    lock::refresh_policy(&state);
-    #[cfg(not(target_os = "macos"))]
-    crate::tray::refresh_close_action(&state);
-    crate::app_proxy::refresh(&app);
-    Ok(())
+    blocking(move || {
+        let state = crate::state::state(&app);
+        {
+            let mut vault = state.vault();
+            let json = merge_prefs(vault.local_prefs()?.as_deref(), &prefs)?;
+            vault.set_local_prefs(&json)?;
+            state.set_ui_zoom(prefs.ui_zoom);
+        }
+        lock::refresh_policy(&state);
+        #[cfg(not(target_os = "macos"))]
+        crate::tray::refresh_close_action(&state);
+        crate::app_proxy::refresh(&app);
+        Ok(())
+    })
+    .await
 }
 
 /// Writes `prefs` over the stored JSON. Keys this build does not know stay: the terminal
@@ -217,17 +219,20 @@ pub fn adopt_legacy_prefs_after_unlock(vault: &mut Vault) -> AppResult<bool> {
 /// The first read records when this device started waiting.
 #[tauri::command]
 #[specta::specta]
-pub fn star_prompt_get(state: State<'_, AppState>) -> AppResult<StarPrompt> {
-    load_star_prompt(&mut state.vault())
+pub async fn star_prompt_get(state: State<'_, AppState>) -> AppResult<StarPrompt> {
+    state.vault_blocking(load_star_prompt).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn star_prompt_done(state: State<'_, AppState>) -> AppResult<()> {
-    let mut vault = state.vault();
-    let mut prompt = load_star_prompt(&mut vault)?;
-    prompt.done = true;
-    store_star_prompt(&mut vault, &prompt)
+pub async fn star_prompt_done(state: State<'_, AppState>) -> AppResult<()> {
+    state
+        .vault_blocking(|v| {
+            let mut prompt = load_star_prompt(v)?;
+            prompt.done = true;
+            store_star_prompt(v, &prompt)
+        })
+        .await
 }
 
 fn load_star_prompt(vault: &mut Vault) -> AppResult<StarPrompt> {

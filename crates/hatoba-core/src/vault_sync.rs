@@ -19,32 +19,49 @@ pub struct LocalMeta {
     pub recovery_vault_key: String,
 }
 
-/// Rows that cannot be decrypted are logged (id only) and skipped, which is reported as `false`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RefreshSummary {
+    pub skipped: u32,
+    /// At least one touched item was outside [`Item::is_ai_data`] (or could not be decrypted).
+    pub touched_non_ai: bool,
+}
+
+/// Refreshes one item in `items` from `store`, updating `summary`.
 fn refresh_item(
     store: &impl StoreOps,
     key: &[u8; 32],
     items: &mut ItemMap,
     id: &str,
-) -> Result<bool> {
+    summary: &mut RefreshSummary,
+) -> Result<()> {
     match store.item_row(id)? {
         Some(row) => match decode_row(key, &row) {
             Ok(Some(item)) => {
-                items.insert(id.to_owned(), item);
+                let is_ai = item.is_ai_data();
+                let prev = items.insert(id.to_owned(), item);
+                if !is_ai || prev.is_some_and(|p| !p.is_ai_data()) {
+                    summary.touched_non_ai = true;
+                }
             }
             Ok(None) => {
-                items.remove(id);
+                if items.remove(id).is_some_and(|prev| !prev.is_ai_data()) {
+                    summary.touched_non_ai = true;
+                }
             }
             Err(_) => {
                 tracing::warn!(item_id = id, "item could not be decrypted; skipping");
                 items.remove(id);
-                return Ok(false);
+                summary.skipped += 1;
+                summary.touched_non_ai = true;
             }
         },
         None => {
-            items.remove(id);
+            if items.remove(id).is_some_and(|prev| !prev.is_ai_data()) {
+                summary.touched_non_ai = true;
+            }
         }
     }
-    Ok(true)
+    Ok(())
 }
 
 pub(crate) struct SetupMaterial {
@@ -187,6 +204,22 @@ impl Vault {
         self.store.dirty_rows()
     }
 
+    /// Whether any pending local change is an AI conversation, message part, or deletion that
+    /// could leave orphaned parts or snapshots behind.
+    pub(crate) fn has_pending_ai_rows(&self) -> Result<bool> {
+        for (id, deleted) in self.store.dirty_ids()? {
+            if deleted
+                || matches!(
+                    self.get(&id),
+                    Some(Item::AiConversation(_) | Item::AiMessage(_))
+                )
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Marks every stored item dirty at revision 0 and clears `sync_cursor`, so the next sync
     /// round uploads the whole vault to a fresh remote (flow A).
     pub(crate) fn queue_all_for_upload(&mut self) -> Result<()> {
@@ -204,7 +237,7 @@ impl Vault {
     pub(crate) fn sync_transaction<T>(
         &mut self,
         f: impl FnOnce(&StoreTx<'_>, &[u8; 32], i64) -> Result<(Vec<String>, T)>,
-    ) -> Result<(u32, T)> {
+    ) -> Result<(RefreshSummary, T)> {
         let now = self.clock.now_ms();
         let Self {
             store, unlocked, ..
@@ -212,18 +245,26 @@ impl Vault {
         let unlocked = unlocked.as_mut().ok_or(Error::Locked)?;
         let key = &unlocked.vault_key;
         let (touched, out) = store.transaction(|tx| f(tx, key, now))?;
-        let mut skipped = 0u32;
+        let mut summary = RefreshSummary::default();
         for id in &touched {
-            if !refresh_item(store, key, &mut unlocked.items, id)? {
-                skipped += 1;
-            }
+            refresh_item(store, key, &mut unlocked.items, id, &mut summary)?;
         }
-        Ok((skipped, out))
+        Ok((summary, out))
     }
 
     #[cfg(test)]
     pub(crate) fn item_row(&self, id: &str) -> Result<Option<ItemRow>> {
         self.store.item_row(id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn store_total_changes(&self) -> u64 {
+        self.store.total_changes()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sync_cursor_raw(&self) -> Result<Option<String>> {
+        self.store.get_meta(meta::SYNC_CURSOR)
     }
 
     /// Installs the metadata of a remote vault into an empty local database and unlocks with
@@ -466,7 +507,7 @@ mod tests {
         let msg_id = "msg-part-1".to_owned();
         let bad_id = "bad-row-1".to_owned();
         let expected_now = clock.now_ms();
-        let (skipped, seen_now) = vault
+        let (summary, seen_now) = vault
             .sync_transaction(|tx, key, now| {
                 let renamed = seal_item(key, &kept_id, &host_item("renamed"))?.to_json();
                 tx.upsert_item_row(&ItemRow::live(kept_id.clone(), renamed, 4, now))?;
@@ -494,7 +535,8 @@ mod tests {
             })
             .unwrap();
         assert_eq!(seen_now, expected_now);
-        assert_eq!(skipped, 1);
+        assert_eq!(summary.skipped, 1);
+        assert!(summary.touched_non_ai);
         assert_eq!(
             vault.get(&kept_id).and_then(Item::as_host).unwrap().name,
             "renamed"
