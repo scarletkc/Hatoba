@@ -14,6 +14,9 @@ use crate::error::{SshError, SshErrorKind};
 use crate::session::SshSession;
 
 const CHUNK: usize = 256 * 1024;
+const SFTP_CONCURRENT_WRITES: usize = 64;
+const SFTP_WRITE_PACKET_LEN: u32 = 32 * 1024;
+const _: () = assert!(CHUNK >= SFTP_WRITE_PACKET_LEN as usize);
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const S_IFMT: u32 = 0o170_000;
 const S_IFDIR: u32 = 0o040_000;
@@ -78,16 +81,25 @@ pub struct SftpClient {
     session: SshSession,
 }
 
+fn sftp_config() -> SftpConfig {
+    // Match OpenSSH's sftp write window (64 x 32 KiB = 2 MiB in flight). Keep 32 KiB write
+    // packets because without `limits@openssh.com`, russh-sftp bounds writes only by this
+    // setting. Leave `max_concurrent_reads` at the default (16) because reads probe up to
+    // `max_packet_len` (256 KiB), where 64 requests would queue 16 MiB against the 30 s timeout.
+    SftpConfig {
+        max_concurrent_writes: SFTP_CONCURRENT_WRITES,
+        max_write_packet_len: SFTP_WRITE_PACKET_LEN,
+        request_timeout_secs: 30,
+        ..SftpConfig::default()
+    }
+}
+
 impl SftpClient {
     pub(crate) async fn start<S>(session: SshSession, stream: S) -> Result<Self, SshError>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let config = SftpConfig {
-            request_timeout_secs: 30,
-            ..SftpConfig::default()
-        };
-        let sftp = SftpSession::new_with_config(stream, config)
+        let sftp = SftpSession::new_with_config(stream, sftp_config())
             .await
             .map_err(|e| {
                 if session.is_closed() {
@@ -661,7 +673,7 @@ impl SftpClient {
     async fn write_file(
         &self,
         mut target: russh_sftp::client::fs::File,
-        mut source: impl AsyncRead + Unpin,
+        source: impl AsyncRead + Unpin,
         source_name: &str,
         path: &str,
         total: u64,
@@ -670,26 +682,13 @@ impl SftpClient {
         cancel: &CancellationToken,
     ) -> Result<(), SshError> {
         let mut tracker = Tracker::new(total);
-        let mut buf = vec![0u8; CHUNK];
-        loop {
-            let n = tokio::select! {
-                biased;
-                () = cancel.cancelled() => return Err(SshError::cancelled()),
-                read = source.read(&mut buf) => read
-                    .map_err(|e| SshError::io_context(&format!("read {source_name}"), &e))?,
-            };
-            if n == 0 {
-                break;
-            }
-            tokio::select! {
-                biased;
-                () = cancel.cancelled() => return Err(SshError::cancelled()),
-                written = target.write_all(&buf[..n]) => {
-                    written.map_err(|e| self.io_to_sftp("write", path, e))?;
-                }
-            }
-            tracker.advance(n as u64, progress);
-        }
+        write_chunks(&mut target, source, &mut tracker, progress, cancel)
+            .await
+            .map_err(|e| match e {
+                CopyError::Cancelled => SshError::cancelled(),
+                CopyError::Read(e) => SshError::io_context(&format!("read {source_name}"), &e),
+                CopyError::Write(e) => self.io_to_sftp("write", path, e),
+            })?;
         if let Some(mode) = mode
             && mode & 0o6000 != 0
         {
@@ -758,6 +757,65 @@ impl SftpClient {
 
     pub async fn close(&self) {
         let _ = self.sftp.close().await;
+    }
+}
+
+#[derive(Debug)]
+enum CopyError {
+    Cancelled,
+    Read(std::io::Error),
+    Write(std::io::Error),
+}
+
+/// Streams `source` into `target` in full `SFTP_WRITE_PACKET_LEN` writes. `write_all` on a
+/// 256 KiB read leaves a ~232-byte tail after eight 32 KiB packets because the packet header comes
+/// out of `SFTP_WRITE_PACKET_LEN`; refilling before the unread tail drops below one packet keeps
+/// every pipeline slot full until EOF.
+async fn write_chunks(
+    target: &mut russh_sftp::client::fs::File,
+    mut source: impl AsyncRead + Unpin,
+    tracker: &mut Tracker,
+    progress: &(impl Fn(TransferProgress) + Send + Sync),
+    cancel: &CancellationToken,
+) -> Result<(), CopyError> {
+    let mut buf = vec![0u8; CHUNK];
+    let mut pos = 0;
+    let mut filled = 0;
+    let mut eof = false;
+    loop {
+        while !eof && filled - pos < SFTP_WRITE_PACKET_LEN as usize {
+            if pos > 0 {
+                buf.copy_within(pos..filled, 0);
+                filled -= pos;
+                pos = 0;
+            }
+            let n = tokio::select! {
+                biased;
+                () = cancel.cancelled() => return Err(CopyError::Cancelled),
+                read = source.read(&mut buf[filled..]) => read.map_err(CopyError::Read)?,
+            };
+            if n == 0 {
+                eof = true;
+            } else {
+                filled += n;
+            }
+        }
+        if pos == filled {
+            return Ok(());
+        }
+        let written = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return Err(CopyError::Cancelled),
+            written = target.write(&buf[pos..filled]) => written.map_err(CopyError::Write)?,
+        };
+        if written == 0 {
+            return Err(CopyError::Write(std::io::Error::new(
+                std::io::ErrorKind::WriteZero,
+                "failed to write whole buffer",
+            )));
+        }
+        pos += written;
+        tracker.advance(written as u64, progress);
     }
 }
 
@@ -985,5 +1043,238 @@ mod tests {
             .unwrap();
         let mode = std::fs::metadata(&part).unwrap().permissions().mode();
         assert_eq!(mode & 0o077, 0);
+    }
+
+    #[test]
+    fn sftp_config_keeps_64_writes_of_32_kib_in_flight() {
+        let cfg = sftp_config();
+        assert_eq!(cfg.max_concurrent_writes, 64);
+        assert_eq!(cfg.max_write_packet_len, 32 * 1024);
+        assert_eq!(cfg.max_concurrent_reads, 16);
+        assert_eq!(cfg.request_timeout_secs, 30);
+    }
+
+    struct WriteRecorder {
+        received: Arc<std::sync::Mutex<Vec<u8>>>,
+        packet_sizes: Arc<std::sync::Mutex<Vec<usize>>>,
+        writes_seen: Arc<std::sync::atomic::AtomicUsize>,
+        release_replies: tokio::sync::watch::Sender<bool>,
+        release_at: usize,
+    }
+
+    impl russh_sftp::server::Handler for WriteRecorder {
+        type Error = StatusCode;
+
+        fn unimplemented(&self) -> Self::Error {
+            StatusCode::OpUnsupported
+        }
+
+        async fn open(
+            &mut self,
+            id: u32,
+            _filename: String,
+            _pflags: OpenFlags,
+            _attrs: russh_sftp::protocol::FileAttributes,
+        ) -> Result<russh_sftp::protocol::Handle, Self::Error> {
+            Ok(russh_sftp::protocol::Handle {
+                id,
+                handle: "h001".to_owned(),
+            })
+        }
+
+        async fn write(
+            &mut self,
+            id: u32,
+            _handle: String,
+            offset: u64,
+            data: Vec<u8>,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            let seen = self.writes_seen.fetch_add(1, Ordering::AcqRel) + 1;
+            if seen >= self.release_at {
+                let _ = self.release_replies.send(true);
+            }
+            self.packet_sizes.lock().unwrap().push(data.len());
+            let mut buf = self.received.lock().unwrap();
+            let end = offset as usize + data.len();
+            if buf.len() < end {
+                buf.resize(end, 0);
+            }
+            buf[offset as usize..end].copy_from_slice(&data);
+            Ok(russh_sftp::protocol::Status {
+                id,
+                status_code: StatusCode::Ok,
+                error_message: String::new(),
+                language_tag: String::new(),
+            })
+        }
+
+        async fn close(
+            &mut self,
+            id: u32,
+            _handle: String,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            Ok(russh_sftp::protocol::Status {
+                id,
+                status_code: StatusCode::Ok,
+                error_message: String::new(),
+                language_tag: String::new(),
+            })
+        }
+    }
+
+    /// Connects two duplex endpoints and holds server-to-client replies once the first write is
+    /// seen until `release_rx` becomes `true`, proving the client sent the full in-flight window
+    /// without waiting for a write acknowledgement.
+    fn gated_pipe(
+        writes_seen: Arc<std::sync::atomic::AtomicUsize>,
+        mut release_rx: tokio::sync::watch::Receiver<bool>,
+    ) -> (tokio::io::DuplexStream, tokio::io::DuplexStream) {
+        let cap = 4 * 1024 * 1024;
+        let (client, client_peer) = tokio::io::duplex(cap);
+        let (server, server_peer) = tokio::io::duplex(cap);
+        let (mut c_rd, mut c_wr) = tokio::io::split(client_peer);
+        let (mut s_rd, mut s_wr) = tokio::io::split(server_peer);
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut c_rd, &mut s_wr).await;
+            let _ = s_wr.shutdown().await;
+        });
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                match s_rd.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => {
+                        if writes_seen.load(Ordering::Acquire) > 0 && !*release_rx.borrow() {
+                            let _ = release_rx.wait_for(|&open| open).await;
+                        }
+                        if c_wr.write_all(&buf[..n]).await.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+            let _ = c_wr.shutdown().await;
+        });
+        (client, server)
+    }
+
+    #[tokio::test]
+    async fn uploads_pipeline_64_writes_of_32_kib_without_limits_extension() {
+        let received = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let packet_sizes = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let writes_seen = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (release_tx, release_rx) = tokio::sync::watch::channel(false);
+        let (client_stream, server_stream) = gated_pipe(Arc::clone(&writes_seen), release_rx);
+
+        russh_sftp::server::run_with_config(
+            server_stream,
+            WriteRecorder {
+                received: Arc::clone(&received),
+                packet_sizes: Arc::clone(&packet_sizes),
+                writes_seen: Arc::clone(&writes_seen),
+                release_replies: release_tx,
+                release_at: 64,
+            },
+            // Strict 32 KiB limit with no `limits@openssh.com` extension.
+            russh_sftp::server::Config {
+                max_client_packet_len: 32 * 1024,
+            },
+        )
+        .await;
+
+        let sftp = SftpSession::new_with_config(client_stream, sftp_config())
+            .await
+            .unwrap();
+        let payload: Vec<u8> = (0..(4 * 1024 * 1024 + 123))
+            .map(|i| ((i * 31 + 7) & 0xff) as u8)
+            .collect();
+        let mut target = sftp
+            .open_with_flags("upload.bin", OpenFlags::CREATE | OpenFlags::WRITE)
+            .await
+            .unwrap();
+        let mut tracker = Tracker::new(payload.len() as u64);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            write_chunks(
+                &mut target,
+                std::io::Cursor::new(payload.clone()),
+                &mut tracker,
+                &|_| {},
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+            target.shutdown().await.unwrap();
+        })
+        .await
+        .expect("upload should reach 64 in-flight writes without waiting for an ack");
+
+        assert_eq!(*received.lock().unwrap(), payload);
+
+        let sizes = packet_sizes.lock().unwrap().clone();
+        assert!(!sizes.is_empty());
+        // Handle "h001" is 4 bytes + 25 bytes framing overhead = 29 bytes out of 32 KiB.
+        let full_payload = 32 * 1024 - 29;
+        assert!(
+            sizes[..sizes.len() - 1].iter().all(|&s| s == full_payload),
+            "every packet before the final tail should be full-sized ({full_payload}), got {sizes:?}"
+        );
+        assert!(*sizes.last().unwrap() <= full_payload);
+
+        // Empty and sub-packet uploads also complete cleanly.
+        for small in [Vec::new(), b"short payload".to_vec()] {
+            received.lock().unwrap().clear();
+            let mut target = sftp
+                .open_with_flags("small.bin", OpenFlags::CREATE | OpenFlags::WRITE)
+                .await
+                .unwrap();
+            let mut tracker = Tracker::new(small.len() as u64);
+            write_chunks(
+                &mut target,
+                std::io::Cursor::new(small.clone()),
+                &mut tracker,
+                &|_| {},
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+            target.shutdown().await.unwrap();
+            assert_eq!(*received.lock().unwrap(), small);
+        }
+    }
+
+    #[tokio::test]
+    async fn write_chunks_stops_when_cancelled() {
+        let (client_stream, server_stream) = tokio::io::duplex(256 * 1024);
+        let (release_tx, _) = tokio::sync::watch::channel(true);
+        russh_sftp::server::run(
+            server_stream,
+            WriteRecorder {
+                received: Arc::new(std::sync::Mutex::new(Vec::new())),
+                packet_sizes: Arc::new(std::sync::Mutex::new(Vec::new())),
+                writes_seen: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                release_replies: release_tx,
+                release_at: 0,
+            },
+        )
+        .await;
+        let sftp = SftpSession::new_with_config(client_stream, sftp_config())
+            .await
+            .unwrap();
+        let mut target = sftp
+            .open_with_flags("cancel.bin", OpenFlags::CREATE | OpenFlags::WRITE)
+            .await
+            .unwrap();
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+        let mut tracker = Tracker::new(1024);
+        let result = write_chunks(
+            &mut target,
+            std::io::Cursor::new(vec![1u8; 1024]),
+            &mut tracker,
+            &|_| {},
+            &cancel,
+        )
+        .await;
+        assert!(matches!(result, Err(CopyError::Cancelled)));
     }
 }
