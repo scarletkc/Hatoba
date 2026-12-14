@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
+use crate::error::SshError;
 use crate::ppk;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -139,19 +140,28 @@ fn decode(text: &str, passphrase: Option<&str>) -> Result<(PrivateKey, Format, b
             pkcs8_encrypted,
         } => {
             let encrypted = legacy_encrypted || pkcs8_encrypted;
-            if encrypted && passphrase.is_none() {
-                return Err(KeyError::PassphraseRequired);
-            }
-            let key = if legacy_encrypted {
-                let plain = decrypt_legacy_pem(text, passphrase.unwrap_or_default())?;
-                russh::keys::decode_secret_key(plain.as_str(), None)
-                    .map_err(|_| KeyError::WrongPassphrase)?
-            } else {
-                russh::keys::decode_secret_key(text, passphrase.filter(|_| pkcs8_encrypted))
-                    .map_err(|e| map_russh_key_error(e, pkcs8_encrypted))?
-            };
+            let key = decode_pem(text, passphrase, legacy_encrypted, pkcs8_encrypted)?;
             Ok((key, format, encrypted))
         }
+    }
+}
+
+fn decode_pem(
+    text: &str,
+    passphrase: Option<&str>,
+    legacy_encrypted: bool,
+    pkcs8_encrypted: bool,
+) -> Result<PrivateKey, KeyError> {
+    let encrypted = legacy_encrypted || pkcs8_encrypted;
+    if encrypted && passphrase.is_none() {
+        return Err(KeyError::PassphraseRequired);
+    }
+    if legacy_encrypted {
+        let plain = decrypt_legacy_pem(text, passphrase.unwrap_or_default())?;
+        russh::keys::decode_secret_key(plain.as_str(), None).map_err(|_| KeyError::WrongPassphrase)
+    } else {
+        russh::keys::decode_secret_key(text, passphrase.filter(|_| pkcs8_encrypted))
+            .map_err(|e| map_russh_key_error(e, pkcs8_encrypted))
     }
 }
 
@@ -355,8 +365,65 @@ pub fn parse_private_key(text: &str, passphrase: Option<&str>) -> Result<ParsedK
     build_parsed(&key, pem, false)
 }
 
-pub(crate) fn load_for_auth(text: &str, passphrase: Option<&str>) -> Result<PrivateKey, KeyError> {
-    decode(text, passphrase).map(|(key, ..)| key)
+/// Loads a private key for SSH authentication, offloading passphrase KDF/decryption
+/// (bcrypt-pbkdf, Argon2, PBKDF2/scrypt) to a blocking thread so async workers stay free.
+pub(crate) async fn load_for_auth(
+    text: &str,
+    passphrase: Option<&str>,
+) -> Result<PrivateKey, SshError> {
+    let passphrase = normalize_passphrase(passphrase);
+    let format = detect(text)?;
+    match format {
+        Format::OpenSsh => {
+            let key = PrivateKey::from_openssh(text.trim()).map_err(map_ssh_key_error)?;
+            if !key.is_encrypted() {
+                return Ok(key);
+            }
+            let pw = Zeroizing::new(passphrase.ok_or(KeyError::PassphraseRequired)?.to_owned());
+            run_blocking(move || {
+                key.decrypt(pw.as_str())
+                    .map_err(|_| KeyError::WrongPassphrase)
+            })
+            .await
+        }
+        Format::Ppk => {
+            if !ppk::inspect(text)?.encrypted {
+                return Ok(ppk::decode(text, None)?);
+            }
+            let pw = Zeroizing::new(passphrase.ok_or(KeyError::PassphraseRequired)?.to_owned());
+            let raw = Zeroizing::new(text.to_owned());
+            run_blocking(move || ppk::decode(raw.as_str(), Some(pw.as_str()))).await
+        }
+        Format::Pem {
+            legacy_encrypted,
+            pkcs8_encrypted,
+        } => {
+            if !legacy_encrypted && !pkcs8_encrypted {
+                return Ok(decode_pem(text, None, false, false)?);
+            }
+            let pw = Zeroizing::new(passphrase.ok_or(KeyError::PassphraseRequired)?.to_owned());
+            let raw = Zeroizing::new(text.to_owned());
+            run_blocking(move || {
+                decode_pem(
+                    raw.as_str(),
+                    Some(pw.as_str()),
+                    legacy_encrypted,
+                    pkcs8_encrypted,
+                )
+            })
+            .await
+        }
+    }
+}
+
+async fn run_blocking<F>(f: F) -> Result<PrivateKey, SshError>
+where
+    F: FnOnce() -> Result<PrivateKey, KeyError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| SshError::other(format!("key decryption task failed: {e}")))?
+        .map_err(SshError::from)
 }
 
 /// RSA 4096 can take seconds to minutes; call from `spawn_blocking`.
@@ -418,4 +485,89 @@ pub fn try_fingerprint_sha256(public_openssh_line_or_blob: &str) -> Result<Strin
     }
     let digest = Sha256::digest(&blob);
     Ok(format!("SHA256:{}", STANDARD_NO_PAD.encode(digest)))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+    use crate::error::SshErrorKind;
+
+    fn fixture(name: &str) -> String {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/keys")
+                .join(name),
+        )
+        .unwrap()
+    }
+
+    fn fixture_pass() -> String {
+        fixture("pass.txt").trim().to_owned()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn encrypted_keys_decrypt_off_async_worker_thread() {
+        let pass = fixture_pass();
+        for name in ["ed25519_enc", "ed25519_v3_enc.ppk"] {
+            let text = fixture(name);
+            let expected = parse_private_key(&text, Some(&pass)).unwrap().fingerprint;
+
+            // On a single-threaded runtime, `probe` can only run before `decrypt_done` is set
+            // if `load_for_auth` actually suspends at `spawn_blocking` instead of blocking the
+            // worker thread synchronously.
+            let decrypt_done = Arc::new(AtomicBool::new(false));
+            let saw_in_flight = Arc::new(AtomicBool::new(false));
+            let d = Arc::clone(&decrypt_done);
+            let s = Arc::clone(&saw_in_flight);
+            let probe = tokio::spawn(async move {
+                if !d.load(Ordering::SeqCst) {
+                    s.store(true, Ordering::SeqCst);
+                }
+            });
+
+            let key = load_for_auth(&text, Some(&pass)).await.unwrap();
+            decrypt_done.store(true, Ordering::SeqCst);
+            probe.await.unwrap();
+
+            assert!(
+                saw_in_flight.load(Ordering::SeqCst),
+                "{name} decryption blocked the async worker thread"
+            );
+            assert_eq!(key.fingerprint(HashAlg::Sha256).to_string(), expected);
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn load_for_auth_handles_unencrypted_pem_and_error_cases() {
+        let plain = fixture("ed25519");
+        let expected = parse_private_key(&plain, None).unwrap().fingerprint;
+        let key = load_for_auth(&plain, None).await.unwrap();
+        assert_eq!(key.fingerprint(HashAlg::Sha256).to_string(), expected);
+
+        let pass = fixture_pass();
+        for name in ["ed25519_pkcs8_enc", "rsa_pkcs1_enc"] {
+            let text = fixture(name);
+            let expected = parse_private_key(&text, Some(&pass)).unwrap().fingerprint;
+            let key = load_for_auth(&text, Some(&pass)).await.unwrap();
+            assert_eq!(key.fingerprint(HashAlg::Sha256).to_string(), expected);
+        }
+
+        let enc = fixture("ed25519_enc");
+        let missing = load_for_auth(&enc, None).await.unwrap_err();
+        assert_eq!(missing.kind, SshErrorKind::KeyParse);
+        assert_eq!(missing.message, KeyError::PassphraseRequired.to_string());
+
+        let empty = load_for_auth(&enc, Some("")).await.unwrap_err();
+        assert_eq!(empty.kind, SshErrorKind::KeyParse);
+        assert_eq!(empty.message, KeyError::PassphraseRequired.to_string());
+
+        let wrong = load_for_auth(&enc, Some("wrong-passphrase"))
+            .await
+            .unwrap_err();
+        assert_eq!(wrong.kind, SshErrorKind::KeyParse);
+        assert_eq!(wrong.message, KeyError::WrongPassphrase.to_string());
+    }
 }
