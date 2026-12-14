@@ -179,10 +179,12 @@ const PARTICLE = /^(?:[\p{Script=Hiragana}ー]+$|[をに])/u;
 /** A Han character the segmenter leaves alone, mostly the end of the word before it (服务|器). */
 const LONE_HAN = /^\p{Script=Han}$/u;
 /**
- * Prefixes, which start the word after them (不|完整, 主|密码, 再|起動). After another lone Han character they stay with
- * it too, as the two can be one word (从|不).
+ * Prefixes, which start the Han or katakana word after them (不|完整, 主|密码, 再|インストール). Before anything else
+ * they end a word, such as a name (阿里|云”), and after another lone Han character they stay with it, as the two can be
+ * one word (从|不).
  */
 const PREFIX = /^[不未无無非新主再重自云雲子全各最总總]$/u;
+const PREFIXED = /^[\p{Script=Han}\p{Script=Katakana}]/u;
 /** Particles after which even a lone Han character starts the next word (的|密钥, を|待って). */
 const PHRASE_END = /^(?:[的了]|[\p{Script=Hiragana}ー]*[をにがはでとのもへやかて])$/u;
 const KATAKANA = /^[\p{Script=Katakana}ー]+$/u;
@@ -211,12 +213,13 @@ export function wordRuns(text: string, locale?: string): string[] {
       for (let i = at + 1; i < at + word.length; i++) inWord.add(i);
     }
   }
+  const list = words(text, locale);
+  const prefix = (i: number) => PREFIX.test(list[i]?.segment ?? "") && PREFIXED.test(list[i + 1]?.segment ?? "");
   const runs: string[] = [];
   let previous = "";
-  for (const { segment, index } of words(text, locale)) {
+  for (const [i, { segment, index }] of list.entries()) {
     const last = runs.at(-1);
-    const startsWord =
-      !LONE_HAN.test(segment) || PHRASE_END.test(previous) || (PREFIX.test(segment) && !LONE_HAN.test(previous));
+    const startsWord = !LONE_HAN.test(segment) || PHRASE_END.test(previous) || (prefix(i) && !LONE_HAN.test(previous));
     const breaks =
       last !== undefined &&
       !inWord.has(index) &&
@@ -225,7 +228,7 @@ export function wordRuns(text: string, locale?: string): string[] {
       (CJK.test(previous) || CJK.test(segment)) &&
       !PARTICLE.test(segment) &&
       startsWord &&
-      !PREFIX.test(previous) &&
+      !prefix(i - 1) &&
       !(KATAKANA.test(previous) && KATAKANA.test(segment)) &&
       !(VERB_STEM.test(last) && VERB.test(segment));
     if (last === undefined || breaks) runs.push(segment);
