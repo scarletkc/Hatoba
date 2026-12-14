@@ -347,6 +347,18 @@
   background: var(--rowsel);
 }
 
+/* Adjacent selected rows read as one block, like Finder: only its outer corners stay round. */
+.rowSel:has(+ .rowSel) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: none;
+}
+
+.rowSel + .rowSel {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .nameCell {
   display: flex;
   align-items: center;
