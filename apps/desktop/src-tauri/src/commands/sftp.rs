@@ -316,7 +316,7 @@ pub async fn sftp_download_into(
                 // The file takes its name only once it is complete, so quitting midway leaves no
                 // empty or partial file under it.
                 let tag = uuid::Uuid::new_v4().simple().to_string();
-                let staged = dir.join(format!("{local_name}.{}", &tag[..8]));
+                let staged = dir.join(staged_name(&local_name, &tag[..8]));
                 sftp.download(&remote_path, &staged, progress, token)
                     .await?;
                 publish(&staged, &dir, &local_name).map_err(|e| {
@@ -356,6 +356,23 @@ fn local_name(name: &str) -> AppResult<String> {
 }
 
 const NUMBERED_NAMES: u32 = 100;
+
+/// The most bytes a file name holds on the common file systems.
+const NAME_BYTES: usize = 255;
+/// hatoba-ssh downloads into `<path>.<8 characters>.part`.
+const PART_SUFFIX_BYTES: usize = 14;
+
+/// A download waits under its own name and `tag`, so a `.part` left by quitting midway shows which
+/// file it was. The name is cut where the `.part` name would not fit.
+fn staged_name(name: &str, tag: &str) -> String {
+    let mut end = name
+        .len()
+        .min(NAME_BYTES - PART_SUFFIX_BYTES - 1 - tag.len());
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}.{tag}", &name[..end])
+}
 
 /// Moves a finished download to `name` in `dir`, or to the first numbered name that no entry has.
 fn publish(staged: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
@@ -533,7 +550,10 @@ fn editor(vault: &hatoba_core::vault::Vault) -> Option<String> {
 mod tests {
     use hatoba_core::{KdfParams, Vault};
 
-    use super::{client, local_name, publish, reserve_local, split_extension};
+    use super::{
+        NAME_BYTES, PART_SUFFIX_BYTES, client, local_name, publish, reserve_local, split_extension,
+        staged_name,
+    };
     use crate::error::ErrorCode;
     use crate::state::AppState;
 
@@ -584,6 +604,15 @@ mod tests {
         std::fs::create_dir(dir.path().join("logs")).unwrap();
         let file = reserve_local(dir.path(), "logs").unwrap();
         assert_eq!(file.file_name().unwrap(), "logs (1)");
+    }
+
+    #[test]
+    fn a_long_name_leaves_room_for_the_part_suffix() {
+        assert_eq!(staged_name("notes.txt", "1a2b3c4d"), "notes.txt.1a2b3c4d");
+        let long = "日".repeat(85);
+        let staged = staged_name(&long, "1a2b3c4d");
+        assert!(staged.len() + PART_SUFFIX_BYTES <= NAME_BYTES);
+        assert_eq!(staged, format!("{}.1a2b3c4d", "日".repeat(77)));
     }
 
     #[test]
