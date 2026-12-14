@@ -3,11 +3,12 @@
 //! TLS is rustls with the `ring` provider (the same crypto backend `russh` uses), installed once
 //! per process. Neither backend ever logs a URL query, header or body.
 
+use std::io::Read;
 use std::sync::{Once, PoisonError, RwLock};
 use std::time::Duration;
 
 use reqwest::StatusCode;
-use reqwest::header::{HeaderMap, RETRY_AFTER};
+use reqwest::header::{ACCEPT_ENCODING, CONTENT_ENCODING, HeaderMap, HeaderValue, RETRY_AFTER};
 use serde::Deserialize;
 
 use crate::error::{Error, Result};
@@ -39,7 +40,10 @@ pub fn set_proxy(proxy: Option<reqwest::Proxy>) {
 /// Loopback targets bypass any proxy.
 pub(crate) fn build_client(loopback: bool) -> Result<reqwest::Client> {
     ensure_crypto_provider();
+    let mut defaults = HeaderMap::new();
+    defaults.insert(ACCEPT_ENCODING, HeaderValue::from_static("gzip"));
     let mut builder = reqwest::Client::builder()
+        .default_headers(defaults)
         .timeout(REQUEST_TIMEOUT)
         .connect_timeout(CONNECT_TIMEOUT)
         // Never follow redirects: they could carry the bearer token to another origin.
@@ -71,14 +75,53 @@ pub(crate) async fn read_body(
 ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
     let status = resp.status();
     let headers = resp.headers().clone();
+    let gzip = is_gzip(&headers)?;
     let mut body = Vec::new();
     while let Some(chunk) = resp.chunk().await.map_err(|e| map_transport(&e))? {
-        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+        if chunk.len() > MAX_RESPONSE_BYTES - body.len() {
             return Err(Error::Protocol("response too large".into()));
         }
         body.extend_from_slice(&chunk);
     }
+    let body = if gzip && !body.is_empty() {
+        gunzip_limited(&body, MAX_RESPONSE_BYTES)?
+    } else {
+        body
+    };
     Ok((status, headers, body))
+}
+
+fn is_gzip(headers: &HeaderMap) -> Result<bool> {
+    let mut gzip = false;
+    for value in headers.get_all(CONTENT_ENCODING) {
+        let text = value
+            .to_str()
+            .map_err(|_| Error::Protocol("unsupported content encoding".into()))?;
+        for token in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+            if token.eq_ignore_ascii_case("identity") {
+                continue;
+            }
+            if (token.eq_ignore_ascii_case("gzip") || token.eq_ignore_ascii_case("x-gzip")) && !gzip
+            {
+                gzip = true;
+                continue;
+            }
+            return Err(Error::Protocol("unsupported content encoding".into()));
+        }
+    }
+    Ok(gzip)
+}
+
+fn gunzip_limited(body: &[u8], limit: usize) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    flate2::read::MultiGzDecoder::new(body)
+        .take(limit as u64 + 1)
+        .read_to_end(&mut data)
+        .map_err(|_| Error::Protocol("invalid gzip response".into()))?;
+    if data.len() > limit {
+        return Err(Error::Protocol("response too large".into()));
+    }
+    Ok(data)
 }
 
 #[derive(Deserialize)]
@@ -130,5 +173,59 @@ mod tests {
         }
         assert!(!is_loopback_host("example.com"));
         assert!(!is_loopback_host("127.0.0.1.evil.com"));
+    }
+
+    fn gzip_bytes(raw: &[u8]) -> Vec<u8> {
+        use std::io::Write;
+        let mut enc = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(raw).unwrap();
+        enc.finish().unwrap()
+    }
+
+    #[test]
+    fn content_encoding_parsing() {
+        let with = |vals: &[&str]| {
+            let mut map = HeaderMap::new();
+            for v in vals {
+                map.append(CONTENT_ENCODING, HeaderValue::from_str(v).unwrap());
+            }
+            is_gzip(&map)
+        };
+        assert!(!with(&[]).unwrap());
+        assert!(!with(&["identity"]).unwrap());
+        assert!(with(&["gzip"]).unwrap());
+        assert!(with(&[" GZIP "]).unwrap());
+        assert!(with(&["x-gzip"]).unwrap());
+        assert!(with(&["identity, gzip"]).unwrap());
+        assert!(matches!(with(&["br"]), Err(Error::Protocol(_))));
+        assert!(matches!(with(&["gzip, br"]), Err(Error::Protocol(_))));
+        assert!(matches!(with(&["gzip", "gzip"]), Err(Error::Protocol(_))));
+    }
+
+    #[test]
+    fn gunzip_decodes_valid_streams_and_enforces_size_limit() {
+        let payload = br#"{"items":[],"next_since":42,"has_more":false}"#;
+        let compressed = gzip_bytes(payload);
+        assert_eq!(gunzip_limited(&compressed, 1024).unwrap(), payload);
+
+        // Concatenated multi-member gzip streams also decode cleanly.
+        let mut multi = gzip_bytes(b"hello ");
+        multi.extend_from_slice(&gzip_bytes(b"world"));
+        assert_eq!(gunzip_limited(&multi, 1024).unwrap(), b"hello world");
+
+        // Corrupt gzip is rejected as a protocol error.
+        assert!(matches!(
+            gunzip_limited(b"not-gzip", 1024),
+            Err(Error::Protocol(_))
+        ));
+
+        // Highly compressible payload exceeding the limit is stopped before exhausting memory.
+        let bomb = gzip_bytes(&vec![b'a'; 4096]);
+        assert!(bomb.len() < 128);
+        assert!(matches!(
+            gunzip_limited(&bomb, 1024),
+            Err(Error::Protocol(_))
+        ));
+        assert_eq!(gunzip_limited(&bomb, 4096).unwrap().len(), 4096);
     }
 }

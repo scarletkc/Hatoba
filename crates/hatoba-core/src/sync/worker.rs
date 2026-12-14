@@ -7,7 +7,7 @@ use std::sync::RwLock;
 use async_trait::async_trait;
 use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderValue};
 use reqwest::{Method, StatusCode, Url};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use zeroize::Zeroizing;
 
@@ -80,6 +80,37 @@ pub struct WorkerBackend {
     session: RwLock<Option<Session>>,
 }
 
+enum RequestBody {
+    Sensitive(Zeroizing<Vec<u8>>),
+    Plain(Vec<u8>),
+}
+
+#[derive(Serialize)]
+struct PushRequest<'a> {
+    changes: &'a [ChangeWire<'a>],
+}
+
+#[derive(Serialize)]
+struct ChangeWire<'a> {
+    id: &'a str,
+    base_revision: u64,
+    deleted: bool,
+    envelope: Option<&'a str>,
+    updated_at: i64,
+}
+
+impl<'a> From<&'a Change> for ChangeWire<'a> {
+    fn from(c: &'a Change) -> Self {
+        Self {
+            id: &c.id,
+            base_revision: c.base_revision,
+            deleted: c.deleted,
+            envelope: c.envelope.as_deref(),
+            updated_at: c.updated_at,
+        }
+    }
+}
+
 impl WorkerBackend {
     pub fn new(url: &str) -> Result<Self> {
         let base = normalize_worker_url(url)?;
@@ -115,7 +146,7 @@ impl WorkerBackend {
         path: &str,
         endpoint: Endpoint,
         bearer: Option<&str>,
-        body: Option<Zeroizing<Vec<u8>>>,
+        body: Option<RequestBody>,
     ) -> Result<Vec<u8>> {
         let mut req = self.client.request(method, format!("{}{path}", self.base));
         if let Some(token) = bearer {
@@ -128,9 +159,11 @@ impl WorkerBackend {
             return Err(Error::Unauthorized);
         }
         if let Some(body) = body {
-            req = req
-                .header(CONTENT_TYPE, "application/json")
-                .body(body.to_vec());
+            let bytes = match body {
+                RequestBody::Sensitive(buf) => buf.to_vec(),
+                RequestBody::Plain(buf) => buf,
+            };
+            req = req.header(CONTENT_TYPE, "application/json").body(bytes);
         }
         let resp = req.send().await.map_err(|e| map_transport(&e))?;
         let (status, headers, bytes) = read_body(resp).await?;
@@ -144,7 +177,7 @@ impl WorkerBackend {
         &self,
         method: Method,
         path: &str,
-        body: Option<Zeroizing<Vec<u8>>>,
+        body: Option<RequestBody>,
     ) -> Result<Vec<u8>> {
         let token = self.current_session().map(|s| s.token);
         self.call(
@@ -196,8 +229,10 @@ fn suffix(code: Option<&str>) -> String {
     code.map(|c| format!(" {c}")).unwrap_or_default()
 }
 
-fn to_json_body(value: &serde_json::Value) -> Result<Zeroizing<Vec<u8>>> {
-    Ok(Zeroizing::new(serde_json::to_vec(value)?))
+fn to_json_body(value: &serde_json::Value) -> Result<RequestBody> {
+    Ok(RequestBody::Sensitive(Zeroizing::new(serde_json::to_vec(
+        value,
+    )?)))
 }
 
 fn parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T> {
@@ -320,16 +355,6 @@ impl From<ItemWire> for RemoteItem {
             updated_at: w.updated_at,
         }
     }
-}
-
-fn change_json(c: &Change) -> serde_json::Value {
-    json!({
-        "id": c.id,
-        "base_revision": c.base_revision,
-        "deleted": c.deleted,
-        "envelope": c.envelope,
-        "updated_at": c.updated_at,
-    })
 }
 
 fn push_result(w: ResultWire) -> Result<PushResult> {
@@ -496,9 +521,8 @@ impl SyncBackend for WorkerBackend {
     async fn push(&self, changes: Vec<Change>) -> Result<Vec<PushResult>> {
         let mut out = Vec::with_capacity(changes.len());
         for chunk in changes.chunks(MAX_CHANGES_PER_PUSH) {
-            let body = to_json_body(
-                &json!({ "changes": chunk.iter().map(change_json).collect::<Vec<_>>() }),
-            )?;
+            let wire: Vec<ChangeWire<'_>> = chunk.iter().map(ChangeWire::from).collect();
+            let body = RequestBody::Plain(serde_json::to_vec(&PushRequest { changes: &wire })?);
             let bytes = self
                 .call_session(Method::POST, "/v1/items", Some(body))
                 .await?;

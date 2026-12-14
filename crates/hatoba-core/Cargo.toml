@@ -39,8 +39,11 @@ rusqlite = { version = "0.40", features = ["bundled"] }
 
 # Sync transport: rustls only (no native-tls / openssl). The `ring` provider is used so the
 # whole app shares a single crypto backend with `russh`; it is installed by `sync::http`.
+# reqwest's own gzip feature stays off so AI SSE streams stay unbuffered; sync decodes gzip with
+# the same flate2 + zlib-rs already used by hatoba-ai.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy", "socks"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 
 [dev-dependencies]
 tempfile = "3"
