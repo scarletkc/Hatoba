@@ -6,10 +6,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use hatoba_telnet::TelnetSession;
 
 use crate::error::AppResult;
-use crate::terminal::SessionRegistry;
+use crate::terminal::{OutputCredits, SessionRegistry};
 
 pub struct TelnetLive {
     pub session: Arc<TelnetSession>,
+    pub credits: Arc<OutputCredits>,
     /// `None` for a quick connection.
     pub host_id: Option<String>,
     closed: AtomicBool,
@@ -19,6 +20,7 @@ impl TelnetLive {
     pub fn new(session: Arc<TelnetSession>, host_id: Option<String>) -> Self {
         Self {
             session,
+            credits: Arc::new(OutputCredits::new()),
             host_id,
             closed: AtomicBool::new(false),
         }
@@ -28,6 +30,7 @@ impl TelnetLive {
     /// the close, so output it reads meanwhile gets nothing typed.
     pub fn close(&self) {
         self.closed.store(true, Ordering::Relaxed);
+        self.credits.close();
         self.session.stop_login();
         self.session.close();
     }
@@ -44,7 +47,10 @@ pub struct TelnetManager {
 impl Default for TelnetManager {
     fn default() -> Self {
         Self {
-            sessions: SessionRegistry::new(|live| live.session.stop_login()),
+            sessions: SessionRegistry::new(|live| {
+                live.credits.close();
+                live.session.stop_login();
+            }),
         }
     }
 }
@@ -56,6 +62,10 @@ impl TelnetManager {
 
     pub fn get(&self, id: &str) -> AppResult<Arc<TelnetLive>> {
         self.sessions.get(id)
+    }
+
+    pub fn find(&self, id: &str) -> Option<Arc<TelnetLive>> {
+        self.sessions.find(id)
     }
 
     pub fn remove_if_same(&self, id: &str, live: &Arc<TelnetLive>) {

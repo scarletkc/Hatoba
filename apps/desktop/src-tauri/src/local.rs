@@ -1,10 +1,72 @@
 //! Their ids are UUIDv7 like the SSH sessions', so one id never names both.
 
+use std::sync::Arc;
+
 use hatoba_local::LocalSession;
 
-use crate::terminal::SessionRegistry;
+use crate::error::AppResult;
+use crate::terminal::{OutputCredits, SessionRegistry};
 
-pub type LocalManager = SessionRegistry<LocalSession>;
+pub struct LocalLive {
+    pub session: Arc<LocalSession>,
+    pub credits: Arc<OutputCredits>,
+}
+
+impl LocalLive {
+    pub fn new(session: Arc<LocalSession>) -> Self {
+        Self {
+            session,
+            credits: Arc::new(OutputCredits::new()),
+        }
+    }
+
+    pub fn close(&self) {
+        self.credits.close();
+        self.session.close();
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.session.is_closed()
+    }
+}
+
+pub struct LocalManager {
+    sessions: SessionRegistry<LocalLive>,
+}
+
+impl Default for LocalManager {
+    fn default() -> Self {
+        Self {
+            sessions: SessionRegistry::new(|live| live.credits.close()),
+        }
+    }
+}
+
+impl LocalManager {
+    pub fn insert(&self, id: String, live: Arc<LocalLive>) {
+        self.sessions.insert(id, live);
+    }
+
+    pub fn get(&self, id: &str) -> AppResult<Arc<LocalLive>> {
+        self.sessions.get(id)
+    }
+
+    pub fn find(&self, id: &str) -> Option<Arc<LocalLive>> {
+        self.sessions.find(id)
+    }
+
+    pub fn remove_if_same(&self, id: &str, live: &Arc<LocalLive>) {
+        self.sessions.remove_if_same(id, live);
+    }
+
+    pub fn take(&self, id: &str) -> Option<Arc<LocalLive>> {
+        self.sessions.take(id)
+    }
+
+    pub fn take_all(&self) -> Vec<(String, Arc<LocalLive>)> {
+        self.sessions.take_all()
+    }
+}
 
 /// The variables the AI's tools on a local tab start their `sh` with (macOS and Linux): on macOS
 /// the login shell's `PATH`, which an app started from the Dock lacks, as MCP servers get it.

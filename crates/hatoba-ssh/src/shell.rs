@@ -1,7 +1,9 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use bytes::{Bytes, BytesMut};
+use bytes::{Buf, Bytes, BytesMut};
 use russh::client::Msg;
 use russh::{Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Pty};
 use tokio::sync::mpsc;
@@ -14,8 +16,11 @@ use crate::session::{SshSession, wait_request_reply};
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(8);
 const FLUSH_BYTES: usize = 32 * 1024;
-/// 128 events of up to 32 KB: at most ~4 MB in flight before reading stops.
-const EVENT_CAPACITY: usize = 128;
+/// Bounded per-shell ring buffer kept while a tab's consumer falls behind. Draining the channel
+/// continuously prevents a stalled tab from blocking russh's shared connection event loop.
+const MAX_BACKLOG_BYTES: usize = 4 * 1024 * 1024;
+/// 16 chunks of up to 32 KB between the shell task and its consumer.
+const EVENT_CAPACITY: usize = 16;
 
 #[derive(Debug, Clone)]
 pub struct ShellOptions {
@@ -75,6 +80,7 @@ pub enum ShellEvent {
 struct ShellInner {
     writer: ChannelWriteHalf<Msg>,
     cancel: CancellationToken,
+    closed: AtomicBool,
     /// Keeps keystrokes ordered when several tasks call `write`.
     write_lock: tokio::sync::Mutex<()>,
 }
@@ -86,7 +92,7 @@ pub struct ShellHandle {
 
 impl ShellHandle {
     pub async fn write(&self, data: Vec<u8>) -> Result<(), SshError> {
-        if self.inner.cancel.is_cancelled() {
+        if self.inner.closed.load(Ordering::Acquire) || self.inner.cancel.is_cancelled() {
             return Err(SshError::channel("the shell is closed"));
         }
         let _order = self.inner.write_lock.lock().await;
@@ -110,6 +116,7 @@ impl ShellHandle {
     }
 
     pub async fn close(&self) {
+        self.inner.closed.store(true, Ordering::Release);
         if self.inner.cancel.is_cancelled() {
             return;
         }
@@ -188,10 +195,108 @@ pub(crate) async fn start(
     let inner = Arc::new(ShellInner {
         writer,
         cancel: CancellationToken::new(),
+        closed: AtomicBool::new(false),
         write_lock: tokio::sync::Mutex::new(()),
     });
     tokio::spawn(pump(reader, tx, Arc::clone(&inner), session.clone()));
     Ok((ShellHandle { inner }, rx))
+}
+
+struct OutputBuffer {
+    ready: VecDeque<Bytes>,
+    tail: BytesMut,
+    ready_bytes: usize,
+    flush_bytes: usize,
+    max_bytes: usize,
+    dropped: bool,
+}
+
+impl OutputBuffer {
+    fn new(flush_bytes: usize, max_bytes: usize) -> Self {
+        let flush_bytes = flush_bytes.max(1);
+        let max_bytes = max_bytes.max(flush_bytes);
+        Self {
+            ready: VecDeque::new(),
+            tail: BytesMut::with_capacity(flush_bytes),
+            ready_bytes: 0,
+            flush_bytes,
+            max_bytes,
+            dropped: false,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.ready_bytes + self.tail.len()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    fn has_full_chunk(&self) -> bool {
+        !self.ready.is_empty()
+    }
+
+    fn push(&mut self, mut data: &[u8]) {
+        if data.is_empty() {
+            return;
+        }
+        if data.len() > self.max_bytes {
+            self.ready.clear();
+            self.ready_bytes = 0;
+            self.tail.clear();
+            self.dropped = true;
+            data = &data[data.len() - self.max_bytes..];
+        } else if !self.is_empty() && data.len() == self.max_bytes {
+            self.ready.clear();
+            self.ready_bytes = 0;
+            self.tail.clear();
+            self.dropped = true;
+        }
+        self.tail.extend_from_slice(data);
+        while self.tail.len() >= self.flush_bytes {
+            let chunk = self.tail.split_to(self.flush_bytes).freeze();
+            self.ready_bytes += chunk.len();
+            self.ready.push_back(chunk);
+        }
+        while self.len() > self.max_bytes {
+            if let Some(front) = self.ready.pop_front() {
+                self.ready_bytes -= front.len();
+                self.dropped = true;
+            } else {
+                let excess = self.tail.len() - self.max_bytes;
+                let _ = self.tail.split_to(excess);
+                self.dropped = true;
+            }
+        }
+    }
+
+    fn pop_chunk(&mut self) -> Option<Bytes> {
+        loop {
+            let mut chunk = if let Some(front) = self.ready.pop_front() {
+                self.ready_bytes -= front.len();
+                front
+            } else if !self.tail.is_empty() {
+                let take = self.tail.len().min(self.flush_bytes);
+                self.tail.split_to(take).freeze()
+            } else {
+                return None;
+            };
+            if self.dropped {
+                self.dropped = false;
+                // Skip leading UTF-8 continuation bytes left behind by an evicted prefix.
+                let mut skipped = 0usize;
+                while skipped < 3 && chunk.first().is_some_and(|&b| b & 0xC0 == 0x80) {
+                    chunk.advance(1);
+                    skipped += 1;
+                }
+                if chunk.is_empty() {
+                    continue;
+                }
+            }
+            return Some(chunk);
+        }
+    }
 }
 
 async fn pump(
@@ -200,11 +305,9 @@ async fn pump(
     inner: Arc<ShellInner>,
     session: SshSession,
 ) {
-    let mut buf = BytesMut::with_capacity(FLUSH_BYTES);
-    // Start "idle" so the very first output is not delayed.
-    let mut last_flush = Instant::now()
-        .checked_sub(FLUSH_INTERVAL)
-        .unwrap_or_else(Instant::now);
+    let mut backlog = OutputBuffer::new(FLUSH_BYTES, MAX_BACKLOG_BYTES);
+    // Armed after a send: None when idle, so the first output after a quiet spell goes at once.
+    let mut flush_at: Option<Instant> = None;
     let mut exit_status: Option<u32> = None;
     let mut exit_signal: Option<String> = None;
     let mut channel_closed = false;
@@ -212,7 +315,8 @@ async fn pump(
     let mut receiver_gone = false;
 
     loop {
-        let flush_at = (!buf.is_empty()).then(|| last_flush + FLUSH_INTERVAL);
+        let can_send = backlog.has_full_chunk() || (!backlog.is_empty() && flush_at.is_none());
+        let wait_flush = !can_send && !backlog.is_empty() && flush_at.is_some();
         tokio::select! {
             biased;
             () = inner.cancel.cancelled() => {
@@ -223,22 +327,27 @@ async fn pump(
                 receiver_gone = true;
                 break;
             }
-            () = async { tokio::time::sleep_until(flush_at.unwrap_or_else(Instant::now)).await },
-                if flush_at.is_some() =>
-            {
-                if !flush(&tx, &mut buf, &mut last_flush).await {
+            permit = tx.reserve(), if can_send => match permit {
+                Ok(permit) => {
+                    if let Some(chunk) = backlog.pop_chunk() {
+                        permit.send(ShellEvent::Data(chunk));
+                        flush_at = Some(Instant::now() + FLUSH_INTERVAL);
+                    }
+                }
+                Err(_) => {
                     receiver_gone = true;
                     break;
                 }
+            },
+            () = sleep_until(flush_at), if wait_flush => {
+                flush_at = None;
             }
             msg = reader.wait() => match msg {
                 Some(ChannelMsg::Data { data }) | Some(ChannelMsg::ExtendedData { data, .. }) => {
-                    buf.extend_from_slice(&data);
-                    let idle = last_flush.elapsed() >= FLUSH_INTERVAL;
-                    if (idle || buf.len() >= FLUSH_BYTES) && !flush(&tx, &mut buf, &mut last_flush).await {
-                        receiver_gone = true;
-                        break;
+                    if flush_at.is_some_and(|deadline| Instant::now() >= deadline) {
+                        flush_at = None;
                     }
+                    backlog.push(&data);
                 }
                 Some(ChannelMsg::ExitStatus { exit_status: s }) => exit_status = Some(s),
                 Some(ChannelMsg::ExitSignal { signal_name, .. }) => {
@@ -254,17 +363,34 @@ async fn pump(
         }
     }
 
+    // Drop the channel receiver before any post-loop send so russh never blocks on it.
+    drop(reader);
+
     if receiver_gone {
         // Nobody is listening any more; make sure the remote shell goes away.
+        inner.closed.store(true, Ordering::Release);
         inner.cancel.cancel();
         let _ = inner.writer.eof().await;
         let _ = inner.writer.close().await;
         return;
     }
     // Further writes should fail fast with "shell is closed".
-    inner.cancel.cancel();
-    if !buf.is_empty() {
-        flush_all(&tx, &mut buf).await;
+    inner.closed.store(true, Ordering::Release);
+    if !local_close {
+        while let Some(chunk) = backlog.pop_chunk() {
+            tokio::select! {
+                biased;
+                () = inner.cancel.cancelled() => {
+                    local_close = true;
+                    break;
+                }
+                res = tx.send(ShellEvent::Data(chunk)) => {
+                    if res.is_err() {
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     let event = if local_close {
@@ -300,25 +426,11 @@ async fn pump(
     let _ = tx.send(event).await;
 }
 
-async fn flush(
-    tx: &mpsc::Sender<ShellEvent>,
-    buf: &mut BytesMut,
-    last_flush: &mut Instant,
-) -> bool {
-    let ok = flush_all(tx, buf).await;
-    *last_flush = Instant::now();
-    ok
-}
-
-async fn flush_all(tx: &mpsc::Sender<ShellEvent>, buf: &mut BytesMut) -> bool {
-    while !buf.is_empty() {
-        let take = buf.len().min(FLUSH_BYTES);
-        let chunk = buf.split_to(take).freeze();
-        if tx.send(ShellEvent::Data(chunk)).await.is_err() {
-            return false;
-        }
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
     }
-    true
 }
 
 #[cfg(test)]
@@ -359,5 +471,47 @@ mod tests {
         let opts = ShellOptions::default().with_env(pairs(&[("TERM", "")]));
         assert_eq!(opts.term, "xterm-256color");
         assert_eq!(opts.env, pairs(&[("LANG", "C.UTF-8")]));
+    }
+
+    #[test]
+    fn output_buffer_preserves_order_and_chunks_below_limit() {
+        let mut buf = OutputBuffer::new(8, 32);
+        buf.push(b"hello");
+        assert!(!buf.has_full_chunk());
+        buf.push(b" world!!");
+        assert!(buf.has_full_chunk());
+        assert_eq!(buf.pop_chunk().as_deref(), Some(&b"hello wo"[..]));
+        assert_eq!(buf.pop_chunk().as_deref(), Some(&b"rld!!"[..]));
+        assert_eq!(buf.pop_chunk(), None);
+    }
+
+    #[test]
+    fn output_buffer_bounds_memory_and_keeps_newest_tail() {
+        let mut buf = OutputBuffer::new(8, 16);
+        buf.push(b"01234567");
+        buf.push(b"89abcdef");
+        buf.push(b"GHIJKLMN");
+        buf.push(b"OPQRSTUV");
+        assert!(buf.len() <= 16);
+        let mut out = Vec::new();
+        while let Some(chunk) = buf.pop_chunk() {
+            assert!(chunk.len() <= 8);
+            out.extend_from_slice(&chunk);
+        }
+        assert_eq!(out, b"GHIJKLMNOPQRSTUV");
+    }
+
+    #[test]
+    fn output_buffer_skips_orphaned_utf8_continuation_bytes_after_drop() {
+        // "日" is 3 UTF-8 bytes (E6 97 A5). Evicting a prefix that splits it leaves continuation
+        // bytes at the front, which pop_chunk skips so the stream resumes on a clean boundary.
+        let mut buf = OutputBuffer::new(4, 8);
+        buf.push("aa日bb".as_bytes());
+        buf.push(b"cccc");
+        let mut out = Vec::new();
+        while let Some(chunk) = buf.pop_chunk() {
+            out.extend_from_slice(&chunk);
+        }
+        assert_eq!(out, b"bbcccc");
     }
 }

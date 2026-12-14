@@ -7,9 +7,11 @@ use tokio::sync::mpsc;
 
 use crate::dto::{LocalOpenOptions, LocalShellKind, LocalShellView, SessionState};
 use crate::error::{AppError, AppResult};
-use crate::local::{shell_env, tools_env};
+use crate::local::{LocalLive, shell_env, tools_env};
 use crate::state::AppState;
-use crate::terminal::{FRAME_CLOSED, FRAME_DATA, TermFrame, clamp_size, emit_state};
+use crate::terminal::{
+    FRAME_CLOSED, FRAME_DATA, FRAME_SESSION, TermFrame, clamp_size, emit_state,
+};
 
 pub(crate) fn shell_view(shell: &Shell, default: bool) -> LocalShellView {
     LocalShellView {
@@ -61,10 +63,12 @@ pub async fn local_open(
     let (pty, events) =
         LocalPty::spawn(&shell, size, &env, home.as_deref()).map_err(AppError::local)?;
     let session_id = uuid::Uuid::now_v7().to_string();
+    let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
     let tools = hatoba_local::LocalTools::for_shell(&shell, tools_env());
-    let live = Arc::new(LocalSession::new(pty, shell, tools));
+    let session = Arc::new(LocalSession::new(pty, shell, tools));
+    let live = Arc::new(LocalLive::new(session));
     state.local.insert(session_id.clone(), live.clone());
-    tracing::info!(shell = %live.shell.name, "local terminal started");
+    tracing::info!(shell = %live.session.shell.name, "local terminal started");
     emit_state(&app, &session_id, None, SessionState::Connected, |_| {});
     pump(app, session_id.clone(), live, events, channel);
     Ok(session_id)
@@ -73,7 +77,7 @@ pub async fn local_open(
 fn pump(
     app: AppHandle,
     session_id: String,
-    live: Arc<LocalSession>,
+    live: Arc<LocalLive>,
     mut events: mpsc::Receiver<PtyEvent>,
     channel: Channel<TermFrame>,
 ) {
@@ -81,6 +85,11 @@ fn pump(
         while let Some(event) = events.recv().await {
             match event {
                 PtyEvent::Data(bytes) => {
+                    if !live.credits.acquire(bytes.len()).await {
+                        let _ = channel.send(TermFrame::new(FRAME_CLOSED, b""));
+                        emit_state(&app, &session_id, None, SessionState::Disconnected, |_| {});
+                        break;
+                    }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
                         // The WebView went away (reload / window closed): the shell goes too.
                         live.close();
@@ -133,6 +142,7 @@ fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
     state
         .local
         .get(session_id)?
+        .session
         .pty
         .write(data)
         .map_err(AppError::local)
@@ -148,7 +158,7 @@ pub async fn local_resize(
 ) -> AppResult<()> {
     let live = state.local.get(&session_id)?;
     let (cols, rows) = clamp_size(cols, rows);
-    live.pty.resize(PtySize { cols, rows });
+    live.session.pty.resize(PtySize { cols, rows });
     Ok(())
 }
 

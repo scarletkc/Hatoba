@@ -974,7 +974,7 @@ async fn fifty_megabytes_of_output_arrive_complete() {
     shell.close().await;
 }
 
-/// A stalled consumer must stop the reader instead of buffering without bound.
+/// A stalled consumer must keep the backlog bounded without blocking the shared SSH connection.
 #[tokio::test]
 async fn a_stalled_consumer_applies_backpressure() {
     let server = server!();
@@ -992,9 +992,18 @@ async fn a_stalled_consumer_applies_backpressure() {
         .unwrap();
 
     tokio::time::sleep(Duration::from_millis(2000)).await;
-    assert_eq!(rx.len(), 128, "channel should be full");
+    assert_eq!(rx.len(), 16, "channel should be full");
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(rx.len(), 128, "and stay bounded");
+    assert_eq!(rx.len(), 16, "and stay bounded");
+
+    // Other channels on the same SSH connection must stay responsive while the shell is stalled.
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(5), exec_text(&session, "echo fine"))
+            .await
+            .expect("exec must not freeze behind a stalled shell")
+            .trim(),
+        "fine"
+    );
 
     let mut total = 0usize;
     let mut tail = Vec::new();
@@ -1004,6 +1013,7 @@ async fn a_stalled_consumer_applies_backpressure() {
             .expect("data")
         {
             Some(ShellEvent::Data(d)) => {
+                assert!(d.len() <= 32 * 1024);
                 total += d.len();
                 tail.extend_from_slice(&d);
                 if contains(&tail, "END-42") {
@@ -1016,8 +1026,7 @@ async fn a_stalled_consumer_applies_backpressure() {
             other => panic!("unexpected {other:?}"),
         }
     }
-    assert!((SIZE..SIZE + 64).contains(&total), "total {total}");
-    assert_eq!(exec_text(&session, "echo fine").await.trim(), "fine");
+    assert!(total <= 5 * 1024 * 1024, "backlog should stay bounded, got {total}");
     shell.close().await;
 }
 

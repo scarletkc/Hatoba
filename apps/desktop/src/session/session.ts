@@ -46,6 +46,37 @@ export interface Credentials {
 
 const decoder = new TextDecoder();
 
+/**
+ * Bytes acknowledged back to Rust in one IPC batch (1/8th of Rust's 2 MiB window, so idle
+ * sessions leave >= 1.75 MiB of credit without sending an ACK per keystroke echo).
+ */
+export const OUTPUT_ACK_BATCH_BYTES = 256 * 1024;
+
+class OutputCreditTracker {
+  private sessionId: string | null = null;
+  private pending = 0;
+
+  constructor(private readonly batchBytes = OUTPUT_ACK_BATCH_BYTES) {}
+
+  setSession(sid: string) {
+    this.sessionId = sid;
+    this.flush();
+  }
+
+  release(bytes: number) {
+    if (bytes <= 0) return;
+    this.pending += bytes;
+    this.flush();
+  }
+
+  private flush() {
+    if (this.sessionId === null || this.pending < this.batchBytes) return;
+    const amount = this.pending;
+    this.pending = 0;
+    void api.terminal_ack(this.sessionId, amount).catch(() => {});
+  }
+}
+
 const byTab = new Map<string, LiveSession>();
 const bySession = new Map<string, LiveSession>();
 const earlyEvents = new Map<string, SessionStateEvent[]>();
@@ -400,7 +431,8 @@ export class LiveSession {
     for (let round = 0; ; round++) {
       const sentSize = { cols: this.term.cols, rows: this.term.rows };
       const options = { cols: sentSize.cols, rows: sentSize.rows, password, passphrase };
-      const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen);
+      const credits = new OutputCreditTracker();
+      const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
       const source = this.source;
       try {
         // A quick connection asks for its password while authenticating (an `ssh://auth-prompt`).
@@ -412,6 +444,7 @@ export class LiveSession {
           void api.ssh_disconnect(sid).catch(() => {});
           return;
         }
+        credits.setSession(sid);
         this.onConnected(sid, sentSize);
         return;
       } catch (e) {
@@ -449,12 +482,14 @@ export class LiveSession {
 
   private async startLocal(gen: number, shell: LocalShell) {
     const sentSize = { cols: this.term.cols, rows: this.term.rows };
+    const credits = new OutputCreditTracker();
     try {
-      const sid = await api.local_open(shell.id, sentSize, (frame) => this.onFrame(frame, gen));
+      const sid = await api.local_open(shell.id, sentSize, (frame) => this.onFrame(frame, gen, credits));
       if (gen !== this.gen || this.disposed) {
         void api.local_close(sid).catch(() => {});
         return;
       }
+      credits.setSession(sid);
       this.onConnected(sid, sentSize);
     } catch (e) {
       if (gen !== this.gen || this.disposed) return;
@@ -464,7 +499,8 @@ export class LiveSession {
 
   private async startTelnet(gen: number, telnet: TelnetSource) {
     const sentSize = { cols: this.term.cols, rows: this.term.rows };
-    const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen);
+    const credits = new OutputCreditTracker();
+    const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
     try {
       const sid =
         telnet.hostId !== null
@@ -474,6 +510,7 @@ export class LiveSession {
         void api.telnet_close(sid).catch(() => {});
         return;
       }
+      credits.setSession(sid);
       this.onConnected(sid, sentSize);
     } catch (e) {
       if (gen !== this.gen || this.disposed) return;
@@ -564,27 +601,64 @@ export class LiveSession {
     return null;
   }
 
-  private onFrame(frame: Uint8Array, gen: number) {
-    if (gen !== this.gen || this.disposed || frame.length === 0) return;
+  private onFrame(frame: Uint8Array, gen: number, credits: OutputCreditTracker) {
+    if (frame.length === 0) return;
+    if (frame[0] === FRAME_SESSION) {
+      const sid = decoder.decode(frame.subarray(1));
+      credits.setSession(sid);
+      if (gen === this.gen && !this.disposed) this.pendingSessionId = sid;
+      return;
+    }
+    if (gen !== this.gen || this.disposed) {
+      // Frames dropped here never reach xterm, so return their credits immediately.
+      if (frame[0] === FRAME_DATA && frame.length > 1) credits.release(frame.length - 1);
+      return;
+    }
     switch (frame[0]) {
       case FRAME_DATA:
         if (frame.length > 1) {
           const data = frame.subarray(1);
+          const len = data.length;
           if (this.outputListeners.size > 0) {
-            const text = this.outputDecoder.decode(data, { stream: true });
-            this.outputListeners.forEach((listener) => listener(text));
+            try {
+              const text = this.outputDecoder.decode(data, { stream: true });
+              this.outputListeners.forEach((listener) => {
+                try {
+                  listener(text);
+                } catch {
+                  /* never let a listener error wedge the IPC channel */
+                }
+              });
+            } catch {
+              /* never wedge the IPC channel */
+            }
           }
-          this.term.write(data);
+          let released = false;
+          const release = () => {
+            if (released) return;
+            released = true;
+            credits.release(len);
+          };
+          try {
+            this.term.write(data, release);
+          } catch {
+            release();
+          }
         }
         break;
       case FRAME_CLOSED:
-        this.markDisconnected(decoder.decode(frame.subarray(1)).trim() || null, true);
+        try {
+          this.markDisconnected(decoder.decode(frame.subarray(1)).trim() || null, true);
+        } catch {
+          /* never wedge the IPC channel */
+        }
         break;
       case FRAME_ERROR:
-        this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);
-        break;
-      case FRAME_SESSION:
-        this.pendingSessionId = decoder.decode(frame.subarray(1));
+        try {
+          this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);
+        } catch {
+          /* never wedge the IPC channel */
+        }
         break;
     }
   }

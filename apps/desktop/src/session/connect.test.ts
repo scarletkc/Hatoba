@@ -90,6 +90,7 @@ const mockedApi = vi.hoisted(() => ({
   telnet_close: vi.fn(async () => {}),
   local_open: vi.fn(),
   local_close: vi.fn(async () => {}),
+  terminal_ack: vi.fn(async () => {}),
   hosts_list: vi.fn<() => Promise<HostView[]>>(async () => []),
   telnet_hosts_list: vi.fn<() => Promise<TelnetHostView[]>>(async () => []),
   recent_targets_list: vi.fn(async () => []),
@@ -209,6 +210,7 @@ describe("LiveSession connect and reconnect", () => {
     mockedApi.ssh_suggestions.mockResolvedValue(null);
     mockedApi.telnet_close.mockResolvedValue(undefined);
     mockedApi.local_close.mockResolvedValue(undefined);
+    mockedApi.terminal_ack.mockResolvedValue(undefined);
     mockedApi.hosts_list.mockResolvedValue([defaultHost]);
     mockedApi.telnet_hosts_list.mockResolvedValue([defaultTelnet]);
     mockedApi.recent_targets_list.mockResolvedValue([]);

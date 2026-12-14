@@ -234,6 +234,18 @@ fn pump(
         while let Some(event) = events.recv().await {
             match event {
                 ShellEvent::Data(bytes) => {
+                    let ok = wait_for_credits(
+                        &app,
+                        &session_id,
+                        host_id,
+                        &live,
+                        bytes.len(),
+                        &channel,
+                    )
+                    .await;
+                    if !ok {
+                        break;
+                    }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
                         // The WebView went away (reload / window closed): don't leak the session.
                         live.close().await;
@@ -273,6 +285,41 @@ fn pump(
             .remove_if_same(&session_id, &live);
         live.close().await;
     });
+}
+
+async fn wait_for_credits(
+    app: &AppHandle,
+    session_id: &str,
+    host_id: Option<&str>,
+    live: &LiveSession,
+    bytes: usize,
+    channel: &Channel<TermFrame>,
+) -> bool {
+    let closed_locally = || {
+        let _ = channel.send(TermFrame::new(FRAME_CLOSED, b"closed by the client"));
+        emit_state(app, session_id, host_id, SessionState::Disconnected, |_| {});
+    };
+    tokio::select! {
+        biased;
+        ok = live.credits.acquire(bytes) => {
+            if !ok {
+                closed_locally();
+            }
+            ok
+        }
+        err = live.session.closed() => {
+            if live.credits.is_closed() {
+                closed_locally();
+            } else {
+                let _ = channel.send(TermFrame::new(FRAME_ERROR, err.message.as_bytes()));
+                let err: AppError = err.into();
+                emit_state(app, session_id, host_id, SessionState::Disconnected, |e| {
+                    e.error = Some(err)
+                });
+            }
+            false
+        }
+    }
 }
 
 #[tauri::command]

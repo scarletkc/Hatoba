@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use tauri::AppHandle;
 use tauri::ipc::{InvokeResponseBody, IpcResponse};
 use tauri_specta::Event;
+use tokio::sync::Notify;
 
 use crate::dto::{SessionState, SessionStateEvent};
 use crate::error::{AppError, AppResult};
@@ -15,6 +16,109 @@ pub(crate) const FRAME_ERROR: u8 = 2;
 /// The session id, sent before connecting: the tab can then answer the session's host-key and
 /// login prompts for itself if it closes while they are open.
 pub(crate) const FRAME_SESSION: u8 = 3;
+/// Maximum unacknowledged bytes in flight from Rust to xterm per session (spec §10.3).
+/// Kept well below xterm's 50 MB WriteBuffer discard limit.
+pub(crate) const OUTPUT_WINDOW_BYTES: usize = 2 * 1024 * 1024;
+
+struct CreditState {
+    available: usize,
+    closed: bool,
+}
+
+/// Byte-credit gate bounding terminal output in flight between Rust and the WebView.
+pub struct OutputCredits {
+    window: usize,
+    state: Mutex<CreditState>,
+    notify: Notify,
+}
+
+impl Default for OutputCredits {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl OutputCredits {
+    pub fn new() -> Self {
+        Self::with_window(OUTPUT_WINDOW_BYTES)
+    }
+
+    pub fn with_window(window: usize) -> Self {
+        let window = window.max(1);
+        Self {
+            window,
+            state: Mutex::new(CreditState {
+                available: window,
+                closed: false,
+            }),
+            notify: Notify::new(),
+        }
+    }
+
+    /// Waits until `bytes` of credit are available and reserves them, or returns `false` once the
+    /// session is closed.
+    pub async fn acquire(&self, bytes: usize) -> bool {
+        let cost = bytes.min(self.window);
+        loop {
+            let notified = self.notify.notified();
+            tokio::pin!(notified);
+            {
+                let mut state = self.state.lock_unpoisoned();
+                if state.closed {
+                    return false;
+                }
+                if cost == 0 || state.available >= cost {
+                    state.available -= cost;
+                    return true;
+                }
+                // Register before dropping the lock so a concurrent `release` or `close` cannot
+                // fire between the check and `.await`.
+                notified.as_mut().enable();
+            }
+            notified.await;
+        }
+    }
+
+    /// Returns `bytes` of credit after the frontend finishes or drops a frame.
+    pub fn release(&self, bytes: usize) {
+        if bytes == 0 {
+            return;
+        }
+        let wake = {
+            let mut state = self.state.lock_unpoisoned();
+            if state.closed {
+                return;
+            }
+            let before = state.available;
+            state.available = state.available.saturating_add(bytes).min(self.window);
+            state.available > before
+        };
+        if wake {
+            self.notify.notify_waiters();
+        }
+    }
+
+    /// Wakes any blocked pump so tab close, disconnect, and vault lock terminate immediately.
+    pub fn close(&self) {
+        {
+            let mut state = self.state.lock_unpoisoned();
+            if state.closed {
+                return;
+            }
+            state.closed = true;
+        }
+        self.notify.notify_waiters();
+    }
+
+    pub fn is_closed(&self) -> bool {
+        self.state.lock_unpoisoned().closed
+    }
+
+    #[cfg(test)]
+    pub fn available(&self) -> usize {
+        self.state.lock_unpoisoned().available
+    }
+}
 
 /// One terminal frame on the per-session channel: tag byte + payload. Sent through Tauri's raw
 /// binary IPC path (an `ArrayBuffer` in the WebView), never as a JSON number array.
@@ -203,5 +307,121 @@ mod tests {
         assert_eq!(b.0.load(Ordering::Relaxed), 1);
         assert_eq!(c.0.load(Ordering::Relaxed), 1);
         assert!(reg.take_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn output_credits_bound_in_flight_bytes_and_wake_on_release() {
+        use std::time::Duration;
+
+        let credits = Arc::new(OutputCredits::with_window(1024));
+        assert!(credits.acquire(600).await);
+        assert!(credits.acquire(424).await);
+        assert_eq!(credits.available(), 0);
+
+        // Exhausted credits must block the pump until the frontend acknowledges bytes.
+        let waiter = {
+            let credits = Arc::clone(&credits);
+            tokio::spawn(async move { credits.acquire(512).await })
+        };
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        assert!(!waiter.is_finished(), "pump should wait for credits");
+
+        // Partial release below the needed chunk keeps waiting; crossing it wakes immediately.
+        credits.release(256);
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!waiter.is_finished());
+
+        credits.release(256);
+        let ok = tokio::time::timeout(Duration::from_secs(1), waiter)
+            .await
+            .expect("release must wake the waiting pump")
+            .unwrap();
+        assert!(ok);
+        assert_eq!(credits.available(), 0);
+    }
+
+    #[tokio::test]
+    async fn output_credits_clamp_over_acks_and_oversized_chunks() {
+        let credits = OutputCredits::with_window(100);
+        assert!(credits.acquire(100).await);
+        // Oversized or duplicate ACKs cannot grow the window past its bound.
+        credits.release(usize::MAX);
+        assert_eq!(credits.available(), 100);
+
+        // A chunk larger than the window clamps to the window instead of deadlocking.
+        assert!(credits.acquire(250).await);
+        assert_eq!(credits.available(), 0);
+    }
+
+    #[tokio::test]
+    async fn output_credits_close_wakes_waiting_pump_immediately() {
+        use std::time::Duration;
+
+        let credits = Arc::new(OutputCredits::with_window(512));
+        assert!(credits.acquire(512).await);
+
+        let waiter = {
+            let credits = Arc::clone(&credits);
+            tokio::spawn(async move { credits.acquire(128).await })
+        };
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        assert!(!waiter.is_finished());
+
+        credits.close();
+        let ok = tokio::time::timeout(Duration::from_secs(1), waiter)
+            .await
+            .expect("close must wake a blocked pump")
+            .unwrap();
+        assert!(!ok);
+        assert!(credits.is_closed());
+        assert!(!credits.acquire(1).await);
+        // Late ACKs after close are ignored.
+        credits.release(512);
+        assert!(!credits.acquire(1).await);
+    }
+
+    #[tokio::test]
+    async fn output_credits_bound_concurrent_producer_and_consumer() {
+        use std::time::Duration;
+
+        const WINDOW: usize = 64 * 1024;
+        const CHUNK: usize = 8 * 1024;
+        const TOTAL_CHUNKS: usize = 256;
+
+        let credits = Arc::new(OutputCredits::with_window(WINDOW));
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let peak = Arc::new(AtomicUsize::new(0));
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<usize>();
+
+        let prod_credits = Arc::clone(&credits);
+        let prod_in_flight = Arc::clone(&in_flight);
+        let prod_peak = Arc::clone(&peak);
+        let producer = tokio::spawn(async move {
+            for _ in 0..TOTAL_CHUNKS {
+                assert!(prod_credits.acquire(CHUNK).await);
+                let now = prod_in_flight.fetch_add(CHUNK, Ordering::SeqCst) + CHUNK;
+                prod_peak.fetch_max(now, Ordering::SeqCst);
+                tx.send(CHUNK).unwrap();
+            }
+        });
+
+        let mut received = 0usize;
+        let mut unacked = 0usize;
+        while let Some(n) = tokio::time::timeout(Duration::from_secs(5), rx.recv())
+            .await
+            .expect("stream must not stall")
+        {
+            received += n;
+            in_flight.fetch_sub(n, Ordering::SeqCst);
+            unacked += n;
+            // Batch ACKs every quarter window, matching frontend behavior.
+            if unacked >= WINDOW / 4 {
+                credits.release(unacked);
+                unacked = 0;
+            }
+        }
+        producer.await.unwrap();
+        assert_eq!(received, TOTAL_CHUNKS * CHUNK);
+        assert!(peak.load(Ordering::SeqCst) <= WINDOW);
     }
 }
