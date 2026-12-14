@@ -1,6 +1,7 @@
-use std::path::PathBuf;
+use std::io::{self, ErrorKind};
+use std::path::{Component, Path, PathBuf};
 
-use hatoba_ssh::{SftpClient, TransferProgress};
+use hatoba_ssh::{SftpClient, SshError, SshErrorKind, TransferProgress};
 use tauri::{AppHandle, State};
 use tauri_specta::Event;
 use tokio_util::sync::CancellationToken;
@@ -285,6 +286,166 @@ pub async fn sftp_download(
     ))
 }
 
+/// `local_dir` comes from the native folder dialog. The file keeps its name there, or gets " (1)",
+/// " (2)" and so on when the name is taken, as browsers number downloads.
+#[tauri::command]
+#[specta::specta]
+pub async fn sftp_download_into(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    session_id: String,
+    remote_path: String,
+    local_dir: String,
+) -> AppResult<String> {
+    let sftp = client(&state, &session_id).await?;
+    let name = remote_path
+        .rsplit('/')
+        .next()
+        .unwrap_or(&remote_path)
+        .to_owned();
+    let local_name = local_name(&name)?;
+    let dir = PathBuf::from(local_dir);
+    Ok(spawn_transfer(
+        app,
+        session_id,
+        TransferDirection::Download,
+        remote_path.clone(),
+        name,
+        Box::new(move |progress, token| {
+            Box::pin(async move {
+                // The file takes its name only once it is complete, so quitting midway leaves no
+                // empty or partial file under it.
+                let tag = uuid::Uuid::new_v4().simple().to_string();
+                let staged = dir.join(staged_name(&local_name, &tag[..8]));
+                sftp.download(&remote_path, &staged, progress, token)
+                    .await?;
+                publish(&staged, &dir, &local_name).map_err(|e| {
+                    let target = dir.join(&local_name);
+                    SshError::new(SshErrorKind::Io, format!("save {}: {e}", target.display()))
+                })?;
+                Ok(())
+            })
+        }),
+    ))
+}
+
+/// The server names the file, so the name must stay one entry of the chosen folder. Characters
+/// that Windows refuses in a name become `_`, and a device name gets `_` in front, as browsers save
+/// them.
+fn local_name(name: &str) -> AppResult<String> {
+    #[cfg(windows)]
+    let name: String = name
+        .chars()
+        .map(|c| {
+            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect();
+    #[cfg(windows)]
+    let name = if names_a_device(&name) {
+        format!("_{name}")
+    } else {
+        name
+    };
+    #[cfg(not(windows))]
+    let name = name.to_owned();
+    let mut parts = Path::new(&name).components();
+    match (parts.next(), parts.next()) {
+        (Some(Component::Normal(part)), None) if part == name.as_str() => Ok(name),
+        _ => Err(AppError::invalid(
+            "name",
+            "not a file name on this computer",
+        )),
+    }
+}
+
+/// Windows opens the device for these names, also with an extension: `nul.tar.gz` is `NUL`.
+#[cfg(windows)]
+fn names_a_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or_default();
+    let stem = stem.trim_end().to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+        || (stem.len() == 4
+            && (stem.starts_with("COM") || stem.starts_with("LPT"))
+            && matches!(stem.as_bytes()[3], b'1'..=b'9'))
+}
+
+const NUMBERED_NAMES: u32 = 100;
+
+/// The most bytes a file name holds on the common file systems.
+const NAME_BYTES: usize = 255;
+/// hatoba-ssh downloads into `<path>.<8 characters>.part`.
+const PART_SUFFIX_BYTES: usize = 14;
+
+/// A download waits under its own name and `tag`, so a `.part` left by quitting midway shows which
+/// file it was. The name is cut where the `.part` name would not fit.
+fn staged_name(name: &str, tag: &str) -> String {
+    let mut end = name
+        .len()
+        .min(NAME_BYTES - PART_SUFFIX_BYTES - 1 - tag.len());
+    while !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}.{tag}", &name[..end])
+}
+
+/// Moves a finished download to `name` in `dir`, or to the first numbered name that no entry has.
+fn publish(staged: &Path, dir: &Path, name: &str) -> io::Result<PathBuf> {
+    let result = reserve_local(dir, name).and_then(|local| match std::fs::rename(staged, &local) {
+        Ok(()) => Ok(local),
+        Err(e) => {
+            let _ = std::fs::remove_file(&local);
+            Err(e)
+        }
+    });
+    if result.is_err() {
+        let _ = std::fs::remove_file(staged);
+    }
+    result
+}
+
+/// Creates the file empty, so a download finishing at the same moment can't take the same name,
+/// even one that differs only in case on the server but not on this computer.
+fn reserve_local(dir: &Path, name: &str) -> io::Result<PathBuf> {
+    let (stem, extension) = split_extension(name);
+    for n in 0..NUMBERED_NAMES {
+        let path = match n {
+            0 => dir.join(name),
+            n => dir.join(format!("{stem} ({n}){extension}")),
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(_) => return Ok(path),
+            // Windows refuses a file where a folder has the name with another error.
+            Err(e) if e.kind() == ErrorKind::AlreadyExists || path.exists() => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(io::Error::new(
+        ErrorKind::AlreadyExists,
+        "the name and its numbered names are taken",
+    ))
+}
+
+/// A `.tar.gz` stays whole, so the number goes before it, as browsers place it.
+fn split_extension(name: &str) -> (&str, &str) {
+    let Some(dot) = name.rfind('.').filter(|&i| i > 0) else {
+        return (name, "");
+    };
+    let start = name[..dot]
+        .strip_suffix(".tar")
+        .map(str::len)
+        .filter(|&i| i > 0)
+        .unwrap_or(dot);
+    name.split_at(start)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_upload(
@@ -407,9 +568,100 @@ fn editor(vault: &hatoba_core::vault::Vault) -> Option<String> {
 mod tests {
     use hatoba_core::{KdfParams, Vault};
 
-    use super::client;
+    use super::{
+        NAME_BYTES, PART_SUFFIX_BYTES, client, local_name, publish, reserve_local, split_extension,
+        staged_name,
+    };
     use crate::error::ErrorCode;
     use crate::state::AppState;
+
+    #[test]
+    fn a_server_name_stays_one_entry_of_the_folder() {
+        assert_eq!(local_name("notes.txt").unwrap(), "notes.txt");
+        for name in ["", ".", ".."] {
+            assert!(local_name(name).is_err(), "{name:?}");
+        }
+        #[cfg(windows)]
+        {
+            assert_eq!(local_name(r"..\..\run.bat").unwrap(), ".._.._run.bat");
+            assert_eq!(local_name("../run.bat").unwrap(), ".._run.bat");
+            assert_eq!(local_name("C:run.bat").unwrap(), "C_run.bat");
+            assert_eq!(
+                local_name("backup-12:00.tar.gz").unwrap(),
+                "backup-12_00.tar.gz"
+            );
+            assert_eq!(local_name("CON").unwrap(), "_CON");
+            assert_eq!(local_name("nul.tar.gz").unwrap(), "_nul.tar.gz");
+            assert_eq!(local_name("com1.log").unwrap(), "_com1.log");
+            assert_eq!(local_name("console.txt").unwrap(), "console.txt");
+            assert_eq!(local_name("com10").unwrap(), "com10");
+        }
+        #[cfg(not(windows))]
+        {
+            assert!(local_name("../run.sh").is_err());
+            assert!(local_name("a/").is_err());
+            assert_eq!(local_name(r"a\b:c").unwrap(), r"a\b:c");
+        }
+    }
+
+    #[test]
+    fn numbers_go_before_the_extension() {
+        assert_eq!(split_extension("notes.txt"), ("notes", ".txt"));
+        assert_eq!(split_extension("logs.tar.gz"), ("logs", ".tar.gz"));
+        assert_eq!(split_extension(".bashrc"), (".bashrc", ""));
+        assert_eq!(split_extension(".tar.gz"), (".tar", ".gz"));
+        assert_eq!(split_extension("Makefile"), ("Makefile", ""));
+    }
+
+    #[test]
+    fn a_taken_name_gets_the_next_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let names = |n: usize| {
+            (0..n)
+                .map(|_| reserve_local(dir.path(), "notes.txt").unwrap())
+                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(3), ["notes.txt", "notes (1).txt", "notes (2).txt"]);
+
+        std::fs::create_dir(dir.path().join("logs")).unwrap();
+        let file = reserve_local(dir.path(), "logs").unwrap();
+        assert_eq!(file.file_name().unwrap(), "logs (1)");
+    }
+
+    #[test]
+    fn a_long_name_leaves_room_for_the_part_suffix() {
+        assert_eq!(staged_name("notes.txt", "1a2b3c4d"), "notes.txt.1a2b3c4d");
+        let long = "日".repeat(85);
+        let staged = staged_name(&long, "1a2b3c4d");
+        assert!(staged.len() + PART_SUFFIX_BYTES <= NAME_BYTES);
+        assert_eq!(staged, format!("{}.1a2b3c4d", "日".repeat(77)));
+    }
+
+    #[test]
+    fn a_finished_download_takes_the_first_free_name() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.txt"), "old").unwrap();
+        let staged = dir.path().join("notes.txt.1a2b3c4d");
+        std::fs::write(&staged, "new").unwrap();
+
+        let saved = publish(&staged, dir.path(), "notes.txt").unwrap();
+        assert_eq!(saved.file_name().unwrap(), "notes (1).txt");
+        assert_eq!(std::fs::read_to_string(&saved).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("notes.txt")).unwrap(),
+            "old"
+        );
+        assert!(!staged.exists());
+    }
+
+    #[test]
+    fn a_failed_move_leaves_no_empty_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("gone.1a2b3c4d");
+        assert!(publish(&missing, dir.path(), "gone").is_err());
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
 
     #[tokio::test]
     async fn sftp_commands_fail_behind_the_lock_screen() {

@@ -9,6 +9,7 @@ type SftpApi = Pick<
   | "sftp_list"
   | "sftp_stat"
   | "sftp_download"
+  | "sftp_download_into"
   | "sftp_upload"
   | "sftp_rename"
   | "sftp_remove"
@@ -83,6 +84,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
       ] satisfies FileEntry[];
     },
     sftp_download: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),
+    sftp_download_into: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),
     sftp_upload: async (sid, local, dir) => {
       const name = local.split(/[\\/]/).pop() ?? local;
       return startTransfer(sid, `${dir.replace(/\/$/, "")}/${name}`, name, 61_600_000);

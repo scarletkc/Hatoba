@@ -170,6 +170,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | The name can’t be empty or contain /. | 名前を空にしたり、/ を含めたりすることはできません。 |
 | This file will be permanently deleted from the server. This can’t be undone. | このファイルはサーバーから完全に削除されます。元に戻せません。 |
 | This folder and everything in it will be permanently deleted from the server. This can’t be undone. | このフォルダーとその中身はすべてサーバーから完全に削除されます。元に戻せません。 |
+| Delete {n} items? | {n} 件の項目を削除しますか？ |
+| These files will be permanently deleted from the server. This can’t be undone. | これらのファイルはサーバーから完全に削除されます。元に戻せません。 |
+| These items and everything in the selected folders will be permanently deleted from the server. This can’t be undone. | これらの項目と、選択したフォルダーの中身はすべてサーバーから完全に削除されます。元に戻せません。 |
 | Path copied | パスをコピーしました |
 | Drop to upload to {path} | ここにドロップして {path} にアップロード |
 

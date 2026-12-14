@@ -211,6 +211,11 @@ export const commands = {
 } | null>("sftp_stat", { sessionId, path }),
 	/**  `local_path` comes from the native save dialog. */
 	sftpDownload: (sessionId: string, remotePath: string, localPath: string) => __TAURI_INVOKE<string>("sftp_download", { sessionId, remotePath, localPath }),
+	/**
+	 *  `local_dir` comes from the native folder dialog. The file keeps its name there, or gets " (1)",
+	 *  " (2)" and so on when the name is taken, as browsers number downloads.
+	 */
+	sftpDownloadInto: (sessionId: string, remotePath: string, localDir: string) => __TAURI_INVOKE<string>("sftp_download_into", { sessionId, remotePath, localDir }),
 	sftpUpload: (sessionId: string, localPath: string, remoteDir: string) => __TAURI_INVOKE<string>("sftp_upload", { sessionId, localPath, remoteDir }),
 	sftpRename: (sessionId: string, from: string, to: string) => __TAURI_INVOKE<null>("sftp_rename", { sessionId, from, to }),
 	sftpRemove: (sessionId: string, path: string, isDir: boolean) => __TAURI_INVOKE<null>("sftp_remove", { sessionId, path, isDir }),
