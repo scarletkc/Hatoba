@@ -7,7 +7,8 @@ use tauri_specta::Event;
 use tokio_util::sync::CancellationToken;
 
 use crate::dto::{
-    FileEntry, FileStat, RemoteEditView, TransferDirection, TransferProgressEvent, TransferState,
+    DirectoryListing, FileEntry, FileStat, RemoteEditView, TransferDirection,
+    TransferProgressEvent, TransferState,
 };
 use crate::error::{AppError, AppResult};
 use crate::remote_edit;
@@ -55,15 +56,29 @@ pub async fn sftp_home(state: State<'_, AppState>, session_id: String) -> AppRes
     Ok(client(&state, &session_id).await?.home().await?)
 }
 
+fn file_stat(s: hatoba_ssh::RemoteStat) -> FileStat {
+    FileStat {
+        is_dir: s.is_dir(),
+        size: s.size,
+        modified: s.mtime.map(|t| i64::from(t) * 1000),
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_list(
     state: State<'_, AppState>,
     session_id: String,
     path: String,
-) -> AppResult<Vec<FileEntry>> {
-    let entries = client(&state, &session_id).await?.list(&path).await?;
-    Ok(entries.into_iter().map(entry).collect())
+) -> AppResult<DirectoryListing> {
+    let (stat, entries) = client(&state, &session_id)
+        .await?
+        .list_with_stat(&path)
+        .await?;
+    Ok(DirectoryListing {
+        entries: entries.into_iter().map(entry).collect(),
+        stat: stat.map(file_stat),
+    })
 }
 
 #[tauri::command]
@@ -74,11 +89,7 @@ pub async fn sftp_stat(
     path: String,
 ) -> AppResult<Option<FileStat>> {
     let stat = client(&state, &session_id).await?.stat(&path).await?;
-    Ok(stat.map(|s| FileStat {
-        is_dir: s.is_dir(),
-        size: s.size,
-        modified: s.mtime.map(|t| i64::from(t) * 1000),
-    }))
+    Ok(stat.map(file_stat))
 }
 
 #[tauri::command]

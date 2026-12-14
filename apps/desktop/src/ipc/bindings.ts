@@ -203,7 +203,7 @@ export const commands = {
 	forwardStop: (hostId: string, forwardId: string) => __TAURI_INVOKE<void>("forward_stop", { hostId, forwardId }),
 	connectionsList: () => __TAURI_INVOKE<ConnectionsEvent>("connections_list"),
 	sftpHome: (sessionId: string) => __TAURI_INVOKE<string>("sftp_home", { sessionId }),
-	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<FileEntry[]>("sftp_list", { sessionId, path }),
+	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<DirectoryListing>("sftp_list", { sessionId, path }),
 	sftpStat: (sessionId: string, path: string) => __TAURI_INVOKE<{
 	is_dir: boolean,
 	size: number,
@@ -1459,6 +1459,11 @@ export type DeviceView = {
 	created_at: number,
 	last_seen: number,
 	current: boolean,
+};
+
+export type DirectoryListing = {
+	entries: FileEntry[],
+	stat: FileStat | null,
 };
 
 /**  Named by its base name only, never its path (a path can name the local user). */

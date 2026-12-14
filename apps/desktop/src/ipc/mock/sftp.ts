@@ -69,19 +69,26 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
     sftp_stat: async () => ({ is_dir: true, size: 0, modified: MOCK_DIR_MODIFIED }),
     sftp_list: async (_sid, path) => {
       await delay(120);
-      if (path === "/srv/api") return D.API_FILES;
-      if (path === "/home/deploy") return D.HOME_FILES;
-      return [
-        {
-          name: "README",
-          path: `${path.replace(/\/$/, "")}/README`,
-          is_dir: false,
-          is_symlink: false,
-          size: 120,
-          modified: Date.now(),
-          permissions: "-rw-r--r--",
-        },
-      ] satisfies FileEntry[];
+      const entries: FileEntry[] =
+        path === "/srv/api"
+          ? D.API_FILES
+          : path === "/home/deploy"
+            ? D.HOME_FILES
+            : [
+                {
+                  name: "README",
+                  path: `${path.replace(/\/$/, "")}/README`,
+                  is_dir: false,
+                  is_symlink: false,
+                  size: 120,
+                  modified: Date.now(),
+                  permissions: "-rw-r--r--",
+                },
+              ];
+      return {
+        entries,
+        stat: { is_dir: true, size: 0, modified: MOCK_DIR_MODIFIED },
+      };
     },
     sftp_download: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),
     sftp_download_into: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),

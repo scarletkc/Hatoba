@@ -204,10 +204,8 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
       // An upload that finishes after the listing starts may be missing from its result.
       dirty.delete(dir);
 
-      // Read the directory mtime before listing so the baseline never records a newer second than the snapshot.
-      const stat = knownMtime === undefined ? await api.sftp_stat(sessionId, dir).catch(() => null) : null;
-      if (pending !== request) return;
-      const list = await api.sftp_list(sessionId, dir);
+      // Rust sends stat before opendir on the same channel so the baseline mtime is never newer than the snapshot.
+      const { entries, stat } = await api.sftp_list(sessionId, dir);
       if (pending !== request) return;
       const mtime = knownMtime ?? stat?.modified ?? null;
       if (mtime !== null) {
@@ -216,7 +214,7 @@ export function browseDirectory(sessionId: string, view: Listing, options: Optio
         lastMtime = null;
       }
       recheckDir = knownMtime !== undefined ? dir : null;
-      view.listed(dir, list, cwd);
+      view.listed(dir, entries, cwd);
       cwd = dir;
       if (requested === dir) view.error(null);
     } catch (e) {

@@ -31,7 +31,8 @@ vi.mock("@/ipc/api", async (importActual) => {
     sftp_list: async (_session: string, dir: string) => {
       backend.lists.push(dir);
       if (backend.locked) throw actual.appError("locked", "the vault is locked");
-      return backend.list(dir);
+      const [stat, entries] = await Promise.all([backend.stat(dir).catch(() => null), backend.list(dir)]);
+      return { entries, stat };
     },
     sftp_stat: async (_session: string, dir: string) => {
       backend.stats.push(dir);
@@ -652,17 +653,6 @@ function isSpinning(button: Element | null): boolean {
   return !!button && [...button.classList].some((name) => name.includes("spin"));
 }
 
-function holdStat() {
-  let release!: (stat: FileStat | null) => void;
-  backend.stat.mockImplementationOnce(
-    () =>
-      new Promise<FileStat | null>((resolve) => {
-        release = resolve;
-      }),
-  );
-  return (stat: FileStat | null) => act(async () => release(stat));
-}
-
 describe("SftpPanel automatic refresh", () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -831,19 +821,15 @@ describe("SftpPanel automatic refresh", () => {
     await finish([]);
   });
 
-  it("completes the baseline stat before starting list and avoids extra listings on slow stat", async () => {
-    const finishStat = holdStat();
+  it("reads the baseline mtime from sftp_list without an extra sftp_stat call on open", async () => {
     const host = await render();
-    // List must not start until the baseline stat completes, so stat cannot observe a newer mtime than list.
-    expect(backend.stats).toEqual([home]);
-    expect(backend.lists).toEqual([]);
-
-    await finishStat({ is_dir: true, size: 0, modified: 1000 });
+    expect(backend.stats).toEqual([]);
     expect(backend.lists).toEqual([home]);
     expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
 
-    // No extra listing when nothing changed after a slow stat.
+    // No extra listing when the next poll reports the same mtime returned by sftp_list.
     await advance(3000);
+    expect(backend.stats).toEqual([home]);
     expect(backend.lists).toEqual([home]);
 
     // A change after the baseline stat is picked up on the next poll.
@@ -854,27 +840,28 @@ describe("SftpPanel automatic refresh", () => {
     expect(host.textContent).toContain("added");
   });
 
-  it("still lists when stat fails, ignores a stale stat after changing folders, and does not loop without mtime", async () => {
+  it("still lists when stat fails, ignores a stale listing after changing folders, and does not loop without mtime", async () => {
     backend.stat.mockRejectedValueOnce(new Error("unsupported"));
     const host = await render();
+    expect(backend.stats).toEqual([]);
     expect(backend.lists).toEqual([home]);
     expect(host.querySelectorAll('[role="option"]')).toHaveLength(2);
 
-    // Start opening src with a slow stat, then switch away before that stat resolves.
-    const finishSrcStat = holdStat();
+    // Start opening src with a slow listing, then switch away before it resolves.
+    backend.stat.mockResolvedValueOnce({ is_dir: true, size: 0, modified: 9999 });
+    const finishSrc = holdListing();
     await openFolder(host);
-    expect(backend.stats).toEqual([home, src]);
-    expect(backend.lists).toEqual([home]);
+    expect(backend.lists).toEqual([home, src]);
 
     backend.stat.mockResolvedValue({ is_dir: true, size: 0, modified: null });
     const refreshBtn = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.refresh")}"]`)!;
     await act(async () => refreshBtn.click());
-    expect(backend.lists).toEqual([home, home]);
+    expect(backend.lists).toEqual([home, src, home]);
 
-    // Stale stat from the aborted src open arrives late and must be ignored.
-    await finishSrcStat({ is_dir: true, size: 0, modified: 9999 });
+    // Stale listing and stat from the aborted src open arrive late and must be ignored.
+    await finishSrc([]);
     await advance(6000);
-    expect(backend.lists).toEqual([home, home]);
+    expect(backend.lists).toEqual([home, src, home]);
   });
 
   it("does not run a deferred auto-refresh when closing an edit field while blurred, hidden, or inactive", async () => {
