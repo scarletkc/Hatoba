@@ -563,7 +563,7 @@ tauri-specta generates the events into the same file. Event names are grouped by
 ### 10.3 Terminal data flow
 
 - Each session has its own Tauri `Channel`, and output bytes take the raw binary path of Tauri 2 channels (an `ArrayBuffer` in the WebView). Serializing them as JSON arrays would ruin throughput.
-- Output between Rust and xterm is bounded by byte credits. When the frontend falls behind, local and Telnet sessions pause reading, while an SSH shell keeps draining its channel into a bounded buffer so a stalled tab does not block SFTP, port forwards, readings, or other tabs on the same connection.
+- Output between Rust and xterm is bounded by byte credits. When the frontend falls behind, local and Telnet sessions pause reading, while an SSH shell keeps draining its channel into a 4 MiB ring buffer and discards the oldest output past 4 MiB so a stalled tab does not block SFTP, port forwards, readings, or other tabs on the same connection.
 
 ---
 

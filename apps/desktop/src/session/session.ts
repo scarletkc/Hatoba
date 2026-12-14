@@ -614,52 +614,46 @@ export class LiveSession {
       if (frame[0] === FRAME_DATA && frame.length > 1) credits.release(frame.length - 1);
       return;
     }
-    switch (frame[0]) {
-      case FRAME_DATA:
-        if (frame.length > 1) {
-          const data = frame.subarray(1);
-          const len = data.length;
-          if (this.outputListeners.size > 0) {
-            try {
+    // `@tauri-apps/api` advances a channel's index only after `onmessage` returns, so an uncaught
+    // throw here stalls every later frame on the tab.
+    try {
+      switch (frame[0]) {
+        case FRAME_DATA:
+          if (frame.length > 1) {
+            const data = frame.subarray(1);
+            const len = data.length;
+            if (this.outputListeners.size > 0) {
               const text = this.outputDecoder.decode(data, { stream: true });
               this.outputListeners.forEach((listener) => {
                 try {
                   listener(text);
                 } catch {
-                  /* never let a listener error wedge the IPC channel */
+                  /* isolate listener errors from terminal output and credit accounting */
                 }
               });
+            }
+            let released = false;
+            const release = () => {
+              if (released) return;
+              released = true;
+              credits.release(len);
+            };
+            try {
+              this.term.write(data, release);
             } catch {
-              /* never wedge the IPC channel */
+              release();
             }
           }
-          let released = false;
-          const release = () => {
-            if (released) return;
-            released = true;
-            credits.release(len);
-          };
-          try {
-            this.term.write(data, release);
-          } catch {
-            release();
-          }
-        }
-        break;
-      case FRAME_CLOSED:
-        try {
+          break;
+        case FRAME_CLOSED:
           this.markDisconnected(decoder.decode(frame.subarray(1)).trim() || null, true);
-        } catch {
-          /* never wedge the IPC channel */
-        }
-        break;
-      case FRAME_ERROR:
-        try {
+          break;
+        case FRAME_ERROR:
           this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);
-        } catch {
-          /* never wedge the IPC channel */
-        }
-        break;
+          break;
+      }
+    } catch {
+      /* keep the channel's message index advancing */
     }
   }
 
