@@ -2545,7 +2545,9 @@ export type TransferProgressEvent = {
 	error: string | null,
 };
 
-export type TransferState = "running" | "done" | "failed" | "cancelled";
+export type TransferState = 
+/**  Behind another transfer of the same session, which run one at a time. */
+"waiting" | "running" | "done" | "failed" | "cancelled";
 
 export type TrayMenuInput = {
 	open: string,

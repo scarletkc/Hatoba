@@ -22,7 +22,7 @@ export function TransferList({ sessionId }: { sessionId: string }) {
 
 function TransferRow({ item }: { item: TransferItem }) {
   const t = useT();
-  const running = item.state === "running";
+  const running = item.state === "running" || item.state === "waiting";
   const failed = item.state === "failed";
   const pct =
     item.state === "done" ? 100 : item.total > 0 ? Math.min(100, Math.floor((item.bytes / item.total) * 100)) : 0;
@@ -37,6 +37,7 @@ function TransferRow({ item }: { item: TransferItem }) {
   let line: string;
   if (failed) line = item.error ?? "";
   else if (item.state === "cancelled") line = t("sftp.transferCancelled");
+  else if (item.state === "waiting") line = t("sftp.transferWaiting");
   else if (item.state === "done") line = `${t("sftp.transferDone")} · ${formatBytes(item.total)}`;
   else {
     const parts = [formatProgress(item.bytes, item.total)];

@@ -26,6 +26,12 @@ const S_IFDIR: u32 = 0o040_000;
 const S_IFLNK: u32 = 0o120_000;
 const S_IFREG: u32 = 0o100_000;
 const PART_ATTEMPTS: u32 = 16;
+/// The bytes a transfer kept queued ahead of the reply it waited for before the write window grew
+/// to 64 x 32 KiB: 16 writes of 32 KiB. A link that crossed them within the request timeout worked.
+const OLD_WINDOW: u64 = 16 * 32 * 1024;
+/// Upload progress trails the bytes handed to russh-sftp by the write window, the bytes not yet
+/// acknowledged.
+const WRITE_WINDOW: u64 = SFTP_CONCURRENT_WRITES as u64 * SFTP_WRITE_PACKET_LEN as u64;
 const DELETE_LIST_CONCURRENCY: usize = 16;
 const DELETE_CONCURRENCY: usize = 32;
 
@@ -84,6 +90,7 @@ pub struct SftpClient {
     sftp: Arc<SftpSession>,
     /// Keeps the underlying connection alive.
     session: SshSession,
+    transfers: Arc<Transfers>,
 }
 
 fn sftp_config() -> SftpConfig {
@@ -99,12 +106,90 @@ fn sftp_config() -> SftpConfig {
     }
 }
 
+/// russh-sftp starts a request's timeout when it queues the request, not when it sends it, so the
+/// last request of a full window fails unless the whole window crosses the link within the
+/// timeout. While a transfer runs, the timeout grows with the larger of its windows, so the
+/// slowest link a transfer works on is no faster than it was with [`OLD_WINDOW`].
+fn transfer_timeout_secs(config: &SftpConfig) -> u64 {
+    let writes = config.max_concurrent_writes as u64 * u64::from(config.max_write_packet_len);
+    // Reads ask for up to `max_packet_len` each.
+    let reads = config.max_concurrent_reads as u64 * u64::from(config.max_packet_len);
+    config.request_timeout_secs * writes.max(reads).div_ceil(OLD_WINDOW).max(1)
+}
+
+/// The transfers of one SFTP session run one at a time, in the order they started, as OpenSSH's
+/// sftp runs them: a window sized for one transfer is too much for several sharing the link.
+struct Transfers {
+    turn: tokio::sync::Mutex<()>,
+    closed: CancellationToken,
+    request_timeout: u64,
+    transfer_timeout: u64,
+}
+
+enum Waited {
+    Cancelled,
+    Closed,
+}
+
+impl Transfers {
+    fn new(config: &SftpConfig) -> Self {
+        Self {
+            turn: tokio::sync::Mutex::new(()),
+            closed: CancellationToken::new(),
+            request_timeout: config.request_timeout_secs,
+            transfer_timeout: transfer_timeout_secs(config),
+        }
+    }
+
+    /// Waits for the session's turn, which ends when the returned [`Turn`] is dropped.
+    async fn turn<'a>(
+        &'a self,
+        sftp: &'a SftpSession,
+        cancel: &CancellationToken,
+    ) -> Result<Turn<'a>, Waited> {
+        let turn = tokio::select! {
+            biased;
+            () = cancel.cancelled() => return Err(Waited::Cancelled),
+            () = self.closed.cancelled() => return Err(Waited::Closed),
+            turn = self.turn.lock() => turn,
+        };
+        // Every request the session sends meanwhile, also a folder listing or a stat, queues
+        // behind the transfer's window, so it gets the longer timeout too.
+        sftp.set_timeout(self.transfer_timeout);
+        Ok(Turn {
+            sftp,
+            request_timeout: self.request_timeout,
+            _turn: turn,
+        })
+    }
+
+    /// Ends the transfers still waiting for their turn.
+    fn close(&self) {
+        self.closed.cancel();
+    }
+}
+
+struct Turn<'a> {
+    sftp: &'a SftpSession,
+    request_timeout: u64,
+    _turn: tokio::sync::MutexGuard<'a, ()>,
+}
+
+impl Drop for Turn<'_> {
+    // Runs before the guard is released, so the next transfer's longer timeout stays.
+    fn drop(&mut self) {
+        self.sftp.set_timeout(self.request_timeout);
+    }
+}
+
 impl SftpClient {
     pub(crate) async fn start<S>(session: SshSession, stream: S) -> Result<Self, SshError>
     where
         S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let sftp = SftpSession::new_with_config(stream, sftp_config())
+        let config = sftp_config();
+        let transfers = Arc::new(Transfers::new(&config));
+        let sftp = SftpSession::new_with_config(stream, config)
             .await
             .map_err(|e| {
                 if session.is_closed() {
@@ -119,7 +204,18 @@ impl SftpClient {
         Ok(Self {
             sftp: Arc::new(sftp),
             session,
+            transfers,
         })
+    }
+
+    async fn turn(&self, cancel: &CancellationToken) -> Result<Turn<'_>, SshError> {
+        self.transfers
+            .turn(&self.sftp, cancel)
+            .await
+            .map_err(|waited| match waited {
+                Waited::Cancelled => SshError::cancelled(),
+                Waited::Closed => self.session.close_error(),
+            })
     }
 
     /// Converts a library error, preferring the connection error if the
@@ -226,6 +322,7 @@ impl SftpClient {
         progress: impl Fn(TransferProgress) + Send + Sync + 'static,
         cancel: CancellationToken,
     ) -> Result<(), SshError> {
+        let _turn = self.turn(&cancel).await?;
         let meta = self
             .sftp
             .metadata(remote)
@@ -287,7 +384,7 @@ impl SftpClient {
         progress: &(impl Fn(TransferProgress) + Send + Sync),
         cancel: &CancellationToken,
     ) -> Result<(), SshError> {
-        let mut tracker = Tracker::new(total);
+        let mut tracker = Tracker::started(total, progress);
         let mut buf = vec![0u8; CHUNK];
         loop {
             let n = tokio::select! {
@@ -338,6 +435,7 @@ impl SftpClient {
         progress: impl Fn(TransferProgress) + Send + Sync + 'static,
         cancel: CancellationToken,
     ) -> Result<(), SshError> {
+        let _turn = self.turn(&cancel).await?;
         let meta = tokio::fs::metadata(local)
             .await
             .map_err(|e| SshError::io_context(&format!("stat {}", local.display()), &e))?;
@@ -396,6 +494,7 @@ impl SftpClient {
         progress: impl Fn(TransferProgress) + Send + Sync + 'static,
         cancel: CancellationToken,
     ) -> Result<(), SshError> {
+        let _turn = self.turn(&cancel).await?;
         let total = content.len() as u64;
         let source = std::io::Cursor::new(content);
         let mode = old.and_then(|old| old.mode).map(|mode| mode & 0o7777);
@@ -605,8 +704,8 @@ impl SftpClient {
         progress: &(impl Fn(TransferProgress) + Send + Sync),
         cancel: &CancellationToken,
     ) -> Result<(), SshError> {
-        let mut tracker = Tracker::new(total);
-        write_chunks(&mut target, source, &mut tracker, progress, cancel)
+        let mut tracker = Tracker::started(total, progress);
+        let sent = write_chunks(&mut target, source, &mut tracker, progress, cancel)
             .await
             .map_err(|e| match e {
                 CopyError::Cancelled => SshError::cancelled(),
@@ -627,6 +726,7 @@ impl SftpClient {
             .shutdown()
             .await
             .map_err(|e| self.io_to_sftp("write", path, e))?;
+        tracker.bytes = sent;
         tracker.finish(progress);
         Ok(())
     }
@@ -680,6 +780,7 @@ impl SftpClient {
     }
 
     pub async fn close(&self) {
+        self.transfers.close();
         let _ = self.sftp.close().await;
     }
 }
@@ -694,18 +795,20 @@ enum CopyError {
 /// Streams `source` into `target` in full `SFTP_WRITE_PACKET_LEN` writes. `write_all` on a
 /// 256 KiB read leaves a ~232-byte tail after eight 32 KiB packets because the packet header comes
 /// out of `SFTP_WRITE_PACKET_LEN`; refilling before the unread tail drops below one packet keeps
-/// every pipeline slot full until EOF.
+/// every pipeline slot full until EOF. Returns the bytes written, which the server has all
+/// acknowledged only once `target` is flushed.
 async fn write_chunks(
     target: &mut russh_sftp::client::fs::File,
     mut source: impl AsyncRead + Unpin,
     tracker: &mut Tracker,
     progress: &(impl Fn(TransferProgress) + Send + Sync),
     cancel: &CancellationToken,
-) -> Result<(), CopyError> {
+) -> Result<u64, CopyError> {
     let mut buf = vec![0u8; CHUNK];
     let mut pos = 0;
     let mut filled = 0;
     let mut eof = false;
+    let mut sent = 0u64;
     loop {
         while !eof && filled - pos < SFTP_WRITE_PACKET_LEN as usize {
             if pos > 0 {
@@ -725,7 +828,7 @@ async fn write_chunks(
             }
         }
         if pos == filled {
-            return Ok(());
+            return Ok(sent);
         }
         let written = tokio::select! {
             biased;
@@ -739,7 +842,10 @@ async fn write_chunks(
             )));
         }
         pos += written;
-        tracker.advance(written as u64, progress);
+        sent += written as u64;
+        // With the window full, `write` returns only once the oldest write is acknowledged.
+        let acknowledged = sent.saturating_sub(WRITE_WINDOW);
+        tracker.advance(acknowledged.saturating_sub(tracker.bytes()), progress);
     }
 }
 
@@ -1009,6 +1115,16 @@ impl Tracker {
         }
     }
 
+    /// Reports the total at once, which also tells that the transfer has begun.
+    fn started(total: u64, progress: &impl Fn(TransferProgress)) -> Self {
+        progress(TransferProgress {
+            bytes: 0,
+            total,
+            bytes_per_sec: 0,
+        });
+        Self::new(total)
+    }
+
     pub(crate) fn advance(&mut self, n: u64, progress: &impl Fn(TransferProgress)) {
         self.bytes += n;
         let dt = self.last_report.elapsed();
@@ -1220,6 +1336,8 @@ mod tests {
         assert_eq!(cfg.max_write_packet_len, 32 * 1024);
         assert_eq!(cfg.max_concurrent_reads, 16);
         assert_eq!(cfg.request_timeout_secs, 30);
+        // 16 reads of 256 KiB, against 16 x 32 KiB in 30 s before.
+        assert_eq!(transfer_timeout_secs(&cfg), 240);
     }
 
     struct WriteRecorder {
@@ -2241,5 +2359,298 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.kind, SshErrorKind::Sftp);
         assert!(err.message.contains("list /dir"), "{err}");
+    }
+
+    /// Carries client-to-server bytes at `bytes_per_sec` and replies at full speed, like a slow
+    /// uplink. The small buffers keep the queued writes on the client, where russh-sftp's request
+    /// timeout already runs.
+    fn limited_pipe(bytes_per_sec: u64) -> (tokio::io::DuplexStream, tokio::io::DuplexStream) {
+        let (client, client_peer) = tokio::io::duplex(16 * 1024);
+        let (server, server_peer) = tokio::io::duplex(16 * 1024);
+        let (mut c_rd, mut c_wr) = tokio::io::split(client_peer);
+        let (mut s_rd, mut s_wr) = tokio::io::split(server_peer);
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 8 * 1024];
+            let mut next = Instant::now();
+            loop {
+                let n = match c_rd.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => n,
+                };
+                // A sleep overshoots by up to a timer tick (15.6 ms on Windows), which the next
+                // chunks make up, but an idle link saves up no more than that.
+                let now = Instant::now();
+                let catch_up = now.checked_sub(Duration::from_millis(50)).unwrap_or(now);
+                next =
+                    next.max(catch_up) + Duration::from_secs_f64(n as f64 / bytes_per_sec as f64);
+                tokio::time::sleep_until(next).await;
+                if s_wr.write_all(&buf[..n]).await.is_err() {
+                    break;
+                }
+            }
+            let _ = s_wr.shutdown().await;
+        });
+        tokio::spawn(async move {
+            let _ = tokio::io::copy(&mut s_rd, &mut c_wr).await;
+            let _ = c_wr.shutdown().await;
+        });
+        (client, server)
+    }
+
+    /// Keeps every uploaded file by name and the order of the opens, writes and closes it saw.
+    #[derive(Clone, Default)]
+    struct UploadServer {
+        files: Arc<std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>>,
+        events: Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
+        handles: std::collections::HashMap<String, String>,
+    }
+
+    impl UploadServer {
+        fn file(&self, name: &str) -> Vec<u8> {
+            self.files
+                .lock()
+                .unwrap()
+                .get(name)
+                .cloned()
+                .unwrap_or_default()
+        }
+
+        /// The files in the order they were opened, and whether each was closed before the next
+        /// one was opened or written.
+        fn one_at_a_time(&self) -> (Vec<String>, bool) {
+            let events = self.events.lock().unwrap();
+            let opened: Vec<String> = events
+                .iter()
+                .filter(|(op, _)| *op == "open")
+                .map(|(_, name)| name.clone())
+                .collect();
+            let mut current: Option<&str> = None;
+            let mut alone = true;
+            for (op, name) in events.iter() {
+                match *op {
+                    "open" => {
+                        alone &= current.is_none();
+                        current = Some(name);
+                    }
+                    "write" => alone &= current == Some(name.as_str()),
+                    _ => current = None,
+                }
+            }
+            (opened, alone)
+        }
+    }
+
+    impl russh_sftp::server::Handler for UploadServer {
+        type Error = StatusCode;
+
+        fn unimplemented(&self) -> Self::Error {
+            StatusCode::OpUnsupported
+        }
+
+        async fn open(
+            &mut self,
+            id: u32,
+            filename: String,
+            _pflags: OpenFlags,
+            _attrs: russh_sftp::protocol::FileAttributes,
+        ) -> Result<russh_sftp::protocol::Handle, Self::Error> {
+            let handle = format!("h{id:03}");
+            self.events.lock().unwrap().push(("open", filename.clone()));
+            self.files
+                .lock()
+                .unwrap()
+                .insert(filename.clone(), Vec::new());
+            self.handles.insert(handle.clone(), filename);
+            Ok(russh_sftp::protocol::Handle { id, handle })
+        }
+
+        async fn write(
+            &mut self,
+            id: u32,
+            handle: String,
+            offset: u64,
+            data: Vec<u8>,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            let name = self.handles.get(&handle).ok_or(StatusCode::Failure)?;
+            self.events.lock().unwrap().push(("write", name.clone()));
+            let mut files = self.files.lock().unwrap();
+            let buf = files.get_mut(name).ok_or(StatusCode::Failure)?;
+            let end = offset as usize + data.len();
+            if buf.len() < end {
+                buf.resize(end, 0);
+            }
+            buf[offset as usize..end].copy_from_slice(&data);
+            Ok(ok_status(id))
+        }
+
+        async fn close(
+            &mut self,
+            id: u32,
+            handle: String,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            let name = self.handles.remove(&handle).ok_or(StatusCode::Failure)?;
+            self.events.lock().unwrap().push(("close", name));
+            Ok(ok_status(id))
+        }
+    }
+
+    /// The production settings scaled down to a 1 s request timeout over an uplink of
+    /// `bytes_per_sec`, on which a full window of 64 writes of 32 KiB takes over 1 s to cross.
+    async fn slow_session(bytes_per_sec: u64) -> (Arc<SftpSession>, UploadServer, Arc<Transfers>) {
+        let config = SftpConfig {
+            request_timeout_secs: 1,
+            ..sftp_config()
+        };
+        let (client, server_stream) = limited_pipe(bytes_per_sec);
+        let server = UploadServer::default();
+        russh_sftp::server::run(server_stream, server.clone()).await;
+        let transfers = Arc::new(Transfers::new(&config));
+        let sftp = SftpSession::new_with_config(client, config).await.unwrap();
+        (Arc::new(sftp), server, transfers)
+    }
+
+    fn payload(len: usize, seed: usize) -> Vec<u8> {
+        (0..len).map(|i| ((i * 31 + seed) & 0xff) as u8).collect()
+    }
+
+    /// What [`SftpClient::upload`] does around the copy: it waits for its turn, then writes.
+    async fn upload_on(
+        sftp: &SftpSession,
+        transfers: &Transfers,
+        name: &str,
+        content: Vec<u8>,
+        cancel: CancellationToken,
+    ) -> Result<(), String> {
+        upload_reporting(sftp, transfers, name, content, cancel, &|_| {}).await
+    }
+
+    async fn upload_reporting(
+        sftp: &SftpSession,
+        transfers: &Transfers,
+        name: &str,
+        content: Vec<u8>,
+        cancel: CancellationToken,
+        progress: &(impl Fn(TransferProgress) + Send + Sync),
+    ) -> Result<(), String> {
+        let _turn = transfers.turn(sftp, &cancel).await.map_err(|w| match w {
+            Waited::Cancelled => "cancelled".to_owned(),
+            Waited::Closed => "closed".to_owned(),
+        })?;
+        let mut target = sftp
+            .open_with_flags(name, OpenFlags::CREATE | OpenFlags::WRITE)
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut tracker = Tracker::started(content.len() as u64, progress);
+        let sent = write_chunks(
+            &mut target,
+            std::io::Cursor::new(content),
+            &mut tracker,
+            progress,
+            &cancel,
+        )
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+        target.shutdown().await.map_err(|e| e.to_string())?;
+        tracker.bytes = sent;
+        tracker.finish(progress);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_upload_completes_on_a_link_slower_than_its_window_per_request_timeout() {
+        // The 2 MiB window takes 1.33 s; the rest of the file shows progress as it is acknowledged.
+        let (sftp, server, transfers) = slow_session(3 * 512 * 1024).await;
+        let content = payload(5 * 512 * 1024, 1);
+        let reported = std::sync::Mutex::new(Vec::new());
+        let progress = |p: TransferProgress| {
+            let received = server.file("one.bin").len() as u64;
+            assert!(p.bytes <= received, "{p:?} with {received} bytes received");
+            reported.lock().unwrap().push(p.bytes);
+        };
+        upload_reporting(
+            &sftp,
+            &transfers,
+            "one.bin",
+            content.clone(),
+            CancellationToken::new(),
+            &progress,
+        )
+        .await
+        .unwrap();
+        assert_eq!(server.file("one.bin"), content);
+        let reported = reported.into_inner().unwrap();
+        assert_eq!(reported.first(), Some(&0));
+        assert_eq!(reported.last(), Some(&(content.len() as u64)));
+        assert!(reported.len() > 2, "{reported:?}");
+    }
+
+    #[tokio::test]
+    async fn uploads_started_together_on_one_session_run_one_at_a_time() {
+        let (sftp, server, transfers) = slow_session(1024 * 1024).await;
+        let contents: Vec<Vec<u8>> = (0..3).map(|i| payload(512 * 1024, i)).collect();
+        let names = ["a.bin", "b.bin", "c.bin"];
+        let results =
+            futures::future::join_all(names.iter().zip(&contents).map(|(name, content)| {
+                upload_on(
+                    &sftp,
+                    &transfers,
+                    name,
+                    content.clone(),
+                    CancellationToken::new(),
+                )
+            }))
+            .await;
+        for result in results {
+            result.unwrap();
+        }
+        for (name, content) in names.iter().zip(&contents) {
+            assert_eq!(&server.file(name), content, "{name}");
+        }
+        assert_eq!(
+            server.one_at_a_time(),
+            (names.map(String::from).to_vec(), true)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_waiting_transfer_ends_at_once_when_cancelled_or_closed() {
+        let (sftp, server, transfers) = slow_session(1024 * 1024).await;
+        let upload = |name: &'static str, cancel: CancellationToken| {
+            let (sftp, transfers) = (Arc::clone(&sftp), Arc::clone(&transfers));
+            tokio::spawn(async move {
+                upload_on(&sftp, &transfers, name, payload(512 * 1024, 0), cancel).await
+            })
+        };
+        let first = upload("first.bin", CancellationToken::new());
+        tokio::task::yield_now().await;
+        let cancel = CancellationToken::new();
+        let waiting = upload("waiting.bin", cancel.clone());
+        let next = upload("next.bin", CancellationToken::new());
+        tokio::task::yield_now().await;
+
+        cancel.cancel();
+        let ended = tokio::time::timeout(Duration::from_millis(100), waiting)
+            .await
+            .expect("a cancelled transfer stops waiting at once");
+        assert_eq!(ended.unwrap(), Err("cancelled".to_owned()));
+        assert!(!first.is_finished());
+        first.await.unwrap().unwrap();
+        next.await.unwrap().unwrap();
+        assert_eq!(
+            server.one_at_a_time(),
+            (vec!["first.bin".to_owned(), "next.bin".to_owned()], true)
+        );
+
+        let held = transfers.turn(&sftp, &CancellationToken::new()).await;
+        let waiting = upload("closed.bin", CancellationToken::new());
+        tokio::task::yield_now().await;
+        transfers.close();
+        let ended = tokio::time::timeout(Duration::from_millis(100), waiting)
+            .await
+            .expect("closing the session ends a waiting transfer at once");
+        assert_eq!(ended.unwrap(), Err("closed".to_owned()));
+        drop(held);
+        assert_eq!(server.file("closed.bin"), Vec::<u8>::new());
+        assert_eq!(server.one_at_a_time().0.len(), 2);
     }
 }

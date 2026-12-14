@@ -1,5 +1,5 @@
 import type { HatobaApi } from "../api";
-import type { FileEntry } from "../types";
+import type { FileEntry, TransferProgressEvent } from "../types";
 import * as D from "./data";
 import { delay, type MockDeps } from "./shared";
 
@@ -23,42 +23,59 @@ export type StartTransfer = (sid: string, uploadPath: string | null, name: strin
 export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: StartTransfer } {
   const { emit, id } = ctx;
 
+  // As in the app, a session's transfers run one at a time, in the order they started.
+  const queues = new Map<string, (() => void)[]>();
+  const leave = (sid: string, run: () => void) => {
+    const queue = queues.get(sid) ?? [];
+    const at = queue.indexOf(run);
+    if (at < 0) return;
+    queue.splice(at, 1);
+    if (queue.length === 0) queues.delete(sid);
+    else if (at === 0) queue[0]();
+  };
+
   const startTransfer: StartTransfer = (sid, uploadPath, name, total) => {
     const direction = uploadPath === null ? "download" : "upload";
     const tid = id("t");
     let bytes = 0;
+    let started = false;
+    let timer: ReturnType<typeof setInterval> | undefined;
     const rate = 3_100_000;
-    const timer = setInterval(() => {
-      bytes = Math.min(total, bytes + rate / 5);
-      const done = bytes >= total;
+    const send = (state: TransferProgressEvent["state"], bytesPerSec: number) =>
       emit("transfer://progress", {
         transfer_id: tid,
         session_id: sid,
         direction,
         name,
-        uploaded_path: done ? uploadPath : null,
+        uploaded_path: state === "done" ? uploadPath : null,
         bytes,
-        total,
-        bytes_per_sec: rate,
-        state: done ? "done" : "running",
+        total: started ? total : 0,
+        bytes_per_sec: bytesPerSec,
+        state,
         error: null,
       });
-      if (done) clearInterval(timer);
-    }, 200);
+    const run = () => {
+      started = true;
+      send("running", 0);
+      timer = setInterval(() => {
+        bytes = Math.min(total, bytes + rate / 5);
+        const done = bytes >= total;
+        send(done ? "done" : "running", rate);
+        if (done) {
+          clearInterval(timer);
+          leave(sid, run);
+        }
+      }, 200);
+    };
+    send("waiting", 0);
+    const queue = queues.get(sid) ?? [];
+    queues.set(sid, queue);
+    queue.push(run);
+    if (queue.length === 1) run();
     transfers.set(tid, () => {
       clearInterval(timer);
-      emit("transfer://progress", {
-        transfer_id: tid,
-        session_id: sid,
-        direction,
-        name,
-        uploaded_path: null,
-        bytes,
-        total,
-        bytes_per_sec: 0,
-        state: "cancelled",
-        error: null,
-      });
+      send("cancelled", 0);
+      leave(sid, run);
     });
     return tid;
   };

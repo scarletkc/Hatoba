@@ -321,7 +321,12 @@ async fn upload_and_download_round_trip_with_progress() {
         .await
         .unwrap();
     assert_eq!(fs::metadata(area.join("empty")).unwrap().len(), 0);
-    assert_eq!(events.lock().unwrap().len(), 1);
+    // The start, which gives the total, and the end.
+    let ev = events.lock().unwrap().clone();
+    assert_eq!(
+        ev.iter().map(|e| (e.bytes, e.total)).collect::<Vec<_>>(),
+        [(0, 0), (0, 0)]
+    );
     let back = local.path().join("empty_back");
     sftp.download(
         s(&area.join("empty")),

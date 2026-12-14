@@ -65,7 +65,7 @@ Other messages:
 
 ## Transfers
 
-Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. The × cancels a running transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
+Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. A tab's transfers run one at a time, in the order they started, and the rest show **Waiting** until their turn. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
 
 Other labels: **Cancelled**, **Done**.
 

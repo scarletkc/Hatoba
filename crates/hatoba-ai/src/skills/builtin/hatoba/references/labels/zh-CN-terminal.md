@@ -214,6 +214,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Transfers | 传输 |
 | Cancel transfer | 取消传输 |
 | Dismiss | 清除 |
+| Waiting | 等待中 |
 | Cancelled | 已取消 |
 | Done | 已完成 |
 

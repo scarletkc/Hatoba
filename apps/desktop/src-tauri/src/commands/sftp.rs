@@ -181,7 +181,8 @@ impl Transfer {
             name,
             last: std::sync::Mutex::new(NO_PROGRESS),
         });
-        transfer.progress(NO_PROGRESS);
+        // hatoba-ssh reports progress from the moment the transfer's turn on the session comes.
+        transfer.emit(NO_PROGRESS, TransferState::Waiting, None);
         (transfer, token)
     }
 
