@@ -190,11 +190,14 @@ export function Menu({
     if (opener && opener !== document.body) focusQuietly(opener);
   }, [opener]);
   // The focus left for something else: what opened the menu hears it, as it would without the menu.
-  const tellOpener = (to: EventTarget | null) => {
-    if (!opener || opener === document.body) return;
-    opener.dispatchEvent(new FocusEvent("blur", { relatedTarget: to }));
-    opener.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }));
-  };
+  const tellOpener = useCallback(
+    (to: EventTarget | null) => {
+      if (!opener || opener === document.body) return;
+      opener.dispatchEvent(new FocusEvent("blur", { relatedTarget: to }));
+      opener.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: to }));
+    },
+    [opener],
+  );
   // The focus goes back before an item's action runs, which may move it on or open a dialog that
   // returns it to what had it.
   const close = () => {
@@ -218,13 +221,19 @@ export function Menu({
     if (opener) lenders.set(node, opener);
     focusQuietly(node);
     return () => {
-      // Closed by its owner. Development mode also runs this while the menu stays open, to run the
-      // effect twice.
+      // Closed by its owner, or the app locked. Development mode also runs this while the menu stays
+      // open, to run the effect twice.
+      const appLocked = !whileLocked && useLockStore.getState().locked;
+      if (node.isConnected && !appLocked) return;
+      // Something else took the focus, and what opened the menu heard of it.
       const at = document.activeElement;
-      if (node.isConnected || (at && at !== document.body)) return;
-      if (whileLocked || !useLockStore.getState().locked) giveBack();
+      if (at && at !== document.body && at !== node) return;
+      if (!appLocked) giveBack();
+      // What opened the menu can't take the focus back, such as a terminal in a tab that was hidden, or the
+      // lock screen takes it: it hears that it lost the focus, as it would without the menu.
+      if (document.activeElement !== opener) tellOpener(null);
     };
-  }, [locked, whileLocked, opener, giveBack]);
+  }, [locked, whileLocked, opener, giveBack, tellOpener]);
 
   useLayoutEffect(() => {
     const el = ref.current;

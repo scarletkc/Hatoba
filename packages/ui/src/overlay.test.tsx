@@ -492,12 +492,29 @@ describe("Menu", () => {
     expect(document.activeElement?.id).toBe("opener");
   });
 
-  it("leaves the focus to the lock screen when the app locks", () => {
+  it("tells what opened it when it can't take the focus back", () => {
     render(<Opener entries={() => [{ label: "Edit", onSelect: () => {} }]} />);
     open();
+    const told: string[] = [];
+    const opener = document.getElementById("opener") as HTMLButtonElement;
+    opener.addEventListener("blur", () => told.push("blur"));
+    // As in a tab that was hidden.
+    opener.disabled = true;
+    key("Escape");
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+    expect(told).toEqual(["blur"]);
+  });
+
+  it("leaves the focus to the lock screen when the app locks, and tells what opened it", () => {
+    render(<Opener entries={() => [{ label: "Edit", onSelect: () => {} }]} />);
+    open();
+    const told: string[] = [];
+    document.getElementById("opener")!.addEventListener("blur", () => told.push("blur"));
     act(() => setOverlaysLocked(true));
     expect(menu()).toBeNull();
     expect(document.activeElement).toBe(document.body);
+    expect(told).toEqual(["blur"]);
   });
 
   it("lets a dialog opened over it by a shortcut give the focus back to what opened it", () => {
