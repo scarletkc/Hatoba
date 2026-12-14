@@ -756,27 +756,26 @@ impl SftpClient {
         cancel: &CancellationToken,
     ) -> Result<(), SshError> {
         let mut tracker = Tracker::started(total, progress);
+        let failed = |e| match e {
+            CopyError::Cancelled => SshError::cancelled(),
+            CopyError::Read(e) => SshError::io_context(&format!("read {source_name}"), &e),
+            CopyError::Write(e) => self.io_to_sftp("write", path, e),
+        };
         let sent = write_chunks(&mut target, source, &mut tracker, progress, cancel)
             .await
-            .map_err(|e| match e {
-                CopyError::Cancelled => SshError::cancelled(),
-                CopyError::Read(e) => SshError::io_context(&format!("read {source_name}"), &e),
-                CopyError::Write(e) => self.io_to_sftp("write", path, e),
-            })?;
+            .map_err(failed)?;
         if let Some(mode) = mode
             && mode & 0o6000 != 0
         {
-            target
-                .flush()
+            unless_cancelled(cancel, target.flush())
                 .await
-                .map_err(|e| self.io_to_sftp("write", path, e))?;
+                .map_err(failed)?;
             let _ = target.set_metadata(permissions(Some(mode))).await;
         }
         // `shutdown` waits for every pending write to be acknowledged and closes the handle.
-        target
-            .shutdown()
+        unless_cancelled(cancel, target.shutdown())
             .await
-            .map_err(|e| self.io_to_sftp("write", path, e))?;
+            .map_err(failed)?;
         tracker.bytes = sent;
         tracker.finish(progress);
         Ok(())
@@ -841,6 +840,19 @@ enum CopyError {
     Cancelled,
     Read(std::io::Error),
     Write(std::io::Error),
+}
+
+/// `wait` is for the server to acknowledge the writes in flight, up to the whole window: on a slow
+/// link that is most of a small upload, so a cancel ends it like the copy before it.
+async fn unless_cancelled(
+    cancel: &CancellationToken,
+    wait: impl Future<Output = std::io::Result<()>>,
+) -> Result<(), CopyError> {
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => Err(CopyError::Cancelled),
+        done = wait => done.map_err(CopyError::Write),
+    }
 }
 
 /// Streams `source` into `target` in full `SFTP_WRITE_PACKET_LEN` writes. `write_all` on a
@@ -1024,13 +1036,23 @@ where
     for path in iter.by_ref().take(concurrency) {
         pending.push(op(path.as_str()));
     }
+    // A request already sent still takes effect on the server, so the first error is returned only
+    // once the others are answered: nothing is deleted behind the error the caller shows.
+    let mut failed = None;
     while let Some(result) = pending.next().await {
-        result?;
-        if let Some(path) = iter.next() {
-            pending.push(op(path.as_str()));
+        match result {
+            Ok(()) if failed.is_none() => {
+                if let Some(path) = iter.next() {
+                    pending.push(op(path.as_str()));
+                }
+            }
+            Ok(()) => {}
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
         }
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
 fn remote_stat(meta: russh_sftp::protocol::FileAttributes) -> RemoteStat {
@@ -2624,10 +2646,61 @@ mod tests {
         )
         .await
         .map_err(|e| format!("{e:?}"))?;
-        target.shutdown().await.map_err(|e| e.to_string())?;
+        unless_cancelled(&cancel, target.shutdown())
+            .await
+            .map_err(|e| format!("{e:?}"))?;
         tracker.bytes = sent;
         tracker.finish(progress);
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_upload_smaller_than_the_window_ends_when_cancelled() {
+        // All of it is in flight at once and takes 4 s to cross, so only the cancel ends it early.
+        let (sftp, server, transfers) = slow_session(256 * 1024).await;
+        let content = payload(1024 * 1024, 7);
+        let cancel = CancellationToken::new();
+        let upload = {
+            let (sftp, transfers, cancel) =
+                (Arc::clone(&sftp), Arc::clone(&transfers), cancel.clone());
+            let content = content.clone();
+            tokio::spawn(
+                async move { upload_on(&sftp, &transfers, "small.bin", content, cancel).await },
+            )
+        };
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!upload.is_finished());
+        cancel.cancel();
+        let ended = tokio::time::timeout(Duration::from_secs(1), upload)
+            .await
+            .expect("the cancel ends the wait for the acknowledgements");
+        assert_eq!(ended.unwrap(), Err("Cancelled".to_owned()));
+        assert!(server.file("small.bin").len() < content.len());
+    }
+
+    #[tokio::test]
+    async fn a_failed_delete_waits_for_the_deletes_already_sent() {
+        let paths = ["a", "b", "c", "d"].map(String::from);
+        let started = std::sync::Mutex::new(Vec::new());
+        let answered = std::sync::Mutex::new(Vec::new());
+        let result = remove_paths(&paths, 3, |path| {
+            started.lock().unwrap().push(path);
+            let answered = &answered;
+            async move {
+                if path == "a" {
+                    return Err(path);
+                }
+                tokio::task::yield_now().await;
+                answered.lock().unwrap().push(path);
+                Ok(())
+            }
+        })
+        .await;
+        assert_eq!(result, Err("a"));
+        assert_eq!(*started.lock().unwrap(), ["a", "b", "c"], "d is never sent");
+        let mut answered = answered.into_inner().unwrap();
+        answered.sort_unstable();
+        assert_eq!(answered, ["b", "c"]);
     }
 
     #[tokio::test]
