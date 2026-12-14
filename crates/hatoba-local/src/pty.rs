@@ -215,7 +215,7 @@ async fn pump(
                 Some(chunk) => {
                     pending.extend_from_slice(&chunk);
                     if flush_at.is_none() || pending.len() >= FLUSH_BYTES {
-                        if !send_pending(&mut pending, &events).await {
+                        if !send_draining(&mut pending, &events, &mut drain_until).await {
                             return;
                         }
                         flush_at = Some(Instant::now() + FLUSH_INTERVAL);
@@ -241,7 +241,7 @@ async fn pump(
                 if pending.is_empty() {
                     flush_at = None;
                 } else {
-                    if !send_pending(&mut pending, &events).await {
+                    if !send_draining(&mut pending, &events, &mut drain_until).await {
                         return;
                     }
                     flush_at = Some(Instant::now() + FLUSH_INTERVAL);
@@ -264,6 +264,22 @@ async fn pump(
             exit_status: exited.flatten(),
         })
         .await;
+}
+
+/// [`send_pending`] while the shell's last output is awaited. The time the consumer took to make
+/// room is not time the shell had to write it, so that wait is as much longer: a tab that has
+/// fallen behind still gets the output from before the exit.
+async fn send_draining(
+    pending: &mut BytesMut,
+    events: &mpsc::Sender<PtyEvent>,
+    drain_until: &mut Option<Instant>,
+) -> bool {
+    let started = Instant::now();
+    let sent = send_pending(pending, events).await;
+    if let Some(until) = drain_until {
+        *until += started.elapsed();
+    }
+    sent
 }
 
 async fn send_pending(pending: &mut BytesMut, events: &mpsc::Sender<PtyEvent>) -> bool {
@@ -291,6 +307,35 @@ mod tests {
 
     fn size() -> PtySize {
         PtySize { cols: 80, rows: 24 }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn output_from_before_the_exit_reaches_a_tab_that_fell_behind() {
+        // More than the event queue holds, so the pump has to wait for the tab.
+        const CHUNKS: usize = EVENT_CAPACITY + 64;
+        let (raw_tx, raw_rx) = mpsc::channel::<Bytes>(32);
+        let (exit_tx, exit_rx) = oneshot::channel();
+        let (events_tx, mut events) = mpsc::channel(EVENT_CAPACITY);
+        let pump = tokio::spawn(pump(raw_rx, exit_rx, events_tx, Master::default()));
+        let shell = tokio::spawn(async move {
+            for _ in 0..CHUNKS {
+                let _ = raw_tx.send(Bytes::from(vec![b'x'; FLUSH_BYTES])).await;
+            }
+        });
+        exit_tx.send(Some(3)).unwrap();
+        // The tab takes nothing for longer than the pump waits for a shell's last output.
+        tokio::time::sleep(EXIT_DRAIN * 3).await;
+        let mut bytes = 0;
+        let exit_status = loop {
+            match events.recv().await.unwrap() {
+                PtyEvent::Data(chunk) => bytes += chunk.len(),
+                PtyEvent::Exited { exit_status } => break exit_status,
+            }
+        };
+        assert_eq!(bytes, CHUNKS * FLUSH_BYTES);
+        assert_eq!(exit_status, Some(3));
+        shell.await.unwrap();
+        pump.await.unwrap();
     }
 
     async fn output_until(

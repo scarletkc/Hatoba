@@ -405,7 +405,12 @@ async fn each_gap_in_a_flood_is_reported_once_before_the_output_after_it() {
     let mut gaps = 0;
     let mut run = 0usize;
     let mut after_gap = false;
+    let started = std::time::Instant::now();
     while gaps < 3 {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "only {gaps} gaps in a minute of output"
+        );
         let event = tokio::time::timeout(Duration::from_secs(10), rx.recv())
             .await
             .expect("events keep coming")
