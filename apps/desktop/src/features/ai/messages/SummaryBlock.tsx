@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Card, DisclosureCaret, Icon, controlStyles } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { Markdown } from "./Markdown";
 import s from "./Messages.module.css";
 
-export function SummaryBlock({ text, flash }: { text: string; flash?: boolean }) {
+export const SummaryBlock = memo(function SummaryBlock({ text, flash }: { text: string; flash?: boolean }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -25,4 +25,4 @@ export function SummaryBlock({ text, flash }: { text: string; flash?: boolean })
       )}
     </Card>
   );
-}
+});
