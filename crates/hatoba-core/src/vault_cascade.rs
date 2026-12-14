@@ -2,8 +2,6 @@
 //! in one store transaction: a failed write leaves the database and the item map as they were, and
 //! the item map changes only after the commit.
 
-use zeroize::Zeroize;
-
 use crate::error::{Error, Result};
 use crate::model::{HostAuth, Item};
 use crate::store::{ItemRow, StoreOps};
@@ -142,14 +140,10 @@ impl Vault {
             Ok(())
         })?;
         for (id, item) in puts {
-            if let Some(mut old) = unlocked.items.insert(id, item) {
-                old.zeroize();
-            }
+            unlocked.insert(id, item);
         }
         for id in deletes {
-            if let Some(mut item) = unlocked.items.remove(id) {
-                item.zeroize();
-            }
+            unlocked.remove_and_zeroize(id);
         }
         Ok(())
     }

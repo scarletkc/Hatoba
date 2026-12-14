@@ -10,6 +10,7 @@ fn bare_turn(f: &Fixture) -> Turn {
         waiting: Notify::new(),
         ended: AtomicBool::new(false),
         streamed: Mutex::new(None),
+        response: Mutex::new(None),
     }
 }
 

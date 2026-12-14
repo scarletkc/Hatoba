@@ -46,11 +46,13 @@ impl AiManager {
             ),
         };
         let cancel = self.turn_token(conversation_id);
+        let response = self.open_response(conversation_id);
         let view = self
             .in_call_order(
                 vault,
                 conversation_id,
                 tool_call_id,
+                response,
                 &cancel,
                 |entries| {
                     open_call(entries, tool_call_id)?;
@@ -92,10 +94,11 @@ impl AiManager {
         edited_arguments: Option<&str>,
         judged: bool,
     ) -> AppResult<AiToolRun> {
-        let (job, op, place, _writing, keeps) = {
+        let (job, op, place, _writing, keeps, response) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
-            let entries = Entries::load(&v, conversation_id)?;
+            let response = self.open_response(conversation_id);
+            let entries = Entries::load_open(&v, conversation_id, response.as_deref())?;
             let call = open_call(&entries, tool_call_id)?;
             let arguments = edited_arguments.unwrap_or(&call.arguments);
             let mut job =
@@ -128,15 +131,16 @@ impl AiManager {
             let writing = session_id
                 .filter(|_| matches!(job, Job::File(FileJob::Edit(_) | FileJob::Write(_), _)))
                 .map(|id| self.0.writes.begin(id));
+            let response = entries.newest_response();
             if let Job::File(_, base) = &mut job {
                 *base = guard(&self.0.file_bases)
                     .remove(&(conversation_id.to_owned(), tool_call_id.to_owned()));
-                place = file_place(&conversation, &entries);
+                place = file_place(&v, conversation_id, &conversation, response.clone())?;
             }
             if let Job::Memory(_, at) = &mut job {
                 *at = conversation_memory_place(&v, &conversation);
             }
-            (job, op, place, writing, keeps)
+            (job, op, place, writing, keeps, response)
         };
         let shown = Mutex::default();
         let keep = KeepSnapshot::new(
@@ -198,6 +202,7 @@ impl AiManager {
                 vault,
                 conversation_id,
                 tool_call_id,
+                response,
                 &op.cancel,
                 |entries| {
                     let Err(e) = open_call(entries, tool_call_id) else {
@@ -253,17 +258,20 @@ impl AiManager {
     /// first. Before that it waits, and is woken when a result of the turn is stored or the
     /// turn ends. `check` runs first each time, under the same vault guard, with the entries
     /// from the response on: an error or a value ends the wait without storing.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "internal helper taking the call's context, known response hint, and callbacks"
+    )]
     async fn in_call_order<T>(
         &self,
         vault: &SharedVault,
         conversation_id: &str,
         tool_call_id: &str,
+        mut response: Option<String>,
         cancel: &CancellationToken,
         mut check: impl FnMut(&Entries) -> AppResult<Option<T>>,
         store: impl FnOnce(&mut Vault) -> AppResult<T>,
     ) -> AppResult<T> {
-        // Once read, the response the call belongs to: a wait reads it and what follows it.
-        let mut response = None;
         loop {
             let turn;
             let mut waiting;
@@ -376,13 +384,15 @@ impl AiManager {
         session_id: Option<&str>,
         edited_arguments: Option<&str>,
     ) -> AppResult<AiFilePreview> {
-        let (call, op, place) = {
+        let (call, op, place, response) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
-            let entries = Entries::load(&v, conversation_id)?;
+            let hint = self.open_response(conversation_id);
+            let entries = Entries::load_open(&v, conversation_id, hint.as_deref())?;
             let call = open_call(&entries, tool_call_id)?;
-            let place = file_place(&conversation, &entries);
-            (call, self.start_op(conversation_id), place)
+            let response = entries.newest_response();
+            let place = file_place(&v, conversation_id, &conversation, response.clone())?;
+            (call, self.start_op(conversation_id), place, response)
         };
         let (job, path) =
             match files::preview_job(&call.name, edited_arguments.unwrap_or(&call.arguments)) {
@@ -412,7 +422,8 @@ impl AiManager {
                     }
                 };
                 let v = unlocked(vault)?;
-                let waiting = open_call(&Entries::load(&v, conversation_id)?, tool_call_id).is_ok()
+                let entries = Entries::load_open(&v, conversation_id, response.as_deref())?;
+                let waiting = open_call(&entries, tool_call_id).is_ok()
                     && !self.call_running(conversation_id, tool_call_id);
                 let mut bases = guard(&self.0.file_bases);
                 match bases.get(&key) {
@@ -472,16 +483,16 @@ impl AiManager {
 
 pub(super) const EDIT_NOTE: &str = "The user edited the arguments before the call ran; it ran with";
 
-fn file_place(conversation: &AiConversation, entries: &Entries) -> files::Place {
-    let newest = entries
-        .list
-        .iter()
-        .rposition(|e| matches!(e.body, EntryBody::Assistant(_)));
-    let from = entries.context_from(conversation.context_start.as_deref());
-    files::Place {
-        response: newest.map(|i| entries.ids[i].clone()).unwrap_or_default(),
-        context: entries.ids[from..].to_vec(),
-    }
+fn file_place(
+    v: &Vault,
+    conversation_id: &str,
+    conversation: &AiConversation,
+    response: Option<String>,
+) -> AppResult<files::Place> {
+    Ok(files::Place {
+        response: response.unwrap_or_default(),
+        context: v.ai_entry_ids_from(conversation_id, conversation.context_start.as_deref())?,
+    })
 }
 
 fn earlier_call_open(entries: &Entries, tool_call_id: &str) -> AppResult<bool> {

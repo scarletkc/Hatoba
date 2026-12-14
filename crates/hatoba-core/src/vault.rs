@@ -6,10 +6,10 @@
 //! Argon2 (`create`, `unlock`, `verify_password`, `change_password`, …) take about a second:
 //! call them from `spawn_blocking`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 use zeroize::{Zeroize, Zeroizing};
 
@@ -66,9 +66,169 @@ impl Clock for ManualClock {
     }
 }
 
+static NEXT_AI_VERSION: AtomicU64 = AtomicU64::new(1);
+
+fn next_ai_version() -> u64 {
+    NEXT_AI_VERSION.fetch_add(1, Ordering::Relaxed)
+}
+
+pub(crate) struct ConvIndex {
+    /// Entry id -> sorted `AiMessage` item ids belonging to that entry.
+    pub(crate) entries: BTreeMap<String, BTreeSet<String>>,
+    /// Bumped on any insert or remove of an `AiMessage` in this conversation.
+    pub(crate) version: u64,
+    /// Bumped on any remove, or any insert that is not a complete entry strictly newer than every
+    /// existing entry id. While unchanged, new entries only append after the prior max entry id.
+    pub(crate) rewrite_version: u64,
+}
+
 pub(crate) struct Unlocked {
     pub(crate) vault_key: Key32,
-    pub(crate) items: BTreeMap<String, Item>,
+    items: BTreeMap<String, Item>,
+    pub(crate) ai_messages: HashMap<String, ConvIndex>,
+}
+
+impl Unlocked {
+    pub(crate) fn new(vault_key: Key32, items: BTreeMap<String, Item>) -> Self {
+        let mut ai_messages: HashMap<String, ConvIndex> = HashMap::new();
+        for (id, item) in &items {
+            if let Some(m) = item.as_ai_message() {
+                let conv = ai_messages
+                    .entry(m.conversation_id.clone())
+                    .or_insert_with(|| {
+                        let version = next_ai_version();
+                        ConvIndex {
+                            entries: BTreeMap::new(),
+                            version,
+                            rewrite_version: version,
+                        }
+                    });
+                conv.entries
+                    .entry(m.entry_id.clone())
+                    .or_default()
+                    .insert(id.clone());
+            }
+        }
+        Self {
+            vault_key,
+            items,
+            ai_messages,
+        }
+    }
+
+    pub(crate) fn items(&self) -> &BTreeMap<String, Item> {
+        &self.items
+    }
+
+    pub(crate) fn get(&self, id: &str) -> Option<&Item> {
+        self.items.get(id)
+    }
+
+    pub(crate) fn insert(&mut self, id: String, item: Item) {
+        if let Some(mut old) = self.items.insert(id.clone(), item) {
+            if let Some(m) = old.as_ai_message() {
+                self.unindex_message(&m.conversation_id, &m.entry_id, &id);
+            }
+            old.zeroize();
+        }
+        if let Some(m) = self.items.get(&id).and_then(Item::as_ai_message) {
+            let conv = self
+                .ai_messages
+                .entry(m.conversation_id.clone())
+                .or_insert_with(|| {
+                    let version = next_ai_version();
+                    ConvIndex {
+                        entries: BTreeMap::new(),
+                        version,
+                        rewrite_version: version,
+                    }
+                });
+            let strictly_newer = conv
+                .entries
+                .keys()
+                .next_back()
+                .is_none_or(|last| m.entry_id.as_str() > last.as_str());
+            conv.entries
+                .entry(m.entry_id.clone())
+                .or_default()
+                .insert(id);
+            conv.version = next_ai_version();
+            // A single-part insert strictly after the prior max appends a complete entry; any
+            // multi-part or out-of-order insert may complete or alter an earlier entry.
+            if !strictly_newer || m.part_count != 1 {
+                conv.rewrite_version = conv.version;
+            }
+        }
+    }
+
+    /// Inserts all parts of one newly sealed entry together so multi-part appends keep
+    /// `rewrite_version` unchanged when `entry_id` is strictly newer than existing entries.
+    pub(crate) fn insert_ai_entry(
+        &mut self,
+        conversation_id: &str,
+        entry_id: &str,
+        parts: impl IntoIterator<Item = (String, Item)>,
+    ) {
+        let conv = self
+            .ai_messages
+            .entry(conversation_id.to_owned())
+            .or_insert_with(|| {
+                let version = next_ai_version();
+                ConvIndex {
+                    entries: BTreeMap::new(),
+                    version,
+                    rewrite_version: version,
+                }
+            });
+        let strictly_newer = conv
+            .entries
+            .keys()
+            .next_back()
+            .is_none_or(|last| entry_id > last.as_str());
+        let set = conv.entries.entry(entry_id.to_owned()).or_default();
+        for (id, item) in parts {
+            set.insert(id.clone());
+            if let Some(mut old) = self.items.insert(id, item) {
+                old.zeroize();
+            }
+        }
+        conv.version = next_ai_version();
+        if !strictly_newer {
+            conv.rewrite_version = conv.version;
+        }
+    }
+
+    pub(crate) fn remove(&mut self, id: &str) -> Option<Item> {
+        let item = self.items.remove(id)?;
+        if let Some(m) = item.as_ai_message() {
+            self.unindex_message(&m.conversation_id, &m.entry_id, id);
+        }
+        Some(item)
+    }
+
+    pub(crate) fn remove_and_zeroize(&mut self, id: &str) {
+        if let Some(mut item) = self.remove(id) {
+            item.zeroize();
+        }
+    }
+
+    fn unindex_message(&mut self, conversation_id: &str, entry_id: &str, item_id: &str) {
+        let Some(conv) = self.ai_messages.get_mut(conversation_id) else {
+            return;
+        };
+        if let Some(ids) = conv.entries.get_mut(entry_id) {
+            ids.remove(item_id);
+            if ids.is_empty() {
+                conv.entries.remove(entry_id);
+            }
+        }
+        if conv.entries.is_empty() {
+            self.ai_messages.remove(conversation_id);
+        } else {
+            conv.version = next_ai_version();
+            conv.rewrite_version = conv.version;
+        }
+    }
 }
 
 impl Drop for Unlocked {
@@ -77,6 +237,7 @@ impl Drop for Unlocked {
             item.zeroize();
         }
         self.items.clear();
+        self.ai_messages.clear();
     }
 }
 
@@ -185,12 +346,12 @@ impl Vault {
     pub fn items(&self) -> impl Iterator<Item = (&str, &Item)> {
         self.unlocked
             .iter()
-            .flat_map(|u| u.items.iter().map(|(id, item)| (id.as_str(), item)))
+            .flat_map(|u| u.items().iter().map(|(id, item)| (id.as_str(), item)))
     }
 
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Item> {
-        self.unlocked.as_ref()?.items.get(id)
+        self.unlocked.as_ref()?.get(id)
     }
 
     /// `updated_at` is always strictly newer than the version it replaces. `id = None` allocates a
@@ -225,7 +386,7 @@ impl Vault {
             updated_at,
         ))?;
         item.strip_message_data();
-        unlocked.items.insert(id.clone(), item);
+        unlocked.insert(id.clone(), item);
         Ok(id)
     }
 
@@ -248,7 +409,7 @@ impl Vault {
             row.revision,
             next_updated_at(Some(&row), now),
         ))?;
-        unlocked.items.remove(id);
+        unlocked.remove_and_zeroize(id);
         Ok(())
     }
 

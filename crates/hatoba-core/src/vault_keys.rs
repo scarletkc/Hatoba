@@ -313,7 +313,7 @@ impl Vault {
         let items = self.load_items(&vault_key)?;
         self.arm_pin(&vault_key);
         // Replacing `Some(old)` drops it, which wipes it.
-        self.unlocked = Some(Unlocked { vault_key, items });
+        self.unlocked = Some(Unlocked::new(vault_key, items));
         Ok(())
     }
 
@@ -900,7 +900,12 @@ mod tests {
                 }),
             )
             .unwrap();
-        assert!(vault.unlocked.as_ref().is_some_and(|u| !u.items.is_empty()));
+        assert!(
+            vault
+                .unlocked
+                .as_ref()
+                .is_some_and(|u| !u.items().is_empty())
+        );
         vault.lock();
         assert!(vault.unlocked.is_none(), "key and item map are dropped");
         assert_eq!(vault.items().count(), 0);

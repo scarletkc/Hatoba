@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus, fix_up_missing_results};
-use hatoba_core::Vault;
 use hatoba_core::model::{AiConversation, Item};
+use hatoba_core::{AiEntriesStamp, Vault};
 use zeroize::Zeroizing;
 
 use super::blocks::leading_blocks;
@@ -31,17 +31,54 @@ impl Entries {
         ))
     }
 
+    pub(super) fn load_after(v: &Vault, conversation_id: &str, entry_id: &str) -> AppResult<Self> {
+        Ok(Self::decode(
+            conversation_id,
+            v.ai_entries_after(conversation_id, entry_id)?,
+        ))
+    }
+
     /// The checks of an open call read only the conversation's newest response and what follows
-    /// it.
+    /// it. Falls back to a full load when `response` was deleted since it was recorded.
     pub(super) fn load_open(
         v: &Vault,
         conversation_id: &str,
         response: Option<&str>,
     ) -> AppResult<Self> {
-        match response {
-            Some(id) => Self::load_from(v, conversation_id, id),
-            None => Self::load(v, conversation_id),
+        if let Some(id) = response {
+            let entries = Self::load_from(v, conversation_id, id)?;
+            if entries
+                .list
+                .iter()
+                .any(|e| matches!(e.body, EntryBody::Assistant(_)))
+            {
+                return Ok(entries);
+            }
         }
+        Self::load(v, conversation_id)
+    }
+
+    pub(super) fn empty() -> Self {
+        Self {
+            ids: Vec::new(),
+            list: Vec::new(),
+        }
+    }
+
+    pub(super) fn push(&mut self, entry_id: String, entry: AiEntry) {
+        self.ids.push(entry_id);
+        self.list.push(entry);
+    }
+
+    pub(super) fn extend(&mut self, other: Self) {
+        self.ids.extend(other.ids);
+        self.list.extend(other.list);
+    }
+
+    pub(super) fn truncate_from(&mut self, entry_id: &str) {
+        let keep = self.ids.partition_point(|id| id.as_str() < entry_id);
+        self.ids.truncate(keep);
+        self.list.truncate(keep);
     }
 
     pub(super) fn newest_response(&self) -> Option<String> {
@@ -104,27 +141,74 @@ impl Entries {
     }
 }
 
+pub(super) struct CachedEntries {
+    pub(super) entries: Entries,
+    pub(super) stamp: AiEntriesStamp,
+}
+
+impl CachedEntries {
+    pub(super) fn load(v: &Vault, conversation_id: &str) -> AppResult<Self> {
+        let entries = Entries::load(v, conversation_id)?;
+        let stamp = v.ai_entries_stamp(conversation_id);
+        Ok(Self { entries, stamp })
+    }
+
+    pub(super) fn from_parts(entries: Entries, stamp: AiEntriesStamp) -> Self {
+        Self { entries, stamp }
+    }
+
+    /// Reuses cached entries when the conversation's parts are unchanged, loads only strictly
+    /// newer appended entries when no earlier part changed, and reloads whole otherwise.
+    pub(super) fn sync(&mut self, v: &Vault, conversation_id: &str) -> AppResult<()> {
+        let now = v.ai_entries_stamp(conversation_id);
+        if now.version == self.stamp.version {
+            return Ok(());
+        }
+        if now.rewrite_version == self.stamp.rewrite_version
+            && let Some(cursor) = self.stamp.last_entry_id.as_deref()
+        {
+            let added = Entries::load_after(v, conversation_id, cursor)?;
+            self.entries.extend(added);
+            self.stamp = now;
+            return Ok(());
+        }
+        self.entries = Entries::load(v, conversation_id)?;
+        self.stamp = now;
+        Ok(())
+    }
+
+    pub(super) fn push(&mut self, entry_id: String, entry: AiEntry, stamp: AiEntriesStamp) {
+        self.entries.push(entry_id, entry);
+        self.stamp = stamp;
+    }
+
+    pub(super) fn truncate_from(&mut self, entry_id: &str, stamp: AiEntriesStamp) {
+        self.entries.truncate_from(entry_id);
+        self.stamp = stamp;
+    }
+}
+
 /// `known`: the results of calls that ran when the turn stopped: what a tool that had ended
 /// returned, or a cancelled result that says what the call may have done (a write that may
 /// have changed the file, a command that may still run).
 pub(super) fn cancel_open_calls(
     v: &mut Vault,
     conversation_id: &str,
-    entries: &Entries,
+    entries: &mut Entries,
     mut known: HashMap<String, (ToolStatus, String)>,
 ) -> AppResult<Vec<AiEntryView>> {
     let now = now_ms();
-    fix_up_missing_results(&entries.list)
-        .into_iter()
-        .map(|call_id| {
-            let entry = match known.remove(&call_id) {
-                Some((status, content)) => AiEntry::tool(now, call_id, status, content),
-                None => AiEntry::cancelled_result(now, call_id),
-            };
-            let entry_id = append(v, conversation_id, &entry)?;
-            Ok(entry_view(&entry_id, &entry))
-        })
-        .collect()
+    let mut views = Vec::new();
+    for call_id in fix_up_missing_results(&entries.list) {
+        let entry = match known.remove(&call_id) {
+            Some((status, content)) => AiEntry::tool(now, call_id, status, content),
+            None => AiEntry::cancelled_result(now, call_id),
+        };
+        let entry_id = append(v, conversation_id, &entry)?;
+        views.push(entry_view(&entry_id, &entry));
+        entries.push(entry_id, entry);
+    }
+    Ok(views)
 }
 
 pub(super) fn append(v: &mut Vault, conversation_id: &str, entry: &AiEntry) -> AppResult<String> {

@@ -105,19 +105,20 @@ impl AiManager {
         stored: &mut bool,
     ) -> AppResult<OpGuard<'_>> {
         let mut v = unlocked(vault)?;
-        find_conversation(&v, conversation_id)?;
+        let conversation = find_conversation(&v, conversation_id)?;
         if self.is_running(conversation_id) {
             return Err(AppError::invalid("conversation_id", "a turn is running"));
         }
         // The summary would be built before the revert is recorded.
         self.not_reverting(conversation_id)?;
-        let entries = Entries::load(&v, conversation_id)?;
-        if !cancel_open_calls(&mut v, conversation_id, &entries, HashMap::new())?.is_empty() {
+        let mut entries = Entries::load(&v, conversation_id)?;
+        if !cancel_open_calls(&mut v, conversation_id, &mut entries, HashMap::new())?.is_empty() {
             *stored = true;
         }
         self.forget_file_bases(conversation_id);
         self.forget_verdicts(conversation_id);
-        if !compactable(&context_entries(&v, conversation_id)?) {
+        let from = entries.context_from(conversation.context_start.as_deref());
+        if !compactable(&entries.list[from..]) {
             return Err(AppError::invalid("conversation_id", "nothing to compact"));
         }
         resolve_model(&v, &context.provider_id, &context.model_id)
@@ -351,13 +352,6 @@ fn compact_request(
     Ok(SideRequest::compact(v, context, next, instruction))
 }
 
-fn context_entries(v: &Vault, conversation_id: &str) -> AppResult<Vec<AiEntry>> {
-    let conversation = find_conversation(v, conversation_id)?;
-    let mut entries = Entries::load(v, conversation_id)?;
-    let from = entries.context_from(conversation.context_start.as_deref());
-    Ok(entries.list.split_off(from))
-}
-
 fn compactable(context: &[AiEntry]) -> bool {
     context
         .iter()
@@ -382,27 +376,26 @@ pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
 /// entry has followed it since), or the model cannot be resolved (the turn then says why).
 pub(super) fn compaction_before(
     v: &Vault,
-    conversation_id: &str,
     context: &AiTurnContext,
+    list: &[AiEntry],
     text: &str,
     saved: u64,
-) -> AppResult<bool> {
+) -> bool {
     let Ok((_, model)) = resolve_model(v, &context.provider_id, &context.model_id) else {
-        return Ok(false);
+        return false;
     };
     let Some(window) = model.context_window.filter(|w| *w > 0) else {
-        return Ok(false);
+        return false;
     };
-    let list = context_entries(v, conversation_id)?;
-    if !compactable(&list)
+    if !compactable(list)
         || matches!(
             list.last().map(|e| &e.body),
             Some(EntryBody::Summary { .. })
         )
     {
-        return Ok(false);
+        return false;
     }
-    let mut tokens = context_tokens(&list).saturating_add(estimate_tokens(text));
+    let mut tokens = context_tokens(list).saturating_add(estimate_tokens(text));
     // `saved`: tool definitions the last response's usage counts and the message's requests
     // leave out. Without a usage, the estimate counted no tool definitions.
     if list
@@ -411,7 +404,7 @@ pub(super) fn compaction_before(
     {
         tokens = tokens.saturating_sub(saved);
     }
-    Ok(over_threshold(tokens, window))
+    over_threshold(tokens, window)
 }
 
 pub(super) fn deferred_saving(v: &Vault, context: &AiTurnContext, last: &Offer) -> u64 {
