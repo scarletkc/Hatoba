@@ -158,19 +158,29 @@ pub(crate) async fn sync_round_into(
             Err(Error::Locked)
         }
     })?;
-    pull_all(vault, backend, options, report).await?;
+    let pulled_changes = pull_all(vault, backend, options, report).await?;
     // Message parts of conversations deleted on either side, so their tombstones go out with
     // this round's push (§13.7). A failure here leaves the parts for the next round.
     with_vault(vault, cancel, |v| {
-        match v.ai_sweep_orphaned_parts() {
-            Ok(0) => {}
-            Ok(parts) => tracing::info!(parts, "deleted message parts of deleted conversations"),
-            Err(e) => tracing::warn!("could not delete orphaned message parts: {e}"),
+        if !v.is_unlocked() {
+            return Err(Error::Locked);
+        }
+        if pulled_changes || v.has_pending_ai_rows()? {
+            match v.ai_sweep_orphaned_parts() {
+                Ok(0) => {}
+                Ok(parts) => {
+                    tracing::info!(parts, "deleted message parts of deleted conversations")
+                }
+                Err(e) => tracing::warn!("could not delete orphaned message parts: {e}"),
+            }
         }
         Ok(())
     })?;
     push_all(vault, backend, options, report).await?;
     with_vault(vault, cancel, |v| {
+        if !v.is_unlocked() {
+            return Err(Error::Locked);
+        }
         v.record_sync_completed()?;
         report.pending_after = v.pending_count();
         Ok(())
@@ -192,18 +202,24 @@ async fn pull_all(
     backend: &dyn SyncBackend,
     options: &SyncOptions,
     report: &mut SyncReport,
-) -> Result<()> {
+) -> Result<bool> {
     let cancel = &options.cancel;
+    let mut pulled_changes = false;
     loop {
         let since = with_vault(vault, cancel, |v| Ok(v.sync_cursor()))?;
         let page = cancel.guard(backend.pull(since, PULL_PAGE_SIZE)).await?;
         let has_more = page.has_more;
         let next = page.next_since;
-        with_vault(vault, cancel, |v| {
-            apply_pull_page(v, &page.items, next, options, report)
-        })?;
+        // Skip opening a write transaction on an empty page whose cursor did not move; a non-empty
+        // page still advances sync_cursor even when every item is this device's own echo.
+        if !page.items.is_empty() || next > since {
+            let page_changed = with_vault(vault, cancel, |v| {
+                apply_pull_page(v, &page.items, next, options, report)
+            })?;
+            pulled_changes |= page_changed;
+        }
         if !has_more {
-            return Ok(());
+            return Ok(pulled_changes);
         }
         if next <= since {
             // A server that says "more" but does not move the cursor would loop us forever.
@@ -250,8 +266,8 @@ fn apply_pull_page(
     next_since: u64,
     options: &SyncOptions,
     report: &mut SyncReport,
-) -> Result<()> {
-    let (skipped, batch) = vault.sync_transaction(|tx, key, now| {
+) -> Result<bool> {
+    let (skipped, (changed, batch)) = vault.sync_transaction(|tx, key, now| {
         let mut batch = Batch::default();
         for remote in items {
             batch.max_seq = batch.max_seq.max(remote.seq);
@@ -270,12 +286,15 @@ fn apply_pull_page(
             .and_then(|n| u64::try_from(n).ok())
             .unwrap_or(0);
         let cursor = current.max(next_since).max(batch.max_seq);
-        tx.set_meta(meta::SYNC_CURSOR, &cursor.to_string())?;
+        if cursor > current {
+            tx.set_meta(meta::SYNC_CURSOR, &cursor.to_string())?;
+        }
         let touched = std::mem::take(&mut batch.touched);
-        Ok((touched, batch))
+        let changed = !touched.is_empty() || batch.conflicts > 0;
+        Ok((touched, (changed, batch)))
     })?;
     finish_batch(skipped, batch, report);
-    Ok(())
+    Ok(changed)
 }
 
 fn finish_batch(skipped: u32, batch: Batch, report: &mut SyncReport) {

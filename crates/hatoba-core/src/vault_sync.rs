@@ -188,6 +188,22 @@ impl Vault {
         self.store.dirty_rows()
     }
 
+    /// Whether any pending local change is an AI conversation, message part, or deletion that
+    /// could leave orphaned parts or snapshots behind.
+    pub(crate) fn has_pending_ai_rows(&self) -> Result<bool> {
+        for (id, deleted) in self.store.dirty_ids()? {
+            if deleted
+                || matches!(
+                    self.get(&id),
+                    Some(Item::AiConversation(_) | Item::AiMessage(_))
+                )
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Marks every stored item dirty at revision 0 and clears `sync_cursor`, so the next sync
     /// round uploads the whole vault to a fresh remote (flow A).
     pub(crate) fn queue_all_for_upload(&mut self) -> Result<()> {
@@ -225,6 +241,16 @@ impl Vault {
     #[cfg(test)]
     pub(crate) fn item_row(&self, id: &str) -> Result<Option<ItemRow>> {
         self.store.item_row(id)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn store_total_changes(&self) -> u64 {
+        self.store.total_changes()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn sync_cursor_raw(&self) -> Result<Option<String>> {
+        self.store.get_meta(meta::SYNC_CURSOR)
     }
 
     /// Installs the metadata of a remote vault into an empty local database and unlocks with

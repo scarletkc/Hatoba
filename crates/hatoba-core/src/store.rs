@@ -483,6 +483,21 @@ pub trait StoreOps {
         Ok(rows)
     }
 
+    fn dirty_ids(&self) -> Result<Vec<(String, bool)>> {
+        let mut stmt = self
+            .conn()
+            .prepare("SELECT id, deleted FROM items WHERE dirty = 1")?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, i64>(1)? != 0)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    #[cfg(test)]
+    fn total_changes(&self) -> u64 {
+        self.conn().total_changes()
+    }
+
     fn dirty_count(&self) -> Result<u64> {
         let n: i64 =
             self.conn()
