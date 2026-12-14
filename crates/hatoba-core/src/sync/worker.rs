@@ -240,7 +240,9 @@ fn suffix(code: Option<&str>) -> String {
 }
 
 fn to_json_body(value: &serde_json::Value) -> Result<RequestBody> {
-    Ok(RequestBody::Sensitive(Zeroizing::new(serde_json::to_vec(value)?)))
+    Ok(RequestBody::Sensitive(Zeroizing::new(serde_json::to_vec(
+        value,
+    )?)))
 }
 
 fn parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<T> {
