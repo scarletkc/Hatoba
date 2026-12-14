@@ -16,8 +16,8 @@ fn next_ai_version() -> u64 {
 }
 
 /// The decrypted items of an unlocked vault. Reads go through `Deref`; every write goes through
-/// [`insert`](Self::insert), [`insert_entry`](Self::insert_entry) or [`remove`](Self::remove), which
-/// count the changes to AI message parts that [`AiEntriesStamp`] reports.
+/// [`insert`](Self::insert), [`insert_entry`](Self::insert_entry) or [`remove`](Self::remove),
+/// which count the changes to AI message parts that [`AiEntriesStamp`] reports.
 pub(crate) struct ItemMap {
     map: BTreeMap<String, Item>,
     ai_version: u64,
