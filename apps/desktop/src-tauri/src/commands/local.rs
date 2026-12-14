@@ -54,12 +54,20 @@ pub async fn local_open(
     let size = PtySize { cols, rows };
     let version = app.package_info().version.to_string();
     let (live, events) = spawn_session(shell_id, size, version).await?;
-    if let Err(err) = state.require_unlocked() {
-        live.close();
-        return Err(err);
-    }
     let session_id = uuid::Uuid::now_v7().to_string();
-    state.local.insert(session_id.clone(), live.clone());
+    {
+        // The vault may have locked while the shell started. Under its guard, a lock either comes
+        // before this check, and the shell closes, or after the shell is registered, which it then
+        // counts among the shells it closes.
+        let _vault = match state.require_unlocked() {
+            Ok(vault) => vault,
+            Err(err) => {
+                live.close();
+                return Err(err);
+            }
+        };
+        state.local.insert(session_id.clone(), live.clone());
+    }
     tracing::info!(shell = %live.shell.name, "local terminal started");
     emit_state(&app, &session_id, None, SessionState::Connected, |_| {});
     pump(app, session_id.clone(), live, events, channel);
