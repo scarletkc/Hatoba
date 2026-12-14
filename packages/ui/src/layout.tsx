@@ -216,9 +216,7 @@ export function wordRuns(text: string, locale?: string): string[] {
   for (const { segment, index } of words(text, locale)) {
     const last = runs.at(-1);
     const startsWord =
-      !LONE_HAN.test(segment) ||
-      PHRASE_END.test(previous) ||
-      (PREFIX.test(segment) && !LONE_HAN.test(previous));
+      !LONE_HAN.test(segment) || PHRASE_END.test(previous) || (PREFIX.test(segment) && !LONE_HAN.test(previous));
     const breaks =
       last !== undefined &&
       !inWord.has(index) &&
