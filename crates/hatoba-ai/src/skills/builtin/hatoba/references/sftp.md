@@ -15,7 +15,7 @@ The header shows **SFTP**, the host name and three buttons. Under it, the path b
 Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, **This folder is empty**, **Loading…**.
 
 - Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder and selects the folder you were in. The arrow keys move the selection.
-- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none.
+- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none. Dragging a box over rows does not select them.
 - While the panel is open in the active tab and the window has focus, the current folder refreshes on its own when entries are added, removed or renamed, and again when the window gets focus back or you switch back to the tab.
 - **Can’t read this folder** (with Retry) means the server refused the listing, for example because of permissions.
 
@@ -71,6 +71,6 @@ Other labels: **Cancelled**, **Done**.
 
 ## Not supported
 
-A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, selecting rows by dragging a box, moving files by drag and drop inside the panel, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
+A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, moving files by drag and drop inside the panel, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
 
 The error "The SFTP subsystem isn’t available." is explained in `references/troubleshooting-connections.md`, and other file errors in `references/troubleshooting.md`.
