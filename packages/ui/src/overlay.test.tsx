@@ -1,7 +1,7 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirm, ConfirmHost, Menu, Modal, setOverlaysLocked, useMenu } from "./overlay";
+import { confirm, ConfirmHost, Dialog, Menu, Modal, overlayStyles, setOverlaysLocked, useMenu } from "./overlay";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,6 +52,25 @@ describe("Modal", () => {
       </Modal>,
     );
     expect(document.activeElement?.textContent).toBe("About");
+  });
+});
+
+describe("Dialog", () => {
+  it("offers a line break only between CJK words, and keeps the text whole", () => {
+    const title = "永久删除所选项目？";
+    const body = "这些项目及所选文件夹中的所有内容会从服务器上永久删除，无法撤销。";
+    render(<Dialog title={title} body={body} actions={null} />);
+    const text = [...document.body.querySelectorAll(`.${overlayStyles.dialogText}`)];
+    expect(text.map((el) => el.textContent)).toEqual([title, body]);
+    for (const el of text) expect(el.querySelector("wbr")).not.toBeNull();
+    expect(text[1].innerHTML.split("<wbr>").some((run) => run.includes("无法"))).toBe(true);
+  });
+
+  it("leaves English and a body of elements as they are", () => {
+    render(<Dialog title="Delete 2 items?" body={<p>这个文件夹会从服务器上永久删除。</p>} actions={null} />);
+    expect(document.body.querySelector("wbr")).toBeNull();
+    const text = [...document.body.querySelectorAll(`.${overlayStyles.dialogText}`)];
+    expect(text.map((el) => el.textContent)).toEqual(["Delete 2 items?"]);
   });
 });
 

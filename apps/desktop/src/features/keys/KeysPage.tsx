@@ -7,7 +7,9 @@ import {
   Menu,
   PageHeader,
   SearchField,
+  WordBreaks,
   confirm,
+  overlayStyles,
   toast,
   useMenu,
   type MenuEntry,
@@ -71,10 +73,14 @@ export function KeysPage() {
       danger: true,
       body: (
         <div className={s.confirmBody}>
-          <p>{t("keys.delete.body")}</p>
+          <p className={overlayStyles.dialogText}>
+            <WordBreaks>{t("keys.delete.body")}</WordBreaks>
+          </p>
           {users.length > 0 && (
             <>
-              <p>{t("keys.delete.used", { n: users.length })}</p>
+              <p className={overlayStyles.dialogText}>
+                <WordBreaks>{t("keys.delete.used", { n: users.length })}</WordBreaks>
+              </p>
               <ul className={s.confirmHosts}>
                 {users.map((n, i) => (
                   <li key={i}>{n}</li>
