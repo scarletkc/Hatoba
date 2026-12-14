@@ -140,28 +140,19 @@ fn decode(text: &str, passphrase: Option<&str>) -> Result<(PrivateKey, Format, b
             pkcs8_encrypted,
         } => {
             let encrypted = legacy_encrypted || pkcs8_encrypted;
-            let key = decode_pem(text, passphrase, legacy_encrypted, pkcs8_encrypted)?;
+            if encrypted && passphrase.is_none() {
+                return Err(KeyError::PassphraseRequired);
+            }
+            let key = if legacy_encrypted {
+                let plain = decrypt_legacy_pem(text, passphrase.unwrap_or_default())?;
+                russh::keys::decode_secret_key(plain.as_str(), None)
+                    .map_err(|_| KeyError::WrongPassphrase)?
+            } else {
+                russh::keys::decode_secret_key(text, passphrase.filter(|_| pkcs8_encrypted))
+                    .map_err(|e| map_russh_key_error(e, pkcs8_encrypted))?
+            };
             Ok((key, format, encrypted))
         }
-    }
-}
-
-fn decode_pem(
-    text: &str,
-    passphrase: Option<&str>,
-    legacy_encrypted: bool,
-    pkcs8_encrypted: bool,
-) -> Result<PrivateKey, KeyError> {
-    let encrypted = legacy_encrypted || pkcs8_encrypted;
-    if encrypted && passphrase.is_none() {
-        return Err(KeyError::PassphraseRequired);
-    }
-    if legacy_encrypted {
-        let plain = decrypt_legacy_pem(text, passphrase.unwrap_or_default())?;
-        russh::keys::decode_secret_key(plain.as_str(), None).map_err(|_| KeyError::WrongPassphrase)
-    } else {
-        russh::keys::decode_secret_key(text, passphrase.filter(|_| pkcs8_encrypted))
-            .map_err(|e| map_russh_key_error(e, pkcs8_encrypted))
     }
 }
 
@@ -371,49 +362,19 @@ pub(crate) async fn load_for_auth(
     text: &str,
     passphrase: Option<&str>,
 ) -> Result<PrivateKey, SshError> {
-    let passphrase = normalize_passphrase(passphrase);
-    let format = detect(text)?;
-    match format {
-        Format::OpenSsh => {
-            let key = PrivateKey::from_openssh(text.trim()).map_err(map_ssh_key_error)?;
-            if !key.is_encrypted() {
-                return Ok(key);
-            }
-            let pw = Zeroizing::new(passphrase.ok_or(KeyError::PassphraseRequired)?.to_owned());
-            run_blocking(move || {
-                key.decrypt(pw.as_str())
-                    .map_err(|_| KeyError::WrongPassphrase)
-            })
-            .await
-        }
-        Format::Ppk => {
-            if !ppk::inspect(text)?.encrypted {
-                return Ok(ppk::decode(text, None)?);
-            }
-            let pw = Zeroizing::new(passphrase.ok_or(KeyError::PassphraseRequired)?.to_owned());
-            let raw = Zeroizing::new(text.to_owned());
-            run_blocking(move || ppk::decode(raw.as_str(), Some(pw.as_str()))).await
-        }
-        Format::Pem {
-            legacy_encrypted,
-            pkcs8_encrypted,
-        } => {
-            if !legacy_encrypted && !pkcs8_encrypted {
-                return Ok(decode_pem(text, None, false, false)?);
-            }
-            let pw = Zeroizing::new(passphrase.ok_or(KeyError::PassphraseRequired)?.to_owned());
-            let raw = Zeroizing::new(text.to_owned());
-            run_blocking(move || {
-                decode_pem(
-                    raw.as_str(),
-                    Some(pw.as_str()),
-                    legacy_encrypted,
-                    pkcs8_encrypted,
-                )
-            })
-            .await
-        }
+    // Without a passphrase `decode` stops at `PassphraseRequired` before any KDF runs, so this
+    // inline call is cheap and only an encrypted key goes to the blocking thread.
+    match decode(text, None) {
+        Err(KeyError::PassphraseRequired) => {}
+        other => return Ok(other?.0),
     }
+    let pw = Zeroizing::new(
+        normalize_passphrase(passphrase)
+            .ok_or(KeyError::PassphraseRequired)?
+            .to_owned(),
+    );
+    let raw = Zeroizing::new(text.to_owned());
+    run_blocking(move || decode(raw.as_str(), Some(pw.as_str())).map(|(key, ..)| key)).await
 }
 
 async fn run_blocking<F>(f: F) -> Result<PrivateKey, SshError>
