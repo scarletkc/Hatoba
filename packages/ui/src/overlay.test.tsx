@@ -287,6 +287,42 @@ describe("Menu", () => {
     act(() => void document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
     expect(document.querySelector("[role=menu]")).toBeNull();
   });
+
+  it("keeps its keys from the focused list behind it", () => {
+    const onClose = vi.fn();
+    const onSelect = vi.fn();
+    const behind: string[] = [];
+    render(
+      <>
+        <div id="list" tabIndex={0} onKeyDown={(e) => behind.push(e.key)} />
+        <Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect }]} />
+      </>,
+    );
+    const list = document.getElementById("list")!;
+    const press = (k: string) =>
+      act(() => void list.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+    press("Enter");
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onSelect).not.toHaveBeenCalled();
+    press("ArrowDown");
+    press("ArrowRight");
+    press("Enter");
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    press("Delete");
+    expect(behind).toEqual(["Delete"]);
+  });
+
+  it("leaves Enter to an item reached with Tab while nothing is highlighted", () => {
+    const onClose = vi.fn();
+    render(<Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect: () => {} }]} />);
+    const item = document.querySelector<HTMLElement>("[role=menuitem]")!;
+    item.focus();
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    act(() => void item.dispatchEvent(enter));
+    // The browser then presses the button; jsdom doesn't.
+    expect(enter.defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("app lock", () => {
