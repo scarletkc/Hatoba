@@ -51,7 +51,7 @@ export function createEditsMock(
       if (!edits.has(id)) return;
       if (!overwrite && demo === "conflict") return set(id, "conflict");
       if (demo === "fail") return set(id, "failed", `create ${edit.remote_path}.3f9a1c2e.part: Permission denied`);
-      startTransfer(sid, edit.remote_path, edit.name, 2_400);
+      startTransfer(sid, edit.remote_path, edit.name, 2_400, false);
       setTimeout(() => set(id, "saved"), 300);
     }, 400);
   };
@@ -72,7 +72,7 @@ export function createEditsMock(
         error: null,
         held: false,
       };
-      startTransfer(sessionId, null, name, 2_400);
+      startTransfer(sessionId, null, name, 2_400, false);
       await new Promise((r) => setTimeout(r, 300));
       edits.set(id, edit);
       emit("sftp://edit", { edit_id: id, edit });

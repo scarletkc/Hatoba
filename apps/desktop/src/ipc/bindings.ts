@@ -2546,7 +2546,7 @@ export type TransferProgressEvent = {
 };
 
 export type TransferState = 
-/**  Not begun yet: a session's transfers run one at a time. */
+/**  Not begun yet: the transfers started from the SFTP panel run one at a time per session. */
 "waiting" | "running" | "done" | "failed" | "cancelled";
 
 export type TrayMenuInput = {

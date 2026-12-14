@@ -18,12 +18,19 @@ type SftpApi = Pick<
 >;
 
 export type SftpMockDeps = Pick<MockDeps, "emit" | "id">;
-export type StartTransfer = (sid: string, uploadPath: string | null, name: string, total: number) => string;
+export type StartTransfer = (
+  sid: string,
+  uploadPath: string | null,
+  name: string,
+  total: number,
+  queued?: boolean,
+) => string;
 
 export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: StartTransfer } {
   const { emit, id } = ctx;
 
-  // As in the app, a session's transfers run one at a time, in the order they started.
+  // As in the app, the panel's transfers run one at a time per session, in the order they started,
+  // and an edited file's open and save run at once.
   const queues = new Map<string, (() => void)[]>();
   const leave = (sid: string, run: () => void) => {
     const queue = queues.get(sid) ?? [];
@@ -34,7 +41,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
     else if (at === 0) queue[0]();
   };
 
-  const startTransfer: StartTransfer = (sid, uploadPath, name, total) => {
+  const startTransfer: StartTransfer = (sid, uploadPath, name, total, queued = true) => {
     const direction = uploadPath === null ? "download" : "upload";
     const tid = id("t");
     let bytes = 0;
@@ -67,11 +74,15 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
         }
       }, 200);
     };
-    send("waiting", 0);
-    const queue = queues.get(sid) ?? [];
-    queues.set(sid, queue);
-    queue.push(run);
-    if (queue.length === 1) run();
+    if (queued) {
+      send("waiting", 0);
+      const queue = queues.get(sid) ?? [];
+      queues.set(sid, queue);
+      queue.push(run);
+      if (queue.length === 1) run();
+    } else {
+      run();
+    }
     transfers.set(tid, () => {
       clearInterval(timer);
       send("cancelled", 0);

@@ -168,6 +168,7 @@ impl Transfer {
         direction: TransferDirection,
         remote_path: String,
         name: String,
+        first: TransferState,
     ) -> (std::sync::Arc<Self>, CancellationToken) {
         let id = uuid::Uuid::now_v7().to_string();
         let token = CancellationToken::new();
@@ -181,8 +182,9 @@ impl Transfer {
             name,
             last: std::sync::Mutex::new(NO_PROGRESS),
         });
-        // hatoba-ssh reports progress from the moment the transfer's turn on the session comes.
-        transfer.emit(NO_PROGRESS, TransferState::Waiting, None);
+        // hatoba-ssh reports progress from the moment the transfer begins, which turns a waiting one
+        // into a running one.
+        transfer.emit(NO_PROGRESS, first, None);
         (transfer, token)
     }
 
@@ -237,7 +239,8 @@ type TransferRun = Box<
         + Send,
 >;
 
-/// Progress arrives as `transfer://progress`.
+/// Progress arrives as `transfer://progress`. `run` takes the session's turn, so the transfer
+/// shows as waiting until then.
 fn spawn_transfer(
     app: AppHandle,
     session_id: String,
@@ -246,7 +249,14 @@ fn spawn_transfer(
     name: String,
     run: TransferRun,
 ) -> String {
-    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
+    let (transfer, token) = Transfer::begin(
+        app,
+        session_id,
+        direction,
+        remote_path,
+        name,
+        TransferState::Waiting,
+    );
     let id = transfer.id.clone();
     tauri::async_runtime::spawn(async move {
         let result = run(Box::new(transfer.reporter()), token.clone()).await;
@@ -255,6 +265,7 @@ fn spawn_transfer(
     id
 }
 
+/// For a transfer that `run` makes with an [`SftpClient::alongside`] client, which starts at once.
 pub(crate) async fn run_transfer(
     app: AppHandle,
     session_id: String,
@@ -263,7 +274,14 @@ pub(crate) async fn run_transfer(
     name: String,
     run: TransferRun,
 ) -> Result<(), hatoba_ssh::SshError> {
-    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
+    let (transfer, token) = Transfer::begin(
+        app,
+        session_id,
+        direction,
+        remote_path,
+        name,
+        TransferState::Running,
+    );
     let result = run(Box::new(transfer.reporter()), token.clone()).await;
     transfer.end(&token, &result);
     result

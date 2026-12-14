@@ -293,7 +293,7 @@ pub enum TransferDirection {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferState {
-    /// Not begun yet: a session's transfers run one at a time.
+    /// Not begun yet: the transfers started from the SFTP panel run one at a time per session.
     Waiting,
     Running,
     Done,

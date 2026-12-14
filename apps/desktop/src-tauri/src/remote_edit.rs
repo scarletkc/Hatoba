@@ -278,7 +278,7 @@ pub async fn open(
         remote.clone(),
         name.clone(),
         Box::new({
-            let (sftp, remote, copy) = (sftp.clone(), remote.clone(), copy.clone());
+            let (sftp, remote, copy) = (sftp.alongside(), remote.clone(), copy.clone());
             move |progress, token| {
                 Box::pin(async move { sftp.download(&remote, &copy, progress, token).await })
             }
@@ -670,7 +670,7 @@ impl Worker {
             self.edit.opened.clone(),
             self.view_name(),
             Box::new({
-                let (sftp, remote, in_place) = (sftp.clone(), remote.clone(), in_place.clone());
+                let (sftp, remote, in_place) = (sftp.alongside(), remote.clone(), in_place.clone());
                 move |progress, token| {
                     Box::pin(async move {
                         sftp.write_back(content, &remote, old, &in_place, progress, token)
@@ -749,7 +749,7 @@ impl Worker {
             remote.clone(),
             self.view_name(),
             Box::new({
-                let (sftp, copy, got) = (sftp.clone(), self.edit.copy.clone(), got.clone());
+                let (sftp, copy, got) = (sftp.alongside(), self.edit.copy.clone(), got.clone());
                 move |progress, token| {
                     Box::pin(async move {
                         sftp.download(&remote, &fresh, progress, token).await?;

@@ -91,6 +91,8 @@ pub struct SftpClient {
     /// Keeps the underlying connection alive.
     session: SshSession,
     transfers: Arc<Transfers>,
+    /// Whether this client's transfers wait for the session's turn.
+    queued: bool,
 }
 
 fn sftp_config() -> SftpConfig {
@@ -119,12 +121,16 @@ fn transfer_timeout_secs(config: &SftpConfig) -> u64 {
 }
 
 /// The transfers of one SFTP session run one at a time, in the order they started, as OpenSSH's
-/// sftp runs them: a window sized for one transfer is too much for several sharing the link.
+/// sftp runs them: a window sized for one transfer is too much for several sharing the link. Those
+/// of an [`SftpClient::alongside`] client run at once instead.
 struct Transfers {
     turn: tokio::sync::Mutex<()>,
     closed: CancellationToken,
     request_timeout: u64,
     transfer_timeout: u64,
+    /// The transfers running now, counted under the lock that also sets the timeout, so one that
+    /// ends cannot put the short timeout back after another one raised it.
+    running: std::sync::Mutex<usize>,
 }
 
 enum Waited {
@@ -139,6 +145,7 @@ impl Transfers {
             closed: CancellationToken::new(),
             request_timeout: config.request_timeout_secs,
             transfer_timeout: transfer_timeout_secs(config),
+            running: std::sync::Mutex::new(0),
         }
     }
 
@@ -154,14 +161,32 @@ impl Transfers {
             () = self.closed.cancelled() => return Err(Waited::Closed),
             turn = self.turn.lock() => turn,
         };
-        // Every request the session sends meanwhile, also a folder listing or a stat, queues
-        // behind the transfer's window, so it gets the longer timeout too.
-        sftp.set_timeout(self.transfer_timeout);
         Ok(Turn {
-            sftp,
-            request_timeout: self.request_timeout,
-            _turn: turn,
+            _running: self.running(sftp),
+            _turn: Some(turn),
         })
+    }
+
+    /// A transfer that runs at once, beside the turns.
+    fn alongside<'a>(&'a self, sftp: &'a SftpSession) -> Turn<'a> {
+        Turn {
+            _running: self.running(sftp),
+            _turn: None,
+        }
+    }
+
+    fn running<'a>(&'a self, sftp: &'a SftpSession) -> Running<'a> {
+        let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        if *running == 0 {
+            // Every request the session sends meanwhile, also a folder listing or a stat, queues
+            // behind the transfer's window, so it gets the longer timeout too.
+            sftp.set_timeout(self.transfer_timeout);
+        }
+        *running += 1;
+        Running {
+            transfers: self,
+            sftp,
+        }
     }
 
     /// Ends the transfers still waiting for their turn.
@@ -171,15 +196,27 @@ impl Transfers {
 }
 
 struct Turn<'a> {
-    sftp: &'a SftpSession,
-    request_timeout: u64,
-    _turn: tokio::sync::MutexGuard<'a, ()>,
+    _running: Running<'a>,
+    _turn: Option<tokio::sync::MutexGuard<'a, ()>>,
 }
 
-impl Drop for Turn<'_> {
-    // Runs before the guard is released, so the next transfer's longer timeout stays.
+/// Keeps the longer request timeout until the last running transfer drops it.
+struct Running<'a> {
+    transfers: &'a Transfers,
+    sftp: &'a SftpSession,
+}
+
+impl Drop for Running<'_> {
     fn drop(&mut self) {
-        self.sftp.set_timeout(self.request_timeout);
+        let mut running = self
+            .transfers
+            .running
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        *running -= 1;
+        if *running == 0 {
+            self.sftp.set_timeout(self.transfers.request_timeout);
+        }
     }
 }
 
@@ -206,10 +243,23 @@ impl SftpClient {
             sftp: Arc::new(sftp),
             session,
             transfers,
+            queued: true,
         })
     }
 
+    /// The same session, whose transfers run at once beside the queued ones: a file opened or
+    /// saved in an editor is small, and the user waits on it.
+    pub fn alongside(&self) -> Self {
+        Self {
+            queued: false,
+            ..self.clone()
+        }
+    }
+
     async fn turn(&self, cancel: &CancellationToken) -> Result<Turn<'_>, SshError> {
+        if !self.queued {
+            return Ok(self.transfers.alongside(&self.sftp));
+        }
         self.transfers
             .turn(&self.sftp, cancel)
             .await
@@ -2493,6 +2543,19 @@ mod tests {
             self.events.lock().unwrap().push(("close", name));
             Ok(ok_status(id))
         }
+
+        /// Answers after 1.2 s, past a 1 s request timeout.
+        async fn stat(
+            &mut self,
+            id: u32,
+            _path: String,
+        ) -> Result<russh_sftp::protocol::Attrs, Self::Error> {
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            Ok(russh_sftp::protocol::Attrs {
+                id,
+                attrs: attrs_for(S_IFREG | 0o644),
+            })
+        }
     }
 
     /// The production settings scaled down to a 1 s request timeout over an uplink of
@@ -2537,6 +2600,16 @@ mod tests {
             Waited::Cancelled => "cancelled".to_owned(),
             Waited::Closed => "closed".to_owned(),
         })?;
+        write_upload(sftp, name, content, cancel, progress).await
+    }
+
+    async fn write_upload(
+        sftp: &SftpSession,
+        name: &str,
+        content: Vec<u8>,
+        cancel: CancellationToken,
+        progress: &(impl Fn(TransferProgress) + Send + Sync),
+    ) -> Result<(), String> {
         let mut target = sftp
             .open_with_flags(name, OpenFlags::CREATE | OpenFlags::WRITE)
             .await
@@ -2654,5 +2727,62 @@ mod tests {
         drop(held);
         assert_eq!(server.file("closed.bin"), Vec::<u8>::new());
         assert_eq!(server.one_at_a_time().0.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_transfer_alongside_runs_while_a_queued_one_holds_the_turn() {
+        let (sftp, server, transfers) = slow_session(1024 * 1024).await;
+        let held = transfers.turn(&sftp, &CancellationToken::new()).await;
+        let queued = {
+            let (sftp, transfers) = (Arc::clone(&sftp), Arc::clone(&transfers));
+            tokio::spawn(async move {
+                upload_on(
+                    &sftp,
+                    &transfers,
+                    "queued.bin",
+                    payload(1024, 0),
+                    CancellationToken::new(),
+                )
+                .await
+            })
+        };
+        tokio::task::yield_now().await;
+
+        let _alongside = transfers.alongside(&sftp);
+        let content = payload(64 * 1024, 1);
+        write_upload(
+            &sftp,
+            "edited.txt",
+            content.clone(),
+            CancellationToken::new(),
+            &|_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(server.file("edited.txt"), content);
+        assert!(!queued.is_finished());
+        assert_eq!(server.one_at_a_time().0, ["edited.txt"]);
+
+        drop(held);
+        queued.await.unwrap().unwrap();
+        assert_eq!(
+            server.one_at_a_time(),
+            (vec!["edited.txt".to_owned(), "queued.bin".to_owned()], true)
+        );
+    }
+
+    #[tokio::test]
+    async fn the_timeout_stays_raised_until_the_last_transfer_ends() {
+        // A stat answered in 1.2 s fails with the 1 s request timeout, and not with the longer one.
+        let (sftp, _server, transfers) = slow_session(1024 * 1024).await;
+        let queued = transfers.turn(&sftp, &CancellationToken::new()).await;
+        let alongside = transfers.alongside(&sftp);
+        drop(queued);
+        sftp.metadata("file").await.unwrap();
+        drop(alongside);
+        assert!(matches!(
+            sftp.metadata("file").await,
+            Err(SftpError::Timeout)
+        ));
     }
 }
