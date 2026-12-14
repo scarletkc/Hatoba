@@ -7,7 +7,8 @@ use tauri_specta::Event;
 use tokio_util::sync::CancellationToken;
 
 use crate::dto::{
-    FileEntry, FileStat, RemoteEditView, TransferDirection, TransferProgressEvent, TransferState,
+    DirectoryListing, FileEntry, FileStat, RemoteEditView, TransferDirection,
+    TransferProgressEvent, TransferState,
 };
 use crate::error::{AppError, AppResult};
 use crate::remote_edit;
@@ -55,15 +56,29 @@ pub async fn sftp_home(state: State<'_, AppState>, session_id: String) -> AppRes
     Ok(client(&state, &session_id).await?.home().await?)
 }
 
+fn file_stat(s: hatoba_ssh::RemoteStat) -> FileStat {
+    FileStat {
+        is_dir: s.is_dir(),
+        size: s.size,
+        modified: s.mtime.map(|t| i64::from(t) * 1000),
+    }
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn sftp_list(
     state: State<'_, AppState>,
     session_id: String,
     path: String,
-) -> AppResult<Vec<FileEntry>> {
-    let entries = client(&state, &session_id).await?.list(&path).await?;
-    Ok(entries.into_iter().map(entry).collect())
+) -> AppResult<DirectoryListing> {
+    let (stat, entries) = client(&state, &session_id)
+        .await?
+        .list_with_stat(&path)
+        .await?;
+    Ok(DirectoryListing {
+        entries: entries.into_iter().map(entry).collect(),
+        stat: stat.map(file_stat),
+    })
 }
 
 #[tauri::command]
@@ -74,11 +89,7 @@ pub async fn sftp_stat(
     path: String,
 ) -> AppResult<Option<FileStat>> {
     let stat = client(&state, &session_id).await?.stat(&path).await?;
-    Ok(stat.map(|s| FileStat {
-        is_dir: s.is_dir(),
-        size: s.size,
-        modified: s.mtime.map(|t| i64::from(t) * 1000),
-    }))
+    Ok(stat.map(file_stat))
 }
 
 #[tauri::command]
@@ -157,6 +168,7 @@ impl Transfer {
         direction: TransferDirection,
         remote_path: String,
         name: String,
+        first: TransferState,
     ) -> (std::sync::Arc<Self>, CancellationToken) {
         let id = uuid::Uuid::now_v7().to_string();
         let token = CancellationToken::new();
@@ -170,7 +182,9 @@ impl Transfer {
             name,
             last: std::sync::Mutex::new(NO_PROGRESS),
         });
-        transfer.progress(NO_PROGRESS);
+        // hatoba-ssh reports progress from the moment the transfer begins, which turns a waiting
+        // one into a running one.
+        transfer.emit(NO_PROGRESS, first, None);
         (transfer, token)
     }
 
@@ -225,7 +239,8 @@ type TransferRun = Box<
         + Send,
 >;
 
-/// Progress arrives as `transfer://progress`.
+/// Progress arrives as `transfer://progress`. `run` takes the session's turn, so the transfer
+/// shows as waiting until then.
 fn spawn_transfer(
     app: AppHandle,
     session_id: String,
@@ -234,7 +249,14 @@ fn spawn_transfer(
     name: String,
     run: TransferRun,
 ) -> String {
-    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
+    let (transfer, token) = Transfer::begin(
+        app,
+        session_id,
+        direction,
+        remote_path,
+        name,
+        TransferState::Waiting,
+    );
     let id = transfer.id.clone();
     tauri::async_runtime::spawn(async move {
         let result = run(Box::new(transfer.reporter()), token.clone()).await;
@@ -243,6 +265,7 @@ fn spawn_transfer(
     id
 }
 
+/// For a transfer that `run` makes with an [`SftpClient::alongside`] client, which starts at once.
 pub(crate) async fn run_transfer(
     app: AppHandle,
     session_id: String,
@@ -251,7 +274,14 @@ pub(crate) async fn run_transfer(
     name: String,
     run: TransferRun,
 ) -> Result<(), hatoba_ssh::SshError> {
-    let (transfer, token) = Transfer::begin(app, session_id, direction, remote_path, name);
+    let (transfer, token) = Transfer::begin(
+        app,
+        session_id,
+        direction,
+        remote_path,
+        name,
+        TransferState::Running,
+    );
     let result = run(Box::new(transfer.reporter()), token.clone()).await;
     transfer.end(&token, &result);
     result

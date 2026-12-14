@@ -430,6 +430,7 @@ export const AREAS: Area[] = [
           "sftp.transfers",
           "sftp.cancelTransfer",
           "sftp.dismissTransfer",
+          "sftp.transferWaiting",
           "sftp.transferCancelled",
           "sftp.transferDone",
         ],

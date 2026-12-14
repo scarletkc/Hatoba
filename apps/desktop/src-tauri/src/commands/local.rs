@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::sync::Arc;
 
 use hatoba_local::{LocalPty, LocalSession, PtyEvent, PtySize, Shell, ShellKind};
@@ -49,27 +50,60 @@ pub async fn local_open(
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
     drop(state.require_unlocked()?);
-    let id = shell_id.clone();
-    let shell = tokio::task::spawn_blocking(move || hatoba_local::shells::find(Some(&id)))
-        .await
-        .map_err(|e| AppError::internal(e.to_string()))?
-        .ok_or_else(|| AppError::not_found("shell"))?;
     let (cols, rows) = clamp_size(options.cols, options.rows);
     let size = PtySize { cols, rows };
-    let env = shell_env(&app.package_info().version.to_string());
-    let home = dirs::home_dir();
-    let (pty, events) =
-        LocalPty::spawn(&shell, size, &env, home.as_deref()).map_err(AppError::local)?;
+    let version = app.package_info().version.to_string();
+    let (session, events) = spawn_session(shell_id, size, version).await?;
     let session_id = uuid::Uuid::now_v7().to_string();
     let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
-    let tools = hatoba_local::LocalTools::for_shell(&shell, tools_env());
-    let session = Arc::new(LocalSession::new(pty, shell, tools));
     let live = Arc::new(LocalLive::new(session));
-    state.local.insert(session_id.clone(), live.clone());
+    {
+        // The vault may have locked while the shell started. Under its guard, a lock either comes
+        // before this check, and the shell closes, or after the shell is registered, which it then
+        // counts among the shells it closes.
+        let _vault = match state.require_unlocked() {
+            Ok(vault) => vault,
+            Err(err) => {
+                live.close();
+                return Err(err);
+            }
+        };
+        state.local.insert(session_id.clone(), live.clone());
+    }
     tracing::info!(shell = %live.session.shell.name, "local terminal started");
     emit_state(&app, &session_id, None, SessionState::Connected, |_| {});
     pump(app, session_id.clone(), live, events, channel);
     Ok(session_id)
+}
+
+async fn spawn_session(
+    shell_id: String,
+    size: PtySize,
+    version: String,
+) -> AppResult<(Arc<LocalSession>, mpsc::Receiver<PtyEvent>)> {
+    spawn_session_with(shell_id, size, version, tools_env).await
+}
+
+async fn spawn_session_with(
+    shell_id: String,
+    size: PtySize,
+    version: String,
+    resolve_tools_env: impl FnOnce() -> Vec<(OsString, OsString)> + Send + 'static,
+) -> AppResult<(Arc<LocalSession>, mpsc::Receiver<PtyEvent>)> {
+    // Shell lookup, PTY creation, and macOS login-shell PATH resolution (`tools_env`) all block,
+    // so run them together off the async worker pool.
+    tokio::task::spawn_blocking(move || {
+        let shell = hatoba_local::shells::find(Some(&shell_id))
+            .ok_or_else(|| AppError::not_found("shell"))?;
+        let env = shell_env(&version);
+        let home = dirs::home_dir();
+        let (pty, events) =
+            LocalPty::spawn(&shell, size, &env, home.as_deref()).map_err(AppError::local)?;
+        let tools = hatoba_local::LocalTools::for_shell(&shell, resolve_tools_env());
+        Ok((Arc::new(LocalSession::new(pty, shell, tools)), events))
+    })
+    .await
+    .map_err(|e| AppError::internal(e.to_string()))?
 }
 
 fn pump(
@@ -167,4 +201,80 @@ pub async fn local_close(state: State<'_, AppState>, session_id: String) -> AppR
         live.close();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc as std_mpsc;
+    use std::time::Duration;
+
+    use hatoba_local::PtySize;
+    use tokio::sync::oneshot;
+
+    use super::{spawn_session, spawn_session_with};
+    use crate::error::ErrorCode;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn spawn_session_rejects_unknown_shell_ids() {
+        for id in ["__missing_hatoba_shell__", "/nonexistent/hatoba-shell"] {
+            let result = spawn_session(
+                id.to_owned(),
+                PtySize { cols: 80, rows: 24 },
+                "0.0.0".to_owned(),
+            )
+            .await;
+            let err = match result {
+                Ok((live, _)) => {
+                    live.close();
+                    panic!("unexpected shell spawn for {id}");
+                }
+                Err(err) => err,
+            };
+            assert_eq!(err.code, ErrorCode::NotFound, "{id}: {err}");
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn spawn_session_runs_pty_and_tools_env_off_async_worker() {
+        let shells = hatoba_local::shells::detect();
+        let Some(shell) = shells
+            .iter()
+            .find(|s| s.id == "cmd" || s.id == "/bin/sh")
+            .or_else(|| shells.first())
+        else {
+            return;
+        };
+
+        let worker = std::thread::current().id();
+        let (started_tx, started_rx) = oneshot::channel();
+        let (release_tx, release_rx) = std_mpsc::channel::<()>();
+
+        // If `spawn_session_with` blocked the single current-thread worker, this sibling task
+        // could never run to observe `started_rx` and send `release_tx`.
+        let unblocker = tokio::spawn(async move {
+            let blocking_thread = tokio::time::timeout(Duration::from_secs(10), started_rx)
+                .await
+                .expect("tools_env should start on a blocking thread")
+                .expect("blocking thread should report its id");
+            assert_ne!(blocking_thread, worker);
+            let _ = release_tx.send(());
+        });
+
+        let (live, _events) = spawn_session_with(
+            shell.id.clone(),
+            PtySize { cols: 80, rows: 24 },
+            "0.0.0".to_owned(),
+            move || {
+                let _ = started_tx.send(std::thread::current().id());
+                let _ = release_rx.recv_timeout(Duration::from_secs(10));
+                Vec::new()
+            },
+        )
+        .await
+        .expect("detected shell should spawn");
+
+        unblocker.await.unwrap();
+        assert_eq!(live.shell.id, shell.id);
+        live.close();
+    }
 }

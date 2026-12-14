@@ -277,6 +277,12 @@ pub struct FileStat {
     pub modified: Option<i64>,
 }
 
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct DirectoryListing {
+    pub entries: Vec<FileEntry>,
+    pub stat: Option<FileStat>,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferDirection {
@@ -287,6 +293,8 @@ pub enum TransferDirection {
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum TransferState {
+    /// Not begun yet: the transfers started from the SFTP panel run one at a time per session.
+    Waiting,
     Running,
     Done,
     Failed,

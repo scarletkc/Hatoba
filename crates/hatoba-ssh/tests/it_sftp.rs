@@ -119,6 +119,12 @@ async fn home_and_listing_order() {
     let again = sftp.list(&format!("{}/", area.display())).await.unwrap();
     assert_eq!(again[0].path, format!("{}/c", area.display()));
 
+    let (dir_stat, with_stat) = sftp.list_with_stat(s(&area)).await.unwrap();
+    let dir_stat = dir_stat.expect("folder stat");
+    assert!(dir_stat.is_dir());
+    assert!(dir_stat.mtime.is_some());
+    assert_eq!(with_stat, entries);
+
     let json = serde_json::to_value(by("run.sh")).unwrap();
     assert_eq!(json["is_dir"], false);
     assert_eq!(json["permissions"], "-rwxr-xr-x");
@@ -315,7 +321,12 @@ async fn upload_and_download_round_trip_with_progress() {
         .await
         .unwrap();
     assert_eq!(fs::metadata(area.join("empty")).unwrap().len(), 0);
-    assert_eq!(events.lock().unwrap().len(), 1);
+    // The start, which gives the total, and the end.
+    let ev = events.lock().unwrap().clone();
+    assert_eq!(
+        ev.iter().map(|e| (e.bytes, e.total)).collect::<Vec<_>>(),
+        [(0, 0), (0, 0)]
+    );
     let back = local.path().join("empty_back");
     sftp.download(
         s(&area.join("empty")),

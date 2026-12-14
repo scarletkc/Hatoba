@@ -204,7 +204,7 @@ export const commands = {
 	forwardStop: (hostId: string, forwardId: string) => __TAURI_INVOKE<void>("forward_stop", { hostId, forwardId }),
 	connectionsList: () => __TAURI_INVOKE<ConnectionsEvent>("connections_list"),
 	sftpHome: (sessionId: string) => __TAURI_INVOKE<string>("sftp_home", { sessionId }),
-	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<FileEntry[]>("sftp_list", { sessionId, path }),
+	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<DirectoryListing>("sftp_list", { sessionId, path }),
 	sftpStat: (sessionId: string, path: string) => __TAURI_INVOKE<{
 	is_dir: boolean,
 	size: number,
@@ -1462,6 +1462,11 @@ export type DeviceView = {
 	current: boolean,
 };
 
+export type DirectoryListing = {
+	entries: FileEntry[],
+	stat: FileStat | null,
+};
+
 /**  Named by its base name only, never its path (a path can name the local user). */
 export type DroppedFile = { status: "ok"; name: string; text: string } | { status: "refused"; name: string; reason: DroppedFileRefusal };
 
@@ -2541,7 +2546,9 @@ export type TransferProgressEvent = {
 	error: string | null,
 };
 
-export type TransferState = "running" | "done" | "failed" | "cancelled";
+export type TransferState = 
+/**  Not begun yet: the transfers started from the SFTP panel run one at a time per session. */
+"waiting" | "running" | "done" | "failed" | "cancelled";
 
 export type TrayMenuInput = {
 	open: string,

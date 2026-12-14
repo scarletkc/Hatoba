@@ -95,6 +95,9 @@ export class PathLister {
       this.onChange();
     };
     // A folder that cannot be read has nothing to suggest.
-    api.sftp_list(sid, folder.length > 1 ? folder.replace(/\/$/u, "") : folder).then(done, () => done([]));
+    api.sftp_list(sid, folder.length > 1 ? folder.replace(/\/$/u, "") : folder).then(
+      (listing) => done(listing.entries),
+      () => done([]),
+    );
   }
 }
