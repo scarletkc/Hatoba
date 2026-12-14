@@ -143,6 +143,7 @@ vi.mock("@/ipc/api", async (importActual) => {
 });
 
 let session: LiveSession;
+const extraSessions: LiveSession[] = [];
 beforeEach(() => {
   vi.clearAllMocks();
   resizeCallbacks.clear();
@@ -153,9 +154,15 @@ beforeEach(() => {
   telnetOpen.mockResolvedValue("telnet-1");
   vi.mocked(confirmMultilinePaste).mockResolvedValue(true);
   useApp.setState({ phase: "unlocked" });
-  useTermSettings.setState((s) => ({ settings: { ...s.settings, confirm_multiline_paste: true } }));
+  useTermSettings.setState((s) => ({
+    settings: { ...s.settings, confirm_multiline_paste: true, suggest_commands: true },
+  }));
   session = new LiveSession("paste-test", { hostId: "host", target: null });
   session.status = "connected";
+});
+afterEach(async () => {
+  await session.dispose();
+  while (extraSessions.length > 0) await extraSessions.pop()!.dispose();
 });
 
 describe("terminal paste", () => {
@@ -336,6 +343,7 @@ describe("what the server offers suggestions", () => {
     await connectAs("s2");
     expect(paths).toHaveBeenLastCalledWith("s2");
     session = new LiveSession("other-test", { hostId: "host", target: null });
+    extraSessions.push(session);
     suggestions.mockResolvedValue(null);
     await connectAs("s3");
     expect(paths).toHaveBeenLastCalledWith(null);
@@ -343,11 +351,156 @@ describe("what the server offers suggestions", () => {
   });
 
   it("is not asked of a local shell or a Telnet server", async () => {
-    session = new LiveSession("local-test", { hostId: null, target: null, local: { id: "pwsh" } } as never);
+    const local = new LiveSession("local-test", { hostId: null, target: null, local: { id: "pwsh" } } as never);
+    extraSessions.push(local);
+    session = local;
     await connectAs("s1");
-    session = new LiveSession("telnet-test", { hostId: null, target: null, telnet: { hostId: "t" } } as never);
+    const telnet = new LiveSession("telnet-test", { hostId: null, target: null, telnet: { hostId: "t" } } as never);
+    extraSessions.push(telnet);
+    session = telnet;
     await connectAs("s2");
     expect(suggestions).not.toHaveBeenCalled();
+  });
+
+  const pressListKey = (target: LiveSession) => {
+    const handler = vi.mocked(target.term.attachCustomKeyEventHandler).mock.calls[0]![0];
+    handler({
+      type: "keydown",
+      code: "Space",
+      key: " ",
+      ctrlKey: true,
+      shiftKey: true,
+      altKey: false,
+      metaKey: false,
+      isComposing: false,
+      preventDefault: vi.fn(),
+    } as unknown as KeyboardEvent);
+  };
+
+  it("defers fetching on connect when suggest_commands is off and drops stale lists on reconnect", async () => {
+    suggestions.mockResolvedValue({ history: ["htop"], commands: ["ls"] });
+    await connectAs("s1");
+    expect(serverListsOf("paste-test").history).toEqual(["htop"]);
+
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    suggestions.mockClear();
+    await connectAs("s2");
+    expect(suggestions).not.toHaveBeenCalled();
+    expect(serverListsOf("paste-test").history).toEqual([]);
+
+    // Unrelated settings updates do not trigger the fetch while suggest_commands stays off.
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, font_size: 16 } }));
+    session.applySettings();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions).not.toHaveBeenCalled();
+  });
+
+  it("fetches on first Ctrl+Shift+Space or listContext when suggest_commands is off and deduplicates per connection", async () => {
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    suggestions.mockResolvedValue({ history: ["htop"], commands: ["ls"] });
+    const paths = vi.spyOn(PathLister.prototype, "connected");
+
+    await connectAs("s1");
+    expect(suggestions).not.toHaveBeenCalled();
+    expect(paths).toHaveBeenLastCalledWith(null);
+
+    pressListKey(session);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["s1"]]);
+    expect(serverListsOf("paste-test").history).toEqual(["htop"]);
+    expect(session.commandHistory()).toContain("htop");
+    expect(paths).toHaveBeenLastCalledWith("s1");
+
+    // Repeated opens or enabling suggest_commands on the same connection do not re-fetch.
+    pressListKey(session);
+    session.listContext();
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: true } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["s1"]]);
+
+    // Opening via listContext directly on a new connection fetches once.
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    suggestions.mockClear();
+    await connectAs("s2");
+    expect(suggestions).not.toHaveBeenCalled();
+    session.listContext();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["s2"]]);
+    paths.mockRestore();
+  });
+
+  it("fetches and runs the path-suggestion OS check when suggest_commands is turned on", async () => {
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    const paths = vi.spyOn(PathLister.prototype, "connected");
+    suggestions.mockResolvedValue({ history: ["df -h"], commands: ["df"] });
+
+    await connectAs("s1");
+    expect(suggestions).not.toHaveBeenCalled();
+    expect(paths).toHaveBeenLastCalledWith(null);
+
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: true } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["s1"]]);
+    expect(serverListsOf("paste-test").commands).toEqual(["df"]);
+    expect(paths).toHaveBeenLastCalledWith("s1");
+
+    // Other-OS server (returns null): turning suggest_commands on records otherSystem and keeps paths disabled.
+    await session.dispose();
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    session = new LiveSession("other-deferred", { hostId: "host", target: null });
+    suggestions.mockReset();
+    suggestions.mockResolvedValue(null);
+    await connectAs("s2");
+    expect(suggestions).not.toHaveBeenCalled();
+
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: true } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["s2"]]);
+    expect(paths).toHaveBeenLastCalledWith(null);
+
+    // Refused exec stays remembered on reconnect even when suggest_commands starts off, and arms paths once enabled.
+    await session.dispose();
+    session = new LiveSession("refused-deferred", { hostId: "host", target: null });
+    suggestions.mockReset();
+    suggestions.mockRejectedValue(appError("ssh", "refused", { ssh_kind: "channel" }));
+    await connectAs("s3");
+    expect(suggestions.mock.calls).toEqual([["s3"]]);
+    expect(paths).toHaveBeenLastCalledWith("s3");
+
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    await connectAs("s4");
+    expect(paths).toHaveBeenLastCalledWith(null);
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: true } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["s3"]]);
+    expect(paths).toHaveBeenLastCalledWith("s4");
+    paths.mockRestore();
+  });
+
+  it("fetches independently per tab rather than caching per host", async () => {
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: false } }));
+    suggestions.mockResolvedValue({ history: ["htop"], commands: ["ls"] });
+    const tabA = new LiveSession("tab-a", { hostId: "host", target: null });
+    const tabB = new LiveSession("tab-b", { hostId: "host", target: null });
+    extraSessions.push(tabA, tabB);
+    (tabA as unknown as { onConnected(sid: string, size: { cols: number; rows: number }): void }).onConnected("sa", {
+      cols: 80,
+      rows: 24,
+    });
+    (tabB as unknown as { onConnected(sid: string, size: { cols: number; rows: number }): void }).onConnected("sb", {
+      cols: 80,
+      rows: 24,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions).not.toHaveBeenCalled();
+
+    pressListKey(tabA);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["sa"]]);
+
+    pressListKey(tabB);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(suggestions.mock.calls).toEqual([["sa"], ["sb"]]);
   });
 });
 

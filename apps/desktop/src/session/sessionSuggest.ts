@@ -77,13 +77,19 @@ export class SessionSuggestions {
   /** Remaining ghost text kept drawn shifted right while a matching typed prefix echoes. */
   private pendingEcho: PendingEcho | null = null;
   private readonly stopHistory: () => void;
+  private readonly stopSettings: () => void;
   private asksServer = true;
   /** The server names a system that is not asked, through SFTP neither. */
   private otherSystem = false;
+  /** Connection waiting for first use before requesting server lists and the OS check. */
+  private serverListsPending: string | null = null;
   private readonly paths = new PathLister(() => this.schedule());
 
   constructor(private readonly host: SuggestHost) {
     this.stopHistory = onHistoryChange(() => this.schedule());
+    this.stopSettings = useTermSettings.subscribe((st, prev) => {
+      if (st.settings.suggest_commands && !prev.settings.suggest_commands) this.ensureServerLists();
+    });
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -114,7 +120,11 @@ export class SessionSuggestions {
 
   onConnected(sid: string) {
     historyOf(this.host.history()); // Read before the first suggestion is needed.
-    this.readServerLists(sid);
+    // The previous connection's: the host may since name another server.
+    dropServerLists(this.host.tabId);
+    this.paths.connected(null);
+    this.serverListsPending = sid;
+    if (useTermSettings.getState().settings.suggest_commands) this.ensureServerLists();
   }
 
   onWriteParsed() {
@@ -219,10 +229,14 @@ export class SessionSuggestions {
     });
   }
 
-  private readServerLists(sid: string) {
-    // The previous connection's: the host may since name another server.
-    dropServerLists(this.host.tabId);
-    this.paths.connected(null);
+  private ensureServerLists() {
+    const sid = this.serverListsPending;
+    if (!sid || this.host.isDisposed()) return;
+    if (!this.host.isConnected() || sid !== this.host.sessionId()) {
+      this.serverListsPending = null;
+      return;
+    }
+    this.serverListsPending = null;
     if (!this.host.isSsh() || this.otherSystem) return;
     if (!this.asksServer) {
       this.paths.connected(sid);
@@ -233,8 +247,8 @@ export class SessionSuggestions {
       (lists) => {
         if (this.host.isDisposed() || sid !== this.host.sessionId()) return;
         if (lists) {
-          setServerLists(this.host.tabId, lists);
           this.paths.connected(sid);
+          setServerLists(this.host.tabId, lists);
         } else {
           this.otherSystem = true;
         }
@@ -260,6 +274,7 @@ export class SessionSuggestions {
       this.pendingEcho = null;
       return null;
     }
+    this.ensureServerLists();
     const buf = this.host.term.buffer.active;
     if (buf.type === "alternate" || buf.viewportY !== buf.baseY) {
       this.pendingEcho = null;
@@ -299,6 +314,7 @@ export class SessionSuggestions {
   }
 
   listContext(): { typed: string; cursor: CellBox | null } {
+    this.ensureServerLists();
     const buf = this.host.term.buffer.active;
     return { typed: this.tracker.typedAtEnd(buf) ?? "", cursor: this.cellBox(buf.cursorX, buf.cursorY) };
   }
@@ -321,6 +337,7 @@ export class SessionSuggestions {
     if (listKey) {
       e.preventDefault();
       if (down && this.host.isConnected()) {
+        this.ensureServerLists();
         patchInfo(this.host.tabId, { suggestTick: getInfo(this.host.tabId).suggestTick + 1 });
       }
       return true;
@@ -340,8 +357,10 @@ export class SessionSuggestions {
     cancelAnimationFrame(this.frame);
     this.pendingEcho = null;
     this.stopHistory();
+    this.stopSettings();
     if (!this.host.history().saved) dropTabHistory(this.host.tabId);
     dropServerLists(this.host.tabId);
+    this.serverListsPending = null;
     this.paths.connected(null);
   }
 }
