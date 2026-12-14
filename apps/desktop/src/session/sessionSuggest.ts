@@ -43,6 +43,29 @@ export interface SuggestHost {
   write(data: string): void;
 }
 
+/** East Asian wide and fullwidth characters, and emoji, which take two cells. */
+const WIDE = /[ᄀ-ᅟ⺀-〾ぁ-㏿㐀-䶿一-鿿ꀀ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+
+function isPrintable(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return false;
+  }
+  return text.length > 0;
+}
+
+function cellWidth(text: string): number {
+  let width = 0;
+  for (const ch of text) width += WIDE.test(ch) ? 2 : 1;
+  return width;
+}
+
+interface PendingEcho {
+  baseTyped: string;
+  pending: string;
+  suggestion: Suggestion;
+}
+
 export class SessionSuggestions {
   private readonly tracker = new InputTracker();
   current: Suggestion | null = null;
@@ -51,6 +74,8 @@ export class SessionSuggestions {
   private composing = false;
   /** Input went to the shell and its echo has not come back: the screen does not show it yet. */
   private awaitingEcho = false;
+  /** Remaining ghost text kept drawn shifted right while a matching typed prefix echoes. */
+  private pendingEcho: PendingEcho | null = null;
   private readonly stopHistory: () => void;
   private asksServer = true;
   /** The server names a system that is not asked, through SFTP neither. */
@@ -73,11 +98,18 @@ export class SessionSuggestions {
 
   onComposition = (e: CompositionEvent) => {
     this.composing = e.type === "compositionstart";
+    if (this.composing) {
+      this.pendingEcho = null;
+      this.setCurrent(null);
+    }
     this.schedule();
   };
 
   resetPrompt() {
     this.tracker.reset();
+    this.pendingEcho = null;
+    this.awaitingEcho = false;
+    this.setCurrent(null);
   }
 
   onConnected(sid: string) {
@@ -86,6 +118,38 @@ export class SessionSuggestions {
   }
 
   onWriteParsed() {
+    if (this.pendingEcho) {
+      const { baseTyped, pending, suggestion } = this.pendingEcho;
+      const buf = this.host.term.buffer.active;
+      const eligible =
+        this.host.isConnected() &&
+        !this.composing &&
+        useTermSettings.getState().settings.suggest_commands &&
+        buf.type === "normal" &&
+        buf.viewportY === buf.baseY;
+      const typed = eligible ? this.tracker.typedAtEnd(buf) : null;
+      if (typed !== null && typed.startsWith(baseTyped) && buf.cursorY === suggestion.y) {
+        const echoed = typed.slice(baseTyped.length);
+        if (echoed === pending && buf.cursorX === suggestion.x) {
+          // Real echo matched the optimistic prefix: commit and allow accepting.
+          this.pendingEcho = null;
+          this.awaitingEcho = false;
+          this.schedule();
+          return;
+        }
+        if (echoed.length > 0 && echoed.length < pending.length && pending.startsWith(echoed)) {
+          const remaining = pending.slice(echoed.length);
+          if (buf.cursorX + cellWidth(remaining) === suggestion.x) {
+            this.pendingEcho = { baseTyped: typed, pending: remaining, suggestion };
+            this.schedule();
+            return;
+          }
+        }
+      }
+      // Echo diverged from the optimistic prefix: clear stale ghost before recomputing.
+      this.pendingEcho = null;
+      this.setCurrent(null);
+    }
     this.awaitingEcho = false;
     this.schedule();
   }
@@ -95,26 +159,63 @@ export class SessionSuggestions {
     if (command !== null) addToHistory(this.host.history(), command);
   }
 
-  afterInputSent() {
+  afterInputSent(data: string) {
     // Until the shell echoes the input, a suggestion read from the screen would be stale: another → would
-    // type the same rest again.
+    // type the same rest again. Keep a matching typed prefix drawn shifted right, but accept only once echoed.
     this.awaitingEcho = true;
-    if (this.current) {
-      this.current = null;
-      this.listeners.forEach((listener) => listener());
+    const optimistic = this.advanceGhost(data);
+    if (optimistic) {
+      this.pendingEcho = optimistic;
+      this.setCurrent(optimistic.suggestion);
+    } else {
+      this.pendingEcho = null;
+      this.setCurrent(null);
     }
     this.schedule();
+  }
+
+  private setCurrent(next: Suggestion | null) {
+    const now = this.current;
+    if (next?.rest === now?.rest && next?.x === now?.x && next?.y === now?.y) return;
+    this.current = next;
+    this.listeners.forEach((listener) => listener());
+  }
+
+  private advanceGhost(data: string): PendingEcho | null {
+    const shown = this.current;
+    if (!shown || this.composing || !useTermSettings.getState().settings.suggest_commands) return null;
+    if (!isPrintable(data)) return null;
+    if (!shown.rest.startsWith(data) || data.length >= shown.rest.length) return null;
+
+    let baseTyped: string;
+    let pending: string;
+    if (this.pendingEcho) {
+      baseTyped = this.pendingEcho.baseTyped;
+      pending = this.pendingEcho.pending + data;
+    } else {
+      const buf = this.host.term.buffer.active;
+      if (buf.type === "alternate" || buf.viewportY !== buf.baseY) return null;
+      if (buf.cursorX !== shown.x || buf.cursorY !== shown.y) return null;
+      const typed = this.tracker.typedAtEnd(buf);
+      if (!typed) return null;
+      baseTyped = typed;
+      pending = data;
+    }
+
+    const nextX = shown.x + cellWidth(data);
+    if (this.host.term.cols > 0 && nextX >= this.host.term.cols) return null;
+    return {
+      baseTyped,
+      pending,
+      suggestion: { rest: shown.rest.slice(data.length), x: nextX, y: shown.y },
+    };
   }
 
   schedule() {
     if (this.host.isDisposed() || this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      const next = this.compute();
-      const now = this.current;
-      if (next?.rest === now?.rest && next?.x === now?.x && next?.y === now?.y) return;
-      this.current = next;
-      this.listeners.forEach((listener) => listener());
+      this.setCurrent(this.compute());
     });
   }
 
@@ -154,13 +255,29 @@ export class SessionSuggestions {
       !this.host.isOpened() ||
       !this.host.isConnected() ||
       this.composing ||
-      this.awaitingEcho
+      !useTermSettings.getState().settings.suggest_commands
     ) {
+      this.pendingEcho = null;
       return null;
     }
-    if (!useTermSettings.getState().settings.suggest_commands) return null;
     const buf = this.host.term.buffer.active;
-    if (buf.type === "alternate" || buf.viewportY !== buf.baseY) return null;
+    if (buf.type === "alternate" || buf.viewportY !== buf.baseY) {
+      this.pendingEcho = null;
+      return null;
+    }
+    if (this.awaitingEcho) {
+      const pending = this.pendingEcho;
+      if (
+        !pending ||
+        buf.cursorY !== pending.suggestion.y ||
+        buf.cursorX + cellWidth(pending.pending) !== pending.suggestion.x ||
+        (this.host.term.cols > 0 && pending.suggestion.x >= this.host.term.cols)
+      ) {
+        this.pendingEcho = null;
+        return null;
+      }
+      return pending.suggestion;
+    }
     const typed = this.tracker.typedAtEnd(buf);
     if (!typed) return null;
     const server = serverListsOf(this.host.tabId);
@@ -209,7 +326,7 @@ export class SessionSuggestions {
       return true;
     }
     const shown = this.current;
-    if (!shown || (e.key !== "ArrowRight" && e.key !== "End")) return false;
+    if (!shown || this.awaitingEcho || (e.key !== "ArrowRight" && e.key !== "End")) return false;
     const plain = !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey;
     const word =
       e.key === "ArrowRight" && !e.shiftKey && !e.metaKey && (mac ? e.altKey && !e.ctrlKey : e.ctrlKey && !e.altKey);
@@ -221,6 +338,7 @@ export class SessionSuggestions {
 
   dispose() {
     cancelAnimationFrame(this.frame);
+    this.pendingEcho = null;
     this.stopHistory();
     if (!this.host.history().saved) dropTabHistory(this.host.tabId);
     dropServerLists(this.host.tabId);
