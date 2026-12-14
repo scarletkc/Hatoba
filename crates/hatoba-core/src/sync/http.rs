@@ -12,7 +12,8 @@ use serde::Deserialize;
 
 use crate::error::{Error, Result};
 
-pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+/// Per-read timeout so slow links can finish large pull pages while stalled transfers still fail.
+pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(15);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Responses larger than this are refused (a hostile server must not exhaust memory).
 pub(crate) const MAX_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
@@ -38,9 +39,16 @@ pub fn set_proxy(proxy: Option<reqwest::Proxy>) {
 
 /// Loopback targets bypass any proxy.
 pub(crate) fn build_client(loopback: bool) -> Result<reqwest::Client> {
+    build_client_with_read_timeout(loopback, READ_TIMEOUT)
+}
+
+pub(crate) fn build_client_with_read_timeout(
+    loopback: bool,
+    read_timeout: Duration,
+) -> Result<reqwest::Client> {
     ensure_crypto_provider();
     let mut builder = reqwest::Client::builder()
-        .timeout(REQUEST_TIMEOUT)
+        .read_timeout(read_timeout)
         .connect_timeout(CONNECT_TIMEOUT)
         // Never follow redirects: they could carry the bearer token to another origin.
         .redirect(reqwest::redirect::Policy::none())
