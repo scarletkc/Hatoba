@@ -1,10 +1,11 @@
 import "@xterm/xterm/css/xterm.css";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { Menu, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import type { SessionTab } from "@/app/tabs";
+import { useTerminalWheelZoom } from "@/app/zoomKeys";
 import { askAi as askAiAbout, askAiAboutConnection } from "@/features/ai/actions";
 import { SftpPanel } from "@/features/sftp/SftpPanel";
 import { useT } from "@/i18n";
@@ -29,11 +30,11 @@ import { SuggestionGhost, SuggestionList } from "./Suggestions";
 import s from "./TerminalView.module.css";
 
 /** Inactive tabs stay mounted so their sessions keep running. */
-export function TerminalView({ tab, active }: { tab: SessionTab; active: boolean }) {
+export const TerminalView = memo(function TerminalView({ tab, active }: { tab: SessionTab; active: boolean }) {
   const session = ensureSession(tab.id);
   if (!session) return null;
   return <TerminalBody tab={tab} active={active} session={session} />;
-}
+});
 
 function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boolean; session: LiveSession }) {
   const t = useT();
@@ -66,6 +67,8 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     session.attach(el);
     return () => session.detach(el);
   }, [session]);
+
+  useTerminalWheelZoom(containerRef, platform);
 
   useEffect(() => {
     session.setActive(active);
