@@ -248,10 +248,10 @@ fn publish_latency(
             return;
         };
         if live.session.is_closed()
-            || crate::state::state(&app)
+            || !crate::state::state(&app)
                 .ssh
-                .find(&session_id)
-                .is_none_or(|cur| !Arc::ptr_eq(&cur, &live))
+                .get(&session_id)
+                .is_ok_and(|cur| Arc::ptr_eq(&cur, &live))
         {
             return;
         }
