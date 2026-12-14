@@ -35,6 +35,7 @@ import { isTelnetHost, type AnyHostView, type GroupView, type ImportSource } fro
 import { cx } from "@/lib/cx";
 import { copyText } from "@/lib/native";
 import { isMac } from "@/lib/platform";
+import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { connectHost, connectTarget, connectTelnetTarget } from "@/session/connect";
 import {
   formatTarget,
@@ -69,7 +70,6 @@ import {
 } from "./menus";
 import { applyFilter, moveHosts, orderHosts } from "./order";
 import { buildHostIndex, searchHosts } from "./search";
-import { ALONE, pickHost, type PickKeys } from "./selection";
 import { isListSort, useHostsUi, type HostSort, type ListSort } from "./ui";
 import { useHostProbe } from "./useHostProbe";
 import { useHostsKeyboard } from "./useHostsKeyboard";
@@ -278,7 +278,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
       const { hostIds, selected } = latest.current;
       const from = anchor.current ?? selected[selected.length - 1] ?? id;
       anchor.current = keys.range ? from : id;
-      pickRows(pickHost(hostIds, selected, from, id, keys));
+      pickRows(nextSelection(hostIds, selected, from, id, keys));
     },
     [pickRows],
   );

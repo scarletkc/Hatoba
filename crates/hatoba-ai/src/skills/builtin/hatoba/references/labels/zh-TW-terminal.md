@@ -170,6 +170,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | The name can’t be empty or contain /. | 名稱不能空白，也不能包含 /。 |
 | This file will be permanently deleted from the server. This can’t be undone. | 這個檔案會從伺服器上永久刪除，無法復原。 |
 | This folder and everything in it will be permanently deleted from the server. This can’t be undone. | 這個資料夾及其中的所有內容會從伺服器上永久刪除，無法復原。 |
+| Delete {n} items? | 刪除 {n} 項？ |
+| These files will be permanently deleted from the server. This can’t be undone. | 這些檔案會從伺服器上永久刪除，無法復原。 |
+| These items and everything in the selected folders will be permanently deleted from the server. This can’t be undone. | 這些項目及所選資料夾中的所有內容會從伺服器上永久刪除，無法復原。 |
 | Path copied | 路徑已複製 |
 | Drop to upload to {path} | 放開以上傳到 {path} |
 

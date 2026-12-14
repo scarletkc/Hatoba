@@ -2,6 +2,7 @@ import { useCallback, useRef, type KeyboardEvent, type RefObject } from "react";
 import { isImeEvent } from "@hatoba/ui";
 import type { AnyHostView, HostView, LocalPrefs, QuickTarget, TelnetHostView } from "@/ipc/types";
 import { isMac, type Platform } from "@/lib/platform";
+import type { PickKeys } from "@/lib/selection";
 import { connectTarget, connectTelnetTarget } from "@/session/connect";
 import {
   parseQuickConnect,
@@ -11,7 +12,6 @@ import {
   type TypedTarget,
 } from "@/session/quickConnect";
 import { TELNET_ROW, TYPED_ROW, type QuickRowItem } from "./HostsRows";
-import type { PickKeys } from "./selection";
 
 export interface HostsKeyboardOptions {
   searchRef: RefObject<HTMLInputElement | null>;

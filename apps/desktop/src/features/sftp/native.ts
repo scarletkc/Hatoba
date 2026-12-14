@@ -25,6 +25,15 @@ export async function pickSavePath(fileName: string): Promise<string | null> {
   return fileName;
 }
 
+export async function pickDownloadFolder(): Promise<string | null> {
+  if (isTauri()) {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const picked = await open({ directory: true, multiple: false });
+    return typeof picked === "string" ? picked : null;
+  }
+  return "Downloads";
+}
+
 export async function pickProgram(platform: Platform): Promise<string | null> {
   if (!isTauri())
     return platform === "macos"
