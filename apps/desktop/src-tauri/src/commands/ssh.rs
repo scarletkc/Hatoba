@@ -234,15 +234,9 @@ fn pump(
         while let Some(event) = events.recv().await {
             match event {
                 ShellEvent::Data(bytes) => {
-                    let ok = wait_for_credits(
-                        &app,
-                        &session_id,
-                        host_id,
-                        &live,
-                        bytes.len(),
-                        &channel,
-                    )
-                    .await;
+                    let ok =
+                        wait_for_credits(&app, &session_id, host_id, &live, bytes.len(), &channel)
+                            .await;
                     if !ok {
                         break;
                     }

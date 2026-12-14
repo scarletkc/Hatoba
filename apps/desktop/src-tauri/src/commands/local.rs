@@ -9,9 +9,7 @@ use crate::dto::{LocalOpenOptions, LocalShellKind, LocalShellView, SessionState}
 use crate::error::{AppError, AppResult};
 use crate::local::{LocalLive, shell_env, tools_env};
 use crate::state::AppState;
-use crate::terminal::{
-    FRAME_CLOSED, FRAME_DATA, FRAME_SESSION, TermFrame, clamp_size, emit_state,
-};
+use crate::terminal::{FRAME_CLOSED, FRAME_DATA, FRAME_SESSION, TermFrame, clamp_size, emit_state};
 
 pub(crate) fn shell_view(shell: &Shell, default: bool) -> LocalShellView {
     LocalShellView {

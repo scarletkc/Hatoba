@@ -1026,7 +1026,10 @@ async fn a_stalled_consumer_applies_backpressure() {
             other => panic!("unexpected {other:?}"),
         }
     }
-    assert!(total <= 5 * 1024 * 1024, "backlog should stay bounded, got {total}");
+    assert!(
+        total <= 5 * 1024 * 1024,
+        "backlog should stay bounded, got {total}"
+    );
     shell.close().await;
 }
 

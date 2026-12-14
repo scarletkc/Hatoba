@@ -189,7 +189,7 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
 
     let port = start_server(FloodMode::Finite {
         total_bytes: TOTAL,
-        done,
+        done: Arc::clone(&done),
     })
     .await;
     let session = connect(client_config(port), Verifier::accepting())
@@ -222,7 +222,10 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
         .await
         .expect("second shell must open on shared connection")
         .expect("open shell 2");
-    shell2.write(b"hello".to_vec()).await.expect("write shell 2");
+    shell2
+        .write(b"hello".to_vec())
+        .await
+        .expect("write shell 2");
     let mut echo = Vec::new();
     tokio::time::timeout(Duration::from_secs(5), async {
         while !echo.windows(10).any(|w| w == b"ECHO:hello") {
@@ -274,10 +277,9 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
 #[tokio::test]
 async fn active_shell_receives_multi_megabyte_output_complete() {
     const TOTAL: usize = 8 * 1024 * 1024;
-    let done = Arc::new(Notify::new());
     let port = start_server(FloodMode::Finite {
         total_bytes: TOTAL,
-        done,
+        done: Arc::new(Notify::new()),
     })
     .await;
     let session = connect(client_config(port), Verifier::accepting())

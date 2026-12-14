@@ -1,10 +1,11 @@
-use tauri::State;
+use tauri::AppHandle;
 
-use crate::state::AppState;
+use crate::state::state;
 
 #[tauri::command]
 #[specta::specta]
-pub async fn terminal_ack(state: State<'_, AppState>, session_id: String, bytes: u32) {
+pub async fn terminal_ack(app: AppHandle, session_id: String, bytes: u32) {
+    let state = state(&app);
     let bytes = bytes as usize;
     if let Some(live) = state.ssh.find(&session_id) {
         live.credits.release(bytes);
