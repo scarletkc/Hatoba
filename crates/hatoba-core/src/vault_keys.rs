@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use serde::Serialize;
 use zeroize::Zeroizing;
 
@@ -12,6 +10,7 @@ use crate::model::{Item, SETTINGS_ID, Settings, new_id};
 use crate::recovery::RecoveryCode;
 use crate::store::{ItemRow, KeyMeta, StoreOps, meta};
 use crate::vault::{Unlocked, Vault, decode_envelope_stripped_with_cipher, seal_item};
+use crate::vault_items::ItemMap;
 
 const VAULT_CHECK_PLAINTEXT: &[u8] = b"hatoba vault check v1";
 
@@ -313,14 +312,14 @@ impl Vault {
         let items = self.load_items(&vault_key)?;
         self.arm_pin(&vault_key);
         // Replacing `Some(old)` drops it, which wipes it.
-        self.unlocked = Some(Unlocked::new(vault_key, items));
+        self.unlocked = Some(Unlocked { vault_key, items });
         Ok(())
     }
 
-    fn load_items(&self, key: &[u8; 32]) -> Result<BTreeMap<String, Item>> {
+    fn load_items(&self, key: &[u8; 32]) -> Result<ItemMap> {
         let mut rows = self.store.live_item_envelopes()?;
         if rows.is_empty() {
-            return Ok(BTreeMap::new());
+            return Ok(ItemMap::new());
         }
         let cipher = crypto::VaultCipher::new(key);
         let threads = std::thread::available_parallelism()
@@ -328,7 +327,7 @@ impl Vault {
             .unwrap_or(1);
         const PARALLEL_THRESHOLD: usize = 64;
         if threads <= 1 || rows.len() < PARALLEL_THRESHOLD {
-            let mut items = BTreeMap::new();
+            let mut items = ItemMap::new();
             let mut scratch = Zeroizing::new(Vec::new());
             for (id, env) in rows {
                 match decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch) {
@@ -374,7 +373,7 @@ impl Vault {
                 .collect()
         });
 
-        let mut items = BTreeMap::new();
+        let mut items = ItemMap::new();
         for chunk in decoded_chunks {
             for (id, item) in chunk {
                 items.insert(id, item);
@@ -900,12 +899,7 @@ mod tests {
                 }),
             )
             .unwrap();
-        assert!(
-            vault
-                .unlocked
-                .as_ref()
-                .is_some_and(|u| !u.items().is_empty())
-        );
+        assert!(vault.unlocked.as_ref().is_some_and(|u| !u.items.is_empty()));
         vault.lock();
         assert!(vault.unlocked.is_none(), "key and item map are dropped");
         assert_eq!(vault.items().count(), 0);

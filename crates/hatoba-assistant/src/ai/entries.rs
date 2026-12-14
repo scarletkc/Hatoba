@@ -149,7 +149,7 @@ pub(super) struct CachedEntries {
 impl CachedEntries {
     pub(super) fn load(v: &Vault, conversation_id: &str) -> AppResult<Self> {
         let entries = Entries::load(v, conversation_id)?;
-        let stamp = v.ai_entries_stamp(conversation_id);
+        let stamp = v.ai_entries_stamp();
         Ok(Self { entries, stamp })
     }
 
@@ -157,15 +157,17 @@ impl CachedEntries {
         Self { entries, stamp }
     }
 
-    /// Reuses cached entries when the conversation's parts are unchanged, loads only strictly
-    /// newer appended entries when no earlier part changed, and reloads whole otherwise.
+    /// Reuses cached entries when no message part changed, reads only the entries after the last
+    /// one it holds when every change was an append, and reloads whole otherwise.
     pub(super) fn sync(&mut self, v: &Vault, conversation_id: &str) -> AppResult<()> {
-        let now = v.ai_entries_stamp(conversation_id);
-        if now.version == self.stamp.version {
+        let now = v.ai_entries_stamp();
+        if now == self.stamp {
             return Ok(());
         }
+        // Past the last entry held rather than the newest header: an entry that was incomplete
+        // or unreadable when the cache was loaded is read again.
         if now.rewrite_version == self.stamp.rewrite_version
-            && let Some(cursor) = self.stamp.last_entry_id.as_deref()
+            && let Some(cursor) = self.entries.ids.last()
         {
             let added = Entries::load_after(v, conversation_id, cursor)?;
             self.entries.extend(added);

@@ -278,7 +278,7 @@ impl AiManager {
         };
         let mut cancelled = self.stop_locked_with(v, &id, &mut entries);
         *stored |= !cancelled.is_empty();
-        let stamp = v.ai_entries_stamp(&id);
+        let stamp = v.ai_entries_stamp();
         // The entries before the new message, and the host the context came from before
         // the entries an edit deletes, as their earliest host_change note names it.
         let mut came_from = None;
@@ -428,14 +428,14 @@ impl AiManager {
         let was_fresh = opened
             .cached
             .as_ref()
-            .is_some_and(|c| c.stamp.version == v.ai_entries_stamp(&id).version);
+            .is_some_and(|c| c.stamp == v.ai_entries_stamp());
         if let Some(edit) = &opened.plan.edit {
             delete_edited(&mut v, &id, &edit.entry_id, edit.summary_before.as_deref())?;
             // The deleted entries held what the model read of files.
             self.0.seen.forget(&id);
             *changed = true;
             if was_fresh {
-                let stamp = v.ai_entries_stamp(&id);
+                let stamp = v.ai_entries_stamp();
                 if let Some(cached) = opened.cached.as_mut() {
                     cached.truncate_from(&edit.entry_id, stamp);
                 }
@@ -543,7 +543,7 @@ impl AiManager {
                     None => find_conversation(v, &id)?,
                 };
                 let cached = if is_new {
-                    CachedEntries::from_parts(Entries::empty(), v.ai_entries_stamp(&id))
+                    CachedEntries::from_parts(Entries::empty(), v.ai_entries_stamp())
                 } else {
                     match cached.take() {
                         Some(mut c) => {
@@ -606,7 +606,7 @@ impl AiManager {
         };
         let entry_id = append(v, &id, &entry)?;
         let user_entry = entry_view(&entry_id, &entry);
-        cached.push(entry_id, entry, v.ai_entries_stamp(&id));
+        cached.push(entry_id, entry, v.ai_entries_stamp());
         let before = conversation.clone();
         // The conversation keeps the level of its last message.
         conversation.effort = turn.context.effort.map(Into::into);
@@ -703,7 +703,7 @@ impl AiManager {
             *stored = true;
         }
         let compact = compaction_before(&v, &context, &entries.list[from..], "", 0);
-        let stamp = v.ai_entries_stamp(conversation_id);
+        let stamp = v.ai_entries_stamp();
         let turn = self.register(conversation_id, context, server_id, sink);
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });

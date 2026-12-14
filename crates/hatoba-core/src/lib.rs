@@ -19,6 +19,7 @@ mod vault_ai;
 mod vault_cascade;
 mod vault_conflicts;
 mod vault_history;
+mod vault_items;
 mod vault_keys;
 mod vault_local;
 pub mod vault_order;

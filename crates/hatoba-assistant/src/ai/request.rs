@@ -73,7 +73,7 @@ fn prepare_locked(
     let cancelled = cancel_open_calls(v, conversation_id, &mut cached.entries, HashMap::new())?;
     if !cancelled.is_empty() {
         *stored = true;
-        cached.stamp = v.ai_entries_stamp(conversation_id);
+        cached.stamp = v.ai_entries_stamp();
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }

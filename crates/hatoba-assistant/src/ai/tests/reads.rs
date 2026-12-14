@@ -300,3 +300,19 @@ async fn cached_entries_sync_and_load_open_handle_appends_and_rewrites() {
     cached.sync(&v, &conv).unwrap();
     assert!(cached.entries.list.is_empty());
 }
+
+#[tokio::test]
+async fn cached_entries_reload_after_a_lock_and_unlock() {
+    let f = Fixture::new(vec![]).await;
+    let (conv, first_user, _) = seed_history(&f, 1);
+    let mut v = lock(&f.vault);
+    let mut cached = CachedEntries::load(&v, &conv).unwrap();
+    let reply = cached.entries.ids[1].clone();
+    v.ai_delete_entries_from(&conv, &reply).unwrap();
+    v.lock();
+    v.unlock(PW).unwrap();
+    let extra = append(&mut v, &conv, &AiEntry::user(100, manual("extra"))).unwrap();
+
+    cached.sync(&v, &conv).unwrap();
+    assert_eq!(cached.entries.ids, [first_user, extra]);
+}
