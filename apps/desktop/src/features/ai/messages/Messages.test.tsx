@@ -15,11 +15,12 @@ const { noteBlock } = await import("@/lib/ai/attachments");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const catalog = useAi.getState().catalog;
 let unmount: (() => void) | null = null;
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
-  useAi.setState({ slots: {} });
+  useAi.setState({ slots: {}, catalog });
 });
 
 function mount(slot: Slot): HTMLDivElement {
@@ -464,29 +465,60 @@ describe("following the bottom", () => {
     state,
   });
 
-  it("keeps an idle list at the bottom when a revert changes the height of its last block", () => {
-    const host = mount({ ...slot([user, editing, wrote]), fileChanges: [change("written")] });
+  function measured(host: HTMLDivElement, start: number) {
     // jsdom lays nothing out: the list's heights come from here, and its scroll position is clamped to them.
     const list = host.firstElementChild as HTMLDivElement;
-    let content = 500;
-    let top = 0;
+    const size = { content: start, top: start - 100 };
     Object.defineProperties(list, {
-      scrollHeight: { get: () => content },
+      scrollHeight: { get: () => size.content },
       clientHeight: { get: () => 100 },
       scrollTop: {
-        get: () => top,
+        get: () => size.top,
         set: (v: number) => {
-          top = Math.max(0, Math.min(v, content - 100));
+          size.top = Math.max(0, Math.min(v, size.content - 100));
         },
       },
     });
+    return size;
+  }
 
-    content = 600;
+  it("keeps an idle list at the bottom when a revert changes the height of its last block", () => {
+    const host = mount({ ...slot([user, editing, wrote]), fileChanges: [change("written")] });
+    const size = measured(host, 500);
+
+    size.content = 600;
     act(() => patchSlot("home", { reverting: true }));
-    expect(list.scrollTop).toBe(500);
+    expect(size.top).toBe(500);
 
-    content = 700;
+    size.content = 700;
     act(() => patchSlot("home", { reverting: false, fileChanges: [change("reverted")] }));
-    expect(list.scrollTop).toBe(600);
+    expect(size.top).toBe(600);
+  });
+
+  it("keeps an idle list at the bottom when Text Size changes", () => {
+    const host = mount(slot([user, editing, wrote]));
+    const size = measured(host, 500);
+
+    size.content = 650;
+    act(() =>
+      useAi.setState((st) => ({
+        catalog: {
+          ...st.catalog,
+          settings: {
+            default_model: null,
+            default_effort: null,
+            search_provider_id: null,
+            native_search: true,
+            builtin_skill_enabled: true,
+            custom_instructions: "",
+            send_terminal_screen: true,
+            memory: true,
+            text_size: 16,
+            judge_model: null,
+          },
+        },
+      })),
+    );
+    expect(size.top).toBe(550);
   });
 });

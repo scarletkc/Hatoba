@@ -114,6 +114,9 @@ export const MessageList = memo(function MessageList({
   const running = !!turn || remoteRunning;
   const pending = usePendingLine(turn, remoteRunning, mcpOff);
   const bottom = useFollowBottom(ref, running);
+  // Text Size reflows every message in a list that may keep its own size, so it renders the list to keep it
+  // at the bottom.
+  useAi((st) => st.catalog.settings?.text_size);
 
   const results = useMemo(() => {
     const map = new Map<string, ToolEntry>();
