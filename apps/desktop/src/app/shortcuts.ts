@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { focusOwner } from "@hatoba/ui";
 import type { Platform } from "@/lib/platform";
 
 export type ShortcutAction =
@@ -78,8 +79,7 @@ export function isAppShortcut(e: KeyboardEvent, platform: Platform): boolean {
 export function useShortcuts(platform: Platform, handler: (action: ShortcutAction) => void) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const inTerminal = !!target?.closest?.(".xterm");
+      const inTerminal = !!focusOwner(e.target as Element | null)?.closest?.(".xterm");
       const action = matchShortcut(e, platform, inTerminal);
       if (!action) return;
       e.preventDefault();

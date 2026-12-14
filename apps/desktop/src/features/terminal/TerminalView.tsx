@@ -98,16 +98,19 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const areaRef = useRef<HTMLDivElement>(null);
 
   const connected = tab.status === "connected";
+  const closeMenu = menu.close;
   const closeForwards = forwardsMenu.close;
   const closeStats = statsMenu.close;
   useEffect(() => {
-    // A popover must not outlive its tab being visible / connected.
+    // A popover must not outlive its tab being visible / connected, nor a menu its tab being visible: the
+    // menu would stay over the next tab and keep the keys for this one.
+    if (!active) closeMenu();
     if (!active || !connected) {
       closeForwards();
       closeStats();
       setListOpen(false);
     }
-  }, [active, connected, closeForwards, closeStats]);
+  }, [active, connected, closeMenu, closeForwards, closeStats]);
 
   // A saved host remembers the switch on this device; a quick connection keeps it for the tab.
   const statsOn = host ? host.show_stats : info.statsOn;
