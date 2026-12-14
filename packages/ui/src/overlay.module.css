@@ -355,6 +355,13 @@
   text-wrap: pretty;
 }
 
+/* Text that went through WordBreaks: lines break only between words, in every language. Not for elements without its
+   <wbr>s, whose CJK keep-all would leave with no break at all. A word wider than the line still breaks. */
+.dialogText {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 .dialogActions {
   display: flex;
   align-items: center;
