@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { Button, Icon, controlStyles } from "./controls";
 import { cx } from "./cx";
+import { WordBreaks } from "./layout";
 import o from "./overlay.module.css";
 import { useUiStrings } from "./strings";
 
@@ -505,9 +506,15 @@ export function Dialog({
       <div role="alertdialog" aria-modal className={o.dialog} style={width ? { width } : undefined}>
         <div className={o.dialogHead}>
           {icon && <Icon name={icon} size={20} color={iconColor ?? "var(--accent)"} />}
-          <div className={o.dialogTitle}>{title}</div>
+          <div className={cx(o.dialogTitle, o.dialogText)}>
+            <WordBreaks>{title}</WordBreaks>
+          </div>
         </div>
-        {body && <div className={o.dialogBody}>{body}</div>}
+        {body && (
+          <div className={cx(o.dialogBody, typeof body === "string" && o.dialogText)}>
+            <WordBreaks>{body}</WordBreaks>
+          </div>
+        )}
         {children}
         <div className={o.dialogActions}>{actions}</div>
       </div>

@@ -1,4 +1,4 @@
-import { confirm } from "@hatoba/ui";
+import { WordBreaks, confirm, overlayStyles } from "@hatoba/ui";
 import { t } from "@/i18n";
 import s from "./paste.module.css";
 
@@ -17,7 +17,9 @@ export function confirmMultilinePaste(text: string): Promise<boolean> {
     icon: "clipboard-text",
     body: (
       <>
-        <div>{t("terminal.paste.body", { n: lines.length })}</div>
+        <div className={overlayStyles.dialogText}>
+          <WordBreaks>{t("terminal.paste.body", { n: lines.length })}</WordBreaks>
+        </div>
         <pre className={`${s.preview} selectable`}>
           {shown.join("\n")}
           {hidden > 0 && <span className={s.more}>{`\n${t("terminal.paste.more", { n: hidden })}`}</span>}

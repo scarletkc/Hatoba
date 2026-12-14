@@ -1,4 +1,16 @@
-import { Button, Card, Group, LinkButton, StatusLine, Switch, confirm, toast, type StatusTone } from "@hatoba/ui";
+import {
+  Button,
+  Card,
+  Group,
+  LinkButton,
+  StatusLine,
+  Switch,
+  WordBreaks,
+  confirm,
+  overlayStyles,
+  toast,
+  type StatusTone,
+} from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
@@ -7,6 +19,7 @@ import { Markdown } from "@/features/ai/messages/Markdown";
 import { copyText } from "@/features/keys/clipboard";
 import { formatBytes, formatDate, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError, AvailableUpdate, PackageManager, UpdateProgress } from "@/ipc/types";
+import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, WEBSITE_URL, bugReportUrl } from "@/lib/github";
 import { useTransfers } from "@/session/transfers";
@@ -92,10 +105,14 @@ export async function confirmInstall(t: T, target: AvailableUpdate) {
       body: (
         <>
           {sessions > 0 && (
-            <span className={s.consequence}>{t("settings.about.install.sessions", { n: sessions })}</span>
+            <span className={cx(s.consequence, overlayStyles.dialogText)}>
+              <WordBreaks>{t("settings.about.install.sessions", { n: sessions })}</WordBreaks>
+            </span>
           )}
           {transfers > 0 && (
-            <span className={s.consequence}>{t("settings.about.install.transfers", { n: transfers })}</span>
+            <span className={cx(s.consequence, overlayStyles.dialogText)}>
+              <WordBreaks>{t("settings.about.install.transfers", { n: transfers })}</WordBreaks>
+            </span>
           )}
         </>
       ),

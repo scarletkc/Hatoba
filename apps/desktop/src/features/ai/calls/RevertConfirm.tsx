@@ -1,4 +1,4 @@
-import { confirm } from "@hatoba/ui";
+import { WordBreaks, confirm, overlayStyles } from "@hatoba/ui";
 import { t, useT } from "@/i18n";
 import type { AiFileChange, AiFilePreview } from "@/ipc/types";
 import { FileChange } from "./FileChange";
@@ -26,7 +26,9 @@ function RevertBody({ change, preview }: { change: AiFileChange; preview: AiFile
           <FileChange state={{ preview: back, loading: false, failure: null }} />
         </div>
       )}
-      <div>{tr(change.created ? "ai.revert.deleteBody" : "ai.revert.hint")}</div>
+      <div className={overlayStyles.dialogText}>
+        <WordBreaks>{tr(change.created ? "ai.revert.deleteBody" : "ai.revert.hint")}</WordBreaks>
+      </div>
     </div>
   );
 }
