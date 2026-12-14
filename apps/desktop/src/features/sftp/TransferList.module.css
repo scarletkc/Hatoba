@@ -60,13 +60,15 @@
   border-radius: var(--radius-mark);
   background: var(--fill2);
   overflow: hidden;
+  isolation: isolate;
 }
 
 .fill {
+  width: 100%;
   height: 100%;
   border-radius: var(--radius-mark);
   background: var(--accent);
-  transition: width var(--motion-base) var(--ease-out);
+  transition: transform var(--motion-base) var(--ease-out);
 }
 
 .fillFailed {

@@ -124,18 +124,7 @@ export function LinkButton({
   );
 }
 
-export function IconButton({
-  icon,
-  label,
-  active,
-  size,
-  fill,
-  small,
-  danger,
-  className,
-  type = "button",
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon: string;
   label: string;
   active?: boolean;
@@ -143,9 +132,15 @@ export function IconButton({
   fill?: boolean;
   small?: boolean;
   danger?: boolean;
-}) {
+}
+
+export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
+  { icon, label, active, size, fill, small, danger, className, type = "button", ...rest },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type={type}
       aria-label={label}
       title={label}
@@ -161,7 +156,7 @@ export function IconButton({
       <Icon name={icon} size={size} fill={fill} />
     </button>
   );
-}
+});
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   mono?: boolean;

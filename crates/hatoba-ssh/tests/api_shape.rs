@@ -42,6 +42,7 @@ fn futures_are_send() {
         assert_send(&s.open_stats(std::time::Duration::from_secs(2)));
         assert_send(&s.disconnect());
         assert_send(&s.closed());
+        assert_send(&s.wait_latency_ms());
         assert_send(&s.local_forward(LocalForward {
             bind_address: String::new(),
             bind_port: 0,

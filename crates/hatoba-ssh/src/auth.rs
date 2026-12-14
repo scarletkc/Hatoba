@@ -95,7 +95,8 @@ pub(crate) async fn authenticate(
             passphrase,
         } => {
             let key =
-                keys::load_for_auth(openssh.as_str(), passphrase.as_ref().map(|p| p.as_str()))?;
+                keys::load_for_auth(openssh.as_str(), passphrase.as_ref().map(|p| p.as_str()))
+                    .await?;
             let key = Arc::new(key);
             let hash = if key.algorithm().is_rsa() {
                 handle.best_supported_rsa_hash().await?.flatten()

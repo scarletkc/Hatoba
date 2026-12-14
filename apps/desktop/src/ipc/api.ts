@@ -61,10 +61,16 @@ let impl: Promise<HatobaApi> | null = null;
 
 /** Cached promise so concurrent first calls share one backend instance. */
 function load(): Promise<HatobaApi> {
-  impl ??= isTauri()
-    ? import("./tauri").then((m) => m.createTauriApi())
-    : import("./mock").then((m) => m.createMockApi());
-  return impl;
+  if (isTauri()) {
+    impl ??= import("./tauri").then((m) => m.createTauriApi());
+    return impl;
+  }
+  // Keep the browser mock and its built-in skill markdowns out of desktop production builds.
+  if (import.meta.env.DEV || import.meta.env.MODE === "demo") {
+    impl ??= import("./mock").then((m) => m.createMockApi());
+    return impl;
+  }
+  throw appError("internal", "Tauri IPC is unavailable outside the desktop app; use dev or demo mode in a browser.");
 }
 
 /** Calls are forwarded lazily so the Tauri or mock implementation is chosen at runtime. */
