@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AiAutoVerdict, AiEntryView, AiFinish, AiToolCall } from "@/ipc/types";
+import type { AiAutoVerdict, AiEntryView, AiFileChange, AiFinish, AiToolCall } from "@/ipc/types";
 import type { Slot } from "../store";
 import type { CallInfo } from "../turn";
 
@@ -9,7 +9,7 @@ import type { CallInfo } from "../turn";
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
 const { MessageList } = await import("./Messages");
-const { blankSlot, useAi } = await import("../store");
+const { blankSlot, patchSlot, useAi } = await import("../store");
 const { newTurn } = await import("../turn");
 const { noteBlock } = await import("@/lib/ai/attachments");
 
@@ -438,5 +438,55 @@ describe("calls that run together", () => {
     expect(chips[0]).toContain("Running");
     expect(chips[1]).not.toContain("Running");
     expect(chips[2]).toContain("Queued");
+  });
+});
+
+describe("following the bottom", () => {
+  const editing: AiEntryView = {
+    ...(reply("tool_calls") as Extract<AiEntryView, { role: "assistant" }>),
+    tool_calls: [{ id: "call_1", name: "write_file", arguments: JSON.stringify({ path: "/etc/motd", content: "hi" }) }],
+  };
+  const wrote: AiEntryView = {
+    role: "tool",
+    entry_id: "t1",
+    created_at: 0,
+    tool_call_id: "call_1",
+    status: "ok",
+    content: "Wrote /etc/motd",
+    auto: null,
+  };
+  const change = (state: AiFileChange["state"]): AiFileChange => ({
+    response_id: "a1",
+    tool_call_id: "call_1",
+    server: "root@localhost:22",
+    path: "/etc/motd",
+    created: false,
+    state,
+  });
+
+  it("keeps an idle list at the bottom when a revert changes the height of its last block", () => {
+    const host = mount({ ...slot([user, editing, wrote]), fileChanges: [change("written")] });
+    // jsdom lays nothing out: the list's heights come from here, and its scroll position is clamped to them.
+    const list = host.firstElementChild as HTMLDivElement;
+    let content = 500;
+    let top = 0;
+    Object.defineProperties(list, {
+      scrollHeight: { get: () => content },
+      clientHeight: { get: () => 100 },
+      scrollTop: {
+        get: () => top,
+        set: (v: number) => {
+          top = Math.max(0, Math.min(v, content - 100));
+        },
+      },
+    });
+
+    content = 600;
+    act(() => patchSlot("home", { reverting: true }));
+    expect(list.scrollTop).toBe(500);
+
+    content = 700;
+    act(() => patchSlot("home", { reverting: false, fileChanges: [change("reverted")] }));
+    expect(list.scrollTop).toBe(600);
   });
 });

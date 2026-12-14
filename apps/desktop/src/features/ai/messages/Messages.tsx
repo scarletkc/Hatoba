@@ -113,17 +113,7 @@ export const MessageList = memo(function MessageList({
   // and until then the list follows what grows in it on its own.
   const running = !!turn || remoteRunning;
   const pending = usePendingLine(turn, remoteRunning, mcpOff);
-  const bottom = useFollowBottom(ref, running, [
-    entries,
-    turn,
-    outcome,
-    remoteRunning,
-    compacting,
-    loading,
-    effortIgnored,
-    side,
-    pending,
-  ]);
+  const bottom = useFollowBottom(ref, running);
 
   const results = useMemo(() => {
     const map = new Map<string, ToolEntry>();

@@ -40,11 +40,7 @@ export interface FollowBottom {
  * own (a diff that loads into an approval card) is followed too; otherwise only what a render adds and
  * changes to the list's own size are, so a block the user opens at the bottom opens downward.
  */
-export function useFollowBottom(
-  ref: RefObject<HTMLElement | null>,
-  live: boolean,
-  deps?: readonly unknown[],
-): FollowBottom {
+export function useFollowBottom(ref: RefObject<HTMLElement | null>, live: boolean): FollowBottom {
   const follow = useRef(true);
   const top = useRef(0);
   const liveNow = useRef(live);
@@ -98,14 +94,8 @@ export function useFollowBottom(
     };
   }, [ref, pin]);
 
-  const lastDeps = useRef<readonly unknown[] | undefined>(undefined);
   useLayoutEffect(() => {
     liveNow.current = live;
-    if (deps) {
-      const prev = lastDeps.current;
-      lastDeps.current = deps;
-      if (prev && prev.length === deps.length && prev.every((v, i) => Object.is(v, deps[i]))) return;
-    }
     pin();
   });
 

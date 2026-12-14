@@ -41,16 +41,7 @@ import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
 import { chats, conversationModel, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import {
-  blankSlot,
-  getSlot,
-  patchDraft,
-  patchSlot,
-  slotGeneration,
-  slotOf,
-  useAi,
-  type QueuedMessage,
-} from "../store";
+import { blankSlot, getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
 

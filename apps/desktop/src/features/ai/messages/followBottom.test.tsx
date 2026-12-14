@@ -60,19 +60,9 @@ vi.stubGlobal(
 );
 
 let bottom: FollowBottom;
-function List({
-  content,
-  live,
-  deps,
-  items = 1,
-}: {
-  content: number;
-  live: boolean;
-  deps?: readonly unknown[];
-  items?: number;
-}) {
+function List({ content, live, items = 1 }: { content: number; live: boolean; items?: number }) {
   const ref = useRef<HTMLDivElement>(null);
-  bottom = useFollowBottom(ref, live, deps);
+  bottom = useFollowBottom(ref, live);
   return (
     <div
       ref={ref}
@@ -210,37 +200,31 @@ describe("following the bottom of the conversation", () => {
     expect(list.scrollTop).toBe(700);
   });
 
-  it("tracks added and removed children via MutationObserver and skips pinning when deps are unchanged", async () => {
+  it("watches the children a render adds, and stops watching those it removes", async () => {
     observed.length = 0;
     unobserved.length = 0;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
-    act(() => root!.render(<List content={500} live deps={[1]} items={2} />));
+    act(() => root!.render(<List content={500} live items={2} />));
     const list = host.firstElementChild as HTMLDivElement;
     expect(list.scrollTop).toBe(400);
-    // Container + 4 initial children (2 <p>, <textarea>, <div.inner>).
+    // The list and its four children: two replies, the textarea and the inner box.
     expect(observed).toHaveLength(5);
 
     observed.length = 0;
-    unobserved.length = 0;
-    // Re-rendering with equal deps neither re-observes children nor re-pins.
-    act(() => root!.render(<List content={700} live deps={[1]} items={2} />));
+    act(() => root!.render(<List content={700} live items={2} />));
     await act(() => Promise.resolve());
     expect(observed).toHaveLength(0);
-    expect(unobserved).toHaveLength(0);
-    expect(list.scrollTop).toBe(400);
-
-    // Changing deps pins, and adding a child observes only that new child.
-    act(() => root!.render(<List content={700} live deps={[2]} items={3} />));
-    await act(() => Promise.resolve());
     expect(list.scrollTop).toBe(600);
+
+    act(() => root!.render(<List content={700} live items={3} />));
+    await act(() => Promise.resolve());
     expect(observed).toHaveLength(1);
     expect(unobserved).toHaveLength(0);
 
-    // Removing a child unobserves only the removed child.
     observed.length = 0;
-    act(() => root!.render(<List content={700} live deps={[3]} items={1} />));
+    act(() => root!.render(<List content={700} live items={1} />));
     await act(() => Promise.resolve());
     expect(observed).toHaveLength(0);
     expect(unobserved).toHaveLength(2);
