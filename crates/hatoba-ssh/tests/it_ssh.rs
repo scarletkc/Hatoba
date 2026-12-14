@@ -279,7 +279,7 @@ async fn shell_round_trip_resize_and_exit() {
             .await
             .expect("event")
         {
-            Some(ShellEvent::Data(_)) => {}
+            Some(ShellEvent::Data(_) | ShellEvent::Skipped(_)) => {}
             Some(ShellEvent::Closed {
                 exit_status,
                 reason,
