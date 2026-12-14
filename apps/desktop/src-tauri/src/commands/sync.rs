@@ -17,7 +17,7 @@ use crate::dto::{
     VaultLockedEvent,
 };
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::state::AppState;
+use crate::state::{AppState, blocking};
 use crate::sync::{self, Trigger, device_info};
 
 /// The D1 API token goes to the credential store only once the setup succeeds.
@@ -73,8 +73,10 @@ pub(crate) fn persist(
 
 #[tauri::command]
 #[specta::specta]
-pub fn sync_status(app: AppHandle) -> SyncStatus {
-    sync::status(&app)
+pub async fn sync_status(app: AppHandle) -> SyncStatus {
+    tauri::async_runtime::spawn_blocking(move || sync::status(&app))
+        .await
+        .expect("sync_status task panicked")
 }
 
 #[tauri::command]
@@ -300,22 +302,30 @@ pub async fn sync_check_worker(app: AppHandle) {
 
 #[tauri::command]
 #[specta::specta]
-pub fn sync_dismiss_worker_update(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
-    if let Some(bundled) = sync::bundled_version() {
-        state.vault().set_worker_update_dismissed(&bundled)?;
-    }
-    sync::emit_status(&app);
-    Ok(())
+pub async fn sync_dismiss_worker_update(app: AppHandle) -> AppResult<()> {
+    blocking(move || {
+        if let Some(bundled) = sync::bundled_version() {
+            crate::state::state(&app)
+                .vault()
+                .set_worker_update_dismissed(&bundled)?;
+        }
+        sync::emit_status(&app);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn sync_set_auto(app: AppHandle, state: State<'_, AppState>, enabled: bool) {
-    state.sync.set_auto(enabled);
-    sync::emit_status(&app);
-    if enabled {
-        sync::trigger(&app, Trigger::Manual);
-    }
+pub async fn sync_set_auto(app: AppHandle, enabled: bool) {
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        crate::state::state(&app).sync.set_auto(enabled);
+        sync::emit_status(&app);
+        if enabled {
+            sync::trigger(&app, Trigger::Manual);
+        }
+    })
+    .await;
 }
 
 /// The connection ends first, and its running round stops before the saved settings are cleared, so
@@ -611,47 +621,51 @@ fn conflict_view(c: &ConflictEntry, hosts: &dyn Fn(&str) -> Option<String>) -> C
 
 #[tauri::command]
 #[specta::specta]
-pub fn sync_conflicts(state: State<'_, AppState>) -> AppResult<Vec<ConflictView>> {
-    state.with_unlocked(|v| {
-        let names: std::collections::HashMap<String, String> = v
-            .hosts()
-            .into_iter()
-            .map(|(id, h)| (id, h.name))
-            .chain(v.proxies().into_iter().map(|(id, p)| (id, p.name)))
-            .chain(v.telnet_hosts().into_iter().map(|(id, h)| (id, h.name)))
-            .collect();
-        let lookup = |id: &str| names.get(id).cloned();
-        Ok(v.conflicts(true)?
-            .iter()
-            .map(|c| conflict_view(c, &lookup))
-            .collect())
-    })
+pub async fn sync_conflicts(state: State<'_, AppState>) -> AppResult<Vec<ConflictView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let names: std::collections::HashMap<String, String> = v
+                .hosts()
+                .into_iter()
+                .map(|(id, h)| (id, h.name))
+                .chain(v.proxies().into_iter().map(|(id, p)| (id, p.name)))
+                .chain(v.telnet_hosts().into_iter().map(|(id, h)| (id, h.name)))
+                .collect();
+            let lookup = |id: &str| names.get(id).cloned();
+            Ok(v.conflicts(true)?
+                .iter()
+                .map(|c| conflict_view(c, &lookup))
+                .collect())
+        })
+        .await
 }
 
 /// `keep`: accept the automatic resolution. `restore`: re-apply the losing version as a new edit.
 #[tauri::command]
 #[specta::specta]
-pub fn sync_conflict_resolve(
+pub async fn sync_conflict_resolve(
     app: AppHandle,
-    state: State<'_, AppState>,
     id: i64,
     action: ConflictAction,
 ) -> AppResult<()> {
-    state.with_unlocked(|v| {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| {
+            if action == ConflictAction::Restore {
+                v.restore_conflict_loser(id)?;
+            }
+            v.mark_conflict_reviewed(id)?;
+            Ok(())
+        })?;
         if action == ConflictAction::Restore {
-            v.restore_conflict_loser(id)?;
+            sync::local_change(&app);
+            // A restored forward rule renames, or stops, where it runs.
+            crate::connection::rules_changed(&app);
+        } else {
+            sync::emit_status(&app);
         }
-        v.mark_conflict_reviewed(id)?;
         Ok(())
-    })?;
-    if action == ConflictAction::Restore {
-        sync::local_change(&app);
-        // A restored forward rule renames, or stops, where it runs.
-        crate::connection::rules_changed(&app);
-    } else {
-        sync::emit_status(&app);
-    }
-    Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]

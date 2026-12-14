@@ -6,21 +6,26 @@ use crate::dto::{
 };
 use crate::error::{AppError, AppResult};
 use crate::platform;
-use crate::state::AppState;
+use crate::state::{AppState, blocking};
 use crate::{notification, tray, update};
 
 #[tauri::command]
 #[specta::specta]
-pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
-    AppInfo {
-        version: app.package_info().version.to_string(),
-        platform: platform::platform(),
-        mica: state.mica,
-        local_user: platform::system::default_user(),
-        device_name: platform::system::device_name(),
-        package_manager: update::package_manager(&app),
-        zoom: platform::window::current_zoom(),
-    }
+pub async fn app_info(app: AppHandle) -> AppInfo {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = crate::state::state(&app);
+        AppInfo {
+            version: app.package_info().version.to_string(),
+            platform: platform::platform(),
+            mica: state.mica,
+            local_user: platform::system::default_user(),
+            device_name: platform::system::device_name(),
+            package_manager: update::package_manager(&app),
+            zoom: platform::window::current_zoom(),
+        }
+    })
+    .await
+    .expect("app_info task panicked")
 }
 
 #[tauri::command]
@@ -89,18 +94,21 @@ const TEXT_EXTENSIONS: [&str; 3] = ["txt", "md", "json"];
 
 #[tauri::command]
 #[specta::specta]
-pub fn save_text_file(path: String, contents: String) -> AppResult<()> {
-    let path = std::path::PathBuf::from(path);
-    // Only plain-text files at an absolute, user-chosen location: this command is not a general
-    // file-write primitive for the WebView.
-    if !path.is_absolute() || path.is_dir() || !is_text_file(&path) {
-        return Err(AppError::invalid(
-            "path",
-            "choose a .txt, .md or .json file location",
-        ));
-    }
-    std::fs::write(&path, contents)?;
-    Ok(())
+pub async fn save_text_file(path: String, contents: String) -> AppResult<()> {
+    blocking(move || {
+        let path = std::path::PathBuf::from(path);
+        // Only plain-text files at an absolute, user-chosen location: this command is not a
+        // general file-write primitive for the WebView.
+        if !path.is_absolute() || path.is_dir() || !is_text_file(&path) {
+            return Err(AppError::invalid(
+                "path",
+                "choose a .txt, .md or .json file location",
+            ));
+        }
+        std::fs::write(&path, contents)?;
+        Ok(())
+    })
+    .await
 }
 
 fn is_text_file(path: &std::path::Path) -> bool {

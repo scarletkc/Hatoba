@@ -503,7 +503,7 @@ pub fn emit_status(app: &AppHandle) {
 
 fn conflict_suffix(app: &AppHandle) -> &'static str {
     use crate::dto::Language;
-    let lang = match crate::commands::settings::prefs_get(state(app)).map(|p| p.language) {
+    let lang = match crate::prefs::read(&state(app).vault()).map(|p| p.language) {
         Ok(Language::ZhCn) => "zh-cn".to_owned(),
         Ok(Language::ZhTw) => "zh-tw".to_owned(),
         Ok(Language::Ja) => "ja".to_owned(),

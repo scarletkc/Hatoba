@@ -10,14 +10,14 @@ use crate::state::AppState;
 /// In place of the page's earlier watch. Hosts both watches read keep their connections.
 #[tauri::command]
 #[specta::specta]
-pub fn dashboard_watch(
+pub async fn dashboard_watch(
     app: AppHandle,
     state: State<'_, AppState>,
     host_ids: Vec<String>,
     interval_secs: u32,
     channel: Channel<DashboardEvent>,
 ) -> AppResult<u64> {
-    drop(state.require_unlocked()?);
+    state.with_unlocked_blocking(|_| Ok(())).await?;
     let sink = Arc::new(move |event| channel.send(event).is_ok());
     Ok(state.dashboard.watch(&app, &host_ids, interval_secs, sink))
 }

@@ -34,12 +34,17 @@ fn is_item_id(id: &str) -> bool {
 /// `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id (`LocalShellView.id`).
 #[tauri::command]
 #[specta::specta]
-pub fn command_history_list(state: State<'_, AppState>, owner: String) -> AppResult<Vec<String>> {
+pub async fn command_history_list(
+    state: State<'_, AppState>,
+    owner: String,
+) -> AppResult<Vec<String>> {
     check_owner(&owner)?;
-    state.with_unlocked(|v| {
-        let mut commands = v.command_history(&owner)?;
-        Ok(std::mem::take(&mut *commands))
-    })
+    state
+        .with_unlocked_blocking(move |v| {
+            let mut commands = v.command_history(&owner)?;
+            Ok(std::mem::take(&mut *commands))
+        })
+        .await
 }
 
 /// A command already there moves up, and past 1,000 commands the oldest goes. Nothing is kept for a
@@ -48,36 +53,42 @@ pub fn command_history_list(state: State<'_, AppState>, owner: String) -> AppRes
 /// here.
 #[tauri::command]
 #[specta::specta]
-pub fn command_history_add(
+pub async fn command_history_add(
     state: State<'_, AppState>,
     owner: String,
     command: String,
 ) -> AppResult<()> {
     check_owner(&owner)?;
-    state.with_unlocked(|v| {
-        v.command_history_add(&owner, &command)?;
-        Ok(())
-    })
+    state
+        .with_unlocked_blocking(move |v| {
+            v.command_history_add(&owner, &command)?;
+            Ok(())
+        })
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn command_history_remove(
+pub async fn command_history_remove(
     state: State<'_, AppState>,
     owner: String,
     command: String,
 ) -> AppResult<()> {
     check_owner(&owner)?;
-    state.with_unlocked(|v| {
-        v.command_history_remove(&owner, &command)?;
-        Ok(())
-    })
+    state
+        .with_unlocked_blocking(move |v| {
+            v.command_history_remove(&owner, &command)?;
+            Ok(())
+        })
+        .await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub fn command_history_clear(state: State<'_, AppState>) -> AppResult<()> {
-    state.with_unlocked(|v| Ok(v.command_history_clear()?))
+pub async fn command_history_clear(state: State<'_, AppState>) -> AppResult<()> {
+    state
+        .with_unlocked_blocking(|v| Ok(v.command_history_clear()?))
+        .await
 }
 
 #[cfg(test)]
