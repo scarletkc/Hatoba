@@ -32,6 +32,42 @@ describe("wordRuns", () => {
     expect(runs.some((r) => r.includes("インポートします"))).toBe(true);
     expect(runs.every((r) => !/^[\p{Script=Hiragana}]/u.test(r))).toBe(true);
   });
+
+  it.each([
+    [
+      "貼り付け",
+      "ja",
+      "12 行のテキストを貼り付けようとしています。改行を含む内容は、貼り付けた直後にコマンドとして実行される場合があります。",
+    ],
+    [
+      "切り替わります",
+      "ja",
+      "次の 2 台のホストがこの鍵を使っています。削除すると、これらは「毎回入力」認証に切り替わります。",
+    ],
+    ["再入力", "ja", "マスターパスワードを再入力してください"],
+    ["再インストール", "ja", "Hatoba を再インストールしてから、もう一度オンにしてください。"],
+    ["お試し", "ja", "リカバリーコードが正しくありません。確認してもう一度お試しください。"],
+    ["接続を通して", "ja", "ホストの SSH 接続を通してポートを転送します。"],
+    ["上傳", "zh-TW", "最近一次儲存還沒有上傳到 web-1。"],
+    ["上傳", "zh-TW", "放開以上傳到 /srv/www"],
+    ["工作階段", "zh-TW", "目前開啟的 2 個 SSH 工作階段會中斷連線。"],
+    ["不完整", "zh-CN", "正在进行的 2 个文件传输会中止，留下不完整的文件。"],
+    ["主密码", "zh-CN", "请输入主密码。旧的恢复码会失效。"],
+    ["用户名", "zh-CN", "代理要求用户名和密码，或者不接受已保存的用户名和密码。"],
+    ["云同步", "zh-CN", "这台设备已经开启了云同步。要加入其他云端保险库，请先断开云同步。"],
+    ["云端", "zh-CN", "这台设备已经开启了云同步。要加入其他云端保险库，请先断开云同步。"],
+    ["阿里云", "zh-CN", "删除主机“阿里云”？"],
+    ["阿里雲", "zh-TW", "刪除主機「阿里雲」？"],
+  ])("keeps %s whole in %s", (word, locale, text) => {
+    const runs = wordRuns(text, locale);
+    expect(runs.join("")).toBe(text);
+    expect(runs.length).toBeGreaterThan(1);
+    let end = 0;
+    const ends = runs.slice(0, -1).map((run) => (end += run.length));
+    for (let at = text.indexOf(word); at !== -1; at = text.indexOf(word, at + 1)) {
+      expect(ends.filter((e) => e > at && e < at + word.length)).toEqual([]);
+    }
+  });
 });
 
 describe("EmptyState", () => {
