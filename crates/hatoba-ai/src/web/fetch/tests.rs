@@ -607,9 +607,7 @@ fn content_types_and_charsets_parse() {
 
 #[test]
 fn dom_size_is_measured_without_recursion() {
-    let tree = htmd::HtmlToMarkdown::new()
-        .html_to_tree("<html><body><div><p>x</p></div></body></html>")
-        .unwrap();
+    let tree = parse_html("<html><body><div><p>x</p></div></body></html>");
     assert_eq!(dom_size(&tree), (6, 5));
 }
 
