@@ -311,6 +311,18 @@ describe("Menu", () => {
     press("Delete");
     expect(behind).toEqual(["Delete"]);
   });
+
+  it("leaves Enter to an item reached with Tab while nothing is highlighted", () => {
+    const onClose = vi.fn();
+    render(<Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect: () => {} }]} />);
+    const item = document.querySelector<HTMLElement>("[role=menuitem]")!;
+    item.focus();
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    act(() => void item.dispatchEvent(enter));
+    // The browser then presses the button; jsdom doesn't.
+    expect(enter.defaultPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
 
 describe("app lock", () => {

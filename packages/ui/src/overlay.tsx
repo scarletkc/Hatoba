@@ -176,8 +176,10 @@ export function Menu({
       // The focus stays on what opened the menu, such as a list or the terminal, which would act on
       // the same key. For Escape that is the sheet the menu opened in, which would close and drop the
       // form's edits.
-      e.preventDefault();
       e.stopPropagation();
+      // An item reached with Tab is a button: Enter presses it, as Space does.
+      if (e.key === "Enter" && focus < 0 && e.target instanceof Node && ref.current?.contains(e.target)) return;
+      e.preventDefault();
       if (e.key === "Escape") {
         onClose();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -192,7 +194,7 @@ export function Menu({
         const at = choice.options.findIndex((o) => o.value === choice.value);
         const next = choice.options[at + (e.key === "ArrowRight" ? 1 : -1)];
         if (next) choice.onChange(next.value);
-      } else {
+      } else if (e.key === "Enter") {
         const entry = entries[focus];
         if (!entry || !isItem(entry)) onClose();
         else if (!entry.disabled) {
