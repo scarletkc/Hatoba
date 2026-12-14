@@ -68,6 +68,9 @@ impl ShellOptions {
 #[derive(Debug, Clone)]
 pub enum ShellEvent {
     Data(Bytes),
+    /// This many bytes of output were dropped here because the consumer fell behind. The `Data`
+    /// after it starts where a terminal's parser is back in its ground state.
+    Skipped(u64),
     /// Sent exactly once, last.
     Closed {
         reason: String,
@@ -202,13 +205,67 @@ pub(crate) async fn start(
     Ok((ShellHandle { inner }, rx))
 }
 
+/// How a terminal's parser reads the next byte, as far as it decides whether that byte prints as
+/// text. Output that resumes after a drop must not start with the rest of a cut escape sequence,
+/// string or character, which the terminal would print.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Parser {
+    #[default]
+    Ground,
+    /// Inside a UTF-8 character, with this many continuation bytes to come.
+    Utf8(u8),
+    Escape,
+    Csi,
+    /// BEL or ST ends an OSC string.
+    Osc,
+    /// Only ST ends a DCS, SOS, PM or APC string.
+    Str,
+}
+
+impl Parser {
+    fn step(self, b: u8) -> Self {
+        match (self, b) {
+            // CAN and SUB abort any sequence; ESC starts one anywhere, also ST inside a string.
+            (_, 0x18 | 0x1a) => Self::Ground,
+            (_, 0x1b) => Self::Escape,
+            (Self::Utf8(n), 0x80..=0xbf) => {
+                if n > 1 {
+                    Self::Utf8(n - 1)
+                } else {
+                    Self::Ground
+                }
+            }
+            (Self::Ground | Self::Utf8(_), _) => match b {
+                0xc0..=0xdf => Self::Utf8(1),
+                0xe0..=0xef => Self::Utf8(2),
+                0xf0..=0xf7 => Self::Utf8(3),
+                _ => Self::Ground,
+            },
+            (Self::Escape, b'[') => Self::Csi,
+            (Self::Escape, b']') => Self::Osc,
+            (Self::Escape, b'P' | b'X' | b'^' | b'_') => Self::Str,
+            // C0 controls run without ending the sequence, and intermediates continue it.
+            (Self::Escape, 0x00..=0x2f) => Self::Escape,
+            (Self::Escape, _) | (Self::Csi, 0x40..=0x7e) | (Self::Osc, 0x07) => Self::Ground,
+            (Self::Csi | Self::Osc | Self::Str, _) => self,
+        }
+    }
+
+    fn read(self, bytes: &[u8]) -> Self {
+        bytes.iter().fold(self, |p, &b| p.step(b))
+    }
+}
+
 struct OutputBuffer {
     ready: VecDeque<Bytes>,
     tail: BytesMut,
     ready_bytes: usize,
     flush_bytes: usize,
     max_bytes: usize,
-    dropped: bool,
+    /// The parser's state at the front of the buffer, after every byte that left it.
+    parser: Parser,
+    /// Bytes dropped since output was last delivered.
+    skipped: u64,
 }
 
 impl OutputBuffer {
@@ -221,7 +278,8 @@ impl OutputBuffer {
             ready_bytes: 0,
             flush_bytes,
             max_bytes,
-            dropped: false,
+            parser: Parser::Ground,
+            skipped: 0,
         }
     }
 
@@ -237,22 +295,7 @@ impl OutputBuffer {
         !self.ready.is_empty()
     }
 
-    fn push(&mut self, mut data: &[u8]) {
-        if data.is_empty() {
-            return;
-        }
-        if data.len() > self.max_bytes {
-            self.ready.clear();
-            self.ready_bytes = 0;
-            self.tail.clear();
-            self.dropped = true;
-            data = &data[data.len() - self.max_bytes..];
-        } else if !self.is_empty() && data.len() == self.max_bytes {
-            self.ready.clear();
-            self.ready_bytes = 0;
-            self.tail.clear();
-            self.dropped = true;
-        }
+    fn push(&mut self, data: &[u8]) {
         self.tail.extend_from_slice(data);
         while self.tail.len() >= self.flush_bytes {
             let chunk = self.tail.split_to(self.flush_bytes).freeze();
@@ -260,41 +303,81 @@ impl OutputBuffer {
             self.ready.push_back(chunk);
         }
         while self.len() > self.max_bytes {
-            if let Some(front) = self.ready.pop_front() {
+            let dropped = if let Some(front) = self.ready.pop_front() {
                 self.ready_bytes -= front.len();
-                self.dropped = true;
+                front
             } else {
                 let excess = self.tail.len() - self.max_bytes;
-                let _ = self.tail.split_to(excess);
-                self.dropped = true;
-            }
+                self.tail.split_to(excess).freeze()
+            };
+            self.parser = self.parser.read(&dropped);
+            self.skipped += dropped.len() as u64;
         }
     }
 
-    fn pop_chunk(&mut self) -> Option<Bytes> {
-        loop {
-            let mut chunk = if let Some(front) = self.ready.pop_front() {
-                self.ready_bytes -= front.len();
-                front
-            } else if !self.tail.is_empty() {
-                let take = self.tail.len().min(self.flush_bytes);
-                self.tail.split_to(take).freeze()
-            } else {
+    /// After a drop, a `Skipped` with every byte dropped since the last delivery, once the parser
+    /// is back in its ground state; then the output.
+    fn next_event(&mut self) -> Option<ShellEvent> {
+        if self.skipped > 0 {
+            self.resync();
+            if self.parser != Parser::Ground {
                 return None;
-            };
-            if self.dropped {
-                self.dropped = false;
-                // Skip leading UTF-8 continuation bytes left behind by an evicted prefix.
-                let mut skipped = 0usize;
-                while skipped < 3 && chunk.first().is_some_and(|&b| b & 0xC0 == 0x80) {
-                    chunk.advance(1);
-                    skipped += 1;
-                }
-                if chunk.is_empty() {
-                    continue;
-                }
             }
-            return Some(chunk);
+            return Some(ShellEvent::Skipped(std::mem::take(&mut self.skipped)));
+        }
+        let chunk = if let Some(front) = self.ready.pop_front() {
+            self.ready_bytes -= front.len();
+            front
+        } else if !self.tail.is_empty() {
+            let take = self.tail.len().min(self.flush_bytes);
+            self.tail.split_to(take).freeze()
+        } else {
+            return None;
+        };
+        self.parser = self.parser.read(&chunk);
+        Some(ShellEvent::Data(chunk))
+    }
+
+    /// A drop not reported yet when the stream ends inside a string that a drop cut.
+    fn unreported_skip(&mut self) -> Option<ShellEvent> {
+        (self.skipped > 0).then(|| ShellEvent::Skipped(std::mem::take(&mut self.skipped)))
+    }
+
+    /// Drops the rest of the sequence or character that a drop cut, up to where the parser is
+    /// back in its ground state, and counts it as skipped.
+    fn resync(&mut self) {
+        let mut parser = self.parser;
+        let mut n = 0usize;
+        let parts = self.ready.iter().map(|b| &b[..]);
+        'scan: for part in parts.chain(std::iter::once(&self.tail[..])) {
+            for &b in part {
+                if parser == Parser::Ground {
+                    break 'scan;
+                }
+                // A character cut short ends at the next byte that is not a continuation.
+                if matches!(parser, Parser::Utf8(_)) && b & 0xc0 != 0x80 {
+                    parser = Parser::Ground;
+                    break 'scan;
+                }
+                parser = parser.step(b);
+                n += 1;
+            }
+        }
+        self.parser = parser;
+        self.skipped += n as u64;
+        while n > 0 {
+            if let Some(front) = self.ready.front_mut() {
+                let take = n.min(front.len());
+                front.advance(take);
+                self.ready_bytes -= take;
+                n -= take;
+                if front.is_empty() {
+                    self.ready.pop_front();
+                }
+            } else {
+                self.tail.advance(n);
+                n = 0;
+            }
         }
     }
 }
@@ -329,8 +412,8 @@ async fn pump(
             }
             permit = tx.reserve(), if can_send => match permit {
                 Ok(permit) => {
-                    if let Some(chunk) = backlog.pop_chunk() {
-                        permit.send(ShellEvent::Data(chunk));
+                    if let Some(event) = backlog.next_event() {
+                        permit.send(event);
                         flush_at = Some(Instant::now() + FLUSH_INTERVAL);
                     }
                 }
@@ -377,14 +460,14 @@ async fn pump(
     // Further writes should fail fast with "shell is closed".
     inner.closed.store(true, Ordering::Release);
     if !local_close {
-        while let Some(chunk) = backlog.pop_chunk() {
+        while let Some(event) = backlog.next_event().or_else(|| backlog.unreported_skip()) {
             tokio::select! {
                 biased;
                 () = inner.cancel.cancelled() => {
                     local_close = true;
                     break;
                 }
-                res = tx.send(ShellEvent::Data(chunk)) => {
+                res = tx.send(event) => {
                     if res.is_err() {
                         return;
                     }
@@ -473,6 +556,20 @@ mod tests {
         assert_eq!(opts.env, pairs(&[("LANG", "C.UTF-8")]));
     }
 
+    /// The events the buffer gives until it is empty: data as one string, with `[n]` where `n`
+    /// bytes were skipped.
+    fn drain(buf: &mut OutputBuffer) -> String {
+        let mut out = String::new();
+        while let Some(event) = buf.next_event() {
+            match event {
+                ShellEvent::Data(d) => out.push_str(&String::from_utf8_lossy(&d)),
+                ShellEvent::Skipped(n) => out.push_str(&format!("[{n}]")),
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        out
+    }
+
     #[test]
     fn output_buffer_preserves_order_and_chunks_below_limit() {
         let mut buf = OutputBuffer::new(8, 32);
@@ -480,9 +577,9 @@ mod tests {
         assert!(!buf.has_full_chunk());
         buf.push(b" world!!");
         assert!(buf.has_full_chunk());
-        assert_eq!(buf.pop_chunk().as_deref(), Some(&b"hello wo"[..]));
-        assert_eq!(buf.pop_chunk().as_deref(), Some(&b"rld!!"[..]));
-        assert_eq!(buf.pop_chunk(), None);
+        assert!(matches!(buf.next_event(), Some(ShellEvent::Data(d)) if d == "hello wo"));
+        assert!(matches!(buf.next_event(), Some(ShellEvent::Data(d)) if d == "rld!!"));
+        assert!(buf.next_event().is_none());
     }
 
     #[test]
@@ -493,25 +590,87 @@ mod tests {
         buf.push(b"GHIJKLMN");
         buf.push(b"OPQRSTUV");
         assert!(buf.len() <= 16);
-        let mut out = Vec::new();
-        while let Some(chunk) = buf.pop_chunk() {
-            assert!(chunk.len() <= 8);
-            out.extend_from_slice(&chunk);
-        }
-        assert_eq!(out, b"GHIJKLMNOPQRSTUV");
+        assert_eq!(drain(&mut buf), "[16]GHIJKLMNOPQRSTUV");
     }
 
     #[test]
-    fn output_buffer_skips_orphaned_utf8_continuation_bytes_after_drop() {
-        // "日" is 3 UTF-8 bytes (E6 97 A5). Evicting a prefix that splits it leaves continuation
-        // bytes at the front, which pop_chunk skips so the stream resumes on a clean boundary.
+    fn drops_add_up_until_output_resumes() {
         let mut buf = OutputBuffer::new(4, 8);
-        buf.push("aa日bb".as_bytes());
+        buf.push(b"aaaaaaaa");
+        buf.push(b"bbbb");
         buf.push(b"cccc");
+        buf.push(b"dd");
+        buf.push(b"dd");
+        assert_eq!(drain(&mut buf), "[12]ccccdddd");
+        // A drop after the output resumed counts from zero.
+        buf.push(b"eeeeeeee");
+        buf.push(b"ffff");
+        assert_eq!(drain(&mut buf), "[4]eeeeffff");
+    }
+
+    /// The output that resumes after a drop of the first `cut` bytes of `stream`, with the bytes
+    /// skipped. The frontend's parser tests (`skipped.test.ts`) feed xterm the same streams.
+    fn resume_after_cut(stream: &[u8], cut: usize) -> (u64, Vec<u8>) {
+        let mut buf = OutputBuffer::new(1, stream.len() - cut);
+        buf.push(stream);
+        let Some(ShellEvent::Skipped(skipped)) = buf.next_event() else {
+            panic!("the drop is reported first");
+        };
         let mut out = Vec::new();
-        while let Some(chunk) = buf.pop_chunk() {
-            out.extend_from_slice(&chunk);
+        while let Some(event) = buf.next_event() {
+            let ShellEvent::Data(d) = event else {
+                panic!("unexpected {event:?}");
+            };
+            out.extend_from_slice(&d);
         }
-        assert_eq!(out, b"bbcccc");
+        (skipped, out)
+    }
+
+    #[test]
+    fn output_resumes_after_a_cut_escape_sequence() {
+        assert_eq!(
+            resume_after_cut(b"\x1b[?1049hline\r\n", 5),
+            (8, b"line\r\n".to_vec())
+        );
+        assert_eq!(
+            resume_after_cut(b"\x1b]0;my title\x07line\r\n", 6),
+            (13, b"line\r\n".to_vec())
+        );
+        assert_eq!(
+            resume_after_cut(b"\x1b]0;t\x1b\\line", 3),
+            (7, b"line".to_vec())
+        );
+        assert_eq!(
+            resume_after_cut(b"\x1bP1;2|data\x07more\x1b\\line", 4),
+            (17, b"line".to_vec())
+        );
+    }
+
+    #[test]
+    fn output_resumes_after_a_cut_character() {
+        // 日 is E6 97 A5.
+        assert_eq!(
+            resume_after_cut("日本\r\n".as_bytes(), 1),
+            (3, "本\r\n".as_bytes().to_vec())
+        );
+        assert_eq!(resume_after_cut(b"abcdef", 2), (2, b"cdef".to_vec()));
+    }
+
+    #[test]
+    fn output_resumes_where_a_cut_string_ends_in_later_output() {
+        let mut buf = OutputBuffer::new(1, 4);
+        buf.push(b"\x1b]0;aaaa");
+        assert!(buf.next_event().is_none());
+        assert!(buf.is_empty());
+        buf.push(b"\x07ok");
+        assert_eq!(drain(&mut buf), "[9]ok");
+        // A stream that ends inside the string still reports what it skipped.
+        buf.push(b"\x1b]0;bbbbb");
+        assert!(buf.next_event().is_none());
+        assert!(matches!(
+            buf.unreported_skip(),
+            Some(ShellEvent::Skipped(9))
+        ));
+        assert!(buf.unreported_skip().is_none());
     }
 }

@@ -403,7 +403,7 @@ async fn closing_the_shell_yields_a_single_closed_event() {
     {
         match ev {
             ShellEvent::Closed { .. } => closed += 1,
-            ShellEvent::Data(_) => {}
+            ShellEvent::Data(_) | ShellEvent::Skipped(_) => {}
             ShellEvent::Error(e) => panic!("{e}"),
         }
     }
@@ -461,7 +461,7 @@ async fn disconnect_closes_shells_and_rejects_new_channels() {
         match ev {
             ShellEvent::Closed { .. } => terminal += 1,
             ShellEvent::Error(e) => panic!("a local disconnect is not an error: {e}"),
-            ShellEvent::Data(_) => {}
+            ShellEvent::Data(_) | ShellEvent::Skipped(_) => {}
         }
     }
     assert_eq!(terminal, 1);
@@ -496,7 +496,7 @@ async fn connection_loss_yields_a_single_error_event() {
     {
         match ev {
             ShellEvent::Error(e) => errors.push(e),
-            ShellEvent::Data(_) => {}
+            ShellEvent::Data(_) | ShellEvent::Skipped(_) => {}
             ShellEvent::Closed { reason, .. } => panic!("expected an error, got Closed({reason})"),
         }
     }
@@ -974,7 +974,8 @@ async fn fifty_megabytes_of_output_arrive_complete() {
     shell.close().await;
 }
 
-/// A stalled consumer must keep the backlog bounded without blocking the shared SSH connection.
+/// A stalled consumer must keep the backlog bounded without blocking the shared SSH connection,
+/// and learn how much output it missed.
 #[tokio::test]
 async fn a_stalled_consumer_applies_backpressure() {
     let server = server!();
@@ -983,29 +984,41 @@ async fn a_stalled_consumer_applies_backpressure() {
     quiet_shell(&shell, &mut rx).await;
 
     const SIZE: usize = 60 * 1000 * 1000;
+    // The shell creates `done` after its output, so the test can tell that the output is over
+    // without reading the shell: what arrives after reading resumes is then only what was in
+    // flight.
+    let done = server.area("flood").join("done");
     shell
         .write(
-            format!("head -c {SIZE} /dev/zero | tr '\\0' 'y'; echo; echo END-$((20+22))\n")
-                .into_bytes(),
+            format!(
+                "head -c {SIZE} /dev/zero | tr '\\0' 'y'; echo; echo END-$((20+22)); touch '{}'\n",
+                done.display()
+            )
+            .into_bytes(),
         )
         .await
         .unwrap();
 
-    tokio::time::sleep(Duration::from_millis(2000)).await;
-    assert_eq!(rx.len(), 16, "channel should be full");
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(rx.len(), 16, "and stay bounded");
-
     // Other channels on the same SSH connection must stay responsive while the shell is stalled.
-    assert_eq!(
-        tokio::time::timeout(Duration::from_secs(5), exec_text(&session, "echo fine"))
-            .await
-            .expect("exec must not freeze behind a stalled shell")
-            .trim(),
-        "fine"
-    );
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        assert_eq!(
+            tokio::time::timeout(Duration::from_secs(5), exec_text(&session, "echo fine"))
+                .await
+                .expect("exec must not freeze behind a stalled shell")
+                .trim(),
+            "fine"
+        );
+        if done.exists() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the output did not end in time");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(rx.len(), 16, "channel should be full");
 
     let mut total = 0usize;
+    let mut skipped = 0u64;
     let mut tail = Vec::new();
     loop {
         match tokio::time::timeout(Duration::from_secs(60), rx.recv())
@@ -1023,12 +1036,19 @@ async fn a_stalled_consumer_applies_backpressure() {
                     tail.drain(..tail.len() - 256);
                 }
             }
+            Some(ShellEvent::Skipped(n)) => skipped += n,
             other => panic!("unexpected {other:?}"),
         }
     }
+    // The 4 MiB ring and 16 events of 32 KiB, with room for what was in flight.
     assert!(
         total <= 5 * 1024 * 1024,
         "backlog should stay bounded, got {total}"
+    );
+    let produced = total + usize::try_from(skipped).unwrap();
+    assert!(
+        (SIZE..SIZE + 64).contains(&produced),
+        "every byte is delivered or counted as skipped: {total} + {skipped}"
     );
     shell.close().await;
 }

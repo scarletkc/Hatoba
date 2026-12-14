@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
-import { FRAME_DATA, FRAME_SESSION, type HostView, type TelnetHostView } from "@/ipc/types";
+import { FRAME_DATA, FRAME_SESSION, FRAME_SKIPPED, type HostView, type TelnetHostView } from "@/ipc/types";
 
 vi.hoisted(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -93,13 +93,21 @@ vi.mock("@/ipc/api", async (importActual) => {
   };
 });
 
-import { LiveSession, OUTPUT_ACK_BATCH_BYTES } from "./session";
+import { LiveSession, OUTPUT_ACK_BATCH_BYTES, type TerminalOutput } from "./session";
+import { skippedNotice } from "./skipped";
 
 function sessionFrame(sid: string): Uint8Array {
   const bytes = new TextEncoder().encode(sid);
   const frame = new Uint8Array(1 + bytes.length);
   frame[0] = FRAME_SESSION;
   frame.set(bytes, 1);
+  return frame;
+}
+
+function tagged(tag: number, payload: Uint8Array): Uint8Array {
+  const frame = new Uint8Array(1 + payload.length);
+  frame[0] = tag;
+  frame.set(payload, 1);
   return frame;
 }
 
@@ -382,9 +390,11 @@ describe("terminal output backpressure and channel resilience", () => {
     session.attach(container);
     await flush();
 
-    // An output listener error must also never wedge the channel.
+    // An output listener error must also never wedge the channel, and is logged once.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = new Error("listener boom");
     session.onOutput(() => {
-      throw new Error("listener boom");
+      throw boom;
     });
 
     const guardedChannel = new Channel<ArrayBuffer>((buf) => onFrame(new Uint8Array(buf)));
@@ -399,5 +409,32 @@ describe("terminal output backpressure and channel resilience", () => {
     expect(receivedChunks).toEqual([OUTPUT_ACK_BATCH_BYTES]);
     expect(mockedApi.terminal_ack).toHaveBeenNthCalledWith(1, "sid-throw", OUTPUT_ACK_BATCH_BYTES);
     expect(mockedApi.terminal_ack).toHaveBeenNthCalledWith(2, "sid-throw", OUTPUT_ACK_BATCH_BYTES);
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(boom);
+    logged.mockRestore();
+  });
+
+  it("writes the notice of skipped output and tells output listeners", async () => {
+    let onFrame!: (frame: Uint8Array) => void;
+    mockedApi.ssh_connect.mockImplementationOnce(async (_id, _opts, cb) => {
+      onFrame = cb;
+      cb(sessionFrame("sid-skip"));
+      return "sid-skip";
+    });
+    const session = track(new LiveSession("tab-skip", { hostId: "h1", target: null }));
+    session.attach(container);
+    await flush();
+    const outputs: TerminalOutput[] = [];
+    session.onOutput((output) => outputs.push(output));
+
+    const encoder = new TextEncoder();
+    // The drop cut 日 (E6 97 A5) after its second byte.
+    onFrame(tagged(FRAME_DATA, Uint8Array.of(...encoder.encode("before"), 0xe6, 0x97)));
+    onFrame(tagged(FRAME_SKIPPED, encoder.encode("4404019")));
+    onFrame(tagged(FRAME_DATA, encoder.encode("本\n")));
+
+    expect(outputs).toEqual(["before", { skipped: 4_404_019 }, "本\n"]);
+    const writes = vi.mocked(session.term.write).mock.calls.map(([data]) => data);
+    expect(writes).toContainEqual(skippedNotice(4_404_019));
   });
 });

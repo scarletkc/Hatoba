@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use hatoba_core::model::{Host, HostProxy, Item};
-use hatoba_ssh::{AuthMethod, ConnectConfig, ShellEvent, ShellOptions};
+use hatoba_ssh::{AuthMethod, ConnectConfig, ShellEvent, ShellOptions, SshError};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tokio::sync::mpsc;
@@ -21,7 +21,8 @@ use crate::error::{AppError, AppResult, SshErrorKind};
 use crate::ssh::{LiveSession, Overrides, build_config, connect_with, resolve_proxy};
 use crate::state::AppState;
 use crate::terminal::{
-    FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, FRAME_SESSION, TermFrame, clamp_size, emit_state,
+    FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, FRAME_SESSION, FRAME_SKIPPED, OutputCredits, TermFrame,
+    clamp_size, emit_state,
 };
 
 const STATS_INTERVAL: Duration = Duration::from_secs(2);
@@ -231,89 +232,102 @@ fn pump(
 ) {
     tauri::async_runtime::spawn(async move {
         let host_id = host_id.as_deref();
-        while let Some(event) = events.recv().await {
-            match event {
-                ShellEvent::Data(bytes) => {
-                    let ok =
-                        wait_for_credits(&app, &session_id, host_id, &live, bytes.len(), &channel)
-                            .await;
-                    if !ok {
-                        break;
-                    }
-                    if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
-                        // The WebView went away (reload / window closed): don't leak the session.
-                        live.close().await;
-                        break;
-                    }
-                }
-                ShellEvent::Closed {
-                    reason,
-                    exit_status,
-                } => {
-                    let _ = channel.send(TermFrame::new(FRAME_CLOSED, reason.as_bytes()));
-                    emit_state(
-                        &app,
-                        &session_id,
-                        host_id,
-                        SessionState::Disconnected,
-                        |e| e.exit_status = exit_status,
-                    );
-                    break;
-                }
-                ShellEvent::Error(err) => {
-                    let _ = channel.send(TermFrame::new(FRAME_ERROR, err.message.as_bytes()));
-                    let err: AppError = err.into();
-                    emit_state(
-                        &app,
-                        &session_id,
-                        host_id,
-                        SessionState::Disconnected,
-                        |e| e.error = Some(err),
-                    );
-                    break;
-                }
+        let end = deliver(&mut events, &live.credits, |tag, payload| {
+            channel.send(TermFrame::new(tag, payload)).is_ok()
+        })
+        .await;
+        match end {
+            End::Closed { exit_status } => {
+                emit_state(
+                    &app,
+                    &session_id,
+                    host_id,
+                    SessionState::Disconnected,
+                    |e| e.exit_status = exit_status,
+                );
             }
+            End::Error(err) => {
+                let err: AppError = err.into();
+                emit_state(
+                    &app,
+                    &session_id,
+                    host_id,
+                    SessionState::Disconnected,
+                    |e| e.error = Some(err),
+                );
+            }
+            End::ClosedLocally => {
+                emit_state(
+                    &app,
+                    &session_id,
+                    host_id,
+                    SessionState::Disconnected,
+                    |_| {},
+                );
+            }
+            End::Stopped => {}
         }
-        crate::state::state(&app)
-            .ssh
-            .remove_if_same(&session_id, &live);
+        let state = crate::state::state(&app);
+        state.ssh.remove_if_same(&session_id, &live);
+        // A vault lock takes the session out of the registry, which ends `deliver` at once, and
+        // closes it only once the assistant's file writes on it have ended. Closing it here
+        // before then would cut a quick connection's upload off, as would the last tab leaving a
+        // saved host's connection.
+        state.ai.file_writes_ended(&session_id).await;
         live.close().await;
     });
 }
 
-async fn wait_for_credits(
-    app: &AppHandle,
-    session_id: &str,
-    host_id: Option<&str>,
-    live: &LiveSession,
-    bytes: usize,
-    channel: &Channel<TermFrame>,
-) -> bool {
-    let closed_locally = || {
-        let _ = channel.send(TermFrame::new(FRAME_CLOSED, b"closed by the client"));
-        emit_state(app, session_id, host_id, SessionState::Disconnected, |_| {});
-    };
-    tokio::select! {
-        biased;
-        ok = live.credits.acquire(bytes) => {
-            if !ok {
-                closed_locally();
+/// How a tab's output ended.
+#[derive(Debug)]
+enum End {
+    Closed {
+        exit_status: Option<u32>,
+    },
+    Error(SshError),
+    /// A tab close or a vault lock took the session out of the registry, which closes its credits.
+    ClosedLocally,
+    /// The WebView dropped the channel (reload, window closed).
+    Stopped,
+}
+
+/// Sends the shell's output to the tab as its credits allow, then how the shell ended. A closed
+/// transport does not cut this short: the shell reports it after the output that arrived before.
+async fn deliver(
+    events: &mut mpsc::Receiver<ShellEvent>,
+    credits: &OutputCredits,
+    mut send: impl FnMut(u8, &[u8]) -> bool,
+) -> End {
+    while let Some(event) = events.recv().await {
+        match event {
+            ShellEvent::Data(bytes) => {
+                if !credits.acquire(bytes.len()).await {
+                    send(FRAME_CLOSED, b"closed by the client");
+                    return End::ClosedLocally;
+                }
+                if !send(FRAME_DATA, &bytes) {
+                    return End::Stopped;
+                }
             }
-            ok
-        }
-        err = live.session.closed() => {
-            if live.credits.is_closed() {
-                closed_locally();
-            } else {
-                let _ = channel.send(TermFrame::new(FRAME_ERROR, err.message.as_bytes()));
-                let err: AppError = err.into();
-                emit_state(app, session_id, host_id, SessionState::Disconnected, |e| {
-                    e.error = Some(err)
-                });
+            ShellEvent::Skipped(bytes) => {
+                if !send(FRAME_SKIPPED, bytes.to_string().as_bytes()) {
+                    return End::Stopped;
+                }
             }
-            false
+            ShellEvent::Closed {
+                reason,
+                exit_status,
+            } => {
+                send(FRAME_CLOSED, reason.as_bytes());
+                return End::Closed { exit_status };
+            }
+            ShellEvent::Error(err) => {
+                send(FRAME_ERROR, err.message.as_bytes());
+                return End::Error(err);
+            }
         }
     }
+    End::Stopped
 }
 
 #[tauri::command]
@@ -479,4 +493,123 @@ pub fn auth_prompt_respond(
     answers: Option<Vec<String>>,
 ) {
     state.ssh.answer_auth(&request_id, answers);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    use bytes::Bytes;
+
+    use super::*;
+
+    type Frames = Arc<Mutex<Vec<(u8, Vec<u8>)>>>;
+
+    fn spawn_deliver(
+        mut events: mpsc::Receiver<ShellEvent>,
+        credits: Arc<OutputCredits>,
+    ) -> (Frames, tokio::task::JoinHandle<End>) {
+        let frames = Frames::default();
+        let sink = Arc::clone(&frames);
+        let task = tokio::spawn(async move {
+            deliver(&mut events, &credits, |tag, payload| {
+                sink.lock().unwrap().push((tag, payload.to_vec()));
+                true
+            })
+            .await
+        });
+        (frames, task)
+    }
+
+    fn data(s: &'static str) -> ShellEvent {
+        ShellEvent::Data(Bytes::from_static(s.as_bytes()))
+    }
+
+    fn frame(tag: u8, payload: &str) -> (u8, Vec<u8>) {
+        (tag, payload.as_bytes().to_vec())
+    }
+
+    #[tokio::test]
+    async fn retained_output_arrives_before_a_closed_transport_is_reported() {
+        let credits = Arc::new(OutputCredits::with_window(8));
+        let (tx, rx) = mpsc::channel(16);
+        // The shell reports a closed transport after the output that arrived before it.
+        for event in [
+            data("aaaa"),
+            data("bbbb"),
+            data("cccc"),
+            ShellEvent::Error(SshError::new(
+                hatoba_ssh::SshErrorKind::Disconnected,
+                "connection lost",
+            )),
+        ] {
+            tx.send(event).await.unwrap();
+        }
+        drop(tx);
+        let (frames, task) = spawn_deliver(rx, Arc::clone(&credits));
+
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!task.is_finished(), "waits for credits");
+        assert_eq!(
+            *frames.lock().unwrap(),
+            [frame(FRAME_DATA, "aaaa"), frame(FRAME_DATA, "bbbb")]
+        );
+
+        credits.release(8);
+        let end = tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(end, End::Error(_)), "{end:?}");
+        assert_eq!(
+            *frames.lock().unwrap(),
+            [
+                frame(FRAME_DATA, "aaaa"),
+                frame(FRAME_DATA, "bbbb"),
+                frame(FRAME_DATA, "cccc"),
+                frame(FRAME_ERROR, "connection lost"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn closed_credits_stop_delivery_at_once() {
+        let credits = Arc::new(OutputCredits::with_window(4));
+        let (tx, rx) = mpsc::channel(16);
+        tx.send(data("aaaa")).await.unwrap();
+        tx.send(data("bbbb")).await.unwrap();
+        let (frames, task) = spawn_deliver(rx, Arc::clone(&credits));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+
+        // What removing the session from the registry does, on a tab close or a vault lock.
+        credits.close();
+        let end = tokio::time::timeout(Duration::from_secs(1), task)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(end, End::ClosedLocally), "{end:?}");
+        assert_eq!(
+            *frames.lock().unwrap(),
+            [
+                frame(FRAME_DATA, "aaaa"),
+                frame(FRAME_CLOSED, "closed by the client"),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn skipped_output_is_reported_in_order_without_credits() {
+        let credits = Arc::new(OutputCredits::with_window(4));
+        let (tx, rx) = mpsc::channel(16);
+        tx.send(data("aaaa")).await.unwrap();
+        tx.send(ShellEvent::Skipped(4_404_019)).await.unwrap();
+        tx.send(data("bb")).await.unwrap();
+        let (frames, _task) = spawn_deliver(rx, Arc::clone(&credits));
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(
+            *frames.lock().unwrap(),
+            [frame(FRAME_DATA, "aaaa"), frame(FRAME_SKIPPED, "4404019")]
+        );
+    }
 }

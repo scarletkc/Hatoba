@@ -16,6 +16,7 @@ import {
   FRAME_DATA,
   FRAME_ERROR,
   FRAME_SESSION,
+  FRAME_SKIPPED,
   type AppError,
   type AuthBanner,
   type HostView,
@@ -33,6 +34,7 @@ import { confirmMultilinePaste } from "./paste";
 import { askPassword, askSecret, cancelSessionPrompts, pushAuthBanner, stopWaiting } from "./prompts";
 import { useRecentTargets } from "./recent";
 import { SessionSuggestions, type CellBox, type Suggestion } from "./sessionSuggest";
+import { skippedNotice } from "./skipped";
 import { terminalOptions, useTermSettings } from "./theme";
 import { useTransfers } from "./transfers";
 
@@ -45,6 +47,18 @@ export interface Credentials {
 }
 
 const decoder = new TextDecoder();
+
+/** Output as text, or the number of bytes an SSH shell dropped at this point. */
+export type TerminalOutput = string | { skipped: number };
+
+const logged = new WeakSet<object>();
+
+/** Errors that would repeat with every frame are logged once for each place they come from. */
+function logOnce(source: object, error: unknown) {
+  if (logged.has(source)) return;
+  logged.add(source);
+  console.error(error);
+}
 
 /**
  * Bytes acknowledged back to Rust in one IPC batch (1/8th of Rust's 2 MiB window, so idle
@@ -205,7 +219,7 @@ export class LiveSession {
   private container: HTMLElement | null = null;
   private observer: ResizeObserver | null = null;
   private fitTimer: number | undefined;
-  private readonly outputListeners = new Set<(text: string) => void>();
+  private readonly outputListeners = new Set<(output: TerminalOutput) => void>();
   private readonly outputDecoder = new TextDecoder();
   private readonly suggest: SessionSuggestions;
   readonly subscribeSuggestion: (listener: () => void) => () => void;
@@ -622,16 +636,7 @@ export class LiveSession {
           if (frame.length > 1) {
             const data = frame.subarray(1);
             const len = data.length;
-            if (this.outputListeners.size > 0) {
-              const text = this.outputDecoder.decode(data, { stream: true });
-              this.outputListeners.forEach((listener) => {
-                try {
-                  listener(text);
-                } catch {
-                  /* isolate listener errors from terminal output and credit accounting */
-                }
-              });
-            }
+            if (this.outputListeners.size > 0) this.emitOutput(this.outputDecoder.decode(data, { stream: true }));
             let released = false;
             const release = () => {
               if (released) return;
@@ -651,10 +656,29 @@ export class LiveSession {
         case FRAME_ERROR:
           this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);
           break;
+        case FRAME_SKIPPED: {
+          const bytes = Number(decoder.decode(frame.subarray(1)));
+          // A character the drop cut would come out as U+FFFD.
+          this.outputDecoder.decode();
+          if (this.outputListeners.size > 0) this.emitOutput({ skipped: bytes });
+          this.term.write(skippedNotice(bytes));
+          break;
+        }
       }
-    } catch {
-      /* keep the channel's message index advancing */
+    } catch (e) {
+      logOnce(this, e);
     }
+  }
+
+  /** A listener that throws gets later output all the same, and costs the terminal nothing. */
+  private emitOutput(output: TerminalOutput) {
+    this.outputListeners.forEach((listener) => {
+      try {
+        listener(output);
+      } catch (e) {
+        logOnce(listener, e);
+      }
+    });
   }
 
   private releaseSession() {
@@ -748,7 +772,7 @@ export class LiveSession {
     await this.io.write(sid, data);
   }
 
-  onOutput(listener: (text: string) => void): () => void {
+  onOutput(listener: (output: TerminalOutput) => void): () => void {
     this.outputListeners.add(listener);
     return () => {
       this.outputListeners.delete(listener);

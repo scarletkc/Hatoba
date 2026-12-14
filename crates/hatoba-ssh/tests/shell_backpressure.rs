@@ -12,7 +12,7 @@ use common::Verifier;
 use hatoba_ssh::{AuthMethod, ConnectConfig, ShellEvent, ShellOptions, connect};
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{Auth, ChannelOpenHandle, Config, Handler, Msg, Session};
-use russh::{Channel, ChannelId, MethodKind, MethodSet, Pty};
+use russh::{Channel, ChannelId, Disconnect, MethodKind, MethodSet, Pty};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -25,6 +25,8 @@ enum FloodMode {
     Finite {
         total_bytes: usize,
         done: Arc<Notify>,
+        /// Ends the connection after the output, as a server that goes away.
+        disconnect: bool,
     },
     Continuous {
         stop: CancellationToken,
@@ -86,7 +88,11 @@ impl Handler for FloodHandler {
         tokio::spawn(async move {
             let chunk = Bytes::from(vec![b'y'; FLOOD_CHUNK]);
             match mode {
-                FloodMode::Finite { total_bytes, done } => {
+                FloodMode::Finite {
+                    total_bytes,
+                    done,
+                    disconnect,
+                } => {
                     let mut sent = 0usize;
                     while sent < total_bytes {
                         let take = (total_bytes - sent).min(chunk.len());
@@ -96,6 +102,11 @@ impl Handler for FloodHandler {
                         sent += take;
                     }
                     let _ = handle.data(channel, Bytes::from_static(END_MARKER)).await;
+                    if disconnect {
+                        let _ = handle
+                            .disconnect(Disconnect::ByApplication, "going away".into(), "".into())
+                            .await;
+                    }
                     done.notify_waiters();
                 }
                 FloodMode::Continuous { stop } => {
@@ -190,6 +201,7 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
     let port = start_server(FloodMode::Finite {
         total_bytes: TOTAL,
         done: Arc::clone(&done),
+        disconnect: false,
     })
     .await;
     let session = connect(client_config(port), Verifier::accepting())
@@ -241,6 +253,7 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
 
     // Drain the stalled shell and confirm memory stayed bounded while keeping the newest tail.
     let mut received = 0usize;
+    let mut skipped = 0u64;
     let mut tail = Vec::new();
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -256,6 +269,7 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
                         tail.drain(..tail.len() - 256);
                     }
                 }
+                Some(ShellEvent::Skipped(n)) => skipped += n,
                 other => panic!("unexpected shell1 event: {other:?}"),
             }
         }
@@ -269,6 +283,11 @@ async fn stalled_shell_keeps_backlog_bounded_without_freezing_shared_connection(
         received <= max_expected,
         "backlog exceeded bound: received {received} > {max_expected}"
     );
+    assert_eq!(
+        received as u64 + skipped,
+        (TOTAL + END_MARKER.len()) as u64,
+        "every byte is delivered or counted as skipped"
+    );
 
     shell1.close().await;
     session.disconnect().await;
@@ -280,6 +299,7 @@ async fn active_shell_receives_multi_megabyte_output_complete() {
     let port = start_server(FloodMode::Finite {
         total_bytes: TOTAL,
         done: Arc::new(Notify::new()),
+        disconnect: false,
     })
     .await;
     let session = connect(client_config(port), Verifier::accepting())
@@ -316,6 +336,55 @@ async fn active_shell_receives_multi_megabyte_output_complete() {
     assert_eq!(received, TOTAL + END_MARKER.len());
     shell.close().await;
     session.disconnect().await;
+}
+
+#[tokio::test]
+async fn output_retained_when_the_server_goes_away_arrives_before_the_end() {
+    const TOTAL: usize = 2 * 1024 * 1024;
+    let done = Arc::new(Notify::new());
+    let done_wait = done.notified();
+    tokio::pin!(done_wait);
+    done_wait.as_mut().enable();
+    let port = start_server(FloodMode::Finite {
+        total_bytes: TOTAL,
+        done: Arc::clone(&done),
+        disconnect: true,
+    })
+    .await;
+    let session = connect(client_config(port), Verifier::accepting())
+        .await
+        .expect("connect");
+    let (_shell, mut rx) = session
+        .open_shell(ShellOptions::default())
+        .await
+        .expect("open shell");
+
+    // The consumer reads nothing until the connection is gone.
+    tokio::time::timeout(Duration::from_secs(10), done_wait)
+        .await
+        .expect("the server sends its output");
+    tokio::time::timeout(Duration::from_secs(10), session.closed())
+        .await
+        .expect("the connection ends");
+
+    let mut received = 0usize;
+    let end = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match rx.recv().await {
+                Some(ShellEvent::Data(d)) => received += d.len(),
+                Some(other) => return other,
+                None => panic!("the shell's events ended without a last event"),
+            }
+        }
+    })
+    .await
+    .expect("the retained output arrives");
+    assert_eq!(received, TOTAL + END_MARKER.len(), "then {end:?}");
+    assert!(
+        matches!(end, ShellEvent::Closed { .. } | ShellEvent::Error(_)),
+        "{end:?}"
+    );
+    assert!(rx.recv().await.is_none());
 }
 
 #[tokio::test]

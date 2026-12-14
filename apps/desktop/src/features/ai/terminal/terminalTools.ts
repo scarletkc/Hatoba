@@ -77,8 +77,9 @@ interface OutputWatch {
 
 function watchOutput(session: LiveSession): OutputWatch {
   const watch: OutputWatch = { capture: new OutputCapture(), last: Date.now(), off: () => {} };
-  watch.off = session.onOutput((chunk) => {
-    watch.capture.push(chunk);
+  watch.off = session.onOutput((output) => {
+    if (typeof output === "string") watch.capture.push(output);
+    else watch.capture.skip(output.skipped);
     watch.last = Date.now();
   });
   return watch;

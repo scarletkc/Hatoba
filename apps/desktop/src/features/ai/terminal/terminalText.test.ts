@@ -160,4 +160,17 @@ describe("OutputCapture", () => {
     expect(text.endsWith("WXYZ")).toBe(true);
     expect(text).toContain("characters of output left out");
   });
+
+  // The output before a gap that an SSH shell dropped can end inside a sequence.
+  it.each([
+    ["a CSI sequence", "before\x1b[?10"],
+    ["an OSC title", "before\x1b]0;my ti"],
+    ["a DCS string", "before\x1bP1;2|da"],
+  ])("marks skipped output after %s", (_, before) => {
+    const c = new OutputCapture();
+    c.push(before);
+    c.skip(4_404_019);
+    c.push("line\r\n");
+    expect(c.text()).toBe("before\n[4.2 MB of output skipped]\nline");
+  });
 });

@@ -16,7 +16,9 @@ pub(crate) const FRAME_ERROR: u8 = 2;
 /// The session id, sent before connecting: the tab can then answer the session's host-key and
 /// login prompts for itself if it closes while they are open.
 pub(crate) const FRAME_SESSION: u8 = 3;
-/// Maximum unacknowledged bytes in flight from Rust to xterm per session (spec §10.3).
+/// Output an SSH shell dropped because the tab fell behind: the number of bytes, in decimal.
+pub(crate) const FRAME_SKIPPED: u8 = 4;
+/// Maximum unacknowledged bytes in flight from Rust to xterm per session.
 /// Kept well below xterm's 50 MB WriteBuffer discard limit.
 pub(crate) const OUTPUT_WINDOW_BYTES: usize = 2 * 1024 * 1024;
 
@@ -110,6 +112,7 @@ impl OutputCredits {
         self.notify.notify_waiters();
     }
 
+    #[cfg(test)]
     pub fn is_closed(&self) -> bool {
         self.state.lock_unpoisoned().closed
     }
