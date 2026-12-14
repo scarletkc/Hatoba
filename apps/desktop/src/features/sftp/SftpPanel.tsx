@@ -147,9 +147,12 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     };
   }, [sessionId]);
 
+  const closeMenu = menu.close;
   useEffect(() => {
     directory.current?.setActive(active);
-  }, [active]);
+    // The menu would stay over the next tab and keep the keys for this one.
+    if (!active) closeMenu();
+  }, [active, closeMenu]);
 
   useEffect(() => {
     directory.current?.setEditing(editing);
