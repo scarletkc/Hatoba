@@ -1,7 +1,18 @@
-import { act, useState } from "react";
+import { act, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { confirm, ConfirmHost, Dialog, Menu, Modal, overlayStyles, setOverlaysLocked, useMenu } from "./overlay";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  confirm,
+  ConfirmHost,
+  Dialog,
+  focusOwner,
+  Menu,
+  Modal,
+  overlayStyles,
+  setOverlaysLocked,
+  useMenu,
+  type MenuEntry,
+} from "./overlay";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -75,10 +86,25 @@ describe("Dialog", () => {
 });
 
 describe("Menu", () => {
+  beforeEach(() => {
+    // jsdom has no scrollIntoView, which the arrow keys call.
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
   const key = (k: string) => act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: k })));
   const click = (el: Element | null | undefined) => act(() => (el as HTMLElement).click());
   const radios = () => [...document.querySelectorAll("[role=group] [role=menuitemradio]")];
   const checked = () => radios().map((b) => b.getAttribute("aria-checked"));
+
+  /** Shows a menu after what opens it has taken the focus, as a click or a key does in the app. */
+  function Later({ children }: { children: ReactNode }) {
+    const [shown, setShown] = useState(false);
+    useEffect(() => setShown(true), []);
+    return shown && children;
+  }
 
   function Picker({ onClose, onSelect }: { onClose: () => void; onSelect: () => void }) {
     const [level, setLevel] = useState("default");
@@ -129,12 +155,15 @@ describe("Menu", () => {
     render(
       <Modal onClose={onSheetClose}>
         <button type="button">Field</button>
-        <Picker onClose={onClose} onSelect={() => {}} />
+        <Later>
+          <Picker onClose={onClose} onSelect={() => {}} />
+        </Later>
       </Modal>,
     );
     key("Escape");
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onSheetClose).not.toHaveBeenCalled();
+    expect(document.activeElement?.textContent).toBe("Field");
   });
 
   it("stays open for a keep-open item", () => {
@@ -316,6 +345,206 @@ describe("Menu", () => {
     press("Delete");
     press("Tab");
     expect(behind).toEqual([]);
+  });
+
+  const menu = () => document.querySelector<HTMLElement>("[role=menu]");
+  const active = () => document.getElementById(menu()?.getAttribute("aria-activedescendant") ?? "");
+
+  it("takes the focus and names the highlighted item, or a choice's option, for a screen reader", () => {
+    render(
+      <>
+        <input id="field" autoFocus />
+        <Later>
+          <Picker onClose={() => {}} onSelect={() => {}} />
+        </Later>
+      </>,
+    );
+    expect(document.activeElement).toBe(menu());
+    expect(active()).toBeNull();
+    key("ArrowDown");
+    expect(active()?.textContent).toBe("Model");
+    expect(active()?.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+    key("ArrowDown");
+    expect(active()?.getAttribute("role")).toBe("menuitemradio");
+    expect(active()?.textContent).toBe("DEFAULT");
+    key("ArrowRight");
+    expect(active()?.textContent).toBe("LOW");
+    // The pointer moves the same highlight.
+    act(
+      () =>
+        void document
+          .querySelector("[role=menuitemcheckbox]")!
+          .dispatchEvent(new MouseEvent("mouseover", { bubbles: true })),
+    );
+    expect(active()?.textContent).toBe("Keep");
+    key("Escape");
+    expect(document.activeElement?.id).toBe("field");
+  });
+
+  it("gives the focus back without telling what opened it", () => {
+    const told: string[] = [];
+    const onClose = vi.fn();
+    render(
+      <>
+        <input
+          id="field"
+          autoFocus
+          onFocus={() => told.push("focus")}
+          onBlur={() => told.push("blur")}
+          ref={(el) => el?.addEventListener("blur", () => told.push("native blur"))}
+        />
+        <Later>
+          <Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect: () => {} }]} />
+        </Later>
+      </>,
+    );
+    told.length = 0;
+    expect(document.activeElement).toBe(menu());
+    // A press on an item leaves the focus on the menu.
+    const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+    act(() => void menu()!.querySelector("[role=menuitem]")!.dispatchEvent(press));
+    expect(press.defaultPrevented).toBe(true);
+    // A press elsewhere gives the focus back first, for the press to move it on from there.
+    act(() => void document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(document.activeElement?.id).toBe("field");
+    expect(told).toEqual([]);
+  });
+
+  it("tells what opened it when something else takes the focus", () => {
+    const told: string[] = [];
+    const onClose = vi.fn();
+    render(
+      <>
+        <input id="field" autoFocus onBlur={() => told.push("blur")} />
+        <button type="button" id="other">
+          Settings
+        </button>
+        <Later>
+          <Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect: () => {} }]} />
+        </Later>
+      </>,
+    );
+    expect(document.activeElement).toBe(menu());
+    act(() => document.getElementById("other")!.focus());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(told).toEqual(["blur"]);
+  });
+
+  function Opener({ entries }: { entries: (open: (what: string) => void) => MenuEntry[] }) {
+    const menu = useMenu();
+    const [opened, setOpened] = useState<string | null>(null);
+    return (
+      <>
+        <button type="button" id="opener" onClick={(e) => menu.openBelow(e.currentTarget)}>
+          More
+        </button>
+        {menu.anchor && <Menu anchor={menu.anchor} onClose={menu.close} entries={entries(setOpened)} />}
+        {opened === "dialog" && (
+          <Modal onClose={() => setOpened(null)}>
+            <input id="name" />
+          </Modal>
+        )}
+        {opened === "find" && <Find />}
+      </>
+    );
+  }
+
+  function Find() {
+    const ref = useRef<HTMLInputElement>(null);
+    useEffect(() => ref.current?.focus(), []);
+    return <input ref={ref} id="find" />;
+  }
+
+  const open = () =>
+    act(() => {
+      // A click focuses the button, as it does in the app.
+      document.getElementById("opener")!.focus();
+      document.getElementById("opener")!.click();
+    });
+
+  it("gives the focus back before an item runs, so a dialog it opens returns it there", () => {
+    render(<Opener entries={(open) => [{ label: "Rename", onSelect: () => open("dialog") }]} />);
+    open();
+    expect(document.activeElement).toBe(menu());
+    click(menu()!.querySelector("[role=menuitem]"));
+    expect(document.activeElement?.id).toBe("name");
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(document.activeElement?.id).toBe("opener");
+  });
+
+  it("leaves the focus where an item puts it", () => {
+    render(<Opener entries={(open) => [{ label: "Find", onSelect: () => open("find") }]} />);
+    open();
+    key("ArrowDown");
+    key("Enter");
+    expect(menu()).toBeNull();
+    expect(document.activeElement?.id).toBe("find");
+  });
+
+  it("gives the focus back when its button closes it", () => {
+    render(<Opener entries={() => [{ label: "Edit", onSelect: () => {} }]} />);
+    open();
+    expect(document.activeElement).toBe(menu());
+    // Closed by its owner: the button toggles it, and on macOS a press doesn't focus the button.
+    click(document.getElementById("opener"));
+    expect(menu()).toBeNull();
+    expect(document.activeElement?.id).toBe("opener");
+  });
+
+  it("leaves the focus to the lock screen when the app locks", () => {
+    render(<Opener entries={() => [{ label: "Edit", onSelect: () => {} }]} />);
+    open();
+    act(() => setOverlaysLocked(true));
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("lets a dialog opened over it by a shortcut give the focus back to what opened it", () => {
+    function App() {
+      const [settings, setSettings] = useState(false);
+      useEffect(() => {
+        const onKey = (e: KeyboardEvent) => e.key === "," && setSettings(true);
+        window.addEventListener("keydown", onKey, true);
+        return () => window.removeEventListener("keydown", onKey, true);
+      }, []);
+      return (
+        <>
+          <Opener entries={() => [{ label: "Edit", onSelect: () => {} }]} />
+          {settings && (
+            <Modal onClose={() => setSettings(false)}>
+              <input id="name" />
+            </Modal>
+          )}
+        </>
+      );
+    }
+    render(<App />);
+    open();
+    expect(focusOwner(document.activeElement)?.id).toBe("opener");
+    key(",");
+    expect(menu()).toBeNull();
+    expect(document.activeElement?.id).toBe("name");
+    key("Escape");
+    expect(document.activeElement?.id).toBe("opener");
+  });
+
+  it("tells what opened it when the app goes to the background", () => {
+    const told: string[] = [];
+    const onClose = vi.fn();
+    render(
+      <>
+        <input id="field" autoFocus onBlur={() => told.push("blur")} />
+        <Later>
+          <Menu anchor={{ x: 0, y: 0 }} onClose={onClose} entries={[{ label: "Edit", onSelect: () => {} }]} />
+        </Later>
+      </>,
+    );
+    act(() => void window.dispatchEvent(new FocusEvent("blur")));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(told).toEqual(["blur"]);
+    // The browser tells it that it has the focus again when the app comes back.
+    expect(document.activeElement?.id).toBe("field");
   });
 });
 

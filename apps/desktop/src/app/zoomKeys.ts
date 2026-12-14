@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { toast } from "@hatoba/ui";
+import { focusOwner, toast } from "@hatoba/ui";
 import { useAi } from "@/features/ai/store";
 import { AI_TEXT_SIZE_DEFAULT, AI_TEXT_SIZE_MAX, AI_TEXT_SIZE_MIN } from "@/lib/ai/textSize";
 import { t } from "@/i18n";
@@ -126,7 +126,7 @@ export function useZoomKeys(platform: Platform) {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      zoom(action, document.activeElement, platform);
+      zoom(action, focusOwner(document.activeElement), platform);
     };
     let wheel = 0;
     let lastWheel = 0;
