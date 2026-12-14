@@ -167,7 +167,6 @@ impl SessionShared {
             return;
         }
         *slot = Some(reason);
-        drop(slot);
         self.closed_tx.send_replace(true);
     }
 

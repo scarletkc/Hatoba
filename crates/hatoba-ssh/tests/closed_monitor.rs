@@ -104,7 +104,11 @@ impl MockServer {
         let handles = self.handles.lock().unwrap().clone();
         for handle in handles {
             let _ = handle
-                .disconnect(Disconnect::ByApplication, reason.to_owned(), "en".to_owned())
+                .disconnect(
+                    Disconnect::ByApplication,
+                    reason.to_owned(),
+                    "en".to_owned(),
+                )
                 .await;
         }
     }
