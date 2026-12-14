@@ -172,7 +172,8 @@ pub(crate) async fn sync_round_into(
     })?;
     let pulled_changes = pull_all(vault, backend, options, report).await?;
     // Message parts of conversations deleted on either side, so their tombstones go out with
-    // this round's push (§13.7). A failure here leaves the parts for the next round.
+    // this round's push (§13.7). A failure here leaves the parts until a round that pulls
+    // changes or has AI rows to push, or the next unlock.
     with_vault(vault, cancel, |v| {
         if !v.is_unlocked() {
             return Err(Error::Locked);

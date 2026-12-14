@@ -12,7 +12,7 @@
 //! * Deleting a conversation or a skill tombstones everything that belongs to it (§6.5), and
 //!   editing a message to send it again tombstones that entry and every later one. Parts that
 //!   another device added to a conversation deleted here (or the other way round) are tombstoned
-//!   after each sync pull and unlock ([`Vault::ai_sweep_orphaned_parts`]).
+//!   by sync rounds and at unlock ([`Vault::ai_sweep_orphaned_parts`]).
 
 use std::collections::{BTreeMap, HashMap};
 

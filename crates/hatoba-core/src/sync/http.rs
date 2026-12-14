@@ -92,7 +92,10 @@ pub(crate) async fn read_body(
         body.extend_from_slice(&chunk);
     }
     let body = if gzip && !body.is_empty() {
-        gunzip_limited(&body, MAX_RESPONSE_BYTES)?
+        // A full pull page takes tens of milliseconds to inflate; off the runtime's threads.
+        tokio::task::spawn_blocking(move || gunzip_limited(&body, MAX_RESPONSE_BYTES))
+            .await
+            .map_err(|_| Error::Protocol("invalid gzip response".into()))??
     } else {
         body
     };
