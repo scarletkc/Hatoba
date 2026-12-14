@@ -1,5 +1,7 @@
 //! - Chat Completions: a server that rejects `stream_options` gets the request again without it,
-//!   and usage is then estimated.
+//!   and usage is then estimated. When that happens twice in a row for a base URL and model, each
+//!   time with the retry arriving whole, their requests omit `stream_options` until the app
+//!   restarts.
 //! - Anthropic Messages: no `temperature`, other beta headers or `eager_input_streaming`, so any
 //!   Anthropic-compatible vendor accepts the request. A 4xx that may refuse `display: "updates"`
 //!   (not one about the key, the URL, the size or the rate) sends the request once more with
@@ -13,7 +15,8 @@
 //! - Responses: `store: false` (no `previous_response_id`, nothing kept on the provider). Only
 //!   `response.completed` and `response.incomplete` end a response; `response.failed` and `error`
 //!   events are errors. A request refused with a 4xx about reasoning summaries is sent once more
-//!   without `reasoning.summary`, keeping the level.
+//!   without `reasoning.summary`, keeping the level; twice in a row for a base URL and model, each
+//!   time with the retry arriving whole, omits `reasoning.summary` until the app restarts.
 //! - A request refused with a 4xx that names its thinking or effort fields (`reasoning_effort`,
 //!   `output_config`, `effort`, adaptive thinking, `display`; for Responses also `reasoning` and
 //!   encrypted reasoning) is sent once more without any of them, and when it carried a level,
@@ -45,6 +48,9 @@ pub(crate) mod tests_support {
         super::responses::error_of(value)
     }
 }
+
+use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use futures::StreamExt;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
@@ -131,6 +137,48 @@ pub(crate) trait Assembler {
     fn finish(self, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<Assembled, AiError>;
 }
 
+pub(super) type RefusalKey = (String, String);
+
+/// One refusal could be a passing error, so it takes this many in a row, each confirmed by the
+/// retry without the refused field.
+pub(super) const REFUSAL_STRIKES: u8 = 2;
+
+fn empty_refusal_map() -> Mutex<HashMap<RefusalKey, u8>> {
+    Mutex::new(HashMap::new())
+}
+
+pub(super) struct RefusalMemory {
+    strikes: LazyLock<Mutex<HashMap<RefusalKey, u8>>>,
+}
+
+impl RefusalMemory {
+    pub(super) const fn new() -> Self {
+        Self {
+            strikes: LazyLock::new(empty_refusal_map),
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<RefusalKey, u8>> {
+        self.strikes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(super) fn refused(&self, key: &RefusalKey) -> bool {
+        self.lock()
+            .get(key)
+            .is_some_and(|strikes| *strikes >= REFUSAL_STRIKES)
+    }
+
+    pub(super) fn note_refused(&self, key: &RefusalKey) {
+        let mut refused = self.lock();
+        let strikes = refused.entry(key.clone()).or_default();
+        *strikes = strikes.saturating_add(1);
+    }
+
+    pub(super) fn note_accepted(&self, key: &RefusalKey) {
+        self.lock().remove(key);
+    }
+}
+
 pub(super) trait ProtocolAdapter {
     type Stream: Assembler;
     const PATH: &'static str;
@@ -203,7 +251,7 @@ pub async fn stream_chat(
     match provider.protocol {
         Protocol::ChatCompletions => {
             run_adapter(
-                ChatCompletionsAdapter::new(),
+                ChatCompletionsAdapter::new(provider, req),
                 http,
                 provider,
                 &base,
@@ -227,7 +275,7 @@ pub async fn stream_chat(
         }
         Protocol::Responses => {
             run_adapter(
-                ResponsesAdapter::new(),
+                ResponsesAdapter::new(provider, req),
                 http,
                 provider,
                 &base,
@@ -308,8 +356,8 @@ pub(crate) fn rejects_summary(err: &AiError) -> bool {
 }
 
 /// Vendors and gateways word that refusal in many ways, so any 4xx but those about the key, the
-/// URL, the size or the rate counts, and a refusal counts towards [`anthropic::UPDATES_STRIKES`]
-/// only when the summarized retry succeeds.
+/// URL, the size or the rate counts, and a refusal counts towards [`REFUSAL_STRIKES`] only when
+/// the summarized retry succeeds.
 pub(crate) fn may_refuse_updates(err: &AiError) -> bool {
     matches!(
         err,

@@ -2416,7 +2416,7 @@ async fn chat_completions_stream_options_retry_still_works_without_tools() {
         .mount(&server)
         .await;
     let p = provider(&server, Protocol::ChatCompletions);
-    let model = ModelSpec::new("qwen3:8b");
+    let model = ModelSpec::new("qwen3:8b@no-tools");
     let entries = tool_history(Protocol::ChatCompletions, &model.id);
 
     let entry = run(&p, &request(&model, &entries, &[])).await.0.unwrap();
@@ -3526,7 +3526,7 @@ async fn refusal_table_produces_expected_retry_requests() {
         Case {
             name: "cc_stream_options_refusal",
             protocol: ChatCompletions,
-            model: "gpt-4.1",
+            model: "gpt-4.1@table-stream-options",
             effort: Some(High),
             refusals: &[(400, "Unrecognized request argument: stream_options")],
             succeeds_after: true,
@@ -3536,7 +3536,7 @@ async fn refusal_table_produces_expected_retry_requests() {
         Case {
             name: "cc_effort_then_stream_options",
             protocol: ChatCompletions,
-            model: "gpt-4.1",
+            model: "gpt-4.1@table-effort-stream-options",
             effort: Some(High),
             refusals: &[
                 (400, "reasoning_effort is unsupported"),
@@ -3549,7 +3549,7 @@ async fn refusal_table_produces_expected_retry_requests() {
         Case {
             name: "cc_stream_options_then_effort",
             protocol: ChatCompletions,
-            model: "gpt-4.1",
+            model: "gpt-4.1@table-stream-options-effort",
             effort: Some(High),
             refusals: &[
                 (400, "stream_options not supported"),
@@ -3721,7 +3721,7 @@ async fn refusal_table_produces_expected_retry_requests() {
         Case {
             name: "responses_summary_refusal",
             protocol: Responses,
-            model: "gpt-5",
+            model: "gpt-5@table-summary",
             effort: Some(High),
             refusals: &[(400, "reasoning.summary requires verified organization")],
             succeeds_after: true,
@@ -3757,7 +3757,7 @@ async fn refusal_table_produces_expected_retry_requests() {
         Case {
             name: "responses_summary_then_reasoning",
             protocol: Responses,
-            model: "gpt-5",
+            model: "gpt-5@table-summary-reasoning",
             effort: Some(High),
             refusals: &[
                 (400, "reasoning.summary is not verified"),
@@ -3858,4 +3858,157 @@ async fn refusal_table_produces_expected_retry_requests() {
             .collect();
         assert_eq!(actual, case.expected, "case {}", case.name);
     }
+}
+
+#[tokio::test]
+async fn chat_completions_remembers_refused_stream_options_after_strikes() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(
+            json!({"stream_options": {"include_usage": true}}),
+        ))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {
+                "message": "Unrecognized request argument supplied: stream_options",
+                "type": "invalid_request_error"
+            }
+        })))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(sse(OPENAI_NO_USAGE))
+        .mount(&server)
+        .await;
+    let p = provider(&server, Protocol::ChatCompletions);
+    let model = ModelSpec::new("qwen3:8b@remembers-stream-options");
+    let entries = vec![AiEntry::user(1, "hi")];
+    let req = request(&model, &entries, &[]);
+
+    // Strike 1 and strike 2 each retry without stream_options; the 3rd turn skips it upfront.
+    run(&p, &req).await.0.unwrap();
+    run(&p, &req).await.0.unwrap();
+    assert_eq!(bodies(&server).await.len(), 4);
+    assert!(bodies(&server).await[2].get("stream_options").is_some());
+
+    run(&p, &req).await.0.unwrap();
+    let sent = bodies(&server).await;
+    assert_eq!(sent.len(), 5);
+    assert!(sent[4].get("stream_options").is_none());
+
+    // Another model at the same base URL still tries stream_options.
+    let other_model = ModelSpec::new("llama3.3@remembers-stream-options");
+    let other_req = request(&other_model, &entries, &[]);
+    run(&p, &other_req).await.0.unwrap();
+    let sent = bodies(&server).await;
+    assert_eq!(sent.len(), 7);
+    assert!(sent[5].get("stream_options").is_some());
+
+    // The same model at a different base URL still tries stream_options.
+    let other_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(sse(OPENAI_TEXT))
+        .mount(&other_server)
+        .await;
+    let p2 = provider(&other_server, Protocol::ChatCompletions);
+    run(&p2, &req).await.0.unwrap();
+    let sent2 = bodies(&other_server).await;
+    assert_eq!(sent2.len(), 1);
+    assert!(sent2[0].get("stream_options").is_some());
+
+    // reasoning_effort refusals are never remembered across turns.
+    let effort_server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(json!({"reasoning_effort": "high"})))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "Unknown parameter: 'reasoning_effort'"}
+        })))
+        .with_priority(1)
+        .mount(&effort_server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(sse(OPENAI_TEXT))
+        .mount(&effort_server)
+        .await;
+    let pe = provider(&effort_server, Protocol::ChatCompletions);
+    let effort_model = ModelSpec::new("qwen3:8b@effort-not-remembered");
+    let effort_req = with_effort(request(&effort_model, &entries, &[]), Some(High));
+    for _ in 0..3 {
+        let (res, events) = run(&pe, &effort_req).await;
+        res.unwrap();
+        assert!(events.contains(&StreamEvent::EffortIgnored));
+    }
+    let effort_sent = bodies(&effort_server).await;
+    assert_eq!(effort_sent.len(), 6);
+    assert!(effort_sent[4].get("reasoning_effort").is_some());
+}
+
+#[tokio::test]
+async fn chat_completions_stream_options_strikes_clear_on_accept_and_ignore_failed_retries() {
+    let server = MockServer::start().await;
+    let refuse = Mock::given(method("POST"))
+        .and(body_partial_json(
+            json!({"stream_options": {"include_usage": true}}),
+        ))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "stream_options hiccup"}
+        })))
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount_as_scoped(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(sse(OPENAI_TEXT))
+        .mount(&server)
+        .await;
+    let p = provider(&server, Protocol::ChatCompletions);
+    let model = ModelSpec::new("qwen3:8b@clears-stream-options");
+    let entries = vec![AiEntry::user(1, "hi")];
+    let req = request(&model, &entries, &[]);
+
+    run(&p, &req).await.0.unwrap();
+    drop(refuse);
+    run(&p, &req).await.0.unwrap();
+    assert!(bodies(&server).await[2].get("stream_options").is_some());
+
+    Mock::given(method("POST"))
+        .and(body_partial_json(
+            json!({"stream_options": {"include_usage": true}}),
+        ))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "stream_options hiccup"}
+        })))
+        .with_priority(1)
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    run(&p, &req).await.0.unwrap();
+    run(&p, &req).await.0.unwrap();
+    assert!(bodies(&server).await[5].get("stream_options").is_some());
+
+    // A failed retry stream does not record a refusal strike.
+    let failing = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(body_partial_json(
+            json!({"stream_options": {"include_usage": true}}),
+        ))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "Unrecognized request argument: stream_options"}
+        })))
+        .with_priority(1)
+        .mount(&failing)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(sse(OPENAI_ERROR))
+        .mount(&failing)
+        .await;
+    let pf = provider(&failing, Protocol::ChatCompletions);
+    let failed_model = ModelSpec::new("qwen3:8b@failed-stream-options");
+    let failed_req = request(&failed_model, &entries, &[]);
+    for _ in 0..3 {
+        run(&pf, &failed_req).await.0.unwrap_err();
+    }
+    let failed_sent = bodies(&failing).await;
+    assert_eq!(failed_sent.len(), 6);
+    assert!(failed_sent[4].get("stream_options").is_some());
 }
