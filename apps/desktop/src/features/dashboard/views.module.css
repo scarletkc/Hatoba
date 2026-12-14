@@ -325,6 +325,9 @@
   box-shadow: inset 0 -0.5px 0 var(--line);
   font-size: var(--text-sm);
   outline: none;
+  /* Skip layout, paint and meter animations for off-screen rows, matching HostsPage. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--row);
 }
 
 .row:hover {
