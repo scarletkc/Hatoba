@@ -853,7 +853,7 @@ fn links_keep_their_urls_as_the_page_has_them() {
 <p><a href="https://x.example/auto">https://x.example/auto</a> <a href="mailto:me@x.example">mail me</a></p>
 <p>Nested <a href="https://x.example/n"><strong>bold</strong> and <code>code</code></a>, padded <a href="https://x.example/p">
    Edit this page
-</a> and no href <a name="x">anchor</a>.</p>
+</a> and no href <a name="x">anchor</a>, then <a href="https://x.example/w">docs </a>next.</p>
 <a href="https://x.example/card"><div><h3>Card</h3><p>Description</p></div></a>
 <table><tr><th>Key</th><th>Value</th></tr>
 <tr><td>a|b</td><td><a href="https://x.example/t?a=1&amp;b=2">cell<br>link</a></td></tr></table>
@@ -870,7 +870,7 @@ fn links_keep_their_urls_as_the_page_has_them() {
 
 [https://x.example/auto](https://x.example/auto) [mail me](mailto:me@x.example)
 
-Nested [**bold** and `code`](https://x.example/n), padded [Edit this page](https://x.example/p) and no href anchor.
+Nested [**bold** and `code`](https://x.example/n), padded [Edit this page](https://x.example/p) and no href anchor, then [docs](https://x.example/w) next.
 
 [Card Description](https://x.example/card)
 

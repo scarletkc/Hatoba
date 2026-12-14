@@ -607,10 +607,16 @@ fn link(
             ..element.context
         },
     );
-    // One line: the blank line between a card link's blocks would end the link.
+    // One line: the blank line between a card link's blocks would end the link. Trailing
+    // whitespace moves outside, as htmd 0.5 did, so the next word does not join the link.
+    let after = if text.ends_with(char::is_whitespace) {
+        " "
+    } else {
+        ""
+    };
     let title = element.node.attr("title");
     format!(
-        "[{}]({})",
+        "[{}]({}){after}",
         one_line(&text),
         destination(&href, title.as_deref())
     )
