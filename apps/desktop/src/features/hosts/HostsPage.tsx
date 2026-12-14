@@ -150,7 +150,8 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     () => orderHosts(filtered, listSort, t.locale, pending),
     [filtered, listSort, t.locale, pending],
   );
-  const probe = useHostProbe(base, hostProbe);
+  // Dashboard mode probes first hops itself and never reads `probe`.
+  const probe = useHostProbe(base, hostProbe && !stats);
   const index = useMemo(() => buildHostIndex(base), [base]);
   // `user@host` and `ssh …` input is also a target to connect to, and so is `telnet host [port]`. The
   // list is then filtered by its destination, without the syntax around it.

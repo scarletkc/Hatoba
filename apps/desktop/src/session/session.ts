@@ -213,6 +213,7 @@ export class LiveSession {
   private opened = false;
   private disposed = false;
   private active = false;
+  private needsFit = false;
   private gen = 0;
   private attempts = 0;
   private sent = { cols: 0, rows: 0 };
@@ -325,14 +326,16 @@ export class LiveSession {
       // No suggestion while an input method composes.
       this.term.textarea?.addEventListener("compositionstart", this.suggest.onComposition);
       this.term.textarea?.addEventListener("compositionend", this.suggest.onComposition);
-      void document.fonts?.ready.then(() => this.fitNow());
+      void document.fonts?.ready.then(() => this.fitWhenActive());
     } else if (this.term.element && this.term.element.parentElement !== container) {
       container.appendChild(this.term.element);
     }
     this.observer?.disconnect();
     this.observer = new ResizeObserver(() => this.scheduleFit());
     this.observer.observe(container);
-    this.fitNow();
+    // Measure before the first connect (attach runs before setActive); later hidden re-attaches wait until shown.
+    if (!this.started || this.active) this.fitNow();
+    else this.needsFit = true;
     if (this.active) this.loadWebgl();
     if (!this.started) void this.start();
   }
@@ -342,18 +345,27 @@ export class LiveSession {
     this.observer?.disconnect();
     this.observer = null;
     this.container = null;
-    window.clearTimeout(this.fitTimer);
+    if (this.fitTimer !== undefined) {
+      window.clearTimeout(this.fitTimer);
+      this.fitTimer = undefined;
+      this.needsFit = true;
+    }
   }
 
-  /** Only the visible terminal pays for a WebGL context. */
+  /** Only the visible terminal pays for a WebGL context and reflows on resize. */
   setActive(active: boolean) {
     this.active = active;
     if (this.disposed || !this.opened) return;
     if (active) {
       this.loadWebgl();
-      this.fitNow();
+      if (this.needsFit) this.fitNow();
       this.term.focus();
     } else {
+      if (this.fitTimer !== undefined) {
+        window.clearTimeout(this.fitTimer);
+        this.fitTimer = undefined;
+        this.needsFit = true;
+      }
       this.unloadWebgl();
     }
   }
@@ -366,19 +378,49 @@ export class LiveSession {
     if (this.disposed) return;
     Object.assign(this.term.options, terminalOptions(useTermSettings.getState().settings));
     this.suggest.schedule();
-    requestAnimationFrame(() => this.fitNow());
+    if (this.active) {
+      requestAnimationFrame(() => this.fitWhenActive());
+    } else {
+      this.needsFit = true;
+    }
     this.finder.redrawOnSchemeChange();
   }
 
   private scheduleFit() {
+    if (!this.active) {
+      this.needsFit = true;
+      return;
+    }
     window.clearTimeout(this.fitTimer);
-    this.fitTimer = window.setTimeout(() => this.fitNow(), 50);
+    this.fitTimer = window.setTimeout(() => {
+      this.fitTimer = undefined;
+      this.fitWhenActive();
+    }, 50);
+  }
+
+  private fitWhenActive() {
+    if (this.disposed) return;
+    if (!this.active) {
+      this.needsFit = true;
+      return;
+    }
+    this.fitNow();
   }
 
   fitNow() {
-    if (this.disposed || !this.opened || !this.container?.clientWidth) return;
+    window.clearTimeout(this.fitTimer);
+    this.fitTimer = undefined;
+    if (this.disposed || !this.opened) return;
+    if (!this.container?.clientWidth) {
+      this.needsFit = true;
+      return;
+    }
     const dims = this.fit.proposeDimensions();
-    if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows)) return;
+    if (!dims || !Number.isFinite(dims.cols) || !Number.isFinite(dims.rows)) {
+      this.needsFit = true;
+      return;
+    }
+    this.needsFit = false;
     if (dims.cols !== this.term.cols || dims.rows !== this.term.rows) this.fit.fit();
   }
 
@@ -735,6 +777,7 @@ export class LiveSession {
     if (sid) useTransfers.getState().purge(sid);
     this.releaseSession();
     window.clearTimeout(this.fitTimer);
+    this.fitTimer = undefined;
     this.suggest.dispose();
     this.observer?.disconnect();
     this.term.element?.removeEventListener("paste", this.onPasteEvent, true);
@@ -751,7 +794,7 @@ export class LiveSession {
     // Enter at a prompt adds the command, read from the screen before the shell answers.
     this.suggest.onInput(data);
     void this.io.write(sid, data).catch(() => {});
-    this.suggest.afterInputSent();
+    this.suggest.afterInputSent(data);
   }
 
   /**

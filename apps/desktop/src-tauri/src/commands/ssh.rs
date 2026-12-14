@@ -215,11 +215,55 @@ async fn open_terminal(
     };
     let live = Arc::new(live);
     state.ssh.insert(session_id.to_owned(), live.clone());
-    let latency = live.session.latency_ms();
+    let settled = live.session.settled_latency_ms();
     emit_state(app, session_id, host_id, SessionState::Connected, |e| {
-        e.latency_ms = Some(latency)
+        e.latency_ms = settled;
     });
+    if settled.is_none() {
+        publish_latency(
+            app.clone(),
+            session_id.to_owned(),
+            host_id.map(str::to_owned),
+            &live,
+        );
+    }
     Ok((live, events))
+}
+
+/// Publishes the latency of a proxied session once its background keepalive ping answers, without
+/// holding a strong reference to `LiveSession` (which owns the tab's connection lease).
+fn publish_latency(
+    app: AppHandle,
+    session_id: String,
+    host_id: Option<String>,
+    live: &Arc<LiveSession>,
+) {
+    let weak = Arc::downgrade(live);
+    let session = live.session.clone();
+    tauri::async_runtime::spawn(async move {
+        let latency = tokio::select! {
+            latency = session.wait_latency_ms() => latency,
+            _ = session.closed() => return,
+        };
+        let Some(live) = weak.upgrade() else {
+            return;
+        };
+        if live.session.is_closed()
+            || !crate::state::state(&app)
+                .ssh
+                .get(&session_id)
+                .is_ok_and(|cur| Arc::ptr_eq(&cur, &live))
+        {
+            return;
+        }
+        emit_state(
+            &app,
+            &session_id,
+            host_id.as_deref(),
+            SessionState::Connected,
+            |e| e.latency_ms = Some(latency),
+        );
+    });
 }
 
 fn pump(
@@ -480,7 +524,7 @@ pub async fn ssh_test(
     })?;
     Ok(match connect_with(&app, cfg, None).await {
         Ok(session) => {
-            let latency = session.latency_ms();
+            let latency = session.wait_latency_ms().await;
             session.disconnect().await;
             TestResult {
                 ok: true,

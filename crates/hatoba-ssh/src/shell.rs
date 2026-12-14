@@ -169,6 +169,28 @@ pub(crate) async fn start(
     mut channel: Channel<Msg>,
     opts: ShellOptions,
 ) -> Result<(ShellHandle, mpsc::Receiver<ShellEvent>), SshError> {
+    if let Err(e) = send_and_confirm(&mut channel, &opts).await {
+        // Close the channel on failure: if pty was refused after shell was already pipelined,
+        // leaving the channel open could keep a server-side shell running.
+        let _ = channel.close().await;
+        return Err(e);
+    }
+
+    let (reader, writer) = channel.split();
+    let (tx, rx) = mpsc::channel(EVENT_CAPACITY);
+    let inner = Arc::new(ShellInner {
+        writer,
+        cancel: CancellationToken::new(),
+        closed: AtomicBool::new(false),
+        write_lock: tokio::sync::Mutex::new(()),
+    });
+    tokio::spawn(pump(reader, tx, Arc::clone(&inner), session.clone()));
+    Ok((ShellHandle { inner }, rx))
+}
+
+async fn send_and_confirm(channel: &mut Channel<Msg>, opts: &ShellOptions) -> Result<(), SshError> {
+    // Pipeline pty, env, and shell without waiting for the pty reply in between, matching OpenSSH.
+    // RFC 4254 §5.4 guarantees replies arrive in request order (`env` asks for none).
     channel
         .request_pty(
             true,
@@ -181,7 +203,6 @@ pub(crate) async fn start(
         )
         .await
         .map_err(SshError::from)?;
-    wait_request_reply(&mut channel, "pty").await?;
 
     for (name, value) in &opts.env {
         // No reply requested: a refusal is not an error.
@@ -191,18 +212,10 @@ pub(crate) async fn start(
     }
 
     channel.request_shell(true).await.map_err(SshError::from)?;
-    wait_request_reply(&mut channel, "shell").await?;
 
-    let (reader, writer) = channel.split();
-    let (tx, rx) = mpsc::channel(EVENT_CAPACITY);
-    let inner = Arc::new(ShellInner {
-        writer,
-        cancel: CancellationToken::new(),
-        closed: AtomicBool::new(false),
-        write_lock: tokio::sync::Mutex::new(()),
-    });
-    tokio::spawn(pump(reader, tx, Arc::clone(&inner), session.clone()));
-    Ok((ShellHandle { inner }, rx))
+    wait_request_reply(channel, "pty").await?;
+    wait_request_reply(channel, "shell").await?;
+    Ok(())
 }
 
 /// How a terminal's parser reads the next byte, as far as it decides whether that byte prints as

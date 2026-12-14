@@ -15,6 +15,8 @@ const backend = vi.hoisted(() => ({
   uploads: [] as string[],
   removed: [] as string[],
   downloads: [] as string[],
+  renamed: [] as string[],
+  made: [] as string[],
   tauri: false,
   nativeDrop: null as NativeDrop | null,
 }));
@@ -49,6 +51,14 @@ vi.mock("@/ipc/api", async (importActual) => {
     sftp_download_into: async (_session: string, path: string, dir: string) => {
       backend.downloads.push(`${dir}: ${path}`);
       return "transfer";
+    },
+    sftp_rename: async (_session: string, from: string, to: string) => {
+      backend.renamed.push(`${from} -> ${to}`);
+      return null;
+    },
+    sftp_mkdir: async (_session: string, path: string) => {
+      backend.made.push(path);
+      return null;
     },
   };
   return {
@@ -112,6 +122,8 @@ beforeEach(() => {
   backend.uploads = [];
   backend.removed = [];
   backend.downloads = [];
+  backend.renamed = [];
+  backend.made = [];
   useApp.setState({ phase: "unlocked" });
   useTransfers.setState({ items: [] });
 });
@@ -384,6 +396,140 @@ describe("SftpPanel multiple selection", () => {
     } finally {
       useApp.setState({ info });
     }
+  });
+});
+
+async function type(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+/** Lets a rename or a new folder finish and the folder list again. */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+}
+
+/** A keydown that repeats while the key is held. */
+async function hold(target: Element, key: string) {
+  await act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key, repeat: true, bubbles: true })));
+}
+
+describe("SftpPanel name fields", () => {
+  const listing = (...names: string[]) => [...folders("src"), ...files(...names)];
+  let reveal = vi.fn();
+  beforeEach(() => {
+    backend.list.mockImplementation(async (dir) => (dir === home ? listing("a.log", "b.log", "c.log") : []));
+    // jsdom has no scrollIntoView, which the keyboard selection calls.
+    reveal = vi.fn();
+    Element.prototype.scrollIntoView = reveal;
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("gives the focus back to the list after a rename with F2, and the keys go on from the renamed row", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    await clickRow(host, 1);
+    await press(list, "F2");
+    const input = rowsOf(host)[1].querySelector("input")!;
+    expect(document.activeElement).toBe(input);
+    await type(input, "d.log");
+    backend.list.mockResolvedValueOnce(listing("b.log", "c.log", "d.log"));
+    await press(input, "Enter");
+    expect(document.activeElement).toBe(list);
+    await settle();
+    expect(backend.renamed).toEqual([`${home}/a.log -> ${home}/d.log`]);
+    expect(selectedNames(host)).toEqual(["d.log"]);
+    // It now sorts last, and shows there.
+    expect(reveal.mock.contexts.at(-1)).toBe(rowsOf(host)[3]);
+    await press(list, "ArrowUp");
+    expect(selectedNames(host)).toEqual(["c.log"]);
+  });
+
+  it("gives the focus back to the list after Escape in a rename from the row's menu", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    // A press on a row focuses the list.
+    list.focus();
+    await rightClickRow(host, 2);
+    await act(async () => menuItem(t("sftp.menu.rename"))!.click());
+    const input = rowsOf(host)[2].querySelector("input")!;
+    expect(document.activeElement).toBe(input);
+    await type(input, "x.log");
+    await press(input, "Escape");
+    expect(document.activeElement).toBe(list);
+    expect(selectedNames(host)).toEqual(["b.log"]);
+    await press(list, "ArrowDown");
+    expect(selectedNames(host)).toEqual(["c.log"]);
+    await settle();
+    expect(backend.renamed).toEqual([]);
+  });
+
+  it("selects a new folder named with Enter, with the focus back on the list", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    await clickRow(host, 3);
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.newFolder")}"]`)!.click(),
+    );
+    const input = list.querySelector("input")!;
+    expect(document.activeElement).toBe(input);
+    await type(input, "logs");
+    backend.list.mockResolvedValueOnce([...folders("logs"), ...listing("a.log", "b.log", "c.log")]);
+    await press(input, "Enter");
+    expect(document.activeElement).toBe(list);
+    await settle();
+    expect(backend.made).toEqual([`${home}/logs`]);
+    expect(selectedNames(host)).toEqual(["logs"]);
+    await press(list, "ArrowDown");
+    expect(selectedNames(host)).toEqual(["src"]);
+  });
+
+  it("leaves the focus where it went when it leaves the field", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    const refresh = host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.refresh")}"]`)!;
+    await clickRow(host, 1);
+    await press(list, "F2");
+    await type(rowsOf(host)[1].querySelector("input")!, "d.log");
+    backend.list.mockResolvedValueOnce(listing("b.log", "c.log", "d.log"));
+    await act(async () => refresh.focus());
+    await settle();
+    expect(backend.renamed).toEqual([`${home}/a.log -> ${home}/d.log`]);
+    expect(document.activeElement).toBe(refresh);
+    // The renamed row keeps the selection, but a new folder doesn't take it.
+    expect(selectedNames(host)).toEqual(["d.log"]);
+
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${t("sftp.newFolder")}"]`)!.click(),
+    );
+    await type(list.querySelector("input")!, "logs");
+    backend.list.mockResolvedValueOnce([...folders("logs"), ...listing("b.log", "c.log", "d.log")]);
+    await act(async () => refresh.focus());
+    await settle();
+    expect(backend.made).toEqual([`${home}/logs`]);
+    expect(document.activeElement).toBe(refresh);
+    expect(selectedNames(host)).toEqual(["d.log"]);
+  });
+
+  it("acts once on a held Enter or Escape that closed the field", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    await clickRow(host, 0);
+    await press(list, "F2");
+    await press(rowsOf(host)[0].querySelector("input")!, "Enter");
+    expect(document.activeElement).toBe(list);
+    await hold(list, "Enter");
+    await hold(list, "Escape");
+    expect(backend.lists).not.toContain(`${home}/src`);
+    expect(selectedNames(host)).toEqual(["src"]);
+    await press(list, "Enter");
+    expect(backend.lists.at(-1)).toBe(`${home}/src`);
   });
 });
 
