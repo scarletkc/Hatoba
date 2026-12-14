@@ -46,11 +46,18 @@ afterEach(() => {
   unmount = null;
 });
 
-async function render() {
+/** `panelKeys` hears the keys that reach the AI panel around the history. */
+async function render(panelKeys?: () => void) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  await act(async () => root.render(<History slotId="home" currentId={null} onClose={() => {}} />));
+  await act(async () =>
+    root.render(
+      <div onKeyDown={panelKeys}>
+        <History slotId="home" currentId={null} onClose={() => {}} />
+      </div>,
+    ),
+  );
   unmount = () => {
     root.unmount();
     host.remove();
@@ -79,6 +86,13 @@ async function type(input: HTMLInputElement, value: string) {
 
 async function press(target: Element, key: string) {
   await act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
+}
+
+/** A keydown that repeats while the key is held. Returns whether something took it. */
+async function hold(target: Element, key: string) {
+  const e = new KeyboardEvent("keydown", { key, repeat: true, bubbles: true, cancelable: true });
+  await act(async () => void target.dispatchEvent(e));
+  return e.defaultPrevented;
 }
 
 describe("History rename", () => {
@@ -120,5 +134,22 @@ describe("History rename", () => {
     expect(field(first)).toBeNull();
     expect(document.activeElement).toBe(search);
     expect(ipc.rename).toHaveBeenCalledExactlyOnceWith("a", "Deploy");
+  });
+
+  it("acts once on a held Enter or Escape that closed the field", async () => {
+    // The AI panel stops a running reply on an Escape that reaches it.
+    const panelKeys = vi.fn();
+    const host = await render(panelKeys);
+    const [first] = rows(host);
+    await act(async () => void first.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    await chooseRename();
+    await press(field(first), "Escape");
+    expect(document.activeElement).toBe(more(first));
+    // Taken, which also keeps the button from opening its menu again.
+    expect(await hold(more(first), "Escape")).toBe(true);
+    expect(await hold(more(first), "Enter")).toBe(true);
+    expect(panelKeys).not.toHaveBeenCalled();
+    await press(more(first), "Escape");
+    expect(panelKeys).toHaveBeenCalledOnce();
   });
 });

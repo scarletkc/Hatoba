@@ -413,6 +413,11 @@ async function settle() {
   });
 }
 
+/** A keydown that repeats while the key is held. */
+async function hold(target: Element, key: string) {
+  await act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key, repeat: true, bubbles: true })));
+}
+
 describe("SftpPanel name fields", () => {
   const listing = (...names: string[]) => [...folders("src"), ...files(...names)];
   let reveal = vi.fn();
@@ -510,6 +515,21 @@ describe("SftpPanel name fields", () => {
     expect(backend.made).toEqual([`${home}/logs`]);
     expect(document.activeElement).toBe(refresh);
     expect(selectedNames(host)).toEqual(["d.log"]);
+  });
+
+  it("acts once on a held Enter or Escape that closed the field", async () => {
+    const host = await render();
+    const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+    await clickRow(host, 0);
+    await press(list, "F2");
+    await press(rowsOf(host)[0].querySelector("input")!, "Enter");
+    expect(document.activeElement).toBe(list);
+    await hold(list, "Enter");
+    await hold(list, "Escape");
+    expect(backend.lists).not.toContain(`${home}/src`);
+    expect(selectedNames(host)).toEqual(["src"]);
+    await press(list, "Enter");
+    expect(backend.lists.at(-1)).toBe(`${home}/src`);
   });
 });
 

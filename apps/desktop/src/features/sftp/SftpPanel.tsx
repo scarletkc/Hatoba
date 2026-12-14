@@ -384,6 +384,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement).tagName === "INPUT" || isImeEvent(e)) return;
+    // A held Enter or Escape acts once. After it closed a name field, its repeats come here and would open
+    // the row or clear the selection.
+    if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const mac = isMac(platform);
     const picked = entries.filter((x) => selectedSet.has(x.path));
     const only = picked.length === 1 ? picked[0] : undefined;

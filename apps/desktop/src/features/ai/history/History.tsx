@@ -233,6 +233,14 @@ export function History({
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
                   onClick={(e) => showMenu(e, c, e.currentTarget)}
+                  // A held Enter or Escape acts once. After it closed the title field, its repeats come here,
+                  // where Enter would open the menu and Escape would stop the reply in the AI panel.
+                  onKeyDown={(e) => {
+                    if (e.repeat && (e.key === "Enter" || e.key === "Escape")) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  }}
                 />
               </div>
             );
