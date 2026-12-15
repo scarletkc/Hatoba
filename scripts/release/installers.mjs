@@ -4,6 +4,8 @@ export const LATEST = "latest.json";
 /**
  * The installers of a release, by Tauri bundle type: the name passed to `tauri build --bundles` and,
  * unless `dir` names another, the directory under target/release/bundle that holds the installer.
+ * `store` is the exception: the NSIS installer that the Microsoft Store links to, which the Windows
+ * job bundles a second time with tauri.microsoftstore.conf.json and moves to its own directory.
  * Each platform's build job in release.yml builds the bundle types of its platform. `built` is the
  * file name that `tauri build` writes, and `name` the file name in the release, which names the
  * platform in words people know so that they can tell which file to download. `updater` is the key
@@ -19,6 +21,12 @@ export const INSTALLERS = {
     updater: "windows-x86_64",
     built: (version) => `Hatoba_${version}_x64-setup.exe`,
     name: (version) => `Hatoba_${version}_windows-x64-setup.exe`,
+  },
+  store: {
+    platform: "windows",
+    dir: "nsis-store",
+    built: (version) => `Hatoba_${version}_x64-setup.exe`,
+    name: (version) => `Hatoba_${version}_windows-x64-store-setup.exe`,
   },
   deb: {
     platform: "linux",

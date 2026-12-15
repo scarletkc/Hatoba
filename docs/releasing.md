@@ -34,7 +34,7 @@ Installed apps trust only the public key they were built with.
 
 ## Set up Windows code signing
 
-**Build (Windows)** code-signs the installer, its uninstaller, and the programs and plugins in it with a certificate profile in [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/), using `signtool` and Microsoft's Artifact Signing plugin. The job signs in to Azure with its OpenID Connect token from GitHub, so the repository holds no Azure password or key, and Azure accepts the token only from jobs in the `release-signing` environment, which allows only `main`. Do this once, after [Set up update signing](#set-up-update-signing):
+**Build (Windows)** code-signs the installers, their uninstallers, and the programs and plugins in them with a certificate profile in [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/), using `signtool` and Microsoft's Artifact Signing plugin. The job signs in to Azure with its OpenID Connect token from GitHub, so the repository holds no Azure password or key, and Azure accepts the token only from jobs in the `release-signing` environment, which allows only `main`. Do this once, after [Set up update signing](#set-up-update-signing):
 
 1. In Microsoft Entra ID, register an app without a client secret, and give it the **Artifact Signing Certificate Profile Signer** role on the certificate profile.
 2. Add a federated credential to the app with the issuer `https://token.actions.githubusercontent.com`, the audience `api://AzureADTokenExchange`, and the subject `repo:scarletkc@50803289/Hatoba@1409494183:environment:release-signing`. Azure accepts only this exact subject. GitHub writes the owner's and the repository's IDs into it: `gh api repos/scarletkc/Hatoba/actions/oidc/customization/sub` shows the part before `:environment:`.
@@ -81,7 +81,7 @@ Commit the changes, open a pull request titled `chore(release): prepare vX.Y.Z`,
 
    It then writes the release notes to the run summary.
 3. Three jobs build the installers, sign the ones that installed apps update from with the update signing key, and check each signature against the public key in `tauri.conf.json`. Each job uploads its installers and their `.sig` signatures as an artifact. `INSTALLERS` in [`scripts/release/installers.mjs`](../scripts/release/installers.mjs) names the files.
-   - **Build (Windows)** code-signs the installer and the programs in it, as [Set up Windows code signing](#set-up-windows-code-signing) describes, and uploads `Hatoba_X.Y.Z_windows-x64-setup.exe` as the `hatoba-windows` artifact.
+   - **Build (Windows)** code-signs the installers and the programs in them, as [Set up Windows code signing](#set-up-windows-code-signing) describes, and uploads `Hatoba_X.Y.Z_windows-x64-setup.exe` and the [Microsoft Store](#microsoft-store) installer `Hatoba_X.Y.Z_windows-x64-store-setup.exe` as the `hatoba-windows` artifact.
    - **Build (Linux)** builds on Ubuntu 22.04, so that the packages run on systems with glibc 2.35 or later, and uploads `Hatoba_X.Y.Z_linux-x64.deb` and `Hatoba_X.Y.Z_linux-x64.AppImage` as the `hatoba-linux` artifact.
    - **Build (macOS)** builds for Apple Silicon and uploads `Hatoba_X.Y.Z_macos-apple-silicon.dmg`, which people download, and `Hatoba_X.Y.Z_macos-apple-silicon-update.app.tar.gz`, which installed apps update from, as the `hatoba-macos` artifact. The app is ad-hoc signed and not notarized.
 4. **Publish** waits for approval. Read the notes in the run summary, and run the manual checks in [§12 Testing](hatoba-spec.md#12-testing) with the installers from the artifacts. When someone with a Mac can, have them download the `hatoba-macos` artifact and open the DMG before you approve. Approve the deployment to publish, or reject it to stop without publishing.
@@ -156,6 +156,16 @@ Do this once. Until `AUR_PUBLISH` and `NPM_PUBLISH` are set, the AUR and npm job
 - **AUR.** A rerun uses the release commit, so it cannot pick up a fix to the PKGBUILD. When the test build fails, for example because the package needs a new dependency, fix `packaging/aur/PKGBUILD` on `main`, then push the fixed version by hand: clone `ssh://aur@aur.archlinux.org/hatoba-bin.git`, copy the PKGBUILD in, set `pkgver` (and raise `pkgrel` when the AUR already has that version), run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO`, and commit and push both files. When the push was refused, check the SSH key and the co-maintainer access, then rerun the job.
 - **Scoop.** When the manifest stops updating, fix it with a pull request to the Extras bucket.
 - **npm.** When the job fails, for example because the trusted publisher on npmjs.com names another workflow or environment, doesn't allow `npm publish`, or expired before its first publish, delete the trusted publisher, add it again as in [Set up the package managers](#set-up-the-package-managers), and choose **Re-run failed jobs**.
+
+## Microsoft Store
+
+In Partner Center, Hatoba is an EXE app whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), which differs from the other installer only where the Store asks it to:
+
+- It carries the WebView2 Runtime, because a Store installer may not download anything while it runs.
+- It names the publisher `ScarletKc`, as Partner Center does, because [Tauri's Store guide](https://v2.tauri.app/distribute/microsoft-store/) warns that the Store refuses a publisher that matches the product name. Without `bundle.publisher`, Tauri takes `hatoba` from the identifier. The other installer keeps that name, because the publisher also names the registry key that remembers the install folder, so an update would install into the default folder instead of the one people chose.
+- It has no updater signature. Copies installed from the Store update themselves from the other installer, as winget's do.
+
+After each stable release, open Hatoba in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview), update it with the new release's Store installer as the package URL, and submit it for certification.
 
 ## Retry a failed release
 
