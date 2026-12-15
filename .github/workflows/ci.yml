@@ -11,8 +11,8 @@ on:
 permissions:
   contents: read
 
-# Superseded PR runs are cancelled; every main commit runs to completion so it gets a result
-# and saves the Rust cache.
+# Superseded PR runs are cancelled. A main run that has started runs to completion so it gets a
+# result and saves the Rust cache, but one still waiting is replaced by the next push's run.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -292,8 +292,8 @@ jobs:
             target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
-  # Not a required check: GitHub's macOS runners often leave it queued for 5 minutes or more. When a
-  # pull request merges before it passes, the push to main runs every test again, this one included.
+  # Not a required check: GitHub's macOS runners often keep it queued for 5 minutes or more, and at
+  # times never start it.
   rust-macos:
     name: Rust (macOS)
     needs: [changes, tested]
