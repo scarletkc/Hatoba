@@ -46,7 +46,7 @@ export function collectDist(version, platform, bundles, output, { pubkey }) {
     const sig = `${file}.sig`;
     if (!existsSync(join(dir, sig))) {
       throw new Error(
-        `Expected the updater signature ${sig} in ${dir}. \`pnpm tauri build\` writes it when TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are set, as docs/releasing.md describes.`,
+        `Expected the updater signature ${sig} in ${dir}. Tauri writes it while bundling when TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD are set, as docs/releasing.md describes.`,
       );
     }
     const signed = verifyUpdaterSignature(

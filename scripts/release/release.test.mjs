@@ -660,7 +660,7 @@ test("writes install instructions for each platform", (t) => {
   const notes = composeNotes("0.2.0", REPOSITORY, repo.root);
   const install = [
     "## Install",
-    "**Windows:** download `Hatoba_0.2.0_windows-x64-setup.exe` and run it. It installs Hatoba for the current user and needs no administrator rights. The installer is not code-signed, so Windows SmartScreen may stop it: choose **More info**, then **Run anyway**.",
+    "**Windows:** download `Hatoba_0.2.0_windows-x64-setup.exe` and run it. It installs Hatoba for the current user and needs no administrator rights. If Windows SmartScreen stops it, choose **More info**, then **Run anyway**.",
     "**Linux (x86_64):** on Debian, Ubuntu, and distributions based on them, download `Hatoba_0.2.0_linux-x64.deb` and install it with `sudo apt install ./Hatoba_0.2.0_linux-x64.deb`. On other distributions, download `Hatoba_0.2.0_linux-x64.AppImage`, make it executable with `chmod +x Hatoba_0.2.0_linux-x64.AppImage`, and run it.",
     "**macOS (Apple Silicon):** on macOS 13 or later, download `Hatoba_0.2.0_macos-apple-silicon.dmg`, open it, and drag Hatoba to Applications. The app is not signed with an Apple Developer ID or notarized, so macOS blocks it the first time you open it: close the warning, go to **System Settings → Privacy & Security**, choose **Open Anyway** under **Security**, and enter your login password. After an update, macOS may ask whether Hatoba can use its keychain items: enter your login password and choose **Always Allow**, because sync fails if you deny it.",
     "`SHA256SUMS.txt` has the SHA-256 checksum of each file. The `.sig` files, `Hatoba_0.2.0_macos-apple-silicon-update.app.tar.gz`, and `latest.json` are for the app's updater, so you don't need to download them.",
