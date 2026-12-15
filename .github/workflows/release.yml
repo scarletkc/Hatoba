@@ -199,18 +199,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # Holds the tokens of the package managers. It allows only main and has no required reviewers:
-    # the release is already approved and published. The actions that get them are pinned to a
-    # commit.
+    # the release is already approved and published. The actions and tools that get them are pinned
+    # to a commit or a checksum.
     environment: packages
     steps:
-      # Opens a pull request in microsoft/winget-pkgs from the owner's fork, with the manifests of
-      # the latest version there updated to this release's installer.
-      - uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
-        with:
-          identifier: ScarletKc.Hatoba
-          release-tag: ${{ needs.preflight.outputs.tag }}
-          installers-regex: '_windows-x64-setup\.exe$'
-          token: ${{ secrets.WINGET_TOKEN }}
+      # WINGET_TOKEN can write to every public repository of its account, so it goes only to the
+      # Komac release whose checksum is fixed here, never to the latest one.
+      - name: Install Komac
+        run: |
+          curl -fsSL -o komac.tar.gz \
+            "https://github.com/russellbanks/Komac/releases/download/v${KOMAC_VERSION}/komac-${KOMAC_VERSION}-x86_64-unknown-linux-gnu.tar.gz"
+          echo "${KOMAC_SHA256}  komac.tar.gz" | sha256sum --check --strict
+          tar -xzf komac.tar.gz komac
+        env:
+          KOMAC_VERSION: 2.17.2
+          KOMAC_SHA256: b03b020eec98acfb0b53e284a6e21815b884be33de6785b97e7a120f0e748966
+      # Opens a pull request in microsoft/winget-pkgs from the token owner's fork, with the
+      # manifests of the latest version there updated to this release's installer.
+      - name: Submit to winget
+        run: |
+          ./komac sync-fork
+          ./komac update ScarletKc.Hatoba --version "$VERSION" --submit \
+            --urls "https://github.com/scarletkc/Hatoba/releases/download/${TAG}/Hatoba_${VERSION}_windows-x64-setup.exe"
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TAG: ${{ needs.preflight.outputs.tag }}
+          GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
 
   aur:
     name: AUR
