@@ -159,17 +159,16 @@ Do this once. Until `AUR_PUBLISH` and `NPM_PUBLISH` are set, the AUR and npm job
 
 ## Microsoft Store
 
-In Partner Center, Hatoba is an EXE app whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), which differs from the other installer only where the Store asks it to:
+In Partner Center, Hatoba is an EXE app whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), so it differs from the other installer in two ways:
 
 - It carries the WebView2 Runtime, because a Store installer may not download anything while it runs.
-- It names the publisher `ScarletKc`, as Partner Center does, because [Tauri's Store guide](https://v2.tauri.app/distribute/microsoft-store/) warns that the Store refuses a publisher that matches the product name. Without `bundle.publisher`, Tauri takes `hatoba` from the identifier. The other installer keeps that name, because the publisher also names the registry key that remembers the install folder, so an update would install into the default folder instead of the one people chose.
 - It has no updater signature. Copies installed from the Store update themselves from the other installer, as winget's do.
 
 After each stable release, open Hatoba in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview), update it with the new release's Store installer as the package URL, and submit it for certification.
 
 ### Set up the Microsoft Store
 
-Do this once, with a Partner Center account whose publisher display name is the publisher in `tauri.microsoftstore.conf.json`.
+Do this once, with a Partner Center account whose publisher display name is `ScarletKc`. Both installers name that publisher in **Settings → Apps** ([`installer-hooks.nsh`](../apps/desktop/src-tauri/windows/installer-hooks.nsh)), because [Tauri's Store guide](https://v2.tauri.app/distribute/microsoft-store/) warns that the Store refuses a publisher that matches the product name.
 
 1. Under **Apps and games**, choose **New product**, then **EXE or MSI app**, and reserve the name Hatoba. A name that gets no submission within three months is released.
 2. Make the first submission by hand, because the Store's API can only update a product that has one. Under **Packages**, enter the Store installer of the latest stable release, the architecture x64, the app type EXE, the installer parameters `/S`, and the app's languages. Each later update changes only the package URL.
