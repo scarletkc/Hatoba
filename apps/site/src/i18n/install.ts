@@ -14,7 +14,7 @@ export const TRANSLATED_STEPS: { source: Record<Platform, (names: Names) => stri
 > = {
   source: {
     windows: ({ nsis }) =>
-      `download \`${nsis}\` and run it. It installs Hatoba for the current user and needs no administrator rights. If Windows SmartScreen stops it, choose **More info**, then **Run anyway**.`,
+      `download \`${nsis}\` and run it. It installs Hatoba for the current user and needs no administrator rights. If Windows SmartScreen stops the installer, choose **More info**, then **Run anyway**.`,
     linux: ({ deb, appimage }) =>
       `on Debian, Ubuntu, and distributions based on them, download \`${deb}\` and install it with \`sudo apt install ./${deb}\`. On other distributions, download \`${appimage}\`, make it executable with \`chmod +x ${appimage}\`, and run it.`,
     macos: ({ dmg }) =>
@@ -22,7 +22,7 @@ export const TRANSLATED_STEPS: { source: Record<Platform, (names: Names) => stri
   },
   "zh-cn": {
     windows: ({ nsis }) =>
-      `下载 \`${nsis}\` 并运行。它为当前用户安装 Hatoba，不需要管理员权限。如果 Windows SmartScreen 拦截了它，选择**更多信息**，再选择**仍要运行**。`,
+      `下载 \`${nsis}\` 并运行。它为当前用户安装 Hatoba，不需要管理员权限。如果 Windows SmartScreen 拦截了安装程序，选择**更多信息**，再选择**仍要运行**。`,
     linux: ({ deb, appimage }) =>
       `在 Debian、Ubuntu 及其衍生发行版上，下载 \`${deb}\`，然后用 \`sudo apt install ./${deb}\` 安装。在其他发行版上，下载 \`${appimage}\`，用 \`chmod +x ${appimage}\` 赋予执行权限后运行。`,
     macos: ({ dmg }) =>
@@ -30,7 +30,7 @@ export const TRANSLATED_STEPS: { source: Record<Platform, (names: Names) => stri
   },
   "zh-tw": {
     windows: ({ nsis }) =>
-      `下載 \`${nsis}\` 並執行。它會為目前的使用者安裝 Hatoba，不需要系統管理員權限。如果 Windows SmartScreen 攔下它，選擇**其他資訊**，再選擇**仍要執行**。`,
+      `下載 \`${nsis}\` 並執行。它會為目前的使用者安裝 Hatoba，不需要系統管理員權限。如果 Windows SmartScreen 攔下安裝程式，選擇**其他資訊**，再選擇**仍要執行**。`,
     linux: ({ deb, appimage }) =>
       `在 Debian、Ubuntu 及其衍生發行版上，下載 \`${deb}\`，然後用 \`sudo apt install ./${deb}\` 安裝。在其他發行版上，下載 \`${appimage}\`，用 \`chmod +x ${appimage}\` 加上執行權限後執行。`,
     macos: ({ dmg }) =>
@@ -38,7 +38,7 @@ export const TRANSLATED_STEPS: { source: Record<Platform, (names: Names) => stri
   },
   ja: {
     windows: ({ nsis }) =>
-      `\`${nsis}\` をダウンロードして実行します。現在のユーザー向けにインストールされ、管理者権限は必要ありません。Windows SmartScreen に止められた場合は、**詳細情報**を選び、**実行**を選びます。`,
+      `\`${nsis}\` をダウンロードして実行します。現在のユーザー向けにインストールされ、管理者権限は必要ありません。Windows SmartScreen にインストーラーが止められた場合は、**詳細情報**を選び、**実行**を選びます。`,
     linux: ({ deb, appimage }) =>
       `Debian、Ubuntu とその派生ディストリビューションでは、\`${deb}\` をダウンロードし、\`sudo apt install ./${deb}\` でインストールします。その他のディストリビューションでは、\`${appimage}\` をダウンロードし、\`chmod +x ${appimage}\` で実行権限を付けてから実行します。`,
     macos: ({ dmg }) =>

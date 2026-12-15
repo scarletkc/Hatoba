@@ -89,7 +89,7 @@ export const INSTALL_STEPS = {
     heading: "Windows",
     bundles: ["nsis"],
     steps: ({ nsis }) =>
-      `download \`${nsis}\` and run it. It installs Hatoba for the current user and needs no administrator rights. If Windows SmartScreen stops it, choose **More info**, then **Run anyway**.`,
+      `download \`${nsis}\` and run it. It installs Hatoba for the current user and needs no administrator rights. If Windows SmartScreen stops the installer, choose **More info**, then **Run anyway**.`,
   },
   linux: {
     heading: "Linux (x86_64)",
