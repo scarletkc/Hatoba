@@ -48,3 +48,16 @@ The first render caches the sky. Add `--shots 4 5 6` to the render command to re
 ### Social preview
 
 The repository's social preview, the image that links to the repository show, is `docs/media/social-preview.png`: the website's wordmark, tagline, and sea beside the `ai-assistant` screenshot, laid out in `scripts/media/social-preview/index.html`. After either changes, `python scripts/media/social-preview/render.py` writes it again without `pnpm dev`, and it goes to GitHub by hand, under **Social preview** in the repository's general settings.
+
+## Night Crossing
+
+[Download the 25-second film](../../docs/media/hatoba-night-crossing.mp4?raw=true). The terminal cursor becomes a lighthouse as a paper boat heads for shore. The film has no narration and uses the same cut in every language.
+
+To render the picture and original score together, install DejaVu Sans, DejaVu Sans Mono and FFmpeg with libx264. Run these commands from the repository root with Python 3.
+
+```sh
+python -m pip install numpy scipy skia-python
+python scripts/media/night-crossing/render.py
+```
+
+This replaces `docs/media/hatoba-night-crossing.mp4`. The desktop app and browser can stay closed.
