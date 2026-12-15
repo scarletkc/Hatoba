@@ -44,7 +44,7 @@ vi.mock("@xterm/xterm", () => ({
     dispose = vi.fn();
     options = {};
     modes = { mouseTrackingMode: "none", applicationCursorKeysMode: false };
-    buffer = { active: { viewportY: 0, cursorX: 0, cursorY: 0, baseY: 0, type: "normal" } };
+    buffer = { active: { viewportY: 0, cursorX: 0, cursorY: 0, baseY: 0, type: "normal", getLine: () => undefined } };
     scrollToLine = vi.fn();
     scrollToBottom = vi.fn();
   },
@@ -69,11 +69,14 @@ const mockedApi = vi.hoisted(() => ({
   ssh_connect_target: vi.fn(),
   ssh_disconnect: vi.fn(async () => {}),
   ssh_suggestions: vi.fn(async () => null),
+  ssh_write: vi.fn(async () => {}),
   local_open: vi.fn(),
   local_close: vi.fn(async () => {}),
+  local_write: vi.fn(async () => {}),
   telnet_open: vi.fn(),
   telnet_open_target: vi.fn(),
   telnet_close: vi.fn(async () => {}),
+  telnet_write: vi.fn(async () => {}),
   terminal_ack: vi.fn(async () => {}),
   hosts_list: vi.fn<() => Promise<HostView[]>>(async () => []),
   telnet_hosts_list: vi.fn<() => Promise<TelnetHostView[]>>(async () => []),
@@ -186,8 +189,11 @@ describe("terminal output backpressure and channel resilience", () => {
     const telnet = makeTelnetHost();
     mockedApi.ssh_disconnect.mockResolvedValue(undefined);
     mockedApi.ssh_suggestions.mockResolvedValue(null);
+    mockedApi.ssh_write.mockResolvedValue(undefined);
     mockedApi.local_close.mockResolvedValue(undefined);
+    mockedApi.local_write.mockResolvedValue(undefined);
     mockedApi.telnet_close.mockResolvedValue(undefined);
+    mockedApi.telnet_write.mockResolvedValue(undefined);
     mockedApi.terminal_ack.mockResolvedValue(undefined);
     mockedApi.hosts_list.mockResolvedValue([host]);
     mockedApi.telnet_hosts_list.mockResolvedValue([telnet]);
@@ -338,6 +344,77 @@ describe("terminal output backpressure and channel resilience", () => {
     await flush();
     telnetFrame(dataFrame(OUTPUT_ACK_BATCH_BYTES));
     expect(mockedApi.terminal_ack).toHaveBeenCalledWith("tel-early", OUTPUT_ACK_BATCH_BYTES);
+  });
+
+  it("sends xterm's cursor report to a local shell before local_open resolves", async () => {
+    let localFrame!: (frame: Uint8Array) => void;
+    mockedApi.local_open.mockImplementationOnce((_shell, _opts, cb) => {
+      localFrame = cb;
+      return new Promise<string>(() => {});
+    });
+    const local = track(
+      new LiveSession("tab-local-cpr", {
+        hostId: null,
+        target: null,
+        local: { id: "cmd", name: "Command Prompt", kind: "cmd" },
+      }),
+    );
+    local.attach(container);
+    const input = vi.mocked(local.term.onData).mock.calls[0]![0];
+
+    localFrame(sessionFrame("loc-cpr"));
+    localFrame(tagged(FRAME_DATA, new TextEncoder().encode("\x1b[6n")));
+    input("\x1b[1;1R");
+    expect(mockedApi.local_write).toHaveBeenCalledWith("loc-cpr", "\x1b[1;1R");
+  });
+
+  it("sends no input while SSH or Telnet connects, nor to an earlier attempt's local shell", async () => {
+    const pending = () => new Promise<string>(() => {});
+    mockedApi.ssh_connect.mockImplementationOnce((_id, _opts, cb) => {
+      cb(sessionFrame("ssh-pending"));
+      return pending();
+    });
+    mockedApi.telnet_open.mockImplementationOnce((_hostId, _opts, cb) => {
+      cb(sessionFrame("tel-pending"));
+      return pending();
+    });
+    let localFrame!: (frame: Uint8Array) => void;
+    mockedApi.local_open
+      .mockImplementationOnce(async (_shell, _opts, cb) => {
+        cb(sessionFrame("loc-failed"));
+        throw new Error("the shell did not start");
+      })
+      .mockImplementationOnce((_shell, _opts, cb) => {
+        localFrame = cb;
+        return pending();
+      });
+
+    const ssh = track(new LiveSession("tab-ssh-input", { hostId: "h1", target: null }));
+    const telnet = track(new LiveSession("tab-telnet-input", { hostId: null, target: null, telnet: { hostId: "t1" } }));
+    const local = track(
+      new LiveSession("tab-local-input", {
+        hostId: null,
+        target: null,
+        local: { id: "cmd", name: "Command Prompt", kind: "cmd" },
+      }),
+    );
+    const input = (s: LiveSession) => vi.mocked(s.term.onData).mock.calls[0]![0];
+    [ssh, telnet, local].forEach((s) => s.attach(container));
+    await flush();
+    input(ssh)("\x1b[1;1R");
+    input(telnet)("\x1b[1;1R");
+    expect(local.status).toBe("failed");
+    input(local)("a");
+
+    void local.reconnect(async () => ({ password: null, passphrase: null }));
+    await flush();
+    input(local)("b");
+    localFrame(sessionFrame("loc-restarted"));
+    input(local)("c");
+
+    expect(mockedApi.ssh_write).not.toHaveBeenCalled();
+    expect(mockedApi.telnet_write).not.toHaveBeenCalled();
+    expect(mockedApi.local_write.mock.calls).toEqual([["loc-restarted", "c"]]);
   });
 
   it("prevents a term.write throw from wedging @tauri-apps/api Channel and still returns credits", async () => {

@@ -789,8 +789,11 @@ export class LiveSession {
   }
 
   private write(data: string) {
-    const sid = this.sessionId;
-    if (!sid || this.status !== "connected") return;
+    let sid = this.status === "connected" ? this.sessionId : null;
+    // ConPTY waits for the answer to its cursor position request before it starts the shell, and xterm
+    // answers once it parses the request, which can be before local_open resolves.
+    if (this.local && this.isConnecting) sid = this.pendingSessionId;
+    if (!sid) return;
     // Enter at a prompt adds the command, read from the screen before the shell answers.
     this.suggest.onInput(data);
     void this.io.write(sid, data).catch(() => {});
