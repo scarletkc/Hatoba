@@ -5,7 +5,7 @@ import DownloadFile from "../../components/DownloadFile.astro";
 import Link from "../../components/Link.astro";
 import NightBand from "../../components/NightBand.astro";
 import SectionHeader from "../../components/SectionHeader.astro";
-import { BUILD_FROM_SOURCE_URL, PACKAGE_COMMANDS, RELEASES_URL, REPO_URL } from "../../consts";
+import { BUILD_FROM_SOURCE_URL, PACKAGE_MANAGERS, RELEASES_URL, REPO_URL } from "../../consts";
 import { formatDate, localeStaticPaths, messages, type Locale } from "../../i18n";
 import { installSteps } from "../../i18n/install";
 import Base from "../../layouts/Base.astro";
@@ -70,17 +70,21 @@ const description =
           </ul>
           <h3>{t.download.install}</h3>
           <p class="steps" set:html={inlineMarkdown(installSteps(locale, platform, release.names))} />
-          {PACKAGE_COMMANDS[platform] && (
+          {PACKAGE_MANAGERS[platform] && (
             <>
               <h3>{t.download.packageManager}</h3>
-              <p class="steps" set:html={inlineMarkdown(t.download.packages[platform])} />
-              <div class="command">
-                <CodeBlock
-                  code={PACKAGE_COMMANDS[platform].join("\n")}
-                  copyLabel={`${t.download.copy}: ${PACKAGE_COMMANDS[platform].join("; ")}`}
-                  copied={t.download.copied}
-                />
-              </div>
+              {PACKAGE_MANAGERS[platform].map(({ id, commands }) => (
+                <>
+                  <p class="steps" set:html={inlineMarkdown(t.download.packages[id])} />
+                  <div class="command">
+                    <CodeBlock
+                      code={commands.join("\n")}
+                      copyLabel={`${t.download.copy}: ${commands.join("; ")}`}
+                      copied={t.download.copied}
+                    />
+                  </div>
+                </>
+              ))}
             </>
           )}
         </div>
@@ -195,6 +199,10 @@ const description =
 
   .command {
     margin-top: var(--space-12);
+  }
+
+  .command + .steps {
+    margin-top: var(--space-24);
   }
 
   .more {

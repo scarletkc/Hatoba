@@ -14,7 +14,11 @@ export const SPONSOR_URL = "https://github.com/sponsors/scarletkc";
 export const SECURITY_MODEL_URL = `${REPO_URL}/blob/main/docs/hatoba-spec.md#4-security-model-and-encryption`;
 export const BUILD_FROM_SOURCE_URL = `${REPO_URL}/blob/main/docs/development.md#build`;
 
-export const PACKAGE_COMMANDS: Partial<Record<Platform, string[]>> = {
-  windows: ["scoop bucket add extras", "scoop install extras/hatoba"],
-  linux: ["yay -S hatoba-bin"],
+/** Listed in this order on the download page, each with its text in `download.packages[id]`. */
+export const PACKAGE_MANAGERS: Partial<Record<Platform, { id: string; commands: string[] }[]>> = {
+  windows: [
+    { id: "winget", commands: ["winget install ScarletKc.Hatoba"] },
+    { id: "scoop", commands: ["scoop bucket add extras", "scoop install extras/hatoba"] },
+  ],
+  linux: [{ id: "aur", commands: ["yay -S hatoba-bin"] }],
 };

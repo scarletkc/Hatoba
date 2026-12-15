@@ -121,9 +121,9 @@ export const zhTW: Messages = {
     install: "安裝",
     packageManager: "使用套件管理器",
     packages: {
-      windows: "從 [Scoop](https://scoop.sh) 的 Extras bucket 安裝 Hatoba，之後用 `scoop update hatoba` 更新：",
-      linux:
-        "在 Arch Linux 及其衍生發行版上，用 yay 等 AUR 輔助工具從 AUR 安裝 [`hatoba-bin`](https://aur.archlinux.org/packages/hatoba-bin)，之後它會隨系統一起更新：",
+      winget: "使用 [winget](https://learn.microsoft.com/windows/package-manager/winget/) 安裝 Hatoba：",
+      scoop: "也可以從 [Scoop](https://scoop.sh) 的 Extras bucket 安裝，之後用 `scoop update hatoba` 更新：",
+      aur: "在 Arch Linux 及其衍生發行版上，用 yay 等 AUR 輔助工具從 AUR 安裝 [`hatoba-bin`](https://aur.archlinux.org/packages/hatoba-bin)，之後它會隨系統一起更新：",
     },
     sha256: "SHA-256",
     copy: "複製",

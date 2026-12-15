@@ -33,6 +33,7 @@ describe("the translations", () => {
       expect(messages.sync.points).toHaveLength(en.sync.points.length);
       expect(messages.essentials.items).toHaveLength(en.essentials.items.length);
       expect(Object.keys(messages.download.files).sort()).toEqual(Object.keys(en.download.files).sort());
+      expect(Object.keys(messages.download.packages).sort()).toEqual(Object.keys(en.download.packages).sort());
     }
   });
 });
