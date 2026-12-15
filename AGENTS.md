@@ -182,7 +182,10 @@ the owner's sessions.
 
 ### Review bots
 
-CodeRabbit, Devin Review and Codex review each pull request. CI decides the merge, not the bots.
+CodeRabbit reviews each push by itself until its rate limit runs out, and then posts only a
+"Review limit reached" note. Codex and Devin run only when a comment asks for them
+(`@codex review`, `/devin review`), so don't wait for a review nobody asked for. CI decides the
+merge, not the bots.
 
 - A bot's comment is a lead, not a verdict. Check its claim against the code, the docs or a primary
   source before acting on it, and write no claim you couldn't confirm into code or docs as fact.
@@ -202,6 +205,8 @@ CodeRabbit, Devin Review and Codex review each pull request. CI decides the merg
    but fix it first if it has already failed. A pull request that changes only Markdown can merge
    right away: add `--admin` to the command below to skip the checks.
 2. Read the pull request's comments (`gh pr view <n> --comments`): the owner posts reviews there.
+   A review must cover the pull request's latest changes. When none does, ask Codex or Devin for a
+   large or risky change, and review a small one yourself.
 3. Run `gh pr merge --repo scarletkc/Hatoba <n> --squash`. The ruleset requires those checks but
    no approval. If GitHub refuses because the branch is behind `main`, read what reached `main`
    since the branch left it (`git log --stat HEAD..origin/main`). Add `--admin` only when the
