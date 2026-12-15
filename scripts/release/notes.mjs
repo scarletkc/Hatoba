@@ -110,7 +110,7 @@ function installSection(version) {
   return [
     "## Install",
     ...Object.values(INSTALL_STEPS).map(({ heading, steps }) => `**${heading}:** ${steps(names)}`),
-    `\`${CHECKSUMS}\` has the SHA-256 checksum of each file. The \`.sig\` files, \`${names.app}\`, and \`${LATEST}\` are for the app's updater, so you don't need to download them.`,
+    `\`${CHECKSUMS}\` has the SHA-256 checksum of each file. The \`.sig\` files, \`${names.app}\`, and \`${LATEST}\` are for the app's updater, and \`${names.store}\` is for the Microsoft Store, so you don't need to download them.`,
   ].join("\n\n");
 }
 

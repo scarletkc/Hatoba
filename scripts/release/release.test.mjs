@@ -334,7 +334,12 @@ const BUILT = {
   appimage: (version) => `Hatoba_${version}_amd64.AppImage`,
 };
 
-/** The fixture signature covers only INSTALLER, so each installer is a copy of it. */
+const STORE = "Hatoba 0.2.0 Microsoft Store installer stand-in\n";
+
+/**
+ * The fixture signature covers only INSTALLER, so each installer is a copy of it. The Microsoft
+ * Store installer has no updater signature, and the Windows job moves it to a directory of its own.
+ */
 function bundled(t, version, { installer = INSTALLER, signature = SIGNATURE } = {}) {
   const root = mkdtempSync(join(tmpdir(), "hatoba-dist-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -344,6 +349,8 @@ function bundled(t, version, { installer = INSTALLER, signature = SIGNATURE } = 
     writeFileSync(join(bundle, type, built(version)), installer);
     if (signature !== null) writeFileSync(join(bundle, type, `${built(version)}.sig`), signature);
   }
+  mkdirSync(join(bundle, "nsis-store"));
+  writeFileSync(join(bundle, "nsis-store", BUILT.nsis(version)), STORE);
   return { bundle, output: join(root, "dist") };
 }
 
@@ -386,14 +393,15 @@ const assemble = (version, output, notes) =>
 
 test("collects each platform's installers with their updater signatures under their names in the release", (t) => {
   const release = bundled(t, "0.2.0");
-  assert.deepEqual(dist("0.2.0", "windows", release), [
+  const windows = [
     "Hatoba_0.2.0_windows-x64-setup.exe",
     "Hatoba_0.2.0_windows-x64-setup.exe.sig",
-  ]);
-  assert.deepEqual(readdirSync(release.output).sort(), [
-    "Hatoba_0.2.0_windows-x64-setup.exe",
-    "Hatoba_0.2.0_windows-x64-setup.exe.sig",
-  ]);
+    "Hatoba_0.2.0_windows-x64-store-setup.exe",
+  ];
+  assert.deepEqual(dist("0.2.0", "windows", release), windows);
+  assert.deepEqual(readdirSync(release.output).sort(), windows);
+  assert.equal(readFileSync(join(release.output, "Hatoba_0.2.0_windows-x64-setup.exe"), "utf8"), INSTALLER);
+  assert.equal(readFileSync(join(release.output, "Hatoba_0.2.0_windows-x64-store-setup.exe"), "utf8"), STORE);
   const linux = [
     "Hatoba_0.2.0_linux-x64.deb",
     "Hatoba_0.2.0_linux-x64.deb.sig",
@@ -412,13 +420,17 @@ test("writes the checksums and latest.json of every installer", (t) => {
   dist("0.2.0", "linux", release);
   dist("0.2.0", "macos", release);
   const notes = releaseNotes(t, "0.2.0");
-  const installers = [
+  const store = "Hatoba_0.2.0_windows-x64-store-setup.exe";
+  const [windows, ...linux] = [
     "Hatoba_0.2.0_windows-x64-setup.exe",
     "Hatoba_0.2.0_linux-x64.deb",
     "Hatoba_0.2.0_linux-x64.AppImage",
   ];
+  const signed = (name) => [name, `${name}.sig`];
   assert.deepEqual(assemble("0.2.0", release.output, notes), [
-    ...installers.flatMap((name) => [name, `${name}.sig`]),
+    ...signed(windows),
+    store,
+    ...linux.flatMap(signed),
     ...MACOS,
     CHECKSUMS,
     LATEST,
@@ -427,7 +439,9 @@ test("writes the checksums and latest.json of every installer", (t) => {
   const macos = `${createHash("sha256").update(DMG).digest("hex")}  Hatoba_0.2.0_macos-apple-silicon.dmg\n${hash}  Hatoba_0.2.0_macos-apple-silicon-update.app.tar.gz\n`;
   assert.equal(
     readFileSync(join(release.output, CHECKSUMS), "utf8"),
-    installers.map((name) => `${hash}  ${name}\n`).join("") + macos,
+    `${hash}  ${windows}\n${createHash("sha256").update(STORE).digest("hex")}  ${store}\n` +
+      linux.map((name) => `${hash}  ${name}\n`).join("") +
+      macos,
   );
   const latest = JSON.parse(readFileSync(join(release.output, LATEST), "utf8"));
   const download = (name) => ({
@@ -663,7 +677,7 @@ test("writes install instructions for each platform", (t) => {
     "**Windows:** download `Hatoba_0.2.0_windows-x64-setup.exe` and run it. It installs Hatoba for the current user and needs no administrator rights. If Windows SmartScreen stops the installer, choose **More info**, then **Run anyway**.",
     "**Linux (x86_64):** on Debian, Ubuntu, and distributions based on them, download `Hatoba_0.2.0_linux-x64.deb` and install it with `sudo apt install ./Hatoba_0.2.0_linux-x64.deb`. On other distributions, download `Hatoba_0.2.0_linux-x64.AppImage`, make it executable with `chmod +x Hatoba_0.2.0_linux-x64.AppImage`, and run it.",
     "**macOS (Apple Silicon):** on macOS 13 or later, download `Hatoba_0.2.0_macos-apple-silicon.dmg`, open it, and drag Hatoba to Applications. The app is not signed with an Apple Developer ID or notarized, so macOS blocks it the first time you open it: close the warning, go to **System Settings → Privacy & Security**, choose **Open Anyway** under **Security**, and enter your login password. After an update, macOS may ask whether Hatoba can use its keychain items: enter your login password and choose **Always Allow**, because sync fails if you deny it.",
-    "`SHA256SUMS.txt` has the SHA-256 checksum of each file. The `.sig` files, `Hatoba_0.2.0_macos-apple-silicon-update.app.tar.gz`, and `latest.json` are for the app's updater, so you don't need to download them.",
+    "`SHA256SUMS.txt` has the SHA-256 checksum of each file. The `.sig` files, `Hatoba_0.2.0_macos-apple-silicon-update.app.tar.gz`, and `latest.json` are for the app's updater, and `Hatoba_0.2.0_windows-x64-store-setup.exe` is for the Microsoft Store, so you don't need to download them.",
   ];
   assert.equal(notes, `## First release\n\nHello.\n\n${install.join("\n\n")}\n`);
   assert.equal(updateNotes(notes, "0.2.0", REPOSITORY), "## First release\n\nHello.");

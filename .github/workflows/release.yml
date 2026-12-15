@@ -148,6 +148,12 @@ jobs:
       # Each signtool call asks the Azure CLI for a token. Fetching it now, while the assertion is
       # valid, leaves it in the CLI's cache for the calls during bundling.
       - run: az account get-access-token --resource https://codesigning.azure.net --output none
+      # The installer that the Microsoft Store links to (docs/releasing.md, Microsoft Store). It gets
+      # no updater signature, since installed apps update from the other installer.
+      - name: Bundle the Microsoft Store installer
+        run: pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG --config "$env:GITHUB_WORKSPACE/apps/desktop/src-tauri/tauri.microsoftstore.conf.json"
+      # Both bundles write the same file name.
+      - run: Move-Item target/release/bundle/nsis target/release/bundle/nsis-store
       - run: pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -155,10 +161,11 @@ jobs:
       # An installer whose signature Windows doesn't accept never reaches the release.
       - name: Check the code signature
         run: |
-          foreach ($installer in Get-ChildItem target/release/bundle/nsis/*.exe) {
+          foreach ($installer in Get-ChildItem target/release/bundle/nsis/*.exe, target/release/bundle/nsis-store/*.exe) {
+            $name = "$($installer.Directory.Name)/$($installer.Name)"
             $signature = Get-AuthenticodeSignature $installer.FullName
-            "$($installer.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
-            if ($signature.Status -ne 'Valid') { throw "$($installer.Name) is not signed." }
+            "${name}: $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne 'Valid') { throw "$name is not signed." }
           }
       - run: node scripts/release/release.mjs dist --platform windows --bundle target/release/bundle --output dist
       - uses: actions/upload-artifact@v4
