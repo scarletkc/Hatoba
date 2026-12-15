@@ -177,8 +177,8 @@ the owner's sessions.
   commit's body word for word. Skip the pull request template and its checklist.
 - Update an open pull request whenever you find it behind `main`
   (`gh pr update-branch --repo scarletkc/Hatoba <n>`): the ruleset merges only a branch that is up
-  to date, and GitHub updates none by itself. When GitHub refuses a merge for it, step 3 of
-  [Merge](#merge) decides instead.
+  to date, and GitHub updates none by itself. When GitHub refuses a merge for that reason, step 3
+  of [Merge](#merge) decides instead.
 
 ### Review bots
 
