@@ -1,6 +1,6 @@
 # Release Hatoba
 
-A release publishes one commit on `main` as a GitHub Release with the Windows installer, the Linux packages, and an experimental macOS build. The [Release workflow](../.github/workflows/release.yml) builds and signs them, waits for a maintainer to approve, and then tags the commit `vX.Y.Z` and publishes the release, from which installed apps update themselves. The scripts in [`scripts/release`](../scripts/release) prepare the version and run each step of the workflow. Run them from the repository root with Node.js 22 or later.
+A release publishes one commit on `main` as a GitHub Release with the Windows installer, the Linux packages, and the macOS build. The [Release workflow](../.github/workflows/release.yml) builds and signs them, waits for a maintainer to approve, and then tags the commit `vX.Y.Z` and publishes the release, from which installed apps update themselves. The scripts in [`scripts/release`](../scripts/release) prepare the version and run each step of the workflow. Run them from the repository root with Node.js 22 or later.
 
 ## Set up the release environment
 

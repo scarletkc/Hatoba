@@ -92,7 +92,7 @@ export const ja: Messages = {
   },
   cta: {
     title: "Hatoba を使ってみる",
-    body: "無料のオープンソース。Windows 10・11、x86_64 の Linux、Apple シリコン搭載の Mac（試験的）に対応しています。",
+    body: "無料のオープンソース。Windows 10・11、x86_64 の Linux、Apple シリコン搭載の Mac に対応しています。",
   },
   footer: {
     releases: "リリース",
@@ -113,7 +113,7 @@ export const ja: Messages = {
       windows: "Windows 10 または 11（x64）。",
       linux:
         "x86_64。同期は認証情報を Secret Service に保存するため、GNOME Keyring、KWallet などの Secret Service プロバイダーが必要です。",
-      macos: "Apple シリコン、macOS 13 以降。このビルドは試験的なものです。",
+      macos: "Apple シリコン、macOS 13 以降。",
     },
     files: {
       nsis: "インストーラー（.exe）",

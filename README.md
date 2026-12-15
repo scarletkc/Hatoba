@@ -33,7 +33,7 @@ between your devices, and puts an AI assistant beside each terminal.
 - **Local first.** Everything works offline, and sync is optional.
 - **Windows first.** A custom title bar with Snap Layouts, Mica, Segoe UI and
   Cascadia fonts, and Windows input methods. Each release also has Linux
-  packages and an experimental macOS build.
+  packages and a macOS build.
 
 ## Features
 
@@ -76,7 +76,7 @@ The [documentation](https://hatoba.fog.moe/docs/) covers each one in detail.
 
 [![Download for Windows](https://img.shields.io/badge/Download-Windows%20x64-0078D4?style=for-the-badge&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0wIDBoMTF2MTFIMHpNMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgxM3oiLz48L3N2Zz4=)](https://hatoba.fog.moe/download/#windows)
 [![Download for Linux](https://img.shields.io/badge/Download-Linux%20x64-FCC624?style=for-the-badge&logo=linux&logoColor=black)](https://hatoba.fog.moe/download/#linux)
-[![Download for macOS](https://img.shields.io/badge/Download-macOS%20Apple%20Silicon%20%28experimental%29-000000?style=for-the-badge&logo=apple&logoColor=white)](https://hatoba.fog.moe/download/#macos)
+[![Download for macOS](https://img.shields.io/badge/Download-macOS%20Apple%20Silicon-000000?style=for-the-badge&logo=apple&logoColor=white)](https://hatoba.fog.moe/download/#macos)
 
 The [download page](https://hatoba.fog.moe/download/) offers the newest
 release for your system, with its checksums and install steps, and

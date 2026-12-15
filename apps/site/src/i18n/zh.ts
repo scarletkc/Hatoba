@@ -88,7 +88,7 @@ export const zh: Messages = {
   },
   cta: {
     title: "开始使用 Hatoba",
-    body: "免费开源，支持 Windows 10 和 11、x86_64 架构的 Linux，以及搭载 Apple 芯片的 Mac（实验性）。",
+    body: "免费开源，支持 Windows 10 和 11、x86_64 架构的 Linux，以及搭载 Apple 芯片的 Mac。",
   },
   footer: {
     releases: "版本发布",
@@ -109,7 +109,7 @@ export const zh: Messages = {
       windows: "Windows 10 或 11（x64）。",
       linux:
         "x86_64。同步把凭据保存在 Secret Service 中，因此需要 GNOME Keyring、KWallet 或其他 Secret Service 提供程序。",
-      macos: "Apple 芯片，macOS 13 或更高版本。此版本为实验性版本。",
+      macos: "Apple 芯片，macOS 13 或更高版本。",
     },
     files: {
       nsis: "安装程序（.exe）",

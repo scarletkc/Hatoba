@@ -95,7 +95,7 @@ export const en = {
   },
   cta: {
     title: "Get Hatoba",
-    body: "Free and open source, for Windows 10 and 11, Linux on x86_64, and Apple Silicon Macs (experimental).",
+    body: "Free and open source, for Windows 10 and 11, Linux on x86_64, and Apple Silicon Macs.",
   },
   footer: {
     releases: "Releases",
@@ -116,7 +116,7 @@ export const en = {
       windows: "Windows 10 or 11 (x64).",
       linux:
         "x86_64. Sync keeps its credentials in the Secret Service, so it needs GNOME Keyring, KWallet, or another Secret Service provider.",
-      macos: "Apple Silicon, macOS 13 or later. This build is experimental.",
+      macos: "Apple Silicon, macOS 13 or later.",
     },
     files: {
       nsis: "Installer (.exe)",
