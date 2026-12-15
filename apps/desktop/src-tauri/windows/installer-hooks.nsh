@@ -8,9 +8,9 @@
   ${EndIf}
 !macroend
 
-; `winget uninstall` runs QuietUninstallString. Without one it runs UninstallString, which opens
-; the uninstaller and returns before anything is removed. Updates run this too, so earlier installs
-; get the value.
+; `winget uninstall` runs QuietUninstallString. Without one it runs UninstallString, which only
+; opens the uninstaller's window, and reports success with nothing removed. Updates run this too,
+; so earlier installs get the value.
 !macro NSIS_HOOK_POSTINSTALL
   WriteRegStr SHCTX "${UNINSTKEY}" "QuietUninstallString" "$\"$INSTDIR\uninstall.exe$\" /S"
 !macroend
