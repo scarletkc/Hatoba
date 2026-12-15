@@ -134,6 +134,9 @@ fn is_wildcard_or_negated(pattern: &str) -> bool {
 }
 
 fn parse_blocks(text: &str) -> Vec<Block> {
+    // Windows PowerShell 5.1 writes UTF-8 with a byte order mark, which would otherwise make the
+    // first keyword unknown.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut blocks = vec![Block::default()];
     for raw in text.lines() {
         let Some((keyword, args)) = split_directive(raw) else {
@@ -697,6 +700,24 @@ mod tests {
         assert!(parse("").is_empty());
         let hosts = parse("Host a\r\n  HostName x\r\n");
         assert_eq!(hosts[0].hostname.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn byte_order_mark_before_the_first_host_is_skipped() {
+        let hosts = parse(
+            "\u{feff}Host a\r\n  HostName a.example\r\n  User alice\r\n\r\nHost b\r\n  HostName b.example\r\n  User bob\r\n",
+        );
+        let got: Vec<_> = hosts
+            .iter()
+            .map(|h| (h.alias.as_str(), h.hostname.as_deref(), h.user.as_deref()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("a", Some("a.example"), Some("alice")),
+                ("b", Some("b.example"), Some("bob"))
+            ]
+        );
     }
 
     #[test]
