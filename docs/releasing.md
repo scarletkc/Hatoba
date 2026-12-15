@@ -32,6 +32,18 @@ Installed apps trust only the public key they were built with.
 - **Lost key or password.** No later release can update the installed apps. Generate a new key pair, replace the secrets and the public key, and say in the next release note that users must download and run that installer by hand once. Later versions update as before.
 - **Exposed key.** Whoever has the key and its password can sign installers that installed apps accept, if they can also get those apps to download them, for example by publishing a release in this repository. Replace the key as for a lost key, so that versions from the next release on reject installers signed with the exposed key.
 
+## Set up Windows code signing
+
+**Build (Windows)** code-signs the installer, its uninstaller, and the programs and plugins in it with a certificate profile in [Azure Artifact Signing](https://learn.microsoft.com/azure/artifact-signing/), using `signtool` and Microsoft's Artifact Signing plugin. The job signs in to Azure with its OpenID Connect token from GitHub, so the repository holds no Azure password or key, and Azure accepts the token only from jobs in the `release-signing` environment, which allows only `main`. Do this once, after [Set up update signing](#set-up-update-signing):
+
+1. In Microsoft Entra ID, register an app without a client secret, and give it the **Artifact Signing Certificate Profile Signer** role on the certificate profile.
+2. Add a federated credential to the app with the issuer `https://token.actions.githubusercontent.com`, the audience `api://AzureADTokenExchange`, and the subject `repo:scarletkc@50803289/Hatoba@1409494183:environment:release-signing`. Azure accepts only this exact subject. GitHub writes the owner's and the repository's IDs into it: `gh api repos/scarletkc/Hatoba/actions/oidc/customization/sub` shows the part before `:environment:`.
+3. In the `release-signing` environment, add the secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` with the app's client ID and tenant ID. Add the variables `ARTIFACT_SIGNING_ENDPOINT` with the endpoint of the Artifact Signing account's region, such as `https://eus.codesigning.azure.net`, `ARTIFACT_SIGNING_ACCOUNT` with the account's name, and `ARTIFACT_SIGNING_PROFILE` with the certificate profile's name.
+
+The job stops before compiling while any of the five is missing, and fails when the installer it built isn't signed. CI builds installers without code signing.
+
+Each signature carries a timestamp, so it stays valid after its certificate expires: Artifact Signing issues certificates that last three days. To sign with another Artifact Signing account, set it up as above and replace the five settings. Installed apps check an update only against the update signing key, so another code signing certificate doesn't affect updates.
+
 ## Prepare the version and the release note
 
 The app and the crates share one version. `VERSION_FILES` in [`scripts/release/version.mjs`](../scripts/release/version.mjs) lists the files that record it, and a test in CI fails when they disagree. The sync Worker has a version of its own, which the pull request that changes the Worker raises ([Raise the Worker version](development.md#raise-the-worker-version)), so a release leaves it as it is.
@@ -69,7 +81,7 @@ Commit the changes, open a pull request titled `chore(release): prepare vX.Y.Z`,
 
    It then writes the release notes to the run summary.
 3. Three jobs build the installers, sign the ones that installed apps update from with the update signing key, and check each signature against the public key in `tauri.conf.json`. Each job uploads its installers and their `.sig` signatures as an artifact. `INSTALLERS` in [`scripts/release/installers.mjs`](../scripts/release/installers.mjs) names the files.
-   - **Build (Windows)** uploads `Hatoba_X.Y.Z_windows-x64-setup.exe` as the `hatoba-windows` artifact.
+   - **Build (Windows)** code-signs the installer and the programs in it, as [Set up Windows code signing](#set-up-windows-code-signing) describes, and uploads `Hatoba_X.Y.Z_windows-x64-setup.exe` as the `hatoba-windows` artifact.
    - **Build (Linux)** builds on Ubuntu 22.04, so that the packages run on systems with glibc 2.35 or later, and uploads `Hatoba_X.Y.Z_linux-x64.deb` and `Hatoba_X.Y.Z_linux-x64.AppImage` as the `hatoba-linux` artifact.
    - **Build (macOS)** builds for Apple Silicon and uploads `Hatoba_X.Y.Z_macos-apple-silicon.dmg`, which people download, and `Hatoba_X.Y.Z_macos-apple-silicon-update.app.tar.gz`, which installed apps update from, as the `hatoba-macos` artifact. The app is ad-hoc signed and not notarized.
 4. **Publish** waits for approval. Read the notes in the run summary, and run the manual checks in [§12 Testing](hatoba-spec.md#12-testing) with the installers from the artifacts. When someone with a Mac can, have them download the `hatoba-macos` artifact and open the DMG before you approve. Approve the deployment to publish, or reject it to stop without publishing.
