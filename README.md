@@ -31,9 +31,9 @@ between your devices, and puts an AI assistant beside each terminal.
   leaves, so a leaked Worker, D1 database, or even the whole Cloudflare account
   exposes only ciphertext.
 - **Local first.** Everything works offline, and sync is optional.
-- **Windows first.** A custom title bar with Snap Layouts, Mica, Segoe UI and
-  Cascadia fonts, and Windows input methods. Each release also has Linux
-  packages and a macOS build.
+- **At home on every platform.** Windows gets Snap Layouts, Mica, and Windows
+  Hello, macOS gets its traffic lights and Touch ID, and Linux gets a rounded
+  window that still snaps and tiles. Every release ships for all three.
 
 ## Features
 

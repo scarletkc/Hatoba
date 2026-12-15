@@ -39,7 +39,7 @@ Individual developers, indie developers, and operators who manage several VPSs.
 
 ## 2. Tech stack
 
-- Desktop shell: Tauri 2, Windows first (WebView2), then macOS and Linux. Frontend: React, TypeScript, Vite, Zustand, and `@xterm/xterm`.
+- Desktop shell: Tauri 2 on Windows (WebView2), macOS (WKWebView), and Linux (WebKitGTK). Frontend: React, TypeScript, Vite, Zustand, and `@xterm/xterm`.
 - Backend: Rust stable with tokio. IPC types are generated from Rust with tauri-specta, never written by hand.
 - SSH and SFTP: `russh` and `russh-sftp`. Local terminal: `portable-pty` (ConPTY on Windows).
 - Cryptography, all in Rust: `argon2`, `hkdf`, `sha2`, `aes-gcm`, `getrandom`, `subtle`, `zeroize`.
