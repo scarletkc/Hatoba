@@ -154,9 +154,10 @@ export function UnlockScreen() {
   };
 
   // Windows Hello or Touch ID asks on its own, once per lock, when the user comes back to the window: at
-  // once when the app starts in front, when the window gets the focus, or (after an idle or sleep lock)
-  // at the first pointer movement in it. After a manual lock only the focus counts, so the window has to
-  // be left first; otherwise a face would unlock it again at once.
+  // once when the app starts in front, when the window gets the focus or shows again, or (after an idle or
+  // sleep lock) at the first pointer movement in it. After a manual lock only the focus and showing count,
+  // so the window has to be left first; otherwise a face would unlock it again at once. A window that
+  // comes back may get the focus before the page reads as visible.
   const prompted = useRef(false);
   const autoPrompt = useRef(() => {});
   autoPrompt.current = () => {
@@ -172,12 +173,14 @@ export function UnlockScreen() {
     const onPointer = lockReason === "manual" ? null : prompt;
     if (lockReason === null) prompt();
     window.addEventListener("focus", prompt);
+    document.addEventListener("visibilitychange", prompt);
     if (onPointer) {
       window.addEventListener("pointermove", onPointer);
       window.addEventListener("pointerdown", onPointer);
     }
     return () => {
       window.removeEventListener("focus", prompt);
+      document.removeEventListener("visibilitychange", prompt);
       if (onPointer) {
         window.removeEventListener("pointermove", onPointer);
         window.removeEventListener("pointerdown", onPointer);

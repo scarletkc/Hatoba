@@ -379,7 +379,7 @@ mod imp {
         }
         api.prevent_close();
         if action == CloseAction::Tray {
-            let _ = window.hide();
+            hide_to_tray(app);
         } else {
             // A minimized window, closed from the taskbar, shows the question.
             platform::window::reopen_main(app);
@@ -390,6 +390,7 @@ mod imp {
     pub fn hide_to_tray(app: &AppHandle) {
         if let Some(window) = app.get_webview_window(platform::window::MAIN) {
             let _ = window.hide();
+            platform::window::set_rendering(&window, false);
         }
     }
 

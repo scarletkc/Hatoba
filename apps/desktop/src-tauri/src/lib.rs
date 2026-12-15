@@ -399,6 +399,10 @@ pub fn run() {
                     let _ = tauri_specta::Event::emit(&zoom, app);
                 }
             }
+            #[cfg(target_os = "windows")]
+            tauri::WindowEvent::Resized(_) if window.label() == platform::window::MAIN => {
+                platform::window::follow_minimized(window);
+            }
             // The AI panel may read the files of the last drop, and no others. Nothing takes drops
             // behind the lock screen.
             tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) => {
