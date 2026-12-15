@@ -4,6 +4,8 @@ reviews:
   # Critical issues, without style and best-practice suggestions.
   profile: chill
   request_changes_workflow: false
+  # Keeps the summary out of the pull request body, which becomes the squash commit's body.
+  high_level_summary_in_walkthrough: true
   pre_merge_checks:
     # The pull request body becomes the squash commit's body, so it is a few sentences of prose
     # rather than the template's sections and checklist.
