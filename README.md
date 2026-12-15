@@ -82,8 +82,14 @@ The [download page](https://hatoba.fog.moe/download/) offers the newest
 release for your system, with its checksums and install steps, and
 [Releases](https://github.com/scarletkc/Hatoba/releases) has every version.
 
-Package managers can install and update it too. On Windows, from the Extras
-bucket of [Scoop](https://scoop.sh):
+Package managers can install and update it too. On Windows, with
+[winget](https://learn.microsoft.com/windows/package-manager/winget/):
+
+```powershell
+winget install ScarletKc.Hatoba
+```
+
+Or from the Extras bucket of [Scoop](https://scoop.sh):
 
 ```powershell
 scoop bucket add extras

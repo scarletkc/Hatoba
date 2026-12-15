@@ -105,7 +105,7 @@ winget, Scoop, and the AUR find the files by their names in the release (`INSTAL
 
 ### Set up the package managers
 
-Do this once. Until winget-pkgs has the package, the winget job leaves winget alone with a notice, and until `AUR_PUBLISH` and `NPM_PUBLISH` are set, the AUR and npm jobs are skipped.
+Do this once. Until `AUR_PUBLISH` and `NPM_PUBLISH` are set, the AUR and npm jobs are skipped.
 
 1. In the repository's **Settings → Environments**, create an environment named `packages`. Leave **Required reviewers** off. Under **Deployment branches and tags**, choose **Selected branches and tags** and add `main`.
 2. For winget:

@@ -125,10 +125,11 @@ export const ja: Messages = {
     install: "インストール方法",
     packageManager: "パッケージマネージャー",
     packages: {
-      windows:
-        "[Scoop](https://scoop.sh) の Extras バケットから Hatoba をインストールできます。その後は `scoop update hatoba` で更新します。",
-      linux:
-        "Arch Linux とその派生ディストリビューションでは、yay などの AUR ヘルパーで AUR から [`hatoba-bin`](https://aur.archlinux.org/packages/hatoba-bin) をインストールできます。その後はシステムと一緒に更新されます。",
+      winget:
+        "[winget](https://learn.microsoft.com/windows/package-manager/winget/) で Hatoba をインストールできます。",
+      scoop:
+        "[Scoop](https://scoop.sh) の Extras バケットからもインストールできます。その後は `scoop update hatoba` で更新します。",
+      aur: "Arch Linux とその派生ディストリビューションでは、yay などの AUR ヘルパーで AUR から [`hatoba-bin`](https://aur.archlinux.org/packages/hatoba-bin) をインストールできます。その後はシステムと一緒に更新されます。",
     },
     sha256: "SHA-256",
     copy: "コピー",
