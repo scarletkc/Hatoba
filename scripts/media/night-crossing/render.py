@@ -359,7 +359,8 @@ def frame(t):
 
 
 if __name__ == "__main__":
-    output = ROOT / "docs/media/hatoba-night-crossing.mp4"
+    output = Path(__file__).resolve().parent / "out" / "hatoba-night-crossing.mp4"
+    output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         wav = Path(tmp) / "score.wav"
         score(wav, SECONDS, KEYS)
