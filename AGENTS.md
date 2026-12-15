@@ -194,7 +194,11 @@ CodeRabbit, Devin Review and Codex review each pull request. CI decides the merg
    the command below to skip the checks.
 2. Read the pull request's comments (`gh pr view <n> --comments`): the owner posts reviews there.
 3. Run `gh pr merge --repo scarletkc/Hatoba <n> --squash`. The ruleset requires the CI checks but
-   no approval. If GitHub refuses because the branch is behind `main`, run
+   no approval. If GitHub refuses because the branch is behind `main`, read what reached `main`
+   since the branch left it (`git log --stat HEAD..origin/main`). Add `--admin` only when CI passed
+   on the branch, no review finding is open, and those commits touch neither the files the pull
+   request changes nor anything its changes rely on: the push to `main` then reruns every check.
+   Otherwise, as when they change a function the branch calls or the dependencies, run
    `gh pr update-branch --repo scarletkc/Hatoba <n>`, wait for CI again, and retry.
 4. If you made a worktree yourself with `git worktree add`, remove it with `git worktree remove
    <path>`. On Windows it leaves the `node_modules` links behind, so delete the rest with
