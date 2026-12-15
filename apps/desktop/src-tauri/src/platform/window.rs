@@ -67,6 +67,15 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<(WebviewWindow, bool
     // Windows 10 too; it is required for Mica to show through on Windows 11.
     #[cfg(target_os = "windows")]
     let builder = builder.transparent(true).shadow(true);
+    // Hidden by `set_rendering`, the page's timers would fire once a second, and after a minute
+    // once a minute: the assistant waiting on a command's output in the tray would stall. These
+    // arguments replace wry's own, so its defaults come first.
+    #[cfg(target_os = "windows")]
+    let builder = builder.additional_browser_args(concat!(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection ",
+        "--autoplay-policy=no-user-gesture-required ",
+        "--disable-background-timer-throttling",
+    ));
 
     // Linux draws no chrome around an undecorated window, so the app paints its own (rounded
     // corners, shadow, hairline ring) on a surface inset by WIN_PAD inside a transparent
@@ -227,8 +236,47 @@ fn grow_to(
 /// Shows the main window once the WebView has painted, avoiding a white flash at startup.
 pub fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
+        // Before the window shows, so the page can take the focus.
+        set_rendering(&w, true);
         let _ = w.show();
         let _ = w.set_focus();
+    }
+}
+
+/// Whether the page draws. WebView2 gets no message when its window is minimized or hidden and goes
+/// on drawing every frame at the display's rate, animations included, so Microsoft asks hosts to
+/// tell it. Hidden, the page stops drawing and reads as `hidden`.
+#[cfg(target_os = "windows")]
+pub fn set_rendering(window: &WebviewWindow, on: bool) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // `Resized` comes on every step of a drag.
+    static ON: AtomicBool = AtomicBool::new(true);
+    let _ = window.with_webview(move |webview| {
+        if ON.swap(on, Ordering::Relaxed) == on {
+            return;
+        }
+        // SAFETY: `with_webview` runs this on the main thread, which owns the controller.
+        if let Err(e) = unsafe { webview.controller().SetIsVisible(on) } {
+            tracing::warn!("could not show or hide the WebView: {e}");
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn set_rendering(_window: &WebviewWindow, _on: bool) {}
+
+/// Minimizing stops the page from drawing and restoring starts it again. A hidden window is left as
+/// it is: it paints before it first shows, and stays stopped in the tray when a screen change
+/// resizes it.
+#[cfg(target_os = "windows")]
+pub fn follow_minimized(window: &tauri::Window) {
+    let Some(webview) = window.app_handle().get_webview_window(MAIN) else {
+        return;
+    };
+    if window.is_minimized().unwrap_or(false) {
+        set_rendering(&webview, false);
+    } else if window.is_visible().unwrap_or(false) {
+        set_rendering(&webview, true);
     }
 }
 

@@ -225,6 +225,20 @@ describe("Windows Hello on its own", () => {
     expect(hello()).toBe(1);
   });
 
+  it("asks when the window shows again after it took the focus hidden", async () => {
+    focused();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    locked({ biometric_enabled: true }, "manual");
+    await act(async () => void show());
+    await fire("focus");
+    expect(hello()).toBe(0);
+    visibility.mockReturnValue("visible");
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(hello()).toBe(1);
+  });
+
   it("after an idle lock, asks at the first pointer movement", async () => {
     focused();
     locked({ biometric_enabled: true }, "idle");
