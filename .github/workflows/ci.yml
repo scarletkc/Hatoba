@@ -23,10 +23,11 @@ env:
   CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
-  # The ruleset on main merges a pull request only when it is up to date with main and passed CI, so
-  # a push to main would repeat that run on the same files. When the pull request of the pushed
-  # commit did pass on them, the push skips the tests, and the Rust jobs only check that main still
-  # has their cache. The builds that only pushes run are not affected.
+  # The ruleset on main merges a pull request only when it is up to date with main and passed the
+  # required checks, so a push to main would repeat that run on the same files. When the pull
+  # request of the pushed commit passed every job on them, the push skips the tests, and the Rust
+  # jobs only check that main still has their cache. The builds that only pushes run are not
+  # affected.
   tested:
     name: Tested by pull request
     if: github.event_name == 'push'
@@ -291,6 +292,8 @@ jobs:
             target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
+  # Not a required check: GitHub's macOS runners often leave it queued for 5 minutes or more. When a
+  # pull request merges before it passes, the push to main runs every test again, this one included.
   rust-macos:
     name: Rust (macOS)
     needs: [changes, tested]
