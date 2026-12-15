@@ -134,10 +134,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/setup-node-pnpm
       # Without --no-sign, so the app keeps the ad-hoc code signature that tauri.conf.json asks for;
-      # Apple Silicon Macs report an unsigned download as damaged. The CI environment variable makes
-      # the DMG step skip the Finder window layout, which fails on a runner without a desktop session.
+      # Apple Silicon Macs report an unsigned download as damaged. Tauri skips the DMG's Finder window
+      # layout when CI is set, unless TAURI_BUNDLER_DMG_IGNORE_CI is true.
       - run: pnpm tauri build --bundles app,dmg
         env:
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: node scripts/release/release.mjs dist --platform macos --bundle target/release/bundle --output dist

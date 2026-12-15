@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 660 400" width="660" height="400">
+  <!-- The DMG window's background, at the size that tauri.conf.json gives the window. The arrow runs
+       between the app at (180, 170) and the Applications link at (480, 170). The seigaiha band at the
+       bottom repeats the app icon's sea; Finder's title bar may hide its last rows. Finder draws the
+       icon labels black over a background picture in dark mode too, so the picture stays light.
+       dmg-background.tiff holds this drawing at 72 and 144 dpi, so Retina screens get the sharp one:
+       render it to bg.png (660×400) and bg@2x.png (1320×800), then on a Mac run
+       tiffutil -cathidpicheck bg.png bg@2x.png -out dmg-background.tiff -->
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f8fafd"/>
+      <stop offset="1" stop-color="#ebf0f8"/>
+    </linearGradient>
+    <g id="rings" fill="none" stroke="#c9d6ea" stroke-width="1.5">
+      <circle r="24" fill="url(#paper)"/>
+      <circle r="17.5"/>
+      <circle r="11"/>
+      <circle r="4.5"/>
+    </g>
+    <pattern id="seigaiha" x="0" y="300" width="48" height="24" patternUnits="userSpaceOnUse">
+      <use xlink:href="#rings" x="24" y="-12"/>
+      <use xlink:href="#rings" x="0" y="0"/>
+      <use xlink:href="#rings" x="48" y="0"/>
+      <use xlink:href="#rings" x="24" y="12"/>
+      <use xlink:href="#rings" x="0" y="24"/>
+      <use xlink:href="#rings" x="48" y="24"/>
+      <use xlink:href="#rings" x="24" y="36"/>
+    </pattern>
+    <linearGradient id="fade" x1="0" y1="300" x2="0" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="1"/>
+    </linearGradient>
+    <mask id="rise" maskUnits="userSpaceOnUse" x="0" y="300" width="660" height="100">
+      <rect x="0" y="300" width="660" height="100" fill="url(#fade)"/>
+    </mask>
+  </defs>
+  <rect width="660" height="400" fill="url(#paper)"/>
+  <rect x="0" y="300" width="660" height="100" fill="url(#seigaiha)" mask="url(#rise)"/>
+  <g fill="none" stroke="#8d9cb8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M290 170H368"/>
+    <path d="M354 156L370 170L354 184"/>
+  </g>
+</svg>
