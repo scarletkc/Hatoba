@@ -349,11 +349,12 @@ jobs:
             config.plugins.updater.pubkey = fs.readFileSync(`${process.env.RUNNER_TEMP}/update.key.pub`, "utf8").trim();
             fs.writeFileSync(file, JSON.stringify(config, null, 2));
           '
-      # The CI environment variable makes the DMG step skip the Finder window layout, which fails on a
-      # runner without a desktop session. No --no-sign, which would also drop the ad-hoc code signature.
+      # Tauri skips the DMG's Finder window layout when CI is set, unless TAURI_BUNDLER_DMG_IGNORE_CI
+      # is true. No --no-sign, which would also drop the ad-hoc code signature.
       - name: Build app bundle and DMG
         run: pnpm tauri build --bundles app,dmg
         env:
+          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
           TAURI_SIGNING_PRIVATE_KEY: ${{ runner.temp }}/update.key
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ci
       - name: Check the release files
