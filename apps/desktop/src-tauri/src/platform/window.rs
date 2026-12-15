@@ -76,6 +76,10 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<(WebviewWindow, bool
         "--autoplay-policy=no-user-gesture-required ",
         "--disable-background-timer-throttling",
     ));
+    // A development build runs beside the installed app, and WebView2 refuses to share a profile
+    // between apps whose arguments differ.
+    #[cfg(all(target_os = "windows", debug_assertions))]
+    let builder = builder.data_directory(app.path().app_local_data_dir()?.join("dev-webview"));
 
     // Linux draws no chrome around an undecorated window, so the app paints its own (rounded
     // corners, shadow, hairline ring) on a surface inset by WIN_PAD inside a transparent
