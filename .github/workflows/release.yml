@@ -66,9 +66,14 @@ jobs:
     needs: preflight
     runs-on: windows-latest
     timeout-minutes: 90
-    # Holds the update signing key. It allows only main and has no required reviewers, because this
-    # job runs before the approval that the publish job waits for.
+    # Holds the update signing key and the Artifact Signing settings. It allows only main and has no
+    # required reviewers, because this job runs before the approval that the publish job waits for.
+    # Azure lets only this environment's jobs sign with the certificate profile (docs/releasing.md).
     environment: release-signing
+    permissions:
+      contents: read
+      # Signs in to Azure with the job's OIDC token.
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -77,10 +82,84 @@ jobs:
       # No Rust cache: the installer is built from a clean target directory.
       - uses: dtolnay/rust-toolchain@stable
       - uses: ./.github/actions/setup-node-pnpm
-      - run: pnpm tauri build --bundles nsis
+      # The Artifact Signing plugin below runs on .NET 10, as its runtimeconfig.json says.
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      # The tool versions that Microsoft's Artifact Signing action uses, fixed by their NuGet
+      # checksums. The config written here makes the bundler sign each file with them.
+      - name: Set up Artifact Signing
+        run: |
+          $missing = 'AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'ARTIFACT_SIGNING_ENDPOINT', 'ARTIFACT_SIGNING_ACCOUNT', 'ARTIFACT_SIGNING_PROFILE' |
+            Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
+          if ($missing) { throw "Add $($missing -join ', ') to the release-signing environment, as docs/releasing.md describes." }
+          $tools = Join-Path $env:RUNNER_TEMP artifact-signing
+          $packages = @(
+            @{ Id = 'Microsoft.Windows.SDK.BuildTools'; Version = '10.0.26100.4188'; Sha512 = '3A489185D0EBD27803EBEC26D04CDDBB59A057C66E9275DD1F08F37875598D84978BD6C291892AF4DB3F5FF69BF41A076FE4EAFF9FD19976DD356B42D2A1E2A5' }
+            @{ Id = 'Microsoft.ArtifactSigning.Client'; Version = '1.0.151'; Sha512 = '06F3C0A43FC1C5BCE3DAE7FCA81609D303E8658BC0C921DFAEC20C6762643105F2ECD7536D0F351ACEF50349FFB4E60E216937C69298DD8559D55B47D2371985' }
+          )
+          foreach ($package in $packages) {
+            $id = $package.Id.ToLowerInvariant()
+            $zip = Join-Path $env:RUNNER_TEMP "$id.zip"
+            Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$id/$($package.Version)/$id.$($package.Version).nupkg" -OutFile $zip
+            if ((Get-FileHash $zip -Algorithm SHA512).Hash -ne $package.Sha512) {
+              throw "$($package.Id) $($package.Version) doesn't match its checksum."
+            }
+            Expand-Archive $zip (Join-Path $tools $package.Id)
+          }
+          $metadata = Join-Path $tools metadata.json
+          # Only the Azure CLI's sign-in from azure/login, not the credentials the plugin would try
+          # before it, such as a managed identity.
+          @{
+            Endpoint = $env:ARTIFACT_SIGNING_ENDPOINT
+            CodeSigningAccountName = $env:ARTIFACT_SIGNING_ACCOUNT
+            CertificateProfileName = $env:ARTIFACT_SIGNING_PROFILE
+            ExcludeCredentials = @(
+              'EnvironmentCredential', 'WorkloadIdentityCredential', 'ManagedIdentityCredential',
+              'SharedTokenCacheCredential', 'VisualStudioCredential', 'VisualStudioCodeCredential',
+              'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential'
+            )
+          } | ConvertTo-Json | Set-Content $metadata
+          $config = Join-Path $tools tauri.sign.json
+          @{ bundle = @{ windows = @{ signCommand = @{
+            cmd = Join-Path $tools 'Microsoft.Windows.SDK.BuildTools\bin\10.0.26100.0\x64\signtool.exe'
+            args = @(
+              'sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.acs.microsoft.com', '/td', 'SHA256',
+              '/dlib', (Join-Path $tools 'Microsoft.ArtifactSigning.Client\bin\x64\Azure.CodeSigning.Dlib.dll'),
+              '/dmdf', $metadata, '%1'
+            )
+          } } } } | ConvertTo-Json -Depth 10 | Set-Content $config
+          "SIGN_CONFIG=$config" >> $env:GITHUB_ENV
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          ARTIFACT_SIGNING_ENDPOINT: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          ARTIFACT_SIGNING_ACCOUNT: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          ARTIFACT_SIGNING_PROFILE: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+      # Compiles before signing in to Azure, which bundling needs: the OIDC assertion behind the
+      # sign-in is valid for minutes, and compiling takes longer.
+      - run: pnpm tauri build --no-bundle
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          # The app's only role is on the certificate profile, so it may see no subscription.
+          allow-no-subscriptions: true
+      # Each signtool call asks the Azure CLI for a token. Fetching it now, while the assertion is
+      # valid, leaves it in the CLI's cache for the calls during bundling.
+      - run: az account get-access-token --resource https://codesigning.azure.net --output none
+      - run: pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # An installer whose signature Windows doesn't accept never reaches the release.
+      - name: Check the code signature
+        run: |
+          foreach ($installer in Get-ChildItem target/release/bundle/nsis/*.exe) {
+            $signature = Get-AuthenticodeSignature $installer.FullName
+            "$($installer.Name): $($signature.Status), $($signature.SignerCertificate.Subject)"
+            if ($signature.Status -ne 'Valid') { throw "$($installer.Name) is not signed." }
+          }
       - run: node scripts/release/release.mjs dist --platform windows --bundle target/release/bundle --output dist
       - uses: actions/upload-artifact@v4
         with:
