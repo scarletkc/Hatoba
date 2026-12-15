@@ -354,7 +354,7 @@ jobs:
       - name: Build app bundle and DMG
         run: pnpm tauri build --bundles app,dmg
         env:
-          TAURI_BUNDLER_DMG_IGNORE_CI: 'true'
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
           TAURI_SIGNING_PRIVATE_KEY: ${{ runner.temp }}/update.key
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ci
       - name: Check the release files
