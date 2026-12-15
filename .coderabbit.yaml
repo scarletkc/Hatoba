@@ -4,6 +4,11 @@ reviews:
   # Critical issues, without style and best-practice suggestions.
   profile: chill
   request_changes_workflow: false
+  pre_merge_checks:
+    # The pull request body becomes the squash commit's body, so it is a few sentences of prose
+    # rather than the template's sections and checklist.
+    description:
+      mode: "off"
   auto_review:
     # A release pull request only raises the version and adds the release note.
     ignore_title_keywords:
