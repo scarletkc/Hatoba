@@ -75,9 +75,13 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
   let historySeeded = demo !== "empty";
   const historyOf = (owner: string) => commandHistory.get(owner) ?? (historySeeded ? [...D.COMMAND_HISTORY] : []);
   /** Asks to trust a server with no saved key and saves the key, so the Keys page lists it. */
-  const trustHostKey = async (sessionId: string, host: string, port: number, key: string): Promise<boolean> => {
+  const trustHostKey = async (sessionId: string, host: string, port: number): Promise<boolean> => {
     if (state.knownHosts.some(atAddress(host, port))) return true;
-    const known = D.knownHost(id("kh"), host, port, "ssh-ed25519", key, Date.now());
+    // A server keeps its key when the Keys page forgets it, so the prompt shows the seeded fingerprint again.
+    const seeded = D.KNOWN_HOSTS.find(atAddress(host, port));
+    const known = seeded
+      ? { ...seeded, id: id("kh"), host, trusted_at: Date.now() }
+      : D.knownHost(id("kh"), host, port, "ssh-ed25519", "pX2v8KqLm4Tn7Wc1Rz9Ye3Hb6Ud0Sa5Jf2Gk8QwEr3Tz", Date.now());
     const accepted = await new Promise<boolean>((resolve) => {
       const rid = id("hk");
       pendingHostKeys.set(rid, resolve);
@@ -252,7 +256,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
         throw error;
       }
       const shared = connections.get(hostId);
-      if (!shared && !(await trustHostKey(sid, h.address, h.port, "pX2v8KqLm4Tn7Wc1Rz9Ye3Hb6Ud0Sa5Jf2Gk8QwEr3Tz"))) {
+      if (!shared && !(await trustHostKey(sid, h.address, h.port))) {
         const error = appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" });
         setTimeout(() => stateEvt("failed", { error }), 0);
         throw error;
@@ -299,7 +303,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       await delay(400);
       if (target.address.includes("timeout"))
         failWith(appError("ssh", SSH_DEMO_DETAIL.timeout(target.address, target.port), { ssh_kind: "timeout" }));
-      if (!(await trustHostKey(sid, target.address, target.port, "Qm3cT8vLk2Hs9Xa4Pz7Wd1Nf6Ry0Ub5Ej2Gi8KoVb4Lq")))
+      if (!(await trustHostKey(sid, target.address, target.port)))
         failWith(appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" }));
       const host = target.address.includes(":") ? `[${target.address}]` : target.address;
       if (target.address.endsWith(".ts.net")) {
