@@ -18,6 +18,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Enter your master password again | 请重新输入主密码 |
 | Sync error | 同步出错 |
 | Worker update required | 需要更新 Worker |
+| Server update required | 需要更新服务器 |
 | Hatoba update required | 需要更新 Hatoba |
 | Resolved automatically, review pending | 已自动解决，等待查看 |
 
@@ -31,6 +32,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Deploy a Worker from Hatoba | 从 Hatoba 部署 Worker |
 | Recommended | 推荐 |
 | Connect a deployed Worker | 连接已部署的 Worker |
+| Self-host the sync server | 自托管同步服务器 |
 | Use an API Token | 直接填写 API Token |
 | How is my data encrypted? | 数据如何加密？ |
 | Continue | 继续 |
@@ -58,8 +60,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | Restore from Cloud | 从云端恢复 |
 | Method | 接入方式 |
 | Sync Worker | 同步 Worker |
+| Self-Hosted Server | 自托管服务器 |
 | Direct D1 | D1 直连 |
 | Worker URL | Worker URL |
+| Server URL | 服务器 URL |
 | Test Connection | 测试连接 |
 | Restore Vault | 恢复保险库 |
 
@@ -71,6 +75,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Connection | 连接 |
 | Endpoint | 端点 |
 | Worker Version | Worker 版本 |
+| Server Version | 服务器版本 |
 | Database | 数据库 |
 | Sync automatically | 自动同步 |
 | Devices | 设备 |
@@ -152,7 +157,17 @@ The labels that these files name in English, as the interface shows them in Simp
 | Test Connection | 测试连接 |
 | Connected | 已连接 |
 
-### Method 3: Use an API Token (direct D1)
+### Method 3: Self-host the sync server
+
+| en | zh-CN |
+|---|---|
+| Run the Sync Server | 运行同步服务器 |
+| Self-hosting guide | 自托管说明 |
+| Server URL | 服务器 URL |
+| Setup Token | Setup Token |
+| Test Connection | 测试连接 |
+
+### Method 4: Use an API Token (direct D1)
 
 | en | zh-CN |
 |---|---|
@@ -183,6 +198,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Upgrade steps | 升级步骤 |
 | Worker update required | 需要更新 Worker |
 | Hatoba update required | 需要更新 Hatoba |
+| Server update required | 需要更新服务器 |
+| Server Version | 服务器版本 |
 
 ## `references/troubleshooting-sync.md`
 
@@ -196,6 +213,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Enter your master password again | 请重新输入主密码 |
 | Sync error | 同步出错 |
 | Worker update required | 需要更新 Worker |
+| Server update required | 需要更新服务器 |
 | Hatoba update required | 需要更新 Hatoba |
 | Sync is off | 未开启云同步 |
 | Stored on this device only | 数据仅保存在本机 |
@@ -203,6 +221,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Sync Now | 立即同步 |
 | Endpoint | 端点 |
 | Update Worker | 更新 Worker |
+| Upgrade steps | 升级步骤 |
 | Check for Updates | 检查更新 |
 
 ### Messages
@@ -218,6 +237,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Cloud Sync is already on for this device. Disconnect it before joining another cloud vault. | 这台设备已经开启了云同步。要加入其他云端保险库，请先断开云同步。 |
 | Connection failed. Check the URL and your network. | 连接失败，请检查地址和网络。 |
 | Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev. | 请输入完整的 Worker 地址，例如 https://hatoba-sync.example.workers.dev。 |
+| Enter the full server address, e.g. https://sync.example.com. | 请输入完整的服务器地址，例如 https://sync.example.com。 |
 | Incorrect master password. | 主密码不正确。 |
 | Cancelled. | 已取消。 |
 

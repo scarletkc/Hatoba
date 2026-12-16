@@ -1,0 +1,111 @@
+# Builds the self-hosted sync server image from workers/sync and checks that it answers. On main, it
+# publishes ghcr.io/scarletkc/hatoba-sync under the Worker version once that version is new, since
+# the Worker and the self-hosted server share it (scripts/ci/worker-version.mjs).
+name: Sync server image
+
+on:
+  pull_request:
+    paths:
+      - workers/sync/**
+      - .github/workflows/sync-server.yml
+  push:
+    branches: [main]
+    paths:
+      - workers/sync/**
+      - .github/workflows/sync-server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-server-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/scarletkc/hatoba-sync
+
+jobs:
+  image:
+    name: Sync server image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Worker version
+        id: version
+        run: echo "version=$(node -p "require('./workers/sync/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build for this runner
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: workers/sync
+          load: true
+          tags: hatoba-sync:test
+      - name: The server starts, migrates and answers as self-hosted
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          docker run -d --name sync -p 8080:8080 -e SETUP_TOKEN=smoke-test-setup-token hatoba-sync:test
+          for _ in $(seq 30); do
+            if curl -fsS http://127.0.0.1:8080/v1/health > health.json; then break; fi
+            sleep 1
+          done
+          cat health.json
+          node -e '
+            const h = JSON.parse(require("fs").readFileSync("health.json", "utf8"));
+            if (h.service !== "hatoba-sync" || h.self_hosted !== true || h.initialized !== false) process.exit(1);
+            if (h.version !== process.env.VERSION) process.exit(1);
+          '
+      - name: Server log
+        if: always()
+        run: docker logs sync || true
+
+  # Only this job can write packages, and it runs only on main, so no pull request's code runs with
+  # that token.
+  publish:
+    name: Publish the sync server image
+    needs: image
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the Worker version
+        id: version
+        run: echo "version=$(node -p "require('./workers/sync/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check whether this version is published
+        id: published
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$VERSION" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish
+        if: steps.published.outputs.exists != 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: workers/sync
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+            ${{ env.IMAGE }}:latest
+          labels: |
+            org.opencontainers.image.title=Hatoba sync server
+            org.opencontainers.image.description=Self-hosted end-to-end encrypted sync server for Hatoba
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.licenses=MIT

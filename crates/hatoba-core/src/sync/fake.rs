@@ -328,6 +328,7 @@ impl SyncBackend for FakeBackend {
             version: "test".into(),
             api: 1,
             initialized,
+            self_hosted: false,
         })
     }
 

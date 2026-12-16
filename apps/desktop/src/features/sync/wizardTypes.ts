@@ -1,6 +1,6 @@
 import type { AppError, D1Database, DeployPlan, DeployStart, DeployStep, SyncTestResult } from "@/ipc/types";
 
-export type Method = "deploy" | "worker" | "d1";
+export type Method = "deploy" | "worker" | "server" | "d1";
 
 export type Probe =
   | { status: "idle" }

@@ -198,7 +198,7 @@ One Worker deployment serves one user (a single vault). The migrations in `worke
 
 The sync engine talks to either backend through the `SyncBackend` trait.
 
-**Worker mode (recommended)**: the user deploys `workers/sync` to their own Cloudflare account, and the client calls the §6.2 API over HTTPS.
+**Worker mode (recommended)**: the user deploys `workers/sync` to their own Cloudflare account, and the client calls the §6.2 API over HTTPS. The user can instead run the same code on their own machine as the self-hosted server (`workers/sync/node`, the `ghcr.io/scarletkc/hatoba-sync` image), which keeps the database in SQLite. The client talks to it as to a Worker, and the app offers no deployment or upgrade for it.
 
 **D1 direct mode**: the user enters an Account ID and an API token and picks one of the account's D1 databases, and the client runs SQL through `POST https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query`. The schema is the same as in Worker mode, without the `sessions` table, and concurrent writes are detected by running `UPDATE ... WHERE revision = ?` and checking the affected row count. Such a token usually has edit access to every D1 database in the account, which the setup says, and it is stored only in the device's credential store.
 
@@ -220,7 +220,7 @@ All endpoints live under `/v1`. Requests and responses are JSON (`Content-Type: 
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| GET | `/v1/health` | None | `{ service: "hatoba-sync", version, api: 1, initialized }`. `503 database_unavailable` when D1 is unavailable or not migrated |
+| GET | `/v1/health` | None | `{ service: "hatoba-sync", version, api: 1, initialized }`, plus `self_hosted: true` from the self-hosted server. `503 database_unavailable` when D1 is unavailable or not migrated |
 | GET | `/v1/prelogin` | None | `{ kdf_salt, kdf_params }`. `404 not_initialized` before setup |
 | POST | `/v1/setup` | Setup token | Initializes meta for the first time. `201 { initialized: true }` on success, `409 already_initialized` if already set up, `401 invalid_setup_token` for a wrong token, `503 setup_token_not_configured` when none is configured |
 | POST | `/v1/login` | None | `{ auth_key, device_id, device_name }` → `{ session_token, expires_at }` |
@@ -397,7 +397,7 @@ The app deploys `workers/sync` to the user's Cloudflare account through the Clou
 
 Release builds embed the Worker bundle: the single ES module that `wrangler deploy --dry-run` produces (the bundling step Cloudflare documents for uploads through the API), every migration in file-name order, and a manifest with the Worker version, the `wrangler.toml` settings, and the `DB` and `AUTH_LIMITER` bindings. `scripts/worker/bundle.mjs` (`pnpm worker:bundle`) makes it; it is generated and never committed, and a build without it still compiles, its deploy commands returning an error that says so.
 
-**Versions.** The Worker version is `version` in `workers/sync/package.json`, which a test keeps equal to `VERSION` in `workers/sync/src/config.ts`, and `/v1/health` reports it as `version`. It is separate from the app version, so an app release that does not touch the Worker asks nobody to redeploy. Any change that alters the bundle or adds a migration (the source, its dependencies, `wrangler.toml`, or `migrations/`) raises the Worker version in the same pull request, and CI fails a change to these files that leaves the Worker version unchanged. The app knows two Worker versions: the bundled version, which is the newest it can deploy, and the minimum version it can sync with, `MIN_WORKER_VERSION` in `crates/hatoba-core/src/sync/compat.rs`.
+**Versions.** The Worker version is `version` in `workers/sync/package.json`, which a test keeps equal to `VERSION` in `workers/sync/src/config.ts`, and `/v1/health` reports it as `version`. It is separate from the app version, so an app release that does not touch the Worker asks nobody to redeploy. Any change that alters the bundle or adds a migration (the source, its dependencies, `wrangler.toml`, or `migrations/`) raises the Worker version in the same pull request, and CI fails a change to these files that leaves the Worker version unchanged. The self-hosted server has the same version, so a change to `workers/sync/node` or its `Dockerfile` raises it too, and CI publishes its image under each new version. The app knows two Worker versions: the bundled version, which is the newest it can deploy, and the minimum version it can sync with, `MIN_WORKER_VERSION` in `crates/hatoba-core/src/sync/compat.rs`.
 
 **Compatibility.** Within one `api` number, Worker changes are additive. A new Worker version still serves apps built against older Worker versions, and a new migration works with the previous Worker code, because an upgrade applies migrations before it uploads the new code.
 

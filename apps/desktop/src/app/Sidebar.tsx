@@ -121,7 +121,13 @@ export function syncFooterView(t: ReturnType<typeof useT>, s: SyncStatus | null)
       return {
         icon: "cloud-warning",
         color: "var(--orange)",
-        title: t(s.worker?.update?.kind === "app_required" ? "sync.footer.appUpdate" : "sync.footer.workerUpdate"),
+        title: t(
+          s.worker?.update?.kind === "app_required"
+            ? "sync.footer.appUpdate"
+            : s.self_hosted
+              ? "sync.footer.serverUpdate"
+              : "sync.footer.workerUpdate",
+        ),
         sub: s.pending > 0 ? t("sync.footer.paused_sub", { n: s.pending }) : t("sync.footer.paused_sub_none"),
         spin: false,
       };
@@ -146,7 +152,7 @@ export function syncFooterView(t: ReturnType<typeof useT>, s: SyncStatus | null)
         icon: "cloud-check",
         color: "var(--green)",
         title: t("sync.footer.synced"),
-        sub: t("sync.footer.synced_sub", {
+        sub: t(s.self_hosted ? "sync.footer.synced_sub_server" : "sync.footer.synced_sub", {
           time: s.last_synced_at ? formatRelative(t.locale, s.last_synced_at) : t("time.never"),
         }),
         spin: false,

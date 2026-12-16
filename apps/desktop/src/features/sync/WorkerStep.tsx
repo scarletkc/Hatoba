@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Button, DisclosureCaret, Icon, LinkButton, StatusLine, TextField, isImeEvent } from "@hatoba/ui";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Button, DisclosureCaret, Icon, LinkButton, StatusLine, TextField, WordBreaks, isImeEvent } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { Field } from "@/features/keys/Field";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { SyncConfigInput } from "@/ipc/types";
-import { DEPLOY_GUIDE_URL, DEPLOY_URL, openExternal } from "@/lib/external";
+import { DEPLOY_GUIDE_URL, DEPLOY_URL, SELF_HOST_GUIDE_URL, openExternal } from "@/lib/external";
 import { normalizeWorkerUrl, type WorkerForm } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
@@ -19,12 +19,19 @@ const WRANGLER_STEPS = [
   "npx wrangler deploy",
 ];
 
+/** A copy of the `docker run` command in `workers/sync/README.md`: the two change together. */
+const DOCKER_RUN =
+  "docker run -d --name hatoba-sync --restart unless-stopped -p 8080:8080 -v hatoba-sync:/data -e SETUP_TOKEN=<token> ghcr.io/scarletkc/hatoba-sync";
+
+/** `server` is a self-hosted sync server, which speaks the Worker's API. */
 export function WorkerStep({
+  server = false,
   form,
   update,
   onBack,
   onNext,
 }: {
+  server?: boolean;
   form: WorkerForm;
   update: (patch: Partial<WorkerForm>) => void;
   onBack: () => void;
@@ -33,7 +40,6 @@ export function WorkerStep({
   const t = useT();
   const urlId = useId();
   const tokenId = useId();
-  const [wranglerOpen, setWranglerOpen] = useState(true);
   const { test } = form;
   const ok = test.status === "ok" ? test.result : null;
   const initialized = !!ok?.initialized;
@@ -74,7 +80,8 @@ export function WorkerStep({
   const status = (() => {
     if (test.status === "ok") {
       const parts = [t(initialized ? "sync.test.hasVault" : "sync.test.connected")];
-      if (test.result.version) parts.push(t("sync.test.version", { version: test.result.version }));
+      if (test.result.version)
+        parts.push(t(server ? "sync.test.serverVersion" : "sync.test.version", { version: test.result.version }));
       if (test.result.latency_ms !== null) parts.push(`${test.result.latency_ms} ms`);
       return { tone: "success" as const, text: parts.join(" · ") };
     }
@@ -108,58 +115,16 @@ export function WorkerStep({
         </>
       }
     >
-      <WizardTitle title={t("sync.w2.title")} body={t("sync.w2.body")} />
-
-      <div className={s.oneClick}>
-        <Icon name="cloud" className={s.oneClickIcon} />
-        <div className={s.oneClickText}>
-          <div className={s.oneClickTitle}>{t("sync.oneClick")}</div>
-          <div className={s.oneClickDesc}>{t("sync.oneClick.desc")}</div>
-        </div>
-        <Button trailingIcon="arrow-up-right" onClick={() => void openExternal(DEPLOY_URL)}>
-          {t("sync.deploy")}
-        </Button>
-      </div>
-
-      <div className={s.wrangler}>
-        <button
-          type="button"
-          className={s.disclosure}
-          aria-expanded={wranglerOpen}
-          onClick={() => setWranglerOpen((v) => !v)}
-        >
-          <DisclosureCaret open={wranglerOpen} />
-          {t("sync.wrangler")}
-        </button>
-        {wranglerOpen && (
-          <>
-            <div className={s.cwd}>{t("sync.wrangler.cwd")}</div>
-            <div className={`${s.code} selectable`}>
-              {WRANGLER_STEPS.map((line) => (
-                <div key={line} className={s.codeLine}>
-                  <span className={s.prompt}>$ </span>
-                  {line}
-                </div>
-              ))}
-            </div>
-            <LinkButton className={s.guideLink} onClick={() => void openExternal(DEPLOY_GUIDE_URL)}>
-              <span className={s.externalLink}>
-                {t("sync.wrangler.guide")}
-                <Icon name="arrow-up-right" />
-              </span>
-            </LinkButton>
-          </>
-        )}
-      </div>
+      {server ? <ServerSetup /> : <WorkerSetup />}
 
       <div className={s.fields}>
-        <Field label={t("sync.workerUrl")} htmlFor={urlId}>
+        <Field label={t(server ? "sync.serverUrl" : "sync.workerUrl")} htmlFor={urlId}>
           <TextField
             id={urlId}
             mono
             large
             value={form.url}
-            placeholder={t("sync.workerUrl.placeholder")}
+            placeholder={t(server ? "sync.serverUrl.placeholder" : "sync.workerUrl.placeholder")}
             inputMode="url"
             invalid={test.status === "failed"}
             trailing={ok ? <Icon name="check-circle" fill size={16} color="var(--green)" /> : undefined}
@@ -170,7 +135,11 @@ export function WorkerStep({
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void runTest()}
           />
         </Field>
-        <Field label={t("sync.setupToken")} htmlFor={tokenId} hint={t("sync.setupToken.hint")}>
+        <Field
+          label={t("sync.setupToken")}
+          htmlFor={tokenId}
+          hint={t(server ? "sync.server.setupToken.hint" : "sync.setupToken.hint")}
+        >
           <TextField
             id={tokenId}
             large
@@ -198,5 +167,93 @@ export function WorkerStep({
         </div>
       </div>
     </WizardFrame>
+  );
+}
+
+function WorkerSetup() {
+  const t = useT();
+  const [wranglerOpen, setWranglerOpen] = useState(true);
+  return (
+    <>
+      <WizardTitle title={t("sync.w2.title")} body={t("sync.w2.body")} />
+
+      <div className={s.oneClick}>
+        <Icon name="cloud" className={s.oneClickIcon} />
+        <div className={s.oneClickText}>
+          <div className={s.oneClickTitle}>{t("sync.oneClick")}</div>
+          <div className={s.oneClickDesc}>{t("sync.oneClick.desc")}</div>
+        </div>
+        <Button trailingIcon="arrow-up-right" onClick={() => void openExternal(DEPLOY_URL)}>
+          {t("sync.deploy")}
+        </Button>
+      </div>
+
+      <div className={s.commands}>
+        <button
+          type="button"
+          className={s.disclosure}
+          aria-expanded={wranglerOpen}
+          onClick={() => setWranglerOpen((v) => !v)}
+        >
+          <DisclosureCaret open={wranglerOpen} />
+          {t("sync.wrangler")}
+        </button>
+        {wranglerOpen && (
+          <>
+            <div className={s.cwd}>
+              <WordBreaks>{t("sync.wrangler.cwd")}</WordBreaks>
+            </div>
+            <Commands lines={WRANGLER_STEPS} />
+            <GuideLink url={DEPLOY_GUIDE_URL}>{t("sync.wrangler.guide")}</GuideLink>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function ServerSetup() {
+  const t = useT();
+  return (
+    <>
+      <WizardTitle title={t("sync.server.title")} body={t("sync.server.body")} />
+      <div className={s.commands}>
+        <div className={s.cwd}>
+          <WordBreaks>{t("sync.server.run")}</WordBreaks>
+        </div>
+        <Commands lines={[DOCKER_RUN]} />
+        <GuideLink url={SELF_HOST_GUIDE_URL}>{t("sync.server.guide")}</GuideLink>
+      </div>
+    </>
+  );
+}
+
+/** A line wraps only between arguments, so `hatoba-sync` never reads as two. */
+function Commands({ lines }: { lines: string[] }) {
+  return (
+    <div className={`${s.code} selectable`}>
+      {lines.map((line) => (
+        <div key={line} className={s.codeLine}>
+          <span className={s.prompt}>$ </span>
+          {line.split(" ").map((arg, i) => (
+            <Fragment key={i}>
+              {i > 0 && " "}
+              <span className={s.codeArg}>{arg}</span>
+            </Fragment>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function GuideLink({ url, children }: { url: string; children: ReactNode }) {
+  return (
+    <LinkButton className={s.guideLink} onClick={() => void openExternal(url)}>
+      <span className={s.externalLink}>
+        {children}
+        <Icon name="arrow-up-right" />
+      </span>
+    </LinkButton>
   );
 }

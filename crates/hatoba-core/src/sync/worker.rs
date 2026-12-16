@@ -258,6 +258,8 @@ struct HealthWire {
     #[serde(default)]
     api: u32,
     initialized: bool,
+    #[serde(default)]
+    self_hosted: bool,
 }
 
 #[derive(Deserialize)]
@@ -415,6 +417,7 @@ impl SyncBackend for WorkerBackend {
             version: w.version,
             api: w.api,
             initialized: w.initialized,
+            self_hosted: w.self_hosted,
         })
     }
 

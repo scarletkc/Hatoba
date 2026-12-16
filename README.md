@@ -132,7 +132,8 @@ your Cloudflare account, and the free plan usually covers personal use. Hatoba
 can deploy them for you with a Cloudflare API token; otherwise deploy them with
 one click from the browser or with wrangler, then connect the first device with
 the Worker URL and a setup token you generate during deployment. Other devices
-need only the Worker URL and the master password.
+need only the Worker URL and the master password. To keep sync off Cloudflare,
+run the same server on your own machine with Docker instead.
 
 [Deploy the sync Worker](workers/sync/README.md) walks through each way and
 connecting Hatoba, and covers upgrades, resets, and backups.
@@ -140,7 +141,7 @@ connecting Hatoba, and covers upgrades, resets, and backups.
 ## Documentation
 
 - [User documentation](https://hatoba.fog.moe/docs/): hosts, the terminal, SFTP, keys and the vault, sync, the AI assistant, and troubleshooting
-- [Deploy the sync Worker](workers/sync/README.md): deployment, upgrades, resets, and backups
+- [Deploy the sync Worker](workers/sync/README.md): deployment, self-hosting with Docker, upgrades, resets, and backups
 - [Architecture and requirements](docs/hatoba-spec.md): core principles, security model, data formats, the sync protocol and Worker API, and scope
 - [AI assistant architecture and requirements](docs/ai-assistant.md): the assistant's security rules, permission modes, and stored formats
 - [Development guide](docs/development.md): building, running, and testing

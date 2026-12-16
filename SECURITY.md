@@ -10,8 +10,9 @@ A vulnerability is anything that exposes passwords, keys, or other vault data
 beyond what the
 [security model](docs/hatoba-spec.md#4-security-model-and-encryption) allows,
 or that gets around its encryption, the sync Worker's sessions, or release
-signing. This covers the vault and sync in the desktop app, the sync Worker,
-and the workflows that build and publish releases. For example:
+signing. This covers the vault and sync in the desktop app, the sync Worker
+and the self-hosted sync server, and the workflows that build and publish
+releases. For example:
 
 - vault data, keys, or tokens written to disk, logs, or the network
   unencrypted;
@@ -41,7 +42,8 @@ or token, and test only against your own vault and your own Worker.
 
 Fixes go into the next release, and earlier releases do not get them. A fix to
 the sync Worker reaches you when you
-[upgrade your Worker](workers/sync/README.md#upgrade).
+[upgrade your Worker](workers/sync/README.md#upgrade) or
+[update your server](workers/sync/README.md#update-the-server).
 
 The advisory is published after the fixed release, and credits the reporter
 unless they ask not to be named.

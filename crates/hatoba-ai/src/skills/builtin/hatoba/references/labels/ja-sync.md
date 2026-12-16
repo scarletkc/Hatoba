@@ -18,6 +18,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Enter your master password again | マスターパスワードを再入力してください |
 | Sync error | 同期エラー |
 | Worker update required | Worker の更新が必要 |
+| Server update required | サーバーの更新が必要 |
 | Hatoba update required | Hatoba の更新が必要 |
 | Resolved automatically, review pending | 自動的に解決済み・確認待ち |
 
@@ -31,6 +32,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Deploy a Worker from Hatoba | Hatoba から Worker をデプロイ |
 | Recommended | 推奨 |
 | Connect a deployed Worker | デプロイ済みの Worker に接続 |
+| Self-host the sync server | 同期サーバーをセルフホスト |
 | Use an API Token | API トークンを直接入力 |
 | How is my data encrypted? | データはどう暗号化される？ |
 | Continue | 続ける |
@@ -58,8 +60,10 @@ The labels that these files name in English, as the interface shows them in Japa
 | Restore from Cloud | クラウドから復元 |
 | Method | 接続方式 |
 | Sync Worker | 同期 Worker |
+| Self-Hosted Server | セルフホストサーバー |
 | Direct D1 | D1 直接接続 |
 | Worker URL | Worker URL |
+| Server URL | サーバー URL |
 | Test Connection | 接続テスト |
 | Restore Vault | 保管庫を復元 |
 
@@ -71,6 +75,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connection | 接続 |
 | Endpoint | エンドポイント |
 | Worker Version | Worker のバージョン |
+| Server Version | サーバーのバージョン |
 | Database | データベース |
 | Sync automatically | 自動同期 |
 | Devices | デバイス |
@@ -152,7 +157,17 @@ The labels that these files name in English, as the interface shows them in Japa
 | Test Connection | 接続をテスト |
 | Connected | 接続しました |
 
-### Method 3: Use an API Token (direct D1)
+### Method 3: Self-host the sync server
+
+| en | ja |
+|---|---|
+| Run the Sync Server | 同期サーバーを起動 |
+| Self-hosting guide | セルフホストの手順 |
+| Server URL | サーバー URL |
+| Setup Token | Setup Token |
+| Test Connection | 接続をテスト |
+
+### Method 4: Use an API Token (direct D1)
 
 | en | ja |
 |---|---|
@@ -183,6 +198,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Upgrade steps | アップグレード手順 |
 | Worker update required | Worker の更新が必要 |
 | Hatoba update required | Hatoba の更新が必要 |
+| Server update required | サーバーの更新が必要 |
+| Server Version | サーバーのバージョン |
 
 ## `references/troubleshooting-sync.md`
 
@@ -196,6 +213,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Enter your master password again | マスターパスワードを再入力してください |
 | Sync error | 同期エラー |
 | Worker update required | Worker の更新が必要 |
+| Server update required | サーバーの更新が必要 |
 | Hatoba update required | Hatoba の更新が必要 |
 | Sync is off | クラウド同期はオフ |
 | Stored on this device only | このデバイスにのみ保存 |
@@ -203,6 +221,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Sync Now | 今すぐ同期 |
 | Endpoint | エンドポイント |
 | Update Worker | Worker を更新 |
+| Upgrade steps | アップグレード手順 |
 | Check for Updates | アップデートを確認 |
 
 ### Messages
@@ -218,6 +237,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Cloud Sync is already on for this device. Disconnect it before joining another cloud vault. | このデバイスではすでにクラウド同期がオンになっています。別のクラウドの保管庫に参加するには、先にクラウド同期を解除してください。 |
 | Connection failed. Check the URL and your network. | 接続に失敗しました。URL とネットワークを確認してください。 |
 | Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev. | Worker の完全なアドレスを入力してください（例: https://hatoba-sync.example.workers.dev）。 |
+| Enter the full server address, e.g. https://sync.example.com. | サーバーの完全なアドレスを入力してください（例: https://sync.example.com）。 |
 | Incorrect master password. | マスターパスワードが正しくありません。 |
 | Cancelled. | キャンセルしました。 |
 
