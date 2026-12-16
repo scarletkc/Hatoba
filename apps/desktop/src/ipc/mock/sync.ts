@@ -1,5 +1,5 @@
 import { appError, type HatobaApi } from "../api";
-import type { SyncConfigInput, SyncStatus } from "../types";
+import type { SignInLink, SyncConfigInput, SyncStatus } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockEmit, type MockState } from "./shared";
 
@@ -72,15 +72,17 @@ export function createSyncMock(ctx: {
   let cancelSignIn: (() => void) | null = null;
 
   /** The wait for the browser: 1.5 seconds, or until Cancel with `?deploy=signinwait`. */
-  async function browserSignIn() {
+  async function browserSignIn(onLink: (link: SignInLink) => void) {
     cancelSignIn?.();
+    const browserOpened = deployDemo !== "nobrowser";
+    onLink({ url: "https://dash.cloudflare.com/oauth2/auth?client_id=demo&state=demo", browser_opened: browserOpened });
     const cancelled = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(
         () => {
           cancelSignIn = null;
           resolve(false);
         },
-        deployDemo === "signinwait" ? 15 * 60_000 : 1500,
+        deployDemo === "signinwait" || !browserOpened ? 15 * 60_000 : 1500,
       );
       cancelSignIn = () => {
         clearTimeout(timer);
@@ -394,9 +396,9 @@ export function createSyncMock(ctx: {
         database_name: "hatoba",
       };
     },
-    deploy_sign_in: async () => {
+    deploy_sign_in: async (_page, onLink) => {
       if (deployDemo === "nobundle") fail("no_worker_bundle");
-      await browserSignIn();
+      await browserSignIn(onLink);
       deployment = {
         handle: id("deploy"),
         failed: false,
@@ -416,9 +418,9 @@ export function createSyncMock(ctx: {
         database_name: "hatoba",
       };
     },
-    deploy_sign_in_again: async (handle) => {
+    deploy_sign_in_again: async (handle, _page, onLink) => {
       needDeployment(handle);
-      await browserSignIn();
+      await browserSignIn(onLink);
       needDeployment(handle).expired = false;
     },
     deploy_sign_in_cancel: async () => {

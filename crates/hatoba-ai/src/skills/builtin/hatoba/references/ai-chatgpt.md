@@ -6,7 +6,7 @@ Other labels: **Signed in on this device**, **Sign-in ended**, **Plan use not al
 
 ## Signing in
 
-- **Continue with ChatGPT** in Settings → AI → Providers (next to **Add Provider**, or in the empty state) opens OpenAI's sign-in page in the system browser and shows "Continue in Your Browser" until it comes back. Sign in, allow Hatoba to use the plan, and the browser says it can be closed. A provider named ChatGPT then appears with the models the account may use.
+- **Continue with ChatGPT** in Settings → AI → Providers (next to **Add Provider**, or in the empty state) opens OpenAI's sign-in page in the system browser and shows "Continue in Your Browser" until it comes back. **Copy Link** copies the sign-in link, to open it in another browser or profile; if the browser did not open, the dialog says "Couldn’t open your browser. Copy the link and open it in a browser." Sign in, allow Hatoba to use the plan, and the browser shows a Hatoba page, in the app's language and theme, saying to continue in Hatoba; the tab can be closed. A provider named ChatGPT then appears with the models the account may use.
 - The first sign-in of an account shows "You’re Using Your ChatGPT Plan". **Manage Usage** opens ChatGPT's usage settings (chatgpt.com/settings/usage), where usage is shown and Hatoba's own limit can be set.
 - A ChatGPT provider has no protocol, base URL or key: it uses OpenAI's API at `api.openai.com`. Its row reads "ChatGPT Account" with the account's email. Its editor shows the **Account**, where the sign-in stands on this device, **Continue with ChatGPT** to sign in again, **Sign Out** and **Manage Usage**. The name and models are edited like any provider's; **Fetch Models** lists the models the account may use.
 - To use another ChatGPT account or workspace, use **Continue with ChatGPT** next to **Add Provider** again: each account gets its own provider. Signing in there with an account that has a provider already, such as one synced from another device, signs in to that provider.
@@ -37,7 +37,7 @@ These messages come from Hatoba's backend and are in English in every language:
 - "…could not check your plan's usage right now" and "…information is unavailable right now": a temporary problem at OpenAI; Hatoba already tried twice. **Retry** later.
 - "Requests with a ChatGPT plan do not support `…`": that feature is not available with a ChatGPT plan; the name says which.
 - "ChatGPT did not accept the sign-in for this request…": if it keeps happening, sign in again.
-- "The sign-in was cancelled in the browser.", "The sign-in timed out…" (after 15 minutes), "Hatoba could not open the browser for the sign-in.": choose **Continue with ChatGPT** again; a browser must be set as the system default.
+- "The sign-in was cancelled in the browser.", "The sign-in timed out…" (after 15 minutes): choose **Continue with ChatGPT** again.
 - "You signed in with another ChatGPT account than this provider's…": in the browser, pick the account the provider shows, or add a provider for the other account.
 - "ChatGPT's ID token is not valid: it has expired; check this device's clock.": set the clock right (automatic time), then sign in again.
 - "Unlock the vault to use the ChatGPT provider.": the sign-in is kept in the vault, which must be unlocked.

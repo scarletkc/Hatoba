@@ -56,7 +56,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
   const [defaults, setDefaults] = useState<UpgradeDefaults | null>(null);
   const [phase, setPhase] = useState<"start" | "review" | "run">("start");
   const [useToken, setUseToken] = useState(false);
-  const { waiting, signIn, cancel } = useSignIn();
+  const { waiting, link, signIn, cancel } = useSignIn();
   const signInRef = useRef<HTMLButtonElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const [apiToken, setApiToken] = useState("");
@@ -163,7 +163,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
     if (!defaults || !nameOk) return;
     setError(null);
     void signIn(
-      () => api.deploy_sign_in(),
+      (page, onLink) => api.deploy_sign_in(page, onLink),
       // An account ID typed for a token says nothing about the accounts of a sign-in.
       (started) => begin(started, defaults.account_id ?? ""),
       setError,
@@ -501,7 +501,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
         )}
         {!useToken && error && <ErrorText icon="warning-circle">{deployError(t, error)}</ErrorText>}
         {waiting ? (
-          <SignInWaiting onCancel={cancel} />
+          <SignInWaiting link={link} onCancel={cancel} />
         ) : (
           <LinkButton
             className={s.guideLink}

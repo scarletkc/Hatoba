@@ -400,6 +400,11 @@ async fn signing_in_again_reuses_the_client_and_refuses_another_account() {
     assert_eq!(query["client_id"], CLIENT);
     assert_eq!(query["login_hint"], "user@example.com");
     assert_eq!(query["id_token_hint"], "old-id-token");
+    // The link Hatoba shows and copies leaves the stored token out, and nothing else.
+    let mut shared = params(&sign_in.shareable_url());
+    assert!(!shared.contains_key("id_token_hint"));
+    shared.insert("id_token_hint".into(), "old-id-token".into());
+    assert_eq!(shared, query);
     assert_eq!(query["ext_agent_host_id"], HOST_ID);
     assert_eq!(query["prompt"], "consent");
     assert!(!query.contains_key("agent_name_hint"));
@@ -502,6 +507,57 @@ async fn a_declined_or_incomplete_sign_in_exchanges_nothing() {
         sign_in.finish(&http_client(), &cancel).await.unwrap_err(),
         AiError::Cancelled
     );
+}
+
+#[tokio::test]
+async fn the_browser_gets_the_pages_hatoba_gave() {
+    let server = MockServer::start().await;
+    let endpoints = Endpoints::at(&server.uri()).unwrap();
+    let request = SignInRequest {
+        host_id: HOST_ID.into(),
+        ..SignInRequest::default()
+    };
+    let pages = oauth::CallbackPages {
+        finishing: "finishing".into(),
+        cancelled: "cancelled".into(),
+        out_of_date: "out of date".into(),
+        failed: "failed".into(),
+    };
+    for (answer, page) in [
+        (vec![("code", "the-code")], "finishing"),
+        (vec![("error", "access_denied")], "cancelled"),
+        (vec![("code", "")], "failed"),
+    ] {
+        let sign_in = SignIn::start(&endpoints, &request)
+            .await
+            .unwrap()
+            .with_pages(pages.clone());
+        let state = params(sign_in.url())["state"].clone();
+        let redirect = sign_in.redirect_uri().to_owned();
+        let finish = tokio::spawn(async move {
+            sign_in
+                .finish(&http_client(), &CancellationToken::new())
+                .await
+        });
+        let get = |query: &[(&str, &str)]| {
+            let mut url = url::Url::parse(&redirect).unwrap();
+            url.query_pairs_mut().extend_pairs(query);
+            http_client().get(url).send()
+        };
+        let stale = get(&[("code", "x"), ("state", "other")]).await.unwrap();
+        assert_eq!(stale.text().await.unwrap(), "out of date");
+        let mut query = answer.clone();
+        query.push(("state", &state));
+        let response = get(&query).await.unwrap();
+        assert!(
+            response
+                .headers()
+                .get("content-security-policy")
+                .is_some_and(|csp| csp.to_str().unwrap().starts_with("default-src 'none'"))
+        );
+        assert_eq!(response.text().await.unwrap(), page, "{answer:?}");
+        let _ = finish.await;
+    }
 }
 
 #[test]

@@ -34,9 +34,11 @@ import type {
   AiProtocol,
   AiProviderInput,
   AiProviderView,
+  SignInLink,
 } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
+import { SignInLinks, signInPage, useSignInLink } from "@/lib/signIn";
 import {
   addModels,
   decisionDrafts,
@@ -123,6 +125,7 @@ export function ProviderDialog({
   const hasSavedKey = !!provider?.has_api_key;
   const [account, setAccount] = useState<AiChatgptView | null>(provider?.chatgpt ?? null);
   const [accountBusy, setAccountBusy] = useState<"sign_in" | "sign_out" | null>(null);
+  const { link, setLink, clear: clearLink } = useSignInLink();
   const live = useRef(true);
   const signingInRef = useRef(false);
   /** The provider as the pane last learned of it from here: a sign-in can change its models. */
@@ -240,7 +243,7 @@ export function ProviderDialog({
     setAccountBusy("sign_in");
     signingInRef.current = true;
     try {
-      const result = await api.ai_chatgpt_sign_in(provider.id);
+      const result = await api.ai_chatgpt_sign_in(provider.id, signInPage("ChatGPT"), setLink);
       // A provider without models gets the account's models with the sign-in. The pane learns of
       // the sign-in also when the editor closed after the browser came back.
       const models = provider.models.length ? provider.models : result.provider.models;
@@ -260,7 +263,10 @@ export function ProviderDialog({
       if (live.current && toAppError(err).code !== "cancelled") toast(aiErrorMessage(t, err), "error", 6000);
     } finally {
       signingInRef.current = false;
-      if (live.current) setAccountBusy(null);
+      if (live.current) {
+        setAccountBusy(null);
+        clearLink();
+      }
     }
   };
 
@@ -381,6 +387,7 @@ export function ProviderDialog({
               <ChatgptAccount
                 account={account}
                 busy={accountBusy}
+                link={link}
                 onSignIn={() => void signIn()}
                 onCancel={() => void api.ai_chatgpt_sign_in_cancel()}
                 onSignOut={() => void signOut()}
@@ -573,12 +580,14 @@ export function ProviderDialog({
 function ChatgptAccount({
   account,
   busy,
+  link,
   onSignIn,
   onCancel,
   onSignOut,
 }: {
   account: AiChatgptView;
   busy: "sign_in" | "sign_out" | null;
+  link: SignInLink | null;
   onSignIn: () => void;
   onCancel: () => void;
   onSignOut: () => void;
@@ -595,8 +604,10 @@ function ChatgptAccount({
       )}
       {busy === "sign_in" ? (
         <span className={s.accountActions}>
-          <StatusLine tone="progress">{t("aiSettings.chatgpt.waiting.inline")}</StatusLine>
-          <LinkButton onClick={onCancel}>{t("btn.cancel")}</LinkButton>
+          <StatusLine tone={link?.browser_opened === false ? "warning" : "progress"}>
+            {t(link?.browser_opened === false ? "signIn.noBrowser" : "aiSettings.chatgpt.waiting.inline")}
+          </StatusLine>
+          <SignInLinks link={link} onCancel={onCancel} />
         </span>
       ) : (
         <span className={s.accountActions}>

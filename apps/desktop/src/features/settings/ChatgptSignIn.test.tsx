@@ -90,4 +90,22 @@ describe("ChatgptSignInDialog", () => {
     expect(closed).toBeGreaterThan(0);
     expect(done).toEqual([]);
   });
+
+  it("offers the sign-in link to copy while it waits", async () => {
+    const copied: string[] = [];
+    vi.stubGlobal("navigator", { clipboard: { writeText: async (text: string) => void copied.push(text) } });
+    let closed = 0;
+    render(
+      () => {},
+      () => closed++,
+    );
+    await settle(() => button(t("signIn.copyLink"))?.disabled === false);
+    act(() => button(t("signIn.copyLink"))?.click());
+    await settle(() => copied.length > 0);
+    expect(copied[0]).toMatch(/^https:\/\/auth\.openai\.com\//);
+    act(() => button(t("btn.cancel"))?.click());
+    await settle(() => closed > 0);
+    vi.unstubAllGlobals();
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  });
 });

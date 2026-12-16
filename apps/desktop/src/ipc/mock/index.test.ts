@@ -1,7 +1,16 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { commands } from "../bindings";
-import type { EventMap } from "../types";
+import type { EventMap, SignInLink, SignInPageInput } from "../types";
 import { createMockApi } from "./index";
+
+const SIGN_IN_PAGE: SignInPageInput = {
+  lang: "en",
+  dark: false,
+  finishing: { title: "Continue in Hatoba", text: "" },
+  cancelled: { title: "Sign-in cancelled", text: "" },
+  out_of_date: { title: "This sign-in page is out of date", text: "" },
+  failed: { title: "Sign-in failed", text: "" },
+};
 
 const snakeCase = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
@@ -315,11 +324,13 @@ describe("createMockApi", () => {
 
   it("starts a deployment from a Cloudflare sign-in, unless the sign-in is cancelled", async () => {
     const mock = createMockApi();
-    const cancelled = mock.deploy_sign_in();
+    const links: SignInLink[] = [];
+    const cancelled = mock.deploy_sign_in(SIGN_IN_PAGE, (link) => links.push(link));
     await mock.deploy_sign_in_cancel();
     await expect(cancelled).rejects.toMatchObject({ code: "cancelled" });
+    expect(links[0]?.url).toMatch(/^https:\/\//);
 
-    const started = await mock.deploy_sign_in();
+    const started = await mock.deploy_sign_in(SIGN_IN_PAGE, () => {});
     const inspected = await mock.deploy_inspect(started.handle, {
       account_id: started.accounts[0].id,
       worker_name: started.worker_name,

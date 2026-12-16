@@ -117,6 +117,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Deploy with Your Cloudflare Account | 用 Cloudflare 帳戶部署 |
 | Sign In to Cloudflare | 登入 Cloudflare |
 | Waiting for the sign-in in your browser… | 正在等待瀏覽器中的登入… |
+| Copy Link | 複製連結 |
+| Couldn’t open your browser. Copy the link and open it in a browser. | 無法開啟瀏覽器。請複製連結，在瀏覽器中開啟。 |
 | Cancel | 取消 |
 | Use an API token instead | 改用 API 權杖 |
 | Sign in to Cloudflare instead | 改為登入 Cloudflare |

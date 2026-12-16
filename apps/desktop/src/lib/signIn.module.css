@@ -1,0 +1,6 @@
+/* Copy Link and Cancel wrap as one, so Cancel never sits alone on the next line. */
+.links {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}

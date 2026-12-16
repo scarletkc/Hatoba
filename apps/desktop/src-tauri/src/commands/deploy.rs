@@ -15,9 +15,11 @@ use zeroize::Zeroizing;
 use crate::deploy::bundle;
 use crate::dto::{
     CloudflareAccount, DeployDatabaseAction, DeployOutcome, DeployPlan, DeployProgress,
-    DeployStart, DeployTarget, UpgradeDefaults, UpgradePlan, UpgradeTarget, UpgradeWorkerAction,
+    DeployStart, DeployTarget, SignInLink, SignInPageInput, UpgradeDefaults, UpgradePlan,
+    UpgradeTarget, UpgradeWorkerAction,
 };
 use crate::error::{AppError, AppResult, ErrorCode};
+use crate::sign_in_page;
 use crate::state::AppState;
 use crate::sync::{self, Trigger, device_info};
 
@@ -109,13 +111,18 @@ fn sign_in_cancelled() -> AppError {
 
 /// Opens Cloudflare's sign-in in the browser and waits until it comes back (at most 15 minutes)
 /// or `cancel` ends the wait.
-async fn sign_in(app: &AppHandle, cancel: &CancellationToken) -> AppResult<oauth::Grant> {
-    use tauri_plugin_opener::OpenerExt;
-
-    let sign_in = oauth::SignIn::start().await.map_err(deploy_error)?;
-    app.opener()
-        .open_url(sign_in.url(), None::<&str>)
-        .map_err(|_| deploy_error(hatoba_core::Error::CloudflareSignIn))?;
+async fn sign_in(
+    app: &AppHandle,
+    cancel: &CancellationToken,
+    page: &SignInPageInput,
+    link: &Channel<SignInLink>,
+) -> AppResult<oauth::Grant> {
+    let sign_in = oauth::SignIn::start()
+        .await
+        .map_err(deploy_error)?
+        .with_pages(sign_in_page::cloudflare_pages(page));
+    // Cloudflare's address holds no secret, only the state and the PKCE challenge.
+    sign_in_page::open(app, sign_in.url(), sign_in.url(), link);
     tokio::select! {
         biased;
         () = cancel.cancelled() => Err(sign_in_cancelled()),
@@ -127,15 +134,21 @@ async fn sign_in(app: &AppHandle, cancel: &CancellationToken) -> AppResult<oauth
 }
 
 /// Starts a deployment that acts as the user who signs in to Cloudflare in the browser. Ends
-/// early when `deploy_sign_in_cancel` cancels it or the vault locks.
+/// early when `deploy_sign_in_cancel` cancels it or the vault locks. `link` gets the sign-in's
+/// address once its page is ready.
 #[tauri::command]
 #[specta::specta]
-pub async fn deploy_sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<DeployStart> {
+pub async fn deploy_sign_in(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    page: SignInPageInput,
+    link: Channel<SignInLink>,
+) -> AppResult<DeployStart> {
     // Registered before the check, so a lock either fails the check or cancels the sign-in.
     let cancel = state.deploy.sign_in_started();
     drop(state.require_unlocked()?);
     let bundle = bundle()?;
-    let grant = sign_in(&app, &cancel).await?;
+    let grant = sign_in(&app, &cancel, &page, &link).await?;
     let mut deployment = Deployment::signed_in(grant, Arc::clone(&bundle)).map_err(deploy_error)?;
     let info = match deployment.verify(None).await {
         Ok(info) => info,
@@ -162,10 +175,12 @@ pub async fn deploy_sign_in_again(
     app: AppHandle,
     state: State<'_, AppState>,
     handle: String,
+    page: SignInPageInput,
+    link: Channel<SignInLink>,
 ) -> AppResult<()> {
     let cancel = state.deploy.sign_in_started();
     let deployment = state.deploy.get(&handle)?;
-    let grant = sign_in(&app, &cancel).await?;
+    let grant = sign_in(&app, &cancel, &page, &link).await?;
     // The deployment ended while the browser was open: nothing is left to use the sign-in.
     if cancel.is_cancelled() || state.deploy.get(&handle).is_err() {
         grant.revoke().await;

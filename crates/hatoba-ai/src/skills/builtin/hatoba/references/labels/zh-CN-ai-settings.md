@@ -148,6 +148,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Sign Out | 退出登录 |
 | Manage Usage | 管理用量 |
 | Continue in Your Browser | 在浏览器中继续 |
+| Copy Link | 复制链接 |
+| Couldn’t open your browser. Copy the link and open it in a browser. | 无法打开浏览器。请复制链接，在浏览器中打开。 |
 | You’re Using Your ChatGPT Plan | 你正在使用 ChatGPT 套餐 |
 | Signed in on this device | 已在这台设备登录 |
 | Sign in on this device | 需要在这台设备登录 |
