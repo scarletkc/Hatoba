@@ -48,8 +48,8 @@ async function until<T>(find: () => T | null | undefined): Promise<T> {
 const list = () => document.querySelector<HTMLElement>("[role=listbox]")!;
 const search = () => document.querySelector<HTMLInputElement>("input")!;
 const rows = () => [...list().querySelectorAll<HTMLElement>("[role=option]")];
-const ids = () => rows().map((r) => r.dataset.keyId!);
-const selected = () => rows().find((r) => r.getAttribute("aria-selected") === "true")?.dataset.keyId;
+const ids = () => rows().map((r) => r.dataset.id!);
+const selected = () => rows().find((r) => r.getAttribute("aria-selected") === "true")?.dataset.id;
 const menuItems = () => [...document.querySelectorAll("[role=menu] [role=menuitem]")].map((b) => b.textContent);
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
@@ -123,14 +123,16 @@ describe("KeysPage known hosts", () => {
     click(radio);
     await until(() => document.querySelector(`[role=listbox][aria-label="${t("keys.known.list")}"]`));
   }
-  const knownIds = () => rows().map((r) => r.dataset.knownId!);
+  const knownIds = () => rows().map((r) => r.dataset.id!);
 
-  it("keeps keyboard focus on the switch when it changes the view", async () => {
+  it("keeps the switch, and keyboard focus on it, when it changes the view", async () => {
     const radio = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")].find(
       (r) => r.textContent === t("keys.view.knownHosts"),
     )!;
     act(() => radio.focus());
     await showKnownHosts();
+    // A new switch would place its pill without sliding it.
+    expect(radio.isConnected).toBe(true);
     expect(document.activeElement).toMatchObject({ textContent: t("keys.view.knownHosts") });
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
   });
