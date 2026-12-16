@@ -120,6 +120,14 @@ fn write_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
     .write(tx)
 }
 
+/// Records `remote` as the one that the revisions and the pull cursor belong to from now on.
+fn write_remote_identity(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
+    match remote.created_at {
+        Some(at) => tx.set_meta(meta::SYNC_REMOTE_CREATED_AT, &at.to_string()),
+        None => tx.delete_meta(meta::SYNC_REMOTE_CREATED_AT),
+    }
+}
+
 impl Vault {
     pub fn sync_config(&self) -> Result<Option<SyncConfig>> {
         match self.store.get_meta(meta::SYNC_BACKEND)? {
@@ -130,8 +138,9 @@ impl Vault {
         }
     }
 
-    /// Clearing also resets the pull cursor. Either way the server is no longer known to be
-    /// self-hosted until it answers again.
+    /// Clearing keeps the revisions, the pull cursor and which remote they came from, for a join
+    /// back into that remote. Either way the server is no longer known to be self-hosted until it
+    /// answers again.
     pub fn set_sync_config(&mut self, config: Option<&SyncConfig>) -> Result<()> {
         match config {
             Some(c) => {
@@ -143,7 +152,6 @@ impl Vault {
             }
             None => self.store.transaction(|tx| {
                 tx.delete_meta(meta::SYNC_BACKEND)?;
-                tx.delete_meta(meta::SYNC_CURSOR)?;
                 tx.delete_meta(meta::SYNC_LAST_AT)?;
                 tx.delete_meta(meta::SYNC_SELF_HOSTED)
             }),
@@ -254,6 +262,60 @@ impl Vault {
         })
     }
 
+    /// Whether syncing with `remote` can go on from this vault's revisions and pull cursor: it is
+    /// the remote they came from. A remote that does not say when it was set up never is. Neither
+    /// is one whose `seq` is behind the cursor, a database put back from a backup, which no
+    /// longer holds every change this vault counts as synced. Only for a vault with sync off,
+    /// whose cursor no round is moving.
+    fn resumes(&self, remote: &VaultMeta) -> Result<bool> {
+        let known = self.store.get_meta_i64(meta::SYNC_REMOTE_CREATED_AT)?;
+        Ok(remote.created_at.is_some()
+            && remote.created_at == known
+            && remote.seq >= self.sync_cursor())
+    }
+
+    pub(crate) fn knows_sync_remote(&self) -> Result<bool> {
+        Ok(self
+            .store
+            .get_meta_i64(meta::SYNC_REMOTE_CREATED_AT)?
+            .is_some())
+    }
+
+    /// Flow A, once `remote` is known to hold this vault. Unless the revisions and the cursor
+    /// came from it, they mean nothing to it: every item is queued again and the pull starts
+    /// over, which changes nothing for a vault that was just queued for a new remote.
+    pub(crate) fn start_syncing_with(&mut self, remote: &VaultMeta) -> Result<()> {
+        let resume = self.resumes(remote)?;
+        self.store.transaction(|tx| {
+            if !resume {
+                tx.mark_all_dirty_for_upload()?;
+                tx.delete_meta(meta::SYNC_CURSOR)?;
+            }
+            write_remote_identity(tx, remote)
+        })
+    }
+
+    /// For a vault that already syncs with `remote`, when it signs in again or first learns which
+    /// remote that is. A remote that does not say is taken to be the same one. Another one than
+    /// the revisions and the cursor came from, such as a server that was set up again at the same
+    /// address, gets every item queued again and a pull from the start, as a join gives it.
+    pub(crate) fn keep_syncing_with(&mut self, remote: &VaultMeta) -> Result<()> {
+        let Some(created_at) = remote.created_at else {
+            return Ok(());
+        };
+        let known = self.store.get_meta_i64(meta::SYNC_REMOTE_CREATED_AT)?;
+        if known == Some(created_at) {
+            return Ok(());
+        }
+        self.store.transaction(|tx| {
+            if known.is_some() {
+                tx.mark_all_dirty_for_upload()?;
+                tx.delete_meta(meta::SYNC_CURSOR)?;
+            }
+            write_remote_identity(tx, remote)
+        })
+    }
+
     /// Runs `f` inside one store transaction with the vault key and current clock reading, then
     /// refreshes every item id returned by `f` in the decrypted item map after commit.
     ///
@@ -328,6 +390,7 @@ impl Vault {
             if let Some(remote) = cloud_settings {
                 tx.upsert_item_row(&remote_row(remote))?;
             }
+            write_remote_identity(tx, remote)?;
             tx.delete_meta(meta::SYNC_CURSOR)
         })?;
         self.finish_unlock(vault_key)
@@ -345,9 +408,12 @@ impl Vault {
     /// unwrapped key the caller authenticated for. The local master password becomes the
     /// remote's, `config` is recorded, and the pull starts over, all in one transaction.
     ///
-    /// When the remote is this same vault (a device that synced before), every item is queued
-    /// again so the next round reconciles both sides, and one that held no unpushed edit is
-    /// queued as a copy, which a deletion in the remote removes (§6.4).
+    /// When the remote is this same vault and the one this device last synced with
+    /// ([`Vault::resumes`]), the items keep their revisions, so the next round treats each side's
+    /// changes as it would for a device that had stayed connected. When it holds this same vault
+    /// but is another remote, or may be, every item is queued again so the next round reconciles
+    /// both sides, and one that held no unpushed edit is queued as a copy, which a deletion in
+    /// the remote removes (§6.4).
     ///
     /// Otherwise each live item is sealed under the remote vault key and queued as new, except
     /// the settings: `cloud_settings`, the remote's settings item as read just before, replaces
@@ -372,6 +438,7 @@ impl Vault {
     ) -> Result<bool> {
         let old = self.vault_key_copy()?;
         let rekey = !self.verify_vault_key(&vault_key)?;
+        let resume = !rekey && self.resumes(remote)?;
         let config = serde_json::to_string(config)?;
         let mut local = Vec::new();
         if rekey {
@@ -429,7 +496,7 @@ impl Vault {
                         None => tx.delete_meta(key)?,
                     }
                 }
-            } else {
+            } else if !resume {
                 tx.mark_all_dirty_for_upload()?;
             }
             drop_stale_recovery_auth(tx, &remote.recovery_vault_key)?;
@@ -444,6 +511,7 @@ impl Vault {
             tx.delete_meta(meta::UNLOCK_FAILURES)?;
             tx.delete_meta(meta::UNLOCK_LAST_FAILURE_AT)?;
             tx.set_meta(meta::SYNC_BACKEND, &config)?;
+            write_remote_identity(tx, remote)?;
             tx.delete_meta(meta::SYNC_CURSOR)?;
             tx.delete_meta(meta::SYNC_LAST_AT)
         })?;
@@ -482,7 +550,7 @@ mod tests {
         assert_eq!(vault.sync_cursor(), 42);
         vault.set_sync_config(None).unwrap();
         assert_eq!(vault.sync_config().unwrap(), None);
-        assert_eq!(vault.sync_cursor(), 0);
+        assert_eq!(vault.sync_cursor(), 42);
     }
 
     #[test]

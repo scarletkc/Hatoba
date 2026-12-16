@@ -3,6 +3,7 @@
 //! and restricted recovery sessions.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 use async_trait::async_trait;
@@ -15,6 +16,9 @@ use crate::sync::backend::{
 };
 
 pub(crate) const SETUP_TOKEN: &str = "setup-token-for-tests";
+
+/// Every setup gets its own `created_at`, as two real servers do.
+static NEXT_CREATED_AT: AtomicI64 = AtomicI64::new(1_700_000_000_000);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ServerItem {
@@ -49,11 +53,19 @@ struct ServerMeta {
     protected_vault_key: String,
     recovery_vault_key: String,
     recovery_auth_hash: String,
+    created_at: i64,
+}
+
+/// The items and `seq` of a [`FakeServer`] at one moment ([`FakeServer::backup`]).
+pub(crate) struct Backup {
+    seq: u64,
+    items: BTreeMap<String, ServerItem>,
 }
 
 #[derive(Default)]
 struct State {
     meta: Option<ServerMeta>,
+    omit_created_at: bool,
     seq: u64,
     items: BTreeMap<String, ServerItem>,
     sessions: Vec<SessionRec>,
@@ -103,6 +115,26 @@ impl FakeServer {
             }
             None => Ok(()),
         }
+    }
+
+    /// Answers like a Worker older than 0.1.7, whose `/v1/vault` has no `created_at`.
+    pub(crate) fn omit_created_at(&self, omit: bool) {
+        self.st().omit_created_at = omit;
+    }
+
+    pub(crate) fn backup(&self) -> Backup {
+        let s = self.st();
+        Backup {
+            seq: s.seq,
+            items: s.items.clone(),
+        }
+    }
+
+    /// Puts the items and `seq` back as they were, like a database restored from a backup.
+    pub(crate) fn restore_backup(&self, backup: Backup) {
+        let mut s = self.st();
+        s.seq = backup.seq;
+        s.items = backup.items;
     }
 
     pub(crate) fn set_pull_page_cap(&self, cap: usize) {
@@ -359,6 +391,7 @@ impl SyncBackend for FakeBackend {
             protected_vault_key: init.protected_vault_key,
             recovery_vault_key: init.recovery_vault_key,
             recovery_auth_hash: auth_hash(&init.recovery_auth),
+            created_at: NEXT_CREATED_AT.fetch_add(1, Ordering::Relaxed),
         });
         drop(s);
         self.server.take_failure("setup")
@@ -409,6 +442,7 @@ impl SyncBackend for FakeBackend {
             protected_vault_key: m.protected_vault_key.clone(),
             recovery_vault_key: m.recovery_vault_key.clone(),
             seq: s.seq,
+            created_at: Some(m.created_at).filter(|_| !s.omit_created_at),
         })
     }
 

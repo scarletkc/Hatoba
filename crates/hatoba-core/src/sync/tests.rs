@@ -674,31 +674,41 @@ async fn the_cloud_vaults_own_settings_win_over_a_joined_device_whenever_they_ar
     }
 }
 
-#[tokio::test]
-async fn join_reconnects_a_device_that_synced_before() {
-    let (_server, _clock, a, b) = two_devices().await;
+/// Two devices that sync, and B then stops, as **Disconnect** does. A join back in is `resumed`,
+/// or finds a remote that does not say when it was set up (a Worker older than 0.1.7), for which
+/// every item is queued again.
+async fn b_went_away(resumed: bool) -> (Arc<FakeServer>, Arc<ManualClock>, Dev, Dev) {
+    let (server, clock, a, b) = two_devices().await;
+    server.omit_created_at(!resumed);
     b.v().set_sync_config(None).unwrap();
-    let shared = a.find("seed-host").unwrap();
-    a.rename(&shared, "renamed-on-a");
-    a.sync().await;
-    b.put(host("added-while-disconnected"));
-    b.v().set_pin("2468", false).unwrap();
-
-    let joined = join(&b).await;
-    assert!(!joined.rekeyed);
-    b.v().lock();
-    b.v().unlock_with_pin("2468", None).unwrap();
-    converge(&a, &b).await;
-    assert_eq!(b.names(), ["added-while-disconnected", "renamed-on-a"]);
-    let conflicts = b.v().conflicts(false).unwrap();
-    assert_eq!(conflicts.len(), 1);
-    assert_eq!(conflicts[0].item_id, shared);
+    (server, clock, a, b)
 }
 
-/// B stops syncing, as **Disconnect** does, and A then deletes the host both devices hold.
-async fn deleted_on_a_while_b_was_away() -> (Arc<FakeServer>, Dev, Dev, String) {
-    let (server, _clock, a, b) = two_devices().await;
-    b.v().set_sync_config(None).unwrap();
+#[tokio::test]
+async fn join_reconnects_a_device_that_synced_before() {
+    for resumed in [true, false] {
+        let (_server, _clock, a, b) = b_went_away(resumed).await;
+        let shared = a.find("seed-host").unwrap();
+        a.rename(&shared, "renamed-on-a");
+        a.sync().await;
+        b.put(host("added-while-disconnected"));
+        b.v().set_pin("2468", false).unwrap();
+
+        let joined = join(&b).await;
+        assert!(!joined.rekeyed);
+        b.v().lock();
+        b.v().unlock_with_pin("2468", None).unwrap();
+        converge(&a, &b).await;
+        assert_eq!(b.names(), ["added-while-disconnected", "renamed-on-a"]);
+        // Only a copy that was queued again meets A's rename as an edit of B's own.
+        let conflicts = b.v().conflicts(false).unwrap();
+        assert_eq!(conflicts.len(), usize::from(!resumed), "{resumed}");
+    }
+}
+
+/// A deletes the host both devices hold while B is away.
+async fn deleted_on_a_while_b_was_away(resumed: bool) -> (Arc<FakeServer>, Dev, Dev, String) {
+    let (server, _clock, a, b) = b_went_away(resumed).await;
     let shared = a.find("seed-host").unwrap();
     a.v().delete(&shared).unwrap();
     a.sync().await;
@@ -707,29 +717,36 @@ async fn deleted_on_a_while_b_was_away() -> (Arc<FakeServer>, Dev, Dev, String) 
 
 #[tokio::test]
 async fn rejoining_keeps_what_was_deleted_while_the_device_was_away() {
-    let (_server, a, b, _shared) = deleted_on_a_while_b_was_away().await;
-    join(&b).await;
-    converge(&a, &b).await;
-    assert!(b.names().is_empty(), "{:?}", b.names());
-    assert!(b.v().conflicts(false).unwrap().is_empty());
+    for resumed in [true, false] {
+        let (_server, a, b, _shared) = deleted_on_a_while_b_was_away(resumed).await;
+        join(&b).await;
+        converge(&a, &b).await;
+        assert!(b.names().is_empty(), "{resumed}: {:?}", b.names());
+        assert!(b.v().conflicts(false).unwrap().is_empty(), "{resumed}");
+    }
 }
 
 #[tokio::test]
 async fn rejoining_twice_before_a_round_keeps_the_deletion() {
-    let (_server, a, b, _shared) = deleted_on_a_while_b_was_away().await;
-    join_remote_vault(&b.vault, &b.backend, PW, b.info(), &config(), |_| Ok(()))
-        .await
-        .unwrap();
-    b.v().set_sync_config(None).unwrap();
-    join(&b).await;
-    converge(&a, &b).await;
-    assert!(b.names().is_empty(), "{:?}", b.names());
+    for resumed in [true, false] {
+        let (_server, a, b, _shared) = deleted_on_a_while_b_was_away(resumed).await;
+        join_remote_vault(&b.vault, &b.backend, PW, b.info(), &config(), |_| Ok(()))
+            .await
+            .unwrap();
+        b.v().set_sync_config(None).unwrap();
+        join(&b).await;
+        converge(&a, &b).await;
+        assert!(b.names().is_empty(), "{resumed}: {:?}", b.names());
+    }
 }
 
 #[tokio::test]
 async fn an_item_edited_while_away_or_after_rejoining_beats_its_deletion() {
-    for edited_before_joining in [true, false] {
-        let (_server, a, b, shared) = deleted_on_a_while_b_was_away().await;
+    for (resumed, edited_before_joining) in
+        [(true, true), (true, false), (false, true), (false, false)]
+    {
+        let case = format!("resumed {resumed}, edited before joining {edited_before_joining}");
+        let (_server, a, b, shared) = deleted_on_a_while_b_was_away(resumed).await;
         if edited_before_joining {
             b.rename(&shared, "edited-on-b");
         }
@@ -740,11 +757,97 @@ async fn an_item_edited_while_away_or_after_rejoining_beats_its_deletion() {
             b.rename(&shared, "edited-on-b");
         }
         converge(&a, &b).await;
-        assert_eq!(a.names(), ["edited-on-b"], "{edited_before_joining}");
+        assert_eq!(a.names(), ["edited-on-b"], "{case}");
         let conflicts = b.v().conflicts(false).unwrap();
-        assert_eq!(conflicts.len(), 1, "{edited_before_joining}");
-        assert_eq!(conflicts[0].resolution, Resolution::LocalWins);
+        assert_eq!(conflicts.len(), 1, "{case}");
+        assert_eq!(conflicts[0].resolution, Resolution::LocalWins, "{case}");
     }
+}
+
+#[tokio::test]
+async fn rejoining_deletes_from_the_cloud_what_was_deleted_here_while_away() {
+    let (server, _clock, a, b) = b_went_away(true).await;
+    let shared = b.find("seed-host").unwrap();
+    b.v().delete(&shared).unwrap();
+
+    join(&b).await;
+    converge(&a, &b).await;
+    assert!(a.names().is_empty(), "{:?}", a.names());
+    assert!(server.item(&shared).unwrap().deleted);
+    assert!(a.v().conflicts(false).unwrap().is_empty());
+    assert!(b.v().conflicts(false).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_item_deleted_here_while_away_comes_back_when_the_remote_cannot_be_resumed() {
+    let (_server, _clock, a, b) = b_went_away(false).await;
+    let shared = b.find("seed-host").unwrap();
+    b.v().delete(&shared).unwrap();
+
+    join(&b).await;
+    converge(&a, &b).await;
+    assert_eq!(b.names(), ["seed-host"]);
+    assert_eq!(b.v().conflicts(false).unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_item_edited_in_the_cloud_beats_its_deletion_here_while_away() {
+    let (_server, clock, a, b) = b_went_away(true).await;
+    let shared = b.find("seed-host").unwrap();
+    b.v().delete(&shared).unwrap();
+    clock.advance(1000);
+    a.rename(&shared, "edited-on-a");
+    a.sync().await;
+
+    join(&b).await;
+    converge(&a, &b).await;
+    assert_eq!(b.names(), ["edited-on-a"]);
+    let conflicts = b.v().conflicts(false).unwrap();
+    assert_eq!(conflicts.len(), 1);
+    assert_eq!(conflicts[0].resolution, Resolution::RemoteWins);
+}
+
+#[tokio::test]
+async fn a_device_that_learns_which_remote_it_syncs_with_resumes_it_later() {
+    let (server, _clock, a, b) = world();
+    server.omit_created_at(true);
+    a.put(host("seed-host"));
+    enable(&a).await;
+    restore(&b).await;
+    identify_remote(&b.vault, &b.backend).await.unwrap();
+    assert!(!b.v().knows_sync_remote().unwrap());
+
+    // The Worker is updated, and B asks it on its next connection.
+    server.omit_created_at(false);
+    identify_remote(&b.vault, &b.backend).await.unwrap();
+    assert!(b.v().knows_sync_remote().unwrap());
+    server.set_offline(true);
+    identify_remote(&b.vault, &b.backend)
+        .await
+        .expect("a vault that knows asks nothing");
+    server.set_offline(false);
+
+    b.v().set_sync_config(None).unwrap();
+    let shared = b.find("seed-host").unwrap();
+    b.v().delete(&shared).unwrap();
+    join(&b).await;
+    converge(&a, &b).await;
+    assert!(a.names().is_empty(), "{:?}", a.names());
+    assert!(b.v().conflicts(false).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn rejoining_a_remote_put_back_from_a_backup_uploads_what_it_lost() {
+    let (server, _clock, a, b) = two_devices().await;
+    let backup = server.backup();
+    let lost = a.put(host("added-after-the-backup"));
+    converge(&a, &b).await;
+    server.restore_backup(backup);
+    assert!(server.item(&lost).is_none());
+
+    b.v().set_sync_config(None).unwrap();
+    join(&b).await;
+    assert!(server.item(&lost).is_some());
 }
 
 /// Both devices with sync off and a server that holds nothing yet, as after the old one was lost.
@@ -760,24 +863,63 @@ fn on_a_new_server(a: Dev, b: Dev) -> (Dev, Dev) {
     (moved(a), moved(b))
 }
 
-#[tokio::test]
-async fn rejoining_a_server_set_up_again_keeps_deletions_and_uploads_what_only_this_device_has() {
+/// The old server is gone before A pulled the host that B added, and A sets up a new one, on
+/// which it deletes the host both devices hold. Returns the id of B's host.
+async fn a_set_up_a_new_server_and_deleted_there() -> (Dev, Dev, String) {
     let (_old_server, clock, a, b) = two_devices().await;
     let only_on_b = b.put(host("only-on-b"));
     b.sync().await;
 
-    // The old server is gone before A pulled B's host, and A sets up a new one.
     let (a, b) = on_a_new_server(a, b);
     enable(&a).await;
     clock.advance(1000);
     let shared = a.find("seed-host").unwrap();
     a.v().delete(&shared).unwrap();
     a.sync().await;
+    (a, b, only_on_b)
+}
 
+#[tokio::test]
+async fn rejoining_a_server_set_up_again_keeps_deletions_and_uploads_what_only_this_device_has() {
+    let (a, b, only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
     join(&b).await;
     converge(&a, &b).await;
     assert_eq!(a.names(), ["only-on-b"]);
     assert_eq!(a.name_of(&only_on_b).as_deref(), Some("only-on-b"));
+}
+
+#[tokio::test]
+async fn setting_up_sync_on_a_remote_left_for_another_uploads_what_was_added_since() {
+    let (first, _clock, a, b) = two_devices().await;
+    a.v().set_sync_config(None).unwrap();
+    let a = Dev {
+        backend: FakeBackend::new(&FakeServer::new()),
+        ..a
+    };
+    enable(&a).await;
+    a.put(host("added-on-the-second-server"));
+    a.sync().await;
+
+    // Setup finds this vault on the first server and adopts it, with revisions from the second.
+    a.v().set_sync_config(None).unwrap();
+    let a = Dev {
+        backend: FakeBackend::new(&first),
+        ..a
+    };
+    enable(&a).await;
+    converge(&a, &b).await;
+    assert!(b.find("added-on-the-second-server").is_some());
+}
+
+#[tokio::test]
+async fn signing_in_to_a_server_set_up_again_does_the_same() {
+    let (a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
+    // B never disconnected: the new server answers at the old one's address and refuses B's
+    // session.
+    b.v().set_sync_config(Some(&config())).unwrap();
+    sign_in(&b.vault, &b.backend, PW, b.info()).await.unwrap();
+    converge(&a, &b).await;
+    assert_eq!(a.names(), ["only-on-b"]);
 }
 
 #[tokio::test]
@@ -1909,12 +2051,13 @@ async fn a_round_cancelled_before_its_pull_returns_never_writes_the_next_connect
         v.set_sync_config(None).unwrap();
         v.set_sync_config(Some(&config())).unwrap();
     });
+    let cursor = a.v().sync_cursor();
     let result = sync_round(&a.vault, &a.backend, &options).await;
 
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     assert_eq!(
         sync_state(&a),
-        (0, None, 1),
+        (cursor, None, 1),
         "the cursor and timestamp stay as the new connection left them"
     );
     assert_eq!(

@@ -13,7 +13,7 @@ use hatoba_core::model::Item;
 use hatoba_core::platform::{SecretStore, secret_keys};
 use hatoba_core::sync::{
     Backoff, CancelToken, D1Backend, SyncBackend, SyncConfig, SyncEngine, SyncReport,
-    WorkerBackend, WorkerCompat, load_session, worker_compat,
+    WorkerBackend, WorkerCompat, flows, load_session, worker_compat,
 };
 use hatoba_core::vault::Vault;
 use tauri::AppHandle;
@@ -52,6 +52,9 @@ struct Inner {
     auto: bool,
     pending_trigger: Option<Trigger>,
     worker: Option<WorkerCheck>,
+    /// The vault has been given the chance to learn which remote this connection syncs with
+    /// (`identify_remote`).
+    remote_identified: bool,
     too_large: Vec<String>,
 }
 
@@ -82,6 +85,7 @@ impl Default for SyncController {
                 auto: true,
                 pending_trigger: None,
                 worker: None,
+                remote_identified: false,
                 too_large: Vec::new(),
             }),
             wake: Notify::new(),
@@ -172,6 +176,7 @@ impl SyncController {
                 };
                 inner.message = None;
                 inner.worker = None;
+                inner.remote_identified = false;
                 inner.too_large.clear();
                 let old = std::mem::replace(&mut inner.backend, backend);
                 let replaced = old.filter(|old| {
@@ -272,6 +277,23 @@ async fn read_worker_health(st: &AppState, conn: &Connection) {
             }
         }
         Err(e) => tracing::info!("worker health check failed: {}", e.code()),
+    }
+}
+
+/// Lets a vault that set up sync before Hatoba kept which remote it syncs with learn it, once per
+/// connection: a Worker too old to say is not asked again every round. A remote that does not
+/// answer is asked by the next round.
+async fn identify_remote(st: &AppState, conn: &Connection) {
+    if st.sync.inner().remote_identified {
+        return;
+    }
+    let asked = flows::identify_remote(&st.vault, conn.backend.as_ref());
+    match conn.cancel.guard(asked).await {
+        Ok(()) => {
+            st.sync
+                .update_for(conn, |inner| inner.remote_identified = true);
+        }
+        Err(e) => tracing::info!("could not ask which remote this is: {}", e.code()),
     }
 }
 
@@ -579,6 +601,7 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             return Ok(());
         }
     }
+    identify_remote(&st, &conn).await;
     let engine = SyncEngine::new(st.vault.clone(), Arc::clone(&conn.backend))
         .with_conflict_suffix(conflict_suffix(app))
         .with_cancel(conn.cancel.clone());

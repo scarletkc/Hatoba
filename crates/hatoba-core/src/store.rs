@@ -24,6 +24,10 @@ pub mod meta {
     pub const SYNC_BACKEND: &str = "sync_backend";
     pub const SYNC_CURSOR: &str = "sync_cursor";
     pub const SYNC_LAST_AT: &str = "sync_last_at";
+    /// The `created_at` of the remote that the items' revisions and `sync_cursor` came from, if
+    /// it sent one. Both outlast the sync configuration, so that a join back into that remote
+    /// goes on from them.
+    pub const SYNC_REMOTE_CREATED_AT: &str = "sync_remote_created_at";
     pub const WORKER_UPDATE_DISMISSED: &str = "worker_update_dismissed";
     /// `"1"` once the configured sync server reported itself as self-hosted.
     pub const SYNC_SELF_HOSTED: &str = "sync_self_hosted";

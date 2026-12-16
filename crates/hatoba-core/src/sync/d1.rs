@@ -534,7 +534,7 @@ impl SyncBackend for D1Backend {
     async fn fetch_vault(&self) -> Result<VaultMeta> {
         let rows = self
             .query_or_empty(
-                "SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq FROM meta WHERE id = 1",
+                "SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq, created_at FROM meta WHERE id = 1",
                 vec![],
             )
             .await?;
@@ -546,6 +546,7 @@ impl SyncBackend for D1Backend {
             protected_vault_key: str_of(row, "protected_vault_key")?,
             recovery_vault_key: str_of(row, "recovery_vault_key")?,
             seq: u64_of(row, "seq")?,
+            created_at: Some(i64_of(row, "created_at")),
         })
     }
 

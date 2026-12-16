@@ -300,6 +300,7 @@ mod tests {
             protected_vault_key: meta.protected_vault_key,
             recovery_vault_key: meta.recovery_vault_key,
             seq: 0,
+            created_at: None,
         };
         let old = vault.vault_key_copy().unwrap();
         let config = SyncConfig::Worker {
