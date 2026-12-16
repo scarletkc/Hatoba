@@ -52,10 +52,12 @@ describe("copying in a browser", () => {
   const refuse = () =>
     vi.stubGlobal("navigator", { clipboard: { writeText: () => Promise.reject(new Error("denied")) } });
 
-  it("falls back to a selected textarea and gives focus back", async () => {
+  it("falls back to a selected textarea and gives the focus back unnoticed", async () => {
     refuse();
     const field = document.body.appendChild(document.createElement("input"));
     field.focus();
+    const blur = vi.fn();
+    field.addEventListener("blur", blur);
     let copied = "";
     document.execCommand = vi.fn(() => {
       const ta = document.querySelector("textarea")!;
@@ -70,6 +72,7 @@ describe("copying in a browser", () => {
     expect(copied).toBe("ssh-ed25519 AAAA");
     expect(document.querySelector("textarea")).toBeNull();
     expect(document.activeElement).toBe(field);
+    expect(blur).not.toHaveBeenCalled();
     field.remove();
     vi.unstubAllGlobals();
   });

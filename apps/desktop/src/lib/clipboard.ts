@@ -1,3 +1,4 @@
+import { withoutFocusEvents } from "@hatoba/ui";
 import { isTauri } from "@/ipc/api";
 
 export async function writeClipboard(text: string): Promise<void> {
@@ -15,18 +16,26 @@ export async function writeClipboard(text: string): Promise<void> {
   }
 }
 
+/**
+ * Selecting the textarea takes the focus from the field or terminal the copy came from, which must not
+ * hear it: a field that commits or rewrites itself when it loses the focus would change.
+ */
 function copyWithTextarea(text: string) {
   const focused = document.activeElement;
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.style.position = "fixed";
   ta.style.opacity = "0";
-  document.body.appendChild(ta);
-  ta.select();
-  const ok = document.execCommand("copy");
-  ta.remove();
-  // Selecting the textarea took focus from the terminal or field the copy came from.
-  if (focused instanceof HTMLElement) focused.focus();
+  const ok = withoutFocusEvents(() => {
+    document.body.appendChild(ta);
+    try {
+      ta.select();
+      return document.execCommand("copy");
+    } finally {
+      ta.remove();
+      if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    }
+  });
   if (!ok) throw new Error("clipboard unavailable");
 }
 

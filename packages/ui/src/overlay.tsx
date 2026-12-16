@@ -145,10 +145,18 @@ export function focusOwner(el: Element | null): Element | null {
  * stays as it was, and the terminal doesn't tell the program in it that it lost the focus.
  */
 function focusQuietly(el: HTMLElement) {
+  withoutFocusEvents(() => el.focus({ preventScroll: true }));
+}
+
+/** Runs `move`, which takes the focus somewhere and gives it back, without the focus events of either. */
+export function withoutFocusEvents<T>(move: () => T): T {
   const stop = (e: Event) => e.stopPropagation();
   for (const type of FOCUS_EVENTS) window.addEventListener(type, stop, true);
-  el.focus({ preventScroll: true });
-  for (const type of FOCUS_EVENTS) window.removeEventListener(type, stop, true);
+  try {
+    return move();
+  } finally {
+    for (const type of FOCUS_EVENTS) window.removeEventListener(type, stop, true);
+  }
 }
 
 export function Menu({
