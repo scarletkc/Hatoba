@@ -44,8 +44,6 @@ export interface DeployForm {
   apiToken: string;
   accountId: string;
   start: DeployStart | null;
-  /** The deployment started with a sign-in to Cloudflare, which can expire. */
-  signedIn: boolean;
   verifying: boolean;
   startError: AppError | null;
   workerName: string;
@@ -80,7 +78,6 @@ export const EMPTY_DEPLOY: DeployForm = {
   apiToken: "",
   accountId: "",
   start: null,
-  signedIn: false,
   verifying: false,
   startError: null,
   workerName: "",

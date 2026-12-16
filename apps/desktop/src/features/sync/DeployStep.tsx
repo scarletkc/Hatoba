@@ -13,7 +13,6 @@ import {
   TextField,
   controlStyles,
   isImeEvent,
-  toast,
 } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { Field } from "@/features/keys/Field";
@@ -58,21 +57,27 @@ export function DeployErrorLink({
 }) {
   const t = useT();
   const { waiting, signIn, cancel } = useSignIn();
+  // Why the new sign-in for `of` did not finish.
+  const [failed, setFailed] = useState<{ of: AppError; error: AppError } | null>(null);
   if (error?.code === "cloudflare_signed_out" && handle) {
     if (waiting) return <SignInWaiting onCancel={cancel} />;
     return (
-      <LinkButton
-        className={s.guideLink}
-        onClick={() =>
-          void signIn(
-            () => api.deploy_sign_in_again(handle),
-            () => onSignedIn?.(),
-            (e) => toast(deployError(t, e), "error", 6000),
-          )
-        }
-      >
-        {t("sync.dep.signIn.again")}
-      </LinkButton>
+      <>
+        {failed?.of === error && <ErrorText>{deployError(t, failed.error)}</ErrorText>}
+        <LinkButton
+          className={s.guideLink}
+          onClick={() => {
+            setFailed(null);
+            void signIn(
+              () => api.deploy_sign_in_again(handle),
+              () => onSignedIn?.(),
+              (e) => setFailed({ of: error, error: e }),
+            );
+          }}
+        >
+          {t("sync.dep.signIn.again")}
+        </LinkButton>
+      </>
     );
   }
   if (error?.code !== "cloudflare_token" && error?.code !== "cloudflare_permission") return null;
@@ -121,12 +126,15 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
   const tokenId = useId();
   const accountId = useId();
   const tokenRef = useRef<HTMLInputElement>(null);
+  const signInRef = useRef<HTMLButtonElement>(null);
   const { waiting, signIn, cancel } = useSignIn();
   const canVerify = form.apiToken.trim().length > 0 && !form.verifying;
 
+  // Also after a sign-in that did not finish: the button was disabled while it waited.
   useEffect(() => {
     if (form.useToken) tokenRef.current?.focus();
-  }, [form.useToken]);
+    else if (!waiting) signInRef.current?.focus();
+  }, [form.useToken, waiting]);
 
   const started = (start: DeployStart, signedIn: boolean) =>
     set((f) => ({
@@ -135,7 +143,6 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
       apiToken: "",
       verifying: false,
       start,
-      signedIn,
       phase: "review",
       // An account ID typed for a token says nothing about the accounts of a sign-in.
       accountId: (signedIn ? "" : f.accountId.trim()) || (start.accounts.length === 1 ? start.accounts[0].id : ""),
@@ -172,7 +179,7 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
         footer={
           <>
             <Button onClick={onBack}>{t("btn.back")}</Button>
-            <Button variant="primary" busy={waiting} onClick={connect}>
+            <Button ref={signInRef} variant="primary" disabled={waiting} onClick={connect}>
               {t("sync.dep.signIn")}
             </Button>
           </>

@@ -57,6 +57,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
   const [phase, setPhase] = useState<"start" | "review" | "run">("start");
   const [useToken, setUseToken] = useState(false);
   const { waiting, signIn, cancel } = useSignIn();
+  const signInRef = useRef<HTMLButtonElement>(null);
   const [apiToken, setApiToken] = useState("");
   const [accountId, setAccountId] = useState("");
   const [workerName, setWorkerName] = useState("");
@@ -96,6 +97,13 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
 
   const name = workerName.trim();
   const nameOk = LABEL.test(name);
+
+  // The button is disabled until `defaults` arrive and while the browser is open, so `autoFocus`
+  // would leave the focus on the dialog's first button, the link that switches to a token.
+  useEffect(() => {
+    if (phase === "start" && !useToken && defaults && !waiting) signInRef.current?.focus();
+  }, [phase, useToken, defaults, waiting]);
+
   const target = () => ({ account_id: accountId.trim(), worker_name: name });
   // Only a plan for the account and name in the form counts.
   const plan = checked?.key === keyOf(accountId.trim(), name) ? checked.plan : null;
@@ -391,7 +399,13 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
               {t("btn.continue")}
             </Button>
           ) : (
-            <Button variant="primary" type="submit" form={formId} busy={waiting} disabled={!defaults || !nameOk}>
+            <Button
+              ref={signInRef}
+              variant="primary"
+              type="submit"
+              form={formId}
+              disabled={!defaults || !nameOk || waiting}
+            >
               {t("sync.dep.signIn")}
             </Button>
           )}
