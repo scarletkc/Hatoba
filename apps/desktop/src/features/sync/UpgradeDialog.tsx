@@ -58,6 +58,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
   const [useToken, setUseToken] = useState(false);
   const { waiting, signIn, cancel } = useSignIn();
   const signInRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [apiToken, setApiToken] = useState("");
   const [accountId, setAccountId] = useState("");
   const [workerName, setWorkerName] = useState("");
@@ -99,9 +100,12 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
   const nameOk = LABEL.test(name);
 
   // The button is disabled until `defaults` arrive and while the browser is open, so `autoFocus`
-  // would leave the focus on the dialog's first button, the link that switches to a token.
+  // would leave the focus on the dialog's first button, the link that switches to a token. It
+  // stays disabled until a Worker without a known name has one, which is then the field to start in.
   useEffect(() => {
-    if (phase === "start" && !useToken && defaults && !waiting) signInRef.current?.focus();
+    if (phase !== "start" || useToken || !defaults || waiting) return;
+    if (signInRef.current?.disabled) nameRef.current?.focus();
+    else signInRef.current?.focus();
   }, [phase, useToken, defaults, waiting]);
 
   const target = () => ({ account_id: accountId.trim(), worker_name: name });
@@ -486,6 +490,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
           >
             <TextField
               id={workerId}
+              ref={nameRef}
               mono
               value={workerName}
               disabled={busy || waiting}
@@ -543,7 +548,7 @@ function UpgradeSummary({
       <ErrorText icon="warning-circle" className={s.tokenError}>
         <div>{deployError(t, error)}</div>
         <div className={s.linkRow}>
-          <DeployErrorLink error={error} handle={handle} onSignedIn={onRetry} />
+          <DeployErrorLink error={error} handle={handle} onSignedIn={onRetry} inError />
           {/* Checking again cannot succeed before a new sign-in, which checks again by itself. */}
           {!signedOut(error) && <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>}
         </div>

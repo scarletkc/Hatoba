@@ -39,8 +39,18 @@ const STOPPED: DeployForm = {
   runError: signedOut,
 };
 
-function Wizard() {
-  const [form, set] = useState(STOPPED);
+/** The same deployment at the check before it runs. */
+const UNCHECKED: DeployForm = {
+  ...STOPPED,
+  phase: "review",
+  steps: {},
+  run: "idle",
+  runError: null,
+  planError: signedOut,
+};
+
+function Wizard({ start }: { start: DeployForm }) {
+  const [form, set] = useState(start);
   return <DeployStep form={form} set={set} onBack={() => {}} onReady={() => {}} onJoin={() => {}} />;
 }
 
@@ -51,18 +61,20 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  act(() => root!.render(<Wizard />));
 });
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
 });
 
+const mount = (start: DeployForm) => act(() => root!.render(<Wizard start={start} />));
+
 const press = async (label: RegExp) =>
   act(async () => [...host!.querySelectorAll("button")].find((b) => label.test(b.textContent ?? ""))!.click());
 
 describe("a deployment whose Cloudflare sign-in ended", () => {
   it("continues a removal, not the deployment, after a new sign-in", async () => {
+    mount(STOPPED);
     mocks.deploy_cleanup.mockRejectedValueOnce(signedOut).mockResolvedValueOnce(undefined);
     mocks.deploy_sign_in_again.mockResolvedValue(undefined);
 
@@ -76,6 +88,7 @@ describe("a deployment whose Cloudflare sign-in ended", () => {
   });
 
   it("continues the deployment after a new sign-in", async () => {
+    mount(STOPPED);
     mocks.deploy_sign_in_again.mockResolvedValue(undefined);
     mocks.deploy_run.mockResolvedValue({ url: "https://hatoba-sync.kc.workers.dev", ready: true });
 
@@ -86,6 +99,7 @@ describe("a deployment whose Cloudflare sign-in ended", () => {
   });
 
   it("says next to the link why a new sign-in did not finish", async () => {
+    mount(STOPPED);
     mocks.deploy_sign_in_again.mockRejectedValue(appError("cloudflare_sign_in", "the sign-in did not finish"));
 
     await press(/^Sign in again$/);
@@ -96,5 +110,18 @@ describe("a deployment whose Cloudflare sign-in ended", () => {
     mocks.deploy_sign_in_again.mockRejectedValue(appError("cancelled", "the sign-in was cancelled"));
     await press(/^Sign in again$/);
     expect(host!.textContent).not.toContain("didn’t finish");
+  });
+
+  it("says it inside the error of the check, on a line above the link", async () => {
+    mocks.deploy_sign_in_again.mockRejectedValue(appError("cloudflare_sign_in", "the sign-in did not finish"));
+    mount(UNCHECKED);
+
+    await press(/^Sign in again$/);
+
+    const alerts = [...host!.querySelectorAll('[role="alert"]')];
+    expect(alerts.filter((alert) => alert.textContent?.includes("didn’t finish"))).toHaveLength(1);
+    expect(alerts.some((alert) => alert.querySelector('[role="alert"]'))).toBe(false);
+    const link = [...host!.querySelectorAll("button")].find((b) => b.textContent === "Sign in again")!;
+    expect(link.previousElementSibling?.textContent).toBe("The Cloudflare sign-in didn’t finish. Try again.");
   });
 });

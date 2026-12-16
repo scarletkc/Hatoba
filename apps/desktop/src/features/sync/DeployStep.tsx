@@ -44,16 +44,19 @@ export const signedOut = (error: AppError | null) => error?.code === "cloudflare
 
 /**
  * The way out of an error from Cloudflare, shown under its message: the token's page for a token,
- * and a new sign-in for one that expired, after which `onSignedIn` tries again.
+ * and a new sign-in for one that expired, after which `onSignedIn` tries again. `inError` says
+ * the link sits inside the error's own `ErrorText`, beside other links.
  */
 export function DeployErrorLink({
   error,
   handle,
   onSignedIn,
+  inError,
 }: {
   error: AppError | null;
   handle?: string | null;
   onSignedIn?: () => void;
+  inError?: boolean;
 }) {
   const t = useT();
   const { waiting, signIn, cancel } = useSignIn();
@@ -63,7 +66,12 @@ export function DeployErrorLink({
     if (waiting) return <SignInWaiting onCancel={cancel} />;
     return (
       <>
-        {failed?.of === error && <ErrorText>{deployError(t, failed.error)}</ErrorText>}
+        {failed?.of === error &&
+          (inError ? (
+            <div className={s.linkRowLine}>{deployError(t, failed.error)}</div>
+          ) : (
+            <ErrorText>{deployError(t, failed.error)}</ErrorText>
+          ))}
         <LinkButton
           className={s.guideLink}
           onClick={() => {
@@ -514,7 +522,7 @@ function PlanSummary({
       <ErrorText icon="warning-circle" className={s.tokenError}>
         <div>{deployError(t, form.planError)}</div>
         <div className={s.linkRow}>
-          <DeployErrorLink error={form.planError} handle={handle} onSignedIn={onRetry} />
+          <DeployErrorLink error={form.planError} handle={handle} onSignedIn={onRetry} inError />
           {/* Checking again cannot succeed before a new sign-in, which checks again by itself. */}
           {!signedOut(form.planError) && <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>}
         </div>
