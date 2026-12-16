@@ -76,7 +76,8 @@ pub fn parse_known_hosts(text: &str, saved: &[(&str, u16)]) -> KnownHosts {
         let key = match (marker, key) {
             (None, Some(key)) => key,
             (Some("revoked"), Some(key)) => {
-                // OpenSSH refuses a revoked key whatever host offers it.
+                // Dropped for every host, not only those this line names: an import should never
+                // bring in a key the user revoked anywhere.
                 revoked.insert(key.public_key);
                 out.skipped += 1;
                 continue;
