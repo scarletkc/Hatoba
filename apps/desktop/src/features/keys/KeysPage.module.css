@@ -383,8 +383,8 @@
   color: var(--fg);
 }
 
-/* With no buttons beside it, the search would shrink until its placeholder is cut off before the
- * header moves it under the title. */
+/* Its placeholder is longer than the keys search's: at the field's own minimum width it would be cut
+ * off before the header moves the search under the title. */
 label.knownSearch {
   min-width: 160px;
 }

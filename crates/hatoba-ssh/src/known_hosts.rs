@@ -225,6 +225,8 @@ mod tests {
     const ED25519_FINGERPRINT: &str = "SHA256:Gq7sMHnSipA95/Oot3PshMTBPiVn1yYC2Z40ibkXvwI";
     const ECDSA: &str = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBBTWPxxXYuI6gAYxkDf3i0NAxBRZvLQwPEINIFGDwBpfWkxwSOuPDsAGTEZPUjrdDeBBNukS71GPIm0fshAWoI0=";
     const ECDSA_FINGERPRINT: &str = "SHA256:/cuZhDlyY+osexavgzzvBgZ7/rtKoeuLnC9khdXHto8";
+    const RSA: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQD2oPfJ/5HQjism1kRs+AYb3Ho5abHir44YQki7XP52SncV1dTnsrJLPIKYaTk2ZH8aVHW71VpEM5FbXG7zA6HYSWZRJrVDN+cxIsEAfutmr/2zuKUytkjzmzmGsCxifk2Lr4FpOQxvbmr+wFzRzPHn64RWcxLp5z3QV5dUhUqw67KILXvA1C02bNwwDqRqqzAbh80u/WPWHYWPy/YoILxgCMiqffh3eALZZ7npRyyq64bXPEc/1KdNzrhSOLPGr3ZdLCc1cfvxIa0/9s6urhO4b/22zg1PuzsLl5BSc26SOfJ6i7jhLWtauFcZPzptVnOU7LfZOUlq9Ndn+ZOQG8kR";
+    const RSA_FINGERPRINT: &str = "SHA256:ULNrqzRafCE9VyJLra3VI8dvQawkTl6siTXUOzf/34U";
     // `ssh-keygen -H` of "web.example.com <ED25519>" and "[db.example.com]:2222 <ECDSA>".
     const HASHED: &str = "\
 |1|OZiT0sSZhpWaLeJYRgblKn37OCw=|gsx4179a5bZr5wwhwVzClsOWQic= ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMDrH13nfHYU2Tvc1Bl+Vy2Z0/zHm/ipfzRBhJDDBlE3
@@ -247,15 +249,19 @@ mod tests {
 
     #[test]
     fn keys_are_stored_as_the_server_presents_them() {
-        let parsed = parse_known_hosts(&format!("web.example.com {ED25519} a comment\n"), &[]);
-        let presented = HostKeyInfo::from_public_key(&PublicKey::from_openssh(ED25519).unwrap());
-        assert_eq!(parsed.entries.len(), 1);
-        assert_eq!(parsed.entries[0].key, presented);
-        assert_eq!(parsed.entries[0].key.fingerprint, ED25519_FINGERPRINT);
-        assert_eq!(
-            parsed.entries[0].key.public_key,
-            ED25519.split_once(' ').unwrap().1
-        );
+        for (line, key_type, fingerprint) in [
+            (ED25519, "ssh-ed25519", ED25519_FINGERPRINT),
+            (RSA, "ssh-rsa", RSA_FINGERPRINT),
+        ] {
+            let parsed = parse_known_hosts(&format!("web.example.com {line} a comment\n"), &[]);
+            let presented = HostKeyInfo::from_public_key(&PublicKey::from_openssh(line).unwrap());
+            assert_eq!(parsed.entries.len(), 1);
+            let key = &parsed.entries[0].key;
+            assert_eq!(*key, presented);
+            assert_eq!(key.key_type, key_type);
+            assert_eq!(key.fingerprint, fingerprint);
+            assert_eq!(key.public_key, line.split_once(' ').unwrap().1);
+        }
     }
 
     #[test]
