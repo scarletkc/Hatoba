@@ -1,7 +1,7 @@
 import type { HatobaApi } from "../api";
 import type { GenerateAlgorithm, KeyView, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
-import { delay, fail, type MockDeps } from "./shared";
+import { delay, fail, type KnownHostRecord, type MockDeps } from "./shared";
 
 const GENERATED: Record<GenerateAlgorithm, { bits: number; publicPrefix: string; delayMs: number }> = {
   ed25519: { bits: 256, publicPrefix: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI", delayMs: 300 },
@@ -46,15 +46,32 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
     }));
   }
 
+  const sameAddress = (host: string, port: number) => (k: { host: string; port: number }) =>
+    k.port === port && k.host.toLowerCase() === host.toLowerCase();
+
   function knownHostViews(): KnownHostView[] {
-    return state.knownHosts
-      .map((k) => ({
-        ...k,
+    const groups = new Map<string, KnownHostRecord[]>();
+    for (const k of state.knownHosts) {
+      const at = `${k.host.toLowerCase()}:${k.port}`;
+      groups.set(at, [...(groups.get(at) ?? []), k]);
+    }
+    return [...groups.values()].map((records) => {
+      const keys = [...records].sort((a, b) => a.trusted_at - b.trusted_at || a.key_type.localeCompare(b.key_type));
+      const { host, port } = keys[0];
+      return {
+        host,
+        port,
+        keys: keys.map(({ key_type, public_key, fingerprint, trusted_at }) => ({
+          key_type,
+          public_key,
+          fingerprint,
+          trusted_at,
+        })),
         used_by: state.hosts
-          .filter((h) => h.port === k.port && h.address.toLowerCase() === k.host.toLowerCase())
+          .filter((h) => h.port === port && h.address.toLowerCase() === host.toLowerCase())
           .map((h) => h.id),
-      }))
-      .sort((a, b) => a.host.localeCompare(b.host) || a.port - b.port || a.key_type.localeCompare(b.key_type));
+      };
+    });
   }
 
   return {
@@ -171,9 +188,10 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
       ctx.needUnlocked();
       return knownHostViews();
     },
-    known_host_delete: async (kid) => {
-      if (!state.knownHosts.some((k) => k.id === kid)) fail("not_found", "known host not found");
-      state.knownHosts = state.knownHosts.filter((k) => k.id !== kid);
+    known_host_delete: async (host, port) => {
+      const matches = sameAddress(host, port);
+      if (!state.knownHosts.some(matches)) fail("not_found", "known host not found");
+      state.knownHosts = state.knownHosts.filter((k) => !matches(k));
       ctx.touch();
     },
   };

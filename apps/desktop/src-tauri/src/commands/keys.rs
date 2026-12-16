@@ -245,23 +245,30 @@ pub async fn key_delete(app: AppHandle, id: String) -> AppResult<()> {
 #[specta::specta]
 pub async fn known_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<KnownHostView>> {
     state
-        .with_unlocked_blocking(|v| {
-            let mut known = known_host_views(v);
-            known.sort_by_cached_key(|k| (k.host.to_lowercase(), k.port, k.key_type.clone()));
-            Ok(known)
-        })
+        .with_unlocked_blocking(|v| Ok(known_host_views(v)))
         .await
 }
 
+/// Forgets every key saved for the address and port, as `ssh-keygen -R` does.
 #[tauri::command]
 #[specta::specta]
-pub async fn known_host_delete(app: AppHandle, id: String) -> AppResult<()> {
+pub async fn known_host_delete(app: AppHandle, host: String, port: u16) -> AppResult<()> {
     blocking(move || {
         crate::state::state(&app).with_unlocked(|v| {
-            v.get(&id)
-                .and_then(Item::as_known_host)
-                .ok_or_else(|| AppError::not_found("known host"))?;
-            v.delete(&id)?;
+            let ids: Vec<String> = v
+                .items()
+                .filter(|(_, item)| {
+                    item.as_known_host()
+                        .is_some_and(|k| k.port == port && k.host.eq_ignore_ascii_case(&host))
+                })
+                .map(|(id, _)| id.to_owned())
+                .collect();
+            if ids.is_empty() {
+                return Err(AppError::not_found("known host"));
+            }
+            for id in &ids {
+                v.delete(id)?;
+            }
             Ok(())
         })?;
         sync::local_change(&app);

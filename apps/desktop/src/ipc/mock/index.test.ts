@@ -356,10 +356,10 @@ describe("createMockApi", () => {
     await mock.ssh_connect_target(target, options, () => {});
     expect(prompts).toEqual([]);
 
-    await mock.known_host_delete(saved.id);
+    await mock.known_host_delete(saved.host, saved.port);
     await mock.ssh_connect_target(target, options, () => {});
     expect(prompts.map((p) => `${p.host}:${p.port}`)).toEqual(["10.0.8.21:22"]);
     const added = (await mock.known_hosts_list()).find((k) => k.host === target.address);
-    expect(added?.fingerprint).toBe(prompts[0].fingerprint);
+    expect(added?.keys.map((k) => k.fingerprint)).toEqual([prompts[0].fingerprint]);
   }, 10_000);
 });

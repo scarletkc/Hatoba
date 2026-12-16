@@ -26,15 +26,22 @@ import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { formatDate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
-import type { HostView, KnownHostView } from "@/ipc/types";
+import type { HostView, KnownHostKeyView, KnownHostView } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { hostPort } from "@/lib/address";
 import { cx } from "@/lib/cx";
 import { isMac } from "@/lib/platform";
 import { copyText } from "./clipboard";
 import { UsedHosts } from "./KeyDetail";
-import { hostKeyTypeLabel, shortFingerprint } from "./keyUtils";
+import { hostKeyTypeLabel } from "./keyUtils";
 import s from "./KeysPage.module.css";
+
+/** The host key check matches the address case-insensitively, so one row is one server. */
+const rowId = (k: KnownHostView) => hostPort(k.host.toLowerCase(), k.port);
+// Numeric, so 10.0.8.21 comes before 43.206.118.27 and that before 172.31.40.8.
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const byAddress = (a: KnownHostView, b: KnownHostView) => collator.compare(a.host, b.host) || a.port - b.port;
+const typeLabels = (k: KnownHostView) => k.keys.map((key) => hostKeyTypeLabel(key.key_type));
 
 export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   const t = useT();
@@ -51,7 +58,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
 
   const load = useCallback(async () => {
     try {
-      setKnown(await api.known_hosts_list());
+      setKnown((await api.known_hosts_list()).sort(byAddress));
     } catch (e) {
       toast(errorMessage(t, e), "error");
     }
@@ -73,25 +80,28 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
     const q = query.trim().toLowerCase();
     if (!q) return all;
     return all.filter((k) =>
-      [hostPort(k.host, k.port), k.key_type, hostKeyTypeLabel(k.key_type), k.fingerprint, ...users(k)].some((v) =>
-        v.toLowerCase().includes(q),
-      ),
+      [
+        hostPort(k.host, k.port),
+        ...k.keys.flatMap((key) => [key.key_type, key.fingerprint]),
+        ...typeLabels(k),
+        ...users(k),
+      ].some((v) => v.toLowerCase().includes(q)),
     );
   }, [known, query, users]);
-  const selected = visible.find((k) => k.id === selectedId) ?? visible[0] ?? null;
+  const selected = visible.find((k) => rowId(k) === selectedId) ?? visible[0] ?? null;
 
   // Nothing asks first, so a second press while one is removed would remove the next row too.
   const removing = useRef(false);
   const remove = async (k: KnownHostView) => {
     if (removing.current) return;
     removing.current = true;
-    const index = visible.findIndex((x) => x.id === k.id);
+    const index = visible.findIndex((x) => rowId(x) === rowId(k));
     const next = visible[index + 1] ?? visible[index - 1];
     try {
-      await api.known_host_delete(k.id);
-      setSelectedId(next?.id ?? null);
+      await api.known_host_delete(k.host, k.port);
+      setSelectedId(next ? rowId(next) : null);
       await load();
-      toast(t("keys.known.removed", { host: hostPort(k.host, k.port) }), "success");
+      toast(t("keys.known.removed", { host: hostPort(k.host, k.port), n: k.keys.length }), "success");
     } catch (e) {
       toast(errorMessage(t, e), "error");
     } finally {
@@ -99,9 +109,9 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
     }
   };
 
-  const copyPublic = async (k: KnownHostView) => {
+  const copyPublic = async (keys: KnownHostKeyView[]) => {
     try {
-      await copyText(k.public_key);
+      await copyText(keys.map((key) => key.public_key).join("\n"));
       toast(t("btn.copied"), "success");
     } catch {
       toast(t("err.internal"), "error");
@@ -109,12 +119,14 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   };
 
   const move = (delta: number) => {
-    const index = visible.findIndex((k) => k.id === selected?.id);
+    const index = visible.findIndex((k) => k === selected);
     const next = visible[Math.max(0, Math.min(visible.length - 1, index + delta))];
     if (!next) return;
-    setSelectedId(next.id);
+    setSelectedId(rowId(next));
     requestAnimationFrame(() =>
-      listRef.current?.querySelector(`[data-known-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: "nearest" }),
+      listRef.current
+        ?.querySelector(`[data-known-id="${CSS.escape(rowId(next))}"]`)
+        ?.scrollIntoView({ block: "nearest" }),
     );
   };
 
@@ -136,14 +148,18 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
 
   const onContext = (e: MouseEvent, k: KnownHostView) => {
     e.preventDefault();
-    setSelectedId(k.id);
-    setCtxId(k.id);
+    setSelectedId(rowId(k));
+    setCtxId(rowId(k));
     rowMenu.openAt({ x: e.clientX, y: e.clientY });
   };
-  const ctxKnown = known?.find((k) => k.id === ctxId);
+  const ctxKnown = known?.find((k) => rowId(k) === ctxId);
 
   const menuEntries = (k: KnownHostView): MenuEntry[] => [
-    { label: t("keys.detail.copyPublic"), icon: "clipboard-text", onSelect: () => void copyPublic(k) },
+    {
+      label: t("keys.known.copyPublic", { n: k.keys.length }),
+      icon: "clipboard-text",
+      onSelect: () => void copyPublic(k.keys),
+    },
     { kind: "separator" },
     { label: t("keys.known.remove"), icon: "trash", danger: true, onSelect: () => void remove(k) },
   ];
@@ -151,11 +167,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   if (known === null || known.length === 0) {
     return (
       <div className={s.page}>
-        <PageHeader
-          title={t("sidebar.keys")}
-          views={switcher}
-          count={known ? t("keys.known.count", { n: 0 }) : undefined}
-        />
+        <PageHeader title={t("sidebar.keys")} views={switcher} count={known ? t("hosts.count", { n: 0 }) : undefined} />
         <div className={s.emptyWrap}>
           {known && (
             <EmptyState icon="fingerprint" title={t("keys.known.empty.title")} body={t("keys.known.empty.body")} />
@@ -170,7 +182,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
       <PageHeader
         title={t("sidebar.keys")}
         views={switcher}
-        count={t("keys.known.count", { n: known.length })}
+        count={t("hosts.count", { n: known.length })}
         search={
           <SearchField
             ref={searchRef}
@@ -183,11 +195,10 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
         }
       />
       <div className={s.body}>
-        <div className={s.listCol}>
+        <div className={cx(s.listCol, s.knownList)}>
           <div className={s.head}>
             <span className={s.headName}>{t("keys.known.col.host")}</span>
             <span>{t("keys.col.type")}</span>
-            <span>{t("keys.col.fingerprint")}</span>
             <span>{t("keys.known.trusted")}</span>
             <span>{t("keys.col.usedBy")}</span>
           </div>
@@ -198,34 +209,36 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
             tabIndex={0}
             role="listbox"
             aria-label={t("keys.known.list")}
-            aria-activedescendant={selected ? optionId + selected.id : undefined}
+            aria-activedescendant={selected ? optionId + rowId(selected) : undefined}
           >
             {visible.length === 0 && <div className={s.noMatch}>{t("keys.known.noMatch")}</div>}
             {visible.map((k) => {
+              const id = rowId(k);
               const names = users(k);
-              const on = k.id === selected?.id;
+              const types = typeLabels(k);
+              const on = k === selected;
               return (
                 <div
-                  key={k.id}
-                  id={optionId + k.id}
+                  key={id}
+                  id={optionId + id}
                   role="option"
                   aria-selected={on}
-                  data-known-id={k.id}
+                  data-known-id={id}
                   className={cx(s.row, on && s.rowOn)}
-                  onClick={() => setSelectedId(k.id)}
+                  onClick={() => setSelectedId(id)}
                   onContextMenu={(e) => onContext(e, k)}
                 >
                   <span className={s.cellName}>
                     <Icon name="fingerprint" className={s.keyIcon} />
                     <span className={s.nameText}>{hostPort(k.host, k.port)}</span>
                   </span>
-                  <Chip mono className={s.typeBadge}>
-                    {hostKeyTypeLabel(k.key_type)}
-                  </Chip>
-                  <span className={s.cellFingerprint} title={k.fingerprint}>
-                    {shortFingerprint(k.fingerprint)}
+                  <span className={s.cellTypes} title={types.join(", ")}>
+                    <Chip mono className={s.typeBadge}>
+                      {types[0]}
+                    </Chip>
+                    {types.length > 1 && <span className={s.usedMore}>+{types.length - 1}</span>}
                   </span>
-                  <span className={s.cellCreated}>{formatDate(k.trusted_at)}</span>
+                  <span className={s.cellCreated}>{formatDate(k.keys[0].trusted_at)}</span>
                   <span className={s.cellUsed}>
                     {names.length > 0 && (
                       <>
@@ -241,9 +254,9 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
         </div>
         {selected && (
           <KnownHostDetail
-            key={selected.id}
+            key={rowId(selected)}
             known={selected}
-            onCopyPublic={() => void copyPublic(selected)}
+            onCopyPublic={(key) => void copyPublic([key])}
             onRemove={() => void remove(selected)}
           />
         )}
@@ -261,7 +274,7 @@ function KnownHostDetail({
   onRemove,
 }: {
   known: KnownHostView;
-  onCopyPublic: () => void;
+  onCopyPublic: (key: KnownHostKeyView) => void;
   onRemove: () => void;
 }) {
   const t = useT();
@@ -280,26 +293,27 @@ function KnownHostDetail({
             <div className={s.panelName} title={name}>
               {name}
             </div>
-            <div className={s.panelMeta}>{known.key_type}</div>
+            <div className={s.panelMeta}>{typeLabels(known).join(" · ")}</div>
           </div>
         </div>
 
-        <div className={s.facts}>
-          <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
-          <span className={`${s.fingerprint} selectable`}>{known.fingerprint}</span>
-          <span className={s.factLabel}>{t("keys.known.trusted")}</span>
-          <span>{formatDate(known.trusted_at)}</span>
-        </div>
-
-        <div className={s.block}>
-          <div className={s.blockHead}>
-            <span className={s.blockTitle}>{t("keys.detail.publicKey")}</span>
-            <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={onCopyPublic}>
-              {t("btn.copy")}
-            </LinkButton>
+        {known.keys.map((key) => (
+          <div key={key.key_type} className={s.block}>
+            <div className={s.blockHead}>
+              <span className={s.blockTitle}>{hostKeyTypeLabel(key.key_type)}</span>
+              <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={() => onCopyPublic(key)}>
+                {t("btn.copy")}
+              </LinkButton>
+            </div>
+            <div className={s.facts}>
+              <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
+              <span className={`${s.fingerprint} selectable`}>{key.fingerprint}</span>
+              <span className={s.factLabel}>{t("keys.known.trusted")}</span>
+              <span>{formatDate(key.trusted_at)}</span>
+            </div>
+            <div className={`${s.publicKey} selectable`}>{key.public_key}</div>
           </div>
-          <div className={`${s.publicKey} selectable`}>{known.public_key}</div>
-        </div>
+        ))}
 
         <UsedHosts hosts={hosts} empty={t("keys.known.noHosts")} />
       </div>

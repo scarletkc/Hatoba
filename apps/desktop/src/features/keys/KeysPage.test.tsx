@@ -135,9 +135,13 @@ describe("KeysPage known hosts", () => {
     expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("lists the trusted host keys and finds them by the saved host that connects there", async () => {
+  it("lists each server once, in address order, and finds it by the saved host that connects there", async () => {
     await showKnownHosts();
-    expect(knownIds().length).toBeGreaterThan(2);
+    const ids = knownIds();
+    // 43.206.118.27:22 has two trusted key types.
+    expect(ids.filter((id) => id === "43.206.118.27:22")).toHaveLength(1);
+    expect(ids.indexOf("10.0.8.21:22")).toBeLessThan(ids.indexOf("43.206.118.27:22"));
+    expect(ids.indexOf("43.206.118.27:22")).toBeLessThan(ids.indexOf("172.31.40.8:22"));
     act(() => {
       const input = search();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "prod-api-tokyo-02");

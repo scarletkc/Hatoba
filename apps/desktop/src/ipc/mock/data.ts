@@ -1,3 +1,4 @@
+import type { KnownHostRecord } from "./shared";
 import { mockLocale } from "./visitor";
 import type {
   AvailableUpdate,
@@ -11,7 +12,6 @@ import type {
   ImportCandidate,
   ImportSource,
   KeyView,
-  KnownHostView,
   LocalPrefs,
   ProxyView,
   QuickTarget,
@@ -350,7 +350,7 @@ export function knownHost(
   key_type: string,
   key: string,
   trusted: number,
-): KnownHostView {
+): KnownHostRecord {
   const prefix: Record<string, string> = {
     "ssh-ed25519": "AAAAC3NzaC1lZDI1NTE5AAAAI",
     "ecdsa-sha2-nistp256": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBB",
@@ -364,13 +364,11 @@ export function knownHost(
     public_key: `${key_type} ${prefix[key_type]}${key}`,
     fingerprint: `SHA256:${key.slice(0, 43)}`,
     trusted_at: trusted,
-    used_by: [],
   };
 }
 
-/** Every saved SSH host but homelab-nas, which shows the first-connection prompt, and the recent quick connections.
- * `used_by` is filled in by the mock from the hosts. */
-export const KNOWN_HOSTS: KnownHostView[] = [
+/** Every saved SSH host but homelab-nas, which shows the first-connection prompt, and the recent quick connections. */
+export const KNOWN_HOSTS: KnownHostRecord[] = [
   knownHost(
     "kh-bastion",
     "bastion.tky.example.net",

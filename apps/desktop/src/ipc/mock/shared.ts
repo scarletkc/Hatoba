@@ -5,11 +5,14 @@ import type {
   GroupView,
   HostView,
   KeyView,
-  KnownHostView,
+  KnownHostKeyView,
   LocalPrefs,
   ProxyView,
   TelnetHostView,
 } from "../types";
+
+/** One trusted key, as the vault stores it; `known_hosts_list` groups them by address and port. */
+export type KnownHostRecord = KnownHostKeyView & { id: string; host: string; port: number };
 
 export type MockEmit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 
@@ -18,7 +21,7 @@ export interface MockState {
   telnetHosts: TelnetHostView[];
   groups: GroupView[];
   keys: KeyView[];
-  knownHosts: KnownHostView[];
+  knownHosts: KnownHostRecord[];
   proxies: ProxyView[];
   prefs: LocalPrefs;
 }
