@@ -3,15 +3,16 @@
 use std::collections::{BTreeMap, HashMap};
 
 use hatoba_core::model::{
-    Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, Proxy, SshKey, TelnetHost,
+    Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, KnownHost, Proxy, SshKey,
+    TelnetHost,
 };
 use hatoba_core::store::LocalItemState;
 use hatoba_core::vault::Vault;
 use hatoba_ssh::ServerStats;
 
 use crate::dto::{
-    AuthKind, GroupView, HostEnvVar, HostView, KeyView, KnownHostView, MountView, ProxyMode,
-    ProxyView, ServerStatsView, TagCount, TelnetHostView, WorkspaceSnapshot,
+    AuthKind, GroupView, HostEnvVar, HostView, KeyView, KnownHostKeyView, KnownHostView, MountView,
+    ProxyMode, ProxyView, ServerStatsView, TagCount, TelnetHostView, WorkspaceSnapshot,
 };
 
 pub fn host_view(id: &str, host: &Host, vault: &Vault) -> HostView {
@@ -353,33 +354,44 @@ fn key_view_with_used_by(id: &str, key: &SshKey, used_by: Vec<String>) -> KeyVie
     }
 }
 
+/// Grouped by address and port as the host key check matches them, so each group holds the keys
+/// one server is checked against.
 pub fn known_host_views(vault: &Vault) -> Vec<KnownHostView> {
-    let hosts: Vec<(&str, &Host)> = vault
-        .items()
-        .filter_map(|(id, item)| item.as_host().map(|h| (id, h)))
-        .collect();
-    vault
-        .items()
-        .filter_map(|(id, item)| {
-            let known = item.as_known_host()?;
-            // The same match as the host key check, so these are the hosts the key is checked for.
-            let used_by = hosts
-                .iter()
-                .filter(|(_, h)| {
-                    h.port == known.port && h.address.eq_ignore_ascii_case(&known.host)
-                })
-                .map(|(hid, _)| (*hid).to_owned())
-                .collect();
-            Some(KnownHostView {
-                id: id.to_owned(),
-                host: known.host.clone(),
-                port: known.port,
-                key_type: known.key_type.clone(),
-                public_key: format!("{} {}", known.key_type, known.public_key),
-                fingerprint: known.fingerprint.clone(),
-                trusted_at: known.first_seen_at,
-                used_by,
-            })
+    let mut groups: BTreeMap<(String, u16), Vec<&KnownHost>> = BTreeMap::new();
+    let mut hosts_at: HashMap<(String, u16), Vec<String>> = HashMap::new();
+    for (id, item) in vault.items() {
+        match item {
+            Item::KnownHost(k) => groups
+                .entry((k.host.to_ascii_lowercase(), k.port))
+                .or_default()
+                .push(k),
+            Item::Host(h) => hosts_at
+                .entry((h.address.to_ascii_lowercase(), h.port))
+                .or_default()
+                .push(id.to_owned()),
+            _ => {}
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(at, mut keys)| {
+            keys.sort_by(|a, b| {
+                (a.first_seen_at, &a.key_type).cmp(&(b.first_seen_at, &b.key_type))
+            });
+            KnownHostView {
+                host: keys[0].host.clone(),
+                port: keys[0].port,
+                keys: keys
+                    .iter()
+                    .map(|k| KnownHostKeyView {
+                        key_type: k.key_type.clone(),
+                        public_key: format!("{} {}", k.key_type, k.public_key),
+                        fingerprint: k.fingerprint.clone(),
+                        trusted_at: k.first_seen_at,
+                    })
+                    .collect(),
+                used_by: hosts_at.remove(&at).unwrap_or_default(),
+            }
         })
         .collect()
 }
@@ -554,26 +566,43 @@ mod tests {
         let web = vault.put(None, host("Web.example", 22)).unwrap();
         vault.put(None, host("web.example", 2222)).unwrap();
         vault.put(None, host("db.example", 22)).unwrap();
+        let known = |host: &str, key_type: &str, first_seen_at: i64| {
+            Item::KnownHost(KnownHost {
+                host: host.into(),
+                port: 22,
+                key_type: key_type.into(),
+                public_key: "AAAA".into(),
+                fingerprint: "SHA256:x".into(),
+                first_seen_at,
+                updated_at: 0,
+            })
+        };
         vault
-            .put(
-                None,
-                Item::KnownHost(hatoba_core::model::KnownHost {
-                    host: "web.example".into(),
-                    port: 22,
-                    key_type: "ssh-ed25519".into(),
-                    public_key: "AAAAC3Nz".into(),
-                    fingerprint: "SHA256:x".into(),
-                    first_seen_at: 7,
-                    updated_at: 0,
-                }),
-            )
+            .put(None, known("web.example", "ssh-ed25519", 7))
+            .unwrap();
+        vault
+            .put(None, known("WEB.example", "ecdsa-sha2-nistp256", 3))
+            .unwrap();
+        vault
+            .put(None, known("other.example", "ssh-ed25519", 1))
             .unwrap();
 
         let views = known_host_views(&vault);
-        assert_eq!(views.len(), 1);
-        assert_eq!(views[0].used_by, vec![web]);
-        assert_eq!(views[0].public_key, "ssh-ed25519 AAAAC3Nz");
-        assert_eq!(views[0].trusted_at, 7);
+        let web_view = views
+            .iter()
+            .find(|v| v.used_by == vec![web.clone()])
+            .unwrap();
+        assert_eq!(views.len(), 2);
+        assert_eq!(web_view.host, "WEB.example");
+        let keys: Vec<_> = web_view
+            .keys
+            .iter()
+            .map(|k| (k.public_key.as_str(), k.trusted_at))
+            .collect();
+        assert_eq!(
+            keys,
+            [("ecdsa-sha2-nistp256 AAAA", 3), ("ssh-ed25519 AAAA", 7)]
+        );
     }
 
     #[test]

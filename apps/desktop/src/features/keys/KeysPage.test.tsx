@@ -48,8 +48,8 @@ async function until<T>(find: () => T | null | undefined): Promise<T> {
 const list = () => document.querySelector<HTMLElement>("[role=listbox]")!;
 const search = () => document.querySelector<HTMLInputElement>("input")!;
 const rows = () => [...list().querySelectorAll<HTMLElement>("[role=option]")];
-const ids = () => rows().map((r) => r.dataset.keyId!);
-const selected = () => rows().find((r) => r.getAttribute("aria-selected") === "true")?.dataset.keyId;
+const ids = () => rows().map((r) => r.dataset.id!);
+const selected = () => rows().find((r) => r.getAttribute("aria-selected") === "true")?.dataset.id;
 const menuItems = () => [...document.querySelectorAll("[role=menu] [role=menuitem]")].map((b) => b.textContent);
 const button = (label: string) =>
   [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
@@ -123,11 +123,27 @@ describe("KeysPage known hosts", () => {
     click(radio);
     await until(() => document.querySelector(`[role=listbox][aria-label="${t("keys.known.list")}"]`));
   }
-  const knownIds = () => rows().map((r) => r.dataset.knownId!);
+  const knownIds = () => rows().map((r) => r.dataset.id!);
 
-  it("lists the trusted host keys and finds them by the saved host that connects there", async () => {
+  it("keeps the switch, and keyboard focus on it, when it changes the view", async () => {
+    const radio = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")].find(
+      (r) => r.textContent === t("keys.view.knownHosts"),
+    )!;
+    act(() => radio.focus());
     await showKnownHosts();
-    expect(knownIds().length).toBeGreaterThan(2);
+    // A new switch would place its pill without sliding it.
+    expect(radio.isConnected).toBe(true);
+    expect(document.activeElement).toMatchObject({ textContent: t("keys.view.knownHosts") });
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("lists each server once, in address order, and finds it by the saved host that connects there", async () => {
+    await showKnownHosts();
+    const ids = knownIds();
+    // 43.206.118.27:22 has two trusted key types.
+    expect(ids.filter((id) => id === "43.206.118.27:22")).toHaveLength(1);
+    expect(ids.indexOf("10.0.8.21:22")).toBeLessThan(ids.indexOf("43.206.118.27:22"));
+    expect(ids.indexOf("43.206.118.27:22")).toBeLessThan(ids.indexOf("172.31.40.8:22"));
     act(() => {
       const input = search();
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "prod-api-tokyo-02");
@@ -144,6 +160,18 @@ describe("KeysPage known hosts", () => {
     await until(() => !knownIds().includes(all[0]) || null);
     expect(knownIds()).toEqual(all.slice(1));
     expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  });
+
+  it("keeps keyboard focus on the list after Remove in the detail", async () => {
+    await showKnownHosts();
+    const all = knownIds();
+    const remove = [...document.querySelectorAll<HTMLButtonElement>("aside button")].find(
+      (b) => b.textContent === t("keys.known.remove"),
+    )!;
+    act(() => remove.focus());
+    click(remove);
+    await until(() => !knownIds().includes(all[0]) || null);
+    expect(document.activeElement).toBe(list());
   });
 
   it("removes one host key for a held Delete", async () => {
@@ -165,7 +193,7 @@ describe("KeysPage known hosts", () => {
 
   it("imports the new host keys of a known_hosts file, and never one already trusted", async () => {
     await showKnownHosts();
-    const before = knownIds().length;
+    const before = knownIds();
     click(button(t("keys.import"))!);
     const boxes = await until(() => {
       const found = [...document.querySelectorAll<HTMLButtonElement>("[role=group] [role=checkbox]")];
@@ -175,7 +203,12 @@ describe("KeysPage known hosts", () => {
     // The file's copy of a trusted key, and its other key for a host that trusts one already.
     expect(boxes.filter((b) => b.disabled).length).toBeGreaterThan(0);
     expect(ticked.every((b) => !b.disabled)).toBe(true);
+    // A row is a server, and several of the file's keys can belong to one.
+    const servers = new Set(ticked.map((b) => b.querySelector("[title]")!.getAttribute("title")!.toLowerCase()));
+    const added = [...servers].filter((id) => !before.includes(id));
+    expect(added.length).toBeGreaterThan(0);
     click(button(t("keys.known.import.submit", { n: ticked.length }))!);
-    await until(() => knownIds().length === before + ticked.length || null);
+    await until(() => knownIds().length === before.length + added.length || null);
+    expect(knownIds()).toEqual(expect.arrayContaining(added));
   });
 });

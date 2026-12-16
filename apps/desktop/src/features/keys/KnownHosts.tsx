@@ -1,69 +1,53 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
-import {
-  Button,
-  Chip,
-  EmptyState,
-  Icon,
-  LinkButton,
-  Menu,
-  PageHeader,
-  SearchField,
-  toast,
-  useMenu,
-  type MenuEntry,
-} from "@hatoba/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { Button, Chip, EmptyState, Icon, LinkButton, Menu, SearchField, toast, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
-import { useApp } from "@/app/store";
 import { formatDate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
-import type { HostView, KnownHostView } from "@/ipc/types";
+import type { HostView, KnownHostKeyView, KnownHostView } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { hostPort } from "@/lib/address";
 import { cx } from "@/lib/cx";
-import { isMac } from "@/lib/platform";
 import { copyText } from "./clipboard";
 import { UsedHosts } from "./KeyDetail";
-import { hostKeyTypeLabel, shortFingerprint } from "./keyUtils";
+import type { PageView } from "./KeysPage";
+import { hostKeyTypeLabel } from "./keyUtils";
 import { KnownHostsImportDialog } from "./KnownHostsImport";
 import s from "./KeysPage.module.css";
+import { useListControls } from "./useListControls";
 
-export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
+/** The host key check matches the address case-insensitively, so one row is one server. */
+const rowId = (k: KnownHostView) => hostPort(k.host.toLowerCase(), k.port);
+// Numeric, so 10.0.8.21 comes before 43.206.118.27 and that before 172.31.40.8.
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const byAddress = (a: KnownHostView, b: KnownHostView) => collator.compare(a.host, b.host) || a.port - b.port;
+const typeLabels = (k: KnownHostView) => k.keys.map((key) => hostKeyTypeLabel(key.key_type));
+
+export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElement | null>): PageView {
   const t = useT();
-  const platform = useApp((st) => st.info.platform);
   const hosts = useVaultData((st) => st.hosts);
   const [known, setKnown] = useState<KnownHostView[] | null>(null);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [ctxId, setCtxId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const rowMenu = useMenu();
-  const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const optionId = `${useId()}-known-`;
 
   const load = useCallback(async () => {
     try {
-      setKnown(await api.known_hosts_list());
+      setKnown((await api.known_hosts_list()).sort(byAddress));
     } catch (e) {
       toast(errorMessage(t, e), "error");
     }
   }, [t]);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    if (active) void load();
+  }, [active, load]);
   // A key trusted in a tab, or one that sync brings, while the list is open.
-  useBackendEvent("vault://changed", ({ scope }) => {
-    if (scope === "all") void load();
-  });
+  useBackendEvent(
+    "vault://changed",
+    ({ scope }) => {
+      if (scope === "all") void load();
+    },
+    { enabled: active },
+  );
 
   const hostNames = useMemo(() => new Map(hosts.map((h) => [h.id, h.name])), [hosts]);
   const users = useCallback(
@@ -76,25 +60,37 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
     const q = query.trim().toLowerCase();
     if (!q) return all;
     return all.filter((k) =>
-      [hostPort(k.host, k.port), k.key_type, hostKeyTypeLabel(k.key_type), k.fingerprint, ...users(k)].some((v) =>
-        v.toLowerCase().includes(q),
-      ),
+      [
+        hostPort(k.host, k.port),
+        ...k.keys.flatMap((key) => [key.key_type, key.fingerprint]),
+        ...typeLabels(k),
+        ...users(k),
+      ].some((v) => v.toLowerCase().includes(q)),
     );
   }, [known, query, users]);
-  const selected = visible.find((k) => k.id === selectedId) ?? visible[0] ?? null;
+  const list = useListControls(visible, rowId);
+  const selected = list.selected;
 
   // Nothing asks first, so a second press while one is removed would remove the next row too.
   const removing = useRef(false);
+  // Removing remounts the detail, or the list after the last server, and the focus there drops to the page.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const page = pageRef.current;
+    if (!page || page.contains(document.activeElement)) return;
+    (list.listRef.current ?? page.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]'))?.focus();
+  }, [known, pageRef, list.listRef]);
   const remove = async (k: KnownHostView) => {
     if (removing.current) return;
     removing.current = true;
-    const index = visible.findIndex((x) => x.id === k.id);
-    const next = visible[index + 1] ?? visible[index - 1];
+    refocus.current = pageRef.current?.contains(document.activeElement) ?? false;
     try {
-      await api.known_host_delete(k.id);
-      setSelectedId(next?.id ?? null);
+      await api.known_host_delete(k.host, k.port);
+      list.selectAfter(k);
       await load();
-      toast(t("keys.known.removed", { host: hostPort(k.host, k.port) }), "success");
+      toast(t("keys.known.removed", { host: hostPort(k.host, k.port), n: k.keys.length }), "success");
     } catch (e) {
       toast(errorMessage(t, e), "error");
     } finally {
@@ -102,51 +98,21 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
     }
   };
 
-  const copyPublic = async (k: KnownHostView) => {
+  const copyPublic = async (keys: KnownHostKeyView[]) => {
     try {
-      await copyText(k.public_key);
+      await copyText(keys.map((key) => key.public_key).join("\n"));
       toast(t("btn.copied"), "success");
     } catch {
       toast(t("err.internal"), "error");
     }
   };
 
-  const move = (delta: number) => {
-    const index = visible.findIndex((k) => k.id === selected?.id);
-    const next = visible[Math.max(0, Math.min(visible.length - 1, index + delta))];
-    if (!next) return;
-    setSelectedId(next.id);
-    requestAnimationFrame(() =>
-      listRef.current?.querySelector(`[data-known-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: "nearest" }),
-    );
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const inSearch = e.target === searchRef.current;
-    const onList = e.target === listRef.current;
-    if (!inSearch && !onList) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      move(e.key === "ArrowDown" ? 1 : -1);
-    } else if (onList && selected && (e.key === "Delete" || (isMac(platform) && e.metaKey && e.key === "Backspace"))) {
-      e.preventDefault();
-      // A held key would remove row after row.
-      if (!e.repeat) void remove(selected);
-    } else if (onList && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== " ") {
-      searchRef.current?.focus();
-    }
-  };
-
-  const onContext = (e: MouseEvent, k: KnownHostView) => {
-    e.preventDefault();
-    setSelectedId(k.id);
-    setCtxId(k.id);
-    rowMenu.openAt({ x: e.clientX, y: e.clientY });
-  };
-  const ctxKnown = known?.find((k) => k.id === ctxId);
-
   const menuEntries = (k: KnownHostView): MenuEntry[] => [
-    { label: t("keys.detail.copyPublic"), icon: "clipboard-text", onSelect: () => void copyPublic(k) },
+    {
+      label: t("keys.known.copyPublic", { n: k.keys.length }),
+      icon: "clipboard-text",
+      onSelect: () => void copyPublic(k.keys),
+    },
     { kind: "separator" },
     { label: t("keys.known.remove"), icon: "trash", danger: true, onSelect: () => void remove(k) },
   ];
@@ -161,13 +127,9 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   );
 
   if (known === null || known.length === 0) {
-    return (
-      <div className={s.page}>
-        <PageHeader
-          title={t("sidebar.keys")}
-          views={switcher}
-          count={known ? t("keys.known.count", { n: 0 }) : undefined}
-        />
+    return {
+      count: known ? t("hosts.count", { n: 0 }) : undefined,
+      body: (
         <div className={s.emptyWrap}>
           {known && (
             <EmptyState
@@ -178,74 +140,53 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
             />
           )}
         </div>
-        {importDialog}
-      </div>
-    );
+      ),
+      overlays: importDialog,
+    };
   }
 
-  return (
-    <div className={s.page} onKeyDown={onKeyDown}>
-      <PageHeader
-        title={t("sidebar.keys")}
-        views={switcher}
-        count={t("keys.known.count", { n: known.length })}
-        search={
-          <SearchField
-            ref={searchRef}
-            value={query}
-            onChange={setQuery}
-            placeholder={t("keys.known.search")}
-            width={200}
-            className={s.knownSearch}
-          />
-        }
-      >
-        {importButton}
-      </PageHeader>
+  return {
+    count: t("hosts.count", { n: known.length }),
+    search: (
+      <SearchField
+        ref={list.searchRef}
+        value={query}
+        onChange={setQuery}
+        placeholder={t("keys.known.search")}
+        width={200}
+        className={s.knownSearch}
+      />
+    ),
+    actions: importButton,
+    onKeyDown: list.handleKeys((k) => void remove(k)),
+    body: (
       <div className={s.body}>
-        <div className={s.listCol}>
+        <div className={cx(s.listCol, s.knownList)}>
           <div className={s.head}>
             <span className={s.headName}>{t("keys.known.col.host")}</span>
             <span>{t("keys.col.type")}</span>
-            <span>{t("keys.col.fingerprint")}</span>
             <span>{t("keys.known.trusted")}</span>
             <span>{t("keys.col.usedBy")}</span>
           </div>
-          {/* The focus stays on the list; the active option tells a screen reader which key is selected. */}
-          <div
-            ref={listRef}
-            className={s.list}
-            tabIndex={0}
-            role="listbox"
-            aria-label={t("keys.known.list")}
-            aria-activedescendant={selected ? optionId + selected.id : undefined}
-          >
+          {/* The focus stays on the list; the active option tells a screen reader which server is selected. */}
+          <div {...list.listProps} className={s.list} aria-label={t("keys.known.list")}>
             {visible.length === 0 && <div className={s.noMatch}>{t("keys.known.noMatch")}</div>}
             {visible.map((k) => {
               const names = users(k);
-              const on = k.id === selected?.id;
+              const types = typeLabels(k);
               return (
-                <div
-                  key={k.id}
-                  id={optionId + k.id}
-                  role="option"
-                  aria-selected={on}
-                  data-known-id={k.id}
-                  className={cx(s.row, on && s.rowOn)}
-                  onClick={() => setSelectedId(k.id)}
-                  onContextMenu={(e) => onContext(e, k)}
-                >
+                <div key={rowId(k)} {...list.rowProps(k)} className={cx(s.row, k === selected && s.rowOn)}>
                   <span className={s.cellName}>
                     <Icon name="fingerprint" className={s.keyIcon} />
                     <span className={s.nameText}>{hostPort(k.host, k.port)}</span>
                   </span>
-                  <Chip mono className={s.typeBadge}>
-                    {hostKeyTypeLabel(k.key_type)}
-                  </Chip>
-                  <span className={s.cellFingerprint} title={k.fingerprint}>
-                    {shortFingerprint(k.fingerprint)}
+                  <span className={s.cellTypes} title={types.join(", ")}>
+                    <Chip mono className={s.typeBadge}>
+                      {types[0]}
+                    </Chip>
+                    {types.length > 1 && <span className={s.usedMore}>+{types.length - 1}</span>}
                   </span>
-                  <span className={s.cellCreated}>{formatDate(k.trusted_at)}</span>
+                  <span className={s.cellCreated}>{formatDate(k.keys[0].trusted_at)}</span>
                   <span className={s.cellUsed}>
                     {names.length > 0 && (
                       <>
@@ -261,19 +202,23 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
         </div>
         {selected && (
           <KnownHostDetail
-            key={selected.id}
+            key={rowId(selected)}
             known={selected}
-            onCopyPublic={() => void copyPublic(selected)}
+            onCopyPublic={(key) => void copyPublic([key])}
             onRemove={() => void remove(selected)}
           />
         )}
       </div>
-      {rowMenu.anchor && ctxKnown && (
-        <Menu anchor={rowMenu.anchor} onClose={rowMenu.close} entries={menuEntries(ctxKnown)} />
-      )}
-      {importDialog}
-    </div>
-  );
+    ),
+    overlays: (
+      <>
+        {list.menu.anchor && list.menuItem && (
+          <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
+        )}
+        {importDialog}
+      </>
+    ),
+  };
 }
 
 function KnownHostDetail({
@@ -282,7 +227,7 @@ function KnownHostDetail({
   onRemove,
 }: {
   known: KnownHostView;
-  onCopyPublic: () => void;
+  onCopyPublic: (key: KnownHostKeyView) => void;
   onRemove: () => void;
 }) {
   const t = useT();
@@ -301,26 +246,27 @@ function KnownHostDetail({
             <div className={s.panelName} title={name}>
               {name}
             </div>
-            <div className={s.panelMeta}>{known.key_type}</div>
+            <div className={s.panelMeta}>{typeLabels(known).join(" · ")}</div>
           </div>
         </div>
 
-        <div className={s.facts}>
-          <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
-          <span className={`${s.fingerprint} selectable`}>{known.fingerprint}</span>
-          <span className={s.factLabel}>{t("keys.known.trusted")}</span>
-          <span>{formatDate(known.trusted_at)}</span>
-        </div>
-
-        <div className={s.block}>
-          <div className={s.blockHead}>
-            <span className={s.blockTitle}>{t("keys.detail.publicKey")}</span>
-            <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={onCopyPublic}>
-              {t("btn.copy")}
-            </LinkButton>
+        {known.keys.map((key) => (
+          <div key={key.key_type} className={s.block}>
+            <div className={s.blockHead}>
+              <span className={s.blockTitle}>{hostKeyTypeLabel(key.key_type)}</span>
+              <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={() => onCopyPublic(key)}>
+                {t("btn.copy")}
+              </LinkButton>
+            </div>
+            <div className={s.facts}>
+              <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
+              <span className={`${s.fingerprint} selectable`}>{key.fingerprint}</span>
+              <span className={s.factLabel}>{t("keys.known.trusted")}</span>
+              <span>{formatDate(key.trusted_at)}</span>
+            </div>
+            <div className={`${s.publicKey} selectable`}>{key.public_key}</div>
           </div>
-          <div className={`${s.publicKey} selectable`}>{known.public_key}</div>
-        </div>
+        ))}
 
         <UsedHosts hosts={hosts} empty={t("keys.known.noHosts")} />
       </div>

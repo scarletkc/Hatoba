@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   Chip,
@@ -12,64 +12,82 @@ import {
   confirm,
   overlayStyles,
   toast,
-  useMenu,
   type MenuEntry,
 } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
-import { useApp } from "@/app/store";
 import { formatDate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { KeyView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { isMac } from "@/lib/platform";
 import { copyText } from "./clipboard";
 import { DeployKeyDialog, GenerateKeyDialog, ImportKeyDialog, RenameKeyDialog } from "./KeyDialogs";
 import { KeyDetail } from "./KeyDetail";
 import { keyTypeLabel, shortFingerprint } from "./keyUtils";
-import { KnownHostsView } from "./KnownHosts";
+import { useKnownHostsView } from "./KnownHosts";
 import s from "./KeysPage.module.css";
+import { useListControls } from "./useListControls";
 
 type View = "keys" | "known_hosts";
 
 let lastView: View = "keys";
 
+/** What a view puts in the Keys page, which keeps one header so the switch between views stays mounted. */
+export interface PageView {
+  count?: ReactNode;
+  search?: ReactNode;
+  actions?: ReactNode;
+  body: ReactNode;
+  /** Menus and dialogs. */
+  overlays?: ReactNode;
+  onKeyDown?: (e: KeyboardEvent) => void;
+}
+
 export function KeysPage() {
   const t = useT();
   const [view, setView] = useState<View>(lastView);
-  const switcher = (
-    <Segmented<View>
-      ariaLabel={t("keys.view")}
-      value={view}
-      options={[
-        { value: "keys", label: t("keys.view.keys") },
-        { value: "known_hosts", label: t("keys.view.knownHosts") },
-      ]}
-      onChange={(next) => {
-        lastView = next;
-        setView(next);
-      }}
-    />
+  const pageRef = useRef<HTMLDivElement>(null);
+  const keys = useKeysView();
+  const knownHosts = useKnownHostsView(view === "known_hosts", pageRef);
+  const shown = view === "keys" ? keys : knownHosts;
+  return (
+    <div ref={pageRef} className={s.page} onKeyDown={shown.onKeyDown}>
+      <PageHeader
+        title={t("sidebar.keys")}
+        views={
+          <Segmented<View>
+            ariaLabel={t("keys.view")}
+            value={view}
+            options={[
+              { value: "keys", label: t("keys.view.keys") },
+              { value: "known_hosts", label: t("keys.view.knownHosts") },
+            ]}
+            onChange={(next) => {
+              lastView = next;
+              setView(next);
+            }}
+          />
+        }
+        count={shown.count}
+        search={shown.search}
+      >
+        {shown.actions}
+      </PageHeader>
+      <Fragment key={view}>{shown.body}</Fragment>
+      {shown.overlays}
+    </div>
   );
-  return view === "keys" ? <KeysView switcher={switcher} /> : <KnownHostsView switcher={switcher} />;
 }
 
 type Dialog =
   { kind: "import" } | { kind: "generate" } | { kind: "rename"; key: KeyView } | { kind: "deploy"; key: KeyView };
 
-function KeysView({ switcher }: { switcher: ReactNode }) {
+function useKeysView(): PageView {
   const t = useT();
-  const platform = useApp((st) => st.info.platform);
   const keys = useVaultData((st) => st.keys);
   const hosts = useVaultData((st) => st.hosts);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  const [ctxId, setCtxId] = useState<string | null>(null);
-  const rowMenu = useMenu();
-  const searchRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const optionId = `${useId()}-key-`;
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -78,7 +96,8 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
       [k.name, k.fingerprint, keyTypeLabel(k), k.comment].some((v) => v.toLowerCase().includes(q)),
     );
   }, [keys, query]);
-  const selected = visible.find((k) => k.id === selectedId) ?? visible[0] ?? null;
+  const list = useListControls(visible, (k) => k.id);
+  const selected = list.selected;
   const hostName = (id: string) => hosts.find((h) => h.id === id)?.name ?? "";
 
   const reload = () => useVaultData.getState().reload();
@@ -87,7 +106,7 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
     setDialog(null);
     setQuery("");
     await reload();
-    setSelectedId(key.id);
+    list.select(key);
     toast(t(doneKey, { name: key.name }), "success");
   };
 
@@ -118,11 +137,9 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
       ),
     });
     if (!ok) return;
-    const index = visible.findIndex((k) => k.id === key.id);
-    const next = visible[index + 1] ?? visible[index - 1];
     try {
       await api.key_delete(key.id);
-      setSelectedId(next?.id ?? null);
+      list.selectAfter(key);
       await reload();
       toast(t("keys.delete.done", { name: key.name }), "success");
     } catch (e) {
@@ -138,39 +155,6 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
       toast(t("err.internal"), "error");
     }
   };
-
-  const move = (delta: number) => {
-    const index = visible.findIndex((k) => k.id === selected?.id);
-    const next = visible[Math.max(0, Math.min(visible.length - 1, index + delta))];
-    if (!next) return;
-    setSelectedId(next.id);
-    requestAnimationFrame(() =>
-      listRef.current?.querySelector(`[data-key-id="${CSS.escape(next.id)}"]`)?.scrollIntoView({ block: "nearest" }),
-    );
-  };
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    const inSearch = e.target === searchRef.current;
-    const onList = e.target === listRef.current;
-    if (!inSearch && !onList) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      move(e.key === "ArrowDown" ? 1 : -1);
-    } else if (onList && selected && (e.key === "Delete" || (isMac(platform) && e.metaKey && e.key === "Backspace"))) {
-      e.preventDefault();
-      void remove(selected);
-    } else if (onList && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== " ") {
-      searchRef.current?.focus();
-    }
-  };
-
-  const onContext = (e: MouseEvent, key: KeyView) => {
-    e.preventDefault();
-    setSelectedId(key.id);
-    setCtxId(key.id);
-    rowMenu.openAt({ x: e.clientX, y: e.clientY });
-  };
-  const ctxKey = keys.find((k) => k.id === ctxId);
 
   const menuEntries = (key: KeyView): MenuEntry[] => [
     { label: t("btn.rename"), icon: "pencil-simple", onSelect: () => setDialog({ kind: "rename", key }) },
@@ -216,9 +200,9 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
   );
 
   if (keys.length === 0) {
-    return (
-      <div className={s.page}>
-        <PageHeader title={t("sidebar.keys")} views={switcher} count={t("keys.count", { n: 0 })} />
+    return {
+      count: t("keys.count", { n: 0 }),
+      body: (
         <div className={s.emptyWrap}>
           <EmptyState
             icon="key"
@@ -232,24 +216,24 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
             }
           />
         </div>
-        {dialogs}
-      </div>
-    );
+      ),
+      overlays: dialogs,
+    };
   }
 
-  return (
-    <div className={s.page} onKeyDown={onKeyDown}>
-      <PageHeader
-        title={t("sidebar.keys")}
-        views={switcher}
-        count={t("keys.count", { n: keys.length })}
-        search={
-          <SearchField ref={searchRef} value={query} onChange={setQuery} placeholder={t("keys.search")} width={200} />
-        }
-      >
+  return {
+    count: t("keys.count", { n: keys.length }),
+    search: (
+      <SearchField ref={list.searchRef} value={query} onChange={setQuery} placeholder={t("keys.search")} width={200} />
+    ),
+    actions: (
+      <>
         {importButton}
         {generateButton}
-      </PageHeader>
+      </>
+    ),
+    onKeyDown: list.handleKeys((k) => void remove(k)),
+    body: (
       <div className={s.body}>
         <div className={s.listCol}>
           <div className={s.head}>
@@ -260,29 +244,12 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
             <span>{t("keys.col.usedBy")}</span>
           </div>
           {/* The focus stays on the list; the active option tells a screen reader which key is selected. */}
-          <div
-            ref={listRef}
-            className={s.list}
-            tabIndex={0}
-            role="listbox"
-            aria-label={t("keys.list")}
-            aria-activedescendant={selected ? optionId + selected.id : undefined}
-          >
+          <div {...list.listProps} className={s.list} aria-label={t("keys.list")}>
             {visible.length === 0 && <div className={s.noMatch}>{t("keys.noMatch")}</div>}
             {visible.map((k) => {
               const users = k.used_by.map(hostName).filter(Boolean);
-              const on = k.id === selected?.id;
               return (
-                <div
-                  key={k.id}
-                  id={optionId + k.id}
-                  role="option"
-                  aria-selected={on}
-                  data-key-id={k.id}
-                  className={cx(s.row, on && s.rowOn)}
-                  onClick={() => setSelectedId(k.id)}
-                  onContextMenu={(e) => onContext(e, k)}
-                >
+                <div key={k.id} {...list.rowProps(k)} className={cx(s.row, k === selected && s.rowOn)}>
                   <span className={s.cellName}>
                     <Icon name="key" className={s.keyIcon} />
                     <span className={s.nameText}>{k.name}</span>
@@ -320,10 +287,14 @@ function KeysView({ switcher }: { switcher: ReactNode }) {
           />
         )}
       </div>
-      {rowMenu.anchor && ctxKey && (
-        <Menu anchor={rowMenu.anchor} onClose={rowMenu.close} entries={menuEntries(ctxKey)} />
-      )}
-      {dialogs}
-    </div>
-  );
+    ),
+    overlays: (
+      <>
+        {list.menu.anchor && list.menuItem && (
+          <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
+        )}
+        {dialogs}
+      </>
+    ),
+  };
 }

@@ -15,7 +15,7 @@ import type {
 import { FRAME_CLOSED, FRAME_DATA, FRAME_SESSION } from "../types";
 import * as D from "./data";
 import { mockStats } from "./data";
-import { delay, fail, frame, type MockDeps } from "./shared";
+import { atAddress, delay, fail, frame, type MockDeps } from "./shared";
 import { FakeShell } from "./shell";
 
 const SSH_DEMO_DETAIL: Partial<Record<SshErrorKind, (address: string, port: number) => string>> &
@@ -74,7 +74,31 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
   const commandHistory = new Map<string, string[]>();
   let historySeeded = demo !== "empty";
   const historyOf = (owner: string) => commandHistory.get(owner) ?? (historySeeded ? [...D.COMMAND_HISTORY] : []);
-  const trustedQuickHosts = new Set(recentTargets.map((r) => `${r.address}:${r.port}`));
+  /** Asks to trust a server with no saved key and saves the key, so the Keys page lists it. */
+  const trustHostKey = async (sessionId: string, host: string, port: number, key: string): Promise<boolean> => {
+    if (state.knownHosts.some(atAddress(host, port))) return true;
+    const known = D.knownHost(id("kh"), host, port, "ssh-ed25519", key, Date.now());
+    const accepted = await new Promise<boolean>((resolve) => {
+      const rid = id("hk");
+      pendingHostKeys.set(rid, resolve);
+      emit("ssh://hostkey-prompt", {
+        request_id: rid,
+        session_id: sessionId,
+        host,
+        port,
+        key_type: known.key_type,
+        fingerprint: known.fingerprint,
+        kind: "new",
+        known_fingerprint: null,
+        known_key_type: null,
+      });
+    });
+    if (accepted) {
+      state.knownHosts.push(known);
+      touch();
+    }
+    return accepted;
+  };
   /**
    * `?tunnel=lost` drops a host's connection 5 s after it opens, as a network failure would;
    * `?fwd=busy` fails the auto-start forwards, as a port in use would.
@@ -228,27 +252,10 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
         throw error;
       }
       const shared = connections.get(hostId);
-      if (h.name === "homelab-nas" && !shared) {
-        const accepted = await new Promise<boolean>((resolve) => {
-          const rid = id("hk");
-          pendingHostKeys.set(rid, resolve);
-          emit("ssh://hostkey-prompt", {
-            request_id: rid,
-            session_id: sid,
-            host: h.address,
-            port: h.port,
-            key_type: "ssh-ed25519",
-            fingerprint: "SHA256:pX2v8KqLm4Tn7Wc1Rz9Ye3Hb6Ud0Sa5Jf2Gk8Qw",
-            kind: "new",
-            known_fingerprint: null,
-            known_key_type: null,
-          });
-        });
-        if (!accepted) {
-          const error = appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" });
-          setTimeout(() => stateEvt("failed", { error }), 0);
-          throw error;
-        }
+      if (!shared && !(await trustHostKey(sid, h.address, h.port, "pX2v8KqLm4Tn7Wc1Rz9Ye3Hb6Ud0Sa5Jf2Gk8QwEr3Tz"))) {
+        const error = appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" });
+        setTimeout(() => stateEvt("failed", { error }), 0);
+        throw error;
       }
       await delay(500);
       const shell = new FakeShell(h, (bytes) => onFrame(frame(FRAME_DATA, bytes)));
@@ -292,26 +299,8 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       await delay(400);
       if (target.address.includes("timeout"))
         failWith(appError("ssh", SSH_DEMO_DETAIL.timeout(target.address, target.port), { ssh_kind: "timeout" }));
-      const endpoint = `${target.address}:${target.port}`;
-      if (!trustedQuickHosts.has(endpoint)) {
-        const accepted = await new Promise<boolean>((resolve) => {
-          const rid = id("hk");
-          pendingHostKeys.set(rid, resolve);
-          emit("ssh://hostkey-prompt", {
-            request_id: rid,
-            session_id: sid,
-            host: target.address,
-            port: target.port,
-            key_type: "ssh-ed25519",
-            fingerprint: "SHA256:Qm3cT8vLk2Hs9Xa4Pz7Wd1Nf6Ry0Ub5Ej2Gi8Ko",
-            kind: "new",
-            known_fingerprint: null,
-            known_key_type: null,
-          });
-        });
-        if (!accepted) failWith(appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" }));
-        trustedQuickHosts.add(endpoint);
-      }
+      if (!(await trustHostKey(sid, target.address, target.port, "Qm3cT8vLk2Hs9Xa4Pz7Wd1Nf6Ry0Ub5Ej2Gi8KoVb4Lq")))
+        failWith(appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" }));
       const host = target.address.includes(":") ? `[${target.address}]` : target.address;
       if (target.address.endsWith(".ts.net")) {
         // Tailscale SSH's check mode: the server says where to sign in and holds the login until then.

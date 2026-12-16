@@ -1,7 +1,7 @@
 import type { HatobaApi } from "../api";
 import type { GenerateAlgorithm, KeyView, KnownHostImportStatus, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
-import { delay, fail, type MockDeps } from "./shared";
+import { atAddress, delay, fail, type KnownHostRecord, type MockDeps } from "./shared";
 
 const GENERATED: Record<GenerateAlgorithm, { bits: number; publicPrefix: string; delayMs: number }> = {
   ed25519: { bits: 256, publicPrefix: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI", delayMs: 300 },
@@ -49,20 +49,32 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
   }
 
   function knownHostViews(): KnownHostView[] {
-    return state.knownHosts
-      .map((k) => ({
-        ...k,
-        used_by: state.hosts
-          .filter((h) => h.port === k.port && h.address.toLowerCase() === k.host.toLowerCase())
-          .map((h) => h.id),
-      }))
-      .sort((a, b) => a.host.localeCompare(b.host) || a.port - b.port || a.key_type.localeCompare(b.key_type));
+    const groups = new Map<string, KnownHostRecord[]>();
+    for (const k of state.knownHosts) {
+      const at = `${k.host.toLowerCase()}:${k.port}`;
+      groups.set(at, [...(groups.get(at) ?? []), k]);
+    }
+    return [...groups.values()].map((records) => {
+      const keys = [...records].sort((a, b) => a.trusted_at - b.trusted_at || a.key_type.localeCompare(b.key_type));
+      const { host, port } = keys[0];
+      return {
+        host,
+        port,
+        keys: keys.map(({ key_type, public_key, fingerprint, trusted_at }) => ({
+          key_type,
+          public_key,
+          fingerprint,
+          trusted_at,
+        })),
+        used_by: state.hosts.filter((h) => atAddress(host, port)({ host: h.address, port: h.port })).map((h) => h.id),
+      };
+    });
   }
 
-  const candidateId = (k: KnownHostView) => `${k.host.toLowerCase()} ${k.port} ${k.fingerprint}`;
+  const candidateId = (k: KnownHostRecord) => `${k.host.toLowerCase()} ${k.port} ${k.fingerprint}`;
 
   /** As in Rust: a key in the file never replaces one trusted here. */
-  function importStatus(k: KnownHostView): KnownHostImportStatus {
+  function importStatus(k: KnownHostRecord): KnownHostImportStatus {
     const sameType = state.knownHosts.filter(
       (x) => x.host.toLowerCase() === k.host.toLowerCase() && x.port === k.port && x.key_type === k.key_type,
     );
@@ -184,9 +196,10 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
       ctx.needUnlocked();
       return knownHostViews();
     },
-    known_host_delete: async (kid) => {
-      if (!state.knownHosts.some((k) => k.id === kid)) fail("not_found", "known host not found");
-      state.knownHosts = state.knownHosts.filter((k) => k.id !== kid);
+    known_host_delete: async (host, port) => {
+      const matches = atAddress(host, port);
+      if (!state.knownHosts.some(matches)) fail("not_found", "known host not found");
+      state.knownHosts = state.knownHosts.filter((k) => !matches(k));
       ctx.touch();
     },
     known_hosts_import_preview: async (path) => {

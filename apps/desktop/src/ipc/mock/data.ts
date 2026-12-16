@@ -1,3 +1,4 @@
+import type { KnownHostRecord } from "./shared";
 import { mockLocale } from "./visitor";
 import type {
   AvailableUpdate,
@@ -11,7 +12,6 @@ import type {
   ImportCandidate,
   ImportSource,
   KeyView,
-  KnownHostView,
   LocalPrefs,
   ProxyView,
   QuickTarget,
@@ -343,14 +343,14 @@ export const KEYS: KeyView[] = [
   },
 ];
 
-function knownHost(
+export function knownHost(
   id: string,
   host: string,
   port: number,
   key_type: string,
   key: string,
   trusted: number,
-): KnownHostView {
+): KnownHostRecord {
   const prefix: Record<string, string> = {
     "ssh-ed25519": "AAAAC3NzaC1lZDI1NTE5AAAAI",
     "ecdsa-sha2-nistp256": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBB",
@@ -364,12 +364,11 @@ function knownHost(
     public_key: `${key_type} ${prefix[key_type]}${key}`,
     fingerprint: `SHA256:${key.slice(0, 43)}`,
     trusted_at: trusted,
-    used_by: [],
   };
 }
 
-/** `used_by` is filled in by the mock from the hosts. */
-export const KNOWN_HOSTS: KnownHostView[] = [
+/** Every saved SSH host but homelab-nas, which shows the first-connection prompt, and the recent quick connections. */
+export const KNOWN_HOSTS: KnownHostRecord[] = [
   knownHost(
     "kh-bastion",
     "bastion.tky.example.net",
@@ -391,20 +390,39 @@ export const KNOWN_HOSTS: KnownHostView[] = [
   knownHost("kh-db-01", "10.24.3.11", 22, "ssh-ed25519", "Ty6Gb1Mv8Rk3Nx5Qc0Lw2Zd9Hs4Jp7Fa1Ue6Oi3Kn8", at(5, 2)),
   knownHost("kh-staging", "172.31.40.8", 22, "ssh-ed25519", "Wc9Nq4Ls2Kd7Vm1Xb6Rt3Hz8Jy5Pf0Ga2Ue9Oi4Tn7", at(6, 18)),
   knownHost(
-    "kh-nas",
-    "nas.local",
-    22,
-    "ssh-rsa",
-    "Zr5Kv2Pm8Wq1Nc6Ld3Xt9Hb4Jf7Sy0Ga5Ue2Oi8Tn3",
-    new Date(2024, 7, 9).getTime(),
-  ),
-  knownHost(
     "kh-pihole",
     "192.168.1.53",
     22,
     "ecdsa-sha2-nistp256",
     "Qd1Rk7Mv3Wn9Lb5Xc2Zt8Hs4Jp6Fy0Ga3Ue7Oi1Tk5",
     at(8, 30),
+  ),
+  knownHost("kh-db-02", "10.24.3.12", 22, "ssh-ed25519", "zj7lXjlRnVpBoccI6tSu8CNbFue3VLM6fLDCOeoa97q", at(5, 2)),
+  knownHost(
+    "kh-staging-worker",
+    "172.31.40.15",
+    22,
+    "ssh-ed25519",
+    "Hx3AbUvQZEd4MIiNXNWTw2G0w7yXfiCA1BqbglYTkZb",
+    at(6, 18),
+  ),
+  knownHost(
+    "kh-ci",
+    "192.168.50.21",
+    22,
+    "ecdsa-sha2-nistp256",
+    "EIJXFZu9WPw3R8gmmFECEqz1GFkrf1AbaWSwdejxxjn",
+    at(7, 21),
+  ),
+  knownHost("kh-edge", "159.89.204.73", 22, "ssh-ed25519", "L6YQpAukYm2k1LdE7c2AKm0rqyuKQKd5fKoaE5yiyJy", at(9, 1)),
+  knownHost("kh-pi", "raspberrypi.local", 22, "ssh-ed25519", "6zCpT2PMEWu8JBmMabbucCCxEV0yypBPhT89jgCIdat", at(9, 28)),
+  knownHost(
+    "kh-runner",
+    "build-runner.internal",
+    2222,
+    "ssh-ed25519",
+    "ik4W5ipubpF1U6Mf995Tw2k3DLhLO7MP7asjOStG3yD",
+    at(10, 12),
   ),
   knownHost("kh-quick", "10.0.8.21", 22, "ssh-ed25519", "Uf8Jm2Rq6Kv1Wb9Nx4Lc7Zd3Ht5Ps0Ga8Ye2Oi6Tn4", at(10, 7)),
   knownHost(
@@ -418,7 +436,7 @@ export const KNOWN_HOSTS: KnownHostView[] = [
 ];
 
 /** What the mock reads as an OpenSSH known_hosts file; ids and dates are filled in on import. */
-export const KNOWN_HOSTS_FILE: KnownHostView[] = [
+export const KNOWN_HOSTS_FILE: KnownHostRecord[] = [
   knownHost("", "github.com", 22, "ssh-ed25519", "uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s", 0),
   knownHost("", "github.com", 22, "ecdsa-sha2-nistp256", "p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM", 0),
   knownHost("", "github.com", 22, "ssh-rsa", "4ijGn5xRCbYn6Ut8Q4kQx2PZ9Lw1Hd7Vb3Jy0Kc6Fs2", 0),
