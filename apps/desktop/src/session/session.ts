@@ -265,7 +265,7 @@ export class LiveSession {
     // A program copies with OSC 52 where it cannot reach this computer's clipboard.
     this.term.parser.registerOscHandler(52, (data) => {
       const text = osc52Text(data);
-      if (text !== null) void writeClipboard(text).catch(() => toast(t("terminal.clipboardDenied"), "error"));
+      if (text !== null) void writeClipboard(text).catch(() => toast(t("clipboard.unavailable"), "error"));
       return true;
     });
     this.term.onData((data) => this.write(data));
@@ -840,7 +840,7 @@ export class LiveSession {
     try {
       await writeClipboard(text);
     } catch {
-      toast(t("terminal.clipboardDenied"), "error");
+      toast(t("clipboard.unavailable"), "error");
       return false;
     }
     if (clearAfter) this.term.clearSelection();
@@ -851,7 +851,7 @@ export class LiveSession {
     try {
       await this.paste(await readClipboard());
     } catch {
-      toast(t("terminal.clipboardDenied"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   }
 

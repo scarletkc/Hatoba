@@ -36,7 +36,7 @@ async function copy(link: SignInLink) {
     await writeClipboard(link.url);
     toast(tr("signIn.linkCopied"), "success");
   } catch {
-    toast(tr("terminal.clipboardDenied"), "error");
+    toast(tr("clipboard.unavailable"), "error");
   }
 }
 

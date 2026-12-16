@@ -283,7 +283,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       await writeClipboard(path);
       toast(t("sftp.pathCopied"), "success");
     } catch {
-      toast(t("terminal.clipboardDenied"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

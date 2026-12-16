@@ -19,8 +19,8 @@ import { errorMessage } from "@/app/errors";
 import { formatDate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { KeyView } from "@/ipc/types";
+import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
-import { copyText } from "./clipboard";
 import { DeployKeyDialog, GenerateKeyDialog, ImportKeyDialog, RenameKeyDialog } from "./KeyDialogs";
 import { KeyDetail } from "./KeyDetail";
 import { keyTypeLabel, shortFingerprint } from "./keyUtils";
@@ -149,10 +149,10 @@ function useKeysView(): PageView {
 
   const copyPublic = async (key: KeyView) => {
     try {
-      await copyText(key.public_key);
+      await writeClipboard(key.public_key);
       toast(t("btn.copied"), "success");
     } catch {
-      toast(t("err.internal"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

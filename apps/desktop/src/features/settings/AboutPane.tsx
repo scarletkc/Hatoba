@@ -16,9 +16,9 @@ import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { useUpdate } from "@/app/update";
 import { Markdown } from "@/features/ai/messages/Markdown";
-import { copyText } from "@/features/keys/clipboard";
 import { formatBytes, formatDate, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError, AvailableUpdate, PackageManager, UpdateProgress } from "@/ipc/types";
+import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, WEBSITE_URL, bugReportUrl } from "@/lib/github";
@@ -135,10 +135,10 @@ export function AboutPane() {
 
   const copy = async (text: string) => {
     try {
-      await copyText(text);
+      await writeClipboard(text);
       toast(t("btn.copied"), "success");
     } catch {
-      toast(t("err.internal"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

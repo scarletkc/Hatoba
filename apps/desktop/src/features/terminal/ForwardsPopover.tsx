@@ -66,7 +66,7 @@ export function ForwardsPopover({
       await writeClipboard(address);
       toast(t("terminal.fwd.copied", { addr: address }), "success");
     } catch {
-      toast(t("terminal.clipboardDenied"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 
