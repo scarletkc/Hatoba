@@ -461,13 +461,13 @@ const DEPLOY_DIALOG = { x: 941, y: 418, w: 1152, h: 1053 };
     max-width: none;
   }
 
-  /* When a narrow screen still folds the title, Chinese breaks only after the comma and Japanese
-     between phrases. */
-  :global(:root:lang(zh) .essentials h2) {
+  /* When the screen folds this title or a feature's, Chinese breaks only at a space or after the
+     comma, and Japanese between phrases. */
+  :global(:root:lang(zh) :is(.essentials, .split) h2) {
     word-break: keep-all;
   }
 
-  :global(:root:lang(ja) .essentials h2) {
+  :global(:root:lang(ja) :is(.essentials, .split) h2) {
     word-break: auto-phrase;
   }
 
