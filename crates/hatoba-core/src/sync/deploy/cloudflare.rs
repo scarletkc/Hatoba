@@ -14,9 +14,13 @@ use crate::sync::cloudflare::{CfBody, CfClient, CfFailure};
 const NOT_FOUND: u32 = 10007;
 /// Cloudflare's code for a workers.dev subdomain that another account has.
 const SUBDOMAIN_TAKEN: u32 = 10031;
-/// Cloudflare's code for an access token of a sign-in that expired or was revoked, which it
-/// answers with 403.
+/// Cloudflare's code for a revoked access token of a sign-in. Only `/accounts` answers with it,
+/// as a 403: the Workers endpoints answer 401 with [`AUTHENTICATION_ERROR`].
 const INVALID_ACCESS_TOKEN: u32 = 9109;
+/// "Authentication error". For an API token it also means a missing permission. For a sign-in it
+/// comes with 401, both when the access token was revoked and when the call is outside what the
+/// token may do.
+const AUTHENTICATION_ERROR: u32 = 10000;
 
 #[derive(Debug)]
 pub(crate) enum Failure {
@@ -27,6 +31,8 @@ pub(crate) enum Failure {
         retry_after: Option<u64>,
         /// The request carried the access token of a sign-in, not an API token.
         signed_in: bool,
+        /// `/accounts` accepted the sign-in's access token after this 401.
+        token_alive: bool,
     },
 }
 
@@ -47,23 +53,26 @@ impl Failure {
                 codes,
                 retry_after,
                 signed_in,
+                token_alive,
             } => match status {
                 StatusCode::TOO_MANY_REQUESTS => Error::RateLimited {
                     retry_after_secs: retry_after,
                 },
-                StatusCode::UNAUTHORIZED if signed_in => Error::CloudflareSignedOut,
                 _ if signed_in && codes.contains(&INVALID_ACCESS_TOKEN) => {
                     Error::CloudflareSignedOut
                 }
-                StatusCode::FORBIDDEN if signed_in => Error::CloudflareAccess(permission),
-                _ if signed_in && codes.contains(&10000) => Error::CloudflareAccess(permission),
+                StatusCode::UNAUTHORIZED if signed_in && !token_alive => Error::CloudflareSignedOut,
+                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN if signed_in => {
+                    Error::CloudflareAccess(permission)
+                }
+                _ if signed_in && codes.contains(&AUTHENTICATION_ERROR) => {
+                    Error::CloudflareAccess(permission)
+                }
                 StatusCode::UNAUTHORIZED => Error::CloudflareToken,
-                // 10000 is "Authentication error", which Cloudflare also answers with when the
-                // token is valid but lacks the permission.
                 StatusCode::FORBIDDEN => Error::CloudflarePermission(permission),
                 _ if codes
                     .iter()
-                    .any(|c| matches!(*c, 10000 | INVALID_ACCESS_TOKEN)) =>
+                    .any(|c| matches!(*c, AUTHENTICATION_ERROR | INVALID_ACCESS_TOKEN)) =>
                 {
                     Error::CloudflarePermission(permission)
                 }
@@ -95,8 +104,18 @@ impl Failure {
                     .collect(),
                 retry_after,
                 signed_in,
+                token_alive: false,
             },
         }
+    }
+
+    /// A sign-in's 401 that does not say whether the access token ended.
+    fn is_unexplained_401(&self) -> bool {
+        matches!(
+            self,
+            Self::Api { status: StatusCode::UNAUTHORIZED, codes, signed_in: true, .. }
+                if !codes.contains(&INVALID_ACCESS_TOKEN)
+        )
     }
 }
 
@@ -161,27 +180,43 @@ impl Client {
         self.api.forget();
     }
 
-    fn failure(&self) -> impl Fn(CfFailure) -> Failure {
-        let signed_in = self.signed_in;
-        move |failure| Failure::new(failure, signed_in)
+    /// Asks `/accounts` about a sign-in's 401. The 401 alone does not tell an ended access token,
+    /// which a new sign-in replaces, from a call the token may not make, which a new sign-in
+    /// only repeats.
+    async fn failure(&self, failure: CfFailure) -> Failure {
+        let mut failure = Failure::new(failure, self.signed_in);
+        if failure.is_unexplained_401() {
+            let alive = self
+                .api
+                .send(Method::GET, "/accounts?per_page=1", CfBody::Empty)
+                .await
+                .is_ok();
+            if let Failure::Api { token_alive, .. } = &mut failure {
+                *token_alive = alive;
+            }
+        }
+        failure
     }
 
     async fn send(&self, method: Method, path: &str, body: CfBody) -> Call<Value> {
-        self.api
-            .send(method, path, body)
-            .await
-            .map_err(self.failure())
+        match self.api.send(method, path, body).await {
+            Ok(value) => Ok(value),
+            Err(failure) => Err(self.failure(failure).await),
+        }
     }
 
     async fn call<T: DeserializeOwned>(&self, method: Method, path: &str, body: CfBody) -> Call<T> {
-        self.api
-            .call(method, path, body)
-            .await
-            .map_err(self.failure())
+        match self.api.call(method, path, body).await {
+            Ok(value) => Ok(value),
+            Err(failure) => Err(self.failure(failure).await),
+        }
     }
 
     async fn list<T: DeserializeOwned>(&self, path: &str) -> Call<Vec<T>> {
-        self.api.list(path, 50).await.map_err(self.failure())
+        match self.api.list(path, 50).await {
+            Ok(list) => Ok(list),
+            Err(failure) => Err(self.failure(failure).await),
+        }
     }
 
     pub(crate) async fn verify_token(&self, account_id: Option<&str>) -> Result<bool> {
@@ -219,7 +254,9 @@ impl Client {
     /// does not list them. A sign-in always lists them, and Cloudflare has no other check of its
     /// access token: `tokens/verify` answers 401 for one.
     pub(crate) async fn accounts(&self) -> Result<Vec<Account>> {
-        match self.list("/accounts?direction=asc").await {
+        // Not through `list`: this call is itself the check of a sign-in's access token.
+        let accounts = self.api.list("/accounts?direction=asc", 50).await;
+        match accounts.map_err(|f| Failure::new(f, self.signed_in)) {
             Ok(accounts) => Ok(accounts),
             Err(Failure::Transport(e)) => Err(e),
             Err(Failure::Api { status, codes, .. }) if self.signed_in => Err(

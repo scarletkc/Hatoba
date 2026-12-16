@@ -259,8 +259,9 @@ impl Grant {
         }
     }
 
-    /// Ends the access token at Cloudflare. A failure is left alone: the token ends by itself
-    /// within the hour.
+    /// Asks Cloudflare to end the access token. Neither a failure nor an endpoint that goes on
+    /// accepting a revoked token, as the D1 ones did, is followed up: the token is issued for an
+    /// hour.
     pub async fn revoke(self) {
         let revoked = post_form(
             &self.http,

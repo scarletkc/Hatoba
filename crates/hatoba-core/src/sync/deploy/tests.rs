@@ -99,12 +99,15 @@ struct State {
     /// The token the API accepts.
     bearer: String,
     /// The access tokens revoked at the OAuth revoke endpoint, which the API then answers as
-    /// Cloudflare does: 403 with code 9109.
+    /// Cloudflare does: `/accounts` with 403 and code 9109, the rest with 401 and code 10000.
     revoked: Vec<String>,
     subdomain: Option<String>,
     scripts: BTreeMap<String, Script>,
     databases: Vec<Database>,
     denied: Option<Permission>,
+    /// The sign-in's access token may not call the Workers and D1 endpoints, which answer as
+    /// Cloudflare does for a call outside a token's scopes: 401 with code 10000.
+    unscoped: bool,
     /// The next request whose `METHOD path` contains this fails with HTTP 500.
     fail_once: Option<String>,
     /// `/v1/health` answers only while this is set, as after DNS propagation.
@@ -270,7 +273,11 @@ impl State {
             .and_then(|v| v.to_str().ok())
             .and_then(|v| v.strip_prefix("Bearer "));
         if auth.is_some_and(|token| self.revoked.iter().any(|r| r == token)) {
-            return cf_error(403, 9109);
+            return if path == "/accounts" {
+                cf_error(403, 9109)
+            } else {
+                cf_error(401, 10000)
+            };
         }
         if auth != Some(self.bearer.as_str()) {
             return cf_error(401, 1000);
@@ -309,6 +316,9 @@ impl State {
                 } else {
                     ok(json!([]))
                 }
+            }
+            (_, ["accounts", ACCOUNT, "workers" | "d1", ..]) if self.unscoped => {
+                cf_error(401, 10000)
             }
             (_, ["accounts", ACCOUNT, "workers", ..]) if !workers => cf_error(403, 10000),
             (_, ["accounts", ACCOUNT, "d1", ..]) if !d1 => cf_error(403, 10000),
@@ -495,6 +505,7 @@ impl Harness {
             scripts: BTreeMap::new(),
             databases: Vec::new(),
             denied: None,
+            unscoped: false,
             fail_once: None,
             health: true,
             next_id: 0,
@@ -716,6 +727,16 @@ async fn a_sign_in_names_what_the_user_cannot_change() {
     assert!(matches!(
         h.signed_in().inspect(&target()).await,
         Err(Error::CloudflareAccess(Permission::D1))
+    ));
+}
+
+#[tokio::test]
+async fn a_401_of_a_working_sign_in_is_about_access() {
+    let h = Harness::new().await;
+    h.state().unscoped = true;
+    assert!(matches!(
+        h.signed_in().inspect(&target()).await,
+        Err(Error::CloudflareAccess(Permission::WorkersScripts))
     ));
 }
 
