@@ -11,6 +11,7 @@ import shutil
 import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
 import build
@@ -71,9 +72,14 @@ From `shots/{lang}`.
 """
 
 
-def fake_png(path, width, height, tail=b""):
-    header = struct.pack(">I", 13) + b"IHDR" + struct.pack(">II", width, height) + b"\x08\x06\0\0\0"
-    path.write_bytes(build.PNG_SIGNATURE + header + tail)
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+
+def fake_png(path, width, height, tag=b""):
+    """A PNG whose chunks and CRCs are whole; `tag` makes its bytes differ from another's."""
+    ihdr = chunk(b"IHDR", struct.pack(">II", width, height) + b"\x08\x06\0\0\0")
+    path.write_bytes(build.PNG_SIGNATURE + ihdr + chunk(b"IDAT", zlib.compress(tag)) + chunk(b"IEND", b""))
 
 
 def read_rows(path):
@@ -189,17 +195,42 @@ class Folder(Sources):
                 self.assertEqual(self.cells["StoreLogos2"][lang], "poster-art.png")
 
     def test_a_new_build_replaces_an_earlier_one(self):
+        # An earlier build whose CSV named a third English screenshot.
+        rows = read_rows(self.out / build.CSV_NAME)
+        rows[[row[0] for row in rows].index("Screenshots3")][self.rows[0].index("英语")] = "en-old-screenshot.png"
+        (self.out / build.CSV_NAME).write_bytes(build.encode(rows))
         (self.out / "en-old-screenshot.png").write_bytes(b"")
         build.write(self.result, self.out)
         self.assertEqual(len(list(self.out.iterdir())), 3 + 2 * len(build.LANGUAGES))
         self.assertFalse((self.out / "en-old-screenshot.png").exists())
 
+    def test_keeps_a_file_an_earlier_build_did_not_write(self):
+        (self.out / "en-backup.png").write_bytes(b"keep")
+        with self.assertRaisesRegex(build.ListingError, "holds en-backup.png, which no earlier build wrote"):
+            build.write(self.result, self.out)
+        self.assertEqual((self.out / "en-backup.png").read_bytes(), b"keep")
+        self.assertTrue((self.out / build.CSV_NAME).exists())
+
+    def test_a_failed_build_leaves_the_earlier_one(self):
+        before = {entry.name: entry.read_bytes() for entry in self.out.iterdir()}
+        (self.root / "shots" / "ja" / "two.png").unlink()
+        broken = build.Build(csv=self.result.csv, images=self.result.images)
+        with self.assertRaises(OSError):
+            build.write(broken, self.out)
+        self.assertEqual({entry.name: entry.read_bytes() for entry in self.out.iterdir()}, before)
+        self.assertEqual([entry.name for entry in self.out.parent.iterdir()], ["HatobaStore"])
+
     def test_refuses_a_folder_it_did_not_write(self):
         other = self.root / "other"
         other.mkdir()
+        (other / "photo.png").write_bytes(b"")
+        with self.assertRaisesRegex(build.ListingError, "which no earlier build wrote"):
+            build.write(self.result, other)
+        other = self.root / "other2"
+        other.mkdir()
         (other / "notes.txt").write_text("keep")
         (other / "photo.png").write_bytes(b"")
-        with self.assertRaisesRegex(build.ListingError, "earlier build"):
+        with self.assertRaisesRegex(build.ListingError, "which no earlier build wrote"):
             build.write(self.result, other)
         self.assertEqual({entry.name for entry in other.iterdir()}, {"notes.txt", "photo.png"})
 
@@ -270,6 +301,17 @@ class BrokenSources(Sources):
         self.edit("en.md", "The first paragraph", "**The** first paragraph")
         self.assertFails("Markdown")
 
+    def test_emphasis_and_strikethrough_in_text(self):
+        for marked in ("*first*", "_first_", "~~first~~"):
+            with self.subTest(marked):
+                self.edit("en.md", "The first paragraph", f"The {marked} paragraph")
+                self.assertFails("Markdown")
+                self.edit("en.md", f"The {marked} paragraph", "The first paragraph")
+
+    def test_asterisks_and_underscores_that_are_not_markdown(self):
+        self.edit("en.md", "with a comma and", "with 2 * 3 = 6, snake_case, ~/.ssh and")
+        self.build()
+
     def test_link_in_text(self):
         self.edit("en.md", "https://example.com/en", "[the license](https://example.com/en)")
         self.assertFails("Markdown")
@@ -285,6 +327,14 @@ class BrokenSources(Sources):
     def test_two_paragraphs_in_a_one_paragraph_field(self):
         self.edit("en.md", "Short description in en.", "Short description.\n\nAnother one.")
         self.assertFails("Short description has 2 paragraphs and takes one")
+
+    def test_screenshot_named_without_backticks(self):
+        self.edit("README.md", "`one.png` and `two.png`", "`one.png` and two.png")
+        self.assertFails("must name every PNG in backticks")
+
+    def test_screenshot_named_twice(self):
+        self.edit("README.md", "`one.png` and `two.png`", "`one.png` and `one.png`")
+        self.assertFails("names a PNG twice")
 
     def test_missing_screenshot(self):
         (self.root / "shots" / "zh-TW" / "two.png").unlink()
@@ -310,6 +360,18 @@ class BrokenSources(Sources):
     def test_not_a_png(self):
         (self.here / "poster-art.png").write_bytes(b"not an image")
         self.assertFails("is not a PNG")
+
+    def test_cut_off_png(self):
+        path = self.root / "shots" / "en" / "one.png"
+        path.write_bytes(path.read_bytes()[:-20])
+        self.assertFails("en/one.png is cut off")
+
+    def test_damaged_png(self):
+        path = self.root / "shots" / "en" / "two.png"
+        data = bytearray(path.read_bytes())
+        data[45] ^= 0xFF
+        path.write_bytes(bytes(data))
+        self.assertFails("en/two.png is damaged: its IDAT chunk fails its CRC")
 
     def test_whats_new_must_stay_empty(self):
         self.edit("README.md", "| What's new in this version | Empty,", "| What's new in this version | Faster sync,")

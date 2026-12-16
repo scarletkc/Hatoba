@@ -55,7 +55,7 @@ HatobaStore/
 └── ja-ai-assistant.png
 ```
 
-It writes nothing when a field is missing, holds other Markdown, is longer than the Store takes, or has more items than the listing has fields for, or when an image is missing or a size the Store doesn't take. `--check` checks without writing, and `python -m unittest discover -s packaging/microsoft-store` runs its tests, as CI does.
+It writes nothing when a field is missing, holds other Markdown, is longer than the Store takes, or has more items than the listing has fields for, or when an image is missing, damaged, or a size the Store doesn't take. It replaces the folder only once the new one is complete, and only when the folder holds nothing but an earlier build: a `Hatoba.csv` and the images it names. `--check` checks without writing, and `python -m unittest discover -s packaging/microsoft-store` runs its tests, as CI does.
 
 In Partner Center, open the Store listing page of Hatoba's submission, choose **Import listing**, and upload the `HatobaStore` folder. Check each language's listing before you submit.
 

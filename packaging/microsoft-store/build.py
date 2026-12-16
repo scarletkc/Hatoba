@@ -14,6 +14,8 @@ import re
 import shutil
 import struct
 import sys
+import tempfile
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,9 +45,11 @@ SCREENSHOT_MIN = (1366, 768)
 SCREENSHOT_MAX = (3840, 2160)
 
 SECTIONS = ("Short description", "Description", "Product features", "Keywords", "Applicable license terms", "Screenshots")
-# Text the Store would show as it is: Markdown emphasis, code, links and HTML.
-INLINE_MARKDOWN = re.compile(r"`|\*\*|__|\]\(|<[A-Za-z/!]")
+# Text the Store would show as it is: Markdown emphasis, strikethrough, code, links and HTML. An
+# asterisk or underscore counts where it can open emphasis, at the start of a word before a non-space.
+INLINE_MARKDOWN = re.compile(r"`|\*\*|__|~~|\]\(|<[A-Za-z/!]|(?<![\w*])\*(?=\S)|(?<!\w)_(?=[^\s_])")
 BLOCK_MARKDOWN = re.compile(r"^(#|>|[-*+] |\d+[.)] |\|)")
+IMAGE_FIELD = re.compile(r"StoreLogos\d+|Screenshots\d+")
 LIST_ITEM = re.compile(r"^(\d+)\. (\S.*)$")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
@@ -253,8 +257,11 @@ def read_shared(path):
         return image
 
     screenshots = re.findall(r"`([^`/]+\.png)`", cell("Screenshots"))
-    if not screenshots:
-        raise ListingError(f"{rel(path)}, Screenshots names no PNG in backticks")
+    named = re.findall(r"[^\s`,]+\.png", cell("Screenshots"))
+    if not screenshots or len(named) != len(screenshots):
+        raise ListingError(f"{rel(path)}, Screenshots must name every PNG in backticks: {cell('Screenshots')}")
+    if len(set(screenshots)) != len(screenshots):
+        raise ListingError(f"{rel(path)}, Screenshots names a PNG twice: {cell('Screenshots')}")
     return Shared(
         product_name=text("Product name"),
         copyright=text("Copyright and trademark info"),
@@ -270,11 +277,27 @@ def png_size(path):
         raise ListingError(f"{rel(path)} is missing")
     if path.stat().st_size > MAX_IMAGE_BYTES:
         raise ListingError(f"{rel(path)} is larger than the 50 MB the Store takes")
-    with path.open("rb") as file:
-        head = file.read(24)
-    if len(head) < 24 or head[:8] != PNG_SIGNATURE or head[12:16] != b"IHDR":
+    data = path.read_bytes()
+    if not data.startswith(PNG_SIGNATURE) or data[12:16] != b"IHDR":
         raise ListingError(f"{rel(path)} is not a PNG")
-    return struct.unpack(">II", head[16:24])
+    # Walks the chunks up to IEND and checks each CRC, so that a cut-off or damaged file fails here
+    # rather than in Partner Center.
+    position = len(PNG_SIGNATURE)
+    while True:
+        if position + 12 > len(data):
+            raise ListingError(f"{rel(path)} is cut off before its end")
+        length, kind = struct.unpack(">I4s", data[position : position + 8])
+        end = position + 12 + length
+        if end > len(data):
+            raise ListingError(f"{rel(path)} is cut off in its {kind.decode('latin-1')} chunk")
+        if zlib.crc32(data[position + 4 : end - 4]) != struct.unpack(">I", data[end - 4 : end])[0]:
+            raise ListingError(f"{rel(path)} is damaged: its {kind.decode('latin-1')} chunk fails its CRC")
+        position = end
+        if kind == b"IEND":
+            break
+    if position != len(data):
+        raise ListingError(f"{rel(path)} has data after its end")
+    return struct.unpack(">II", data[16:24])
 
 
 def check_image(path, kind):
@@ -380,6 +403,16 @@ def encode(rows):
     return buffer.getvalue()[:-1].encode("utf-8-sig")
 
 
+def earlier_build(out):
+    """The files of an earlier build in `out`, Hatoba.csv and the images it names, or None."""
+    try:
+        with (out / CSV_NAME).open(encoding="utf-8-sig", newline="") as file:
+            rows = list(csv.reader(file))
+    except (OSError, UnicodeDecodeError, csv.Error):
+        return None
+    return {CSV_NAME} | {cell for row in rows[1:] if row and IMAGE_FIELD.fullmatch(row[0]) for cell in row[2:] if cell}
+
+
 def write(result, out, here=HERE):
     out = out.resolve()
     sources = {here.resolve()} | {path.resolve().parent for path in result.images.values()}
@@ -388,20 +421,33 @@ def write(result, out, here=HERE):
     if out.exists():
         if not out.is_dir():
             raise ListingError(f"{rel(out)} is not a folder")
-        # Only a folder from an earlier build is emptied, so that no file of another build stays behind.
+        # Replaces only an earlier build: a folder of a Hatoba.csv and the images it names, and nothing else.
         entries = list(out.iterdir())
-        ours = re.compile(rf"{re.escape(CSV_NAME)}|(?:{'|'.join(LANGUAGES)})-[\w.-]+\.png")
-        names = set(result.images)
-        others = [e.name for e in entries if not (e.is_file() and (e.name in names or ours.fullmatch(e.name)))]
-        if others or (entries and not (out / CSV_NAME).is_file()):
-            found = others[0] if others else "no Hatoba.csv"
-            raise ListingError(f"{rel(out)} isn't the folder of an earlier build ({found}): choose an empty folder")
-        for entry in entries:
-            entry.unlink()
-    out.mkdir(parents=True, exist_ok=True)
-    (out / CSV_NAME).write_bytes(result.csv)
-    for name, source in result.images.items():
-        shutil.copyfile(source, out / name)
+        ours = earlier_build(out) if entries else set()
+        others = [entry.name for entry in entries if not (ours and entry.name in ours and entry.is_file())]
+        if others:
+            raise ListingError(f"{rel(out)} holds {others[0]}, which no earlier build wrote: choose an empty folder")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # The new folder is complete before it takes the place of the old one.
+    staging = Path(tempfile.mkdtemp(prefix=f".{out.name}-", dir=out.parent))
+    old = staging.with_name(f"{staging.name}-old")
+    try:
+        (staging / CSV_NAME).write_bytes(result.csv)
+        for name, source in result.images.items():
+            shutil.copyfile(source, staging / name)
+        if out.exists():
+            out.rename(old)
+            try:
+                staging.rename(out)
+            except OSError:
+                old.rename(out)
+                raise
+            shutil.rmtree(old)
+        else:
+            staging.rename(out)
+    finally:
+        if staging.exists():
+            shutil.rmtree(staging)
 
 
 def main(argv=None):
