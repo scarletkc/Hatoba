@@ -10,7 +10,12 @@ export const API_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";
 export const DEPLOY_TOKEN_URL =
   "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%5D&accountId=%2A&zoneId=all&name=Hatoba%20Sync%20Deploy";
 
+/**
+ * Opens only http(s) links: some come from terminal output and the assistant's replies, and the native opener's
+ * capability scope allows no other scheme.
+ */
 export async function openExternal(url: string): Promise<void> {
+  if (!/^https?:\/\//i.test(url)) return;
   if (isTauri()) {
     const { openUrl } = await import("@tauri-apps/plugin-opener");
     await openUrl(url);

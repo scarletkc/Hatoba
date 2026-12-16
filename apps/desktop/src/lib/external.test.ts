@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import capabilities from "../../src-tauri/capabilities/default.json";
-import { openExternal } from "./clipboard";
+import { openExternal } from "./external";
 
 const native = vi.hoisted(() => ({ enabled: false, openUrl: vi.fn() }));
 vi.mock("@/ipc/api", () => ({ isTauri: () => native.enabled }));
@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("terminal links", () => {
+describe("opening links", () => {
   it("allows only HTTP and HTTPS in the native opener scope", () => {
     const permission = capabilities.permissions.find(
       (p) => typeof p !== "string" && p.identifier === "opener:allow-open-url",

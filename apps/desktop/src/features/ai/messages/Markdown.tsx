@@ -3,8 +3,9 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DisclosureCaret, Icon, controlStyles } from "@hatoba/ui";
 import { useT } from "@/i18n";
-import { openExternal, writeClipboard } from "@/lib/clipboard";
+import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { openExternal } from "@/lib/external";
 import { grammarOf, useHighlight, type Token } from "./highlight";
 import s from "./Markdown.module.css";
 

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, ErrorText, Icon, Modal, Spinner, TextField } from "@hatoba/ui";
 import { useT } from "@/i18n";
-import { openExternal } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { openExternal } from "@/lib/external";
 import { firstLink, messageParts } from "@/session/banner";
 import { startSessionListeners } from "@/session/listeners";
 import {

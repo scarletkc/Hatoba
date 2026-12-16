@@ -23,7 +23,8 @@ import {
   type QuickTarget,
   type SessionStateEvent,
 } from "@/ipc/types";
-import { openExternal, readClipboard, writeClipboard } from "@/lib/clipboard";
+import { readClipboard, writeClipboard } from "@/lib/clipboard";
+import { openExternal } from "@/lib/external";
 import { isMac } from "@/lib/platform";
 import { editSessionChanged } from "./edits";
 import { SessionFinder } from "./find";
