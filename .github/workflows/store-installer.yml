@@ -48,10 +48,11 @@ jobs:
           # variables.
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
-      # The release's own installers.mjs gives the name of its Store installer.
+      # installers.mjs gives the name of the Store installer. It comes from the commit this run
+      # started on, not from the tag: the tag is an input, and its code would run in the job that
+      # holds the R2 token.
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag }}
           persist-credentials: false
           sparse-checkout: scripts/release
       - name: Download the installer

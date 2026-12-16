@@ -386,3 +386,5 @@ jobs:
     uses: ./.github/workflows/store-installer.yml
     with:
       tag: ${{ needs.preflight.outputs.tag }}
+    # A called workflow gets the secrets of its job's environment only when the caller passes them.
+    secrets: inherit
