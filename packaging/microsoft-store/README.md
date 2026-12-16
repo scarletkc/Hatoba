@@ -4,7 +4,7 @@ The text and images of Hatoba's Store listing in Partner Center, one listing per
 
 ## Text
 
-Each language has its own file for the fields that are written in that language: [English](en.md), [Simplified Chinese](zh-CN.md), [Traditional Chinese](zh-TW.md), and [Japanese](ja.md). Copy the fields from the rendered page: each paragraph of a description as it is, and each item of a list into its own box.
+Each language has its own file for the fields that are written in that language: [English](en.md), [Simplified Chinese](zh-CN.md), [Traditional Chinese](zh-TW.md), and [Japanese](ja.md). These files are where the listing is edited. Each field is a section, a description has one paragraph per line, and the features and keywords are numbered lists. No other Markdown goes in a field, since the Store would show it as it is.
 
 These fields are the same in every language:
 
@@ -24,14 +24,7 @@ Every description says that the assistant's replies come from generative AI and 
 |---|---|
 | 1:1 box art | [`box-art.png`](box-art.png), 2160×2160 |
 | 2:3 poster art | [`poster-art.png`](poster-art.png), 1440×2160 |
-| Screenshots | `ai-assistant.png`, `ai-approval.png`, `dashboard.png` and `sync-deploy.png`, in this order, from the folder below |
-
-| Language | Screenshots |
-|---|---|
-| English | [`docs/media`](../../docs/media) |
-| Simplified Chinese | [`apps/site/src/assets/screenshots/zh-CN`](../../apps/site/src/assets/screenshots/zh-CN) |
-| Traditional Chinese | [`apps/site/src/assets/screenshots/zh-TW`](../../apps/site/src/assets/screenshots/zh-TW) |
-| Japanese | [`apps/site/src/assets/screenshots/ja`](../../apps/site/src/assets/screenshots/ja) |
+| Screenshots | `ai-assistant.png`, `ai-approval.png`, `dashboard.png` and `sync-deploy.png`, in this order, from the folder that each language file names |
 
 The box art and the poster art carry no text but the name, so every language uses the same two. They come from the app icon and [`poster.html`](poster.html):
 
@@ -39,4 +32,31 @@ The box art and the poster art carry no text but the name, so every language use
 python packaging/microsoft-store/render.py
 ```
 
-It needs Playwright's Chromium and `pnpm install`, like the social preview in [`scripts/media`](../../scripts/media/README.md), which also makes the screenshots. Upload the images again in every listing after they change.
+It needs Playwright's Chromium and `pnpm install`, like the social preview in [`scripts/media`](../../scripts/media/README.md), which also makes the screenshots.
+
+## Import into Partner Center
+
+`build.py` puts all four listings into one folder that Partner Center imports. It needs only Python 3:
+
+```sh
+python packaging/microsoft-store/build.py
+```
+
+It writes `out/HatobaStore` next to itself, which Git ignores:
+
+```text
+HatobaStore/
+├── Hatoba.csv            every field of the four listings
+├── box-art.png
+├── poster-art.png
+├── en-ai-assistant.png   and the other three screenshots, in the order above
+├── zh-CN-ai-assistant.png
+├── zh-TW-ai-assistant.png
+└── ja-ai-assistant.png
+```
+
+It writes nothing when a field is missing, holds other Markdown, is longer than the Store takes, or has more items than the listing has fields for, or when an image is missing, damaged, or a size the Store doesn't take. It replaces the folder only once the new one is complete, and only when the folder holds nothing but an earlier build: a `Hatoba.csv` and the images it names. `--check` checks without writing, and `python -m unittest discover -s packaging/microsoft-store` runs its tests, as CI does.
+
+In Partner Center, open the Store listing page of Hatoba's submission, choose **Import listing**, and upload the `HatobaStore` folder. Check each language's listing before you submit.
+
+`Hatoba.csv` follows [`template.csv`](template.csv), an empty listing exported with **Export listing**, field for field. Partner Center names its language columns in the language of its own interface, Chinese here, and `build.py` knows only those names: to import from another interface language, export a new template and add its column names to `COLUMNS`.
