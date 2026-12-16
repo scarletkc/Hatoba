@@ -292,9 +292,9 @@ pub async fn sign_in(
     password: &str,
     device: DeviceInfo,
 ) -> Result<Session> {
-    let device_id = with_vault(vault, |v| {
+    let (device_id, config) = with_vault(vault, |v| {
         if v.status().initialized {
-            Ok(v.device_id())
+            Ok((v.device_id(), v.sync_config()?))
         } else {
             Err(Error::VaultNotInitialized)
         }
@@ -307,7 +307,11 @@ pub async fn sign_in(
         if v.local_meta()? != local_view(&auth.meta) {
             v.adopt_remote_meta(&auth.meta)?;
         }
-        v.keep_syncing_with(&auth.meta)
+        // Sync that was turned off or pointed elsewhere meanwhile is not the remote that answered.
+        if v.sync_config()? == config {
+            v.keep_syncing_with(&auth.meta)?;
+        }
+        Ok(())
     })?;
     Ok(auth.session)
 }

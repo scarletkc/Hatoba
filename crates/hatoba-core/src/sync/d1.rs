@@ -534,7 +534,10 @@ impl SyncBackend for D1Backend {
     async fn fetch_vault(&self) -> Result<VaultMeta> {
         let rows = self
             .query_or_empty(
-                "SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq, created_at FROM meta WHERE id = 1",
+                // The highest seq in use: a push that stopped after an item write left `meta.seq`
+                // behind that item.
+                "SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, \
+                 MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM items)) AS seq, created_at FROM meta WHERE id = 1",
                 vec![],
             )
             .await?;

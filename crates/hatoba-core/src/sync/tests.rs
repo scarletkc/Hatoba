@@ -952,6 +952,20 @@ async fn signing_in_to_a_server_set_up_again_does_the_same() {
 }
 
 #[tokio::test]
+async fn a_sign_in_that_outlasts_its_connection_leaves_the_sync_state_alone() {
+    let (_a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
+    b.v().set_sync_config(Some(&config())).unwrap();
+    let before = sync_state(&b);
+    let vault = Arc::clone(&b.vault);
+    b.backend.on_next_login(move || {
+        vault.lock().unwrap().set_sync_config(None).unwrap();
+    });
+
+    sign_in(&b.vault, &b.backend, PW, b.info()).await.unwrap();
+    assert_eq!(sync_state(&b), before);
+}
+
+#[tokio::test]
 async fn a_deletion_uploaded_with_a_new_server_loses_to_the_copy_of_a_rejoining_device() {
     let (_old_server, _clock, a, b) = two_devices().await;
     // A deletes the host without syncing, so the new server never held what was deleted, and

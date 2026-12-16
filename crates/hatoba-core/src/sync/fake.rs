@@ -238,6 +238,7 @@ pub(crate) struct FakeBackend {
     session: RwLock<Option<Session>>,
     during_push: Mutex<Option<PushHook>>,
     after_pull: Mutex<Option<PushHook>>,
+    during_login: Mutex<Option<PushHook>>,
     stall_pull: Mutex<Option<Arc<tokio::sync::Notify>>>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -249,6 +250,7 @@ impl FakeBackend {
             session: RwLock::new(None),
             during_push: Mutex::new(None),
             after_pull: Mutex::new(None),
+            during_login: Mutex::new(None),
             stall_pull: Mutex::new(None),
             clock: Arc::new(|| 1_700_000_000_000),
         }
@@ -264,6 +266,11 @@ impl FakeBackend {
     /// between the engine's pull and its push).
     pub(crate) fn on_next_pull(&self, hook: impl Fn() + Send + Sync + 'static) {
         *self.after_pull.lock().unwrap() = Some(Box::new(hook));
+    }
+
+    /// Runs `hook` once, while the next login waits for the server.
+    pub(crate) fn on_next_login(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self.during_login.lock().unwrap() = Some(Box::new(hook));
     }
 
     /// Makes the next pull hang until it is dropped, like a server that never answers. The
@@ -400,6 +407,10 @@ impl SyncBackend for FakeBackend {
     async fn login(&self, auth_key: &[u8; 32], device: &DeviceLogin) -> Result<Session> {
         self.check_online()?;
         self.server.take_failure("login")?;
+        let hook = self.during_login.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
         let mut s = self.server.st();
         let m = s.meta.as_ref().ok_or(Error::RemoteNotInitialized)?;
         if m.auth_hash != auth_hash(auth_key) {

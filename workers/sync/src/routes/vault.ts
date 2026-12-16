@@ -8,9 +8,12 @@ import { readBase64Secret, readJsonBody, readKdfParams, readKdfSalt, readString 
 
 export const vaultRoutes = new Hono<AppEnv>();
 
+// `seq` is the highest one in use. A client in D1 direct mode writes an item before it raises
+// `meta.seq`, and a push that stops in between leaves `meta.seq` behind that item for good.
 vaultRoutes.get("/vault", requireSession(), async (c) => {
   const meta = await c.env.DB.prepare(
-    `SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq, created_at
+    `SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key,
+            MAX(seq, (SELECT COALESCE(MAX(seq), 0) FROM items)) AS seq, created_at
      FROM meta WHERE id = 1`,
   ).first<{
     schema_version: number;

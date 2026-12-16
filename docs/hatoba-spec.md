@@ -225,7 +225,7 @@ All endpoints live under `/v1`. Requests and responses are JSON (`Content-Type: 
 | POST | `/v1/setup` | Setup token | Initializes meta for the first time. `201 { initialized: true }` on success, `409 already_initialized` if already set up, `401 invalid_setup_token` for a wrong token, `503 setup_token_not_configured` when none is configured |
 | POST | `/v1/login` | None | `{ auth_key, device_id, device_name }` → `{ session_token, expires_at }` |
 | POST | `/v1/recover` | None | `{ recovery_auth, device_id, device_name }` → `{ recovery_vault_key, kdf_salt, kdf_params, session_token, expires_at }` (recovery session) |
-| GET | `/v1/vault` | Full session | `{ schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq, created_at }`. Workers before 0.1.7 send no `created_at` |
+| GET | `/v1/vault` | Full session | `{ schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq, created_at }`. `seq` is the highest one in use, the larger of `meta.seq` and the highest item `seq`, because D1 direct mode writes an item before it raises `meta.seq`. Workers before 0.1.7 send `meta.seq` and no `created_at` |
 | GET | `/v1/items?since=&limit=` | Full session | Incremental pull: `{ items, next_since, has_more }` |
 | POST | `/v1/items` | Full session | Batch push: `{ changes: [...] }` → `{ results: [...] }` |
 | PUT | `/v1/vault/password` | Full or recovery session | Changes the master password: atomically updates meta and revokes sessions. `200 { ok, relogin_required }` on success |
