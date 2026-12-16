@@ -40,6 +40,9 @@ export function deployError(t: T, e: AppError): string {
   return errorMessage(t, e);
 }
 
+/** A retry fails the same way until the user signs in again. */
+export const signedOut = (error: AppError | null) => error?.code === "cloudflare_signed_out";
+
 /**
  * The way out of an error from Cloudflare, shown under its message: the token's page for a token,
  * and a new sign-in for one that expired, after which `onSignedIn` tries again.
@@ -506,9 +509,7 @@ function PlanSummary({
         <div className={s.linkRow}>
           <DeployErrorLink error={form.planError} handle={handle} onSignedIn={onRetry} />
           {/* Checking again cannot succeed before a new sign-in, which checks again by itself. */}
-          {form.planError.code !== "cloudflare_signed_out" && (
-            <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>
-          )}
+          {!signedOut(form.planError) && <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>}
         </div>
       </ErrorText>
     );
@@ -744,7 +745,7 @@ function RunPhase({
         ) : (
           <>
             <Button onClick={toReview}>{t("btn.back")}</Button>
-            <Button variant="primary" onClick={() => void run()}>
+            <Button variant="primary" disabled={signedOut(form.runError)} onClick={() => void run()}>
               {t("btn.retry")}
             </Button>
           </>

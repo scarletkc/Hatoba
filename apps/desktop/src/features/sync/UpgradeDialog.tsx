@@ -19,7 +19,7 @@ import type { AppError, DeployStart, DeployStep, UpgradeDefaults, UpgradePlan } 
 import { cx } from "@/lib/cx";
 import { DEPLOY_GUIDE_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
 import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
-import { deployError, DeployErrorLink, LABEL, StepList } from "./DeployStep";
+import { deployError, DeployErrorLink, LABEL, signedOut, StepList } from "./DeployStep";
 import type { T } from "./syncUtils";
 import type { StepState } from "./wizardTypes";
 import s from "./Wizard.module.css";
@@ -247,7 +247,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
             <>
               <Button onClick={fixInReview ? toReview : onClose}>{t(fixInReview ? "btn.back" : "btn.close")}</Button>
               {!fixInReview && (
-                <Button variant="primary" onClick={() => void upgrade()}>
+                <Button variant="primary" disabled={signedOut(runError)} onClick={() => void upgrade()}>
                   {t("btn.retry")}
                 </Button>
               )}
@@ -531,9 +531,7 @@ function UpgradeSummary({
         <div className={s.linkRow}>
           <DeployErrorLink error={error} handle={handle} onSignedIn={onRetry} />
           {/* Checking again cannot succeed before a new sign-in, which checks again by itself. */}
-          {error.code !== "cloudflare_signed_out" && (
-            <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>
-          )}
+          {!signedOut(error) && <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>}
         </div>
       </ErrorText>
     );

@@ -453,6 +453,10 @@ export function createSyncMock(ctx: {
           d.failed = true;
           fail("cloudflare", "HTTP 500, code 10013", { cf_code: 10013 });
         }
+        if (step === "upload" && deployDemo === "expiredrun" && d.signedIn && !d.failed) {
+          d.failed = true;
+          fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
+        }
         if (step === "wait" && deployDemo === "waiting" && !d.waited) {
           d.waited = true;
           d.url = `https://${target.worker_name}.${target.subdomain ?? "kc"}.workers.dev`;
@@ -553,6 +557,10 @@ export function createSyncMock(ctx: {
         if (step === "upload" && deployDemo === "fail" && !d.failed) {
           d.failed = true;
           fail("cloudflare", "HTTP 500, code 10013", { cf_code: 10013 });
+        }
+        if (step === "upload" && deployDemo === "expiredrun" && d.signedIn && !d.failed) {
+          d.failed = true;
+          fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
         }
         if (step === "wait" && deployDemo === "waiting" && !d.waited) {
           d.waited = true;

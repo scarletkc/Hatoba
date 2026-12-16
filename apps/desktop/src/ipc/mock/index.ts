@@ -32,7 +32,7 @@ import { version as appVersion } from "../../../package.json";
  *     error
  *   ?manager=scoop | aur | other            (the package manager that installed Hatoba)
  *   ?deploy=fail | waiting | vault | foreign | nosub | accounts | permission | nobundle |
- *     signinwait | signinfail | expired
+ *     signinwait | signinfail | expired | expiredrun
  *   ?star=due
  *   ?worker=available | required | custom | app   ?selfhost=on
  *   ?ssh=timeout | refused | dns | unreachable | auth_failed | disconnected |
@@ -67,8 +67,9 @@ import { version as appVersion } from "../../../package.json";
  * connecting to an address outside workers.dev does the same. "Update Worker" honours
  * `?deploy=fail`, `waiting`, `permission`, `nobundle`, and `accounts`, and also `missing`,
  * `novault`, `newer`, and `foreign` for the review. The sign-in to Cloudflare comes back after 1.5
- * seconds: `?deploy=signinwait` leaves it waiting, `signinfail` fails it, and `expired` makes the
- * review find the sign-in expired until "Sign in again". `?lang` sets the language pref and the
+ * seconds: `?deploy=signinwait` leaves it waiting, `signinfail` fails it, `expired` makes the
+ * review find the sign-in expired until "Sign in again", and `expiredrun` ends it at the upload
+ * step. `?lang` sets the language pref and the
  * language of the sample data until the page reloads. Built with `--mode demo`, it is the
  * website's demo instead (see `VISITOR`), where the parameters still work. Nothing here is
  * secure; it never runs inside the Tauri app.

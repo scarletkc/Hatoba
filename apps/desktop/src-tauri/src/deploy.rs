@@ -130,3 +130,60 @@ impl Deployments {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deployment() -> Deployment {
+        let bundle = serde_json::json!({
+            "format": 1,
+            "version": "0.1.0",
+            "name": "hatoba-sync",
+            "compatibility_date": "2026-09-01",
+            "compatibility_flags": [],
+            "module": { "name": "index.js", "content": "export default { fetch() {} };" },
+            "migrations": [{ "name": "0001_init.sql", "sql": "CREATE TABLE meta (id INTEGER PRIMARY KEY);" }],
+            "d1": { "binding": "DB", "database_name": "hatoba" },
+            "ratelimit": { "name": "AUTH_LIMITER", "namespace_id": "1001", "limit": 10, "period": 60 },
+        });
+        let bundle = WorkerBundle::parse(&bundle.to_string()).expect("a bundle");
+        Deployment::new("an-api-token-for-the-registry", Arc::new(bundle)).expect("a deployment")
+    }
+
+    #[test]
+    fn a_vault_lock_ends_the_deployment_and_the_waiting_sign_in() {
+        let deployments = Deployments::default();
+        let handle = deployments.start(deployment());
+        let waiting = deployments.sign_in_started();
+
+        deployments.clear();
+
+        assert!(waiting.is_cancelled());
+        assert!(deployments.get(&handle).is_err());
+    }
+
+    #[test]
+    fn a_sign_in_that_finishes_after_a_vault_lock_starts_no_deployment() {
+        let deployments = Deployments::default();
+        let cancel = deployments.sign_in_started();
+        deployments.clear();
+
+        assert!(deployments.start_signed_in(deployment(), &cancel).is_err());
+        assert!(deployments.current().is_none());
+    }
+
+    #[test]
+    fn a_new_sign_in_replaces_the_one_that_waits() {
+        let deployments = Deployments::default();
+        let first = deployments.sign_in_started();
+        let second = deployments.sign_in_started();
+        assert!(first.is_cancelled());
+
+        assert!(deployments.start_signed_in(deployment(), &first).is_err());
+        let Ok(handle) = deployments.start_signed_in(deployment(), &second) else {
+            panic!("the second sign-in starts its deployment");
+        };
+        assert!(deployments.get(&handle).is_ok());
+    }
+}
