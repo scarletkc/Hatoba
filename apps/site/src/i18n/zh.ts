@@ -2,7 +2,7 @@ import type { Messages } from "./en";
 
 export const zh: Messages = {
   meta: {
-    description: "开源桌面 SSH 客户端，内置 AI 助手，并通过你自己的 Cloudflare 账户进行端到端加密同步",
+    description: "开源桌面 SSH 客户端，内置 AI 助手，并通过你自己的 Cloudflare 账户或服务器进行端到端加密同步",
     tagline: "内置 AI 与加密同步的开源 SSH 客户端",
     downloadTitle: "下载 Hatoba",
     downloadLead: (version) => `下载适用于 Windows、Linux 和 macOS 的 Hatoba ${version}。`,
@@ -44,11 +44,11 @@ export const zh: Messages = {
     alt: "AI 助手请求运行一条命令时的批准卡片",
   },
   sync: {
-    title: "通过你自己的 Cloudflare 账户同步",
-    body: "Hatoba 会把 Worker 和 D1 数据库部署到你的 Cloudflare 账户，然后在你的设备之间同步主机、密钥和 AI 对话。个人使用通常在免费套餐的额度之内。",
+    title: "通过你自己的 Cloudflare 账户或服务器同步",
+    body: "Hatoba 会把 Worker 和 D1 数据库部署到你的 Cloudflare 账户，然后在你的设备之间同步主机、密钥和 AI 对话。个人使用通常在免费套餐的额度之内。也可以用 Docker 在自己的机器上运行同一个同步服务器。",
     points: [
-      "端到端加密：数据离开设备前就已加密，Worker 和数据库里只有密文。",
-      "没有 Hatoba 服务器：同步完全在你的账户里运行。",
+      "端到端加密：数据离开设备前就已加密，同步服务器和它的数据库里只有密文。",
+      "没有 Hatoba 服务器：同步完全在你自己的 Cloudflare 账户里或服务器上运行。",
       "同步是可选的：不开启它，所有功能也都能离线使用。",
     ],
     alt: "云同步页面，显示连接方式、设备列表和加密说明",

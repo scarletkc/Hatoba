@@ -4,14 +4,14 @@
 
 # Hatoba
 
-**Open-source desktop SSH client with an AI assistant and end-to-end encrypted sync through your own Cloudflare account**
+**Open-source desktop SSH client with an AI assistant and end-to-end encrypted sync through your own Cloudflare account or server**
 
 [Website](https://hatoba.fog.moe) | [Download](https://hatoba.fog.moe/download/) | [Documentation](https://hatoba.fog.moe/docs/)
 
 [![Release](https://img.shields.io/github/v/release/scarletkc/Hatoba?include_prereleases&sort=semver&label=release&logo=github)](https://github.com/scarletkc/Hatoba/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/scarletkc/Hatoba/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/scarletkc/Hatoba/actions/workflows/ci.yml)
 [![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB?logo=tauri&logoColor=white)](https://v2.tauri.app/)
-[![Sync](https://img.shields.io/badge/sync-Cloudflare%20Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)](workers/sync/README.md)
+[![Sync](https://img.shields.io/badge/sync-Cloudflare%20%C2%B7%20Docker-F38020?logo=cloudflare&logoColor=white)](workers/sync/README.md)
 [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Mentioned in Awesome Rust](https://img.shields.io/badge/mentioned%20in-Awesome%20Rust-FC60A8?logo=awesomelists&logoColor=white)](https://github.com/rust-unofficial/awesome-rust#applications)
 [![Mentioned in Awesome Cloudflare](https://img.shields.io/badge/mentioned%20in-Awesome%20Cloudflare-FC60A8?logo=awesomelists&logoColor=white)](https://github.com/zhuima/awesome-cloudflare#%E5%85%B6%E4%BB%96)
@@ -25,10 +25,10 @@ between your devices, and puts an AI assistant beside each terminal.
 
 - **AI in every terminal.** The assistant reads the screen, runs commands, and
   edits files on the host, and you choose what it may do without asking.
-- **No Hatoba server.** Sync runs entirely in your Cloudflare account, so
-  nobody else holds your data.
+- **No Hatoba server.** Sync runs in your own Cloudflare account or on your own
+  server, so nobody else holds your data.
 - **End-to-end encrypted.** Everything is encrypted on your device before it
-  leaves, so a leaked Worker, D1 database, or even the whole Cloudflare account
+  leaves, so a leaked database, server, or even the whole Cloudflare account
   exposes only ciphertext.
 - **Local first.** Everything works offline, and sync is optional.
 - **At home on every platform.** Windows gets Snap Layouts, Mica, and Windows
