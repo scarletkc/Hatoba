@@ -1,14 +1,14 @@
 # Deploy the Hatoba sync Worker
 
-Hatoba's sync backend is a Worker (Hono) and a D1 database running in **your own Cloudflare account**, with no dependency on any official Hatoba server. One deployment serves one user (a single vault). The server stores only ciphertext and never sees the master password, `vault_key`, or any plaintext.
+Hatoba's sync backend is a Worker (Hono) and a D1 database running in **your own Cloudflare account**, or the same server [on your own machine with Docker](#self-host-with-docker), with no dependency on any official Hatoba server. One deployment serves one user (a single vault). The server stores only ciphertext and never sees the master password, `vault_key`, or any plaintext.
 
 This page covers deployment, upgrades, and maintenance. The API and server behavior are in [§6.2 of the architecture and requirements](../../docs/hatoba-spec.md#62-worker-api), the security properties in [§4.4 Threat model](../../docs/hatoba-spec.md#44-threat-model) and [§4.5 Data visible to the server](../../docs/hatoba-spec.md#45-data-visible-to-the-server), and local development and testing in the [development guide](../../docs/development.md#sync-worker).
 
 ## Before you start
 
-You need a Cloudflare account. The free plan works, and personal use usually stays within its limits.
+Deploying to Cloudflare needs a Cloudflare account. The free plan works, and personal use usually stays within its limits. To keep sync off Cloudflare, [self-host with Docker](#self-host-with-docker) instead.
 
-There are three ways to deploy:
+There are three ways to deploy to Cloudflare:
 
 - From Hatoba: in the Cloud Sync wizard, choose **Deploy a Worker from Hatoba**. It needs only a Cloudflare API token, which Hatoba uses while deploying and never stores. Hatoba creates the database, deploys the Worker, generates and later deletes the setup token, and connects to the Worker, so you need this page only for [maintenance](#maintenance). [§6.7 of the architecture and requirements](../../docs/hatoba-spec.md#67-in-app-deployment) describes each step.
 - [One-click deploy](#one-click-deploy) from the browser. It also needs a GitHub or GitLab account, where Cloudflare creates your own copy of this directory.
@@ -16,7 +16,7 @@ There are three ways to deploy:
 
 ## Setup token
 
-One-click deploy and wrangler ask for a setup token. It stops someone else from initializing a freshly deployed, unconfigured Worker before you do. It is a random string that only you know, so **use a strong random value**:
+One-click deploy, wrangler, and the self-hosted server ask for a setup token. It stops someone else from initializing a freshly deployed, unconfigured Worker before you do. It is a random string that only you know, so **use a strong random value**:
 
 ```sh
 # macOS / Linux / Git Bash
@@ -154,3 +154,68 @@ npx wrangler d1 export hatoba --remote --output hatoba-backup.sql
 ```
 
 The export holds only ciphertext, KDF parameters, and hashes, and a search finds no host name, password, or private key in it. This is also how you can check that the server holds only ciphertext.
+
+## Self-host with Docker
+
+The self-hosted server is the Worker's code running on Node.js, with SQLite in place of D1, so Hatoba syncs with it exactly as with a Worker. It needs a machine your devices can reach, Docker, and an HTTPS address: Hatoba uses plain HTTP only for `localhost`.
+
+### Run the server
+
+Generate a [setup token](#setup-token), then:
+
+```sh
+docker run -d --name hatoba-sync --restart unless-stopped -p 8080:8080 -v hatoba-sync:/data -e SETUP_TOKEN=<token> ghcr.io/scarletkc/hatoba-sync
+```
+
+The server listens on port 8080, keeps its database in the `hatoba-sync` volume, and applies new migrations when it starts. It reads these environment variables:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SETUP_TOKEN` | none | The setup token. Without it, `/v1/setup` returns `503 setup_token_not_configured`. |
+| `PORT` | `8080` | The port to listen on. |
+| `DATABASE_PATH` | `/data/hatoba-sync.db` | The SQLite database. |
+| `IP_HEADER` | none | The header in which your reverse proxy passes the client's address, such as `X-Forwarded-For`. `/v1/setup`, `/v1/login`, and `/v1/recover` allow 10 requests a minute per address; without this, every request counts as coming from the proxy. |
+
+### Put it behind HTTPS
+
+Any reverse proxy that serves HTTPS works. For example, Caddy gets a certificate for the domain by itself:
+
+```
+sync.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Caddy passes the client's address in `X-Forwarded-For`, so add `-e IP_HEADER=X-Forwarded-For` to the `docker run` command. When the proxy runs on the same machine, publish the port with `-p 127.0.0.1:8080:8080` so it is reachable only through the proxy.
+
+```sh
+curl https://sync.example.com/v1/health
+```
+
+A JSON response with `self_hosted` set to `true` and `initialized` set to `false` means the server is ready for the first device.
+
+### Connect Hatoba to the server
+
+In Hatoba, open **Cloud Sync** in the sidebar, choose **Connect a self-hosted server**, and enter the server's HTTPS URL and the setup token. The rest is as in [Connect Hatoba](#connect-hatoba).
+
+### Update the server
+
+Hatoba shows a notice when a newer server is available, and pauses sync when the server is too old for it. Recreate the container from the new image with the same command:
+
+```sh
+docker pull ghcr.io/scarletkc/hatoba-sync
+docker rm -f hatoba-sync
+docker run -d --name hatoba-sync ...   # The command from "Run the server"
+```
+
+The database stays in the volume. Once the vault is initialized, you can leave out `-e SETUP_TOKEN=<token>` when you recreate the container.
+
+### Back up and reset
+
+```sh
+docker stop hatoba-sync
+docker cp hatoba-sync:/data ./hatoba-backup   # The database and its journal files
+docker start hatoba-sync
+```
+
+As with D1, the backup holds only ciphertext, KDF parameters, and hashes. To discard the cloud vault, remove the container and its volume with `docker rm -f hatoba-sync` and `docker volume rm hatoba-sync`, then run the server again. Data on your devices is not affected.

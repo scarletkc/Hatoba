@@ -70,10 +70,10 @@ Run these in `workers/sync`:
 ```sh
 npm install
 npm run typecheck
-npm test               # Vitest, runs every API test on local workerd with a local D1
+npm test               # Vitest, runs every API test on local workerd with a local D1, then on Node with SQLite
 ```
 
-Each test starts with an empty local D1, and the migrations are applied when the test run starts.
+Each test starts with an empty local D1, and the migrations are applied when the test run starts. `npm run test:node` runs the second half alone: the same API tests against the self-hosted server's SQLite in place of D1, plus that server's own tests in `test/node`.
 
 For manual debugging:
 
@@ -85,13 +85,22 @@ npm run dev                           # http://localhost:8787
 
 Local `wrangler dev` has no `CF-Connecting-IP` header, so all requests share one rate limit counter.
 
+To run the self-hosted server instead, on http://localhost:8080 with its database in `hatoba-sync.db`:
+
+```sh
+npm run build:server
+SETUP_TOKEN=local-setup-token-0123456789 npm run start:server
+```
+
+`docker build -t hatoba-sync .` builds its image.
+
 ### In-app deployment
 
 `pnpm tauri build` packages the Worker for [in-app deployment](hatoba-spec.md#67-in-app-deployment) with `scripts/worker/bundle.mjs`, and `build.rs` embeds the package. Other builds, such as `pnpm tauri dev` and `cargo test`, embed the package from the last run of `pnpm worker:bundle`, and without one the deploy commands report that the build has no Worker bundle. Run it again after changing the Worker. `pnpm worker:bundle --no-install` skips `npm ci` and uses the dependencies already installed in `workers/sync`.
 
 ### Client and Worker integration
 
-`crates/hatoba-core/tests/worker_live.rs` syncs the Rust client with a real Worker running in `wrangler dev`, and is skipped unless `HATOBA_WORKER_URL` is set. The comment at the top of that file has the commands that start the Worker and run the test.
+`crates/hatoba-core/tests/worker_live.rs` syncs the Rust client with a real Worker running in `wrangler dev`, and is skipped unless `HATOBA_WORKER_URL` is set. The comment at the top of that file has the commands that start the Worker and run the test. The self-hosted server works in its place: start it with an empty database and point `HATOBA_WORKER_URL` at it.
 
 ### End-to-end smoke test
 

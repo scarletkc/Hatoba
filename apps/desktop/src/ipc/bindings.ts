@@ -2667,6 +2667,8 @@ export type WindowChromeEvent = {
 
 export type WorkerStatus = {
 	version: string,
+	/**  A self-hosted sync server: the app cannot deploy an update to it. */
+	self_hosted: boolean,
 	/**  `None` when this build has nothing newer and can sync with the Worker. */
 	update: WorkerUpdate | null,
 };

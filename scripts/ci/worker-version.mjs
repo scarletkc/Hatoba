@@ -1,5 +1,6 @@
-// Checks that a change to the sync Worker raises the Worker version (docs/hatoba-spec.md §6.7,
-// Versions). `node scripts/release/bump.mjs --worker` raises it.
+// Checks that a change to the sync Worker or the self-hosted sync server, which share one version,
+// raises the Worker version (docs/hatoba-spec.md §6.7, Versions). `node scripts/release/bump.mjs
+// --worker` raises it.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -8,8 +9,9 @@ import { ROOT, git, gitRaw, lsFiles, nulSeparated } from "../lib/git.mjs";
 import { WORKER_VERSION_FILES, compareVersions, nextVersion, readVersion } from "../release/version.mjs";
 
 const WORKER = "workers/sync";
-const INPUT_DIRS = [`${WORKER}/src`, `${WORKER}/migrations`];
+const INPUT_DIRS = [`${WORKER}/src`, `${WORKER}/migrations`, `${WORKER}/node`];
 const WRANGLER = `${WORKER}/wrangler.toml`;
+const DOCKERFILE = `${WORKER}/Dockerfile`;
 const PACKAGE = `${WORKER}/package.json`;
 const LOCK = `${WORKER}/package-lock.json`;
 const TSCONFIG = `${WORKER}/tsconfig.json`;
@@ -71,7 +73,7 @@ function bundlingOptions(text) {
  */
 function workerInputs(tree) {
   const inputs = new Map();
-  for (const path of [...INPUT_DIRS.flatMap((dir) => tree.list(dir)), WRANGLER]) {
+  for (const path of [...INPUT_DIRS.flatMap((dir) => tree.list(dir)), WRANGLER, DOCKERFILE]) {
     let contents = tree.read(path)?.replaceAll("\r\n", "\n") ?? null;
     const versionFile = versionFiles.get(path);
     if (contents !== null && versionFile) {

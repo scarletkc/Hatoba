@@ -467,6 +467,7 @@ impl SyncBackend for D1Backend {
             version: env!("CARGO_PKG_VERSION").into(),
             api: 1,
             initialized: !rows.rows.is_empty(),
+            self_hosted: false,
         })
     }
 

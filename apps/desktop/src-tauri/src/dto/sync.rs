@@ -76,6 +76,8 @@ pub enum WorkerUpdateKind {
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct WorkerStatus {
     pub version: String,
+    /// A self-hosted sync server: the app cannot deploy an update to it.
+    pub self_hosted: bool,
     /// `None` when this build has nothing newer and can sync with the Worker.
     pub update: Option<WorkerUpdate>,
 }

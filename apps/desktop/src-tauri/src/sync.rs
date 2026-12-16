@@ -41,6 +41,7 @@ pub enum Trigger {
 struct WorkerCheck {
     compat: WorkerCompat,
     version: String,
+    self_hosted: bool,
 }
 
 struct Inner {
@@ -258,6 +259,7 @@ async fn read_worker_health(st: &AppState, conn: &Connection) {
                 inner.worker = Some(WorkerCheck {
                     compat,
                     version: info.version,
+                    self_hosted: info.self_hosted,
                 });
             });
         }
@@ -398,11 +400,14 @@ pub fn status(app: &AppHandle) -> SyncStatus {
             inner.state,
             inner.message.clone(),
             inner.auto,
-            inner.worker.as_ref().map(|w| (w.compat, w.version.clone())),
+            inner
+                .worker
+                .as_ref()
+                .map(|w| (w.compat, w.version.clone(), w.self_hosted)),
             inner.too_large.clone(),
         )
     };
-    let worker = worker.map(|(compat, version)| {
+    let worker = worker.map(|(compat, version, self_hosted)| {
         let kind = match compat {
             WorkerCompat::Current => None,
             WorkerCompat::UpdateAvailable => Some(WorkerUpdateKind::Available),
@@ -418,7 +423,11 @@ pub fn status(app: &AppHandle) -> SyncStatus {
                 bundled,
             }
         });
-        WorkerStatus { version, update }
+        WorkerStatus {
+            version,
+            self_hosted,
+            update,
+        }
     });
     let (kind, endpoint, database) = match &config {
         None => (SyncKind::None, None, None),

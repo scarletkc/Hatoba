@@ -70,6 +70,7 @@ mod tests {
             version: version.into(),
             api,
             initialized: true,
+            self_hosted: false,
         }
     }
 

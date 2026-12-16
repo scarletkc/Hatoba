@@ -109,6 +109,8 @@ test("fails when the Worker changes without a version raise, and names each chan
       "workers/sync/wrangler.toml",
       'name = "hatoba-sync"\nmain = "src/index.ts"\ncompatibility_date = "2026-10-01"\n',
     ],
+    "the self-hosted server": ["workers/sync/node/server.ts", "export {};\n"],
+    "a new Dockerfile": ["workers/sync/Dockerfile", "FROM node:26-alpine\n"],
     "config.ts outside VERSION": [
       "workers/sync/src/config.ts",
       configTs("0.1.0").replace("API_VERSION = 1", "API_VERSION = 2"),
