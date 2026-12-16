@@ -442,7 +442,7 @@ impl SyncBackend for FakeBackend {
             protected_vault_key: m.protected_vault_key.clone(),
             recovery_vault_key: m.recovery_vault_key.clone(),
             seq: s.seq,
-            created_at: Some(m.created_at).filter(|_| !s.omit_created_at),
+            created_at: (!s.omit_created_at).then_some(m.created_at),
         })
     }
 
