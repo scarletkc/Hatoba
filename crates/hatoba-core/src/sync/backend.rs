@@ -19,6 +19,9 @@ pub struct ServerInfo {
     pub version: String,
     pub api: u32,
     pub initialized: bool,
+    /// The sync server runs on the user's own machine rather than on Cloudflare, so the app
+    /// cannot deploy an update to it.
+    pub self_hosted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

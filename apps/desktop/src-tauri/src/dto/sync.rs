@@ -48,6 +48,9 @@ pub struct SyncStatus {
     /// Worker mode: what the Worker's `/v1/health` last reported (§6.7, Upgrades). `None` until
     /// the Worker has answered.
     pub worker: Option<WorkerStatus>,
+    /// Worker mode with a self-hosted server, as its `/v1/health` last said: the app cannot deploy
+    /// an update to it.
+    pub self_hosted: bool,
     /// The items the last sync round could not upload because they are larger than sync accepts
     /// (§6.2). Empty while locked and until a round of this connection has finished.
     pub too_large: Vec<TooLargeItem>,

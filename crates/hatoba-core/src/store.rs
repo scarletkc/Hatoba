@@ -25,6 +25,8 @@ pub mod meta {
     pub const SYNC_CURSOR: &str = "sync_cursor";
     pub const SYNC_LAST_AT: &str = "sync_last_at";
     pub const WORKER_UPDATE_DISMISSED: &str = "worker_update_dismissed";
+    /// `"1"` once the configured sync server reported itself as self-hosted.
+    pub const SYNC_SELF_HOSTED: &str = "sync_self_hosted";
     pub const UNLOCK_FAILURES: &str = "unlock_failures";
     pub const UNLOCK_LAST_FAILURE_AT: &str = "unlock_last_failure_at";
     pub const LOCAL_PREFS: &str = "local_prefs";

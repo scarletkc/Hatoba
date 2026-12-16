@@ -2,7 +2,7 @@
 
 ## Short description
 
-Open-source SSH client with an AI assistant beside every terminal, an SFTP file panel, port forwarding, and optional end-to-end encrypted sync through your own Cloudflare account.
+Open-source SSH client with an AI assistant beside every terminal, an SFTP file panel, port forwarding, and optional end-to-end encrypted sync through your own Cloudflare account or server.
 
 ## Description
 
@@ -10,7 +10,7 @@ Hatoba keeps your servers, SSH keys, and terminal sessions in one window. Connec
 
 When something goes wrong, describe it to the AI assistant in the panel next to your terminal. It reads the screen, runs commands, and reads and edits files on the host to find the cause and fix it. You choose what it may do without asking: approve each command, edit it before it runs, or let Auto mode approve the safe ones. Every file it edits shows a diff that you can revert. The assistant’s replies come from generative AI models. To report an inappropriate reply, choose Report a Problem in Settings → About.
 
-Hosts and keys are kept in an encrypted vault on your device. Your master password unlocks it, and so can Windows Hello. Sync is optional: Hatoba deploys a Worker and a D1 database to your own Cloudflare account, and your data is encrypted before it leaves your device, so the cloud never sees its contents. Everything else works without it.
+Hosts and keys are kept in an encrypted vault on your device. Your master password unlocks it, and so can Windows Hello. Sync is optional: Hatoba deploys a Worker and a D1 database to your own Cloudflare account, or you run the same sync server on your own machine with Docker. Either way, your data is encrypted before it leaves your device, so the server never sees its contents. Everything else works without it.
 
 Hatoba is free and open source under the MIT license. Its interface is in English, Simplified Chinese, Traditional Chinese, and Japanese.
 
@@ -32,7 +32,7 @@ Hatoba is free and open source under the MIT license. Its interface is in Englis
 14. Ed25519, ECDSA, RSA, and ML-DSA hybrid keys, ssh-agent, and two-factor authentication
 15. Import OpenSSH, PEM, and PuTTY keys, or generate new ones
 16. Vault encrypted with AES-256-GCM, with a recovery code, auto-lock, and Windows Hello
-17. Optional end-to-end encrypted sync through your own Cloudflare account
+17. Optional end-to-end encrypted sync through your own Cloudflare account or server
 18. The hatoba command, which lets coding agents and scripts work on your saved hosts
 19. Mica and Snap Layouts on Windows 11
 

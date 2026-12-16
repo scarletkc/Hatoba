@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Chip, Icon, LinkButton } from "@hatoba/ui";
+import { Button, Chip, Icon, LinkButton, WordBreaks } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
@@ -30,6 +30,7 @@ export function MethodStep({
       recommended: true,
     },
     { value: "worker", title: t("sync.opt.worker"), desc: t("sync.opt.worker.desc"), icon: "plugs-connected" },
+    { value: "server", title: t("sync.opt.server"), desc: t("sync.opt.server.desc"), icon: "hard-drives" },
     { value: "d1", title: t("sync.opt.token"), desc: t("sync.opt.token.desc"), icon: "key" },
   ];
 
@@ -68,7 +69,9 @@ export function MethodStep({
                   {o.title}
                   {o.recommended && <Chip tone="accent">{t("sync.opt.recommended")}</Chip>}
                 </span>
-                <span className={s.optionDesc}>{o.desc}</span>
+                <span className={s.optionDesc}>
+                  <WordBreaks>{o.desc}</WordBreaks>
+                </span>
               </span>
               <Icon name={o.icon} className={s.optionIcon} />
             </button>

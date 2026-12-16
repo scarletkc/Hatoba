@@ -18,6 +18,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Enter your master password again | 請重新輸入主密碼 |
 | Sync error | 同步錯誤 |
 | Worker update required | 需要更新 Worker |
+| Server update required | 需要更新伺服器 |
 | Hatoba update required | 需要更新 Hatoba |
 | Resolved automatically, review pending | 已自動解決，等待檢視 |
 
@@ -31,6 +32,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Deploy a Worker from Hatoba | 從 Hatoba 部署 Worker |
 | Recommended | 建議 |
 | Connect a deployed Worker | 連線到已部署的 Worker |
+| Self-host the sync server | 自架同步伺服器 |
 | Use an API Token | 直接填寫 API 權杖 |
 | How is my data encrypted? | 資料如何加密？ |
 | Continue | 繼續 |
@@ -58,8 +60,10 @@ The labels that these files name in English, as the interface shows them in Trad
 | Restore from Cloud | 從雲端還原 |
 | Method | 連線方式 |
 | Sync Worker | 同步 Worker |
+| Self-Hosted Server | 自架伺服器 |
 | Direct D1 | D1 直接連線 |
 | Worker URL | Worker URL |
+| Server URL | 伺服器 URL |
 | Test Connection | 測試連線 |
 | Restore Vault | 還原保險庫 |
 
@@ -71,6 +75,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Connection | 連線 |
 | Endpoint | 端點 |
 | Worker Version | Worker 版本 |
+| Server Version | 伺服器版本 |
 | Database | 資料庫 |
 | Sync automatically | 自動同步 |
 | Devices | 裝置 |
@@ -152,7 +157,17 @@ The labels that these files name in English, as the interface shows them in Trad
 | Test Connection | 測試連線 |
 | Connected | 已連線 |
 
-### Method 3: Use an API Token (direct D1)
+### Method 3: Self-host the sync server
+
+| en | zh-TW |
+|---|---|
+| Run the Sync Server | 執行同步伺服器 |
+| Self-hosting guide | 自架說明 |
+| Server URL | 伺服器 URL |
+| Setup Token | Setup Token |
+| Test Connection | 測試連線 |
+
+### Method 4: Use an API Token (direct D1)
 
 | en | zh-TW |
 |---|---|
@@ -183,6 +198,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Upgrade steps | 升級步驟 |
 | Worker update required | 需要更新 Worker |
 | Hatoba update required | 需要更新 Hatoba |
+| Server update required | 需要更新伺服器 |
+| Server Version | 伺服器版本 |
 
 ## `references/troubleshooting-sync.md`
 
@@ -196,6 +213,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Enter your master password again | 請重新輸入主密碼 |
 | Sync error | 同步錯誤 |
 | Worker update required | 需要更新 Worker |
+| Server update required | 需要更新伺服器 |
 | Hatoba update required | 需要更新 Hatoba |
 | Sync is off | 未開啟雲端同步 |
 | Stored on this device only | 資料僅儲存在本機 |
@@ -203,6 +221,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Sync Now | 立即同步 |
 | Endpoint | 端點 |
 | Update Worker | 更新 Worker |
+| Upgrade steps | 升級步驟 |
 | Check for Updates | 檢查更新 |
 
 ### Messages
@@ -218,6 +237,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Cloud Sync is already on for this device. Disconnect it before joining another cloud vault. | 這台裝置已經開啟了雲端同步。要加入其他雲端保險庫，請先中斷雲端同步。 |
 | Connection failed. Check the URL and your network. | 連線失敗，請檢查位址和網路。 |
 | Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev. | 請輸入完整的 Worker 位址，例如 https://hatoba-sync.example.workers.dev。 |
+| Enter the full server address, e.g. https://sync.example.com. | 請輸入完整的伺服器位址，例如 https://sync.example.com。 |
 | Incorrect master password. | 主密碼不正確。 |
 | Cancelled. | 已取消。 |
 

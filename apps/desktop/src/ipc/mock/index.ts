@@ -33,7 +33,7 @@ import { version as appVersion } from "../../../package.json";
  *   ?manager=scoop | aur | other            (the package manager that installed Hatoba)
  *   ?deploy=fail | waiting | vault | foreign | nosub | accounts | permission | nobundle
  *   ?star=due
- *   ?worker=available | required | custom | app
+ *   ?worker=available | required | custom | app   ?selfhost=on
  *   ?ssh=timeout | refused | dns | unreachable | auth_failed | disconnected |
  *     proxy_unreachable | proxy_auth | proxy
  *   ?launch=<command line>                  ?cli=offpath | access | outdated
@@ -61,7 +61,9 @@ import { version as appVersion } from "../../../package.json";
  * 1234 until another is set; five wrong ones in a row turn it off until an unlock with the
  * master password. `?worker` shows a Worker update notice (§6.7, Upgrades): `available` on a
  * Worker the app deployed, `required` on one deployed another way (sync paused), `custom` on a
- * custom domain, and `app` for a Worker that needs a newer Hatoba. "Update Worker" honours
+ * custom domain, and `app` for a Worker that needs a newer Hatoba. `?selfhost=on` makes sync use a
+ * self-hosted server instead, also with `?worker`, whose notices then link to the guide;
+ * connecting to an address outside workers.dev does the same. "Update Worker" honours
  * `?deploy=fail`, `waiting`, `permission`, `nobundle`, and `accounts`, and also `missing`,
  * `novault`, `newer`, and `foreign` for the review. `?lang` sets the language pref and the
  * language of the sample data until the page reloads. Built with `--mode demo`, it is the
@@ -86,6 +88,7 @@ export function createMockApi(): HatobaApi {
   const deployDemo = q.get("deploy");
   const sshDemo = q.get("ssh");
   const workerDemo = q.get("worker");
+  const selfHostDemo = q.get("selfhost") === "on";
   let closeDemo = q.get("close") === "prompt";
   const version = VISITOR ? appVersion : "0.1.0-dev";
 
@@ -133,6 +136,7 @@ export function createMockApi(): HatobaApi {
     syncDemo,
     deployDemo,
     workerDemo,
+    selfHostDemo,
   });
   let dashboardStopAll = () => {};
   const { unlocked, needUnlocked, ...vaultApi } = createVaultMock({

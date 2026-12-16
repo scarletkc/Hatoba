@@ -6,7 +6,7 @@
 export const en = {
   meta: {
     description:
-      "Open-source desktop SSH client with an AI assistant and end-to-end encrypted sync through your own Cloudflare account",
+      "Open-source desktop SSH client with an AI assistant and end-to-end encrypted sync through your own Cloudflare account or server",
     tagline: "Open-source SSH client with AI and encrypted sync",
     downloadTitle: "Download Hatoba",
     downloadLead: (version: string) => `Download Hatoba ${version} for Windows, Linux, and macOS.`,
@@ -48,11 +48,11 @@ export const en = {
     alt: "The approval card for a command the assistant wants to run",
   },
   sync: {
-    title: "Sync through your own Cloudflare account",
-    body: "Hatoba deploys a Worker and a D1 database to your Cloudflare account, then keeps your hosts, keys, and AI conversations in sync between your devices. The free plan usually covers personal use.",
+    title: "Sync through your own Cloudflare account or server",
+    body: "Hatoba deploys a Worker and a D1 database to your Cloudflare account, then keeps your hosts, keys, and AI conversations in sync between your devices. The free plan usually covers personal use. Or run the same sync server on your own machine with Docker.",
     points: [
-      "End-to-end encrypted: data is encrypted on your device before it leaves, so the Worker and the database hold only ciphertext.",
-      "No Hatoba server: sync runs entirely in your account.",
+      "End-to-end encrypted: data is encrypted on your device before it leaves, so the sync server and its database hold only ciphertext.",
+      "No Hatoba server: sync runs entirely in your own Cloudflare account or on your own server.",
       "Optional: everything works offline without it.",
     ],
     alt: "The Cloud Sync page with the connection, the devices, and the encryption notice",

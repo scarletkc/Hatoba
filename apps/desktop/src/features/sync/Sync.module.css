@@ -109,10 +109,13 @@
   color: var(--orange);
 }
 
+/* <WordBreaks> leaves keep-all its breaks between CJK words. */
 .bannerText {
   flex: 1;
   min-width: 0;
   text-wrap: pretty;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* "Worker update available": news, not a warning */

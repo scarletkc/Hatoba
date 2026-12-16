@@ -130,17 +130,42 @@ impl Vault {
         }
     }
 
-    /// Clearing also resets the pull cursor.
+    /// Clearing also resets the pull cursor. Either way the server is no longer known to be
+    /// self-hosted until it answers again.
     pub fn set_sync_config(&mut self, config: Option<&SyncConfig>) -> Result<()> {
         match config {
-            Some(c) => self
-                .store
-                .set_meta(meta::SYNC_BACKEND, &serde_json::to_string(c)?),
+            Some(c) => {
+                let json = serde_json::to_string(c)?;
+                self.store.transaction(|tx| {
+                    tx.set_meta(meta::SYNC_BACKEND, &json)?;
+                    tx.delete_meta(meta::SYNC_SELF_HOSTED)
+                })
+            }
             None => self.store.transaction(|tx| {
                 tx.delete_meta(meta::SYNC_BACKEND)?;
                 tx.delete_meta(meta::SYNC_CURSOR)?;
-                tx.delete_meta(meta::SYNC_LAST_AT)
+                tx.delete_meta(meta::SYNC_LAST_AT)?;
+                tx.delete_meta(meta::SYNC_SELF_HOSTED)
             }),
+        }
+    }
+
+    /// The sync server's `/v1/health` last said it is self-hosted. Kept so the app names it
+    /// correctly before it answers again, such as when it starts offline.
+    #[must_use]
+    pub fn sync_self_hosted(&self) -> bool {
+        self.store
+            .get_meta(meta::SYNC_SELF_HOSTED)
+            .ok()
+            .flatten()
+            .is_some_and(|v| v == "1")
+    }
+
+    pub fn set_sync_self_hosted(&mut self, self_hosted: bool) -> Result<()> {
+        if self_hosted {
+            self.store.set_meta(meta::SYNC_SELF_HOSTED, "1")
+        } else {
+            self.store.delete_meta(meta::SYNC_SELF_HOSTED)
         }
     }
 
@@ -458,6 +483,23 @@ mod tests {
         vault.set_sync_config(None).unwrap();
         assert_eq!(vault.sync_config().unwrap(), None);
         assert_eq!(vault.sync_cursor(), 0);
+    }
+
+    #[test]
+    fn self_hosted_is_forgotten_with_the_sync_config() {
+        let (mut vault, _clock) = unlocked_vault();
+        let cfg = SyncConfig::Worker {
+            url: "https://sync.example.com".into(),
+            deployment: None,
+        };
+        vault.set_sync_config(Some(&cfg)).unwrap();
+        vault.set_sync_self_hosted(true).unwrap();
+        assert!(vault.sync_self_hosted());
+        vault.set_sync_config(Some(&cfg)).unwrap();
+        assert!(!vault.sync_self_hosted());
+        vault.set_sync_self_hosted(true).unwrap();
+        vault.set_sync_config(None).unwrap();
+        assert!(!vault.sync_self_hosted());
     }
 
     #[test]

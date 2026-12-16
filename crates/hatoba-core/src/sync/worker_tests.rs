@@ -60,7 +60,8 @@ async fn health_is_unauthenticated() {
             service: "hatoba-sync".into(),
             version: "0.1.0".into(),
             api: 1,
-            initialized: true
+            initialized: true,
+            self_hosted: false,
         }
     );
     let requests = server.received_requests().await.unwrap();
@@ -77,6 +78,20 @@ async fn health_is_unauthenticated() {
             .unwrap()
             .starts_with("hatoba-core/")
     );
+}
+
+#[tokio::test]
+async fn health_reports_a_self_hosted_server() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/v1/health"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "service": "hatoba-sync", "version": "0.1.6", "api": 1, "initialized": false,
+            "self_hosted": true
+        })))
+        .mount(&server)
+        .await;
+    assert!(backend(&server).health().await.unwrap().self_hosted);
 }
 
 #[tokio::test]
