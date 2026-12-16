@@ -24,7 +24,7 @@ use crate::error::{Error, Result};
 use crate::sync::http::{build_client, is_loopback_host, map_transport, read_body};
 
 /// Hatoba's OAuth client in Cloudflare. It is public: a desktop app cannot keep a secret.
-const CLIENT_ID: &str = "00000000000000000000000000000000";
+const CLIENT_ID: &str = "2905da1c900be6081db64adc87af0d7e";
 /// What steps 2 to 8 need and nothing else. `workers-scripts.edit`, which Cloudflare's dashboard
 /// offers as "Workers Edit", cannot create a Worker.
 const SCOPE: &str = "workers-scripts.write d1.write";
