@@ -124,7 +124,7 @@ each item → AES-256-GCM(vault_key)
 | The Cloudflare account, Worker, or D1 is stolen or exported | The attacker gets only ciphertext and KDF parameters and has to brute-force the master password through Argon2id |
 | Network man-in-the-middle | Traffic uses HTTPS. Even if that is broken, the content is ciphertext |
 | Maliciously modified Worker code | It cannot decrypt data, but it can delete data, roll it back to an older version, or deny service. Local copies are unaffected. There is no rollback detection |
-| The Cloudflare sign-in or API token used for in-app deployment leaks | Either can change or delete every Worker and D1 database in the accounts it reaches, including the sync data, and can replace the Worker with modified code (the row above). The app holds it only in memory during a deployment (§6.7) and never stores it, so a stolen device or local database does not expose it. A sign-in's access token ends within the hour, and the app revokes it when the deployment ends. An API token is safest with only the two permissions in §6.7, one account, and a short expiry, or deleted after the deployment |
+| The Cloudflare sign-in or API token used for in-app deployment leaks | Either can change or delete every Worker and D1 database in the accounts it reaches, including the sync data, and can replace the Worker with modified code (the row above). The app holds it only in memory during a deployment (§6.7) and never stores it, so a stolen device or local database does not expose it. A sign-in's access token is issued for an hour, and the app asks Cloudflare to revoke it when the deployment ends. The hour is what bounds a leaked one: Cloudflare does not apply a revocation everywhere at once (§6.7). An API token is safest with only the two permissions in §6.7, one account, and a short expiry, or deleted after the deployment |
 | A malicious Worker reads `auth_key` during sign-in | `enc_key` and `vault_key` cannot be derived from `auth_key` (the one-way derivation in §4.1) |
 | A malicious Worker returns weakened KDF parameters from `/v1/prelogin` | The client refuses to sign in, per the minimums in §4.1 |
 | Someone holds a valid full session token | They can change the master password (`PUT /v1/vault/password` does not ask for the old one). After losing a device, revoke it from another device and consider changing the master password |
@@ -407,7 +407,7 @@ The wizard offers the sign-in first. The app is a public OAuth client of Cloudfl
 
 - The flow is the authorization code grant with PKCE (S256) and a `state` value, without a client secret.
 - The app asks for the scopes `workers-scripts.write` and `d1.write` and for no refresh token. When the access token ends during a deployment, the user signs in again and the deployment continues with what it created.
-- The app revokes the access token when the deployment finishes, is cancelled, or the vault locks.
+- The access token is issued for an hour. The app asks Cloudflare to revoke it when the deployment finishes, is cancelled, or the vault locks. Cloudflare does not apply a revocation everywhere at once: its account and Workers endpoints refuse the token right away, while its D1 API can still accept it. So the revocation shortens the token's life where Cloudflare honors it, and the hour is what ends it.
 - The client is registered with the redirect `http://127.0.0.1:47823/callback`, and Cloudflare accepts any port of `127.0.0.1` for it. Its scopes can be set only through Cloudflare's API, not in the dashboard's form.
 
 #### API token
