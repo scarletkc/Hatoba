@@ -7,8 +7,8 @@ import { api } from "@/ipc/api";
 import type { HostView, KnownHostKeyView, KnownHostView } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { hostPort } from "@/lib/address";
+import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
-import { copyText } from "./clipboard";
 import { UsedHosts } from "./KeyDetail";
 import type { PageView } from "./KeysPage";
 import { hostKeyTypeLabel } from "./keyUtils";
@@ -98,10 +98,10 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
 
   const copyPublic = async (keys: KnownHostKeyView[]) => {
     try {
-      await copyText(keys.map((key) => key.public_key).join("\n"));
+      await writeClipboard(keys.map((key) => key.public_key).join("\n"));
       toast(t("btn.copied"), "success");
     } catch {
-      toast(t("err.internal"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

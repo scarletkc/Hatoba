@@ -56,7 +56,7 @@ export function ErrorCard({
       await writeClipboard(diagnosticsText(host ?? target, name, err, at ?? Date.now(), attempts));
       toast(t("terminal.err.diagCopied"), "success");
     } catch {
-      toast(t("terminal.clipboardDenied"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

@@ -114,7 +114,7 @@ export function EditMessage({
             e.preventDefault();
             readClipboard().then(
               (text) => text && insertText(text.replace(/\r\n?/g, "\n")),
-              () => toast(t("terminal.clipboardDenied"), "error"),
+              () => toast(t("clipboard.unavailable"), "error"),
             );
           } else if (e.key === "Escape") {
             e.preventDefault();

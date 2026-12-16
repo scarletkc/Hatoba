@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { DisclosureCaret, Icon, controlStyles } from "@hatoba/ui";
+import { DisclosureCaret, Icon, controlStyles, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
@@ -163,7 +163,7 @@ const CodeBlock = memo(function CodeBlock({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      /* the clipboard is unavailable; nothing to do */
+      toast(t("clipboard.unavailable"), "error");
     }
   };
   return (

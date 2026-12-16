@@ -112,7 +112,6 @@ export default defineMessages({
     "terminal.suggest.empty": "没有匹配的命令",
     "terminal.paste.more": "… 另有 {n} 行",
     "terminal.paste.confirm": "粘贴",
-    "terminal.clipboardDenied": "无法访问剪贴板。",
 
     "terminal.password.title": "输入 {name} 的密码",
     "terminal.password.body": "{target} 设置为“每次连接时询问”。",
@@ -339,7 +338,6 @@ export default defineMessages({
     "terminal.suggest.empty": "No matching commands",
     "terminal.paste.more": "… {n} more lines",
     "terminal.paste.confirm": "Paste",
-    "terminal.clipboardDenied": "Can’t access the clipboard.",
 
     "terminal.password.title": "Enter the password for {name}",
     "terminal.password.body": "{target} is set to ask every time.",
@@ -575,7 +573,6 @@ export default defineMessages({
     "terminal.suggest.empty": "一致するコマンドはありません",
     "terminal.paste.more": "… ほか {n} 行",
     "terminal.paste.confirm": "貼り付け",
-    "terminal.clipboardDenied": "クリップボードにアクセスできません。",
 
     "terminal.password.title": "{name} のパスワードを入力",
     "terminal.password.body": "{target} は「毎回確認」に設定されています。",
@@ -801,7 +798,6 @@ export default defineMessages({
     "terminal.suggest.empty": "沒有符合的命令",
     "terminal.paste.more": "… 另有 {n} 行",
     "terminal.paste.confirm": "貼上",
-    "terminal.clipboardDenied": "無法存取剪貼簿。",
 
     "terminal.password.title": "輸入 {name} 的密碼",
     "terminal.password.body": "{target} 設定為「每次連線時詢問」。",

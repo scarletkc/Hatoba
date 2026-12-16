@@ -6,8 +6,11 @@ import type { CliCommandView } from "@/ipc/types";
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
-const copyText = vi.fn(async () => {});
-vi.mock("@/features/keys/clipboard", () => ({ copyText }));
+const writeClipboard = vi.hoisted(() => vi.fn(async (_text: string) => {}));
+vi.mock("@/lib/clipboard", async (importActual) => ({
+  ...(await importActual<typeof import("@/lib/clipboard")>()),
+  writeClipboard,
+}));
 
 const cliCommandGet = vi.fn<() => Promise<CliCommandView>>();
 vi.mock("@/ipc/api", async (importOriginal) => {
@@ -33,7 +36,7 @@ afterEach(() => {
   act(() => unmount?.());
   unmount = null;
   cliCommandGet.mockReset();
-  copyText.mockClear();
+  writeClipboard.mockClear();
 });
 
 function renderGeneralPane() {
@@ -103,6 +106,6 @@ describe("GeneralPane skill row", () => {
     await act(async () => {
       copyButton?.click();
     });
-    expect(copyText).toHaveBeenCalledWith("npx skills update hatoba-cli -g");
+    expect(writeClipboard).toHaveBeenCalledWith("npx skills update hatoba-cli -g");
   });
 });
