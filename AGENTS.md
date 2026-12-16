@@ -34,7 +34,7 @@ Read a guide before you start a task it covers:
   model reads, such as the system prompt (`crates/hatoba-ai/src/tools/prompt.rs`) and the tools'
   descriptions and schemas (`defs.rs` beside it).
 - [Pull requests](docs/house-rules/pull-requests.md): opening, updating or merging a pull request,
-  and answering its reviews.
+  answering its reviews, and posting any comment on GitHub.
 
 ## Branches and commits
 
@@ -92,7 +92,8 @@ the owner to judge, or a menu of options. When the owner asks "is this reasonabl
 others do?", check comparable apps and come back with a decision.
 
 Fix a small problem you find outside the change along with it, and say what you fixed in the same
-line. Report a larger one and leave it alone.
+line. Report a larger one and leave it alone. A problem that belongs to another open pull request of
+the owner's goes there as a comment.
 
 Ask the owner first about positioning copy and anything published under the owner's name, about
 departing from what comparable apps do in either direction, and about product scope: adding or

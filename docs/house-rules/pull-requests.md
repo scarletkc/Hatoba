@@ -26,8 +26,7 @@ merge, not the bots.
   nothing can produce.
 - Decline the rest: reply in the thread with the reason, then resolve it.
 - After a round of fixes, ask for one more `@codex review` at most.
-- Comments you post on GitHub are the owner's words: first person, no AI footer. A problem that
-  belongs to another open pull request of the owner's goes there as a comment.
+- Comments you post on GitHub are the owner's words: first person, no AI footer.
 - Moving code reopens a CodeQL alert that was dismissed at the old path. Ask the owner to dismiss the
   new one with the old reason.
 
