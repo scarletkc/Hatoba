@@ -41,7 +41,6 @@ pub enum Trigger {
 struct WorkerCheck {
     compat: WorkerCompat,
     version: String,
-    self_hosted: bool,
 }
 
 struct Inner {
@@ -255,13 +254,18 @@ async fn read_worker_health(st: &AppState, conn: &Connection) {
         Ok(info) => {
             let compat = worker_compat(&info, bundled_version().as_deref());
             tracing::info!(version = %info.version, api = info.api, ?compat, "worker health");
-            st.sync.update_for(conn, |inner| {
+            let current = st.sync.update_for(conn, |inner| {
                 inner.worker = Some(WorkerCheck {
                     compat,
                     version: info.version,
-                    self_hosted: info.self_hosted,
                 });
             });
+            let mut vault = st.vault();
+            if current && vault.sync_self_hosted() != info.self_hosted {
+                if let Err(e) = vault.set_sync_self_hosted(info.self_hosted) {
+                    tracing::warn!("could not save whether the sync server is self-hosted: {}", e.code());
+                }
+            }
         }
         Err(e) => tracing::info!("worker health check failed: {}", e.code()),
     }
@@ -400,14 +404,11 @@ pub fn status(app: &AppHandle) -> SyncStatus {
             inner.state,
             inner.message.clone(),
             inner.auto,
-            inner
-                .worker
-                .as_ref()
-                .map(|w| (w.compat, w.version.clone(), w.self_hosted)),
+            inner.worker.as_ref().map(|w| (w.compat, w.version.clone())),
             inner.too_large.clone(),
         )
     };
-    let worker = worker.map(|(compat, version, self_hosted)| {
+    let worker = worker.map(|(compat, version)| {
         let kind = match compat {
             WorkerCompat::Current => None,
             WorkerCompat::UpdateAvailable => Some(WorkerUpdateKind::Available),
@@ -423,11 +424,7 @@ pub fn status(app: &AppHandle) -> SyncStatus {
                 bundled,
             }
         });
-        WorkerStatus {
-            version,
-            self_hosted,
-            update,
-        }
+        WorkerStatus { version, update }
     });
     let (kind, endpoint, database) = match &config {
         None => (SyncKind::None, None, None),
@@ -487,6 +484,7 @@ pub fn status(app: &AppHandle) -> SyncStatus {
         message,
         counts,
         worker,
+        self_hosted: kind == SyncKind::Worker && vault.sync_self_hosted(),
         too_large,
     }
 }

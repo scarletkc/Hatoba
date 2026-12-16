@@ -66,6 +66,7 @@ export default defineMessages({
 
     "sync.footer.synced": "已同步",
     "sync.footer.synced_sub": "{time} · Cloudflare D1",
+    "sync.footer.synced_sub_server": "{time} · 自托管服务器",
     "sync.footer.syncing": "正在同步…",
     "sync.footer.syncing_sub": "上传 {n} 项更改",
     "sync.footer.syncing_sub_idle": "正在检查更新",
@@ -79,6 +80,7 @@ export default defineMessages({
     "sync.footer.error": "同步出错",
     "sync.footer.error_sub": "将自动重试",
     "sync.footer.workerUpdate": "需要更新 Worker",
+    "sync.footer.serverUpdate": "需要更新服务器",
     "sync.footer.appUpdate": "需要更新 Hatoba",
     "sync.footer.paused_sub": "同步已暂停 · {n} 项更改待上传",
     "sync.footer.paused_sub_none": "同步已暂停",
@@ -233,6 +235,7 @@ export default defineMessages({
 
     "sync.footer.synced": "Synced",
     "sync.footer.synced_sub": "{time} · Cloudflare D1",
+    "sync.footer.synced_sub_server": "{time} · Self-hosted server",
     "sync.footer.syncing": "Syncing…",
     "sync.footer.syncing_sub": "Uploading {n} changes",
     "sync.footer.syncing_sub_one": "Uploading 1 change",
@@ -249,6 +252,7 @@ export default defineMessages({
     "sync.footer.error": "Sync error",
     "sync.footer.error_sub": "Will retry automatically",
     "sync.footer.workerUpdate": "Worker update required",
+    "sync.footer.serverUpdate": "Server update required",
     "sync.footer.appUpdate": "Hatoba update required",
     "sync.footer.paused_sub": "Sync paused · {n} changes pending",
     "sync.footer.paused_sub_one": "Sync paused · 1 change pending",
@@ -419,6 +423,7 @@ export default defineMessages({
 
     "sync.footer.synced": "同期済み",
     "sync.footer.synced_sub": "{time} · Cloudflare D1",
+    "sync.footer.synced_sub_server": "{time} · セルフホストサーバー",
     "sync.footer.syncing": "同期中…",
     "sync.footer.syncing_sub": "{n} 件の変更をアップロード中",
     "sync.footer.syncing_sub_idle": "更新を確認中",
@@ -432,6 +437,7 @@ export default defineMessages({
     "sync.footer.error": "同期エラー",
     "sync.footer.error_sub": "自動的に再試行します",
     "sync.footer.workerUpdate": "Worker の更新が必要",
+    "sync.footer.serverUpdate": "サーバーの更新が必要",
     "sync.footer.appUpdate": "Hatoba の更新が必要",
     "sync.footer.paused_sub": "同期を一時停止中 · {n} 件の変更が未送信",
     "sync.footer.paused_sub_none": "同期を一時停止中",
@@ -601,6 +607,7 @@ export default defineMessages({
 
     "sync.footer.synced": "已同步",
     "sync.footer.synced_sub": "{time} · Cloudflare D1",
+    "sync.footer.synced_sub_server": "{time} · 自架伺服器",
     "sync.footer.syncing": "正在同步…",
     "sync.footer.syncing_sub": "上傳 {n} 項變更",
     "sync.footer.syncing_sub_idle": "正在檢查更新",
@@ -614,6 +621,7 @@ export default defineMessages({
     "sync.footer.error": "同步錯誤",
     "sync.footer.error_sub": "將自動重試",
     "sync.footer.workerUpdate": "需要更新 Worker",
+    "sync.footer.serverUpdate": "需要更新伺服器",
     "sync.footer.appUpdate": "需要更新 Hatoba",
     "sync.footer.paused_sub": "同步已暫停 · {n} 項變更待上傳",
     "sync.footer.paused_sub_none": "同步已暫停",

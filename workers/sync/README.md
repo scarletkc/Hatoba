@@ -196,7 +196,7 @@ A JSON response with `self_hosted` set to `true` and `initialized` set to `false
 
 ### Connect Hatoba to the server
 
-In Hatoba, open **Cloud Sync** in the sidebar, choose **Connect a self-hosted server**, and enter the server's HTTPS URL and the setup token. The rest is as in [Connect Hatoba](#connect-hatoba).
+In Hatoba, open **Cloud Sync** in the sidebar, choose **Self-host the sync server**, and enter the server's HTTPS URL and the setup token. The rest is as in [Connect Hatoba](#connect-hatoba).
 
 ### Update the server
 

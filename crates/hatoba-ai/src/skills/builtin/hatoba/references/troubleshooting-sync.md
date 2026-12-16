@@ -10,11 +10,12 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 
 | State | What it means | What to do |
 |---|---|---|
-| Offline | The Worker (or Cloudflare) can't be reached | Check the network and the Worker URL (**Endpoint** on the status page). A network that needs a proxy needs it in **Proxy for Hatoba** (Settings → Proxies). It retries by itself; **Sync Now** retries at once |
+| Offline | The Worker, the self-hosted server or Cloudflare can't be reached | Check the network and the Worker or server URL (**Endpoint** on the status page). For a self-hosted server, check that it runs and that its HTTPS reverse proxy answers. A network that needs a proxy needs it in **Proxy for Hatoba** (Settings → Proxies). It retries by itself; **Sync Now** retries at once |
 | Signed out | The session expired or was revoked (another device pressed **Remove** on this one, or the master password changed) | Enter the master password under **Sign In Again** on the status page |
 | Sync error | A sync round failed; the page shows the message | Read the message below; it retries automatically |
 | Worker update required | The Worker is too old for this Hatoba | **Update Worker**; see `references/sync-worker.md` |
-| Hatoba update required | The Worker is newer than this Hatoba supports | Update Hatoba: Settings → About → **Check for Updates** |
+| Server update required | The self-hosted server is too old for this Hatoba | Update it by the **Upgrade steps** in the self-hosting guide; see `references/sync-worker.md` |
+| Hatoba update required | The Worker or server is newer than this Hatoba supports | Update Hatoba: Settings → About → **Check for Updates** |
 | Sync is off | No sync configured on this device | Set it up under **Cloud Sync** |
 
 ## Messages
@@ -28,15 +29,16 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 - "Cloud Sync is already on for this device. Disconnect it before joining another cloud vault."
 - "Connection failed. Check the URL and your network."
 - "Enter the full Worker address, e.g. https://hatoba-sync.example.workers.dev."
+- "Enter the full server address, e.g. https://sync.example.com."
 - "Incorrect master password."
 - "Cancelled."
 
-- "The cloud already holds a vault…" appears when the Worker or database got a vault after step 2 checked it (for example another device set it up at the same moment). Go back to step 2 and connect again: it then offers to join that vault (`references/sync.md`, "Join a cloud vault").
-- "The cloud has no vault yet…" appears when restoring from a Worker or database that was never set up. Set sync up first on the device that has the data.
+- "The cloud already holds a vault…" appears when the Worker, server or database got a vault after step 2 checked it (for example another device set it up at the same moment). Go back to step 2 and connect again: it then offers to join that vault (`references/sync.md`, "Join a cloud vault").
+- "The cloud has no vault yet…" appears when restoring from a Worker, server or database that was never set up. Set sync up first on the device that has the data.
 - "Another Cloud Sync setup is still running…" appears when a setup or join started earlier has not finished, for example one left running in the background by closing the wizard. Only one runs at a time. Wait for it; the status page then shows the result.
 - "Cloud Sync is already on for this device…" appears when joining a cloud vault while this device already syncs, for example because an earlier setup finished in the meantime. To move the device to another cloud vault, use **Disconnect** on the status page first, then join.
 - "Incorrect master password." during setup or restore: enter the master password of the vault that was uploaded, not a new one. If it changed on another device, use the new one. When joining a cloud vault, it is the cloud vault's master password, not this device's.
-- For a Worker URL, use the full address including `https://`. A quick check is opening `<Worker URL>/v1/health` in a browser: it should return JSON with `"service": "hatoba-sync"`, a `version`, and `initialized`.
+- For a Worker or server URL, use the full address including `https://`; plain `http://` works only for `localhost`. A quick check is opening `<URL>/v1/health` in a browser: it should return JSON with `"service": "hatoba-sync"`, a `version`, and `initialized`.
 
 ## An item too large to sync
 
@@ -84,4 +86,4 @@ Other labels: **Restore from Cloud**, **Check the token and account**, **Look fo
 
 ## Still not solved
 
-If the problem is not covered here and looks like a bug, use the feedback path in SKILL.md ("Project, feedback and newer information"): **Report a Problem** in Settings → About opens GitHub's bug report form (say whether sync uses a Worker or direct D1, and the Worker's version from `/v1/health`). Offer to draft the text, remind the user to leave out Worker URLs they consider private, tokens, keys, passwords and recovery codes, and let the user submit it.
+If the problem is not covered here and looks like a bug, use the feedback path in SKILL.md ("Project, feedback and newer information"): **Report a Problem** in Settings → About opens GitHub's bug report form (say whether sync uses a Worker, a self-hosted server or direct D1, and the version from `/v1/health`). Offer to draft the text, remind the user to leave out Worker or server URLs they consider private, tokens, keys, passwords and recovery codes, and let the user submit it.

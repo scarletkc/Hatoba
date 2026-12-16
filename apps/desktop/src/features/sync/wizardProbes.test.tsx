@@ -106,6 +106,38 @@ describe("Worker step", () => {
   });
 });
 
+describe("Self-hosted server step", () => {
+  it("shows the docker command and connects to the server as a Worker", async () => {
+    const next: { config: SyncConfigInput; join: boolean }[] = [];
+    function Wizard() {
+      const [state, setState] = useState(EMPTY_WORKER);
+      return (
+        <WorkerStep
+          server
+          form={state}
+          update={(p) => setState((f) => ({ ...f, ...p }))}
+          onBack={() => {}}
+          onNext={(config, join) => next.push({ config, join })}
+        />
+      );
+    }
+    act(() => root!.render(<Wizard />));
+    expect(host!.textContent).toContain("ghcr.io/scarletkc/hatoba-sync");
+    expect(host!.textContent).not.toMatch(/wrangler|Cloudflare/);
+
+    const [url, token] = [...host!.querySelectorAll<HTMLInputElement>("input")];
+    type(url, "sync.example.com");
+    type(token, "setup-token");
+    act(() => button(/测试连接|Test Connection/).click());
+    const config = { kind: "worker", url: "https://sync.example.com", setup_token: "setup-token" };
+    expect(calls.map((c) => c.config)).toEqual([config]);
+
+    await answer(0, result(false));
+    act(() => button(/^(继续|Continue)$/).click());
+    expect(next).toEqual([{ config, join: false }]);
+  });
+});
+
 describe("D1 step", () => {
   let form: D1Form = EMPTY_D1;
   function Wizard({ shown = true }: { shown?: boolean }) {

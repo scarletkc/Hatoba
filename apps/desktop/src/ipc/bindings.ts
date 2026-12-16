@@ -2408,6 +2408,11 @@ export type SyncStatus = {
 	 */
 	worker: WorkerStatus | null,
 	/**
+	 *  Worker mode with a self-hosted server, as its `/v1/health` last said: the app cannot deploy
+	 *  an update to it.
+	 */
+	self_hosted: boolean,
+	/**
 	 *  The items the last sync round could not upload because they are larger than sync accepts
 	 *  (§6.2). Empty while locked and until a round of this connection has finished.
 	 */
@@ -2667,8 +2672,6 @@ export type WindowChromeEvent = {
 
 export type WorkerStatus = {
 	version: string,
-	/**  A self-hosted sync server: the app cannot deploy an update to it. */
-	self_hosted: boolean,
 	/**  `None` when this build has nothing newer and can sync with the Worker. */
 	update: WorkerUpdate | null,
 };

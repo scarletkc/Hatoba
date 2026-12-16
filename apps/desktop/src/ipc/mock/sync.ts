@@ -47,8 +47,9 @@ export function createSyncMock(ctx: {
   syncDemo: string | null;
   deployDemo: string | null;
   workerDemo: string | null;
+  selfHostDemo: boolean;
 }): SyncMock {
-  const { state, emit, id, demo, syncDemo, deployDemo, workerDemo } = ctx;
+  const { state, emit, id, demo, syncDemo, deployDemo, workerDemo, selfHostDemo } = ctx;
 
   let conflicts = syncDemo === "conflict" ? [...D.CONFLICTS] : [];
   let devices = [...D.DEVICES];
@@ -58,6 +59,20 @@ export function createSyncMock(ctx: {
     null;
 
   function makeSync(): SyncStatus {
+    const s = demoSync();
+    return selfHostDemo && s.kind === "worker" ? selfHosted(s) : s;
+  }
+
+  function selfHosted(s: SyncStatus): SyncStatus {
+    return {
+      ...s,
+      endpoint: s.endpoint?.endsWith(".workers.dev") ? "sync.example.com" : s.endpoint,
+      database: null,
+      self_hosted: true,
+    };
+  }
+
+  function demoSync(): SyncStatus {
     const s = D.syncStatus();
     if (demo === "empty" || syncDemo === "none")
       return {
@@ -88,7 +103,10 @@ export function createSyncMock(ctx: {
     if (workerDemo === "available")
       return {
         ...s,
-        worker: { version: "0.1.0", update: { kind: "available", bundled: D.BUNDLED_WORKER, dismissed: false } },
+        worker: {
+          version: "0.1.0",
+          update: { kind: "available", bundled: D.BUNDLED_WORKER, dismissed: false },
+        },
       };
     if (workerDemo === "required" || workerDemo === "custom")
       return {
@@ -110,7 +128,10 @@ export function createSyncMock(ctx: {
         ...s,
         state: "paused",
         pending: 3,
-        worker: { version: "1.0.0", update: { kind: "app_required", bundled: D.BUNDLED_WORKER, dismissed: false } },
+        worker: {
+          version: "1.0.0",
+          update: { kind: "app_required", bundled: D.BUNDLED_WORKER, dismissed: false },
+        },
       };
     return s;
   }
@@ -134,7 +155,10 @@ export function createSyncMock(ctx: {
   function upgraded() {
     const paused = sync.state === "paused";
     const gen = syncGen;
-    setSync({ worker: { version: D.BUNDLED_WORKER, update: null }, state: paused ? "syncing" : sync.state });
+    setSync({
+      worker: { version: D.BUNDLED_WORKER, update: null },
+      state: paused ? "syncing" : sync.state,
+    });
     if (paused)
       setTimeout(() => {
         if (syncGen === gen) setSync({ state: "idle", pending: 0, last_synced_at: Date.now() });
@@ -153,7 +177,7 @@ export function createSyncMock(ctx: {
   });
 
   function configuredSync(config: SyncConfigInput): SyncStatus {
-    return {
+    const s: SyncStatus = {
       ...D.syncStatus(),
       kind: config.kind,
       endpoint: config.kind === "worker" ? config.url.replace(/^https?:\/\//, "") : null,
@@ -162,6 +186,10 @@ export function createSyncMock(ctx: {
       counts: itemCounts(),
       ...(config.kind === "d1" && { worker: null }),
     };
+    if (config.kind !== "worker") return s;
+    // /v1/health tells the real app; here any address outside workers.dev is a self-hosted server.
+    const workersDev = /^https?:\/\/[^/]+\.workers\.dev(\/|$)/i.test(config.url);
+    return selfHostDemo || !workersDev ? selfHosted(s) : s;
   }
 
   return {
@@ -178,6 +206,7 @@ export function createSyncMock(ctx: {
         last_synced_at: null,
         counts: null,
         worker: null,
+        self_hosted: false,
       };
     },
     resetRestored: (config) => {
@@ -279,6 +308,7 @@ export function createSyncMock(ctx: {
         counts: null,
         conflicts: 0,
         worker: null,
+        self_hosted: false,
       };
       emit("sync://status", sync);
     },

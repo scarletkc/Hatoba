@@ -9,7 +9,8 @@ import type { SyncConfigInput } from "@/ipc/types";
 import { WizardCard } from "./WizardCard";
 import s from "./RestoreVault.module.css";
 
-type Method = "worker" | "d1";
+/** `server` is a self-hosted sync server, reached like a Worker. */
+type Method = "worker" | "server" | "d1";
 type TestStatus = { state: "idle" } | { state: "running" } | { state: "ok" | "warn" | "error"; text: string };
 
 function normalizeWorkerUrl(raw: string): string | null {
@@ -48,11 +49,12 @@ export function RestoreConnect({
     setUrlError(null);
   };
 
+  const byUrl = method !== "d1";
   const buildConfig = (): SyncConfigInput | null => {
-    if (method === "worker") {
+    if (byUrl) {
       const normalized = normalizeWorkerUrl(url);
       if (!normalized) {
-        setUrlError(t("vault.restore.badUrl"));
+        setUrlError(t(method === "server" ? "vault.restore.badServerUrl" : "vault.restore.badUrl"));
         return null;
       }
       return { kind: "worker", url: normalized, setup_token: null };
@@ -61,10 +63,9 @@ export function RestoreConnect({
     return { kind: "d1", account_id: accountId.trim(), database_id: databaseId.trim(), api_token: apiToken.trim() };
   };
 
-  const filled =
-    method === "worker"
-      ? url.trim() !== ""
-      : accountId.trim() !== "" && databaseId.trim() !== "" && apiToken.trim() !== "";
+  const filled = byUrl
+    ? url.trim() !== ""
+    : accountId.trim() !== "" && databaseId.trim() !== "" && apiToken.trim() !== "";
   const ready = status.state === "ok";
 
   const test = async () => {
@@ -120,15 +121,16 @@ export function RestoreConnect({
           }}
           options={[
             { value: "worker", label: t("vault.restore.worker"), icon: "cloud-arrow-up" },
+            { value: "server", label: t("vault.restore.server"), icon: "hard-drives" },
             { value: "d1", label: t("vault.restore.d1"), icon: "database" },
           ]}
         />
       </div>
 
-      {method === "worker" ? (
+      {byUrl ? (
         <div className={s.field}>
           <label className={s.label} htmlFor="restore-url">
-            {t("vault.restore.workerUrl")}
+            {t(method === "server" ? "vault.restore.serverUrl" : "vault.restore.workerUrl")}
           </label>
           <TextField
             id="restore-url"
@@ -136,7 +138,9 @@ export function RestoreConnect({
             mono
             autoFocus
             inputMode="url"
-            placeholder={t("vault.restore.workerUrlPlaceholder")}
+            placeholder={t(
+              method === "server" ? "vault.restore.serverUrlPlaceholder" : "vault.restore.workerUrlPlaceholder",
+            )}
             value={url}
             invalid={!!urlError}
             trailing={

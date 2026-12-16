@@ -536,6 +536,7 @@ export function syncStatus(): SyncStatus {
     message: null,
     counts: { hosts: HOSTS.length, keys: KEYS.length, groups: GROUPS.length },
     worker: { version: BUNDLED_WORKER, update: null },
+    self_hosted: false,
     too_large: [],
   };
 }

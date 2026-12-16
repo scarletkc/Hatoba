@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Icon } from "@hatoba/ui";
+import { Icon, WordBreaks } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import s from "./Wizard.module.css";
@@ -56,7 +56,11 @@ export function WizardTitle({ title, body }: { title: ReactNode; body?: ReactNod
   return (
     <div>
       <h2 className={s.title}>{title}</h2>
-      {body && <p className={s.subtitle}>{body}</p>}
+      {body && (
+        <p className={s.subtitle}>
+          <WordBreaks>{body}</WordBreaks>
+        </p>
+      )}
     </div>
   );
 }
