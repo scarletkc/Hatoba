@@ -46,14 +46,3 @@ export async function readClipboard(): Promise<string> {
   }
   return navigator.clipboard.readText();
 }
-
-/** Only http(s) links are ever opened. */
-export async function openExternal(uri: string): Promise<void> {
-  if (!/^https?:\/\//i.test(uri)) return;
-  if (isTauri()) {
-    const { openUrl } = await import("@tauri-apps/plugin-opener");
-    await openUrl(uri);
-    return;
-  }
-  window.open(uri, "_blank", "noopener,noreferrer");
-}
