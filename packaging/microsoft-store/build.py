@@ -75,10 +75,11 @@ class Shared:
 
 
 def rel(path):
+    path = Path(path).resolve()
     try:
-        return Path(path).resolve().relative_to(ROOT).as_posix()
+        return path.relative_to(ROOT).as_posix()
     except ValueError:
-        return str(path)
+        return path.as_posix()
 
 
 def plain(text, where):
@@ -366,13 +367,17 @@ def build(here=HERE, root=ROOT):
         raise ListingError("Two images would get the same file name in the folder")
 
     rows = [header] + [[field, kind, *(values[COLUMNS[name]].get(field, "") for name in header[2:])] for field, kind in fields]
+    data = encode(rows)
+    if list(csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""))) != rows:
+        raise ListingError("Hatoba.csv doesn't read back as the rows it was written from")
+    return Build(csv=data, images=images)
+
+
+def encode(rows):
+    """Writes CSV as Partner Center's export is: UTF-8 with a BOM, LF, and no line break after the last row."""
     buffer = io.StringIO()
     csv.writer(buffer, lineterminator="\n").writerows(rows)
-    # template.csv has no line break after its last row.
-    text = buffer.getvalue()[:-1]
-    if list(csv.reader(io.StringIO(text, newline=""))) != rows:
-        raise ListingError("Hatoba.csv doesn't read back as the rows it was written from")
-    return Build(csv=text.encode("utf-8-sig"), images=images)
+    return buffer.getvalue()[:-1].encode("utf-8-sig")
 
 
 def write(result, out, here=HERE):
