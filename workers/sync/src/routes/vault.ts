@@ -10,7 +10,7 @@ export const vaultRoutes = new Hono<AppEnv>();
 
 vaultRoutes.get("/vault", requireSession(), async (c) => {
   const meta = await c.env.DB.prepare(
-    `SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq
+    `SELECT schema_version, kdf_salt, kdf_params, protected_vault_key, recovery_vault_key, seq, created_at
      FROM meta WHERE id = 1`,
   ).first<{
     schema_version: number;
@@ -19,6 +19,7 @@ vaultRoutes.get("/vault", requireSession(), async (c) => {
     protected_vault_key: string;
     recovery_vault_key: string;
     seq: number;
+    created_at: number;
   }>();
   if (!meta) throw notInitialized();
   return c.json(meta);

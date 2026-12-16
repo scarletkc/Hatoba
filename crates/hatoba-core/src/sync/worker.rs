@@ -292,6 +292,8 @@ struct VaultWire {
     recovery_vault_key: String,
     #[serde(default)]
     seq: u64,
+    #[serde(default)]
+    created_at: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -517,6 +519,7 @@ impl SyncBackend for WorkerBackend {
             protected_vault_key: w.protected_vault_key,
             recovery_vault_key: w.recovery_vault_key,
             seq: w.seq,
+            created_at: w.created_at,
         })
     }
 
