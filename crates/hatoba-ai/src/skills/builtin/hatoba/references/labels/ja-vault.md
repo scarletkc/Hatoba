@@ -77,8 +77,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Keys | 鍵 |
-| Your keys | 自分の鍵 |
-| Known hosts | 既知のホスト |
+| Your Keys | 自分の鍵 |
+| Known Hosts | 既知のホスト |
 | Search keys | 鍵を検索 |
 | Import | インポート |
 | Generate Key | 新しい鍵を生成 |

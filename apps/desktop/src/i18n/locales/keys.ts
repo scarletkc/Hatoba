@@ -129,8 +129,8 @@ export default defineMessages({
     "keys.action.delete": "Delete",
 
     "keys.view": "View",
-    "keys.view.keys": "Your keys",
-    "keys.view.knownHosts": "Known hosts",
+    "keys.view.keys": "Your Keys",
+    "keys.view.knownHosts": "Known Hosts",
     "keys.known.count": "{n} host keys",
     "keys.known.count_one": "1 host key",
     "keys.known.search": "Search known hosts",

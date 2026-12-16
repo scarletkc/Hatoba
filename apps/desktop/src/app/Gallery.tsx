@@ -354,8 +354,8 @@ function Layout() {
               <Segmented
                 value="keys"
                 options={[
-                  { value: "keys", label: "Your keys" },
-                  { value: "known", label: "Known hosts" },
+                  { value: "keys", label: "Your Keys" },
+                  { value: "known", label: "Known Hosts" },
                 ]}
                 onChange={() => {}}
               />

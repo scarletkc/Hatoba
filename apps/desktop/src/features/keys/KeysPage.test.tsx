@@ -145,4 +145,21 @@ describe("KeysPage known hosts", () => {
     expect(knownIds()).toEqual(all.slice(1));
     expect(document.querySelector("[role=alertdialog]")).toBeNull();
   });
+
+  it("removes one host key for a held Delete", async () => {
+    await showKnownHosts();
+    const all = knownIds();
+    act(() => list().focus());
+    press(list(), "Delete");
+    await until(() => !knownIds().includes(all[0]) || null);
+    // The key's auto-repeat, after the first removal selected the next row.
+    act(
+      () =>
+        void list().dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Delete", repeat: true, bubbles: true, cancelable: true }),
+        ),
+    );
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(knownIds()).toEqual(all.slice(1));
+  });
 });

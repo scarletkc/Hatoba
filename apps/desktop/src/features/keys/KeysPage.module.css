@@ -382,3 +382,9 @@
   box-shadow: inset 0 0 0 0.5px var(--line);
   color: var(--fg);
 }
+
+/* With no buttons beside it, the search would shrink until its placeholder is cut off before the
+ * header moves it under the title. */
+label.knownSearch {
+  min-width: 160px;
+}

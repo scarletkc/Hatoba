@@ -77,8 +77,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Keys | 密钥库 |
-| Your keys | 密钥 |
-| Known hosts | 已知主机 |
+| Your Keys | 密钥 |
+| Known Hosts | 已知主机 |
 | Search keys | 搜索密钥 |
 | Import | 导入 |
 | Generate Key | 生成新密钥 |

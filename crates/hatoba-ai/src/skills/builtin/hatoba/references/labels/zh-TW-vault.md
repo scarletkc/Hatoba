@@ -77,8 +77,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Keys | 金鑰庫 |
-| Your keys | 金鑰 |
-| Known hosts | 已知主機 |
+| Your Keys | 金鑰 |
+| Known Hosts | 已知主機 |
 | Search keys | 搜尋金鑰 |
 | Import | 匯入 |
 | Generate Key | 產生新金鑰 |

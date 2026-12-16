@@ -89,7 +89,7 @@ The choices are in `references/hosts-and-connecting.md`. Only the first hop (the
 
 - First connection: compare the fingerprint with the server's, for example `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on the server. **Trust and Connect** saves and syncs it; **Cancel** fails with `host_key_rejected`.
 - Hatoba asks for a key type already saved for the host:port, so adding a type on the server changes nothing. **New host key for …** means it offers none: the old type was removed, or another machine answers there. The other type's trusted key is shown for reference; it never matches. Verify the new one as on a first connection; trusting it keeps the other.
-- **Host key has changed**: a saved type's key differs, after a reinstall or new keys, another machine at that address (reused IP, load balancer), or a man-in-the-middle. **Disconnect** is the default. When the change is explained, **Update Fingerprint and Connect** replaces that type's fingerprint on all synced devices. The Keys page lists the saved ones under **Known hosts**, where **Remove** forgets one.
+- **Host key has changed**: a saved type's key differs, after a reinstall or new keys, another machine at that address (reused IP, load balancer), or a man-in-the-middle. **Disconnect** is the default. When the change is explained, **Update Fingerprint and Connect** replaces that type's fingerprint on all synced devices. The Keys page lists the saved ones under **Known Hosts**, where **Remove** forgets one.
 
 ## Sign-in messages
 

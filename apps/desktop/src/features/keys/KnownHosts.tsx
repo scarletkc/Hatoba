@@ -80,7 +80,11 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   }, [known, query, users]);
   const selected = visible.find((k) => k.id === selectedId) ?? visible[0] ?? null;
 
+  // Nothing asks first, so a second press while one is removed would remove the next row too.
+  const removing = useRef(false);
   const remove = async (k: KnownHostView) => {
+    if (removing.current) return;
+    removing.current = true;
     const index = visible.findIndex((x) => x.id === k.id);
     const next = visible[index + 1] ?? visible[index - 1];
     try {
@@ -90,6 +94,8 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
       toast(t("keys.known.removed", { host: hostPort(k.host, k.port) }), "success");
     } catch (e) {
       toast(errorMessage(t, e), "error");
+    } finally {
+      removing.current = false;
     }
   };
 
@@ -121,7 +127,8 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
       move(e.key === "ArrowDown" ? 1 : -1);
     } else if (onList && selected && (e.key === "Delete" || (isMac(platform) && e.metaKey && e.key === "Backspace"))) {
       e.preventDefault();
-      void remove(selected);
+      // A held key would remove row after row.
+      if (!e.repeat) void remove(selected);
     } else if (onList && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== " ") {
       searchRef.current?.focus();
     }
@@ -171,6 +178,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
             onChange={setQuery}
             placeholder={t("keys.known.search")}
             width={200}
+            className={s.knownSearch}
           />
         }
       />
