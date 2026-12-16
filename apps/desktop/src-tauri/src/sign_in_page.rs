@@ -87,9 +87,10 @@ pub fn chatgpt_pages(input: &SignInPageInput) -> hatoba_ai::chatgpt::oauth::Call
     }
 }
 
-/// Opens the sign-in page in the default browser, and gives the WebView its address either way:
-/// the account may live in another browser, or no browser opened.
-pub fn open(app: &AppHandle, url: &str, link: &Channel<SignInLink>) {
+/// Opens the sign-in page in the default browser, and gives the WebView `shareable`, its address
+/// without anything stored, either way: the account may live in another browser, or no browser
+/// opened.
+pub fn open(app: &AppHandle, url: &str, shareable: &str, link: &Channel<SignInLink>) {
     use tauri_plugin_opener::OpenerExt;
 
     // Neither the address nor the opener's error, which may quote it, is logged.
@@ -98,7 +99,7 @@ pub fn open(app: &AppHandle, url: &str, link: &Channel<SignInLink>) {
         tracing::info!("the browser did not open for a sign-in");
     }
     let _ = link.send(SignInLink {
-        url: url.to_owned(),
+        url: shareable.to_owned(),
         browser_opened,
     });
 }

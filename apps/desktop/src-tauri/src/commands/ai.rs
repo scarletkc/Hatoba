@@ -397,7 +397,12 @@ pub async fn ai_chatgpt_sign_in(
     let sign_in = hatoba_ai::chatgpt::oauth::SignIn::start(sessions.endpoints(), &request)
         .await?
         .with_pages(crate::sign_in_page::chatgpt_pages(&page));
-    crate::sign_in_page::open(&app, sign_in.url().as_str(), &link);
+    crate::sign_in_page::open(
+        &app,
+        sign_in.url().as_str(),
+        sign_in.shareable_url().as_str(),
+        &link,
+    );
     let credentials = sign_in
         .finish(&state.ai.http(), &cancel)
         .await

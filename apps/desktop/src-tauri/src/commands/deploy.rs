@@ -121,7 +121,8 @@ async fn sign_in(
         .await
         .map_err(deploy_error)?
         .with_pages(sign_in_page::cloudflare_pages(page));
-    sign_in_page::open(app, sign_in.url(), link);
+    // Cloudflare's address holds no secret, only the state and the PKCE challenge.
+    sign_in_page::open(app, sign_in.url(), sign_in.url(), link);
     tokio::select! {
         biased;
         () = cancel.cancelled() => Err(sign_in_cancelled()),

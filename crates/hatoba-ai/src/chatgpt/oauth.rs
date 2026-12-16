@@ -241,6 +241,21 @@ impl SignIn {
         &self.url
     }
 
+    /// The sign-in address to show and copy: [`Self::url`] without the stored ID token, which
+    /// stays in Rust. OpenAI still knows the account from `login_hint`.
+    #[must_use]
+    pub fn shareable_url(&self) -> Url {
+        let mut url = self.url.clone();
+        let pairs: Vec<(String, String)> = self
+            .url
+            .query_pairs()
+            .filter(|(key, _)| key != "id_token_hint")
+            .map(|(key, value)| (key.into_owned(), value.into_owned()))
+            .collect();
+        url.query_pairs_mut().clear().extend_pairs(pairs);
+        url
+    }
+
     #[must_use]
     pub fn redirect_uri(&self) -> &str {
         &self.redirect_uri

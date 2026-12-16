@@ -400,6 +400,11 @@ async fn signing_in_again_reuses_the_client_and_refuses_another_account() {
     assert_eq!(query["client_id"], CLIENT);
     assert_eq!(query["login_hint"], "user@example.com");
     assert_eq!(query["id_token_hint"], "old-id-token");
+    // The link Hatoba shows and copies leaves the stored token out, and nothing else.
+    let mut shared = params(&sign_in.shareable_url());
+    assert!(!shared.contains_key("id_token_hint"));
+    shared.insert("id_token_hint".into(), "old-id-token".into());
+    assert_eq!(shared, query);
     assert_eq!(query["ext_agent_host_id"], HOST_ID);
     assert_eq!(query["prompt"], "consent");
     assert!(!query.contains_key("agent_name_hint"));
