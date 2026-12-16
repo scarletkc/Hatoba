@@ -1,3 +1,4 @@
+import type { KnownHostRecord } from "./shared";
 import { mockLocale } from "./visitor";
 import type {
   AvailableUpdate,
@@ -340,6 +341,98 @@ export const KEYS: KeyView[] = [
     updated_at: at(9, 30),
     used_by: [],
   },
+];
+
+export function knownHost(
+  id: string,
+  host: string,
+  port: number,
+  key_type: string,
+  key: string,
+  trusted: number,
+): KnownHostRecord {
+  const prefix: Record<string, string> = {
+    "ssh-ed25519": "AAAAC3NzaC1lZDI1NTE5AAAAI",
+    "ecdsa-sha2-nistp256": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBB",
+    "ssh-rsa": "AAAAB3NzaC1yc2EAAAADAQABAAABgQ",
+  };
+  return {
+    id,
+    host,
+    port,
+    key_type,
+    public_key: `${key_type} ${prefix[key_type]}${key}`,
+    fingerprint: `SHA256:${key.slice(0, 43)}`,
+    trusted_at: trusted,
+  };
+}
+
+/** Every saved SSH host but homelab-nas, which shows the first-connection prompt, and the recent quick connections. */
+export const KNOWN_HOSTS: KnownHostRecord[] = [
+  knownHost(
+    "kh-bastion",
+    "bastion.tky.example.net",
+    2222,
+    "ssh-ed25519",
+    "Bq7Rk2mWx9TzL4vN0aYc3HdJ8pUe6sFiGo1QwEr5Kt",
+    at(3, 2),
+  ),
+  knownHost("kh-api", "43.206.118.27", 22, "ssh-ed25519", "Lm4Qz8vWc1YkR7dTx0aN2bG5hJfU9sVr3KpE6oHi2n", at(3, 14)),
+  knownHost(
+    "kh-api-ecdsa",
+    "43.206.118.27",
+    22,
+    "ecdsa-sha2-nistp256",
+    "Xp2Lw7Rd4Tn9Kc1Vb6Mz3Qh8Jf5Gs0Ae4Ny7Uo2Ik9",
+    at(3, 14),
+  ),
+  knownHost("kh-api-02", "43.206.118.31", 22, "ssh-ed25519", "Hd3Ns8Kq1Wv6Zb4Xm9Lc2Rt7Py5Fg0Ju3Ea8Oi6Tk1", at(4, 9)),
+  knownHost("kh-db-01", "10.24.3.11", 22, "ssh-ed25519", "Ty6Gb1Mv8Rk3Nx5Qc0Lw2Zd9Hs4Jp7Fa1Ue6Oi3Kn8", at(5, 2)),
+  knownHost("kh-staging", "172.31.40.8", 22, "ssh-ed25519", "Wc9Nq4Ls2Kd7Vm1Xb6Rt3Hz8Jy5Pf0Ga2Ue9Oi4Tn7", at(6, 18)),
+  knownHost(
+    "kh-pihole",
+    "192.168.1.53",
+    22,
+    "ecdsa-sha2-nistp256",
+    "Qd1Rk7Mv3Wn9Lb5Xc2Zt8Hs4Jp6Fy0Ga3Ue7Oi1Tk5",
+    at(8, 30),
+  ),
+  knownHost("kh-db-02", "10.24.3.12", 22, "ssh-ed25519", "zj7lXjlRnVpBoccI6tSu8CNbFue3VLM6fLDCOeoa97q", at(5, 2)),
+  knownHost(
+    "kh-staging-worker",
+    "172.31.40.15",
+    22,
+    "ssh-ed25519",
+    "Hx3AbUvQZEd4MIiNXNWTw2G0w7yXfiCA1BqbglYTkZb",
+    at(6, 18),
+  ),
+  knownHost(
+    "kh-ci",
+    "192.168.50.21",
+    22,
+    "ecdsa-sha2-nistp256",
+    "EIJXFZu9WPw3R8gmmFECEqz1GFkrf1AbaWSwdejxxjn",
+    at(7, 21),
+  ),
+  knownHost("kh-edge", "159.89.204.73", 22, "ssh-ed25519", "L6YQpAukYm2k1LdE7c2AKm0rqyuKQKd5fKoaE5yiyJy", at(9, 1)),
+  knownHost("kh-pi", "raspberrypi.local", 22, "ssh-ed25519", "6zCpT2PMEWu8JBmMabbucCCxEV0yypBPhT89jgCIdat", at(9, 28)),
+  knownHost(
+    "kh-runner",
+    "build-runner.internal",
+    2222,
+    "ssh-ed25519",
+    "ik4W5ipubpF1U6Mf995Tw2k3DLhLO7MP7asjOStG3yD",
+    at(10, 12),
+  ),
+  knownHost("kh-quick", "10.0.8.21", 22, "ssh-ed25519", "Uf8Jm2Rq6Kv1Wb9Nx4Lc7Zd3Ht5Ps0Ga8Ye2Oi6Tn4", at(10, 7)),
+  knownHost(
+    "kh-old",
+    "203.0.113.40",
+    22,
+    "ssh-rsa",
+    "Ne4Vx9Lq2Rm7Kc1Wb5Zt8Hd3Jp6Fs0Ga4Uy9Oi2Tk7",
+    new Date(2025, 1, 11).getTime(),
+  ),
 ];
 
 export const FORWARDS: ForwardView[] = [

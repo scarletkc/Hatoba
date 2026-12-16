@@ -603,6 +603,8 @@ export const AREAS: Area[] = [
         ],
         "The Keys page": [
           "sidebar.keys",
+          "keys.view.keys",
+          "keys.view.knownHosts",
           "keys.search",
           "keys.import",
           "keys.generate",
@@ -638,6 +640,10 @@ export const AREAS: Area[] = [
           "keys.delete.confirm",
           "keys.import.action",
           "keys.generate.action",
+          "keys.known.search",
+          "keys.known.col.host",
+          "keys.known.trusted",
+          "keys.known.remove",
         ],
       },
       "references/settings.md": {

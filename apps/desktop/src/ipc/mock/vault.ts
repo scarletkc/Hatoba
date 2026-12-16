@@ -88,6 +88,7 @@ export function createVaultMock(ctx: {
       state.telnetHosts = [];
       state.groups = [];
       state.keys = [];
+      state.knownHosts = [];
       ctx.resetSyncOff();
       return recovery;
     },
@@ -150,6 +151,7 @@ export function createVaultMock(ctx: {
       state.hosts = D.HOSTS.map((h) => ({ ...h }));
       state.groups = D.GROUPS.map((g) => ({ ...g }));
       state.keys = D.KEYS.map((k) => ({ ...k }));
+      state.knownHosts = D.KNOWN_HOSTS.map((k) => ({ ...k }));
       ctx.resetSyncRestored(config);
       vaultState = "unlocked";
     },

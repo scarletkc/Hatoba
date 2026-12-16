@@ -36,7 +36,7 @@ Other labels: **Change Master Password**.
 
 ## The Keys page
 
-Open it from the navigation rail (**Keys**). It lists the SSH keys in the vault, searchable (**Search keys**), with the buttons **Import** and **Generate Key**. Columns are Name, Type, Fingerprint, Created and Used By (the first host using the key, plus how many more, or **Unused**). Selecting a key opens a detail panel with its fingerprint, creation date, last use, the public key (**Copy**), the hosts that use it, and the actions **Rename**, **Deploy to Host** and **Delete**. A key's right-click menu has these actions and **Copy Public Key**. Up and Down select a key, also from the search box, typing in the list starts a search, and Delete (⌘⌫ on macOS) deletes the selected key after asking.
+Open it from the navigation rail (**Keys**). A switch beside the title shows **Your Keys** or **Known Hosts**. **Your Keys** lists the SSH keys in the vault, searchable (**Search keys**), with the buttons **Import** and **Generate Key**. Columns are Name, Type, Fingerprint, Created and Used By (the first host using the key, plus how many more, or **Unused**). Selecting a key opens a detail panel with its fingerprint, creation date, last use, the public key (**Copy**), the hosts that use it, and the actions **Rename**, **Deploy to Host** and **Delete**. A key's right-click menu has these actions and **Copy Public Key**. Up and Down select a key, also from the search box, typing in the list starts a search, and Delete (⌘⌫ on macOS) deletes the selected key after asking.
 
 Other labels: **Public Key**, **Used by**, **Last used**.
 
@@ -46,6 +46,8 @@ Other labels: **Public Key**, **Used by**, **Last used**.
 - **Deploy to Host** picks a host, connects with that host's existing authentication, and appends the key's public key to `~/.ssh/authorized_keys` on the server. After that the host can use **Key** authentication.
 - **Delete** removes the key from the vault for good, on all synced devices. Hosts that used it fall back to **Ask Each Time**.
 - The private key cannot be viewed or exported; only the public key can be copied. It is decrypted in memory only while connecting.
+
+**Known Hosts** lists the servers whose host key was trusted on a first connection, jump hosts and quick connections included, one row per address and port. It is searchable (**Search known hosts**), also by fingerprint or by the name of a saved host. Columns are Host, Type (the first key type, plus how many more), Trusted and Used By (the saved hosts at that address and port). Selecting one shows each of its keys with the fingerprint, the date it was trusted and the public key (**Copy**), and those hosts; the right-click menu copies all its public keys. **Remove**, also in the right-click menu or with Delete, forgets all of the server's keys without asking, and other devices forget them when they next sync. The next connection to it then asks to trust its key as a first connection does.
 
 Other labels: **Choose File**, **Passphrase (optional)**, **Comment**, **Confirm Passphrase**, **Rename Key**, **Deploy Public Key to Host**, **Delete Key**.
 

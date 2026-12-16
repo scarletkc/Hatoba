@@ -346,6 +346,26 @@ function Layout() {
           </PageHeader>
         </div>
       </Line>
+      <Line label="PageHeader · views" column>
+        <div className={g.framed}>
+          <PageHeader
+            title="Keys"
+            views={
+              <Segmented
+                value="keys"
+                options={[
+                  { value: "keys", label: "Your Keys" },
+                  { value: "known", label: "Known Hosts" },
+                ]}
+                onChange={() => {}}
+              />
+            }
+            count="5 keys"
+          >
+            <Button>Import</Button>
+          </PageHeader>
+        </div>
+      </Line>
       <Line label="Section · Group" column>
         <Section title="Connection">
           <Group>

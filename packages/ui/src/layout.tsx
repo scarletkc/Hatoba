@@ -10,11 +10,14 @@ export { l as layoutStyles };
 
 export function PageHeader({
   title,
+  views,
   count,
   search,
   children,
 }: {
   title: ReactNode;
+  /** A switch between the page's views, kept right of the title where neither the count nor the actions move it. */
+  views?: ReactNode;
   count?: ReactNode;
   search?: ReactNode;
   children?: ReactNode;
@@ -22,6 +25,7 @@ export function PageHeader({
   return (
     <div className={l.pageHeader}>
       <div className={l.pageTitle}>{title}</div>
+      {views && <div className={l.pageViews}>{views}</div>}
       {count !== undefined && <div className={l.pageCount}>{count}</div>}
       {(search || children) && (
         <div className={l.pageActions}>

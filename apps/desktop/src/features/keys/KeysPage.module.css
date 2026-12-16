@@ -128,6 +128,38 @@
   justify-self: start;
 }
 
+/* Known hosts: 主机 | 类型 | 信任 | 使用中 */
+.knownList .head,
+.knownList .row {
+  grid-template-columns: minmax(0, 1.6fr) 132px 78px minmax(0, 1fr);
+}
+
+@container (max-width: 520px) {
+  .knownList .head,
+  .knownList .row {
+    grid-template-columns: minmax(0, 1fr) 132px;
+  }
+
+  .knownList .head > :nth-child(3),
+  .knownList .row > :nth-child(3) {
+    display: none;
+  }
+}
+
+@container (max-width: 320px) {
+  .knownList .head,
+  .knownList .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cellTypes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
 .cellFingerprint {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
@@ -381,4 +413,10 @@
   background: var(--group);
   box-shadow: inset 0 0 0 0.5px var(--line);
   color: var(--fg);
+}
+
+/* With no buttons beside it, the search would shrink until its placeholder is cut off before the
+ * header moves it under the title. */
+label.knownSearch {
+  min-width: 160px;
 }

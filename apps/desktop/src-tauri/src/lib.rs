@@ -118,6 +118,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             keys::key_delete,
             keys::key_public,
             keys::key_deploy,
+            keys::known_hosts_list,
+            keys::known_host_delete,
             ssh_cmd::ssh_connect,
             ssh_cmd::ssh_connect_target,
             quick::recent_targets_list,

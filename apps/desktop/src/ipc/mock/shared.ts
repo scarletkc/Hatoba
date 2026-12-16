@@ -1,5 +1,24 @@
 import { appError } from "../api";
-import type { AppError, EventMap, GroupView, HostView, KeyView, LocalPrefs, ProxyView, TelnetHostView } from "../types";
+import type {
+  AppError,
+  EventMap,
+  GroupView,
+  HostView,
+  KeyView,
+  KnownHostKeyView,
+  LocalPrefs,
+  ProxyView,
+  TelnetHostView,
+} from "../types";
+
+/** One trusted key, as the vault stores it; `known_hosts_list` groups them by address and port. */
+export type KnownHostRecord = KnownHostKeyView & { id: string; host: string; port: number };
+
+/** Matches known hosts as the host key check does, the address case-insensitively. */
+export const atAddress =
+  (host: string, port: number) =>
+  (k: { host: string; port: number }): boolean =>
+    k.port === port && k.host.toLowerCase() === host.toLowerCase();
 
 export type MockEmit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 
@@ -8,6 +27,7 @@ export interface MockState {
   telnetHosts: TelnetHostView[];
   groups: GroupView[];
   keys: KeyView[];
+  knownHosts: KnownHostRecord[];
   proxies: ProxyView[];
   prefs: LocalPrefs;
 }

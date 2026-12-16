@@ -77,6 +77,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Keys | 密钥库 |
+| Your Keys | 密钥 |
+| Known Hosts | 已知主机 |
 | Search keys | 搜索密钥 |
 | Import | 导入 |
 | Generate Key | 生成新密钥 |
@@ -112,6 +114,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | Delete Key | 删除密钥 |
 | Import | 导入 |
 | Generate | 生成 |
+| Search known hosts | 搜索已知主机 |
+| Host | 主机 |
+| Trusted | 信任 |
+| Remove | 移除 |
 
 ## `references/settings.md`
 

@@ -339,4 +339,28 @@ describe("createMockApi", () => {
     });
     expect(inspected.worker).toBeDefined();
   }, 10_000);
+
+  it("asks to trust a server whose key isn't in the known hosts, and saves the key there", async () => {
+    const mock = createMockApi();
+    const prompts: EventMap["ssh://hostkey-prompt"][] = [];
+    await mock.listen("ssh://hostkey-prompt", (p) => {
+      prompts.push(p);
+      void mock.hostkey_respond(p.request_id, true);
+    });
+    await mock.listen("ssh://auth-prompt", (p) => void mock.auth_prompt_respond(p.request_id, ["hatoba"]));
+    const target = { address: "10.0.8.21", port: 22, username: "root" };
+    const options = { cols: 80, rows: 24, password: null, passphrase: null };
+    const trusted = await mock.known_hosts_list();
+    const saved = trusted.find((k) => k.host === target.address)!;
+
+    await mock.ssh_connect_target(target, options, () => {});
+    expect(prompts).toEqual([]);
+
+    await mock.known_host_delete(saved.host, saved.port);
+    await mock.ssh_connect_target(target, options, () => {});
+    expect(prompts.map((p) => `${p.host}:${p.port}`)).toEqual(["10.0.8.21:22"]);
+    expect(prompts[0].fingerprint).toBe(saved.keys[0].fingerprint);
+    const added = (await mock.known_hosts_list()).find((k) => k.host === target.address);
+    expect(added?.keys.map((k) => k.fingerprint)).toEqual([prompts[0].fingerprint]);
+  }, 10_000);
 });

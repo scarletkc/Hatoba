@@ -17,6 +17,11 @@
   white-space: nowrap;
 }
 
+.pageViews {
+  flex: none;
+  margin-left: 8px;
+}
+
 .pageCount {
   font-size: var(--text-md);
   color: var(--fg2);
