@@ -336,6 +336,14 @@ pub(crate) fn remote_row(remote: &RemoteItem) -> ItemRow {
     }
 }
 
+/// Replaces the local row with the remote one.
+fn adopt(tx: &StoreTx<'_>, remote: &RemoteItem, batch: &mut Batch) -> Result<Disposition> {
+    tx.upsert_item_row(&remote_row(remote))?;
+    batch.touched.push(remote.id.clone());
+    batch.pulled += 1;
+    Ok(Disposition::Adopted)
+}
+
 /// Applies one remote row (from a pull page or a push conflict) to the local store.
 ///
 /// `from_push` marks a row returned as the *server side of a push conflict*: there the server
@@ -351,20 +359,14 @@ fn apply_remote(
     batch: &mut Batch,
 ) -> Result<Disposition> {
     let Some(local) = tx.item_row(&remote.id)? else {
-        tx.upsert_item_row(&remote_row(remote))?;
-        batch.touched.push(remote.id.clone());
-        batch.pulled += 1;
-        return Ok(Disposition::Adopted);
+        return adopt(tx, remote, batch);
     };
 
     if !local.dirty {
         if remote.revision <= local.revision {
             return Ok(Disposition::UpToDate);
         }
-        tx.upsert_item_row(&remote_row(remote))?;
-        batch.touched.push(remote.id.clone());
-        batch.pulled += 1;
-        return Ok(Disposition::Adopted);
+        return adopt(tx, remote, batch);
     }
 
     if remote.revision <= local.revision {
@@ -373,6 +375,11 @@ fn apply_remote(
             return Ok(Disposition::LocalKept);
         }
         return Ok(Disposition::UpToDate);
+    }
+    // A copy that was only queued again holds no edit of this device's for the deletion to lose
+    // to (§6.4): it goes, as it would have on a device that had stayed connected.
+    if remote.deleted && !local.deleted && tx.is_requeued(&remote.id)? {
+        return adopt(tx, remote, batch);
     }
     resolve_conflict(tx, key, now, suffix, &local, remote, batch)
 }
@@ -412,10 +419,7 @@ fn resolve_conflict(
                     item_id = id,
                     "local item could not be decrypted; taking remote version"
                 );
-                tx.upsert_item_row(&remote_row(remote))?;
-                batch.touched.push(id.to_owned());
-                batch.pulled += 1;
-                return Ok(Disposition::Adopted);
+                return adopt(tx, remote, batch);
             }
         },
         None => None,
@@ -466,10 +470,7 @@ fn resolve_conflict(
             if copy_local && let Some(loser) = &local_item {
                 save_conflict_copy(tx, key, now, suffix, loser, batch)?;
             }
-            tx.upsert_item_row(&remote_row(remote))?;
-            batch.touched.push(id.to_owned());
-            batch.pulled += 1;
-            Ok(Disposition::Adopted)
+            adopt(tx, remote, batch)
         }
     }
 }

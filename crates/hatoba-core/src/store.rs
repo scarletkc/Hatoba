@@ -181,10 +181,15 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE items (
 /// schema: a new version would stop devices on older builds from joining the vault, for data
 /// that never leaves this device. Older builds name the columns they read and write, so they
 /// leave these alone.
+///
+/// `items.requeued`: 1 on a row that is dirty only because a sync setup queued it again
+/// ([`StoreOps::mark_all_dirty_for_upload`]), not because this device changed it. Writing the row
+/// again or pushing it clears it.
 const LOCAL_COLUMNS: &[(&str, &str, &str)] = &[
     ("local_state", "os", "TEXT"),
     ("local_state", "show_stats", "INTEGER"),
     ("local_state", "dashboard_off", "INTEGER"),
+    ("items", "requeued", "INTEGER"),
 ];
 
 /// Device-local tables added after the schema shipped, created if missing for the same reason as
@@ -515,7 +520,8 @@ pub trait StoreOps {
             "INSERT INTO items (id, envelope, revision, deleted, dirty, updated_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
              ON CONFLICT(id) DO UPDATE SET envelope = excluded.envelope, revision = excluded.revision, \
-               deleted = excluded.deleted, dirty = excluded.dirty, updated_at = excluded.updated_at",
+               deleted = excluded.deleted, dirty = excluded.dirty, updated_at = excluded.updated_at, \
+               requeued = NULL",
             params![row.id, row.envelope, to_i64(row.revision), row.deleted, row.dirty, row.updated_at],
         )?;
         if row.deleted {
@@ -528,7 +534,8 @@ pub trait StoreOps {
     /// edit made while the push was in flight stays dirty and is sent next round.
     fn mark_pushed(&self, id: &str, revision: u64, pushed_envelope: Option<&str>) -> Result<bool> {
         self.conn().execute(
-            "UPDATE items SET revision = ?2, dirty = CASE WHEN envelope IS ?3 THEN 0 ELSE dirty END \
+            "UPDATE items SET revision = ?2, dirty = CASE WHEN envelope IS ?3 THEN 0 ELSE dirty END, \
+               requeued = NULL \
              WHERE id = ?1",
             params![id, to_i64(revision), pushed_envelope],
         )?;
@@ -547,11 +554,27 @@ pub trait StoreOps {
         Ok(())
     }
 
+    /// Queues every row as new to the remote. A row that held no unpushed edit is marked
+    /// requeued; one that was already dirty keeps what it was, so queuing twice before a round
+    /// has run changes nothing.
     fn mark_all_dirty_for_upload(&self) -> Result<u64> {
-        let n = self
-            .conn()
-            .execute("UPDATE items SET revision = 0, dirty = 1", [])?;
+        let n = self.conn().execute(
+            "UPDATE items SET requeued = CASE WHEN dirty = 0 THEN 1 ELSE requeued END, \
+               revision = 0, dirty = 1",
+            [],
+        )?;
         Ok(n as u64)
+    }
+
+    /// Whether the row is queued without an edit of this device's (`items.requeued`).
+    fn is_requeued(&self, id: &str) -> Result<bool> {
+        let requeued: Option<Option<i64>> = self
+            .conn()
+            .query_row("SELECT requeued FROM items WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(requeued.flatten() == Some(1))
     }
 
     /// Deletes an item row outright, leaving no tombstone, and the item's command history.
@@ -1187,7 +1210,10 @@ mod tests {
             .upsert_item_row(&row("a", Some("x"), 5, false))
             .unwrap();
         store.upsert_item_row(&row("b", None, 7, false)).unwrap();
-        assert_eq!(store.mark_all_dirty_for_upload().unwrap(), 2);
+        store
+            .upsert_item_row(&row("edited", Some("y"), 3, true))
+            .unwrap();
+        assert_eq!(store.mark_all_dirty_for_upload().unwrap(), 3);
         assert!(
             store
                 .item_rows()
@@ -1195,6 +1221,20 @@ mod tests {
                 .iter()
                 .all(|r| r.dirty && r.revision == 0)
         );
+        let requeued =
+            |store: &Store| ["a", "b", "edited"].map(|id| store.is_requeued(id).unwrap());
+        assert_eq!(requeued(&store), [true, true, false]);
+
+        // Queued again before anything was pushed: every row is dirty now, and still only the
+        // edited one counts as an edit.
+        store.mark_all_dirty_for_upload().unwrap();
+        assert_eq!(requeued(&store), [true, true, false]);
+
+        store
+            .upsert_item_row(&row("a", Some("z"), 0, true))
+            .unwrap();
+        store.mark_pushed("b", 1, None).unwrap();
+        assert_eq!(requeued(&store), [false, false, false]);
     }
 
     #[test]

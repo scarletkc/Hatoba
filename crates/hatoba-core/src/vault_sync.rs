@@ -321,14 +321,18 @@ impl Vault {
     /// remote's, `config` is recorded, and the pull starts over, all in one transaction.
     ///
     /// When the remote is this same vault (a device that synced before), every item is queued
-    /// again so the next round reconciles both sides. Otherwise each live item is sealed under
-    /// the remote vault key and queued as new, except the settings: `cloud_settings`, the
-    /// remote's settings item as read just before, replaces the local one. When the remote has
-    /// none that its key opens (none yet, or a damaged one), the local one is queued dated at the
-    /// epoch, older than any settings of the remote's own devices, which therefore replace it
-    /// whenever they arrive (an edit made here after the join is dated as usual). Tombstones,
-    /// items that cannot be decrypted, and the conflict log are dropped, every [`SealedLocal`],
-    /// file snapshot and command history is sealed again, and the PIN unlock is turned off.
+    /// again so the next round reconciles both sides, and one that held no unpushed edit is
+    /// queued as a copy, which a deletion in the remote removes (§6.4).
+    ///
+    /// Otherwise each live item is sealed under the remote vault key and queued as new, except
+    /// the settings: `cloud_settings`, the remote's settings item as read just before, replaces
+    /// the local one. When the remote has none that its key opens (none yet, or a damaged one),
+    /// the local one is queued dated at the epoch, older than any settings of the remote's own
+    /// devices, which therefore replace it whenever they arrive (an edit made here after the join
+    /// is dated as usual). Tombstones, items that cannot be decrypted, and the conflict log are
+    /// dropped, every [`SealedLocal`], file snapshot and command history is sealed again, and the
+    /// PIN unlock is turned off.
+    ///
     /// Returns whether the vault key changed, so the caller can drop what still holds the old one
     /// (biometric unlock, the PIN's copy in the OS credential store).
     ///
