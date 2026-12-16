@@ -376,3 +376,15 @@ jobs:
           fi
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
+
+  # Puts each stable release's Store installer where Partner Center downloads it. A failure here
+  # leaves the published release as it is; docs/releasing.md describes how to retry.
+  store:
+    name: Microsoft Store
+    needs: [preflight, publish]
+    if: needs.preflight.outputs.prerelease == 'false'
+    uses: ./.github/workflows/store-installer.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+    # A called workflow gets the secrets of its job's environment only when the caller passes them.
+    secrets: inherit
