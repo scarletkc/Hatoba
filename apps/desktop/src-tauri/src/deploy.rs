@@ -3,6 +3,7 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
 use hatoba_core::sync::deploy::{Deployment, WorkerBundle};
+use tokio_util::sync::CancellationToken;
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::MutexExt;
@@ -34,10 +35,19 @@ struct Current {
     deployment: Arc<tokio::sync::Mutex<Deployment>>,
 }
 
-/// Dropping it wipes its tokens.
+/// Ends a deployment: once the command running on it returns, its token is forgotten and the
+/// access token of a sign-in is revoked at Cloudflare.
+fn retire(current: Current) {
+    tauri::async_runtime::spawn(async move {
+        current.deployment.lock().await.sign_out().await;
+    });
+}
+
 #[derive(Default)]
 pub struct Deployments {
     current: Mutex<Option<Current>>,
+    /// Cancels the sign-in that waits for the browser.
+    sign_in: Mutex<Option<CancellationToken>>,
 }
 
 impl Deployments {
@@ -47,11 +57,54 @@ impl Deployments {
 
     pub fn start(&self, deployment: Deployment) -> String {
         let handle = uuid::Uuid::now_v7().to_string();
-        *self.current() = Some(Current {
+        let replaced = self.current().replace(Current {
             handle: handle.clone(),
             deployment: Arc::new(tokio::sync::Mutex::new(deployment)),
         });
+        if let Some(replaced) = replaced {
+            retire(replaced);
+        }
         handle
+    }
+
+    /// Starts the deployment of a sign-in, unless `cancel` ended the sign-in first: then the
+    /// caller gets the deployment back to sign it out.
+    pub fn start_signed_in(
+        &self,
+        deployment: Deployment,
+        cancel: &CancellationToken,
+    ) -> Result<String, Box<Deployment>> {
+        let mut current = self.current();
+        // Under the lock that `clear` takes after it cancels, so a vault lock either sees this
+        // deployment or stops it here.
+        if cancel.is_cancelled() {
+            return Err(Box::new(deployment));
+        }
+        let handle = uuid::Uuid::now_v7().to_string();
+        let replaced = current.replace(Current {
+            handle: handle.clone(),
+            deployment: Arc::new(tokio::sync::Mutex::new(deployment)),
+        });
+        drop(current);
+        if let Some(replaced) = replaced {
+            retire(replaced);
+        }
+        Ok(handle)
+    }
+
+    /// A new sign-in replaces one that still waits for the browser.
+    pub fn sign_in_started(&self) -> CancellationToken {
+        let cancel = CancellationToken::new();
+        if let Some(waiting) = self.sign_in.lock_unpoisoned().replace(cancel.clone()) {
+            waiting.cancel();
+        }
+        cancel
+    }
+
+    pub fn cancel_sign_in(&self) {
+        if let Some(waiting) = self.sign_in.lock_unpoisoned().take() {
+            waiting.cancel();
+        }
     }
 
     pub fn get(&self, handle: &str) -> AppResult<Arc<tokio::sync::Mutex<Deployment>>> {
@@ -62,15 +115,18 @@ impl Deployments {
             .ok_or_else(|| AppError::new(ErrorCode::Cancelled, "the deployment has ended"))
     }
 
-    /// A command still running on it keeps it until it returns.
     pub fn end(&self, handle: &str) {
-        let mut current = self.current();
-        if current.as_ref().is_some_and(|c| c.handle == handle) {
-            *current = None;
+        let ended = self.current().take_if(|c| c.handle == handle);
+        if let Some(ended) = ended {
+            retire(ended);
         }
     }
 
     pub fn clear(&self) {
-        *self.current() = None;
+        self.cancel_sign_in();
+        let ended = self.current().take();
+        if let Some(ended) = ended {
+            retire(ended);
+        }
     }
 }

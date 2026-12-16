@@ -204,13 +204,14 @@ pub struct CloudflareAccount {
     pub name: String,
 }
 
-/// Step 1 passed. Later calls name the deployment by `handle`; the API token stays in Rust.
+/// Step 1 passed. Later calls name the deployment by `handle`; its token stays in Rust.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct DeployStart {
     pub handle: String,
     /// The token belongs to the account given with it rather than to a user.
     pub account_owned: bool,
-    /// The accounts a user token reaches; empty when the user has to enter the account ID.
+    /// The accounts a user token or a sign-in reaches; empty when the user has to enter the
+    /// account ID.
     pub accounts: Vec<CloudflareAccount>,
     /// The default Worker and database names.
     pub worker_name: String,

@@ -43,6 +43,12 @@ pub enum ErrorCode {
     CloudflarePermission,
     /// Any other Cloudflare API failure; `cf_code` has Cloudflare's code when it sent one.
     Cloudflare,
+    /// A sign-in to Cloudflare did not finish.
+    CloudflareSignIn,
+    /// Cloudflare no longer accepts the sign-in of the deployment.
+    CloudflareSignedOut,
+    /// The signed-in user cannot change what `permission` names in the account.
+    CloudflareAccess,
     SubdomainRequired,
     SubdomainUnavailable,
     WorkerNameTaken,
@@ -97,6 +103,15 @@ pub enum CloudflarePermission {
     D1,
 }
 
+impl From<hatoba_core::sync::deploy::Permission> for CloudflarePermission {
+    fn from(permission: hatoba_core::sync::deploy::Permission) -> Self {
+        match permission {
+            hatoba_core::sync::deploy::Permission::WorkersScripts => Self::WorkersScripts,
+            hatoba_core::sync::deploy::Permission::D1 => Self::D1,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum KeyParseErrorKind {
@@ -121,7 +136,8 @@ pub struct AppError {
     pub ssh_kind: Option<SshErrorKind>,
     /// `key_parse`: why the private key could not be read.
     pub key_kind: Option<KeyParseErrorKind>,
-    /// `cloudflare_permission`: the permission the API token lacks.
+    /// `cloudflare_permission`: the permission the API token lacks. `cloudflare_access`: what the
+    /// signed-in user cannot change.
     pub permission: Option<CloudflarePermission>,
     /// `cloudflare`: Cloudflare's numeric error code, when it sent one.
     pub cf_code: Option<u32>,
@@ -234,14 +250,15 @@ impl From<hatoba_core::Error> for AppError {
             E::InvalidUrl(_) => Self::invalid("url", detail),
             E::CloudflareToken => Self::new(ErrorCode::CloudflareToken, detail),
             E::CloudflarePermission(p) => Self {
-                permission: Some(match p {
-                    hatoba_core::sync::deploy::Permission::WorkersScripts => {
-                        CloudflarePermission::WorkersScripts
-                    }
-                    hatoba_core::sync::deploy::Permission::D1 => CloudflarePermission::D1,
-                }),
+                permission: Some(p.into()),
                 ..Self::new(ErrorCode::CloudflarePermission, detail)
             },
+            E::CloudflareAccess(p) => Self {
+                permission: Some(p.into()),
+                ..Self::new(ErrorCode::CloudflareAccess, detail)
+            },
+            E::CloudflareSignIn => Self::new(ErrorCode::CloudflareSignIn, detail),
+            E::CloudflareSignedOut => Self::new(ErrorCode::CloudflareSignedOut, detail),
             E::Cloudflare { code, .. } => Self {
                 cf_code: code,
                 ..Self::new(ErrorCode::Cloudflare, detail)

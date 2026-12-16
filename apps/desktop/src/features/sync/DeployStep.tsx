@@ -13,14 +13,16 @@ import {
   TextField,
   controlStyles,
   isImeEvent,
+  toast,
 } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { Field } from "@/features/keys/Field";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
-import type { AppError, DeployPlan, DeployStep as Step, DeployTarget } from "@/ipc/types";
+import type { AppError, DeployPlan, DeployStart, DeployStep as Step, DeployTarget } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { API_TOKENS_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
+import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
 import type { T } from "./syncUtils";
 import { DEPLOY_STEPS, EMPTY_DEPLOY, type DeployForm, type StepState } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
@@ -38,8 +40,38 @@ export function deployError(t: T, e: AppError): string {
   return errorMessage(t, e);
 }
 
-export function EditTokenLink({ error }: { error: AppError | null }) {
+/**
+ * The way out of an error from Cloudflare, shown under its message: the token's page for a token,
+ * and a new sign-in for one that expired, after which `onSignedIn` tries again.
+ */
+export function DeployErrorLink({
+  error,
+  handle,
+  onSignedIn,
+}: {
+  error: AppError | null;
+  handle?: string | null;
+  onSignedIn?: () => void;
+}) {
   const t = useT();
+  const { waiting, signIn, cancel } = useSignIn();
+  if (error?.code === "cloudflare_signed_out" && handle) {
+    if (waiting) return <SignInWaiting onCancel={cancel} />;
+    return (
+      <LinkButton
+        className={s.guideLink}
+        onClick={() =>
+          void signIn(
+            () => api.deploy_sign_in_again(handle),
+            () => onSignedIn?.(),
+            (e) => toast(deployError(t, e), "error", 6000),
+          )
+        }
+      >
+        {t("sync.dep.signIn.again")}
+      </LinkButton>
+    );
+  }
   if (error?.code !== "cloudflare_token" && error?.code !== "cloudflare_permission") return null;
   return (
     <LinkButton className={s.guideLink} onClick={() => void openExternal(API_TOKENS_URL)}>
@@ -78,43 +110,82 @@ export function DeployStep({
   if (form.phase === "run" && form.start)
     return <RunPhase form={form} set={set} handle={form.start.handle} onReady={onReady} />;
   if (form.phase === "review" && form.start) return <ReviewPhase form={form} set={set} onJoin={onJoin} />;
-  return <TokenPhase form={form} set={set} onBack={onBack} />;
+  return <StartPhase form={form} set={set} onBack={onBack} />;
 }
 
-function TokenPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack: () => void }) {
+function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack: () => void }) {
   const t = useT();
   const tokenId = useId();
   const accountId = useId();
   const tokenRef = useRef<HTMLInputElement>(null);
+  const { waiting, signIn, cancel } = useSignIn();
   const canVerify = form.apiToken.trim().length > 0 && !form.verifying;
 
   useEffect(() => {
-    tokenRef.current?.focus();
-  }, []);
+    if (form.useToken) tokenRef.current?.focus();
+  }, [form.useToken]);
+
+  const started = (start: DeployStart, signedIn: boolean) =>
+    set((f) => ({
+      ...f,
+      // Rust has the token now; the WebView forgets it.
+      apiToken: "",
+      verifying: false,
+      start,
+      signedIn,
+      phase: "review",
+      // An account ID typed for a token says nothing about the accounts of a sign-in.
+      accountId: (signedIn ? "" : f.accountId.trim()) || (start.accounts.length === 1 ? start.accounts[0].id : ""),
+      workerName: f.workerName || start.worker_name,
+      databaseName: f.databaseName || start.database_name,
+      plan: null,
+      planError: null,
+    }));
 
   const verify = async () => {
     if (!canVerify) return;
-    set((f) => ({ ...f, verifying: true, tokenError: null }));
+    set((f) => ({ ...f, verifying: true, startError: null }));
     try {
-      const start = await api.deploy_start(form.apiToken.trim(), form.accountId.trim() || null);
-      // Rust has the token now; the WebView forgets it.
-      set((f) => ({
-        ...f,
-        apiToken: "",
-        verifying: false,
-        start,
-        phase: "review",
-        accountId: f.accountId.trim() || (start.accounts.length === 1 ? start.accounts[0].id : ""),
-        workerName: f.workerName || start.worker_name,
-        databaseName: f.databaseName || start.database_name,
-        plan: null,
-        planError: null,
-      }));
+      started(await api.deploy_start(form.apiToken.trim(), form.accountId.trim() || null), false);
     } catch (e) {
-      set((f) => ({ ...f, verifying: false, tokenError: toAppError(e) }));
+      set((f) => ({ ...f, verifying: false, startError: toAppError(e) }));
       tokenRef.current?.focus();
     }
   };
+
+  const connect = () => {
+    set((f) => ({ ...f, startError: null }));
+    void signIn(
+      () => api.deploy_sign_in(),
+      (start) => started(start, true),
+      (e) => set((f) => ({ ...f, startError: e })),
+    );
+  };
+
+  if (!form.useToken)
+    return (
+      <WizardFrame
+        step={2}
+        footer={
+          <>
+            <Button onClick={onBack}>{t("btn.back")}</Button>
+            <Button variant="primary" busy={waiting} onClick={connect}>
+              {t("sync.dep.signIn")}
+            </Button>
+          </>
+        }
+      >
+        <WizardTitle title={t("sync.dep.signIn.title")} body={t("sync.dep.signIn.body")} />
+        {form.startError && <ErrorText icon="warning-circle">{deployError(t, form.startError)}</ErrorText>}
+        {waiting ? (
+          <SignInWaiting onCancel={cancel} />
+        ) : (
+          <LinkButton className={s.guideLink} onClick={() => set((f) => ({ ...f, useToken: true, startError: null }))}>
+            {t("sync.dep.useToken")}
+          </LinkButton>
+        )}
+      </WizardFrame>
+    );
 
   return (
     <WizardFrame
@@ -146,7 +217,7 @@ function TokenPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
         <Field
           label={t("sync.apiToken")}
           htmlFor={tokenId}
-          error={form.tokenError ? deployError(t, form.tokenError) : undefined}
+          error={form.startError ? deployError(t, form.startError) : undefined}
         >
           <TextField
             id={tokenId}
@@ -156,12 +227,12 @@ function TokenPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
             autoComplete="off"
             value={form.apiToken}
             disabled={form.verifying}
-            invalid={!!form.tokenError}
-            onChange={(e) => set((f) => ({ ...f, apiToken: e.target.value, tokenError: null }))}
+            invalid={!!form.startError}
+            onChange={(e) => set((f) => ({ ...f, apiToken: e.target.value, startError: null }))}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void verify()}
           />
         </Field>
-        <EditTokenLink error={form.tokenError} />
+        <DeployErrorLink error={form.startError} />
         <Field label={t("sync.dep.accountId")} htmlFor={accountId} hint={t("sync.dep.accountId.hint")}>
           <TextField
             id={accountId}
@@ -169,11 +240,18 @@ function TokenPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
             large
             value={form.accountId}
             disabled={form.verifying}
-            onChange={(e) => set((f) => ({ ...f, accountId: e.target.value, tokenError: null }))}
+            onChange={(e) => set((f) => ({ ...f, accountId: e.target.value, startError: null }))}
             onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && void verify()}
           />
         </Field>
       </div>
+      <LinkButton
+        className={s.guideLink}
+        disabled={form.verifying}
+        onClick={() => set((f) => ({ ...f, useToken: false, apiToken: "", startError: null }))}
+      >
+        {t("sync.dep.useSignIn")}
+      </LinkButton>
     </WizardFrame>
   );
 }
@@ -254,6 +332,7 @@ function ReviewPhase({
     void api.deploy_cancel(start.handle);
     set((f) => ({
       ...EMPTY_DEPLOY,
+      useToken: f.useToken,
       accountId: start.account_owned ? f.accountId : "",
       workerName: f.workerName,
       databaseName: f.databaseName,
@@ -327,7 +406,7 @@ function ReviewPhase({
           )}
         </Field>
 
-        <PlanSummary t={t} form={form} plan={plan} url={url} onRetry={() => void inspect(form)} />
+        <PlanSummary t={t} form={form} plan={plan} url={url} handle={start.handle} onRetry={() => void inspect(form)} />
 
         {subdomainNeeded && (
           <Field
@@ -404,12 +483,14 @@ function PlanSummary({
   form,
   plan,
   url,
+  handle,
   onRetry,
 }: {
   t: T;
   form: DeployForm;
   plan: DeployPlan | null;
   url: string | null;
+  handle: string;
   onRetry: () => void;
 }) {
   if (form.inspecting)
@@ -423,8 +504,11 @@ function PlanSummary({
       <ErrorText icon="warning-circle" className={s.tokenError}>
         <div>{deployError(t, form.planError)}</div>
         <div className={s.linkRow}>
-          <EditTokenLink error={form.planError} />
-          <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>
+          <DeployErrorLink error={form.planError} handle={handle} onSignedIn={onRetry} />
+          {/* Checking again cannot succeed before a new sign-in, which checks again by itself. */}
+          {form.planError.code !== "cloudflare_signed_out" && (
+            <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>
+          )}
         </div>
       </ErrorText>
     );
@@ -502,12 +586,17 @@ export function StepList({
   error,
   label,
   ariaLabel,
+  handle,
+  onSignedIn,
 }: {
   steps: Step[];
   states: Partial<Record<Step, StepState>>;
   error: AppError | null;
   label: (step: Step) => string;
   ariaLabel: string;
+  /** The deployment, and what continues it after a new sign-in. */
+  handle: string | null;
+  onSignedIn: () => void;
 }) {
   const t = useT();
   const failedStep = steps.find((step) => states[step] === "failed");
@@ -537,7 +626,7 @@ export function StepList({
               {step === failedStep && error && (
                 <>
                   <ErrorText>{deployError(t, error)}</ErrorText>
-                  <EditTokenLink error={error} />
+                  <DeployErrorLink error={error} handle={handle} onSignedIn={onSignedIn} />
                 </>
               )}
             </span>
@@ -702,6 +791,8 @@ function RunPhase({
         error={form.runError}
         label={(step) => t(`sync.dep.step.${step}` as MessageKey)}
         ariaLabel={t("sync.dep.run.title")}
+        handle={handle}
+        onSignedIn={() => void run()}
       />
       {form.run === "failed" && !fixInReview && <HintText>{t("sync.dep.retryHint")}</HintText>}
       {form.run === "failed" && !failedStep && form.runError && <ErrorText>{deployError(t, form.runError)}</ErrorText>}

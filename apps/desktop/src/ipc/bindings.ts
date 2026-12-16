@@ -264,6 +264,17 @@ export const commands = {
 	 *  handle.
 	 */
 	deployStart: (apiToken: string, accountId: string | null) => __TAURI_INVOKE<DeployStart>("deploy_start", { apiToken, accountId }),
+	/**
+	 *  Starts a deployment that acts as the user who signs in to Cloudflare in the browser. Ends
+	 *  early when `deploy_sign_in_cancel` cancels it or the vault locks.
+	 */
+	deploySignIn: () => __TAURI_INVOKE<DeployStart>("deploy_sign_in"),
+	/**
+	 *  Signs in again for a deployment whose sign-in Cloudflare no longer accepts, so its next step
+	 *  continues where it stopped.
+	 */
+	deploySignInAgain: (handle: string) => __TAURI_INVOKE<null>("deploy_sign_in_again", { handle }),
+	deploySignInCancel: () => __TAURI_INVOKE<void>("deploy_sign_in_cancel"),
 	deployInspect: (handle: string, target: DeployTarget) => __TAURI_INVOKE<DeployPlan>("deploy_inspect", { handle, target }),
 	/**  Run it again after a failure to continue the deployment. */
 	deployRun: (handle: string, target: DeployTarget, progress: Channel<DeployProgress>) => __TAURI_INVOKE<DeployOutcome>("deploy_run", { handle, target, progress }),
@@ -1126,7 +1137,10 @@ export type AppError = {
 	ssh_kind: SshErrorKind | null,
 	/**  `key_parse`: why the private key could not be read. */
 	key_kind: KeyParseErrorKind | null,
-	/**  `cloudflare_permission`: the permission the API token lacks. */
+	/**
+	 *  `cloudflare_permission`: the permission the API token lacks. `cloudflare_access`: what the
+	 *  signed-in user cannot change.
+	 */
 	permission: CloudflarePermission | null,
 	/**  `cloudflare`: Cloudflare's numeric error code, when it sent one. */
 	cf_code: number | null,
@@ -1423,12 +1437,15 @@ export type DeployProgress = {
 	status: DeployStepStatus,
 };
 
-/**  Step 1 passed. Later calls name the deployment by `handle`; the API token stays in Rust. */
+/**  Step 1 passed. Later calls name the deployment by `handle`; its token stays in Rust. */
 export type DeployStart = {
 	handle: string,
 	/**  The token belongs to the account given with it rather than to a user. */
 	account_owned: boolean,
-	/**  The accounts a user token reaches; empty when the user has to enter the account ID. */
+	/**
+	 *  The accounts a user token or a sign-in reaches; empty when the user has to enter the
+	 *  account ID.
+	 */
 	accounts: CloudflareAccount[],
 	/**  The default Worker and database names. */
 	worker_name: string,
@@ -1505,7 +1522,13 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  The API token lacks the permission in `permission`. */
 "cloudflare_permission" | 
 /**  Any other Cloudflare API failure; `cf_code` has Cloudflare's code when it sent one. */
-"cloudflare" | "subdomain_required" | "subdomain_unavailable" | "worker_name_taken" | 
+"cloudflare" | 
+/**  A sign-in to Cloudflare did not finish. */
+"cloudflare_sign_in" | 
+/**  Cloudflare no longer accepts the sign-in of the deployment. */
+"cloudflare_signed_out" | 
+/**  The signed-in user cannot change what `permission` names in the account. */
+"cloudflare_access" | "subdomain_required" | "subdomain_unavailable" | "worker_name_taken" | 
 /**  An upgrade found no Hatoba Worker with a vault under the name. */
 "worker_not_found" | 
 /**  An upgrade found a Worker newer than the one this build deploys. */

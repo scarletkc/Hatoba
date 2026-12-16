@@ -2,8 +2,8 @@
 //! continues the deployment, and [`Deployment::remove_created`] deletes only what this deployment
 //! created.
 //!
-//! The API token and the setup token stay inside the `Deployment` in zeroizing memory; nothing here
-//! logs them or a request body.
+//! The API token or the access token of a sign-in, and the setup token, stay inside the
+//! `Deployment` in zeroizing memory; nothing here logs them or a request body.
 
 use std::fmt;
 use std::sync::Arc;
@@ -21,6 +21,7 @@ use crate::sync::worker::{WorkerBackend, normalize_worker_url};
 
 pub mod bundle;
 mod cloudflare;
+pub mod oauth;
 
 #[cfg(test)]
 mod tests;
@@ -37,6 +38,8 @@ const SETUP_TOKEN_SECRET: &str = "SETUP_TOKEN";
 const SERVICE_NAME: &str = "hatoba-sync";
 const MAX_DATABASE_SUFFIX: u32 = 20;
 
+/// What a deployment needs in the account: of an API token as the permission named here, of a
+/// sign-in as the user's role.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
     /// Account · Workers Scripts · Edit.
@@ -93,8 +96,8 @@ pub enum Outcome {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TokenInfo {
     pub account_owned: bool,
-    /// The accounts a user token reaches. Empty for an account-owned token, and when Cloudflare
-    /// does not list them.
+    /// The accounts a user token or a sign-in reaches. Empty for an account-owned token, and when
+    /// Cloudflare does not list them.
     pub accounts: Vec<Account>,
 }
 
@@ -261,6 +264,8 @@ pub struct Deployed {
 
 pub struct Deployment {
     api: cloudflare::Client,
+    /// The sign-in whose access token `api` sends, until [`Deployment::sign_out`] revokes it.
+    grant: Option<oauth::Grant>,
     bundle: Arc<WorkerBundle>,
     /// Replaces `https://{name}.{subdomain}.workers.dev` for the health checks (tests).
     worker_origin: Option<String>,
@@ -295,8 +300,34 @@ impl Deployment {
         api_token: &str,
         bundle: Arc<WorkerBundle>,
     ) -> Result<Self> {
-        Ok(Self {
-            api: cloudflare::Client::new(api_base, api_token)?,
+        let api = cloudflare::Client::new(api_base, api_token, false)?;
+        Ok(Self::with_client(api, None, worker_origin, bundle))
+    }
+
+    /// A deployment that acts as the user who signed in to Cloudflare.
+    pub fn signed_in(grant: oauth::Grant, bundle: Arc<WorkerBundle>) -> Result<Self> {
+        Self::signed_in_with_endpoints(CLOUDFLARE_API_BASE, None, grant, bundle)
+    }
+
+    pub fn signed_in_with_endpoints(
+        api_base: &str,
+        worker_origin: Option<&str>,
+        grant: oauth::Grant,
+        bundle: Arc<WorkerBundle>,
+    ) -> Result<Self> {
+        let api = cloudflare::Client::new(api_base, grant.token(), true)?;
+        Ok(Self::with_client(api, Some(grant), worker_origin, bundle))
+    }
+
+    fn with_client(
+        api: cloudflare::Client,
+        grant: Option<oauth::Grant>,
+        worker_origin: Option<&str>,
+        bundle: Arc<WorkerBundle>,
+    ) -> Self {
+        Self {
+            api,
+            grant,
             bundle,
             worker_origin: worker_origin.map(str::to_owned),
             polling: Polling::default(),
@@ -304,7 +335,26 @@ impl Deployment {
             deployed: None,
             upgrading: false,
             setup_token: None,
-        })
+        }
+    }
+
+    /// Continues with a new sign-in after Cloudflare stopped accepting the access token, keeping
+    /// what the deployment has done so far.
+    pub fn sign_in_again(&mut self, grant: oauth::Grant) -> Result<()> {
+        if self.grant.is_none() {
+            return Err(Error::CloudflareToken);
+        }
+        self.api.set_token(grant.token());
+        self.grant = Some(grant);
+        Ok(())
+    }
+
+    /// Forgets the token, and revokes the access token of a sign-in at Cloudflare.
+    pub async fn sign_out(&mut self) {
+        self.api.forget();
+        if let Some(grant) = self.grant.take() {
+            grant.revoke().await;
+        }
     }
 
     pub fn set_polling(&mut self, polling: Polling) {
@@ -342,7 +392,7 @@ impl Deployment {
         if account_id.is_some_and(|a| !is_identifier(a)) {
             return Err(Error::InvalidItem("account_id".into()));
         }
-        let account_owned = self.api.verify_token(account_id).await?;
+        let account_owned = self.grant.is_none() && self.api.verify_token(account_id).await?;
         let accounts = if account_owned {
             Vec::new()
         } else {

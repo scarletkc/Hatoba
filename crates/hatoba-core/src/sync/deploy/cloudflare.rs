@@ -14,6 +14,9 @@ use crate::sync::cloudflare::{CfBody, CfClient, CfFailure};
 const NOT_FOUND: u32 = 10007;
 /// Cloudflare's code for a workers.dev subdomain that another account has.
 const SUBDOMAIN_TAKEN: u32 = 10031;
+/// Cloudflare's code for an access token of a sign-in that expired or was revoked, which it
+/// answers with 403.
+const INVALID_ACCESS_TOKEN: u32 = 9109;
 
 #[derive(Debug)]
 pub(crate) enum Failure {
@@ -22,6 +25,8 @@ pub(crate) enum Failure {
         status: StatusCode,
         codes: Vec<u32>,
         retry_after: Option<u64>,
+        /// The request carried the access token of a sign-in, not an API token.
+        signed_in: bool,
     },
 }
 
@@ -41,15 +46,25 @@ impl Failure {
                 status,
                 codes,
                 retry_after,
+                signed_in,
             } => match status {
                 StatusCode::TOO_MANY_REQUESTS => Error::RateLimited {
                     retry_after_secs: retry_after,
                 },
+                StatusCode::UNAUTHORIZED if signed_in => Error::CloudflareSignedOut,
+                _ if signed_in && codes.contains(&INVALID_ACCESS_TOKEN) => {
+                    Error::CloudflareSignedOut
+                }
+                StatusCode::FORBIDDEN if signed_in => Error::CloudflareAccess(permission),
+                _ if signed_in && codes.contains(&10000) => Error::CloudflareAccess(permission),
                 StatusCode::UNAUTHORIZED => Error::CloudflareToken,
                 // 10000 is "Authentication error", which Cloudflare also answers with when the
                 // token is valid but lacks the permission.
                 StatusCode::FORBIDDEN => Error::CloudflarePermission(permission),
-                _ if codes.iter().any(|c| matches!(c, 10000 | 9109)) => {
+                _ if codes
+                    .iter()
+                    .any(|c| matches!(*c, 10000 | INVALID_ACCESS_TOKEN)) =>
+                {
                     Error::CloudflarePermission(permission)
                 }
                 _ => Error::Cloudflare {
@@ -61,9 +76,10 @@ impl Failure {
     }
 }
 
-impl From<CfFailure> for Failure {
-    fn from(failure: CfFailure) -> Self {
+impl Failure {
+    fn new(failure: CfFailure, signed_in: bool) -> Self {
         match failure {
+            CfFailure::NoToken if signed_in => Self::Transport(Error::CloudflareSignedOut),
             CfFailure::NoToken => Self::Transport(Error::CloudflareToken),
             CfFailure::Transport(e) => Self::Transport(e),
             CfFailure::Api {
@@ -78,6 +94,7 @@ impl From<CfFailure> for Failure {
                     .filter_map(|e| u32::try_from(e.code).ok())
                     .collect(),
                 retry_after,
+                signed_in,
             },
         }
     }
@@ -120,28 +137,51 @@ pub(crate) struct Statement {
     pub results: Vec<serde_json::Map<String, Value>>,
 }
 
-pub(crate) struct Client(CfClient);
+pub(crate) struct Client {
+    api: CfClient,
+    /// The token is the access token of a sign-in, which fails in other ways than an API token.
+    signed_in: bool,
+}
 
 impl Client {
-    pub(crate) fn new(base: &str, token: &str) -> Result<Self> {
+    pub(crate) fn new(base: &str, token: &str, signed_in: bool) -> Result<Self> {
         match CfClient::new(base, token) {
-            Ok(client) => Ok(Self(client)),
+            Ok(api) => Ok(Self { api, signed_in }),
             Err(CfFailure::NoToken) => Err(Error::CloudflareToken),
             Err(CfFailure::Transport(e)) => Err(e),
             Err(CfFailure::Api { .. }) => unreachable!(),
         }
     }
 
+    pub(crate) fn set_token(&self, token: &str) {
+        self.api.set_token(token);
+    }
+
+    pub(crate) fn forget(&self) {
+        self.api.forget();
+    }
+
+    fn failure(&self) -> impl Fn(CfFailure) -> Failure {
+        let signed_in = self.signed_in;
+        move |failure| Failure::new(failure, signed_in)
+    }
+
     async fn send(&self, method: Method, path: &str, body: CfBody) -> Call<Value> {
-        self.0.send(method, path, body).await.map_err(Failure::from)
+        self.api
+            .send(method, path, body)
+            .await
+            .map_err(self.failure())
     }
 
     async fn call<T: DeserializeOwned>(&self, method: Method, path: &str, body: CfBody) -> Call<T> {
-        self.0.call(method, path, body).await.map_err(Failure::from)
+        self.api
+            .call(method, path, body)
+            .await
+            .map_err(self.failure())
     }
 
     async fn list<T: DeserializeOwned>(&self, path: &str) -> Call<Vec<T>> {
-        self.0.list(path, 50).await.map_err(Failure::from)
+        self.api.list(path, 50).await.map_err(self.failure())
     }
 
     pub(crate) async fn verify_token(&self, account_id: Option<&str>) -> Result<bool> {
@@ -175,11 +215,26 @@ impl Client {
         Ok(account_owned)
     }
 
-    /// The accounts a user token reaches. Empty when Cloudflare does not list them.
+    /// The accounts a user token or a sign-in reaches. For an API token, empty when Cloudflare
+    /// does not list them. A sign-in always lists them, and Cloudflare has no other check of its
+    /// access token: `tokens/verify` answers 401 for one.
     pub(crate) async fn accounts(&self) -> Result<Vec<Account>> {
         match self.list("/accounts?direction=asc").await {
             Ok(accounts) => Ok(accounts),
             Err(Failure::Transport(e)) => Err(e),
+            Err(Failure::Api { status, codes, .. }) if self.signed_in => Err(
+                if status == StatusCode::UNAUTHORIZED
+                    || status == StatusCode::FORBIDDEN
+                    || codes.contains(&INVALID_ACCESS_TOKEN)
+                {
+                    Error::CloudflareSignedOut
+                } else {
+                    Error::Cloudflare {
+                        status: status.as_u16(),
+                        code: codes.first().copied(),
+                    }
+                },
+            ),
             Err(_) => Ok(Vec::new()),
         }
     }

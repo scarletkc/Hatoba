@@ -471,3 +471,11 @@
   flex-wrap: wrap;
   gap: var(--space-4) var(--space-12);
 }
+
+/* The wait for a sign-in in the browser, with Cancel beside it. */
+.signInWaiting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+}
