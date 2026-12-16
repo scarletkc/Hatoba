@@ -148,7 +148,7 @@ function focusQuietly(el: HTMLElement) {
   withoutFocusEvents(() => el.focus({ preventScroll: true }));
 }
 
-/** Runs `move`, which takes the focus somewhere and gives it back, without the focus events of either. */
+/** Runs `move` without the focus and blur events its focus changes would send. */
 export function withoutFocusEvents<T>(move: () => T): T {
   const stop = (e: Event) => e.stopPropagation();
   for (const type of FOCUS_EVENTS) window.addEventListener(type, stop, true);
