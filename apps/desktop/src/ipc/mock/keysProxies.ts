@@ -1,7 +1,7 @@
 import type { HatobaApi } from "../api";
-import type { GenerateAlgorithm, KeyView, ProxyView } from "../types";
+import type { GenerateAlgorithm, KeyView, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
-import { delay, fail, type MockDeps } from "./shared";
+import { atAddress, delay, fail, type KnownHostRecord, type MockDeps } from "./shared";
 
 const GENERATED: Record<GenerateAlgorithm, { bits: number; publicPrefix: string; delayMs: number }> = {
   ed25519: { bits: 256, publicPrefix: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI", delayMs: 300 },
@@ -21,6 +21,8 @@ type KeysProxiesApi = Pick<
   | "key_delete"
   | "key_public"
   | "key_deploy"
+  | "known_hosts_list"
+  | "known_host_delete"
 >;
 
 export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
@@ -42,6 +44,29 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
       ...k,
       used_by: state.hosts.filter((h) => h.auth_kind === "key" && h.key_id === k.id).map((h) => h.id),
     }));
+  }
+
+  function knownHostViews(): KnownHostView[] {
+    const groups = new Map<string, KnownHostRecord[]>();
+    for (const k of state.knownHosts) {
+      const at = `${k.host.toLowerCase()}:${k.port}`;
+      groups.set(at, [...(groups.get(at) ?? []), k]);
+    }
+    return [...groups.values()].map((records) => {
+      const keys = [...records].sort((a, b) => a.trusted_at - b.trusted_at || a.key_type.localeCompare(b.key_type));
+      const { host, port } = keys[0];
+      return {
+        host,
+        port,
+        keys: keys.map(({ key_type, public_key, fingerprint, trusted_at }) => ({
+          key_type,
+          public_key,
+          fingerprint,
+          trusted_at,
+        })),
+        used_by: state.hosts.filter((h) => atAddress(host, port)({ host: h.address, port: h.port })).map((h) => h.id),
+      };
+    });
   }
 
   return {
@@ -153,6 +178,16 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
     key_public: async (kid) => state.keys.find((k) => k.id === kid)?.public_key ?? fail("not_found"),
     key_deploy: async () => {
       await delay(900);
+    },
+    known_hosts_list: async () => {
+      ctx.needUnlocked();
+      return knownHostViews();
+    },
+    known_host_delete: async (host, port) => {
+      const matches = atAddress(host, port);
+      if (!state.knownHosts.some(matches)) fail("not_found", "known host not found");
+      state.knownHosts = state.knownHosts.filter((k) => !matches(k));
+      ctx.touch();
     },
   };
 }

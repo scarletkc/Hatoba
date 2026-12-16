@@ -77,6 +77,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Keys | 金鑰庫 |
+| Your Keys | 金鑰 |
+| Known Hosts | 已知主機 |
 | Search keys | 搜尋金鑰 |
 | Import | 匯入 |
 | Generate Key | 產生新金鑰 |
@@ -112,6 +114,10 @@ The labels that these files name in English, as the interface shows them in Trad
 | Delete Key | 刪除金鑰 |
 | Import | 匯入 |
 | Generate | 產生 |
+| Search known hosts | 搜尋已知主機 |
+| Host | 主機 |
+| Trusted | 信任 |
+| Remove | 移除 |
 
 ## `references/settings.md`
 

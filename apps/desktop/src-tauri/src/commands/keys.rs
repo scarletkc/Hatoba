@@ -6,8 +6,8 @@ use hatoba_ssh::{KeyAlgorithm as SshAlg, ParsedKey};
 use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::convert::{key_view, key_views};
-use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView};
+use crate::convert::{key_view, key_views, known_host_views};
+use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView};
 use crate::error::{AppError, AppResult, KeyParseErrorKind};
 use crate::state::{AppState, blocking, now_ms};
 use crate::{ssh, sync};
@@ -233,6 +233,42 @@ pub async fn key_delete(app: AppHandle, id: String) -> AppResult<()> {
                 .ok_or_else(|| AppError::not_found("key"))?;
             // Hosts that signed in with it ask on every connection.
             v.delete_key(&id)?;
+            Ok(())
+        })?;
+        sync::local_change(&app);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn known_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<KnownHostView>> {
+    state
+        .with_unlocked_blocking(|v| Ok(known_host_views(v)))
+        .await
+}
+
+/// Forgets every key saved for the address and port, as `ssh-keygen -R` does.
+#[tauri::command]
+#[specta::specta]
+pub async fn known_host_delete(app: AppHandle, host: String, port: u16) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| {
+            let ids: Vec<String> = v
+                .items()
+                .filter(|(_, item)| {
+                    item.as_known_host()
+                        .is_some_and(|k| k.port == port && k.host.eq_ignore_ascii_case(&host))
+                })
+                .map(|(id, _)| id.to_owned())
+                .collect();
+            if ids.is_empty() {
+                return Err(AppError::not_found("known host"));
+            }
+            for id in &ids {
+                v.delete(id)?;
+            }
             Ok(())
         })?;
         sync::local_change(&app);
