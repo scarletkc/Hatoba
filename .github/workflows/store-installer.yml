@@ -2,14 +2,8 @@ name: Store installer
 
 # Copies a release's Microsoft Store installer to R2 and checks the URL that Partner Center
 # downloads it from: Partner Center refuses a package URL that redirects, as the downloads of a
-# GitHub release do. The Release workflow runs this one for each stable release. docs/releasing.md
-# describes the setup and when to run it yourself.
+# GitHub release do. Run it for the release that goes to the Store, as docs/releasing.md describes.
 on:
-  workflow_call:
-    inputs:
-      tag:
-        type: string
-        required: true
   workflow_dispatch:
     inputs:
       tag:
