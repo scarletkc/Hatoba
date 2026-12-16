@@ -97,7 +97,11 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
     >
       <SheetHeader
         title={t("keys.known.import.title")}
-        subtitle={items && items.length > 0 ? t("keys.known.import.subtitle", { path: location }) : undefined}
+        subtitle={
+          items
+            ? t(open.length > 0 ? "keys.known.import.subtitle" : "keys.known.import.none", { path: location })
+            : undefined
+        }
       />
       {error && <ErrorText icon="warning-circle">{error}</ErrorText>}
       {!preview && !error && (
@@ -105,7 +109,6 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
           <Spinner /> {t("keys.known.import.loading", { path: location })}
         </div>
       )}
-      {items && items.length === 0 && <div className={s.note}>{t("keys.known.import.none", { path: location })}</div>}
       {items && items.length > 0 && (
         <div className={s.list} role="group">
           {items.map((c) => {
