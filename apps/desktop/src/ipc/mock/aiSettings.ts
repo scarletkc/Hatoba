@@ -96,7 +96,8 @@ type AiSettingsApi = Pick<
  *   a base URL containing `openrouter`      Fetch Models returns 150 models, to try the
  *     picker's filter
  * Fetch Models takes half a second and Test Connection 700 ms, so the busy states can be seen.
- * Continue with ChatGPT waits 2 seconds for the "browser", then signs in as you@example.com.
+ * Continue with ChatGPT waits 2 seconds for the "browser", then signs in as you@example.com;
+ * `?ai=nobrowser` leaves it waiting as if no browser opened.
  * Nothing here is secure; it never runs inside the Tauri app.
  */
 export function createAiSettingsMock(): AiSettingsApi {
@@ -410,13 +411,21 @@ export function createAiSettingsMock(): AiSettingsApi {
       }
       return { ok: true, failure: null, status: 200, message: null };
     },
-    ai_chatgpt_sign_in: async (providerId) => {
+    ai_chatgpt_sign_in: async (providerId, _page, onLink) => {
       cancelSignIn?.();
+      const browserOpened = !flags.has("nobrowser");
+      onLink({
+        url: "https://auth.openai.com/oauth/authorize?client_id=demo&state=demo",
+        browser_opened: browserOpened,
+      });
       const cancelled = await new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => {
-          cancelSignIn = null;
-          resolve(false);
-        }, 2000);
+        const timer = setTimeout(
+          () => {
+            cancelSignIn = null;
+            resolve(false);
+          },
+          browserOpened ? 2000 : 15 * 60_000,
+        );
         cancelSignIn = () => {
           clearTimeout(timer);
           cancelSignIn = null;

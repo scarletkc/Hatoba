@@ -4,6 +4,7 @@ import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AiChatgptSignIn, AiChatgptStatus, AiProviderView } from "@/ipc/types";
 import { openExternal } from "@/lib/external";
+import { CopySignInLink, signInPage, useSignInLink } from "@/lib/signIn";
 import { aiErrorMessage } from "./aiShared";
 import s from "./AiPane.module.css";
 
@@ -35,6 +36,7 @@ export function ChatgptSignInDialog({
   const t = useT();
   const [phase, setPhase] = useState<Phase>({ state: "waiting" });
   const [attempt, setAttempt] = useState(0);
+  const { link, setLink, clear } = useSignInLink();
   // Read through refs, so new functions on each render (from the parent, and `t`) do not restart the
   // sign-in, which would open the browser again.
   const done = useRef(onDone);
@@ -51,7 +53,10 @@ export function ChatgptSignInDialog({
     // Per run: a run that ended (StrictMode's first, or the dialog closed) settles unseen, apart from a
     // provider the sign-in added.
     let live = true;
-    if (pending.current?.attempt !== attempt) pending.current = { attempt, result: api.ai_chatgpt_sign_in(null) };
+    if (pending.current?.attempt !== attempt) {
+      clear();
+      pending.current = { attempt, result: api.ai_chatgpt_sign_in(null, signInPage("ChatGPT"), setLink) };
+    }
     const signIn = pending.current.result;
     void (async () => {
       try {
@@ -77,7 +82,7 @@ export function ChatgptSignInDialog({
     return () => {
       live = false;
     };
-  }, [attempt]);
+  }, [attempt, clear, setLink]);
 
   const cancel = () => {
     void api.ai_chatgpt_sign_in_cancel();
@@ -135,12 +140,19 @@ export function ChatgptSignInDialog({
         <span className={s.waiting}>
           <Spinner />
           <span className={overlayStyles.dialogText}>
-            <WordBreaks>{t("aiSettings.chatgpt.waiting.body")}</WordBreaks>
+            <WordBreaks>
+              {t(link?.browser_opened === false ? "signIn.noBrowser" : "aiSettings.chatgpt.waiting.body")}
+            </WordBreaks>
           </span>
         </span>
       }
       onClose={cancel}
-      actions={<Button onClick={cancel}>{t("btn.cancel")}</Button>}
+      actions={
+        <>
+          <CopySignInLink link={link} button />
+          <Button onClick={cancel}>{t("btn.cancel")}</Button>
+        </>
+      }
     />
   );
 }

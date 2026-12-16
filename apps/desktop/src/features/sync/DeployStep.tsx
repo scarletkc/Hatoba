@@ -59,11 +59,11 @@ export function DeployErrorLink({
   inError?: boolean;
 }) {
   const t = useT();
-  const { waiting, signIn, cancel } = useSignIn();
+  const { waiting, link, signIn, cancel } = useSignIn();
   // Why the new sign-in for `of` did not finish.
   const [failed, setFailed] = useState<{ of: AppError; error: AppError } | null>(null);
   if (error?.code === "cloudflare_signed_out" && handle) {
-    if (waiting) return <SignInWaiting onCancel={cancel} />;
+    if (waiting) return <SignInWaiting link={link} onCancel={cancel} />;
     return (
       <>
         {failed?.of === error &&
@@ -77,7 +77,7 @@ export function DeployErrorLink({
           onClick={() => {
             setFailed(null);
             void signIn(
-              () => api.deploy_sign_in_again(handle),
+              (page, onLink) => api.deploy_sign_in_again(handle, page, onLink),
               () => onSignedIn?.(),
               (e) => setFailed({ of: error, error: e }),
             );
@@ -135,7 +135,7 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
   const accountId = useId();
   const tokenRef = useRef<HTMLInputElement>(null);
   const signInRef = useRef<HTMLButtonElement>(null);
-  const { waiting, signIn, cancel } = useSignIn();
+  const { waiting, link, signIn, cancel } = useSignIn();
   const canVerify = form.apiToken.trim().length > 0 && !form.verifying;
 
   // Also after a sign-in that did not finish: the button was disabled while it waited.
@@ -174,7 +174,7 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
   const connect = () => {
     set((f) => ({ ...f, startError: null }));
     void signIn(
-      () => api.deploy_sign_in(),
+      (page, onLink) => api.deploy_sign_in(page, onLink),
       (start) => started(start, true),
       (e) => set((f) => ({ ...f, startError: e })),
     );
@@ -196,7 +196,7 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
         <WizardTitle title={t("sync.dep.signIn.title")} body={t("sync.dep.signIn.body")} />
         {form.startError && <ErrorText icon="warning-circle">{deployError(t, form.startError)}</ErrorText>}
         {waiting ? (
-          <SignInWaiting onCancel={cancel} />
+          <SignInWaiting link={link} onCancel={cancel} />
         ) : (
           <LinkButton className={s.guideLink} onClick={() => set((f) => ({ ...f, useToken: true, startError: null }))}>
             {t("sync.dep.useToken")}

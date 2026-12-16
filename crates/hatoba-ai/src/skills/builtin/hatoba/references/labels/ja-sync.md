@@ -117,6 +117,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Deploy with Your Cloudflare Account | Cloudflare アカウントでデプロイ |
 | Sign In to Cloudflare | Cloudflare にサインイン |
 | Waiting for the sign-in in your browser… | ブラウザーでのサインインを待っています… |
+| Copy Link | リンクをコピー |
+| Couldn’t open your browser. Copy the link and open it in a browser. | ブラウザーを開けませんでした。リンクをコピーしてブラウザーで開いてください。 |
 | Cancel | キャンセル |
 | Use an API token instead | 代わりに API トークンを使う |
 | Sign in to Cloudflare instead | 代わりに Cloudflare にサインインする |

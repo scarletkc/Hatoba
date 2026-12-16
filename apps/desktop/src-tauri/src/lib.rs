@@ -18,6 +18,7 @@ mod notification;
 mod platform;
 mod prefs;
 mod remote_edit;
+mod sign_in_page;
 mod ssh;
 mod ssh_agent;
 mod state;

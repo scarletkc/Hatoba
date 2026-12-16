@@ -204,3 +204,32 @@ impl Type for McpStatusEvent {
         McpServerStatus::definition(types)
     }
 }
+
+/// What the browser shows when a sign-in in it comes back to Hatoba, in the app's language. In
+/// each text, a zero-width space marks where a line may break inside CJK text.
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct SignInPageInput {
+    /// The app's language, as `<html lang>` takes it.
+    pub lang: String,
+    pub dark: bool,
+    /// Shown as the code arrives, before Hatoba exchanges it, so it holds however that ends.
+    pub finishing: SignInPageText,
+    pub cancelled: SignInPageText,
+    pub out_of_date: SignInPageText,
+    /// The service came back without a code.
+    pub failed: SignInPageText,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct SignInPageText {
+    pub title: String,
+    pub text: String,
+}
+
+/// Sent once a sign-in's page is ready, so the user can open it in another browser.
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct SignInLink {
+    pub url: String,
+    /// Whether the default browser opened it.
+    pub browser_opened: bool,
+}

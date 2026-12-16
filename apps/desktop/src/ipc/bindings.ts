@@ -266,14 +266,15 @@ export const commands = {
 	deployStart: (apiToken: string, accountId: string | null) => __TAURI_INVOKE<DeployStart>("deploy_start", { apiToken, accountId }),
 	/**
 	 *  Starts a deployment that acts as the user who signs in to Cloudflare in the browser. Ends
-	 *  early when `deploy_sign_in_cancel` cancels it or the vault locks.
+	 *  early when `deploy_sign_in_cancel` cancels it or the vault locks. `link` gets the sign-in's
+	 *  address once its page is ready.
 	 */
-	deploySignIn: () => __TAURI_INVOKE<DeployStart>("deploy_sign_in"),
+	deploySignIn: (page: SignInPageInput, link: Channel<SignInLink>) => __TAURI_INVOKE<DeployStart>("deploy_sign_in", { page, link }),
 	/**
 	 *  Signs in again for a deployment whose sign-in Cloudflare no longer accepts, so its next step
 	 *  continues where it stopped.
 	 */
-	deploySignInAgain: (handle: string) => __TAURI_INVOKE<null>("deploy_sign_in_again", { handle }),
+	deploySignInAgain: (handle: string, page: SignInPageInput, link: Channel<SignInLink>) => __TAURI_INVOKE<null>("deploy_sign_in_again", { handle, page, link }),
 	deploySignInCancel: () => __TAURI_INVOKE<void>("deploy_sign_in_cancel"),
 	deployInspect: (handle: string, target: DeployTarget) => __TAURI_INVOKE<DeployPlan>("deploy_inspect", { handle, target }),
 	/**  Run it again after a failure to continue the deployment. */
@@ -321,9 +322,9 @@ export const commands = {
 	aiProviderTest: (input: AiProviderInput) => __TAURI_INVOKE<AiTestResult>("ai_provider_test", { input }),
 	/**
 	 *  Waits until the browser comes back (at most 15 minutes), `ai_chatgpt_sign_in_cancel` cancels it,
-	 *  or the vault locks.
+	 *  or the vault locks. `link` gets the sign-in's address once its page is ready.
 	 */
-	aiChatgptSignIn: (providerId: string | null) => __TAURI_INVOKE<AiChatgptSignIn>("ai_chatgpt_sign_in", { providerId }),
+	aiChatgptSignIn: (providerId: string | null, page: SignInPageInput, link: Channel<SignInLink>) => __TAURI_INVOKE<AiChatgptSignIn>("ai_chatgpt_sign_in", { providerId, page, link }),
 	aiChatgptSignInCancel: () => __TAURI_INVOKE<void>("ai_chatgpt_sign_in_cancel"),
 	/**
 	 *  Returns whether OpenAI confirmed the revocation; the session is gone from this device either
@@ -2313,6 +2314,34 @@ export type SettingsPatch = {
 /**  The synced settings item (§5.1 `Settings`). */
 export type SettingsView = {
 	terminal: TerminalSettings,
+};
+
+/**  Sent once a sign-in's page is ready, so the user can open it in another browser. */
+export type SignInLink = {
+	url: string,
+	/**  Whether the default browser opened it. */
+	browser_opened: boolean,
+};
+
+/**
+ *  What the browser shows when a sign-in in it comes back to Hatoba, in the app's language. In
+ *  each text, a zero-width space marks where a line may break inside CJK text.
+ */
+export type SignInPageInput = {
+	/**  The app's language, as `<html lang>` takes it. */
+	lang: string,
+	dark: boolean,
+	/**  Shown as the code arrives, before Hatoba exchanges it, so it holds however that ends. */
+	finishing: SignInPageText,
+	cancelled: SignInPageText,
+	out_of_date: SignInPageText,
+	/**  The service came back without a code. */
+	failed: SignInPageText,
+};
+
+export type SignInPageText = {
+	title: string,
+	text: string,
 };
 
 export type SkillDetail = {

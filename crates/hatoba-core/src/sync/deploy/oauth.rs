@@ -34,7 +34,6 @@ const CALLBACK_PATH: &str = "/callback";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const CALLBACK_READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_CALLBACK_BYTES: usize = 16 * 1024;
-const CLOSE_TAB: &str = "You can close this tab and go back to Hatoba.";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoints {
@@ -53,6 +52,40 @@ impl Default for Endpoints {
     }
 }
 
+/// The pages the browser shows when it comes back to Hatoba, as whole HTML documents.
+#[derive(Clone, Debug)]
+pub struct CallbackPages {
+    /// Shown as the code arrives, before Hatoba exchanges it, so it reads right however that ends.
+    pub finishing: String,
+    pub cancelled: String,
+    pub out_of_date: String,
+    /// Cloudflare came back without a code.
+    pub failed: String,
+}
+
+impl Default for CallbackPages {
+    fn default() -> Self {
+        Self {
+            finishing: plain_page(
+                "Continue in Hatoba",
+                "Hatoba finishes the sign-in. You can close this tab.",
+            ),
+            cancelled: plain_page(
+                "Sign-in cancelled",
+                "You can close this tab and go back to Hatoba.",
+            ),
+            out_of_date: plain_page(
+                "This sign-in page is out of date",
+                "Go back to Hatoba and sign in again.",
+            ),
+            failed: plain_page(
+                "Sign-in failed",
+                "Cloudflare sent no sign-in code. Go back to Hatoba and try again.",
+            ),
+        }
+    }
+}
+
 /// A sign-in that waits for the browser. Dropping it closes the callback port.
 pub struct SignIn {
     listener: TcpListener,
@@ -62,6 +95,7 @@ pub struct SignIn {
     redirect_uri: String,
     state: String,
     verifier: Zeroizing<String>,
+    pages: Arc<CallbackPages>,
 }
 
 impl fmt::Debug for SignIn {
@@ -167,7 +201,14 @@ impl SignIn {
             redirect_uri,
             state,
             verifier,
+            pages: Arc::default(),
         })
+    }
+
+    #[must_use]
+    pub fn with_pages(mut self, pages: CallbackPages) -> Self {
+        self.pages = Arc::new(pages);
+        self
     }
 
     /// The page to open in the user's browser.
@@ -220,6 +261,7 @@ impl SignIn {
     async fn callback(&self) -> Result<Callback> {
         let (sender, mut receiver) = mpsc::channel(1);
         let state: Arc<str> = Arc::from(self.state.as_str());
+        let pages = &self.pages;
         let mut handlers = tokio::task::JoinSet::new();
         loop {
             tokio::select! {
@@ -227,12 +269,13 @@ impl SignIn {
                 Some(callback) = receiver.recv() => return Ok(callback),
                 accepted = self.listener.accept() => {
                     let (stream, _) = accepted.map_err(|_| Error::CloudflareSignIn)?;
-                    let (sender, state) = (sender.clone(), Arc::clone(&state));
+                    let (sender, state, pages) =
+                        (sender.clone(), Arc::clone(&state), Arc::clone(pages));
                     // Browsers open spare connections that send nothing; each is read on its own.
                     handlers.spawn(async move {
                         if let Ok(Some(callback)) = tokio::time::timeout(
                             CALLBACK_READ_TIMEOUT,
-                            serve_callback(stream, &state),
+                            serve_callback(stream, &state, &pages),
                         )
                         .await
                         {
@@ -276,22 +319,31 @@ impl Grant {
     }
 }
 
-fn page(status: &str, title: &str, text: &str) -> String {
-    let body = format!(
+fn plain_page(title: &str, text: &str) -> String {
+    format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title>\
          <style>body{{font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;\
          padding:0 1rem;line-height:1.5}}</style></head>\
          <body><h1>{title}</h1><p>{text}</p></body></html>"
-    );
+    )
+}
+
+/// The page holds only text and inline styles and pictures, so nothing else may load or run.
+fn respond(status: &str, body: &str) -> String {
     format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:\r\n\
          Cache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
 
 /// `None` leaves the sign-in waiting: the request was not the callback of this sign-in.
-async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> {
+async fn serve_callback(
+    mut stream: TcpStream,
+    state: &str,
+    pages: &CallbackPages,
+) -> Option<Callback> {
     let mut request = Zeroizing::new(Vec::new());
     let mut chunk = [0u8; 2048];
     while !request.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -313,20 +365,19 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
             .filter(|v| !v.is_empty())
     };
     let (answer, callback) = if method != "GET" || url.path() != CALLBACK_PATH {
-        (page("404 Not Found", "Not found", "Nothing is here."), None)
-    } else if param("state").as_deref().map(String::as_str) != Some(state) {
         (
-            page(
-                "400 Bad Request",
-                "This sign-in page is out of date",
-                "Go back to Hatoba and sign in again.",
+            respond(
+                "404 Not Found",
+                &plain_page("Not found", "Nothing is here."),
             ),
             None,
         )
+    } else if param("state").as_deref().map(String::as_str) != Some(state) {
+        (respond("400 Bad Request", &pages.out_of_date), None)
     } else if let Some(error) = param("error") {
         let denied = error.as_str() == "access_denied";
         (
-            page("200 OK", "Sign-in cancelled", CLOSE_TAB),
+            respond("200 OK", &pages.cancelled),
             Some(if denied {
                 Callback::Denied
             } else {
@@ -335,16 +386,12 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
         )
     } else if let Some(code) = param("code") {
         (
-            page("200 OK", "Signed in", CLOSE_TAB),
+            respond("200 OK", &pages.finishing),
             Some(Callback::Code(code)),
         )
     } else {
         (
-            page(
-                "400 Bad Request",
-                "Sign-in failed",
-                "Cloudflare sent no sign-in code. Go back to Hatoba and try again.",
-            ),
+            respond("400 Bad Request", &pages.failed),
             Some(Callback::Failed),
         )
     };
@@ -477,6 +524,48 @@ mod tests {
             let answer = format!("{answer}&state={state}");
             let (_, finished) = tokio::join!(come_back(&redirect_uri, &answer), sign_in.finish());
             assert_eq!(finished.unwrap_err().code(), expected, "{answer}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_browser_gets_the_pages_hatoba_gave() {
+        let server = MockServer::start().await;
+        let pages = CallbackPages {
+            finishing: "finishing".into(),
+            cancelled: "cancelled".into(),
+            out_of_date: "out of date".into(),
+            failed: "failed".into(),
+        };
+        for (answer, page) in [
+            ("code=c", "finishing"),
+            ("error=access_denied", "cancelled"),
+            ("code=", "failed"),
+        ] {
+            let sign_in = SignIn::start_at(endpoints(&server))
+                .await
+                .unwrap()
+                .with_pages(pages.clone());
+            let (redirect_uri, state) = (sign_in.redirect_uri.clone(), query(&sign_in, "state"));
+            let browser = async {
+                let get = |query: String| {
+                    build_client(true)
+                        .unwrap()
+                        .get(format!("{redirect_uri}?{query}"))
+                        .send()
+                };
+                let stale = get("code=c&state=other".into()).await.unwrap();
+                assert_eq!(stale.text().await.unwrap(), "out of date");
+                let response = get(format!("{answer}&state={state}")).await.unwrap();
+                assert!(
+                    response
+                        .headers()
+                        .get("content-security-policy")
+                        .is_some_and(|csp| csp.to_str().unwrap().starts_with("default-src 'none'"))
+                );
+                response.text().await.unwrap()
+            };
+            let (body, _) = tokio::join!(browser, sign_in.finish());
+            assert_eq!(body, page, "{answer}");
         }
     }
 

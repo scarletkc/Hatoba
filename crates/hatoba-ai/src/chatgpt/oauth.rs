@@ -102,6 +102,40 @@ pub struct SignInRequest {
     pub consent: bool,
 }
 
+/// The pages the browser shows when it comes back to Hatoba, as whole HTML documents.
+#[derive(Clone, Debug)]
+pub struct CallbackPages {
+    /// Shown as the code arrives, before Hatoba exchanges it, so it reads right however that ends.
+    pub finishing: String,
+    pub cancelled: String,
+    pub out_of_date: String,
+    /// OpenAI came back without a code.
+    pub failed: String,
+}
+
+impl Default for CallbackPages {
+    fn default() -> Self {
+        Self {
+            finishing: plain_page(
+                "Continue in Hatoba",
+                "Hatoba finishes the sign-in. You can close this tab.",
+            ),
+            cancelled: plain_page(
+                "Sign-in cancelled",
+                "You can close this tab and go back to Hatoba.",
+            ),
+            out_of_date: plain_page(
+                "This sign-in page is out of date",
+                "Go back to Hatoba and sign in again.",
+            ),
+            failed: plain_page(
+                "Sign-in failed",
+                "ChatGPT sent no sign-in code. Go back to Hatoba and try again.",
+            ),
+        }
+    }
+}
+
 /// A sign-in waiting for the browser: the callback listens from [`SignIn::start`] on, before the
 /// browser opens [`SignIn::url`].
 pub struct SignIn {
@@ -113,6 +147,7 @@ pub struct SignIn {
     verifier: Zeroizing<String>,
     account: Option<Account>,
     endpoints: Endpoints,
+    pages: Arc<CallbackPages>,
 }
 
 impl std::fmt::Debug for SignIn {
@@ -190,7 +225,14 @@ impl SignIn {
             verifier,
             account,
             endpoints: endpoints.clone(),
+            pages: Arc::default(),
         })
+    }
+
+    #[must_use]
+    pub fn with_pages(mut self, pages: CallbackPages) -> Self {
+        self.pages = Arc::new(pages);
+        self
     }
 
     /// It may carry the account's ID token as a hint: never log it.
@@ -338,6 +380,7 @@ impl SignIn {
     async fn callback(&self) -> Result<Callback, AiError> {
         let (sender, mut receiver) = mpsc::channel(1);
         let state: Arc<str> = Arc::from(self.state.as_str());
+        let pages = &self.pages;
         let mut handlers = tokio::task::JoinSet::new();
         loop {
             tokio::select! {
@@ -347,12 +390,13 @@ impl SignIn {
                     let (stream, _) = accepted.map_err(|e| {
                         AiError::Network(format!("the sign-in callback failed: {e}"))
                     })?;
-                    let (sender, state) = (sender.clone(), Arc::clone(&state));
+                    let (sender, state, pages) =
+                        (sender.clone(), Arc::clone(&state), Arc::clone(pages));
                     // Browsers open spare connections that send nothing; each is read on its own.
                     handlers.spawn(async move {
                         if let Ok(Some(callback)) = tokio::time::timeout(
                             CALLBACK_READ_TIMEOUT,
-                            serve_callback(stream, &state),
+                            serve_callback(stream, &state, &pages),
                         )
                         .await
                         {
@@ -365,21 +409,30 @@ impl SignIn {
     }
 }
 
-fn page(status: &str, title: &str, text: &str) -> String {
-    let body = format!(
+fn plain_page(title: &str, text: &str) -> String {
+    format!(
         "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title>\
          <style>body{{font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;\
          padding:0 1rem;line-height:1.5}}</style></head>\
          <body><h1>{title}</h1><p>{text}</p></body></html>"
-    );
+    )
+}
+
+/// The page holds only text and inline styles and pictures, so nothing else may load or run.
+fn respond(status: &str, body: &str) -> String {
     format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
+         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:\r\n\
          Cache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
 }
 
-async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> {
+async fn serve_callback(
+    mut stream: TcpStream,
+    state: &str,
+    pages: &CallbackPages,
+) -> Option<Callback> {
     let mut request = Zeroizing::new(Vec::new());
     let mut chunk = [0u8; 2048];
     while !request.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -395,7 +448,13 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
     let (method, target) = (parts.next()?, parts.next()?);
     let url = Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
     let (answer, callback) = if method != "GET" || url.path() != CALLBACK_PATH {
-        (page("404 Not Found", "Not found", "Nothing is here."), None)
+        (
+            respond(
+                "404 Not Found",
+                &plain_page("Not found", "Nothing is here."),
+            ),
+            None,
+        )
     } else {
         let params: HashMap<String, Zeroizing<String>> = url
             .query_pairs()
@@ -403,21 +462,10 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
             .collect();
         let value = |key: &str| params.get(key).map(|v| v.as_str().to_owned());
         if value("state").as_deref() != Some(state) {
-            (
-                page(
-                    "400 Bad Request",
-                    "This sign-in page is out of date",
-                    "Go back to Hatoba and choose Continue with ChatGPT again.",
-                ),
-                None,
-            )
+            (respond("400 Bad Request", &pages.out_of_date), None)
         } else if let Some(error) = value("error") {
             (
-                page(
-                    "200 OK",
-                    "Sign-in cancelled",
-                    "You can close this tab and go back to Hatoba.",
-                ),
+                respond("200 OK", &pages.cancelled),
                 Some(Callback {
                     error: Some(error),
                     error_description: value("error_description"),
@@ -426,11 +474,7 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
             )
         } else if let Some(code) = params.get("code").filter(|c| !c.is_empty()) {
             (
-                page(
-                    "200 OK",
-                    "Signed in",
-                    "You can close this tab and go back to Hatoba.",
-                ),
+                respond("200 OK", &pages.finishing),
                 Some(Callback {
                     code: code.clone(),
                     client_id: value("client_id").filter(|c| !c.is_empty()),
@@ -439,11 +483,7 @@ async fn serve_callback(mut stream: TcpStream, state: &str) -> Option<Callback> 
             )
         } else {
             (
-                page(
-                    "400 Bad Request",
-                    "Sign-in failed",
-                    "ChatGPT sent no sign-in code. Go back to Hatoba and try again.",
-                ),
+                respond("400 Bad Request", &pages.failed),
                 Some(Callback {
                     error: Some("no_code".into()),
                     error_description: Some("no authorization code came back".into()),

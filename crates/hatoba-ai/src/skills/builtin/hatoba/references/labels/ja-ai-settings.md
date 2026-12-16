@@ -148,6 +148,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Sign Out | サインアウト |
 | Manage Usage | 使用量を管理 |
 | Continue in Your Browser | ブラウザーで続行 |
+| Copy Link | リンクをコピー |
+| Couldn’t open your browser. Copy the link and open it in a browser. | ブラウザーを開けませんでした。リンクをコピーしてブラウザーで開いてください。 |
 | You’re Using Your ChatGPT Plan | ChatGPT プランを使用しています |
 | Signed in on this device | このデバイスでサインイン済み |
 | Sign in on this device | このデバイスでサインインが必要 |

@@ -82,7 +82,7 @@ describe("joining the vault of a Worker found with a Cloudflare sign-in", () => 
 
     await press(/^Sign in again$/);
 
-    expect(mocks.deploy_sign_in_again).toHaveBeenCalledWith("deployment");
+    expect(mocks.deploy_sign_in_again).toHaveBeenCalledWith("deployment", expect.anything(), expect.any(Function));
     expect(mocks.deploy_inspect).toHaveBeenCalledTimes(2);
     expect(mocks.deploy_cancel).not.toHaveBeenCalled();
     await press(/^Connect$/);

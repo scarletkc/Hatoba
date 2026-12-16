@@ -29,6 +29,7 @@ use crate::dto::{
     AiSendInput, AiSendStarted, AiSettingsPatch, AiSettingsView, AiSideAnswer, AiSideEvent,
     AiSideQuestionInput, AiSkillCommand, AiTestFailure, AiTestResult, AiToolResultInput, AiToolRun,
     AiTurnContext, AiTurnEvent, DroppedFile, SearchKind, SearchProviderInput, SearchProviderView,
+    SignInLink, SignInPageInput,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, blocking, state};
@@ -374,16 +375,16 @@ pub async fn ai_provider_delete(app: AppHandle, id: String) -> AppResult<()> {
 }
 
 /// Waits until the browser comes back (at most 15 minutes), `ai_chatgpt_sign_in_cancel` cancels it,
-/// or the vault locks.
+/// or the vault locks. `link` gets the sign-in's address once its page is ready.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_chatgpt_sign_in(
     app: AppHandle,
     state: State<'_, AppState>,
     provider_id: Option<String>,
+    page: SignInPageInput,
+    link: Channel<SignInLink>,
 ) -> AppResult<AiChatgptSignIn> {
-    use tauri_plugin_opener::OpenerExt;
-
     let sessions = chatgpt::sessions();
     // Registered with the read, so a lock either came first or cancels the sign-in.
     let (request, op) = state.with_unlocked(|v| {
@@ -393,15 +394,10 @@ pub async fn ai_chatgpt_sign_in(
         ))
     })?;
     let cancel = state.ai.chatgpt_sign_in_started(op.token());
-    let sign_in = hatoba_ai::chatgpt::oauth::SignIn::start(sessions.endpoints(), &request).await?;
-    app.opener()
-        .open_url(sign_in.url().as_str(), None::<&str>)
-        .map_err(|_| {
-            AppError::new(
-                crate::error::ErrorCode::Ai,
-                "Hatoba could not open the browser for the sign-in.",
-            )
-        })?;
+    let sign_in = hatoba_ai::chatgpt::oauth::SignIn::start(sessions.endpoints(), &request)
+        .await?
+        .with_pages(crate::sign_in_page::chatgpt_pages(&page));
+    crate::sign_in_page::open(&app, sign_in.url().as_str(), &link);
     let credentials = sign_in
         .finish(&state.ai.http(), &cancel)
         .await
