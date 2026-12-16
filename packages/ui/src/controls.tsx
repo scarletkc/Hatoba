@@ -368,10 +368,12 @@ export function Switch({
 export function Checkbox({
   checked,
   onChange,
+  disabled,
   children,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
+  disabled?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -379,6 +381,7 @@ export function Checkbox({
       type="button"
       role="checkbox"
       aria-checked={checked}
+      disabled={disabled}
       className={cx(s.checkbox, checked && s.checkboxOn)}
       onClick={() => onChange(!checked)}
     >

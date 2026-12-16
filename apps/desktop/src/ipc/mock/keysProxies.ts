@@ -1,5 +1,5 @@
 import type { HatobaApi } from "../api";
-import type { GenerateAlgorithm, KeyView, KnownHostView, ProxyView } from "../types";
+import type { GenerateAlgorithm, KeyView, KnownHostImportStatus, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockDeps } from "./shared";
 
@@ -23,6 +23,8 @@ type KeysProxiesApi = Pick<
   | "key_deploy"
   | "known_hosts_list"
   | "known_host_delete"
+  | "known_hosts_import_preview"
+  | "known_hosts_import"
 >;
 
 export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
@@ -55,6 +57,17 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
           .map((h) => h.id),
       }))
       .sort((a, b) => a.host.localeCompare(b.host) || a.port - b.port || a.key_type.localeCompare(b.key_type));
+  }
+
+  const candidateId = (k: KnownHostView) => `${k.host.toLowerCase()} ${k.port} ${k.fingerprint}`;
+
+  /** As in Rust: a key in the file never replaces one trusted here. */
+  function importStatus(k: KnownHostView): KnownHostImportStatus {
+    const sameType = state.knownHosts.filter(
+      (x) => x.host.toLowerCase() === k.host.toLowerCase() && x.port === k.port && x.key_type === k.key_type,
+    );
+    if (sameType.some((x) => x.public_key === k.public_key)) return "trusted";
+    return sameType.length > 0 ? "differs" : "new";
   }
 
   return {
@@ -175,6 +188,33 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
       if (!state.knownHosts.some((k) => k.id === kid)) fail("not_found", "known host not found");
       state.knownHosts = state.knownHosts.filter((k) => k.id !== kid);
       ctx.touch();
+    },
+    known_hosts_import_preview: async (path) => {
+      ctx.needUnlocked();
+      await delay(200);
+      const candidates = D.KNOWN_HOSTS_FILE.map((k) => ({
+        id: candidateId(k),
+        host: k.host,
+        port: k.port,
+        key_type: k.key_type,
+        fingerprint: k.fingerprint,
+        status: importStatus(k),
+      })).sort(
+        (a, b) =>
+          a.host.toLowerCase().localeCompare(b.host.toLowerCase()) ||
+          a.port - b.port ||
+          a.key_type.localeCompare(b.key_type),
+      );
+      return { location: path ?? "~/.ssh/known_hosts", candidates, ...D.KNOWN_HOSTS_FILE_LEFT_OUT };
+    },
+    known_hosts_import: async (_path, ids) => {
+      ctx.needUnlocked();
+      await delay(300);
+      const chosen = D.KNOWN_HOSTS_FILE.filter((k) => ids.includes(candidateId(k)) && importStatus(k) === "new");
+      const now = Date.now();
+      state.knownHosts.push(...chosen.map((k) => ({ ...k, id: ctx.id("kh"), trusted_at: now })));
+      if (chosen.length > 0) ctx.touch();
+      return chosen.length;
     },
   };
 }

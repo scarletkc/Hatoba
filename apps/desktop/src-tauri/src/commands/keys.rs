@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::Path;
 
@@ -7,8 +8,11 @@ use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
 
 use crate::convert::{key_view, key_views, known_host_views};
-use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView};
+use crate::dto::{
+    KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView, KnownHostsImportPreview,
+};
 use crate::error::{AppError, AppResult, KeyParseErrorKind};
+use crate::import::known_hosts;
 use crate::state::{AppState, blocking, now_ms};
 use crate::{ssh, sync};
 
@@ -266,6 +270,42 @@ pub async fn known_host_delete(app: AppHandle, id: String) -> AppResult<()> {
         })?;
         sync::local_change(&app);
         Ok(())
+    })
+    .await
+}
+
+/// Reads `path`, or `~/.ssh/known_hosts` when it is `None`.
+#[tauri::command]
+#[specta::specta]
+pub async fn known_hosts_import_preview(
+    state: State<'_, AppState>,
+    path: Option<String>,
+) -> AppResult<KnownHostsImportPreview> {
+    let (location, text) =
+        blocking(move || known_hosts::read(path.as_deref().map(Path::new))).await?;
+    state
+        .with_unlocked_blocking(move |v| Ok(known_hosts::preview(v, location, &text)))
+        .await
+}
+
+/// Reads the file again, and imports the keys among `ids` that its preview offered. Returns how
+/// many it imported.
+#[tauri::command]
+#[specta::specta]
+pub async fn known_hosts_import(
+    app: AppHandle,
+    path: Option<String>,
+    ids: Vec<String>,
+) -> AppResult<u32> {
+    let ids: HashSet<String> = ids.into_iter().collect();
+    let (_, text) = blocking(move || known_hosts::read(path.as_deref().map(Path::new))).await?;
+    blocking(move || {
+        let imported =
+            crate::state::state(&app).with_unlocked(|v| known_hosts::import(v, &text, &ids))?;
+        if imported > 0 {
+            sync::local_change(&app);
+        }
+        Ok(imported)
     })
     .await
 }

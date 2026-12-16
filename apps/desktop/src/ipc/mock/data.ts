@@ -417,6 +417,23 @@ export const KNOWN_HOSTS: KnownHostView[] = [
   ),
 ];
 
+/** What the mock reads as an OpenSSH known_hosts file; ids and dates are filled in on import. */
+export const KNOWN_HOSTS_FILE: KnownHostView[] = [
+  knownHost("", "github.com", 22, "ssh-ed25519", "uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s", 0),
+  knownHost("", "github.com", 22, "ecdsa-sha2-nistp256", "p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM", 0),
+  knownHost("", "github.com", 22, "ssh-rsa", "4ijGn5xRCbYn6Ut8Q4kQx2PZ9Lw1Hd7Vb3Jy0Kc6Fs2", 0),
+  knownHost("", "gitlab.com", 22, "ssh-ed25519", "eUXGGm1YGsMAS7vkcx6JOJdOGHPem5gQp4taiCfCLB8", 0),
+  knownHost("", "bastion.tky.example.net", 2222, "ssh-ed25519", "Bq7Rk2mWx9TzL4vN0aYc3HdJ8pUe6sFiGo1QwEr5Kt", 0),
+  knownHost("", "43.206.118.27", 22, "ssh-ed25519", "Lm4Qz8vWc1YkR7dTx0aN2bG5hJfU9sVr3KpE6oHi2n", 0),
+  knownHost("", "10.24.3.11", 22, "ssh-ed25519", "Pk3Wd8Ls1Nq6Vb9Xm4Rt2Hz7Jy5Gf0Ca3Ue8Oi1Tn6", 0),
+  knownHost("", "10.24.3.12", 22, "ssh-ed25519", "Rf6Hn1Kq8Wv3Zb5Xm0Lc9Rt2Py7Fg4Ju6Ea1Oi3Tk8", 0),
+  knownHost("", "192.168.1.20", 22, "ecdsa-sha2-nistp256", "Gb2Mv7Rk4Nx9Qc1Lw6Zd3Hs8Jp5Fa0Ue2Oi7Kn4Ty1", 0),
+  knownHost("", "fe80::1c2b:3aff:fe4d:5e6f", 22, "ssh-ed25519", "Jm9Rq3Kv6Wb1Nx8Lc4Zd7Ht2Ps5Ga0Ye3Oi9Tn6Uf2", 0),
+];
+
+/** Hashed names that match no saved host, and other entries, that the mock file leaves out. */
+export const KNOWN_HOSTS_FILE_LEFT_OUT = { hashed: 3, skipped: 2 };
+
 export const FORWARDS: ForwardView[] = [
   {
     id: "f-pg",

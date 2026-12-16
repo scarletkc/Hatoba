@@ -118,6 +118,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Host | 主機 |
 | Trusted | 信任 |
 | Remove | 移除 |
+| Import Known Hosts | 匯入已知主機 |
+| Already trusted | 已信任 |
+| Different key trusted | 已信任其他金鑰 |
 
 ## `references/settings.md`
 

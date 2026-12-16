@@ -396,6 +396,10 @@
   text-align: left;
 }
 
+.checkbox:disabled {
+  opacity: 0.5;
+}
+
 .checkboxBox {
   width: 14px;
   height: 14px;

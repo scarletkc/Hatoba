@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  Button,
   Chip,
   EmptyState,
   Icon,
@@ -34,6 +35,7 @@ import { isMac } from "@/lib/platform";
 import { copyText } from "./clipboard";
 import { UsedHosts } from "./KeyDetail";
 import { hostKeyTypeLabel, shortFingerprint } from "./keyUtils";
+import { KnownHostsImportDialog } from "./KnownHostsImport";
 import s from "./KeysPage.module.css";
 
 export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
@@ -44,6 +46,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ctxId, setCtxId] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
   const rowMenu = useMenu();
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -148,6 +151,15 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
     { label: t("keys.known.remove"), icon: "trash", danger: true, onSelect: () => void remove(k) },
   ];
 
+  const importButton = (
+    <Button icon="download-simple" onClick={() => setImporting(true)}>
+      {t("keys.import")}
+    </Button>
+  );
+  const importDialog = importing && (
+    <KnownHostsImportDialog onClose={() => setImporting(false)} onDone={() => void load()} />
+  );
+
   if (known === null || known.length === 0) {
     return (
       <div className={s.page}>
@@ -158,9 +170,15 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
         />
         <div className={s.emptyWrap}>
           {known && (
-            <EmptyState icon="fingerprint" title={t("keys.known.empty.title")} body={t("keys.known.empty.body")} />
+            <EmptyState
+              icon="fingerprint"
+              title={t("keys.known.empty.title")}
+              body={t("keys.known.empty.body")}
+              actions={importButton}
+            />
           )}
         </div>
+        {importDialog}
       </div>
     );
   }
@@ -181,7 +199,9 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
             className={s.knownSearch}
           />
         }
-      />
+      >
+        {importButton}
+      </PageHeader>
       <div className={s.body}>
         <div className={s.listCol}>
           <div className={s.head}>
@@ -251,6 +271,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
       {rowMenu.anchor && ctxKnown && (
         <Menu anchor={rowMenu.anchor} onClose={rowMenu.close} entries={menuEntries(ctxKnown)} />
       )}
+      {importDialog}
     </div>
   );
 }

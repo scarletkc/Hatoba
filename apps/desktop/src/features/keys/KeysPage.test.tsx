@@ -162,4 +162,20 @@ describe("KeysPage known hosts", () => {
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(knownIds()).toEqual(all.slice(1));
   });
+
+  it("imports the new host keys of a known_hosts file, and never one already trusted", async () => {
+    await showKnownHosts();
+    const before = knownIds().length;
+    click(button(t("keys.import"))!);
+    const boxes = await until(() => {
+      const found = [...document.querySelectorAll<HTMLButtonElement>("[role=group] [role=checkbox]")];
+      return found.length > 0 ? found : null;
+    });
+    const ticked = boxes.filter((b) => b.getAttribute("aria-checked") === "true");
+    // The file's copy of a trusted key, and its other key for a host that trusts one already.
+    expect(boxes.filter((b) => b.disabled).length).toBeGreaterThan(0);
+    expect(ticked.every((b) => !b.disabled)).toBe(true);
+    click(button(t("keys.known.import.submit", { n: ticked.length }))!);
+    await until(() => knownIds().length === before + ticked.length || null);
+  });
 });
