@@ -7,7 +7,7 @@ import { api } from "@/ipc/api";
 import type { KnownHostsImportPreview } from "@/ipc/types";
 import { hostPort } from "@/lib/address";
 import { pickOpenPath } from "@/lib/native";
-import { hostKeyTypeLabel, shortFingerprint } from "./keyUtils";
+import { hostKeyTypeLabel } from "./keyUtils";
 import s from "./KnownHostsImport.module.css";
 
 /** The host keys OpenSSH trusts, from `~/.ssh/known_hosts` or a file the user chooses. */
@@ -113,33 +113,31 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
             return (
               <div key={c.id} className={s.item}>
                 <Checkbox checked={picked.has(c.id)} disabled={c.status !== "new"} onChange={(on) => toggle(c.id, on)}>
-                  <span className={s.host} title={name}>
-                    {name}
-                  </span>
+                  <span title={name}>{name}</span>
                 </Checkbox>
-                <Chip mono className={s.type}>
-                  {hostKeyTypeLabel(c.key_type)}
-                </Chip>
-                <span className={s.fingerprint} title={c.fingerprint}>
-                  {shortFingerprint(c.fingerprint)}
+                <span>
+                  <Chip mono title={c.fingerprint}>
+                    {hostKeyTypeLabel(c.key_type)}
+                  </Chip>
                 </span>
-                <span className={s.spacer} />
-                {c.status === "trusted" && <span className={s.status}>{t("keys.known.import.trusted")}</span>}
-                {c.status === "differs" && (
-                  <span className={s.status} title={t("keys.known.import.differsTitle")}>
-                    {t("keys.known.import.differs")}
-                  </span>
-                )}
+                <span>
+                  {c.status === "trusted" && <span className={s.status}>{t("keys.known.import.trusted")}</span>}
+                  {c.status === "differs" && (
+                    <span className={s.status} title={t("keys.known.import.differsTitle")}>
+                      {t("keys.known.import.differs")}
+                    </span>
+                  )}
+                </span>
               </div>
             );
           })}
         </div>
       )}
-      {preview && preview.hashed > 0 && (
-        <p className={s.left}>{t("keys.known.import.hashed", { n: preview.hashed })}</p>
-      )}
-      {preview && preview.skipped > 0 && (
-        <p className={s.left}>{t("keys.known.import.skipped", { n: preview.skipped })}</p>
+      {preview && (preview.hashed > 0 || preview.skipped > 0) && (
+        <div className={s.left}>
+          {preview.hashed > 0 && <p>{t("keys.known.import.hashed", { n: preview.hashed })}</p>}
+          {preview.skipped > 0 && <p>{t("keys.known.import.skipped", { n: preview.skipped })}</p>}
+        </div>
       )}
     </Sheet>
   );
