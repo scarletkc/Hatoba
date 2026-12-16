@@ -23,7 +23,7 @@ Hatoba 是以 MIT 授權條款發布的免費開源軟體，介面提供英文�
 5. 支援相容 OpenAI 或 Anthropic API 的模型（包括本機模型），也可以使用 ChatGPT 方案
 6. SSH 和 Telnet 主機，支援群組、標籤、我的最愛和模糊搜尋
 7. 從 ~/.ssh/config 和其他 SSH 用戶端匯入主機
-8. 透過 ProxyJump 跳板主機或 SOCKS5、HTTP 代理連線
+8. 透過 ProxyJump 跳板機或 SOCKS5、HTTP 代理連線
 9. 查看每台已儲存主機的 CPU、記憶體、磁碟和網路，伺服器上不必安裝任何東西
 10. 多分頁終端機，支援真彩色、中日韓輸入法、搜尋和可點擊的連結
 11. PowerShell、命令提示字元、Git Bash 和 WSL 本機終端機

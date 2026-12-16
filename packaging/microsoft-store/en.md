@@ -10,7 +10,7 @@ Hatoba keeps your servers, SSH keys, and terminal sessions in one window. Connec
 
 When something goes wrong, describe it to the AI assistant in the panel next to your terminal. It reads the screen, runs commands, and reads and edits files on the host to find the cause and fix it. You choose what it may do without asking: approve each command, edit it before it runs, or let Auto mode approve the safe ones. Every file it edits shows a diff that you can revert. The assistant’s replies come from generative AI models. To report an inappropriate reply, choose Report a Problem in Settings → About.
 
-Hosts and keys stay on your device in an encrypted vault. Your master password unlocks it, and so can Windows Hello. Sync is optional: Hatoba deploys a Worker and a D1 database to your own Cloudflare account, and everything is encrypted before it leaves your device, so the cloud holds only ciphertext. Everything else works without it.
+Hosts and keys are kept in an encrypted vault on your device. Your master password unlocks it, and so can Windows Hello. Sync is optional: Hatoba deploys a Worker and a D1 database to your own Cloudflare account, and everything is encrypted before it leaves your device, so the cloud holds only ciphertext. Everything else works without it.
 
 Hatoba is free and open source under the MIT license. Its interface is in English, Simplified Chinese, Traditional Chinese, and Japanese.
 
