@@ -212,6 +212,6 @@ The database stays in the volume. Once the vault is initialized, you can leave o
 
 ### Lose or reset the data
 
-Every device keeps the whole vault, so the server's data needs no backup. Don't bring back an older copy of it either: devices that synced after the copy was taken would skip changes made after it comes back. If the data is lost, run the server again with an empty volume and a setup token, use **Disconnect** on every device, set up sync again from the device that synced last, so that it brings the current master password and every deletion, and join from the others.
+Every device keeps the whole vault, so the server's data needs no backup. Don't bring back an older copy of it either: devices that synced after the copy was taken would skip changes made after it comes back. If the data is lost, run the server again with an empty volume and a setup token, use **Disconnect** on every device, set up sync again from the device that synced last, so that it brings the current master password and every deletion, and join from the others. An item deleted while one of them was offline comes back when that device joins, so delete it again.
 
 To discard the cloud vault on purpose, remove the container and its volume with `docker rm -f hatoba-sync` and `docker volume rm hatoba-sync`, then run the server again with a setup token. Data on your devices is not affected.
