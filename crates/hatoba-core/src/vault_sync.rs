@@ -291,25 +291,30 @@ impl Vault {
         })
     }
 
-    /// For a vault that already syncs with `remote`, when it signs in again or first learns which
-    /// remote that is. A remote that does not say is taken to be the same one. Another one than
-    /// the revisions and the cursor came from, such as a server that was set up again at the same
-    /// address, gets every item queued again and a pull from the start, as a join gives it.
-    pub(crate) fn keep_syncing_with(&mut self, remote: &VaultMeta) -> Result<()> {
-        let Some(created_at) = remote.created_at else {
-            return Ok(());
-        };
-        let known = self.store.get_meta_i64(meta::SYNC_REMOTE_CREATED_AT)?;
-        if known == Some(created_at) {
+    /// For a vault that signs in again to the remote it is set up with. That remote refused the
+    /// session, so only the `created_at` kept from it shows that it is still the one the revisions
+    /// and the cursor came from. Otherwise, as with a server that was set up again at the same
+    /// address or a vault that kept none, every item is queued again and the pull starts over, as
+    /// a join gives it. A remote that does not say is taken to be the same one.
+    pub(crate) fn sign_in_to(&mut self, remote: &VaultMeta) -> Result<()> {
+        if remote.created_at.is_none() || self.resumes(remote)? {
             return Ok(());
         }
         self.store.transaction(|tx| {
-            if known.is_some() {
-                tx.mark_all_dirty_for_upload()?;
-                tx.delete_meta(meta::SYNC_CURSOR)?;
-            }
+            tx.mark_all_dirty_for_upload()?;
+            tx.delete_meta(meta::SYNC_CURSOR)?;
             write_remote_identity(tx, remote)
         })
+    }
+
+    /// Records `remote`, which answered over the connection this vault's rounds use, as the one
+    /// its revisions came from, for a vault that kept none.
+    pub(crate) fn learn_sync_remote(&mut self, remote: &VaultMeta) -> Result<()> {
+        if remote.created_at.is_none() || self.knows_sync_remote()? {
+            return Ok(());
+        }
+        self.store
+            .transaction(|tx| write_remote_identity(tx, remote))
     }
 
     /// Runs `f` inside one store transaction with the vault key and current clock reading, then

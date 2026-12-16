@@ -309,7 +309,7 @@ pub async fn sign_in(
         }
         // Sync that was turned off or pointed elsewhere meanwhile is not the remote that answered.
         if v.sync_config()? == config {
-            v.keep_syncing_with(&auth.meta)?;
+            v.sign_in_to(&auth.meta)?;
         }
         Ok(())
     })?;
@@ -334,7 +334,7 @@ pub async fn identify_remote(vault: &SharedVault, backend: &dyn SyncBackend) -> 
     with_vault(vault, |v| {
         // Sync that was turned off or pointed elsewhere meanwhile is not the remote that answered.
         if v.sync_config()?.as_ref() == Some(&config) {
-            v.keep_syncing_with(&remote)
+            v.learn_sync_remote(&remote)
         } else {
             Ok(())
         }

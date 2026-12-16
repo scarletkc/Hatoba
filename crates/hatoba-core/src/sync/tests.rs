@@ -850,9 +850,14 @@ fn on_a_new_server(a: Dev, b: Dev) -> (Dev, Dev) {
 }
 
 /// The old server is gone before A pulled the host that B added, and A sets up a new one, on
-/// which it deletes the host both devices hold. Returns the id of B's host.
-async fn a_set_up_a_new_server_and_deleted_there() -> (Dev, Dev, String) {
-    let (_old_server, clock, a, b) = two_devices().await;
+/// which it deletes the host both devices hold. Returns the id of B's host. An old server that
+/// was `recorded` said when it was set up, so the devices know that the new one is another.
+async fn a_set_up_a_new_server_and_deleted_there(recorded: bool) -> (Dev, Dev, String) {
+    let (old_server, clock, a, b) = world();
+    old_server.omit_created_at(!recorded);
+    a.put(host("seed-host"));
+    enable(&a).await;
+    restore(&b).await;
     let only_on_b = b.put(host("only-on-b"));
     b.sync().await;
 
@@ -867,11 +872,13 @@ async fn a_set_up_a_new_server_and_deleted_there() -> (Dev, Dev, String) {
 
 #[tokio::test]
 async fn rejoining_a_server_set_up_again_keeps_deletions_and_uploads_what_only_this_device_has() {
-    let (a, b, only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
-    join(&b).await;
-    converge(&a, &b).await;
-    assert_eq!(a.names(), ["only-on-b"]);
-    assert_eq!(a.name_of(&only_on_b).as_deref(), Some("only-on-b"));
+    for recorded in [true, false] {
+        let (a, b, only_on_b) = a_set_up_a_new_server_and_deleted_there(recorded).await;
+        join(&b).await;
+        converge(&a, &b).await;
+        assert_eq!(a.names(), ["only-on-b"], "{recorded}");
+        assert_eq!(a.name_of(&only_on_b).as_deref(), Some("only-on-b"));
+    }
 }
 
 #[tokio::test]
@@ -928,18 +935,20 @@ async fn rejoining_a_remote_after_syncing_with_another_uploads_what_was_added_th
 
 #[tokio::test]
 async fn signing_in_to_a_server_set_up_again_does_the_same() {
-    let (a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
-    // B never disconnected: the new server answers at the old one's address and refuses B's
-    // session.
-    b.v().set_sync_config(Some(&config())).unwrap();
-    sign_in(&b.vault, &b.backend, PW, b.info()).await.unwrap();
-    converge(&a, &b).await;
-    assert_eq!(a.names(), ["only-on-b"]);
+    for recorded in [true, false] {
+        let (a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there(recorded).await;
+        // B never disconnected: the new server answers at the old one's address and refuses B's
+        // session.
+        b.v().set_sync_config(Some(&config())).unwrap();
+        sign_in(&b.vault, &b.backend, PW, b.info()).await.unwrap();
+        converge(&a, &b).await;
+        assert_eq!(a.names(), ["only-on-b"], "{recorded}");
+    }
 }
 
 #[tokio::test]
 async fn a_sign_in_that_outlasts_its_connection_leaves_the_sync_state_alone() {
-    let (_a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
+    let (_a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there(true).await;
     b.v().set_sync_config(Some(&config())).unwrap();
     let before = sync_state(&b);
     let vault = Arc::clone(&b.vault);
