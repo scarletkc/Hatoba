@@ -37,19 +37,30 @@ let lastView: View = "keys";
 export function KeysPage() {
   const t = useT();
   const [view, setView] = useState<View>(lastView);
+  // Each view renders the switch in its own header, so switching remounts it and would drop keyboard focus.
+  const refocus = useRef(false);
   const switcher = (
-    <Segmented<View>
-      ariaLabel={t("keys.view")}
-      value={view}
-      options={[
-        { value: "keys", label: t("keys.view.keys") },
-        { value: "known_hosts", label: t("keys.view.knownHosts") },
-      ]}
-      onChange={(next) => {
-        lastView = next;
-        setView(next);
+    <div
+      ref={(el) => {
+        if (!el || !refocus.current) return;
+        refocus.current = false;
+        el.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
       }}
-    />
+    >
+      <Segmented<View>
+        ariaLabel={t("keys.view")}
+        value={view}
+        options={[
+          { value: "keys", label: t("keys.view.keys") },
+          { value: "known_hosts", label: t("keys.view.knownHosts") },
+        ]}
+        onChange={(next) => {
+          refocus.current = document.activeElement?.closest('[role="radiogroup"]') != null;
+          lastView = next;
+          setView(next);
+        }}
+      />
+    </div>
   );
   return view === "keys" ? <KeysView switcher={switcher} /> : <KnownHostsView switcher={switcher} />;
 }

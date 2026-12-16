@@ -125,6 +125,16 @@ describe("KeysPage known hosts", () => {
   }
   const knownIds = () => rows().map((r) => r.dataset.knownId!);
 
+  it("keeps keyboard focus on the switch when it changes the view", async () => {
+    const radio = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")].find(
+      (r) => r.textContent === t("keys.view.knownHosts"),
+    )!;
+    act(() => radio.focus());
+    await showKnownHosts();
+    expect(document.activeElement).toMatchObject({ textContent: t("keys.view.knownHosts") });
+    expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
+  });
+
   it("lists the trusted host keys and finds them by the saved host that connects there", async () => {
     await showKnownHosts();
     expect(knownIds().length).toBeGreaterThan(2);
