@@ -58,7 +58,7 @@ def disk(x, y, r, col, a=1):
     c.drawCircle(x, y, r, paint(col, a))
 
 
-def glow(x, y, r, col, a):
+def glow(x, y, r, col, a, canvas=None):
     p = skia.Paint(
         Shader=skia.GradientShader.MakeRadial(
             (x, y),
@@ -67,7 +67,7 @@ def glow(x, y, r, col, a):
             [0, 0.38, 1],
         )
     )
-    c.drawCircle(x, y, r, p)
+    (canvas if canvas is not None else c).drawCircle(x, y, r, p)
 
 
 def gradient(y, h, cols, stops):
@@ -292,15 +292,15 @@ COMMAND = "ssh harbor"
 KEYS = [0.58, 0.69, 0.84, 1.04, 1.22, 1.38, 1.49, 1.62, 1.79, 1.94]
 
 
-def prompt(t, reply=False):
+def prompt(canvas, t, reply=False):
     msg = "harbor:~ $ " if reply else "$ " + COMMAND[: sum(t >= k for k in KEYS)]
     x = 960 - MONO.measureText("harbor:~ $ " if reply else "$ " + COMMAND) / 2
     y = 156 if reply else 408
-    c.drawString(msg, x, y + 20, MONO, paint(WHITE))
+    canvas.drawString(msg, x, y + 20, MONO, paint(WHITE))
     if t < 0.32 or 0.58 < t < 2.5 or int(t * 2.6) % 2 == 0:
         x += MONO.measureText(msg)
-        rect(x, y - 27, 35, 54, GOLD)
-        glow(x + 18, y, 94, GOLD, 0.17)
+        canvas.drawRect(skia.Rect.MakeXYWH(x, y - 27, 35, 54), paint(GOLD))
+        glow(x + 18, y, 94, GOLD, 0.17, canvas=canvas)
 
 
 def frame(t):
@@ -309,7 +309,7 @@ def frame(t):
     c = surface.getCanvas()
     c.clear(color(INK))
     if t < 2.5:
-        prompt(t)
+        prompt(c, t)
     elif t < 8:
         q = t - 2.5
         z = 1.4 + 2.9 * math.exp(-q * 1.08) - q * 0.065
@@ -342,7 +342,7 @@ def frame(t):
         boat(530 + q * 82, 679 - q * 14, 1.12 - q * 0.084, t)
         if t >= 18:
             c.saveLayerAlpha(None, int(255 * ease((t - 18) * 3)))
-            prompt(t, True)
+            prompt(c, t, True)
             c.restore()
         rect(0, 0, W, H, INK, ease((t - 20) / 1))
     else:

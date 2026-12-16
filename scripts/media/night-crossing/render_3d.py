@@ -4,12 +4,15 @@ import argparse
 import ctypes as ct
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 import cv2
 import numpy as np
+
 import render as film
+from mix_3d import soundtrack
 
 BASE = Path(__file__).resolve().parent
 OUT = BASE / "out"
@@ -20,25 +23,26 @@ from preview import Sea, grade, load_sky, ptr, save_image
 
 def compile_scene():
     OUT.mkdir(exist_ok=True)
-    target = OUT / "crossing.so"
-    subprocess.run(
-        [
-            "g++",
-            "-fPIC",
-            "-shared",
-            "-O3",
-            "-march=native",
-            "-ffast-math",
-            "-fopenmp",
-            "-std=c++17",
-            str(BASE / "crossing.cpp"),
-            "-l:libembree4.so.4",
-            "-o",
-            str(target),
-        ],
-        check=True,
-    )
-    scene = ct.CDLL(str(target))
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "crossing.so"
+        subprocess.run(
+            [
+                "g++",
+                "-fPIC",
+                "-shared",
+                "-O3",
+                "-march=native",
+                "-ffast-math",
+                "-fopenmp",
+                "-std=c++17",
+                str(BASE / "crossing.cpp"),
+                "-l:libembree4.so.4",
+                "-o",
+                str(target),
+            ],
+            check=True,
+        )
+        scene = ct.CDLL(str(target))
     scene.render.restype = None
     load_sky(scene)
     return scene
@@ -58,10 +62,10 @@ def still(scene, sea, t, w):
     result = grade(pixels)
     if t >= 18:
         plate = film.skia.Surface(film.W, film.H)
-        film.c = plate.getCanvas()
-        film.c.translate(-66, 0)
-        film.c.clear(film.skia.ColorTRANSPARENT)
-        film.prompt(t, True)
+        canvas = plate.getCanvas()
+        canvas.translate(-66, 0)
+        canvas.clear(film.skia.ColorTRANSPARENT)
+        film.prompt(canvas, t, True)
         rgba = plate.makeImageSnapshot().toarray(
             colorType=film.skia.ColorType.kRGBA_8888_ColorType
         )
@@ -78,8 +82,7 @@ def still(scene, sea, t, w):
     return result
 
 
-def movie(scene, sea):
-    target = OUT / "night-crossing-3d-silent.mp4"
+def movie(scene, sea, target):
     cmd = [
         "ffmpeg",
         "-loglevel",
@@ -124,14 +127,82 @@ def movie(scene, sea):
         raise subprocess.CalledProcessError(proc.returncode, cmd)
 
 
+def assemble(video):
+    audio = OUT / "night-crossing-3d.wav"
+    soundtrack(audio, film.SECONDS, film.KEYS)
+    final = OUT / "hatoba-night-crossing-3d.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            video,
+            "-i",
+            audio,
+            "-c:v",
+            "copy",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "256k",
+            "-metadata",
+            "title=Hatoba · Night Crossing 3D",
+            "-movflags",
+            "+faststart",
+            final,
+        ],
+        check=True,
+    )
+    print(final)
+    compact = OUT / "hatoba-night-crossing-3d-small.mp4"
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            final,
+            "-vf",
+            "scale=1280:-2:flags=lanczos",
+            "-c:v",
+            "libx264",
+            "-b:v",
+            "2650k",
+            "-maxrate",
+            "2800k",
+            "-bufsize",
+            "3600k",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "160k",
+            "-movflags",
+            "+faststart",
+            compact,
+        ],
+        check=True,
+    )
+    print(compact)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--stills", nargs="+", type=float)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--stills", nargs="+", type=float)
+    mode.add_argument("--assemble", action="store_true")
     args = parser.parse_args()
-    scene = compile_scene()
-    sea = Sea()
-    if args.stills:
-        for t in args.stills:
-            save_image(OUT / f"view-{t:g}.png", still(scene, sea, t, 960))
-    else:
-        movie(scene, sea)
+    video = OUT / "night-crossing-3d-silent.mp4"
+    if not args.assemble:
+        scene = compile_scene()
+        sea = Sea()
+        if args.stills:
+            for t in args.stills:
+                save_image(OUT / f"view-{t:g}.png", still(scene, sea, t, 960))
+            sys.exit()
+        partial = video.with_suffix(".partial.mp4")
+        movie(scene, sea, partial)
+        partial.replace(video)
+    assemble(video)

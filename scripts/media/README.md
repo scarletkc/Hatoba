@@ -58,6 +58,20 @@ python scripts/media/night-crossing/render.py
 
 The film goes to `scripts/media/night-crossing/out/hatoba-night-crossing.mp4` and stays out of Git.
 
+#### 3D cut
+
+The 3D cut follows the paper boat from the waterline to the harbor. It shares the original score and adds sound cues for the lighthouse beam and pier lights.
+
+In addition to the fonts and FFmpeg above, use Linux with g++, OpenMP and the Embree 4 development package (`libembree-dev` on Debian 13). Rendering runs on the CPU. The first run shares a sky cache with Port 22.
+
+```sh
+python3 -m pip install skia-python -r scripts/media/port-22/requirements.txt
+python3 scripts/media/night-crossing/render_3d.py --stills 6.5 11 19
+python3 scripts/media/night-crossing/render_3d.py
+```
+
+The stills and both MP4s go to `scripts/media/night-crossing/out/` and stay out of Git. Use `hatoba-night-crossing-3d.mp4` for the full-size film and `hatoba-night-crossing-3d-small.mp4` for sharing. After a full render, use `--assemble` to update the soundtrack and exports without rendering the scene again.
+
 ### Social preview
 
 The repository's social preview, the image that links to the repository show, is `docs/media/social-preview.png`: the website's wordmark, tagline, and sea beside the `ai-assistant` screenshot, laid out in `scripts/media/social-preview/index.html`. After either changes, `python scripts/media/social-preview/render.py` writes it again without `pnpm dev`, and it goes to GitHub by hand, under **Social preview** in the repository's general settings.
