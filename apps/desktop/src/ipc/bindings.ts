@@ -139,6 +139,13 @@ export const commands = {
 	knownHostsList: () => __TAURI_INVOKE<KnownHostView[]>("known_hosts_list"),
 	/**  Forgets every key saved for the address and port, as `ssh-keygen -R` does. */
 	knownHostDelete: (host: string, port: number) => __TAURI_INVOKE<null>("known_host_delete", { host, port }),
+	/**  Reads `path`, or `~/.ssh/known_hosts` when it is `None`. */
+	knownHostsImportPreview: (path: string | null) => __TAURI_INVOKE<KnownHostsImportPreview>("known_hosts_import_preview", { path }),
+	/**
+	 *  Reads the file again, and imports the keys among `ids` that its preview offered. Returns how
+	 *  many it imported.
+	 */
+	knownHostsImport: (path: string | null, ids: string[]) => __TAURI_INVOKE<number>("known_hosts_import", { path, ids }),
 	sshConnect: (hostId: string, options: ConnectOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("ssh_connect", { hostId, options, channel }),
 	/**
 	 *  Authentication is the ssh-agent, then the server's keyboard-interactive prompts or a password
@@ -1847,6 +1854,26 @@ export type KeyView = {
 	used_by: string[],
 };
 
+/**  A host key found in an OpenSSH `known_hosts` file. */
+export type KnownHostCandidate = {
+	id: string,
+	/**
+	 *  As the file names it, or as the saved host does when the file hashes the name or matches
+	 *  it with a pattern.
+	 */
+	host: string,
+	port: number,
+	key_type: string,
+	fingerprint: string,
+	status: KnownHostImportStatus,
+};
+
+export type KnownHostImportStatus = "new" | 
+/**  This key is already trusted for the address and port. */
+"trusted" | 
+/**  Another key of the type is trusted for the address and port, and the import keeps it. */
+"differs";
+
 export type KnownHostKeyView = {
 	key_type: string,
 	/**  The OpenSSH public key line. */
@@ -1864,6 +1891,19 @@ export type KnownHostView = {
 	keys: KnownHostKeyView[],
 	/**  IDs of the saved SSH hosts at this address and port. */
 	used_by: string[],
+};
+
+export type KnownHostsImportPreview = {
+	/**  The file read. */
+	location: string,
+	candidates: KnownHostCandidate[],
+	/**  Hashed names that match no saved host. */
+	hashed: number,
+	/**
+	 *  Other names and lines left out: patterns that match no saved host, certificate
+	 *  authorities, revoked keys, key types Hatoba never checks, and lines that don't parse.
+	 */
+	skipped: number,
 };
 
 export type Language = "system" | "zh-CN" | "zh-TW" | "en" | "ja";

@@ -118,6 +118,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Host | 主机 |
 | Trusted | 信任 |
 | Remove | 移除 |
+| Import Known Hosts | 导入已知主机 |
+| Already trusted | 已信任 |
+| Different key trusted | 已信任其他密钥 |
 
 ## `references/settings.md`
 

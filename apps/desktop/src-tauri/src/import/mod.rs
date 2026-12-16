@@ -1,4 +1,5 @@
 mod finalshell;
+pub mod known_hosts;
 mod mobaxterm;
 mod putty;
 mod securecrt;

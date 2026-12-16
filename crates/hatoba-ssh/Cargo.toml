@@ -44,6 +44,9 @@ russh-sftp = "3"
 aes = "0.9"
 cbc = "0.2"
 md5 = "0.8"
+# HMAC-SHA1 of the hashed names in known_hosts; versions match russh's own.
+hmac = "0.13"
+sha1 = "0.11"
 
 [dev-dependencies]
 tempfile = "3"

@@ -190,4 +190,33 @@ describe("KeysPage known hosts", () => {
     await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(knownIds()).toEqual(all.slice(1));
   });
+
+  it("imports the new host keys of a known_hosts file, and never one already trusted", async () => {
+    await showKnownHosts();
+    const before = knownIds();
+    click(button(t("keys.import"))!);
+    const boxes = await until(() => {
+      const found = [...document.querySelectorAll<HTMLButtonElement>("[role=group] [role=checkbox]")];
+      return found.length > 0 ? found : null;
+    });
+    const ticked = boxes.filter((b) => b.getAttribute("aria-checked") === "true");
+    // Several keys of one server share a label, so each box is described by its fingerprint.
+    const described = (b: HTMLElement) =>
+      b
+        .getAttribute("aria-describedby")!
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+    expect(boxes.every((b) => described(b).includes("SHA256:"))).toBe(true);
+    // The file's copy of a trusted key, and its other key for a host that trusts one already.
+    expect(boxes.filter((b) => b.disabled).length).toBeGreaterThan(0);
+    expect(ticked.every((b) => !b.disabled)).toBe(true);
+    // A row is a server, and several of the file's keys can belong to one.
+    const servers = new Set(ticked.map((b) => b.querySelector("[title]")!.getAttribute("title")!.toLowerCase()));
+    const added = [...servers].filter((id) => !before.includes(id));
+    expect(added.length).toBeGreaterThan(0);
+    click(button(t("keys.known.import.submit", { n: ticked.length }))!);
+    await until(() => knownIds().length === before.length + added.length || null);
+    expect(knownIds()).toEqual(expect.arrayContaining(added));
+  });
 });

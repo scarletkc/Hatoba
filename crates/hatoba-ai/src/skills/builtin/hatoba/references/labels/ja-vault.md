@@ -118,6 +118,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Host | ホスト |
 | Trusted | 信頼日 |
 | Remove | 削除 |
+| Import Known Hosts | 既知のホストをインポート |
+| Already trusted | 信頼済み |
+| Different key trusted | 別の鍵を信頼済み |
 
 ## `references/settings.md`
 

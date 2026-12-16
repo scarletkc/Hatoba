@@ -644,6 +644,9 @@ export const AREAS: Area[] = [
           "keys.known.col.host",
           "keys.known.trusted",
           "keys.known.remove",
+          "keys.known.import.title",
+          "keys.known.import.trusted",
+          "keys.known.import.differs",
         ],
       },
       "references/settings.md": {

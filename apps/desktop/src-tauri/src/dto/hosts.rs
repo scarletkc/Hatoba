@@ -334,6 +334,41 @@ pub struct KnownHostKeyView {
     pub trusted_at: i64,
 }
 
+/// A host key found in an OpenSSH `known_hosts` file.
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct KnownHostCandidate {
+    pub id: String,
+    /// As the file names it, or as the saved host does when the file hashes the name or matches
+    /// it with a pattern.
+    pub host: String,
+    pub port: u16,
+    pub key_type: String,
+    pub fingerprint: String,
+    pub status: KnownHostImportStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum KnownHostImportStatus {
+    New,
+    /// This key is already trusted for the address and port.
+    Trusted,
+    /// Another key of the type is trusted for the address and port, and the import keeps it.
+    Differs,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct KnownHostsImportPreview {
+    /// The file read.
+    pub location: String,
+    pub candidates: Vec<KnownHostCandidate>,
+    /// Hashed names that match no saved host.
+    pub hashed: u32,
+    /// Other names and lines left out: patterns that match no saved host, certificate
+    /// authorities, revoked keys, key types Hatoba never checks, and lines that don't parse.
+    pub skipped: u32,
+}
+
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct KeyImportInput {
     pub name: String,

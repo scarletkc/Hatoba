@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { Chip, EmptyState, Icon, LinkButton, Menu, SearchField, toast, type MenuEntry } from "@hatoba/ui";
+import { Button, Chip, EmptyState, Icon, LinkButton, Menu, SearchField, toast, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { formatDate, useT } from "@/i18n";
@@ -12,6 +12,7 @@ import { cx } from "@/lib/cx";
 import { UsedHosts } from "./KeyDetail";
 import type { PageView } from "./KeysPage";
 import { hostKeyTypeLabel } from "./keyUtils";
+import { KnownHostsImportDialog } from "./KnownHostsImport";
 import s from "./KeysPage.module.css";
 import { useListControls } from "./useListControls";
 
@@ -27,6 +28,7 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
   const hosts = useVaultData((st) => st.hosts);
   const [known, setKnown] = useState<KnownHostView[] | null>(null);
   const [query, setQuery] = useState("");
+  const [importing, setImporting] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -115,16 +117,31 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
     { label: t("keys.known.remove"), icon: "trash", danger: true, onSelect: () => void remove(k) },
   ];
 
+  const importButton = (
+    <Button icon="download-simple" onClick={() => setImporting(true)}>
+      {t("keys.import")}
+    </Button>
+  );
+  const importDialog = importing && (
+    <KnownHostsImportDialog onClose={() => setImporting(false)} onDone={() => void load()} />
+  );
+
   if (known === null || known.length === 0) {
     return {
       count: known ? t("hosts.count", { n: 0 }) : undefined,
       body: (
         <div className={s.emptyWrap}>
           {known && (
-            <EmptyState icon="fingerprint" title={t("keys.known.empty.title")} body={t("keys.known.empty.body")} />
+            <EmptyState
+              icon="fingerprint"
+              title={t("keys.known.empty.title")}
+              body={t("keys.known.empty.body")}
+              actions={importButton}
+            />
           )}
         </div>
       ),
+      overlays: importDialog,
     };
   }
 
@@ -140,6 +157,7 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
         className={s.knownSearch}
       />
     ),
+    actions: importButton,
     onKeyDown: list.handleKeys((k) => void remove(k)),
     body: (
       <div className={s.body}>
@@ -192,8 +210,13 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
         )}
       </div>
     ),
-    overlays: list.menu.anchor && list.menuItem && (
-      <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
+    overlays: (
+      <>
+        {list.menu.anchor && list.menuItem && (
+          <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
+        )}
+        {importDialog}
+      </>
     ),
   };
 }
