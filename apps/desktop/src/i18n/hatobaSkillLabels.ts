@@ -771,7 +771,7 @@ export const AREAS: Area[] = [
           "err.internal",
           "err.not_found",
           "err.cancelled",
-          "terminal.clipboardDenied",
+          "clipboard.unavailable",
           "sftp.loadFailed",
           "sftp.invalidName",
           "sidebar.forwards",

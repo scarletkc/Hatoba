@@ -6,7 +6,28 @@ export async function writeClipboard(text: string): Promise<void> {
     await writeText(text);
     return;
   }
-  await navigator.clipboard.writeText(text);
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // The browser build (`pnpm dev`, the website demo) can be denied the Clipboard API or run in an
+    // insecure context, where a selected textarea and `execCommand("copy")` still work.
+    copyWithTextarea(text);
+  }
+}
+
+function copyWithTextarea(text: string) {
+  const focused = document.activeElement;
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.style.position = "fixed";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand("copy");
+  ta.remove();
+  // Selecting the textarea took focus from the terminal or field the copy came from.
+  if (focused instanceof HTMLElement) focused.focus();
+  if (!ok) throw new Error("clipboard unavailable");
 }
 
 export async function readClipboard(): Promise<string> {

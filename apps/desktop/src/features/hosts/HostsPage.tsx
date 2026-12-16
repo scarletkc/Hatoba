@@ -33,7 +33,7 @@ import { formatRelative, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { isTelnetHost, type AnyHostView, type GroupView, type ImportSource } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { copyText } from "@/lib/native";
+import { writeClipboard } from "@/lib/clipboard";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { connectHost, connectTarget, connectTelnetTarget } from "@/session/connect";
@@ -509,10 +509,10 @@ export function HostsPage({ group: requested }: { group: string | null }) {
 
   const copyAddress = async (host: AnyHostView) => {
     try {
-      await copyText(hostApi(host).addressText());
+      await writeClipboard(hostApi(host).addressText());
       toast(t("hosts.copied"), "success");
-    } catch (e) {
-      fail(e);
+    } catch {
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

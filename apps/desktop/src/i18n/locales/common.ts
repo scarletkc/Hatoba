@@ -36,6 +36,7 @@ export default defineMessages({
     "edit.copy": "复制",
     "edit.paste": "粘贴",
     "edit.selectAll": "全选",
+    "clipboard.unavailable": "无法访问剪贴板。",
 
     "field.show": "显示",
     "field.hide": "隐藏",
@@ -220,6 +221,7 @@ export default defineMessages({
     "edit.copy": "Copy",
     "edit.paste": "Paste",
     "edit.selectAll": "Select All",
+    "clipboard.unavailable": "Can’t access the clipboard.",
 
     "field.show": "Show",
     "field.hide": "Hide",
@@ -423,6 +425,7 @@ export default defineMessages({
     "edit.copy": "コピー",
     "edit.paste": "貼り付け",
     "edit.selectAll": "すべて選択",
+    "clipboard.unavailable": "クリップボードにアクセスできません。",
 
     "field.show": "表示",
     "field.hide": "非表示",
@@ -624,6 +627,7 @@ export default defineMessages({
     "edit.copy": "複製",
     "edit.paste": "貼上",
     "edit.selectAll": "全選",
+    "clipboard.unavailable": "無法存取剪貼簿。",
 
     "field.show": "顯示",
     "field.hide": "隱藏",

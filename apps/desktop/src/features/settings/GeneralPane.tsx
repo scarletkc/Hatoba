@@ -18,7 +18,7 @@ import { formatDateTime, formatRelative, useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { CliActivity, CliCommandView, CloseAction, Language } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
-import { copyText } from "@/features/keys/clipboard";
+import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { pickSavePath } from "@/lib/native";
 import { Pane, Section, SettingRow, usePrefs } from "./shared";
@@ -229,10 +229,10 @@ function CliCommandRows() {
 
   const copySkillCommand = async (command: string) => {
     try {
-      await copyText(command);
+      await writeClipboard(command);
       toast(t("btn.copied"), "success");
     } catch {
-      toast(t("err.internal"), "error");
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 

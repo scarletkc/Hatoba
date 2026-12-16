@@ -4,7 +4,8 @@ import { Checkbox, LinkButton, toast } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { formatDate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
-import { copyText, pickSavePath } from "@/lib/native";
+import { writeClipboard } from "@/lib/clipboard";
+import { pickSavePath } from "@/lib/native";
 import s from "./RecoveryCode.module.css";
 
 export function codeGroups(code: string): string[] {
@@ -34,10 +35,10 @@ export function RecoveryCodeSection({
 
   const copy = async () => {
     try {
-      await copyText(code);
+      await writeClipboard(code);
       setCopied(true);
-    } catch (e) {
-      toast(errorMessage(t, e), "error");
+    } catch {
+      toast(t("clipboard.unavailable"), "error");
     }
   };
 
