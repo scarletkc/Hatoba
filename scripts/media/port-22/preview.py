@@ -38,7 +38,13 @@ def compile_film():
             check=True,
         )
     lib = ct.CDLL(str(target))
-    lib.frame.restype = lib.sky_table.restype = None
+    lib.frame.restype = None
+    load_sky(lib)
+    return lib
+
+
+def load_sky(lib):
+    lib.sky_table.restype = None
     path = OUT / "clouds.bin"
     gen = (
         not path.exists()
@@ -51,7 +57,6 @@ def compile_film():
         sky.tofile(path)
     sky = cv2.GaussianBlur(sky.reshape(1024, 3072, 2), (5, 5), 1.12)
     lib.sky_table(ptr(sky), ct.c_bool(False))
-    return lib
 
 
 cv2.setNumThreads(2)
