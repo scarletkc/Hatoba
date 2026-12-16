@@ -336,7 +336,6 @@ pub(crate) fn remote_row(remote: &RemoteItem) -> ItemRow {
     }
 }
 
-/// Replaces the local row with the remote one.
 fn adopt(tx: &StoreTx<'_>, remote: &RemoteItem, batch: &mut Batch) -> Result<Disposition> {
     tx.upsert_item_row(&remote_row(remote))?;
     batch.touched.push(remote.id.clone());
@@ -377,8 +376,10 @@ fn apply_remote(
         return Ok(Disposition::UpToDate);
     }
     // A copy that was only queued again holds no edit of this device's for the deletion to lose
-    // to (§6.4): it goes, as it would have on a device that had stayed connected.
-    if remote.deleted && !local.deleted && tx.is_requeued(&remote.id)? {
+    // to (§6.4): it goes, as it would have on a device that had stayed connected. That holds for
+    // a deletion of a version this remote held. A tombstone still at revision 1 was uploaded as
+    // one, perhaps by a device that never saw the copy, so it is left to the conflict rules.
+    if remote.deleted && remote.revision > 1 && !local.deleted && tx.is_requeued(&remote.id)? {
         return adopt(tx, remote, batch);
     }
     resolve_conflict(tx, key, now, suffix, &local, remote, batch)

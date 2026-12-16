@@ -747,6 +747,19 @@ async fn an_item_edited_while_away_or_after_rejoining_beats_its_deletion() {
     }
 }
 
+/// Both devices with sync off and a server that holds nothing yet, as after the old one was lost.
+fn on_a_new_server(a: Dev, b: Dev) -> (Dev, Dev) {
+    let server = FakeServer::new();
+    let moved = |dev: Dev| {
+        dev.v().set_sync_config(None).unwrap();
+        Dev {
+            backend: FakeBackend::new(&server),
+            ..dev
+        }
+    };
+    (moved(a), moved(b))
+}
+
 #[tokio::test]
 async fn rejoining_a_server_set_up_again_keeps_deletions_and_uploads_what_only_this_device_has() {
     let (_old_server, clock, a, b) = two_devices().await;
@@ -754,14 +767,7 @@ async fn rejoining_a_server_set_up_again_keeps_deletions_and_uploads_what_only_t
     b.sync().await;
 
     // The old server is gone before A pulled B's host, and A sets up a new one.
-    let server = FakeServer::new();
-    let on_new_server = |dev: Dev| Dev {
-        backend: FakeBackend::new(&server),
-        ..dev
-    };
-    let (a, b) = (on_new_server(a), on_new_server(b));
-    a.v().set_sync_config(None).unwrap();
-    b.v().set_sync_config(None).unwrap();
+    let (a, b) = on_a_new_server(a, b);
     enable(&a).await;
     clock.advance(1000);
     let shared = a.find("seed-host").unwrap();
@@ -772,6 +778,25 @@ async fn rejoining_a_server_set_up_again_keeps_deletions_and_uploads_what_only_t
     converge(&a, &b).await;
     assert_eq!(a.names(), ["only-on-b"]);
     assert_eq!(a.name_of(&only_on_b).as_deref(), Some("only-on-b"));
+}
+
+#[tokio::test]
+async fn a_deletion_uploaded_with_a_new_server_loses_to_the_copy_of_a_rejoining_device() {
+    let (_old_server, _clock, a, b) = two_devices().await;
+    // A deletes the host without syncing, so the new server never held what was deleted, and
+    // nothing shows that B's copy is not a later version.
+    a.v().set_sync_config(None).unwrap();
+    let shared = a.find("seed-host").unwrap();
+    a.v().delete(&shared).unwrap();
+    let (a, b) = on_a_new_server(a, b);
+    enable(&a).await;
+
+    join(&b).await;
+    converge(&a, &b).await;
+    assert_eq!(a.names(), ["seed-host"]);
+    let conflicts = b.v().conflicts(false).unwrap();
+    assert_eq!(conflicts.len(), 1);
+    assert_eq!(conflicts[0].resolution, Resolution::LocalWins);
 }
 
 #[tokio::test]
