@@ -200,6 +200,14 @@ describe("KeysPage known hosts", () => {
       return found.length > 0 ? found : null;
     });
     const ticked = boxes.filter((b) => b.getAttribute("aria-checked") === "true");
+    // Several keys of one server share a label, so each box is described by its fingerprint.
+    const described = (b: HTMLElement) =>
+      b
+        .getAttribute("aria-describedby")!
+        .split(" ")
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ");
+    expect(boxes.every((b) => described(b).includes("SHA256:"))).toBe(true);
     // The file's copy of a trusted key, and its other key for a host that trusts one already.
     expect(boxes.filter((b) => b.disabled).length).toBeGreaterThan(0);
     expect(ticked.every((b) => !b.disabled)).toBe(true);

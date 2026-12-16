@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button, Checkbox, Chip, ErrorText, FooterSpacer, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
@@ -18,6 +18,7 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
   const [preview, setPreview] = useState<KnownHostsImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const rowIds = useId();
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -111,19 +112,29 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
       )}
       {items && items.length > 0 && (
         <div className={s.list} role="group">
-          {items.map((c) => {
+          {items.map((c, i) => {
             const name = hostPort(c.host, c.port);
+            const at = `${rowIds}-${i}`;
             return (
               <div key={c.id} className={s.item}>
-                <Checkbox checked={picked.has(c.id)} disabled={c.status !== "new"} onChange={(on) => toggle(c.id, on)}>
+                <Checkbox
+                  checked={picked.has(c.id)}
+                  disabled={c.status !== "new"}
+                  onChange={(on) => toggle(c.id, on)}
+                  describedBy={`${at}-type ${at}-fp ${at}-status`}
+                >
                   <span title={name}>{name}</span>
                 </Checkbox>
                 <span>
                   <Chip mono title={c.fingerprint}>
-                    {hostKeyTypeLabel(c.key_type)}
+                    <span id={`${at}-type`}>{hostKeyTypeLabel(c.key_type)}</span>
                   </Chip>
+                  {/* A server can list several keys: read out which one, since the tooltip needs a mouse. */}
+                  <span id={`${at}-fp`} hidden>
+                    {c.fingerprint}
+                  </span>
                 </span>
-                <span>
+                <span id={`${at}-status`}>
                   {c.status === "trusted" && <span className={s.status}>{t("keys.known.import.trusted")}</span>}
                   {c.status === "differs" && (
                     <span className={s.status} title={t("keys.known.import.differsTitle")}>

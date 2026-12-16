@@ -369,11 +369,14 @@ export function Checkbox({
   checked,
   onChange,
   disabled,
+  describedBy,
   children,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   disabled?: boolean;
+  /** Ids of what tells this choice apart from others with the same label. */
+  describedBy?: string;
   children: ReactNode;
 }) {
   return (
@@ -381,6 +384,7 @@ export function Checkbox({
       type="button"
       role="checkbox"
       aria-checked={checked}
+      aria-describedby={describedBy}
       disabled={disabled}
       className={cx(s.checkbox, checked && s.checkboxOn)}
       onClick={() => onChange(!checked)}
