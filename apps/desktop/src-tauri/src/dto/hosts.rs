@@ -313,6 +313,21 @@ pub struct KeyView {
     pub used_by: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct KnownHostView {
+    pub id: String,
+    /// The address as typed, never the resolved IP, as the host key check looks it up.
+    pub host: String,
+    pub port: u16,
+    pub key_type: String,
+    /// The OpenSSH public key line.
+    pub public_key: String,
+    pub fingerprint: String,
+    pub trusted_at: i64,
+    /// IDs of the saved SSH hosts at this address and port.
+    pub used_by: Vec<String>,
+}
+
 #[derive(Debug, Clone, Deserialize, Type)]
 pub struct KeyImportInput {
     pub name: String,

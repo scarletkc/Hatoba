@@ -1,5 +1,5 @@
 import type { HatobaApi } from "../api";
-import type { GenerateAlgorithm, KeyView, ProxyView } from "../types";
+import type { GenerateAlgorithm, KeyView, KnownHostView, ProxyView } from "../types";
 import * as D from "./data";
 import { delay, fail, type MockDeps } from "./shared";
 
@@ -21,6 +21,8 @@ type KeysProxiesApi = Pick<
   | "key_delete"
   | "key_public"
   | "key_deploy"
+  | "known_hosts_list"
+  | "known_host_delete"
 >;
 
 export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
@@ -42,6 +44,17 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
       ...k,
       used_by: state.hosts.filter((h) => h.auth_kind === "key" && h.key_id === k.id).map((h) => h.id),
     }));
+  }
+
+  function knownHostViews(): KnownHostView[] {
+    return state.knownHosts
+      .map((k) => ({
+        ...k,
+        used_by: state.hosts
+          .filter((h) => h.port === k.port && h.address.toLowerCase() === k.host.toLowerCase())
+          .map((h) => h.id),
+      }))
+      .sort((a, b) => a.host.localeCompare(b.host) || a.port - b.port || a.key_type.localeCompare(b.key_type));
   }
 
   return {
@@ -153,6 +166,15 @@ export function createKeysProxiesMock(ctx: MockDeps): KeysProxiesApi {
     key_public: async (kid) => state.keys.find((k) => k.id === kid)?.public_key ?? fail("not_found"),
     key_deploy: async () => {
       await delay(900);
+    },
+    known_hosts_list: async () => {
+      ctx.needUnlocked();
+      return knownHostViews();
+    },
+    known_host_delete: async (kid) => {
+      if (!state.knownHosts.some((k) => k.id === kid)) fail("not_found", "known host not found");
+      state.knownHosts = state.knownHosts.filter((k) => k.id !== kid);
+      ctx.touch();
     },
   };
 }

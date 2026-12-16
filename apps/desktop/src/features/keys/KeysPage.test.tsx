@@ -114,3 +114,35 @@ describe("KeysPage list", () => {
     expect(ids()).toEqual([all[0], ...all.slice(2)]);
   });
 });
+
+describe("KeysPage known hosts", () => {
+  async function showKnownHosts() {
+    const radio = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")].find(
+      (r) => r.textContent === t("keys.view.knownHosts"),
+    )!;
+    click(radio);
+    await until(() => document.querySelector(`[role=listbox][aria-label="${t("keys.known.list")}"]`));
+  }
+  const knownIds = () => rows().map((r) => r.dataset.knownId!);
+
+  it("lists the trusted host keys and finds them by the saved host that connects there", async () => {
+    await showKnownHosts();
+    expect(knownIds().length).toBeGreaterThan(2);
+    act(() => {
+      const input = search();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "prod-api-tokyo-02");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(rows().map((r) => r.textContent)).toEqual([expect.stringContaining("43.206.118.31:22")]);
+  });
+
+  it("removes the selected host key with Delete, without a question", async () => {
+    await showKnownHosts();
+    const all = knownIds();
+    act(() => list().focus());
+    press(list(), "Delete");
+    await until(() => !knownIds().includes(all[0]) || null);
+    expect(knownIds()).toEqual(all.slice(1));
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+  });
+});

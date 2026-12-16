@@ -27,6 +27,37 @@ function useProbe(hosts: HostView[]): Record<string, boolean> {
   return state;
 }
 
+/** The hosts that use a key or check a known host's key, each opening its editor. */
+export function UsedHosts({ hosts, empty }: { hosts: HostView[]; empty: string }) {
+  const t = useT();
+  const probe = useProbe(hosts);
+  const editHost = (hostId: string) =>
+    useApp.getState().navigate({ kind: "host-edit", hostId, groupId: null, back: null });
+  return (
+    <div className={s.usedHosts}>
+      <div className={s.blockTitle}>
+        {t("keys.detail.usedHosts")} <span className={s.blockCount}>{hosts.length}</span>
+      </div>
+      {hosts.length === 0 ? (
+        <HintText>{empty}</HintText>
+      ) : (
+        hosts.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            className={s.hostRow}
+            aria-label={t("keys.detail.editHost", { name: h.name })}
+            onClick={() => editHost(h.id)}
+          >
+            <StatusDot size={6} color={h.id in probe ? (probe[h.id] ? "var(--green)" : "var(--red)") : "var(--fg3)"} />
+            <span className={s.hostName}>{h.name}</span>
+          </button>
+        ))
+      )}
+    </div>
+  );
+}
+
 export function KeyDetail({
   keyView,
   onCopyPublic,
@@ -43,13 +74,9 @@ export function KeyDetail({
   const t = useT();
   const allHosts = useVaultData((st) => st.hosts);
   const hosts = keyView.used_by.map((id) => allHosts.find((h) => h.id === id)).filter((h): h is HostView => !!h);
-  const probe = useProbe(hosts);
   const lastUsedHost = hosts
     .filter((h) => h.last_connected_at !== null)
     .sort((a, b) => b.last_connected_at! - a.last_connected_at!)[0];
-
-  const editHost = (hostId: string) =>
-    useApp.getState().navigate({ kind: "host-edit", hostId, groupId: null, back: null });
 
   return (
     <aside className={s.panel} aria-label={keyView.name}>
@@ -103,30 +130,7 @@ export function KeyDetail({
           </div>
         </div>
 
-        <div className={s.usedHosts}>
-          <div className={s.blockTitle}>
-            {t("keys.detail.usedHosts")} <span className={s.blockCount}>{hosts.length}</span>
-          </div>
-          {hosts.length === 0 ? (
-            <HintText>{t("keys.detail.noHosts")}</HintText>
-          ) : (
-            hosts.map((h) => (
-              <button
-                key={h.id}
-                type="button"
-                className={s.hostRow}
-                aria-label={t("keys.detail.editHost", { name: h.name })}
-                onClick={() => editHost(h.id)}
-              >
-                <StatusDot
-                  size={6}
-                  color={h.id in probe ? (probe[h.id] ? "var(--green)" : "var(--red)") : "var(--fg3)"}
-                />
-                <span className={s.hostName}>{h.name}</span>
-              </button>
-            ))
-          )}
-        </div>
+        <UsedHosts hosts={hosts} empty={t("keys.detail.noHosts")} />
       </div>
       <div className={s.panelFoot}>
         <Button size="sm" onClick={onRename}>

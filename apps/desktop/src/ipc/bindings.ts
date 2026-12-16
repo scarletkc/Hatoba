@@ -136,6 +136,8 @@ export const commands = {
 	keyPublic: (id: string) => __TAURI_INVOKE<string>("key_public", { id }),
 	/**  The key travels on stdin, so nothing from it is interpreted by the remote shell. */
 	keyDeploy: (keyId: string, hostId: string) => __TAURI_INVOKE<null>("key_deploy", { keyId, hostId }),
+	knownHostsList: () => __TAURI_INVOKE<KnownHostView[]>("known_hosts_list"),
+	knownHostDelete: (id: string) => __TAURI_INVOKE<null>("known_host_delete", { id }),
 	sshConnect: (hostId: string, options: ConnectOptions, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("ssh_connect", { hostId, options, channel }),
 	/**
 	 *  Authentication is the ssh-agent, then the server's keyboard-interactive prompts or a password
@@ -1841,6 +1843,20 @@ export type KeyView = {
 	created_at: number,
 	updated_at: number,
 	/**  IDs of the hosts that use this key. */
+	used_by: string[],
+};
+
+export type KnownHostView = {
+	id: string,
+	/**  The address as typed, never the resolved IP, as the host key check looks it up. */
+	host: string,
+	port: number,
+	key_type: string,
+	/**  The OpenSSH public key line. */
+	public_key: string,
+	fingerprint: string,
+	trusted_at: number,
+	/**  IDs of the saved SSH hosts at this address and port. */
 	used_by: string[],
 };
 

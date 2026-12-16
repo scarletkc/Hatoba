@@ -1,5 +1,15 @@
 import { appError } from "../api";
-import type { AppError, EventMap, GroupView, HostView, KeyView, LocalPrefs, ProxyView, TelnetHostView } from "../types";
+import type {
+  AppError,
+  EventMap,
+  GroupView,
+  HostView,
+  KeyView,
+  KnownHostView,
+  LocalPrefs,
+  ProxyView,
+  TelnetHostView,
+} from "../types";
 
 export type MockEmit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 
@@ -8,6 +18,7 @@ export interface MockState {
   telnetHosts: TelnetHostView[];
   groups: GroupView[];
   keys: KeyView[];
+  knownHosts: KnownHostView[];
   proxies: ProxyView[];
   prefs: LocalPrefs;
 }

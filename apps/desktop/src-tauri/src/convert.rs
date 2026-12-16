@@ -10,8 +10,8 @@ use hatoba_core::vault::Vault;
 use hatoba_ssh::ServerStats;
 
 use crate::dto::{
-    AuthKind, GroupView, HostEnvVar, HostView, KeyView, MountView, ProxyMode, ProxyView,
-    ServerStatsView, TagCount, TelnetHostView, WorkspaceSnapshot,
+    AuthKind, GroupView, HostEnvVar, HostView, KeyView, KnownHostView, MountView, ProxyMode,
+    ProxyView, ServerStatsView, TagCount, TelnetHostView, WorkspaceSnapshot,
 };
 
 pub fn host_view(id: &str, host: &Host, vault: &Vault) -> HostView {
@@ -353,6 +353,37 @@ fn key_view_with_used_by(id: &str, key: &SshKey, used_by: Vec<String>) -> KeyVie
     }
 }
 
+pub fn known_host_views(vault: &Vault) -> Vec<KnownHostView> {
+    let hosts: Vec<(&str, &Host)> = vault
+        .items()
+        .filter_map(|(id, item)| item.as_host().map(|h| (id, h)))
+        .collect();
+    vault
+        .items()
+        .filter_map(|(id, item)| {
+            let known = item.as_known_host()?;
+            // The same match as the host key check, so these are the hosts the key is checked for.
+            let used_by = hosts
+                .iter()
+                .filter(|(_, h)| {
+                    h.port == known.port && h.address.eq_ignore_ascii_case(&known.host)
+                })
+                .map(|(hid, _)| (*hid).to_owned())
+                .collect();
+            Some(KnownHostView {
+                id: id.to_owned(),
+                host: known.host.clone(),
+                port: known.port,
+                key_type: known.key_type.clone(),
+                public_key: format!("{} {}", known.key_type, known.public_key),
+                fingerprint: known.fingerprint.clone(),
+                trusted_at: known.first_seen_at,
+                used_by,
+            })
+        })
+        .collect()
+}
+
 /// OpenSSH-format keys don't say "ENCRYPTED" in the armor; the cipher name is inside the blob.
 fn is_encrypted_openssh(pem: &str) -> bool {
     use base64::Engine as _;
@@ -504,6 +535,45 @@ mod tests {
             };
             assert_eq!(key_bits(&key), bits, "{algorithm:?}");
         }
+    }
+
+    #[test]
+    fn known_hosts_list_the_hosts_their_key_is_checked_for() {
+        let mut vault = Vault::open_in_memory().unwrap();
+        vault
+            .create_with_params("pw", hatoba_core::crypto::KdfParams::for_tests())
+            .unwrap();
+        let host = |address: &str, port: u16| {
+            Item::Host(Host {
+                name: address.into(),
+                address: address.into(),
+                port,
+                ..Host::default()
+            })
+        };
+        let web = vault.put(None, host("Web.example", 22)).unwrap();
+        vault.put(None, host("web.example", 2222)).unwrap();
+        vault.put(None, host("db.example", 22)).unwrap();
+        vault
+            .put(
+                None,
+                Item::KnownHost(hatoba_core::model::KnownHost {
+                    host: "web.example".into(),
+                    port: 22,
+                    key_type: "ssh-ed25519".into(),
+                    public_key: "AAAAC3Nz".into(),
+                    fingerprint: "SHA256:x".into(),
+                    first_seen_at: 7,
+                    updated_at: 0,
+                }),
+            )
+            .unwrap();
+
+        let views = known_host_views(&vault);
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].used_by, vec![web]);
+        assert_eq!(views[0].public_key, "ssh-ed25519 AAAAC3Nz");
+        assert_eq!(views[0].trusted_at, 7);
     }
 
     #[test]

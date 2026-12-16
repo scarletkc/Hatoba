@@ -6,8 +6,8 @@ use hatoba_ssh::{KeyAlgorithm as SshAlg, ParsedKey};
 use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
 
-use crate::convert::{key_view, key_views};
-use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView};
+use crate::convert::{key_view, key_views, known_host_views};
+use crate::dto::{KeyAlgorithm, KeyGenerateInput, KeyImportInput, KeyView, KnownHostView};
 use crate::error::{AppError, AppResult, KeyParseErrorKind};
 use crate::state::{AppState, blocking, now_ms};
 use crate::{ssh, sync};
@@ -233,6 +233,35 @@ pub async fn key_delete(app: AppHandle, id: String) -> AppResult<()> {
                 .ok_or_else(|| AppError::not_found("key"))?;
             // Hosts that signed in with it ask on every connection.
             v.delete_key(&id)?;
+            Ok(())
+        })?;
+        sync::local_change(&app);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn known_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<KnownHostView>> {
+    state
+        .with_unlocked_blocking(|v| {
+            let mut known = known_host_views(v);
+            known.sort_by_cached_key(|k| (k.host.to_lowercase(), k.port, k.key_type.clone()));
+            Ok(known)
+        })
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn known_host_delete(app: AppHandle, id: String) -> AppResult<()> {
+    blocking(move || {
+        crate::state::state(&app).with_unlocked(|v| {
+            v.get(&id)
+                .and_then(Item::as_known_host)
+                .ok_or_else(|| AppError::not_found("known host"))?;
+            v.delete(&id)?;
             Ok(())
         })?;
         sync::local_change(&app);

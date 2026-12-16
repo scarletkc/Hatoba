@@ -77,6 +77,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Keys | 鍵 |
+| Your keys | 自分の鍵 |
+| Known hosts | 既知のホスト |
 | Search keys | 鍵を検索 |
 | Import | インポート |
 | Generate Key | 新しい鍵を生成 |
@@ -112,6 +114,10 @@ The labels that these files name in English, as the interface shows them in Japa
 | Delete Key | 鍵を削除 |
 | Import | インポート |
 | Generate | 生成 |
+| Search known hosts | 既知のホストを検索 |
+| Host | ホスト |
+| Trusted | 信頼日 |
+| Remove | 削除 |
 
 ## `references/settings.md`
 

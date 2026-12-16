@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useId, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
   Button,
   Chip,
@@ -7,6 +7,7 @@ import {
   Menu,
   PageHeader,
   SearchField,
+  Segmented,
   WordBreaks,
   confirm,
   overlayStyles,
@@ -26,12 +27,37 @@ import { copyText } from "./clipboard";
 import { DeployKeyDialog, GenerateKeyDialog, ImportKeyDialog, RenameKeyDialog } from "./KeyDialogs";
 import { KeyDetail } from "./KeyDetail";
 import { keyTypeLabel, shortFingerprint } from "./keyUtils";
+import { KnownHostsView } from "./KnownHosts";
 import s from "./KeysPage.module.css";
+
+type View = "keys" | "known_hosts";
+
+let lastView: View = "keys";
+
+export function KeysPage() {
+  const t = useT();
+  const [view, setView] = useState<View>(lastView);
+  const switcher = (
+    <Segmented<View>
+      ariaLabel={t("keys.view")}
+      value={view}
+      options={[
+        { value: "keys", label: t("keys.view.keys") },
+        { value: "known_hosts", label: t("keys.view.knownHosts") },
+      ]}
+      onChange={(next) => {
+        lastView = next;
+        setView(next);
+      }}
+    />
+  );
+  return view === "keys" ? <KeysView switcher={switcher} /> : <KnownHostsView switcher={switcher} />;
+}
 
 type Dialog =
   { kind: "import" } | { kind: "generate" } | { kind: "rename"; key: KeyView } | { kind: "deploy"; key: KeyView };
 
-export function KeysPage() {
+function KeysView({ switcher }: { switcher: ReactNode }) {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
   const keys = useVaultData((st) => st.keys);
@@ -192,7 +218,7 @@ export function KeysPage() {
   if (keys.length === 0) {
     return (
       <div className={s.page}>
-        <PageHeader title={t("sidebar.keys")} count={t("keys.count", { n: 0 })} />
+        <PageHeader title={t("sidebar.keys")} views={switcher} count={t("keys.count", { n: 0 })} />
         <div className={s.emptyWrap}>
           <EmptyState
             icon="key"
@@ -215,6 +241,7 @@ export function KeysPage() {
     <div className={s.page} onKeyDown={onKeyDown}>
       <PageHeader
         title={t("sidebar.keys")}
+        views={switcher}
         count={t("keys.count", { n: keys.length })}
         search={
           <SearchField ref={searchRef} value={query} onChange={setQuery} placeholder={t("keys.search")} width={200} />
