@@ -21,12 +21,12 @@
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
+    "@hono/node-server": "^2.1.13",
     "hono": "^4.13.16"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.4.0",
     "@cloudflare/workers-types": "^5.20261007.1",
-    "@hono/node-server": "^2.1.13",
     "@types/node": "^22.20.8",
     "esbuild": "^0.28.2",
     "typescript": "^7.0.2",
