@@ -1,8 +1,8 @@
 name: CodeQL
 
 # Analyzing Rust takes many times as long as the other languages, so pull requests leave it to the
-# runs on main and the weekly run. The Python in scripts/media only records the README media and
-# is not analyzed.
+# runs on main and the weekly run. The Python in scripts/media and packaging/microsoft-store only
+# makes the README media and the Store listing, and is not analyzed.
 on:
   push:
     branches: [main]

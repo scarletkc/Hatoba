@@ -51,6 +51,7 @@ cargo test --workspace                # Rust unit tests
 cargo test -p hatoba-assistant        # The AI assistant's tests alone, without building Tauri
 pnpm typecheck && pnpm test           # Frontend type check and unit tests
 node --test "scripts/**/*.test.mjs"   # Release and CI scripts
+python -m unittest discover -s packaging/microsoft-store   # The Microsoft Store listing
 ```
 
 [§12 of the architecture and requirements](hatoba-spec.md#12-testing) lists what is checked by hand before a release.
