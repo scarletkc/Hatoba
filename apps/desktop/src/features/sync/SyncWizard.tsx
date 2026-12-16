@@ -18,6 +18,7 @@ export function SyncWizard() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [method, setMethod] = useState<Method>("deploy");
   const [worker, setWorker] = useState<WorkerForm>(EMPTY_WORKER);
+  const [server, setServer] = useState<WorkerForm>(EMPTY_WORKER);
   const [d1, setD1] = useState<D1Form>(EMPTY_D1);
   const [deploy, setDeploy] = useState(EMPTY_DEPLOY);
   const [remote, setRemote] = useState<Remote | null>(null);
@@ -74,6 +75,8 @@ export function SyncWizard() {
           }}
         />
       );
+    if (method === "server")
+      return <WorkerStep server form={server} update={patch(setServer)} onBack={() => setStep(1)} onNext={next} />;
     return <WorkerStep form={worker} update={patch(setWorker)} onBack={() => setStep(1)} onNext={next} />;
   }
   return <MethodStep method={method} onChange={setMethod} onNext={() => setStep(2)} />;

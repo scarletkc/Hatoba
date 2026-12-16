@@ -8,7 +8,7 @@ description: "How Hatoba works: its windows, menus, settings and features, and w
 Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal tabs for SSH sessions and for the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. Windows is the first platform; macOS and Linux follow. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
 
 - Local first: everything works offline. Hatoba runs no server and collects no telemetry.
-- Sync is optional. It goes through a Worker and a D1 database in the user's own Cloudflare account, or straight to D1. The cloud holds only ciphertext.
+- Sync is optional. It goes through a Worker and a D1 database in the user's own Cloudflare account, straight to D1, or a sync server the user runs with Docker. The cloud holds only ciphertext.
 - The AI assistant calls a model provider that the user adds with their own API key. Nothing is sent to a model until the user adds a provider and sends a message.
 
 ## Window layout
@@ -37,7 +37,7 @@ Read the file that matches the question with `read_skill`, giving the path shown
 | `references/sftp.md` | The SFTP file panel: browsing, upload, download, rename, delete, transfers |
 | `references/port-forwarding.md` | Port forwarding (local, remote and SOCKS): creating rules, auto-start, starting and stopping them on the host's shared connection |
 | `references/sync.md` | Cloud Sync: what syncs, the setup wizard, joining a cloud vault from a device that has its own, the status page, devices, conflicts, restoring on a new device, disconnecting |
-| `references/sync-worker.md` | The sync Worker: deploying it from Hatoba, connecting a Worker deployed by hand, direct D1 mode, upgrading the Worker |
+| `references/sync-worker.md` | The sync Worker: deploying it from Hatoba, connecting a Worker deployed by hand, a self-hosted server, direct D1 mode, upgrading |
 | `references/ai-panel.md` | Using the AI assistant: the panel, one conversation per tab, moving between hosts, `/` commands (`/btw`, `/clear`, `/compact`, `/mcp`, `/memory`, `/model`, skills, MCP prompts) and `@` mentions, the + menu (Slash Commands, Skills, MCP Tools), the MCP servers of a conversation |
 | `references/ai-tools.md` | What the AI assistant can call and which calls wait for the user: the tools, permission modes (Manual approval, Auto, Bypass), approval cards, Allow for This Conversation and Always Allow |
 | `references/ai-history.md` | AI conversation history: search, open, rename, pin, export and delete, Edit and Resend, and forking a conversation into a new one |
@@ -86,7 +86,7 @@ Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releas
 - A bug: **Report a Problem** in Settings → About (the star card on the home tab has it too). It opens GitHub's bug report form with the Hatoba version and the operating system filled in.
 - A feature request: https://github.com/scarletkc/Hatoba/issues/new?template=feature_request.yml (the "Suggest a feature" form: the problem, where it happens, what happens if nothing changes, a proposed solution).
 - A security vulnerability: report it privately at https://github.com/scarletkc/Hatoba/security/advisories/new, not as a public issue.
-- Offer to draft the text: what happened, the steps, what was expected, the version (Settings → About) and OS, and for a connection or sync problem the SSH server, the authentication method, ProxyJump, a proxy or ssh-agent, or whether sync uses a Worker or direct D1. Remind the user to leave out host names, addresses, keys, passwords, tokens, recovery codes and other secrets, and to read any logs before pasting them (on Windows they are in `%LOCALAPPDATA%\app.hatoba.desktop\logs`). The user submits the report; never submit anything on their behalf.
+- Offer to draft the text: what happened, the steps, what was expected, the version (Settings → About) and OS, and for a connection or sync problem the SSH server, the authentication method, ProxyJump, a proxy or ssh-agent, or the sync method. Remind the user to leave out host names, addresses, keys, passwords, tokens, recovery codes and other secrets, and to read any logs before pasting them (on Windows they are in `%LOCALAPPDATA%\app.hatoba.desktop\logs`). The user submits the report; never submit anything on their behalf.
 
 *Newer information.* This skill describes the build it ships with. When the user asks about the latest version, recent changes, or whether a feature exists in a newer release, use `fetch_url` (when offered; in manual approval mode it asks first) or `web_search` on these pages:
 

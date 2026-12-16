@@ -13,7 +13,13 @@ healthRoutes.get("/health", async (c) => {
     console.error("health: database check failed", err instanceof Error ? err.name : "unknown");
     throw new ApiError(503, "database_unavailable", "D1 is unreachable or migrations have not been applied");
   }
-  return c.json({ service: SERVICE_NAME, version: VERSION, api: API_VERSION, initialized });
+  return c.json({
+    service: SERVICE_NAME,
+    version: VERSION,
+    api: API_VERSION,
+    initialized,
+    ...(c.env.SELF_HOSTED ? { self_hosted: true } : {}),
+  });
 });
 
 /** Unauthenticated: the client needs salt and KDF parameters before it can derive `auth_key`. */

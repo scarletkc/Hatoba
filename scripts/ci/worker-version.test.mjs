@@ -109,6 +109,8 @@ test("fails when the Worker changes without a version raise, and names each chan
       "workers/sync/wrangler.toml",
       'name = "hatoba-sync"\nmain = "src/index.ts"\ncompatibility_date = "2026-10-01"\n',
     ],
+    "the self-hosted server": ["workers/sync/node/server.ts", "export {};\n"],
+    "a new Dockerfile": ["workers/sync/Dockerfile", "FROM node:26-alpine\n"],
     "config.ts outside VERSION": [
       "workers/sync/src/config.ts",
       configTs("0.1.0").replace("API_VERSION = 1", "API_VERSION = 2"),
@@ -158,6 +160,22 @@ test("counts the dependencies the bundle includes, and not devDependencies", (t)
     }),
   );
   assert.ok(dev.check().ok, dev.check().message);
+});
+
+test("counts the command that bundles the self-hosted server, and not the other scripts", (t) => {
+  const withScripts = (scripts) => npm({ ...JSON.parse(packageJson("0.1.0")), scripts });
+  const build = repository(t);
+  build.write(
+    "workers/sync/package.json",
+    withScripts({ test: "vitest run", "build:server": "esbuild node/main.ts --bundle --minify" }),
+  );
+  const result = build.check();
+  assert.equal(result.ok, false);
+  assert.ok(result.message.includes("Changed:\n  workers/sync/package.json (server build command)\n"), result.message);
+
+  const other = repository(t);
+  other.write("workers/sync/package.json", withScripts({ test: "vitest run --reporter=dot" }));
+  assert.ok(other.check().ok, other.check().message);
 });
 
 test("counts the tsconfig.json options esbuild reads, and not the type-checking ones", (t) => {

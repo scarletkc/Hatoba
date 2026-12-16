@@ -3,6 +3,8 @@ import { isTauri } from "@/ipc/api";
 export const DEPLOY_URL =
   "https://deploy.workers.cloudflare.com/?url=https://github.com/scarletkc/Hatoba/tree/main/workers/sync";
 export const DEPLOY_GUIDE_URL = "https://github.com/scarletkc/Hatoba/blob/main/workers/sync/README.md";
+export const SELF_HOST_GUIDE_URL = `${DEPLOY_GUIDE_URL}#self-host-with-docker`;
+export const SELF_HOST_UPDATE_URL = `${DEPLOY_GUIDE_URL}#update-the-server`;
 export const API_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";
 /** The dashboard's token form with Workers Scripts · Edit and D1 · Edit filled in (spec §6.7, API token). */
 export const DEPLOY_TOKEN_URL =
