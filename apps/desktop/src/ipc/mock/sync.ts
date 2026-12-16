@@ -66,7 +66,7 @@ export function createSyncMock(ctx: {
     upgrade: boolean;
     /** Started by a sign-in to Cloudflare, not with an API token. */
     signedIn: boolean;
-    /** Cloudflare stopped accepting the sign-in (`?deploy=expired`), until the user signs in again. */
+    /** Cloudflare stopped accepting the sign-in (`?deploy=expired`, or `expiredrun` at the upload), until the user signs in again. */
     expired: boolean;
   } | null = null;
   let cancelSignIn: (() => void) | null = null;
@@ -449,12 +449,14 @@ export function createSyncMock(ctx: {
       for (const step of steps) {
         onProgress({ step, status: "running" });
         await delay(step === "wait" ? 1500 : 600);
+        if (d.expired) fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
         if (step === "upload" && deployDemo === "fail" && !d.failed) {
           d.failed = true;
           fail("cloudflare", "HTTP 500, code 10013", { cf_code: 10013 });
         }
         if (step === "upload" && deployDemo === "expiredrun" && d.signedIn && !d.failed) {
           d.failed = true;
+          d.expired = true;
           fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
         }
         if (step === "wait" && deployDemo === "waiting" && !d.waited) {
@@ -476,6 +478,7 @@ export function createSyncMock(ctx: {
     deploy_cleanup: async (handle) => {
       const d = needDeployment(handle);
       await delay(900);
+      if (d.expired) fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
       d.failed = false;
     },
     deploy_cancel: async (handle) => {

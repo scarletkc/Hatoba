@@ -108,6 +108,8 @@ struct State {
     /// The sign-in's access token may not call the Workers and D1 endpoints, which answer as
     /// Cloudflare does for a call outside a token's scopes: 401 with code 10000.
     unscoped: bool,
+    /// `/accounts` answers 429 with `Retry-After: 7`.
+    accounts_limited: bool,
     /// The next request whose `METHOD path` contains this fails with HTTP 500.
     fail_once: Option<String>,
     /// `/v1/health` answers only while this is set, as after DNS propagation.
@@ -305,6 +307,9 @@ impl State {
                 TokenMode::AccountOwned => ok(json!({ "id": "t2", "status": "active" })),
                 _ => cf_error(401, 1000),
             },
+            ("GET", ["accounts"]) if self.accounts_limited => {
+                cf_error(429, 10429).insert_header("retry-after", "7")
+            }
             ("GET", ["accounts"]) => {
                 let page = request
                     .url
@@ -506,6 +511,7 @@ impl Harness {
             databases: Vec::new(),
             denied: None,
             unscoped: false,
+            accounts_limited: false,
             fail_once: None,
             health: true,
             next_id: 0,
@@ -737,6 +743,25 @@ async fn a_401_of_a_working_sign_in_is_about_access() {
     assert!(matches!(
         h.signed_in().inspect(&target()).await,
         Err(Error::CloudflareAccess(Permission::WorkersScripts))
+    ));
+}
+
+#[tokio::test]
+async fn a_401_keeps_the_sign_in_when_the_accounts_check_fails() {
+    let h = Harness::new().await;
+    h.state().unscoped = true;
+    h.state().accounts_limited = true;
+    assert!(matches!(
+        h.signed_in().inspect(&target()).await,
+        Err(Error::RateLimited {
+            retry_after_secs: Some(7)
+        })
+    ));
+    assert!(matches!(
+        h.signed_in().verify(None).await,
+        Err(Error::RateLimited {
+            retry_after_secs: Some(7)
+        })
     ));
 }
 

@@ -652,8 +652,11 @@ function RunPhase({
   const t = useT();
   const [checking, setChecking] = useState(false);
   const started = useRef(false);
+  // What a new sign-in continues: the removal, when that is what the ended sign-in stopped.
+  const removing = useRef(false);
 
   const run = async () => {
+    removing.current = false;
     set((f) => ({ ...f, run: "running", runError: null, steps: { verify: "done" } }));
     try {
       const outcome = await api.deploy_run(handle, target(form), (p) =>
@@ -695,6 +698,7 @@ function RunPhase({
   };
 
   const remove = async () => {
+    removing.current = true;
     set((f) => ({ ...f, run: "removing" }));
     try {
       await api.deploy_cleanup(handle);
@@ -793,7 +797,7 @@ function RunPhase({
         label={(step) => t(`sync.dep.step.${step}` as MessageKey)}
         ariaLabel={t("sync.dep.run.title")}
         handle={handle}
-        onSignedIn={() => void run()}
+        onSignedIn={() => void (removing.current ? remove() : run())}
       />
       {form.run === "failed" && !fixInReview && <HintText>{t("sync.dep.retryHint")}</HintText>}
       {form.run === "failed" && !failedStep && form.runError && <ErrorText>{deployError(t, form.runError)}</ErrorText>}

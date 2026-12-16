@@ -69,7 +69,7 @@ import { version as appVersion } from "../../../package.json";
  * `novault`, `newer`, and `foreign` for the review. The sign-in to Cloudflare comes back after 1.5
  * seconds: `?deploy=signinwait` leaves it waiting, `signinfail` fails it, `expired` makes the
  * review find the sign-in expired until "Sign in again", and `expiredrun` ends it at the upload
- * step. `?lang` sets the language pref and the
+ * step, for the run and for Remove alike. `?lang` sets the language pref and the
  * language of the sample data until the page reloads. Built with `--mode demo`, it is the
  * website's demo instead (see `VISITOR`), where the parameters still work. Nothing here is
  * secure; it never runs inside the Tauri app.

@@ -4,7 +4,7 @@ The sync Worker is a small Cloudflare Worker with a D1 database. The app talks o
 
 ## Method 1: Deploy a Worker from Hatoba
 
-Hatoba creates the Worker and the D1 database in the user's Cloudflare account through the Cloudflare API. The user signs in to Cloudflare in the browser, or pastes an API token instead. Hatoba uses either only during the deployment: it stays in memory, is never saved, and is dropped when the wizard is left or the vault locks, when Hatoba also ends a sign-in at Cloudflare.
+Hatoba creates the Worker and the D1 database in the user's Cloudflare account through the Cloudflare API. The user signs in to Cloudflare in the browser, or pastes an API token instead. Hatoba uses either only during the deployment: it stays in memory, is never saved, and is dropped when the wizard is left or the vault locks, when Hatoba also asks Cloudflare to end a sign-in.
 
 Other labels: **The token needs two permissions**, **Database name**.
 

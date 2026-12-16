@@ -109,6 +109,16 @@ impl Failure {
         }
     }
 
+    /// `/accounts` refused the access token of a sign-in.
+    fn ends_sign_in(&self) -> bool {
+        matches!(
+            self,
+            Self::Api { status, codes, .. }
+                if matches!(*status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)
+                    || codes.contains(&INVALID_ACCESS_TOKEN)
+        )
+    }
+
     /// A sign-in's 401 that does not say whether the access token ended.
     fn is_unexplained_401(&self) -> bool {
         matches!(
@@ -182,20 +192,25 @@ impl Client {
 
     /// Asks `/accounts` about a sign-in's 401. The 401 alone does not tell an ended access token,
     /// which a new sign-in replaces, from a call the token may not make, which a new sign-in
-    /// only repeats.
+    /// only repeats. When `/accounts` answers neither, its own failure is the one to report: the
+    /// user can try again with the same sign-in.
     async fn failure(&self, failure: CfFailure) -> Failure {
         let mut failure = Failure::new(failure, self.signed_in);
-        if failure.is_unexplained_401() {
-            let alive = self
-                .api
-                .send(Method::GET, "/accounts?per_page=1", CfBody::Empty)
-                .await
-                .is_ok();
-            if let Failure::Api { token_alive, .. } = &mut failure {
-                *token_alive = alive;
+        if !failure.is_unexplained_401() {
+            return failure;
+        }
+        match self.api.send(Method::GET, "/accounts", CfBody::Empty).await {
+            Ok(_) => {
+                if let Failure::Api { token_alive, .. } = &mut failure {
+                    *token_alive = true;
+                }
+                failure
+            }
+            Err(check) => {
+                let check = Failure::new(check, true);
+                if check.ends_sign_in() { failure } else { check }
             }
         }
-        failure
     }
 
     async fn send(&self, method: Method, path: &str, body: CfBody) -> Call<Value> {
@@ -259,19 +274,20 @@ impl Client {
         match accounts.map_err(|f| Failure::new(f, self.signed_in)) {
             Ok(accounts) => Ok(accounts),
             Err(Failure::Transport(e)) => Err(e),
-            Err(Failure::Api { status, codes, .. }) if self.signed_in => Err(
-                if status == StatusCode::UNAUTHORIZED
-                    || status == StatusCode::FORBIDDEN
-                    || codes.contains(&INVALID_ACCESS_TOKEN)
-                {
-                    Error::CloudflareSignedOut
-                } else {
-                    Error::Cloudflare {
-                        status: status.as_u16(),
-                        code: codes.first().copied(),
-                    }
-                },
-            ),
+            Err(failure) if self.signed_in && failure.ends_sign_in() => {
+                Err(Error::CloudflareSignedOut)
+            }
+            Err(Failure::Api {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                retry_after,
+                ..
+            }) if self.signed_in => Err(Error::RateLimited {
+                retry_after_secs: retry_after,
+            }),
+            Err(Failure::Api { status, codes, .. }) if self.signed_in => Err(Error::Cloudflare {
+                status: status.as_u16(),
+                code: codes.first().copied(),
+            }),
             Err(_) => Ok(Vec::new()),
         }
     }
