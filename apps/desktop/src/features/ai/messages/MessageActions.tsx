@@ -33,7 +33,7 @@ export function CopyButton({ text }: { text: string }) {
       onClick={() =>
         void writeClipboard(text).then(
           () => setCopied(true),
-          () => toast(t("terminal.clipboardDenied"), "error"),
+          () => toast(t("clipboard.unavailable"), "error"),
         )
       }
     />

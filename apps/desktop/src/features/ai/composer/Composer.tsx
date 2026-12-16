@@ -307,7 +307,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
       e.preventDefault();
       readClipboard().then(
         (text) => text && insertText(text.replace(/\r\n?/g, "\n")),
-        () => toast(t("terminal.clipboardDenied"), "error"),
+        () => toast(t("clipboard.unavailable"), "error"),
       );
       return;
     }

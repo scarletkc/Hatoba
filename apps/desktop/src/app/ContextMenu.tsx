@@ -29,7 +29,7 @@ function fieldEntries(field: TextField, t: (key: MessageKey) => string, platform
     if (start !== null && end !== null) field.setSelectionRange(start, end);
   };
   const key = (k: string) => shortcutLabel(platform, `Ctrl+${k}`, `⌘${k}`);
-  const denied = () => toast(t("terminal.clipboardDenied"), "error");
+  const denied = () => toast(t("clipboard.unavailable"), "error");
   return [
     {
       label: t("edit.cut"),
@@ -99,7 +99,7 @@ export function ContextMenuHost({ platform }: { platform: Platform }) {
             {
               label: t("edit.copy"),
               hint: shortcutLabel(platform, "Ctrl+C", "⌘C"),
-              onSelect: () => void writeClipboard(text).catch(() => toast(t("terminal.clipboardDenied"), "error")),
+              onSelect: () => void writeClipboard(text).catch(() => toast(t("clipboard.unavailable"), "error")),
             },
           ];
       }
