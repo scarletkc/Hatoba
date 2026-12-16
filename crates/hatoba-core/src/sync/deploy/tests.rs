@@ -15,6 +15,7 @@ use super::*;
 const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 const TOKEN: &str = "cf-deploy-token-for-tests";
 const API: &str = "/client/v4";
+const REVOKE: &str = "/oauth2/revoke";
 const VERSION: &str = "0.3.0";
 const MIGRATION: &str = include_str!("../../../../../workers/sync/migrations/0001_init.sql");
 /// The bundle of the upgrade tests: the next Worker version, with one more migration.
@@ -73,6 +74,8 @@ enum TokenMode {
     User,
     AccountOwned,
     Disabled,
+    /// The access token of a sign-in, which both `tokens/verify` endpoints refuse.
+    SignIn,
 }
 
 #[derive(Default)]
@@ -93,10 +96,20 @@ struct Database {
 
 struct State {
     token: TokenMode,
+    /// The token the API accepts.
+    bearer: String,
+    /// The access tokens revoked at the OAuth revoke endpoint, which the API then answers as
+    /// Cloudflare does: `/accounts` with 403 and code 9109, the rest with 401 and code 10000.
+    revoked: Vec<String>,
     subdomain: Option<String>,
     scripts: BTreeMap<String, Script>,
     databases: Vec<Database>,
     denied: Option<Permission>,
+    /// The sign-in's access token may not call the Workers and D1 endpoints, which answer as
+    /// Cloudflare does for a call outside a token's scopes: 401 with code 10000.
+    unscoped: bool,
+    /// `/accounts` answers 429 with `Retry-After: 7`.
+    accounts_limited: bool,
     /// The next request whose `METHOD path` contains this fails with HTTP 500.
     fail_once: Option<String>,
     /// `/v1/health` answers only while this is set, as after DNS propagation.
@@ -243,6 +256,15 @@ impl State {
         if full == "/v1/health" {
             return self.health();
         }
+        if full == REVOKE {
+            let body = String::from_utf8(request.body.clone()).unwrap();
+            let token = body
+                .split('&')
+                .find_map(|pair| pair.strip_prefix("token="))
+                .expect("token to revoke");
+            self.revoked.push(token.to_owned());
+            return ResponseTemplate::new(200);
+        }
         let path = full.strip_prefix(API).expect("API path").to_owned();
         let method = request.method.to_string();
         let line = format!("{method} {path}");
@@ -250,8 +272,16 @@ impl State {
         let auth = request
             .headers
             .get("authorization")
-            .and_then(|v| v.to_str().ok());
-        if auth != Some(&format!("Bearer {TOKEN}")) {
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "));
+        if auth.is_some_and(|token| self.revoked.iter().any(|r| r == token)) {
+            return if path == "/accounts" {
+                cf_error(403, 9109)
+            } else {
+                cf_error(401, 10000)
+            };
+        }
+        if auth != Some(self.bearer.as_str()) {
             return cf_error(401, 1000);
         }
         if self
@@ -271,12 +301,15 @@ impl State {
             ("GET", ["user", "tokens", "verify"]) => match self.token {
                 TokenMode::User => ok(json!({ "id": "t1", "status": "active" })),
                 TokenMode::Disabled => ok(json!({ "id": "t1", "status": "disabled" })),
-                TokenMode::AccountOwned => cf_error(401, 1000),
+                TokenMode::AccountOwned | TokenMode::SignIn => cf_error(401, 1000),
             },
             ("GET", ["accounts", ACCOUNT, "tokens", "verify"]) => match self.token {
                 TokenMode::AccountOwned => ok(json!({ "id": "t2", "status": "active" })),
                 _ => cf_error(401, 1000),
             },
+            ("GET", ["accounts"]) if self.accounts_limited => {
+                cf_error(429, 10429).insert_header("retry-after", "7")
+            }
             ("GET", ["accounts"]) => {
                 let page = request
                     .url
@@ -288,6 +321,9 @@ impl State {
                 } else {
                     ok(json!([]))
                 }
+            }
+            (_, ["accounts", ACCOUNT, "workers" | "d1", ..]) if self.unscoped => {
+                cf_error(401, 10000)
             }
             (_, ["accounts", ACCOUNT, "workers", ..]) if !workers => cf_error(403, 10000),
             (_, ["accounts", ACCOUNT, "d1", ..]) if !d1 => cf_error(403, 10000),
@@ -468,10 +504,14 @@ impl Harness {
     async fn new() -> Self {
         let cf = FakeCloudflare(Arc::new(Mutex::new(State {
             token: TokenMode::User,
+            bearer: TOKEN.into(),
+            revoked: Vec::new(),
             subdomain: Some("kc".into()),
             scripts: BTreeMap::new(),
             databases: Vec::new(),
             denied: None,
+            unscoped: false,
+            accounts_limited: false,
             fail_once: None,
             health: true,
             next_id: 0,
@@ -502,6 +542,27 @@ impl Harness {
             Some(&self.server.uri()),
             TOKEN,
             bundle,
+        )
+        .unwrap();
+        d.set_polling(Polling {
+            interval: Duration::from_millis(10),
+            timeout: Duration::from_millis(60),
+        });
+        d
+    }
+
+    fn grant(&self, access_token: &str) -> oauth::Grant {
+        oauth::Grant::for_tests(access_token, &format!("{}{REVOKE}", self.server.uri()))
+    }
+
+    /// A deployment after a sign-in to Cloudflare, whose access token is `TOKEN`.
+    fn signed_in(&self) -> Deployment {
+        self.state().token = TokenMode::SignIn;
+        let mut d = Deployment::signed_in_with_endpoints(
+            &format!("{}{API}", self.server.uri()),
+            Some(&self.server.uri()),
+            self.grant(TOKEN),
+            bundle(),
         )
         .unwrap();
         d.set_polling(Polling {
@@ -652,6 +713,109 @@ async fn verify_rejects_disabled_and_unknown_tokens() {
     ));
     assert!(matches!(
         Deployment::new("  ", bundle()),
+        Err(Error::CloudflareToken)
+    ));
+}
+
+#[tokio::test]
+async fn a_sign_in_lists_its_accounts_without_a_token_check() {
+    let h = Harness::new().await;
+    let info = h.signed_in().verify(None).await.unwrap();
+    assert!(!info.account_owned);
+    assert_eq!(info.accounts.len(), 1);
+    assert!(h.log().iter().all(|l| !l.contains("tokens/verify")));
+}
+
+#[tokio::test]
+async fn a_sign_in_names_what_the_user_cannot_change() {
+    let h = Harness::new().await;
+    h.state().denied = Some(Permission::D1);
+    assert!(matches!(
+        h.signed_in().inspect(&target()).await,
+        Err(Error::CloudflareAccess(Permission::D1))
+    ));
+}
+
+#[tokio::test]
+async fn a_401_of_a_working_sign_in_is_about_access() {
+    let h = Harness::new().await;
+    h.state().unscoped = true;
+    assert!(matches!(
+        h.signed_in().inspect(&target()).await,
+        Err(Error::CloudflareAccess(Permission::WorkersScripts))
+    ));
+}
+
+#[tokio::test]
+async fn a_401_keeps_the_sign_in_when_the_accounts_check_fails() {
+    let h = Harness::new().await;
+    h.state().unscoped = true;
+    h.state().accounts_limited = true;
+    assert!(matches!(
+        h.signed_in().inspect(&target()).await,
+        Err(Error::RateLimited {
+            retry_after_secs: Some(7)
+        })
+    ));
+    assert!(matches!(
+        h.signed_in().verify(None).await,
+        Err(Error::RateLimited {
+            retry_after_secs: Some(7)
+        })
+    ));
+}
+
+#[tokio::test]
+async fn a_new_sign_in_continues_after_the_access_token_ended() {
+    let h = Harness::new().await;
+    let mut d = h.signed_in();
+    let (_, progress) = recorder();
+    h.state().fail_once = Some("PUT /accounts".into());
+    let failure = d.deploy(&target(), &progress).await.unwrap_err();
+    assert_eq!(failure.step, Step::Upload);
+    let created = d.created().clone();
+    assert!(created.database.is_some());
+
+    h.state().revoked.push(TOKEN.into());
+    let failure = d.deploy(&target(), &progress).await.unwrap_err();
+    assert_eq!(failure.step, Step::Inspect);
+    assert!(matches!(failure.error, Error::CloudflareSignedOut));
+    assert!(matches!(
+        d.verify(None).await,
+        Err(Error::CloudflareSignedOut)
+    ));
+
+    h.state().bearer = "access-2".into();
+    d.sign_in_again(h.grant("access-2")).unwrap();
+    assert_eq!(
+        d.deploy(&target(), &progress).await.unwrap(),
+        Outcome::Ready
+    );
+    assert_eq!(d.created().database, created.database);
+
+    assert!(matches!(
+        h.deployment().sign_in_again(h.grant("access-3")),
+        Err(Error::CloudflareToken)
+    ));
+}
+
+#[tokio::test]
+async fn sign_out_revokes_the_access_token_of_a_sign_in_only() {
+    let h = Harness::new().await;
+    let mut d = h.signed_in();
+    d.sign_out().await;
+    assert_eq!(h.state().revoked, [TOKEN]);
+    assert!(matches!(
+        d.inspect(&target()).await,
+        Err(Error::CloudflareSignedOut)
+    ));
+
+    let h = Harness::new().await;
+    let mut d = h.deployment();
+    d.sign_out().await;
+    assert!(h.state().revoked.is_empty());
+    assert!(matches!(
+        d.inspect(&target()).await,
         Err(Error::CloudflareToken)
     ));
 }

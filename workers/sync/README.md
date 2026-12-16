@@ -10,7 +10,7 @@ Deploying to Cloudflare needs a Cloudflare account. The free plan works, and per
 
 There are three ways to deploy to Cloudflare:
 
-- From Hatoba: in the Cloud Sync wizard, choose **Deploy a Worker from Hatoba**. It needs only a Cloudflare API token, which Hatoba uses while deploying and never stores. Hatoba creates the database, deploys the Worker, generates and later deletes the setup token, and connects to the Worker, so you need this page only for [maintenance](#maintenance). [§6.7 of the architecture and requirements](../../docs/hatoba-spec.md#67-in-app-deployment) describes each step.
+- From Hatoba: in the Cloud Sync wizard, choose **Deploy a Worker from Hatoba**. It needs only a sign-in to Cloudflare in your browser, or a Cloudflare API token, which Hatoba uses while deploying and never stores. Hatoba creates the database, deploys the Worker, generates and later deletes the setup token, and connects to the Worker, so you need this page only for [maintenance](#maintenance). [§6.7 of the architecture and requirements](../../docs/hatoba-spec.md#67-in-app-deployment) describes each step.
 - [One-click deploy](#one-click-deploy) from the browser. It also needs a GitHub or GitLab account, where Cloudflare creates your own copy of this directory.
 - [Deploy with wrangler](#deploy-with-wrangler) from a clone of this repository. It needs Node.js **22 or later** (required by wrangler 4) and npm.
 

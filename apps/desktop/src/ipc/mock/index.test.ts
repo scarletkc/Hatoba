@@ -312,4 +312,20 @@ describe("createMockApi", () => {
     await mock.deploy_setup(started.handle, "hatoba");
     expect((await mock.sync_status()).endpoint).toBe("hatoba-sync.kc.workers.dev");
   }, 15_000);
+
+  it("starts a deployment from a Cloudflare sign-in, unless the sign-in is cancelled", async () => {
+    const mock = createMockApi();
+    const cancelled = mock.deploy_sign_in();
+    await mock.deploy_sign_in_cancel();
+    await expect(cancelled).rejects.toMatchObject({ code: "cancelled" });
+
+    const started = await mock.deploy_sign_in();
+    const inspected = await mock.deploy_inspect(started.handle, {
+      account_id: started.accounts[0].id,
+      worker_name: started.worker_name,
+      database_name: started.database_name,
+      subdomain: null,
+    });
+    expect(inspected.worker).toBeDefined();
+  }, 10_000);
 });

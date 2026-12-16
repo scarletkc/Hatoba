@@ -105,6 +105,16 @@ pub enum Error {
     CloudflarePermission(Permission),
     #[error("Cloudflare API error: HTTP {status}{}", code.map(|c| format!(", code {c}")).unwrap_or_default())]
     Cloudflare { status: u16, code: Option<u32> },
+    /// A sign-in to Cloudflare did not finish: the browser never came back, or its answer could
+    /// not be used.
+    #[error("the Cloudflare sign-in did not finish")]
+    CloudflareSignIn,
+    /// Cloudflare no longer accepts the access token of a sign-in: it expired or was revoked.
+    #[error("the Cloudflare sign-in has expired")]
+    CloudflareSignedOut,
+    /// The signed-in user cannot do this in the account.
+    #[error("the Cloudflare sign-in lacks {0} in this account")]
+    CloudflareAccess(Permission),
     #[error("the account has no workers.dev subdomain")]
     SubdomainRequired,
     #[error("the workers.dev subdomain is not available")]
@@ -162,6 +172,9 @@ impl Error {
             Self::CloudflareToken => "cloudflare_token",
             Self::CloudflarePermission(_) => "cloudflare_permission",
             Self::Cloudflare { .. } => "cloudflare",
+            Self::CloudflareSignIn => "cloudflare_sign_in",
+            Self::CloudflareSignedOut => "cloudflare_signed_out",
+            Self::CloudflareAccess(_) => "cloudflare_access",
             Self::SubdomainRequired => "subdomain_required",
             Self::SubdomainUnavailable => "subdomain_unavailable",
             Self::WorkerNameTaken => "worker_name_taken",

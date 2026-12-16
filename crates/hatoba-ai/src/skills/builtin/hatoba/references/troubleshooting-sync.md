@@ -57,6 +57,10 @@ While sync is on, saving refuses such a host or instructions up front, with one 
 These come from **Deploy a Worker from Hatoba** and from direct D1 mode:
 
 - "Cloudflare didn’t accept this API token. Check that it’s complete and not expired or disabled. An account-owned token also needs the account ID."
+- "The Cloudflare sign-in didn’t finish. Try again."
+- "The Cloudflare sign-in has expired."
+- "Your Cloudflare user can’t change Workers in this account."
+- "Your Cloudflare user can’t change D1 databases in this account."
 - "Cloudflare returned an error. Try again later."
 - "Choose a workers.dev subdomain for this account."
 - "This workers.dev subdomain is taken. Choose another."
@@ -67,6 +71,9 @@ These come from **Deploy a Worker from Hatoba** and from direct D1 mode:
 - "This token can’t edit D1. Add “Account · D1 · Edit” to it in Cloudflare."
 - "Can’t reach Cloudflare. Check your network and try again."
 
+- Sign-in didn't finish: Cloudflare reported an error, or nothing came back from the browser within 15 minutes. Choose **Sign In to Cloudflare** again. Refusing the request in the browser only returns to the start.
+- Sign-in expired: a sign-in ends after about an hour. **Sign in again** next to the message continues the same deployment.
+- The Cloudflare user can't change Workers or D1: the user who signed in has no such right in the chosen account, as a member with a read-only role. Choose another account on the review page, or sign in as a user who can edit Workers and D1 in it.
 - Token rejected: the token is incomplete, expired, disabled, or an account-owned token without the **Account ID**. Create a new one with **Create a token in Cloudflare**; the link fills in both permissions.
 - Missing permission: the message names the dashboard permission, "Account · Workers Scripts · Edit" or "Account · D1 · Edit" (direct D1 mode needs only D1). Edit the token in Cloudflare (**Edit token in Cloudflare**), add it, and retry.
 - Cloudflare error (code N): Cloudflare returned an error; the code is shown. Wait and **Retry**; check Cloudflare's status page if it persists.
@@ -76,7 +83,7 @@ These come from **Deploy a Worker from Hatoba** and from direct D1 mode:
 - This build has no Worker: a development build without the bundled Worker cannot deploy in-app. Use the Deploy to Cloudflare button or wrangler (**Connect a deployed Worker**).
 - A failed step shows the error; **Retry** continues from it, and **Remove what Hatoba created** removes only what this deployment made.
 
-Other labels: **Restore from Cloud**, **Check the token and account**, **Look for an existing Worker and database**, **Create the database**, **Create the tables**, **Upload the Worker**, **Set the setup token**, **Turn on the workers.dev URL**, **Wait for the Worker to answer**, **Account ID (optional)**.
+Other labels: **Restore from Cloud**, **Check the Cloudflare account**, **Look for an existing Worker and database**, **Create the database**, **Create the tables**, **Upload the Worker**, **Set the setup token**, **Turn on the workers.dev URL**, **Wait for the Worker to answer**, **Account ID (optional)**.
 
 ## Devices and conflicts
 

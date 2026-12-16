@@ -114,6 +114,13 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Connect | 接続 |
+| Deploy with Your Cloudflare Account | Cloudflare アカウントでデプロイ |
+| Sign In to Cloudflare | Cloudflare にサインイン |
+| Waiting for the sign-in in your browser… | ブラウザーでのサインインを待っています… |
+| Cancel | キャンセル |
+| Use an API token instead | 代わりに API トークンを使う |
+| Sign in to Cloudflare instead | 代わりに Cloudflare にサインインする |
+| Sign in again | もう一度サインイン |
 | Deploy with an API Token | API トークンでデプロイ |
 | The token needs two permissions | トークンには 2 つの権限が必要です |
 | Create a token in Cloudflare | Cloudflare でトークンを作成 |
@@ -127,7 +134,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Database name | データベース名 |
 | Deploy | デプロイ |
 | Continue | 続ける |
-| Check the token and account | トークンとアカウントを確認 |
+| Check the Cloudflare account | Cloudflare アカウントを確認 |
 | Look for an existing Worker and database | 既存の Worker とデータベースを確認 |
 | Create the database | データベースを作成 |
 | Create the tables | テーブルを作成 |
@@ -188,6 +195,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Worker Version | Worker のバージョン |
 | Check for updates | アップデートを確認 |
 | Update the Sync Worker | 同期 Worker の更新 |
+| Sign In to Cloudflare | Cloudflare にサインイン |
+| Use an API token instead | 代わりに API トークンを使う |
 | Review the Update | 更新内容の確認 |
 | Update | 更新 |
 | Updating the Sync Worker | 同期 Worker を更新しています |
@@ -257,6 +266,12 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Cloudflare didn’t accept this API token. Check that it’s complete and not expired or disabled. An account-owned token also needs the account ID. | Cloudflare がこの API トークンを受け付けませんでした。トークンが完全か、期限切れや無効になっていないかを確認してください。アカウント所有のトークンには Account ID も必要です。 |
+| The Cloudflare sign-in didn’t finish. Try again. | Cloudflare へのサインインが完了しませんでした。もう一度お試しください。 |
+| The Cloudflare sign-in has expired. | Cloudflare へのサインインの有効期限が切れました。 |
+| Your Cloudflare user can’t change Workers in this account. | お使いの Cloudflare ユーザーは、このアカウントの Workers を変更できません。 |
+| Your Cloudflare user can’t change D1 databases in this account. | お使いの Cloudflare ユーザーは、このアカウントの D1 データベースを変更できません。 |
+| Sign In to Cloudflare | Cloudflare にサインイン |
+| Sign in again | もう一度サインイン |
 | Cloudflare returned an error. Try again later. | Cloudflare がエラーを返しました。しばらくしてからもう一度お試しください。 |
 | Choose a workers.dev subdomain for this account. | このアカウントの workers.dev サブドメインを選んでください。 |
 | This workers.dev subdomain is taken. Choose another. | この workers.dev サブドメインはすでに使われています。別の名前を選んでください。 |
@@ -274,7 +289,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | workers.dev subdomain | workers.dev サブドメイン |
 | Check again | もう一度確認 |
 | Remove what Hatoba created | Hatoba が作成したものを削除 |
-| Check the token and account | トークンとアカウントを確認 |
+| Check the Cloudflare account | Cloudflare アカウントを確認 |
 | Look for an existing Worker and database | 既存の Worker とデータベースを確認 |
 | Create the database | データベースを作成 |
 | Create the tables | テーブルを作成 |

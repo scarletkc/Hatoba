@@ -44,6 +44,8 @@ rusqlite = { version = "0.40", features = ["bundled"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "http2", "charset", "system-proxy", "socks"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+# Already built for reqwest; the Cloudflare sign-in encodes its token request with it.
+url = "2.5"
 
 [dev-dependencies]
 tempfile = "3"

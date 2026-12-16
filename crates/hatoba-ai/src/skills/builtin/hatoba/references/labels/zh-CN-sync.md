@@ -114,6 +114,13 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Connect | 连接 |
+| Deploy with Your Cloudflare Account | 用 Cloudflare 账户部署 |
+| Sign In to Cloudflare | 登录 Cloudflare |
+| Waiting for the sign-in in your browser… | 正在等待浏览器中的登录… |
+| Cancel | 取消 |
+| Use an API token instead | 改用 API Token |
+| Sign in to Cloudflare instead | 改为登录 Cloudflare |
+| Sign in again | 重新登录 |
 | Deploy with an API Token | 用 API Token 部署 |
 | The token needs two permissions | Token 需要两项权限 |
 | Create a token in Cloudflare | 在 Cloudflare 中创建 Token |
@@ -127,7 +134,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Database name | 数据库名称 |
 | Deploy | 部署 |
 | Continue | 继续 |
-| Check the token and account | 检查 Token 和账户 |
+| Check the Cloudflare account | 检查 Cloudflare 账户 |
 | Look for an existing Worker and database | 查找已有的 Worker 和数据库 |
 | Create the database | 创建数据库 |
 | Create the tables | 创建数据表 |
@@ -188,6 +195,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Worker Version | Worker 版本 |
 | Check for updates | 检查更新 |
 | Update the Sync Worker | 更新同步 Worker |
+| Sign In to Cloudflare | 登录 Cloudflare |
+| Use an API token instead | 改用 API Token |
 | Review the Update | 确认更新内容 |
 | Update | 更新 |
 | Updating the Sync Worker | 正在更新同步 Worker |
@@ -257,6 +266,12 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Cloudflare didn’t accept this API token. Check that it’s complete and not expired or disabled. An account-owned token also needs the account ID. | Cloudflare 不接受这个 API Token。请检查它是否完整、是否已过期或停用；账户所属的 Token 还需要填写 Account ID。 |
+| The Cloudflare sign-in didn’t finish. Try again. | Cloudflare 登录没有完成，请重试。 |
+| The Cloudflare sign-in has expired. | Cloudflare 登录已过期。 |
+| Your Cloudflare user can’t change Workers in this account. | 你的 Cloudflare 用户无法更改此账户中的 Workers。 |
+| Your Cloudflare user can’t change D1 databases in this account. | 你的 Cloudflare 用户无法更改此账户中的 D1 数据库。 |
+| Sign In to Cloudflare | 登录 Cloudflare |
+| Sign in again | 重新登录 |
 | Cloudflare returned an error. Try again later. | Cloudflare 返回了错误，请稍后重试。 |
 | Choose a workers.dev subdomain for this account. | 请为这个账户选择一个 workers.dev 子域名。 |
 | This workers.dev subdomain is taken. Choose another. | 这个 workers.dev 子域名已被占用，请换一个。 |
@@ -274,7 +289,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | workers.dev subdomain | workers.dev 子域名 |
 | Check again | 再次检查 |
 | Remove what Hatoba created | 移除 Hatoba 创建的内容 |
-| Check the token and account | 检查 Token 和账户 |
+| Check the Cloudflare account | 检查 Cloudflare 账户 |
 | Look for an existing Worker and database | 查找已有的 Worker 和数据库 |
 | Create the database | 创建数据库 |
 | Create the tables | 创建数据表 |

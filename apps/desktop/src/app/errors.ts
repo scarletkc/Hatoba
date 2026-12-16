@@ -23,6 +23,8 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
       return t("err.cloudflare_permission", {
         permission: err.permission === "d1" ? "Account · D1 · Edit" : "Account · Workers Scripts · Edit",
       });
+    case "cloudflare_access":
+      return t(err.permission === "d1" ? "err.cloudflare_access.d1" : "err.cloudflare_access.workers_scripts");
     case "cloudflare":
       return err.cf_code ? t("err.cloudflare_code", { code: err.cf_code }) : t("err.cloudflare");
     case "biometric_stale":

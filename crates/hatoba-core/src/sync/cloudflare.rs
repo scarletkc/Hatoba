@@ -103,6 +103,11 @@ impl CfClient {
         *self.token.write().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
+    pub(crate) fn set_token(&self, token: &str) {
+        *self.token.write().unwrap_or_else(PoisonError::into_inner) =
+            Some(Zeroizing::new(token.trim().to_owned()));
+    }
+
     /// Returns `Value::Null` when an endpoint returns no result object.
     pub(crate) async fn send(
         &self,

@@ -18,7 +18,8 @@ import { api, toAppError } from "@/ipc/api";
 import type { AppError, DeployStart, DeployStep, UpgradeDefaults, UpgradePlan } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { DEPLOY_GUIDE_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
-import { deployError, EditTokenLink, LABEL, StepList } from "./DeployStep";
+import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
+import { deployError, DeployErrorLink, LABEL, signedOut, StepList } from "./DeployStep";
 import type { T } from "./syncUtils";
 import type { StepState } from "./wizardTypes";
 import s from "./Wizard.module.css";
@@ -42,7 +43,10 @@ type Run = "running" | "failed" | "waiting" | "ready";
 const stepLabel = (t: T) => (step: DeployStep) =>
   t(step === "inspect" || step === "migrate" ? `sync.up.step.${step}` : (`sync.dep.step.${step}` as MessageKey));
 
-/** The token goes to Rust once, and closing the dialog ends the deployment, which wipes it. */
+/**
+ * A token goes to Rust once, and the access token of a sign-in never leaves it. Closing the dialog
+ * ends the deployment, which wipes either.
+ */
 export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: () => void }) {
   const t = useT();
   const tokenId = useId();
@@ -50,7 +54,11 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
   const workerId = useId();
   const formId = useId();
   const [defaults, setDefaults] = useState<UpgradeDefaults | null>(null);
-  const [phase, setPhase] = useState<"token" | "review" | "run">("token");
+  const [phase, setPhase] = useState<"start" | "review" | "run">("start");
+  const [useToken, setUseToken] = useState(false);
+  const { waiting, signIn, cancel } = useSignIn();
+  const signInRef = useRef<HTMLButtonElement>(null);
+  const nameRef = useRef<HTMLInputElement>(null);
   const [apiToken, setApiToken] = useState("");
   const [accountId, setAccountId] = useState("");
   const [workerName, setWorkerName] = useState("");
@@ -90,6 +98,16 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
 
   const name = workerName.trim();
   const nameOk = LABEL.test(name);
+
+  // The button is disabled until `defaults` arrive and while the browser is open, so `autoFocus`
+  // would leave the focus on the dialog's first button, the link that switches to a token. It
+  // stays disabled until a Worker without a known name has one, which is then the field to start in.
+  useEffect(() => {
+    if (phase !== "start" || useToken || !defaults || waiting) return;
+    if (signInRef.current?.disabled) nameRef.current?.focus();
+    else signInRef.current?.focus();
+  }, [phase, useToken, defaults, waiting]);
+
   const target = () => ({ account_id: accountId.trim(), worker_name: name });
   // Only a plan for the account and name in the form counts.
   const plan = checked?.key === keyOf(accountId.trim(), name) ? checked.plan : null;
@@ -115,26 +133,41 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
     }
   };
 
+  /** `known` is the account the form already names: the one typed for a token, or the deployment's. */
+  const begin = (started: DeployStart, known: string) => {
+    handle.current = started.handle;
+    // Rust has the token now; the WebView forgets it.
+    setApiToken("");
+    setStart(started);
+    const account = known || (started.accounts.length === 1 ? started.accounts[0].id : "");
+    setAccountId(account);
+    setEnterAccount(!account);
+    setPhase("review");
+    void inspect(account);
+  };
+
   const verify = async () => {
     if (!apiToken.trim() || !nameOk || busy) return;
     setBusy(true);
     setError(null);
     try {
-      const started = await api.deploy_start(apiToken.trim(), accountId.trim() || null);
-      handle.current = started.handle;
-      // Rust has the token now; the WebView forgets it.
-      setApiToken("");
-      setStart(started);
-      const account = accountId.trim() || (started.accounts.length === 1 ? started.accounts[0].id : "");
-      setAccountId(account);
-      setEnterAccount(!account);
-      setPhase("review");
-      void inspect(account);
+      begin(await api.deploy_start(apiToken.trim(), accountId.trim() || null), accountId.trim());
     } catch (e) {
       setError(toAppError(e));
     } finally {
       setBusy(false);
     }
+  };
+
+  const connect = () => {
+    if (!defaults || !nameOk) return;
+    setError(null);
+    void signIn(
+      () => api.deploy_sign_in(),
+      // An account ID typed for a token says nothing about the accounts of a sign-in.
+      (started) => begin(started, defaults.account_id ?? ""),
+      setError,
+    );
   };
 
   const back = () => {
@@ -147,7 +180,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
     setStart(null);
     setChecked(null);
     setError(null);
-    setPhase("token");
+    setPhase("start");
   };
 
   const upgrade = async () => {
@@ -226,7 +259,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
             <>
               <Button onClick={fixInReview ? toReview : onClose}>{t(fixInReview ? "btn.back" : "btn.close")}</Button>
               {!fixInReview && (
-                <Button variant="primary" onClick={() => void upgrade()}>
+                <Button variant="primary" disabled={signedOut(runError)} onClick={() => void upgrade()}>
                   {t("btn.retry")}
                 </Button>
               )}
@@ -245,6 +278,8 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
             error={runError}
             label={stepLabel(t)}
             ariaLabel={t("sync.up.run.title")}
+            handle={handle.current}
+            onSignedIn={() => void upgrade()}
           />
           {run === "failed" && !failedStep && runError && <ErrorText>{deployError(t, runError)}</ErrorText>}
           {run === "failed" && !fixInReview && <HintText>{t("sync.up.retryHint")}</HintText>}
@@ -321,6 +356,7 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
             plan={plan}
             inspecting={inspecting}
             error={error}
+            handle={handle.current}
             onRetry={() => void inspect(accountId.trim(), name, true)}
           />
           {(askName || !defaults?.worker_name) && (
@@ -356,15 +392,27 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
           <Button onClick={onClose} disabled={busy}>
             {t("btn.cancel")}
           </Button>
-          <Button
-            variant="primary"
-            type="submit"
-            form={formId}
-            busy={busy}
-            disabled={!defaults || !apiToken.trim() || !nameOk}
-          >
-            {t("btn.continue")}
-          </Button>
+          {useToken ? (
+            <Button
+              variant="primary"
+              type="submit"
+              form={formId}
+              busy={busy}
+              disabled={!defaults || !apiToken.trim() || !nameOk}
+            >
+              {t("btn.continue")}
+            </Button>
+          ) : (
+            <Button
+              ref={signInRef}
+              variant="primary"
+              type="submit"
+              form={formId}
+              disabled={!defaults || !nameOk || waiting}
+            >
+              {t("sync.dep.signIn")}
+            </Button>
+          )}
         </>
       }
     >
@@ -373,7 +421,8 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
         className={d.form}
         onSubmit={(e) => {
           e.preventDefault();
-          void verify();
+          if (useToken) void verify();
+          else connect();
         }}
       >
         {defaults && !defaults.deployed_by_app && (
@@ -389,45 +438,49 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
             </div>
           </Callout>
         )}
-        <Callout icon="key" title={t("sync.dep.token.title")}>
-          <span className={s.lossBody}>{t("sync.dep.token.help")}</span>
-          <div className={s.calloutLink}>
-            <LinkButton onClick={() => void openExternal(DEPLOY_TOKEN_URL)}>
-              <span className={s.externalLink}>
-                {t("sync.dep.createToken")}
-                <Icon name="arrow-up-right" />
-              </span>
-            </LinkButton>
-          </div>
-        </Callout>
-        <Field label={t("sync.apiToken")} htmlFor={tokenId} error={error ? deployError(t, error) : undefined}>
-          <TextField
-            id={tokenId}
-            secret
-            autoFocus
-            autoComplete="off"
-            value={apiToken}
-            disabled={busy}
-            invalid={!!error}
-            onChange={(e) => {
-              setApiToken(e.target.value);
-              setError(null);
-            }}
-          />
-        </Field>
-        <EditTokenLink error={error} />
-        <Field label={t("sync.dep.accountId")} htmlFor={accountFieldId} hint={t("sync.dep.accountId.hint")}>
-          <TextField
-            id={accountFieldId}
-            mono
-            value={accountId}
-            disabled={busy}
-            onChange={(e) => {
-              setAccountId(e.target.value);
-              setError(null);
-            }}
-          />
-        </Field>
+        {useToken && (
+          <>
+            <Callout icon="key" title={t("sync.dep.token.title")}>
+              <span className={s.lossBody}>{t("sync.dep.token.help")}</span>
+              <div className={s.calloutLink}>
+                <LinkButton onClick={() => void openExternal(DEPLOY_TOKEN_URL)}>
+                  <span className={s.externalLink}>
+                    {t("sync.dep.createToken")}
+                    <Icon name="arrow-up-right" />
+                  </span>
+                </LinkButton>
+              </div>
+            </Callout>
+            <Field label={t("sync.apiToken")} htmlFor={tokenId} error={error ? deployError(t, error) : undefined}>
+              <TextField
+                id={tokenId}
+                secret
+                autoFocus
+                autoComplete="off"
+                value={apiToken}
+                disabled={busy}
+                invalid={!!error}
+                onChange={(e) => {
+                  setApiToken(e.target.value);
+                  setError(null);
+                }}
+              />
+            </Field>
+            <DeployErrorLink error={error} />
+            <Field label={t("sync.dep.accountId")} htmlFor={accountFieldId} hint={t("sync.dep.accountId.hint")}>
+              <TextField
+                id={accountFieldId}
+                mono
+                value={accountId}
+                disabled={busy}
+                onChange={(e) => {
+                  setAccountId(e.target.value);
+                  setError(null);
+                }}
+              />
+            </Field>
+          </>
+        )}
         {defaults && !defaults.worker_name && (
           <Field
             label={t("sync.dep.workerName")}
@@ -437,13 +490,30 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
           >
             <TextField
               id={workerId}
+              ref={nameRef}
               mono
               value={workerName}
-              disabled={busy}
+              disabled={busy || waiting}
               invalid={!!workerName && !nameOk}
               onChange={(e) => setWorkerName(e.target.value.toLowerCase())}
             />
           </Field>
+        )}
+        {!useToken && error && <ErrorText icon="warning-circle">{deployError(t, error)}</ErrorText>}
+        {waiting ? (
+          <SignInWaiting onCancel={cancel} />
+        ) : (
+          <LinkButton
+            className={s.guideLink}
+            disabled={busy}
+            onClick={() => {
+              setUseToken(!useToken);
+              setApiToken("");
+              setError(null);
+            }}
+          >
+            {t(useToken ? "sync.dep.useSignIn" : "sync.dep.useToken")}
+          </LinkButton>
         )}
       </form>
     </Dialog>
@@ -456,6 +526,7 @@ function UpgradeSummary({
   plan,
   inspecting,
   error,
+  handle,
   onRetry,
 }: {
   t: T;
@@ -463,6 +534,7 @@ function UpgradeSummary({
   plan: UpgradePlan | null;
   inspecting: boolean;
   error: AppError | null;
+  handle: string | null;
   onRetry: () => void;
 }) {
   if (inspecting)
@@ -476,8 +548,9 @@ function UpgradeSummary({
       <ErrorText icon="warning-circle" className={s.tokenError}>
         <div>{deployError(t, error)}</div>
         <div className={s.linkRow}>
-          <EditTokenLink error={error} />
-          <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>
+          <DeployErrorLink error={error} handle={handle} onSignedIn={onRetry} inError />
+          {/* Checking again cannot succeed before a new sign-in, which checks again by itself. */}
+          {!signedOut(error) && <LinkButton onClick={onRetry}>{t("sync.dep.checkAgain")}</LinkButton>}
         </div>
       </ErrorText>
     );

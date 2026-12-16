@@ -4,14 +4,14 @@ The sync Worker is a small Cloudflare Worker with a D1 database. The app talks o
 
 ## Method 1: Deploy a Worker from Hatoba
 
-Hatoba creates the Worker and the D1 database in the user's Cloudflare account through the Cloudflare API, with an API token it uses only during the deployment. The token stays in memory, is never saved, and is dropped when the wizard is left or the vault locks.
+Hatoba creates the Worker and the D1 database in the user's Cloudflare account through the Cloudflare API. The user signs in to Cloudflare in the browser, or pastes an API token instead. Hatoba uses either only during the deployment: it stays in memory, is never saved, and is dropped when the wizard is left or the vault locks, when Hatoba also asks Cloudflare to end a sign-in.
 
 Other labels: **The token needs two permissions**, **Database name**.
 
-1. **Deploy with an API Token**: the token needs two permissions, "Account · Workers Scripts · Edit" and "Account · D1 · Edit". **Create a token in Cloudflare** opens the Cloudflare token form with both filled in. Limit Account Resources to one account and set a short expiry, or delete the token after deploying. Paste the token into **API Token**. **Account ID (optional)** is needed only for an account-owned token; for a normal token Hatoba finds the account itself (find the ID under Workers & Pages → Account Details). Then **Continue**.
-2. **Review the Deployment**: choose the **Cloudflare account** if the token reaches several. If the account has no workers.dev subdomain yet, choose one under **workers.dev subdomain** (it becomes part of every Worker URL in the account). **Worker and database names** (expandable) default to `hatoba-sync` and `hatoba`: lowercase letters, digits and hyphens for the Worker (up to 63 characters), plus underscores for the database (up to 60). The page lists what will be created or reused. Nothing changes in the account until **Deploy**.
+1. **Deploy with Your Cloudflare Account**: **Sign In to Cloudflare** opens Cloudflare in the browser, where the user allows Hatoba to manage Workers and D1 in the account. The page shows "Waiting for the sign-in in your browser…" with **Cancel**, and goes on to the review by itself when the browser is done. **Use an API token instead** switches to **Deploy with an API Token**, and **Sign in to Cloudflare instead** switches back. The token needs two permissions, "Account · Workers Scripts · Edit" and "Account · D1 · Edit". **Create a token in Cloudflare** opens the Cloudflare token form with both filled in. Limit Account Resources to one account and set a short expiry, or delete the token after deploying. Paste the token into **API Token**. **Account ID (optional)** is needed only for an account-owned token; for a normal token Hatoba finds the account itself (find the ID under Workers & Pages → Account Details). Then **Continue**.
+2. **Review the Deployment**: choose the **Cloudflare account** if the sign-in or the token reaches several. If the account has no workers.dev subdomain yet, choose one under **workers.dev subdomain** (it becomes part of every Worker URL in the account). **Worker and database names** (expandable) default to `hatoba-sync` and `hatoba`: lowercase letters, digits and hyphens for the Worker (up to 63 characters), plus underscores for the database (up to 60). The page lists what will be created or reused. Nothing changes in the account until **Deploy**.
 3. **Deploy** runs the steps with one progress row each:
-   - **Check the token and account**
+   - **Check the Cloudflare account**
    - **Look for an existing Worker and database**
    - **Create the database**
    - **Create the tables**
@@ -32,7 +32,8 @@ If a step fails, the page shows the error:
 
 - **Retry** continues from the step that failed. **Remove what Hatoba created** deletes only the Worker and database this deployment created; nothing that existed before is touched.
 - A new workers.dev subdomain can take a few minutes before the Worker answers. The page then waits with **Check again**.
-- Error texts for tokens, permissions and names are in `references/troubleshooting-sync.md`.
+- A sign-in ends after about an hour. "The Cloudflare sign-in has expired." then comes with **Sign in again**, which continues the same deployment and keeps what it created.
+- Error texts for sign-ins, tokens, permissions and names are in `references/troubleshooting-sync.md`.
 
 Other labels: **Back**.
 
@@ -71,7 +72,7 @@ The app compares the Worker's version with the one it carries whenever the Cloud
 
 Other labels: **Updating the Sync Worker**, **Sync Worker Updated**, **Update Stopped**, **Check the Worker and its database**, **Update the tables**.
 
-**Update Worker** opens **Update the Sync Worker**. Enter an API token with the same two permissions, an Account ID if asked, and the Worker name if the Worker uses a custom domain (otherwise it is the first part of its workers.dev URL). **Continue**, check **Review the Update** (it shows the table changes and the version change), then **Update**. Progress rows follow; **Retry** continues after a failure, and the Worker keeps working meanwhile. The cloud vault and its data are not touched.
+**Update Worker** opens **Update the Sync Worker**. **Sign In to Cloudflare** works as in Method 1; **Use an API token instead** takes a token with the same two permissions, and an Account ID if asked, before **Continue**. Enter the Worker name if the Worker uses a custom domain (otherwise it is the first part of its workers.dev URL). Check **Review the Update** (it shows the table changes and the version change), then **Update**. Progress rows follow; **Retry** continues after a failure, and the Worker keeps working meanwhile. The cloud vault and its data are not touched.
 
 If the Worker was deployed with the Deploy to Cloudflare button, Cloudflare redeploys it from the user's repository on its next push, which undoes an in-app update. In that case update `workers/sync` in the repository by the **Upgrade steps** in the deployment guide.
 

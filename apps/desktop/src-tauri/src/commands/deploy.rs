@@ -2,13 +2,14 @@ use std::sync::Arc;
 
 use hatoba_core::sync::deploy::{
     self as core_deploy, DatabasePlan, Deployment, Outcome, Step, StepFailure, StepStatus, Target,
-    UpgradeWorker,
+    TokenInfo, UpgradeWorker, WorkerBundle, oauth,
 };
 use hatoba_core::sync::{
     SyncBackend, SyncConfig, WorkerBackend, WorkerDeployment, flows, save_session,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
+use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
 use crate::deploy::bundle;
@@ -82,8 +83,12 @@ pub async fn deploy_start(
         accounts = info.accounts.len(),
         "deploy: token checked"
     );
-    Ok(DeployStart {
-        handle: state.deploy.start(deployment),
+    Ok(started(state.deploy.start(deployment), info, &bundle))
+}
+
+fn started(handle: String, info: TokenInfo, bundle: &WorkerBundle) -> DeployStart {
+    DeployStart {
+        handle,
         account_owned: info.account_owned,
         accounts: info
             .accounts
@@ -95,7 +100,88 @@ pub async fn deploy_start(
             .collect(),
         worker_name: bundle.name.clone(),
         database_name: bundle.d1.database_name.clone(),
-    })
+    }
+}
+
+fn sign_in_cancelled() -> AppError {
+    AppError::new(ErrorCode::Cancelled, "the sign-in was cancelled")
+}
+
+/// Opens Cloudflare's sign-in in the browser and waits until it comes back (at most 15 minutes)
+/// or `cancel` ends the wait.
+async fn sign_in(app: &AppHandle, cancel: &CancellationToken) -> AppResult<oauth::Grant> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let sign_in = oauth::SignIn::start().await.map_err(deploy_error)?;
+    app.opener()
+        .open_url(sign_in.url(), None::<&str>)
+        .map_err(|_| deploy_error(hatoba_core::Error::CloudflareSignIn))?;
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => Err(sign_in_cancelled()),
+        grant = sign_in.finish() => grant.map_err(|e| {
+            tracing::info!(code = e.code(), "Cloudflare sign-in failed: {e}");
+            deploy_error(e)
+        }),
+    }
+}
+
+/// Starts a deployment that acts as the user who signs in to Cloudflare in the browser. Ends
+/// early when `deploy_sign_in_cancel` cancels it or the vault locks.
+#[tauri::command]
+#[specta::specta]
+pub async fn deploy_sign_in(app: AppHandle, state: State<'_, AppState>) -> AppResult<DeployStart> {
+    // Registered before the check, so a lock either fails the check or cancels the sign-in.
+    let cancel = state.deploy.sign_in_started();
+    drop(state.require_unlocked()?);
+    let bundle = bundle()?;
+    let grant = sign_in(&app, &cancel).await?;
+    let mut deployment = Deployment::signed_in(grant, Arc::clone(&bundle)).map_err(deploy_error)?;
+    let info = match deployment.verify(None).await {
+        Ok(info) => info,
+        Err(e) => {
+            deployment.sign_out().await;
+            return Err(deploy_error(e));
+        }
+    };
+    tracing::info!(accounts = info.accounts.len(), "deploy: signed in");
+    match state.deploy.start_signed_in(deployment, &cancel) {
+        Ok(handle) => Ok(started(handle, info, &bundle)),
+        Err(mut deployment) => {
+            deployment.sign_out().await;
+            Err(sign_in_cancelled())
+        }
+    }
+}
+
+/// Signs in again for a deployment whose sign-in Cloudflare no longer accepts, so its next step
+/// continues where it stopped.
+#[tauri::command]
+#[specta::specta]
+pub async fn deploy_sign_in_again(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    handle: String,
+) -> AppResult<()> {
+    let cancel = state.deploy.sign_in_started();
+    let deployment = state.deploy.get(&handle)?;
+    let grant = sign_in(&app, &cancel).await?;
+    // The deployment ended while the browser was open: nothing is left to use the sign-in.
+    if cancel.is_cancelled() || state.deploy.get(&handle).is_err() {
+        grant.revoke().await;
+        return Err(sign_in_cancelled());
+    }
+    deployment
+        .lock()
+        .await
+        .sign_in_again(grant)
+        .map_err(deploy_error)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn deploy_sign_in_cancel(state: State<'_, AppState>) {
+    state.deploy.cancel_sign_in();
 }
 
 #[tauri::command]

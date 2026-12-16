@@ -124,7 +124,7 @@ each item → AES-256-GCM(vault_key)
 | The Cloudflare account, Worker, or D1 is stolen or exported | The attacker gets only ciphertext and KDF parameters and has to brute-force the master password through Argon2id |
 | Network man-in-the-middle | Traffic uses HTTPS. Even if that is broken, the content is ciphertext |
 | Maliciously modified Worker code | It cannot decrypt data, but it can delete data, roll it back to an older version, or deny service. Local copies are unaffected. There is no rollback detection |
-| The Cloudflare API token used for in-app deployment leaks | It can change or delete every Worker and D1 database in the accounts it reaches, including the sync data, and can replace the Worker with modified code (the row above). The app holds it only in memory during a deployment (§6.7) and never stores it, so a stolen device or local database does not expose it. The token is safest with only the two permissions in §6.7, one account, and a short expiry, or deleted after the deployment |
+| The Cloudflare sign-in or API token used for in-app deployment leaks | Either can change or delete every Worker and D1 database in the accounts it reaches, including the sync data, and can replace the Worker with modified code (the row above). The app holds it only in memory during a deployment (§6.7) and never stores it, so a stolen device or local database does not expose it. A sign-in's access token is issued for an hour, and the app asks Cloudflare to revoke it when the deployment ends. The hour is what bounds a leaked one: Cloudflare does not apply a revocation everywhere at once (§6.7). An API token is safest with only the two permissions in §6.7, one account, and a short expiry, or deleted after the deployment |
 | A malicious Worker reads `auth_key` during sign-in | `enc_key` and `vault_key` cannot be derived from `auth_key` (the one-way derivation in §4.1) |
 | A malicious Worker returns weakened KDF parameters from `/v1/prelogin` | The client refuses to sign in, per the minimums in §4.1 |
 | Someone holds a valid full session token | They can change the master password (`PUT /v1/vault/password` does not ask for the old one). After losing a device, revoke it from another device and consider changing the master password |
@@ -180,7 +180,7 @@ The database holds device-local data (the device ID, the sync cursor, the local 
 
 - `MIGRATIONS` in `crates/hatoba-core/src/store.rs` defines the tables. A schema change adds a migration and never edits an existing one. Device-local columns and tables (`LOCAL_COLUMNS`, `LOCAL_TABLES`) are added without changing the schema version, which the synced vault shares.
 - The database holds no secret and no host name in plaintext. Items are §4.2 envelopes, and device-local data that names hosts or holds secrets is sealed under the vault key: the recent quick-connect targets, the AI approvals saved on this device, this device's ChatGPT sessions, the command history, and the AI file snapshots. The logs do name the hosts connected to (§4.3).
-- The sync session token, the Cloudflare API token of D1 direct mode, and vault_key wrapped by the PIN key (while the PIN works after a restart) live in the system credential store (Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux). They are never written to SQLite and never synced. The API token for in-app deployment and the setup token are not stored anywhere (§6.7).
+- The sync session token, the Cloudflare API token of D1 direct mode, and vault_key wrapped by the PIN key (while the PIN works after a restart) live in the system credential store (Windows Credential Manager, the macOS Keychain, or the Secret Service on Linux). They are never written to SQLite and never synced. The Cloudflare sign-in or API token for in-app deployment and the setup token are not stored anywhere (§6.7).
 
 ### 5.3 D1 schema
 
@@ -392,7 +392,7 @@ The app deploys `workers/sync` to the user's Cloudflare account through the Clou
 - The app never overwrites a Worker it does not recognize or a database that holds data (below).
 - Every step checks the current state before it writes, so a retry continues a failed deployment. Cleanup deletes only what the deployment created, in this attempt or an earlier one that a retry continued; nothing from the vault is uploaded before `/v1/setup` succeeds, so a failed deployment leaves no user data behind.
 - The app generates the setup token (32 random bytes, base64url), passes it to `/v1/setup` itself, and deletes the `SETUP_TOKEN` secret once setup succeeds. A failed delete does not fail the setup, because `/v1/setup` cannot change an initialized vault.
-- The API token and the setup token live only in zeroizing Rust memory for the length of the deployment, dropped when it finishes, is cancelled, or the vault locks. They are never written to SQLite, the credential store, or a file, never appear in a DTO, an event, an error, or a log, and the WebView refers to the deployment by an opaque handle. The API token goes only to `https://api.cloudflare.com`; the setup token only to the Cloudflare API and the new Worker's `/v1/setup`.
+- The Cloudflare credential (the access token of a sign-in, or an API token) and the setup token live only in zeroizing Rust memory for the length of the deployment, dropped when it finishes, is cancelled, or the vault locks. They are never written to SQLite, the credential store, or a file, never appear in a DTO, an event, an error, or a log, and the WebView refers to the deployment by an opaque handle. The Cloudflare credential goes only to `https://api.cloudflare.com`, and a sign-in's authorization code and access token also to `https://dash.cloudflare.com`, which issues and revokes the access token; the setup token goes only to the Cloudflare API and the new Worker's `/v1/setup`.
 
 #### Worker bundle
 
@@ -402,9 +402,18 @@ Release builds embed the Worker bundle: the single ES module that `wrangler depl
 
 **Compatibility.** Within one `api` number, Worker changes are additive. A new Worker version still serves apps built against older Worker versions, and a new migration works with the previous Worker code, because an upgrade applies migrations before it uploads the new code.
 
+#### Cloudflare sign-in
+
+The wizard offers the sign-in first. The app is a public OAuth client of Cloudflare, `CLIENT_ID` in `crates/hatoba-core/src/sync/deploy/oauth.rs`: the system browser opens Cloudflare's consent page, so the app never sees the Cloudflare password, and the answer comes back to a listener on a random port of `127.0.0.1` that takes one sign-in and closes.
+
+- The flow is the authorization code grant with PKCE (S256) and a `state` value, without a client secret.
+- The app asks for the scopes `workers-scripts.write` and `d1.write` and for no refresh token. When the access token ends during a deployment, the user signs in again and the deployment continues with what it created.
+- The access token is issued for an hour. The app asks Cloudflare to revoke it when the deployment finishes, is cancelled, or the vault locks. Cloudflare does not apply a revocation everywhere at once: its account and Workers endpoints refuse the token right away, while its D1 API can still accept it. So the revocation shortens the token's life where Cloudflare honors it, and the hour is what ends it.
+- The client is registered with the redirect `http://127.0.0.1:47823/callback`, and Cloudflare accepts any port of `127.0.0.1` for it. Its scopes can be set only through Cloudflare's API, not in the dashboard's form.
+
 #### API token
 
-The user creates the token in the Cloudflare dashboard, and the wizard's **Create token** link opens the form with both permissions filled in. A missing permission shows up in the read-only checks before anything is written.
+The other way, for a user who would rather not sign in from the app. The user creates the token in the Cloudflare dashboard, and the wizard's **Create token** link opens the form with both permissions filled in. A missing permission shows up in the read-only checks before anything is written.
 
 | Permission in the dashboard | Name in the API reference | Used for |
 |---|---|---|
@@ -433,7 +442,7 @@ In Worker mode the app reads `/v1/health` on the first sync round after unlock, 
 | The app's `api`, and a version below the bundled one but at or above the minimum | Sync continues, and the sync status page offers a Worker update. The user can dismiss its notice until the next bundled version |
 | A lower `api`, or a version below the minimum | Sync pauses until the Worker is upgraded, and the notice cannot be dismissed. Local use continues (§3.2), and local changes are pushed after the upgrade |
 
-An upgrade runs the same deployment with an API token: it requires a Hatoba Worker whose database holds a vault, applies only the new migrations before it uploads the new code, never sets a setup token, and keeps the Worker's secrets. A failed upgrade leaves the old code with some or all of the new migrations, or the new code, and each of these works. A Worker deployed with the Deploy to Cloudflare button is deployed again from the user's repository on its next push, which replaces an in-app upgrade, and the dialog says so.
+An upgrade runs the same deployment, with a sign-in or an API token: it requires a Hatoba Worker whose database holds a vault, applies only the new migrations before it uploads the new code, never sets a setup token, and keeps the Worker's secrets. A failed upgrade leaves the old code with some or all of the new migrations, or the new code, and each of these works. A Worker deployed with the Deploy to Cloudflare button is deployed again from the user's repository on its next push, which replaces an in-app upgrade, and the dialog says so.
 
 ---
 

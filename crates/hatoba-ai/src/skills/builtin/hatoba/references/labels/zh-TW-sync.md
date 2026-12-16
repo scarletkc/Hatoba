@@ -114,6 +114,13 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Connect | 連線 |
+| Deploy with Your Cloudflare Account | 用 Cloudflare 帳戶部署 |
+| Sign In to Cloudflare | 登入 Cloudflare |
+| Waiting for the sign-in in your browser… | 正在等待瀏覽器中的登入… |
+| Cancel | 取消 |
+| Use an API token instead | 改用 API 權杖 |
+| Sign in to Cloudflare instead | 改為登入 Cloudflare |
+| Sign in again | 重新登入 |
 | Deploy with an API Token | 用 API 權杖部署 |
 | The token needs two permissions | 權杖需要兩項權限 |
 | Create a token in Cloudflare | 在 Cloudflare 中建立權杖 |
@@ -127,7 +134,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Database name | 資料庫名稱 |
 | Deploy | 部署 |
 | Continue | 繼續 |
-| Check the token and account | 檢查權杖和帳戶 |
+| Check the Cloudflare account | 檢查 Cloudflare 帳戶 |
 | Look for an existing Worker and database | 尋找現有的 Worker 和資料庫 |
 | Create the database | 建立資料庫 |
 | Create the tables | 建立資料表 |
@@ -188,6 +195,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Worker Version | Worker 版本 |
 | Check for updates | 檢查更新 |
 | Update the Sync Worker | 更新同步 Worker |
+| Sign In to Cloudflare | 登入 Cloudflare |
+| Use an API token instead | 改用 API 權杖 |
 | Review the Update | 確認更新內容 |
 | Update | 更新 |
 | Updating the Sync Worker | 正在更新同步 Worker |
@@ -257,6 +266,12 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Cloudflare didn’t accept this API token. Check that it’s complete and not expired or disabled. An account-owned token also needs the account ID. | Cloudflare 不接受這個 API 權杖。請檢查它是否完整、是否已過期或停用；帳戶所屬的權杖還需要填寫 Account ID。 |
+| The Cloudflare sign-in didn’t finish. Try again. | Cloudflare 登入沒有完成，請重試。 |
+| The Cloudflare sign-in has expired. | Cloudflare 登入已過期。 |
+| Your Cloudflare user can’t change Workers in this account. | 你的 Cloudflare 使用者無法變更此帳戶中的 Workers。 |
+| Your Cloudflare user can’t change D1 databases in this account. | 你的 Cloudflare 使用者無法變更此帳戶中的 D1 資料庫。 |
+| Sign In to Cloudflare | 登入 Cloudflare |
+| Sign in again | 重新登入 |
 | Cloudflare returned an error. Try again later. | Cloudflare 傳回了錯誤，請稍後重試。 |
 | Choose a workers.dev subdomain for this account. | 請為這個帳戶選擇一個 workers.dev 子網域。 |
 | This workers.dev subdomain is taken. Choose another. | 這個 workers.dev 子網域已被佔用，請換一個。 |
@@ -274,7 +289,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | workers.dev subdomain | workers.dev 子網域 |
 | Check again | 再次檢查 |
 | Remove what Hatoba created | 移除 Hatoba 建立的內容 |
-| Check the token and account | 檢查權杖和帳戶 |
+| Check the Cloudflare account | 檢查 Cloudflare 帳戶 |
 | Look for an existing Worker and database | 尋找現有的 Worker 和資料庫 |
 | Create the database | 建立資料庫 |
 | Create the tables | 建立資料表 |

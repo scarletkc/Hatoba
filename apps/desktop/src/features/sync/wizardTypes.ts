@@ -37,13 +37,15 @@ export const EMPTY_D1: D1Form = {
 
 /** Kept by the wizard so going back and forth keeps its progress. */
 export interface DeployForm {
-  phase: "token" | "review" | "run";
+  phase: "start" | "review" | "run";
+  /** The start asks for an API token instead of a sign-in to Cloudflare. */
+  useToken: boolean;
   /** Cleared as soon as Rust accepts it. */
   apiToken: string;
   accountId: string;
   start: DeployStart | null;
   verifying: boolean;
-  tokenError: AppError | null;
+  startError: AppError | null;
   workerName: string;
   databaseName: string;
   subdomain: string;
@@ -71,12 +73,13 @@ export const DEPLOY_STEPS: DeployStep[] = [
 ];
 
 export const EMPTY_DEPLOY: DeployForm = {
-  phase: "token",
+  phase: "start",
+  useToken: false,
   apiToken: "",
   accountId: "",
   start: null,
   verifying: false,
-  tokenError: null,
+  startError: null,
   workerName: "",
   databaseName: "",
   subdomain: "",
