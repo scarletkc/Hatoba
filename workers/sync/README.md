@@ -186,7 +186,7 @@ sync.example.com {
 }
 ```
 
-Caddy passes the client's address in `X-Forwarded-For`, so add `-e IP_HEADER=X-Forwarded-For` to the `docker run` command. When the proxy runs on the same machine, publish the port with `-p 127.0.0.1:8080:8080` so it is reachable only through the proxy.
+Caddy passes the client's address in `X-Forwarded-For`, so add `-e IP_HEADER=X-Forwarded-For` to the `docker run` command, and let clients reach the server only through the proxy: one that reaches it directly can put any address in that header. When the proxy runs on the same machine, publish the port with `-p 127.0.0.1:8080:8080`.
 
 ```sh
 curl https://sync.example.com/v1/health

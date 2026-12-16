@@ -13,13 +13,14 @@ import s from "./RestoreVault.module.css";
 type Method = "worker" | "server" | "d1";
 type TestStatus = { state: "idle" } | { state: "running" } | { state: "ok" | "warn" | "error"; text: string };
 
-function normalizeWorkerUrl(raw: string): string | null {
+/** A Worker's host always has a dot; a self-hosted server's may be an IP address or a short LAN name. */
+function normalizeWorkerUrl(raw: string, anyHost: boolean): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
   try {
     const url = new URL(withScheme);
-    if (!url.hostname.includes(".") && url.hostname !== "localhost") return null;
+    if (!anyHost && !url.hostname.includes(".") && url.hostname !== "localhost") return null;
     return url.origin + url.pathname.replace(/\/+$/, "");
   } catch {
     return null;
@@ -52,7 +53,7 @@ export function RestoreConnect({
   const byUrl = method !== "d1";
   const buildConfig = (): SyncConfigInput | null => {
     if (byUrl) {
-      const normalized = normalizeWorkerUrl(url);
+      const normalized = normalizeWorkerUrl(url, method === "server");
       if (!normalized) {
         setUrlError(t(method === "server" ? "vault.restore.badServerUrl" : "vault.restore.badUrl"));
         return null;

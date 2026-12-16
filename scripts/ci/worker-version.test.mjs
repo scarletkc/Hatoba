@@ -162,6 +162,22 @@ test("counts the dependencies the bundle includes, and not devDependencies", (t)
   assert.ok(dev.check().ok, dev.check().message);
 });
 
+test("counts the command that bundles the self-hosted server, and not the other scripts", (t) => {
+  const withScripts = (scripts) => npm({ ...JSON.parse(packageJson("0.1.0")), scripts });
+  const build = repository(t);
+  build.write(
+    "workers/sync/package.json",
+    withScripts({ test: "vitest run", "build:server": "esbuild node/main.ts --bundle --minify" }),
+  );
+  const result = build.check();
+  assert.equal(result.ok, false);
+  assert.ok(result.message.includes("Changed:\n  workers/sync/package.json (server build command)\n"), result.message);
+
+  const other = repository(t);
+  other.write("workers/sync/package.json", withScripts({ test: "vitest run --reporter=dot" }));
+  assert.ok(other.check().ok, other.check().message);
+});
+
 test("counts the tsconfig.json options esbuild reads, and not the type-checking ones", (t) => {
   for (const [name, contents] of Object.entries({
     "a bundling option": tsconfig({ useDefineForClassFields: false }),

@@ -87,6 +87,7 @@ function workerInputs(tree) {
   }
   const json = (path) => JSON.parse(tree.read(path) ?? "{}");
   inputs.set(`${PACKAGE} (dependencies)`, JSON.stringify(json(PACKAGE).dependencies ?? {}));
+  inputs.set(`${PACKAGE} (server build command)`, json(PACKAGE).scripts?.["build:server"] ?? null);
   // npm marks the packages that only devDependencies need, such as wrangler and vitest, as dev.
   const packages = Object.entries(json(LOCK).packages ?? {}).filter(
     ([path, entry]) => path !== "" && !entry.dev && !entry.devOptional,
