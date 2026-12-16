@@ -30,8 +30,6 @@ jobs:
     env:
       TAG: ${{ inputs.tag }}
       BUCKET: hatoba-downloads
-      R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
-      R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
     steps:
       - name: Check the R2 settings
         run: |
@@ -46,6 +44,10 @@ jobs:
         env:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          # A secret rather than a variable: it holds the account ID, and the public run logs show
+          # variables.
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
       # The release's own installers.mjs gives the name of its Store installer.
       - uses: actions/checkout@v4
         with:
@@ -68,6 +70,7 @@ jobs:
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           AWS_DEFAULT_REGION: auto
           AWS_REQUEST_CHECKSUM_CALCULATION: when_required
       # Partner Center wants the file itself at the package URL, with no redirect. The retries
@@ -84,3 +87,5 @@ jobs:
           fi
           cd served && sha256sum --check --ignore-missing ../release/SHA256SUMS.txt
           echo "Package URL for Partner Center: $url" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
