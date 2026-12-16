@@ -15,7 +15,7 @@ import type {
 import { FRAME_CLOSED, FRAME_DATA, FRAME_SESSION } from "../types";
 import * as D from "./data";
 import { mockStats } from "./data";
-import { delay, fail, frame, type MockDeps } from "./shared";
+import { atAddress, delay, fail, frame, type MockDeps } from "./shared";
 import { FakeShell } from "./shell";
 
 const SSH_DEMO_DETAIL: Partial<Record<SshErrorKind, (address: string, port: number) => string>> &
@@ -76,7 +76,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
   const historyOf = (owner: string) => commandHistory.get(owner) ?? (historySeeded ? [...D.COMMAND_HISTORY] : []);
   /** Asks to trust a server with no saved key and saves the key, so the Keys page lists it. */
   const trustHostKey = async (sessionId: string, host: string, port: number, key: string): Promise<boolean> => {
-    if (state.knownHosts.some((k) => k.port === port && k.host.toLowerCase() === host.toLowerCase())) return true;
+    if (state.knownHosts.some(atAddress(host, port))) return true;
     const known = D.knownHost(id("kh"), host, port, "ssh-ed25519", key, Date.now());
     const accepted = await new Promise<boolean>((resolve) => {
       const rid = id("hk");

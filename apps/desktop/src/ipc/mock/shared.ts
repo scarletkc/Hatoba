@@ -14,6 +14,12 @@ import type {
 /** One trusted key, as the vault stores it; `known_hosts_list` groups them by address and port. */
 export type KnownHostRecord = KnownHostKeyView & { id: string; host: string; port: number };
 
+/** Matches known hosts as the host key check does, the address case-insensitively. */
+export const atAddress =
+  (host: string, port: number) =>
+  (k: { host: string; port: number }): boolean =>
+    k.port === port && k.host.toLowerCase() === host.toLowerCase();
+
 export type MockEmit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 
 export interface MockState {

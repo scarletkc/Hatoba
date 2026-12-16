@@ -358,31 +358,29 @@ fn key_view_with_used_by(id: &str, key: &SshKey, used_by: Vec<String>) -> KeyVie
 /// one server is checked against.
 pub fn known_host_views(vault: &Vault) -> Vec<KnownHostView> {
     let mut groups: BTreeMap<(String, u16), Vec<&KnownHost>> = BTreeMap::new();
-    for known in vault.items().filter_map(|(_, item)| item.as_known_host()) {
-        groups
-            .entry((known.host.to_ascii_lowercase(), known.port))
-            .or_default()
-            .push(known);
+    let mut hosts_at: HashMap<(String, u16), Vec<String>> = HashMap::new();
+    for (id, item) in vault.items() {
+        match item {
+            Item::KnownHost(k) => groups
+                .entry((k.host.to_ascii_lowercase(), k.port))
+                .or_default()
+                .push(k),
+            Item::Host(h) => hosts_at
+                .entry((h.address.to_ascii_lowercase(), h.port))
+                .or_default()
+                .push(id.to_owned()),
+            _ => {}
+        }
     }
     groups
-        .into_values()
-        .map(|mut keys| {
+        .into_iter()
+        .map(|(at, mut keys)| {
             keys.sort_by(|a, b| {
                 (a.first_seen_at, &a.key_type).cmp(&(b.first_seen_at, &b.key_type))
             });
-            let first = keys[0];
-            let used_by = vault
-                .items()
-                .filter(|(_, item)| {
-                    item.as_host().is_some_and(|h| {
-                        h.port == first.port && h.address.eq_ignore_ascii_case(&first.host)
-                    })
-                })
-                .map(|(id, _)| id.to_owned())
-                .collect();
             KnownHostView {
-                host: first.host.clone(),
-                port: first.port,
+                host: keys[0].host.clone(),
+                port: keys[0].port,
                 keys: keys
                     .iter()
                     .map(|k| KnownHostKeyView {
@@ -392,7 +390,7 @@ pub fn known_host_views(vault: &Vault) -> Vec<KnownHostView> {
                         trusted_at: k.first_seen_at,
                     })
                     .collect(),
-                used_by,
+                used_by: hosts_at.remove(&at).unwrap_or_default(),
             }
         })
         .collect()
