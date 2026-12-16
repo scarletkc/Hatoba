@@ -54,6 +54,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   const rowMenu = useMenu();
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const optionId = `${useId()}-known-`;
 
   const load = useCallback(async () => {
@@ -92,9 +93,19 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
 
   // Nothing asks first, so a second press while one is removed would remove the next row too.
   const removing = useRef(false);
+  // Removing remounts the detail, or the whole view after the last server, and the focus there drops to the page.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    const page = pageRef.current;
+    if (!page || page.contains(document.activeElement)) return;
+    (listRef.current ?? page.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]'))?.focus();
+  }, [known]);
   const remove = async (k: KnownHostView) => {
     if (removing.current) return;
     removing.current = true;
+    refocus.current = pageRef.current?.contains(document.activeElement) ?? false;
     const index = visible.findIndex((x) => rowId(x) === rowId(k));
     const next = visible[index + 1] ?? visible[index - 1];
     try {
@@ -166,7 +177,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
 
   if (known === null || known.length === 0) {
     return (
-      <div className={s.page}>
+      <div ref={pageRef} className={s.page}>
         <PageHeader title={t("sidebar.keys")} views={switcher} count={known ? t("hosts.count", { n: 0 }) : undefined} />
         <div className={s.emptyWrap}>
           {known && (
@@ -178,7 +189,7 @@ export function KnownHostsView({ switcher }: { switcher: ReactNode }) {
   }
 
   return (
-    <div className={s.page} onKeyDown={onKeyDown}>
+    <div ref={pageRef} className={s.page} onKeyDown={onKeyDown}>
       <PageHeader
         title={t("sidebar.keys")}
         views={switcher}

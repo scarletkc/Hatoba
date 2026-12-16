@@ -160,6 +160,18 @@ describe("KeysPage known hosts", () => {
     expect(document.querySelector("[role=alertdialog]")).toBeNull();
   });
 
+  it("keeps keyboard focus on the list after Remove in the detail", async () => {
+    await showKnownHosts();
+    const all = knownIds();
+    const remove = [...document.querySelectorAll<HTMLButtonElement>("aside button")].find(
+      (b) => b.textContent === t("keys.known.remove"),
+    )!;
+    act(() => remove.focus());
+    click(remove);
+    await until(() => !knownIds().includes(all[0]) || null);
+    expect(document.activeElement).toBe(list());
+  });
+
   it("removes one host key for a held Delete", async () => {
     await showKnownHosts();
     const all = knownIds();
