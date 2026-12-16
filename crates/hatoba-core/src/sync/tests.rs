@@ -912,6 +912,35 @@ async fn setting_up_sync_on_a_remote_left_for_another_uploads_what_was_added_sin
 }
 
 #[tokio::test]
+async fn rejoining_a_remote_after_syncing_with_another_uploads_what_was_added_there() {
+    let (first, _clock, a, b) = two_devices().await;
+    let second = FakeServer::new();
+    a.v().set_sync_config(None).unwrap();
+    enable(&Dev {
+        backend: FakeBackend::new(&second),
+        ..a
+    })
+    .await;
+
+    b.v().set_sync_config(None).unwrap();
+    let b = Dev {
+        backend: FakeBackend::new(&second),
+        ..b
+    };
+    join(&b).await;
+    let added = b.put(host("added-on-the-second-server"));
+    b.sync().await;
+
+    b.v().set_sync_config(None).unwrap();
+    let b = Dev {
+        backend: FakeBackend::new(&first),
+        ..b
+    };
+    join(&b).await;
+    assert!(first.item(&added).is_some());
+}
+
+#[tokio::test]
 async fn signing_in_to_a_server_set_up_again_does_the_same() {
     let (a, b, _only_on_b) = a_set_up_a_new_server_and_deleted_there().await;
     // B never disconnected: the new server answers at the old one's address and refuses B's
