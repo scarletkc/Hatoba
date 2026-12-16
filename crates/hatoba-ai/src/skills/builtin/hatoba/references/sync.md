@@ -18,7 +18,7 @@ With sync off, the page is a three-step wizard (**Method**, **Connect**, **Passw
 
 Other labels: **Recommended**, **Continue**, **Cancel**, **Back**.
 
-1. **Method**: **Deploy a Worker from Hatoba** (recommended; Hatoba creates the Worker and database with a Cloudflare API token), **Connect a deployed Worker** (the user deployed it with the Deploy to Cloudflare button or wrangler and enters its URL and Setup Token), **Self-host the sync server** (the user runs the sync server with Docker and enters its URL and Setup Token), or **Use an API Token** (direct D1 mode: no Worker, the app calls the D1 API; the token can usually edit every D1 database in the account). **How is my data encrypted?** explains the encryption.
+1. **Method**: **Deploy a Worker from Hatoba** (recommended; Hatoba creates the Worker and database after the user signs in to Cloudflare in the browser, or with a Cloudflare API token), **Connect a deployed Worker** (the user deployed it with the Deploy to Cloudflare button or wrangler and enters its URL and Setup Token), **Self-host the sync server** (the user runs the sync server with Docker and enters its URL and Setup Token), or **Use an API Token** (direct D1 mode: no Worker, the app calls the D1 API; the token can usually edit every D1 database in the account). **How is my data encrypted?** explains the encryption.
 2. **Connect**: the details of the chosen method; see `references/sync-worker.md`.
 3. **Password**: **Enter Your Master Password** (the existing one, not a new one), then **Finish Setup**. Hatoba uploads the vault ("Uploading N items…") and the page switches to the status page.
 

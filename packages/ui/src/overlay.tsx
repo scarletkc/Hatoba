@@ -617,12 +617,14 @@ export function Dialog({
             <WordBreaks>{title}</WordBreaks>
           </div>
         </div>
-        {body && (
-          <div className={cx(o.dialogBody, typeof body === "string" && o.dialogText)}>
-            <WordBreaks>{body}</WordBreaks>
-          </div>
-        )}
-        {children}
+        <div className={o.dialogScroll}>
+          {body && (
+            <div className={cx(o.dialogBody, typeof body === "string" && o.dialogText)}>
+              <WordBreaks>{body}</WordBreaks>
+            </div>
+          )}
+          {children}
+        </div>
         <div className={o.dialogActions}>{actions}</div>
       </div>
     </Modal>

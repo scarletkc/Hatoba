@@ -129,11 +129,11 @@ address.
 
 Sync is optional. It runs on a Worker and a D1 database that you deploy once to
 your Cloudflare account, and the free plan usually covers personal use. Hatoba
-can deploy them for you with a Cloudflare API token; otherwise deploy them with
-one click from the browser or with wrangler, then connect the first device with
-the Worker URL and a setup token you generate during deployment. Other devices
-need only the Worker URL and the master password. To keep sync off Cloudflare,
-run the same server on your own machine with Docker instead.
+can deploy them for you once you sign in to Cloudflare; otherwise deploy them
+with one click from the browser or with wrangler, then connect the first device
+with the Worker URL and a setup token you generate during deployment. Other
+devices need only the Worker URL and the master password. To keep sync off
+Cloudflare, run the same server on your own machine with Docker instead.
 
 [Deploy the sync Worker](workers/sync/README.md) walks through each way and
 connecting Hatoba, and covers upgrades, resets, and backups.

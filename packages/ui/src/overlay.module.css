@@ -339,12 +339,25 @@
   color: var(--fg);
   line-height: 1.4;
   animation: dialogIn var(--motion-base) var(--ease-out);
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
 }
 
 .dialogHead {
   display: flex;
   align-items: center;
   gap: var(--space-8);
+  flex: none;
+}
+
+/* A dialog taller than the window scrolls here, so its title and buttons stay in view. The padding, taken back by the
+   margin, leaves room for the focus ring of a field at the edge. */
+.dialogScroll {
+  min-height: 0;
+  overflow-y: auto;
+  margin: -4px -22px;
+  padding: 4px 22px;
 }
 
 .dialogTitle {
@@ -373,6 +386,7 @@
   justify-content: flex-end;
   gap: var(--space-8);
   margin-top: 18px;
+  flex: none;
 }
 
 /* Toasts */
