@@ -261,10 +261,14 @@ async fn read_worker_health(st: &AppState, conn: &Connection) {
                 });
             });
             let mut vault = st.vault();
-            if current && vault.sync_self_hosted() != info.self_hosted {
-                if let Err(e) = vault.set_sync_self_hosted(info.self_hosted) {
-                    tracing::warn!("could not save whether the sync server is self-hosted: {}", e.code());
-                }
+            if current
+                && vault.sync_self_hosted() != info.self_hosted
+                && let Err(e) = vault.set_sync_self_hosted(info.self_hosted)
+            {
+                tracing::warn!(
+                    "could not save whether the sync server is self-hosted: {}",
+                    e.code()
+                );
             }
         }
         Err(e) => tracing::info!("worker health check failed: {}", e.code()),
