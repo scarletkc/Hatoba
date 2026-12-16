@@ -3,6 +3,7 @@
 //! and restricted recovery sessions.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 
 use async_trait::async_trait;
@@ -15,6 +16,9 @@ use crate::sync::backend::{
 };
 
 pub(crate) const SETUP_TOKEN: &str = "setup-token-for-tests";
+
+/// Every setup gets its own `created_at`, as two real servers do.
+static NEXT_CREATED_AT: AtomicI64 = AtomicI64::new(1_700_000_000_000);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ServerItem {
@@ -49,11 +53,13 @@ struct ServerMeta {
     protected_vault_key: String,
     recovery_vault_key: String,
     recovery_auth_hash: String,
+    created_at: i64,
 }
 
 #[derive(Default)]
 struct State {
     meta: Option<ServerMeta>,
+    omit_created_at: bool,
     seq: u64,
     items: BTreeMap<String, ServerItem>,
     sessions: Vec<SessionRec>,
@@ -103,6 +109,11 @@ impl FakeServer {
             }
             None => Ok(()),
         }
+    }
+
+    /// Answers like a Worker older than 0.1.7, whose `/v1/vault` has no `created_at`.
+    pub(crate) fn omit_created_at(&self, omit: bool) {
+        self.st().omit_created_at = omit;
     }
 
     pub(crate) fn set_pull_page_cap(&self, cap: usize) {
@@ -206,6 +217,7 @@ pub(crate) struct FakeBackend {
     session: RwLock<Option<Session>>,
     during_push: Mutex<Option<PushHook>>,
     after_pull: Mutex<Option<PushHook>>,
+    during_login: Mutex<Option<PushHook>>,
     stall_pull: Mutex<Option<Arc<tokio::sync::Notify>>>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -217,6 +229,7 @@ impl FakeBackend {
             session: RwLock::new(None),
             during_push: Mutex::new(None),
             after_pull: Mutex::new(None),
+            during_login: Mutex::new(None),
             stall_pull: Mutex::new(None),
             clock: Arc::new(|| 1_700_000_000_000),
         }
@@ -232,6 +245,11 @@ impl FakeBackend {
     /// between the engine's pull and its push).
     pub(crate) fn on_next_pull(&self, hook: impl Fn() + Send + Sync + 'static) {
         *self.after_pull.lock().unwrap() = Some(Box::new(hook));
+    }
+
+    /// Runs `hook` once, while the next login waits for the server.
+    pub(crate) fn on_next_login(&self, hook: impl Fn() + Send + Sync + 'static) {
+        *self.during_login.lock().unwrap() = Some(Box::new(hook));
     }
 
     /// Makes the next pull hang until it is dropped, like a server that never answers. The
@@ -359,6 +377,7 @@ impl SyncBackend for FakeBackend {
             protected_vault_key: init.protected_vault_key,
             recovery_vault_key: init.recovery_vault_key,
             recovery_auth_hash: auth_hash(&init.recovery_auth),
+            created_at: NEXT_CREATED_AT.fetch_add(1, Ordering::Relaxed),
         });
         drop(s);
         self.server.take_failure("setup")
@@ -367,6 +386,10 @@ impl SyncBackend for FakeBackend {
     async fn login(&self, auth_key: &[u8; 32], device: &DeviceLogin) -> Result<Session> {
         self.check_online()?;
         self.server.take_failure("login")?;
+        let hook = self.during_login.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook();
+        }
         let mut s = self.server.st();
         let m = s.meta.as_ref().ok_or(Error::RemoteNotInitialized)?;
         if m.auth_hash != auth_hash(auth_key) {
@@ -409,6 +432,7 @@ impl SyncBackend for FakeBackend {
             protected_vault_key: m.protected_vault_key.clone(),
             recovery_vault_key: m.recovery_vault_key.clone(),
             seq: s.seq,
+            created_at: (!s.omit_created_at).then_some(m.created_at),
         })
     }
 

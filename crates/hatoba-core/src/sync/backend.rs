@@ -82,6 +82,10 @@ pub struct VaultMeta {
     pub protected_vault_key: String,
     pub recovery_vault_key: String,
     pub seq: u64,
+    /// When the remote was set up, in Unix milliseconds. It tells this remote from another one
+    /// that holds the same vault, such as a server that was set up again. `None` from a Worker
+    /// older than 0.1.7, which does not send it.
+    pub created_at: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

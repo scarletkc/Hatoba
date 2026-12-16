@@ -21,10 +21,11 @@ import {
 } from "./helpers";
 
 describe("GET /v1/vault", () => {
-  it("returns the key material, KDF info and current seq", async () => {
+  it("returns the key material, KDF info, current seq and setup time", async () => {
     await setupVault();
     const { session_token } = await login();
     await push(session_token, [change("item-1", 0), change("item-2", 0)]);
+    const meta = await env.DB.prepare("SELECT created_at FROM meta WHERE id = 1").first<{ created_at: number }>();
 
     const res = await call("/v1/vault", { token: session_token });
     expect(res.status).toBe(200);
@@ -35,7 +36,9 @@ describe("GET /v1/vault", () => {
       protected_vault_key: envelope("pvk"),
       recovery_vault_key: envelope("rvk"),
       seq: 2,
+      created_at: meta?.created_at,
     });
+    expect(meta?.created_at).toBeGreaterThan(0);
     expect(JSON.stringify(res.body)).not.toContain("auth_hash");
   });
 });

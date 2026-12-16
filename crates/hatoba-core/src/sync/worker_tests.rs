@@ -233,7 +233,8 @@ async fn login_installs_the_session_and_later_calls_use_it() {
         .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({
             "schema_version": 1, "kdf_salt": SALT, "kdf_params": PARAMS,
-            "protected_vault_key": "PVK", "recovery_vault_key": "RVK", "seq": 7
+            "protected_vault_key": "PVK", "recovery_vault_key": "RVK", "seq": 7,
+            "created_at": 1_790_000_000_000_i64
         })))
         .mount(&server)
         .await;
@@ -259,7 +260,8 @@ async fn login_installs_the_session_and_later_calls_use_it() {
             kdf_params: PARAMS.into(),
             protected_vault_key: "PVK".into(),
             recovery_vault_key: "RVK".into(),
-            seq: 7
+            seq: 7,
+            created_at: Some(1_790_000_000_000),
         }
     );
 }
