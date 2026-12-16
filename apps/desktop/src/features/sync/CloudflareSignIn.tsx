@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { LinkButton, StatusLine } from "@hatoba/ui";
+import { StatusLine } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, SignInLink, SignInPageInput } from "@/ipc/types";
-import { CopySignInLink, signInPage, useSignInLink } from "@/lib/signIn";
+import { SignInLinks, signInPage, useSignInLink } from "@/lib/signIn";
 import s from "./Wizard.module.css";
 
 /**
@@ -56,8 +56,7 @@ export function SignInWaiting({ link, onCancel }: { link: SignInLink | null; onC
       <StatusLine tone={noBrowser ? "warning" : "progress"}>
         {t(noBrowser ? "signIn.noBrowser" : "sync.dep.signIn.waiting")}
       </StatusLine>
-      <CopySignInLink link={link} />
-      <LinkButton onClick={onCancel}>{t("btn.cancel")}</LinkButton>
+      <SignInLinks link={link} onCancel={onCancel} />
     </span>
   );
 }

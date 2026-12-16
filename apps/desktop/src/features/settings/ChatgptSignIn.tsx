@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Spinner, WordBreaks, overlayStyles, toast } from "@hatoba/ui";
+import { Button, Dialog, Icon, Spinner, WordBreaks, overlayStyles, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AiChatgptSignIn, AiChatgptStatus, AiProviderView } from "@/ipc/types";
@@ -133,16 +133,15 @@ export function ChatgptSignInDialog({
       />
     );
   }
+  const noBrowser = link?.browser_opened === false;
   return (
     <Dialog
       title={t("aiSettings.chatgpt.waiting.title")}
       body={
         <span className={s.waiting}>
-          <Spinner />
+          {noBrowser ? <Icon name="warning" size={14} fill color="var(--orange)" /> : <Spinner />}
           <span className={overlayStyles.dialogText}>
-            <WordBreaks>
-              {t(link?.browser_opened === false ? "signIn.noBrowser" : "aiSettings.chatgpt.waiting.body")}
-            </WordBreaks>
+            <WordBreaks>{t(noBrowser ? "signIn.noBrowser" : "aiSettings.chatgpt.waiting.body")}</WordBreaks>
           </span>
         </span>
       }

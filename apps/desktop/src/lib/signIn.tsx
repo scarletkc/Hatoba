@@ -3,6 +3,7 @@ import { Button, LinkButton, toast, wordRuns } from "@hatoba/ui";
 import { getLocale, t as tr, useT } from "@/i18n";
 import type { SignInLink, SignInPageInput, SignInPageText } from "@/ipc/types";
 import { writeClipboard } from "./clipboard";
+import s from "./signIn.module.css";
 
 /**
  * The page the browser shows when a sign-in comes back to Hatoba, in the app's language and theme.
@@ -55,5 +56,16 @@ export function CopySignInLink({ link, button }: { link: SignInLink | null; butt
     <LinkButton disabled={!link} onClick={onClick}>
       {t("signIn.copyLink")}
     </LinkButton>
+  );
+}
+
+/** Copy Link and Cancel beside the status line of a sign-in that waits. */
+export function SignInLinks({ link, onCancel }: { link: SignInLink | null; onCancel: () => void }) {
+  const t = useT();
+  return (
+    <span className={s.links}>
+      <CopySignInLink link={link} />
+      <LinkButton onClick={onCancel}>{t("btn.cancel")}</LinkButton>
+    </span>
   );
 }

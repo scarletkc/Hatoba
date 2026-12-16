@@ -14,7 +14,7 @@ export default defineMessages({
     "btn.copied": "已复制",
     "signIn.copyLink": "复制链接",
     "signIn.linkCopied": "已复制登录链接",
-    "signIn.noBrowser": "无法打开浏览器。复制链接，在浏览器中打开。",
+    "signIn.noBrowser": "无法打开浏览器。请复制链接，在浏览器中打开。",
     "signIn.page.finishing.title": "回到 Hatoba 继续",
     "signIn.page.finishing.text": "Hatoba 会完成登录。你可以关闭这个标签页。",
     "signIn.page.cancelled.title": "已取消登录",

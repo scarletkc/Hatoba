@@ -38,7 +38,7 @@ import type {
 } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
-import { CopySignInLink, signInPage, useSignInLink } from "@/lib/signIn";
+import { SignInLinks, signInPage, useSignInLink } from "@/lib/signIn";
 import {
   addModels,
   decisionDrafts,
@@ -607,8 +607,7 @@ function ChatgptAccount({
           <StatusLine tone={link?.browser_opened === false ? "warning" : "progress"}>
             {t(link?.browser_opened === false ? "signIn.noBrowser" : "aiSettings.chatgpt.waiting.inline")}
           </StatusLine>
-          <CopySignInLink link={link} />
-          <LinkButton onClick={onCancel}>{t("btn.cancel")}</LinkButton>
+          <SignInLinks link={link} onCancel={onCancel} />
         </span>
       ) : (
         <span className={s.accountActions}>

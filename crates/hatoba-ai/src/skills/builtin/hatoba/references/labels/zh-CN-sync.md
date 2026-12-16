@@ -118,7 +118,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Sign In to Cloudflare | 登录 Cloudflare |
 | Waiting for the sign-in in your browser… | 正在等待浏览器中的登录… |
 | Copy Link | 复制链接 |
-| Couldn’t open your browser. Copy the link and open it in a browser. | 无法打开浏览器。复制链接，在浏览器中打开。 |
+| Couldn’t open your browser. Copy the link and open it in a browser. | 无法打开浏览器。请复制链接，在浏览器中打开。 |
 | Cancel | 取消 |
 | Use an API token instead | 改用 API Token |
 | Sign in to Cloudflare instead | 改为登录 Cloudflare |
