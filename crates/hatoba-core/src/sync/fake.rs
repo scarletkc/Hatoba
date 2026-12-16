@@ -56,12 +56,6 @@ struct ServerMeta {
     created_at: i64,
 }
 
-/// The items and `seq` of a [`FakeServer`] at one moment ([`FakeServer::backup`]).
-pub(crate) struct Backup {
-    seq: u64,
-    items: BTreeMap<String, ServerItem>,
-}
-
 #[derive(Default)]
 struct State {
     meta: Option<ServerMeta>,
@@ -120,21 +114,6 @@ impl FakeServer {
     /// Answers like a Worker older than 0.1.7, whose `/v1/vault` has no `created_at`.
     pub(crate) fn omit_created_at(&self, omit: bool) {
         self.st().omit_created_at = omit;
-    }
-
-    pub(crate) fn backup(&self) -> Backup {
-        let s = self.st();
-        Backup {
-            seq: s.seq,
-            items: s.items.clone(),
-        }
-    }
-
-    /// Puts the items and `seq` back as they were, like a database restored from a backup.
-    pub(crate) fn restore_backup(&self, backup: Backup) {
-        let mut s = self.st();
-        s.seq = backup.seq;
-        s.items = backup.items;
     }
 
     pub(crate) fn set_pull_page_cap(&self, cap: usize) {

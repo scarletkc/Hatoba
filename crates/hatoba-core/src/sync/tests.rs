@@ -836,20 +836,6 @@ async fn a_device_that_learns_which_remote_it_syncs_with_resumes_it_later() {
     assert!(b.v().conflicts(false).unwrap().is_empty());
 }
 
-#[tokio::test]
-async fn rejoining_a_remote_put_back_from_a_backup_uploads_what_it_lost() {
-    let (server, _clock, a, b) = two_devices().await;
-    let backup = server.backup();
-    let lost = a.put(host("added-after-the-backup"));
-    converge(&a, &b).await;
-    server.restore_backup(backup);
-    assert!(server.item(&lost).is_none());
-
-    b.v().set_sync_config(None).unwrap();
-    join(&b).await;
-    assert!(server.item(&lost).is_some());
-}
-
 /// Both devices with sync off and a server that holds nothing yet, as after the old one was lost.
 fn on_a_new_server(a: Dev, b: Dev) -> (Dev, Dev) {
     let server = FakeServer::new();
@@ -2094,13 +2080,12 @@ async fn a_round_cancelled_before_its_pull_returns_never_writes_the_next_connect
         v.set_sync_config(None).unwrap();
         v.set_sync_config(Some(&config())).unwrap();
     });
-    let cursor = a.v().sync_cursor();
     let result = sync_round(&a.vault, &a.backend, &options).await;
 
     assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
     assert_eq!(
         sync_state(&a),
-        (cursor, None, 1),
+        (0, None, 1),
         "the cursor and timestamp stay as the new connection left them"
     );
     assert_eq!(

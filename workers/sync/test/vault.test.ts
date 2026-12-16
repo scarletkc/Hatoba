@@ -41,20 +41,6 @@ describe("GET /v1/vault", () => {
     expect(meta?.created_at).toBeGreaterThan(0);
     expect(JSON.stringify(res.body)).not.toContain("auth_hash");
   });
-
-  it("returns the seq of an item that D1 direct mode wrote before catching meta.seq up", async () => {
-    await setupVault();
-    const { session_token } = await login();
-    await push(session_token, [change("item-1", 0)]);
-    await env.DB.prepare(
-      "INSERT INTO items (id, envelope, revision, seq, deleted, updated_at) VALUES ('item-2', ?, 1, 2, 0, 0)",
-    )
-      .bind(envelope("direct"))
-      .run();
-
-    const res = await call("/v1/vault", { token: session_token });
-    expect(res.body.seq).toBe(2);
-  });
 });
 
 describe("PUT /v1/vault/password", () => {

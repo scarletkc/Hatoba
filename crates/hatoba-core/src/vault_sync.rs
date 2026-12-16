@@ -138,9 +138,9 @@ impl Vault {
         }
     }
 
-    /// Clearing keeps the revisions, the pull cursor and which remote they came from, for a join
-    /// back into that remote. Either way the server is no longer known to be self-hosted until it
-    /// answers again.
+    /// Clearing also resets the pull cursor, and keeps the revisions and which remote they came
+    /// from, for a join back into that remote. Either way the server is no longer known to be
+    /// self-hosted until it answers again.
     pub fn set_sync_config(&mut self, config: Option<&SyncConfig>) -> Result<()> {
         match config {
             Some(c) => {
@@ -152,6 +152,7 @@ impl Vault {
             }
             None => self.store.transaction(|tx| {
                 tx.delete_meta(meta::SYNC_BACKEND)?;
+                tx.delete_meta(meta::SYNC_CURSOR)?;
                 tx.delete_meta(meta::SYNC_LAST_AT)?;
                 tx.delete_meta(meta::SYNC_SELF_HOSTED)
             }),
@@ -262,16 +263,11 @@ impl Vault {
         })
     }
 
-    /// Whether syncing with `remote` can go on from this vault's revisions and pull cursor: it is
-    /// the remote they came from. A remote that does not say when it was set up never is. Neither
-    /// is one whose `seq` is behind the cursor, a database put back from a backup, which no
-    /// longer holds every change this vault counts as synced. Only for a vault with sync off,
-    /// whose cursor no round is moving.
+    /// Whether syncing with `remote` can go on from this vault's revisions: it is the remote they
+    /// came from. A remote that does not say when it was set up never is.
     fn resumes(&self, remote: &VaultMeta) -> Result<bool> {
         let known = self.store.get_meta_i64(meta::SYNC_REMOTE_CREATED_AT)?;
-        Ok(remote.created_at.is_some()
-            && remote.created_at == known
-            && remote.seq >= self.sync_cursor())
+        Ok(remote.created_at.is_some() && remote.created_at == known)
     }
 
     pub(crate) fn knows_sync_remote(&self) -> Result<bool> {
@@ -550,7 +546,7 @@ mod tests {
         assert_eq!(vault.sync_cursor(), 42);
         vault.set_sync_config(None).unwrap();
         assert_eq!(vault.sync_config().unwrap(), None);
-        assert_eq!(vault.sync_cursor(), 42);
+        assert_eq!(vault.sync_cursor(), 0);
     }
 
     #[test]
