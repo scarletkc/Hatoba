@@ -1,7 +1,6 @@
 # Copy and UI
 
-Rules for anything people see or read in Hatoba: the UI and how it looks or behaves, text in any
-language, the README, the website, the built-in `hatoba` skill, release notes and posts.
+Rules for everything users see or read.
 
 Two of them are stated in other docs, which win:
 

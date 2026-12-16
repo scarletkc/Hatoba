@@ -1,7 +1,7 @@
 # The assistant's prompt and tool descriptions
 
-Rules for what the assistant's model reads: its system prompt, and the tools' descriptions and
-schemas. Stated only here. [Judge like this](copy-and-ui.md#judge-like-this) applies to them too.
+Rules for everything the assistant's model reads. Stated only here.
+[Judge like this](copy-and-ui.md#judge-like-this) applies here too.
 
 - The prompt holds the context, how to choose tools, and rules that span tools. A tool description
   holds what the tool does, its limits with exact numbers, its preconditions, and what to do when it

@@ -1,9 +1,9 @@
 # Agent notes for Hatoba
 
 What a coding agent must know before changing this repository. Rules that only some tasks need are
-in the [guides by task](#guides-by-task). Where a doc already states a rule, this file and the
-guides point to it and the doc wins. Everything else is stated only in this file and the guides:
-the owner's calls on copy, translations, prompts, docs, comments and shipping.
+in the [guides by task](#guides-by-task). Where another doc already states a rule, this file or a
+guide points to it and that doc wins. The rest is stated only here and in the guides: the owner's
+calls on copy, translations, prompts, docs, comments and shipping.
 
 The owner's sessions follow all of it. An agent that works for an outside contributor follows
 [CONTRIBUTING.md](CONTRIBUTING.md) where it asks for more: the pull request template, a linked
@@ -27,12 +27,12 @@ issue, screenshots, branch names, every check, and a change that keeps to its is
 
 Read a guide before you start a task it covers:
 
-- [Copy and UI](docs/house-rules/copy-and-ui.md): changes to what people see or read, such as the
-  UI and how it behaves, any text in any language including error messages, the README, the
-  website, the built-in `hatoba` skill, release notes and posts.
+- [Copy and UI](docs/house-rules/copy-and-ui.md): changes to what users see or read: the UI and
+  how it looks or behaves, text in any language including error messages, the README, the website,
+  the built-in `hatoba` skill, release notes and posts.
 - [The assistant's prompt](docs/house-rules/assistant-prompt.md): changes to what the assistant's
-  model reads, such as the system prompt (`crates/hatoba-ai/src/tools/prompt.rs`) and the tools'
-  descriptions and schemas (`defs.rs` beside it).
+  model reads: its system prompt, the tools' descriptions and schemas, and the notes and tool
+  results in its messages, most of them in `crates/hatoba-ai/src/tools/`.
 - [Pull requests](docs/house-rules/pull-requests.md): opening, updating or merging a pull request,
   answering its reviews, and posting any comment on GitHub.
 
@@ -57,7 +57,7 @@ Stated only here, for the owner's sessions.
   [bindings](docs/development.md#update-the-typescript-bindings),
   [Worker version](docs/development.md#raise-the-worker-version).
 
-## Rules every change follows
+## What a change also updates
 
 - A change to UI, settings or a feature updates the built-in `hatoba` skill:
   [Keep the built-in skill current](docs/development.md#keep-the-built-in-skill-current).
@@ -89,15 +89,17 @@ Decide yourself, and say what you chose in one line of the pull request or reply
 every language, including strings the owner wrote earlier; layout and interaction details; which of
 two reasonable options to take. Don't hand these back as a list of uncertain spots, screenshots for
 the owner to judge, or a menu of options. When the owner asks "is this reasonable?" or "what do
-others do?", check comparable apps and come back with a decision.
+others do?", check
+[comparable apps](docs/hatoba-spec.md#32-core-principles) and come back with a decision.
 
 Fix a small problem you find outside the change along with it, and say what you fixed in the same
 line. Report a larger one and leave it alone. A problem that belongs to another open pull request of
 the owner's goes there as a comment.
 
-Ask the owner first about positioning copy and anything published under the owner's name, about
-departing from what comparable apps do in either direction, and about product scope: adding or
-removing a settings page, a feature, or the way into one.
+Ask the owner first about
+[positioning copy](docs/house-rules/copy-and-ui.md#readme-website-and-built-in-skill) and anything
+published under the owner's name, about departing from what comparable apps do in either direction,
+and about product scope: adding or removing a settings page, a feature, or the way into one.
 
 External contributors get no work on copy, translations, docs, prompts or how the UI looks. When
 their pull request still gets these wrong after a review, keep their logic and rewrite everything a
