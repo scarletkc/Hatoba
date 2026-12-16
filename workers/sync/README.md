@@ -200,7 +200,7 @@ In Hatoba, open **Cloud Sync** in the sidebar, choose **Self-host the sync serve
 
 ### Update the server
 
-Hatoba shows a notice when a newer server is available, and pauses sync when the server is too old for it. Recreate the container from the new image with the same command:
+Hatoba shows a notice when it comes with a newer server version than the one running, and pauses sync when the server is too old for it. Recreate the container from the new image with the same command:
 
 ```sh
 docker pull ghcr.io/scarletkc/hatoba-sync
@@ -210,12 +210,8 @@ docker run -d --name hatoba-sync ...   # The command from "Run the server"
 
 The database stays in the volume. Once the vault is initialized, you can leave out `-e SETUP_TOKEN=<token>` when you recreate the container.
 
-### Back up and reset
+### Lose or reset the data
 
-```sh
-docker stop hatoba-sync
-docker cp hatoba-sync:/data ./hatoba-backup   # The database and its journal files
-docker start hatoba-sync
-```
+Every device keeps the whole vault, so the server's data needs no backup. Don't bring back an older copy of it either: devices that synced after the copy was taken would skip changes made after it comes back. If the data is lost, run the server again with an empty volume, use **Disconnect** on every device, set up sync again from one, and join from the others.
 
-As with D1, the backup holds only ciphertext, KDF parameters, and hashes. To discard the cloud vault, remove the container and its volume with `docker rm -f hatoba-sync` and `docker volume rm hatoba-sync`, then run the server again. Data on your devices is not affected.
+To discard the cloud vault on purpose, remove the container and its volume with `docker rm -f hatoba-sync` and `docker volume rm hatoba-sync`, then run the server again. Data on your devices is not affected.

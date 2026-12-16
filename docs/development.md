@@ -86,7 +86,7 @@ npm run dev                           # http://localhost:8787
 
 Local `wrangler dev` has no `CF-Connecting-IP` header, so all requests share one rate limit counter.
 
-To run the self-hosted server instead, on http://localhost:8080 with its database in `hatoba-sync.db`:
+To run the self-hosted server instead, on http://localhost:8080 with its database in `hatoba-sync.db` (it needs Node 22.13 or later, for `node:sqlite`):
 
 ```sh
 npm run build:server
@@ -101,7 +101,7 @@ SETUP_TOKEN=local-setup-token-0123456789 npm run start:server
 
 ### Client and Worker integration
 
-`crates/hatoba-core/tests/worker_live.rs` syncs the Rust client with a real Worker running in `wrangler dev`, and is skipped unless `HATOBA_WORKER_URL` is set. The comment at the top of that file has the commands that start the Worker and run the test. The self-hosted server works in its place: start it with an empty database and point `HATOBA_WORKER_URL` at it.
+`crates/hatoba-core/tests/worker_live.rs` syncs the Rust client with a real Worker running in `wrangler dev`, and is skipped unless `HATOBA_WORKER_URL` is set. The comment at the top of that file has the commands that start the Worker and run the test. The self-hosted server works in its place: start it with an empty database, point `HATOBA_WORKER_URL` at it, and set `HATOBA_SETUP_TOKEN` to its setup token.
 
 ### End-to-end smoke test
 

@@ -38,7 +38,7 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 - "Another Cloud Sync setup is still running…" appears when a setup or join started earlier has not finished, for example one left running in the background by closing the wizard. Only one runs at a time. Wait for it; the status page then shows the result.
 - "Cloud Sync is already on for this device…" appears when joining a cloud vault while this device already syncs, for example because an earlier setup finished in the meantime. To move the device to another cloud vault, use **Disconnect** on the status page first, then join.
 - "Incorrect master password." during setup or restore: enter the master password of the vault that was uploaded, not a new one. If it changed on another device, use the new one. When joining a cloud vault, it is the cloud vault's master password, not this device's.
-- For a Worker or server URL, use the full address including `https://`; plain `http://` works only for `localhost`. A quick check is opening `<URL>/v1/health` in a browser: it should return JSON with `"service": "hatoba-sync"`, a `version`, and `initialized`.
+- For a Worker or server URL, use the full address including `https://`; plain `http://` works only for the same machine (`localhost` or `127.0.0.1`). A quick check is opening `<URL>/v1/health` in a browser: it should return JSON with `"service": "hatoba-sync"`, a `version`, and `initialized`.
 
 ## An item too large to sync
 

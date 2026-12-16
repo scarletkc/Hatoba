@@ -49,7 +49,7 @@ For a Worker the user deployed with the Deploy to Cloudflare button or with wran
 For running the sync server on the user's own machine instead of Cloudflare. The step is titled **Run the Sync Server**.
 
 - Run the command it shows on the server, with a long random string in place of `<token>`: `docker run -d --name hatoba-sync --restart unless-stopped -p 8080:8080 -v hatoba-sync:/data -e SETUP_TOKEN=<token> ghcr.io/scarletkc/hatoba-sync`. The server listens on port 8080 and keeps its data in the `hatoba-sync` volume. **Self-hosting guide** opens the guide.
-- Hatoba connects only over HTTPS (plain HTTP only to `localhost`), so put the server behind an HTTPS reverse proxy.
+- Hatoba connects only over HTTPS, except plain HTTP to the same machine (`localhost` or `127.0.0.1`), so for other devices put the server behind an HTTPS reverse proxy.
 - Enter the **Server URL** (for example `https://sync.example.com`) and the **Setup Token**, the `SETUP_TOKEN` the server was started with. **Test Connection**, the Setup Token and joining a server that already holds a vault work as in Method 2.
 
 ## Method 4: Use an API Token (direct D1)
