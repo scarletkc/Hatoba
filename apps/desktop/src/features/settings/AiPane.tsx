@@ -11,6 +11,7 @@ import {
   Segmented,
   StatusLine,
   Switch,
+  Tooltip,
   confirm,
   controlStyles,
   layoutStyles,
@@ -620,9 +621,11 @@ function JudgeSamples({ outcomes }: { outcomes: AiJudgeSampleOutcome[] }) {
               };
         return (
           <li key={o.name} className={s.sample}>
-            <span className={s.sampleMark} role="img" aria-label={mark.label} title={mark.label}>
-              <Icon name={mark.icon} fill color={mark.color} />
-            </span>
+            <Tooltip label={mark.label}>
+              <span className={s.sampleMark} role="img">
+                <Icon name={mark.icon} fill color={mark.color} />
+              </span>
+            </Tooltip>
             <span className={s.sampleText}>
               <span className={s.sampleName}>{SAMPLE_LABEL[o.name] ? t(SAMPLE_LABEL[o.name]) : o.name}</span>
               <span className={s.sampleMeta}>

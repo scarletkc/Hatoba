@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon, useMenu, type MenuEntry } from "@hatoba/ui";
+import { Icon, Tooltip, useMenu, type MenuEntry } from "@hatoba/ui";
 import { tabActivity, useAi } from "@/features/ai/store";
 import { useT } from "@/i18n";
 import type { LocalShellKind, LocalShellView } from "@/ipc/types";
@@ -87,15 +87,11 @@ export function AiActivity({ slotId }: { slotId: string }) {
   const t = useT();
   const activity = useAi((st) => tabActivity(st, slotId));
   if (activity === "idle") return null;
-  const label = t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning");
   return (
-    <span
-      className={cx(s.tabAi, activity === "waiting" ? s.tabAiWaiting : s.tabAiRunning)}
-      title={label}
-      aria-label={label}
-      role="img"
-    >
-      <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} />
-    </span>
+    <Tooltip label={t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning")}>
+      <span className={cx(s.tabAi, activity === "waiting" ? s.tabAiWaiting : s.tabAiRunning)} role="img">
+        <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} />
+      </span>
+    </Tooltip>
   );
 }

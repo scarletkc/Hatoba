@@ -28,7 +28,6 @@ describe("OsIcon", () => {
     const icon = render(<OsIcon os="raspbian" badge="red" />);
     expect(icon.getAttribute("role")).toBe("img");
     expect(icon.getAttribute("aria-label")).toBe("Raspbian");
-    expect(icon.title).toBe("Raspbian");
     expect(icon.querySelector(".ph-hard-drives")).toBeNull();
   });
 

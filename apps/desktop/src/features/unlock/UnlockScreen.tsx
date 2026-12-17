@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Icon, LinkButton, Spinner } from "@hatoba/ui";
+import { Button, Icon, LinkButton, Spinner, Tooltip } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
@@ -223,17 +223,17 @@ export function UnlockScreen() {
               }}
             />
             {/* Keeps the focus in the field, so typing and Enter go on from where they were. */}
-            <button
-              type="button"
-              className={s.reveal}
-              aria-label={revealed ? t("field.hide") : t("field.show")}
-              title={revealed ? t("field.hide") : t("field.show")}
-              disabled={throttled}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setRevealed((v) => !v)}
-            >
-              <Icon name={revealed ? "eye-slash" : "eye"} />
-            </button>
+            <Tooltip label={revealed ? t("field.hide") : t("field.show")} whileLocked>
+              <button
+                type="button"
+                className={s.reveal}
+                disabled={throttled}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setRevealed((v) => !v)}
+              >
+                <Icon name={revealed ? "eye-slash" : "eye"} />
+              </button>
+            </Tooltip>
             <button
               type="submit"
               className={s.go}
