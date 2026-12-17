@@ -20,7 +20,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | Connect to Host | 連線到主機 |
 | This Computer | 本機 |
 | Close Session | 關閉工作階段 |
-| Sync | 雲端同步 |
 | Cloud Sync | 雲端同步 |
 | Lock | 鎖定 |
 | Settings | 設定 |

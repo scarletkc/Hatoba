@@ -162,7 +162,7 @@ function dragEdge(e: ReactPointerEvent<HTMLElement>, sidebar: HTMLElement | null
   const box = sidebar.getBoundingClientRect();
   const offset = e.clientX - box.right;
   const prefs = useApp.getState().prefs;
-  const widest = widestFitting(frame.clientWidth, { open: prefs.ai_panel_open, width: prefs.ai_panel_width });
+  const widest = widestFitting(frame.clientWidth, prefs.ai_panel_open);
   const html = document.documentElement;
   let width: number | null = null;
   try {

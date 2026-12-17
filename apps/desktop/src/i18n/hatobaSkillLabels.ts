@@ -37,7 +37,6 @@ export const AREAS: Area[] = [
           "tabs.hosts",
           "terminal.local.thisComputer",
           "tabs.close",
-          "rail.sync",
           "sidebar.sync",
           "sidebar.lock",
           "sidebar.settings",
@@ -811,7 +810,6 @@ export const AREAS: Area[] = [
     files: {
       "references/sync.md": {
         "": [
-          "rail.sync",
           "sidebar.sync",
           "sync.footer.none",
           "sync.footer.none_sub",

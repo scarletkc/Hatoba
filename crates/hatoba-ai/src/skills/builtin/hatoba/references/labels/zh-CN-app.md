@@ -20,7 +20,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | Connect to Host | 连接主机 |
 | This Computer | 本机 |
 | Close Session | 关闭会话 |
-| Sync | 云同步 |
 | Cloud Sync | 云同步 |
 | Lock | 锁定 |
 | Settings | 设置 |

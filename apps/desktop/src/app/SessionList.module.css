@@ -99,6 +99,12 @@
   text-align: left;
 }
 
+/* Compact density tightens these with the lists. */
+:root[data-density="compact"] .row,
+:root[data-density="compact"] .empty {
+  height: 28px;
+}
+
 /* A new session's row opens out from nothing (useOpenNewRows), so its content stays inside it meanwhile. */
 .row {
   overflow: hidden;

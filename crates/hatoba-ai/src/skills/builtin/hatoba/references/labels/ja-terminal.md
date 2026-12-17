@@ -31,7 +31,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | via | 経由: |
 | Show Resource Usage | リソース使用状況を表示 |
 | Find in terminal | ターミナル内を検索 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | SFTP ファイルパネルを表示/非表示 |
 | More actions | その他の操作 |
@@ -225,12 +225,12 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Port Forwarding | ポート転送 |
-| No port forwards yet | ポートフォワーディングがまだありません |
+| No port forwards yet | ポート転送がまだありません |
 | Add Forward | 転送を追加 |
-| Add Port Forward | ポートフォワーディングを追加 |
+| Add Port Forward | ポート転送を追加 |
 | Host | ホスト |
 | Choose a host. | ホストを選択してください。 |
-| Edit Port Forward | ポートフォワーディングを編集 |
+| Edit Port Forward | ポート転送を編集 |
 | Name | 名前 |
 | Add | 追加 |
 | Type | 種類 |
@@ -259,8 +259,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Starting… | 開始中… |
 | Stop | 停止 |
 | Retry | 再試行 |
-| Manage Port Forwarding | ポートフォワーディングを管理 |
-| Can’t read the port forwards. | ポートフォワーディングを読み込めません。 |
+| Manage Port Forwarding | ポート転送を管理 |
+| Can’t read the port forwards. | ポート転送を読み込めません。 |
 
 ### Keep running in the background
 
@@ -271,7 +271,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Port Forwarding | ポート転送 |
 | Copy Address | アドレスをコピー |
 | Stop | 停止 |
-| Port forwarding stopped. {reason} | ポートフォワーディングが停止しました。{reason} |
+| Port forwarding stopped. {reason} | ポート転送が停止しました。{reason} |
 
 ## `references/troubleshooting-connections.md`
 

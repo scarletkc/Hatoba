@@ -20,7 +20,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connect to Host | ホストに接続 |
 | This Computer | このコンピューター |
 | Close Session | セッションを閉じる |
-| Sync | 同期 |
 | Cloud Sync | クラウド同期 |
 | Lock | ロック |
 | Settings | 設定 |

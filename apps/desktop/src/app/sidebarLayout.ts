@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from "react";
 import { create } from "zustand";
-import { aiPanelWidth, CONTENT_MIN } from "@/features/ai/panelSize";
+import { CONTENT_MIN, PANEL_MIN } from "@/features/ai/panelSize";
 import { useApp } from "./store";
 
 export const SIDEBAR_DEFAULT_WIDTH = 200;
@@ -16,27 +16,24 @@ const RESTORE_MARGIN = 32;
 
 export const clampSidebarWidth = (w: number) => Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, w)));
 
-interface AiRoom {
-  open: boolean;
-  width: number;
-}
-
-/** The page or terminal's width beside a sidebar `sidebar` px wide, in a window `frame` px wide. */
-export function bodyWidth(frame: number, sidebar: number, ai: AiRoom): number {
-  const content = frame - sidebar;
-  return content - (ai.open ? aiPanelWidth(content, ai.width) : 0);
+/**
+ * The room the page or terminal has beside a sidebar `sidebar` px wide, in a window `frame` px wide.
+ * The AI panel gives way down to its narrowest before the page goes under its own, so the panel
+ * counts at that width: its preferred width would keep a folded sidebar from coming back until the
+ * window had room for the panel at full width as well.
+ */
+function room(frame: number, sidebar: number, aiOpen: boolean): number {
+  return frame - sidebar - (aiOpen ? PANEL_MIN : 0);
 }
 
 /** Once the sidebar has folded away it needs a little more room to come back. */
-export function sidebarFits(frame: number, sidebar: number, ai: AiRoom, folded: boolean): boolean {
-  return bodyWidth(frame, sidebar, ai) >= CONTENT_MIN + (folded ? RESTORE_MARGIN : 0);
+export function sidebarFits(frame: number, sidebar: number, aiOpen: boolean, folded: boolean): boolean {
+  return room(frame, sidebar, aiOpen) >= CONTENT_MIN + (folded ? RESTORE_MARGIN : 0);
 }
 
 /** The widest the sidebar can be dragged while it still fits. */
-export function widestFitting(frame: number, ai: AiRoom): number {
-  let w = SIDEBAR_MAX_WIDTH;
-  while (w > SIDEBAR_MIN_WIDTH && !sidebarFits(frame, w, ai, false)) w -= 4;
-  return Math.max(SIDEBAR_MIN_WIDTH, w);
+export function widestFitting(frame: number, aiOpen: boolean): number {
+  return Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, room(frame, 0, aiOpen) - CONTENT_MIN));
 }
 
 /** A one-way arrow at either end says which way the edge can still go, as NSSplitView shows. */
@@ -109,7 +106,6 @@ export const closeSidebarOverlay = () => useSidebar.setState({ overlay: false })
 export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
   const width = useSidebarWidth();
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
-  const aiWidth = useApp((st) => st.prefs.ai_panel_width);
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -117,7 +113,7 @@ export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
       // Dragging is held to widths that fit.
       if (useSidebar.getState().dragWidth !== null) return;
       const { narrow } = useSidebar.getState();
-      const fits = sidebarFits(el.clientWidth, width, { open: aiOpen, width: aiWidth }, narrow);
+      const fits = sidebarFits(el.clientWidth, width, aiOpen, narrow);
       if (fits === narrow) useSidebar.setState({ narrow: !fits, overlay: false });
     };
     check();
@@ -125,5 +121,5 @@ export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
     const observer = new ResizeObserver(check);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [frame, width, aiOpen, aiWidth]);
+  }, [frame, width, aiOpen]);
 }

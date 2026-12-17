@@ -58,6 +58,11 @@
   font-size: var(--text-md);
 }
 
+/* Compact density tightens these with the lists. */
+:root[data-density="compact"] .row {
+  height: 28px;
+}
+
 .row:hover,
 .sync:hover {
   background: var(--fill);

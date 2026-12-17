@@ -6,7 +6,6 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| Sync | 雲端同步 |
 | Cloud Sync | 雲端同步 |
 | Sync is off | 未開啟雲端同步 |
 | Stored on this device only | 資料僅儲存在本機 |
