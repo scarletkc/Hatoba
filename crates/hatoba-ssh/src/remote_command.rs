@@ -27,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use crate::error::{SshError, SshErrorKind};
+use crate::error::SshError;
 use crate::local_sh::LocalSh;
 use crate::script::last_line;
 use crate::server_os::ServerOs;
@@ -220,8 +220,8 @@ async fn run_with(
     tokio::pin!(stop);
     let shared = session.shared();
     // Win32-OpenSSH runs commands with cmd.exe or PowerShell, which have no `sh`.
-    if session.server_os() != Some(ServerOs::Windows) {
-        while !shared.plain_commands() {
+    if !shared.plain_commands() && session.server_os() != Some(ServerOs::Windows) {
+        for attempt in 0..2 {
             match wrapped(
                 session,
                 command,
@@ -233,26 +233,32 @@ async fn run_with(
             )
             .await?
             {
-                Some(run) => {
+                Wrapped::Ran(run) => {
                     shared.note_wrapped_ok();
                     return Ok(run);
                 }
-                None => {
-                    if session.is_closed() {
-                        return Err(SshError::new(
-                            SshErrorKind::Disconnected,
-                            "the SSH connection closed before the command started",
-                        ));
-                    }
+                Wrapped::Dropped => {
                     if shared.note_wrapped_failed() {
                         tracing::info!(
                             "the host cannot run the command script; commands run as they are"
                         );
                         break;
                     }
-                    // The first early close before the script is ready may be a transient channel
-                    // drop; retry `wrapped` once before latching plain mode so `sudo`/`workdir`
-                    // commands still succeed on hosts that have `sh`.
+                    // The channel closed without an exit status before the script was ready;
+                    // retry `wrapped` at most once so a transient drop does not reject
+                    // `sudo`/`workdir` commands on a host that has `sh`.
+                    if attempt == 0 {
+                        continue;
+                    }
+                    break;
+                }
+                Wrapped::Unsupported => {
+                    if shared.note_wrapped_failed() {
+                        tracing::info!(
+                            "the host cannot run the command script; commands run as they are"
+                        );
+                    }
+                    break;
                 }
             }
         }
@@ -303,8 +309,16 @@ fn request(command: &str, workdir: Option<&str>, marker: &str) -> String {
     format!("{lines}\n{workdir}\n{command}\n{marker}-end\n")
 }
 
-/// Runs `command` under [`SCRIPT`]. `None` when the channel ended before the script was ready, so
-/// the host cannot run it and nothing was sent, to the host or to `sink`.
+enum Wrapped {
+    Ran(CommandRun),
+    /// Channel closed without an exit status before the script signaled ready (transient drop).
+    Dropped,
+    /// Server exited without signaling ready (e.g. non-POSIX shell or ForceCommand).
+    Unsupported,
+}
+
+/// Runs `command` under [`SCRIPT`]. Returns [`Wrapped::Dropped`] or [`Wrapped::Unsupported`] when
+/// the channel ended before the script was ready, so nothing was sent to the host or to `sink`.
 ///
 /// With a `sink`, the output goes there while the command runs, but not around the script's lines:
 /// what comes before the script is ready is held back until it is, and after a stop, until the
@@ -322,7 +336,7 @@ async fn wrapped(
     stdin: &mut Option<mpsc::Receiver<Vec<u8>>>,
     mut stop: Pin<&mut impl Future<Output = ()>>,
     sink: Option<&mpsc::Sender<Output>>,
-) -> Result<Option<CommandRun>, SshError> {
+) -> Result<Wrapped, SshError> {
     let password = run_as.password_line()?;
     let gives_password = password.is_some();
     let n = nonce();
@@ -332,12 +346,12 @@ async fn wrapped(
     if stdin.is_some() {
         tokio::select! {
             biased;
-            () = &mut stop => return Ok(Some(not_started())),
+            () = &mut stop => return Ok(Wrapped::Ran(not_started())),
             held = session.exec_pair_turn() => turn = Some(held),
         }
     }
     let Some((mut reader, writer, _slot)) = open(session, stop.as_mut(), 0).await? else {
-        return Ok(Some(not_started()));
+        return Ok(Wrapped::Ran(not_started()));
     };
     writer
         .half()
@@ -360,7 +374,7 @@ async fn wrapped(
     loop {
         tokio::select! {
             biased;
-            () = &mut stop => return Ok(Some(not_started())),
+            () = &mut stop => return Ok(Wrapped::Ran(not_started())),
             msg = reader.wait() => match out.take(session, msg)? {
                 Step::More => {
                     if take_first_line(&mut out.output.stdout, &marker, &mut scanned).is_some() {
@@ -385,7 +399,11 @@ async fn wrapped(
                     if run_as.is_sudo() {
                         return Err(sudo::refused(&out.output.stderr));
                     }
-                    return Ok(None);
+                    return Ok(if out.output.exit_status.is_some() {
+                        Wrapped::Unsupported
+                    } else {
+                        Wrapped::Dropped
+                    });
                 }
             },
         }
@@ -416,7 +434,7 @@ async fn wrapped(
                 }
             })?;
             let Some((mut in_reader, in_writer, in_slot)) = opened else {
-                return Ok(Some(not_started()));
+                return Ok(Wrapped::Ran(not_started()));
             };
             drop(turn.take());
             in_writer
@@ -434,7 +452,7 @@ async fn wrapped(
             // The request goes once the pipe has its writer, which the script waits for.
             tokio::select! {
                 biased;
-                () = &mut stop => return Ok(Some(not_started())),
+                () = &mut stop => return Ok(Wrapped::Ran(not_started())),
                 opened = input_opened(session, &mut in_reader) => opened?,
             }
             Some((in_reader, in_writer, in_slot, stdin))
@@ -507,7 +525,7 @@ async fn wrapped(
         (Some(_), None) if ended && out.output.exit_status.is_some() => None,
         (Some(_), None) => Some(Stopped::MayRun),
     };
-    Ok(Some(CommandRun {
+    Ok(Wrapped::Ran(CommandRun {
         output: out.output,
         stopped,
     }))
