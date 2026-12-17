@@ -141,6 +141,39 @@ fn linux_desktop_entry(exe: &Path) -> AppResult<String> {
     ))
 }
 
+/// Linux desktop startup managers disable an autostart entry without deleting the file by setting
+/// `Hidden=true` or `X-GNOME-Autostart-enabled=false` inside `[Desktop Entry]`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn desktop_entry_enabled(contents: &str) -> bool {
+    let mut in_desktop_entry = false;
+    let mut hidden = false;
+    let mut gnome_enabled = true;
+    for raw in contents.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_desktop_entry = line == "[Desktop Entry]";
+            continue;
+        }
+        if !in_desktop_entry {
+            continue;
+        }
+        let Some((key, val)) = line.split_once('=') else {
+            continue;
+        };
+        match key.trim() {
+            "Hidden" => hidden = val.trim().eq_ignore_ascii_case("true"),
+            "X-GNOME-Autostart-enabled" => {
+                gnome_enabled = !val.trim().eq_ignore_ascii_case("false");
+            }
+            _ => {}
+        }
+    }
+    !hidden && gnome_enabled
+}
+
 #[cfg_attr(not(windows), allow(dead_code))]
 fn windows_run_command(exe: &Path) -> AppResult<String> {
     let exe = exe
@@ -230,7 +263,9 @@ mod imp {
 mod imp {
     use std::path::PathBuf;
 
-    use super::{IDENTIFIER, linux_desktop_entry, remove_if_exists, write_if_changed};
+    use super::{
+        IDENTIFIER, desktop_entry_enabled, linux_desktop_entry, remove_if_exists, write_if_changed,
+    };
     use crate::error::{AppError, AppResult};
 
     fn desktop_path() -> AppResult<PathBuf> {
@@ -250,7 +285,12 @@ mod imp {
     }
 
     pub fn is_enabled() -> AppResult<bool> {
-        Ok(desktop_path()?.is_file())
+        let path = desktop_path()?;
+        match std::fs::read_to_string(&path) {
+            Ok(contents) => Ok(desktop_entry_enabled(&contents)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(e.into()),
+        }
     }
 
     pub fn set_enabled(enabled: bool) -> AppResult<()> {
@@ -380,6 +420,26 @@ mod tests {
     #[test]
     fn linux_desktop_entry_rejects_newlines() {
         assert!(linux_desktop_entry(Path::new("/opt/hatoba\nExec=evil")).is_err());
+    }
+
+    #[test]
+    fn linux_desktop_entry_enabled_respects_hidden_and_gnome_flag() {
+        let enabled = linux_desktop_entry(Path::new("/usr/bin/hatoba")).unwrap();
+        assert!(desktop_entry_enabled(&enabled));
+
+        let hidden = format!("{enabled}Hidden=true\n");
+        assert!(!desktop_entry_enabled(&hidden));
+
+        let gnome_disabled = "[Desktop Entry]\n\
+                              Type=Application\n\
+                              Name=Hatoba\n\
+                              Exec=\"/usr/bin/hatoba\"\n\
+                              X-GNOME-Autostart-enabled=false\n";
+        assert!(!desktop_entry_enabled(gnome_disabled));
+
+        // Keys under another section do not disable `[Desktop Entry]`.
+        let other_section = format!("{enabled}\n[Desktop Action Extra]\nHidden=true\n");
+        assert!(desktop_entry_enabled(&other_section));
     }
 
     #[test]
