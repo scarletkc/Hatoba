@@ -127,7 +127,7 @@ export function SyncStatusView({ status, onReview }: { status: SyncStatus; onRev
 
   return (
     <div className={s.page}>
-      <PageHeader title={t("rail.sync")}>
+      <PageHeader title={t("sidebar.sync")}>
         <Button
           icon="arrows-clockwise"
           busy={syncing}

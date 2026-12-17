@@ -1,21 +1,23 @@
 # Keyboard shortcuts
 
-On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K, Ctrl+C and so on). The few exceptions are Ctrl+Tab, Ctrl+,, the zoom keys (below) and Ctrl+K while focus is outside the terminal. On macOS the shortcuts use ⌘. If the user's platform is unknown, give both columns.
+On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K, Ctrl+C and so on). The few exceptions are Ctrl+Tab, Ctrl+,, the zoom keys (below), and Ctrl+K and Alt+← / Alt+→ while focus is outside the terminal. On macOS the shortcuts use ⌘. If the user's platform is unknown, give both columns.
 
 ## App shortcuts
 
 | Action | Windows / Linux | macOS |
 |---|---|---|
 | Search hosts (opens the host list and focuses the search box) | Ctrl+Shift+K (Ctrl+K also works when the terminal does not have focus) | ⌘⇧K (⌘K also works when the terminal does not have focus, and clears the terminal while it has) |
-| New tab (also opens the host list and focuses the search box; connecting a host opens its own tab) | Ctrl+Shift+T | ⌘T |
+| Connect to a host (opens the host list and focuses the search box; connecting a host opens a new session) | Ctrl+Shift+T | ⌘T |
 | New local terminal (the shell chosen in Settings → Terminal) | Ctrl+Shift+` | ⌃⇧` |
-| Close tab (a terminal tab; the home tab cannot be closed) | Ctrl+Shift+W | ⌘W |
-| Next tab / previous tab | Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab |
+| Close the session in view (pages cannot be closed) | Ctrl+Shift+W | ⌘W |
+| Next / previous session (the current page comes before the first) | Ctrl+Tab / Ctrl+Shift+Tab | ⌃Tab / ⌃⇧Tab |
 | Open Settings | Ctrl+, | ⌘, |
 | Lock the vault | Ctrl+Shift+L | ⌘L |
 | Show or hide the AI panel | Ctrl+Shift+A | ⌘⇧A |
+| Show or hide the sidebar | Ctrl+Shift+S | ⌃⌘S |
+| Back / Forward through the pages and sessions viewed | Alt+← / Alt+→ when the terminal does not have focus (in the terminal they reach the shell) | ⌘[ / ⌘] |
 
-Other labels: **New Tab**, **Close Tab**, **Show AI Panel**, **Hide AI Panel**, **Search hosts or ssh user@host**.
+Other labels: **Connect to Host**, **Close Session**, **Show AI Panel**, **Hide AI Panel**, **Search hosts or ssh user@host**.
 
 ## Terminal
 
@@ -33,7 +35,7 @@ In the find bar, Enter goes to the next match, Shift+Enter to the previous one, 
 
 ## Zoom
 
-The same keys change the size of what has focus: in a terminal the font size of every terminal tab (Settings → Terminal → **Font Size**), in the AI panel the size of its conversation and input (Settings → Appearance → AI Panel → **Text Size**), and anywhere else the zoom of the whole window (Settings → Appearance → **Zoom**). Ctrl+wheel over a terminal changes its font size, also while a program there reads the mouse; it changes nothing else. A short label in the middle of what changed shows the new size.
+The same keys change the size of what has focus: in a terminal the font size of every terminal (Settings → Terminal → **Font Size**), in the AI panel the size of its conversation and input (Settings → Appearance → AI Panel → **Text Size**), and anywhere else the zoom of the whole window (Settings → Appearance → **Zoom**). Ctrl+wheel over a terminal changes its font size, also while a program there reads the mouse; it changes nothing else. A short label in the middle of what changed shows the new size.
 
 | Action | Windows / Linux | macOS |
 |---|---|---|
@@ -53,8 +55,8 @@ The default sizes are 100% for the window and 13 px for the terminal and the AI 
 | SFTP panel | Up / Down select, Shift+Up / Down select the rows in between, Ctrl+A (⌘A) selects all, Esc selects none, Enter opens a folder or downloads the selected files, F2 renames, Delete (⌘⌫) deletes the selected rows, Backspace goes to the parent folder |
 | AI panel | Enter sends, or queues the message while a turn runs; Ctrl+Enter (⌘↩) sends at once, stopping a running turn; Alt+Enter (⌥↩) asks a side question; Shift+Enter adds a line; Up in the empty box edits the queued message; Esc stops a running turn, then sends the queued message |
 | Settings | Esc closes the window (a dialog or menu inside it takes Esc first); Left / Right switch tabs when the tab bar has focus |
-| Tab bar | Middle-click a terminal tab to close it |
+| Sessions in the sidebar | Up / Down switch sessions; a middle click closes one |
 
 ## Not available
 
-There are no user-defined shortcuts and no shortcut to switch to tab number N.
+There are no user-defined shortcuts and no shortcut to switch to session number N.

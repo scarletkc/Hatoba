@@ -881,7 +881,7 @@ export default defineMessages({
     "sync.type.group": "グループ",
     "sync.type.key": "鍵",
     "sync.type.known_host": "既知のホスト",
-    "sync.type.forward": "ポートフォワーディング",
+    "sync.type.forward": "ポート転送",
     "sync.type.snippet": "スニペット",
     "sync.type.proxy": "プロキシ",
     "sync.type.settings": "設定",

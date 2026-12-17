@@ -7,7 +7,7 @@
 
 use crate::error::AiError;
 
-/// A line longer than this without a line end is refused (a hostile server must not exhaust
+/// A line or accumulated event larger than this is refused (a hostile server must not exhaust
 /// memory).
 const MAX_LINE: usize = 32 * 1024 * 1024;
 
@@ -17,7 +17,7 @@ pub(crate) struct SseEvent {
     pub data: String,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct SseParser {
     buf: Vec<u8>,
     /// The first `scanned` bytes of `buf` are known to hold no line end, so the next chunk is
@@ -27,11 +27,29 @@ pub(crate) struct SseParser {
     pending_cr: bool,
     event: Option<String>,
     data: Option<String>,
+    max_bytes: usize,
+}
+
+impl Default for SseParser {
+    fn default() -> Self {
+        Self::with_limit(MAX_LINE)
+    }
 }
 
 impl SseParser {
     pub(crate) fn new() -> Self {
         Self::default()
+    }
+
+    fn with_limit(max_bytes: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            scanned: 0,
+            pending_cr: false,
+            event: None,
+            data: None,
+            max_bytes,
+        }
     }
 
     pub(crate) fn push(&mut self, chunk: &[u8], out: &mut Vec<SseEvent>) -> Result<(), AiError> {
@@ -50,6 +68,9 @@ impl SseParser {
             .position(|&b| b == b'\n' || b == b'\r')
         {
             let end = scan_from + rel;
+            if end - start > self.max_bytes {
+                return Err(AiError::Protocol("a stream line is too long".into()));
+            }
             let line = String::from_utf8_lossy(&self.buf[start..end]).into_owned();
             let mut next = end + 1;
             if self.buf[end] == b'\r' {
@@ -59,35 +80,39 @@ impl SseParser {
                     None => self.pending_cr = true,
                 }
             }
-            self.line(&line, out);
+            self.line(&line, out)?;
             start = next;
             scan_from = next;
         }
         self.buf.drain(..start);
         self.scanned = self.buf.len();
-        if self.buf.len() > MAX_LINE {
+        if self.buf.len() > self.max_bytes {
             return Err(AiError::Protocol("a stream line is too long".into()));
         }
         Ok(())
     }
 
-    pub(crate) fn finish(&mut self, out: &mut Vec<SseEvent>) {
+    pub(crate) fn finish(&mut self, out: &mut Vec<SseEvent>) -> Result<(), AiError> {
         if !self.buf.is_empty() {
+            if self.buf.len() > self.max_bytes {
+                return Err(AiError::Protocol("a stream line is too long".into()));
+            }
             let line = String::from_utf8_lossy(&self.buf).into_owned();
             self.buf.clear();
             self.scanned = 0;
-            self.line(&line, out);
+            self.line(&line, out)?;
         }
         self.dispatch(out);
+        Ok(())
     }
 
-    fn line(&mut self, line: &str, out: &mut Vec<SseEvent>) {
+    fn line(&mut self, line: &str, out: &mut Vec<SseEvent>) -> Result<(), AiError> {
         if line.is_empty() {
             self.dispatch(out);
-            return;
+            return Ok(());
         }
         if line.starts_with(':') {
-            return;
+            return Ok(());
         }
         let (field, value) = match line.split_once(':') {
             Some((field, value)) => (field, value.strip_prefix(' ').unwrap_or(value)),
@@ -96,14 +121,28 @@ impl SseParser {
         match field {
             "data" => match &mut self.data {
                 Some(data) => {
+                    if data.len().saturating_add(1).saturating_add(value.len()) > self.max_bytes {
+                        return Err(AiError::Protocol("a stream event is too large".into()));
+                    }
                     data.push('\n');
                     data.push_str(value);
                 }
-                None => self.data = Some(value.to_owned()),
+                None => {
+                    if value.len() > self.max_bytes {
+                        return Err(AiError::Protocol("a stream event is too large".into()));
+                    }
+                    self.data = Some(value.to_owned());
+                }
             },
-            "event" => self.event = Some(value.to_owned()),
+            "event" => {
+                if value.len() > self.max_bytes {
+                    return Err(AiError::Protocol("a stream event is too large".into()));
+                }
+                self.event = Some(value.to_owned());
+            }
             _ => {}
         }
+        Ok(())
     }
 
     fn dispatch(&mut self, out: &mut Vec<SseEvent>) {
@@ -124,7 +163,7 @@ mod tests {
         for chunk in chunks {
             parser.push(chunk, &mut out).unwrap();
         }
-        parser.finish(&mut out);
+        parser.finish(&mut out).unwrap();
         out
     }
 
@@ -178,7 +217,7 @@ mod tests {
                 assert_eq!(parser.scanned, parser.buf.len());
             }
         }
-        parser.finish(&mut out);
+        parser.finish(&mut out).unwrap();
         assert_eq!(out, vec![ev(None, &payload)]);
         assert!(parser.buf.is_empty());
         assert_eq!(parser.scanned, 0);
@@ -206,5 +245,39 @@ mod tests {
         assert_eq!(parse_all(&[b"data: tail"]), vec![ev(None, "tail")]);
         assert_eq!(parse_all(&[b"event: x\n\n"]), Vec::<SseEvent>::new());
         assert_eq!(parse_all(&[b"data\n\n"]), vec![ev(None, "")]);
+    }
+
+    #[test]
+    fn rejects_oversized_multiline_events_and_lines() {
+        // Many short data lines without a blank line must not grow an event past the cap.
+        let mut parser = SseParser::with_limit(32);
+        let mut out = Vec::new();
+        parser.push(b"data: 1234567890\n", &mut out).unwrap();
+        parser.push(b"data: 1234567890\n", &mut out).unwrap();
+        let err = parser.push(b"data: 123456789012\n", &mut out).unwrap_err();
+        assert_eq!(err, AiError::Protocol("a stream event is too large".into()));
+
+        // A single terminated line longer than the cap is rejected before allocating it.
+        let mut parser = SseParser::with_limit(16);
+        let err = parser
+            .push(b"data: 12345678901234567890\n", &mut out)
+            .unwrap_err();
+        assert_eq!(err, AiError::Protocol("a stream line is too long".into()));
+
+        // Unterminated data flushed by finish() enforces the accumulated event cap too.
+        let mut parser = SseParser::with_limit(16);
+        parser.push(b"data: 1234567890\n", &mut out).unwrap();
+        parser.push(b"data: 123456789", &mut out).unwrap();
+        let err = parser.finish(&mut out).unwrap_err();
+        assert_eq!(err, AiError::Protocol("a stream event is too large".into()));
+
+        // Separate events within the cap succeed across dispatches.
+        let mut parser = SseParser::with_limit(20);
+        let mut out = Vec::new();
+        parser
+            .push(b"data: 1234567890\n\ndata: 1234567890\n\n", &mut out)
+            .unwrap();
+        parser.finish(&mut out).unwrap();
+        assert_eq!(out, vec![ev(None, "1234567890"), ev(None, "1234567890")]);
     }
 }

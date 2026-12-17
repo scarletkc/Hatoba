@@ -282,11 +282,11 @@ impl AiEntry {
 /// with its id stored after it that no earlier call took, so a server that reuses call ids across
 /// responses is handled; such an id is listed once per unanswered call.
 #[must_use]
-pub fn fix_up_missing_results(entries: &[AiEntry]) -> Vec<String> {
+pub fn fix_up_missing_results<E: std::borrow::Borrow<AiEntry>>(entries: &[E]) -> Vec<String> {
     let pairs = pair_results(entries);
     let mut missing = Vec::new();
     for (i, entry) in entries.iter().enumerate() {
-        if let EntryBody::Assistant(a) = &entry.body {
+        if let EntryBody::Assistant(a) = &entry.borrow().body {
             for (c, call) in a.tool_calls.iter().enumerate() {
                 if !pairs.contains_key(&(i, c)) {
                     missing.push(call.id.clone());
@@ -298,10 +298,12 @@ pub fn fix_up_missing_results(entries: &[AiEntry]) -> Vec<String> {
 }
 
 #[must_use]
-pub fn pair_results(entries: &[AiEntry]) -> HashMap<(usize, usize), usize> {
+pub fn pair_results<E: std::borrow::Borrow<AiEntry>>(
+    entries: &[E],
+) -> HashMap<(usize, usize), usize> {
     let mut results: HashMap<&str, VecDeque<usize>> = HashMap::new();
     for (i, entry) in entries.iter().enumerate() {
-        if let EntryBody::Tool { tool_call_id, .. } = &entry.body {
+        if let EntryBody::Tool { tool_call_id, .. } = &entry.borrow().body {
             results
                 .entry(tool_call_id.as_str())
                 .or_default()
@@ -310,7 +312,7 @@ pub fn pair_results(entries: &[AiEntry]) -> HashMap<(usize, usize), usize> {
     }
     let mut pairs = HashMap::new();
     for (i, entry) in entries.iter().enumerate() {
-        let EntryBody::Assistant(a) = &entry.body else {
+        let EntryBody::Assistant(a) = &entry.borrow().body else {
             continue;
         };
         for (c, call) in a.tool_calls.iter().enumerate() {

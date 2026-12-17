@@ -6,21 +6,21 @@ const DRAG_THRESHOLD = 4;
 const slideMs = () => motion("--motion-fast").duration;
 
 export interface Slot {
-  left: number;
-  width: number;
+  top: number;
+  height: number;
 }
 
 /**
- * Edges rather than its middle, so a wide tab held against the end of the strip still passes a narrow
- * last tab.
+ * Edges rather than its middle, so a tall row held against the end of the list still passes a short
+ * last row.
  */
-export function dropIndex(slots: Slot[], from: number, left: number): number {
-  const right = left + slots[from].width;
+export function dropIndex(slots: Slot[], from: number, top: number): number {
+  const bottom = top + slots[from].height;
   let index = from;
   slots.forEach((slot, i) => {
-    const middle = slot.left + slot.width / 2;
-    if (i > from && right > middle) index++;
-    if (i < from && left < middle) index--;
+    const middle = slot.top + slot.height / 2;
+    if (i > from && bottom > middle) index++;
+    if (i < from && top < middle) index--;
   });
   return index;
 }
@@ -35,19 +35,19 @@ interface Drag {
   id: string;
   el: HTMLElement;
   pointerId: number;
-  startX: number;
+  startY: number;
   started: boolean;
   items: HTMLElement[];
   ids: string[];
   slots: Slot[];
   from: number;
   to: number;
-  dx: number;
+  dy: number;
   step: number;
 }
 
-function translate(el: HTMLElement, dx: number) {
-  el.style.transform = dx ? `translateX(${dx}px)` : "";
+function translate(el: HTMLElement, dy: number) {
+  el.style.transform = dy ? `translateY(${dy}px)` : "";
 }
 
 /** The click that ends a drag lands on what was dragged, or beside it; it must not act. */
@@ -62,12 +62,12 @@ export function swallowClick() {
 
 /**
  * It takes no part in HTML drag and drop, which Tauri's file drop takes over on Windows. As in
- * browsers, pressing a tab brings it to the front, so the drag measures the tabs as they show with it
- * in front.
+ * browsers, pressing a session brings it to the front, so the drag measures the rows as they show
+ * with it in front. The rows are measured once, so scrolling the list ends the drag.
  */
 export class TabDrag {
   private drag: Drag | null = null;
-  private landing: { el: HTMLElement; items: HTMLElement[]; left: number } | null = null;
+  private landing: { el: HTMLElement; items: HTMLElement[]; top: number } | null = null;
   private slide: { els: HTMLElement[]; timer: number } | null = null;
 
   down = (e: ReactPointerEvent<HTMLElement>, id: string) => {
@@ -79,14 +79,14 @@ export class TabDrag {
       id,
       el: e.currentTarget,
       pointerId: e.pointerId,
-      startX: e.clientX,
+      startY: e.clientY,
       started: false,
       items: [],
       ids: [],
       slots: [],
       from: 0,
       to: 0,
-      dx: 0,
+      dy: 0,
       step: 0,
     };
     window.addEventListener("pointermove", this.move);
@@ -94,6 +94,7 @@ export class TabDrag {
     window.addEventListener("pointercancel", this.cancel);
     window.addEventListener("keydown", this.key, true);
     window.addEventListener("blur", this.cancel);
+    window.addEventListener("scroll", this.scrolled, true);
   };
 
   rendered(tabs: SessionTab[]) {
@@ -107,15 +108,15 @@ export class TabDrag {
       item.style.transition = "";
       translate(item, 0);
     }
-    this.slideHome(landing.el, landing.left - landing.el.getBoundingClientRect().left, []);
+    this.slideHome(landing.el, landing.top - landing.el.getBoundingClientRect().top, []);
   }
 
   private move = (e: PointerEvent) => {
     const d = this.drag;
     if (!d || e.pointerId !== d.pointerId) return;
-    const dx = e.clientX - d.startX;
+    const dy = e.clientY - d.startY;
     if (!d.started) {
-      if (Math.abs(dx) < DRAG_THRESHOLD) return;
+      if (Math.abs(dy) < DRAG_THRESHOLD) return;
       if (!this.start(d)) {
         this.cancel();
         return;
@@ -123,12 +124,12 @@ export class TabDrag {
     }
     const { slots, from } = d;
     const last = slots[slots.length - 1];
-    d.dx = Math.min(
-      Math.max(dx, slots[0].left - slots[from].left),
-      last.left + last.width - slots[from].left - slots[from].width,
+    d.dy = Math.min(
+      Math.max(dy, slots[0].top - slots[from].top),
+      last.top + last.height - slots[from].top - slots[from].height,
     );
-    translate(d.el, d.dx);
-    const to = dropIndex(slots, from, slots[from].left + d.dx);
+    translate(d.el, d.dy);
+    const to = dropIndex(slots, from, slots[from].top + d.dy);
     if (to === d.to) return;
     d.to = to;
     d.items.forEach((item, i) => {
@@ -138,17 +139,17 @@ export class TabDrag {
 
   private start(d: Drag): boolean {
     this.endSlide();
-    const strip = d.el.parentElement;
-    if (!strip) return false;
-    d.items = Array.from(strip.querySelectorAll<HTMLElement>(":scope > [data-tab-id]"));
+    const list = d.el.parentElement;
+    if (!list) return false;
+    d.items = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-tab-id]"));
     if (!d.items.includes(d.el)) return false;
     d.ids = d.items.map((item) => item.dataset.tabId!);
     d.slots = d.items.map((item) => {
       const r = item.getBoundingClientRect();
-      return { left: r.left, width: r.width };
+      return { top: r.top, height: r.height };
     });
     d.from = d.to = d.items.indexOf(d.el);
-    d.step = d.slots[d.from].width + (parseFloat(getComputedStyle(strip).columnGap) || 0);
+    d.step = d.slots[d.from].height + (parseFloat(getComputedStyle(list).rowGap) || 0);
     d.started = true;
     d.el.dataset.dragging = "";
     const ms = slideMs();
@@ -173,8 +174,13 @@ export class TabDrag {
       this.putBack(d);
       return;
     }
-    // The tabs stay where they show until the store's order is on screen (`rendered`).
-    this.landing = { el: d.el, items: d.items, left: d.slots[d.from].left + d.dx };
+    // The rows stay where they show until the store's order is on screen (`rendered`).
+    this.landing = { el: d.el, items: d.items, top: d.slots[d.from].top + d.dy };
+  };
+
+  private scrolled = (e: Event) => {
+    const d = this.drag;
+    if (d?.started && e.target instanceof Node && e.target.contains(d.el)) this.cancel();
   };
 
   private key = (e: KeyboardEvent) => {
@@ -204,18 +210,19 @@ export class TabDrag {
     window.removeEventListener("pointercancel", this.cancel);
     window.removeEventListener("keydown", this.key, true);
     window.removeEventListener("blur", this.cancel);
+    window.removeEventListener("scroll", this.scrolled, true);
   }
 
   private putBack(d: Drag) {
     const others = d.items.filter((item) => item !== d.el);
     for (const item of others) translate(item, 0);
-    this.slideHome(d.el, d.dx, others);
+    this.slideHome(d.el, d.dy, others);
   }
 
-  private slideHome(el: HTMLElement, dx: number, others: HTMLElement[]) {
+  private slideHome(el: HTMLElement, dy: number, others: HTMLElement[]) {
     el.style.transition = "none";
-    translate(el, dx);
-    void el.offsetWidth; // Starts the slide from `dx`.
+    translate(el, dy);
+    void el.offsetHeight; // Starts the slide from `dy`.
     const ms = slideMs();
     el.style.transition = `transform ${ms}ms var(--ease-out)`;
     translate(el, 0);

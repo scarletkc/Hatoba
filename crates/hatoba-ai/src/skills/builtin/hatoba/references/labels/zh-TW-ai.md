@@ -18,7 +18,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Right-Click in Terminal | 終端機中的右鍵 |
 | Show context menu | 顯示選單 |
 
-### One conversation per tab
+### One conversation per session
 
 | en | zh-TW |
 |---|---|

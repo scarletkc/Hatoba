@@ -1,296 +1,97 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
-import { Icon, Menu, useMenu, type MenuEntry } from "@hatoba/ui";
+import type { MouseEvent, PointerEvent } from "react";
+import { Icon } from "@hatoba/ui";
 import { AiPanelButton } from "@/features/ai/AiPanelButton";
-import { tabActivity, useAi } from "@/features/ai/store";
 import { useT } from "@/i18n";
-import type { LocalShellKind, LocalShellView } from "@/ipc/types";
-import { OsIcon } from "@/lib/OsIcon";
 import { shortcutLabel } from "@/lib/platform";
-import { cx } from "@/lib/cx";
-import { motion } from "@/lib/motion";
-import { openLocalTerminal } from "@/session/connect";
-import { loadLocalShells, preferredShell, shellName } from "@/session/localShells";
-import { getSession } from "@/session/session";
-import { useVaultData } from "./data";
+import { canGoBack, canGoForward, goBack, goForward, useHistory } from "./history";
+import { openOrder, sameTitleNumbers } from "./SessionList";
+import { leavePeek, peekFromToggle, toggleSidebar, useSidebar, useSidebarMode } from "./sidebarLayout";
 import { useApp } from "./store";
-import { useTabDrag } from "./tabDrag";
-import { useTabs, type TabStatus } from "./tabs";
-import { useOfferedUpdate } from "./update";
+import { useTabs } from "./tabs";
 import { WindowControls } from "./WindowChrome";
 import s from "./TitleBar.module.css";
 
-export function TitlebarDrag({ className, children }: { className?: string; children?: ReactNode }) {
+// A press leaves the focus where it is, in the terminal or a page's field.
+const keepFocus = (e: MouseEvent) => e.preventDefault();
+
+// A tap would show the peek just before it toggles.
+const peekOnHover = (e: PointerEvent) => {
+  if (e.pointerType === "mouse") peekFromToggle();
+};
+
+/** Tauri drags the window only from an element that has data-tauri-drag-region itself, not from its children. */
+export function TitleBar() {
+  const t = useT();
+  const platform = useApp((st) => st.info.platform);
+  const sidebar = useSidebarMode();
+  // A peek is only a preview: the toggle still shows the sidebar for good.
+  const peek = useSidebar((st) => st.peek);
+  const shown = sidebar !== "hidden" && !peek;
+  const back = useHistory(canGoBack);
+  const forward = useHistory(canGoForward);
+  const hint = (label: string, win: string, mac: string) => `${label} (${shortcutLabel(platform, win, mac)})`;
+  const sidebarLabel = hint(t(shown ? "sidebar.hide" : "sidebar.show"), "Ctrl+Shift+S", "⌃⌘S");
+  const backLabel = hint(t("nav.back"), "Alt+←", "⌘[");
+  const forwardLabel = hint(t("nav.forward"), "Alt+→", "⌘]");
   return (
-    <div className={className} data-tauri-drag-region>
-      {children}
+    <div className={s.bar} data-sidebar={sidebar} data-tauri-drag-region>
+      <div className={s.nav} data-tauri-drag-region>
+        <button
+          type="button"
+          className={s.navButton}
+          title={sidebarLabel}
+          aria-label={sidebarLabel}
+          aria-expanded={shown}
+          // The overlay closes on a press outside it, but not on this one, which closes it itself.
+          data-sidebar-toggle
+          onMouseDown={keepFocus}
+          onPointerEnter={peekOnHover}
+          onPointerLeave={leavePeek}
+          onClick={toggleSidebar}
+        >
+          <Icon name="sidebar-simple" size={18} />
+        </button>
+        <button
+          type="button"
+          className={s.navButton}
+          title={backLabel}
+          aria-label={backLabel}
+          disabled={!back}
+          onMouseDown={keepFocus}
+          onClick={goBack}
+        >
+          <Icon name="arrow-left" size={18} />
+        </button>
+        <button
+          type="button"
+          className={s.navButton}
+          title={forwardLabel}
+          aria-label={forwardLabel}
+          disabled={!forward}
+          onMouseDown={keepFocus}
+          onClick={goForward}
+        >
+          <Icon name="arrow-right" size={18} />
+        </button>
+      </div>
+      <ViewTitle />
+      <AiPanelButton className={s.aiButton} activeClassName={s.aiButtonOn} dotClassName={s.aiDot} />
+      <WindowControls />
     </div>
   );
 }
 
-const STATUS_DOT: Record<TabStatus, string> = {
-  connecting: "var(--orange)",
-  connected: "var(--green)",
-  failed: "var(--red)",
-  disconnected: "var(--fg3)",
-};
-
-function TabOsIcon({
-  hostId,
-  local,
-  telnet,
-  status,
-}: {
-  hostId: string | null;
-  local: boolean;
-  telnet: boolean;
-  status: TabStatus;
-}) {
-  const os = useVaultData((st) => (hostId ? (st.hosts.find((h) => h.id === hostId)?.os ?? null) : null));
-  return (
-    <OsIcon os={os} badge={STATUS_DOT[status]} icon={local ? "terminal-window" : telnet ? "network" : undefined} />
-  );
-}
-
-const SHELL_ICON: Record<LocalShellKind, string> = {
-  unix: "terminal-window",
-  powershell: "terminal-window",
-  cmd: "terminal",
-  git_bash: "git-branch",
-  wsl: "linux-logo",
-};
-
-/** Read again each time it opens so a shell installed meanwhile shows up. */
-function useLocalMenu(onNewTab: () => void) {
-  const t = useT();
-  const menu = useMenu();
-  const platform = useApp((st) => st.info.platform);
-  const preferred = useApp((st) => st.prefs.local_shell);
-  const [shells, setShells] = useState<LocalShellView[] | null>(null);
-  const open = (button: HTMLElement) => {
-    menu.openBelow(button);
-    setShells(null);
-    void loadLocalShells()
-      .then(setShells)
-      .catch(() => setShells([]));
-  };
-  const first = shells ? preferredShell(shells, preferred) : undefined;
-  const entries: MenuEntry[] = [
-    { kind: "header", label: t("terminal.local.title") },
-    ...(shells === null
-      ? [{ label: t("terminal.local.loading"), disabled: true, onSelect: () => {} }]
-      : shells.length === 0
-        ? [{ label: t("terminal.local.noShell"), disabled: true, onSelect: () => {} }]
-        : shells.map((shell) => ({
-            label: shellName(shell, t),
-            icon: SHELL_ICON[shell.kind],
-            hint: shell.id === first?.id ? shortcutLabel(platform, "Ctrl+Shift+`", "⌃⇧`") : undefined,
-            onSelect: () => void openLocalTerminal(shell),
-          }))),
-    { kind: "separator" },
-    {
-      label: t("tabs.hosts"),
-      icon: "hard-drives",
-      hint: shortcutLabel(platform, "Ctrl+Shift+T", "⌘T"),
-      onSelect: onNewTab,
-    },
-  ];
-  return { menu, open, entries };
-}
-
-function AiActivity({ slotId }: { slotId: string }) {
-  const t = useT();
-  const activity = useAi((st) => tabActivity(st, slotId));
-  if (activity === "idle") return null;
-  const label = t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning");
-  return (
-    <span
-      className={cx(s.tabAi, activity === "waiting" ? s.tabAiWaiting : s.tabAiRunning)}
-      title={label}
-      aria-label={label}
-      role="img"
-    >
-      <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} />
-    </span>
-  );
-}
-
-/** The label, with a hidden copy at the selected weight that keeps the tab's width. */
-function TabLabel({ text }: { text: string }) {
-  return (
-    <span className={s.tabLabel} data-label={text}>
-      <span>{text}</span>
-    </span>
-  );
-}
-
 /**
- * A session's tab opens out from nothing as it is added, pushing the buttons after it along. Played
- * from script, not a CSS animation: React moves a tab's element when the tabs are reordered, and
- * that would play a CSS animation again.
+ * The session on show, with the number its row has when sessions share a title. A page has a heading of
+ * its own, which the title row would only repeat.
  */
-function useOpenNewTabs(list: RefObject<HTMLDivElement | null>, tabs: { id: string }[]) {
-  const known = useRef<Set<string> | null>(null);
-  useLayoutEffect(() => {
-    const ids = tabs.map((tab) => tab.id);
-    const before = known.current;
-    known.current = new Set(ids);
-    // The tabs there when the bar first shows are not new.
-    if (!before || !list.current) return;
-    const { duration, easing } = motion("--motion-base");
-    if (!duration) return;
-    for (const id of ids) {
-      if (before.has(id)) continue;
-      const el = list.current.querySelector<HTMLElement>(`[data-tab-id="${CSS.escape(id)}"]`);
-      el?.animate?.(
-        [
-          { maxWidth: "0px", opacity: 0 },
-          { maxWidth: "200px", opacity: 1 },
-        ],
-        { duration, easing },
-      );
-    }
-  }, [list, tabs]);
-}
-
-/** Lock stays farthest from the AI button and the window controls, as it can end every session. */
-function AppButtons() {
-  const t = useT();
-  const platform = useApp((st) => st.info.platform);
-  const updateAvailable = useOfferedUpdate() !== null;
-  const lockLabel = `${t("sidebar.lock")} (${shortcutLabel(platform, "Ctrl+Shift+L", "⌘L")})`;
-  const settingsLabel = `${updateAvailable ? t("sidebar.settingsUpdate") : t("sidebar.settings")} (${shortcutLabel(platform, "Ctrl+,", "⌘,")})`;
+function ViewTitle() {
+  const session = useTabs((st) => st.tabs.find((tab) => tab.id === st.active));
+  const number = useTabs((st) => (session ? sameTitleNumbers(st.tabs, openOrder(st.tabs)).get(session.id) : undefined));
   return (
-    <>
-      <button
-        type="button"
-        className={s.barButton}
-        title={lockLabel}
-        aria-label={lockLabel}
-        onClick={() => void useApp.getState().lock()}
-      >
-        <Icon name="lock-simple" size={16} />
-      </button>
-      <button
-        type="button"
-        className={s.barButton}
-        title={settingsLabel}
-        aria-label={settingsLabel}
-        onClick={() => useApp.getState().openSettings(true, updateAvailable ? "about" : undefined)}
-      >
-        <Icon name="gear-six" size={16} />
-        {updateAvailable && <span className={s.updateDot} />}
-      </button>
-    </>
-  );
-}
-
-export function TabBar({ onNewTab, onCloseTab }: { onNewTab: () => void; onCloseTab: (id: string) => void }) {
-  const t = useT();
-  const { tabs, active, activate } = useTabs();
-  const local = useLocalMenu(onNewTab);
-  const drag = useTabDrag(tabs);
-  const list = useRef<HTMLDivElement>(null);
-  useOpenNewTabs(list, tabs);
-
-  const onTabKey = (e: KeyboardEvent) => {
-    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-    e.preventDefault();
-    const ids = ["home", ...tabs.map((tab) => tab.id)];
-    const i = ids.indexOf(active);
-    const next = ids[(i + (e.key === "ArrowRight" ? 1 : ids.length - 1)) % ids.length];
-    activate(next);
-    // After the tab's terminal took the focus as it showed. The tabs are in the order of `ids`.
-    requestAnimationFrame(() =>
-      list.current?.querySelectorAll<HTMLElement>(':scope > [role="tab"]')[ids.indexOf(next)]?.focus(),
-    );
-  };
-
-  return (
-    <div className={s.tabbar} data-tauri-drag-region>
-      <div ref={list} className={s.tabs} role="tablist" onKeyDown={onTabKey}>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={active === "home"}
-          aria-label={t("tabs.home")}
-          title={t("tabs.home")}
-          tabIndex={active === "home" ? 0 : -1}
-          className={cx(s.tab, s.homeTab, active === "home" && s.tabActive)}
-          // A press leaves the focus where it is, as with browser tabs; a session tab gives it to its terminal.
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => activate("home")}
-        >
-          <Icon name="house" className={s.tabIcon} />
-          <AiActivity slotId="home" />
-        </button>
-        {tabs.length > 0 && <span className={s.sep} />}
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            data-tab-id={tab.id}
-            aria-selected={active === tab.id}
-            tabIndex={active === tab.id ? 0 : -1}
-            className={cx(s.tab, active === tab.id && s.tabActive)}
-            onPointerDown={(e) => drag.down(e, tab.id)}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => {
-              activate(tab.id);
-              // Typing goes to the terminal, even after a click on the tab already selected or Enter on it.
-              getSession(tab.id)?.focus();
-            }}
-            onAuxClick={(e) => {
-              if (e.button === 1) onCloseTab(tab.id);
-            }}
-            title={tab.title}
-          >
-            <TabOsIcon hostId={tab.hostId} local={!!tab.local} telnet={!!tab.telnet} status={tab.status} />
-            <TabLabel text={tab.title} />
-            <AiActivity slotId={tab.id} />
-            <span
-              role="button"
-              tabIndex={-1}
-              aria-label={t("tabs.close")}
-              title={t("tabs.close")}
-              className={s.tabClose}
-              onClick={(e) => {
-                e.stopPropagation();
-                onCloseTab(tab.id);
-              }}
-            >
-              <Icon name="x" />
-            </span>
-          </button>
-        ))}
-      </div>
-      <button
-        type="button"
-        className={s.newTab}
-        title={t("tabs.newTab")}
-        aria-label={t("tabs.newTab")}
-        onClick={onNewTab}
-      >
-        <Icon name="plus" />
-      </button>
-      <button
-        type="button"
-        className={cx(s.newTab, s.newTabMenu)}
-        title={t("tabs.newMenu")}
-        aria-label={t("tabs.newMenu")}
-        aria-haspopup="menu"
-        aria-expanded={!!local.menu.anchor}
-        onClick={(e) => local.open(e.currentTarget)}
-      >
-        <Icon name="caret-down" size={12} />
-      </button>
-      {local.menu.anchor && (
-        <Menu anchor={local.menu.anchor} entries={local.entries} onClose={local.menu.close} minWidth={220} />
-      )}
-      <div className={s.drag} data-tauri-drag-region />
-      <AppButtons />
-      <AiPanelButton className={s.aiButton} activeClassName={s.aiButtonOn} dotClassName={s.aiDot} />
-      <WindowControls />
+    <div className={s.title} data-tauri-drag-region>
+      {session?.title}
+      {number && <span className={s.number}> {number}</span>}
     </div>
   );
 }

@@ -418,6 +418,9 @@ impl Fixture {
         Entries::load(&lock(&self.vault), conversation_id)
             .unwrap()
             .list
+            .into_iter()
+            .map(|e| (*e).clone())
+            .collect()
     }
 
     fn detail(&self, conversation_id: &str) -> AiConversationDetail {

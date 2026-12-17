@@ -2,14 +2,14 @@
 
 ## The hosts page
 
-**Hosts** in the rail opens it. A host is one saved SSH or Telnet destination, in at most one group (groups have one level), with any number of free-text tags.
+**Hosts** in the sidebar opens it. A host is one saved SSH or Telnet destination, in at most one group (groups have one level), with any number of free-text tags.
 
 - The header has a search box (fuzzy match on name, address, username and tags; Ctrl+Shift+K or ⌘⇧K), **Import**, and **New Host**, with **New Group** under the arrow beside it.
 - Under it: **Favorites**, **Tags** (hosts with every tag picked; × removes a tag), the sort order, **Resource Usage** (`references/resource-usage.md`) and **List** or **Cards**, which this device keeps.
 - Group buttons above the hosts open a group; **Hosts** before its name goes back. Its **…** (or a right-click on its button) has **Rename Group** and **Delete Group**, which keeps the hosts.
 - A row or card shows the name, `user@address:port` (`telnet address:port` for Telnet), tags, and the last connection; a row also the jump host. The dot is green when the host is connected or answers a TCP probe, grey otherwise; **Failed** (red): the last attempt this launch failed.
-- To connect: double-click, select and press Enter, or click **Connect**. Arrow keys move the selection; typing searches. A host can be open in several tabs. Right-click for its menu.
-- Ctrl+click (⌘-click on macOS), Shift+click or a box dragged from beside the hosts selects several; a click beside the rows selects none. The right-click menu of several has **Connect** (a tab each), **Add to Favorites** or **Remove from Favorites**, and **Delete**, for all of them.
+- To connect: double-click, select and press Enter, or click **Connect**. Arrow keys move the selection; typing searches. A host can be open in several sessions. Right-click for its menu.
+- Ctrl+click (⌘-click on macOS), Shift+click or a box dragged from beside the hosts selects several; a click beside the rows selects none. The right-click menu of several has **Connect** (a session each), **Add to Favorites** or **Remove from Favorites**, and **Delete**, for all of them.
 - Dragging hosts, or Alt+↑/↓ (⌥↑/↓), moves them and sorts the page by **Custom**, which syncs.
 
 Other labels: **Search hosts or ssh user@host**, **Sort by**, **Recent**, **Name**, **Address**, **Last Connected**, **Duplicate**, **Copy Address**, **Clear Filters**.
@@ -25,7 +25,7 @@ Typing `user@host[:port]` or an ssh command such as `ssh -p 2222 deploy@203.0.11
 - Without a username, this computer's username is used, as with `ssh`.
 - It connects through this device's default proxy, if Settings → Proxies has one.
 - Sign-in works like the `ssh` command: the SSH agent first, then the server's own prompts, or a password dialog (also when those fail) whose password is never saved. Saved keys are not tried. A server that hangs up after rejecting too many agent keys is connected to again without the agent. The host key is checked as for any host (trust it on first use; it syncs).
-- The tab is titled `user@host`. Port forwarding is not offered, and **More actions** has **Save as Host**, which opens the host editor filled in with the address, port and user. Once the host is saved, **Reconnect** connects the tab as that host.
+- The session is titled `user@host`. Port forwarding is not offered, and **More actions** has **Save as Host**, which opens the host editor filled in with the address, port and user. Once the host is saved, **Reconnect** connects the session as that host.
 - Targets that connected are kept as **Recent** on this device only (at most 8, no passwords, never synced). With the search box empty and focused, they show under it (**Recent Quick Connections**); while typing, matching ones show as extra **Connect** rows. The × button removes one.
 
 Other labels: **Not saved**, **Remove from Recent**, **Username**.
@@ -55,14 +55,14 @@ Other labels: **Select All**, **Select None**.
 
 ## The host editor
 
-**New Host**, **Edit** in the row menu, or **Edit Host** (a terminal tab's **More actions**, or the connection-failed card) opens the editor on the home tab. **Save** (or Ctrl+S, or Enter in a text field) saves, **Cancel** or the back arrow leaves, and Esc leaves an untouched form. The star in the header toggles the favorite. The address is required (it is the default name), and the port must be 1 to 65535. A Telnet host's editor: `references/terminal.md`.
+**New Host**, **Edit** in the row menu, or **Edit Host** (a session's **More actions**, or the connection-failed card) opens the editor. **Save** (or Ctrl+S, or Enter in a text field) saves, **Cancel** or the back arrow leaves, and Esc leaves an untouched form. The star in the header toggles the favorite. The address is required (it is the default name), and the port must be 1 to 65535. A Telnet host's editor: `references/terminal.md`.
 
 Other labels: **Username**, **Organization & Network**.
 
 - **Test Connection** connects with the form's values (saved or not), authenticates, checks the host key (you may be asked to trust it), shows the latency, and disconnects, without saving the host.
 - **Delete Host** is at the bottom of the editor for an existing host.
 - **Notes** are for you only. **AI Notes** go to the AI assistant in every request of a conversation on the host; see `references/ai-instructions.md`.
-- A host's port forwards are on the **Port Forwarding** page (**Forwards** in the navigation rail), not in the editor; see `references/port-forwarding.md`.
+- A host's port forwards are on the **Port Forwarding** page, not in the editor; see `references/port-forwarding.md`.
 - **Environment Variables** are sent to the server when a terminal opens; see Environment variables below.
 
 ## Authentication methods
@@ -78,7 +78,7 @@ Other labels: **Username**, **Organization & Network**.
 
 ## Jump host
 
-**Jump Host** (ProxyJump) routes the connection through another saved host. The list leaves out the host itself, and a loop of jump hosts is rejected. A jump host can have its own jump host. Each hop uses its own saved settings, and a jump host must use a saved password, a key with its passphrase saved, or **SSH Agent**. The status bar of the tab shows "via" and the jump host's name.
+**Jump Host** (ProxyJump) routes the connection through another saved host. The list leaves out the host itself, and a loop of jump hosts is rejected. A jump host can have its own jump host. Each hop uses its own saved settings, and a jump host must use a saved password, a key with its passphrase saved, or **SSH Agent**. The session's status bar shows "via" and the jump host's name.
 
 ## Proxy
 
@@ -101,11 +101,11 @@ With a jump host, the jump host's own choice applies and the picker is disabled.
 
 ## Connecting, host keys and prompts
 
-A connection opens a new terminal tab (orange dot while connecting) and times out after 15 seconds. Dialogs that can appear:
+A connection opens a new session (orange dot while connecting) and times out after 15 seconds. Dialogs that can appear:
 
 - First connection to a server: compare the shown fingerprint with the administrator's, then **Trust and Connect** (saved to the vault and synced) or **Cancel**.
 - **New host key for …** appears when a hop offers none of the key types saved for it, and **Host key has changed** blocks a saved type's changed key (**Disconnect** is the default). See `references/troubleshooting-connections.md` for both.
-- **Ask Each Time** hosts show a password prompt when a connection opens; its tabs and forwards share it. **Connect** continues. A wrong key passphrase asks again.
+- **Ask Each Time** hosts show a password prompt when a connection opens; its sessions and forwards share it. **Connect** continues. A wrong key passphrase asks again.
 
 Other labels: **Fingerprint**, **Trusted fingerprint**, **Fingerprint received now**, **Update Fingerprint and Connect**, **Key passphrase**.
 
@@ -113,5 +113,5 @@ Other labels: **Fingerprint**, **Trusted fingerprint**, **Fingerprint received n
 
 - A failed attempt shows a card over the terminal titled "Can’t connect to" plus the host name. It gives the reason, a short code (for example ETIMEDOUT) with the time, and the buttons **Copy Diagnostics**, **Ask AI** (attaches the diagnostics in the AI panel without sending them; see `references/ai-attachments.md`), **Edit Host** and **Retry**. Diagnostics hold the host, user, auth method, error and time, and no secrets. A quick connection has no **Edit Host** button. See `references/troubleshooting-connections.md` for each reason.
 - A connection that ends later (closed by the server, a dropped network, unanswered keepalives) shows the banner **Connection closed** with **Reconnect**. Hatoba never reconnects by itself. **More actions** has Reconnect and Disconnect too.
-- Closing a tab (the × on the tab, middle-click, or Ctrl+Shift+W / ⌘W) ends its session.
+- Closing a session (its × in the sidebar, a middle click, or Ctrl+Shift+W / ⌘W) ends it.
 - Locking keeps open sessions connected in the background unless **Disconnect all sessions when locked** is on (Settings → Security).

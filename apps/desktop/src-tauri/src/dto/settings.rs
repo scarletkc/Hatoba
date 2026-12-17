@@ -127,6 +127,9 @@ pub struct LocalPrefs {
     pub ai_panel_open: bool,
     /// The AI panel's width in CSS pixels.
     pub ai_panel_width: u32,
+    /// The sidebar's width in CSS pixels, kept while it is collapsed.
+    pub sidebar_width: u32,
+    pub sidebar_collapsed: bool,
     /// The proxy that hosts set to the device default connect through, on this device.
     pub default_proxy_id: Option<String>,
     /// The proxy that Hatoba's own connections (sync, the AI assistant and the update check) go
@@ -176,6 +179,8 @@ impl Default for LocalPrefs {
             ai_notifications: true,
             ai_panel_open: false,
             ai_panel_width: 380,
+            sidebar_width: 200,
+            sidebar_collapsed: false,
             default_proxy_id: None,
             app_proxy_id: None,
             auto_lock_minutes: 15,

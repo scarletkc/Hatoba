@@ -1,14 +1,14 @@
-# Traditional Chinese labels: terminal tabs, SFTP, port forwarding and connection errors
+# Traditional Chinese labels: terminal sessions, SFTP, port forwarding and connection errors
 
 The labels that these files name in English, as the interface shows them in Traditional Chinese (zh-TW). Quote them exactly; the same English label can read differently in another file or section. A word in braces, such as {host}, stands for the value the interface fills in.
 
 ## `references/terminal.md`
 
-### Local terminal tabs
+### Local terminals
 
 | en | zh-TW |
 |---|---|
-| New Local Terminal | 新增本機終端機 |
+| Sessions | 工作階段 |
 | Local Terminal | 本機終端機 |
 | Connect to Host | 連線到主機 |
 | This Computer | 本機 |
@@ -202,7 +202,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Upload | 上傳 |
 | Discard Changes | 放棄修改 |
 | Their last saves haven’t uploaded to {host} yet. | 最近一次儲存還沒有上傳到 {host}。 |
-| Their last saves haven’t uploaded to {host}, and the tab isn’t connected. Reconnect to upload them. | 最近一次儲存還沒有上傳到 {host}，而這個分頁已中斷連線。重新連線後才能上傳。 |
+| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. | 最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線。重新連線後才能上傳。 |
 | Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. | 最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 無法在編輯器中開啟「{name}」。可以在設定 → 終端機中選擇編輯器。 |
 | {n} files didn’t upload. | {n} 個檔案沒有上傳。 |

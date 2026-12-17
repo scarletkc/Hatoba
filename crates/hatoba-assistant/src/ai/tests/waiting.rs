@@ -1,4 +1,5 @@
 use super::*;
+use crate::ai::entries::CachedEntries;
 
 fn bare_turn(f: &Fixture) -> Turn {
     Turn {
@@ -11,6 +12,7 @@ fn bare_turn(f: &Fixture) -> Turn {
         ended: AtomicBool::new(false),
         streamed: Mutex::new(None),
         response: Mutex::new(None),
+        entries: Mutex::default(),
     }
 }
 
@@ -105,6 +107,14 @@ async fn waiting_for_results_reads_only_the_response_and_what_follows_it() {
     let before = parts_read(&f);
     assert!(poll_once(&mut wait).await.is_pending());
     assert_eq!(parts_read(&f) - before, 1);
+    drop(wait);
+
+    // A turn holds the entries it read, so it reads none while only appends come.
+    turn.seed_entries(CachedEntries::load(&lock(&f.vault), &conv).unwrap());
+    let mut wait = Box::pin(wait_for_results(&f.vault, &conv, &turn, &entry_id));
+    let before = parts_read(&f);
+    assert!(poll_once(&mut wait).await.is_pending());
+    assert_eq!(parts_read(&f) - before, 0);
 
     // Another device's result for `dup` arrives in part, then this device stores one: a `dup`
     // and `other` have no complete result yet, and the partial entry is not read.

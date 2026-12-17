@@ -535,8 +535,7 @@ export default defineMessages({
     "settings.probe": "ホストの接続状態を表示",
     "settings.probe.hint": "60 秒ごとに TCP 接続を試みます。",
     "settings.closeAction": "ウィンドウを閉じるとき",
-    "settings.closeAction.hint":
-      "トレイに最小化すると、セッションとポートフォワーディングはバックグラウンドで動き続けます。",
+    "settings.closeAction.hint": "トレイに最小化すると、セッションとポート転送はバックグラウンドで動き続けます。",
     "settings.closeAction.ask": "毎回確認する",
     "settings.closeAction.tray": "トレイに最小化",
     "settings.closeAction.quit": "Hatoba を終了",

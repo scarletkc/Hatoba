@@ -104,6 +104,11 @@ struct Inner {
     /// away, by base URL and model: later calls get it without asking the provider again, until
     /// the app quits. The tool stays offered, so a conversation's tools never change.
     native_misses: Mutex<HashMap<(String, String), String>>,
+    /// Conversations whose provider rejected replayed Anthropic `raw` blocks through the stored
+    /// entry id; entries after that id still replay newly signed `raw` blocks. Cleared on
+    /// compaction, conversation delete, and vault lock; an edit lowers it to the newest entry
+    /// it keeps.
+    no_raw_through: Mutex<HashMap<String, String>>,
     chatgpt_sign_in: Mutex<Option<CancellationToken>>,
 }
 
@@ -199,9 +204,21 @@ struct Turn {
     ended: AtomicBool,
     /// A stop takes it under the vault guard and stores what the user saw.
     streamed: Mutex<Option<Streamed>>,
-    /// Entry id of the newest assistant response stored in this turn, so tool and judge checks
-    /// can read only from that response onward.
+    /// Entry id of the newest response the turn stored, where an open call's checks read from
+    /// when the turn's entries are behind ([`AiManager::open_entries`]).
     response: Mutex<Option<String>>,
+    /// The conversation's entries while the turn runs, shared by its requests and by the calls,
+    /// verdicts and side questions made meanwhile. Dropped when the turn ends or stops, so they
+    /// stay in memory no longer than the turn. No `AiManager` map lock is held while it is
+    /// locked, so code holding it may take them.
+    entries: Mutex<TurnEntries>,
+}
+
+#[derive(Default)]
+struct TurnEntries {
+    cached: Option<entries::CachedEntries>,
+    /// Set when the turn ends or stops: what reads them after reads them for itself only.
+    dropped: bool,
 }
 
 struct Waiting {
@@ -273,6 +290,106 @@ impl Turn {
             self.end(reason);
         }
     }
+
+    /// Runs `f` on the conversation's entries, synced under the vault guard `v`.
+    fn with_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        f: impl FnOnce(&mut entries::CachedEntries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let mut held = guard(&self.entries);
+        if held.dropped {
+            drop(held);
+            return f(&mut entries::CachedEntries::load(v, conversation_id)?);
+        }
+        let cached = match held.cached.as_mut() {
+            Some(cached) => {
+                cached.sync(v, conversation_id)?;
+                cached
+            }
+            None => held
+                .cached
+                .insert(entries::CachedEntries::load(v, conversation_id)?),
+        };
+        f(cached)
+    }
+
+    /// Like [`Self::with_entries`] when every change since the entries were read was an append,
+    /// which they read past their last entry. After any other change, `f` gets what `read`
+    /// reads, and the entries stay behind until the next request syncs them all.
+    fn with_appended_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        read: impl FnOnce() -> AppResult<entries::Entries>,
+        f: impl FnOnce(&entries::Entries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let mut held = guard(&self.entries);
+        if !held.dropped
+            && let Some(cached) = held.cached.as_mut()
+            && cached.stamp.rewrite_version == v.ai_entries_stamp().rewrite_version
+        {
+            cached.sync(v, conversation_id)?;
+            return f(&cached.entries);
+        }
+        drop(held);
+        f(&read()?)
+    }
+
+    /// Replaces the entries with a copy synced under the caller's vault guard.
+    fn seed_entries(&self, cached: entries::CachedEntries) {
+        let mut held = guard(&self.entries);
+        if !held.dropped {
+            held.cached = Some(cached);
+        }
+    }
+
+    /// Advances the entries in place right after `append`, when no other write came between.
+    fn record_appended_entry(
+        &self,
+        before: hatoba_core::AiEntriesStamp,
+        entry_id: String,
+        entry: Arc<AiEntry>,
+        after: hatoba_core::AiEntriesStamp,
+    ) {
+        if let Some(cached) = guard(&self.entries).cached.as_mut()
+            && cached.stamp == before
+            && cached
+                .entries
+                .ids
+                .last()
+                .is_none_or(|last| entry_id.as_str() > last.as_str())
+        {
+            cached.push_shared(entry_id, entry, after);
+        }
+    }
+
+    fn take_entries(&self) -> Option<entries::CachedEntries> {
+        guard(&self.entries).cached.take()
+    }
+
+    /// Takes the entries out, synced under the vault guard `v`, for a caller that writes to the
+    /// vault while it holds them and gives them back with [`Self::seed_entries`].
+    fn synced_entries(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+    ) -> AppResult<entries::CachedEntries> {
+        match self.take_entries() {
+            Some(mut cached) => {
+                cached.sync(v, conversation_id)?;
+                Ok(cached)
+            }
+            None => entries::CachedEntries::load(v, conversation_id),
+        }
+    }
+
+    fn drop_entries(&self) {
+        let mut held = guard(&self.entries);
+        held.dropped = true;
+        held.cached = None;
+    }
 }
 
 enum Halt {
@@ -298,11 +415,13 @@ struct Request {
     effort: Option<Effort>,
     system: String,
     tools: Vec<ToolDef>,
-    entries: Vec<AiEntry>,
+    entries: Vec<Arc<AiEntry>>,
+    raw_from: usize,
+    last_entry_id: Option<String>,
 }
 
 impl Request {
-    fn chat(&self) -> ChatRequest<'_> {
+    fn chat(&self) -> ChatRequest<'_, Arc<AiEntry>> {
         ChatRequest {
             provider_id: &self.provider_id,
             model: &self.model,
@@ -310,6 +429,7 @@ impl Request {
             tools: &self.tools,
             entries: &self.entries,
             effort: self.effort,
+            raw_from: self.raw_from,
         }
     }
 }
@@ -363,6 +483,7 @@ impl AiManager {
     pub fn set_proxy(&self, proxy: Option<reqwest::Proxy>) {
         self.0.http.set_proxy(proxy.clone());
         self.0.mcp.set_proxy(proxy.clone());
+        hatoba_ai::web::clear_fetch_cache();
         chatgpt::sessions().set_http(hatoba_ai::provider::http_client_through(proxy));
     }
 }
