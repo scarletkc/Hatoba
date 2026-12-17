@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { IconButton, isImeEvent } from "@hatoba/ui";
+import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
+import { shortcutLabel } from "@/lib/platform";
 import type { LiveSession } from "@/session/session";
 import s from "./FindBar.module.css";
 
 export function FindBar({ session, onClose }: { session: LiveSession; onClose(): void }) {
   const t = useT();
+  const platform = useApp((st) => st.info.platform);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<{ index: number; count: number } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -67,6 +70,7 @@ export function FindBar({ session, onClose }: { session: LiveSession; onClose():
         icon="caret-up"
         size={14}
         label={t("terminal.find.prev")}
+        shortcut={shortcutLabel(platform, "Shift+Enter", "⇧↩")}
         className={s.button}
         onClick={() => step("prev")}
       />
@@ -74,10 +78,18 @@ export function FindBar({ session, onClose }: { session: LiveSession; onClose():
         icon="caret-down"
         size={14}
         label={t("terminal.find.next")}
+        shortcut={shortcutLabel(platform, "Enter", "↩")}
         className={s.button}
         onClick={() => step("next")}
       />
-      <IconButton icon="x" size={12} label={t("terminal.find.close")} className={s.button} onClick={onClose} />
+      <IconButton
+        icon="x"
+        size={12}
+        label={t("terminal.find.close")}
+        shortcut="Esc"
+        className={s.button}
+        onClick={onClose}
+      />
     </div>
   );
 }

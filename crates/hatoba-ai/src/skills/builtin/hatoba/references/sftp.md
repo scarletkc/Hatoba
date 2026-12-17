@@ -15,7 +15,7 @@ The header shows **SFTP**, the host name and three buttons. Under it, the path b
 - **Width**: drag the panel's left edge to resize it, up to as wide as the terminal beside it, and double-click the edge for the default width. The width is kept on this device for every session.
 - **Row height** follows **List Density** in Settings → Appearance.
 
-Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, **This folder is empty**, **Loading…**.
+Other labels: **Upload Files**, **New Folder**, **Refresh**, **Parent Folder**, **This folder is empty**, **Loading…**.
 
 - Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder and selects the folder you were in. The arrow keys move the selection.
 - Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none.
@@ -69,7 +69,7 @@ Other messages:
 
 ## Transfers
 
-Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. Uploads and downloads started in the panel run one at a time for each session, in the order they started, and the rest show **Waiting** until their turn. Opening and saving an edited file doesn't wait for them. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
+Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. Uploads and downloads started in the panel run one at a time for each session, in the order they started, and the rest show **Waiting** until their turn. Opening and saving an edited file doesn't wait for them. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel Transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
 
 Other labels: **Cancelled**, **Done**.
 

@@ -37,9 +37,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connection failed | 接続に失敗 |
 | Disconnected | 切断済み |
 | Show Resource Usage | リソース使用状況を表示 |
-| Find in terminal | ターミナル内を検索 |
+| Find in Terminal | ターミナル内を検索 |
 | SFTP | SFTP |
-| More actions | その他の操作 |
+| More Actions | その他の操作 |
 | General | 一般 |
 | Appearance | 外観 |
 | Terminal | ターミナル |
@@ -204,7 +204,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Retry | 再試行 |
 | Connection closed | 接続が切断されました |
 | Reconnect | 再接続 |
-| More actions | その他の操作 |
+| More Actions | その他の操作 |
 | Disconnect all sessions when locked | ロック時にすべてのセッションを切断 |
 | Security | セキュリティ |
 
