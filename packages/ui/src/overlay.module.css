@@ -75,6 +75,21 @@
   color: var(--fg3);
 }
 
+/* The row whose submenu is open while the keys or the pointer are in the submenu. */
+.menuItemOpen {
+  background: var(--fill);
+}
+
+.menuCaret {
+  font-size: var(--icon-12);
+  color: var(--fg2);
+  flex: none;
+}
+
+.menuItemFocused .menuCaret {
+  color: #ffffff;
+}
+
 .menuItemDanger {
   color: var(--red);
 }

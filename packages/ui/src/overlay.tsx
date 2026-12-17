@@ -50,7 +50,15 @@ export type MenuChoice = {
   onChange: (value: string) => void;
 };
 
-export type MenuEntry = MenuItem | MenuChoice | { kind: "separator" } | { kind: "header"; label: string };
+type MenuRow = MenuItem | { kind: "separator" } | { kind: "header"; label: string };
+
+/** A row that opens its own rows beside the menu, as a menu bar's menus do. */
+export type MenuSubmenu = { kind: "submenu"; label: string; icon?: string; entries: MenuRow[] };
+
+export type MenuEntry = MenuRow | MenuChoice | MenuSubmenu;
+
+/** Long enough that crossing a row on the way to an open submenu doesn't swap it. */
+const SUBMENU_DELAY = 200;
 
 const isItem = (e: MenuEntry): e is MenuItem => e.kind === undefined || e.kind === "item";
 
@@ -149,14 +157,75 @@ export function Menu({
     e.kind === "separator" || e.kind === "header" || (isItem(e) && e.disabled) ? [] : [i],
   );
   const hasCheck = entries.some((x) => isItem(x) && x.checked !== undefined);
-  const hasIcon = entries.some((x) => isItem(x) && x.icon !== undefined);
+  const hasIcon = entries.some((x) => (isItem(x) || x.kind === "submenu") && x.icon !== undefined);
   const locked = useOverlaysLocked() && !whileLocked;
   const highlighted = entries[focus];
+
+  // The open submenu. It takes the keys once they or the pointer have moved into it.
+  const subRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [subActive, setSubActive] = useState(false);
+  const [subFocus, setSubFocus] = useState(-1);
+  const [subPos, setSubPos] = useState<{ left: number; top: number } | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const opened = open === null ? undefined : entries[open];
+  const submenu = opened?.kind === "submenu" ? opened : null;
+  const subItems = submenu ? submenu.entries.flatMap((e, i) => (isItem(e) && !e.disabled ? [i] : [])) : [];
+  const inSub = submenu !== null && subActive;
+
   // A choice's highlight is on its current option.
-  const activeId =
-    highlighted?.kind === "choice"
+  const activeId = inSub
+    ? subFocus >= 0
+      ? `${id}-${open}-${subFocus}`
+      : undefined
+    : highlighted?.kind === "choice"
       ? `${id}-${focus}-${highlighted.options.findIndex((o) => o.value === highlighted.value)}`
       : highlighted && `${id}-${focus}`;
+
+  const openSub = (i: number, byKey: boolean) => {
+    clearTimeout(hoverTimer.current);
+    const entry = entries[i];
+    setFocus(i);
+    setOpen(i);
+    setSubActive(byKey);
+    setSubFocus(byKey && entry?.kind === "submenu" ? entry.entries.findIndex((e) => isItem(e) && !e.disabled) : -1);
+  };
+  const closeSub = () => {
+    clearTimeout(hoverTimer.current);
+    setOpen(null);
+    setSubActive(false);
+    setSubFocus(-1);
+  };
+  // The pointer resting on a row opens its submenu, or closes the one open beside another row.
+  const hoverRow = (i: number) => {
+    setFocus(i);
+    setSubActive(false);
+    clearTimeout(hoverTimer.current);
+    const next = entries[i]?.kind === "submenu" ? i : null;
+    if (next === open) return;
+    hoverTimer.current = setTimeout(() => (next === null ? closeSub() : openSub(next, false)), SUBMENU_DELAY);
+  };
+  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+
+  // Beside the menu, on the side with room, its first row level with the row that opened it.
+  useLayoutEffect(() => {
+    const panel = subRef.current;
+    const row = open === null ? null : document.getElementById(`${id}-${open}`);
+    const menu = ref.current;
+    if (!panel || !row || !menu) {
+      setSubPos(null);
+      return;
+    }
+    const r = row.getBoundingClientRect();
+    const m = menu.getBoundingClientRect();
+    const b = windowSurface();
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    const pad = parseFloat(getComputedStyle(panel).paddingTop) || 0;
+    const left = m.right + width > b.right - 8 ? Math.max(b.left + 8, m.left - width) : m.right;
+    const top = Math.max(b.top + 8, Math.min(r.top - pad, b.bottom - 8 - height));
+    setSubPos({ left, top });
+  }, [open, id, entries]);
 
   const giveBack = useCallback(() => {
     if (opener && opener !== document.body) focusQuietly(opener);
@@ -213,21 +282,43 @@ export function Menu({
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
       // The press then moves the focus on from what opened the menu, as it would without the menu.
-      if (ref.current && !ref.current.contains(target) && !anchor.trigger?.contains(target)) close();
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        !subRef.current?.contains(target) &&
+        !anchor.trigger?.contains(target)
+      )
+        close();
     };
     const onKey = (e: KeyboardEvent) => {
       // The menu takes every key while it is open, as native menus do. Escape would otherwise also
       // close the sheet the menu opened in and drop the form's edits, and Tab would leave the menu.
       e.preventDefault();
       e.stopPropagation();
+      const down = e.key === "ArrowDown";
       if (e.key === "Escape") {
-        close();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        // One level at a time, as native menus close.
+        if (submenu) closeSub();
+        else close();
+      } else if (inSub && (down || e.key === "ArrowUp")) {
+        const idx = subItems.indexOf(subFocus);
+        const step = idx < 0 ? (down ? 0 : -1) : down ? idx + 1 : idx - 1;
+        setSubFocus(subItems[(step + subItems.length) % subItems.length] ?? -1);
+      } else if (down || e.key === "ArrowUp") {
         const idx = items.indexOf(focus);
-        const step = idx < 0 ? (e.key === "ArrowDown" ? 0 : -1) : e.key === "ArrowDown" ? idx + 1 : idx - 1;
+        const step = idx < 0 ? (down ? 0 : -1) : down ? idx + 1 : idx - 1;
         const next = items[(step + items.length) % items.length] ?? -1;
         setFocus(next);
+        if (submenu && next !== open) closeSub();
         document.getElementById(`${id}-${next}`)?.scrollIntoView({ block: "nearest" });
+      } else if (inSub) {
+        if (e.key === "ArrowLeft") closeSub();
+        else if (e.key === "Enter") {
+          const item = submenu.entries[subFocus];
+          if (item && isItem(item) && !item.disabled) select(item);
+        }
+      } else if (highlighted?.kind === "submenu") {
+        if (e.key === "ArrowRight" || e.key === "Enter") openSub(focus, true);
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (highlighted?.kind !== "choice") return;
         const at = highlighted.options.findIndex((o) => o.value === highlighted.value);
@@ -263,84 +354,163 @@ export function Menu({
   const leave = (i: number) => () => setFocus((f) => (f === i ? -1 : f));
 
   if (locked) return null;
-  return createPortal(
+  const subHasCheck = submenu?.entries.some((x) => isItem(x) && x.checked !== undefined) ?? false;
+  const subHasIcon = submenu?.entries.some((x) => isItem(x) && x.icon !== undefined) ?? false;
+  const panel = submenu && (
     <div
-      ref={ref}
+      ref={subRef}
       role="menu"
-      tabIndex={-1}
-      aria-activedescendant={activeId}
-      className={cx(o.menu, o.popIn, !hasCheck && o.menuNoCheck, hasIcon && o.menuIcons)}
-      style={{ ...pos, minWidth }}
-      // A press on an item leaves the focus on the menu.
+      aria-labelledby={`${id}-${open}`}
+      className={cx(o.menu, !subHasCheck && o.menuNoCheck, subHasIcon && o.menuIcons)}
+      style={subPos ?? { left: 0, top: 0, visibility: "hidden" }}
       onMouseDown={(e) => e.preventDefault()}
-      onBlur={(e) => {
-        const to = e.relatedTarget;
-        if (!(to instanceof Node) || e.currentTarget.contains(to)) return;
-        // Something else took the focus, such as Settings opened with its shortcut, or the menu's
-        // button, whose click then closes the menu.
-        if (to !== opener) tellOpener(to);
-        if (!anchor.trigger?.contains(to)) onClose();
+      onMouseEnter={() => {
+        clearTimeout(hoverTimer.current);
+        setFocus(open ?? -1);
+        setSubActive(true);
       }}
     >
-      {entries.map((e, i) => {
-        if (e.kind === "separator") return <div key={i} role="separator" className={o.menuSeparator} />;
-        if (e.kind === "header")
-          return (
-            <div key={i} className={o.menuHeader}>
-              {e.label}
-            </div>
-          );
-        if (e.kind === "choice")
-          return (
-            <div
-              key={i}
-              id={`${id}-${i}`}
-              role="group"
-              aria-label={e.label}
-              className={cx(o.menuChoice, focus === i && o.menuChoiceFocused)}
-              onMouseEnter={() => setFocus(i)}
-              onMouseLeave={leave(i)}
-            >
-              <div className={o.menuChoiceLabel}>{e.label}</div>
-              <div className={o.menuChoiceOptions}>
-                {e.options.map((opt, k) => (
-                  <button
-                    key={opt.value}
-                    id={`${id}-${i}-${k}`}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={opt.value === e.value}
-                    className={cx(o.menuChoiceOption, opt.value === e.value && o.menuChoiceOn)}
-                    onClick={() => e.onChange(opt.value)}
-                  >
-                    <span data-label={opt.label}>{opt.label}</span>
-                  </button>
-                ))}
+      {submenu.entries.map((e, k) => (
+        <MenuRowView
+          key={k}
+          entry={e}
+          id={`${id}-${open}-${k}`}
+          hasCheck={subHasCheck}
+          focused={subFocus === k}
+          onEnter={() => setSubFocus(k)}
+          onLeave={() => setSubFocus((f) => (f === k ? -1 : f))}
+          onSelect={select}
+        />
+      ))}
+    </div>
+  );
+  return createPortal(
+    <>
+      <div
+        ref={ref}
+        role="menu"
+        tabIndex={-1}
+        aria-activedescendant={activeId}
+        className={cx(o.menu, o.popIn, !hasCheck && o.menuNoCheck, hasIcon && o.menuIcons)}
+        style={{ ...pos, minWidth }}
+        // A press on an item leaves the focus on the menu.
+        onMouseDown={(e) => e.preventDefault()}
+        onBlur={(e) => {
+          const to = e.relatedTarget;
+          if (!(to instanceof Node) || e.currentTarget.contains(to)) return;
+          // Something else took the focus, such as Settings opened with its shortcut, or the menu's
+          // button, whose click then closes the menu.
+          if (to !== opener) tellOpener(to);
+          if (!anchor.trigger?.contains(to)) onClose();
+        }}
+      >
+        {entries.map((e, i) => {
+          if (e.kind === "choice")
+            return (
+              <div
+                key={i}
+                id={`${id}-${i}`}
+                role="group"
+                aria-label={e.label}
+                className={cx(o.menuChoice, focus === i && o.menuChoiceFocused)}
+                onMouseEnter={() => hoverRow(i)}
+                onMouseLeave={leave(i)}
+              >
+                <div className={o.menuChoiceLabel}>{e.label}</div>
+                <div className={o.menuChoiceOptions}>
+                  {e.options.map((opt, k) => (
+                    <button
+                      key={opt.value}
+                      id={`${id}-${i}-${k}`}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={opt.value === e.value}
+                      className={cx(o.menuChoiceOption, opt.value === e.value && o.menuChoiceOn)}
+                      onClick={() => e.onChange(opt.value)}
+                    >
+                      <span data-label={opt.label}>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            );
+          if (e.kind === "submenu")
+            return (
+              <button
+                key={i}
+                id={`${id}-${i}`}
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={open === i}
+                className={cx(o.menuItem, focus === i && !inSub ? o.menuItemFocused : open === i && o.menuItemOpen)}
+                onMouseEnter={() => hoverRow(i)}
+                onMouseLeave={leave(i)}
+                onClick={() => openSub(i, false)}
+              >
+                {hasCheck && <span className={o.menuCheck} />}
+                {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+                <span className={o.menuLabel}>{e.label}</span>
+                <Icon name="caret-right" className={o.menuCaret} />
+              </button>
+            );
+          return (
+            <MenuRowView
+              key={i}
+              entry={e}
+              id={`${id}-${i}`}
+              hasCheck={hasCheck}
+              focused={focus === i}
+              onEnter={() => hoverRow(i)}
+              onLeave={leave(i)}
+              onSelect={select}
+            />
           );
-        return (
-          <button
-            key={i}
-            id={`${id}-${i}`}
-            type="button"
-            role={e.checked === undefined ? "menuitem" : e.keepOpen ? "menuitemcheckbox" : "menuitemradio"}
-            aria-checked={e.checked}
-            disabled={e.disabled}
-            className={cx(o.menuItem, focus === i && o.menuItemFocused, e.danger && o.menuItemDanger)}
-            onMouseEnter={() => setFocus(i)}
-            onMouseLeave={leave(i)}
-            onClick={() => select(e)}
-          >
-            {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
-            {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
-            <span className={o.menuLabel}>{e.label}</span>
-            {e.hint && <span className={o.menuHint}>{e.hint}</span>}
-          </button>
-        );
-      })}
-    </div>,
+        })}
+      </div>
+      {panel}
+    </>,
     document.body,
+  );
+}
+
+/** A plain row, separator or header, in a menu or a submenu. */
+function MenuRowView({
+  entry: e,
+  id,
+  hasCheck,
+  focused,
+  onEnter,
+  onLeave,
+  onSelect,
+}: {
+  entry: MenuRow;
+  id: string;
+  hasCheck: boolean;
+  focused: boolean;
+  onEnter: () => void;
+  onLeave: () => void;
+  onSelect: (item: MenuItem) => void;
+}) {
+  if (e.kind === "separator") return <div role="separator" className={o.menuSeparator} />;
+  if (e.kind === "header") return <div className={o.menuHeader}>{e.label}</div>;
+  return (
+    <button
+      id={id}
+      type="button"
+      role={e.checked === undefined ? "menuitem" : e.keepOpen ? "menuitemcheckbox" : "menuitemradio"}
+      aria-checked={e.checked}
+      disabled={e.disabled}
+      className={cx(o.menuItem, focused && o.menuItemFocused, e.danger && o.menuItemDanger)}
+      onMouseEnter={onEnter}
+      onMouseLeave={onLeave}
+      onClick={() => onSelect(e)}
+    >
+      {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
+      {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+      <span className={o.menuLabel}>{e.label}</span>
+      {e.hint && <span className={o.menuHint}>{e.hint}</span>}
+    </button>
   );
 }
 
