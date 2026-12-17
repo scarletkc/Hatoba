@@ -441,11 +441,13 @@ impl<'a> ImportStage<'a> {
         Ok(id)
     }
 
-    fn stage_host(&mut self, host: Host) -> (String, usize) {
+    fn stage_host(&mut self, host: Host, index_by_name: bool) -> (String, usize) {
         let id = new_id();
         let idx = self.staged_hosts.len();
-        self.hosts_by_name
-            .insert(host.name.to_lowercase(), id.clone());
+        if index_by_name {
+            self.hosts_by_name
+                .insert(host.name.to_lowercase(), id.clone());
+        }
         self.hosts_by_endpoint
             .entry((host.address.to_lowercase(), host.port))
             .or_default()
@@ -503,15 +505,18 @@ impl<'a> ImportStage<'a> {
                 Some(id) => id,
                 None => {
                     result.hosts_created += 1;
-                    self.stage_host(Host {
-                        name: gateway.address.chars().take(MAX_NAME_CHARS).collect(),
-                        address: gateway.address.clone(),
-                        port: gateway.port,
-                        username: gateway.username.clone().unwrap_or_else(default_user),
-                        auth: HostAuth::Agent,
-                        jump_host_id: previous.clone(),
-                        ..Host::default()
-                    })
+                    self.stage_host(
+                        Host {
+                            name: gateway.address.chars().take(MAX_NAME_CHARS).collect(),
+                            address: gateway.address.clone(),
+                            port: gateway.port,
+                            username: gateway.username.clone().unwrap_or_else(default_user),
+                            auth: HostAuth::Agent,
+                            jump_host_id: previous.clone(),
+                            ..Host::default()
+                        },
+                        false,
+                    )
                     .0
                 }
             };
@@ -616,7 +621,7 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                     "{name}: its note was too long to sync and was not imported"
                 ));
             }
-            let (id, idx) = stage.stage_host(host);
+            let (id, idx) = stage.stage_host(host, true);
             result.hosts_created += 1;
             by_entry.insert(entry.id, id.clone());
             created.push((idx, id, name, entry.jump));
@@ -1495,5 +1500,44 @@ mod tests {
             &HashSet::new(),
         );
         assert!(import_hosts(&mut v, prepared).is_err());
+    }
+
+    #[test]
+    fn generated_gateway_does_not_shadow_saved_jump_host_by_name() {
+        let mut v = vault();
+        let saved_bastion = v
+            .put(
+                None,
+                Item::Host(Host {
+                    name: "bastion".into(),
+                    address: "10.0.0.1".into(),
+                    port: 22,
+                    username: "ops".into(),
+                    ..Host::default()
+                }),
+            )
+            .unwrap();
+
+        let entries = vec![
+            Entry {
+                jump: Some(Jump::Gateways(vec![Gateway {
+                    address: "bastion".into(),
+                    port: 2222,
+                    username: Some("gw".into()),
+                }])),
+                ..entry("via-gateway", &[])
+            },
+            Entry {
+                jump: Some(Jump::Named("bastion".into())),
+                ..entry("via-named", &[])
+            },
+        ];
+        let result = import(&mut v, entries, &["via-gateway", "via-named"], &[]);
+        assert_eq!(result.hosts_created, 3);
+        let (_, via_named) = host(&v, "via-named");
+        assert_eq!(
+            via_named.jump_host_id.as_deref(),
+            Some(saved_bastion.as_str())
+        );
     }
 }
