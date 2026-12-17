@@ -13,13 +13,13 @@ Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface).
 
 ## Window layout
 
-- Title row (top, across the window). From the left, after macOS's window buttons: **Hide Sidebar** (**Show Sidebar** while it is hidden), **Back** and **Forward** through the pages and sessions viewed, and the name of the current session. At the right: the AI button (sparkle), and on Windows and Linux their own minimize, maximize and close buttons.
+- Title row (top, across the window). From the left, after macOS's window buttons: **Menu** (≡; Windows and Linux), **Hide Sidebar** (**Show Sidebar** while it is hidden), **Back** and **Forward** through the pages and sessions viewed, and the name of the current session. At the right: the AI button (sparkle), and on Windows and Linux their own minimize, maximize and close buttons. **Menu** (the menu bar on macOS) holds Settings, Lock, updates, **Report a Problem**, **About Hatoba** and **Quit Hatoba**.
 - Sidebar (left, below the title row). The pages **Hosts** (which also shows resource usage), **Port Forwarding** and **Keys**; then the open sessions under **Sessions**, whose + (**New Session**) lists this computer's shells and **Connect to Host**. An SSH session has a status dot (orange connecting, green connected, red failed, grey disconnected), and a host can be open in several; a local terminal shows a terminal icon. × (**Close Session**) or a middle click closes one; drag to reorder. At the bottom: **Cloud Sync**, whose icon shows the sync status, **Lock** and **Settings** (gear). Drag its right edge to resize it (double-click resets) or far left to hide it. A narrow window hides it. While hidden, pointing at **Show Sidebar** previews it over the content, and a click opens it.
 - Pages. Each fills the panel beside the sidebar, as a session does; the host editor and other pages open there too. Occasionally a card in a page's lower right corner asks for a GitHub star.
 - Session. A status bar sits above the terminal: connection state, `user@host:port`, the jump host ("via"), latency in ms, and the buttons **Show Resource Usage** (or the resource usage readout once it is on), **Find in Terminal**, **Port Forwarding** (for a host with rules), **SFTP** and **More Actions**. The SFTP file panel opens to the right of the terminal.
 - AI panel. At the window's right edge, below the title row. It shows the current session's conversation (the pages share one). Open it with the AI button or Ctrl+Shift+A (⌘⇧A on macOS).
 - Settings. A window with the tabs General, Appearance, Terminal, Proxies, Security, AI and About. Open it with the sidebar's gear or with Ctrl+, (⌘, on macOS).
-- System tray (Windows and Linux). An icon in the notification area while Hatoba runs, with **Open Hatoba**, **Lock**, **Update to vX.Y.Z** once a newer release is found, running port forwards and **Quit Hatoba**; a left click opens the window. Closing the window asks whether to minimize to the tray or quit (Settings → General → **Close Button**). macOS has no tray: its red button hides the window and the Dock icon brings it back.
+- System tray (Windows and Linux). An icon in the notification area while Hatoba runs, with **Open Hatoba**, **Lock**, running port forwards and **Quit Hatoba**; a left click opens the window. Closing the window asks whether to minimize to the tray or quit (Settings → General → **Close Button**). macOS has no tray: its red button hides the window and the Dock icon brings it back.
 - Lock screen and first launch. Both replace the whole window: the lock screen asks for the master password, and first launch offers to create a vault or restore one from the cloud.
 
 Other labels: **This Computer**, **Show AI Panel**, **Hide AI Panel**, **Minimize**, **Maximize**, **Restore Down**, **Minimize to Tray**, **Connected**, **Connecting…**, **Connection failed**, **Disconnected**.
@@ -84,7 +84,7 @@ Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releas
 
 *Feedback.* When the user hits what looks like a bug, or asks for something Hatoba does not do, suggest reporting it. Do not send them there for a question this skill answers.
 
-- A bug: **Report a Problem** in Settings → About (the star card has it too). It opens GitHub's bug report form with the Hatoba version and the operating system filled in.
+- A bug: **Report a Problem** in Settings → About or **Menu**. It opens GitHub's bug report form with the Hatoba version and the operating system filled in.
 - A feature request: https://github.com/scarletkc/Hatoba/issues/new?template=feature_request.yml (the "Suggest a feature" form: the problem, where it happens, what happens if nothing changes, a proposed solution).
 - A security vulnerability: report it privately at https://github.com/scarletkc/Hatoba/security/advisories/new, not as a public issue.
 - Offer to draft the text: what happened, the steps, what was expected, the version (Settings → About) and OS, and for a connection or sync problem the SSH server, the authentication method, ProxyJump, a proxy or ssh-agent, or the sync method. Remind the user to leave out host names, addresses, keys, passwords, tokens, recovery codes and other secrets, and to read any logs before pasting them (on Windows they are in `%LOCALAPPDATA%\app.hatoba.desktop\logs`). The user submits the report; never submit anything on their behalf.
@@ -96,7 +96,7 @@ Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releas
 - https://api.github.com/repos/scarletkc/Hatoba/releases/latest (JSON)
 - https://raw.githubusercontent.com/scarletkc/Hatoba/main/README.md
 
-The `main` branch can be ahead of the latest release and of the user's version, so say where a statement comes from. Compare the latest release with {{HATOBA_VERSION}}. If a newer release exists, point to **Check for Updates** in Settings → About, or to the dot on the sidebar's gear (**Settings (update available)**), which opens About. Once a check finds the newer version, **Download and Install** there downloads it, checks its signature, then closes Hatoba to install it and opens it again; see `references/settings.md`.
+The `main` branch can be ahead of the latest release and of the user's version, so say where a statement comes from. Compare the latest release with {{HATOBA_VERSION}}. If a newer release exists, point to **Check for Updates** in Settings → About, or to the dot on the sidebar's gear, which opens About. Once a check finds the newer version, **Download and Install** there installs it and restarts Hatoba; see `references/settings.md`.
 
 ## Not in Hatoba (current version)
 

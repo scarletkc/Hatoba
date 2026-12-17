@@ -25,6 +25,7 @@ export const AREAS: Area[] = [
     files: {
       "SKILL.md": {
         "Window layout": [
+          "appMenu.button",
           "sidebar.hide",
           "sidebar.show",
           "nav.back",
@@ -49,6 +50,8 @@ export const AREAS: Area[] = [
           "tray.open",
           "close.tray",
           "close.quit",
+          "appMenu.about",
+          "settings.about.report",
           "terminal.status.connected",
           "dashboard.state.connecting",
           "terminal.status.failed",
@@ -71,7 +74,6 @@ export const AREAS: Area[] = [
           "sidebar.star.report",
           "settings.about.check",
           "settings.about.install",
-          "sidebar.settingsUpdate",
         ],
       },
       "references/hosts-and-connecting.md": {
@@ -754,6 +756,7 @@ export const AREAS: Area[] = [
           "sidebar.star.title",
           "sidebar.star.star",
           "tray.update",
+          "appMenu.button",
           "settings.about.available",
           "settings.about.copyCommand",
           "settings.about.manager.scoop",

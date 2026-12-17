@@ -8,6 +8,7 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
+| Menu | 選單 |
 | Hide Sidebar | 隱藏側邊欄 |
 | Show Sidebar | 顯示側邊欄 |
 | Back | 上一頁 |
@@ -32,6 +33,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Open Hatoba | 開啟 Hatoba |
 | Minimize to Tray | 最小化到系統匣 |
 | Quit Hatoba | 結束 Hatoba |
+| About Hatoba | 關於 Hatoba |
+| Report a Problem | 回報問題 |
 | Connected | 已連線 |
 | Connecting… | 正在連線… |
 | Connection failed | 連線失敗 |
@@ -57,7 +60,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | Report a Problem | 回報問題 |
 | Check for Updates | 檢查更新 |
 | Download and Install | 下載並安裝 |
-| Settings (update available) | 設定（有新版本） |
 
 ## `references/hosts-and-connecting.md`
 

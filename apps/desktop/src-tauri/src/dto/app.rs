@@ -64,7 +64,17 @@ pub struct AppMenuInput {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub struct AppSubmenu {
     pub title: String,
+    /// macOS adds its own items to these two, such as the open windows and the search field.
+    pub role: Option<AppSubmenuRole>,
     pub entries: Vec<AppMenuEntry>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum AppSubmenuRole {
+    Window,
+    Help,
 }
 
 #[derive(Debug, Clone, Deserialize, Type)]

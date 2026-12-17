@@ -8,6 +8,7 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
+| Menu | 菜单 |
 | Hide Sidebar | 隐藏侧边栏 |
 | Show Sidebar | 显示侧边栏 |
 | Back | 后退 |
@@ -32,6 +33,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Open Hatoba | 打开 Hatoba |
 | Minimize to Tray | 最小化到托盘 |
 | Quit Hatoba | 退出 Hatoba |
+| About Hatoba | 关于 Hatoba |
+| Report a Problem | 反馈问题 |
 | Connected | 已连接 |
 | Connecting… | 正在连接… |
 | Connection failed | 连接失败 |
@@ -57,7 +60,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | Report a Problem | 反馈问题 |
 | Check for Updates | 检查更新 |
 | Download and Install | 下载并安装 |
-| Settings (update available) | 设置（有新版本） |
 
 ## `references/hosts-and-connecting.md`
 

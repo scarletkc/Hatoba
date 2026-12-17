@@ -83,7 +83,8 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
   return (
     <nav
       ref={root}
-      data-sidebar=""
+      // The window and the title row carry data-sidebar too, with the mode.
+      data-sidebar-panel=""
       className={cx(st.sidebar, mode === "overlay" ? st.overlay : st.inline)}
       aria-label="Hatoba"
       onPointerEnter={holdPeek}
@@ -131,7 +132,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
 
 /** A focused row goes with the sidebar. The toggle, which brings the sidebar back, takes the focus instead. */
 export function focusOutOfSidebar() {
-  if (document.activeElement?.closest("[data-sidebar]"))
+  if (document.activeElement?.closest("[data-sidebar-panel]"))
     document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
 }
 

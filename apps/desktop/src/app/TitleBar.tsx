@@ -3,9 +3,10 @@ import { Icon, Tooltip } from "@hatoba/ui";
 import { AiPanelButton } from "@/features/ai/AiPanelButton";
 import { useT } from "@/i18n";
 import { shortcutLabel } from "@/lib/platform";
+import { AppMenuButton } from "./AppMenu";
 import { canGoBack, canGoForward, goBack, goForward, useHistory } from "./history";
 import { openOrder, sameTitleNumbers } from "./SessionList";
-import { leavePeek, peekFromToggle, toggleSidebar, useSidebar, useSidebarMode } from "./sidebarLayout";
+import { leavePeek, peekFromToggle, toggleSidebar, useSidebarMode, useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
 import { WindowControls } from "./WindowChrome";
@@ -24,14 +25,14 @@ export function TitleBar() {
   const t = useT();
   const platform = useApp((st) => st.info.platform);
   const sidebar = useSidebarMode();
-  // A peek is only a preview: the toggle still shows the sidebar for good.
-  const peek = useSidebar((st) => st.peek);
-  const shown = sidebar !== "hidden" && !peek;
+  const shown = useSidebarShown();
   const back = useHistory(canGoBack);
   const forward = useHistory(canGoForward);
   return (
     <div className={s.bar} data-sidebar={sidebar} data-tauri-drag-region>
       <div className={s.nav} data-tauri-drag-region>
+        {/* macOS has the menu bar. */}
+        {platform !== "macos" && <AppMenuButton />}
         {/* Not over the sidebar, which peeks out from under the toggle while it is hidden. */}
         <Tooltip
           label={t(shown ? "sidebar.hide" : "sidebar.show")}

@@ -1,13 +1,18 @@
 //! The menu bar on macOS: the standard items, which macOS carries out itself, and Hatoba's own, which
 //! the title row's menu shows on Windows and Linux. The frontend sends it in the interface's language.
 
-use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{
+    HELP_SUBMENU_ID, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
+};
 use tauri::{AppHandle, Wry};
 use tauri_specta::Event;
 
-use crate::dto::{AppMenuAction, AppMenuEntry, AppMenuEvent, AppMenuInput, StandardMenuItem};
+use crate::dto::{
+    AppMenuAction, AppMenuEntry, AppMenuEvent, AppMenuInput, AppSubmenuRole, StandardMenuItem,
+};
 use crate::platform;
 
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ACTIONS: [(AppMenuAction, &str); 8] = [
     (AppMenuAction::About, "app-menu:about"),
     (AppMenuAction::CheckUpdates, "app-menu:check-updates"),
@@ -34,7 +39,14 @@ pub fn set(app: &AppHandle, input: &AppMenuInput) {
 fn build(app: &AppHandle, input: &AppMenuInput) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
     for sub in &input.submenus {
-        let submenu = Submenu::new(app, &sub.title, true)?;
+        // Tauri tells macOS which submenus these are by their ids.
+        let submenu = match sub.role {
+            Some(AppSubmenuRole::Window) => {
+                Submenu::with_id(app, WINDOW_SUBMENU_ID, &sub.title, true)?
+            }
+            Some(AppSubmenuRole::Help) => Submenu::with_id(app, HELP_SUBMENU_ID, &sub.title, true)?,
+            None => Submenu::new(app, &sub.title, true)?,
+        };
         for entry in &sub.entries {
             match entry {
                 AppMenuEntry::Action {
@@ -44,9 +56,17 @@ fn build(app: &AppHandle, input: &AppMenuInput) -> tauri::Result<Menu<Wry>> {
                 } => {
                     // No shortcut of its own: the page already takes Hatoba's shortcuts, and a
                     // second taker could run a toggle twice.
-                    submenu.append(&MenuItem::with_id(app, id(*action), label, *enabled, None::<&str>)?)?
+                    submenu.append(&MenuItem::with_id(
+                        app,
+                        id(*action),
+                        label,
+                        *enabled,
+                        None::<&str>,
+                    )?)?
                 }
-                AppMenuEntry::Standard { item, label } => submenu.append(&standard(app, *item, label)?)?,
+                AppMenuEntry::Standard { item, label } => {
+                    submenu.append(&standard(app, *item, label)?)?
+                }
                 AppMenuEntry::Separator => submenu.append(&PredefinedMenuItem::separator(app)?)?,
             }
         }
@@ -56,7 +76,11 @@ fn build(app: &AppHandle, input: &AppMenuInput) -> tauri::Result<Menu<Wry>> {
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn standard(app: &AppHandle, item: StandardMenuItem, label: &str) -> tauri::Result<PredefinedMenuItem<Wry>> {
+fn standard(
+    app: &AppHandle,
+    item: StandardMenuItem,
+    label: &str,
+) -> tauri::Result<PredefinedMenuItem<Wry>> {
     let text = Some(label);
     match item {
         StandardMenuItem::Services => PredefinedMenuItem::services(app, text),
@@ -79,7 +103,10 @@ fn standard(app: &AppHandle, item: StandardMenuItem, label: &str) -> tauri::Resu
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn id(action: AppMenuAction) -> &'static str {
-    ACTIONS.iter().find(|(a, _)| *a == action).map_or("", |(_, id)| id)
+    ACTIONS
+        .iter()
+        .find(|(a, _)| *a == action)
+        .map_or("", |(_, id)| id)
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

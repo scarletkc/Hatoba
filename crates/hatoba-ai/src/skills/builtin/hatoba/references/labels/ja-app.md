@@ -8,6 +8,7 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
+| Menu | メニュー |
 | Hide Sidebar | サイドバーを非表示 |
 | Show Sidebar | サイドバーを表示 |
 | Back | 戻る |
@@ -32,6 +33,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Open Hatoba | Hatoba を開く |
 | Minimize to Tray | トレイに最小化 |
 | Quit Hatoba | Hatoba を終了 |
+| About Hatoba | Hatoba について |
+| Report a Problem | 問題を報告 |
 | Connected | 接続済み |
 | Connecting… | 接続中… |
 | Connection failed | 接続に失敗 |
@@ -57,7 +60,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Report a Problem | 問題を報告 |
 | Check for Updates | アップデートを確認 |
 | Download and Install | ダウンロードしてインストール |
-| Settings (update available) | 設定（アップデートあり） |
 
 ## `references/hosts-and-connecting.md`
 

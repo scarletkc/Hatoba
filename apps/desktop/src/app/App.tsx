@@ -9,6 +9,7 @@ import { applyZoom } from "@/lib/zoom";
 import { ClosePrompt, useTrayMenu } from "./ClosePrompt";
 import { ContextMenuHost } from "./ContextMenu";
 import { LoadFailed } from "./LoadFailed";
+import { useMenuBar } from "./menuBar";
 import { addLockListener, noteLocked, removeLockListener } from "./boot";
 import { onboarding, workspace } from "./parts";
 import { ResizeHandles } from "./ResizeHandles";
@@ -36,6 +37,7 @@ export function App() {
   useWindowChrome();
   useZoomKeys(platform);
   useTrayMenu();
+  useMenuBar();
 
   if (phase === "boot") return null;
   const overlays = (
