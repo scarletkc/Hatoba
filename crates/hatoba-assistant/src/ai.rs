@@ -104,65 +104,12 @@ struct Inner {
     /// away, by base URL and model: later calls get it without asking the provider again, until
     /// the app quits. The tool stays offered, so a conversation's tools never change.
     native_misses: Mutex<HashMap<(String, String), String>>,
-    /// Per-conversation incrementally synced entry caches shared across turn requests, `judge`,
-    /// `wait_for_results`, and `in_call_order`. Cleared on conversation delete and vault lock.
-    entries_cache: Mutex<EntriesCache>,
     /// Conversations whose provider rejected replayed Anthropic `raw` blocks through the stored
     /// entry id; entries after that id still replay newly signed `raw` blocks. Cleared on
-    /// compaction, edit-resend, conversation delete, and vault lock.
+    /// compaction, conversation delete, and vault lock; an edit lowers it to the newest entry
+    /// it keeps.
     no_raw_through: Mutex<HashMap<String, String>>,
     chatgpt_sign_in: Mutex<Option<CancellationToken>>,
-}
-
-const ENTRIES_CACHE_CAPACITY: usize = 16;
-
-type EntriesSlot = Arc<Mutex<Option<entries::CachedEntries>>>;
-
-#[derive(Default)]
-struct EntriesCache {
-    next_touch: u64,
-    slots: HashMap<String, (u64, EntriesSlot)>,
-}
-
-impl EntriesCache {
-    fn get_or_insert(&mut self, conversation_id: &str) -> EntriesSlot {
-        self.next_touch = self.next_touch.wrapping_add(1);
-        let touch = self.next_touch;
-        if let Some((seen, slot)) = self.slots.get_mut(conversation_id) {
-            *seen = touch;
-            return Arc::clone(slot);
-        }
-        if self.slots.len() >= ENTRIES_CACHE_CAPACITY
-            && let Some(evict) = self
-                .slots
-                .iter()
-                // Prefer evicting slots with no active `Turn` holding a clone.
-                .min_by_key(|(_, (seen, slot))| (Arc::strong_count(slot) > 1, *seen))
-                .map(|(id, _)| id.clone())
-        {
-            self.slots.remove(&evict);
-        }
-        let slot = Arc::new(Mutex::new(None));
-        self.slots
-            .insert(conversation_id.to_owned(), (touch, Arc::clone(&slot)));
-        slot
-    }
-
-    fn get(&mut self, conversation_id: &str) -> Option<EntriesSlot> {
-        self.next_touch = self.next_touch.wrapping_add(1);
-        let touch = self.next_touch;
-        let (seen, slot) = self.slots.get_mut(conversation_id)?;
-        *seen = touch;
-        Some(Arc::clone(slot))
-    }
-
-    fn remove(&mut self, conversation_id: &str) -> Option<EntriesSlot> {
-        self.slots.remove(conversation_id).map(|(_, slot)| slot)
-    }
-
-    fn drain(&mut self) -> Vec<EntriesSlot> {
-        self.slots.drain().map(|(_, (_, slot))| slot).collect()
-    }
 }
 
 /// Across conversations, so calls that several conversations make together do not send the
@@ -257,12 +204,21 @@ struct Turn {
     ended: AtomicBool,
     /// A stop takes it under the vault guard and stores what the user saw.
     streamed: Mutex<Option<Streamed>>,
-    /// Entry id of the newest assistant response stored in this turn, so tool and judge checks
-    /// can read only from that response onward.
+    /// Entry id of the newest response the turn stored, where an open call's checks read from
+    /// when the turn's entries are behind ([`AiManager::open_entries`]).
     response: Mutex<Option<String>>,
-    /// Shared incrementally synced entry cache for this conversation (`None` in standalone
-    /// `wait_for_results` unit tests).
-    entries: Option<EntriesSlot>,
+    /// The conversation's entries while the turn runs, shared by its requests and by the calls,
+    /// verdicts and side questions made meanwhile. Dropped when the turn ends or stops, so they
+    /// stay in memory no longer than the turn. No `AiManager` map lock is held while it is
+    /// locked, so code holding it may take them.
+    entries: Mutex<TurnEntries>,
+}
+
+#[derive(Default)]
+struct TurnEntries {
+    cached: Option<entries::CachedEntries>,
+    /// Set when the turn ends or stops: what reads them after reads them for itself only.
+    dropped: bool,
 }
 
 struct Waiting {
@@ -333,6 +289,106 @@ impl Turn {
         if !self.cancel.is_cancelled() {
             self.end(reason);
         }
+    }
+
+    /// Runs `f` on the conversation's entries, synced under the vault guard `v`.
+    fn with_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        f: impl FnOnce(&mut entries::CachedEntries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let mut held = guard(&self.entries);
+        if held.dropped {
+            drop(held);
+            return f(&mut entries::CachedEntries::load(v, conversation_id)?);
+        }
+        let cached = match held.cached.as_mut() {
+            Some(cached) => {
+                cached.sync(v, conversation_id)?;
+                cached
+            }
+            None => held
+                .cached
+                .insert(entries::CachedEntries::load(v, conversation_id)?),
+        };
+        f(cached)
+    }
+
+    /// Like [`Self::with_entries`] when every change since the entries were read was an append,
+    /// which they read past their last entry. After any other change, `f` gets what `read`
+    /// reads, and the entries stay behind until the next request syncs them all.
+    fn with_appended_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        read: impl FnOnce() -> AppResult<entries::Entries>,
+        f: impl FnOnce(&entries::Entries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let mut held = guard(&self.entries);
+        if !held.dropped
+            && let Some(cached) = held.cached.as_mut()
+            && cached.stamp.rewrite_version == v.ai_entries_stamp().rewrite_version
+        {
+            cached.sync(v, conversation_id)?;
+            return f(&cached.entries);
+        }
+        drop(held);
+        f(&read()?)
+    }
+
+    /// Replaces the entries with a copy synced under the caller's vault guard.
+    fn seed_entries(&self, cached: entries::CachedEntries) {
+        let mut held = guard(&self.entries);
+        if !held.dropped {
+            held.cached = Some(cached);
+        }
+    }
+
+    /// Advances the entries in place right after `append`, when no other write came between.
+    fn record_appended_entry(
+        &self,
+        before: hatoba_core::AiEntriesStamp,
+        entry_id: String,
+        entry: Arc<AiEntry>,
+        after: hatoba_core::AiEntriesStamp,
+    ) {
+        if let Some(cached) = guard(&self.entries).cached.as_mut()
+            && cached.stamp == before
+            && cached
+                .entries
+                .ids
+                .last()
+                .is_none_or(|last| entry_id.as_str() > last.as_str())
+        {
+            cached.push_shared(entry_id, entry, after);
+        }
+    }
+
+    fn take_entries(&self) -> Option<entries::CachedEntries> {
+        guard(&self.entries).cached.take()
+    }
+
+    /// Takes the entries out, synced under the vault guard `v`, for a caller that writes to the
+    /// vault while it holds them and gives them back with [`Self::seed_entries`].
+    fn synced_entries(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+    ) -> AppResult<entries::CachedEntries> {
+        match self.take_entries() {
+            Some(mut cached) => {
+                cached.sync(v, conversation_id)?;
+                Ok(cached)
+            }
+            None => entries::CachedEntries::load(v, conversation_id),
+        }
+    }
+
+    fn drop_entries(&self) {
+        let mut held = guard(&self.entries);
+        held.dropped = true;
+        held.cached = None;
     }
 }
 

@@ -43,33 +43,35 @@ impl AiManager {
         tool_call_id: &str,
         screen_tail: Option<&str>,
     ) -> AppResult<AiAutoVerdict> {
-        let (chosen, asked) = {
+        let (chosen, asked, response) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
             let chosen = v.settings().ai.judge_model;
             let resolved = chosen
                 .as_ref()
                 .and_then(|m| resolve_model(&v, &m.provider_id, &m.model_id).ok());
-            let built = self.sync_entries(&v, conversation_id, |cached| {
-                let (at, index) = open_call_at(&cached.entries, tool_call_id)?;
-                Ok(resolved.map(|(provider, model)| {
+            let (built, response) = self.sync_entries(&v, conversation_id, |entries| {
+                let (at, index) = open_call_at(entries, tool_call_id)?;
+                let response = entries.ids[at].clone();
+                let built = resolved.map(|(provider, model)| {
                     let state = judge_state(
                         &v,
                         &self.0.mcp,
                         conversation_id,
                         &conversation,
-                        &cached.entries.list,
+                        &entries.list,
                         (at, index),
                         screen_tail,
                     );
                     (provider, model, state)
-                }))
+                });
+                Ok((built, response))
             })?;
             let asked = built.map(|(provider, model, state)| {
                 (provider, model, state, self.start_op(conversation_id))
             });
             // No judge names no provider or model.
-            (chosen.unwrap_or_default(), asked)
+            (chosen.unwrap_or_default(), asked, response)
         };
         let (verdict, op) = match asked {
             None => (Verdict::failed(JudgeFailure::Unavailable), None),
@@ -104,9 +106,10 @@ impl AiManager {
             };
             let auto = verdict.to_auto(&chosen.provider_id, &chosen.model_id);
             // Kept only while the call waits: not after its result, a stop or the lock.
-            let still_open = self.sync_entries(&v, conversation_id, |cached| {
-                Ok(open_call_at(&cached.entries, tool_call_id).is_ok())
-            })?;
+            let still_open =
+                self.open_entries(&v, conversation_id, Some(&response), |entries| {
+                    Ok(open_call_at(entries, tool_call_id).is_ok())
+                })?;
             if still_open {
                 guard(&self.0.pending_verdicts).insert(
                     (conversation_id.to_owned(), tool_call_id.to_owned()),

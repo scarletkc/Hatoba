@@ -17,12 +17,12 @@ use hatoba_core::model::{
 use hatoba_core::sync::SharedVault;
 use zeroize::Zeroizing;
 
-use super::entries::{CachedEntries, cancel_open_calls, find_conversation};
+use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::notes::mcp_deferred;
 use super::places::{local_name, quick_label, saved_host};
 use super::skills::enabled_skills;
-use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, guard, lock, memory};
+use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
 use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
 };
@@ -59,32 +59,21 @@ impl AiManager {
         }
         let conversation = find_conversation(v, conversation_id)
             .map_err(|_| Halt::Failed("The conversation no longer exists.".into()))?;
-        let (context, deferred, cancelled, raw_from, last_entry_id) = {
-            let slot = self.entries_slot(conversation_id);
-            let mut cell = guard(&slot);
-            let cached = match cell.as_mut() {
-                Some(cached) => {
-                    cached.sync(v, conversation_id)?;
-                    cached
-                }
-                None => cell.insert(CachedEntries::load(v, conversation_id)?),
-            };
-            let cancelled =
-                cancel_open_calls(v, conversation_id, &mut cached.entries, HashMap::new())?;
-            if !cancelled.is_empty() {
-                *stored = true;
-                cached.stamp = v.ai_entries_stamp();
-            }
-            let from = cached
-                .entries
-                .context_from(conversation.context_start.as_deref());
-            let deferred = mcp_deferred(&cached.entries.list);
-            let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
-            let last_entry_id = cached.entries.ids.last().cloned();
-            // Cloning `Arc<AiEntry>` handles avoids copying entries and `raw` JSON under the lock.
-            let context = cached.entries.list[from..].to_vec();
-            (context, deferred, cancelled, raw_from, last_entry_id)
-        };
+        let mut cached = turn.synced_entries(v, conversation_id)?;
+        let cancelled = cancel_open_calls(v, conversation_id, &mut cached.entries, HashMap::new())?;
+        if !cancelled.is_empty() {
+            *stored = true;
+            cached.stamp = v.ai_entries_stamp();
+        }
+        let from = cached
+            .entries
+            .context_from(conversation.context_start.as_deref());
+        let deferred = mcp_deferred(&cached.entries.list);
+        let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
+        let last_entry_id = cached.entries.ids.last().cloned();
+        // `Arc<AiEntry>` handles: the request shares the entries rather than copying them.
+        let context = cached.entries.list[from..].to_vec();
+        turn.seed_entries(cached);
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }

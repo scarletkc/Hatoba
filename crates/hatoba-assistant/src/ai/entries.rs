@@ -39,6 +39,26 @@ impl Entries {
         ))
     }
 
+    /// The checks of an open call read only the conversation's newest response and what follows
+    /// it. Falls back to a full load when `response` was deleted since it was recorded.
+    pub(super) fn load_open(
+        v: &Vault,
+        conversation_id: &str,
+        response: Option<&str>,
+    ) -> AppResult<Self> {
+        if let Some(id) = response {
+            let entries = Self::load_from(v, conversation_id, id)?;
+            if entries
+                .list
+                .iter()
+                .any(|e| matches!(e.body, EntryBody::Assistant(_)))
+            {
+                return Ok(entries);
+            }
+        }
+        Self::load(v, conversation_id)
+    }
+
     pub(super) fn empty() -> Self {
         Self {
             ids: Vec::new(),

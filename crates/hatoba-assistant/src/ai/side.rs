@@ -215,8 +215,7 @@ impl AiManager {
         }
         let conversation = find_conversation(v, conversation_id)?;
         let (notes, deferred, mut list, raw_from, last_entry_id) =
-            self.sync_entries(v, conversation_id, |cached| {
-                let entries = &cached.entries;
+            self.sync_entries(v, conversation_id, |entries| {
                 let from = entries.context_from(conversation.context_start.as_deref());
                 let notes = match timing {
                     SideTiming::Idle => {

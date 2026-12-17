@@ -238,7 +238,7 @@ impl AiManager {
                 }
                 None => (open_new_conversation(&v, text, &context), Vec::new(), None),
             };
-            let turn = self.register(&plan.id, context, server_id, sink);
+            let turn = self.register(&plan.id, context, server_id, sink, None);
             // The panel stopped listening to the previous turn's channel, so the entries the stop
             // stored reach it on this one.
             for entry in cancelled {
@@ -422,9 +422,8 @@ impl AiManager {
             .is_some_and(|c| c.stamp == v.ai_entries_stamp());
         if let Some(edit) = &opened.plan.edit {
             delete_edited(&mut v, &id, &edit.entry_id, edit.summary_before.as_deref())?;
-            // The deleted entries held what the model read of files and prior stale raw blocks.
+            // The deleted entries held what the model read of files.
             self.0.seen.forget(&id);
-            self.forget_no_raw(&id);
             *changed = true;
             if was_fresh {
                 let stamp = v.ai_entries_stamp();
@@ -443,6 +442,9 @@ impl AiManager {
             }
             None => CachedEntries::load(&v, &id)?,
         };
+        if opened.plan.edit.is_some() {
+            self.keep_no_raw_within(&id, cached.entries.ids.last().map(String::as_str));
+        }
         let from = cached
             .entries
             .context_from(conversation.context_start.as_deref());
@@ -464,7 +466,8 @@ impl AiManager {
             saved,
         );
         if compact {
-            self.seed_entries(&id, cached);
+            // The compaction reads them through the turn, and the message takes them back.
+            opened.turn.seed_entries(cached);
             return Ok(AfterOffer::Compact { opened, defers });
         }
         let started = self.commit_user_message_locked(
@@ -537,7 +540,7 @@ impl AiManager {
                 let cached = if is_new {
                     CachedEntries::from_parts(Entries::empty(), v.ai_entries_stamp())
                 } else {
-                    match cached.take() {
+                    match cached.take().or_else(|| turn.take_entries()) {
                         Some(mut c) => {
                             c.sync(v, &id)?;
                             c
@@ -599,7 +602,7 @@ impl AiManager {
         let entry_id = append(v, &id, &entry)?;
         let user_entry = entry_view(&entry_id, &entry);
         cached.push(entry_id, entry, v.ai_entries_stamp());
-        self.seed_entries(&id, cached);
+        turn.seed_entries(cached);
         let before = conversation.clone();
         // The conversation keeps the level of its last message.
         conversation.effort = turn.context.effort.map(Into::into);
@@ -686,9 +689,8 @@ impl AiManager {
             *stored = true;
         }
         let compact = compaction_before(&v, &context, &entries.list[from..], "", 0);
-        let stamp = v.ai_entries_stamp();
-        self.seed_entries(conversation_id, CachedEntries::from_parts(entries, stamp));
-        let turn = self.register(conversation_id, context, server_id, sink);
+        let cached = CachedEntries::from_parts(entries, v.ai_entries_stamp());
+        let turn = self.register(conversation_id, context, server_id, sink, Some(cached));
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
@@ -948,13 +950,7 @@ impl AiManager {
             let before = v.ai_entries_stamp();
             let entry_id = append(&mut v, conversation_id, &entry)?;
             let after = v.ai_entries_stamp();
-            self.record_appended_entry(
-                conversation_id,
-                before,
-                entry_id.clone(),
-                Arc::clone(&entry),
-                after,
-            );
+            turn.record_appended_entry(before, entry_id.clone(), Arc::clone(&entry), after);
             *guard(&turn.response) = Some(entry_id.clone());
             turn.emit(AiTurnEvent::Entry {
                 entry: entry_view(&entry_id, &entry),
@@ -972,13 +968,7 @@ impl AiManager {
                 let before = v.ai_entries_stamp();
                 let result_id = append(&mut v, conversation_id, &result)?;
                 let after = v.ai_entries_stamp();
-                self.record_appended_entry(
-                    conversation_id,
-                    before,
-                    result_id.clone(),
-                    Arc::clone(&result),
-                    after,
-                );
+                turn.record_appended_entry(before, result_id.clone(), Arc::clone(&result), after);
                 turn.emit(AiTurnEvent::Entry {
                     entry: entry_view(&result_id, &result),
                 });
@@ -1059,33 +1049,24 @@ pub(super) async fn wait_for_results(
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(Halt::Stopped);
             }
-            let done = if let Some(slot) = &turn.entries {
-                let mut cell = guard(slot);
-                let cached = match cell.as_mut() {
-                    Some(cached) => {
-                        cached.sync(&v, conversation_id)?;
-                        cached
-                    }
-                    None => cell.insert(CachedEntries::load(&v, conversation_id)?),
-                };
-                let Some(at) = cached.entries.entry_index(entry_id) else {
-                    return Err(Halt::Failed(
-                        "The model's response is no longer stored.".into(),
-                    ));
-                };
-                fix_up_missing_results(&cached.entries.list[at..]).is_empty()
-            } else {
-                // Fallback for standalone unit tests without a manager-owned cache slot.
-                let entries = Entries::load_from(&v, conversation_id, entry_id)?;
-                if entries.ids.first().is_none_or(|id| id != entry_id) {
+            let done = turn.with_appended_entries(
+                &v,
+                conversation_id,
+                || Entries::load_from(&v, conversation_id, entry_id),
+                |entries| {
+                    Ok(entries
+                        .entry_index(entry_id)
+                        .map(|at| fix_up_missing_results(&entries.list[at..]).is_empty()))
+                },
+            )?;
+            match done {
+                Some(true) => return Ok(()),
+                Some(false) => {}
+                None => {
                     return Err(Halt::Failed(
                         "The model's response is no longer stored.".into(),
                     ));
                 }
-                fix_up_missing_results(&entries.list).is_empty()
-            };
-            if done {
-                return Ok(());
             }
         }
         tokio::select! {

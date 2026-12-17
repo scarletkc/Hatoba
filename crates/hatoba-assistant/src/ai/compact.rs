@@ -11,7 +11,7 @@ use hatoba_core::model::Item;
 use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
-use super::entries::{CachedEntries, Entries, append, cancel_open_calls, find_conversation};
+use super::entries::{Entries, append, cancel_open_calls, find_conversation};
 use super::notes::{mcp_deferred, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{next_request, resolve_model, turn_server_id};
@@ -54,6 +54,7 @@ impl AiManager {
             self.compact_request(
                 &v,
                 conversation_id,
+                None,
                 context,
                 server_id.as_deref(),
                 &offer,
@@ -87,7 +88,7 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            let view = self.store_summary(&mut v, conversation_id, &summary)?;
+            let view = self.store_summary(&mut v, conversation_id, None, &summary)?;
             // The summary no longer holds the files the model read or prior stale raw blocks.
             self.0.seen.forget(conversation_id);
             self.forget_no_raw(conversation_id);
@@ -117,19 +118,10 @@ impl AiManager {
         if !cancel_open_calls(&mut v, conversation_id, &mut entries, HashMap::new())?.is_empty() {
             *stored = true;
         }
-        self.seed_entries(
-            conversation_id,
-            CachedEntries::from_parts(entries, v.ai_entries_stamp()),
-        );
         self.forget_file_bases(conversation_id);
         self.forget_verdicts(conversation_id);
-        let can_compact = self.sync_entries(&v, conversation_id, |cached| {
-            let from = cached
-                .entries
-                .context_from(conversation.context_start.as_deref());
-            Ok(compactable(&cached.entries.list[from..]))
-        })?;
-        if !can_compact {
+        let from = entries.context_from(conversation.context_start.as_deref());
+        if !compactable(&entries.list[from..]) {
             return Err(AppError::invalid("conversation_id", "nothing to compact"));
         }
         resolve_model(&v, &context.provider_id, &context.model_id)
@@ -229,6 +221,7 @@ impl AiManager {
             self.compact_request(
                 &v,
                 conversation_id,
+                Some(turn),
                 &turn.context,
                 turn.server_id.as_deref(),
                 offer,
@@ -287,7 +280,7 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            match self.store_summary(&mut v, conversation_id, &summary) {
+            match self.store_summary(&mut v, conversation_id, Some(turn), &summary) {
                 Ok(view) => {
                     self.0.seen.forget(conversation_id);
                     self.forget_no_raw(conversation_id);
@@ -308,7 +301,7 @@ impl AiManager {
     }
 
     /// `defers`: the message it comes before defers the MCP tools, which its stored entries do
-    /// not say yet.
+    /// not say yet. `turn`: the turn it compacts in, if any.
     #[expect(
         clippy::too_many_arguments,
         reason = "the pieces of compact, read under one vault lock"
@@ -317,6 +310,7 @@ impl AiManager {
         &self,
         v: &Vault,
         conversation_id: &str,
+        turn: Option<&Turn>,
         context: &AiTurnContext,
         server_id: Option<&str>,
         offer: &Offer,
@@ -325,8 +319,7 @@ impl AiManager {
     ) -> AppResult<SideRequest> {
         let conversation = find_conversation(v, conversation_id)?;
         let (list, deferred, raw_from, last_entry_id) =
-            self.sync_entries(v, conversation_id, |cached| {
-                let entries = &cached.entries;
+            self.turn_entries(v, conversation_id, turn, |entries| {
                 let from = entries.context_from(conversation.context_start.as_deref());
                 let deferred = defers || mcp_deferred(&entries.list);
                 let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
@@ -360,11 +353,12 @@ impl AiManager {
         &self,
         v: &mut Vault,
         conversation_id: &str,
+        turn: Option<&Turn>,
         summary: &str,
     ) -> AppResult<AiEntryView> {
         let mut conversation = find_conversation(v, conversation_id)?;
-        let noted = self.sync_entries(v, conversation_id, |cached| {
-            Ok(noted_permission(&cached.entries.list))
+        let noted = self.turn_entries(v, conversation_id, turn, |entries| {
+            Ok(noted_permission(&entries.list))
         })?;
         let place = conversation_memory_place(v, &conversation);
         let text = format!(
@@ -377,7 +371,12 @@ impl AiManager {
         let entry_id = append(v, conversation_id, &entry)?;
         let after = v.ai_entries_stamp();
         let view = entry_view(&entry_id, &entry);
-        self.record_appended_entry(conversation_id, before, entry_id.clone(), entry, after);
+        match turn {
+            Some(turn) => turn.record_appended_entry(before, entry_id.clone(), entry, after),
+            None => {
+                self.record_appended_entry(conversation_id, before, entry_id.clone(), entry, after)
+            }
+        }
         conversation.context_start = Some(entry_id);
         v.put(Some(conversation_id), Item::AiConversation(conversation))?;
         Ok(view)

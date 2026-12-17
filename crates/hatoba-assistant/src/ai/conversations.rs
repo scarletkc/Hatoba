@@ -53,7 +53,6 @@ impl AiManager {
             v.ai_delete_conversation(conversation_id)?;
             self.0.seen.forget(conversation_id);
             self.0.mcp.forget_offer(conversation_id);
-            self.forget_entries(conversation_id);
             self.forget_no_raw(conversation_id);
             self.forget_file_bases(conversation_id);
             self.forget_verdicts(conversation_id);
