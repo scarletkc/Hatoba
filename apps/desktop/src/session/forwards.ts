@@ -9,9 +9,8 @@ import { t } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { ForwardsLostEvent, ForwardView } from "@/ipc/types";
 import { windowFocused } from "@/lib/native";
-import { collectCredentials } from "./connect";
 import { hostConnected, startConnectionListeners } from "./connections";
-import { withHostCredentials } from "./credentials";
+import { collectCredentials, withHostCredentials } from "./credentials";
 
 const useRules = create<{ rules: ForwardView[] | null; loadFailed: boolean }>(() => ({
   rules: null,

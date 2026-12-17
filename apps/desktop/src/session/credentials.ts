@@ -1,5 +1,6 @@
 import { toAppError } from "@/ipc/api";
 import type { AppError, HostView } from "@/ipc/types";
+import { hostConnected } from "./connections";
 import { askPassword, askSecret } from "./prompts";
 import { formatTarget } from "./quickConnect";
 
@@ -7,6 +8,19 @@ import { formatTarget } from "./quickConnect";
 export interface Credentials {
   password: string | null;
   passphrase: string | null;
+}
+
+export const NO_CREDENTIALS: Credentials = { password: null, passphrase: null };
+
+/**
+ * A host whose connection is open gets no password prompt: a new tab or forward joins it without
+ * signing in. Key passphrases are asked lazily, only if the backend reports it has none (see
+ * LiveSession.connect).
+ */
+export async function collectCredentials(host: HostView, tabId?: string): Promise<Credentials | null> {
+  if (host.auth_kind !== "ask" || hostConnected(host.id)) return NO_CREDENTIALS;
+  const password = await askPassword(host, tabId);
+  return password === null ? null : { password, passphrase: null };
 }
 
 export function needsPassphrase(err: AppError): boolean {
