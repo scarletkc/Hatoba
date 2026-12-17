@@ -33,6 +33,7 @@ LOCALES = {
         "stats": "Resource Usage",
         "sync": "Cloud Sync",
         "continue": "Continue",
+        "sign_in": "Sign In to Cloudflare",
         "deploy": "Deploy",
         "deployed": "Sync Worker Deployed",
     },
@@ -46,6 +47,7 @@ LOCALES = {
         "stats": "资源占用",
         "sync": "云同步",
         "continue": "继续",
+        "sign_in": "登录 Cloudflare",
         "deploy": "部署",
         "deployed": "同步 Worker 已部署",
     },
@@ -59,6 +61,7 @@ LOCALES = {
         "stats": "資源使用量",
         "sync": "雲端同步",
         "continue": "繼續",
+        "sign_in": "登入 Cloudflare",
         "deploy": "部署",
         "deployed": "同步 Worker 已部署",
     },
@@ -72,6 +75,7 @@ LOCALES = {
         "stats": "リソース使用状況",
         "sync": "クラウド同期",
         "continue": "続ける",
+        "sign_in": "Cloudflare にサインイン",
         "deploy": "デプロイ",
         "deployed": "同期 Worker をデプロイしました",
     },
@@ -140,8 +144,7 @@ def main():
         pg.get_by_text(label["sync"], exact=True).first.click()
         pg.wait_for_timeout(600)
         pg.get_by_role("button", name=label["continue"]).click()
-        pg.locator("input[type=password]").first.fill("demo-cloudflare-api-token-0000")
-        pg.get_by_role("button", name=label["continue"]).click()
+        pg.get_by_role("button", name=label["sign_in"], exact=True).click()
         pg.get_by_role("button", name=label["deploy"], exact=True).click()
         pg.get_by_text(label["deployed"]).wait_for(timeout=30000)
         pg.wait_for_timeout(600)
