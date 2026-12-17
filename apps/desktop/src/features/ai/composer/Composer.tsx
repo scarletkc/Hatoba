@@ -98,7 +98,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         conversation: cur?.conversation ?? null,
         entries: cur?.entries ?? EMPTY_ENTRIES,
         model: cur?.model ?? null,
-        effort: cur?.effort ?? ("default" as EffortPick),
+        effort: cur?.effort ?? null,
         mode: cur?.mode ?? defaultMode,
         draft: cur?.draft ?? "",
         queued: cur?.queued ?? null,
