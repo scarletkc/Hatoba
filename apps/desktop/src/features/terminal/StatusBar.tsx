@@ -122,21 +122,14 @@ export function StatusBar({
         <Tooltip label={t("terminal.sftpToggle")}>
           <button
             type="button"
-            className={cx(
-              controlStyles.iconButton,
-              sftpOpen && connected && controlStyles.iconButtonActive,
-              s.sftp,
-              sftpOpen && connected && s.sftpOn,
-            )}
+            className={cx(controlStyles.iconButton, sftpOpen && connected && controlStyles.iconButtonActive, s.sftp)}
             disabled={!connected}
             aria-label={t("terminal.sftp")}
             aria-pressed={sftpOpen && connected}
             onClick={onToggleSftp}
           >
             <Icon name="folder-simple" size={14} />
-            <span className={s.sftpLabel} data-label={t("terminal.sftp")}>
-              {t("terminal.sftp")}
-            </span>
+            <span className={s.sftpLabel}>{t("terminal.sftp")}</span>
           </button>
         </Tooltip>
       )}
