@@ -6,7 +6,7 @@ export const SKILL_FILE_MAX_BYTES = 32 * 1024;
 export const SKILL_MAX_FILES = 200;
 export const SKILL_MAX_TOTAL_BYTES = 5 * 1024 * 1024;
 
-const SKILL_MD = "SKILL.md";
+export const SKILL_MD = "SKILL.md";
 const MAX_PATH_DEPTH = 10;
 const MAX_PATH_BYTES = 256;
 

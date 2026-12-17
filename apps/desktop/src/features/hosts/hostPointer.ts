@@ -1,5 +1,11 @@
-import { useEffect, useLayoutEffect, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { swallowClick } from "@/app/tabDrag";
+import {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
+import { followPress, swallowClick } from "@/app/tabDrag";
 
 const DRAG_THRESHOLD = 4;
 const EDGE = 40;
@@ -144,9 +150,17 @@ function place(el: HTMLElement, box: Box) {
   el.style.height = `${box.bottom - box.top}px`;
 }
 
+/** A press on a list, not on a control in it, leaves the keys to the list rather than selecting text. */
+export function focusListOnPress(e: ReactMouseEvent, list: HTMLElement | null) {
+  if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
+  e.preventDefault();
+  list?.focus({ preventScroll: true });
+}
+
 /** Both take no part in HTML drag and drop, which Tauri's file drop takes over on Windows. */
 export class HostPointer {
   private press: Press | null = null;
+  private unfollow: (() => void) | null = null;
 
   constructor(private site: PointerSite) {}
 
@@ -185,11 +199,7 @@ export class HostPointer {
       dimmed: [],
       frame: 0,
     };
-    window.addEventListener("pointermove", this.move);
-    window.addEventListener("pointerup", this.up);
-    window.addEventListener("pointercancel", this.cancel);
-    window.addEventListener("keydown", this.key, true);
-    window.addEventListener("blur", this.cancel);
+    this.unfollow = followPress({ move: this.move, up: this.up, cancel: this.cancel, key: this.key });
     window.addEventListener("scroll", this.scrolled, true);
   };
 
@@ -388,11 +398,8 @@ export class HostPointer {
 
   private end(p: Press) {
     this.press = null;
-    window.removeEventListener("pointermove", this.move);
-    window.removeEventListener("pointerup", this.up);
-    window.removeEventListener("pointercancel", this.cancel);
-    window.removeEventListener("keydown", this.key, true);
-    window.removeEventListener("blur", this.cancel);
+    this.unfollow?.();
+    this.unfollow = null;
     window.removeEventListener("scroll", this.scrolled, true);
     cancelAnimationFrame(p.frame);
     for (const el of p.overlays) el.remove();

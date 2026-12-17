@@ -7,7 +7,7 @@ import { api } from "@/ipc/api";
 import type { SyncConfigInput } from "@/ipc/types";
 import { DEPLOY_GUIDE_URL, DEPLOY_URL, SELF_HOST_GUIDE_URL, openExternal } from "@/lib/external";
 import { normalizeWorkerUrl, type WorkerForm } from "./wizardTypes";
-import { WizardFrame, WizardTitle } from "./WizardFrame";
+import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
 /** A copy of the manual steps in `workers/sync/README.md`, in its order: the two change together. */
@@ -93,26 +93,21 @@ export function WorkerStep({
     <WizardFrame
       step={2}
       footer={
-        <>
-          <Button onClick={onBack}>{t("btn.back")}</Button>
-          <Button
-            variant="primary"
-            disabled={!canContinue}
-            onClick={() =>
-              ok &&
-              onNext(
-                {
-                  kind: "worker",
-                  url: normalizeWorkerUrl(form.url),
-                  setup_token: initialized ? null : form.token.trim(),
-                },
-                initialized,
-              )
-            }
-          >
-            {t("btn.continue")}
-          </Button>
-        </>
+        <BackContinue
+          disabled={!canContinue}
+          onBack={onBack}
+          onContinue={() =>
+            ok &&
+            onNext(
+              {
+                kind: "worker",
+                url: normalizeWorkerUrl(form.url),
+                setup_token: initialized ? null : form.token.trim(),
+              },
+              initialized,
+            )
+          }
+        />
       }
     >
       {server ? <ServerSetup /> : <WorkerSetup />}

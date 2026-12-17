@@ -413,6 +413,11 @@ export function useMenu() {
   return { anchor, openAt, openBelow, close };
 }
 
+/** The actions on a row or a view, opened by a right-click or a menu button, while `menu` is open. */
+export function ContextMenu({ menu, entries }: { menu: ReturnType<typeof useMenu>; entries: MenuEntry[] }) {
+  return menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={168} />;
+}
+
 export interface SelectOption<V> {
   value: V;
   label: string;
@@ -582,6 +587,94 @@ export function SheetHeader({ title, subtitle }: { title: ReactNode; subtitle?: 
 }
 
 export const FooterSpacer = () => <div className={o.sheetFooterSpacer} />;
+
+/**
+ * Cancel and the primary action, at the end of a sheet's footer. Cancel is off while the action is busy. The action
+ * submits the form that `form` names, else runs `onAction`.
+ */
+export function SheetActions({
+  label,
+  busy,
+  disabled,
+  form,
+  onAction,
+  onCancel,
+}: {
+  label: ReactNode;
+  busy?: boolean;
+  disabled?: boolean;
+  form?: string;
+  onAction?: () => void;
+  onCancel: () => void;
+}) {
+  const strings = useUiStrings();
+  return (
+    <>
+      <FooterSpacer />
+      <Button onClick={onCancel} disabled={busy}>
+        {strings.cancel}
+      </Button>
+      <Button
+        variant="primary"
+        type={form ? "submit" : undefined}
+        form={form}
+        busy={busy}
+        disabled={disabled}
+        onClick={onAction}
+      >
+        {label}
+      </Button>
+    </>
+  );
+}
+
+/** A sheet that is one form, saved by its footer's action or by Enter. It can't be closed while `busy`. */
+export function FormSheet({
+  title,
+  subtitle,
+  width,
+  busy,
+  submitLabel,
+  closeOnBackdrop,
+  className,
+  onSubmit,
+  onClose,
+  children,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  width?: number;
+  busy?: boolean;
+  submitLabel: ReactNode;
+  closeOnBackdrop?: boolean;
+  /** The form's class. */
+  className?: string;
+  onSubmit: () => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const formId = useId();
+  return (
+    <Sheet
+      width={width}
+      onClose={busy ? undefined : onClose}
+      closeOnBackdrop={closeOnBackdrop}
+      footer={<SheetActions label={submitLabel} busy={busy} form={formId} onCancel={onClose} />}
+    >
+      <SheetHeader title={title} subtitle={subtitle} />
+      <form
+        id={formId}
+        className={className}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        {children}
+      </form>
+    </Sheet>
+  );
+}
 
 export interface ConfirmOptions {
   title: string;

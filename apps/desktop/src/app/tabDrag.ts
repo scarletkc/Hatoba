@@ -50,6 +50,30 @@ function translate(el: HTMLElement, dx: number) {
   el.style.transform = dx ? `translateX(${dx}px)` : "";
 }
 
+/**
+ * Follows a press over the whole window until the returned function is called; leaving the window cancels it. `key`
+ * sees keys before the page does.
+ */
+export function followPress(on: {
+  move: (e: PointerEvent) => void;
+  up: (e: PointerEvent) => void;
+  cancel: () => void;
+  key: (e: KeyboardEvent) => void;
+}): () => void {
+  window.addEventListener("pointermove", on.move);
+  window.addEventListener("pointerup", on.up);
+  window.addEventListener("pointercancel", on.cancel);
+  window.addEventListener("keydown", on.key, true);
+  window.addEventListener("blur", on.cancel);
+  return () => {
+    window.removeEventListener("pointermove", on.move);
+    window.removeEventListener("pointerup", on.up);
+    window.removeEventListener("pointercancel", on.cancel);
+    window.removeEventListener("keydown", on.key, true);
+    window.removeEventListener("blur", on.cancel);
+  };
+}
+
 /** The click that ends a drag lands on what was dragged, or beside it; it must not act. */
 export function swallowClick() {
   const swallow = (e: MouseEvent) => {
@@ -67,6 +91,7 @@ export function swallowClick() {
  */
 export class TabDrag {
   private drag: Drag | null = null;
+  private unfollow: (() => void) | null = null;
   private landing: { el: HTMLElement; items: HTMLElement[]; left: number } | null = null;
   private slide: { els: HTMLElement[]; timer: number } | null = null;
 
@@ -89,11 +114,7 @@ export class TabDrag {
       dx: 0,
       step: 0,
     };
-    window.addEventListener("pointermove", this.move);
-    window.addEventListener("pointerup", this.up);
-    window.addEventListener("pointercancel", this.cancel);
-    window.addEventListener("keydown", this.key, true);
-    window.addEventListener("blur", this.cancel);
+    this.unfollow = followPress({ move: this.move, up: this.up, cancel: this.cancel, key: this.key });
   };
 
   rendered(tabs: SessionTab[]) {
@@ -199,11 +220,8 @@ export class TabDrag {
 
   private stop() {
     this.drag = null;
-    window.removeEventListener("pointermove", this.move);
-    window.removeEventListener("pointerup", this.up);
-    window.removeEventListener("pointercancel", this.cancel);
-    window.removeEventListener("keydown", this.key, true);
-    window.removeEventListener("blur", this.cancel);
+    this.unfollow?.();
+    this.unfollow = null;
   }
 
   private putBack(d: Drag) {

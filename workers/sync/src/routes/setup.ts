@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { MAX_BODY_BYTES_SMALL, MAX_KDF_PARAMS_BYTES, MAX_KEY_BLOB_BYTES, SECRET_KEY_BYTES } from "../config";
+import { MAX_BODY_BYTES_SMALL, MAX_KEY_BLOB_BYTES, SECRET_KEY_BYTES } from "../config";
 import type { AppEnv } from "../env";
 import { ApiError } from "../errors";
 import { bearerToken, limitBody, rateLimit } from "../middleware";
 import { constantTimeEqual, sha256Hex } from "../util";
-import { readBase64Secret, readInteger, readJsonBody, readKdfParams, readKdfSalt, readString } from "../validate";
+import { readBase64Secret, readInteger, readJsonBody, readPasswordFields, readString } from "../validate";
 
 export const setupRoutes = new Hono<AppEnv>();
 
@@ -27,10 +27,7 @@ setupRoutes.post("/setup", rateLimit("setup"), limitBody(MAX_BODY_BYTES_SMALL), 
 
   const body = await readJsonBody(c);
   const schemaVersion = readInteger(body, "schema_version", { min: 1, max: 65535 });
-  const kdfSalt = readKdfSalt(body);
-  const kdfParams = readKdfParams(body, "kdf_params", MAX_KDF_PARAMS_BYTES);
-  const authKey = readBase64Secret(body, "auth_key", SECRET_KEY_BYTES);
-  const protectedVaultKey = readString(body, "protected_vault_key", { maxBytes: MAX_KEY_BLOB_BYTES });
+  const { kdfSalt, kdfParams, authKey, protectedVaultKey } = readPasswordFields(body);
   const recoveryVaultKey = readString(body, "recovery_vault_key", { maxBytes: MAX_KEY_BLOB_BYTES });
   const recoveryAuth = readBase64Secret(body, "recovery_auth", SECRET_KEY_BYTES);
 

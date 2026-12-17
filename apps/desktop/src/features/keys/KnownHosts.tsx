@@ -145,6 +145,7 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
     };
   }
 
+  const rowMenu = list.rowMenu(menuEntries);
   return {
     count: t("hosts.count", { n: known.length }),
     search: (
@@ -212,9 +213,7 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
     ),
     overlays: (
       <>
-        {list.menu.anchor && list.menuItem && (
-          <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
-        )}
+        {rowMenu && <Menu {...rowMenu} />}
         {importDialog}
       </>
     ),

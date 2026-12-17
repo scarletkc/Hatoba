@@ -25,8 +25,9 @@ import { formatRelative, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { DeviceView, SyncStatus, TooLargeItem, WorkerUpdate } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { ChangePasswordDialog, NewRecoveryDialog, VerifyPasswordDialog } from "@/features/settings/dialogs";
+import { VaultSecretDialogs } from "@/features/settings/dialogs";
 import { DEPLOY_GUIDE_URL, SELF_HOST_UPDATE_URL, openExternal } from "@/lib/external";
+import { usePasswordForm } from "@/lib/passwordForm";
 import { countsLine, deviceIcon, isStale, refreshSyncStatus, type T } from "./syncUtils";
 import { UpgradeDialog } from "./UpgradeDialog";
 import s from "./Sync.module.css";
@@ -314,22 +315,17 @@ function TooLargeNotice({ item }: { item: TooLargeItem }) {
 /** auth_failed: the session expired or was revoked; the master password logs this device in again. */
 function ReloginForm() {
   const t = useT();
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const login = async () => {
-    if (!password || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.sync_login(password);
-      await refreshSyncStatus();
-    } catch (e) {
-      setError(errorMessage(t, e));
-      setBusy(false);
-    }
-  };
+  const {
+    password,
+    setPassword,
+    busy,
+    error,
+    setError,
+    submit: login,
+  } = usePasswordForm(async (entered) => {
+    await api.sync_login(entered);
+    await refreshSyncStatus();
+  });
 
   return (
     <div className={s.relogin}>
@@ -437,7 +433,6 @@ function Devices({ status }: { status: SyncStatus }) {
 function SecurityNote() {
   const t = useT();
   const [dialog, setDialog] = useState<"recovery" | "password" | null>(null);
-  const [newCode, setNewCode] = useState<string | null>(null);
 
   const disconnect = async () => {
     const ok = await confirm({
@@ -472,15 +467,7 @@ function SecurityNote() {
           </LinkButton>
         </div>
       </div>
-      {dialog === "recovery" && (
-        <VerifyPasswordDialog
-          body={t("settings.verify.recovery")}
-          onClose={() => setDialog(null)}
-          onVerify={async (pw) => setNewCode(await api.vault_rotate_recovery(pw))}
-        />
-      )}
-      {dialog === "password" && <ChangePasswordDialog onClose={() => setDialog(null)} />}
-      {newCode && <NewRecoveryDialog code={newCode} onClose={() => setNewCode(null)} />}
+      <VaultSecretDialogs open={dialog} onClose={() => setDialog(null)} />
     </div>
   );
 }

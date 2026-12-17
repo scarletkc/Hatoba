@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { Button, Checkbox, Chip, ErrorText, FooterSpacer, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
+import { Button, Checkbox, Chip, ErrorText, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
+import { ImportActions, usePicked } from "@/features/hosts/ImportActions";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { KnownHostsImportPreview } from "@/ipc/types";
@@ -17,7 +18,7 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
   const [path, setPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<KnownHostsImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { picked, setPicked, toggle } = usePicked();
   const rowIds = useId();
   const [busy, setBusy] = useState(false);
 
@@ -42,17 +43,8 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
 
   const items = preview?.candidates ?? null;
   const open = useMemo(() => (items ?? []).filter((c) => c.status === "new"), [items]);
-  const allPicked = open.length > 0 && open.every((c) => picked.has(c.id));
   // The default file is named as on the user's system; a chosen one by its path.
   const location = path ?? (platform === "windows" ? "%USERPROFILE%\\.ssh\\known_hosts" : "~/.ssh/known_hosts");
-
-  const toggle = (id: string, on: boolean) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
 
   // known_hosts has no extension to filter by.
   const chooseFile = async () => {
@@ -77,23 +69,20 @@ export function KnownHostsImportDialog({ onClose, onDone }: { onClose: () => voi
     <Sheet
       onClose={busy ? undefined : onClose}
       footer={
-        <>
-          {open.length > 0 && (
-            <Button size="sm" onClick={() => setPicked(allPicked ? new Set() : new Set(open.map((c) => c.id)))}>
-              {allPicked ? t("hosts.import.selectNone") : t("hosts.import.selectAll")}
-            </Button>
-          )}
+        <ImportActions
+          pickable={open.map((c) => c.id)}
+          picked={picked}
+          setPicked={setPicked}
+          label={t("keys.known.import.submit", { n: picked.size })}
+          busy={busy}
+          ready={!!items}
+          onImport={() => void submit()}
+          onCancel={onClose}
+        >
           <Button size="sm" disabled={busy} onClick={() => void chooseFile()}>
             {t("keys.import.chooseFile")}
           </Button>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" busy={busy} disabled={!items || picked.size === 0} onClick={() => void submit()}>
-            {t("keys.known.import.submit", { n: picked.size })}
-          </Button>
-        </>
+        </ImportActions>
       }
     >
       <SheetHeader

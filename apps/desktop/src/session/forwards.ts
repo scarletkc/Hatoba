@@ -8,6 +8,7 @@ import { useTabs } from "@/app/tabs";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { ForwardsLostEvent, ForwardView } from "@/ipc/types";
+import { writeClipboard } from "@/lib/clipboard";
 import { windowFocused } from "@/lib/native";
 import { collectCredentials } from "./connect";
 import { hostConnected, startConnectionListeners } from "./connections";
@@ -144,4 +145,14 @@ export async function startForward(hostId: string, forwardId: string): Promise<n
 
 export function stopForward(hostId: string, forwardId: string): Promise<void> {
   return api.forward_stop(hostId, forwardId);
+}
+
+/** Copies the address a local forward listens on, and says whether that worked. */
+export async function copyForwardAddress(address: string) {
+  try {
+    await writeClipboard(address);
+    toast(t("terminal.fwd.copied", { addr: address }), "success");
+  } catch {
+    toast(t("clipboard.unavailable"), "error");
+  }
 }
