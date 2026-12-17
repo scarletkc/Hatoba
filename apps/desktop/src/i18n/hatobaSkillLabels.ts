@@ -610,7 +610,6 @@ export const AREAS: Area[] = [
           "keys.generate",
           "keys.col.name",
           "keys.col.type",
-          "keys.col.fingerprint",
           "keys.col.created",
           "keys.col.usedBy",
           "keys.unused",

@@ -214,12 +214,12 @@ describe("dashboard view", () => {
   });
 
   it("drops the table's last columns that a narrow row has no room for", () => {
-    expect(fitColumns(DASHBOARD_COLUMNS, 884)).toEqual(DASHBOARD_COLUMNS);
-    expect(fitColumns(DASHBOARD_COLUMNS, 883)).toEqual(["status", "cpu", "memory", "disk", "network", "load"]);
-    expect(fitColumns(DASHBOARD_COLUMNS, 422)).toEqual(["status", "cpu", "memory"]);
-    expect(fitColumns(DASHBOARD_COLUMNS, 274)).toEqual(["status"]);
-    expect(fitColumns(DASHBOARD_COLUMNS, 200)).toEqual([]);
-    expect(fitColumns(["cpu", "uptime"], 342)).toEqual(["cpu", "uptime"]);
-    expect(fitColumns(["network", "cpu"], 300)).toEqual([]);
+    expect(fitColumns(DASHBOARD_COLUMNS, 860)).toEqual(DASHBOARD_COLUMNS);
+    expect(fitColumns(DASHBOARD_COLUMNS, 859)).toEqual(["status", "cpu", "memory", "disk", "network", "load"]);
+    expect(fitColumns(DASHBOARD_COLUMNS, 428)).toEqual(["status", "cpu", "memory"]);
+    expect(fitColumns(DASHBOARD_COLUMNS, 260)).toEqual(["status"]);
+    expect(fitColumns(DASHBOARD_COLUMNS, 259)).toEqual([]);
+    expect(fitColumns(["cpu", "uptime"], 352)).toEqual(["cpu", "uptime"]);
+    expect(fitColumns(["network", "cpu"], 291)).toEqual([]);
   });
 });

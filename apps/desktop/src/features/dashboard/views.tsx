@@ -271,22 +271,25 @@ function StaleLines({
   );
 }
 
+/** `quiet` is for a host that never has readings: no icon, so its card doesn't look like one that needs the user. */
 function CardState({
   icon,
   title,
   detail,
   tone,
   action,
+  quiet,
 }: {
-  icon: string | null;
+  icon?: string | null;
   title: string;
   detail?: string | null;
   tone: string;
   action?: ReactNode;
+  quiet?: boolean;
 }) {
   return (
     <div className={s.state}>
-      {icon ? <Icon name={icon} className={cx(s.stateIcon, s[tone])} /> : <Spinner size={16} />}
+      {quiet ? null : icon ? <Icon name={icon} className={cx(s.stateIcon, s[tone])} /> : <Spinner size={16} />}
       <div className={cx(s.stateTitle, s[tone])} title={title}>
         {title}
       </div>
@@ -333,14 +336,14 @@ export const HostCard = memo(function HostCard({
     ? `telnet ${formatTelnetTarget(host)}`
     : `${host.username ? `${host.username}@` : ""}${host.address}:${host.port}`;
   const body = () => {
-    if (telnet) return <CardState icon="network" title={t("hosts.telnet.noStats")} tone="dim" />;
+    if (telnet) return <CardState title={t("hosts.telnet.noStats")} tone="dim" quiet />;
     if (leftOut) {
       const include = dashboardSwitch(host, view.groups);
       return (
         <CardState
-          icon="eye-slash"
           title={t("dashboard.leftOutBadge")}
           tone="dim"
+          quiet
           action={<CardLink label={t(include.key)} onClick={include.run} />}
         />
       );
@@ -363,7 +366,7 @@ export const HostCard = memo(function HostCard({
     const retry = canRetry(readout) ? (
       <CardLink label={t("btn.retry")} onClick={() => retryHost(host.id)} />
     ) : undefined;
-    return <CardState {...status} action={retry} />;
+    return <CardState {...status} action={retry} quiet={readout?.phase === "unsupported"} />;
   };
   return (
     <Card
@@ -489,8 +492,13 @@ export const StatsRow = memo(function StatsRow({
   const { t, alerts } = view;
   const telnet = isTelnetHost(host);
   const reading = leftOut || telnet ? undefined : latestReading(readout);
+  // Empty cells rather than dashes for a host that never has readings; a dash is a value not read this time.
+  const never = telnet || !!leftOut || readout?.phase === "unsupported";
   const status = statusLine(t, readout, readAt);
+  // The state alone, so the column stays narrow; the reason and the last reading's time are in its tooltip.
+  const word = readout?.phase === "reading" ? t("dashboard.state.reading") : statusParts(t, readout).title;
   const cell = (c: DashboardColumn) => {
+    if (c !== "status" && never) return null;
     switch (c) {
       case "status":
         if (telnet) return <Chip>{t("hosts.telnet")}</Chip>;
@@ -498,7 +506,7 @@ export const StatsRow = memo(function StatsRow({
         return (
           <span className={s.cellStatus}>
             <span className={cx(s.statusText, s[status.tone])} title={status.full}>
-              {status.full}
+              {word}
             </span>
             <RetryIcon host={host} readout={readout} t={t} />
           </span>
@@ -525,16 +533,10 @@ export const StatsRow = memo(function StatsRow({
         );
       }
       case "network":
-        return reading && hasRates(reading) ? (
-          <span className={s.mono}>
-            <Rates reading={reading} />
-          </span>
-        ) : (
-          <NoValue />
-        );
+        return reading && hasRates(reading) ? <Rates reading={reading} /> : <NoValue />;
       case "load": {
         const load = reading && formatLoad(reading.load);
-        return load ? <span className={s.mono}>{load}</span> : <NoValue />;
+        return load ? <span>{load}</span> : <NoValue />;
       }
       case "uptime":
         return reading?.uptime_secs != null ? <span>{formatUptime(t.locale, reading.uptime_secs)}</span> : <NoValue />;
