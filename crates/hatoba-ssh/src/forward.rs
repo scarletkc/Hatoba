@@ -187,16 +187,34 @@ async fn open_direct(
     peer: SocketAddr,
     dest_host: &str,
     dest_port: u16,
-) -> Result<russh::Channel<russh::client::Msg>, russh::Error> {
-    session
-        .handle()
-        .channel_open_direct_tcpip(
-            dest_host,
-            u32::from(dest_port),
-            peer.ip().to_string(),
-            u32::from(peer.port()),
-        )
-        .await
+    cancel: &CancellationToken,
+) -> Option<Result<russh::Channel<russh::client::Msg>, russh::Error>> {
+    let session = session.clone();
+    let dest_host = dest_host.to_owned();
+    let mut opening = tokio::spawn(async move {
+        session
+            .handle()
+            .channel_open_direct_tcpip(
+                dest_host,
+                u32::from(dest_port),
+                peer.ip().to_string(),
+                u32::from(peer.port()),
+            )
+            .await
+    });
+    tokio::select! {
+        () = cancel.cancelled() => {
+            // If the server confirms the open after the forward stops, close the channel so the
+            // remote destination socket does not stay open.
+            tokio::spawn(async move {
+                if let Ok(Ok(channel)) = opening.await {
+                    let _ = channel.close().await;
+                }
+            });
+            None
+        }
+        opened = &mut opening => Some(opened.unwrap_or(Err(russh::Error::Disconnect))),
+    }
 }
 
 async fn pipe(
@@ -208,12 +226,10 @@ async fn pipe(
     cancel: CancellationToken,
 ) -> Result<(), SshError> {
     let _ = tcp.set_nodelay(true);
-    let channel = tokio::select! {
-        () = cancel.cancelled() => return Ok(()),
-        opened = open_direct(&session, peer, dest_host, dest_port) => {
-            opened.map_err(SshError::from)?
-        }
+    let Some(opened) = open_direct(&session, peer, dest_host, dest_port, &cancel).await else {
+        return Ok(());
     };
+    let channel = opened.map_err(SshError::from)?;
     copy(tcp, channel.into_stream(), cancel).await
 }
 
@@ -255,9 +271,9 @@ async fn serve_socks(
             }
         }
     };
-    let opened = tokio::select! {
-        () = cancel.cancelled() => return Ok(()),
-        opened = open_direct(&session, peer, &request.host, request.port) => opened,
+    let Some(opened) = open_direct(&session, peer, &request.host, request.port, &cancel).await
+    else {
+        return Ok(());
     };
     match opened {
         Ok(channel) => {
