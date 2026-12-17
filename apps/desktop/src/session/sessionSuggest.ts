@@ -262,7 +262,7 @@ export class SessionSuggestions {
     } else {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
-      this.dropPendingEcho();
+      if (!this.acceptOnEcho) this.dropPendingEcho();
     }
   }
 

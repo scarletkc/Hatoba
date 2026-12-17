@@ -768,6 +768,52 @@ describe("FIFO write queue, outputDecoder reset, and option diffing", () => {
     await disconnecting;
   });
 
+  it("does not stall writes after reconnect when an old session's write never settles", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: Array<[string, string]> = [];
+    writeText.mockImplementation((sid: string, data: string) => {
+      sent.push([sid, data]);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    session.sessionId = "ssh-old";
+    session.status = "connected";
+    onData("stuck");
+    expect(sent).toEqual([["ssh-old", "stuck"]]);
+
+    // Disconnect and open a replacement session while the old write is still hanging.
+    await session.disconnect();
+    session.sessionId = "ssh-new";
+    session.status = "connected";
+
+    onData("fresh");
+    expect(sent).toEqual([
+      ["ssh-old", "stuck"],
+      ["ssh-new", "fresh"],
+    ]);
+
+    // Settling the old hung write must not clear the new session's in-flight lock.
+    onData("queued");
+    resolvers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual([
+      ["ssh-old", "stuck"],
+      ["ssh-new", "fresh"],
+    ]);
+
+    resolvers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual([
+      ["ssh-old", "stuck"],
+      ["ssh-new", "fresh"],
+      ["ssh-new", "queued"],
+    ]);
+    resolvers[2]();
+  });
+
   it("resets outputDecoder on reconnect so truncated UTF-8 bytes do not corrupt the new session", async () => {
     const frames: Array<(frame: Uint8Array) => void> = [];
     localOpen.mockImplementation(async (_id, _size, onFrame: (f: Uint8Array) => void) => {

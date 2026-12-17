@@ -69,6 +69,25 @@ describe("setPrefs", () => {
     await second;
     expect(useApp.getState().prefs.host_probe).toBe(false);
   });
+
+  it("reconcilePrefs updates local state without saving and survives an in-flight rollback", async () => {
+    useApp.setState({ prefs: { ...DEFAULT_PREFS, default_proxy_id: "p1", app_proxy_id: "p1" } });
+
+    const saving = useApp.getState().setPrefs({ ...useApp.getState().prefs, host_probe: false });
+    expect(backend.prefsSaves).toHaveLength(1);
+
+    useApp.getState().reconcilePrefs({ default_proxy_id: null, app_proxy_id: null });
+    // No extra prefs_save IPC call is issued for backend-driven reconciliation.
+    expect(backend.prefsSaves).toHaveLength(1);
+    expect(useApp.getState().prefs.default_proxy_id).toBeNull();
+    expect(useApp.getState().prefs.app_proxy_id).toBeNull();
+
+    backend.prefsSaves[0].reject(new Error("disk full"));
+    await expect(saving).rejects.toThrow("disk full");
+    expect(useApp.getState().prefs.host_probe).toBe(true);
+    expect(useApp.getState().prefs.default_proxy_id).toBeNull();
+    expect(useApp.getState().prefs.app_proxy_id).toBeNull();
+  });
 });
 
 describe("setZoom", () => {

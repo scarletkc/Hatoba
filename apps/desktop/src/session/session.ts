@@ -236,6 +236,7 @@ export class LiveSession {
   private appliedOptions: ITerminalOptions;
   private writeQueue: QueuedWrite[] = [];
   private writing = false;
+  private writeGen = 0;
   private readonly suggest: SessionSuggestions;
   readonly subscribeSuggestion: (listener: () => void) => () => void;
   readonly commandHistory: () => readonly string[];
@@ -806,6 +807,8 @@ export class LiveSession {
   }
 
   private clearPendingWrites(reason: string) {
+    this.writeGen++;
+    this.writing = false;
     const dropped = this.writeQueue.splice(0);
     if (dropped.length === 0) return;
     const err = toAppError(new Error(reason));
@@ -843,6 +846,7 @@ export class LiveSession {
         continue;
       }
       this.writing = true;
+      const gen = this.writeGen;
       const op = next.kind === "text" ? this.io.write(next.sid, next.data) : this.io.writeBytes(next.sid, next.data);
       op.then(
         () => {
@@ -852,6 +856,7 @@ export class LiveSession {
           if (next.kind === "text") next.waiters.forEach((w) => w.reject(err));
         },
       ).finally(() => {
+        if (gen !== this.writeGen) return;
         this.writing = false;
         this.flushWrites();
       });

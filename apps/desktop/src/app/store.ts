@@ -91,6 +91,7 @@ interface AppState {
 
   navigate(page: Page): void;
   setPrefs(prefs: LocalPrefs): Promise<void>;
+  reconcilePrefs(patch: Partial<LocalPrefs>): void;
   setZoom(percent: number): Promise<ZoomView>;
   refreshVault(): Promise<VaultStatus>;
   setSync(status: SyncStatus): void;
@@ -166,6 +167,12 @@ export const useApp = create<AppState>((set, get) => ({
       prefsInFlight--;
       if (prefsInFlight === 0) committedPrefs = null;
     }
+  },
+  reconcilePrefs: (patch) => {
+    const next = { ...get().prefs, ...patch };
+    if (committedPrefs) committedPrefs = { ...committedPrefs, ...patch };
+    set({ prefs: next });
+    applyPrefs(next);
   },
   setZoom: async (percent) => {
     const mine = ++zoomSeq;

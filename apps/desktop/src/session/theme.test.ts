@@ -60,6 +60,8 @@ describe("the terminal settings", () => {
     await flush();
     expect(ipc.reads).toBe(0);
     useApp.setState({ phase: "unlocked" });
+    await flush();
+    ipc.reads = 0;
     emit("vault://changed", { scope: "all" });
     await flush();
     expect(ipc.reads).toBe(1);
@@ -87,5 +89,25 @@ describe("the terminal settings", () => {
     await flush();
     expect(ipc.reads).toBe(1);
     expect(useTermSettings.getState().settings.font_size).toBe(18);
+  });
+
+  it("reloads terminal settings when phase transitions to unlocked so updates during unlock are not missed", async () => {
+    watchTerminalAppearance();
+    await flush();
+    useApp.setState({ phase: "locked" });
+    await flush();
+    ipc.reads = 0;
+
+    // A sync pull during unlock emits vault://changed before phase becomes unlocked.
+    ipc.terminal = { font_size: 20 };
+    emit("vault://changed", { scope: "all" });
+    await flush();
+    expect(ipc.reads).toBe(0);
+
+    // Completing unlock reloads the synced terminal settings.
+    useApp.setState({ phase: "unlocked" });
+    await flush();
+    expect(ipc.reads).toBe(1);
+    expect(useTermSettings.getState().settings.font_size).toBe(20);
   });
 });

@@ -161,7 +161,7 @@ export function watchTerminalAppearance() {
     { attributes: true, attributeFilter: ["data-theme"] },
   );
   useApp.subscribe((s, prev) => {
-    if (prev.settingsOpen && !s.settingsOpen) reload();
+    if ((prev.settingsOpen && !s.settingsOpen) || (prev.phase !== "unlocked" && s.phase === "unlocked")) reload();
   });
   // A pull or a write may have changed the synced terminal settings.
   void api.listen("vault://changed", ({ scope }) => {
