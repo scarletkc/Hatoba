@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button, WarningText, isImeEvent, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
-import { readClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { tooMuchMessage } from "../actions/attach";
 import { composeMessage, fitsMessage, isLongPaste, makePaste, type MessageParts } from "@/lib/ai/attachments";
 import { AttachmentChipFor } from "../composer/AttachmentChips";
-import { insertAtCaret, isPlainPasteKey } from "../composer/Composer";
+import { insertAtCaret, isPlainPasteKey, pastePlain } from "../composer/Composer";
 import s from "./Messages.module.css";
 
 export function EditMessage({
@@ -112,10 +111,7 @@ export function EditMessage({
           // Esc leaves the editor, not the turn.
           if (isPlainPasteKey(e)) {
             e.preventDefault();
-            readClipboard().then(
-              (text) => text && insertText(text.replace(/\r\n?/g, "\n")),
-              () => toast(t("clipboard.unavailable"), "error"),
-            );
+            pastePlain(t, insertText);
           } else if (e.key === "Escape") {
             e.preventDefault();
             e.stopPropagation();

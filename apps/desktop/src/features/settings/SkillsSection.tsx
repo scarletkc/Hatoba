@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Badge,
   Button,
@@ -21,8 +21,9 @@ import { aiErrorMessage } from "./aiShared";
 import { BuiltinSkillDialog } from "./BuiltinSkillDialog";
 import { SkillDialog } from "./SkillDialog";
 import { SkillImportDialog } from "./SkillImportDialog";
-import { EmptyBlock, StatusRow } from "./sectionParts";
+import { EmptyBlock, LoadStatus } from "./sectionParts";
 import { BUILTIN_SKILL_NAME, sortSkills, upsertSkill } from "./skillsLogic";
+import { useLiveLoad } from "./liveLoad";
 import a from "./AiPane.module.css";
 import s from "./SkillsSection.module.css";
 
@@ -70,13 +71,7 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
     }
   }, []);
 
-  useEffect(() => {
-    live.current = true;
-    void load();
-    return () => {
-      live.current = false;
-    };
-  }, [load]);
+  useLiveLoad(live, load, [load]);
 
   const save = (skill: SkillView) => setSkills((cur) => upsertSkill(cur ?? [], skill));
 
@@ -174,18 +169,8 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
       )}
 
       <div className={cx(layoutStyles.group, a.clip)}>
-        {!loaded && !loadError && <StatusRow tone="progress">{t("aiSettings.loading")}</StatusRow>}
-        {!loaded && !!loadError && (
-          <StatusRow
-            tone="error"
-            action={
-              <Button size="sm" onClick={() => void load()}>
-                {t("btn.retry")}
-              </Button>
-            }
-          >
-            {t("aiSettings.skills.loadFailed")} {aiErrorMessage(t, loadError)}
-          </StatusRow>
+        {!loaded && (
+          <LoadStatus failed={t("aiSettings.skills.loadFailed")} error={loadError} onRetry={() => void load()} />
         )}
         {loaded && builtinSkill && (
           <BuiltinRow

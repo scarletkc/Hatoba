@@ -234,6 +234,25 @@ impl Ctx<'_> {
         state(self.app).cli.finish(self.app, id, end);
     }
 
+    /// Runs `run` on the host the command names, which the app lists as an activity from its
+    /// start to its end.
+    async fn activity(
+        &self,
+        host: &str,
+        kind: CliActivityKind,
+        detail: String,
+        run: impl AsyncFnOnce(&Target) -> End,
+    ) -> End {
+        let target = match self.target(host) {
+            Ok(target) => target,
+            Err(message) => return End::error(message),
+        };
+        let id = self.begin(kind, &target, detail);
+        let end = run(&target).await;
+        self.finish(&id, &end);
+        end
+    }
+
     /// A terminal's connection that connects the way the host does now, as the dashboard takes it,
     /// or the pool's.
     async fn lease(&self, target: &Target) -> Result<pool::Lease, String> {

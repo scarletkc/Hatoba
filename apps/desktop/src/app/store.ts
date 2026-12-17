@@ -13,6 +13,7 @@ import { detectLocale, setLocale, type Locale } from "@/i18n";
 import type { HostDraft } from "@/lib/hostDraft";
 import { setWindowTheme } from "@/lib/native";
 import { applyZoom } from "@/lib/zoom";
+import { DEFAULT_PREFS } from "./defaultPrefs";
 
 export type Page =
   | { kind: "hosts"; group: string | null }
@@ -40,39 +41,7 @@ export type Phase = "boot" | "onboarding" | "locked" | "unlocked";
 export type SettingsTab = "general" | "appearance" | "terminal" | "proxies" | "security" | "ai" | "about";
 export type SettingsSection = "memory";
 
-export const DEFAULT_PREFS: LocalPrefs = {
-  language: "system",
-  appearance: "system",
-  density: "regular",
-  ui_zoom: 100,
-  host_probe: true,
-  auto_update_check: true,
-  ai_permission_mode: "manual",
-  ai_bypass_confirmed: false,
-  ai_notifications: true,
-  ai_panel_open: false,
-  ai_panel_width: 380,
-  sidebar_width: 200,
-  sidebar_collapsed: false,
-  default_proxy_id: null,
-  app_proxy_id: null,
-  auto_lock_minutes: 15,
-  lock_on_sleep: true,
-  lock_disconnects_sessions: false,
-  clipboard_clear_secs: 90,
-  hosts_view: "list",
-  hosts_sort: "recent",
-  hosts_stats: false,
-  dashboard_hidden_columns: [],
-  dashboard_interval_secs: 3,
-  dashboard_cpu_alert: 90,
-  dashboard_mem_alert: 90,
-  dashboard_disk_alert: 90,
-  close_action: "ask",
-  local_shell: null,
-  sftp_editor: null,
-  sftp_panel_width: 360,
-};
+export { DEFAULT_PREFS };
 
 interface AppState {
   phase: Phase;

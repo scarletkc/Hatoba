@@ -9,12 +9,12 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  ContextMenu,
   ErrorText,
   HintText,
   Icon,
   IconButton,
   LinkButton,
-  Menu,
   Spinner,
   confirm,
   isImeEvent,
@@ -29,7 +29,7 @@ import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
-import { PanelResizer } from "@/lib/PanelResizer";
+import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { editFile } from "@/session/edits";
@@ -208,13 +208,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const refresh = () => directory.current?.refresh();
   const unlocked = useApp((st) => st.phase === "unlocked");
   const platform = useApp((st) => st.info.platform);
-  const prefWidth = useApp((st) => st.prefs.sftp_panel_width);
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
-  const saveWidth = (width: number) => {
-    const app = useApp.getState();
-    if (width !== app.prefs.sftp_panel_width)
-      void app.setPrefs({ ...app.prefs, sftp_panel_width: width }).catch(() => {});
-  };
+  const { width, resize } = usePanelWidth("sftp_panel_width", PANEL_DEFAULT_WIDTH, clampWidth);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const focus = selected.length > 0 ? selected[selected.length - 1] : null;
 
@@ -467,23 +461,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   };
 
   return (
-    <div
-      ref={rootRef}
-      className={s.panel}
-      style={{ width: dragWidth ?? clampWidth(prefWidth || PANEL_DEFAULT_WIDTH) }}
-      {...html5}
-    >
+    <div ref={rootRef} className={s.panel} style={{ width }} {...html5}>
       <PanelResizer
         panel={rootRef}
         label={t("panel.resize")}
         // The terminal keeps at least as much width as the panel.
         fit={(w, room) => clampWidth(Math.min(w, room / 2))}
-        onDrag={setDragWidth}
-        onEnd={(width) => {
-          setDragWidth(null);
-          saveWidth(width);
-        }}
-        onReset={() => saveWidth(PANEL_DEFAULT_WIDTH)}
+        {...resize}
       />
       <div className={s.header}>
         <span className={s.title}>{t("sftp.title")}</span>
@@ -599,7 +583,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           <span>{t("sftp.dropHere", { path: cwd ?? "~" })}</span>
         </div>
       )}
-      {menu.anchor && <Menu anchor={menu.anchor} entries={menuEntries} onClose={menu.close} minWidth={168} />}
+      <ContextMenu menu={menu} entries={menuEntries} />
     </div>
   );
 }

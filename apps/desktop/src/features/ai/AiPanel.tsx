@@ -16,7 +16,7 @@ import { tabHostId, useTabs, type SessionTab } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { AnyHostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { PanelResizer } from "@/lib/PanelResizer";
+import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { reconnectSession } from "@/session/connect";
 import { shellName } from "@/session/localShells";
 import { attachDroppedPaths, attachFiles } from "./actions/attach";
@@ -40,7 +40,7 @@ import s from "./AiPanel.module.css";
 
 export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: boolean }) {
   const t = useT();
-  const prefWidth = useApp((st) => st.prefs.ai_panel_width);
+  const { width, resize } = usePanelWidth("ai_panel_width", PANEL_DEFAULT_WIDTH, clampWidth);
   const { conversationId, conversationTitle, hasEntries, busy, loadFailed } = useAi(
     useShallow((st) => {
       const slot = st.slots[slotId];
@@ -74,7 +74,6 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
   const host = local ?? tabHostInfo;
   const empty = useMemo(() => <EmptyConversation tab={tab} host={tabHost} />, [tab, tabHost]);
   const [view, setView] = useState<"chat" | "history">("chat");
-  const [dragWidth, setDragWidth] = useState<number | null>(null);
   const panelRef = useRef<HTMLElement>(null);
 
   useEffect(() => setView("chat"), [slotId]);
@@ -89,11 +88,6 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
     onFiles: (files) => void attachFiles(slotId, files),
     onPaths: (paths) => void attachDroppedPaths(slotId, paths),
   });
-
-  const saveWidth = (width: number) => {
-    const app = useApp.getState();
-    if (width !== app.prefs.ai_panel_width) void app.setPrefs({ ...app.prefs, ai_panel_width: width }).catch(() => {});
-  };
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -123,7 +117,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
       data-zoom="ai"
       style={
         {
-          width: dragWidth ?? clampWidth(prefWidth || PANEL_DEFAULT_WIDTH),
+          width,
           "--text-scale": aiTextScale(catalog.settings?.text_size),
         } as CSSProperties
       }
@@ -142,12 +136,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
         label={t("panel.resize")}
         // Saves only the width the panel can show, so it doesn't grow wider than it was dragged later.
         fit={(w, room) => clampWidth(Math.min(w, room - CONTENT_MIN))}
-        onDrag={setDragWidth}
-        onEnd={(width) => {
-          setDragWidth(null);
-          saveWidth(width);
-        }}
-        onReset={() => saveWidth(PANEL_DEFAULT_WIDTH)}
+        {...resize}
       />
       <div className={s.header}>
         <Icon name="sparkle" size={14} className={s.headerIcon} />

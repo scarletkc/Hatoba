@@ -21,6 +21,23 @@ pub(super) struct AttachmentKind {
     attributes: fn(&[(&str, &str)]) -> bool,
 }
 
+impl AttachmentKind {
+    /// Only a block that is not a note has a title and a placeholder.
+    const fn note(tag: &'static str, attributes: fn(&[(&str, &str)]) -> bool) -> Self {
+        Self {
+            tag,
+            note: true,
+            title: no_text,
+            placeholder: no_text,
+            attributes,
+        }
+    }
+}
+
+fn no_text(_: &[(&str, &str)]) -> String {
+    String::new()
+}
+
 fn is_count(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit())
 }
@@ -44,99 +61,45 @@ pub(super) fn attribute_text(value: &str) -> String {
 /// Kept in step with the parser of `features/ai/attachments.ts`, which reads the blocks the
 /// panel writes after these notes.
 const ATTACHMENTS: &[AttachmentKind] = &[
-    AttachmentKind {
-        tag: INTERRUPTED,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| attrs.is_empty(),
-    },
-    AttachmentKind {
-        tag: HOST_CHANGE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| matches!(attrs, [("from", _), ("to", _)]),
-    },
-    AttachmentKind {
-        tag: TERMINAL_CHANGE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| matches!(attrs, [("to", "attached" | "detached")]),
-    },
-    AttachmentKind {
-        tag: SHELL_CHANGE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| matches!(attrs, [("from", _), ("to", _)]),
-    },
-    AttachmentKind {
-        tag: MODEL_CHANGE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| matches!(attrs, [("from", _), ("to", _)]),
-    },
-    AttachmentKind {
-        tag: PERMISSION_MODE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| matches!(attrs, [("mode", "manual" | "auto" | "bypass")]),
-    },
-    AttachmentKind {
-        tag: MEMORY,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| match attrs {
-            [("entries", entries)] => is_count(entries),
-            // Notes stored before the attribute had its own name call it `host`.
-            [("entries", entries), (host, _)] => {
-                is_count(entries) && (*host == tools::MEMORY_NOTE_HOST || *host == "host")
-            }
-            _ => false,
-        },
-    },
-    AttachmentKind {
-        tag: FILE_REVERT,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| matches!(attrs, [("path", _), ("tool_call_id", _)]),
-    },
-    AttachmentKind {
-        tag: TERMINAL_STATE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| {
-            matches!(attrs, [("host", _), ("alternate_screen", "true" | "false"), ("lines", lines)]
+    AttachmentKind::note(INTERRUPTED, |attrs| attrs.is_empty()),
+    AttachmentKind::note(HOST_CHANGE, |attrs| {
+        matches!(attrs, [("from", _), ("to", _)])
+    }),
+    AttachmentKind::note(TERMINAL_CHANGE, |attrs| {
+        matches!(attrs, [("to", "attached" | "detached")])
+    }),
+    AttachmentKind::note(SHELL_CHANGE, |attrs| {
+        matches!(attrs, [("from", _), ("to", _)])
+    }),
+    AttachmentKind::note(MODEL_CHANGE, |attrs| {
+        matches!(attrs, [("from", _), ("to", _)])
+    }),
+    AttachmentKind::note(PERMISSION_MODE, |attrs| {
+        matches!(attrs, [("mode", "manual" | "auto" | "bypass")])
+    }),
+    AttachmentKind::note(MEMORY, |attrs| match attrs {
+        [("entries", entries)] => is_count(entries),
+        // Notes stored before the attribute had its own name call it `host`.
+        [("entries", entries), (host, _)] => {
+            is_count(entries) && (*host == tools::MEMORY_NOTE_HOST || *host == "host")
+        }
+        _ => false,
+    }),
+    AttachmentKind::note(FILE_REVERT, |attrs| {
+        matches!(attrs, [("path", _), ("tool_call_id", _)])
+    }),
+    AttachmentKind::note(TERMINAL_STATE, |attrs| {
+        matches!(attrs, [("host", _), ("alternate_screen", "true" | "false"), ("lines", lines)]
                 if is_count(lines))
-        },
-    },
-    AttachmentKind {
-        tag: MCP_TOOLS,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| {
-            matches!(attrs, [("servers", servers), ("tools", tools)]
+    }),
+    AttachmentKind::note(MCP_TOOLS, |attrs| {
+        matches!(attrs, [("servers", servers), ("tools", tools)]
                 if is_count(servers) && is_count(tools))
-        },
-    },
-    AttachmentKind {
-        tag: MCP_CHANGE,
-        note: true,
-        title: |_| String::new(),
-        placeholder: |_| String::new(),
-        attributes: |attrs| {
-            matches!(attrs, [("available", available), ("unavailable", unavailable)]
+    }),
+    AttachmentKind::note(MCP_CHANGE, |attrs| {
+        matches!(attrs, [("available", available), ("unavailable", unavailable)]
                 if is_count(available) && is_count(unavailable))
-        },
-    },
+    }),
     AttachmentKind {
         tag: "terminal_selection",
         note: false,

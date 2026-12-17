@@ -58,6 +58,23 @@ class Reader {
     if (this.words.length > 0) this.endCommand(false);
   }
 
+  /**
+   * Ends the command at the line break, `;`, `|`, `||` or `&&` at `i`, returning the index of its last character; null
+   * at a background `&` or after an empty command.
+   */
+  separator(line: string, i: number): number | null {
+    const c = line[i];
+    if (c === "\n") {
+      this.lineBreak();
+      return i;
+    }
+    if (c === ";") return this.endCommand(false) ? i : null;
+    const next = line[i + 1];
+    if (c === "&" && next !== "&") return null;
+    const end = next === c ? i + 1 : i;
+    return this.endCommand(true) ? end : null;
+  }
+
   end(): Simple[] | null {
     this.endWord();
     if (this.words.length > 0) this.endCommand(false);
@@ -107,16 +124,11 @@ export function splitCommands(line: string, dialect: ShellDialect = "posix"): Si
       i++;
     } else if (c === " " || c === "\t") {
       r.endWord();
-    } else if (c === "\n") {
-      r.lineBreak();
-    } else if (c === ";") {
-      if (!r.endCommand(false)) return null;
-    } else if (c === "|" || c === "&") {
-      const next = line[i + 1];
-      if (c === "&" && next !== "&") return null;
-      if (c === "|" && next === "&") return null;
-      if (next === c) i++;
-      if (!r.endCommand(true)) return null;
+    } else if (c === "\n" || c === ";" || c === "|" || c === "&") {
+      if (c === "|" && line[i + 1] === "&") return null;
+      const end = r.separator(line, i);
+      if (end === null) return null;
+      i = end;
     } else if ("<>`$(){}#".includes(c)) {
       return null;
     } else {
@@ -157,15 +169,10 @@ function splitPowerShell(line: string): Simple[] | null {
       i = j;
     } else if (c === " " || c === "\t" || c === ",") {
       r.endWord();
-    } else if (c === "\n") {
-      r.lineBreak();
-    } else if (c === ";") {
-      if (!r.endCommand(false)) return null;
-    } else if (c === "|" || c === "&") {
-      const next = line[i + 1];
-      if (c === "&" && next !== "&") return null;
-      if (next === c) i++;
-      if (!r.endCommand(true)) return null;
+    } else if (c === "\n" || c === ";" || c === "|" || c === "&") {
+      const end = r.separator(line, i);
+      if (end === null) return null;
+      i = end;
     } else if ("<>`$(){}#".includes(c) || (!r.inWord && (c === "@" || c === "["))) {
       return null;
     } else {

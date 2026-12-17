@@ -492,31 +492,24 @@ fn fill(
     }
 }
 
-impl ModelInfo {
-    pub fn fill_known(&mut self, protocol: Protocol) {
-        if let Some(known) = known_model(&self.id, protocol) {
-            fill(
-                known,
-                &mut self.context_window,
-                &mut self.max_output_tokens,
-                &mut self.efforts,
-                &mut self.adaptive_thinking,
-            );
+/// `ModelInfo` and `ModelSpec` are separate types with the same fields to fill.
+macro_rules! fill_known {
+    ($($model:ty),+) => {$(
+        impl $model {
+            /// What the model list or the user set stays.
+            pub fn fill_known(&mut self, protocol: Protocol) {
+                if let Some(known) = known_model(&self.id, protocol) {
+                    fill(
+                        known,
+                        &mut self.context_window,
+                        &mut self.max_output_tokens,
+                        &mut self.efforts,
+                        &mut self.adaptive_thinking,
+                    );
+                }
+            }
         }
-    }
+    )+};
 }
 
-impl ModelSpec {
-    /// What the model list or the user set stays.
-    pub fn fill_known(&mut self, protocol: Protocol) {
-        if let Some(known) = known_model(&self.id, protocol) {
-            fill(
-                known,
-                &mut self.context_window,
-                &mut self.max_output_tokens,
-                &mut self.efforts,
-                &mut self.adaptive_thinking,
-            );
-        }
-    }
-}
+fill_known!(ModelInfo, ModelSpec);

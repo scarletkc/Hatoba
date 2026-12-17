@@ -7,6 +7,7 @@
 pub mod backup;
 pub mod crypto;
 pub mod error;
+pub mod loopback;
 pub mod model;
 pub mod platform;
 pub mod recovery;

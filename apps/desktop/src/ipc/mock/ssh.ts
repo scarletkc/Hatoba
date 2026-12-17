@@ -5,7 +5,6 @@ import { appError, type FrameHandler, type HatobaApi } from "../api";
 import type {
   AppError,
   ConnectionsEvent,
-  EventMap,
   ForwardView,
   HostView,
   QuickTarget,
@@ -15,7 +14,7 @@ import type {
 import { FRAME_CLOSED, FRAME_DATA, FRAME_SESSION } from "../types";
 import * as D from "./data";
 import { mockStats } from "./data";
-import { atAddress, delay, fail, frame, type MockDeps } from "./shared";
+import { atAddress, delay, fail, frame, sessionStates, type MockDeps, type SessionStates } from "./shared";
 import { FakeShell } from "./shell";
 
 const SSH_DEMO_DETAIL: Partial<Record<SshErrorKind, (address: string, port: number) => string>> &
@@ -212,6 +211,27 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
     statsTimers.delete(sid);
   };
 
+  /** Shows the shell once the session connects, and ends the session when the shell exits. */
+  const runShell = (
+    sid: string,
+    shell: FakeShell,
+    stateEvt: SessionStates,
+    latency: number,
+    onFrame: FrameHandler,
+    closed?: () => void,
+  ) => {
+    setTimeout(() => {
+      stateEvt("connected", { latency_ms: latency });
+      shell.start();
+    }, 0);
+    shell.onExit = () => {
+      onFrame(frame(FRAME_CLOSED, new TextEncoder().encode("exit")));
+      stateEvt("disconnected", { exit_status: 0 });
+      shells.delete(sid);
+      closed?.();
+      stopStats(sid);
+    };
+  };
   return {
     onHostDeleted(hid) {
       // Its forwards go with it, and stop where they run; its tabs stay connected.
@@ -229,16 +249,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       if (!h) fail("not_found");
       const sid = id("s");
       onFrame(frame(FRAME_SESSION, new TextEncoder().encode(sid)));
-      const stateEvt = (s: EventMap["ssh://state"]["state"], extra: Partial<EventMap["ssh://state"]> = {}) =>
-        emit("ssh://state", {
-          session_id: sid,
-          host_id: hostId,
-          state: s,
-          latency_ms: null,
-          error: null,
-          exit_status: null,
-          ...extra,
-        });
+      const stateEvt = sessionStates(emit, sid, hostId);
       setTimeout(() => stateEvt("connecting"), 0);
       if (D.FAILING_HOSTS.has(hostId) || sshDemo) {
         const enc = new TextEncoder();
@@ -268,33 +279,14 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       c.tabs.add(sid);
       connectionsChanged();
       state.hosts = state.hosts.map((x) => (x.id === hostId ? { ...x, last_connected_at: Date.now() } : x));
-      setTimeout(() => {
-        stateEvt("connected", { latency_ms: 38 });
-        shell.start();
-      }, 0);
-      shell.onExit = () => {
-        onFrame(frame(FRAME_CLOSED, new TextEncoder().encode("exit")));
-        stateEvt("disconnected", { exit_status: 0 });
-        shells.delete(sid);
-        leaveConnection(sid);
-        stopStats(sid);
-      };
+      runShell(sid, shell, stateEvt, 38, onFrame, () => leaveConnection(sid));
       return sid;
     },
     ssh_connect_target: async (target, _options, onFrame: FrameHandler) => {
       needUnlocked();
       const sid = id("s");
       onFrame(frame(FRAME_SESSION, new TextEncoder().encode(sid)));
-      const stateEvt = (s: EventMap["ssh://state"]["state"], extra: Partial<EventMap["ssh://state"]> = {}) =>
-        emit("ssh://state", {
-          session_id: sid,
-          host_id: null,
-          state: s,
-          latency_ms: null,
-          error: null,
-          exit_status: null,
-          ...extra,
-        });
+      const stateEvt = sessionStates(emit, sid, null);
       const failWith = (error: AppError): never => {
         setTimeout(() => stateEvt("failed", { error }), 0);
         throw error;
@@ -358,16 +350,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       const shell = new FakeShell(shellHost, (bytes) => onFrame(frame(FRAME_DATA, bytes)));
       shells.set(sid, shell);
       recentTargets = [target, ...recentTargets.filter((r) => !sameTarget(r, target))].slice(0, 8);
-      setTimeout(() => {
-        stateEvt("connected", { latency_ms: 21 });
-        shell.start();
-      }, 0);
-      shell.onExit = () => {
-        onFrame(frame(FRAME_CLOSED, new TextEncoder().encode("exit")));
-        stateEvt("disconnected", { exit_status: 0 });
-        shells.delete(sid);
-        stopStats(sid);
-      };
+      runShell(sid, shell, stateEvt, 21, onFrame);
       return sid;
     },
     command_history_list: async (owner) => {

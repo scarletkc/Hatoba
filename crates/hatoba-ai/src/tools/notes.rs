@@ -99,7 +99,7 @@ pub fn host_change_block(from: &str, to: &str) -> String {
     let came_from = if from.trim().is_empty() {
         "another host".to_owned()
     } else {
-        format!("\"{}\"", note_text(from))
+        format!("\"{}\"", one_line(from))
     };
     let body = escape_closing_tag(
         &format!(
@@ -140,8 +140,8 @@ pub fn shell_change_block(from: &str, to: &str) -> String {
         &format!(
             "The conversation moved to another local terminal on the same computer, which runs \
              \"{}\". Screens and command output before this message came from \"{}\".",
-            note_text(to),
-            note_text(from)
+            one_line(to),
+            one_line(from)
         ),
         SHELL_CHANGE_TAG,
     );
@@ -166,9 +166,9 @@ pub fn model_change_block(from: &str, to: &str) -> String {
 /// what it leaves.
 #[must_use]
 pub fn file_revert_block(path: &str, tool_call_id: &str, tool: &str, created: bool) -> String {
-    let file = note_text(path);
-    let call = note_text(tool_call_id);
-    let tool = note_text(tool);
+    let file = one_line(path);
+    let call = one_line(tool_call_id);
+    let tool = one_line(tool);
     let what = if created {
         format!(
             "The user reverted your {tool} call {call}, which created {file}, so it was deleted."
@@ -343,7 +343,8 @@ pub fn terminal_state_block(host: &str, alternate: bool, screen: &str) -> String
     )
 }
 
-fn note_text(s: &str) -> String {
+/// Control characters and line breaks become spaces, so a name cannot add lines of its own.
+pub(crate) fn one_line(s: &str) -> String {
     let cleaned: String = s
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -353,7 +354,7 @@ fn note_text(s: &str) -> String {
 
 /// A note's attribute value, escaped as spec §13.3 ("Attachment blocks") writes attribute values.
 fn note_attribute(s: &str) -> String {
-    note_text(s)
+    one_line(s)
         .replace('&', "&amp;")
         .replace('"', "&quot;")
         .replace('<', "&lt;")

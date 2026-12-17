@@ -537,34 +537,37 @@ export class LiveSession {
     }
   }
 
-  private async startLocal(gen: number, shell: LocalShell) {
-    const sentSize = { cols: this.term.cols, rows: this.term.rows };
-    const credits = new OutputCreditTracker();
-    try {
-      const sid = await api.local_open(shell.id, sentSize, (frame) => this.onFrame(frame, gen, credits));
-      if (gen !== this.gen || this.disposed) {
-        void api.local_close(sid).catch(() => {});
-        return;
-      }
-      credits.setSession(sid);
-      this.onConnected(sid, sentSize);
-    } catch (e) {
-      if (gen !== this.gen || this.disposed) return;
-      this.fail(toAppError(e));
-    }
+  private startLocal(gen: number, shell: LocalShell) {
+    return this.openPlain(
+      gen,
+      (size, onFrame) => api.local_open(shell.id, size, onFrame),
+      (sid) => api.local_close(sid),
+    );
   }
 
-  private async startTelnet(gen: number, telnet: TelnetSource) {
+  private startTelnet(gen: number, telnet: TelnetSource) {
+    return this.openPlain(
+      gen,
+      (size, onFrame) =>
+        telnet.hostId !== null
+          ? api.telnet_open(telnet.hostId, size, onFrame)
+          : api.telnet_open_target(telnet.address, telnet.port, size, onFrame),
+      (sid) => api.telnet_close(sid),
+    );
+  }
+
+  /** A local shell's or a Telnet session, which asks for nothing on the way; closed at once if the tab moved on. */
+  private async openPlain(
+    gen: number,
+    open: (size: { cols: number; rows: number }, onFrame: (frame: Uint8Array) => void) => Promise<string>,
+    close: (sid: string) => Promise<unknown>,
+  ) {
     const sentSize = { cols: this.term.cols, rows: this.term.rows };
     const credits = new OutputCreditTracker();
-    const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
     try {
-      const sid =
-        telnet.hostId !== null
-          ? await api.telnet_open(telnet.hostId, sentSize, onFrame)
-          : await api.telnet_open_target(telnet.address, telnet.port, sentSize, onFrame);
+      const sid = await open(sentSize, (frame) => this.onFrame(frame, gen, credits));
       if (gen !== this.gen || this.disposed) {
-        void api.telnet_close(sid).catch(() => {});
+        void close(sid).catch(() => {});
         return;
       }
       credits.setSession(sid);

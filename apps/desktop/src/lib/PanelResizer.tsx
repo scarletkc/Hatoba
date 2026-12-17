@@ -1,5 +1,31 @@
-import type { PointerEvent, RefObject } from "react";
+import { useState, type PointerEvent, type RefObject } from "react";
+import { useApp } from "@/app/store";
 import s from "./PanelResizer.module.css";
+
+/** The width a panel shows, kept on this device in `pref`, and what its `PanelResizer` changes. */
+export function usePanelWidth(
+  pref: "ai_panel_width" | "sftp_panel_width",
+  defaultWidth: number,
+  clamp: (width: number) => number,
+) {
+  const saved = useApp((st) => st.prefs[pref]);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const save = (width: number) => {
+    const app = useApp.getState();
+    if (width !== app.prefs[pref]) void app.setPrefs({ ...app.prefs, [pref]: width }).catch(() => {});
+  };
+  return {
+    width: dragWidth ?? clamp(saved || defaultWidth),
+    resize: {
+      onDrag: setDragWidth,
+      onEnd: (width: number) => {
+        setDragWidth(null);
+        save(width);
+      },
+      onReset: () => save(defaultWidth),
+    },
+  };
+}
 
 /** The left edge of a panel on the right of its container, which drags to resize the panel. */
 export function PanelResizer({
