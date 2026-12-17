@@ -54,21 +54,26 @@ const PANEL_MIN = 240;
 const clampWidth = (w: number) => Math.round(Math.max(PANEL_MIN, w));
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const thisYear = (d: Date) => d.getFullYear() === new Date().getFullYear();
 
-/** For the narrow column: the day this year, the year before that. */
+/** As `ls -l` decides between a time and a year: modified within the past six months. */
+function recent(ms: number): boolean {
+  const age = Date.now() - ms;
+  return age >= 0 && age < (365.2425 / 2) * 86_400_000;
+}
+
+/** For the narrow column: the day of a recent change, the year of an older one. */
 function shortDate(ms: number | null): string {
   if (ms == null) return "—";
   const d = new Date(ms);
-  return thisYear(d) ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())}` : String(d.getFullYear());
+  return recent(ms) ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())}` : String(d.getFullYear());
 }
 
-/** The day and time this year, the full date before that. */
+/** The day and time of a recent change, the full date of an older one. */
 function longDate(ms: number | null): string {
   if (ms == null) return "—";
   const d = new Date(ms);
   const day = `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
-  return thisYear(d) ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getFullYear()}/${day}`;
+  return recent(ms) ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getFullYear()}/${day}`;
 }
 
 function tooltip(e: FileEntry): string {

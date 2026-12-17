@@ -600,6 +600,15 @@ describe("SftpPanel folder changes", () => {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
   });
+
+  it("opens a folder above the open one from the path bar", async () => {
+    const host = await render();
+    await openFolder(host);
+    const crumb = [...host.querySelectorAll("button")].find((el) => el.textContent === "home")!;
+    await act(async () => crumb.click());
+    expect(backend.lists.at(-1)).toBe("/home");
+    expect(host.querySelector('[title="/home"]')).not.toBeNull();
+  });
 });
 
 describe("SftpPanel refresh after uploads", () => {
