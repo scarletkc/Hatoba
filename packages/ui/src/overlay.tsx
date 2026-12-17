@@ -458,17 +458,17 @@ const modalStack: number[] = [];
 const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
 
 function mountModalPortal(seq: number, el: HTMLDivElement) {
-  if (el.isConnected && modalPortals.some((entry) => entry.el === el)) return;
   const existing = modalPortals.findIndex((entry) => entry.el === el);
-  if (existing >= 0) modalPortals.splice(existing, 1);
-  const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
-  if (insertAt < 0) {
-    modalPortals.push({ seq, el });
-    document.body.appendChild(el);
-  } else {
-    document.body.insertBefore(el, modalPortals[insertAt].el);
-    modalPortals.splice(insertAt, 0, { seq, el });
+  if (existing >= 0) {
+    if (el.isConnected) return;
+    modalPortals.splice(existing, 1);
   }
+  const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
+  const above = insertAt < 0 ? null : modalPortals[insertAt].el;
+  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el });
+  // Development mode runs the layout effect again on a container still in its place: moving it would
+  // take the focus from the control autoFocus gave it to.
+  if (!el.isConnected) document.body.insertBefore(el, above);
 }
 
 export function Modal({

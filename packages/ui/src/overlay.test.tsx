@@ -1,4 +1,4 @@
-import { act, useEffect, useRef, useState, type ReactNode } from "react";
+import { act, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -57,6 +57,28 @@ describe("Modal", () => {
         </button>
       </Modal>,
     );
+    expect(document.activeElement?.textContent).toBe("Upload");
+  });
+
+  it("honors autoFocus in development mode too, where its effects run twice", () => {
+    const moved: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) moved.push(...r.removedNodes);
+    });
+    observer.observe(document.body, { childList: true });
+    render(
+      <StrictMode>
+        <Modal>
+          <button type="button">Discard</button>
+          <button type="button" autoFocus>
+            Upload
+          </button>
+        </Modal>
+      </StrictMode>,
+    );
+    observer.takeRecords().forEach((r) => moved.push(...r.removedNodes));
+    observer.disconnect();
+    expect(moved).toEqual([]);
     expect(document.activeElement?.textContent).toBe("Upload");
   });
 
