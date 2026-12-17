@@ -1,9 +1,9 @@
 // Says whether a pull request changes anything that the Rust jobs in ci.yml build or check, so
 // that CI can skip those jobs when it does not. A change to Cargo.toml or Cargo.lock that only
 // raises the release version, as a release pull request does, does not count.
-import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ROOT, gitRaw, nulSeparated } from "../lib/git.mjs";
+import { setOutput } from "../lib/github.mjs";
 import { onlyVersionChanged } from "../release/version.mjs";
 
 const RUST_INPUTS = [
@@ -43,9 +43,7 @@ function main(argv) {
   console.log(
     rust.length > 0 ? `Rust inputs changed:\n${rust.map((path) => `  ${path}`).join("\n")}` : "No Rust inputs changed.",
   );
-  const output = `rust=${rust.length > 0}`;
-  console.log(output);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${output}\n`);
+  setOutput("rust", rust.length > 0);
   return 0;
 }
 

@@ -1,9 +1,13 @@
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
+import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
+import { STATS_WINDOW_MS, type StatsReading } from "./stats";
 import s from "./Sparkline.module.css";
 
 /** Room at each edge so the end dot and its ring are not clipped. */
 const PAD = 5;
+/** So an idle line stays flat at the bottom. */
+const MIN_RATE_SCALE = 1024;
 
 export interface SparkSeries {
   values: (number | null)[];
@@ -111,5 +115,70 @@ export function Sparkline({
           return v == null ? null : <circle key={k} className={cx(s.dot, sr.className)} cx={x(at)} cy={y(v)} r={3.5} />;
         })}
     </svg>
+  );
+}
+
+/**
+ * The network chart under the interfaces' names and the rates of the last reading, laid out by the `styles` of the view
+ * it shows in (`row`, `label`, `sub`, `legend`, `key`, `rxLine`, `txLine`). `legendLabels` name the rates where the
+ * arrows alone would be read out.
+ */
+export function NetChart({
+  history,
+  reading,
+  styles: c,
+  rate,
+  legendLabels,
+  gap,
+  width,
+  height,
+  picked,
+  onPick,
+}: {
+  history: StatsReading[];
+  reading: StatsReading;
+  styles: CSSModuleClasses;
+  rate: (value: number | null) => ReactNode;
+  legendLabels?: { rx: string; tx: string };
+  gap: number;
+  width: number;
+  height: number;
+  picked: number | null;
+  onPick(index: number | null): void;
+}) {
+  const t = useT();
+  const rx = history.map((r) => r.net_rx_rate);
+  const tx = history.map((r) => r.net_tx_rate);
+  const max = Math.max(MIN_RATE_SCALE, ...rx.map((v) => v ?? 0), ...tx.map((v) => v ?? 0));
+  return (
+    <>
+      <div className={c.row}>
+        <span className={c.label}>
+          {t("terminal.stats.net")}
+          <span className={c.sub}>{reading.net_interfaces.join(", ")}</span>
+        </span>
+        <span className={c.legend} aria-label={legendLabels?.rx}>
+          <i className={cx(c.key, c.rxLine)} />↓ {rate(reading.net_rx_rate)}
+        </span>
+        <span className={c.legend} aria-label={legendLabels?.tx}>
+          <i className={cx(c.key, c.txLine)} />↑ {rate(reading.net_tx_rate)}
+        </span>
+      </div>
+      <Sparkline
+        series={[
+          { values: rx, className: c.rxLine },
+          { values: tx, className: c.txLine },
+        ]}
+        times={history.map((r) => r.at)}
+        span={STATS_WINDOW_MS}
+        gap={gap}
+        max={max}
+        width={width}
+        height={height}
+        label={t("terminal.stats.chartNet")}
+        picked={picked}
+        onPick={onPick}
+      />
+    </>
   );
 }

@@ -589,7 +589,7 @@ impl SyncBackend for WorkerBackend {
 
     async fn revoke_device(&self, device_id: &str) -> Result<()> {
         // Device ids are UUIDs; refuse anything that could alter the path.
-        if !crate::vault::is_valid_id(device_id) {
+        if !crate::vault::valid_id(device_id) {
             return Err(Error::InvalidUrl("invalid device id".into()));
         }
         self.call_session(Method::DELETE, &format!("/v1/devices/{device_id}"), None)

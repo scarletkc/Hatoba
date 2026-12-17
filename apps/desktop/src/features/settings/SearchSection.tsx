@@ -23,7 +23,7 @@ import {
   searchProviderFor,
   type KeyDraft,
 } from "./aiLogic";
-import { IDLE, SavedKeyField, TestConnection, aiErrorDetail, aiErrorMessage, type TestState } from "./aiShared";
+import { IDLE, SavedKeyField, TestConnection, aiErrorMessage, testFailed, type TestState } from "./aiShared";
 import { SettingRow } from "./shared";
 import s from "./AiPane.module.css";
 
@@ -153,9 +153,7 @@ export function SearchSection({
       const result = await api.search_provider_test(input);
       if (mine === generation.current) setTest({ state: "done", result, model: null });
     } catch (err) {
-      if (mine !== generation.current) return;
-      const { status, message } = aiErrorDetail(t, err);
-      setTest({ state: "error", status, detail: message ?? aiErrorMessage(t, err) });
+      if (mine === generation.current) setTest(testFailed(t, err));
     }
   };
 

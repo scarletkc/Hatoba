@@ -337,15 +337,8 @@ pub(crate) fn remote_row(remote: &RemoteItem) -> ItemRow {
     }
 }
 
-fn adopt(
-    tx: &StoreTx<'_>,
-    remote: &RemoteItem,
-    decoded: Option<Item>,
-    batch: &mut Batch,
-) -> Result<Disposition> {
-    let row = remote_row(remote);
-    tx.upsert_item_row(&row)?;
-    batch.touched.push(match decoded {
+fn touched_from(row: ItemRow, decoded: Option<Item>) -> SyncTouched {
+    match decoded {
         Some(item) if !row.deleted => SyncTouched::Decoded {
             id: row.id,
             item: Box::new(item),
@@ -354,7 +347,18 @@ fn adopt(
             id: row.id,
             envelope: row.envelope,
         },
-    });
+    }
+}
+
+fn adopt(
+    tx: &StoreTx<'_>,
+    remote: &RemoteItem,
+    decoded: Option<Item>,
+    batch: &mut Batch,
+) -> Result<Disposition> {
+    let row = remote_row(remote);
+    tx.upsert_item_row(&row)?;
+    batch.touched.push(touched_from(row, decoded));
     batch.pulled += 1;
     Ok(Disposition::Adopted)
 }
@@ -474,16 +478,7 @@ fn resolve_conflict(
         Decision::Converged => {
             let row = remote_row(remote);
             tx.upsert_item_row(&row)?;
-            batch.touched.push(match remote_item {
-                Some(item) if !row.deleted => SyncTouched::Decoded {
-                    id: row.id,
-                    item: Box::new(item),
-                },
-                _ => SyncTouched::Row {
-                    id: row.id,
-                    envelope: row.envelope,
-                },
-            });
+            batch.touched.push(touched_from(row, remote_item));
             Ok(Disposition::Adopted)
         }
         Decision::KeepLocal { copy_remote } => {

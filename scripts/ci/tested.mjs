@@ -1,9 +1,8 @@
 // Anything it cannot confirm, such as a direct push or a pull request merged before its CI
 // passed, counts as not tested.
-import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { ROOT, git } from "../lib/git.mjs";
-import { githubClient } from "../lib/github.mjs";
+import { githubClient, setOutput } from "../lib/github.mjs";
 
 export const mergedPull = (pulls, sha) => pulls.find((pull) => pull.merge_commit_sha === sha) ?? null;
 
@@ -54,9 +53,7 @@ async function main() {
     reason = `Could not tell whether a pull request tested this commit: ${error.message}`;
   }
   if (reason !== null) console.log(reason);
-  const output = `tested=${reason === null}`;
-  console.log(output);
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${output}\n`);
+  setOutput("tested", reason === null);
   return 0;
 }
 

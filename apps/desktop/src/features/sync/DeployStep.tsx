@@ -24,7 +24,7 @@ import { API_TOKENS_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
 import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
 import type { T } from "./syncUtils";
 import { DEPLOY_STEPS, EMPTY_DEPLOY, type DeployForm, type StepState } from "./wizardTypes";
-import { WizardFrame, WizardTitle } from "./WizardFrame";
+import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
 type Set = Dispatch<SetStateAction<DeployForm>>;
@@ -209,14 +209,7 @@ function StartPhase({ form, set, onBack }: { form: DeployForm; set: Set; onBack:
     <WizardFrame
       step={2}
       footer={
-        <>
-          <Button onClick={onBack} disabled={form.verifying}>
-            {t("btn.back")}
-          </Button>
-          <Button variant="primary" busy={form.verifying} disabled={!canVerify} onClick={() => void verify()}>
-            {t("btn.continue")}
-          </Button>
-        </>
+        <BackContinue busy={form.verifying} disabled={!canVerify} onBack={onBack} onContinue={() => void verify()} />
       }
     >
       <WizardTitle title={t("sync.dep.title")} />
@@ -300,6 +293,19 @@ function ReviewPhase({
       return { field: "database", text: t("sync.dep.invalid.database_name") };
     return null;
   })();
+  const nameField = (field: "worker" | "database", key: "workerName" | "databaseName", id: string, label: string) => (
+    <Field label={label} htmlFor={id} error={nameError?.field === field ? nameError.text : undefined}>
+      <TextField
+        id={id}
+        mono
+        value={form[key]}
+        invalid={nameError?.field === field}
+        onChange={(e) => set((f) => ({ ...f, [key]: e.target.value.toLowerCase() }))}
+        onBlur={() => reinspect({})}
+        onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && reinspect({})}
+      />
+    </Field>
+  );
   const subdomainNeeded = !!plan && !plan.subdomain && plan.worker !== "has_vault";
   const subdomainOk = LABEL.test(form.subdomain.trim());
   const existing = plan?.worker === "has_vault";
@@ -390,16 +396,9 @@ function ReviewPhase({
       <div className={s.fields}>
         <Field label={t("sync.dep.account")} htmlFor={accountId}>
           {start.accounts.length > 1 ? (
-            <PopupSelect
-              ariaLabel={t("sync.dep.account")}
-              icon="buildings"
+            <AccountSelect
+              accounts={start.accounts}
               value={form.accountId}
-              placeholder={t("sync.dep.account.choose")}
-              options={start.accounts.map((a) => ({
-                value: a.id,
-                label: a.name || a.id,
-                hint: a.name ? a.id.slice(0, 8) : undefined,
-              }))}
               onChange={(id) => {
                 set((f) => ({ ...f, accountId: id, plan: null }));
                 reinspect({ accountId: id });
@@ -458,36 +457,8 @@ function ReviewPhase({
           </button>
           {form.namesOpen && (
             <div className={cx(s.fields, controlStyles.reveal)}>
-              <Field
-                label={t("sync.dep.workerName")}
-                htmlFor={workerId}
-                error={nameError?.field === "worker" ? nameError.text : undefined}
-              >
-                <TextField
-                  id={workerId}
-                  mono
-                  value={form.workerName}
-                  invalid={nameError?.field === "worker"}
-                  onChange={(e) => set((f) => ({ ...f, workerName: e.target.value.toLowerCase() }))}
-                  onBlur={() => reinspect({})}
-                  onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && reinspect({})}
-                />
-              </Field>
-              <Field
-                label={t("sync.dep.databaseName")}
-                htmlFor={databaseId}
-                error={nameError?.field === "database" ? nameError.text : undefined}
-              >
-                <TextField
-                  id={databaseId}
-                  mono
-                  value={form.databaseName}
-                  invalid={nameError?.field === "database"}
-                  onChange={(e) => set((f) => ({ ...f, databaseName: e.target.value.toLowerCase() }))}
-                  onBlur={() => reinspect({})}
-                  onKeyDown={(e) => e.key === "Enter" && !isImeEvent(e) && reinspect({})}
-                />
-              </Field>
+              {nameField("worker", "workerName", workerId, t("sync.dep.workerName"))}
+              {nameField("database", "databaseName", databaseId, t("sync.dep.databaseName"))}
             </div>
           )}
         </div>
@@ -829,5 +800,32 @@ function RunPhase({
         </Callout>
       )}
     </WizardFrame>
+  );
+}
+
+/** One of the Cloudflare accounts the sign-in reaches, where it reaches more than one. */
+export function AccountSelect({
+  accounts,
+  value,
+  onChange,
+}: {
+  accounts: DeployStart["accounts"];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const t = useT();
+  return (
+    <PopupSelect
+      ariaLabel={t("sync.dep.account")}
+      icon="buildings"
+      value={value}
+      placeholder={t("sync.dep.account.choose")}
+      options={accounts.map((a) => ({
+        value: a.id,
+        label: a.name || a.id,
+        hint: a.name ? a.id.slice(0, 8) : undefined,
+      }))}
+      onChange={onChange}
+    />
   );
 }

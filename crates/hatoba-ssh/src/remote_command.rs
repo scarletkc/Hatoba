@@ -31,7 +31,10 @@ use crate::error::SshError;
 use crate::local_sh::LocalSh;
 use crate::script::last_line;
 use crate::server_os::ServerOs;
-use crate::session::{ExecOutput, ExecSlot, ExecWriter, MAX_EXEC_OUTPUT, SshSession};
+use crate::session::{
+    ExecOutput, ExecSlot, ExecStep, ExecWriter, MAX_EXEC_OUTPUT, SshSession, push_output,
+};
+use crate::sleep_until;
 use crate::sudo::{self, RunAs};
 
 /// Starts the command it reads from stdin in a process group of its own, and ends the group when
@@ -343,7 +346,7 @@ async fn wrapped(
             biased;
             () = &mut stop => return Ok(Some(not_started())),
             msg = reader.wait() => match out.take(session, msg)? {
-                Step::More => {
+                ExecStep::More => {
                     if take_line(&mut out.output.stdout, &marker, Find::First).is_some() {
                         if gives_password {
                             drop_sudo_line_break(&mut out.output.stderr);
@@ -358,7 +361,7 @@ async fn wrapped(
                         break;
                     }
                 }
-                Step::Ended => {
+                ExecStep::Ended => {
                     writer.ended();
                     if session.is_closed() {
                         return Err(session.close_error());
@@ -459,8 +462,8 @@ async fn wrapped(
             // comes into `output`.
             msg = reader.wait(), if out.pending.is_empty() || deadline.is_some() => {
                 match out.take(session, msg)? {
-                    Step::More => {}
-                    Step::Ended => break true,
+                    ExecStep::More => {}
+                    ExecStep::Ended => break true,
                 }
             }
         }
@@ -535,7 +538,7 @@ async fn plain(
             () = &mut passing, if !passed => passed = true,
             () = out.send_next(sink), if !out.pending.is_empty() => {}
             msg = reader.wait(), if out.pending.is_empty() => {
-                if let Step::Ended = out.take(session, msg)? {
+                if let ExecStep::Ended = out.take(session, msg)? {
                     writer.ended();
                     out.flush(sink).await;
                     return Ok(CommandRun {
@@ -744,7 +747,7 @@ impl LocalPipes {
     fn take_out(&mut self, read: std::io::Result<usize>) -> Result<(), SshError> {
         match read {
             Ok(0) | Err(_) => self.out_open = false,
-            Ok(n) => push(&mut self.output.stdout, &self.out_buf[..n])?,
+            Ok(n) => push_output(&mut self.output.stdout, &self.out_buf[..n])?,
         }
         Ok(())
     }
@@ -752,18 +755,10 @@ impl LocalPipes {
     fn take_err(&mut self, read: std::io::Result<usize>) -> Result<(), SshError> {
         match read {
             Ok(0) | Err(_) => self.err_open = false,
-            Ok(n) => push(&mut self.output.stderr, &self.err_buf[..n])?,
+            Ok(n) => push_output(&mut self.output.stderr, &self.err_buf[..n])?,
         }
         Ok(())
     }
-}
-
-fn push(to: &mut Vec<u8>, data: &[u8]) -> Result<(), SshError> {
-    if to.len() + data.len() > MAX_EXEC_OUTPUT {
-        return Err(SshError::other("command output is too large"));
-    }
-    to.extend_from_slice(data);
-    Ok(())
 }
 
 /// Opens an exec channel, counted among the connection's exec channels while the slot lives, so a
@@ -798,19 +793,13 @@ struct Collected {
     pending: VecDeque<Output>,
 }
 
-enum Step {
-    More,
-    Ended,
-}
-
 impl Collected {
-    fn take(&mut self, session: &SshSession, msg: Option<ChannelMsg>) -> Result<Step, SshError> {
-        let out = &mut self.output;
+    fn take(
+        &mut self,
+        session: &SshSession,
+        msg: Option<ChannelMsg>,
+    ) -> Result<ExecStep, SshError> {
         match msg {
-            Some(ChannelMsg::Success) => self.accepted = true,
-            Some(ChannelMsg::Failure) => {
-                return Err(SshError::channel("the server refused to run the command"));
-            }
             Some(ChannelMsg::Data { data }) if self.forward => {
                 self.pending
                     .push_back(Output::Stdout(Bytes::copy_from_slice(&data)));
@@ -819,29 +808,9 @@ impl Collected {
                 self.pending
                     .push_back(Output::Stderr(Bytes::copy_from_slice(&data)));
             }
-            Some(ChannelMsg::Data { data }) => {
-                if out.stdout.len() + data.len() > MAX_EXEC_OUTPUT {
-                    return Err(SshError::other("command output is too large"));
-                }
-                out.stdout.extend_from_slice(&data);
-            }
-            Some(ChannelMsg::ExtendedData { data, .. }) => {
-                if out.stderr.len() + data.len() > MAX_EXEC_OUTPUT {
-                    return Err(SshError::other("command output is too large"));
-                }
-                out.stderr.extend_from_slice(&data);
-            }
-            Some(ChannelMsg::ExitStatus { exit_status }) => out.exit_status = Some(exit_status),
-            Some(ChannelMsg::Close) => return Ok(Step::Ended),
-            Some(_) => {}
-            None => {
-                if out.exit_status.is_some() || self.accepted {
-                    return Ok(Step::Ended);
-                }
-                return Err(session.close_error());
-            }
+            msg => return self.output.take_msg(session, &mut self.accepted, msg),
         }
-        Ok(Step::More)
+        Ok(ExecStep::More)
     }
 
     fn release(&mut self) {
@@ -869,13 +838,10 @@ impl Collected {
     /// Sends what of `pending` `sink` has room for now, in order, and drops the rest: after a stop,
     /// a receiver that stopped reading would hold up the end.
     fn offer(&mut self, sink: Option<&mpsc::Sender<Output>>) {
-        let Some(sink) = sink else {
-            return;
-        };
-        for piece in std::mem::take(&mut self.pending) {
-            if sink.try_send(piece).is_err() {
-                return;
-            }
+        if let Some(sink) = sink {
+            let _ = std::mem::take(&mut self.pending)
+                .into_iter()
+                .try_for_each(|piece| sink.try_send(piece));
         }
     }
 
@@ -955,13 +921,6 @@ fn nonce() -> u32 {
 /// works out, so that the command line does not hold the marker.
 fn marker(n: u32) -> String {
     format!("hatoba-run-{}", n + 1)
-}
-
-async fn sleep_until(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
-    }
 }
 
 #[cfg(test)]

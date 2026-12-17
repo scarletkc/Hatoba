@@ -128,7 +128,9 @@ pub(super) fn counts_matches(args: &GrepArgs) -> bool {
             .is_ok_and(|hir| takes_line_break(&hir))
 }
 
-fn takes_line_break(hir: &Hir) -> bool {
+/// Whether a match of `hir` can take in a line break, or `hir` has `^`, `$`, `\A` or `\z`.
+#[must_use]
+pub fn takes_line_break(hir: &Hir) -> bool {
     match hir.kind() {
         HirKind::Empty => false,
         HirKind::Literal(literal) => literal.0.contains(&b'\n'),

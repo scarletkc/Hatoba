@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::model::new_id;
 use crate::store::{ItemRow, KeyMeta, Store, StoreOps, meta};
 use crate::vault::Vault;
-use crate::vault_keys::seal_vault_check;
+use crate::vault_keys::{init_vault_meta, seal_vault_check};
 
 pub const BACKUP_FORMAT: &str = "hatoba-backup";
 pub const BACKUP_VERSION: u32 = 1;
@@ -125,23 +125,15 @@ impl Vault {
             Err(Error::Decrypt) => return Err(Error::WrongPassword),
             Err(e) => return Err(e),
         };
+        let key_meta = KeyMeta {
+            kdf_salt: file.kdf_salt,
+            kdf_params: file.kdf_params,
+            protected_vault_key: file.protected_vault_key,
+            recovery_vault_key: file.recovery_vault_key,
+        };
         let check = seal_vault_check(&vault_key)?;
         self.store.transaction(|tx| {
-            if tx.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some() {
-                return Err(Error::VaultAlreadyInitialized);
-            }
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION.to_string(),
-            )?;
-            KeyMeta {
-                kdf_salt: file.kdf_salt,
-                kdf_params: file.kdf_params,
-                protected_vault_key: file.protected_vault_key,
-                recovery_vault_key: file.recovery_vault_key,
-            }
-            .insert_new(tx)?;
-            tx.insert_meta(meta::VAULT_CHECK, &check)?;
+            init_vault_meta(tx, crate::store::SCHEMA_VERSION, &key_meta, &check)?;
             tx.set_meta(meta::DEVICE_ID, &new_id())?;
             for item in &file.items {
                 tx.upsert_item_row(&ItemRow {

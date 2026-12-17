@@ -67,6 +67,20 @@ pub(crate) struct StagedRecovery {
     pub(crate) auth_key: Key32,
 }
 
+pub(crate) fn init_vault_meta(
+    tx: &impl StoreOps,
+    schema_version: u32,
+    key_meta: &KeyMeta,
+    check: &str,
+) -> Result<()> {
+    if tx.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some() {
+        return Err(Error::VaultAlreadyInitialized);
+    }
+    tx.set_meta(meta::SCHEMA_VERSION, &schema_version.to_string())?;
+    key_meta.insert_new(tx)?;
+    tx.insert_meta(meta::VAULT_CHECK, check)
+}
+
 impl Vault {
     pub(crate) fn is_initialized(&self) -> Result<bool> {
         Ok(self.store.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some())
@@ -171,16 +185,8 @@ impl Vault {
         let device_id = new_id();
         let now = self.clock.now_ms();
         self.store.transaction(|tx| {
-            if tx.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some() {
-                return Err(Error::VaultAlreadyInitialized);
-            }
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION.to_string(),
-            )?;
-            key_meta.insert_new(tx)?;
+            init_vault_meta(tx, crate::store::SCHEMA_VERSION, &key_meta, &check)?;
             tx.insert_meta(meta::RECOVERY_AUTH_SEALED, &recovery_auth_sealed)?;
-            tx.insert_meta(meta::VAULT_CHECK, &check)?;
             tx.set_meta(meta::DEVICE_ID, &device_id)?;
             tx.upsert_item_row(&ItemRow::live(
                 SETTINGS_ID.to_owned(),
@@ -295,7 +301,15 @@ impl Vault {
         let cipher = crypto::VaultCipher::new(key);
         let mut scratch = Zeroizing::new(Vec::new());
         for (id, env) in self.store.live_item_envelopes()? {
-            if decode_envelope_with_cipher(&cipher, &id, &env, &mut scratch, true).is_ok() {
+            if decode_envelope_with_cipher(
+                &cipher,
+                &id,
+                &env,
+                &mut scratch,
+                Item::from_plaintext_stripped,
+            )
+            .is_ok()
+            {
                 return Ok(true);
             }
         }
@@ -330,7 +344,13 @@ impl Vault {
             let mut items = ItemMap::new();
             let mut scratch = Zeroizing::new(Vec::new());
             for (id, env) in rows {
-                match decode_envelope_with_cipher(&cipher, &id, &env, &mut scratch, true) {
+                match decode_envelope_with_cipher(
+                    &cipher,
+                    &id,
+                    &env,
+                    &mut scratch,
+                    Item::from_plaintext_stripped,
+                ) {
                     Ok(item) => {
                         items.insert(id, item);
                     }
@@ -353,7 +373,13 @@ impl Vault {
                     let mut local = Vec::with_capacity(chunk.len());
                     let mut scratch = Zeroizing::new(Vec::new());
                     for (id, env) in chunk.iter_mut() {
-                        match decode_envelope_with_cipher(cipher, id, env, &mut scratch, true) {
+                        match decode_envelope_with_cipher(
+                            cipher,
+                            id,
+                            env,
+                            &mut scratch,
+                            Item::from_plaintext_stripped,
+                        ) {
                             Ok(item) => local.push((std::mem::take(id), item)),
                             // Id only: never the error detail, which could hint at contents.
                             Err(_) => {

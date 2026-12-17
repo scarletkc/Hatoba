@@ -128,19 +128,11 @@ impl ItemRow {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConflictRow {
     pub id: i64,
-    pub item_id: String,
-    pub resolution: String,
-    pub local_envelope: Option<String>,
-    pub remote_envelope: Option<String>,
-    pub local_deleted: bool,
-    pub remote_deleted: bool,
-    pub local_updated_at: Option<i64>,
-    pub remote_updated_at: Option<i64>,
-    pub created_at: i64,
+    pub conflict: NewConflict,
     pub reviewed: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewConflict {
     pub item_id: String,
     pub resolution: String,
@@ -369,15 +361,17 @@ const CONFLICT_COLUMNS: &str = "id, item_id, resolution, local_envelope, remote_
 fn row_to_conflict(row: &rusqlite::Row<'_>) -> rusqlite::Result<ConflictRow> {
     Ok(ConflictRow {
         id: row.get(0)?,
-        item_id: row.get(1)?,
-        resolution: row.get(2)?,
-        local_envelope: row.get(3)?,
-        remote_envelope: row.get(4)?,
-        local_deleted: row.get::<_, i64>(5)? != 0,
-        remote_deleted: row.get::<_, i64>(6)? != 0,
-        local_updated_at: row.get(7)?,
-        remote_updated_at: row.get(8)?,
-        created_at: row.get(9)?,
+        conflict: NewConflict {
+            item_id: row.get(1)?,
+            resolution: row.get(2)?,
+            local_envelope: row.get(3)?,
+            remote_envelope: row.get(4)?,
+            local_deleted: row.get::<_, i64>(5)? != 0,
+            remote_deleted: row.get::<_, i64>(6)? != 0,
+            local_updated_at: row.get(7)?,
+            remote_updated_at: row.get(8)?,
+            created_at: row.get(9)?,
+        },
         reviewed: row.get::<_, i64>(10)? != 0,
     })
 }
@@ -1388,15 +1382,18 @@ mod tests {
         assert!(id2 > id1);
         let all = store.conflicts(false).unwrap();
         assert_eq!(
-            all.iter().map(|c| c.item_id.as_str()).collect::<Vec<_>>(),
+            all.iter()
+                .map(|c| c.conflict.item_id.as_str())
+                .collect::<Vec<_>>(),
             ["b", "a"]
         );
         assert_eq!(store.unreviewed_conflict_count().unwrap(), 2);
         assert!(store.mark_conflict_reviewed(id1).unwrap());
         assert!(!store.mark_conflict_reviewed(9999).unwrap());
         assert_eq!(store.conflicts(true).unwrap().len(), 1);
-        let c = store.conflict(id2).unwrap().unwrap();
-        assert!(c.remote_deleted && !c.local_deleted && !c.reviewed);
+        let row = store.conflict(id2).unwrap().unwrap();
+        let c = &row.conflict;
+        assert!(c.remote_deleted && !c.local_deleted && !row.reviewed);
         assert_eq!(c.remote_envelope, None);
     }
 

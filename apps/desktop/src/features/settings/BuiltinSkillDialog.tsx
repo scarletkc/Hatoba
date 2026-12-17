@@ -1,24 +1,15 @@
 import { useState } from "react";
-import { Button, FooterSpacer, Group, HintText, LinkButton, Section, Sheet, SheetHeader } from "@hatoba/ui";
+import { Button, FooterSpacer, Group, Sheet, SheetHeader } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { BuiltinSkillView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { ContentBlock } from "./SkillImportDialog";
+import { SkillFiles } from "./SkillParts";
+import { SKILL_MD } from "./skillsLogic";
 import s from "./SkillsSection.module.css";
-
-const SKILL_MD = "SKILL.md";
 
 export function BuiltinSkillDialog({ skill, onClose }: { skill: BuiltinSkillView; onClose: () => void }) {
   const t = useT();
   const [open, setOpen] = useState<Set<string>>(() => new Set([SKILL_MD]));
-  const allPaths = [SKILL_MD, ...skill.files.map((f) => f.path)];
-  const allOpen = allPaths.every((p) => open.has(p));
-  const toggle = (p: string) =>
-    setOpen((o) => {
-      const next = new Set(o);
-      if (!next.delete(p)) next.add(p);
-      return next;
-    });
 
   return (
     <Sheet
@@ -41,31 +32,13 @@ export function BuiltinSkillDialog({ skill, onClose }: { skill: BuiltinSkillView
             <span className={cx(s.summaryDescription, "selectable")}>{skill.description}</span>
           </div>
         </Group>
-        <Section title={t("aiSettings.skills.files")}>
-          <div className={s.blockBar}>
-            <HintText>{t("aiSettings.skills.fileCount", { n: allPaths.length })}</HintText>
-            <LinkButton onClick={() => setOpen(new Set(allOpen ? [] : allPaths))}>
-              {allOpen ? t("aiSettings.skills.imp.collapseAll") : t("aiSettings.skills.imp.expandAll")}
-            </LinkButton>
-          </div>
-          <Group>
-            <ContentBlock
-              path={SKILL_MD}
-              content={skill.body}
-              open={open.has(SKILL_MD)}
-              onToggle={() => toggle(SKILL_MD)}
-            />
-            {skill.files.map((f) => (
-              <ContentBlock
-                key={f.path}
-                path={f.path}
-                content={f.content}
-                open={open.has(f.path)}
-                onToggle={() => toggle(f.path)}
-              />
-            ))}
-          </Group>
-        </Section>
+        <SkillFiles
+          title={t("aiSettings.skills.files")}
+          body={skill.body}
+          files={skill.files}
+          open={open}
+          setOpen={setOpen}
+        />
       </div>
     </Sheet>
   );

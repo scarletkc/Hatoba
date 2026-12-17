@@ -21,7 +21,7 @@ pub const CLOUDFLARE_API_BASE: &str = "https://api.cloudflare.com/client/v4";
 
 const MAX_LIST_PAGES: usize = 20;
 
-pub(crate) use crate::vault::is_valid_id as is_identifier;
+pub(crate) use crate::vault::valid_id as is_identifier;
 
 pub(crate) enum CfBody {
     Empty,

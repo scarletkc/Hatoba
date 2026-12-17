@@ -9,7 +9,7 @@ use crate::sync::backend::{RemoteItem, VaultMeta};
 use crate::sync::engine::remote_row;
 use crate::vault::{Vault, decode_envelope, decode_envelope_with_cipher, seal_item};
 use crate::vault_items::ItemMap;
-use crate::vault_keys::seal_vault_check;
+use crate::vault_keys::{init_vault_meta, seal_vault_check};
 use crate::vault_local::SealedLocal;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -60,7 +60,13 @@ fn apply_touched(
         SyncTouched::Row {
             id,
             envelope: Some(env),
-        } => match decode_envelope_with_cipher(cipher, &id, &env, scratch, true) {
+        } => match decode_envelope_with_cipher(
+            cipher,
+            &id,
+            &env,
+            scratch,
+            Item::from_plaintext_stripped,
+        ) {
             Ok(item) => {
                 let is_ai = item.is_ai_data();
                 let prev = items.insert(id, item);
@@ -129,26 +135,31 @@ fn drop_stale_recovery_auth(tx: &impl StoreOps, recovery_vault_key: &str) -> Res
     Ok(())
 }
 
+fn remote_key_meta(remote: &VaultMeta) -> KeyMeta {
+    KeyMeta {
+        kdf_salt: remote.kdf_salt.clone(),
+        kdf_params: remote.kdf_params.clone(),
+        protected_vault_key: remote.protected_vault_key.clone(),
+        recovery_vault_key: remote.recovery_vault_key.clone(),
+    }
+}
+
 fn write_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
-    KeyMeta {
-        kdf_salt: remote.kdf_salt.clone(),
-        kdf_params: remote.kdf_params.clone(),
-        protected_vault_key: remote.protected_vault_key.clone(),
-        recovery_vault_key: remote.recovery_vault_key.clone(),
-    }
-    .write(tx)
+    remote_key_meta(remote).write(tx)
 }
 
-fn insert_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
-    KeyMeta {
-        kdf_salt: remote.kdf_salt.clone(),
-        kdf_params: remote.kdf_params.clone(),
-        protected_vault_key: remote.protected_vault_key.clone(),
-        recovery_vault_key: remote.recovery_vault_key.clone(),
-    }
-    .insert_new(tx)
+/// `remote`'s key metadata, the newer of the two schema versions, and `check`, sealed with
+/// `remote`'s vault key.
+fn write_remote_vault_meta(tx: &impl StoreOps, remote: &VaultMeta, check: &str) -> Result<()> {
+    tx.set_meta(
+        meta::SCHEMA_VERSION,
+        &crate::store::SCHEMA_VERSION
+            .max(remote.schema_version)
+            .to_string(),
+    )?;
+    write_remote_key_meta(tx, remote)?;
+    tx.set_meta(meta::VAULT_CHECK, check)
 }
-
 /// Records `remote` as the one that the revisions and the pull cursor belong to from now on.
 fn write_remote_identity(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
     match remote.created_at {
@@ -426,18 +437,10 @@ impl Vault {
         }
         let check = seal_vault_check(&vault_key)?;
         let config = config.map(serde_json::to_string).transpose()?;
+        let key_meta = remote_key_meta(remote);
+        let schema_version = crate::store::SCHEMA_VERSION.max(remote.schema_version);
         self.store.transaction(|tx| {
-            if tx.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some() {
-                return Err(Error::VaultAlreadyInitialized);
-            }
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION
-                    .max(remote.schema_version)
-                    .to_string(),
-            )?;
-            insert_remote_key_meta(tx, remote)?;
-            tx.insert_meta(meta::VAULT_CHECK, &check)?;
+            init_vault_meta(tx, schema_version, &key_meta, &check)?;
             tx.set_meta(meta::DEVICE_ID, device_id)?;
             if let Some(config) = &config {
                 tx.set_meta(meta::SYNC_BACKEND, config)?;
@@ -555,14 +558,7 @@ impl Vault {
                 tx.mark_all_dirty_for_upload()?;
             }
             drop_stale_recovery_auth(tx, &remote.recovery_vault_key)?;
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION
-                    .max(remote.schema_version)
-                    .to_string(),
-            )?;
-            write_remote_key_meta(tx, remote)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            write_remote_vault_meta(tx, remote, &check)?;
             tx.delete_meta(meta::UNLOCK_FAILURES)?;
             tx.delete_meta(meta::UNLOCK_LAST_FAILURE_AT)?;
             tx.set_meta(meta::SYNC_BACKEND, &config)?;

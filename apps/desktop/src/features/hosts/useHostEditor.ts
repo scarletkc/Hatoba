@@ -1,18 +1,151 @@
-import { useEffect, useRef } from "react";
-import { confirm, toast } from "@hatoba/ui";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { confirm, isImeEvent, toast } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
+import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import { toAppError } from "@/ipc/api";
+import type { ProxyMode, ProxyView, TelnetHostView } from "@/ipc/types";
+import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
+import type { HostDraft } from "@/lib/hostDraft";
+import { useHostsUi } from "./ui";
 
 type Tr = ReturnType<typeof useT>;
 
-export function validateAddressAndPort(t: Tr, address: string, port: string): { address?: string; port?: string } {
-  const e: { address?: string; port?: string } = {};
-  if (!address.trim()) e.address = t("hosts.err.addressRequired");
-  const n = Number(port);
-  if (!/^\d+$/.test(port.trim()) || n < 1 || n > 65535) e.port = t("hosts.err.portInvalid");
+/** The fields the SSH and Telnet host editors share. */
+export interface SharedHostForm {
+  name: string;
+  address: string;
+  port: string;
+  username: string;
+  /** The saved password is never loaded. */
+  password: string;
+  replacing: boolean;
+  groupId: string | null;
+  tags: string[];
+  proxyMode: ProxyMode;
+  proxyId: string | null;
+  note: string;
+  aiNotes: string;
+  favorite: boolean;
+}
+
+type SavedHostFields = Pick<
+  TelnetHostView,
+  | "name"
+  | "address"
+  | "port"
+  | "username"
+  | "group_id"
+  | "tags"
+  | "proxy_mode"
+  | "proxy_id"
+  | "note"
+  | "ai_notes"
+  | "favorite"
+>;
+
+/**
+ * A saved host's fields, else a draft's carried over from the other protocol, else a new host's: `fallback` holds what
+ * a new host starts with.
+ */
+export function sharedHostForm(
+  host: SavedHostFields | undefined,
+  groupId: string | null,
+  draft: HostDraft | undefined,
+  fallback: { address?: string; port: string; username?: string },
+): SharedHostForm {
+  return {
+    name: host?.name ?? draft?.name ?? fallback.address ?? "",
+    address: host?.address ?? draft?.address ?? fallback.address ?? "",
+    port: host ? String(host.port) : (draft?.port ?? fallback.port),
+    username: host?.username ?? draft?.username ?? fallback.username ?? "",
+    password: draft?.password ?? "",
+    replacing: false,
+    groupId: host ? host.group_id : groupId,
+    tags: host?.tags ?? draft?.tags ?? [],
+    proxyMode: host?.proxy_mode ?? draft?.proxyMode ?? "device_default",
+    proxyId: host?.proxy_id ?? draft?.proxyId ?? null,
+    note: host?.note ?? draft?.note ?? "",
+    aiNotes: host?.ai_notes ?? draft?.aiNotes ?? "",
+    favorite: host?.favorite ?? draft?.favorite ?? false,
+  };
+}
+
+/** What the other protocol's editor starts from. A port left at this protocol's default gets the other one's. */
+export function hostDraft(form: SharedHostForm, defaultPort: string, password: string): HostDraft {
+  return {
+    name: form.name,
+    address: form.address,
+    port: form.port.trim() === defaultPort ? undefined : form.port,
+    username: form.username,
+    password,
+    tags: form.tags,
+    proxyMode: form.proxyMode,
+    proxyId: form.proxyId,
+    note: form.note,
+    aiNotes: form.aiNotes,
+    favorite: form.favorite,
+  };
+}
+
+/** A saved proxy the host names that no longer exists, deleted here or on another device. */
+export const proxyDeleted = (proxies: ProxyView[], form: { proxyMode: ProxyMode; proxyId: string | null }) =>
+  form.proxyMode === "proxy" && !proxies.some((p) => p.id === form.proxyId);
+
+export function validateHostFields(
+  t: Tr,
+  form: { address: string; port: string; aiNotes: string },
+): { address?: string; port?: string; aiNotes?: string } {
+  const e: { address?: string; port?: string; aiNotes?: string } = {};
+  if (!form.address.trim()) e.address = t("hosts.err.addressRequired");
+  const n = Number(form.port);
+  if (!/^\d+$/.test(form.port.trim()) || n < 1 || n > 65535) e.port = t("hosts.err.portInvalid");
+  // The field says so itself; this only keeps the form from saving.
+  if (byteCount(form.aiNotes) > HOST_NOTES_MAX_BYTES)
+    e.aiNotes = t("ai.instructions.tooLong", { max: HOST_NOTES_MAX_BYTES.toLocaleString(t.locale) });
   return e;
+}
+
+export interface HostEditor<Form, Field extends string> {
+  form: Form;
+  errors: Partial<Record<Field, string>>;
+  setErrors: (errors: Partial<Record<Field, string>>) => void;
+  /** Changing a field clears its problem. */
+  patch: (p: Partial<Form>, field?: Field) => void;
+  saving: boolean;
+  /** Saves the host, then selects it in the list and leaves the editor. A failed save keeps the editor open. */
+  persist: (saveHost: () => Promise<{ id: string }>, onError: (err: unknown) => void) => Promise<void>;
+  goBack: () => void;
+}
+
+/** The state the SSH and Telnet host editors share. `back` is the group the hosts page goes back to. */
+export function useHostEditor<Form, Field extends string>(
+  back: string | null,
+  initial: () => Form,
+): HostEditor<Form, Field> {
+  const navigate = useApp((st) => st.navigate);
+  const [form, setForm] = useState<Form>(initial);
+  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
+  const [saving, setSaving] = useState(false);
+  const goBack = () => navigate({ kind: "hosts", group: back });
+  const patch = (p: Partial<Form>, field?: Field) => {
+    setForm((f) => ({ ...f, ...p }));
+    if (field) setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
+  };
+  const persist = async (saveHost: () => Promise<{ id: string }>, onError: (err: unknown) => void) => {
+    setSaving(true);
+    try {
+      const saved = await saveHost();
+      await useVaultData.getState().reload();
+      useHostsUi.getState().select([saved.id]);
+      goBack();
+    } catch (err) {
+      onError(err);
+      setSaving(false);
+    }
+  };
+  return { form, errors, setErrors, patch, saving, persist, goBack };
 }
 
 export function handleHostSaveError<Field extends string>(
@@ -29,6 +162,7 @@ export function handleHostSaveError<Field extends string>(
   else toast(errorMessage(t, err, errorParams), "error");
 }
 
+/** Ctrl+S saves and Esc leaves an unchanged form; returns the page's handler for Enter, which saves from a field. */
 export function useHostEditorShortcuts(form: unknown, save: () => Promise<void>, goBack: () => void) {
   const initialJson = useRef(JSON.stringify(form));
   const dirty = JSON.stringify(form) !== initialJson.current;
@@ -47,6 +181,21 @@ export function useHostEditorShortcuts(form: unknown, save: () => Promise<void>,
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Only from a single-line field: the tag input handles its own Enter.
+  return (e: KeyboardEvent) => {
+    const target = e.target as HTMLElement;
+    if (
+      e.key === "Enter" &&
+      !isImeEvent(e) &&
+      !e.defaultPrevented &&
+      target.tagName === "INPUT" &&
+      target.getAttribute("type") !== "checkbox"
+    ) {
+      e.preventDefault();
+      void save();
+    }
+  };
 }
 
 export function useDeleteHost(

@@ -155,19 +155,11 @@ fn search_test_failure(e: &AiError) -> AiTestResult {
         AiError::Network(_) => AiTestFailure::Network,
         _ => AiTestFailure::Other,
     };
-    let message = match e {
-        AiError::Http { message, .. }
-        | AiError::InvalidUrl(message)
-        | AiError::Config(message)
-        | AiError::Network(message)
-        | AiError::Protocol(message) => message.clone(),
-        other => other.to_string(),
-    };
     AiTestResult {
         ok: false,
         failure: Some(failure),
         status: e.status(),
-        message: Some(message),
+        message: Some(e.detail()),
     }
 }
 
@@ -398,7 +390,7 @@ pub async fn ai_chatgpt_sign_in(
     let cancel = state.ai.chatgpt_sign_in_started(op.token());
     let sign_in = hatoba_ai::chatgpt::oauth::SignIn::start(sessions.endpoints(), &request)
         .await?
-        .with_pages(crate::sign_in_page::chatgpt_pages(&page));
+        .with_pages(crate::sign_in_page::pages(&page));
     crate::sign_in_page::open(
         &app,
         sign_in.url().as_str(),

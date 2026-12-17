@@ -118,6 +118,16 @@ impl Vault {
         self.write_places(&ids, &places, &arrange(&places))
     }
 
+    fn placed_hosts(&self) -> Vec<(String, i64)> {
+        let mut placed: Vec<(String, i64)> = self
+            .items()
+            .filter_map(|(id, item)| place_of(item).map(|place| (id.to_owned(), place)))
+            .filter(|(_, place)| *place > 0)
+            .collect();
+        placed.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        placed
+    }
+
     /// Allocates `count` consecutive places at the end of the custom order (or `0` for all when
     /// no host has a custom place yet), returning `(new_places, renumbered_existing_puts)` without
     /// writing anything so callers can commit everything in one batch transaction.
@@ -145,12 +155,7 @@ impl Vault {
         }
         // Not enough room past `max_place`: renumber existing placed hosts and place the new ones
         // after them.
-        let mut placed: Vec<(String, i64)> = self
-            .items()
-            .filter_map(|(id, item)| place_of(item).map(|place| (id.to_owned(), place)))
-            .filter(|(_, place)| *place > 0)
-            .collect();
-        placed.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        let placed = self.placed_hosts();
         let total = placed.len() + count;
         let all = numbered(total);
         let mut puts = Vec::new();
@@ -179,15 +184,10 @@ impl Vault {
         {
             return Ok(0);
         }
-        let mut placed: Vec<(String, i64)> = self
-            .items()
-            .filter_map(|(id, item)| place_of(item).map(|place| (id.to_owned(), place)))
-            .filter(|(_, place)| *place > 0)
-            .collect();
+        let mut placed = self.placed_hosts();
         if placed.is_empty() {
             return Ok(0);
         }
-        placed.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
         let at = after
             .and_then(|after| placed.iter().position(|(id, _)| id == after))
             .map_or(placed.len(), |i| i + 1);

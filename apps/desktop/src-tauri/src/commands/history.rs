@@ -1,7 +1,7 @@
 //! Kept sealed on this device and never synced.
 
 use hatoba_core::LOCAL_SHELL_OWNER_PREFIX;
-use hatoba_core::vault::is_valid_id;
+use hatoba_core::vault::valid_id;
 use tauri::State;
 
 use crate::error::{AppError, AppResult};
@@ -12,7 +12,7 @@ const MAX_SHELL_ID_CHARS: usize = 200;
 fn check_owner(owner: &str) -> AppResult<()> {
     let plausible = match owner.strip_prefix(LOCAL_SHELL_OWNER_PREFIX) {
         Some(shell) => (1..=MAX_SHELL_ID_CHARS).contains(&shell.chars().count()),
-        None => is_valid_id(owner),
+        None => valid_id(owner),
     };
     if plausible {
         Ok(())

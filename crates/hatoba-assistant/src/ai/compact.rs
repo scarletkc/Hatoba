@@ -15,7 +15,7 @@ use super::entries::{Entries, append, cancel_open_calls, find_conversation};
 use super::notes::{mcp_deferred, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{next_request, resolve_model, turn_server_id};
-use super::side::{COMPACT, SideRequest, log_side_request_usage};
+use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
 use super::view::{entry_view, error_kind, error_text};
 use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
 use crate::dto::{AiEntryView, AiTurnContext, AiTurnEvent};
@@ -169,11 +169,7 @@ impl AiManager {
             tool_calls = response.tool_calls.len(),
             "AI compaction answered without a summary; asking again without tools"
         );
-        request.tools = Vec::new();
-        request.system = plain_system;
-        if raw_ignored.load(std::sync::atomic::Ordering::Relaxed) {
-            request.raw_from = request.entries.len();
-        }
+        without_tools(&mut request, plain_system, &raw_ignored);
         let response = stream_chat(
             &http,
             &request.provider,

@@ -1,12 +1,13 @@
 import { useState } from "react";
-import { Button, ErrorText, FooterSpacer, Icon, Segmented, StatusLine, TextField } from "@hatoba/ui";
+import { Button, ErrorText, Icon, Segmented, StatusLine, TextField } from "@hatoba/ui";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
 import { workspace } from "@/app/parts";
 import { useT } from "@/i18n";
 import { api, appError } from "@/ipc/api";
 import type { SyncConfigInput } from "@/ipc/types";
-import { WizardCard } from "./WizardCard";
+import { usePasswordForm } from "@/lib/passwordForm";
+import { WizardActions, WizardCard } from "./WizardCard";
 import s from "./RestoreVault.module.css";
 
 /** `server` is a self-hosted sync server, reached like a Worker. */
@@ -101,15 +102,7 @@ export function RestoreConnect({
       title={t("vault.restore.title")}
       body={t("vault.restore.body")}
       onSubmit={submit}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onBack}>{t("btn.back")}</Button>
-          <Button variant="primary" type="submit" disabled={!ready}>
-            {t("btn.continue")}
-          </Button>
-        </>
-      }
+      footer={<WizardActions disabled={!ready} submitLabel={t("btn.continue")} onBack={onBack} />}
     >
       <div className={s.field}>
         <span className={s.label}>{t("vault.restore.method")}</span>
@@ -223,24 +216,12 @@ export function RestorePassword({
   onBack: () => void;
 }) {
   const t = useT();
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    if (!password || busy) return;
-    setBusy(true);
-    setError(null);
+  const { password, setPassword, busy, error, setError, submit } = usePasswordForm(async (entered, clear) => {
     workspace.preload();
-    try {
-      await api.vault_restore_from_cloud(config, password);
-      setPassword("");
-      await enterUnlocked();
-    } catch (e) {
-      setError(errorMessage(t, e));
-      setBusy(false);
-    }
-  };
+    await api.vault_restore_from_cloud(config, entered);
+    clear();
+    await enterUnlocked();
+  });
 
   return (
     <WizardCard
@@ -252,13 +233,7 @@ export function RestorePassword({
       footer={
         <>
           {busy && <span className={s.busyText}>{t("vault.restore.busy")}</span>}
-          <FooterSpacer />
-          <Button onClick={onBack} disabled={busy}>
-            {t("btn.back")}
-          </Button>
-          <Button variant="primary" type="submit" busy={busy} disabled={!password}>
-            {t("vault.restore.submit")}
-          </Button>
+          <WizardActions busy={busy} disabled={!password} submitLabel={t("vault.restore.submit")} onBack={onBack} />
         </>
       }
     >

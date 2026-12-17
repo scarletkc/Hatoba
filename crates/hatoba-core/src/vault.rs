@@ -77,23 +77,17 @@ impl Drop for Unlocked {
     }
 }
 
-/// Decodes one item envelope with a pre-expanded cipher and reusable scratch buffer. When
-/// `strip_message_data` is true, conversation message parts drop their `data` so the in-memory
-/// item map stays small; opening a conversation reads them again from the store
-/// ([`Vault::ai_entries`], [`Vault::ai_entries_from`]).
+/// `read` is [`Item::from_plaintext`], or `Item::from_plaintext_stripped` for an item that does
+/// not keep a message part's `data`.
 pub(crate) fn decode_envelope_with_cipher(
     cipher: &crypto::VaultCipher,
     id: &str,
     envelope_json: &str,
     scratch: &mut Zeroizing<Vec<u8>>,
-    strip_message_data: bool,
+    read: fn(&[u8]) -> Result<Item>,
 ) -> Result<Item> {
     crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = if strip_message_data {
-        Item::from_plaintext_stripped(scratch)
-    } else {
-        Item::from_plaintext(scratch)
-    };
+    let res = read(scratch);
     scratch.zeroize();
     res
 }
@@ -105,7 +99,7 @@ pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> 
         id,
         envelope_json,
         &mut scratch,
-        false,
+        Item::from_plaintext,
     )
 }
 
@@ -121,7 +115,8 @@ pub(crate) fn next_updated_at(previous: Option<&ItemRow>, now: i64) -> i64 {
 }
 
 /// Item, device and Cloudflare identifiers: `[A-Za-z0-9_-]{1,64}`.
-pub fn is_valid_id(id: &str) -> bool {
+#[must_use]
+pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
@@ -129,7 +124,7 @@ pub fn is_valid_id(id: &str) -> bool {
 }
 
 pub(crate) fn validate_item_id(id: &str, item: &Item) -> Result<()> {
-    if !is_valid_id(id) {
+    if !valid_id(id) {
         return Err(Error::InvalidItem("malformed id".into()));
     }
     if matches!(item, Item::Settings(_)) != (id == SETTINGS_ID) {
