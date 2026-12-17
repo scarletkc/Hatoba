@@ -8,9 +8,40 @@
 
 use std::path::Path;
 
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 
-pub use imp::{is_enabled, set_enabled};
+/// Reports whether Hatoba is configured to launch at login. Debug builds return `false` so
+/// development runs never read or overwrite the installed app's shared identifier entry.
+pub fn is_enabled() -> AppResult<bool> {
+    if cfg!(debug_assertions) {
+        return Ok(false);
+    }
+    imp::is_enabled()
+}
+
+/// Enables or disables launch at login. Debug builds no-op so development runs never point the
+/// installed app's startup entry at `target/debug`.
+pub fn set_enabled(enabled: bool) -> AppResult<()> {
+    if cfg!(debug_assertions) {
+        return Ok(());
+    }
+    imp::set_enabled(enabled)
+}
+
+/// Rewrites the startup entry on launch when enabled so a moved AppImage or relocated binary keeps
+/// working. Skipped in debug builds so development runs never overwrite the installed app's entry.
+pub fn restore() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    std::thread::spawn(|| {
+        if imp::is_enabled().unwrap_or(false)
+            && let Err(e) = imp::set_enabled(true)
+        {
+            tracing::warn!("refreshing launch at login failed: {e}");
+        }
+    });
+}
 
 #[cfg_attr(windows, allow(dead_code))]
 const IDENTIFIER: &str = env!("HATOBA_IDENTIFIER");
@@ -115,7 +146,8 @@ fn enable_macos_plist(
         enable_service();
         if is_disabled() {
             let _ = remove_if_exists(path);
-            return Err(AppError::internal(
+            return Err(AppError::new(
+                ErrorCode::LoginItemBlocked,
                 "launch at login is disabled in macOS Login Items",
             ));
         }
@@ -123,7 +155,8 @@ fn enable_macos_plist(
     write_if_changed(path, contents)?;
     if is_disabled() {
         let _ = remove_if_exists(path);
-        return Err(AppError::internal(
+        return Err(AppError::new(
+            ErrorCode::LoginItemBlocked,
             "launch at login is disabled in macOS Login Items",
         ));
     }
@@ -132,15 +165,16 @@ fn enable_macos_plist(
 
 /// Quotes an executable path for a Freedesktop `.desktop` `Exec=` key. General string unescaping
 /// runs before `Exec=` quote unescaping (e.g. GLib `GKeyFile`), so `\` becomes `\\\\` and `"`,
-/// `` ` ``, `$` become `\\"`, `` \\` ``, `\\$`.
+/// `` ` ``, `$` become `\\"`, `` \\` ``, `\\$`. `%` is rejected because GLib rejects `%%` in the
+/// executable token.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn desktop_exec_quote(exe: &Path) -> AppResult<String> {
     let exe = exe
         .to_str()
         .ok_or_else(|| AppError::internal("executable path is not valid UTF-8"))?;
-    if exe.contains(['\r', '\n', '\0']) {
+    if exe.contains(['\r', '\n', '\0', '%']) {
         return Err(AppError::internal(
-            "executable path contains a control character",
+            "executable path contains an unsupported character",
         ));
     }
     let mut out = String::with_capacity(exe.len() + 2);
@@ -152,7 +186,6 @@ fn desktop_exec_quote(exe: &Path) -> AppResult<String> {
                 out.push_str("\\\\");
                 out.push(ch);
             }
-            '%' => out.push_str("%%"),
             _ => out.push(ch),
         }
     }
@@ -454,14 +487,14 @@ mod tests {
         )
         .unwrap();
 
-        let err = enable_macos_plist(&path, &contents, || {}, || true);
-        assert!(err.is_err());
+        let err = enable_macos_plist(&path, &contents, || {}, || true).unwrap_err();
+        assert_eq!(err.code, ErrorCode::LoginItemBlocked);
         assert!(!path.exists());
 
         // An existing unusable plist is also cleaned up when enabling stays blocked.
         std::fs::write(&path, &contents).unwrap();
-        let err = enable_macos_plist(&path, &contents, || {}, || true);
-        assert!(err.is_err());
+        let err = enable_macos_plist(&path, &contents, || {}, || true).unwrap_err();
+        assert_eq!(err.code, ErrorCode::LoginItemBlocked);
         assert!(!path.exists());
     }
 
@@ -483,18 +516,29 @@ mod tests {
 
     #[test]
     fn linux_desktop_entry_quotes_and_escapes_exec_path() {
-        let entry = linux_desktop_entry(Path::new(r#"/opt/My Apps/Hatoba $100% "dev" `x`\hatoba"#))
-            .unwrap();
+        let entry =
+            linux_desktop_entry(Path::new(r#"/opt/My Apps/Hatoba $100 "dev" `x`\hatoba"#)).unwrap();
         assert!(entry.starts_with("[Desktop Entry]\n"));
-        assert!(
-            entry.contains(r#"Exec="/opt/My Apps/Hatoba \\$100%% \\"dev\\" \\`x\\`\\\\hatoba""#)
-        );
+        assert!(entry.contains(r#"Exec="/opt/My Apps/Hatoba \\$100 \\"dev\\" \\`x\\`\\\\hatoba""#));
         assert!(entry.contains("X-GNOME-Autostart-enabled=true\n"));
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn debug_builds_do_not_touch_installed_autostart() {
+        assert!(!is_enabled().unwrap());
+        set_enabled(true).unwrap();
+        assert!(!is_enabled().unwrap());
     }
 
     #[test]
     fn linux_desktop_entry_rejects_newlines() {
         assert!(linux_desktop_entry(Path::new("/opt/hatoba\nExec=evil")).is_err());
+    }
+
+    #[test]
+    fn linux_desktop_entry_rejects_percent_in_path() {
+        assert!(linux_desktop_entry(Path::new("/tmp/x/pct%100/Hatoba")).is_err());
     }
 
     #[test]

@@ -1557,7 +1557,9 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 
 /**  No editor opened the copy of a remote file. */
-"editor" | "cancelled" | "io" | "internal";
+"editor" | 
+/**  macOS System Settings (Login Items) blocked Hatoba's launch-at-login agent. */
+"login_item_blocked" | "cancelled" | "io" | "internal";
 
 /**
  *  A forward that failed to start on its host's connection, until it starts or stops: a port in

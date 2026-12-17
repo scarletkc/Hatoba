@@ -30,6 +30,7 @@ vi.mock("@/ipc/api", async (importOriginal) => {
   };
 });
 
+const { errorMessage } = await import("@/app/errors");
 const { t } = await import("@/i18n");
 const { GeneralPane } = await import("./GeneralPane");
 
@@ -159,7 +160,8 @@ describe("GeneralPane launch at login row", () => {
       skill_outdated: false,
     });
     autostartGet.mockResolvedValue(false);
-    autostartSet.mockRejectedValueOnce({ code: "io", detail: "permission denied" });
+    const blocked = { code: "login_item_blocked", detail: "launch at login is disabled in macOS Login Items" };
+    autostartSet.mockRejectedValueOnce(blocked);
 
     const host = renderGeneralPane();
     const sw = await until(() => {
@@ -173,5 +175,6 @@ describe("GeneralPane launch at login row", () => {
     });
     expect(autostartSet).toHaveBeenCalledWith(true);
     expect(sw.getAttribute("aria-checked")).toBe("false");
+    expect(errorMessage(t, blocked)).toBe(t("err.login_item_blocked"));
   });
 });

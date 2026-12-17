@@ -374,6 +374,7 @@ pub fn run() {
 
             launch::queue_startup(&data_dir);
             cli::restore(&app.state::<state::AppState>());
+            platform::autostart::restore();
             cli_access::sync(&handle);
 
             notification::init(&handle);
