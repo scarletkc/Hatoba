@@ -25,8 +25,8 @@ Hatoba is free and open source under the MIT license. Its interface is in Englis
 7. Import hosts from ~/.ssh/config and other SSH clients
 8. Jump hosts through ProxyJump, and SOCKS5 or HTTP proxies
 9. CPU, memory, disk, and network usage of all your Linux servers, with nothing to install on them
-10. Terminal tabs with truecolor, CJK input methods, search, and clickable links
-11. Local terminal tabs for PowerShell, Command Prompt, Git Bash, and WSL
+10. Terminal sessions listed in the sidebar, with truecolor, CJK input methods, search, and clickable links
+11. Local terminals for PowerShell, Command Prompt, Git Bash, and WSL
 12. SFTP file panel with drag-and-drop upload, and remote files edited in your own editor
 13. Local, remote, and SOCKS port forwarding that can start with the connection
 14. Ed25519, ECDSA, RSA, and ML-DSA hybrid keys, ssh-agent, and two-factor authentication
