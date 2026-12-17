@@ -495,8 +495,12 @@ export function PopupSelect<V>({
   );
 }
 
-/** Visible modals in open order, so Escape acts only on the topmost one (even when it has no `onClose`). */
-const modalStack: symbol[] = [];
+/** Monotonic render-order counter so nested modals stack outer-to-inner regardless of effect order. */
+let modalSeq = 0;
+/** Visible modal sequence numbers sorted ascending; the last entry is the topmost modal for Escape. */
+const modalStack: number[] = [];
+/** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
+const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
 
 export function Modal({
   children,
@@ -513,8 +517,9 @@ export function Modal({
   whileLocked?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const modalIdRef = useRef<symbol | null>(null);
-  modalIdRef.current ??= Symbol("modal");
+  const seqRef = useRef<number | null>(null);
+  seqRef.current ??= ++modalSeq;
+  const [portalEl] = useState(() => document.createElement("div"));
   const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
@@ -523,10 +528,43 @@ export function Modal({
   // from running again and pulling focus back to the first control.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useExitAnimation(ref, !locked);
+  useLayoutEffect(() => {
+    const seq = seqRef.current!;
+    const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
+    if (insertAt < 0) {
+      modalPortals.push({ seq, el: portalEl });
+      document.body.appendChild(portalEl);
+    } else {
+      document.body.insertBefore(portalEl, modalPortals[insertAt].el);
+      modalPortals.splice(insertAt, 0, { seq, el: portalEl });
+    }
+    return () => {
+      const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
+      if (idx >= 0) modalPortals.splice(idx, 1);
+      // Defer removal by a microtask so useExitAnimation can clone into a connected parent first.
+      queueMicrotask(() => {
+        if (modalPortals.some((entry) => entry.el === portalEl)) return;
+        if (portalEl.childElementCount === 0) {
+          portalEl.remove();
+          return;
+        }
+        const observer = new MutationObserver(() => {
+          if (portalEl.childElementCount === 0) {
+            observer.disconnect();
+            portalEl.remove();
+          }
+        });
+        observer.observe(portalEl, { childList: true });
+      });
+    };
+  }, [portalEl]);
   useEffect(() => {
     if (locked) return;
-    const modalId = modalIdRef.current!;
-    modalStack.push(modalId);
+    const seq = seqRef.current!;
+    const insertAt = modalStack.findIndex((s) => s > seq);
+    if (insertAt < 0) modalStack.push(seq);
+    else modalStack.splice(insertAt, 0, seq);
     const node = ref.current;
     if (!node?.contains(document.activeElement)) {
       // Skips controls taken out of the tab order, such as the unselected tabs of a tablist.
@@ -539,33 +577,33 @@ export function Modal({
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
-      if (modalStack[modalStack.length - 1] !== modalId) return;
+      if (modalStack[modalStack.length - 1] !== seq) return;
       e.stopPropagation();
       closeRef.current?.();
     };
     window.addEventListener("keydown", onKey);
     return () => {
-      const idx = modalStack.lastIndexOf(modalId);
+      const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
     };
   }, [opener, locked, whileLocked]);
-  useExitAnimation(ref, !locked);
-  // Kept mounted, so the dialog comes back as it was after unlocking.
-  if (locked) return null;
+  // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
   return createPortal(
-    <div
-      ref={ref}
-      className={cx(o.backdrop, center && o.backdropCenter)}
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
-      }}
-    >
-      {children}
-    </div>,
-    document.body,
+    locked ? null : (
+      <div
+        ref={ref}
+        className={cx(o.backdrop, center && o.backdropCenter)}
+        onMouseDown={(e) => {
+          if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
+        }}
+      >
+        {children}
+      </div>
+    ),
+    portalEl,
   );
 }
 

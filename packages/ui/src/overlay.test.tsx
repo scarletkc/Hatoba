@@ -674,6 +674,34 @@ describe("stacked modals, confirm displacement, and menu listeners", () => {
     expect(closeBottom).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps nested modal Escape order and DOM stacking across app lock and unlock", () => {
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    render(
+      <Modal onClose={closeOuter}>
+        <button type="button">Outer</button>
+        <Modal onClose={closeInner}>
+          <button type="button">Inner</button>
+        </Modal>
+      </Modal>,
+    );
+
+    const backdrops = () => [...document.body.querySelectorAll(`.${overlayStyles.backdrop}`)];
+    expect(backdrops().map((el) => el.textContent)).toEqual(["Outer", "Inner"]);
+
+    act(() => setOverlaysLocked(true));
+    expect(backdrops()).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("Outer");
+    expect(document.body.textContent).not.toContain("Inner");
+
+    act(() => setOverlaysLocked(false));
+    expect(backdrops().map((el) => el.textContent)).toEqual(["Outer", "Inner"]);
+
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeOuter).not.toHaveBeenCalled();
+  });
+
   it("resolves a displaced pending confirm with false when a second confirm opens", async () => {
     render(<ConfirmHost />);
     let first!: Promise<boolean>;

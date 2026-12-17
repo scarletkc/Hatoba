@@ -193,16 +193,6 @@ type QueuedWrite =
     }
   | { kind: "bytes"; sid: string; data: number[] };
 
-const SCALAR_TERM_OPTIONS = [
-  "fontFamily",
-  "fontSize",
-  "lineHeight",
-  "cursorStyle",
-  "cursorBlink",
-  "scrollback",
-  "minimumContrastRatio",
-] as const;
-
 /**
  * React only attaches/detaches the DOM (so StrictMode's double mount and tab switches never
  * reconnect).
@@ -397,7 +387,8 @@ export class LiveSession {
     if (this.disposed) return;
     const prev = this.appliedOptions;
     const patch: Partial<ITerminalOptions> = {};
-    for (const key of SCALAR_TERM_OPTIONS) {
+    for (const key of Object.keys(next) as (keyof ITerminalOptions)[]) {
+      if (key === "theme") continue;
       if (next[key] !== prev[key]) (patch as Record<string, unknown>)[key] = next[key];
     }
     const themeChanged = !sameTheme(prev.theme, next.theme);

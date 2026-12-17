@@ -14,7 +14,7 @@ export function toggleAiPanel(open?: boolean) {
     if (next) focusInput();
     return;
   }
-  void app.setPrefs({ ...app.prefs, ai_panel_open: next }).catch(() => {});
+  void app.setPrefs({ ...app.prefs, ai_panel_open: next }, { rollback: false }).catch(() => {});
   if (next) focusInput();
   else {
     const active = useTabs.getState().active;

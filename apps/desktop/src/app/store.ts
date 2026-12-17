@@ -90,7 +90,7 @@ interface AppState {
   syncTick: number;
 
   navigate(page: Page): void;
-  setPrefs(prefs: LocalPrefs): Promise<void>;
+  setPrefs(prefs: LocalPrefs, opts?: { rollback?: boolean }): Promise<void>;
   reconcilePrefs(patch: Partial<LocalPrefs>): void;
   setZoom(percent: number): Promise<ZoomView>;
   refreshVault(): Promise<VaultStatus>;
@@ -150,7 +150,8 @@ export const useApp = create<AppState>((set, get) => ({
   syncTick: 0,
 
   navigate: (page) => set({ page }),
-  setPrefs: async (prefs) => {
+  setPrefs: async (prefs, opts) => {
+    const rollback = opts?.rollback ?? true;
     if (prefsInFlight === 0) {
       committedPrefs = get().prefs;
       reconciledPatch = {};
@@ -165,7 +166,7 @@ export const useApp = create<AppState>((set, get) => ({
       await save;
       committedPrefs = { ...prefs, ...reconciledPatch };
     } catch (e) {
-      if (mine === prefsSeq && committedPrefs) {
+      if (rollback && mine === prefsSeq && committedPrefs) {
         set({ prefs: committedPrefs });
         applyPrefs(committedPrefs);
       }

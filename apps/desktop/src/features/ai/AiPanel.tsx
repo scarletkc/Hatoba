@@ -98,7 +98,8 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
 
   const saveWidth = (width: number) => {
     const app = useApp.getState();
-    if (width !== app.prefs.ai_panel_width) void app.setPrefs({ ...app.prefs, ai_panel_width: width }).catch(() => {});
+    if (width !== app.prefs.ai_panel_width)
+      void app.setPrefs({ ...app.prefs, ai_panel_width: width }, { rollback: false }).catch(() => {});
   };
 
   const onResizeStart = (e: PointerEvent<HTMLDivElement>) => {

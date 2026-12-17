@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
 import type { AnyHostView } from "@/ipc/types";
@@ -19,8 +20,8 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, ac
         .join(","),
     [hosts],
   );
-  const canProbe = enabled && unlocked && !!probeKey;
-  const running = canProbe && active;
+  const canProbe = enabled && unlocked;
+  const running = canProbe && active && !!probeKey;
 
   useEffect(() => {
     if (!canProbe) {
@@ -52,10 +53,14 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, ac
       try {
         const results = await api.hosts_probe(ids);
         if (cancelled) return;
+        const { hosts: sshHosts, telnetHosts } = useVaultData.getState();
+        const existing = new Set<string>(ids);
+        for (const h of sshHosts) existing.add(h.id);
+        for (const h of telnetHosts) existing.add(h.id);
         setProbe((prev) => {
           const next: Record<string, boolean> = {};
-          for (const id of ids) {
-            if (id in prev) next[id] = prev[id];
+          for (const [id, online] of Object.entries(prev)) {
+            if (existing.has(id)) next[id] = online;
           }
           for (const r of results) {
             if (allowed.has(r.id)) next[r.id] = r.online;

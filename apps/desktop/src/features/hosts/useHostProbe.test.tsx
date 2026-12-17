@@ -14,6 +14,7 @@ vi.mock("@/ipc/api", async (importActual) => {
   };
 });
 
+import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { PROBE_INTERVAL_MS, PROBE_LIMIT, useHostProbe } from "./useHostProbe";
 
@@ -55,6 +56,7 @@ describe("useHostProbe", () => {
     vi.useFakeTimers();
     hostsProbe.mockReset();
     useApp.setState({ phase: "unlocked" });
+    useVaultData.setState({ hosts: [], telnetHosts: [] });
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -217,5 +219,48 @@ describe("useHostProbe", () => {
       useApp.setState({ phase: "locked" });
     });
     expect(latest).toEqual({});
+  });
+
+  it("keeps cached dots for hosts outside the active group filter and prunes only deleted vault hosts", async () => {
+    let latest: Record<string, boolean> = {};
+    function Probe({ list, enabled }: { list: HostView[]; enabled: boolean }) {
+      latest = useHostProbe(list, enabled);
+      return null;
+    }
+
+    const h1 = makeHost("h1");
+    const h2 = makeHost("h2");
+    useVaultData.setState({ hosts: [h1, h2], telnetHosts: [] });
+
+    hostsProbe.mockResolvedValueOnce([
+      { id: "h1", online: true },
+      { id: "h2", online: true },
+    ]);
+    await act(async () => {
+      root.render(<Probe list={[h1, h2]} enabled />);
+    });
+    expect(latest).toEqual({ h1: true, h2: true });
+
+    // Switching to a group containing only h1 must keep h2's cached dot.
+    hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
+    await act(async () => {
+      root.render(<Probe list={[h1]} enabled />);
+    });
+    expect(latest).toEqual({ h1: true, h2: true });
+
+    // Switching to an empty group must also keep cached dots.
+    await act(async () => {
+      root.render(<Probe list={[]} enabled />);
+    });
+    expect(latest).toEqual({ h1: true, h2: true });
+
+    // Deleting h2 from the vault prunes it on the next probe.
+    useVaultData.setState({ hosts: [h1], telnetHosts: [] });
+    hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
+    await act(async () => {
+      root.render(<Probe list={[h1]} enabled />);
+    });
+    expect(latest).toEqual({ h1: true });
+    expect("h2" in latest).toBe(false);
   });
 });
