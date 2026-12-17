@@ -25,7 +25,7 @@ Typing `user@host[:port]` or an ssh command such as `ssh -p 2222 deploy@203.0.11
 - Without a username, this computer's username is used, as with `ssh`.
 - It connects through this device's default proxy, if Settings → Proxies has one.
 - Sign-in works like the `ssh` command: the SSH agent first, then the server's own prompts, or a password dialog (also when those fail) whose password is never saved. Saved keys are not tried. A server that hangs up after rejecting too many agent keys is connected to again without the agent. The host key is checked as for any host (trust it on first use; it syncs).
-- The session is titled `user@host`. Port forwarding is not offered, and **More actions** has **Save as Host**, which opens the host editor filled in with the address, port and user. Once the host is saved, **Reconnect** connects the session as that host.
+- The session is titled `user@host`. Port forwarding is not offered, and **More Actions** has **Save as Host**, which opens the host editor filled in with the address, port and user. Once the host is saved, **Reconnect** connects the session as that host.
 - Targets that connected are kept as **Recent** on this device only (at most 8, no passwords, never synced). With the search box empty and focused, they show under it (**Recent Quick Connections**); while typing, matching ones show as extra **Connect** rows. The × button removes one.
 
 Other labels: **Not saved**, **Remove from Recent**, **Username**.
@@ -55,7 +55,7 @@ Other labels: **Select All**, **Select None**.
 
 ## The host editor
 
-**New Host**, **Edit** in the row menu, or **Edit Host** (a session's **More actions**, or the connection-failed card) opens the editor. **Save** (or Ctrl+S, or Enter in a text field) saves, **Cancel** or the back arrow leaves, and Esc leaves an untouched form. The star in the header toggles the favorite. The address is required (it is the default name), and the port must be 1 to 65535. A Telnet host's editor: `references/terminal.md`.
+**New Host**, **Edit** in the row menu, or **Edit Host** (a session's **More Actions**, or the connection-failed card) opens the editor. **Save** (or Ctrl+S, or Enter in a text field) saves, **Cancel** or the back arrow leaves, and Esc leaves an untouched form. The star in the header toggles the favorite. The address is required (it is the default name), and the port must be 1 to 65535. A Telnet host's editor: `references/terminal.md`.
 
 Other labels: **Username**, **Organization & Network**.
 
@@ -112,6 +112,6 @@ Other labels: **Fingerprint**, **Trusted fingerprint**, **Fingerprint received n
 ## When a connection fails or ends
 
 - A failed attempt shows a card over the terminal titled "Can’t connect to" plus the host name. It gives the reason, a short code (for example ETIMEDOUT) with the time, and the buttons **Copy Diagnostics**, **Ask AI** (attaches the diagnostics in the AI panel without sending them; see `references/ai-attachments.md`), **Edit Host** and **Retry**. Diagnostics hold the host, user, auth method, error and time, and no secrets. A quick connection has no **Edit Host** button. See `references/troubleshooting-connections.md` for each reason.
-- A connection that ends later (closed by the server, a dropped network, unanswered keepalives) shows the banner **Connection closed** with **Reconnect**. Hatoba never reconnects by itself. **More actions** has Reconnect and Disconnect too.
+- A connection that ends later (closed by the server, a dropped network, unanswered keepalives) shows the banner **Connection closed** with **Reconnect**. Hatoba never reconnects by itself. **More Actions** has Reconnect and Disconnect too.
 - Closing a session (its × in the sidebar, a middle click, or Ctrl+Shift+W / ⌘W) ends it.
 - Locking keeps open sessions connected in the background unless **Disconnect all sessions when locked** is on (Settings → Security).

@@ -16,6 +16,7 @@ import {
   Spinner,
   StatusLine,
   Switch,
+  Tooltip,
   overlayStyles,
   windowSurface,
 } from "@hatoba/ui";
@@ -76,20 +77,20 @@ export function AddButton({
 
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.button, anchor && s.buttonOpen)}
-        aria-haspopup="dialog"
-        aria-expanded={!!anchor}
-        aria-label={label}
-        title={label}
-        data-add-trigger
-        onClick={toggle}
-      >
-        <Icon name="plus" size={14} />
-        {failed && <span className={s.failedDot} />}
-      </button>
+      <Tooltip label={label}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.button, anchor && s.buttonOpen)}
+          aria-haspopup="dialog"
+          aria-expanded={!!anchor}
+          data-add-trigger
+          onClick={toggle}
+        >
+          <Icon name="plus" size={14} />
+          {failed && <span className={s.failedDot} />}
+        </button>
+      </Tooltip>
       {anchor && (
         <Popover
           anchor={anchor}
@@ -423,7 +424,11 @@ function MainView({
         "plug",
         t("ai.tools"),
         <>
-          {failed && <span className={s.itemDot} title={t("ai.tools.someFailed")} />}
+          {failed && (
+            <Tooltip label={t("ai.tools.someFailed")}>
+              <span className={s.itemDot} role="img" />
+            </Tooltip>
+          )}
           {rows.length > 0 && (
             <span className={s.itemHint}>
               {used}/{rows.length}

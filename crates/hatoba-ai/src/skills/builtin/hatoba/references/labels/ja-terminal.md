@@ -30,11 +30,11 @@ The labels that these files name in English, as the interface shows them in Japa
 | Disconnected | 切断済み |
 | via | 経由: |
 | Show Resource Usage | リソース使用状況を表示 |
-| Find in terminal | ターミナル内を検索 |
+| Find in Terminal | ターミナル内を検索 |
 | Port Forwarding | ポート転送 |
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | SFTP ファイルパネルを表示/非表示 |
-| More actions | その他の操作 |
+| More Actions | その他の操作 |
 
 ### Resource usage
 
@@ -72,9 +72,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Paste multiple lines? | 複数行を貼り付けますか？ |
 | Find | 検索 |
 | No results | 一致なし |
-| Previous (Shift+Enter) | 前へ（Shift+Enter） |
-| Next (Enter) | 次へ（Enter） |
-| Close find (Esc) | 検索を閉じる（Esc） |
+| Previous | 前へ |
+| Next | 次へ |
+| Close Find | 検索を閉じる |
 | Confirm before pasting multiple lines | 複数行を貼り付ける前に確認 |
 | Terminal | ターミナル |
 | Right-Click in Terminal | ターミナルでの右クリック |
@@ -144,10 +144,10 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| Upload files | ファイルをアップロード |
-| New folder | 新規フォルダー |
+| Upload Files | ファイルをアップロード |
+| New Folder | 新規フォルダー |
 | Refresh | 更新 |
-| Parent folder | 上のフォルダー |
+| Parent Folder | 上のフォルダー |
 | Name | 名前 |
 | Size | サイズ |
 | Modified | 更新 |
@@ -216,7 +216,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Transfers | 転送 |
-| Cancel transfer | 転送をキャンセル |
+| Cancel Transfer | 転送をキャンセル |
 | Dismiss | 消去 |
 | Waiting | 待機中 |
 | Cancelled | キャンセルしました |
