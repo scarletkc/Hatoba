@@ -33,7 +33,7 @@ assigned to you is closed automatically, as
 
 Search existing issues first. Title the issue with a one-line summary of the
 problem rather than the solution, for example
-`Terminal drops IME input after switching tabs`. Labels such as `bug`,
+`Terminal drops IME input after switching sessions`. Labels such as `bug`,
 `enhancement`, and `documentation` classify the issue, so the title needs no
 type prefix. Issues and pull requests can be written in English or Chinese.
 
@@ -121,7 +121,7 @@ Commit messages follow
 - The scope is optional. Use a lowercase crate or area name, such as `core`,
   `ssh`, `ai`, `desktop`, or `worker`.
 - Write the description in the imperative mood, without a trailing period,
-  for example `fix(desktop): keep IME input when switching tabs`. Start it
+  for example `fix(desktop): keep IME input when switching sessions`. Start it
   with a lowercase word; identifiers keep their case. Keep the header within
   100 characters.
 - Use the body to explain what changed and why, wrapped at 72 characters.
