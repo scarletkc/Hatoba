@@ -175,37 +175,7 @@
   min-width: 24px;
 }
 
-/* AI panel toggle and the per-tab assistant state */
-.barButton {
-  position: relative;
-  width: 30px;
-  height: 28px;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg2);
-}
-
-.barButton:hover {
-  background: var(--fill);
-}
-
-/* A newer release was found; the button opens Settings → About. */
-.updateDot {
-  position: absolute;
-  top: 5px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--side);
-}
-
+/* The AI panel toggle. */
 .aiButton {
   position: relative;
   width: 30px;
@@ -240,28 +210,6 @@
   border-radius: 50%;
   background: var(--orange);
   box-shadow: 0 0 0 1.5px var(--side);
-}
-
-.tabAi {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  font-size: var(--icon-12);
-}
-
-.tabAiRunning {
-  color: var(--accent);
-  animation: aiPulse 1.4s ease-in-out infinite;
-}
-
-.tabAiWaiting {
-  color: var(--orange);
-}
-
-@keyframes aiPulse {
-  50% {
-    opacity: 0.35;
-  }
 }
 
 /* Windows caption buttons */

@@ -1,0 +1,22 @@
+/* A session's assistant state. */
+.tabAi {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  font-size: var(--icon-12);
+}
+
+.tabAiRunning {
+  color: var(--accent);
+  animation: aiPulse 1.4s ease-in-out infinite;
+}
+
+.tabAiWaiting {
+  color: var(--orange);
+}
+
+@keyframes aiPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
