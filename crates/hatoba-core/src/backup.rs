@@ -112,7 +112,7 @@ pub fn read_backup(path: &Path) -> Result<BackupFile> {
 impl Vault {
     /// All items are marked unsynced so they upload if sync is enabled later.
     pub fn import_backup_into_new_vault(&mut self, path: &Path, password: &str) -> Result<()> {
-        if self.is_initialized() {
+        if self.is_initialized()? {
             return Err(Error::VaultAlreadyInitialized);
         }
         let file = read_backup(path)?;
@@ -127,6 +127,9 @@ impl Vault {
         };
         let check = seal_vault_check(&vault_key)?;
         self.store.transaction(|tx| {
+            if tx.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some() {
+                return Err(Error::VaultAlreadyInitialized);
+            }
             tx.set_meta(
                 meta::SCHEMA_VERSION,
                 &crate::store::SCHEMA_VERSION.to_string(),
@@ -137,8 +140,8 @@ impl Vault {
                 protected_vault_key: file.protected_vault_key,
                 recovery_vault_key: file.recovery_vault_key,
             }
-            .write(tx)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            .insert_new(tx)?;
+            tx.insert_meta(meta::VAULT_CHECK, &check)?;
             tx.set_meta(meta::DEVICE_ID, &new_id())?;
             for item in &file.items {
                 tx.upsert_item_row(&ItemRow {

@@ -188,6 +188,11 @@ pub trait SyncBackend: Send + Sync {
     /// `POST /v1/items`. Results are in request order. Implementations split requests larger
     /// than [`MAX_CHANGES_PER_PUSH`].
     async fn push(&self, changes: Vec<Change>) -> Result<Vec<PushResult>>;
+    /// Preferred `(max_items, max_envelope_bytes)` per [`push`](Self::push) call so each call fits
+    /// in one backend request and commits locally before the next chunk runs.
+    fn max_push_chunk(&self) -> (usize, usize) {
+        (MAX_CHANGES_PER_PUSH, usize::MAX)
+    }
     async fn update_vault_meta(&self, update: VaultMetaUpdate) -> Result<()>;
     async fn devices(&self) -> Result<Vec<RemoteDevice>>;
     async fn revoke_device(&self, device_id: &str) -> Result<()>;

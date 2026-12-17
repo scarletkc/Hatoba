@@ -108,10 +108,12 @@ impl Vault {
         &'a self,
         conversation_id: &'a str,
     ) -> impl Iterator<Item = (&'a str, &'a AiMessage)> + 'a {
-        self.items().filter_map(move |(id, item)| {
-            item.as_ai_message()
-                .filter(|m| m.conversation_id == conversation_id)
-                .map(|m| (id, m))
+        self.unlocked.iter().flat_map(move |u| {
+            u.items.ai_message_ids(conversation_id).filter_map(|id| {
+                u.items
+                    .get_key_value(id)
+                    .and_then(|(k, item)| item.as_ai_message().map(|m| (k.as_str(), m)))
+            })
         })
     }
 
@@ -253,7 +255,7 @@ impl Vault {
                 #[cfg(any(test, feature = "test-util"))]
                 parts_read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let readable = envelopes.get(item_id).and_then(|env| {
-                    decode_envelope_with_cipher(&cipher, item_id, env, scratch).ok()
+                    decode_envelope_with_cipher(&cipher, item_id, env, scratch, false).ok()
                 });
                 match readable {
                     Some(Item::AiMessage(mut m))
@@ -465,30 +467,16 @@ impl Vault {
     /// Parts of a conversation this device has no row for at all are kept: a sync pull may bring
     /// parts before their conversation (pages come in any order).
     pub fn ai_sweep_orphaned_parts(&mut self) -> Result<usize> {
-        if !self.is_unlocked() {
-            return Err(Error::Locked);
-        }
-        let mut deleted: HashMap<&str, bool> = HashMap::new();
+        let unlocked = self.unlocked.as_ref().ok_or(Error::Locked)?;
         let mut orphans = Vec::new();
-        for (id, item) in self.items() {
-            let Some(m) = item.as_ai_message() else {
-                continue;
-            };
-            let conversation = m.conversation_id.as_str();
-            let gone = match deleted.get(conversation) {
-                Some(gone) => *gone,
-                None => {
-                    let gone = self.get(conversation).is_none()
-                        && self
-                            .store
-                            .item_row(conversation)?
-                            .is_some_and(|row| row.deleted);
-                    deleted.insert(conversation, gone);
-                    gone
-                }
-            };
+        for (conversation, part_ids) in unlocked.items.ai_message_groups() {
+            let gone = unlocked.items.get(conversation).is_none()
+                && self
+                    .store
+                    .item_row(conversation)?
+                    .is_some_and(|row| row.deleted);
             if gone {
-                orphans.push(id.to_owned());
+                orphans.extend(part_ids.iter().cloned());
             }
         }
         if !orphans.is_empty() {
@@ -1848,7 +1836,15 @@ mod tests {
                     for row in rows {
                         tx.upsert_item_row(row)?;
                     }
-                    Ok((rows.iter().map(|r| r.id.clone()).collect(), ()))
+                    Ok((
+                        rows.iter()
+                            .map(|r| crate::vault_sync::SyncTouched::Row {
+                                id: r.id.clone(),
+                                envelope: r.envelope.clone().filter(|_| !r.deleted),
+                            })
+                            .collect(),
+                        (),
+                    ))
                 })
                 .unwrap();
         }

@@ -204,7 +204,7 @@ pub async fn restore_from_cloud(
     config: &SyncConfig,
 ) -> Result<Session> {
     let device_id = with_vault(vault, |v| {
-        if v.status().initialized {
+        if v.is_initialized()? {
             Err(Error::VaultAlreadyInitialized)
         } else {
             v.restore_device_id()
@@ -253,7 +253,7 @@ pub async fn join_remote_vault(
 ) -> Result<Joined> {
     let device_id = with_vault(vault, |v| {
         joinable(v)?;
-        Ok(v.device_id())
+        v.try_device_id()
     })?;
     if !backend.health().await?.initialized {
         return Err(Error::RemoteNotInitialized);
@@ -293,8 +293,8 @@ pub async fn sign_in(
     device: DeviceInfo,
 ) -> Result<Session> {
     let (device_id, config) = with_vault(vault, |v| {
-        if v.status().initialized {
-            Ok((v.device_id(), v.sync_config()?))
+        if v.is_initialized()? {
+            Ok((v.try_device_id()?, v.sync_config()?))
         } else {
             Err(Error::VaultNotInitialized)
         }
@@ -422,8 +422,8 @@ pub async fn recover_remote(
     let recovery_key = code.recovery_key();
     let recovery_auth = code.recovery_auth();
     let (device_id, existing) = with_vault(vault, |v| {
-        Ok(if v.status().initialized {
-            (v.device_id(), true)
+        Ok(if v.is_initialized()? {
+            (v.try_device_id()?, true)
         } else {
             (new_id(), false)
         })

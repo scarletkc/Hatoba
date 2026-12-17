@@ -3,14 +3,14 @@ use std::path::Path;
 
 use hatoba_core::model::{
     EnvVar, EnvVarError, Group, Host, HostAuth, HostProxy, Item, MAX_HOST_ENV_BYTES,
-    MAX_HOST_ENV_VARS, Proxy, ProxyKind, SshKey, check_env_var,
+    MAX_HOST_ENV_VARS, MAX_ITEM_PLAINTEXT_BYTES, Proxy, ProxyKind, SshKey, check_env_var, new_id,
 };
 use hatoba_core::vault::Vault;
 use hatoba_ssh::ParsedKey;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use crate::commands::hosts::{MAX_NAME_CHARS, too_large_to_sync};
+use crate::commands::hosts::MAX_NAME_CHARS;
 use crate::commands::proxies::MAX_CREDENTIAL_BYTES;
 use crate::dto::{ImportCandidate, ImportPreview, ImportResult, ImportSource};
 use crate::error::AppResult;
@@ -63,51 +63,54 @@ pub async fn hosts_import_preview(
         Ok((found, identities))
     })
     .await?;
-    state.with_unlocked(|v| {
-        let names: HashSet<String> = v
-            .hosts()
-            .into_iter()
-            .map(|(_, h)| h.name.to_lowercase())
-            .collect();
-        let by_id: HashMap<&str, &str> = found
-            .entries
-            .iter()
-            .map(|e| (e.id.as_str(), e.name.as_str()))
-            .collect();
-        let candidates = found
-            .entries
-            .iter()
-            .zip(identities)
-            .map(|(e, found)| ImportCandidate {
-                id: e.id.clone(),
-                name: host_name(e),
-                address: e.address.clone(),
-                port: e.port,
-                username: e.username.clone().unwrap_or_else(default_user),
-                folder: (!e.folder.is_empty()).then(|| e.folder.join(" / ")),
-                identity_file_found: found.is_some(),
-                identity_file: found.or_else(|| e.identity_files.first().cloned()),
-                kept_key: e.kept_key.clone(),
-                jump: e.jump.as_ref().map(|j| match j {
-                    Jump::Named(raw) => raw.clone(),
-                    Jump::Entry(id) => by_id.get(id.as_str()).unwrap_or(&id.as_str()).to_string(),
-                    Jump::Gateways(list) => list
-                        .iter()
-                        .map(Gateway::label)
-                        .collect::<Vec<_>>()
-                        .join(", "),
-                }),
-                proxy: e.proxy.as_ref().map(import::Proxy::label),
-                skipped_proxy: e.skipped_proxy.clone(),
-                exists: names.contains(&host_name(e).to_lowercase()),
+    state
+        .with_unlocked_blocking(move |v| {
+            let names: HashSet<String> = v
+                .items()
+                .filter_map(|(_, item)| item.as_host().map(|h| h.name.to_lowercase()))
+                .collect();
+            let by_id: HashMap<&str, &str> = found
+                .entries
+                .iter()
+                .map(|e| (e.id.as_str(), e.name.as_str()))
+                .collect();
+            let candidates = found
+                .entries
+                .iter()
+                .zip(identities)
+                .map(|(e, found)| ImportCandidate {
+                    id: e.id.clone(),
+                    name: host_name(e),
+                    address: e.address.clone(),
+                    port: e.port,
+                    username: e.username.clone().unwrap_or_else(default_user),
+                    folder: (!e.folder.is_empty()).then(|| e.folder.join(" / ")),
+                    identity_file_found: found.is_some(),
+                    identity_file: found.or_else(|| e.identity_files.first().cloned()),
+                    kept_key: e.kept_key.clone(),
+                    jump: e.jump.as_ref().map(|j| match j {
+                        Jump::Named(raw) => raw.clone(),
+                        Jump::Entry(id) => {
+                            by_id.get(id.as_str()).unwrap_or(&id.as_str()).to_string()
+                        }
+                        Jump::Gateways(list) => list
+                            .iter()
+                            .map(Gateway::label)
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                    }),
+                    proxy: e.proxy.as_ref().map(import::Proxy::label),
+                    skipped_proxy: e.skipped_proxy.clone(),
+                    exists: names.contains(&host_name(e).to_lowercase()),
+                })
+                .collect();
+            Ok(ImportPreview {
+                location: found.location.clone(),
+                encrypted: found.encrypted,
+                candidates,
             })
-            .collect();
-        Ok(ImportPreview {
-            location: found.location.clone(),
-            encrypted: found.encrypted,
-            candidates,
         })
-    })
+        .await
 }
 
 /// It imports as keys only the unencrypted key files in `key_files`, the ones the preview listed
@@ -136,7 +139,9 @@ pub async fn hosts_import(
         ))
     })
     .await?;
-    let result = state.with_unlocked(|v| import_hosts(v, prepared))?;
+    let result = state
+        .with_unlocked_blocking(move |v| import_hosts(v, prepared))
+        .await?;
     sync::local_change(&app);
     Ok(result)
 }
@@ -219,7 +224,308 @@ fn prepare_import(
     }
 }
 
+enum ProxySlot {
+    Existing(String),
+    Staged(usize),
+}
+
+struct HostSlot {
+    id: String,
+    username: String,
+    jump_host_id: Option<String>,
+}
+
+type ProxyEndpointKey = (ProxyKind, String, u16, String);
+type HostEndpointKey = (String, u16);
+
+/// Stages every key, group, proxy, host and gateway in memory so the import builds indexes once
+/// without cloning secrets and commits everything in one store transaction.
+struct ImportStage<'a> {
+    vault: &'a Vault,
+    sync_on: bool,
+    keys_by_fp: HashMap<String, String>,
+    groups_by_name: HashMap<String, String>,
+    next_group_sort: i64,
+    proxies_by_endpoint: HashMap<ProxyEndpointKey, Vec<ProxySlot>>,
+    hosts_by_name: HashMap<String, String>,
+    hosts_by_endpoint: HashMap<HostEndpointKey, Vec<HostSlot>>,
+    staged_other: Vec<(String, Item)>,
+    staged_hosts: Vec<(String, Host)>,
+}
+
+impl<'a> ImportStage<'a> {
+    fn new(vault: &'a Vault) -> AppResult<Self> {
+        let sync_on = vault.sync_config()?.is_some();
+        let mut keys_by_fp = HashMap::new();
+        let mut groups_by_name = HashMap::new();
+        let mut max_group_sort: Option<i64> = None;
+        let mut proxies_by_endpoint: HashMap<ProxyEndpointKey, Vec<ProxySlot>> = HashMap::new();
+        let mut hosts_by_name = HashMap::new();
+        let mut hosts_by_endpoint: HashMap<HostEndpointKey, Vec<HostSlot>> = HashMap::new();
+
+        for (id, item) in vault.items() {
+            match item {
+                Item::Key(k) => {
+                    keys_by_fp
+                        .entry(k.fingerprint.clone())
+                        .or_insert_with(|| id.to_owned());
+                }
+                Item::Group(g) => {
+                    max_group_sort = Some(max_group_sort.map_or(g.sort, |m| m.max(g.sort)));
+                    if g.parent_id.is_none() {
+                        groups_by_name
+                            .entry(g.name.to_lowercase())
+                            .or_insert_with(|| id.to_owned());
+                    }
+                }
+                Item::Proxy(p) => {
+                    proxies_by_endpoint
+                        .entry((p.kind, p.address.to_lowercase(), p.port, p.username.clone()))
+                        .or_default()
+                        .push(ProxySlot::Existing(id.to_owned()));
+                }
+                Item::Host(h) => {
+                    hosts_by_name.insert(h.name.to_lowercase(), id.to_owned());
+                    hosts_by_endpoint
+                        .entry((h.address.to_lowercase(), h.port))
+                        .or_default()
+                        .push(HostSlot {
+                            id: id.to_owned(),
+                            username: h.username.clone(),
+                            jump_host_id: h.jump_host_id.clone(),
+                        });
+                }
+                _ => {}
+            }
+        }
+
+        Ok(Self {
+            vault,
+            sync_on,
+            keys_by_fp,
+            groups_by_name,
+            next_group_sort: max_group_sort.map_or(0, |s| s + 1),
+            proxies_by_endpoint,
+            hosts_by_name,
+            hosts_by_endpoint,
+            staged_other: Vec::new(),
+            staged_hosts: Vec::new(),
+        })
+    }
+
+    fn too_large(&self, item: &Item) -> AppResult<bool> {
+        Ok(self.sync_on && item.plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES)
+    }
+
+    /// The private key moves into the staged item rather than being copied; a later host with the
+    /// same file finds the key by its fingerprint.
+    fn stage_identity(&mut self, path: &str, parsed: &mut ParsedKey) -> (String, bool) {
+        if let Some(id) = self.keys_by_fp.get(&parsed.fingerprint) {
+            return (id.clone(), false);
+        }
+        // A source may hold a key file by a path written on another system.
+        let name = path
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or_default()
+            .to_owned();
+        let id = new_id();
+        let key = SshKey {
+            name,
+            algorithm: crate::commands::keys::core_algorithm(parsed.algorithm),
+            private_key: std::mem::take(&mut parsed.openssh_private),
+            passphrase: None,
+            public_key: parsed.public_openssh.clone(),
+            fingerprint: parsed.fingerprint.clone(),
+            comment: parsed.comment.clone(),
+            created_at: now_ms(),
+            updated_at: 0,
+        };
+        self.keys_by_fp
+            .insert(parsed.fingerprint.clone(), id.clone());
+        self.staged_other.push((id.clone(), Item::Key(key)));
+        (id, true)
+    }
+
+    /// Named after the path with ` / ` between its folders, as the host list shows groups flat. A
+    /// top-level group with that name is reused.
+    fn stage_group(&mut self, folder: &[String]) -> Option<String> {
+        if folder.is_empty() {
+            return None;
+        }
+        let name: String = folder.join(" / ").chars().take(MAX_NAME_CHARS).collect();
+        let key = name.to_lowercase();
+        if let Some(id) = self.groups_by_name.get(&key) {
+            return Some(id.clone());
+        }
+        let id = new_id();
+        let sort = self.next_group_sort;
+        self.next_group_sort += 1;
+        self.groups_by_name.insert(key, id.clone());
+        self.staged_other.push((
+            id.clone(),
+            Item::Group(Group {
+                name,
+                parent_id: None,
+                sort,
+                updated_at: 0,
+            }),
+        ));
+        Some(id)
+    }
+
+    fn stage_proxy(&mut self, proxy: &import::Proxy) -> Result<String, String> {
+        let address = unbracketed(&proxy.address);
+        if address.is_empty()
+            || address.len() > 255
+            || address.contains(|c: char| c.is_whitespace() || c.is_control())
+            || address.contains(['@', '/', '\\'])
+        {
+            return Err("the address is not a valid host name or IP".into());
+        }
+        let username = proxy.username.trim();
+        if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
+            return Err("the username is not valid".into());
+        }
+        if proxy.kind == ProxyKind::Http && username.contains(':') {
+            return Err("an HTTP proxy username can't contain a colon".into());
+        }
+        if proxy.password.len() > MAX_CREDENTIAL_BYTES {
+            return Err("the password is longer than 255 bytes".into());
+        }
+        let password = if username.is_empty() {
+            zeroize::Zeroizing::new(String::new())
+        } else {
+            proxy.password.clone()
+        };
+        let key = (
+            proxy.kind,
+            address.to_lowercase(),
+            proxy.port,
+            username.to_owned(),
+        );
+        if let Some(slots) = self.proxies_by_endpoint.get(&key) {
+            for slot in slots {
+                let (id, existing) = match slot {
+                    ProxySlot::Existing(id) => {
+                        (id.as_str(), self.vault.get(id).and_then(Item::as_proxy))
+                    }
+                    ProxySlot::Staged(idx) => {
+                        let (id, item) = &self.staged_other[*idx];
+                        (id.as_str(), item.as_proxy())
+                    }
+                };
+                if existing.is_some_and(|p| p.password == password) {
+                    return Ok(id.to_owned());
+                }
+            }
+        }
+        let id = new_id();
+        let idx = self.staged_other.len();
+        self.staged_other.push((
+            id.clone(),
+            Item::Proxy(Proxy {
+                name: format!("{address}:{}", proxy.port),
+                kind: proxy.kind,
+                address: address.to_owned(),
+                port: proxy.port,
+                username: username.to_owned(),
+                password,
+                updated_at: 0,
+            }),
+        ));
+        self.proxies_by_endpoint
+            .entry(key)
+            .or_default()
+            .push(ProxySlot::Staged(idx));
+        Ok(id)
+    }
+
+    fn stage_host(&mut self, host: Host) -> (String, usize) {
+        let id = new_id();
+        let idx = self.staged_hosts.len();
+        self.hosts_by_name
+            .insert(host.name.to_lowercase(), id.clone());
+        self.hosts_by_endpoint
+            .entry((host.address.to_lowercase(), host.port))
+            .or_default()
+            .push(HostSlot {
+                id: id.clone(),
+                username: host.username.clone(),
+                jump_host_id: host.jump_host_id.clone(),
+            });
+        self.staged_hosts.push((id.clone(), host));
+        (id, idx)
+    }
+
+    fn set_staged_jump(&mut self, idx: usize, jump_id: String) {
+        let (id, host) = &mut self.staged_hosts[idx];
+        host.jump_host_id = Some(jump_id.clone());
+        let key = (host.address.to_lowercase(), host.port);
+        if let Some(slots) = self.hosts_by_endpoint.get_mut(&key)
+            && let Some(slot) = slots.iter_mut().find(|s| s.id == *id)
+        {
+            slot.jump_host_id = Some(jump_id);
+        }
+    }
+
+    /// A new one signs in with the SSH agent, as MobaXterm and PuTTY try first, since a jump host
+    /// can't ask for a password.
+    fn gateway_chain(
+        &mut self,
+        list: &[Gateway],
+        cache: &mut HashMap<GatewayKey, String>,
+        result: &mut ImportResult,
+    ) -> Option<String> {
+        let mut previous: Option<String> = None;
+        for gateway in list {
+            let key = (
+                gateway.address.to_lowercase(),
+                gateway.port,
+                gateway.username.clone(),
+                previous.clone(),
+            );
+            if let Some(id) = cache.get(&key) {
+                previous = Some(id.clone());
+                continue;
+            }
+            let existing = self
+                .hosts_by_endpoint
+                .get(&(gateway.address.to_lowercase(), gateway.port))
+                .and_then(|slots| {
+                    slots.iter().find(|s| {
+                        gateway.username.as_ref().is_none_or(|u| *u == s.username)
+                            && (previous.is_none() || s.jump_host_id == previous)
+                    })
+                })
+                .map(|s| s.id.clone());
+            let id = match existing {
+                Some(id) => id,
+                None => {
+                    result.hosts_created += 1;
+                    self.stage_host(Host {
+                        name: gateway.address.chars().take(MAX_NAME_CHARS).collect(),
+                        address: gateway.address.clone(),
+                        port: gateway.port,
+                        username: gateway.username.clone().unwrap_or_else(default_user),
+                        auth: HostAuth::Agent,
+                        jump_host_id: previous.clone(),
+                        ..Host::default()
+                    })
+                    .0
+                }
+            };
+            cache.insert(key, id.clone());
+            previous = Some(id);
+        }
+        previous
+    }
+}
+
 fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
+    if !v.is_unlocked() {
+        return Err(hatoba_core::Error::Locked.into());
+    }
     let Prepared {
         chosen,
         mut identities,
@@ -230,295 +536,154 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
         keys_imported: 0,
         warnings: Vec::new(),
     };
-    let mut groups: HashMap<String, String> = HashMap::new();
-    let mut created: Vec<(String, String, Option<Jump>)> = Vec::new();
+    let mut created: Vec<(usize, String, String, Option<Jump>)> = Vec::new();
     let mut by_entry: HashMap<String, String> = HashMap::new();
-    for (entry, path) in chosen {
-        let name = host_name(&entry);
-        let auth = match path.and_then(|p| identities.get_mut(&p).map(|slot| (p, slot))) {
-            None if entry.agent => HostAuth::Agent,
-            None => HostAuth::Ask,
-            Some((path, slot)) => {
-                let saved = match slot {
-                    Ok(parsed) => store_identity(v, &path, parsed),
-                    Err(reason) => Err(reason.clone()),
-                };
-                match saved {
-                    Ok((key_id, fresh)) => {
+
+    let (staged_other, staged_hosts) = {
+        let mut stage = ImportStage::new(v)?;
+        for (entry, path) in chosen {
+            let name = host_name(&entry);
+            let auth = match path.and_then(|p| identities.get_mut(&p).map(|slot| (p, slot))) {
+                None if entry.agent => HostAuth::Agent,
+                None => HostAuth::Ask,
+                Some((path, slot)) => match slot {
+                    Ok(parsed) => {
+                        let (key_id, fresh) = stage.stage_identity(&path, parsed);
                         result.keys_imported += u32::from(fresh);
                         HostAuth::Key { key_id }
                     }
                     Err(reason) => {
                         result.warnings.push(format!("{name}: {reason}"));
-                        *slot = Err(reason);
                         HostAuth::Ask
                     }
-                }
-            }
-        };
-        if let Some(key) = &entry.kept_key
-            && matches!(auth, HostAuth::Ask)
-        {
-            let key = if key.is_empty() {
-                String::new()
-            } else {
-                format!(" {key}")
+                },
             };
-            result.warnings.push(format!(
-                "{name}: the private key{key} stays in the client it came from; import its file from the Keys page"
-            ));
-        }
-        if let Some(skipped) = &entry.skipped_proxy {
-            result.warnings.push(format!(
-                "{name}: {skipped} was not imported; set a proxy or jump host for it"
-            ));
-        }
-        let proxy = match &entry.proxy {
-            None => HostProxy::DeviceDefault,
-            Some(proxy) => match proxy_for(v, proxy)? {
-                Ok(proxy_id) => HostProxy::Proxy { proxy_id },
-                Err(reason) => {
-                    result.warnings.push(format!(
-                        "{name}: proxy {} was not imported: {reason}",
-                        proxy.label()
-                    ));
-                    HostProxy::DeviceDefault
-                }
-            },
-        };
-        let mut host = Host {
-            group_id: group_for(v, &entry.folder, &mut groups)?,
-            env: import_env(&name, &entry.set_env, &mut result.warnings),
-            name: name.clone(),
-            address: entry.address,
-            port: entry.port,
-            username: entry.username.unwrap_or_else(default_user),
-            auth,
-            proxy,
-            note: entry.note,
-            sort: v.place_new_host(None)?,
-            ..Host::default()
-        };
-        // As the host editor does while sync is on, a host too large to sync is not saved. Its
-        // note, which other clients don't bound, is left out when that is enough.
-        let mut item = Item::Host(host.clone());
-        if too_large_to_sync(v, &item)? {
-            host.note.clear();
-            item = Item::Host(host);
-            if too_large_to_sync(v, &item)? {
+            if let Some(key) = &entry.kept_key
+                && matches!(auth, HostAuth::Ask)
+            {
+                let key = if key.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {key}")
+                };
                 result.warnings.push(format!(
-                    "{name}: it is too large to sync and was not imported"
+                    "{name}: the private key{key} stays in the client it came from; import its file from the Keys page"
                 ));
-                continue;
             }
-            result.warnings.push(format!(
-                "{name}: its note was too long to sync and was not imported"
-            ));
-        }
-        let id = v.put(None, item)?;
-        result.hosts_created += 1;
-        by_entry.insert(entry.id, id.clone());
-        created.push((id, name, entry.jump));
-    }
-
-    let by_name: HashMap<String, String> = v
-        .hosts()
-        .into_iter()
-        .map(|(id, h)| (h.name.to_lowercase(), id))
-        .collect();
-    let mut gateways: HashMap<GatewayKey, String> = HashMap::new();
-    for (id, name, jump) in created {
-        let (jump_id, what) = match &jump {
-            None => continue,
-            Some(Jump::Named(raw)) => {
-                let first = raw.split(',').next().unwrap_or_default();
-                let alias = first
-                    .rsplit('@')
-                    .next()
-                    .unwrap_or(first)
-                    .split(':')
-                    .next()
-                    .unwrap_or_default()
-                    .to_lowercase();
-                (by_name.get(&alias).cloned(), format!("ProxyJump {raw}"))
+            if let Some(skipped) = &entry.skipped_proxy {
+                result.warnings.push(format!(
+                    "{name}: {skipped} was not imported; set a proxy or jump host for it"
+                ));
             }
-            Some(Jump::Entry(entry)) => {
-                let jump_name = names.get(entry).cloned().unwrap_or_else(|| entry.clone());
-                let found = by_entry
-                    .get(entry)
-                    .or_else(|| by_name.get(&jump_name.to_lowercase()))
-                    .cloned();
-                (found, format!("jump host {jump_name}"))
-            }
-            Some(Jump::Gateways(list)) => (
-                gateway_chain(v, list, &mut gateways, &mut result)?,
-                format!(
-                    "gateway {}",
-                    list.iter()
-                        .map(Gateway::label)
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                ),
-            ),
-        };
-        match jump_id {
-            Some(jump_id) if jump_id != id => {
-                if let Some(mut host) = v.get(&id).and_then(Item::as_host).cloned() {
-                    host.jump_host_id = Some(jump_id);
-                    v.put(Some(&id), Item::Host(host))?;
+            let proxy = match &entry.proxy {
+                None => HostProxy::DeviceDefault,
+                Some(proxy) => match stage.stage_proxy(proxy) {
+                    Ok(proxy_id) => HostProxy::Proxy { proxy_id },
+                    Err(reason) => {
+                        result.warnings.push(format!(
+                            "{name}: proxy {} was not imported: {reason}",
+                            proxy.label()
+                        ));
+                        HostProxy::DeviceDefault
+                    }
+                },
+            };
+            let mut host = Host {
+                group_id: stage.stage_group(&entry.folder),
+                env: import_env(&name, &entry.set_env, &mut result.warnings),
+                name: name.clone(),
+                address: entry.address,
+                port: entry.port,
+                username: entry.username.unwrap_or_else(default_user),
+                auth,
+                proxy,
+                note: entry.note,
+                ..Host::default()
+            };
+            // As the host editor does while sync is on, a host too large to sync is not saved.
+            // Its note, which other clients don't bound, is left out when that is enough.
+            let mut item = Item::Host(host.clone());
+            if stage.too_large(&item)? {
+                host.note.clear();
+                item = Item::Host(host.clone());
+                if stage.too_large(&item)? {
+                    result.warnings.push(format!(
+                        "{name}: it is too large to sync and was not imported"
+                    ));
+                    continue;
                 }
+                result.warnings.push(format!(
+                    "{name}: its note was too long to sync and was not imported"
+                ));
             }
-            _ => result
-                .warnings
-                .push(format!("{name}: {what} was not imported")),
+            let (id, idx) = stage.stage_host(host);
+            result.hosts_created += 1;
+            by_entry.insert(entry.id, id.clone());
+            created.push((idx, id, name, entry.jump));
         }
+
+        let mut gateways: HashMap<GatewayKey, String> = HashMap::new();
+        for (idx, id, name, jump) in created {
+            let (jump_id, what) = match &jump {
+                None => continue,
+                Some(Jump::Named(raw)) => {
+                    let first = raw.split(',').next().unwrap_or_default();
+                    let alias = first
+                        .rsplit('@')
+                        .next()
+                        .unwrap_or(first)
+                        .split(':')
+                        .next()
+                        .unwrap_or_default()
+                        .to_lowercase();
+                    (
+                        stage.hosts_by_name.get(&alias).cloned(),
+                        format!("ProxyJump {raw}"),
+                    )
+                }
+                Some(Jump::Entry(entry)) => {
+                    let jump_name = names.get(entry).cloned().unwrap_or_else(|| entry.clone());
+                    let found = by_entry
+                        .get(entry)
+                        .or_else(|| stage.hosts_by_name.get(&jump_name.to_lowercase()))
+                        .cloned();
+                    (found, format!("jump host {jump_name}"))
+                }
+                Some(Jump::Gateways(list)) => (
+                    stage.gateway_chain(list, &mut gateways, &mut result),
+                    format!(
+                        "gateway {}",
+                        list.iter()
+                            .map(Gateway::label)
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ),
+                ),
+            };
+            match jump_id {
+                Some(jump_id) if jump_id != id => stage.set_staged_jump(idx, jump_id),
+                _ => result
+                    .warnings
+                    .push(format!("{name}: {what} was not imported")),
+            }
+        }
+        (stage.staged_other, stage.staged_hosts)
+    };
+
+    let (places, mut puts) = v.allocate_host_places(staged_hosts.len())?;
+    puts.reserve(staged_other.len() + staged_hosts.len());
+    puts.extend(staged_other);
+    for ((id, mut host), place) in staged_hosts.into_iter().zip(places) {
+        host.sort = place;
+        puts.push((id, Item::Host(host)));
+    }
+    if !puts.is_empty() {
+        v.put_batch(puts)?;
     }
     Ok(result)
 }
 
-/// Named after the path with ` / ` between its folders, as the host list shows groups flat. A
-/// top-level group with that name is reused.
-fn group_for(
-    v: &mut Vault,
-    folder: &[String],
-    cache: &mut HashMap<String, String>,
-) -> AppResult<Option<String>> {
-    if folder.is_empty() {
-        return Ok(None);
-    }
-    let name: String = folder.join(" / ").chars().take(MAX_NAME_CHARS).collect();
-    let key = name.to_lowercase();
-    if let Some(id) = cache.get(&key) {
-        return Ok(Some(id.clone()));
-    }
-    let groups = v.groups();
-    let id = match groups
-        .iter()
-        .find(|(_, g)| g.parent_id.is_none() && g.name.to_lowercase() == key)
-    {
-        Some((id, _)) => id.clone(),
-        None => {
-            let sort = groups
-                .iter()
-                .map(|(_, g)| g.sort)
-                .max()
-                .map_or(0, |s| s + 1);
-            v.put(
-                None,
-                Item::Group(Group {
-                    name,
-                    parent_id: None,
-                    sort,
-                    updated_at: 0,
-                }),
-            )?
-        }
-    };
-    cache.insert(key, id.clone());
-    Ok(Some(id))
-}
-
-fn proxy_for(v: &mut Vault, proxy: &import::Proxy) -> AppResult<Result<String, String>> {
-    let address = unbracketed(&proxy.address);
-    if address.is_empty()
-        || address.len() > 255
-        || address.contains(|c: char| c.is_whitespace() || c.is_control())
-        || address.contains(['@', '/', '\\'])
-    {
-        return Ok(Err("the address is not a valid host name or IP".into()));
-    }
-    let username = proxy.username.trim();
-    if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
-        return Ok(Err("the username is not valid".into()));
-    }
-    if proxy.kind == ProxyKind::Http && username.contains(':') {
-        return Ok(Err("an HTTP proxy username can't contain a colon".into()));
-    }
-    if proxy.password.len() > MAX_CREDENTIAL_BYTES {
-        return Ok(Err("the password is longer than 255 bytes".into()));
-    }
-    let password = if username.is_empty() {
-        zeroize::Zeroizing::new(String::new())
-    } else {
-        proxy.password.clone()
-    };
-    if let Some((id, _)) = v.proxies().into_iter().find(|(_, p)| {
-        p.kind == proxy.kind
-            && p.address.eq_ignore_ascii_case(address)
-            && p.port == proxy.port
-            && p.username == username
-            && p.password == password
-    }) {
-        return Ok(Ok(id));
-    }
-    let id = v.put(
-        None,
-        Item::Proxy(Proxy {
-            name: format!("{address}:{}", proxy.port),
-            kind: proxy.kind,
-            address: address.to_owned(),
-            port: proxy.port,
-            username: username.to_owned(),
-            password,
-            updated_at: 0,
-        }),
-    )?;
-    Ok(Ok(id))
-}
-
 type GatewayKey = (String, u16, Option<String>, Option<String>);
-
-/// A new one signs in with the SSH agent, as MobaXterm and PuTTY try first, since a jump host can't
-/// ask for a password.
-fn gateway_chain(
-    v: &mut Vault,
-    list: &[Gateway],
-    cache: &mut HashMap<GatewayKey, String>,
-    result: &mut ImportResult,
-) -> AppResult<Option<String>> {
-    let mut previous: Option<String> = None;
-    for gateway in list {
-        let key = (
-            gateway.address.to_lowercase(),
-            gateway.port,
-            gateway.username.clone(),
-            previous.clone(),
-        );
-        if let Some(id) = cache.get(&key) {
-            previous = Some(id.clone());
-            continue;
-        }
-        let existing = v.hosts().into_iter().find(|(_, h)| {
-            h.address.eq_ignore_ascii_case(&gateway.address)
-                && h.port == gateway.port
-                && gateway.username.as_ref().is_none_or(|u| *u == h.username)
-                && (previous.is_none() || h.jump_host_id == previous)
-        });
-        let id = match existing {
-            Some((id, _)) => id,
-            None => {
-                result.hosts_created += 1;
-                let sort = v.place_new_host(None)?;
-                v.put(
-                    None,
-                    Item::Host(Host {
-                        name: gateway.address.chars().take(MAX_NAME_CHARS).collect(),
-                        address: gateway.address.clone(),
-                        port: gateway.port,
-                        username: gateway.username.clone().unwrap_or_else(default_user),
-                        auth: HostAuth::Agent,
-                        jump_host_id: previous.clone(),
-                        sort,
-                        ..Host::default()
-                    }),
-                )?
-            }
-        };
-        cache.insert(key, id.clone());
-        previous = Some(id);
-    }
-    Ok(previous)
-}
 
 fn import_env(name: &str, set_env: &[(String, String)], warnings: &mut Vec<String>) -> Vec<EnvVar> {
     let mut env: Vec<EnvVar> = Vec::new();
@@ -559,41 +724,6 @@ fn read_identity(path: &str, held: Option<&Zeroizing<Vec<u8>>>) -> Result<Parsed
         }
         other => format!("{path}: {other}"),
     })
-}
-
-/// The private key moves into the vault item rather than being copied; a later host with the same
-/// file finds the saved key by its fingerprint.
-fn store_identity(
-    v: &mut Vault,
-    path: &str,
-    parsed: &mut ParsedKey,
-) -> Result<(String, bool), String> {
-    if let Some((id, _)) = v
-        .keys()
-        .into_iter()
-        .find(|(_, k)| k.fingerprint == parsed.fingerprint)
-    {
-        return Ok((id, false));
-    }
-    // A source may hold a key file by a path written on another system.
-    let name = path
-        .rsplit(['/', '\\'])
-        .next()
-        .unwrap_or_default()
-        .to_owned();
-    let key = SshKey {
-        name,
-        algorithm: crate::commands::keys::core_algorithm(parsed.algorithm),
-        private_key: std::mem::take(&mut parsed.openssh_private),
-        passphrase: None,
-        public_key: parsed.public_openssh.clone(),
-        fingerprint: parsed.fingerprint.clone(),
-        comment: parsed.comment.clone(),
-        created_at: now_ms(),
-        updated_at: 0,
-    };
-    let id = v.put(None, Item::Key(key)).map_err(|e| e.to_string())?;
-    Ok((id, true))
 }
 
 #[cfg(test)]
@@ -1315,5 +1445,55 @@ mod tests {
         assert!(matches!(auth_of(&v, "agent"), HostAuth::Agent));
         let (_, unnamed) = host(&v, "unnamed.example.org");
         assert_eq!(unnamed.username, default_user());
+    }
+
+    #[test]
+    fn import_places_hosts_and_gateways_in_custom_order_in_one_batch() {
+        let mut v = vault();
+        let first = v
+            .put(
+                None,
+                Item::Host(Host {
+                    name: "existing".into(),
+                    address: "10.0.0.1".into(),
+                    ..Host::default()
+                }),
+            )
+            .unwrap();
+        v.arrange_hosts(std::slice::from_ref(&first)).unwrap();
+        let first_sort = host(&v, "existing").1.sort;
+        assert!(first_sort > 0);
+
+        let entries = vec![
+            Entry {
+                jump: Some(Jump::Gateways(vec![Gateway {
+                    address: "gw.example.org".into(),
+                    port: 22,
+                    username: Some("jump".into()),
+                }])),
+                ..entry("app-1", &[])
+            },
+            entry("app-2", &[]),
+        ];
+        let result = import(&mut v, entries, &["app-1", "app-2"], &[]);
+        assert_eq!(result.hosts_created, 3);
+        let s1 = host(&v, "app-1").1.sort;
+        let s2 = host(&v, "app-2").1.sort;
+        let sgw = host(&v, "gw.example.org").1.sort;
+        assert!(
+            first_sort < s1 && s1 < s2 && s2 < sgw,
+            "{first_sort} {s1} {s2} {sgw}"
+        );
+
+        // Importing into a locked vault fails without modifying anything.
+        v.lock();
+        let wanted = HashSet::from(["locked-host".to_owned()]);
+        let prepared = prepare_import(
+            vec![entry("locked-host", &[])],
+            &KeyFiles::new(),
+            &wanted,
+            &HashSet::new(),
+        );
+        assert!(import_hosts(&mut v, prepared).is_err());
     }
 }

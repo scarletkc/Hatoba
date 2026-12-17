@@ -9,7 +9,7 @@ use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID, Settings, new_id};
 use crate::recovery::RecoveryCode;
 use crate::store::{ItemRow, KeyMeta, StoreOps, meta};
-use crate::vault::{Unlocked, Vault, decode_envelope_stripped_with_cipher, seal_item};
+use crate::vault::{Unlocked, Vault, decode_envelope_with_cipher, seal_item};
 use crate::vault_items::ItemMap;
 
 const VAULT_CHECK_PLAINTEXT: &[u8] = b"hatoba vault check v1";
@@ -68,41 +68,34 @@ pub(crate) struct StagedRecovery {
 }
 
 impl Vault {
-    pub(crate) fn is_initialized(&self) -> bool {
-        matches!(self.store.get_meta(meta::PROTECTED_VAULT_KEY), Ok(Some(_)))
+    pub(crate) fn is_initialized(&self) -> Result<bool> {
+        Ok(self.store.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some())
     }
 
-    fn failed_attempts(&self) -> u32 {
-        let n = self
-            .store
-            .get_meta_i64(meta::UNLOCK_FAILURES)
-            .ok()
-            .flatten()
-            .unwrap_or(0);
-        u32::try_from(n.max(0)).unwrap_or(u32::MAX)
+    fn failed_attempts(&self) -> Result<u32> {
+        let n = self.store.get_meta_i64(meta::UNLOCK_FAILURES)?.unwrap_or(0);
+        Ok(u32::try_from(n.max(0)).unwrap_or(u32::MAX))
     }
 
-    fn throttle_until(&self) -> Option<i64> {
-        let delay = unlock_delay_ms(self.failed_attempts());
+    fn throttle_until(&self) -> Result<Option<i64>> {
+        let delay = unlock_delay_ms(self.failed_attempts()?);
         if delay == 0 {
-            return None;
+            return Ok(None);
         }
-        let last = self
-            .store
-            .get_meta_i64(meta::UNLOCK_LAST_FAILURE_AT)
-            .ok()
-            .flatten()?;
-        Some(last.saturating_add(delay))
+        let Some(last) = self.store.get_meta_i64(meta::UNLOCK_LAST_FAILURE_AT)? else {
+            return Ok(None);
+        };
+        Ok(Some(last.saturating_add(delay)))
     }
 
     #[must_use]
     pub fn status(&self) -> VaultStatusInfo {
         let now = self.clock.now_ms();
         VaultStatusInfo {
-            initialized: self.is_initialized(),
+            initialized: self.is_initialized().unwrap_or(false),
             unlocked: self.unlocked.is_some(),
-            failed_attempts: self.failed_attempts(),
-            retry_at: self.throttle_until().filter(|&t| t > now),
+            failed_attempts: self.failed_attempts().unwrap_or(0),
+            retry_at: self.throttle_until().ok().flatten().filter(|&t| t > now),
         }
     }
 
@@ -112,13 +105,14 @@ impl Vault {
     }
 
     /// Empty before the vault exists, unless a restore from the cloud was attempted.
+    pub fn try_device_id(&self) -> Result<String> {
+        Ok(self.store.get_meta(meta::DEVICE_ID)?.unwrap_or_default())
+    }
+
+    /// Empty before the vault exists, unless a restore from the cloud was attempted.
     #[must_use]
     pub fn device_id(&self) -> String {
-        self.store
-            .get_meta(meta::DEVICE_ID)
-            .ok()
-            .flatten()
-            .unwrap_or_default()
+        self.try_device_id().unwrap_or_default()
     }
 
     /// The device id a restore from the cloud (flow B) signs in with, stored by the first attempt.
@@ -143,7 +137,7 @@ impl Vault {
         password: &str,
         params: KdfParams,
     ) -> Result<RecoveryCode> {
-        if self.is_initialized() {
+        if self.is_initialized()? {
             return Err(Error::VaultAlreadyInitialized);
         }
         if password.is_empty() {
@@ -177,13 +171,16 @@ impl Vault {
         let device_id = new_id();
         let now = self.clock.now_ms();
         self.store.transaction(|tx| {
+            if tx.get_meta(meta::PROTECTED_VAULT_KEY)?.is_some() {
+                return Err(Error::VaultAlreadyInitialized);
+            }
             tx.set_meta(
                 meta::SCHEMA_VERSION,
                 &crate::store::SCHEMA_VERSION.to_string(),
             )?;
-            key_meta.write(tx)?;
-            tx.set_meta(meta::RECOVERY_AUTH_SEALED, &recovery_auth_sealed)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            key_meta.insert_new(tx)?;
+            tx.insert_meta(meta::RECOVERY_AUTH_SEALED, &recovery_auth_sealed)?;
+            tx.insert_meta(meta::VAULT_CHECK, &check)?;
             tx.set_meta(meta::DEVICE_ID, &device_id)?;
             tx.upsert_item_row(&ItemRow::live(
                 SETTINGS_ID.to_owned(),
@@ -210,14 +207,20 @@ impl Vault {
     }
 
     fn check_throttle(&self) -> Result<()> {
-        match self.throttle_until() {
+        match self.throttle_until()? {
             Some(retry_at) if self.clock.now_ms() < retry_at => Err(Error::Throttled { retry_at }),
             _ => Ok(()),
         }
     }
 
     fn record_failure(&self) {
-        let n = self.failed_attempts().saturating_add(1);
+        let n = match self.failed_attempts() {
+            Ok(n) => n.saturating_add(1),
+            Err(e) => {
+                tracing::error!(error = %e, "could not read unlock failure counter");
+                return;
+            }
+        };
         let now = self.clock.now_ms();
         if let Err(e) = self
             .store
@@ -229,14 +232,9 @@ impl Vault {
     }
 
     fn reset_failures(&self) {
-        if self.failed_attempts() == 0
-            && self
-                .store
-                .get_meta(meta::UNLOCK_LAST_FAILURE_AT)
-                .ok()
-                .flatten()
-                .is_none()
-        {
+        let clean = matches!(self.failed_attempts(), Ok(0))
+            && matches!(self.store.get_meta(meta::UNLOCK_LAST_FAILURE_AT), Ok(None));
+        if clean {
             return;
         }
         let result = self
@@ -249,7 +247,7 @@ impl Vault {
     }
 
     pub(crate) fn unwrap_with_password(&self, password: &str) -> Result<(MasterKeys, Key32)> {
-        if !self.is_initialized() {
+        if !self.is_initialized()? {
             return Err(Error::VaultNotInitialized);
         }
         self.check_throttle()?;
@@ -280,7 +278,7 @@ impl Vault {
 
     /// The key is verified against a check value, so a stale or foreign key is rejected.
     pub fn unlock_with_vault_key(&mut self, key: Key32) -> Result<()> {
-        if !self.is_initialized() {
+        if !self.is_initialized()? {
             return Err(Error::VaultNotInitialized);
         }
         if !self.verify_vault_key(&key)? {
@@ -297,7 +295,7 @@ impl Vault {
         let cipher = crypto::VaultCipher::new(key);
         let mut scratch = Zeroizing::new(Vec::new());
         for (id, env) in self.store.live_item_envelopes()? {
-            if decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch).is_ok() {
+            if decode_envelope_with_cipher(&cipher, &id, &env, &mut scratch, true).is_ok() {
                 return Ok(true);
             }
         }
@@ -332,7 +330,7 @@ impl Vault {
             let mut items = ItemMap::new();
             let mut scratch = Zeroizing::new(Vec::new());
             for (id, env) in rows {
-                match decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch) {
+                match decode_envelope_with_cipher(&cipher, &id, &env, &mut scratch, true) {
                     Ok(item) => {
                         items.insert(id, item);
                     }
@@ -355,7 +353,7 @@ impl Vault {
                     let mut local = Vec::with_capacity(chunk.len());
                     let mut scratch = Zeroizing::new(Vec::new());
                     for (id, env) in chunk.iter_mut() {
-                        match decode_envelope_stripped_with_cipher(cipher, id, env, &mut scratch) {
+                        match decode_envelope_with_cipher(cipher, id, env, &mut scratch, true) {
                             Ok(item) => local.push((std::mem::take(id), item)),
                             // Id only: never the error detail, which could hint at contents.
                             Err(_) => {
@@ -455,7 +453,7 @@ impl Vault {
     /// Fully offline: the code unwraps `recovery_vault_key`. Leaves the vault unlocked and the
     /// throttle cleared.
     pub fn recover(&mut self, code: &str, new_password: &str) -> Result<PasswordChange> {
-        if !self.is_initialized() {
+        if !self.is_initialized()? {
             return Err(Error::VaultNotInitialized);
         }
         let code = RecoveryCode::parse(code)?;
@@ -1027,5 +1025,38 @@ mod tests {
             .recover(&code.to_string(), "another-password")
             .unwrap();
         assert!(flag.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn store_errors_are_propagated_instead_of_treated_as_uninitialized() {
+        let (mut vault, _clock) = test_vault();
+        // Dropping `meta` makes every metadata read fail with `Error::Store`.
+        vault.store.conn().execute_batch("DROP TABLE meta").unwrap();
+        assert!(matches!(vault.is_initialized(), Err(Error::Store(_))));
+        assert!(matches!(
+            vault.create_with_params(PW, KdfParams::for_tests()),
+            Err(Error::Store(_))
+        ));
+        assert!(matches!(vault.unlock(PW), Err(Error::Store(_))));
+        assert!(matches!(
+            vault.unlock_with_vault_key(random_key().unwrap()),
+            Err(Error::Store(_))
+        ));
+        assert!(matches!(
+            vault.recover("AAAA-AAAA-AAAA-AAAA", "new-pw"),
+            Err(Error::Store(_))
+        ));
+        assert!(matches!(vault.try_device_id(), Err(Error::Store(_))));
+        assert!(matches!(vault.try_sync_cursor(), Err(Error::Store(_))));
+    }
+
+    #[test]
+    fn create_refuses_to_overwrite_existing_key_meta_even_if_precheck_bypassed() {
+        let (vault, _clock, _code) = created();
+        let meta = KeyMeta::read(&vault.store).unwrap();
+        assert!(matches!(
+            meta.insert_new(&vault.store),
+            Err(Error::Store(_))
+        ));
     }
 }

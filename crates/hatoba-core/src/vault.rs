@@ -77,47 +77,36 @@ impl Drop for Unlocked {
     }
 }
 
-/// A conversation message part comes back without its `data`; opening the
-/// conversation reads it again from the store ([`Vault::ai_entries`], [`Vault::ai_entries_from`]).
-pub(crate) fn decode_row(key: &[u8; 32], row: &ItemRow) -> Result<Option<Item>> {
-    let Some(env) = row.envelope.as_deref().filter(|_| !row.deleted) else {
-        return Ok(None);
-    };
-    let plain = crypto::with_item_aad(&row.id, |aad| {
-        crypto::VaultCipher::new(key).open_json(aad, env)
-    })?;
-    Item::from_plaintext_stripped(&plain).map(Some)
-}
-
-pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> Result<Item> {
-    let plain = crypto::with_item_aad(id, |aad| {
-        crypto::VaultCipher::new(key).open_json(aad, envelope_json)
-    })?;
-    Item::from_plaintext(&plain)
-}
-
-pub(crate) fn decode_envelope_stripped_with_cipher(
-    cipher: &crypto::VaultCipher,
-    id: &str,
-    envelope_json: &str,
-    scratch: &mut Zeroizing<Vec<u8>>,
-) -> Result<Item> {
-    crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = Item::from_plaintext_stripped(scratch);
-    scratch.zeroize();
-    res
-}
-
+/// Decodes one item envelope with a pre-expanded cipher and reusable scratch buffer. When
+/// `strip_message_data` is true, conversation message parts drop their `data` so the in-memory
+/// item map stays small; opening a conversation reads them again from the store
+/// ([`Vault::ai_entries`], [`Vault::ai_entries_from`]).
 pub(crate) fn decode_envelope_with_cipher(
     cipher: &crypto::VaultCipher,
     id: &str,
     envelope_json: &str,
     scratch: &mut Zeroizing<Vec<u8>>,
+    strip_message_data: bool,
 ) -> Result<Item> {
     crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = Item::from_plaintext(scratch);
+    let res = if strip_message_data {
+        Item::from_plaintext_stripped(scratch)
+    } else {
+        Item::from_plaintext(scratch)
+    };
     scratch.zeroize();
     res
+}
+
+pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> Result<Item> {
+    let mut scratch = Zeroizing::new(Vec::new());
+    decode_envelope_with_cipher(
+        &crypto::VaultCipher::new(key),
+        id,
+        envelope_json,
+        &mut scratch,
+        false,
+    )
 }
 
 pub(crate) fn seal_item(key: &[u8; 32], id: &str, item: &Item) -> Result<crypto::Envelope> {
@@ -131,12 +120,24 @@ pub(crate) fn next_updated_at(previous: Option<&ItemRow>, now: i64) -> i64 {
     previous.map_or(now, |p| now.max(p.updated_at.saturating_add(1)))
 }
 
-/// Item ids are what the Worker accepts: `[A-Za-z0-9_-]{1,64}`.
-fn valid_id(id: &str) -> bool {
+/// Item, device and Cloudflare identifiers: `[A-Za-z0-9_-]{1,64}`.
+pub(crate) fn is_valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+pub(crate) fn validate_item_id(id: &str, item: &Item) -> Result<()> {
+    if !is_valid_id(id) {
+        return Err(Error::InvalidItem("malformed id".into()));
+    }
+    if matches!(item, Item::Settings(_)) != (id == SETTINGS_ID) {
+        return Err(Error::InvalidItem(
+            "the settings item must use the fixed settings id".into(),
+        ));
+    }
+    Ok(())
 }
 
 pub struct Vault {
@@ -196,6 +197,12 @@ impl Vault {
             .flat_map(|u| u.items.iter().map(|(id, item)| (id.as_str(), item)))
     }
 
+    /// Counts of `(hosts + telnet hosts, keys, groups)` while unlocked, in O(1).
+    #[must_use]
+    pub fn item_counts(&self) -> Option<(usize, usize, usize)> {
+        self.unlocked.as_ref().map(|u| u.items.counts())
+    }
+
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Item> {
         self.unlocked.as_ref()?.items.get(id)
@@ -210,14 +217,7 @@ impl Vault {
             (None, Item::Settings(_)) => SETTINGS_ID.to_owned(),
             (None, _) => crate::model::new_id(),
         };
-        if !valid_id(&id) {
-            return Err(Error::InvalidItem("malformed id".into()));
-        }
-        if matches!(item, Item::Settings(_)) != (id == SETTINGS_ID) {
-            return Err(Error::InvalidItem(
-                "the settings item must use the fixed settings id".into(),
-            ));
-        }
+        validate_item_id(&id, &item)?;
         let previous = self.store.item_row(&id)?;
         let now = self.clock.now_ms();
         let unlocked = self.unlocked.as_mut().ok_or(Error::Locked)?;

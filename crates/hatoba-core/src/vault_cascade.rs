@@ -7,7 +7,7 @@ use zeroize::Zeroize;
 use crate::error::{Error, Result};
 use crate::model::{HostAuth, Item};
 use crate::store::{ItemRow, StoreOps};
-use crate::vault::{Vault, next_updated_at, seal_item};
+use crate::vault::{Vault, next_updated_at, seal_item, validate_item_id};
 
 impl Vault {
     pub fn delete_host(&mut self, id: &str) -> Result<()> {
@@ -103,6 +103,21 @@ impl Vault {
             .ok_or_else(|| Error::ItemNotFound(id.to_owned()))
     }
 
+    /// Writes every `(id, item)` pair in one store transaction, updating the in-memory item map
+    /// only after commit so a failure leaves the vault untouched.
+    pub fn put_batch(&mut self, puts: Vec<(String, Item)>) -> Result<()> {
+        if !self.is_unlocked() {
+            return Err(Error::Locked);
+        }
+        for (id, item) in &puts {
+            validate_item_id(id, item)?;
+        }
+        if puts.is_empty() {
+            return Ok(());
+        }
+        self.commit_cascade(puts, &[])
+    }
+
     pub(crate) fn commit_cascade(
         &mut self,
         mut puts: Vec<(String, Item)>,
@@ -141,7 +156,8 @@ impl Vault {
             }
             Ok(())
         })?;
-        for (id, item) in puts {
+        for (id, mut item) in puts {
+            item.strip_message_data();
             if let Some(mut old) = unlocked.items.insert(id, item) {
                 old.zeroize();
             }
