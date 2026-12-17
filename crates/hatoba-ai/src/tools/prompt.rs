@@ -265,8 +265,8 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
             "No terminal is attached to this conversation, so you cannot read a screen, run \
              commands, read or edit files or type into a shell. You can use the tools this \
              request offers: fetching pages, and searching the web, reading skills and MCP tools \
-             when they are offered. Ask the user to connect a session when an answer needs the \
-             host.\n"
+             when they are offered. Ask the user to open or reconnect a session when an answer \
+             needs the host.\n"
         }
         // Only the fallback of Compact: the conversation's other requests have tools, and a
         // summary that said otherwise would mislead the requests after it.
