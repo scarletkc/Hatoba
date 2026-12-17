@@ -46,12 +46,11 @@ vi.mock("@/app/data", () => ({
 }));
 vi.mock("@/app/store", () => ({ useApp: { getState: () => ({ phase: "unlocked", navigate: ui.navigate }) } }));
 vi.mock("@/app/tabs", () => ({ useTabs: { getState: () => ({ activate: ui.activate }) } }));
-vi.mock("./connect", () => ({ collectCredentials: ui.credentials }));
-vi.mock("./prompts", () => ({ askPassword: ui.password, askSecret: ui.secret }));
-vi.mock("./session", () => ({
-  needsPassphrase: (err: AppError) => err.code === "key_parse",
-  needsPassword: (err: AppError) => err.code === "invalid_input" && err.field === "password",
+vi.mock("./credentials", async (importActual) => ({
+  ...(await importActual<typeof import("./credentials")>()),
+  collectCredentials: ui.credentials,
 }));
+vi.mock("./prompts", () => ({ askPassword: ui.password, askSecret: ui.secret }));
 
 import { forwardFailure, getConnections, hostConnected, runningForward } from "./connections";
 import { getForwardRules, loadForwardRules, putForwardRule, startForward, startForwardListeners } from "./forwards";
