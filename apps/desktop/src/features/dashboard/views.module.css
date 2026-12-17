@@ -342,6 +342,18 @@
   background: var(--rowsel);
 }
 
+/* Adjacent selected rows read as one block, as in the hosts list without resource usage. */
+.rowSel:has(+ .rowSel) {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  box-shadow: none;
+}
+
+.rowSel + .rowSel {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .action {
   display: flex;
   justify-content: flex-end;
