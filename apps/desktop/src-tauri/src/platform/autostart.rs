@@ -81,6 +81,26 @@ fn macos_plist(label: &str, exe: &Path) -> AppResult<String> {
     ))
 }
 
+/// Parses `launchctl print-disabled gui/<uid>` output to detect whether macOS disabled `label`.
+/// Ventura+ prints `disabled`/`enabled`; older macOS releases print `true`/`false`.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn launchctl_service_disabled(output: &str, label: &str) -> bool {
+    for line in output.lines() {
+        let Some((raw_key, raw_val)) = line.split_once("=>") else {
+            continue;
+        };
+        let key = raw_key
+            .trim()
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or_else(|| raw_key.trim());
+        if key == label {
+            return matches!(raw_val.trim(), "disabled" | "true");
+        }
+    }
+    false
+}
+
 /// Quotes an executable path for a Freedesktop `.desktop` `Exec=` key per the Desktop Entry spec.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn desktop_exec_quote(exe: &Path) -> AppResult<String> {
@@ -148,8 +168,11 @@ fn startup_approved_enabled(bytes: Option<&[u8]>) -> bool {
 #[cfg(target_os = "macos")]
 mod imp {
     use std::path::PathBuf;
+    use std::process::Command;
 
-    use super::{IDENTIFIER, macos_plist, remove_if_exists, write_if_changed};
+    use super::{
+        IDENTIFIER, launchctl_service_disabled, macos_plist, remove_if_exists, write_if_changed,
+    };
     use crate::error::{AppError, AppResult};
 
     fn plist_path() -> AppResult<PathBuf> {
@@ -159,8 +182,29 @@ mod imp {
             .join(format!("{IDENTIFIER}.plist")))
     }
 
+    fn gui_domain() -> String {
+        // SAFETY: `getuid` has no preconditions and cannot fail.
+        let uid = unsafe { libc::getuid() };
+        format!("gui/{uid}")
+    }
+
+    fn is_launchd_disabled() -> bool {
+        let output = match Command::new("/bin/launchctl")
+            .args(["print-disabled", &gui_domain()])
+            .output()
+        {
+            Ok(out) if out.status.success() => out,
+            _ => return false,
+        };
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        launchctl_service_disabled(&stdout, IDENTIFIER)
+    }
+
     pub fn is_enabled() -> AppResult<bool> {
-        Ok(plist_path()?.is_file())
+        if !plist_path()?.is_file() {
+            return Ok(false);
+        }
+        Ok(!is_launchd_disabled())
     }
 
     pub fn set_enabled(enabled: bool) -> AppResult<()> {
@@ -169,6 +213,12 @@ mod imp {
             let exe = std::env::current_exe()?;
             let contents = macos_plist(IDENTIFIER, &exe)?;
             write_if_changed(&path, &contents)?;
+            // Clear a prior `launchctl disable` override if present; macOS System Settings BTM
+            // blocks still win and will be reflected by the follow-up `is_enabled` read.
+            let target = format!("{}/{IDENTIFIER}", gui_domain());
+            let _ = Command::new("/bin/launchctl")
+                .args(["enable", &target])
+                .status();
         } else {
             remove_if_exists(&path)?;
         }
@@ -300,6 +350,22 @@ mod tests {
         ));
         assert!(plist.contains("<key>RunAtLoad</key>\n\t<true/>"));
         assert!(plist.contains("<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>"));
+    }
+
+    #[test]
+    fn macos_launchctl_disabled_parser_handles_modern_and_legacy_output() {
+        let modern = "\tdisabled services = {\n\
+                      \t\t\"app.hatoba.desktop\" => disabled\n\
+                      \t\t\"com.example.other\" => enabled\n\
+                      \t}\n";
+        assert!(launchctl_service_disabled(modern, "app.hatoba.desktop"));
+        assert!(!launchctl_service_disabled(modern, "com.example.other"));
+        assert!(!launchctl_service_disabled(modern, "com.example.missing"));
+
+        let legacy = "\t\"app.hatoba.desktop\" => true\n\
+                      \t\"com.example.other\" => false\n";
+        assert!(launchctl_service_disabled(legacy, "app.hatoba.desktop"));
+        assert!(!launchctl_service_disabled(legacy, "com.example.other"));
     }
 
     #[test]
