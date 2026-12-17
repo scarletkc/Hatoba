@@ -84,7 +84,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Generate Key | 新しい鍵を生成 |
 | Name | 名前 |
 | Type | 種類 |
-| Fingerprint | フィンガープリント |
 | Created | 作成日 |
 | Used By | 使用中 |
 | Unused | 未使用 |
