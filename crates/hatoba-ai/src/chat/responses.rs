@@ -14,10 +14,9 @@ use serde_json::{Map, Value, json};
 
 use super::openai::synthetic_call_id;
 use super::request;
-use super::sse::SseEvent;
 use super::{
-    Assembled, Assembler, ChatRequest, ProtocolAdapter, RefusalKey, RefusalMemory, StreamEvent,
-    rejects_reasoning, rejects_summary,
+    Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
+    StreamEvent, rejects_reasoning, rejects_summary,
 };
 use crate::chatgpt;
 use crate::entry::{Finish, ToolCall, Usage};
@@ -159,7 +158,7 @@ impl ResponsesStream {
             .unwrap_or(0)
     }
 
-    fn push_text(&mut self, index: u64, text: &str, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
+    fn push_text(&mut self, index: u64, text: &str, emit: &mut Emit<'_>) {
         if text.is_empty() {
             return;
         }
@@ -172,13 +171,7 @@ impl ResponsesStream {
         emit(StreamEvent::Text(text.to_owned()));
     }
 
-    fn push_reasoning(
-        &mut self,
-        index: u64,
-        part: ReasoningPart,
-        text: &str,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn push_reasoning(&mut self, index: u64, part: ReasoningPart, text: &str, emit: &mut Emit<'_>) {
         if text.is_empty() {
             return;
         }
@@ -191,12 +184,7 @@ impl ResponsesStream {
         emit(StreamEvent::Reasoning(text.to_owned()));
     }
 
-    fn item_done(
-        &mut self,
-        index: u64,
-        value: Map<String, Value>,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn item_done(&mut self, index: u64, value: Map<String, Value>, emit: &mut Emit<'_>) {
         let item = self.items.entry(index).or_default();
         let (streamed_text, streamed_reasoning) = (item.streamed_text, item.streamed_reasoning);
         item.value = value;
@@ -247,7 +235,7 @@ impl ResponsesStream {
         }
     }
 
-    fn emit_call(&mut self, index: u64, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
+    fn emit_call(&mut self, index: u64, emit: &mut Emit<'_>) {
         let position = self.tool_calls.len();
         let Some(item) = self.items.get_mut(&index) else {
             return;
@@ -296,12 +284,7 @@ impl ResponsesStream {
         self.tool_calls.push(call);
     }
 
-    fn end(
-        &mut self,
-        response: Option<&Value>,
-        incomplete: bool,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn end(&mut self, response: Option<&Value>, incomplete: bool, emit: &mut Emit<'_>) {
         let response = response.unwrap_or(&Value::Null);
         if let Some(usage) = response.get("usage").and_then(usage_of) {
             self.usage = Some(usage);
@@ -326,11 +309,7 @@ impl ResponsesStream {
         self.done = true;
     }
 
-    fn on_message(
-        &mut self,
-        message: &Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError> {
+    fn on_message(&mut self, message: &Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
         let delta = || str_at(message, "delta");
         match str_at(message, "type") {
             "response.output_item.added" => {
@@ -423,18 +402,18 @@ impl ResponsesStream {
 }
 
 impl Assembler for ResponsesStream {
-    fn on_event(
+    fn on_data(
         &mut self,
-        event: &SseEvent,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
+        name: Option<&str>,
+        data: &str,
+        emit: &mut Emit<'_>,
     ) -> Result<(), AiError> {
-        let data = event.data.trim();
-        if data.is_empty() || data == "[DONE]" {
+        if data == "[DONE]" {
             return Ok(());
         }
         let parsed = serde_json::from_str::<Value>(data);
         let Ok(mut message) = parsed else {
-            if event.event.as_deref() == Some("error") {
+            if name == Some("error") {
                 return Err(AiError::Http {
                     status: 500,
                     message: clean_message(data),
@@ -444,7 +423,7 @@ impl Assembler for ResponsesStream {
         };
         // The event name stands in for a `type` the data leaves out.
         if message.get("type").is_none()
-            && let (Some(name), Value::Object(map)) = (&event.event, &mut message)
+            && let (Some(name), Value::Object(map)) = (name, &mut message)
         {
             map.insert("type".into(), json!(name));
         }
@@ -452,11 +431,7 @@ impl Assembler for ResponsesStream {
     }
 
     /// A whole response from a server that ignored `stream: true`.
-    fn on_json(
-        &mut self,
-        body: Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError> {
+    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
         let error = body.get("error").filter(|e| e.is_object());
         if str_at(&body, "status") == "failed" || (error.is_some() && body.get("output").is_none())
         {
@@ -476,12 +451,7 @@ impl Assembler for ResponsesStream {
         self.done
     }
 
-    fn finish(mut self, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<Assembled, AiError> {
-        if !self.done {
-            return Err(AiError::Network(
-                "the stream ended before the response was complete".into(),
-            ));
-        }
+    fn assemble(mut self, emit: &mut Emit<'_>) -> Result<Assembled, AiError> {
         let open: Vec<u64> = self
             .items
             .iter()
@@ -590,12 +560,7 @@ impl ProtocolAdapter for ResponsesAdapter {
         request::responses(req, self.with_effort, self.with_summary, namespace)
     }
 
-    fn retry(
-        &mut self,
-        built: &request::Built,
-        err: &AiError,
-        on_event: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> bool {
+    fn retry(&mut self, built: &request::Built, err: &AiError, on_event: &mut Emit<'_>) -> bool {
         if built.sent_summary && rejects_summary(err) {
             self.with_summary = false;
             self.confirming_summary = true;

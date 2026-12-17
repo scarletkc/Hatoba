@@ -27,7 +27,7 @@ use crate::model::{
     SkillFile, new_id,
 };
 use crate::store::{ItemRow, StoreOps};
-use crate::vault::{Vault, decode_envelope_with_cipher, next_updated_at};
+use crate::vault::{Vault, decode_envelope_with_cipher};
 
 /// The whole item JSON, with the escaped `data`. The envelope adds 16 bytes of tag and base64,
 /// about 55 KB in all.
@@ -253,7 +253,14 @@ impl Vault {
                 #[cfg(any(test, feature = "test-util"))]
                 parts_read.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let readable = envelopes.get(item_id).and_then(|env| {
-                    decode_envelope_with_cipher(&cipher, item_id, env, scratch).ok()
+                    decode_envelope_with_cipher(
+                        &cipher,
+                        item_id,
+                        env,
+                        scratch,
+                        Item::from_plaintext,
+                    )
+                    .ok()
                 });
                 match readable {
                     Some(Item::AiMessage(mut m))
@@ -346,12 +353,7 @@ impl Vault {
     /// one transaction, dirty, so they sync together. The conversation item itself is not touched;
     /// see [`ai_last_activity`](Self::ai_last_activity).
     pub fn ai_append_entry(&mut self, conversation_id: &str, json: &str) -> Result<String> {
-        if !self.is_unlocked() {
-            return Err(Error::Locked);
-        }
-        if !matches!(self.get(conversation_id), Some(Item::AiConversation(_))) {
-            return Err(Error::ItemNotFound(conversation_id.to_owned()));
-        }
+        self.live(conversation_id, Item::as_ai_conversation)?;
         let now = self.clock.now_ms();
         let last = self
             .message_headers(conversation_id)
@@ -539,12 +541,7 @@ impl Vault {
         conversation_id: &str,
         entry_id: &str,
     ) -> Result<usize> {
-        if !self.is_unlocked() {
-            return Err(Error::Locked);
-        }
-        if !matches!(self.get(conversation_id), Some(Item::AiConversation(_))) {
-            return Err(Error::ItemNotFound(conversation_id.to_owned()));
-        }
+        self.live(conversation_id, Item::as_ai_conversation)?;
         let mut entries = std::collections::BTreeSet::new();
         let mut ids = Vec::new();
         let mut found = false;
@@ -588,31 +585,9 @@ impl Vault {
         Ok(ids.len())
     }
 
+    /// Ids that are gone already are left as they are.
     fn tombstone(&mut self, ids: &[String]) -> Result<()> {
-        let now = self.clock.now_ms();
-        let Self {
-            store, unlocked, ..
-        } = self;
-        let unlocked = unlocked.as_mut().ok_or(Error::Locked)?;
-        store.transaction(|tx| {
-            for id in ids {
-                let Some(row) = tx.item_row(id)?.filter(|r| !r.deleted) else {
-                    continue;
-                };
-                tx.upsert_item_row(&ItemRow::tombstone(
-                    id.clone(),
-                    row.revision,
-                    next_updated_at(Some(&row), now),
-                ))?;
-            }
-            Ok(())
-        })?;
-        for id in ids {
-            if let Some(mut item) = unlocked.items.remove(id) {
-                item.zeroize();
-            }
-        }
-        Ok(())
+        self.commit(Vec::new(), ids, true)
     }
 }
 

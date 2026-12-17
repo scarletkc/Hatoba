@@ -124,38 +124,41 @@ pub(crate) async fn search_with(
         return Err(AiError::Config("the search query is empty".into()));
     }
     let base = validate_base_url(&provider.base_url)?;
+    let request = Request {
+        http,
+        base: &base,
+        provider,
+        model,
+        query,
+        cancel,
+    };
     let search = async {
         let mut found = Found::default();
         match kind {
-            NativeSearch::Anthropic => {
-                anthropic(http, &base, provider, model, query, cancel, &mut found).await?;
-            }
-            NativeSearch::OpenRouter => {
-                openrouter(http, &base, provider, model, query, cancel, &mut found).await?;
-            }
+            NativeSearch::Anthropic => anthropic(request, &mut found).await?,
+            NativeSearch::OpenRouter => openrouter(request, &mut found).await?,
             NativeSearch::OpenAi | NativeSearch::Xai | NativeSearch::Other => {
                 let openai_options = kind != NativeSearch::Xai;
-                responses(
-                    http,
-                    &base,
-                    provider,
-                    model,
-                    query,
-                    openai_options,
-                    cancel,
-                    &mut found,
-                )
-                .await?;
+                responses(request, openai_options, &mut found).await?;
             }
-            NativeSearch::Gemini => {
-                gemini(http, &base, provider, model, query, cancel, &mut found).await?;
-            }
+            NativeSearch::Gemini => gemini(request, &mut found).await?,
         }
         found.finish()
     };
     tokio::time::timeout(NATIVE_TIMEOUT, search)
         .await
         .unwrap_or_else(|_| Err(AiError::Network("the search timed out".into())))
+}
+
+/// What a provider's search is asked, with the query trimmed and not empty.
+#[derive(Clone, Copy)]
+struct Request<'a> {
+    http: &'a reqwest::Client,
+    base: &'a Url,
+    provider: &'a ProviderConfig,
+    model: &'a ModelSpec,
+    query: &'a str,
+    cancel: &'a CancellationToken,
 }
 
 async fn post(
@@ -183,15 +186,15 @@ fn array_at<'a>(value: &'a Value, pointer: &str) -> &'a [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-async fn anthropic(
-    http: &reqwest::Client,
-    base: &Url,
-    provider: &ProviderConfig,
-    model: &ModelSpec,
-    query: &str,
-    cancel: &CancellationToken,
-    found: &mut Found,
-) -> Result<(), AiError> {
+async fn anthropic(request: Request<'_>, found: &mut Found) -> Result<(), AiError> {
+    let Request {
+        http,
+        base,
+        provider,
+        model,
+        query,
+        cancel,
+    } = request;
     let url = net::endpoint(base, "/v1/messages");
     let headers = provider.headers()?;
     let max_tokens = model
@@ -219,15 +222,15 @@ async fn anthropic(
     Ok(())
 }
 
-async fn openrouter(
-    http: &reqwest::Client,
-    base: &Url,
-    provider: &ProviderConfig,
-    model: &ModelSpec,
-    query: &str,
-    cancel: &CancellationToken,
-    found: &mut Found,
-) -> Result<(), AiError> {
+async fn openrouter(request: Request<'_>, found: &mut Found) -> Result<(), AiError> {
+    let Request {
+        http,
+        base,
+        provider,
+        model,
+        query,
+        cancel,
+    } = request;
     let body = json!({
         "model": model.id,
         "messages": [
@@ -271,20 +274,19 @@ async fn openrouter(
     Ok(())
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "a search's request, with whether it takes OpenAI's options"
-)]
 async fn responses(
-    http: &reqwest::Client,
-    base: &Url,
-    provider: &ProviderConfig,
-    model: &ModelSpec,
-    query: &str,
+    request: Request<'_>,
     openai_options: bool,
-    cancel: &CancellationToken,
     found: &mut Found,
 ) -> Result<(), AiError> {
+    let Request {
+        http,
+        base,
+        provider,
+        model,
+        query,
+        cancel,
+    } = request;
     let mut body = json!({
         "model": model.id,
         "instructions": SYSTEM,
@@ -342,15 +344,15 @@ async fn responses(
     Ok(())
 }
 
-async fn gemini(
-    http: &reqwest::Client,
-    base: &Url,
-    provider: &ProviderConfig,
-    model: &ModelSpec,
-    query: &str,
-    cancel: &CancellationToken,
-    found: &mut Found,
-) -> Result<(), AiError> {
+async fn gemini(request: Request<'_>, found: &mut Found) -> Result<(), AiError> {
+    let Request {
+        http,
+        base,
+        provider,
+        model,
+        query,
+        cancel,
+    } = request;
     let key = provider.api_key.trim();
     if key.is_empty() {
         return Err(AiError::Config("the provider has no API key".into()));

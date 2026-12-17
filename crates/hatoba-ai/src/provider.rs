@@ -208,6 +208,8 @@ impl Effort {
 
     pub const UNKNOWN_MODEL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
 
+    // jscpd:ignore-start
+    // The providers' wire values, apart from the vault's AiEffort names, which may change apart.
     /// The value of Anthropic's `output_config.effort`, of Chat Completions' `reasoning_effort`
     /// and of Responses' `reasoning.effort`.
     #[must_use]
@@ -220,6 +222,7 @@ impl Effort {
             Self::Max => "max",
         }
     }
+    // jscpd:ignore-end
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

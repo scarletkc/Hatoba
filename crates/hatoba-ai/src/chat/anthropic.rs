@@ -12,10 +12,10 @@ use serde_json::{Map, Value, json};
 
 use super::openai::merge_field;
 use super::request;
-use super::sse::SseEvent;
 use super::{
-    Assembled, Assembler, ChatRequest, ProtocolAdapter, RefusalKey, RefusalMemory, StreamEvent,
-    may_refuse_updates, rejects_effort, rejects_only_replayed_raw, rejects_replayed_raw,
+    Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
+    StreamEvent, may_refuse_updates, rejects_effort, rejects_only_replayed_raw,
+    rejects_replayed_raw,
 };
 use crate::entry::{Finish, ToolCall, Usage};
 use crate::error::AiError;
@@ -113,12 +113,7 @@ impl AnthropicStream {
         }
     }
 
-    fn push_thinking(
-        &mut self,
-        index: u64,
-        text: &str,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn push_thinking(&mut self, index: u64, text: &str, emit: &mut Emit<'_>) {
         if !self.updates {
             self.push_reasoning(index, text, emit);
             return;
@@ -135,7 +130,7 @@ impl AnthropicStream {
         }
     }
 
-    fn release(&mut self, before_tool: bool, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
+    fn release(&mut self, before_tool: bool, emit: &mut Emit<'_>) {
         if let Some((index, text)) = self.held.take() {
             if before_tool {
                 // A paragraph of its own, also right after a text block, which `push_text`
@@ -154,7 +149,7 @@ impl AnthropicStream {
     }
 
     /// Adjacent text blocks (as citations produce) join directly.
-    fn push_text(&mut self, index: u64, text: &str, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
+    fn push_text(&mut self, index: u64, text: &str, emit: &mut Emit<'_>) {
         if text.is_empty() {
             return;
         }
@@ -167,12 +162,7 @@ impl AnthropicStream {
         emit(StreamEvent::Text(text.to_owned()));
     }
 
-    fn push_reasoning(
-        &mut self,
-        index: u64,
-        text: &str,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn push_reasoning(&mut self, index: u64, text: &str, emit: &mut Emit<'_>) {
         if text.is_empty() {
             return;
         }
@@ -185,12 +175,7 @@ impl AnthropicStream {
         emit(StreamEvent::Reasoning(text.to_owned()));
     }
 
-    fn start_block(
-        &mut self,
-        index: u64,
-        block: Map<String, Value>,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn start_block(&mut self, index: u64, block: Map<String, Value>, emit: &mut Emit<'_>) {
         let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
         // `tool_use`, `server_tool_use` and `mcp_tool_use`.
         self.release(kind.ends_with("tool_use"), emit);
@@ -221,12 +206,7 @@ impl AnthropicStream {
         }
     }
 
-    fn delta(
-        &mut self,
-        index: u64,
-        delta: &Map<String, Value>,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) {
+    fn delta(&mut self, index: u64, delta: &Map<String, Value>, emit: &mut Emit<'_>) {
         let block = self.blocks.entry(index).or_default();
         let str_of = |key: &str| {
             delta
@@ -270,7 +250,7 @@ impl AnthropicStream {
         }
     }
 
-    fn stop_block(&mut self, index: u64, emit: &mut (dyn FnMut(StreamEvent) + Send)) {
+    fn stop_block(&mut self, index: u64, emit: &mut Emit<'_>) {
         let Some(block) = self.blocks.get_mut(&index) else {
             return;
         };
@@ -320,11 +300,7 @@ impl AnthropicStream {
         self.tool_calls.push(call);
     }
 
-    fn on_message(
-        &mut self,
-        message: &Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError> {
+    fn on_message(&mut self, message: &Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
         let index = || message.get("index").and_then(Value::as_u64);
         match message.get("type").and_then(Value::as_str).unwrap_or("") {
             "message_start" => {
@@ -372,26 +348,19 @@ impl AnthropicStream {
 }
 
 impl Assembler for AnthropicStream {
-    fn on_event(
+    fn on_data(
         &mut self,
-        event: &SseEvent,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
+        _name: Option<&str>,
+        data: &str,
+        emit: &mut Emit<'_>,
     ) -> Result<(), AiError> {
-        let data = event.data.trim();
-        if data.is_empty() {
-            return Ok(());
-        }
         let message: Value = serde_json::from_str(data)
             .map_err(|_| AiError::Protocol("a stream event is not valid JSON".into()))?;
         self.on_message(&message, emit)
     }
 
     /// A whole message from a server that ignored `stream: true`.
-    fn on_json(
-        &mut self,
-        body: Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError> {
+    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
         if body.get("type").and_then(Value::as_str) == Some("error") {
             return Err(stream_error(&body));
         }
@@ -417,12 +386,11 @@ impl Assembler for AnthropicStream {
         self.done
     }
 
-    fn finish(mut self, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<Assembled, AiError> {
-        if !self.done && self.stop_reason.is_none() {
-            return Err(AiError::Network(
-                "the stream ended before the response was complete".into(),
-            ));
-        }
+    fn stopped(&self) -> bool {
+        self.stop_reason.is_some()
+    }
+
+    fn assemble(mut self, emit: &mut Emit<'_>) -> Result<Assembled, AiError> {
         self.release(false, emit);
         let open: Vec<u64> = self
             .blocks
@@ -498,12 +466,7 @@ impl ProtocolAdapter for AnthropicAdapter {
         request::anthropic(req, self.allow_raw, self.with_effort, self.with_updates)
     }
 
-    fn retry(
-        &mut self,
-        built: &request::Built,
-        err: &AiError,
-        on_event: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> bool {
+    fn retry(&mut self, built: &request::Built, err: &AiError, on_event: &mut Emit<'_>) -> bool {
         self.confirming = false;
         // Replayed thinking that no longer binds (after the system prompt or the tools changed,
         // say) is no refusal of the display: rebuilding the entries keeps the progress updates.

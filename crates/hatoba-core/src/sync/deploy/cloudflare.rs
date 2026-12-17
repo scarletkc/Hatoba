@@ -455,33 +455,19 @@ impl Client {
         script: &str,
         name: &str,
     ) -> Result<()> {
-        match self
-            .send(
-                Method::DELETE,
-                &format!("/accounts/{account_id}/workers/scripts/{script}/secrets/{name}"),
-                CfBody::Empty,
-            )
-            .await
-        {
-            Ok(_) => Ok(()),
-            Err(f) if f.is_not_found() => Ok(()),
-            Err(f) => Err(f.into_error(Permission::WorkersScripts)),
-        }
+        self.delete(
+            &format!("/accounts/{account_id}/workers/scripts/{script}/secrets/{name}"),
+            Permission::WorkersScripts,
+        )
+        .await
     }
 
     pub(crate) async fn delete_script(&self, account_id: &str, name: &str) -> Result<()> {
-        match self
-            .send(
-                Method::DELETE,
-                &format!("/accounts/{account_id}/workers/scripts/{name}"),
-                CfBody::Empty,
-            )
-            .await
-        {
-            Ok(_) => Ok(()),
-            Err(f) if f.is_not_found() => Ok(()),
-            Err(f) => Err(f.into_error(Permission::WorkersScripts)),
-        }
+        self.delete(
+            &format!("/accounts/{account_id}/workers/scripts/{name}"),
+            Permission::WorkersScripts,
+        )
+        .await
     }
 
     /// Databases whose names contain `name` (the filter is a search).
@@ -517,17 +503,19 @@ impl Client {
     }
 
     pub(crate) async fn delete_database(&self, account_id: &str, id: &str) -> Result<()> {
-        match self
-            .send(
-                Method::DELETE,
-                &format!("/accounts/{account_id}/d1/database/{id}"),
-                CfBody::Empty,
-            )
-            .await
-        {
+        self.delete(
+            &format!("/accounts/{account_id}/d1/database/{id}"),
+            Permission::D1,
+        )
+        .await
+    }
+
+    /// What is gone already counts as deleted.
+    async fn delete(&self, path: &str, permission: Permission) -> Result<()> {
+        match self.send(Method::DELETE, path, CfBody::Empty).await {
             Ok(_) => Ok(()),
             Err(f) if f.is_not_found() => Ok(()),
-            Err(f) => Err(f.into_error(Permission::D1)),
+            Err(f) => Err(f.into_error(permission)),
         }
     }
 

@@ -37,4 +37,18 @@ impl AiError {
             _ => None,
         }
     }
+
+    /// The message without the prefix of its kind, for a connection test, which shows the kind
+    /// on its own.
+    #[must_use]
+    pub fn detail(&self) -> String {
+        match self {
+            Self::Http { message, .. }
+            | Self::InvalidUrl(message)
+            | Self::Config(message)
+            | Self::Network(message)
+            | Self::Protocol(message) => message.clone(),
+            other => other.to_string(),
+        }
+    }
 }

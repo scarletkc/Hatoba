@@ -120,7 +120,7 @@ async fn sign_in(
     let sign_in = oauth::SignIn::start()
         .await
         .map_err(deploy_error)?
-        .with_pages(sign_in_page::cloudflare_pages(page));
+        .with_pages(sign_in_page::pages(page));
     // Cloudflare's address holds no secret, only the state and the PKCE challenge.
     sign_in_page::open(app, sign_in.url(), sign_in.url(), link);
     tokio::select! {

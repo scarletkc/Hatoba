@@ -7,10 +7,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{Map, Value, json};
 
 use super::request;
-use super::sse::SseEvent;
 use super::{
-    Assembled, Assembler, ChatRequest, ProtocolAdapter, RefusalKey, RefusalMemory, StreamEvent,
-    rejects_effort, rejects_stream_options,
+    Assembled, Assembler, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
+    StreamEvent, rejects_effort, rejects_stream_options,
 };
 use crate::entry::{Finish, ToolCall, Usage};
 use crate::error::AiError;
@@ -161,11 +160,7 @@ impl ChatCompletionsStream {
         Self::default()
     }
 
-    fn on_chunk(
-        &mut self,
-        chunk: &Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError> {
+    fn on_chunk(&mut self, chunk: &Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
         if let Some(error) = chunk.get("error").filter(|e| !e.is_null()) {
             return Err(stream_error(error));
         }
@@ -226,21 +221,18 @@ impl ChatCompletionsStream {
 }
 
 impl Assembler for ChatCompletionsStream {
-    fn on_event(
+    fn on_data(
         &mut self,
-        event: &SseEvent,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
+        name: Option<&str>,
+        data: &str,
+        emit: &mut Emit<'_>,
     ) -> Result<(), AiError> {
-        let data = event.data.trim();
-        if data.is_empty() {
-            return Ok(());
-        }
         if data == "[DONE]" {
             self.done = true;
             return Ok(());
         }
         let parsed = serde_json::from_str::<Value>(data);
-        if event.event.as_deref() == Some("error") {
+        if name == Some("error") {
             return Err(match parsed {
                 Ok(value) => stream_error(value.get("error").unwrap_or(&value)),
                 Err(_) => AiError::Http {
@@ -254,11 +246,7 @@ impl Assembler for ChatCompletionsStream {
         self.on_chunk(&chunk, emit)
     }
 
-    fn on_json(
-        &mut self,
-        body: Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError> {
+    fn on_json(&mut self, body: Value, emit: &mut Emit<'_>) -> Result<(), AiError> {
         self.on_chunk(&body, emit)?;
         self.done = true;
         Ok(())
@@ -268,12 +256,11 @@ impl Assembler for ChatCompletionsStream {
         self.done
     }
 
-    fn finish(self, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<Assembled, AiError> {
-        if !self.done && self.finish_reason.is_none() {
-            return Err(AiError::Network(
-                "the stream ended before the response was complete".into(),
-            ));
-        }
+    fn stopped(&self) -> bool {
+        self.finish_reason.is_some()
+    }
+
+    fn assemble(self, emit: &mut Emit<'_>) -> Result<Assembled, AiError> {
         let mut raw = self.message;
         raw.insert("role".into(), json!("assistant"));
         let mut tool_calls = Vec::new();
@@ -362,12 +349,7 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
         request::chat_completions(req, self.stream_options, self.with_effort)
     }
 
-    fn retry(
-        &mut self,
-        built: &request::Built,
-        err: &AiError,
-        on_event: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> bool {
+    fn retry(&mut self, built: &request::Built, err: &AiError, on_event: &mut Emit<'_>) -> bool {
         if built.sent_effort && rejects_effort(err) {
             self.with_effort = false;
             if built.effort.is_some() {
@@ -406,6 +388,7 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
 
 #[cfg(test)]
 mod tests {
+    use super::super::sse::SseEvent;
     use super::*;
 
     fn feed(event: Option<&str>, data: &str) -> Result<(), AiError> {

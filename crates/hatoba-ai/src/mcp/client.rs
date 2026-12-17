@@ -237,17 +237,14 @@ impl McpConnection {
     }
 
     async fn list_all_tools(&self) -> Result<Vec<McpTool>, McpError> {
-        self.check_open()?;
         let mut tools = Vec::new();
-        let mut cursor: Option<String> = None;
-        let mut seen = HashSet::new();
-        for _ in 0..MAX_TOOL_PAGES {
-            let params = PaginatedRequestParams::default().with_cursor(cursor.take());
-            let request = ClientRequest::ListToolsRequest(ListToolsRequest::with_param(params));
-            let next_cursor = match self.request(request, self.inner.list_timeout, None).await? {
+        let request =
+            |params| ClientRequest::ListToolsRequest(ListToolsRequest::with_param(params));
+        let whole = self
+            .read_pages("tools/list", request, |result| match result {
                 ServerResult::ListToolsResult(page) => {
                     tools.extend(page.tools.into_iter().map(convert_tool));
-                    page.next_cursor
+                    Ok(page.next_cursor)
                 }
                 // A page the SDK could not parse, such as one with a tool that lacks its
                 // `inputSchema`: the usable tools are kept.
@@ -258,31 +255,53 @@ impl McpConnection {
                         ));
                     };
                     tools.extend(listed.iter().filter_map(tool_from_value));
-                    page.get("nextCursor")
+                    Ok(page
+                        .get("nextCursor")
                         .and_then(Value::as_str)
-                        .map(str::to_owned)
+                        .map(str::to_owned))
                 }
-                _ => {
-                    return Err(McpError::Protocol(
-                        "the answer to tools/list is not a tool list".into(),
-                    ));
-                }
-            };
-            match next_cursor {
+                _ => Err(McpError::Protocol(
+                    "the answer to tools/list is not a tool list".into(),
+                )),
+            })
+            .await?;
+        if !whole {
+            return Err(McpError::Protocol(format!(
+                "the tool list has more than {MAX_TOOL_PAGES} pages"
+            )));
+        }
+        Ok(tools)
+    }
+
+    /// Sends `request` for each page until one has no next cursor; `read` takes in a page's
+    /// result and gives that cursor. `false` means it gave up after [`MAX_TOOL_PAGES`] pages.
+    async fn read_pages(
+        &self,
+        method: &str,
+        request: impl Fn(PaginatedRequestParams) -> ClientRequest,
+        mut read: impl FnMut(ServerResult) -> Result<Option<String>, McpError>,
+    ) -> Result<bool, McpError> {
+        self.check_open()?;
+        let mut cursor: Option<String> = None;
+        let mut seen = HashSet::new();
+        for _ in 0..MAX_TOOL_PAGES {
+            let params = PaginatedRequestParams::default().with_cursor(cursor.take());
+            let result = self
+                .request(request(params), self.inner.list_timeout, None)
+                .await?;
+            match read(result)? {
                 Some(next) if !next.is_empty() => {
                     if !seen.insert(next.clone()) {
-                        return Err(McpError::Protocol(
-                            "the server repeated a tools/list cursor".into(),
-                        ));
+                        return Err(McpError::Protocol(format!(
+                            "the server repeated a {method} cursor"
+                        )));
                     }
                     cursor = Some(next);
                 }
-                _ => return Ok(tools),
+                _ => return Ok(true),
             }
         }
-        Err(McpError::Protocol(format!(
-            "the tool list has more than {MAX_TOOL_PAGES} pages"
-        )))
+        Ok(false)
     }
 
     /// A tool that ran and failed is `Ok` with `is_error`; `Err` means the call did not complete.
@@ -387,37 +406,28 @@ impl McpConnection {
         key: &str,
         request: impl Fn(PaginatedRequestParams) -> ClientRequest,
     ) -> Result<Vec<Value>, McpError> {
-        self.check_open()?;
         let mut items = Vec::new();
-        let mut cursor: Option<String> = None;
-        let mut seen = HashSet::new();
-        for _ in 0..MAX_TOOL_PAGES {
-            let params = PaginatedRequestParams::default().with_cursor(cursor.take());
-            let page = result_value(
-                self.request(request(params), self.inner.list_timeout, None)
-                    .await?,
-            );
-            let Some(listed) = page.get(key).and_then(Value::as_array) else {
-                return Err(McpError::Protocol(format!(
-                    "the answer to {method} is not a list"
-                )));
-            };
-            items.extend(listed.iter().cloned());
-            match page.get("nextCursor").and_then(Value::as_str) {
-                Some(next) if !next.is_empty() => {
-                    if !seen.insert(next.to_owned()) {
-                        return Err(McpError::Protocol(format!(
-                            "the server repeated a {method} cursor"
-                        )));
-                    }
-                    cursor = Some(next.to_owned());
-                }
-                _ => return Ok(items),
-            }
+        let whole = self
+            .read_pages(method, request, |result| {
+                let page = result_value(result);
+                let Some(listed) = page.get(key).and_then(Value::as_array) else {
+                    return Err(McpError::Protocol(format!(
+                        "the answer to {method} is not a list"
+                    )));
+                };
+                items.extend(listed.iter().cloned());
+                Ok(page
+                    .get("nextCursor")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned))
+            })
+            .await?;
+        if !whole {
+            return Err(McpError::Protocol(format!(
+                "the answer to {method} has more than {MAX_TOOL_PAGES} pages"
+            )));
         }
-        Err(McpError::Protocol(format!(
-            "the answer to {method} has more than {MAX_TOOL_PAGES} pages"
-        )))
+        Ok(items)
     }
 
     pub async fn get_prompt(

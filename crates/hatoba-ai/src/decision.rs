@@ -38,7 +38,6 @@
 
 use std::collections::BTreeMap;
 
-use reqwest::header::{CONTENT_TYPE, HeaderValue};
 use serde::ser::{SerializeMap, Serializer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -315,17 +314,7 @@ async fn post(
     body: String,
     cancel: &CancellationToken,
 ) -> Result<Value, AiError> {
-    let response = provider
-        .send(cancel, |headers| {
-            http.post(url.clone())
-                .headers(headers)
-                .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
-                .body(body.clone())
-        })
-        .await?;
-    if !response.status().is_success() {
-        return Err(provider.error(response, cancel).await);
-    }
+    let response = chat::post_json(http, provider, &url, body, cancel).await?;
     net::read_json(response, cancel).await
 }
 
