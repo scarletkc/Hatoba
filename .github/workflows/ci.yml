@@ -65,6 +65,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-node-pnpm
       - run: pnpm format:check
+      # Covers the whole repository, the Rust crates too, like the format check above.
+      - run: pnpm duplicates
       - run: pnpm --filter @hatoba/ui --filter @hatoba/desktop typecheck
       - run: pnpm --filter @hatoba/ui --filter @hatoba/desktop lint
       - run: pnpm --filter @hatoba/ui --filter @hatoba/desktop test:coverage

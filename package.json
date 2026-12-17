@@ -13,6 +13,7 @@
     "lint": "pnpm -r lint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "duplicates": "jscpd",
     "test": "pnpm -r test",
     "test:coverage": "pnpm -r --if-present test:coverage",
     "worker:bundle": "node scripts/worker/bundle.mjs"
@@ -21,6 +22,7 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "jscpd": "5.4.3",
     "prettier": "3.9.10",
     "prettier-plugin-astro": "1.1.1",
     "typescript-eslint": "^8.75.0"
