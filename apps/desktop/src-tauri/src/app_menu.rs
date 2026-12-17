@@ -4,7 +4,7 @@
 use tauri::menu::{
     HELP_SUBMENU_ID, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
 };
-use tauri::{AppHandle, Wry};
+use tauri::{AppHandle, Manager, Wry};
 use tauri_specta::Event;
 
 use crate::dto::{
@@ -13,16 +13,52 @@ use crate::dto::{
 use crate::platform;
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const ACTIONS: [(AppMenuAction, &str); 8] = [
+const ACTIONS: [(AppMenuAction, &str); 19] = [
     (AppMenuAction::About, "app-menu:about"),
     (AppMenuAction::CheckUpdates, "app-menu:check-updates"),
     (AppMenuAction::Update, "app-menu:update"),
     (AppMenuAction::Settings, "app-menu:settings"),
     (AppMenuAction::Lock, "app-menu:lock"),
+    (AppMenuAction::NewTab, "app-menu:new-tab"),
+    (AppMenuAction::NewLocal, "app-menu:new-local"),
+    (AppMenuAction::CloseTab, "app-menu:close-tab"),
+    (AppMenuAction::CloseWindow, "app-menu:close-window"),
     (AppMenuAction::Sidebar, "app-menu:sidebar"),
     (AppMenuAction::AiPanel, "app-menu:ai-panel"),
+    (AppMenuAction::ZoomIn, "app-menu:zoom-in"),
+    (AppMenuAction::ZoomOut, "app-menu:zoom-out"),
+    (AppMenuAction::ZoomReset, "app-menu:zoom-reset"),
+    (AppMenuAction::Back, "app-menu:back"),
+    (AppMenuAction::Forward, "app-menu:forward"),
+    (AppMenuAction::NextTab, "app-menu:next-tab"),
+    (AppMenuAction::PrevTab, "app-menu:prev-tab"),
     (AppMenuAction::Report, "app-menu:report"),
 ];
+
+/// Hatoba's keys for them. The page takes all but ⇧⌘W first, and macOS hands the menu only the keys
+/// it leaves.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn keys(action: AppMenuAction) -> Option<&'static str> {
+    use AppMenuAction::*;
+    match action {
+        Settings => Some("Cmd+,"),
+        Lock => Some("Cmd+L"),
+        NewTab => Some("Cmd+T"),
+        NewLocal => Some("Ctrl+Shift+`"),
+        CloseTab => Some("Cmd+W"),
+        CloseWindow => Some("Cmd+Shift+W"),
+        Sidebar => Some("Ctrl+Cmd+S"),
+        AiPanel => Some("Cmd+Shift+A"),
+        ZoomIn => Some("Cmd+="),
+        ZoomOut => Some("Cmd+-"),
+        ZoomReset => Some("Cmd+0"),
+        Back => Some("Cmd+["),
+        Forward => Some("Cmd+]"),
+        NextTab => Some("Ctrl+Tab"),
+        PrevTab => Some("Ctrl+Shift+Tab"),
+        About | CheckUpdates | Update | Report => None,
+    }
+}
 
 /// Windows would show a menu bar above the title row, so only macOS gets one.
 pub fn set(app: &AppHandle, input: &AppMenuInput) {
@@ -54,15 +90,11 @@ fn build(app: &AppHandle, input: &AppMenuInput) -> tauri::Result<Menu<Wry>> {
                     label,
                     enabled,
                 } => {
-                    // No shortcut of its own: the page already takes Hatoba's shortcuts, and a
-                    // second taker could run a toggle twice.
-                    submenu.append(&MenuItem::with_id(
-                        app,
-                        id(*action),
-                        label,
-                        *enabled,
-                        None::<&str>,
-                    )?)?
+                    let id = ACTIONS
+                        .iter()
+                        .find(|(a, _)| a == action)
+                        .map_or("", |(_, id)| id);
+                    submenu.append(&MenuItem::with_id(app, id, label, *enabled, keys(*action))?)?
                 }
                 AppMenuEntry::Standard { item, label } => {
                     submenu.append(&standard(app, *item, label)?)?
@@ -88,7 +120,6 @@ fn standard(
         StandardMenuItem::HideOthers => PredefinedMenuItem::hide_others(app, text),
         StandardMenuItem::ShowAll => PredefinedMenuItem::show_all(app, text),
         StandardMenuItem::Quit => PredefinedMenuItem::quit(app, text),
-        StandardMenuItem::CloseWindow => PredefinedMenuItem::close_window(app, text),
         StandardMenuItem::Undo => PredefinedMenuItem::undo(app, text),
         StandardMenuItem::Redo => PredefinedMenuItem::redo(app, text),
         StandardMenuItem::Cut => PredefinedMenuItem::cut(app, text),
@@ -102,18 +133,17 @@ fn standard(
 }
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn id(action: AppMenuAction) -> &'static str {
-    ACTIONS
-        .iter()
-        .find(|(a, _)| *a == action)
-        .map_or("", |(_, id)| id)
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub fn on_event(app: &AppHandle, event: MenuEvent) {
     let Some(&(action, _)) = ACTIONS.iter().find(|(_, id)| event.id().as_ref() == *id) else {
         return;
     };
+    // As the window's close button does, so that closing it asks the same.
+    if action == AppMenuAction::CloseWindow {
+        if let Some(window) = app.get_webview_window(platform::window::MAIN) {
+            let _ = window.close();
+        }
+        return;
+    }
     // The rest act in the window, which may have been closed. Report a Problem opens the browser.
     if !matches!(action, AppMenuAction::Lock | AppMenuAction::Report) {
         platform::window::reopen_main(app);

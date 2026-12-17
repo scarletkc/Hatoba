@@ -1176,7 +1176,7 @@ export type AppInfo = {
 	zoom: ZoomView | null,
 };
 
-export type AppMenuAction = "about" | "check_updates" | "update" | "settings" | "lock" | "sidebar" | "ai_panel" | "report";
+export type AppMenuAction = "about" | "check_updates" | "update" | "settings" | "lock" | "new_tab" | "new_local" | "close_tab" | "close_window" | "sidebar" | "ai_panel" | "zoom_in" | "zoom_out" | "zoom_reset" | "back" | "forward" | "next_tab" | "prev_tab" | "report";
 
 export type AppMenuEntry = 
 /**  One of Hatoba's own, which the frontend carries out on an [`AppMenuEvent`]. */
@@ -2508,7 +2508,7 @@ export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth
 /**  The host or the device default names a proxy that was deleted. */
 "proxy_missing" | "other";
 
-export type StandardMenuItem = "services" | "hide" | "hide_others" | "show_all" | "quit" | "close_window" | "undo" | "redo" | "cut" | "copy" | "paste" | "select_all" | "fullscreen" | "minimize" | "maximize";
+export type StandardMenuItem = "services" | "hide" | "hide_others" | "show_all" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "select_all" | "fullscreen" | "minimize" | "maximize";
 
 /**  Device-local state of the home tab's GitHub star prompt, never synced. */
 export type StarPrompt = {

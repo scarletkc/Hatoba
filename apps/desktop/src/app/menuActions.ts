@@ -1,17 +1,23 @@
-import { toggleAiPanel } from "@/features/ai/actions";
+import { focusOwner } from "@hatoba/ui";
 import type { AppMenuAction } from "@/ipc/types";
 import { openExternal } from "@/lib/external";
 import { bugReportUrl } from "@/lib/github";
-import { focusOutOfSidebar } from "./Sidebar";
-import { toggleSidebar } from "./sidebarLayout";
+import { runCommand } from "./commands";
+import { COMMANDS, ZOOMS } from "./menuBar";
 import { useApp } from "./store";
 import { offerInstall, useUpdate } from "./update";
+import { zoomAt } from "./zoomKeys";
 
 /** What the title row's menu and the macOS menu bar run. Only Report a Problem works while locked. */
 export function runAppMenuAction(action: AppMenuAction) {
   const app = useApp.getState();
   if (action === "report") return void openExternal(bugReportUrl(app.info));
   if (app.phase !== "unlocked") return;
+  const command = COMMANDS[action];
+  if (command) return runCommand(command);
+  const zoom = ZOOMS[action];
+  // The menu has handed the focus back by now, and the menu bar never takes it.
+  if (zoom) return zoomAt(zoom, focusOwner(document.activeElement), app.info.platform);
   switch (action) {
     case "about":
       app.openSettings(true, "about");
@@ -22,19 +28,6 @@ export function runAppMenuAction(action: AppMenuAction) {
       break;
     case "update":
       offerInstall();
-      break;
-    case "settings":
-      app.openSettings(true);
-      break;
-    case "lock":
-      void app.lock();
-      break;
-    case "sidebar":
-      focusOutOfSidebar();
-      toggleSidebar();
-      break;
-    case "ai_panel":
-      toggleAiPanel();
       break;
   }
 }

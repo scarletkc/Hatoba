@@ -17,7 +17,7 @@ vi.mock("@/session/session", async (importActual) => ({
   getSession: () => undefined,
 }));
 
-const { Sidebar } = await import("./Sidebar");
+const { Sidebar, focusOutOfSidebar } = await import("./Sidebar");
 const { sameTitleNumbers } = await import("./SessionList");
 const { SIDEBAR_MIN_WIDTH, useSidebar } = await import("./sidebarLayout");
 const { useApp } = await import("./store");
@@ -61,6 +61,24 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   frame.remove();
+});
+
+describe("focusOutOfSidebar", () => {
+  it("moves the focus to the toggle only from inside the sidebar, not from the window around it", () => {
+    document.body.innerHTML = `<div data-sidebar="inline">
+      <header data-sidebar="inline"><button data-sidebar-toggle>Toggle</button></header>
+      <nav data-sidebar-panel><button id="row">Row</button></nav>
+      <input id="field" />
+    </div>`;
+    const field = document.getElementById("field")!;
+    field.focus();
+    focusOutOfSidebar();
+    expect(document.activeElement).toBe(field);
+    document.getElementById("row")!.focus();
+    focusOutOfSidebar();
+    expect(document.activeElement).toBe(document.querySelector("[data-sidebar-toggle]"));
+    document.body.innerHTML = "";
+  });
 });
 
 describe("sameTitleNumbers", () => {

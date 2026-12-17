@@ -274,15 +274,15 @@ describe("Menu", () => {
           act(() => void el!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
         hover(row("File"));
         expect(menus()).toHaveLength(1);
-        act(() => vi.advanceTimersByTime(250));
+        act(() => void vi.advanceTimersByTime(250));
         expect(menus()).toHaveLength(2);
         // Passing over a row on the way into the submenu doesn't close it.
         hover(row("About"));
         hover(menus()[1]);
-        act(() => vi.advanceTimersByTime(250));
+        act(() => void vi.advanceTimersByTime(250));
         expect(menus()).toHaveLength(2);
         hover(row("About"));
-        act(() => vi.advanceTimersByTime(250));
+        act(() => void vi.advanceTimersByTime(250));
         expect(menus()).toHaveLength(1);
       } finally {
         vi.useRealTimers();

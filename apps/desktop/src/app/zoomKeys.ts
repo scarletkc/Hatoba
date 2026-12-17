@@ -99,7 +99,7 @@ function zoomAiText(action: ZoomAction, el: Element | null) {
   showZoomHud(`${text_size} px`, el?.closest("[data-zoom='ai']")?.getBoundingClientRect() ?? null);
 }
 
-function zoom(action: ZoomAction, el: Element | null, platform: Platform) {
+export function zoomAt(action: ZoomAction, el: Element | null, platform: Platform) {
   switch (zoomTarget(el)) {
     case "terminal":
       return zoomTerminal(action, el, platform);
@@ -121,7 +121,7 @@ export function useZoomKeys(platform: Platform) {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      zoom(action, focusOwner(document.activeElement), platform);
+      zoomAt(action, focusOwner(document.activeElement), platform);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

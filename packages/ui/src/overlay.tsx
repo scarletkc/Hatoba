@@ -50,10 +50,17 @@ export type MenuChoice = {
   onChange: (value: string) => void;
 };
 
-type MenuRow = MenuItem | { kind: "separator" } | { kind: "header"; label: string };
+export type MenuRow = MenuItem | { kind: "separator" } | { kind: "header"; label: string };
 
 /** A row that opens its own rows beside the menu, as a menu bar's menus do. */
-export type MenuSubmenu = { kind: "submenu"; label: string; icon?: string; entries: MenuRow[] };
+export type MenuSubmenu = {
+  kind: "submenu";
+  label: string;
+  icon?: string;
+  /** A dot that points to something new inside, as the button that opens the menu may have. */
+  badge?: boolean;
+  entries: MenuRow[];
+};
 
 export type MenuEntry = MenuRow | MenuChoice | MenuSubmenu;
 
@@ -451,6 +458,7 @@ export function Menu({
                 {hasCheck && <span className={o.menuCheck} />}
                 {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
                 <span className={o.menuLabel}>{e.label}</span>
+                {e.badge && <span className={o.menuBadge} />}
                 <Icon name="caret-right" className={o.menuCaret} />
               </button>
             );

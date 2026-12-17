@@ -4,10 +4,21 @@ import type { AppMenuEntry } from "@/ipc/types";
 // Only the builder is under test, not the hook that reads the app's state.
 vi.mock("./store", () => ({ useApp: Object.assign(() => null, { getState: () => ({}) }) }));
 vi.mock("./sidebarLayout", () => ({ useSidebarShown: () => true }));
+vi.mock("./tabs", () => ({ useTabs: () => false }));
+vi.mock("./history", () => ({ useHistory: () => false, canGoBack: () => false, canGoForward: () => false }));
 
-import { menuBar, type MenuBarState } from "./menuBar";
+import { keyAction, menuBar, type MenuBarState } from "./menuBar";
 
-const UNLOCKED: MenuBarState = { unlocked: true, update: null, installing: false, sidebarShown: true, aiOpen: false };
+const UNLOCKED: MenuBarState = {
+  unlocked: true,
+  onHome: false,
+  back: true,
+  forward: false,
+  update: null,
+  installing: false,
+  sidebarShown: true,
+  aiOpen: false,
+};
 
 type Action = Extract<AppMenuEntry, { kind: "action" }>;
 const actions = (st: MenuBarState): Action[] =>
@@ -23,6 +34,7 @@ describe("menuBar", () => {
       ["File", null],
       ["Edit", null],
       ["View", null],
+      ["Go", null],
       ["Window", "window"],
       ["Help", "help"],
     ]);
@@ -50,13 +62,33 @@ describe("menuBar", () => {
     ).toBe(false);
   });
 
-  it("leaves only Report a Problem on while locked", () => {
+  it("leaves only Close Window and Report a Problem on while locked", () => {
     const on = actions({ ...UNLOCKED, unlocked: false }).filter((e) => e.enabled);
-    expect(on.map((e) => e.action)).toEqual(["report"]);
+    expect(on.map((e) => e.action)).toEqual(["close_window", "report"]);
+  });
+
+  it("turns off what has nothing to act on", () => {
+    const enabled = (st: MenuBarState) =>
+      Object.fromEntries(actions(st).map((e) => [e.action, e.enabled])) as Record<string, boolean>;
+    expect(enabled(UNLOCKED)).toMatchObject({ close_tab: true, back: true, forward: false });
+    expect(enabled({ ...UNLOCKED, onHome: true, back: false, forward: true })).toMatchObject({
+      close_tab: false,
+      back: false,
+      forward: true,
+    });
+  });
+
+  it("knows which item a key of Hatoba's stands for", () => {
+    const key = (init: KeyboardEventInit) => keyAction(new KeyboardEvent("keydown", init));
+    expect(key({ key: "l", code: "KeyL", metaKey: true })).toBe("lock");
+    expect(key({ key: "s", code: "KeyS", metaKey: true, ctrlKey: true })).toBe("sidebar");
+    expect(key({ key: "=", code: "Equal", metaKey: true })).toBe("zoom_in");
+    expect(key({ key: "Tab", code: "Tab", ctrlKey: true, shiftKey: true })).toBe("prev_tab");
+    expect(key({ key: "c", code: "KeyC", metaKey: true })).toBeNull();
   });
 
   it("follows the interface's language", () => {
     const bar = menuBar("zh-CN", UNLOCKED);
-    expect(bar.submenus.map((sub) => sub.title)).toEqual(["Hatoba", "文件", "编辑", "显示", "窗口", "帮助"]);
+    expect(bar.submenus.map((sub) => sub.title)).toEqual(["Hatoba", "文件", "编辑", "显示", "前往", "窗口", "帮助"]);
   });
 });
