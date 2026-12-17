@@ -1,7 +1,9 @@
 .panel {
   position: relative;
-  width: 292px;
   flex: none;
+  /* The width comes from SftpPanel.tsx; the terminal keeps at least half the tab. */
+  max-width: 50%;
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   background: var(--win);
@@ -74,20 +76,52 @@
   color: var(--fg2);
 }
 
-.path {
+.crumbs {
+  display: flex;
+  justify-content: flex-end; /* a path too long for the bar loses its start, not its end */
   min-width: 0;
+  /* Room for a crumb's hover and focus ring, which overflow would clip. */
+  margin: 0 -2px;
+  padding: 2px;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
   color: var(--fg2);
-  direction: rtl; /* keep the end of a long path visible */
-  text-align: left;
-  unicode-bidi: plaintext;
 }
 
-.pathLast {
+.crumbsClipped {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
+  mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
+.crumbTrack {
+  display: flex;
+  flex: none;
+  align-items: center;
+  white-space: pre;
+}
+
+.crumb {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.crumb:hover {
+  background: var(--fill);
+  box-shadow: 0 0 0 2px var(--fill);
+  color: var(--fg);
+}
+
+.crumb:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.crumbHere {
   color: var(--fg);
 }
 
@@ -97,12 +131,64 @@
   color: var(--fg2);
 }
 
+/* Columns show as the panel widens: size and date, then the date with its time, then permissions. */
 .columns,
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 52px 40px;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
   transition: background-color var(--motion-fade) var(--ease-out);
+}
+
+.colSize,
+.colDate,
+.colPerm,
+.dateLong {
+  display: none;
+}
+
+.colSize,
+.colDate {
+  text-align: right;
+}
+
+@container (min-width: 220px) {
+  .columns,
+  .row {
+    grid-template-columns: minmax(0, 1fr) 52px 48px;
+  }
+
+  .colSize,
+  .colDate {
+    display: block;
+  }
+}
+
+@container (min-width: 340px) {
+  .columns,
+  .row {
+    grid-template-columns: minmax(0, 1fr) 56px 76px;
+    gap: var(--space-12);
+  }
+
+  .dateShort {
+    display: none;
+  }
+
+  .dateLong {
+    display: inline;
+  }
+}
+
+@container (min-width: 460px) {
+  .columns,
+  .row {
+    grid-template-columns: minmax(0, 1fr) 56px 76px 76px;
+  }
+
+  .colPerm {
+    display: block;
+  }
 }
 
 .columns {
@@ -110,10 +196,6 @@
   font-size: var(--text-xs);
   font-weight: 500;
   color: var(--fg2);
-}
-
-.right {
-  text-align: right;
 }
 
 .list {
@@ -127,14 +209,14 @@
 
 .row {
   align-items: center;
-  height: 26px;
+  height: var(--row);
   flex: none;
   padding: 0 8px;
   border-radius: var(--radius-xs);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   /* Skip layout and paint for off-screen rows in large directories. */
   content-visibility: auto;
-  contain-intrinsic-size: auto 26px;
+  contain-intrinsic-size: auto var(--row);
 }
 
 .row:hover {
@@ -160,7 +242,7 @@
 .nameCell {
   display: flex;
   align-items: center;
-  gap: var(--space-6);
+  gap: var(--space-8);
   min-width: 0;
 }
 
@@ -178,22 +260,28 @@
 .nameInput:focus-visible {
   flex: 1;
   min-width: 0;
-  height: 20px;
+  height: 24px;
   padding: 0 4px;
   border: 0;
   border-radius: var(--radius-xs);
   background: var(--field);
   box-shadow: var(--focus-ring);
   color: var(--fg);
-  font-size: var(--text-sm);
+  font-size: var(--text-md);
   outline: none;
 }
 
 .meta {
-  text-align: right;
-  font-size: var(--text-xs);
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: var(--text-sm);
   color: var(--fg2);
   font-variant-numeric: tabular-nums;
+}
+
+.meta.colPerm {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
 .message {

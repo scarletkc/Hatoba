@@ -6,7 +6,6 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
@@ -17,6 +16,7 @@ import { tabHostId, useTabs, type SessionTab } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { AnyHostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { PanelResizer } from "@/lib/PanelResizer";
 import { reconnectSession } from "@/session/connect";
 import { shellName } from "@/session/localShells";
 import { attachDroppedPaths, attachFiles } from "./actions/attach";
@@ -95,35 +95,6 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
     if (width !== app.prefs.ai_panel_width) void app.setPrefs({ ...app.prefs, ai_panel_width: width }).catch(() => {});
   };
 
-  const onResizeStart = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const handle = e.currentTarget;
-    const startX = e.clientX;
-    const startWidth = panelRef.current?.getBoundingClientRect().width ?? prefWidth;
-    // Saves only the width the panel can show, so it doesn't grow wider than it was dragged later.
-    const room = (panelRef.current?.parentElement?.clientWidth ?? Infinity) - CONTENT_MIN;
-    const fit = (w: number) => clampWidth(Math.min(w, room));
-    let width = fit(startWidth);
-    handle.setPointerCapture(e.pointerId);
-    document.documentElement.classList.add(s.resizing);
-    const move = (ev: globalThis.PointerEvent) => {
-      width = fit(startWidth + (startX - ev.clientX));
-      setDragWidth(width);
-    };
-    const end = () => {
-      handle.removeEventListener("pointermove", move);
-      handle.removeEventListener("pointerup", end);
-      handle.removeEventListener("pointercancel", end);
-      document.documentElement.classList.remove(s.resizing);
-      setDragWidth(null);
-      saveWidth(width);
-    };
-    handle.addEventListener("pointermove", move);
-    handle.addEventListener("pointerup", end);
-    handle.addEventListener("pointercancel", end);
-  };
-
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key !== "Escape" || e.defaultPrevented) return;
     const cur = getSlot(slotId);
@@ -166,14 +137,17 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
           <span>{t("ai.attach.drop")}</span>
         </div>
       )}
-      <div
-        className={s.resize}
-        role="separator"
-        aria-orientation="vertical"
-        aria-label={t("ai.resize")}
-        title={t("ai.resize")}
-        onPointerDown={onResizeStart}
-        onDoubleClick={() => saveWidth(PANEL_DEFAULT_WIDTH)}
+      <PanelResizer
+        panel={panelRef}
+        label={t("panel.resize")}
+        // Saves only the width the panel can show, so it doesn't grow wider than it was dragged later.
+        fit={(w, room) => clampWidth(Math.min(w, room - CONTENT_MIN))}
+        onDrag={setDragWidth}
+        onEnd={(width) => {
+          setDragWidth(null);
+          saveWidth(width);
+        }}
+        onReset={() => saveWidth(PANEL_DEFAULT_WIDTH)}
       />
       <div className={s.header}>
         <Icon name="sparkle" size={14} className={s.headerIcon} />

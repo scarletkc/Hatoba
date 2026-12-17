@@ -580,6 +580,7 @@ export const PREFS: LocalPrefs = {
   close_action: "ask",
   local_shell: null,
   sftp_editor: null,
+  sftp_panel_width: 360,
 };
 
 export const AVAILABLE_UPDATE: AvailableUpdate = {

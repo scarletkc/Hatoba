@@ -151,6 +151,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Name | 名称 |
 | Size | 大小 |
 | Modified | 修改 |
+| Permissions | 权限 |
+| List Density | 列表密度 |
+| Drag to resize, double-click to reset | 拖动调整宽度，双击恢复默认宽度 |
 | This folder is empty | 此文件夹为空 |
 | Loading… | 正在读取… |
 | Can’t read this folder | 无法读取此目录 |

@@ -163,6 +163,8 @@ pub struct LocalPrefs {
     pub local_shell: Option<String>,
     /// The app the system opens each kind of file with while `None`.
     pub sftp_editor: Option<String>,
+    /// The SFTP panel's width in CSS pixels.
+    pub sftp_panel_width: u32,
 }
 
 impl Default for LocalPrefs {
@@ -198,6 +200,7 @@ impl Default for LocalPrefs {
             close_action: CloseAction::Ask,
             local_shell: None,
             sftp_editor: None,
+            sftp_panel_width: 360,
         }
     }
 }
