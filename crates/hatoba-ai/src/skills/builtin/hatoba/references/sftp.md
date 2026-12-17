@@ -18,7 +18,8 @@ The header shows **SFTP**, the host name and three buttons. Under it, the path b
 Other labels: **Upload Files**, **New Folder**, **Refresh**, **Parent Folder**, **This folder is empty**, **Loading…**.
 
 - Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder and selects the folder you were in. The arrow keys move the selection.
-- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none. Dragging a box over rows does not select them.
+- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none.
+- A box dragged from the empty area of the list, or from a row beside its icon and name, selects the rows it touches; the list scrolls while the box is held near its top or bottom. With Shift the box adds the rows to the selection, and with Ctrl (⌘ on macOS) it adds each row it touches or takes it out. Esc while dragging puts back the selection from before.
 - While the panel is open in the session in view and the window has focus, the current folder refreshes on its own when entries are added, removed or renamed, and again when the window gets focus back or you switch back to the session.
 - **Can’t read this folder** (with Retry) means the server refused the listing, for example because of permissions.
 

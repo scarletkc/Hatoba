@@ -400,6 +400,166 @@ describe("SftpPanel multiple selection", () => {
   });
 });
 
+/**
+ * jsdom lays nothing out: here the list is at the window's top left, `height` tall, and its rows are 32 px tall from
+ * y = 40.
+ */
+function layOut(host: HTMLElement, height = 400) {
+  const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+  list.getBoundingClientRect = () => ({ left: 0, top: 0, right: 300, bottom: height, width: 300, height }) as DOMRect;
+  Object.defineProperty(list, "clientWidth", { configurable: true, value: 300 });
+  Object.defineProperty(list, "clientHeight", { configurable: true, value: height });
+  rowsOf(host).forEach((row, i) => {
+    const top = 40 + i * 32;
+    row.getBoundingClientRect = () =>
+      ({ left: 6, top, right: 294, bottom: top + 32, width: 288, height: 32 }) as DOMRect;
+  });
+  return list;
+}
+
+async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 200, clientY: y, ...keys });
+  Object.defineProperty(e, "pointerId", { value: 1 });
+  await act(async () => void target.dispatchEvent(e));
+}
+
+/** Presses `from` at `y`, drags to `to`, and lets go with the click that follows. */
+async function drawBox(from: Element, y: number, to: number, keys: MouseEventInit = {}) {
+  await pointer(from, "pointerdown", y, keys);
+  await pointer(window, "pointermove", to);
+  await pointer(window, "pointerup", to);
+  await act(async () => void from.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys })));
+  await settle();
+}
+
+const besideName = (host: HTMLElement, index: number) => rowsOf(host)[index].children[1];
+
+describe("SftpPanel selection box", () => {
+  beforeEach(() => {
+    backend.list.mockImplementation(async (dir) =>
+      dir === home ? [...folders("src"), ...files("a.log", "b.log", "c.log")] : [],
+    );
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  it("selects the rows it touches, from the empty area or beside a row's name", async () => {
+    const host = await render();
+    const list = layOut(host);
+    await clickRow(host, 3);
+
+    await pointer(list, "pointerdown", 50);
+    await pointer(window, "pointermove", 90);
+    expect(selectedNames(host)).toEqual(["src", "a.log"]);
+    expect(list.querySelector(":scope > [aria-hidden]")).not.toBeNull();
+    await pointer(window, "pointerup", 90);
+    await act(async () => list.click());
+    await settle();
+    expect(selectedNames(host)).toEqual(["src", "a.log"]);
+    expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
+
+    // Drawn upward from beside a row's name, and the release's click on the row doesn't pick it alone.
+    await drawBox(besideName(host, 2), 120, 80);
+    expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
+
+    // A press on a name is left for dragging the file: it draws no box, and its release beside the row, which
+    // clicks the list, keeps the selection.
+    const name = rowsOf(host)[0].querySelector("i + span")!;
+    await act(async () => void name.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await pointer(name, "pointerdown", 50);
+    await pointer(window, "pointermove", 150);
+    expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
+    await pointer(window, "pointerup", 150);
+    await act(async () => list.click());
+    expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
+    await drawBox(name, 50, 150);
+    expect(selectedNames(host)).toEqual(["src"]);
+
+    // A press that doesn't move stays a click, and a click on the empty area selects none.
+    await drawBox(besideName(host, 3), 150, 152);
+    expect(selectedNames(host)).toEqual(["c.log"]);
+    await act(async () => void list.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await act(async () => list.click());
+    expect(selectedNames(host)).toEqual([]);
+  });
+
+  it("adds rows with Shift and switches them with Ctrl, and the keys go on from the box", async () => {
+    const host = await render();
+    const list = layOut(host);
+    await clickRow(host, 3);
+    await drawBox(list, 50, 90, { shiftKey: true });
+    expect(selectedNames(host)).toEqual(["src", "a.log", "c.log"]);
+    await drawBox(besideName(host, 1), 80, 120, { ctrlKey: true });
+    expect(selectedNames(host)).toEqual(["src", "b.log", "c.log"]);
+
+    await press(list, "Delete");
+    expect(document.body.textContent).toContain(t("sftp.delete.titleMany", { n: 3 }));
+    const cancel = [...document.querySelectorAll("button")].find((el) => el.textContent === t("btn.cancel"))!;
+    await act(async () => cancel.click());
+
+    // The last row boxed is the focused row and the anchor.
+    await drawBox(list, 50, 90);
+    await chord(list, "ArrowDown", { shiftKey: true });
+    expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
+    await press(list, "ArrowDown");
+    await press(list, "ArrowDown");
+    expect(selectedNames(host)).toEqual(["c.log"]);
+  });
+
+  it("puts the selection and the Shift anchor back on Escape, and the release then does nothing", async () => {
+    const host = await render();
+    const list = layOut(host);
+    await clickRow(host, 3);
+    await clickRow(host, 1, { shiftKey: true });
+    await pointer(list, "pointerdown", 50);
+    await pointer(window, "pointermove", 140);
+    expect(selectedNames(host)).toEqual(["src", "a.log", "b.log", "c.log"]);
+    await press(list, "Escape");
+    expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
+    expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
+    await pointer(window, "pointermove", 60);
+    await pointer(window, "pointerup", 60);
+    await act(async () => list.click());
+    await settle();
+    expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
+    // The range still runs from the row clicked first.
+    await clickRow(host, 0, { shiftKey: true });
+    expect(selectedNames(host)).toEqual(["src", "a.log", "b.log", "c.log"]);
+  });
+
+  it("selects only rows that have shown when the pointer passes the list's edge", async () => {
+    // Stops the list scrolling at the edge, so only the box is measured.
+    const frame = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0);
+    try {
+      const host = await render();
+      // The list shows its first row and part of the second; the pointer goes on to the panel below it.
+      const list = layOut(host, 100);
+      await pointer(list, "pointerdown", 50);
+      await pointer(window, "pointermove", 160);
+      expect(selectedNames(host)).toEqual(["src", "a.log"]);
+      await pointer(window, "pointerup", 160);
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
+  it("uses ⌘ on macOS to switch rows", async () => {
+    const info = useApp.getState().info;
+    useApp.setState({ info: { ...info, platform: "macos" } });
+    try {
+      const host = await render();
+      const list = layOut(host);
+      await clickRow(host, 0);
+      await drawBox(list, 50, 90, { metaKey: true });
+      expect(selectedNames(host)).toEqual(["a.log"]);
+    } finally {
+      useApp.setState({ info });
+    }
+  });
+});
+
 async function type(input: HTMLInputElement, value: string) {
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
