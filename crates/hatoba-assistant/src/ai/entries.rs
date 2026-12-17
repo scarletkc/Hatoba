@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus, fix_up_missing_results};
 use hatoba_core::model::{AiConversation, Item};
@@ -13,7 +14,7 @@ use crate::now_ms;
 
 pub(super) struct Entries {
     pub(super) ids: Vec<String>,
-    pub(super) list: Vec<AiEntry>,
+    pub(super) list: Vec<Arc<AiEntry>>,
 }
 
 impl Entries {
@@ -38,26 +39,6 @@ impl Entries {
         ))
     }
 
-    /// The checks of an open call read only the conversation's newest response and what follows
-    /// it. Falls back to a full load when `response` was deleted since it was recorded.
-    pub(super) fn load_open(
-        v: &Vault,
-        conversation_id: &str,
-        response: Option<&str>,
-    ) -> AppResult<Self> {
-        if let Some(id) = response {
-            let entries = Self::load_from(v, conversation_id, id)?;
-            if entries
-                .list
-                .iter()
-                .any(|e| matches!(e.body, EntryBody::Assistant(_)))
-            {
-                return Ok(entries);
-            }
-        }
-        Self::load(v, conversation_id)
-    }
-
     pub(super) fn empty() -> Self {
         Self {
             ids: Vec::new(),
@@ -66,6 +47,10 @@ impl Entries {
     }
 
     pub(super) fn push(&mut self, entry_id: String, entry: AiEntry) {
+        self.push_shared(entry_id, Arc::new(entry));
+    }
+
+    pub(super) fn push_shared(&mut self, entry_id: String, entry: Arc<AiEntry>) {
         self.ids.push(entry_id);
         self.list.push(entry);
     }
@@ -79,6 +64,12 @@ impl Entries {
         let keep = self.ids.partition_point(|id| id.as_str() < entry_id);
         self.ids.truncate(keep);
         self.list.truncate(keep);
+    }
+
+    pub(super) fn entry_index(&self, entry_id: &str) -> Option<usize> {
+        self.ids
+            .binary_search_by(|id| id.as_str().cmp(entry_id))
+            .ok()
     }
 
     pub(super) fn newest_response(&self) -> Option<String> {
@@ -98,7 +89,7 @@ impl Entries {
             match serde_json::from_str::<AiEntry>(&json) {
                 Ok(entry) => {
                     entries.ids.push(entry_id);
-                    entries.list.push(entry);
+                    entries.list.push(Arc::new(entry));
                 }
                 Err(_) => tracing::warn!(
                     conversation_id,
@@ -153,6 +144,16 @@ impl CachedEntries {
         Ok(Self { entries, stamp })
     }
 
+    pub(super) fn load_from(
+        v: &Vault,
+        conversation_id: &str,
+        entry_id: &str,
+    ) -> AppResult<Self> {
+        let entries = Entries::load_from(v, conversation_id, entry_id)?;
+        let stamp = v.ai_entries_stamp();
+        Ok(Self { entries, stamp })
+    }
+
     pub(super) fn from_parts(entries: Entries, stamp: AiEntriesStamp) -> Self {
         Self { entries, stamp }
     }
@@ -179,8 +180,41 @@ impl CachedEntries {
         Ok(())
     }
 
+    /// Like [`Self::sync`], scoped to entries from `entry_id` onward.
+    pub(super) fn sync_from(
+        &mut self,
+        v: &Vault,
+        conversation_id: &str,
+        entry_id: &str,
+    ) -> AppResult<()> {
+        let now = v.ai_entries_stamp();
+        if now == self.stamp {
+            return Ok(());
+        }
+        if now.rewrite_version == self.stamp.rewrite_version
+            && let Some(cursor) = self.entries.ids.last()
+        {
+            let added = Entries::load_after(v, conversation_id, cursor)?;
+            self.entries.extend(added);
+            self.stamp = now;
+            return Ok(());
+        }
+        self.entries = Entries::load_from(v, conversation_id, entry_id)?;
+        self.stamp = now;
+        Ok(())
+    }
+
     pub(super) fn push(&mut self, entry_id: String, entry: AiEntry, stamp: AiEntriesStamp) {
-        self.entries.push(entry_id, entry);
+        self.push_shared(entry_id, Arc::new(entry), stamp);
+    }
+
+    pub(super) fn push_shared(
+        &mut self,
+        entry_id: String,
+        entry: Arc<AiEntry>,
+        stamp: AiEntriesStamp,
+    ) {
+        self.entries.push_shared(entry_id, entry);
         self.stamp = stamp;
     }
 

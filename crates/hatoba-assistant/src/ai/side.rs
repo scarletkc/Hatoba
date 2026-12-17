@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use hatoba_ai::AiError;
 use hatoba_ai::chat::{StreamEvent, stream_chat};
 use hatoba_ai::entry::{
@@ -10,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::blocks::leading_blocks;
 use super::compact::compact_output_tokens;
-use super::entries::{Entries, find_conversation};
+use super::entries::find_conversation;
 use super::notes::{mcp_change_note, mcp_deferred, next_message_notes};
 use super::request::{next_request, prompt, turn_server_id};
 use super::view::error_kind;
@@ -67,7 +69,7 @@ impl AiManager {
             // The MCP tools that request offers, of the servers that run now; none starts for a
             // side question.
             let offer = self.0.mcp.running_offer(&v, context);
-            let request = side_request(
+            let request = self.side_request(
                 &v,
                 &conversation_id,
                 context,
@@ -146,6 +148,7 @@ impl AiManager {
             StreamEvent::Thinking => send(AiSideEvent::Reasoning {
                 delta: String::new(),
             }),
+            StreamEvent::RawIgnored => self.note_raw_ignored(conversation_id),
             _ => {}
         };
         let response = stream_chat(
@@ -168,6 +171,7 @@ impl AiManager {
         send(AiSideEvent::Restarted);
         request.tools = Vec::new();
         request.system = plain_system;
+        request.allow_raw = self.allow_raw(conversation_id);
         let response = stream_chat(
             &http,
             &request.provider,
@@ -178,6 +182,68 @@ impl AiManager {
         .await?;
         log_side_request_usage(conversation_id, SIDE_QUESTION, true, response.usage);
         Ok(response)
+    }
+
+    /// Its last user message is laid out like a message's: what `timing` adds (the notes), the
+    /// attachment blocks the input area put before the question, then the instruction and the
+    /// typed question. Nothing of it is stored.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pieces of side_question, read under one vault lock"
+    )]
+    fn side_request(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        context: &AiTurnContext,
+        server_id: Option<&str>,
+        offer: &Offer,
+        timing: SideTiming<'_>,
+        question: &str,
+    ) -> AppResult<SideRequest> {
+        let (attachments, typed) = side_parts(question);
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return Err(AppError::invalid("text", "The question is empty."));
+        }
+        let conversation = find_conversation(v, conversation_id)?;
+        let (notes, deferred, mut list) = self.sync_entries(v, conversation_id, |cached| {
+            let entries = &cached.entries;
+            let from = entries.context_from(conversation.context_start.as_deref());
+            let notes = match timing {
+                SideTiming::Idle => {
+                    next_message_notes(v, conversation_id, &conversation, entries, context)
+                        + &mcp_change_note(&entries.list, offer, "")
+                }
+                SideTiming::DuringTurn { .. } => String::new(),
+            };
+            let deferred = mcp_deferred(&entries.list);
+            let list = entries.list[from..].to_vec();
+            Ok((notes, deferred, list))
+        })?;
+        if let SideTiming::DuringTurn { approval } = timing {
+            side_results(&mut list, approval);
+        }
+        let allow_raw = self.allow_raw(conversation_id);
+        let next = next_request(v, context, server_id, offer, list, deferred, allow_raw)
+            .map_err(|message| AppError::invalid("model_id", message))?;
+        let attachments = attachments.trim_end_matches('\n');
+        let attachments = if attachments.is_empty() {
+            String::new()
+        } else {
+            format!("{attachments}\n\n")
+        };
+        let message = format!(
+            "{notes}{attachments}{SIDE_QUESTION_INSTRUCTION}\n\n<side_question>\n{}\n</side_question>",
+            escape_closing_tag(typed, "side_question")
+        );
+        Ok(SideRequest::new(
+            v,
+            context,
+            next,
+            message,
+            PromptTools::SideQuestion,
+        ))
     }
 }
 
@@ -216,7 +282,7 @@ impl SideRequest {
         message: impl Into<String>,
         plain: PromptTools,
     ) -> Self {
-        next.entries.push(AiEntry::user(now_ms(), message));
+        next.entries.push(Arc::new(AiEntry::user(now_ms(), message)));
         let (plain_system, _) = prompt(v, context, Some(plain), None);
         Self {
             request: next,
@@ -245,59 +311,6 @@ enum SideTiming<'a> {
     },
 }
 
-/// Its last user message is laid out like a message's: what `timing` adds (the notes), the
-/// attachment blocks the input area put before the question, then the instruction and the
-/// typed question. Nothing of it is stored.
-fn side_request(
-    v: &Vault,
-    conversation_id: &str,
-    context: &AiTurnContext,
-    server_id: Option<&str>,
-    offer: &Offer,
-    timing: SideTiming<'_>,
-    question: &str,
-) -> AppResult<SideRequest> {
-    let (attachments, typed) = side_parts(question);
-    let typed = typed.trim();
-    if typed.is_empty() {
-        return Err(AppError::invalid("text", "The question is empty."));
-    }
-    let conversation = find_conversation(v, conversation_id)?;
-    let mut entries = Entries::load(v, conversation_id)?;
-    let from = entries.context_from(conversation.context_start.as_deref());
-    let notes = match timing {
-        SideTiming::Idle => {
-            next_message_notes(v, conversation_id, &conversation, &entries, context)
-                + &mcp_change_note(&entries.list, offer, "")
-        }
-        SideTiming::DuringTurn { .. } => String::new(),
-    };
-    let deferred = mcp_deferred(&entries.list);
-    let mut list = entries.list.split_off(from);
-    if let SideTiming::DuringTurn { approval } = timing {
-        side_results(&mut list, approval);
-    }
-    let next = next_request(v, context, server_id, offer, list, deferred)
-        .map_err(|message| AppError::invalid("model_id", message))?;
-    let attachments = attachments.trim_end_matches('\n');
-    let attachments = if attachments.is_empty() {
-        String::new()
-    } else {
-        format!("{attachments}\n\n")
-    };
-    let message = format!(
-        "{notes}{attachments}{SIDE_QUESTION_INSTRUCTION}\n\n<side_question>\n{}\n</side_question>",
-        escape_closing_tag(typed, "side_question")
-    );
-    Ok(SideRequest::new(
-        v,
-        context,
-        next,
-        message,
-        PromptTools::SideQuestion,
-    ))
-}
-
 /// Text that starts with a note is all typed, since only Hatoba writes notes.
 pub(super) fn side_parts(text: &str) -> (&str, &str) {
     let (blocks, typed) = leading_blocks(text);
@@ -312,7 +325,7 @@ pub(super) fn side_parts(text: &str) -> (&str, &str) {
 /// `approval`, whose card waits) or has not finished. Any other call without a result (one
 /// left by a crash, or merged from another device) goes as cancelled, as in the turn's own
 /// requests.
-fn side_results(context: &mut Vec<AiEntry>, approval: Option<&str>) {
+fn side_results(context: &mut Vec<Arc<AiEntry>>, approval: Option<&str>) {
     let newest = context
         .iter()
         .rposition(|e| !matches!(e.body, EntryBody::Tool { .. }))
@@ -330,7 +343,7 @@ fn side_results(context: &mut Vec<AiEntry>, approval: Option<&str>) {
         } else {
             AiEntry::tool(now, call_id, ToolStatus::Ok, SIDE_PENDING)
         };
-        context.push(entry);
+        context.push(Arc::new(entry));
     }
 }
 

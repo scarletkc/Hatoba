@@ -49,9 +49,11 @@ pub(crate) mod tests_support {
     }
 }
 
+use std::borrow::Borrow;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
+use bytes::Bytes;
 use futures::StreamExt;
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
@@ -74,8 +76,7 @@ pub struct ToolDef {
 }
 
 /// Its `Debug` shows counts, never conversation content.
-#[derive(Clone, Copy)]
-pub struct ChatRequest<'a> {
+pub struct ChatRequest<'a, E = AiEntry> {
     pub provider_id: &'a str,
     pub model: &'a ModelSpec,
     pub system: &'a str,
@@ -83,11 +84,22 @@ pub struct ChatRequest<'a> {
     /// calls and results already in `entries` are sent as plain text, because providers refuse
     /// `tool_use` / `tool_result` blocks and `tool_calls` / `tool` messages without tools.
     pub tools: &'a [ToolDef],
-    pub entries: &'a [AiEntry],
+    pub entries: &'a [E],
     pub effort: Option<Effort>,
+    /// Whether Anthropic requests may replay stored `raw` assistant blocks; false after this
+    /// conversation's prefix already caused a replayed-thinking refusal.
+    pub allow_raw: bool,
 }
 
-impl std::fmt::Debug for ChatRequest<'_> {
+impl<E> Clone for ChatRequest<'_, E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<E> Copy for ChatRequest<'_, E> {}
+
+impl<E> std::fmt::Debug for ChatRequest<'_, E> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChatRequest")
             .field("provider_id", &self.provider_id)
@@ -96,6 +108,7 @@ impl std::fmt::Debug for ChatRequest<'_> {
             .field("tools", &self.tools.len())
             .field("entries", &self.entries.len())
             .field("effort", &self.effort)
+            .field("allow_raw", &self.allow_raw)
             .finish()
     }
 }
@@ -108,6 +121,8 @@ pub enum StreamEvent {
     ToolCall(ToolCall),
     Usage(Usage),
     EffortIgnored,
+    /// The request only succeeded after dropping replayed `raw` blocks for this conversation.
+    RawIgnored,
 }
 
 #[derive(Debug, PartialEq)]
@@ -137,22 +152,22 @@ pub(crate) trait Assembler {
     fn finish(self, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<Assembled, AiError>;
 }
 
-pub(super) type RefusalKey = (String, String);
+pub(crate) type RefusalKey = (String, String);
 
 /// One refusal could be a passing error, so it takes this many in a row, each confirmed by the
 /// retry without the refused field.
-pub(super) const REFUSAL_STRIKES: u8 = 2;
+pub(crate) const REFUSAL_STRIKES: u8 = 2;
 
 fn empty_refusal_map() -> Mutex<HashMap<RefusalKey, u8>> {
     Mutex::new(HashMap::new())
 }
 
-pub(super) struct RefusalMemory {
+pub(crate) struct RefusalMemory {
     strikes: LazyLock<Mutex<HashMap<RefusalKey, u8>>>,
 }
 
 impl RefusalMemory {
-    pub(super) const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             strikes: LazyLock::new(empty_refusal_map),
         }
@@ -162,19 +177,19 @@ impl RefusalMemory {
         self.strikes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    pub(super) fn refused(&self, key: &RefusalKey) -> bool {
+    pub(crate) fn refused(&self, key: &RefusalKey) -> bool {
         self.lock()
             .get(key)
             .is_some_and(|strikes| *strikes >= REFUSAL_STRIKES)
     }
 
-    pub(super) fn note_refused(&self, key: &RefusalKey) {
+    pub(crate) fn note_refused(&self, key: &RefusalKey) {
         let mut refused = self.lock();
         let strikes = refused.entry(key.clone()).or_default();
         *strikes = strikes.saturating_add(1);
     }
 
-    pub(super) fn note_accepted(&self, key: &RefusalKey) {
+    pub(crate) fn note_accepted(&self, key: &RefusalKey) {
         self.lock().remove(key);
     }
 }
@@ -183,7 +198,11 @@ pub(super) trait ProtocolAdapter {
     type Stream: Assembler;
     const PATH: &'static str;
 
-    fn build(&self, provider: &ProviderConfig, req: &ChatRequest<'_>) -> request::Built;
+    fn build<E: Borrow<AiEntry>>(
+        &self,
+        provider: &ProviderConfig,
+        req: &ChatRequest<'_, E>,
+    ) -> request::Built;
 
     fn retry(
         &mut self,
@@ -203,24 +222,25 @@ pub(super) trait ProtocolAdapter {
         _built: &request::Built,
         result: Result<Assembled, AiError>,
         _request_id: Option<String>,
+        _on_event: &mut (dyn FnMut(StreamEvent) + Send),
     ) -> Result<Assembled, AiError> {
         result
     }
 }
 
-async fn run_adapter<P: ProtocolAdapter>(
+async fn run_adapter<P: ProtocolAdapter, E: Borrow<AiEntry>>(
     mut adapter: P,
     http: &reqwest::Client,
     provider: &ProviderConfig,
     base: &url::Url,
-    req: &ChatRequest<'_>,
+    req: &ChatRequest<'_, E>,
     cancel: &CancellationToken,
     on_event: &mut (dyn FnMut(StreamEvent) + Send),
 ) -> Result<AssistantEntry, AiError> {
     let url = net::endpoint(base, P::PATH);
     loop {
         let built = adapter.build(provider, req);
-        let (response, request_chars) = post(http, provider, &url, &built, cancel).await?;
+        let response = post(http, provider, &url, &built, cancel).await?;
         if !response.status().is_success() {
             let err = provider.error(response, cancel).await;
             if adapter.retry(&built, &err, on_event) {
@@ -230,17 +250,17 @@ async fn run_adapter<P: ProtocolAdapter>(
         }
         let request_id = adapter.request_id(provider, response.headers());
         let result = consume(response, adapter.stream(&built), cancel, on_event).await;
-        let assembled = adapter.finish_stream(&built, result, request_id)?;
-        return Ok(into_entry(req, assembled, request_chars, on_event));
+        let assembled = adapter.finish_stream(&built, result, request_id, on_event)?;
+        return Ok(into_entry(req, assembled, built.request_chars, on_event));
     }
 }
 
 /// Events arrive in order through `on_event`; [`StreamEvent::Usage`] comes last. `usage` is
 /// estimated from text length when the provider reported none.
-pub async fn stream_chat(
+pub async fn stream_chat<E: Borrow<AiEntry>>(
     http: &reqwest::Client,
     provider: &ProviderConfig,
-    req: &ChatRequest<'_>,
+    req: &ChatRequest<'_, E>,
     cancel: &CancellationToken,
     on_event: &mut (dyn FnMut(StreamEvent) + Send),
 ) -> Result<AssistantEntry, AiError> {
@@ -293,10 +313,10 @@ const CANNOT_CHAT: &str =
     "the provider answers decision questions for Auto mode (System One) and cannot chat";
 
 /// It still streams, so a long summary never hits a provider's limit on non-streaming requests.
-pub async fn complete(
+pub async fn complete<E: Borrow<AiEntry>>(
     http: &reqwest::Client,
     provider: &ProviderConfig,
-    req: &ChatRequest<'_>,
+    req: &ChatRequest<'_, E>,
     cancel: &CancellationToken,
 ) -> Result<AssistantEntry, AiError> {
     stream_chat(http, provider, req, cancel, &mut |_| {}).await
@@ -398,11 +418,9 @@ async fn post(
     url: &url::Url,
     built: &request::Built,
     cancel: &CancellationToken,
-) -> Result<(reqwest::Response, usize), AiError> {
-    let body = serde_json::to_string(&built.body)
-        .map_err(|_| AiError::Protocol("the request could not be encoded".into()))?;
-    let request_chars = body.chars().count();
-    let response = provider
+) -> Result<reqwest::Response, AiError> {
+    let body = built.json.clone();
+    provider
         .send(cancel, |mut headers| {
             if let Some(beta) = built.beta {
                 headers.insert(
@@ -412,15 +430,14 @@ async fn post(
             }
             json_post(http, url, headers, body.clone())
         })
-        .await?;
-    Ok((response, request_chars))
+        .await
 }
 
 fn json_post(
     http: &reqwest::Client,
     url: &url::Url,
     headers: HeaderMap,
-    body: String,
+    body: Bytes,
 ) -> reqwest::RequestBuilder {
     http.post(url.clone())
         .headers(headers)
@@ -442,7 +459,8 @@ pub(crate) async fn responses_json(
     if stream {
         body.insert("stream".into(), serde_json::Value::Bool(true));
     }
-    let encoded = serde_json::to_string(&body)
+    let encoded = serde_json::to_vec(&body)
+        .map(Bytes::from)
         .map_err(|_| AiError::Protocol("the request could not be encoded".into()))?;
     responses_body(http, provider, url, encoded, stream, cancel).await
 }
@@ -451,7 +469,7 @@ pub(crate) async fn responses_body(
     http: &reqwest::Client,
     provider: &ProviderConfig,
     url: &url::Url,
-    body: String,
+    body: Bytes,
     stream: bool,
     cancel: &CancellationToken,
 ) -> Result<serde_json::Value, AiError> {
@@ -526,7 +544,7 @@ async fn consume<A: Assembler>(
             }
             Some(Err(err)) => return Err(net::network_error(&err)),
             None => {
-                parser.finish(&mut events);
+                parser.finish(&mut events)?;
                 true
             }
         };
@@ -548,8 +566,8 @@ fn estimate_tokens(chars: usize) -> u64 {
     u64::try_from(chars.div_ceil(4)).unwrap_or(u64::MAX)
 }
 
-fn into_entry(
-    req: &ChatRequest<'_>,
+fn into_entry<E>(
+    req: &ChatRequest<'_, E>,
     assembled: Assembled,
     request_chars: usize,
     on_event: &mut (dyn FnMut(StreamEvent) + Send),

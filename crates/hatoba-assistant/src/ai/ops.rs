@@ -5,17 +5,17 @@ use std::time::Duration;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus};
 use hatoba_ai::tools::{self, BuiltinTool};
-use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
+use hatoba_core::{AiEntriesStamp, Vault};
 use hatoba_ssh::remote_command;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-use super::entries::{Entries, append, cancel_open_calls, find_conversation};
+use super::entries::{CachedEntries, Entries, append, cancel_open_calls, find_conversation};
 use super::view::entry_view;
 use super::{
-    AiEnv, AiManager, EventSink, Halted, Op, OpGuard, OpKind, Ran, Turn, Waiting, files, guard,
-    lock,
+    AiEnv, AiManager, EntriesSlot, EventSink, Halted, Op, OpGuard, OpKind, Ran, Turn, Waiting,
+    files, guard, lock,
 };
 use crate::dto::{AiEntryView, AiTurnContext, AiTurnEndReason, AiTurnEvent};
 use crate::error::{AppError, AppResult};
@@ -31,9 +31,78 @@ impl AiManager {
         guard(&self.0.turns).get(conversation_id).cloned()
     }
 
-    pub(super) fn open_response(&self, conversation_id: &str) -> Option<String> {
-        let turn = self.running(conversation_id)?;
-        guard(&turn.response).clone()
+    pub(super) fn entries_slot(&self, conversation_id: &str) -> EntriesSlot {
+        guard(&self.0.entries_cache).get_or_insert(conversation_id)
+    }
+
+    /// Syncs the cached entries of `conversation_id` under the vault lock `v` and runs `f` on
+    /// them. Never call another `AiManager` map lock inside `f`.
+    pub(super) fn sync_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        f: impl FnOnce(&mut CachedEntries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let slot = self.entries_slot(conversation_id);
+        let mut cell = guard(&slot);
+        let cached = match cell.as_mut() {
+            Some(cached) => {
+                cached.sync(v, conversation_id)?;
+                cached
+            }
+            None => cell.insert(CachedEntries::load(v, conversation_id)?),
+        };
+        f(cached)
+    }
+
+    /// Replaces the cached entries of `conversation_id` with an already-synced copy.
+    pub(super) fn seed_entries(&self, conversation_id: &str, cached: CachedEntries) {
+        let slot = self.entries_slot(conversation_id);
+        *guard(&slot) = Some(cached);
+    }
+
+    /// Advances an existing cache in place right after `append`, avoiding a later decrypt when
+    /// no other write happened meanwhile and ids stayed monotonic.
+    pub(super) fn record_appended_entry(
+        &self,
+        conversation_id: &str,
+        before: AiEntriesStamp,
+        entry_id: String,
+        entry: Arc<AiEntry>,
+        after: AiEntriesStamp,
+    ) {
+        let Some(slot) = guard(&self.0.entries_cache).get(conversation_id) else {
+            return;
+        };
+        let mut cell = guard(&slot);
+        if let Some(cached) = cell.as_mut()
+            && cached.stamp == before
+            && cached
+                .entries
+                .ids
+                .last()
+                .is_none_or(|last| entry_id.as_str() > last.as_str())
+        {
+            cached.push_shared(entry_id, entry, after);
+        }
+    }
+
+    pub(super) fn forget_entries(&self, conversation_id: &str) {
+        if let Some(slot) = guard(&self.0.entries_cache).remove(conversation_id) {
+            *guard(&slot) = None;
+        }
+    }
+
+    pub(super) fn allow_raw(&self, conversation_id: &str) -> bool {
+        !guard(&self.0.no_raw).contains(conversation_id)
+    }
+
+    pub(super) fn note_raw_ignored(&self, conversation_id: &str) {
+        guard(&self.0.no_raw).insert(conversation_id.to_owned());
+    }
+
+    pub(super) fn forget_no_raw(&self, conversation_id: &str) {
+        guard(&self.0.no_raw).remove(conversation_id);
     }
 
     /// Registers a turn. The caller stopped the previous one under the same vault guard.
@@ -44,6 +113,7 @@ impl AiManager {
         server_id: Option<String>,
         sink: Arc<dyn EventSink>,
     ) -> Arc<Turn> {
+        let entries = Some(self.entries_slot(conversation_id));
         let turn = Arc::new(Turn {
             cancel: CancellationToken::new(),
             sink,
@@ -54,6 +124,7 @@ impl AiManager {
             ended: AtomicBool::new(false),
             streamed: Mutex::new(None),
             response: Mutex::new(None),
+            entries,
         });
         guard(&self.0.turns).insert(conversation_id.to_owned(), Arc::clone(&turn));
         turn
@@ -512,10 +583,16 @@ impl AiManager {
         for op in guard(&self.0.ops).values() {
             op.cancel.cancel();
         }
-        // File content stays in memory only while the vault is unlocked, and so do verdicts.
+        // File content stays in memory only while the vault is unlocked, and so do verdicts,
+        // cached conversation entries, per-conversation raw flags, and fetched web pages.
         guard(&self.0.file_bases).clear();
         guard(&self.0.restore_bases).clear();
         guard(&self.0.pending_verdicts).clear();
+        for slot in guard(&self.0.entries_cache).drain() {
+            *guard(&slot) = None;
+        }
+        guard(&self.0.no_raw).clear();
+        hatoba_ai::web::clear_fetch_cache();
     }
 
     pub(super) fn busy(&self, conversation_id: &str) -> bool {

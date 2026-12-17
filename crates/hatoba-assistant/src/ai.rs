@@ -104,7 +104,64 @@ struct Inner {
     /// away, by base URL and model: later calls get it without asking the provider again, until
     /// the app quits. The tool stays offered, so a conversation's tools never change.
     native_misses: Mutex<HashMap<(String, String), String>>,
+    /// Per-conversation incrementally synced entry caches shared across turn requests, `judge`,
+    /// `wait_for_results`, and `in_call_order`. Cleared on conversation delete and vault lock.
+    entries_cache: Mutex<EntriesCache>,
+    /// Conversations whose provider rejected replayed Anthropic `raw` blocks for their current
+    /// prefix; cleared on compaction, edit-resend, conversation delete, and vault lock.
+    no_raw: Mutex<HashSet<String>>,
     chatgpt_sign_in: Mutex<Option<CancellationToken>>,
+}
+
+const ENTRIES_CACHE_CAPACITY: usize = 16;
+
+type EntriesSlot = Arc<Mutex<Option<entries::CachedEntries>>>;
+
+#[derive(Default)]
+struct EntriesCache {
+    next_touch: u64,
+    slots: HashMap<String, (u64, EntriesSlot)>,
+}
+
+impl EntriesCache {
+    fn get_or_insert(&mut self, conversation_id: &str) -> EntriesSlot {
+        self.next_touch = self.next_touch.wrapping_add(1);
+        let touch = self.next_touch;
+        if let Some((seen, slot)) = self.slots.get_mut(conversation_id) {
+            *seen = touch;
+            return Arc::clone(slot);
+        }
+        if self.slots.len() >= ENTRIES_CACHE_CAPACITY
+            && let Some(evict) = self
+                .slots
+                .iter()
+                // Prefer evicting slots with no active `Turn` holding a clone.
+                .min_by_key(|(_, (seen, slot))| (Arc::strong_count(slot) > 1, *seen))
+                .map(|(id, _)| id.clone())
+        {
+            self.slots.remove(&evict);
+        }
+        let slot = Arc::new(Mutex::new(None));
+        self.slots
+            .insert(conversation_id.to_owned(), (touch, Arc::clone(&slot)));
+        slot
+    }
+
+    fn get(&mut self, conversation_id: &str) -> Option<EntriesSlot> {
+        self.next_touch = self.next_touch.wrapping_add(1);
+        let touch = self.next_touch;
+        let (seen, slot) = self.slots.get_mut(conversation_id)?;
+        *seen = touch;
+        Some(Arc::clone(slot))
+    }
+
+    fn remove(&mut self, conversation_id: &str) -> Option<EntriesSlot> {
+        self.slots.remove(conversation_id).map(|(_, slot)| slot)
+    }
+
+    fn drain(&mut self) -> Vec<EntriesSlot> {
+        self.slots.drain().map(|(_, (_, slot))| slot).collect()
+    }
 }
 
 /// Across conversations, so calls that several conversations make together do not send the
@@ -202,6 +259,9 @@ struct Turn {
     /// Entry id of the newest assistant response stored in this turn, so tool and judge checks
     /// can read only from that response onward.
     response: Mutex<Option<String>>,
+    /// Shared incrementally synced entry cache for this conversation (`None` in standalone
+    /// `wait_for_results` unit tests).
+    entries: Option<EntriesSlot>,
 }
 
 struct Waiting {
@@ -298,11 +358,12 @@ struct Request {
     effort: Option<Effort>,
     system: String,
     tools: Vec<ToolDef>,
-    entries: Vec<AiEntry>,
+    entries: Vec<Arc<AiEntry>>,
+    allow_raw: bool,
 }
 
 impl Request {
-    fn chat(&self) -> ChatRequest<'_> {
+    fn chat(&self) -> ChatRequest<'_, Arc<AiEntry>> {
         ChatRequest {
             provider_id: &self.provider_id,
             model: &self.model,
@@ -310,6 +371,7 @@ impl Request {
             tools: &self.tools,
             entries: &self.entries,
             effort: self.effort,
+            allow_raw: self.allow_raw,
         }
     }
 }
@@ -363,6 +425,7 @@ impl AiManager {
     pub fn set_proxy(&self, proxy: Option<reqwest::Proxy>) {
         self.0.http.set_proxy(proxy.clone());
         self.0.mcp.set_proxy(proxy.clone());
+        hatoba_ai::web::clear_fetch_cache();
         chatgpt::sessions().set_http(hatoba_ai::provider::http_client_through(proxy));
     }
 }
