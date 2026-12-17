@@ -1,0 +1,26 @@
+{
+  "path": ["."],
+  "format": ["rust", "typescript", "tsx", "javascript"],
+  "ignore": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/target/**",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.test.mjs",
+    "**/tests.rs",
+    "**/*_tests.rs",
+    "**/test_*.rs",
+    "**/tests/**",
+    "**/e2e/**",
+    "apps/desktop/src/i18n/locales/**",
+    "apps/desktop/src/ipc/bindings.ts"
+  ],
+  "ignorePattern": [
+    "(?s)#\\[cfg\\((?:test|all\\(test, \\w+\\))\\)\\]\\n(?:pub(?:\\(\\w+\\))?\\s+)?mod\\s+\\w+\\s*\\{.*?\\n\\}\\n(?:\\n|\\z)",
+    "(?s)\\n    #\\[cfg\\((?:test|all\\(test, \\w+\\))\\)\\]\\n    (?:pub(?:\\(\\w+\\))?\\s+)?mod\\s+\\w+\\s*\\{.*?\\n    \\}\\n"
+  ],
+  "exitCode": 1,
+  "reporters": ["console"],
+  "crossFormats": "typescript,tsx"
+}

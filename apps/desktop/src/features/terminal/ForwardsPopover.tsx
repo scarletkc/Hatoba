@@ -5,10 +5,9 @@ import { errorMessage } from "@/app/errors";
 import { useT } from "@/i18n";
 import type { ForwardView, RunningForwardView } from "@/ipc/types";
 import { forwardDest, hostPort } from "@/lib/address";
-import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { forwardFailure, runningForward, useHostConnection } from "@/session/connections";
-import { startForward, stopForward, useHostForwardRules } from "@/session/forwards";
+import { copyForwardAddress, startForward, stopForward, useHostForwardRules } from "@/session/forwards";
 import { useStatusPopover } from "./popover";
 import s from "./ForwardsPopover.module.css";
 
@@ -61,15 +60,6 @@ export function ForwardsPopover({
     }
   };
 
-  const copy = async (address: string) => {
-    try {
-      await writeClipboard(address);
-      toast(t("terminal.fwd.copied", { addr: address }), "success");
-    } catch {
-      toast(t("clipboard.unavailable"), "error");
-    }
-  };
-
   if (locked) return null;
   return createPortal(
     <div
@@ -94,7 +84,7 @@ export function ForwardsPopover({
             busy={busy[f.id] ?? null}
             onStart={() => void start(f)}
             onStop={() => void stop(f)}
-            onCopy={(address) => void copy(address)}
+            onCopy={(address) => void copyForwardAddress(address)}
           />
         );
       })}

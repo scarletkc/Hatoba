@@ -46,12 +46,7 @@ pub enum PromptTools {
 /// Control characters and line breaks become spaces, so a name cannot add lines of its own, and
 /// `&`, `<` and `>` are escaped, so it cannot open or close a section either.
 fn one_line(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    cleaned
-        .trim()
+    super::notes::one_line(s)
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

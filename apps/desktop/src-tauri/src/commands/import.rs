@@ -3,7 +3,7 @@ use std::path::Path;
 
 use hatoba_core::model::{
     EnvVar, EnvVarError, Group, Host, HostAuth, HostProxy, Item, MAX_HOST_ENV_BYTES,
-    MAX_HOST_ENV_VARS, Proxy, ProxyKind, SshKey, check_env_var,
+    MAX_HOST_ENV_VARS, Proxy, ProxyKind, check_env_var,
 };
 use hatoba_core::vault::Vault;
 use hatoba_ssh::ParsedKey;
@@ -16,7 +16,7 @@ use crate::dto::{ImportCandidate, ImportPreview, ImportResult, ImportSource};
 use crate::error::AppResult;
 use crate::import::{self, Entry, Gateway, Jump};
 use crate::platform::system::default_user;
-use crate::state::{AppState, blocking, now_ms};
+use crate::state::{AppState, blocking};
 use crate::sync;
 
 /// Read before the vault is locked: a file on an unreachable network path can take long to answer.
@@ -581,17 +581,8 @@ fn store_identity(
         .next()
         .unwrap_or_default()
         .to_owned();
-    let key = SshKey {
-        name,
-        algorithm: crate::commands::keys::core_algorithm(parsed.algorithm),
-        private_key: std::mem::take(&mut parsed.openssh_private),
-        passphrase: None,
-        public_key: parsed.public_openssh.clone(),
-        fingerprint: parsed.fingerprint.clone(),
-        comment: parsed.comment.clone(),
-        created_at: now_ms(),
-        updated_at: 0,
-    };
+    let private_key = std::mem::take(&mut parsed.openssh_private);
+    let key = crate::commands::keys::new_key(name, parsed, private_key, None);
     let id = v.put(None, Item::Key(key)).map_err(|e| e.to_string())?;
     Ok((id, true))
 }
@@ -601,6 +592,7 @@ mod tests {
     use std::path::PathBuf;
 
     use hatoba_core::KdfParams;
+    use hatoba_core::model::SshKey;
     use hatoba_ssh::GenerateKind;
 
     use super::*;

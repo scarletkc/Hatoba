@@ -790,6 +790,15 @@ fn revert_failed(reason: AiRevertFailure, detail: Option<String>) -> Revert {
     Revert::from(AiFileRevert::Failed { reason, detail })
 }
 
+/// A failed command or a connection that went may have left the write or deletion unfinished.
+fn failed_with(e: &RemoteFileError) -> Revert {
+    let reason = match e {
+        RemoteFileError::Failed { .. } | RemoteFileError::Ssh(_) => AiRevertFailure::Unfinished,
+        _ => AiRevertFailure::Failed,
+    };
+    revert_failed(reason, Some(e.to_string()))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Found {
     Missing,
@@ -968,10 +977,7 @@ fn deleted(result: Option<Result<String, RemoteFileError>>) -> Option<Revert> {
         }
         // `rm` may have run before the time ran out, the command failed or the connection went.
         None => revert_failed(AiRevertFailure::Unfinished, None),
-        Some(Err(e @ (RemoteFileError::Failed { .. } | RemoteFileError::Ssh(_)))) => {
-            revert_failed(AiRevertFailure::Unfinished, Some(e.to_string()))
-        }
-        Some(Err(e)) => revert_failed(AiRevertFailure::Failed, Some(e.to_string())),
+        Some(Err(e)) => failed_with(&e),
     })
 }
 
@@ -992,10 +998,7 @@ fn written(result: Option<Result<String, RemoteFileError>>) -> Option<Revert> {
         // The write may have begun before the time ran out, the command failed or the connection
         // went.
         None => revert_failed(AiRevertFailure::Unfinished, None),
-        Some(Err(e @ (RemoteFileError::Failed { .. } | RemoteFileError::Ssh(_)))) => {
-            revert_failed(AiRevertFailure::Unfinished, Some(e.to_string()))
-        }
-        Some(Err(e)) => revert_failed(AiRevertFailure::Failed, Some(e.to_string())),
+        Some(Err(e)) => failed_with(&e),
     })
 }
 

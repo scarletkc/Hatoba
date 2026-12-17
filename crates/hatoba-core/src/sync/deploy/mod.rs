@@ -111,12 +111,7 @@ pub struct Target {
 
 impl Target {
     pub fn validate(&self) -> Result<()> {
-        if !is_identifier(&self.account_id) {
-            return Err(Error::InvalidItem("account_id".into()));
-        }
-        if !is_dns_label(&self.worker_name) {
-            return Err(Error::InvalidItem("worker_name".into()));
-        }
+        validate_worker(&self.account_id, &self.worker_name)?;
         // Leaves room for the `-N` suffix.
         let db = &self.database_name;
         if db.is_empty()
@@ -143,14 +138,19 @@ pub struct UpgradeTarget {
 
 impl UpgradeTarget {
     fn validate(&self) -> Result<String> {
-        if !is_identifier(&self.account_id) {
-            return Err(Error::InvalidItem("account_id".into()));
-        }
-        if !is_dns_label(&self.worker_name) {
-            return Err(Error::InvalidItem("worker_name".into()));
-        }
+        validate_worker(&self.account_id, &self.worker_name)?;
         normalize_worker_url(&self.url).map_err(|_| Error::InvalidItem("url".into()))
     }
+}
+
+fn validate_worker(account_id: &str, worker_name: &str) -> Result<()> {
+    if !is_identifier(account_id) {
+        return Err(Error::InvalidItem("account_id".into()));
+    }
+    if !is_dns_label(worker_name) {
+        return Err(Error::InvalidItem("worker_name".into()));
+    }
+    Ok(())
 }
 
 fn is_dns_label(s: &str) -> bool {
@@ -727,19 +727,7 @@ impl Deployment {
             }
         };
 
-        progress(Step::Migrate, StepStatus::Running);
-        let applied = self
-            .migrate(&account, &database_id)
-            .await
-            .map_err(at(Step::Migrate))?;
-        progress(
-            Step::Migrate,
-            if applied == 0 {
-                StepStatus::Skipped
-            } else {
-                StepStatus::Done
-            },
-        );
+        self.migrate_step(&account, &database_id, progress).await?;
 
         progress(Step::Upload, StepStatus::Running);
         if inspection.worker == WorkerPlan::Create {
@@ -773,13 +761,7 @@ impl Deployment {
         });
         progress(Step::Route, StepStatus::Done);
 
-        progress(Step::Wait, StepStatus::Running);
-        if self.check_ready().await.map_err(at(Step::Wait))? {
-            progress(Step::Wait, StepStatus::Done);
-            Ok(Outcome::Ready)
-        } else {
-            Ok(Outcome::Waiting)
-        }
+        self.wait_step(progress).await
     }
 
     /// Step 4 applies the new migrations before step 5 uploads the new code, and the upload keeps
@@ -806,19 +788,7 @@ impl Deployment {
         let account = target.account_id.clone();
         let name = target.worker_name.clone();
 
-        progress(Step::Migrate, StepStatus::Running);
-        let applied = self
-            .migrate(&account, &database_id)
-            .await
-            .map_err(at(Step::Migrate))?;
-        progress(
-            Step::Migrate,
-            if applied == 0 {
-                StepStatus::Skipped
-            } else {
-                StepStatus::Done
-            },
-        );
+        self.migrate_step(&account, &database_id, progress).await?;
 
         progress(Step::Upload, StepStatus::Running);
         self.api
@@ -844,6 +814,35 @@ impl Deployment {
             url,
         });
 
+        self.wait_step(progress).await
+    }
+
+    async fn migrate_step(
+        &self,
+        account: &str,
+        database_id: &str,
+        progress: &(dyn Fn(Step, StepStatus) + Send + Sync),
+    ) -> std::result::Result<(), StepFailure> {
+        progress(Step::Migrate, StepStatus::Running);
+        let applied = self
+            .migrate(account, database_id)
+            .await
+            .map_err(at(Step::Migrate))?;
+        progress(
+            Step::Migrate,
+            if applied == 0 {
+                StepStatus::Skipped
+            } else {
+                StepStatus::Done
+            },
+        );
+        Ok(())
+    }
+
+    async fn wait_step(
+        &self,
+        progress: &(dyn Fn(Step, StepStatus) + Send + Sync),
+    ) -> std::result::Result<Outcome, StepFailure> {
         progress(Step::Wait, StepStatus::Running);
         if self.check_ready().await.map_err(at(Step::Wait))? {
             progress(Step::Wait, StepStatus::Done);

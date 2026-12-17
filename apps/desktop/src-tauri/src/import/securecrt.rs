@@ -150,7 +150,7 @@ fn expand_env(path: &str) -> String {
 fn read_sessions(root: &Path, config: Option<&Path>) -> AppResult<Vec<Entry>> {
     let places = Places::new(config);
     let global_key = match config.map(|c| c.join("SSH2.ini")).filter(|p| p.is_file()) {
-        Some(path) => identity(&parse(&read_text(&path)?)),
+        Some(path) => identity(&parse(&text::read_secret_text(&path)?)),
         None => None,
     };
     let mut entries = Vec::new();
@@ -170,7 +170,7 @@ fn read_sessions(root: &Path, config: Option<&Path>) -> AppResult<Vec<Entry>> {
         {
             continue;
         }
-        let settings = parse(&read_text(&path)?);
+        let settings = parse(&text::read_secret_text(&path)?);
         entries.extend(entry(
             &settings,
             name,
@@ -240,13 +240,6 @@ fn link_firewalls(entries: &mut [Entry]) {
             target.clone_from(id);
         }
     }
-}
-
-/// A file's text, wiped when dropped along with its bytes: it holds the passwords the session
-/// saved, which only a configuration passphrase protects.
-fn read_text(path: &Path) -> AppResult<Zeroizing<String>> {
-    let bytes = Zeroizing::new(text::read_file(path)?);
-    Ok(Zeroizing::new(text::decode(&bytes)))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

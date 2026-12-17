@@ -128,6 +128,11 @@ export type TestState =
 
 export const IDLE: TestState = { state: "idle" };
 
+export function testFailed(t: T, e: unknown): TestState {
+  const { status, message } = aiErrorDetail(t, e);
+  return { state: "error", status, detail: message ?? aiErrorMessage(t, e) };
+}
+
 export function TestConnection({
   scope,
   state,

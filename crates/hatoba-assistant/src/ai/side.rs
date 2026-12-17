@@ -174,11 +174,7 @@ impl AiManager {
             "AI side question answered with tool calls; asking again without tools"
         );
         send(AiSideEvent::Restarted);
-        request.tools = Vec::new();
-        request.system = plain_system;
-        if raw_ignored.load(std::sync::atomic::Ordering::Relaxed) {
-            request.raw_from = request.entries.len();
-        }
+        without_tools(&mut request, plain_system, &raw_ignored);
         let response = stream_chat(
             &http,
             &request.provider,
@@ -289,6 +285,20 @@ pub(super) const SIDE_PENDING: &str =
 pub(super) struct SideRequest {
     pub(super) request: Request,
     pub(super) plain_system: String,
+}
+
+/// The fallback when the provider answered with tool calls: the same request, without tools.
+/// Once the provider refused a replayed `raw`, the fallback replays none.
+pub(super) fn without_tools(
+    request: &mut Request,
+    plain_system: String,
+    raw_ignored: &std::sync::atomic::AtomicBool,
+) {
+    request.tools = Vec::new();
+    request.system = plain_system;
+    if raw_ignored.load(std::sync::atomic::Ordering::Relaxed) {
+        request.raw_from = request.entries.len();
+    }
 }
 
 impl SideRequest {

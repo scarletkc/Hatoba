@@ -20,6 +20,7 @@ use std::time::Duration;
 use base64::Engine;
 use hatoba_ssh::remote_command::{CommandRun, Stopped};
 use hatoba_ssh::session::ExecOutput;
+use hatoba_ssh::sleep_until;
 use process_wrap::tokio::{ChildWrapper, CommandWrap, KillOnDrop};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::Instant;
@@ -217,13 +218,6 @@ fn push(to: &mut Vec<u8>, data: &[u8]) -> Result<(), String> {
     }
     to.extend_from_slice(data);
     Ok(())
-}
-
-async fn sleep_until(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
-    }
 }
 
 #[cfg(all(test, windows))]

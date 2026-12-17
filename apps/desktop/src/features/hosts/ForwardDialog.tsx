@@ -1,9 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Button,
   Checkbox,
   ErrorText,
-  FooterSpacer,
   FormRow,
   Group,
   HintText,
@@ -11,6 +9,7 @@ import {
   PopupSelect,
   Segmented,
   Sheet,
+  SheetActions,
   SheetHeader,
   TextField,
   WarningText,
@@ -21,6 +20,7 @@ import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { ForwardKind, ForwardView } from "@/ipc/types";
+import { hostOption } from "./HostEditorParts";
 import s from "./ForwardDialog.module.css";
 
 type FieldKey = "name" | "host_id" | "bind_address" | "bind_port" | "dest_host" | "dest_port";
@@ -71,14 +71,7 @@ export function ForwardDialog({
     hostId ?? (hosts.some((h) => h.id === defaultHostId) ? defaultHostId : null),
   );
   const hostOptions: SelectOption<string | null>[] = useMemo(
-    () =>
-      [...hosts]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((h) => ({
-          value: h.id,
-          label: h.name,
-          hint: `${h.username ? `${h.username}@` : ""}${h.address}:${h.port}`,
-        })),
+    () => [...hosts].sort((a, b) => a.name.localeCompare(b.name)).map(hostOption),
     [hosts],
   );
   const [name, setName] = useState(forward?.name ?? "");
@@ -183,15 +176,12 @@ export function ForwardDialog({
       width={520}
       onClose={busy ? undefined : onClose}
       footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={ids.form} busy={busy}>
-            {forward ? t("btn.save") : t("hosts.fwd.dialog.add")}
-          </Button>
-        </>
+        <SheetActions
+          label={forward ? t("btn.save") : t("hosts.fwd.dialog.add")}
+          busy={busy}
+          form={ids.form}
+          onCancel={onClose}
+        />
       }
     >
       <SheetHeader

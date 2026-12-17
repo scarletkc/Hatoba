@@ -269,7 +269,9 @@ async fn serve_socks(
     }
 }
 
-fn host_port(host: &str, port: u16) -> String {
+/// `host:port`, with an IPv6 address in brackets.
+#[must_use]
+pub fn host_port(host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("[{host}]:{port}")
     } else {

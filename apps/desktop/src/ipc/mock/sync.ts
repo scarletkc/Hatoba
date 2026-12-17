@@ -214,6 +214,22 @@ export function createSyncMock(ctx: {
     return deployment;
   }
 
+  /**
+   * `?deploy=fail` fails the first upload, and `?deploy=expiredrun` has the sign-in end there; `expire` keeps it ended
+   * for the steps after.
+   */
+  function failUploadDemo(d: ReturnType<typeof needDeployment>, expire: boolean) {
+    if (deployDemo === "fail" && !d.failed) {
+      d.failed = true;
+      fail("cloudflare", "HTTP 500, code 10013", { cf_code: 10013 });
+    }
+    if (deployDemo === "expiredrun" && d.signedIn && !d.failed) {
+      d.failed = true;
+      if (expire) d.expired = true;
+      fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
+    }
+  }
+
   const itemCounts = () => ({
     hosts: state.hosts.length,
     keys: state.keys.length,
@@ -452,15 +468,7 @@ export function createSyncMock(ctx: {
         onProgress({ step, status: "running" });
         await delay(step === "wait" ? 1500 : 600);
         if (d.expired) fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
-        if (step === "upload" && deployDemo === "fail" && !d.failed) {
-          d.failed = true;
-          fail("cloudflare", "HTTP 500, code 10013", { cf_code: 10013 });
-        }
-        if (step === "upload" && deployDemo === "expiredrun" && d.signedIn && !d.failed) {
-          d.failed = true;
-          d.expired = true;
-          fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
-        }
+        if (step === "upload") failUploadDemo(d, true);
         if (step === "wait" && deployDemo === "waiting" && !d.waited) {
           d.waited = true;
           d.url = `https://${target.worker_name}.${target.subdomain ?? "kc"}.workers.dev`;
@@ -559,14 +567,7 @@ export function createSyncMock(ctx: {
         }
         onProgress({ step, status: "running" });
         await delay(step === "wait" ? 1500 : 600);
-        if (step === "upload" && deployDemo === "fail" && !d.failed) {
-          d.failed = true;
-          fail("cloudflare", "HTTP 500, code 10013", { cf_code: 10013 });
-        }
-        if (step === "upload" && deployDemo === "expiredrun" && d.signedIn && !d.failed) {
-          d.failed = true;
-          fail("cloudflare_signed_out", "the Cloudflare sign-in has expired");
-        }
+        if (step === "upload") failUploadDemo(d, false);
         if (step === "wait" && deployDemo === "waiting" && !d.waited) {
           d.waited = true;
           return { url: `https://${sync.endpoint}`, ready: false };
