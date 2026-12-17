@@ -282,6 +282,7 @@ async fn open(
     options: &LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let stream = hatoba_ssh::dial(
         target.proxy.as_ref(),
         target.address,
@@ -302,6 +303,11 @@ async fn open(
         let (session, events) = TelnetSession::start(stream, cols, rows, negotiate, login);
         let live = Arc::new(TelnetLive::new(session, target.host_id.clone()));
         state.telnet.insert(session_id.clone(), live.clone());
+        if let Err(err) = state.check_page_epoch(epoch) {
+            state.telnet.remove_if_same(&session_id, &live);
+            live.close();
+            return Err(err);
+        }
         if let Some(host_id) = &target.host_id
             && let Err(e) = vault.set_last_connected(host_id, now_ms())
         {

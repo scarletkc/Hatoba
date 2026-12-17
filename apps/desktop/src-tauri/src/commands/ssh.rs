@@ -145,6 +145,7 @@ async fn open_terminal(
     session_id: &str,
     options: &ConnectOptions,
 ) -> AppResult<(Arc<LiveSession>, mpsc::Receiver<ShellEvent>)> {
+    let epoch = state.page_epoch();
     let host_id = match &target {
         Target::Host(id, _) => Some(*id),
         Target::Own(_) => None,
@@ -215,6 +216,13 @@ async fn open_terminal(
     };
     let live = Arc::new(live);
     state.ssh.insert(session_id.to_owned(), live.clone());
+    if let Err(err) = state.check_page_epoch(epoch) {
+        if state.ssh.remove_if_same(session_id, &live) {
+            live.close().await;
+            crate::connection::changed(app);
+        }
+        return Err(err);
+    }
     let settled = live.session.settled_latency_ms();
     emit_state(app, session_id, host_id, SessionState::Connected, |e| {
         e.latency_ms = settled;

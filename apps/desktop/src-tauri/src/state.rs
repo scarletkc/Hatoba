@@ -1,6 +1,6 @@
 //! Process-wide state managed by Tauri. Secrets only ever live here, in Rust (spec §3.2).
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use std::time::Instant;
@@ -16,7 +16,7 @@ use crate::cli_access::CliAccess;
 use crate::connection::Connections;
 use crate::dashboard::Dashboard;
 use crate::deploy::Deployments;
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::local::LocalManager;
 use crate::lock::LockPolicy;
 use crate::platform::secrets::KeyringStore;
@@ -49,6 +49,7 @@ pub struct AppState {
     pub lock_policy: LockPolicy,
     unlocked: Arc<AtomicBool>,
     ui_zoom: AtomicU32,
+    page_epoch: AtomicU64,
     last_activity: Mutex<Instant>,
 }
 
@@ -85,6 +86,7 @@ impl AppState {
             lock_policy: LockPolicy::default(),
             unlocked,
             ui_zoom: AtomicU32::new(ui_zoom),
+            page_epoch: AtomicU64::new(0),
             last_activity: Mutex::new(Instant::now()),
         }
     }
@@ -146,6 +148,27 @@ impl AppState {
             Ok(())
         } else {
             Err(AppError::locked())
+        }
+    }
+
+    /// Monotonic counter bumped before each WebView reload teardown so in-flight opens can tell
+    /// that their page is already gone after they register.
+    pub fn page_epoch(&self) -> u64 {
+        self.page_epoch.load(Ordering::SeqCst)
+    }
+
+    pub fn bump_page_epoch(&self) -> u64 {
+        self.page_epoch.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub(crate) fn check_page_epoch(&self, epoch: u64) -> AppResult<()> {
+        if self.page_epoch() == epoch {
+            Ok(())
+        } else {
+            Err(AppError::new(
+                ErrorCode::Cancelled,
+                "window reloaded before the session finished opening",
+            ))
         }
     }
 

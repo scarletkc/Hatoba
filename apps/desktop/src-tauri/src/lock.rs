@@ -77,26 +77,37 @@ async fn close_taken_sessions(
     futures::join!(ssh, local);
 }
 
+struct TakenSessions {
+    ssh: Vec<(String, Arc<LiveSession>)>,
+    local: Vec<(String, Arc<LocalLive>)>,
+}
+
+fn teardown_state_for_reload(app_state: &AppState) -> TakenSessions {
+    app_state.bump_page_epoch();
+    app_state.dashboard.unwatch_all();
+    app_state.ssh.cancel_prompts();
+    let ssh = app_state.ssh.take_all();
+    let local = app_state.local.take_all();
+    for live in app_state.telnet.take_all() {
+        live.close();
+    }
+    TakenSessions { ssh, local }
+}
+
 /// Tears down terminal sessions, pending prompts and dashboard watches when the main WebView
 /// reloads. Standalone port forwards in `state.connections` keep running for the reloaded page.
 pub fn teardown_for_reload(app: &AppHandle) {
     let Some(app_state) = app.try_state::<AppState>() else {
         return;
     };
-    app_state.dashboard.unwatch_all();
-    app_state.ssh.cancel_prompts();
-    let sessions = app_state.ssh.take_all();
-    let locals = app_state.local.take_all();
-    for live in app_state.telnet.take_all() {
-        live.close();
-    }
-    if sessions.is_empty() && locals.is_empty() {
+    let taken = teardown_state_for_reload(&app_state);
+    if taken.ssh.is_empty() && taken.local.is_empty() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = state(&app);
-        close_taken_sessions(&state, sessions, locals).await;
+        close_taken_sessions(&state, taken.ssh, taken.local).await;
         crate::connection::changed(&app);
     });
 }
@@ -191,7 +202,11 @@ mod tests {
     use hatoba_core::{KdfParams, Vault};
     use serde_json::json;
 
-    use super::{disconnects_on_lock, idle_lock_due, locks_on_sleep, refresh_policy};
+    use super::{
+        disconnects_on_lock, idle_lock_due, locks_on_sleep, refresh_policy,
+        teardown_state_for_reload,
+    };
+    use crate::error::ErrorCode;
     use crate::state::AppState;
 
     const PW: &str = "correct horse battery staple";
@@ -230,5 +245,20 @@ mod tests {
             .unwrap();
         refresh_policy(&state);
         assert!(!idle_lock_due(&state, Duration::from_secs(24 * 60 * 60)));
+    }
+
+    #[test]
+    fn reload_teardown_invalidates_in_flight_open_epoch() {
+        let state = unlocked();
+        let epoch = state.page_epoch();
+        assert!(state.check_page_epoch(epoch).is_ok());
+
+        let _ = teardown_state_for_reload(&state);
+
+        assert_ne!(state.page_epoch(), epoch);
+        let err = state
+            .check_page_epoch(epoch)
+            .expect_err("stale open epoch must be rejected after reload teardown");
+        assert_eq!(err.code, ErrorCode::Cancelled);
     }
 }
