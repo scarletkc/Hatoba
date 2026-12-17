@@ -51,6 +51,8 @@ describe("matchShortcut", () => {
     expect(matchShortcut(key({ key: "ArrowLeft", altKey: true, shiftKey: true }), "windows", false)).toBeNull();
     expect(matchShortcut(key({ key: "[", code: "BracketLeft", metaKey: true }), "macos", true)).toBe("back");
     expect(matchShortcut(key({ key: "]", code: "BracketRight", metaKey: true }), "macos", true)).toBe("forward");
+    expect(matchShortcut(key({ key: "[", code: "Minus", metaKey: true }), "macos", true)).toBe("back");
+    expect(matchShortcut(key({ key: "ü", code: "BracketLeft", metaKey: true }), "macos", true)).toBe("back");
     expect(matchShortcut(key({ key: "ArrowLeft", altKey: true }), "macos", false)).toBeNull();
   });
 

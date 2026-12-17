@@ -31,9 +31,13 @@ export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: 
     // ⌃⌘S, as Apple's guidelines give Show Sidebar.
     if (e.ctrlKey && e.metaKey && !e.shiftKey && !e.altKey && e.code === "KeyS") return "sidebar";
     if (!e.metaKey || e.altKey || e.ctrlKey) return null;
-    // By where the keys are, as a layout without brackets on them types them with ⌥.
-    if (e.code === "BracketLeft" && !e.shiftKey) return "back";
-    if (e.code === "BracketRight" && !e.shiftKey) return "forward";
+    if (!e.shiftKey) {
+      if (key === "[") return "back";
+      if (key === "]") return "forward";
+      // Where a layout types brackets with ⌥, by the keys that type them on US English.
+      if (e.code === "BracketLeft") return "back";
+      if (e.code === "BracketRight") return "forward";
+    }
     if (key === "k") return e.shiftKey || !inTerminal ? "search" : null;
     if (key === "t" && !e.shiftKey) return "newTab";
     if (key === "w" && !e.shiftKey) return "closeTab";

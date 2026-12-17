@@ -124,6 +124,8 @@ function Main() {
     const app = useApp.getState();
     // Behind the lock screen the tabs stay as they are.
     if (app.phase === "locked") return;
+    // Behind a dialog, showing another session would give the focus to its terminal, under the dialog.
+    if (SWITCHES_VIEW.has(action) && document.querySelector("[aria-modal]")) return;
     const tabsState = useTabs.getState();
     switch (action) {
       case "search":
@@ -212,6 +214,8 @@ function Frame({ sidebar, children }: { sidebar: ReactNode; children: ReactNode 
     </div>
   );
 }
+
+const SWITCHES_VIEW = new Set<ShortcutAction>(["back", "forward", "nextTab", "prevTab"]);
 
 function HomePage({ page }: { page: Page }) {
   switch (page.kind) {

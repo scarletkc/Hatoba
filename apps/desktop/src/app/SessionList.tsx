@@ -200,7 +200,10 @@ export function SessionList({
                   tabIndex={selected || (!anySelected && i === 0) ? 0 : -1}
                   className={cx(s.row, selected && s.selected)}
                   title={tab.title}
-                  onPointerDown={(e) => drag.down(e, tab.id)}
+                  onPointerDown={(e) => {
+                    // A swipe on the list scrolls it; the tap's click still switches.
+                    if (e.pointerType !== "touch") drag.down(e, tab.id);
+                  }}
                   // The press leaves the focus where it is; the click gives it to the session's terminal.
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
