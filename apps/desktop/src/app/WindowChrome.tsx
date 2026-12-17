@@ -42,7 +42,7 @@ export function WindowControls() {
 
   return (
     <div className={cx(s.caption, !focused && s.captionInactive)}>
-      <Tooltip label={t("window.minimize")}>
+      <Tooltip label={t("window.minimize")} whileLocked>
         <button
           type="button"
           className={s.captionButton}
@@ -52,7 +52,11 @@ export function WindowControls() {
         </button>
       </Tooltip>
       {/* On Windows the Snap Layouts flyout opens there instead, as on native windows. */}
-      <Tooltip label={maximized ? t("window.restore") : t("window.maximize")} disabled={platform === "windows"}>
+      <Tooltip
+        label={maximized ? t("window.restore") : t("window.maximize")}
+        disabled={platform === "windows"}
+        whileLocked
+      >
         <button
           type="button"
           className={s.captionButton}
@@ -66,7 +70,7 @@ export function WindowControls() {
           {maximized ? glyph(s.glyphRestore) : glyph(s.glyphMax)}
         </button>
       </Tooltip>
-      <Tooltip label={t("window.close")}>
+      <Tooltip label={t("window.close")} whileLocked>
         <button
           type="button"
           className={cx(s.captionButton, s.captionClose)}

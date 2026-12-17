@@ -93,7 +93,8 @@ describe("Tooltip", () => {
     expect(button("lock").hasAttribute("aria-description")).toBe(false);
     expect(button("stop").getAttribute("aria-label")).toBe("Stop");
     expect(button("stop").getAttribute("aria-description")).toBe("Stop and send the queued message (Esc)");
-    expect(button("lock").hasAttribute("title")).toBe(false);
+    // An empty title keeps a titled row around it from showing a native tooltip too.
+    expect(button("lock").getAttribute("title")).toBe("");
 
     rerender(
       <>

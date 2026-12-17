@@ -167,10 +167,26 @@ function StatsReadout({
   const latest = stats?.history.at(-1);
   const mem = latest ? percentOf(latest.mem_used, latest.mem_total) : null;
   const value = (v: number | null | undefined, format: (v: number) => string) => (v != null ? format(v) : "—");
+  const readings = kind !== "failed" && kind !== "unsupported";
+  const net = latest?.net_interfaces.length ? latest : undefined;
+  // Named with the readings, which a narrow status bar hides.
+  const name = readings
+    ? [
+        `${t("terminal.stats.cpu")} ${value(latest?.cpu_percent, formatPercent)}`,
+        `${t("terminal.stats.mem")} ${value(mem, formatPercent)}`,
+        ...(net
+          ? [
+              t("terminal.stats.rx", { rate: value(net.net_rx_rate, formatRate) }),
+              t("terminal.stats.tx", { rate: value(net.net_tx_rate, formatRate) }),
+            ]
+          : []),
+      ].join(", ")
+    : undefined;
   return (
     <Tooltip label={t("terminal.stats")}>
       <button
         type="button"
+        aria-label={name && `${t("terminal.stats")}: ${name}`}
         className={cx(s.stats, open && s.statsOpen)}
         data-stats-trigger=""
         aria-haspopup="dialog"
@@ -182,7 +198,7 @@ function StatsReadout({
           size={14}
           className={cx(kind === "failed" && s.statsFailed)}
         />
-        {kind !== "failed" && kind !== "unsupported" && (
+        {readings && (
           <span className={s.statsText}>
             <span>
               {t("terminal.stats.cpu")} <b className={s.pct}>{value(latest?.cpu_percent, formatPercent)}</b>
@@ -190,10 +206,10 @@ function StatsReadout({
             <span>
               {t("terminal.stats.mem")} <b className={s.pct}>{value(mem, formatPercent)}</b>
             </span>
-            {latest && latest.net_interfaces.length > 0 && (
+            {net && (
               <span className={s.statsNet}>
-                ↓ <b className={s.rate}>{value(latest.net_rx_rate, formatRate)}</b> ↑{" "}
-                <b className={s.rate}>{value(latest.net_tx_rate, formatRate)}</b>
+                ↓ <b className={s.rate}>{value(net.net_rx_rate, formatRate)}</b> ↑{" "}
+                <b className={s.rate}>{value(net.net_tx_rate, formatRate)}</b>
               </span>
             )}
           </span>

@@ -33,6 +33,7 @@ const warmUp = () => {
 };
 
 interface TriggerProps {
+  title?: string;
   "aria-label"?: string;
   "aria-description"?: string;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
@@ -136,6 +137,8 @@ export function Tooltip({
   return (
     <>
       {cloneElement(children, {
+        // Not the title of a row it sits in, which the browser would show too.
+        title: "",
         "aria-label": name ?? text,
         "aria-description": own["aria-description"] ?? description,
         onPointerEnter: (e: PointerEvent<HTMLElement>) => {
