@@ -13,7 +13,6 @@
   --window-px: calc(1px / var(--ui-zoom));
 
   /* Sizes */
-  --rail-width: 76px;
   --titlebar-height: 44px;
   --toolbar-height: 36px;
 
@@ -53,7 +52,8 @@
   --chart-tx: oklch(0.63 0.15 315);
 }
 
-/* Mica on Windows 11: let the native material show through the tab bar and the rail */
+/* Mica on Windows 11: let the native material show through the frame around the content: the
+   title row and the sidebar */
 :root[data-material="mica"] {
   --side: var(--side-translucent);
 }
@@ -80,10 +80,7 @@
 }
 
 /* The native traffic lights stay where the window was made (tao puts them back on every redraw), so
-   the title bar keeps its 44 window pixels as the interface zooms, while it can hold the 28 px tabs. */
+   the title row keeps its 44 window pixels as the interface zooms, while it can hold its 28 px buttons. */
 :root[data-platform="macos"] {
   --titlebar-height: max(calc(44 * var(--window-px)), 34px);
-  /* The traffic lights (x = 18 to 78 pt) stand on the rail, 18 pt from both its edges at 100% interface zoom and
-     below. Above 100% the rail grows with what it holds while they stay put, as by a wider Finder sidebar. */
-  --rail-width: max(96px, calc(96 * var(--window-px)));
 }

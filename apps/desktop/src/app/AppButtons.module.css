@@ -1,7 +1,7 @@
-/* Lock and Settings. */
+/* Lock and Settings, at the sidebar's foot. */
 .barButton {
   position: relative;
-  width: 30px;
+  width: 28px;
   height: 28px;
   flex: none;
   display: flex;
@@ -21,7 +21,7 @@
 .updateDot {
   position: absolute;
   top: 5px;
-  right: 6px;
+  right: 5px;
   width: 6px;
   height: 6px;
   border-radius: 50%;

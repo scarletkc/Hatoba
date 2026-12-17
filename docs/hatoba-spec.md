@@ -530,7 +530,7 @@ The design tokens and shared components define the visuals (§0); the pages and 
 
 - Input methods: the Enter that commits an input method candidate never submits, saves, or sends.
 - The theme follows the system by default, and every token has a light and a dark value.
-- Narrow pages: a page in the main area is at its narrowest in the smallest window (`MIN_SIZE` in [`platform/window.rs`](../apps/desktop/src-tauri/src/platform/window.rs)) with the navigation rail and the AI panel open, and nothing on it may run under the AI panel or make the page scroll sideways at that width. Its controls go in `PageHeader`, which moves them under the title and then wraps them onto more rows; controls that would take several rows can show only their icons in a narrow page. A table drops its last columns instead of scrolling sideways: with container queries when its columns are fixed, as in `HostsPage.module.css`, or with `fitColumns` in `features/dashboard/logic.ts` when the user picks them.
+- Narrow pages: a page in the main area is at its narrowest in the smallest window (`MIN_SIZE` in [`platform/window.rs`](../apps/desktop/src-tauri/src/platform/window.rs)) with the AI panel open, and nothing on it may run under the AI panel or make the page scroll sideways at that width. Its controls go in `PageHeader`, which moves them under the title and then wraps them onto more rows; controls that would take several rows can show only their icons in a narrow page. A table drops its last columns instead of scrolling sideways: with container queries when its columns are fixed, as in `HostsPage.module.css`, or with `fitColumns` in `features/dashboard/logic.ts` when the user picks them.
 - Internationalization: all copy is externalized, with no hard-coded strings. Simplified Chinese, Traditional Chinese, Japanese, and English, with the default following the system language. MCP server errors stay in English under a translated label.
 - The AI panel renders messages as Markdown with no raw HTML and no remote images, and links open in the system browser.
 - **Report a Problem** opens GitHub's bug report form with only the app version and the operating system filled in, and the star prompt decides when to show from device-local state only.
@@ -539,14 +539,14 @@ The design tokens and shared components define the visuals (§0); the pages and 
 
 Windows has its own title bar, fonts, backdrop, and shortcuts. The rest of the interface, its whitespace, hierarchy, corner radii, and colors, is the same on every platform.
 
-- A custom title bar (`decorations: false`) that is one with the tab bar, with Windows-style buttons, dragging, double-click to maximize, and Snap Layouts on the maximize button.
+- A custom title bar (`decorations: false`) that runs across the window above the sidebar, with Windows-style buttons, dragging, double-click to maximize, and Snap Layouts on the maximize button.
 - While the terminal has focus, Ctrl+letter reaches the remote side unchanged (Ctrl+L, Ctrl+W, Ctrl+K, and so on), so every app-level shortcut adds Shift. Ctrl+C copies when text is selected and sends `^C` otherwise. Right-click copies or pastes by default, the PuTTY habit.
-- The installer embeds the WebView2 bootstrapper. Mica backs the tab bar and the navigation rail on Windows 11, in the app's light or dark mode rather than Windows'.
+- The installer embeds the WebView2 bootstrapper. Mica backs the title bar and the sidebar on Windows 11, in the app's light or dark mode rather than Windows'.
 - On Windows and Linux a tray icon shows while Hatoba runs, and the close button asks whether to minimize to the tray, where sessions, forwards, and sync keep running, or to quit. On a Linux desktop without a StatusNotifier host, the close button quits.
 
 ### 9.2 macOS
 
-The macOS version keeps the native traffic-light buttons, the system fonts, and the translucent tab bar and navigation rail.
+The macOS version keeps the native traffic-light buttons, the system fonts, and the translucent title bar and sidebar.
 
 - The traffic lights sit over the window content (`TitleBarStyle::Overlay`) and stay put as the interface zooms in.
 - A vault created on macOS starts with the terminal font `Menlo`, because WebKit cannot use SF Mono by name.

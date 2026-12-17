@@ -212,7 +212,7 @@ export default defineMessages({
     "sftp.edit.unsent.titleOne": "上传对“{name}”的修改？",
     "sftp.edit.unsent.title": "上传对 {n} 个文件的修改？",
     "sftp.edit.unsent.body": "最近一次保存还没有上传到 {host}。",
-    "sftp.edit.unsent.offline": "最近一次保存还没有上传到 {host}，而这个标签页已断开连接。重新连接后才能上传。",
+    "sftp.edit.unsent.offline": "最近一次保存还没有上传到 {host}，而这个会话已断开连接。重新连接后才能上传。",
     "sftp.edit.unsent.locked": "最近一次保存还没有上传。Hatoba 锁定期间不会上传。",
     "sftp.edit.unsent.quit": "最近一次保存还没有上传。上传或放弃修改后，Hatoba 会退出。",
     "sftp.edit.unsent.quitLockedTitle": "放弃修改并退出？",
@@ -444,9 +444,9 @@ export default defineMessages({
     "sftp.edit.unsent.body": "Their last saves haven’t uploaded to {host} yet.",
     "sftp.edit.unsent.body_one": "Its last save hasn’t uploaded to {host} yet.",
     "sftp.edit.unsent.offline":
-      "Their last saves haven’t uploaded to {host}, and the tab isn’t connected. Reconnect to upload them.",
+      "Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them.",
     "sftp.edit.unsent.offline_one":
-      "Its last save hasn’t uploaded to {host}, and the tab isn’t connected. Reconnect to upload it.",
+      "Its last save hasn’t uploaded to {host}, and the session isn’t connected. Reconnect to upload it.",
     "sftp.edit.unsent.locked": "Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked.",
     "sftp.edit.unsent.locked_one": "Its last save hasn’t uploaded yet. Nothing uploads while Hatoba is locked.",
     "sftp.edit.unsent.quit": "Their last saves haven’t uploaded yet. Hatoba quits once they’re uploaded or discarded.",
@@ -676,7 +676,7 @@ export default defineMessages({
     "sftp.edit.unsent.title": "{n} 個のファイルの変更をアップロードしますか？",
     "sftp.edit.unsent.body": "最後の保存が {host} にまだアップロードされていません。",
     "sftp.edit.unsent.offline":
-      "最後の保存が {host} にまだアップロードされておらず、このタブは接続されていません。アップロードするには再接続してください。",
+      "最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。",
     "sftp.edit.unsent.locked":
       "最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。",
     "sftp.edit.unsent.quit":
@@ -898,7 +898,7 @@ export default defineMessages({
     "sftp.edit.unsent.titleOne": "上傳對「{name}」的修改？",
     "sftp.edit.unsent.title": "上傳對 {n} 個檔案的修改？",
     "sftp.edit.unsent.body": "最近一次儲存還沒有上傳到 {host}。",
-    "sftp.edit.unsent.offline": "最近一次儲存還沒有上傳到 {host}，而這個分頁已中斷連線。重新連線後才能上傳。",
+    "sftp.edit.unsent.offline": "最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線。重新連線後才能上傳。",
     "sftp.edit.unsent.locked": "最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。",
     "sftp.edit.unsent.quit": "最近一次儲存還沒有上傳。上傳或放棄修改後，Hatoba 會結束。",
     "sftp.edit.unsent.quitLockedTitle": "放棄修改並結束？",

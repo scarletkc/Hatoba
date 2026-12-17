@@ -8,18 +8,22 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| Lock | 鎖定 |
-| Settings | 設定 |
+| Hide Sidebar | 隱藏側邊欄 |
+| Show Sidebar | 顯示側邊欄 |
+| Back | 上一頁 |
+| Forward | 下一頁 |
 | Hosts | 主機 |
-| Forwards | 連接埠轉送 |
 | Port Forwarding | 連接埠轉送 |
 | Keys | 金鑰庫 |
+| Sessions | 工作階段 |
+| New Session | 新增工作階段 |
+| Connect to Host | 連線到主機 |
+| This Computer | 本機 |
+| Close Session | 關閉工作階段 |
 | Sync | 雲端同步 |
 | Cloud Sync | 雲端同步 |
-| New Local Terminal | 新增本機終端機 |
-| This Computer | 本機 |
-| New Tab | 新增分頁 |
-| Close Tab | 關閉分頁 |
+| Lock | 鎖定 |
+| Settings | 設定 |
 | Show AI Panel | 顯示 AI 面板 |
 | Hide AI Panel | 隱藏 AI 面板 |
 | Minimize | 最小化 |
@@ -33,6 +37,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Connecting… | 正在連線… |
 | Connection failed | 連線失敗 |
 | Disconnected | 已中斷連線 |
+| Show Resource Usage | 顯示資源使用量 |
 | Find in terminal | 在終端機中尋找 |
 | SFTP | SFTP |
 | More actions | 更多動作 |
@@ -285,8 +290,8 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| New Tab | 新增分頁 |
-| Close Tab | 關閉分頁 |
+| Connect to Host | 連線到主機 |
+| Close Session | 關閉工作階段 |
 | Lock | 鎖定 |
 | Settings | 設定 |
 | Show AI Panel | 顯示 AI 面板 |
@@ -303,3 +308,10 @@ The labels that these files name in English, as the interface shows them in Trad
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |
 | Zoom | 縮放 |
+
+### Not available
+
+| en | zh-TW |
+|---|---|
+| Back | 上一頁 |
+| Forward | 下一頁 |

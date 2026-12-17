@@ -61,7 +61,6 @@ export default defineMessages({
     "sidebar.keys": "密钥库",
     "sidebar.sync": "云同步",
     "sidebar.forwards": "端口转发",
-    "rail.forwards": "端口转发",
     "rail.sync": "云同步",
     "sidebar.newGroup": "新建分组",
     "sidebar.groupName": "分组名称",
@@ -106,10 +105,7 @@ export default defineMessages({
     "sync.footer.none": "未开启云同步",
     "sync.footer.none_sub": "数据仅保存在本机",
 
-    "tabs.home": "首页",
-    "tabs.newTab": "新建标签页",
-    "tabs.close": "关闭标签页",
-    "tabs.newMenu": "新建本地终端",
+    "tabs.close": "关闭会话",
     "tabs.hosts": "连接主机",
 
     "time.justNow": "刚刚",
@@ -253,7 +249,6 @@ export default defineMessages({
     "sidebar.keys": "Keys",
     "sidebar.sync": "Cloud Sync",
     "sidebar.forwards": "Port Forwarding",
-    "rail.forwards": "Forwards",
     "rail.sync": "Sync",
     "sidebar.newGroup": "New Group",
     "sidebar.groupName": "Group name",
@@ -302,10 +297,7 @@ export default defineMessages({
     "sync.footer.none": "Sync is off",
     "sync.footer.none_sub": "Stored on this device only",
 
-    "tabs.home": "Home",
-    "tabs.newTab": "New Tab",
-    "tabs.close": "Close Tab",
-    "tabs.newMenu": "New Local Terminal",
+    "tabs.close": "Close Session",
     "tabs.hosts": "Connect to Host",
 
     "time.justNow": "Just now",
@@ -465,7 +457,6 @@ export default defineMessages({
     "sidebar.keys": "鍵",
     "sidebar.sync": "クラウド同期",
     "sidebar.forwards": "ポートフォワーディング",
-    "rail.forwards": "ポート転送",
     "rail.sync": "同期",
     "sidebar.newGroup": "新規グループ",
     "sidebar.groupName": "グループ名",
@@ -510,10 +501,7 @@ export default defineMessages({
     "sync.footer.none": "クラウド同期はオフ",
     "sync.footer.none_sub": "このデバイスにのみ保存",
 
-    "tabs.home": "ホーム",
-    "tabs.newTab": "新しいタブ",
-    "tabs.close": "タブを閉じる",
-    "tabs.newMenu": "新しいローカル ターミナル",
+    "tabs.close": "セッションを閉じる",
     "tabs.hosts": "ホストに接続",
 
     "time.justNow": "たった今",
@@ -673,7 +661,6 @@ export default defineMessages({
     "sidebar.keys": "金鑰庫",
     "sidebar.sync": "雲端同步",
     "sidebar.forwards": "連接埠轉送",
-    "rail.forwards": "連接埠轉送",
     "rail.sync": "雲端同步",
     "sidebar.newGroup": "新增群組",
     "sidebar.groupName": "群組名稱",
@@ -718,10 +705,7 @@ export default defineMessages({
     "sync.footer.none": "未開啟雲端同步",
     "sync.footer.none_sub": "資料僅儲存在本機",
 
-    "tabs.home": "首頁",
-    "tabs.newTab": "新增分頁",
-    "tabs.close": "關閉分頁",
-    "tabs.newMenu": "新增本機終端機",
+    "tabs.close": "關閉工作階段",
     "tabs.hosts": "連線到主機",
 
     "time.justNow": "剛剛",

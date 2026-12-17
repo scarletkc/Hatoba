@@ -64,7 +64,7 @@ A provider that chats uses one of three protocols, and `hatoba-ai` has one adapt
 
 ## 13.3 Conversations and tabs
 
-- Each terminal tab has its own current conversation, and so does the home tab, which has no terminal. Without a connected terminal, requests offer every tool but the terminal tools, so the assistant can still chat, search, fetch, read skills, and use MCP tools.
+- Each terminal tab has its own current conversation, and so do the pages, such as Hosts, which have no terminal. Without a connected terminal, requests offer every tool but the terminal tools, so the assistant can still chat, search, fetch, read skills, and use MCP tools.
 - A conversation opened in a tab of another host moves to that host with its next message, which notes the move. A quick connection has no saved host, so the conversation item records its target instead (§5.1), in lowercase and without brackets, and a move between a target and a saved host with the same address, port, and user is no move.
 - A message carries the tab's screen in a `terminal_state` note, which Rust writes when it stores the message, so the note is stored and synced with it and every later request carries the screen as it was. `Settings.ai.send_terminal_screen` (synced, on by default) sets the default per conversation.
 - A side question asks the conversation's model without adding to the conversation or stopping its turn. Its request is the conversation's next request with the question appended, so the provider's prompt cache serves it, and its answer is not stored, synced, exported, or searched, and no later request carries it.

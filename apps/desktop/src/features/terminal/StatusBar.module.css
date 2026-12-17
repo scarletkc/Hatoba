@@ -13,6 +13,38 @@
   min-width: 0;
 }
 
+/* The bar takes the terminal's background (StatusBar.tsx), so that the two read as one surface. The default
+   scheme is dark in the light theme too, and a light scheme can be picked in the dark theme: where the two
+   differ, the bar takes the other theme's colors (tokens.css in @hatoba/ui), as the terminal's error card
+   does. The menus it opens are outside it and keep the app's. */
+:root:not([data-theme="dark"]) .bar[data-tone="dark"] {
+  --fg: #f5f5f7;
+  --fg2: rgba(235, 235, 245, 0.64);
+  --fg3: rgba(235, 235, 245, 0.32);
+  --line: rgba(255, 255, 255, 0.075);
+  --line2: rgba(255, 255, 255, 0.12);
+  --fill: rgba(255, 255, 255, 0.07);
+  --fill2: rgba(255, 255, 255, 0.11);
+  --accent: #0a84ff;
+  --green: #30d158;
+  --orange: #ff9f0a;
+  --red: #ff453a;
+}
+
+:root[data-theme="dark"] .bar[data-tone="light"] {
+  --fg: #1d1d1f;
+  --fg2: rgba(60, 60, 67, 0.75);
+  --fg3: rgba(60, 60, 67, 0.4);
+  --line: rgba(0, 0, 0, 0.075);
+  --line2: rgba(0, 0, 0, 0.12);
+  --fill: rgba(0, 0, 0, 0.045);
+  --fill2: rgba(0, 0, 0, 0.08);
+  --accent: #007aff;
+  --green: #28a745;
+  --orange: #e08600;
+  --red: #e5342b;
+}
+
 .state {
   display: flex;
   align-items: center;

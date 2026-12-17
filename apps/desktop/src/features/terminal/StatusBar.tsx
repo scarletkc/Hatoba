@@ -2,6 +2,7 @@ import { Icon, IconButton, StatusDot, controlStyles } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { TabStatus } from "@/app/tabs";
 import { cx } from "@/lib/cx";
+import { useTerminalChrome } from "@/session/theme";
 import { formatPercent, formatRate, percentOf, type SessionStats } from "./stats";
 import s from "./StatusBar.module.css";
 
@@ -62,9 +63,10 @@ export function StatusBar({
   onMore,
 }: Props) {
   const t = useT();
+  const chrome = useTerminalChrome();
   const connected = status === "connected";
   return (
-    <div className={s.bar}>
+    <div className={s.bar} data-tone={chrome.mode} style={{ background: chrome.background }}>
       <span className={s.state} role="status">
         <StatusDot color={DOT[status]} />
         <span className={s.stateText}>

@@ -1,14 +1,14 @@
-# Japanese labels: terminal tabs, SFTP, port forwarding and connection errors
+# Japanese labels: terminal sessions, SFTP, port forwarding and connection errors
 
 The labels that these files name in English, as the interface shows them in Japanese (ja). Quote them exactly; the same English label can read differently in another file or section. A word in braces, such as {host}, stands for the value the interface fills in.
 
 ## `references/terminal.md`
 
-### Local terminal tabs
+### Local terminals
 
 | en | ja |
 |---|---|
-| New Local Terminal | 新しいローカル ターミナル |
+| Sessions | セッション |
 | Local Terminal | ローカル ターミナル |
 | Connect to Host | ホストに接続 |
 | This Computer | このコンピューター |
@@ -202,7 +202,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Upload | アップロード |
 | Discard Changes | 変更を破棄 |
 | Their last saves haven’t uploaded to {host} yet. | 最後の保存が {host} にまだアップロードされていません。 |
-| Their last saves haven’t uploaded to {host}, and the tab isn’t connected. Reconnect to upload them. | 最後の保存が {host} にまだアップロードされておらず、このタブは接続されていません。アップロードするには再接続してください。 |
+| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. | 最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。 |
 | Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. | 最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 「{name}」をエディターで開けませんでした。設定 → ターミナルでエディターを選べます。 |
 | {n} files didn’t upload. | {n} 個のファイルがアップロードされませんでした。 |

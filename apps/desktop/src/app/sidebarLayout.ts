@@ -14,8 +14,7 @@ export const SIDEBAR_SNAP = SIDEBAR_MIN_WIDTH / 2;
 /** So the sidebar doesn't come and go at the one width where it just fits. */
 const RESTORE_MARGIN = 32;
 
-export const clampSidebarWidth = (w: number) =>
-  Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, w)));
+export const clampSidebarWidth = (w: number) => Math.round(Math.min(SIDEBAR_MAX_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, w)));
 
 interface AiRoom {
   open: boolean;
@@ -38,6 +37,26 @@ export function widestFitting(frame: number, ai: AiRoom): number {
   let w = SIDEBAR_MAX_WIDTH;
   while (w > SIDEBAR_MIN_WIDTH && !sidebarFits(frame, w, ai, false)) w -= 4;
   return Math.max(SIDEBAR_MIN_WIDTH, w);
+}
+
+/** A one-way arrow at either end says which way the edge can still go, as NSSplitView shows. */
+export type EdgeCursor = "col-resize" | "e-resize" | "w-resize";
+
+/**
+ * The sidebar's width with its edge dragged to `pointer`, grabbed `offset` px right of the edge, for a
+ * sidebar whose left edge is at `left`: 0 once it folds away.
+ */
+export function edgeDrag(
+  pointer: number,
+  left: number,
+  offset: number,
+  widest: number,
+): { width: number; cursor: EdgeCursor } {
+  if (pointer - left < SIDEBAR_SNAP) return { width: 0, cursor: "e-resize" };
+  const width = Math.round(pointer - left - offset);
+  if (width <= SIDEBAR_MIN_WIDTH) return { width: SIDEBAR_MIN_WIDTH, cursor: "e-resize" };
+  if (width >= widest) return { width: widest, cursor: "w-resize" };
+  return { width, cursor: "col-resize" };
 }
 
 interface SidebarState {
@@ -84,6 +103,8 @@ export function toggleSidebar() {
   else saveSidebar({ sidebar_collapsed: !useApp.getState().prefs.sidebar_collapsed });
 }
 
+export const closeSidebarOverlay = () => useSidebar.setState({ overlay: false });
+
 /** Folds the sidebar away while `frame` (the window's element) has no room for it, AI panel included. */
 export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
   const width = useSidebarWidth();
@@ -100,6 +121,7 @@ export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
       if (fits === narrow) useSidebar.setState({ narrow: !fits, overlay: false });
     };
     check();
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(check);
     observer.observe(el);
     return () => observer.disconnect();

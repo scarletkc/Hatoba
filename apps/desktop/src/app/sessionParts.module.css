@@ -1,7 +1,9 @@
-/* A session's assistant state. */
+/* A session's assistant state. As wide as the close glyph, so on a page's row it stands in the close buttons' column. */
 .tabAi {
+  width: 16px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   flex: none;
   font-size: var(--icon-12);
 }

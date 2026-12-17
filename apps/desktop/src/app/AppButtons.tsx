@@ -5,7 +5,7 @@ import { useApp } from "./store";
 import { useOfferedUpdate } from "./update";
 import s from "./AppButtons.module.css";
 
-/** Lock stays farthest from the AI button and the window controls, as it can end every session. */
+/** Settings last, in one column with the sessions' + and ×. */
 export function AppButtons() {
   const t = useT();
   const platform = useApp((st) => st.info.platform);

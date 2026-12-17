@@ -25,18 +25,22 @@ export const AREAS: Area[] = [
     files: {
       "SKILL.md": {
         "Window layout": [
-          "sidebar.lock",
-          "sidebar.settings",
+          "sidebar.hide",
+          "sidebar.show",
+          "nav.back",
+          "nav.forward",
           "hosts.title",
-          "rail.forwards",
           "sidebar.forwards",
           "sidebar.keys",
+          "sidebar.sessions",
+          "sidebar.newSession",
+          "tabs.hosts",
+          "terminal.local.thisComputer",
+          "tabs.close",
           "rail.sync",
           "sidebar.sync",
-          "tabs.newMenu",
-          "terminal.local.thisComputer",
-          "tabs.newTab",
-          "tabs.close",
+          "sidebar.lock",
+          "sidebar.settings",
           "ai.show",
           "ai.hide",
           "window.minimize",
@@ -50,6 +54,7 @@ export const AREAS: Area[] = [
           "dashboard.state.connecting",
           "terminal.status.failed",
           "terminal.status.disconnected",
+          "terminal.stats.show",
           "terminal.find",
           "terminal.sftp",
           "terminal.more",
@@ -241,7 +246,7 @@ export const AREAS: Area[] = [
       },
       "references/shortcuts.md": {
         "App shortcuts": [
-          "tabs.newTab",
+          "tabs.hosts",
           "tabs.close",
           "tray.lock",
           "sidebar.settings",
@@ -251,16 +256,17 @@ export const AREAS: Area[] = [
           "settings.rightClick",
         ],
         Zoom: ["settings.term.size", "settings.tab.appearance", "settings.aiPanel", "settings.aiText", "settings.zoom"],
+        "Not available": ["nav.back", "nav.forward"],
       },
     },
   },
   {
     name: "terminal",
-    title: "terminal tabs, SFTP, port forwarding and connection errors",
+    title: "terminal sessions, SFTP, port forwarding and connection errors",
     files: {
       "references/terminal.md": {
-        "Local terminal tabs": [
-          "tabs.newMenu",
+        "Local terminals": [
+          "sidebar.sessions",
           "terminal.local.title",
           "tabs.hosts",
           "terminal.local.thisComputer",
@@ -1075,7 +1081,7 @@ export const AREAS: Area[] = [
           "settings.rightClick",
           "settings.rightClick.menu",
         ],
-        "One conversation per tab": [
+        "One conversation per session": [
           "ai.newConversation",
           "ai.history",
           "ai.model",
