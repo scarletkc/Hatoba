@@ -96,7 +96,6 @@
 .aiButtonOn,
 .aiButtonOn:hover {
   background: var(--fill2);
-  color: var(--accent);
 }
 
 .aiDot {

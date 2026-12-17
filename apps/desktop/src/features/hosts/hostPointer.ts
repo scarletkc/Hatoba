@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from "react";
 import {
   boxDrag,
+  Carry,
   place,
   placesOf,
   rowsOf,
@@ -9,16 +10,11 @@ import {
   type BoxSite,
   type Drag,
   type DragFor,
+  type Layout,
   type ListPointer,
   type Place,
   type Point,
 } from "@/lib/listPointer";
-
-const GHOST_ROWS = 5;
-const GHOST_CARDS = 3;
-const STACK_STEP = 6;
-
-export type Layout = "rows" | "grid";
 
 export function dropBefore(places: Place[], x: number, y: number, layout: Layout): string | null {
   const next = places.find((p) =>
@@ -50,46 +46,26 @@ export interface PointerSite extends BoxSite {
   canMove(): boolean;
   pick(id: string): void;
   drop(moving: string[], before: string | null): void;
-  classes: { line: string; ghost: string; count: string };
+  classes: { line: string };
 }
 
 /** The hosts a press on one of them moves, with a copy of them under the pointer and a line where they go. */
 class MoveDrag implements Drag {
-  private moving: string[] = [];
   private before: string | null = null;
   private line: HTMLElement | null = null;
-  private ghost: HTMLElement | null = null;
-  private dimmed: HTMLElement[] = [];
-  private readonly selection: string[];
-  private readonly grab: Point;
+  private readonly carry: Carry;
 
   constructor(
     private site: () => PointerSite,
-    private pressed: HTMLElement,
+    pressed: HTMLElement,
     e: ReactPointerEvent<HTMLElement>,
   ) {
-    this.selection = site().selected();
-    const r = pressed.getBoundingClientRect();
-    this.grab = { x: e.clientX - r.left, y: e.clientY - r.top };
+    this.carry = new Carry(site, pressed, e);
   }
 
   start(list: HTMLElement) {
     const site = this.site();
-    const id = this.pressed.dataset.id!;
-    const selected = new Set(this.selection);
-    if (selected.has(id)) {
-      this.moving = site.ids().filter((x) => selected.has(x));
-    } else {
-      this.moving = [id];
-      site.pick(id);
-    }
-    const moving = new Set(this.moving);
-    for (const el of rowsOf(list, site.ids())) {
-      if (!moving.has(el.dataset.id!)) continue;
-      el.dataset.dragging = "";
-      this.dimmed.push(el);
-    }
-    this.ghost = this.makeGhost();
+    this.carry.start(list, (id) => site.pick(id), site.layout());
     this.line = document.createElement("div");
     this.line.className = site.classes.line;
     this.line.setAttribute("aria-hidden", "true");
@@ -97,48 +73,11 @@ class MoveDrag implements Drag {
     list.appendChild(this.line);
   }
 
-  private makeGhost(): HTMLElement {
-    const { classes } = this.site();
-    const layout = this.site().layout();
-    const ghost = document.createElement("div");
-    ghost.className = classes.ghost;
-    ghost.dataset.stack = layout;
-    ghost.setAttribute("aria-hidden", "true");
-    const r = this.pressed.getBoundingClientRect();
-    ghost.style.width = `${r.width}px`;
-    if (layout === "grid") ghost.style.height = `${r.height}px`;
-    const els = [this.pressed, ...this.dimmed.filter((el) => el !== this.pressed)].slice(
-      0,
-      layout === "rows" ? GHOST_ROWS : GHOST_CARDS,
-    );
-    const copies = els.map((el, i) => {
-      const r = el.getBoundingClientRect();
-      const copy = el.cloneNode(true) as HTMLElement;
-      copy.removeAttribute("data-id");
-      copy.removeAttribute("role");
-      delete copy.dataset.dragging;
-      copy.style.width = `${r.width}px`;
-      copy.style.height = `${r.height}px`;
-      if (layout === "grid") copy.style.transform = `translate(${i * STACK_STEP}px, ${i * STACK_STEP}px)`;
-      return copy;
-    });
-    // Cards behind come first, so the pressed one paints over them.
-    ghost.append(...(layout === "grid" ? copies.reverse() : copies));
-    if (this.moving.length > 1) {
-      const badge = document.createElement("span");
-      badge.className = classes.count;
-      badge.textContent = String(this.moving.length);
-      ghost.appendChild(badge);
-    }
-    document.body.appendChild(ghost);
-    return ghost;
-  }
-
   update(list: HTMLElement, at: Point, client: Point) {
-    if (this.ghost) this.ghost.style.transform = `translate(${client.x - this.grab.x}px, ${client.y - this.grab.y}px)`;
+    this.carry.follow(client);
     const site = this.site();
     const layout = site.layout();
-    const moving = new Set(this.moving);
+    const moving = new Set(this.carry.ids);
     const places = placesOf(
       list,
       rowsOf(list, site.ids()).filter((el) => !moving.has(el.dataset.id!)),
@@ -154,15 +93,14 @@ class MoveDrag implements Drag {
   }
 
   drop() {
-    this.site().drop(this.moving, this.before);
+    this.site().drop(this.carry.ids, this.before);
   }
 
   cancel() {}
 
   end() {
     this.line?.remove();
-    this.ghost?.remove();
-    for (const el of this.dimmed) delete el.dataset.dragging;
+    this.carry.end();
   }
 }
 

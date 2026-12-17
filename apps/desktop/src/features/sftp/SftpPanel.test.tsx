@@ -94,7 +94,7 @@ vi.mock("@/lib/dropPoint", () => ({ isDropInside: () => true }));
 // first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
-const { ConfirmHost } = await import("@hatoba/ui");
+const { ConfirmHost, ToastHost } = await import("@hatoba/ui");
 const { useApp } = await import("@/app/store");
 const { useTransfers } = await import("@/session/transfers");
 const { t } = await import("@/i18n");
@@ -127,6 +127,8 @@ beforeEach(() => {
   backend.made = [];
   useApp.setState({ phase: "unlocked" });
   useTransfers.setState({ items: [] });
+  // jsdom lays nothing out, so a drag finds no folder under the pointer unless a test puts one there.
+  document.elementFromPoint = () => null;
 });
 afterEach(() => {
   act(() => unmount?.());
@@ -143,6 +145,7 @@ async function render(sessionId = "s1") {
       <>
         <SftpPanel tabId="tab" sessionId={sessionId} hostName="web" active />
         <ConfirmHost />
+        <ToastHost />
       </>,
     ),
   );
@@ -417,18 +420,30 @@ function layOut(host: HTMLElement, height = 400) {
   return list;
 }
 
-async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+function pointerEvent(type: string, y: number, keys: MouseEventInit = {}) {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 200, clientY: y, ...keys });
   Object.defineProperty(e, "pointerId", { value: 1 });
-  await act(async () => void target.dispatchEvent(e));
+  return e;
+}
+
+async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+  await act(async () => void target.dispatchEvent(pointerEvent(type, y, keys)));
+}
+
+/** Lets go at `y` with the click on `on` that a browser sends in the same task, before the drag's swallow of it
+    times out. */
+async function release(on: Element, y: number, keys: MouseEventInit = {}) {
+  await act(async () => {
+    window.dispatchEvent(pointerEvent("pointerup", y));
+    on.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys }));
+  });
 }
 
 /** Presses `from` at `y`, drags to `to`, and lets go with the click that follows. */
 async function drawBox(from: Element, y: number, to: number, keys: MouseEventInit = {}) {
   await pointer(from, "pointerdown", y, keys);
   await pointer(window, "pointermove", to);
-  await pointer(window, "pointerup", to);
-  await act(async () => void from.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys })));
+  await release(from, to, keys);
   await settle();
 }
 
@@ -454,8 +469,7 @@ describe("SftpPanel selection box", () => {
     await pointer(window, "pointermove", 90);
     expect(selectedNames(host)).toEqual(["src", "a.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).not.toBeNull();
-    await pointer(window, "pointerup", 90);
-    await act(async () => list.click());
+    await release(list, 90);
     await settle();
     expect(selectedNames(host)).toEqual(["src", "a.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
@@ -464,16 +478,17 @@ describe("SftpPanel selection box", () => {
     await drawBox(besideName(host, 2), 120, 80);
     expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
 
-    // A press on a name is left for dragging the file: it draws no box, and its release beside the row, which
-    // clicks the list, keeps the selection.
+    // A press on a name drags the file instead: it draws no box, the row it carries becomes the selection, and its
+    // release beside the row, which clicks the list, keeps that.
     const name = rowsOf(host)[0].querySelector("i + span")!;
     await act(async () => void name.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
     await pointer(name, "pointerdown", 50);
     await pointer(window, "pointermove", 150);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
-    await pointer(window, "pointerup", 150);
-    await act(async () => list.click());
-    expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
+    await release(list, 150);
+    expect(selectedNames(host)).toEqual(["src"]);
+    await clickRow(host, 1);
+    await clickRow(host, 2, { shiftKey: true });
     await drawBox(name, 50, 150);
     expect(selectedNames(host)).toEqual(["src"]);
 
@@ -520,8 +535,7 @@ describe("SftpPanel selection box", () => {
     expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
     await pointer(window, "pointermove", 60);
-    await pointer(window, "pointerup", 60);
-    await act(async () => list.click());
+    await release(list, 60);
     await settle();
     expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
     // The range still runs from the row clicked first.
@@ -557,6 +571,117 @@ describe("SftpPanel selection box", () => {
     } finally {
       useApp.setState({ info });
     }
+  });
+});
+
+describe("SftpPanel moving files", () => {
+  const absent = (paths: string[]) => async (path: string) =>
+    paths.includes(path) ? null : { is_dir: true, size: 0, modified: 1000 };
+
+  beforeEach(() => {
+    backend.list.mockImplementation(async (dir) =>
+      dir === home ? [...folders("src", "test"), ...files("a.log", "b.log")] : [],
+    );
+    backend.stat.mockImplementation(absent([`${src}/a.log`, `${src}/b.log`, "/home/src"]));
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+  afterEach(() => {
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+  });
+
+  /** Puts `target` under the pointer, wherever it is. */
+  const under = (target: Element | null) => {
+    document.elementFromPoint = () => target;
+  };
+  const nameOf = (host: HTMLElement, index: number) => rowsOf(host)[index].querySelector("i + span")!;
+  const ghost = () => document.querySelector("body > [data-stack]");
+
+  it("moves the selected files onto the folder they are let go on", async () => {
+    const host = await render();
+    layOut(host);
+    await clickRow(host, 2);
+    await clickRow(host, 3, { ctrlKey: true });
+    const folder = rowsOf(host)[0];
+
+    await pointer(nameOf(host, 3), "pointerdown", 150);
+    under(folder);
+    await pointer(window, "pointermove", 60);
+    expect(folder.hasAttribute("data-drop-target")).toBe(true);
+    expect(host.querySelectorAll("[data-dragging]")).toHaveLength(2);
+    expect(ghost()?.textContent).toContain("2");
+    await pointer(window, "pointerup", 60);
+    await settle();
+
+    expect(backend.renamed).toEqual([`${home}/a.log -> ${src}/a.log`, `${home}/b.log -> ${src}/b.log`]);
+    expect(ghost()).toBeNull();
+    expect(host.querySelector("[data-dragging], [data-drop-target]")).toBeNull();
+  });
+
+  it("carries a row from outside the selection alone, into a folder in the path bar", async () => {
+    const host = await render();
+    layOut(host);
+    await clickRow(host, 2);
+    await pointer(nameOf(host, 0), "pointerdown", 50);
+    // Not into itself, nor onto a file.
+    under(rowsOf(host)[0]);
+    await pointer(window, "pointermove", 60);
+    expect(selectedNames(host)).toEqual(["src"]);
+    expect(host.querySelector("[data-drop-target]")).toBeNull();
+    under(rowsOf(host)[2]);
+    await pointer(window, "pointermove", 110);
+    expect(host.querySelector("[data-drop-target]")).toBeNull();
+
+    const parent = [...host.querySelectorAll("button")].find((el) => el.textContent === "home")!;
+    under(parent);
+    await pointer(window, "pointermove", 0);
+    expect(parent.hasAttribute("data-drop-target")).toBe(true);
+    await pointer(window, "pointerup", 0);
+    await settle();
+    expect(backend.renamed).toEqual([`${home}/src -> /home/src`]);
+  });
+
+  it("leaves a name the folder already has where it is, and says so", async () => {
+    backend.stat.mockImplementation(absent(["/b.log"]));
+    const host = await render();
+    layOut(host);
+    await clickRow(host, 2);
+    await clickRow(host, 3, { ctrlKey: true });
+    await pointer(nameOf(host, 2), "pointerdown", 120);
+    under([...host.querySelectorAll("button")].find((el) => el.textContent === "/")!);
+    await pointer(window, "pointermove", 0);
+    await pointer(window, "pointerup", 0);
+    await settle();
+
+    expect(backend.renamed).toEqual([`${home}/b.log -> /b.log`]);
+    expect(document.body.textContent).toContain(t("sftp.move.taken", { name: "a.log", folder: "/" }));
+  });
+
+  it("takes no folder from outside the panel", async () => {
+    const host = await render();
+    layOut(host);
+    const elsewhere = document.createElement("div");
+    elsewhere.setAttribute("data-drop", "/tmp");
+    document.body.append(elsewhere);
+    await pointer(nameOf(host, 2), "pointerdown", 120);
+    under(elsewhere);
+    await pointer(window, "pointermove", 60);
+    await pointer(window, "pointerup", 60);
+    await settle();
+    elsewhere.remove();
+    expect(backend.renamed).toEqual([]);
+  });
+
+  it("moves nothing after Escape", async () => {
+    const host = await render();
+    const list = layOut(host);
+    await pointer(nameOf(host, 2), "pointerdown", 120);
+    under(rowsOf(host)[0]);
+    await pointer(window, "pointermove", 60);
+    await press(list, "Escape");
+    expect(ghost()).toBeNull();
+    await pointer(window, "pointerup", 60);
+    await settle();
+    expect(backend.renamed).toEqual([]);
   });
 });
 

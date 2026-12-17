@@ -29,7 +29,7 @@ import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
-import { boxDrag, focusListOnPress, useListPointer, type BoxSite, type DragFor } from "@/lib/listPointer";
+import { boxDrag, focusListOnPress, useListPointer, type DragFor } from "@/lib/listPointer";
 import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
@@ -38,7 +38,8 @@ import { browseDirectory } from "./directory";
 import { EditList } from "./EditList";
 import { fileIcon } from "./fileIcon";
 import { pickDownloadFolder, pickSavePath, pickUploadFiles } from "./native";
-import { joinPath, parentPath } from "./paths";
+import { FileDrag, type FileSite } from "./fileDrag";
+import { baseName, joinPath, parentPath } from "./paths";
 import { TransferList } from "./TransferList";
 import { useFileDrop } from "./useFileDrop";
 import s from "./SftpPanel.module.css";
@@ -123,11 +124,17 @@ function tooltip(e: FileEntry): string {
 }
 
 /**
- * As in Finder's and Explorer's list views, a box starts beside a row's icon and name, which are where a file is
- * dragged from. A message's text stays selectable.
+ * As in Finder's and Explorer's list views, a press on a row's icon or name drags the file, and one beside them draws a
+ * box. A press with a modifier key leaves the name to a click, and a message's text stays selectable.
  */
-const boxFromRows: DragFor<BoxSite> = (e, list, site) =>
-  (e.target as Element).closest(`.${s.name}, .${s.nameCell} > i, .${s.message}`) ? null : boxDrag(e, list, site);
+const dragFromRows: DragFor<FileSite> = (e, list, site) => {
+  const target = e.target as Element;
+  if (target.closest(`.${s.message}`)) return null;
+  if (!target.closest(`.${s.name}, .${s.nameCell} > i`)) return boxDrag(e, list, site);
+  const row = target.closest<HTMLElement>('[role="option"][data-id]');
+  const modified = e.shiftKey || e.altKey || e.ctrlKey || e.metaKey;
+  return row && !modified ? new FileDrag(site, row, e) : null;
+};
 
 function revealRow(list: Element, index: number) {
   list.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
@@ -342,6 +349,23 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     directory.current?.changed(parentPath(list[0].path));
   };
 
+  /** A name `into` already has is left where it is: SFTP refuses to replace it, with no reason a user could read. */
+  const move = async (paths: string[], into: string) => {
+    const moving = entries.filter((e) => paths.includes(e.path));
+    if (!cwd || moving.length === 0) return;
+    const taken: string[] = [];
+    const results = await Promise.allSettled(
+      moving.map(async (e) => {
+        const to = joinPath(into, e.name);
+        if (await api.sftp_stat(sessionId, to)) taken.push(e.name);
+        else await api.sftp_rename(sessionId, e.path, to);
+      }),
+    );
+    if (taken.length > 0) toast(t("sftp.move.taken", { name: taken[0], folder: baseName(into) }), "error");
+    failOnAny(results);
+    directory.current?.changed(cwd);
+  };
+
   const copyPath = async (path: string) => {
     try {
       await writeClipboard(path);
@@ -388,8 +412,11 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         anchor.current = from;
         setSelected(paths);
       },
+      folder: () => cwd,
+      panel: () => rootRef.current,
+      move: (paths, into) => void move(paths, into),
     },
-    boxFromRows,
+    dragFromRows,
   );
 
   const showMenu = (e: MouseEvent, entry: FileEntry | null) => {
@@ -558,6 +585,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           className={s.back}
           disabled={!cwd || cwd === "/"}
           onClick={() => cwd && directory.current?.open(parentPath(cwd))}
+          data-drop={cwd && cwd !== "/" ? parentPath(cwd) : undefined}
         />
         {cwd && <Breadcrumbs path={cwd} onOpen={(path) => directory.current?.open(path)} />}
         <div className={s.grow} />
@@ -676,6 +704,7 @@ const FileRow = memo(function FileRow({
     <div
       role="option"
       data-id={entry.path}
+      data-drop={entry.is_dir ? entry.path : undefined}
       data-index={index}
       aria-selected={selected}
       className={cx(s.row, selected && s.rowSelected)}
@@ -744,7 +773,7 @@ function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): voi
         {name}
       </span>
     ) : (
-      <button key={i} type="button" className={s.crumb} onClick={() => onOpen(to)}>
+      <button key={i} type="button" className={s.crumb} onClick={() => onOpen(to)} data-drop={to}>
         {name}
       </button>
     );
@@ -762,7 +791,7 @@ function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): voi
           (names.length === 0 ? (
             <span className={s.crumbHere}>/</span>
           ) : (
-            <button type="button" className={s.crumb} onClick={() => onOpen("/")}>
+            <button type="button" className={s.crumb} onClick={() => onOpen("/")} data-drop="/">
               /
             </button>
           ))}

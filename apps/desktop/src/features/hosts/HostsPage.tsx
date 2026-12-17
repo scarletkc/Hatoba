@@ -472,7 +472,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     },
     pick,
     drop: (moving, before) => live.current.moveTo(moving, before),
-    classes: { line: s.dropLine, ghost: s.dragGhost, count: s.dragCount },
+    classes: { line: s.dropLine },
   });
 
   // One call for the whole selection. Its change event reloads the list, also after a failure

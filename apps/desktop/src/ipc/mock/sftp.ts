@@ -91,32 +91,46 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
     return tid;
   };
 
+  // Renames move entries, so a file dragged into a folder shows there. Each folder's own entries are listed until
+  // something leaves it.
+  const listed = new Map<string, FileEntry[]>();
+  const listing = (dir: string): FileEntry[] => {
+    const known = listed.get(dir);
+    if (known) return known;
+    const entries: FileEntry[] =
+      dir === "/srv/api"
+        ? D.API_FILES
+        : dir === "/home/deploy"
+          ? D.HOME_FILES
+          : [
+              {
+                name: "README",
+                path: `${dir.replace(/\/$/, "")}/README`,
+                is_dir: false,
+                is_symlink: false,
+                size: 120,
+                modified: Date.now(),
+                permissions: "-rw-r--r--",
+              },
+            ];
+    listed.set(dir, entries);
+    return entries;
+  };
+  const parentOf = (path: string) => path.slice(0, Math.max(1, path.lastIndexOf("/")));
+  const DIR_STAT = { is_dir: true, size: 0, modified: MOCK_DIR_MODIFIED };
+
   return {
     startTransfer,
     sftp_home: async () => "/srv/api",
-    sftp_stat: async () => ({ is_dir: true, size: 0, modified: MOCK_DIR_MODIFIED }),
+    sftp_stat: async (_sid, path) => {
+      // A folder that has been listed exists, wherever it is.
+      if (path === "/" || listed.has(path)) return DIR_STAT;
+      const entry = listing(parentOf(path)).find((e) => e.path === path);
+      return entry ? { is_dir: entry.is_dir, size: entry.size, modified: entry.modified } : null;
+    },
     sftp_list: async (_sid, path) => {
       await delay(120);
-      const entries: FileEntry[] =
-        path === "/srv/api"
-          ? D.API_FILES
-          : path === "/home/deploy"
-            ? D.HOME_FILES
-            : [
-                {
-                  name: "README",
-                  path: `${path.replace(/\/$/, "")}/README`,
-                  is_dir: false,
-                  is_symlink: false,
-                  size: 120,
-                  modified: Date.now(),
-                  permissions: "-rw-r--r--",
-                },
-              ];
-      return {
-        entries,
-        stat: { is_dir: true, size: 0, modified: MOCK_DIR_MODIFIED },
-      };
+      return { entries: listing(path), stat: DIR_STAT };
     },
     sftp_download: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),
     sftp_download_into: async (sid, remote) => startTransfer(sid, null, remote.split("/").pop() ?? remote, 18_400_000),
@@ -124,7 +138,17 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
       const name = local.split(/[\\/]/).pop() ?? local;
       return startTransfer(sid, `${dir.replace(/\/$/, "")}/${name}`, name, 61_600_000);
     },
-    sftp_rename: async () => {},
+    sftp_rename: async (_sid, from, to) => {
+      const source = listing(parentOf(from));
+      const entry = source.find((e) => e.path === from);
+      if (!entry) return;
+      listed.set(
+        parentOf(from),
+        source.filter((e) => e !== entry),
+      );
+      const into = parentOf(to);
+      listed.set(into, [...listing(into), { ...entry, name: to.slice(to.lastIndexOf("/") + 1), path: to }]);
+    },
     sftp_remove: async () => {},
     sftp_mkdir: async () => {},
     transfer_cancel: async (tid) => {
