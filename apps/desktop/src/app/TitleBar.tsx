@@ -80,35 +80,14 @@ export function TitleBar() {
   );
 }
 
-/** The session or page on show. */
+/** The session on show. A page has a heading of its own, which the title row would only repeat. */
 function ViewTitle() {
-  const t = useT();
   const session = useTabs((st) =>
     st.active === "home" ? null : (st.tabs.find((tab) => tab.id === st.active)?.title ?? null),
   );
-  const page = useApp((st) => st.page.kind);
-  let title = session;
-  if (title === null) {
-    switch (page) {
-      case "hosts":
-      case "host-edit":
-      case "telnet-edit":
-        title = t("hosts.title");
-        break;
-      case "forwards":
-        title = t("sidebar.forwards");
-        break;
-      case "keys":
-        title = t("sidebar.keys");
-        break;
-      case "sync":
-        title = t("sidebar.sync");
-        break;
-    }
-  }
   return (
     <div className={s.title} data-tauri-drag-region>
-      {title}
+      {session}
     </div>
   );
 }
