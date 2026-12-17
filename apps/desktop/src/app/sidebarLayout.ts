@@ -4,7 +4,7 @@ import { CONTENT_MIN, PANEL_MIN } from "@/features/ai/panelSize";
 import { useApp } from "./store";
 
 export const SIDEBAR_DEFAULT_WIDTH = 200;
-export const SIDEBAR_MIN_WIDTH = 180;
+export const SIDEBAR_MIN_WIDTH = 200;
 export const SIDEBAR_MAX_WIDTH = 320;
 /**
  * Past the narrowest width the edge holds still until the pointer is this far from the sidebar's

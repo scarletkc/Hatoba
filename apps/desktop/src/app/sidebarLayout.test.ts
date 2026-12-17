@@ -28,7 +28,7 @@ const at = (pointer: number, widest = 320) => edgeDrag(pointer, left, offset, wi
 describe("edgeDrag", () => {
   it("follows the pointer, keeping where the edge was grabbed", () => {
     expect(at(left + 250 + offset)).toEqual({ width: 250, cursor: "col-resize" });
-    expect(at(left + 200.4 + offset)).toEqual({ width: 200, cursor: "col-resize" });
+    expect(at(left + 220.4 + offset)).toEqual({ width: 220, cursor: "col-resize" });
   });
 
   it("holds at the narrowest width with a one-way cursor until the snap point", () => {
