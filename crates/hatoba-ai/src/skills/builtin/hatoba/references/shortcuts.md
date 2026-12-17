@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K, Ctrl+C and so on). The few exceptions are Ctrl+Tab, Ctrl+,, the zoom keys (below), and Ctrl+K and Alt+← / Alt+→ while focus is outside the terminal. On macOS the shortcuts use ⌘. If the user's platform is unknown, give both columns. Resting the pointer on an icon button shows its name and, if it has one, its shortcut.
+On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K, Ctrl+C and so on). The few exceptions are Ctrl+Tab, Ctrl+,, the zoom keys (below), and Ctrl+K and Alt+← / Alt+→ while focus is outside the terminal. On macOS the shortcuts use ⌘. If the user's platform is unknown, give both columns. Resting the pointer on an icon button shows its name and, if it has one, its shortcut, except on the sidebar toggle while the sidebar is hidden and on maximize on Windows.
 
 ## App shortcuts
 

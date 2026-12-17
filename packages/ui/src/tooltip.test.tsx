@@ -41,17 +41,18 @@ const button = (name: string) => document.querySelector<HTMLButtonElement>(`[dat
 const tooltip = () => document.querySelector('[role="tooltip"]');
 
 /** React makes pointerenter and pointerleave out of the pointerover and pointerout the browser sends. */
-function pointer(type: string, target: Element, pointerType = "mouse") {
+function pointer(type: string, target: Element, pointerType = "mouse", from: Element = document.body) {
   const out = type === "pointerover" || type === "pointerout";
-  const e = new MouseEvent(type, { bubbles: true, cancelable: true, relatedTarget: out ? document.body : null });
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, relatedTarget: out ? from : null });
   Object.defineProperty(e, "pointerType", { value: pointerType });
   act(() => {
     target.dispatchEvent(e);
   });
 }
 
-const enter = (target: Element, pointerType?: string) => pointer("pointerover", target, pointerType);
-const leave = (target: Element) => pointer("pointerout", target);
+const enter = (target: Element, pointerType?: string, from?: Element) =>
+  pointer("pointerover", target, pointerType, from);
+const leave = (target: Element, to?: Element) => pointer("pointerout", target, "mouse", to);
 const wait = (ms: number) =>
   act(() => {
     vi.advanceTimersByTime(ms);
@@ -244,6 +245,51 @@ describe("Tooltip", () => {
     enter(button("add"));
     wait(TOOLTIP_DELAY);
     expect(tooltip()?.textContent).toBe("Add");
+  });
+
+  it("shows the one of a control inside another, and the outer one again beside it", () => {
+    render(
+      <Tooltip label="Sync">
+        <button type="button" data-name="sync">
+          <span>Sync</span>
+          <Tooltip label="Working">
+            <span data-name="activity" role="img" />
+          </Tooltip>
+        </button>
+      </Tooltip>,
+    );
+    const shown = () => [...document.querySelectorAll('[role="tooltip"]')].map((el) => el.textContent);
+    enter(button("sync"));
+    wait(TOOLTIP_DELAY);
+    expect(shown()).toEqual(["Sync"]);
+
+    leave(button("sync"), button("activity"));
+    enter(button("activity"), "mouse", button("sync"));
+    expect(shown()).toEqual(["Working"]);
+    wait(TOOLTIP_DELAY);
+    expect(shown()).toEqual(["Working"]);
+
+    leave(button("activity"), button("sync"));
+    enter(button("sync"), "mouse", button("activity"));
+    expect(shown()).toEqual(["Sync"]);
+  });
+
+  it("takes away the copy still fading out when the app locks", async () => {
+    const fading = { effect: { getComputedTiming: () => ({ endTime: 140 }) }, finished: new Promise(() => {}) };
+    const getAnimations = vi.fn(() => [fading]);
+    Object.defineProperty(HTMLElement.prototype, "getAnimations", { value: getAnimations, configurable: true });
+    try {
+      render(<Lock />);
+      enter(button("lock"));
+      wait(TOOLTIP_DELAY);
+      leave(button("lock"));
+      await act(async () => {});
+      expect(document.querySelector("[data-closing]")?.textContent).toBe("LockCtrl+Shift+L");
+      act(() => setOverlaysLocked(true));
+      expect(document.querySelector("[data-closing]")).toBeNull();
+    } finally {
+      delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+    }
   });
 
   it("keeps the control's own pointer handlers", () => {

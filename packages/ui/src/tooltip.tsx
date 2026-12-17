@@ -32,14 +32,27 @@ const warmUp = () => {
   warmUntil = Date.now() + TOOLTIP_SKIP;
 };
 
+/**
+ * The tooltip on screen. A control inside another hears the pointer arrive before the outer one
+ * hears it leave its own part, so the inner one puts this away as it shows.
+ */
+let current: { owner: object; hide: () => void } | null = null;
+
 interface TriggerProps {
   title?: string;
+  "data-tooltip"?: string;
   "aria-label"?: string;
   "aria-description"?: string;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
 }
+
+/** On a control with a tooltip of its own inside `anchor`, which shows in place of the anchor's. */
+const onInner = (anchor: HTMLElement, target: EventTarget | null) => {
+  const trigger = target instanceof Element ? target.closest("[data-tooltip]") : null;
+  return trigger !== null && trigger !== anchor && anchor.contains(trigger);
+};
 
 interface Hover {
   anchor: HTMLElement;
@@ -57,7 +70,8 @@ interface Hover {
  * Its child is a single element that passes pointer handlers on to the control. As with a title, the
  * label and shortcut name a child without an `aria-label` and describe one with an `aria-label` of
  * its own, so give a control with text of its own an `aria-label`. A control whose menu is open
- * shows none, which would cover the menu.
+ * shows none, which would cover the menu, and over a control inside it with a tooltip of its own,
+ * that one shows instead.
  */
 export function Tooltip({
   label,
@@ -80,22 +94,37 @@ export function Tooltip({
   const shown = !!hover?.shown && !off;
   const shownRef = useRef(shown);
   shownRef.current = shown;
+  const inner = useRef(false);
+  const self = useRef({});
 
   /** `skip`: the next tooltip shows at once, as when the pointer moves on to another control. */
   const leave = useCallback((skip: boolean) => {
     clearTimeout(timer.current);
     if (skip && shownRef.current) warmUp();
+    inner.current = false;
     setHover(null);
+  }, []);
+
+  /** The pointer is on the anchor itself, or on a control inside it that has a tooltip of its own. */
+  const rest = useCallback((anchor: HTMLElement, onInnerTrigger: boolean) => {
+    clearTimeout(timer.current);
+    inner.current = onInnerTrigger;
+    if (onInnerTrigger) {
+      if (shownRef.current) warmUp();
+      setHover({ anchor, shown: false, instant: false });
+      return;
+    }
+    if (current && current.owner !== self.current) current.hide();
+    const now = warm();
+    setHover({ anchor, shown: now, instant: now });
+    if (!now) timer.current = setTimeout(() => setHover((h) => h && { ...h, shown: true }), TOOLTIP_DELAY);
   }, []);
 
   const enter = (e: PointerEvent<HTMLElement>) => {
     const anchor = e.currentTarget;
     if (e.pointerType !== "mouse" || off) return;
     if (anchor.hasAttribute("aria-haspopup") && anchor.getAttribute("aria-expanded") === "true") return;
-    const now = warm();
-    clearTimeout(timer.current);
-    setHover({ anchor, shown: now, instant: now });
-    if (!now) timer.current = setTimeout(() => setHover((h) => h && { ...h, shown: true }), TOOLTIP_DELAY);
+    rest(anchor, onInner(anchor, e.nativeEvent.target));
   };
 
   useEffect(() => {
@@ -104,13 +133,31 @@ export function Tooltip({
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  useEffect(() => {
+    if (!shown) return;
+    const entry = {
+      owner: self.current,
+      hide: () => {
+        clearTimeout(timer.current);
+        warmUp();
+        setHover((h) => h && { ...h, shown: false });
+      },
+    };
+    current = entry;
+    return () => {
+      if (current === entry) current = null;
+    };
+  }, [shown]);
+
   const anchor = hover?.anchor;
   useEffect(() => {
     if (!anchor) return;
     // A control that turns disabled under the pointer may hear no more pointer events (WebKit), so the
     // pointer arriving anywhere else counts as leaving it.
     const onOver = (e: globalThis.PointerEvent) => {
-      if (!(e.target instanceof Node && anchor.contains(e.target))) leave(true);
+      if (!(e.target instanceof Node && anchor.contains(e.target))) return leave(true);
+      const now = onInner(anchor, e.target);
+      if (now !== inner.current) rest(anchor, now);
     };
     const onLeaveWindow = () => leave(true);
     // Keys act as they would without the tooltip: Escape still closes what it closes.
@@ -127,7 +174,7 @@ export function Tooltip({
       window.removeEventListener("wheel", onAway, { capture: true });
       window.removeEventListener("blur", onAway);
     };
-  }, [anchor, leave]);
+  }, [anchor, leave, rest]);
 
   const own = children.props;
   const name = own["aria-label"];
@@ -139,6 +186,7 @@ export function Tooltip({
       {cloneElement(children, {
         // Not the title of a row it sits in, which the browser would show too.
         title: "",
+        "data-tooltip": "",
         "aria-label": name ?? text,
         "aria-description": own["aria-description"] ?? description,
         onPointerEnter: (e: PointerEvent<HTMLElement>) => {

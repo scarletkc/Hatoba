@@ -13,6 +13,14 @@ export const useLockStore = create<{ locked: boolean }>(() => ({ locked: false }
 
 export const useOverlaysLocked = () => useLockStore((st) => st.locked);
 
+// Copies still fading out, which go at once when the app locks.
+const ghosts = new Set<HTMLElement>();
+useLockStore.subscribe(({ locked }) => {
+  if (!locked) return;
+  for (const ghost of ghosts) ghost.remove();
+  ghosts.clear();
+});
+
 const LAYER_ROLES = new Set(["dialog", "alertdialog", "menu", "listbox", "status", "tooltip"]);
 
 /**
@@ -46,12 +54,17 @@ export function useExitAnimation(ref: RefObject<HTMLElement | null>, shown = tru
           if (LAYER_ROLES.has(el.getAttribute("role") ?? "")) el.removeAttribute("role");
         ghost.setAttribute("data-closing", "");
         parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
+        ghosts.add(ghost);
+        const done = () => {
+          ghost.remove();
+          ghosts.delete(ghost);
+        };
         // Not the ones that loop, such as a spinner inside it: they never finish.
         const animations = ghost
           .getAnimations({ subtree: true })
           .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
-        if (!animations.length) ghost.remove();
-        else void Promise.allSettled(animations.map((a) => a.finished)).then(() => ghost.remove());
+        if (!animations.length) done();
+        else void Promise.allSettled(animations.map((a) => a.finished)).then(done);
       });
     };
   }, [ref, shown]);
