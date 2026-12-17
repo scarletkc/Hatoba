@@ -61,23 +61,26 @@ interface SidebarState {
   dragWidth: number | null;
   /** The window has no room for it beside the content, so it is folded away; the prefs don't change. */
   narrow: boolean;
-  /** Shown over the content while narrow, from the toggle. */
+  /** Shown over the content from the toggle while narrow, or after a press in a peek. */
   overlay: boolean;
+  /** Shown over the content while the pointer rests on the toggle or on the sidebar itself. */
+  peek: boolean;
 }
 
-export const useSidebar = create<SidebarState>(() => ({ dragWidth: null, narrow: false, overlay: false }));
+export const useSidebar = create<SidebarState>(() => ({ dragWidth: null, narrow: false, overlay: false, peek: false }));
 
 export type SidebarMode = "inline" | "overlay" | "hidden";
 
+export function sidebarMode(collapsed: boolean, st: SidebarState): SidebarMode {
+  if (st.dragWidth === 0) return "hidden";
+  if (st.dragWidth !== null) return "inline";
+  if (!st.narrow && !collapsed) return "inline";
+  return st.overlay || st.peek ? "overlay" : "hidden";
+}
+
 export function useSidebarMode(): SidebarMode {
   const collapsed = useApp((st) => st.prefs.sidebar_collapsed);
-  const dragWidth = useSidebar((st) => st.dragWidth);
-  const narrow = useSidebar((st) => st.narrow);
-  const overlay = useSidebar((st) => st.overlay);
-  if (dragWidth === 0) return "hidden";
-  if (dragWidth !== null) return "inline";
-  if (narrow) return overlay ? "overlay" : "hidden";
-  return collapsed ? "hidden" : "inline";
+  return useSidebar((st) => sidebarMode(collapsed, st));
 }
 
 export function useSidebarWidth(): number {
@@ -93,14 +96,59 @@ export function saveSidebar(patch: { sidebar_width?: number; sidebar_collapsed?:
   void app.setPrefs(next).catch(() => {});
 }
 
-/** The title row's toggle: over the content while the window is narrow, else in its place. */
+/** The title row's toggle: over the content while the window is narrow, else in its place. A peek stays. */
 export function toggleSidebar() {
+  clearPeekTimer();
   const { narrow, overlay } = useSidebar.getState();
+  useSidebar.setState({ peek: false });
   if (narrow) useSidebar.setState({ overlay: !overlay });
-  else saveSidebar({ sidebar_collapsed: !useApp.getState().prefs.sidebar_collapsed });
+  else if (useApp.getState().prefs.sidebar_collapsed) {
+    useSidebar.setState({ overlay: false });
+    saveSidebar({ sidebar_collapsed: false });
+  } else saveSidebar({ sidebar_collapsed: true });
 }
 
-export const closeSidebarOverlay = () => useSidebar.setState({ overlay: false });
+export function closeSidebarOverlay() {
+  clearPeekTimer();
+  useSidebar.setState({ overlay: false, peek: false });
+}
+
+/** Long enough that passing over the toggle on the way to Back shows nothing. */
+const PEEK_OPEN_DELAY = 150;
+/** Long enough to cross the gap between the toggle and the sidebar below it. */
+const PEEK_CLOSE_DELAY = 300;
+let peekTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearPeekTimer() {
+  clearTimeout(peekTimer);
+  peekTimer = undefined;
+}
+
+/** The pointer came onto the toggle: a hidden sidebar shows over the content, as in Notion and Arc. */
+export function peekFromToggle() {
+  clearPeekTimer();
+  const st = useSidebar.getState();
+  if (st.peek || sidebarMode(useApp.getState().prefs.sidebar_collapsed, st) !== "hidden") return;
+  peekTimer = setTimeout(() => useSidebar.setState({ peek: true }), PEEK_OPEN_DELAY);
+}
+
+/** The pointer came onto the peeking sidebar, or back onto the toggle. */
+export const holdPeek = clearPeekTimer;
+
+/** The pointer left the toggle or the sidebar. */
+export function leavePeek() {
+  clearPeekTimer();
+  if (useSidebar.getState().peek) peekTimer = setTimeout(() => useSidebar.setState({ peek: false }), PEEK_CLOSE_DELAY);
+}
+
+/**
+ * A press in the peek keeps it until a press outside or Escape, as the toggle's overlay: a menu it
+ * opens is outside it, and so is a drag that leaves it.
+ */
+export function keepPeek() {
+  clearPeekTimer();
+  if (useSidebar.getState().peek) useSidebar.setState({ peek: false, overlay: true });
+}
 
 /** Folds the sidebar away while `frame` (the window's element) has no room for it, AI panel included. */
 export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
@@ -114,7 +162,7 @@ export function useSidebarAutoFold(frame: RefObject<HTMLElement | null>) {
       if (useSidebar.getState().dragWidth !== null) return;
       const { narrow } = useSidebar.getState();
       const fits = sidebarFits(el.clientWidth, width, aiOpen, narrow);
-      if (fits === narrow) useSidebar.setState({ narrow: !fits, overlay: false });
+      if (fits === narrow) useSidebar.setState({ narrow: !fits, overlay: false, peek: false });
     };
     check();
     if (typeof ResizeObserver === "undefined") return;

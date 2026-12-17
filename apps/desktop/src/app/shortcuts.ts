@@ -3,20 +3,37 @@ import { focusOwner } from "@hatoba/ui";
 import type { Platform } from "@/lib/platform";
 
 export type ShortcutAction =
-  "search" | "newTab" | "newLocal" | "closeTab" | "nextTab" | "prevTab" | "settings" | "lock" | "aiPanel";
+  | "search"
+  | "newTab"
+  | "newLocal"
+  | "closeTab"
+  | "nextTab"
+  | "prevTab"
+  | "settings"
+  | "lock"
+  | "aiPanel"
+  | "sidebar"
+  | "back"
+  | "forward";
 
 /**
  * On Windows/Linux every app shortcut uses Ctrl+Shift so that plain Ctrl+letter always reaches the
  * remote shell (Ctrl+L, Ctrl+W, Ctrl+K…). Exceptions are Ctrl+Tab, Ctrl+, and Ctrl+K while focus is
  * outside the terminal. On macOS ⌘K likewise searches hosts only outside the terminal; inside it
- * clears the terminal (session.ts).
+ * clears the terminal (session.ts). Alt+← and Alt+→ go back and forward only outside the terminal, as
+ * shells move by words with them.
  */
 export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: boolean): ShortcutAction | null {
   const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   if (platform === "macos") {
     if (e.ctrlKey && key === "Tab") return e.shiftKey ? "prevTab" : "nextTab";
     if (e.ctrlKey && e.shiftKey && !e.metaKey && !e.altKey && e.code === "Backquote") return "newLocal";
+    // ⌃⌘S, as Apple's guidelines give Show Sidebar.
+    if (e.ctrlKey && e.metaKey && !e.shiftKey && !e.altKey && e.code === "KeyS") return "sidebar";
     if (!e.metaKey || e.altKey || e.ctrlKey) return null;
+    // By where the keys are, as a layout without brackets on them types them with ⌥.
+    if (e.code === "BracketLeft" && !e.shiftKey) return "back";
+    if (e.code === "BracketRight" && !e.shiftKey) return "forward";
     if (key === "k") return e.shiftKey || !inTerminal ? "search" : null;
     if (key === "t" && !e.shiftKey) return "newTab";
     if (key === "w" && !e.shiftKey) return "closeTab";
@@ -24,6 +41,10 @@ export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: 
     if (key === "l" && !e.shiftKey) return "lock";
     if (key === "a" && e.shiftKey) return "aiPanel";
     return null;
+  }
+  if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && !inTerminal) {
+    if (key === "ArrowLeft") return "back";
+    if (key === "ArrowRight") return "forward";
   }
   if (!e.ctrlKey || e.altKey || e.metaKey) return null;
   if (key === "Tab") return e.shiftKey ? "prevTab" : "nextTab";
@@ -41,6 +62,8 @@ export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: 
         return "lock";
       case "KeyA":
         return "aiPanel";
+      case "KeyS":
+        return "sidebar";
       case "Backquote":
         return "newLocal";
     }

@@ -28,6 +28,14 @@
   z-index: 40;
   background: var(--side-solid);
   box-shadow: var(--shadow-popover);
+  animation: slide-in var(--motion-fast) var(--ease-out);
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
 }
 
 .pages {

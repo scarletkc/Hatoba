@@ -10,6 +10,9 @@ import {
   SIDEBAR_DEFAULT_WIDTH,
   closeSidebarOverlay,
   edgeDrag,
+  holdPeek,
+  keepPeek,
+  leavePeek,
   saveSidebar,
   useSidebar,
   useSidebarMode,
@@ -77,7 +80,14 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
   );
 
   return (
-    <nav ref={root} className={cx(st.sidebar, mode === "overlay" ? st.overlay : st.inline)} aria-label="Hatoba">
+    <nav
+      ref={root}
+      className={cx(st.sidebar, mode === "overlay" ? st.overlay : st.inline)}
+      aria-label="Hatoba"
+      onPointerEnter={holdPeek}
+      onPointerLeave={leavePeek}
+      onPointerDownCapture={keepPeek}
+    >
       <div className={st.pages}>
         {pageRow("hosts", "hard-drives", t("hosts.title"), { kind: "hosts", group: null })}
         {pageRow("forwards", "arrows-left-right", t("sidebar.forwards"), { kind: "forwards", hostId: null })}

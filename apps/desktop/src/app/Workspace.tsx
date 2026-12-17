@@ -17,11 +17,12 @@ import { api } from "@/ipc/api";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
 import { closeSessionTab, openLocalTerminal } from "@/session/connect";
 import { startForwardListeners } from "@/session/forwards";
+import { goBack, goForward } from "./history";
 import { useLaunches } from "./launch";
 import { LoadFailed } from "./LoadFailed";
 import { useShortcuts, type ShortcutAction } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
-import { useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
+import { toggleSidebar, useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
 import { StarPrompt } from "./StarPrompt";
 import { useApp, type Page } from "./store";
 import { useTabs } from "./tabs";
@@ -154,6 +155,15 @@ function Main() {
         break;
       case "aiPanel":
         toggleAiPanel();
+        break;
+      case "sidebar":
+        toggleSidebar();
+        break;
+      case "back":
+        goBack();
+        break;
+      case "forward":
+        goForward();
         break;
     }
   }, []);

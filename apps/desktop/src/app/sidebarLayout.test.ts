@@ -1,9 +1,24 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
-const { SIDEBAR_MIN_WIDTH, SIDEBAR_SNAP, edgeDrag, sidebarFits, widestFitting } = await import("./sidebarLayout");
+const {
+  SIDEBAR_MIN_WIDTH,
+  SIDEBAR_SNAP,
+  closeSidebarOverlay,
+  edgeDrag,
+  holdPeek,
+  keepPeek,
+  leavePeek,
+  peekFromToggle,
+  sidebarFits,
+  sidebarMode,
+  toggleSidebar,
+  useSidebar,
+  widestFitting,
+} = await import("./sidebarLayout");
+const { useApp } = await import("./store");
 
 // A sidebar whose left edge is at x = 20 (Linux's margin around a floating window), grabbed 2 px right of its edge.
 const left = 20;
@@ -51,5 +66,81 @@ describe("sidebarFits", () => {
     expect(widestFitting(1100, true)).toBe(320);
     expect(widestFitting(1000, true)).toBe(220);
     expect(widestFitting(860, true)).toBe(SIDEBAR_MIN_WIDTH);
+  });
+});
+
+describe("peeking from the toggle", () => {
+  const mode = () => sidebarMode(useApp.getState().prefs.sidebar_collapsed, useSidebar.getState());
+  const collapse = (sidebar_collapsed: boolean) =>
+    useApp.setState({ prefs: { ...useApp.getState().prefs, sidebar_collapsed } });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useSidebar.setState({ dragWidth: null, narrow: false, overlay: false, peek: false });
+    collapse(true);
+  });
+  afterEach(() => {
+    closeSidebarOverlay();
+    vi.useRealTimers();
+  });
+
+  it("shows a hidden sidebar over the content after a moment on the toggle, and not when passing over it", () => {
+    peekFromToggle();
+    leavePeek();
+    vi.advanceTimersByTime(1000);
+    expect(mode()).toBe("hidden");
+
+    peekFromToggle();
+    vi.advanceTimersByTime(149);
+    expect(mode()).toBe("hidden");
+    vi.advanceTimersByTime(1);
+    expect(mode()).toBe("overlay");
+  });
+
+  it("stays while the pointer crosses from the toggle onto the sidebar, and goes once it leaves both", () => {
+    peekFromToggle();
+    vi.advanceTimersByTime(150);
+    leavePeek();
+    vi.advanceTimersByTime(200);
+    holdPeek();
+    vi.advanceTimersByTime(1000);
+    expect(mode()).toBe("overlay");
+    leavePeek();
+    vi.advanceTimersByTime(300);
+    expect(mode()).toBe("hidden");
+  });
+
+  it("is kept by a press in it until the overlay closes", () => {
+    peekFromToggle();
+    vi.advanceTimersByTime(150);
+    keepPeek();
+    leavePeek();
+    vi.advanceTimersByTime(1000);
+    expect(mode()).toBe("overlay");
+    closeSidebarOverlay();
+    expect(mode()).toBe("hidden");
+  });
+
+  it("does nothing while the sidebar is in its place", () => {
+    collapse(false);
+    peekFromToggle();
+    vi.advanceTimersByTime(1000);
+    expect(useSidebar.getState().peek).toBe(false);
+    expect(mode()).toBe("inline");
+  });
+
+  it("puts the sidebar back in its place on a click, or keeps it over a narrow window", () => {
+    peekFromToggle();
+    vi.advanceTimersByTime(150);
+    toggleSidebar();
+    expect(mode()).toBe("inline");
+
+    useSidebar.setState({ narrow: true });
+    peekFromToggle();
+    vi.advanceTimersByTime(150);
+    toggleSidebar();
+    leavePeek();
+    vi.advanceTimersByTime(1000);
+    expect(useSidebar.getState()).toMatchObject({ overlay: true, peek: false });
   });
 });

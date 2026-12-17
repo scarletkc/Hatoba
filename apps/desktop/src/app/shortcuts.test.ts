@@ -36,6 +36,24 @@ describe("matchShortcut", () => {
     expect(matchShortcut(key({ key: "`", code: "Backquote", ctrlKey: true }), "windows", true)).toBeNull();
   });
 
+  it("shows or hides the sidebar with Ctrl+Shift+S, ⌃⌘S on macOS", () => {
+    expect(matchShortcut(key({ key: "S", code: "KeyS", ctrlKey: true, shiftKey: true }), "windows", true)).toBe(
+      "sidebar",
+    );
+    expect(matchShortcut(key({ key: "s", code: "KeyS", ctrlKey: true, metaKey: true }), "macos", true)).toBe("sidebar");
+    expect(matchShortcut(key({ key: "s", code: "KeyS", metaKey: true }), "macos", false)).toBeNull();
+  });
+
+  it("goes back and forward with Alt+arrows outside the terminal, ⌘[ and ⌘] on macOS", () => {
+    expect(matchShortcut(key({ key: "ArrowLeft", altKey: true }), "windows", false)).toBe("back");
+    expect(matchShortcut(key({ key: "ArrowRight", altKey: true }), "linux", false)).toBe("forward");
+    expect(matchShortcut(key({ key: "ArrowLeft", altKey: true }), "windows", true)).toBeNull();
+    expect(matchShortcut(key({ key: "ArrowLeft", altKey: true, shiftKey: true }), "windows", false)).toBeNull();
+    expect(matchShortcut(key({ key: "[", code: "BracketLeft", metaKey: true }), "macos", true)).toBe("back");
+    expect(matchShortcut(key({ key: "]", code: "BracketRight", metaKey: true }), "macos", true)).toBe("forward");
+    expect(matchShortcut(key({ key: "ArrowLeft", altKey: true }), "macos", false)).toBeNull();
+  });
+
   it("leaves plain Ctrl+letter to the terminal", () => {
     for (const k of ["l", "w", "k", "c", "v", "t", "a"]) {
       expect(matchShortcut(key({ key: k, ctrlKey: true }), "windows", true)).toBeNull();

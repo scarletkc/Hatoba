@@ -1,9 +1,10 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, PointerEvent } from "react";
 import { Icon } from "@hatoba/ui";
 import { AiPanelButton } from "@/features/ai/AiPanelButton";
 import { useT } from "@/i18n";
+import { shortcutLabel } from "@/lib/platform";
 import { canGoBack, canGoForward, goBack, goForward, useHistory } from "./history";
-import { toggleSidebar, useSidebarMode } from "./sidebarLayout";
+import { leavePeek, peekFromToggle, toggleSidebar, useSidebar, useSidebarMode } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
 import { WindowControls } from "./WindowChrome";
@@ -12,13 +13,25 @@ import s from "./TitleBar.module.css";
 // A press leaves the focus where it is, in the terminal or a page's field.
 const keepFocus = (e: MouseEvent) => e.preventDefault();
 
+// A tap would show the peek just before it toggles.
+const peekOnHover = (e: PointerEvent) => {
+  if (e.pointerType === "mouse") peekFromToggle();
+};
+
 /** Tauri drags the window only from an element that has data-tauri-drag-region itself, not from its children. */
 export function TitleBar() {
   const t = useT();
+  const platform = useApp((st) => st.info.platform);
   const sidebar = useSidebarMode();
+  // A peek is only a preview: the toggle still shows the sidebar for good.
+  const peek = useSidebar((st) => st.peek);
+  const shown = sidebar !== "hidden" && !peek;
   const back = useHistory(canGoBack);
   const forward = useHistory(canGoForward);
-  const sidebarLabel = t(sidebar === "hidden" ? "sidebar.show" : "sidebar.hide");
+  const hint = (label: string, win: string, mac: string) => `${label} (${shortcutLabel(platform, win, mac)})`;
+  const sidebarLabel = hint(t(shown ? "sidebar.hide" : "sidebar.show"), "Ctrl+Shift+S", "⌃⌘S");
+  const backLabel = hint(t("nav.back"), "Alt+←", "⌘[");
+  const forwardLabel = hint(t("nav.forward"), "Alt+→", "⌘]");
   return (
     <div className={s.bar} data-sidebar={sidebar} data-tauri-drag-region>
       <div className={s.nav} data-tauri-drag-region>
@@ -27,10 +40,12 @@ export function TitleBar() {
           className={s.navButton}
           title={sidebarLabel}
           aria-label={sidebarLabel}
-          aria-expanded={sidebar !== "hidden"}
+          aria-expanded={shown}
           // The overlay closes on a press outside it, but not on this one, which closes it itself.
           data-sidebar-toggle
           onMouseDown={keepFocus}
+          onPointerEnter={peekOnHover}
+          onPointerLeave={leavePeek}
           onClick={toggleSidebar}
         >
           <Icon name="sidebar-simple" size={18} />
@@ -38,8 +53,8 @@ export function TitleBar() {
         <button
           type="button"
           className={s.navButton}
-          title={t("nav.back")}
-          aria-label={t("nav.back")}
+          title={backLabel}
+          aria-label={backLabel}
           disabled={!back}
           onMouseDown={keepFocus}
           onClick={goBack}
@@ -49,8 +64,8 @@ export function TitleBar() {
         <button
           type="button"
           className={s.navButton}
-          title={t("nav.forward")}
-          aria-label={t("nav.forward")}
+          title={forwardLabel}
+          aria-label={forwardLabel}
           disabled={!forward}
           onMouseDown={keepFocus}
           onClick={goForward}

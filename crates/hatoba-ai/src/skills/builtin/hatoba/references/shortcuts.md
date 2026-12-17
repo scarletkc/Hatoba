@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K, Ctrl+C and so on). The few exceptions are Ctrl+Tab, Ctrl+,, the zoom keys (below) and Ctrl+K while focus is outside the terminal. On macOS the shortcuts use ⌘. If the user's platform is unknown, give both columns.
+On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K, Ctrl+C and so on). The few exceptions are Ctrl+Tab, Ctrl+,, the zoom keys (below), and Ctrl+K and Alt+← / Alt+→ while focus is outside the terminal. On macOS the shortcuts use ⌘. If the user's platform is unknown, give both columns.
 
 ## App shortcuts
 
@@ -14,6 +14,8 @@ On Windows and Linux every app shortcut uses Ctrl+Shift, so that plain Ctrl+lett
 | Open Settings | Ctrl+, | ⌘, |
 | Lock the vault | Ctrl+Shift+L | ⌘L |
 | Show or hide the AI panel | Ctrl+Shift+A | ⌘⇧A |
+| Show or hide the sidebar | Ctrl+Shift+S | ⌃⌘S |
+| Back / Forward through the pages and sessions viewed | Alt+← / Alt+→ when the terminal does not have focus (in the terminal they reach the shell) | ⌘[ / ⌘] |
 
 Other labels: **Connect to Host**, **Close Session**, **Show AI Panel**, **Hide AI Panel**, **Search hosts or ssh user@host**.
 
@@ -57,4 +59,4 @@ The default sizes are 100% for the window and 13 px for the terminal and the AI 
 
 ## Not available
 
-There are no user-defined shortcuts, no shortcut to switch to session number N, and none for **Back** and **Forward**.
+There are no user-defined shortcuts and no shortcut to switch to session number N.
