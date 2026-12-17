@@ -313,7 +313,7 @@ Each change is one D1 batch, which D1 runs as a transaction: it first sets `meta
 
 `seq` increases monotonically across the vault but may have gaps (a conflicting attempt also uses up a seq). The client relies only on it increasing.
 
-D1 direct mode writes the same tables without the Worker, assigning `seq` inside each `INSERT` or `UPDATE` statement and catching `meta.seq` up after the push. Both modes allocate the next `seq` the same way, so devices on the two modes can share one database without two changes getting the same `seq`. A change that shares its `seq` with another one can still be missed by a device whose pull cursor already passed that number; turning sync off and on again on that device resets its cursor, and the next sync pulls every item again.
+D1 direct mode writes the same tables without the Worker, assigning `seq` inside each `INSERT` or `UPDATE` statement and catching `meta.seq` up at the end of each batch. Both modes allocate the next `seq` the same way, so devices on the two modes can share one database without two changes getting the same `seq`. A change that shares its `seq` with another one can still be missed by a device whose pull cursor already passed that number; turning sync off and on again on that device resets its cursor, and the next sync pulls every item again.
 
 #### PUT /v1/vault/password
 

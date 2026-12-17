@@ -1,6 +1,7 @@
 //! Kept sealed on this device and never synced.
 
 use hatoba_core::LOCAL_SHELL_OWNER_PREFIX;
+use hatoba_core::vault::is_valid_id;
 use tauri::State;
 
 use crate::error::{AppError, AppResult};
@@ -11,7 +12,7 @@ const MAX_SHELL_ID_CHARS: usize = 200;
 fn check_owner(owner: &str) -> AppResult<()> {
     let plausible = match owner.strip_prefix(LOCAL_SHELL_OWNER_PREFIX) {
         Some(shell) => (1..=MAX_SHELL_ID_CHARS).contains(&shell.chars().count()),
-        None => is_item_id(owner),
+        None => is_valid_id(owner),
     };
     if plausible {
         Ok(())
@@ -21,14 +22,6 @@ fn check_owner(owner: &str) -> AppResult<()> {
             "name a saved host by its id, or a local shell as local:<shell id>",
         ))
     }
-}
-
-/// An item id as the sync Worker accepts them: 1 to 64 ASCII letters, digits, `-` and `_`.
-fn is_item_id(id: &str) -> bool {
-    (1..=64).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id (`LocalShellView.id`).

@@ -280,14 +280,19 @@ impl<'a> ImportStage<'a> {
                 }
                 Item::Proxy(p) => {
                     proxies_by_endpoint
-                        .entry((p.kind, p.address.to_lowercase(), p.port, p.username.clone()))
+                        .entry((
+                            p.kind,
+                            p.address.to_ascii_lowercase(),
+                            p.port,
+                            p.username.clone(),
+                        ))
                         .or_default()
                         .push(ProxySlot::Existing(id.to_owned()));
                 }
                 Item::Host(h) => {
                     hosts_by_name.insert(h.name.to_lowercase(), id.to_owned());
                     hosts_by_endpoint
-                        .entry((h.address.to_lowercase(), h.port))
+                        .entry((h.address.to_ascii_lowercase(), h.port))
                         .or_default()
                         .push(HostSlot {
                             id: id.to_owned(),
@@ -400,7 +405,7 @@ impl<'a> ImportStage<'a> {
         };
         let key = (
             proxy.kind,
-            address.to_lowercase(),
+            address.to_ascii_lowercase(),
             proxy.port,
             username.to_owned(),
         );
@@ -449,7 +454,7 @@ impl<'a> ImportStage<'a> {
                 .insert(host.name.to_lowercase(), id.clone());
         }
         self.hosts_by_endpoint
-            .entry((host.address.to_lowercase(), host.port))
+            .entry((host.address.to_ascii_lowercase(), host.port))
             .or_default()
             .push(HostSlot {
                 id: id.clone(),
@@ -463,7 +468,7 @@ impl<'a> ImportStage<'a> {
     fn set_staged_jump(&mut self, idx: usize, jump_id: String) {
         let (id, host) = &mut self.staged_hosts[idx];
         host.jump_host_id = Some(jump_id.clone());
-        let key = (host.address.to_lowercase(), host.port);
+        let key = (host.address.to_ascii_lowercase(), host.port);
         if let Some(slots) = self.hosts_by_endpoint.get_mut(&key)
             && let Some(slot) = slots.iter_mut().find(|s| s.id == *id)
         {
@@ -482,7 +487,7 @@ impl<'a> ImportStage<'a> {
         let mut previous: Option<String> = None;
         for gateway in list {
             let key = (
-                gateway.address.to_lowercase(),
+                gateway.address.to_ascii_lowercase(),
                 gateway.port,
                 gateway.username.clone(),
                 previous.clone(),
@@ -493,7 +498,7 @@ impl<'a> ImportStage<'a> {
             }
             let existing = self
                 .hosts_by_endpoint
-                .get(&(gateway.address.to_lowercase(), gateway.port))
+                .get(&(gateway.address.to_ascii_lowercase(), gateway.port))
                 .and_then(|slots| {
                     slots.iter().find(|s| {
                         gateway.username.as_ref().is_none_or(|u| *u == s.username)

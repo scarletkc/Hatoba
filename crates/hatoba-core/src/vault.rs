@@ -121,7 +121,7 @@ pub(crate) fn next_updated_at(previous: Option<&ItemRow>, now: i64) -> i64 {
 }
 
 /// Item, device and Cloudflare identifiers: `[A-Za-z0-9_-]{1,64}`.
-pub(crate) fn is_valid_id(id: &str) -> bool {
+pub fn is_valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
