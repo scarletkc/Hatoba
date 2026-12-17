@@ -7,7 +7,7 @@ export const PROBE_INTERVAL_MS = 60_000;
 /** The list is ordered, so the top comes first. */
 export const PROBE_LIMIT = 200;
 
-export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean): Record<string, boolean> {
+export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, active = true): Record<string, boolean> {
   const unlocked = useApp((st) => st.phase === "unlocked");
   const [probe, setProbe] = useState<Record<string, boolean>>({});
   const probeKey = useMemo(
@@ -19,13 +19,15 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean): R
         .join(","),
     [hosts],
   );
-  const active = enabled && unlocked && !!probeKey;
+  const canProbe = enabled && unlocked && !!probeKey;
+  const running = canProbe && active;
 
   useEffect(() => {
-    if (!active) {
+    if (!canProbe) {
       setProbe((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       return;
     }
+    if (!running) return;
     const ids = probeKey.split(",");
     const allowed = new Set(ids);
     let cancelled = false;
@@ -84,7 +86,7 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean): R
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [probeKey, active]);
+  }, [probeKey, canProbe, running]);
 
   return probe;
 }
