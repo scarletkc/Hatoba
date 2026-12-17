@@ -143,7 +143,10 @@ function useOverlayDismiss(root: RefObject<HTMLElement | null>, overlay: boolean
         return;
       e.preventDefault();
       e.stopPropagation();
+      // The focused row goes with the sidebar, which would leave the focus nowhere.
+      const inside = root.current?.contains(document.activeElement);
       closeSidebarOverlay();
+      if (inside) document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
     };
     window.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey, true);

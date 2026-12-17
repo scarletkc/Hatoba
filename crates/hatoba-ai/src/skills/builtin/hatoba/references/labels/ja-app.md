@@ -297,6 +297,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Hide AI Panel | AI パネルを隠す |
 | Search hosts or ssh user@host | ホストを検索、または ssh user@host |
 | Right-Click in Terminal | ターミナルでの右クリック |
+| Back | 戻る |
+| Forward | 進む |
 
 ### Zoom
 
@@ -307,10 +309,3 @@ The labels that these files name in English, as the interface shows them in Japa
 | AI Panel | AI パネル |
 | Text Size | 文字サイズ |
 | Zoom | ズーム |
-
-### Not available
-
-| en | ja |
-|---|---|
-| Back | 戻る |
-| Forward | 進む |

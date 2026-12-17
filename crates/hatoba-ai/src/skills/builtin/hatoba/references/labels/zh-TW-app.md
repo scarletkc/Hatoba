@@ -297,6 +297,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Hide AI Panel | 隱藏 AI 面板 |
 | Search hosts or ssh user@host | 搜尋主機或 ssh user@host |
 | Right-Click in Terminal | 終端機中的右鍵 |
+| Back | 上一頁 |
+| Forward | 下一頁 |
 
 ### Zoom
 
@@ -307,10 +309,3 @@ The labels that these files name in English, as the interface shows them in Trad
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |
 | Zoom | 縮放 |
-
-### Not available
-
-| en | zh-TW |
-|---|---|
-| Back | 上一頁 |
-| Forward | 下一頁 |
