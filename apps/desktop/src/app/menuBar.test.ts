@@ -4,8 +4,6 @@ import type { AppMenuEntry } from "@/ipc/types";
 // Only the builder is under test, not the hook that reads the app's state.
 vi.mock("./store", () => ({ useApp: Object.assign(() => null, { getState: () => ({}) }) }));
 vi.mock("./sidebarLayout", () => ({ useSidebarShown: () => true }));
-vi.mock("./tabs", () => ({ useTabs: () => false }));
-vi.mock("./history", () => ({ useHistory: () => false, canGoBack: () => false, canGoForward: () => false }));
 
 import { keyAction, menuBar, type MenuBarState } from "./menuBar";
 

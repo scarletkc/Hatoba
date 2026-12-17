@@ -235,6 +235,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Star | スターを付ける |
 | Update to v{version} | v{version} にアップデート |
 | Menu | メニュー |
+| Help | ヘルプ |
 | Hatoba v{version} is available. | 新しいバージョン v{version} があります。 |
 | Copy Command | コマンドをコピー |
 | Installed with Scoop. Update it with {command}. | Scoop でインストールされています。{command} でアップデートしてください。 |

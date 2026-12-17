@@ -1,13 +1,12 @@
 import { useEffect } from "react";
+import { create } from "zustand";
 import { translate, useT, type Locale } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AppMenuAction, AppMenuEntry, AppMenuInput, StandardMenuItem } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
-import { canGoBack, canGoForward, useHistory } from "./history";
 import { matchShortcut, matchZoom, type ShortcutAction, type ZoomAction } from "./shortcuts";
 import { useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
-import { useTabs } from "./tabs";
 import { useOfferedUpdate, useUpdate } from "./update";
 
 /** The menu items that do what a shortcut does. */
@@ -88,7 +87,7 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
         title: t("appMenu.file"),
         role: null,
         entries: [
-          action("new_tab", t("sidebar.newSession")),
+          action("new_tab", t("tabs.hosts")),
           action("new_local", t("appMenu.newLocal")),
           SEPARATOR,
           action("close_tab", t("tabs.close"), st.unlocked && !st.onHome),
@@ -151,6 +150,12 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
   };
 }
 
+/**
+ * Where the user is, for Close Session, Back and Forward. The workspace fills it in, so that the
+ * lock screen's code doesn't take in the sessions' and the history's.
+ */
+export const useMenuBarPlace = create(() => ({ onHome: true, back: false, forward: false }));
+
 /** The menu item that a key of Hatoba's stands for, if any. */
 export function keyAction(e: KeyboardEvent): AppMenuAction | null {
   const command = matchShortcut(e, "macos", true);
@@ -174,9 +179,7 @@ export function useMenuBar() {
   const installing = useUpdate((st) => st.install !== null);
   const sidebarShown = useSidebarShown();
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
-  const onHome = useTabs((st) => st.active === "home");
-  const back = useHistory(canGoBack);
-  const forward = useHistory(canGoForward);
+  const { onHome, back, forward } = useMenuBarPlace();
   useEffect(() => {
     if (platform !== "macos") return;
     const state = { unlocked, onHome, back, forward, update, installing, sidebarShown, aiOpen };

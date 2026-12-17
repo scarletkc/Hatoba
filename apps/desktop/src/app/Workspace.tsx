@@ -15,7 +15,9 @@ import { api } from "@/ipc/api";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
 import { startForwardListeners } from "@/session/forwards";
 import { useLaunches } from "./launch";
+import { canGoBack, canGoForward, useHistory } from "./history";
 import { LoadFailed } from "./LoadFailed";
+import { useMenuBarPlace } from "./menuBar";
 import { runCommand } from "./commands";
 import { useShortcuts } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
@@ -32,6 +34,16 @@ const aiPanel = lazyModule(() => import("@/features/ai/AiPanel"));
 const settings = lazyModule(() => import("@/features/settings/SettingsWindow"));
 const syncPage = lazyModule(() => import("@/features/sync/SyncPage"));
 
+/** Tells the menu bar whether there is a session to close and a page to go back or forward to. */
+function useFeedMenuBar() {
+  const onHome = useTabs((st) => st.active === "home");
+  const back = useHistory(canGoBack);
+  const forward = useHistory(canGoForward);
+  useEffect(() => {
+    useMenuBarPlace.setState({ onHome, back, forward });
+  }, [onHome, back, forward]);
+}
+
 /** Awaited with the workspace's code, so a panel left open shows with the first frame. */
 export async function warm() {
   if (useApp.getState().prefs.ai_panel_open) await aiPanel.load().catch(() => {});
@@ -47,6 +59,7 @@ export function WorkspaceMain() {
   const unlocked = phase === "unlocked";
 
   useAiLifecycle();
+  useFeedMenuBar();
   useActivityPing(unlocked);
   useAutoUpdateCheck(unlocked);
   useLaunches(unlocked);

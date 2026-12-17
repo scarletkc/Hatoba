@@ -42,7 +42,7 @@ export function AppMenuButton() {
       kind: "submenu",
       label: t("appMenu.file"),
       entries: [
-        item("new_tab", t("sidebar.newSession"), "Ctrl+Shift+T"),
+        item("new_tab", t("tabs.hosts"), "Ctrl+Shift+T"),
         item("new_local", t("appMenu.newLocal"), "Ctrl+Shift+`"),
         SEPARATOR,
         item("close_tab", t("tabs.close"), "Ctrl+Shift+W", onHome),
