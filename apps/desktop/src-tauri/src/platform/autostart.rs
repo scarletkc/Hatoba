@@ -101,7 +101,38 @@ fn launchctl_service_disabled(output: &str, label: &str) -> bool {
     false
 }
 
-/// Quotes an executable path for a Freedesktop `.desktop` `Exec=` key per the Desktop Entry spec.
+/// Writes the macOS LaunchAgent plist and clears any prior `launchd` disabled state. If macOS
+/// keeps the agent disabled (for example via System Settings Login Items), removes the unusable
+/// plist and returns an error so the UI reports the failure instead of snapping back silently.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn enable_macos_plist(
+    path: &Path,
+    contents: &str,
+    mut enable_service: impl FnMut(),
+    mut is_disabled: impl FnMut() -> bool,
+) -> AppResult<()> {
+    if is_disabled() {
+        enable_service();
+        if is_disabled() {
+            let _ = remove_if_exists(path);
+            return Err(AppError::internal(
+                "launch at login is disabled in macOS Login Items",
+            ));
+        }
+    }
+    write_if_changed(path, contents)?;
+    if is_disabled() {
+        let _ = remove_if_exists(path);
+        return Err(AppError::internal(
+            "launch at login is disabled in macOS Login Items",
+        ));
+    }
+    Ok(())
+}
+
+/// Quotes an executable path for a Freedesktop `.desktop` `Exec=` key. General string unescaping
+/// runs before `Exec=` quote unescaping (e.g. GLib `GKeyFile`), so `\` becomes `\\\\` and `"`,
+/// `` ` ``, `$` become `\\"`, `` \\` ``, `\\$`.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn desktop_exec_quote(exe: &Path) -> AppResult<String> {
     let exe = exe
@@ -116,8 +147,9 @@ fn desktop_exec_quote(exe: &Path) -> AppResult<String> {
     out.push('"');
     for ch in exe.chars() {
         match ch {
-            '\\' | '"' | '`' | '$' => {
-                out.push('\\');
+            '\\' => out.push_str("\\\\\\\\"),
+            '"' | '`' | '$' => {
+                out.push_str("\\\\");
                 out.push(ch);
             }
             '%' => out.push_str("%%"),
@@ -204,7 +236,7 @@ mod imp {
     use std::process::Command;
 
     use super::{
-        IDENTIFIER, launchctl_service_disabled, macos_plist, remove_if_exists, write_if_changed,
+        IDENTIFIER, enable_macos_plist, launchctl_service_disabled, macos_plist, remove_if_exists,
     };
     use crate::error::{AppError, AppResult};
 
@@ -245,13 +277,17 @@ mod imp {
         if enabled {
             let exe = std::env::current_exe()?;
             let contents = macos_plist(IDENTIFIER, &exe)?;
-            write_if_changed(&path, &contents)?;
-            // Clear a prior `launchctl disable` override if present; macOS System Settings BTM
-            // blocks still win and will be reflected by the follow-up `is_enabled` read.
             let target = format!("{}/{IDENTIFIER}", gui_domain());
-            let _ = Command::new("/bin/launchctl")
-                .args(["enable", &target])
-                .status();
+            enable_macos_plist(
+                &path,
+                &contents,
+                || {
+                    let _ = Command::new("/bin/launchctl")
+                        .args(["enable", &target])
+                        .status();
+                },
+                is_launchd_disabled,
+            )?;
         } else {
             remove_if_exists(&path)?;
         }
@@ -409,11 +445,50 @@ mod tests {
     }
 
     #[test]
+    fn macos_enable_errors_and_removes_plist_when_launchd_stays_disabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.hatoba.desktop.plist");
+        let contents = macos_plist(
+            "app.hatoba.desktop",
+            Path::new("/Applications/Hatoba.app/Contents/MacOS/Hatoba"),
+        )
+        .unwrap();
+
+        let err = enable_macos_plist(&path, &contents, || {}, || true);
+        assert!(err.is_err());
+        assert!(!path.exists());
+
+        // An existing unusable plist is also cleaned up when enabling stays blocked.
+        std::fs::write(&path, &contents).unwrap();
+        let err = enable_macos_plist(&path, &contents, || {}, || true);
+        assert!(err.is_err());
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn macos_enable_clears_disabled_state_and_writes_plist() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("app.hatoba.desktop.plist");
+        let contents = macos_plist(
+            "app.hatoba.desktop",
+            Path::new("/Applications/Hatoba.app/Contents/MacOS/Hatoba"),
+        )
+        .unwrap();
+
+        let disabled = std::cell::Cell::new(true);
+        enable_macos_plist(&path, &contents, || disabled.set(false), || disabled.get()).unwrap();
+        assert!(!disabled.get());
+        assert!(path.is_file());
+    }
+
+    #[test]
     fn linux_desktop_entry_quotes_and_escapes_exec_path() {
-        let entry =
-            linux_desktop_entry(Path::new(r#"/opt/My Apps/Hatoba $100% "dev"/hatoba"#)).unwrap();
+        let entry = linux_desktop_entry(Path::new(r#"/opt/My Apps/Hatoba $100% "dev" `x`\hatoba"#))
+            .unwrap();
         assert!(entry.starts_with("[Desktop Entry]\n"));
-        assert!(entry.contains(r#"Exec="/opt/My Apps/Hatoba \$100%% \"dev\"/hatoba""#));
+        assert!(
+            entry.contains(r#"Exec="/opt/My Apps/Hatoba \\$100%% \\"dev\\" \\`x\\`\\\\hatoba""#)
+        );
         assert!(entry.contains("X-GNOME-Autostart-enabled=true\n"));
     }
 
