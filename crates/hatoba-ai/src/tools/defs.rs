@@ -42,7 +42,7 @@ impl ToolPlace {
         if self.local() {
             "on this computer"
         } else {
-            "on the tab's host"
+            "on the session's host"
         }
     }
 
@@ -79,7 +79,7 @@ fn tool(name: &str, description: String, input_schema: Value) -> ToolDef {
 fn read_terminal_tool() -> ToolDef {
     tool(
         READ_TERMINAL,
-        "Read the terminal tab's last `lines` lines, counted back from the last line with \
+        "Read the terminal's last `lines` lines, counted back from the last line with \
          text across the visible screen and the scrollback, as plain text with soft-wrapped \
          lines joined, with how many lines the terminal has in all and whether the alternate \
          screen (vim, htop, less and so on) is active. \
@@ -110,7 +110,7 @@ fn read_terminal_tool() -> ToolDef {
 fn run_command_tool(place: ToolPlace) -> ToolDef {
     let (runs, apart, shared) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
-            "Run a shell command on a new exec channel of the tab's SSH connection",
+            "Run a shell command on a new exec channel of the host's SSH connection",
             "The channel has no PTY",
             "working directory, environment variables or sudo session",
         ),
@@ -141,7 +141,7 @@ fn run_command_tool(place: ToolPlace) -> ToolDef {
                 "command": {
                     "type": "string",
                     "description": if place.local() {
-                        "The command line, run by the terminal tab's shell."
+                        "The command line, run by the terminal's shell."
                     } else {
                         "The command line, run by the user's login shell on the host."
                     }
@@ -173,13 +173,13 @@ fn run_command_tool(place: ToolPlace) -> ToolDef {
 fn send_input_tool(telnet: bool) -> ToolDef {
     let (into, goes_to) = if telnet {
         (
-            "the terminal tab",
+            "the terminal",
             "The text goes to the device's command line, as the user's typing does, and can \
              answer its prompts.",
         )
     } else {
         (
-            "the terminal tab's shell",
+            "the terminal's shell",
             "The text goes to the shell itself, so commands use its working directory, \
              environment and sudo session, and can be interactive or ask for input. A command \
              started this way keeps running in the shell when the turn stops.",
@@ -334,7 +334,7 @@ fn write_file_tool(place: ToolPlace) -> ToolDef {
 fn grep_tool(place: ToolPlace) -> ToolDef {
     let (searched, translated, needs_rg, skipped, sudo) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
-            "on the tab's host for lines that match a regular expression, on a separate exec \
+            "on the session's host for lines that match a regular expression, on a separate exec \
              channel: with rg where the host has it, and with find and grep -E otherwise",
             "; for grep -E, Hatoba translates it",
             "; it needs rg, and so do Unicode classes such as \\p{L} and inline flags other \
@@ -458,7 +458,7 @@ fn grep_tool(place: ToolPlace) -> ToolDef {
 fn glob_tool(place: ToolPlace) -> ToolDef {
     let (found, absolute, skipped, sudo) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
-            "on the tab's host by a glob pattern, with find on a separate exec channel",
+            "on the session's host by a glob pattern, with find on a separate exec channel",
             "one that starts with / matches absolute paths whatever `path` is, such as \
              /etc/nginx/**/*.conf",
             ".git directories are skipped, and so are /proc, /sys, /dev and /run when it \
