@@ -133,14 +133,14 @@
   background: linear-gradient(var(--sel), var(--sel)), var(--side-solid);
 }
 
-/* 10px from the icon, as the pages' labels. */
+/* 8px from the icon, as the pages' labels. */
 .label {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: baseline;
   gap: var(--space-4);
-  margin-left: 4px;
+  margin-left: 2px;
   white-space: nowrap;
 }
 
@@ -186,7 +186,7 @@
 }
 
 .empty {
-  gap: 10px;
+  gap: var(--space-8);
   color: var(--fg3);
 }
 
