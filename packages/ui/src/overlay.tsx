@@ -502,6 +502,20 @@ const modalStack: number[] = [];
 /** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
 const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
 
+function mountModalPortal(seq: number, el: HTMLDivElement) {
+  if (el.isConnected && modalPortals.some((entry) => entry.el === el)) return;
+  const existing = modalPortals.findIndex((entry) => entry.el === el);
+  if (existing >= 0) modalPortals.splice(existing, 1);
+  const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
+  if (insertAt < 0) {
+    modalPortals.push({ seq, el });
+    document.body.appendChild(el);
+  } else {
+    document.body.insertBefore(el, modalPortals[insertAt].el);
+    modalPortals.splice(insertAt, 0, { seq, el });
+  }
+}
+
 export function Modal({
   children,
   onClose,
@@ -520,6 +534,8 @@ export function Modal({
   const seqRef = useRef<number | null>(null);
   seqRef.current ??= ++modalSeq;
   const [portalEl] = useState(() => document.createElement("div"));
+  // Connect before commit so React's autoFocus on portal children targets a connected element.
+  mountModalPortal(seqRef.current, portalEl);
   const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
@@ -530,15 +546,7 @@ export function Modal({
   closeRef.current = onClose;
   useExitAnimation(ref, !locked);
   useLayoutEffect(() => {
-    const seq = seqRef.current!;
-    const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
-    if (insertAt < 0) {
-      modalPortals.push({ seq, el: portalEl });
-      document.body.appendChild(portalEl);
-    } else {
-      document.body.insertBefore(portalEl, modalPortals[insertAt].el);
-      modalPortals.splice(insertAt, 0, { seq, el: portalEl });
-    }
+    mountModalPortal(seqRef.current!, portalEl);
     return () => {
       const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
       if (idx >= 0) modalPortals.splice(idx, 1);

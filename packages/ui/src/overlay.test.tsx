@@ -48,6 +48,18 @@ describe("Modal", () => {
     expect(document.activeElement?.textContent).toBe("First");
   });
 
+  it("honors autoFocus on a control inside Modal instead of falling back to the first button", () => {
+    render(
+      <Modal>
+        <button type="button">Discard</button>
+        <button type="button" autoFocus>
+          Upload
+        </button>
+      </Modal>,
+    );
+    expect(document.activeElement?.textContent).toBe("Upload");
+  });
+
   it("skips the unselected tabs of a tablist", () => {
     render(
       <Modal>
