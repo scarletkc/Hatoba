@@ -1,3 +1,4 @@
+import { deepEqual, reuseByKey } from "@/app/data";
 import { useTabs, type TabSource } from "@/app/tabs";
 import {
   connectHost,
@@ -138,42 +139,6 @@ export function isReloadingSlot(slotId: string): boolean {
 function invalidateReload(slotId: string) {
   reloadSeq.set(slotId, (reloadSeq.get(slotId) ?? 0) + 1);
   reloadInFlight.delete(slotId);
-}
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
-  if (Array.isArray(a)) {
-    if (!Array.isArray(b) || a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false;
-    return true;
-  }
-  if (Array.isArray(b)) return false;
-  const ao = a as Record<string, unknown>;
-  const bo = b as Record<string, unknown>;
-  const keys = Object.keys(ao);
-  if (keys.length !== Object.keys(bo).length) return false;
-  for (let i = 0; i < keys.length; i++) {
-    const k = keys[i];
-    if (!Object.prototype.hasOwnProperty.call(bo, k) || !deepEqual(ao[k], bo[k])) return false;
-  }
-  return true;
-}
-
-function reuseByKey<T>(prev: T[], next: T[], keyOf: (item: T) => string): T[] {
-  if (prev.length === 0) return next.length === 0 ? prev : next;
-  const old = new Map(prev.map((item) => [keyOf(item), item]));
-  let same = prev.length === next.length;
-  const merged = next.map((item, i) => {
-    const before = old.get(keyOf(item));
-    if (before && deepEqual(before, item)) {
-      if (prev[i] !== before) same = false;
-      return before;
-    }
-    same = false;
-    return item;
-  });
-  return same ? prev : merged;
 }
 
 export async function reloadSlot(slotId: string) {
