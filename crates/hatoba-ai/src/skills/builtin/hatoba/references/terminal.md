@@ -9,7 +9,7 @@ A local terminal runs a shell of this computer beside the SSH sessions: open one
 - Windows: PowerShell (PowerShell 7, when installed), Windows PowerShell, Command Prompt, Git Bash (when Git for Windows is installed) and each installed WSL distribution. The system default is PowerShell 7, else Windows PowerShell.
 - macOS and Linux: the login shell and the other shells in `/etc/shells`. The system default is the login shell; on macOS it starts as a login shell, as Terminal does.
 
-A local terminal has the same settings, search, links, copy and paste as SSH sessions. Its status bar shows **This Computer** and the shell, and has no resource usage, port forwarding or SFTP. The shell starts in the home directory. Typing `exit` (a shell that exits with status 0) closes the session; a shell that exits with an error leaves it with the exit status and **Restart**, and one that cannot start shows why with **Retry**. **More actions** has **Restart** in place of Reconnect, Disconnect and Edit Host. Locking does not end local shells, unless Settings → Security → **Disconnect all sessions when locked** is on; quitting Hatoba ends them. The AI assistant works there as in an SSH session: see `references/ai-tools.md`.
+A local terminal has the same settings, search, links, copy and paste as SSH sessions. Its status bar shows **This Computer** and the shell, and has no resource usage, port forwarding or SFTP. The shell starts in the home directory. Typing `exit` (a shell that exits with status 0) closes the session; a shell that exits with an error leaves it with the exit status and **Restart**, and one that cannot start shows why with **Retry**. **More Actions** has **Restart** in place of Reconnect, Disconnect and Edit Host. Locking does not end local shells, unless Settings → Security → **Disconnect all sessions when locked** is on; quitting Hatoba ends them. The AI assistant works there as in an SSH session: see `references/ai-tools.md`.
 
 Other labels: **Connect to Host**, **Starting…**, **Running**, **Failed to start**, **Exited**.
 
@@ -28,10 +28,10 @@ For switches, routers and other devices that offer Telnet. **New Host** opens th
 The bar above the terminal shows the connection state, the target `user@host:port`, "via" and the jump host's name when one is used, and the latency in ms once connected. The buttons on the right:
 
 - **Show Resource Usage** turns on the resource usage readout described below. It is enabled only when connected.
-- **Find in terminal** opens the find bar.
+- **Find in Terminal** opens the find bar.
 - **Port Forwarding** (a badge shows how many forwards run) opens the forwards popover; see `references/port-forwarding.md`. It shows only for a host with forwarding rules, and is enabled only when connected.
 - **SFTP** shows or hides the file panel beside the terminal; see `references/sftp.md`. It is enabled only when connected.
-- **More actions** (the … button) opens the menu below.
+- **More Actions** (the … button) opens the menu below.
 
 Other labels: **Connecting…**, **Connected**, **Connection failed**, **Disconnected**, **Show or hide the SFTP file panel**.
 
@@ -52,10 +52,10 @@ Other labels: **Memory**, **Swap**, **No swap**, **Network**, **Disk**, **Readin
 
 ## Menus
 
-**More actions** and the right-click menu share most entries. Right-click shows the menu when **Right-Click in Terminal** is set to **Show context menu** (see Settings below), the default on macOS; elsewhere right-click by default copies the selection, or pastes when nothing is selected. A program that tracks the mouse (vim, tmux) gets the right click itself unless Shift is held. It gets drags too: hold Shift (⌥ on macOS) to select text.
+**More Actions** and the right-click menu share most entries. Right-click shows the menu when **Right-Click in Terminal** is set to **Show context menu** (see Settings below), the default on macOS; elsewhere right-click by default copies the selection, or pastes when nothing is selected. A program that tracks the mouse (vim, tmux) gets the right click itself unless Shift is held. It gets drags too: hold Shift (⌥ on macOS) to select text.
 
 - Right-click menu: Copy, Paste, Select All, Ask AI, Clear Scrollback, Find…
-- **More actions** menu: Reconnect, Disconnect, Copy, Paste, Clear Scrollback, Select All, Find…, Ask AI, Edit Host. A quick connection (see `references/hosts-and-connecting.md`) has **Save as Host** instead of Edit Host.
+- **More Actions** menu: Reconnect, Disconnect, Copy, Paste, Clear Scrollback, Select All, Find…, Ask AI, Edit Host. A quick connection (see `references/hosts-and-connecting.md`) has **Save as Host** instead of Edit Host.
 - **Ask AI** is enabled when text is selected. It opens the AI panel with the selection attached; see `references/ai-attachments.md`.
 
 ## Copy, paste, search and links
@@ -73,7 +73,7 @@ Plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K and so
 - The find bar searches the visible screen and the scrollback. Enter goes to the next match, Shift+Enter to the previous one, Esc closes the bar. It shows "No results" or the position as i/n.
 - HTTP and HTTPS links in the output open in the default browser with Ctrl+click (⌘+click on macOS), including local HTTP services. Other schemes are not opened. A plain click only selects text.
 
-Other labels: **Previous**, **Next**, **Close find**, **Copy if selected, otherwise paste**.
+Other labels: **Previous**, **Next**, **Close Find**, **Copy if selected, otherwise paste**.
 
 ## Command suggestions
 

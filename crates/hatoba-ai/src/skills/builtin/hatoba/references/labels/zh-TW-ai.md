@@ -14,7 +14,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Close AI Panel | 關閉 AI 面板 |
 | Open Settings → AI | 開啟設定 → AI |
 | Ask AI | 詢問 AI |
-| More actions | 更多動作 |
+| More Actions | 更多動作 |
 | Right-Click in Terminal | 終端機中的右鍵 |
 | Show context menu | 顯示選單 |
 

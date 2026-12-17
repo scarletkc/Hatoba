@@ -14,7 +14,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Close AI Panel | 关闭 AI 面板 |
 | Open Settings → AI | 打开设置 → AI |
 | Ask AI | 询问 AI |
-| More actions | 更多操作 |
+| More Actions | 更多操作 |
 | Right-Click in Terminal | 终端中的右键 |
 | Show context menu | 弹出菜单 |
 

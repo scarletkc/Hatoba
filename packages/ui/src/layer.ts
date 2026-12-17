@@ -13,7 +13,7 @@ export const useLockStore = create<{ locked: boolean }>(() => ({ locked: false }
 
 export const useOverlaysLocked = () => useLockStore((st) => st.locked);
 
-const LAYER_ROLES = new Set(["dialog", "alertdialog", "menu", "listbox", "status"]);
+const LAYER_ROLES = new Set(["dialog", "alertdialog", "menu", "listbox", "status", "tooltip"]);
 
 /**
  * Lets an overlay animate out after React has removed it. Overlays unmount the moment their owner
@@ -41,7 +41,7 @@ export function useExitAnimation(ref: RefObject<HTMLElement | null>, shown = tru
         ghost.style.pointerEvents = "none";
         ghost.style.opacity = opacity;
         for (const el of [ghost, ...ghost.querySelectorAll("[id]")]) el.removeAttribute("id");
-        // No longer a layer: code that counts the open dialogs and menus by role passes over it.
+        // No longer a layer: code that looks for the open dialogs, menus or tooltips by role passes over it.
         for (const el of [ghost, ...ghost.querySelectorAll("[role]")])
           if (LAYER_ROLES.has(el.getAttribute("role") ?? "")) el.removeAttribute("role");
         ghost.setAttribute("data-closing", "");

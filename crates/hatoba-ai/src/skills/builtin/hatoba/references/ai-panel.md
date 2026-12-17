@@ -5,7 +5,7 @@ The AI assistant is a chat panel at the right edge of the window, below the titl
 ## Opening the panel
 
 - Click the sparkle button at the right of the title row, or press Ctrl+Shift+A (⌘⇧A on macOS). The close button (×) in the panel header hides it again. The open state and the width are remembered on this device.
-- **Ask AI** in a terminal's right-click menu or **More actions** menu opens the panel on that session with the input focused; the selected text shows as a chip above the input. It is disabled while nothing is selected, and the right-click menu appears only when **Right-Click in Terminal** is set to **Show context menu** (`references/terminal.md`). **Ask AI** on a failed connection's card attaches its diagnostics.
+- **Ask AI** in a terminal's right-click menu or **More Actions** menu opens the panel on that session with the input focused; the selected text shows as a chip above the input. It is disabled while nothing is selected, and the right-click menu appears only when **Right-Click in Terminal** is set to **Show context menu** (`references/terminal.md`). **Ask AI** on a failed connection's card attaches its diagnostics.
 - Drag the panel's left edge to resize it (300 to 900 px); double-click the edge to reset the width.
 - With no provider, the panel says "Add a model provider" with a button that opens Settings → AI. With a provider that has no model, it asks to add a model.
 
