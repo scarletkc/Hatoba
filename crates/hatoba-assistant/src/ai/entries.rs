@@ -144,16 +144,6 @@ impl CachedEntries {
         Ok(Self { entries, stamp })
     }
 
-    pub(super) fn load_from(
-        v: &Vault,
-        conversation_id: &str,
-        entry_id: &str,
-    ) -> AppResult<Self> {
-        let entries = Entries::load_from(v, conversation_id, entry_id)?;
-        let stamp = v.ai_entries_stamp();
-        Ok(Self { entries, stamp })
-    }
-
     pub(super) fn from_parts(entries: Entries, stamp: AiEntriesStamp) -> Self {
         Self { entries, stamp }
     }
@@ -176,30 +166,6 @@ impl CachedEntries {
             return Ok(());
         }
         self.entries = Entries::load(v, conversation_id)?;
-        self.stamp = now;
-        Ok(())
-    }
-
-    /// Like [`Self::sync`], scoped to entries from `entry_id` onward.
-    pub(super) fn sync_from(
-        &mut self,
-        v: &Vault,
-        conversation_id: &str,
-        entry_id: &str,
-    ) -> AppResult<()> {
-        let now = v.ai_entries_stamp();
-        if now == self.stamp {
-            return Ok(());
-        }
-        if now.rewrite_version == self.stamp.rewrite_version
-            && let Some(cursor) = self.entries.ids.last()
-        {
-            let added = Entries::load_after(v, conversation_id, cursor)?;
-            self.entries.extend(added);
-            self.stamp = now;
-            return Ok(());
-        }
-        self.entries = Entries::load_from(v, conversation_id, entry_id)?;
         self.stamp = now;
         Ok(())
     }

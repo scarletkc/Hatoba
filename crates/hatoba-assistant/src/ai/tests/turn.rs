@@ -223,3 +223,157 @@ async fn an_unknown_model_is_an_error_of_the_turn() {
         .await;
     assert_eq!(empty.err().unwrap().field.as_deref(), Some("text"));
 }
+
+#[tokio::test]
+async fn consecutive_all_duplicate_tool_call_id_responses_stop_at_three() {
+    let dup = || {
+        calls(&[
+            ("dup_0", "read_terminal", json!({})),
+            ("dup_0", "read_terminal", json!({})),
+        ])
+    };
+    let f = Fixture::new(vec![dup(), dup(), dup(), dup()]).await;
+    let (started, sink) = f.send(None, "loop").await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    assert_eq!(sink.errors().len(), 1);
+    f.idle(&started.conversation.id).await;
+    assert_eq!(f.requests().await.len(), 3);
+}
+
+#[tokio::test]
+async fn deleting_a_conversation_forgets_its_mcp_offer() {
+    let f = Fixture::new(vec![answer("hi")]).await;
+    let (started, sink) = f.send(None, "hello").await;
+    let conv = started.conversation.id;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+
+    f.manager.0.mcp.record_offer(&conv, Arc::default());
+    assert!(f.manager.0.mcp.has_offer(&conv));
+
+    f.manager
+        .delete_conversation(&f.vault, f.env().as_ref(), &conv)
+        .unwrap();
+    assert!(!f.manager.0.mcp.has_offer(&conv));
+}
+
+#[tokio::test]
+async fn anthropic_raw_replay_refusal_is_remembered_per_conversation_only() {
+    let sse_reply = |text: &str| {
+        ResponseTemplate::new(200)
+            .insert_header("content-type", "text/event-stream")
+            .set_body_string(format!(
+                "event: message_start\ndata: {{\"type\":\"message_start\",\"message\":{{\"id\":\"m1\",\"usage\":{{\"input_tokens\":10,\"output_tokens\":0}}}}}}\n\n\
+                 event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{{\"type\":\"text\",\"text\":\"\"}}}}\n\n\
+                 event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"text_delta\",\"text\":\"{text}\"}}}}\n\n\
+                 event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":0}}\n\n\
+                 event: message_delta\ndata: {{\"type\":\"message_delta\",\"delta\":{{\"stop_reason\":\"end_turn\"}},\"usage\":{{\"output_tokens\":5}}}}\n\n\
+                 event: message_stop\ndata: {{\"type\":\"message_stop\"}}\n\n"
+            ))
+    };
+    let server = MockServer::start().await;
+    // Conv A first attempt fails with an invalid thinking signature; retry succeeds without raw.
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "Invalid signature in thinking block"}
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_reply("ok"))
+        .mount(&server)
+        .await;
+
+    let f = Fixture::new(vec![]).await;
+    let provider_id = {
+        let mut v = lock(&f.vault);
+        v.put(
+            None,
+            Item::AiProvider(AiProvider {
+                name: "Anthropic".into(),
+                protocol: AiProtocol::Anthropic,
+                base_url: server.uri(),
+                api_key: Zeroizing::new("sk-ant".into()),
+                models: vec![AiModel {
+                    id: "claude-sonnet-4-5".into(),
+                    name: "Claude".into(),
+                    ..AiModel::default()
+                }],
+                ..AiProvider::default()
+            }),
+        )
+        .unwrap()
+    };
+    let ctx = AiTurnContext {
+        provider_id: provider_id.clone(),
+        model_id: "claude-sonnet-4-5".into(),
+        ..f.context()
+    };
+    let seed_with_raw = |title: &str| {
+        let mut v = lock(&f.vault);
+        let id = v
+            .put(
+                None,
+                Item::AiConversation(AiConversation {
+                    title: title.into(),
+                    ..AiConversation::default()
+                }),
+            )
+            .unwrap();
+        append(&mut v, &id, &AiEntry::user(1, manual("first"))).unwrap();
+        append(
+            &mut v,
+            &id,
+            &AiEntry::assistant(
+                2,
+                AssistantEntry {
+                    provider_id: provider_id.clone(),
+                    model_id: "claude-sonnet-4-5".into(),
+                    text: "prior".into(),
+                    raw: json!([
+                        {"type": "thinking", "thinking": "hmm", "signature": "sig-old"},
+                        {"type": "text", "text": "prior"}
+                    ]),
+                    finish: Finish::Stop,
+                    ..AssistantEntry::default()
+                },
+            ),
+        )
+        .unwrap();
+        id
+    };
+    let conv_a = seed_with_raw("A");
+    let conv_b = seed_with_raw("B");
+
+    // Turn 1 in conv A: sends raw -> 400 -> retries without raw -> 200 (2 requests).
+    let (_, sink) = f.send_with(Some(&conv_a), "second", ctx.clone()).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv_a).await;
+
+    // Turn 2 in conv A: remembers raw refusal for conv A and skips raw immediately (1 request).
+    let (_, sink) = f.send_with(Some(&conv_a), "third", ctx.clone()).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv_a).await;
+
+    // Turn 1 in conv B: unaffected by conv A, so it still sends raw (1 request with thinking).
+    let (_, sink) = f.send_with(Some(&conv_b), "other", ctx).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv_b).await;
+
+    let bodies: Vec<Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(bodies.len(), 4);
+    let has_thinking = |body: &Value| body.to_string().contains("\"signature\":\"sig-old\"");
+    assert!(has_thinking(&bodies[0]));
+    assert!(!has_thinking(&bodies[1]));
+    assert!(!has_thinking(&bodies[2]));
+    assert!(has_thinking(&bodies[3]));
+}

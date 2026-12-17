@@ -38,13 +38,8 @@ impl AiManager {
         offer: &Offer,
     ) -> Result<Request, Halt> {
         let mut stored = false;
-        let result = self.prepare_locked(
-            &mut lock(vault),
-            conversation_id,
-            turn,
-            offer,
-            &mut stored,
-        );
+        let result =
+            self.prepare_locked(&mut lock(vault), conversation_id, turn, offer, &mut stored);
         if stored {
             env.changed();
         }

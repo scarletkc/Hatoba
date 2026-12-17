@@ -157,8 +157,14 @@ impl AiManager {
                 self.note_raw_ignored(conversation_id);
             }
         };
-        let response =
-            stream_chat(&http, &request.provider, &request.chat(), cancel, &mut note_raw).await?;
+        let response = stream_chat(
+            &http,
+            &request.provider,
+            &request.chat(),
+            cancel,
+            &mut note_raw,
+        )
+        .await?;
         log_side_request_usage(conversation_id, COMPACT, false, response.usage);
         if let Some(summary) = summary_of(&response) {
             return Ok(Some(summary));
@@ -171,8 +177,14 @@ impl AiManager {
         request.tools = Vec::new();
         request.system = plain_system;
         request.allow_raw = self.allow_raw(conversation_id);
-        let response =
-            stream_chat(&http, &request.provider, &request.chat(), cancel, &mut note_raw).await?;
+        let response = stream_chat(
+            &http,
+            &request.provider,
+            &request.chat(),
+            cancel,
+            &mut note_raw,
+        )
+        .await?;
         log_side_request_usage(conversation_id, COMPACT, true, response.usage);
         if !response.tool_calls.is_empty() {
             tracing::info!(

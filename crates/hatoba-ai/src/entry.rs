@@ -298,7 +298,9 @@ pub fn fix_up_missing_results<E: std::borrow::Borrow<AiEntry>>(entries: &[E]) ->
 }
 
 #[must_use]
-pub fn pair_results<E: std::borrow::Borrow<AiEntry>>(entries: &[E]) -> HashMap<(usize, usize), usize> {
+pub fn pair_results<E: std::borrow::Borrow<AiEntry>>(
+    entries: &[E],
+) -> HashMap<(usize, usize), usize> {
     let mut results: HashMap<&str, VecDeque<usize>> = HashMap::new();
     for (i, entry) in entries.iter().enumerate() {
         if let EntryBody::Tool { tool_call_id, .. } = &entry.borrow().body {

@@ -103,9 +103,8 @@ impl FetchCache {
     fn put(&self, key: CacheKey, entry: CachedPage) {
         let now = Instant::now();
         let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
-        entries.retain(|(k, e)| {
-            k != &key && now.saturating_duration_since(e.fetched_at) <= self.ttl
-        });
+        entries
+            .retain(|(k, e)| k != &key && now.saturating_duration_since(e.fetched_at) <= self.ttl);
         while entries.len() >= CACHE_CAPACITY {
             entries.pop_front();
         }
@@ -365,10 +364,12 @@ impl Fetcher {
         let deadline = tokio::time::Instant::now() + self.timeout;
         let targets = Arc::new(Mutex::new(HashSet::new()));
         let client = self.client(&targets)?;
-        let hop =
-            tokio::time::timeout_at(deadline, self.follow(&client, &targets, url.clone(), cancel))
-                .await
-                .map_err(|_| AiError::Network("fetching the page timed out".into()))??;
+        let hop = tokio::time::timeout_at(
+            deadline,
+            self.follow(&client, &targets, url.clone(), cancel),
+        )
+        .await
+        .map_err(|_| AiError::Network("fetching the page timed out".into()))??;
         let fetched = match hop {
             Hop::Page(fetched) => fetched,
             Hop::Elsewhere { at, to } => {

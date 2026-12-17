@@ -846,12 +846,11 @@ pub(crate) fn responses<E: Borrow<AiEntry>>(
             None => ResponsesTools::Plain(defs),
         }
     });
-    let reasoning_field = (reasoning && (effort.is_some() || with_summary)).then(|| {
-        ResponsesReasoning {
+    let reasoning_field =
+        (reasoning && (effort.is_some() || with_summary)).then(|| ResponsesReasoning {
             effort: effort.map(Effort::as_str),
             summary: with_summary.then_some("auto"),
-        }
-    });
+        });
     let payload = ResponsesBody {
         include: reasoning.then_some(["reasoning.encrypted_content"]),
         input,
@@ -983,10 +982,7 @@ pub(crate) fn anthropic<E: Borrow<AiEntry>>(
                     push_blocks(
                         &mut messages,
                         Role::User,
-                        vec![AnthropicBlock::Text {
-                            kind: "text",
-                            text,
-                        }],
+                        vec![AnthropicBlock::Text { kind: "text", text }],
                     );
                 }
             }
@@ -1094,7 +1090,7 @@ pub(crate) fn anthropic<E: Borrow<AiEntry>>(
         output_config: effort.map(|e| AnthropicOutputConfig { effort: e.as_str() }),
         stream: true,
         system: (!req.system.is_empty()).then_some(req.system),
-        thinking: thinking.then(|| AnthropicThinking {
+        thinking: thinking.then_some(AnthropicThinking {
             kind: "adaptive",
             display: if updates { "updates" } else { "summarized" },
         }),

@@ -11,6 +11,7 @@ fn bare_turn(f: &Fixture) -> Turn {
         ended: AtomicBool::new(false),
         streamed: Mutex::new(None),
         response: Mutex::new(None),
+        entries: None,
     }
 }
 

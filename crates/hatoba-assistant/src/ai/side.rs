@@ -282,7 +282,8 @@ impl SideRequest {
         message: impl Into<String>,
         plain: PromptTools,
     ) -> Self {
-        next.entries.push(Arc::new(AiEntry::user(now_ms(), message)));
+        next.entries
+            .push(Arc::new(AiEntry::user(now_ms(), message)));
         let (plain_system, _) = prompt(v, context, Some(plain), None);
         Self {
             request: next,

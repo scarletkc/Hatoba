@@ -46,13 +46,11 @@ impl AiManager {
             ),
         };
         let cancel = self.turn_token(conversation_id);
-        let response = self.open_response(conversation_id);
         let view = self
             .in_call_order(
                 vault,
                 conversation_id,
                 tool_call_id,
-                response,
                 &cancel,
                 |entries| {
                     open_call(entries, tool_call_id)?;
@@ -94,28 +92,35 @@ impl AiManager {
         edited_arguments: Option<&str>,
         judged: bool,
     ) -> AppResult<AiToolRun> {
-        let (job, op, place, _writing, keeps, response) = {
+        let (job, op, place, _writing, keeps) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
-            let response = self.open_response(conversation_id);
-            let entries = Entries::load_open(&v, conversation_id, response.as_deref())?;
-            let call = open_call(&entries, tool_call_id)?;
-            let arguments = edited_arguments.unwrap_or(&call.arguments);
-            let mut job =
-                match resolve_call(&v, &self.0.mcp, conversation_id, &call.name, arguments) {
-                    Some(Ok((tool, arguments))) => Job::Mcp(Box::new(tool), arguments),
-                    Some(Err(refusal)) => Job::error(refusal),
-                    None => {
-                        let (at, _) = open_call_at(&entries, tool_call_id)?;
-                        let caller = match &entries.list[at].body {
-                            EntryBody::Assistant(response) => {
-                                (response.provider_id.as_str(), response.model_id.as_str())
-                            }
-                            _ => ("", ""),
-                        };
-                        Job::new(&v, &call.name, arguments, &env.app_version(), caller)
-                    }
-                };
+            let (mut job, keeps, response) = self.sync_entries(&v, conversation_id, |cached| {
+                let entries = &cached.entries;
+                let call = open_call(entries, tool_call_id)?;
+                let arguments = edited_arguments.unwrap_or(&call.arguments);
+                let job =
+                    match resolve_call(&v, &self.0.mcp, conversation_id, &call.name, arguments) {
+                        Some(Ok((tool, arguments))) => Job::Mcp(Box::new(tool), arguments),
+                        Some(Err(refusal)) => Job::error(refusal),
+                        None => {
+                            let (at, _) = open_call_at(entries, tool_call_id)?;
+                            let caller = match &entries.list[at].body {
+                                EntryBody::Assistant(response) => {
+                                    (response.provider_id.as_str(), response.model_id.as_str())
+                                }
+                                _ => ("", ""),
+                            };
+                            Job::new(&v, &call.name, arguments, &env.app_version(), caller)
+                        }
+                    };
+                // Snapshots are kept by call id, so a call whose id another call of its response shares
+                // (stored by an older build) keeps none: neither block could tell whose change it
+                // holds.
+                let keeps = !shares_id(entries, tool_call_id);
+                let response = entries.newest_response();
+                Ok((job, keeps, response))
+            })?;
             let kind = if matches!(job, Job::RunCommand(_)) {
                 OpKind::Command
             } else {
@@ -123,24 +128,19 @@ impl AiManager {
             };
             let op = self.start_call(conversation_id, tool_call_id, kind)?;
             let mut place = files::Place::default();
-            // Snapshots are kept by call id, so a call whose id another call of its response shares
-            // (stored by an older build) keeps none: neither block could tell whose change it
-            // holds.
-            let keeps = !shares_id(&entries, tool_call_id);
             // Counted under the guard a lock takes first, so the lock sees every write.
             let writing = session_id
                 .filter(|_| matches!(job, Job::File(FileJob::Edit(_) | FileJob::Write(_), _)))
                 .map(|id| self.0.writes.begin(id));
-            let response = entries.newest_response();
             if let Job::File(_, base) = &mut job {
                 *base = guard(&self.0.file_bases)
                     .remove(&(conversation_id.to_owned(), tool_call_id.to_owned()));
-                place = file_place(&v, conversation_id, &conversation, response.clone())?;
+                place = file_place(&v, conversation_id, &conversation, response)?;
             }
             if let Job::Memory(_, at) = &mut job {
                 *at = conversation_memory_place(&v, &conversation);
             }
-            (job, op, place, writing, keeps, response)
+            (job, op, place, writing, keeps)
         };
         let shown = Mutex::default();
         let keep = KeepSnapshot::new(
@@ -202,7 +202,6 @@ impl AiManager {
                 vault,
                 conversation_id,
                 tool_call_id,
-                response,
                 &op.cancel,
                 |entries| {
                     let Err(e) = open_call(entries, tool_call_id) else {
@@ -258,16 +257,11 @@ impl AiManager {
     /// first. Before that it waits, and is woken when a result of the turn is stored or the
     /// turn ends. `check` runs first each time, under the same vault guard, with the entries
     /// from the response on: an error or a value ends the wait without storing.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "internal helper taking the call's context, known response hint, and callbacks"
-    )]
     async fn in_call_order<T>(
         &self,
         vault: &SharedVault,
         conversation_id: &str,
         tool_call_id: &str,
-        mut response: Option<String>,
         cancel: &CancellationToken,
         mut check: impl FnMut(&Entries) -> AppResult<Option<T>>,
         store: impl FnOnce(&mut Vault) -> AppResult<T>,
@@ -278,8 +272,13 @@ impl AiManager {
             {
                 let mut v = unlocked(vault)?;
                 find_conversation(&v, conversation_id)?;
-                let entries = Entries::load_open(&v, conversation_id, response.as_deref())?;
-                if let Some(done) = check(&entries)? {
+                let (done, earlier_open) = self.sync_entries(&v, conversation_id, |cached| {
+                    if let Some(done) = check(&cached.entries)? {
+                        return Ok((Some(done), false));
+                    }
+                    Ok((None, earlier_call_open(&cached.entries, tool_call_id)?))
+                })?;
+                if let Some(done) = done {
                     return Ok(done);
                 }
                 // Results are stored under the guard, so none is stored before the wait is
@@ -290,12 +289,9 @@ impl AiManager {
                 };
                 waiting = Box::pin(turn.waiting.notified());
                 waiting.as_mut().enable();
-                if self.running(conversation_id).is_none()
-                    || !earlier_call_open(&entries, tool_call_id)?
-                {
+                if self.running(conversation_id).is_none() || !earlier_open {
                     return store(&mut v);
                 }
-                response = entries.newest_response();
             }
             tokio::select! {
                 () = cancel.cancelled() => {}
@@ -354,8 +350,8 @@ impl AiManager {
                 if cancel.is_cancelled() {
                     return (ToolStatus::Cancelled, String::new());
                 }
-                self.0.mcp.record_offer(conversation_id, offer.clone());
-                Arc::new(offer)
+                self.0.mcp.record_offer(conversation_id, Arc::clone(&offer));
+                offer
             }
             None => self.0.mcp.latest(conversation_id),
         };
@@ -384,15 +380,16 @@ impl AiManager {
         session_id: Option<&str>,
         edited_arguments: Option<&str>,
     ) -> AppResult<AiFilePreview> {
-        let (call, op, place, response) = {
+        let (call, op, place) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
-            let hint = self.open_response(conversation_id);
-            let entries = Entries::load_open(&v, conversation_id, hint.as_deref())?;
-            let call = open_call(&entries, tool_call_id)?;
-            let response = entries.newest_response();
-            let place = file_place(&v, conversation_id, &conversation, response.clone())?;
-            (call, self.start_op(conversation_id), place, response)
+            let (call, response) = self.sync_entries(&v, conversation_id, |cached| {
+                let call = open_call(&cached.entries, tool_call_id)?;
+                let response = cached.entries.newest_response();
+                Ok((call, response))
+            })?;
+            let place = file_place(&v, conversation_id, &conversation, response)?;
+            (call, self.start_op(conversation_id), place)
         };
         let (job, path) =
             match files::preview_job(&call.name, edited_arguments.unwrap_or(&call.arguments)) {
@@ -422,9 +419,10 @@ impl AiManager {
                     }
                 };
                 let v = unlocked(vault)?;
-                let entries = Entries::load_open(&v, conversation_id, response.as_deref())?;
-                let waiting = open_call(&entries, tool_call_id).is_ok()
-                    && !self.call_running(conversation_id, tool_call_id);
+                let still_open = self.sync_entries(&v, conversation_id, |cached| {
+                    Ok(open_call(&cached.entries, tool_call_id).is_ok())
+                })?;
+                let waiting = still_open && !self.call_running(conversation_id, tool_call_id);
                 let mut bases = guard(&self.0.file_bases);
                 match bases.get(&key) {
                     // Previews can overlap (Edit while the first read runs): the read kept first
@@ -465,7 +463,17 @@ impl AiManager {
         if judged && let Some(verdict) = guard(&self.0.pending_verdicts).get(&key).cloned() {
             entry = entry.with_auto(verdict);
         }
+        let entry = Arc::new(entry);
+        let before = v.ai_entries_stamp();
         let entry_id = append(v, conversation_id, &entry)?;
+        let after = v.ai_entries_stamp();
+        self.record_appended_entry(
+            conversation_id,
+            before,
+            entry_id.clone(),
+            Arc::clone(&entry),
+            after,
+        );
         guard(&self.0.pending_verdicts).remove(&key);
         guard(&self.0.file_bases).remove(&key);
         let view = entry_view(&entry_id, &entry);

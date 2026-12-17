@@ -65,8 +65,9 @@ impl AiManager {
                     (provider, model, state)
                 }))
             })?;
-            let asked = built
-                .map(|(provider, model, state)| (provider, model, state, self.start_op(conversation_id)));
+            let asked = built.map(|(provider, model, state)| {
+                (provider, model, state, self.start_op(conversation_id))
+            });
             // No judge names no provider or model.
             (chosen.unwrap_or_default(), asked)
         };

@@ -131,13 +131,16 @@ impl Offer {
             .iter()
             .zip(names)
             .flat_map(|((id, server_name, tools), names)| {
-                names.into_iter().enumerate().map(|(index, name)| OfferedEntry {
-                    name,
-                    server_id: id.clone(),
-                    server_name: server_name.clone(),
-                    source: tools.clone(),
-                    index,
-                })
+                names
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, name)| OfferedEntry {
+                        name,
+                        server_id: id.clone(),
+                        server_name: server_name.clone(),
+                        source: tools.clone(),
+                        index,
+                    })
             })
             .collect();
         Self { tools }

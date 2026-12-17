@@ -1009,7 +1009,12 @@ fn tool_result_capped(result: &Value, max_chars: usize) -> McpToolResult {
 fn block_text(block: &Value) -> Cow<'_, str> {
     let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
     match kind {
-        "text" => Cow::Borrowed(block.get("text").and_then(Value::as_str).unwrap_or_default()),
+        "text" => Cow::Borrowed(
+            block
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        ),
         "resource" => match block.pointer("/resource/text").and_then(Value::as_str) {
             Some(text) => Cow::Borrowed(text),
             None => Cow::Borrowed("[resource content omitted]"),
@@ -1097,11 +1102,11 @@ mod tests {
         let structured_val = json!({"content": [], "structuredContent": {"k": "v".repeat(200)}});
         let typed_structured: CallToolResult =
             serde_json::from_value(structured_val.clone()).unwrap();
-        let expected = truncate_result_to(
-            &structured_val["structuredContent"].to_string(),
-            60,
+        let expected = truncate_result_to(&structured_val["structuredContent"].to_string(), 60);
+        assert_eq!(
+            typed_tool_result_capped(&typed_structured, 60).content,
+            expected
         );
-        assert_eq!(typed_tool_result_capped(&typed_structured, 60).content, expected);
         assert_eq!(tool_result_capped(&structured_val, 60).content, expected);
     }
 

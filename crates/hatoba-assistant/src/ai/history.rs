@@ -96,8 +96,7 @@ fn contains_folded(text: &str, needle: &[char]) -> bool {
                 .all(|(b, n)| b.to_ascii_lowercase() == *n as u8)
         });
     }
-    let mut iter = text.char_indices();
-    while let Some((byte_idx, c)) = iter.next() {
+    for (byte_idx, c) in text.char_indices() {
         let mut lower = c.to_lowercase();
         while let Some(ch) = lower.next() {
             if ch == first {
@@ -172,7 +171,10 @@ mod tests {
         assert!(contains_folded("a\u{0130}b", &['\u{0307}', 'b']));
         // Kelvin sign folds to ASCII `k`.
         assert!(contains_folded("temp 300\u{212A}", &fold("k")));
-        assert_eq!(snippet("temp 300\u{212A}", &fold("k")), Some("temp 300\u{212A}".into()));
+        assert_eq!(
+            snippet("temp 300\u{212A}", &fold("k")),
+            Some("temp 300\u{212A}".into())
+        );
         assert_eq!(snippet("unrelated text", &fold("needle")), None);
     }
 }
