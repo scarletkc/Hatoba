@@ -137,6 +137,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
+  /** A press on a row's name draws no box, and its release beside the row must not select none either. */
+  const pressedRow = useRef(false);
   /** Set when another folder has been listed: the row to show once it renders, or null for the top. */
   const reveal = useRef<string | null | undefined>(undefined);
   /**
@@ -549,10 +551,11 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         onKeyDown={onKeyDown}
         onPointerDown={box.down}
         onMouseDown={(e) => {
+          pressedRow.current = !!(e.target as Element).closest('[role="option"]');
           // A press picks or boxes rows rather than selecting their text.
           if (!(e.target as Element).closest(`.${s.message}`)) focusListOnPress(e, listRef.current);
         }}
-        onClick={(e) => e.target === e.currentTarget && selectNone()}
+        onClick={(e) => e.target === e.currentTarget && !pressedRow.current && selectNone()}
         onContextMenu={(e) => showMenu(e, null)}
       >
         {creating && (

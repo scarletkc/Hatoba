@@ -459,12 +459,25 @@ describe("SftpPanel selection box", () => {
     await drawBox(besideName(host, 2), 120, 80);
     expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
 
-    // A press on a name is left for dragging the file, and one that doesn't move stays a click.
+    // A press on a name is left for dragging the file: it draws no box, and its release beside the row, which
+    // clicks the list, keeps the selection.
     const name = rowsOf(host)[0].querySelector("i + span")!;
+    await act(async () => void name.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await pointer(name, "pointerdown", 50);
+    await pointer(window, "pointermove", 150);
+    expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
+    await pointer(window, "pointerup", 150);
+    await act(async () => list.click());
+    expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
     await drawBox(name, 50, 150);
     expect(selectedNames(host)).toEqual(["src"]);
+
+    // A press that doesn't move stays a click, and a click on the empty area selects none.
     await drawBox(besideName(host, 3), 150, 152);
     expect(selectedNames(host)).toEqual(["c.log"]);
+    await act(async () => void list.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 })));
+    await act(async () => list.click());
+    expect(selectedNames(host)).toEqual([]);
   });
 
   it("adds rows with Shift and switches them with Ctrl, and the keys go on from the box", async () => {
