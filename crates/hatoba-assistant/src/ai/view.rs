@@ -89,8 +89,8 @@ pub fn entry_view(entry_id: &str, entry: &AiEntry) -> AiEntryView {
     }
 }
 
-pub(super) fn stream_event(event: StreamEvent) -> AiTurnEvent {
-    match event {
+pub(super) fn stream_event(event: StreamEvent) -> Option<AiTurnEvent> {
+    Some(match event {
         StreamEvent::Text(delta) => AiTurnEvent::Text { delta },
         StreamEvent::Reasoning(delta) => AiTurnEvent::Reasoning { delta },
         StreamEvent::Thinking => AiTurnEvent::Thinking,
@@ -105,7 +105,8 @@ pub(super) fn stream_event(event: StreamEvent) -> AiTurnEvent {
             estimated: usage.estimated,
         },
         StreamEvent::EffortIgnored => AiTurnEvent::EffortIgnored,
-    }
+        StreamEvent::RawIgnored => return None,
+    })
 }
 
 /// The `error` event's message: the provider's own message for an HTTP error (its status goes

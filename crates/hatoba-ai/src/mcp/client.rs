@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use reqwest::header::{HeaderName, HeaderValue};
 use rmcp::model::{
-    CallToolRequest, CallToolRequestParams, CancelledNotificationParam, ClientCapabilities,
-    ClientConfig, ClientRequest, CustomResult, ErrorData, GetPromptRequest, GetPromptRequestParams,
-    Implementation, InitializeRequestParams, JsonRpcMessage, JsonRpcNotification,
-    ListPromptsRequest, ListResourcesRequest, ListToolsRequest, PaginatedRequestParams,
-    ProtocolVersion, ReadResourceRequest, ReadResourceRequestParams, ServerNotification,
-    ServerResult, Tool,
+    CallToolRequest, CallToolRequestParams, CallToolResult, CancelledNotificationParam,
+    ClientCapabilities, ClientConfig, ClientRequest, ContentBlock, CustomResult, ErrorData,
+    GetPromptRequest, GetPromptRequestParams, Implementation, InitializeRequestParams,
+    JsonRpcMessage, JsonRpcNotification, ListPromptsRequest, ListResourcesRequest,
+    ListToolsRequest, PaginatedRequestParams, ProtocolVersion, ReadResourceRequest,
+    ReadResourceRequestParams, ResourceContents, ServerNotification, ServerResult, Tool,
 };
 use rmcp::service::{
     ClientInitializeError, PeerRequestOptions, RunningService, RxJsonRpcMessage, TxJsonRpcMessage,
@@ -34,6 +34,7 @@ use super::{
 };
 use crate::error::AiError;
 use crate::net::{clean_message, network_error};
+use crate::tools::{BoundedText, MAX_MCP_RESULT_CHARS};
 
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_STATUS_WAIT: Duration = Duration::from_millis(500);
@@ -302,9 +303,7 @@ impl McpConnection {
         let params = CallToolRequestParams::new(tool.to_owned()).with_arguments(arguments);
         let request = ClientRequest::CallToolRequest(CallToolRequest::new(params));
         match self.request(request, timeout, Some(cancel)).await? {
-            ServerResult::CallToolResult(result) => Ok(tool_result(
-                &serde_json::to_value(&result).unwrap_or(Value::Null),
-            )),
+            ServerResult::CallToolResult(result) => Ok(typed_tool_result(&result)),
             // A result with content blocks this SDK does not know arrives unparsed.
             ServerResult::CustomResult(CustomResult(value)) => Ok(tool_result(&value)),
             ServerResult::EmptyResult(_) => Ok(McpToolResult {
@@ -904,7 +903,7 @@ pub fn prompt_text(result: &Value) -> Option<String> {
                     .collect();
                 format!("[{name}]\n{content}")
             } else {
-                content
+                content.into_owned()
             }
         })
         .collect();
@@ -938,48 +937,96 @@ pub fn resource_text(result: &Value) -> Result<String, McpError> {
     Ok(parts.join("\n"))
 }
 
-/// Reduces a `CallToolResult` (as JSON, so content types unknown to the SDK work too) to text.
+fn typed_tool_result(result: &CallToolResult) -> McpToolResult {
+    typed_tool_result_capped(result, MAX_MCP_RESULT_CHARS)
+}
+
+fn typed_tool_result_capped(result: &CallToolResult, max_chars: usize) -> McpToolResult {
+    let mut out = BoundedText::new(max_chars);
+    if !result.content.is_empty() {
+        for (i, block) in result.content.iter().enumerate() {
+            if i > 0 {
+                out.push_str("\n");
+            }
+            out.push_str(typed_block_text(block));
+        }
+    } else if let Some(structured) = result.structured_content.as_ref().filter(|v| !v.is_null()) {
+        out.push_json(structured);
+    }
+    McpToolResult {
+        is_error: result.is_error.unwrap_or(false),
+        content: out.finish(),
+    }
+}
+
+fn typed_block_text(block: &ContentBlock) -> &str {
+    match block {
+        ContentBlock::Text(text) => text.text.as_str(),
+        ContentBlock::Image(_) => "[image content omitted]",
+        ContentBlock::Audio(_) => "[audio content omitted]",
+        ContentBlock::ResourceLink(_) => "[resource_link content omitted]",
+        ContentBlock::Resource(embedded) => match &embedded.resource {
+            ResourceContents::TextResourceContents { text, .. } => text.as_str(),
+            ResourceContents::BlobResourceContents { .. } | _ => "[resource content omitted]",
+        },
+        _ => "[content omitted]",
+    }
+}
+
+/// Reduces a `CallToolResult` (as JSON, so content types unknown to the SDK work too) to text,
+/// capped to [`MAX_MCP_RESULT_CHARS`].
 pub(super) fn tool_result(result: &Value) -> McpToolResult {
+    tool_result_capped(result, MAX_MCP_RESULT_CHARS)
+}
+
+fn tool_result_capped(result: &Value, max_chars: usize) -> McpToolResult {
     let is_error = result
         .get("isError")
         .and_then(Value::as_bool)
         .unwrap_or(false);
-    let mut parts: Vec<String> = result
+    let mut out = BoundedText::new(max_chars);
+    let blocks = result
         .get("content")
         .and_then(Value::as_array)
-        .map(|blocks| blocks.iter().map(block_text).collect())
+        .map(Vec::as_slice)
         .unwrap_or_default();
-    if parts.is_empty()
-        && let Some(structured) = result.get("structuredContent").filter(|v| !v.is_null())
-    {
-        parts.push(structured.to_string());
+    if !blocks.is_empty() {
+        for (i, block) in blocks.iter().enumerate() {
+            if i > 0 {
+                out.push_str("\n");
+            }
+            out.push_str(&block_text(block));
+        }
+    } else if let Some(structured) = result.get("structuredContent").filter(|v| !v.is_null()) {
+        out.push_json(structured);
     }
     McpToolResult {
         is_error,
-        content: parts.join("\n"),
+        content: out.finish(),
     }
 }
 
-fn block_text(block: &Value) -> String {
+fn block_text(block: &Value) -> Cow<'_, str> {
     let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
     match kind {
-        "text" => block
-            .get("text")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
+        "text" => Cow::Borrowed(
+            block
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+        ),
         "resource" => match block.pointer("/resource/text").and_then(Value::as_str) {
-            Some(text) => text.to_owned(),
-            None => "[resource content omitted]".to_owned(),
+            Some(text) => Cow::Borrowed(text),
+            None => Cow::Borrowed("[resource content omitted]"),
         },
-        "" => "[content omitted]".to_owned(),
+        "" => Cow::Borrowed("[content omitted]"),
         other => {
             let name: String = other
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '/' | '.'))
                 .take(40)
                 .collect();
-            format!("[{name} content omitted]")
+            Cow::Owned(format!("[{name} content omitted]"))
         }
     }
 }
@@ -987,6 +1034,7 @@ fn block_text(block: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::truncate_result_to;
     use serde_json::json;
 
     #[test]
@@ -1017,6 +1065,49 @@ mod tests {
         assert_eq!(structured.content, r#"{"a":1}"#);
         assert!(!structured.is_error);
         assert_eq!(tool_result(&json!({})).content, "");
+    }
+
+    #[test]
+    fn typed_results_match_json_and_preserve_head_tail_truncation() {
+        let payload = json!({
+            "content": [
+                {"type": "text", "text": "first"},
+                {"type": "image", "data": "A".repeat(100_000), "mimeType": "image/png"},
+                {"type": "audio", "data": "B".repeat(100_000), "mimeType": "audio/wav"},
+                {"type": "resource_link", "uri": "file:///x", "name": "x"},
+                {"type": "resource", "resource": {"uri": "file:///a", "text": "embedded"}},
+                {"type": "resource", "resource": {"uri": "file:///b", "blob": "C".repeat(100_000)}},
+                {"type": "text", "text": "last"}
+            ],
+            "isError": true
+        });
+        let typed: CallToolResult = serde_json::from_value(payload.clone()).unwrap();
+        assert_eq!(typed_tool_result(&typed), tool_result(&payload));
+
+        let head = "H".repeat(20_000);
+        let mid = "M".repeat(30_000);
+        let tail = "T".repeat(40_000);
+        let huge = json!({
+            "content": [
+                {"type": "text", "text": head},
+                {"type": "text", "text": mid},
+                {"type": "text", "text": tail},
+            ]
+        });
+        let expected = truncate_result_to(&format!("{head}\n{mid}\n{tail}"), MAX_MCP_RESULT_CHARS);
+        let typed_huge: CallToolResult = serde_json::from_value(huge.clone()).unwrap();
+        assert_eq!(typed_tool_result(&typed_huge).content, expected);
+        assert_eq!(tool_result(&huge).content, expected);
+
+        let structured_val = json!({"content": [], "structuredContent": {"k": "v".repeat(200)}});
+        let typed_structured: CallToolResult =
+            serde_json::from_value(structured_val.clone()).unwrap();
+        let expected = truncate_result_to(&structured_val["structuredContent"].to_string(), 60);
+        assert_eq!(
+            typed_tool_result_capped(&typed_structured, 60).content,
+            expected
+        );
+        assert_eq!(tool_result_capped(&structured_val, 60).content, expected);
     }
 
     #[test]

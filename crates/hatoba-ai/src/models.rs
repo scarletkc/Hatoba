@@ -472,7 +472,7 @@ async fn probe_model(
         }
         Protocol::SystemOne => return probe_decision(http, provider, model, cancel).await,
     };
-    let body = body.to_string();
+    let body = bytes::Bytes::from(body.to_string());
     let response = provider
         .send(cancel, |headers| {
             http.post(url.clone())

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus, fix_up_missing_results};
 use hatoba_core::model::{AiConversation, Item};
@@ -13,7 +14,7 @@ use crate::now_ms;
 
 pub(super) struct Entries {
     pub(super) ids: Vec<String>,
-    pub(super) list: Vec<AiEntry>,
+    pub(super) list: Vec<Arc<AiEntry>>,
 }
 
 impl Entries {
@@ -66,6 +67,10 @@ impl Entries {
     }
 
     pub(super) fn push(&mut self, entry_id: String, entry: AiEntry) {
+        self.push_shared(entry_id, Arc::new(entry));
+    }
+
+    pub(super) fn push_shared(&mut self, entry_id: String, entry: Arc<AiEntry>) {
         self.ids.push(entry_id);
         self.list.push(entry);
     }
@@ -79,6 +84,12 @@ impl Entries {
         let keep = self.ids.partition_point(|id| id.as_str() < entry_id);
         self.ids.truncate(keep);
         self.list.truncate(keep);
+    }
+
+    pub(super) fn entry_index(&self, entry_id: &str) -> Option<usize> {
+        self.ids
+            .binary_search_by(|id| id.as_str().cmp(entry_id))
+            .ok()
     }
 
     pub(super) fn newest_response(&self) -> Option<String> {
@@ -98,7 +109,7 @@ impl Entries {
             match serde_json::from_str::<AiEntry>(&json) {
                 Ok(entry) => {
                     entries.ids.push(entry_id);
-                    entries.list.push(entry);
+                    entries.list.push(Arc::new(entry));
                 }
                 Err(_) => tracing::warn!(
                     conversation_id,
@@ -180,7 +191,16 @@ impl CachedEntries {
     }
 
     pub(super) fn push(&mut self, entry_id: String, entry: AiEntry, stamp: AiEntriesStamp) {
-        self.entries.push(entry_id, entry);
+        self.push_shared(entry_id, Arc::new(entry), stamp);
+    }
+
+    pub(super) fn push_shared(
+        &mut self,
+        entry_id: String,
+        entry: Arc<AiEntry>,
+        stamp: AiEntriesStamp,
+    ) {
+        self.entries.push_shared(entry_id, entry);
         self.stamp = stamp;
     }
 
