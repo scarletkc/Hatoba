@@ -106,6 +106,8 @@ let vaultReads = 0;
 let prefsSeq = 0;
 let prefsInFlight = 0;
 let committedPrefs: LocalPrefs | null = null;
+let reconciledPatch: Partial<LocalPrefs> = {};
+let lastPrefsSave: Promise<unknown> = Promise.resolve();
 let zoomSeq = 0;
 let pendingZoomTarget: number | null = null;
 
@@ -149,14 +151,19 @@ export const useApp = create<AppState>((set, get) => ({
 
   navigate: (page) => set({ page }),
   setPrefs: async (prefs) => {
-    if (prefsInFlight === 0) committedPrefs = get().prefs;
+    if (prefsInFlight === 0) {
+      committedPrefs = get().prefs;
+      reconciledPatch = {};
+    }
     const mine = ++prefsSeq;
     prefsInFlight++;
     set({ prefs });
     applyPrefs(prefs);
+    const save = api.prefs_save(prefs);
+    lastPrefsSave = save;
     try {
-      await api.prefs_save(prefs);
-      committedPrefs = prefs;
+      await save;
+      committedPrefs = { ...prefs, ...reconciledPatch };
     } catch (e) {
       if (mine === prefsSeq && committedPrefs) {
         set({ prefs: committedPrefs });
@@ -165,14 +172,31 @@ export const useApp = create<AppState>((set, get) => ({
       throw e;
     } finally {
       prefsInFlight--;
-      if (prefsInFlight === 0) committedPrefs = null;
+      if (prefsInFlight === 0) {
+        committedPrefs = null;
+        reconciledPatch = {};
+      }
     }
   },
   reconcilePrefs: (patch) => {
     const next = { ...get().prefs, ...patch };
-    if (committedPrefs) committedPrefs = { ...committedPrefs, ...patch };
     set({ prefs: next });
     applyPrefs(next);
+    if (prefsInFlight > 0) {
+      reconciledPatch = { ...reconciledPatch, ...patch };
+      if (committedPrefs) committedPrefs = { ...committedPrefs, ...patch };
+      // An in-flight prefs_save carried pre-deletion values and may overwrite disk after the backend
+      // cleared them; re-persist the reconciled prefs if that save succeeds, without rolling back.
+      const prev = lastPrefsSave;
+      const mine = prefsSeq;
+      void prev.then(
+        () => {
+          if (mine !== prefsSeq) return;
+          void api.prefs_save(get().prefs).catch(() => {});
+        },
+        () => {},
+      );
+    }
   },
   setZoom: async (percent) => {
     const mine = ++zoomSeq;

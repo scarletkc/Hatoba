@@ -87,6 +87,25 @@ describe("setPrefs", () => {
     expect(useApp.getState().prefs.host_probe).toBe(true);
     expect(useApp.getState().prefs.default_proxy_id).toBeNull();
     expect(useApp.getState().prefs.app_proxy_id).toBeNull();
+    expect(backend.prefsSaves).toHaveLength(1);
+  });
+
+  it("reconcilePrefs re-persists cleared fields on disk if an in-flight save succeeds", async () => {
+    useApp.setState({ prefs: { ...DEFAULT_PREFS, default_proxy_id: "p1", app_proxy_id: "p1" } });
+
+    const saving = useApp.getState().setPrefs({ ...useApp.getState().prefs, host_probe: false });
+    expect(backend.prefsSaves).toHaveLength(1);
+
+    useApp.getState().reconcilePrefs({ default_proxy_id: null, app_proxy_id: null });
+    expect(backend.prefsSaves).toHaveLength(1);
+
+    backend.prefsSaves[0].resolve();
+    await saving;
+    await vi.waitFor(() => expect(backend.prefsSaves).toHaveLength(2));
+    expect(backend.prefsSaves[1].prefs.default_proxy_id).toBeNull();
+    expect(backend.prefsSaves[1].prefs.app_proxy_id).toBeNull();
+    expect(backend.prefsSaves[1].prefs.host_probe).toBe(false);
+    backend.prefsSaves[1].resolve();
   });
 });
 
