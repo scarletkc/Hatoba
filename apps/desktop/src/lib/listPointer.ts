@@ -272,19 +272,23 @@ export interface BoxSite {
   ids(): string[];
   /** In the order picked: the last is the focused row. */
   selected(): string[];
+  /** The row Shift selects a range from. */
+  anchor(): string | null;
   mac(): boolean;
-  select(ids: string[]): void;
+  select(ids: string[], anchor: string | null): void;
 }
 
 /**
  * A box drawn from the press that selects the rows it touches: on its own, with Shift added to the selection, and
- * with Ctrl (⌘ on macOS) switching each row. Escape puts back the selection it started from.
+ * with Ctrl (⌘ on macOS) switching each row. Its last row becomes the anchor, as after a click, and Escape puts back
+ * the selection and the anchor it started from.
  */
 export function boxDrag(e: ReactPointerEvent<HTMLElement>, list: HTMLElement, site: () => BoxSite): Drag {
   const origin = contentPoint(list, e.clientX, e.clientY);
   const toggle = site().mac() ? e.metaKey : e.ctrlKey;
   const mode: BoxMode = e.shiftKey ? "add" : toggle ? "toggle" : "replace";
   const start = site().selected();
+  const startAnchor = site().anchor();
   let el: HTMLElement | null = null;
   return {
     start(list) {
@@ -294,25 +298,33 @@ export function boxDrag(e: ReactPointerEvent<HTMLElement>, list: HTMLElement, si
       list.appendChild(el);
     },
     update(list, at) {
+      const shown = shownPart(list);
+      // The pointer's corner stays where the list shows, so a row counts only once it has been in view: past the
+      // edge, the list scrolls rows into the box rather than selecting rows nobody saw. The press's corner may have
+      // scrolled away.
+      const to = {
+        x: Math.min(Math.max(at.x, shown.left), shown.right),
+        y: Math.min(Math.max(at.y, shown.top), shown.bottom),
+      };
       const box = {
-        left: Math.min(origin.x, at.x),
-        top: Math.min(origin.y, at.y),
-        right: Math.max(origin.x, at.x),
-        bottom: Math.max(origin.y, at.y),
+        left: Math.min(origin.x, to.x),
+        top: Math.min(origin.y, to.y),
+        right: Math.max(origin.x, to.x),
+        bottom: Math.max(origin.y, to.y),
       };
       // Only the part that shows is drawn, so the box never widens the list; the rows it touches still count.
-      const drawn = clipBox(box, shownPart(list));
+      const drawn = clipBox(box, shown);
       if (el) {
         el.hidden = !drawn;
         if (drawn) place(el, drawn);
       }
       const ids = boxSelection(start, inBox(placesOf(list, rowsOf(list, site().ids())), box), mode);
       const now = site().selected();
-      if (ids.length !== now.length || ids.some((id, i) => id !== now[i])) site().select(ids);
+      if (ids.length !== now.length || ids.some((id, i) => id !== now[i])) site().select(ids, ids.at(-1) ?? null);
     },
     drop() {},
     cancel() {
-      site().select(start);
+      site().select(start, startAnchor);
     },
     end() {
       el?.remove();

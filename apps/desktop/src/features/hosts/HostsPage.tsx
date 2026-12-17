@@ -461,9 +461,10 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     ids: () => latest.current.hostIds,
     selected: () => latest.current.selected,
     canMove: () => !live.current.searching,
+    anchor: () => anchor.current,
     mac: () => isMac(platform),
-    select: (ids) => {
-      anchor.current = ids[ids.length - 1] ?? null;
+    select: (ids, from) => {
+      anchor.current = from;
       pickRows(ids);
     },
     pick,

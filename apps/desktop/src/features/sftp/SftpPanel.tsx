@@ -353,9 +353,10 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       list: () => listRef.current,
       ids: () => entries.map((e) => e.path),
       selected: () => selected,
+      anchor: () => anchor.current,
       mac: () => isMac(platform),
-      select: (paths) => {
-        anchor.current = paths[paths.length - 1] ?? null;
+      select: (paths, from) => {
+        anchor.current = from;
         setSelected(paths);
       },
     },
