@@ -131,7 +131,8 @@
   color: var(--fg2);
 }
 
-/* Columns show as the panel widens: size and date, then the date with its time, then permissions. */
+/* Columns show as the panel widens, so a narrow panel keeps room for names: size, then the date, then
+   the date with its time, then permissions. */
 .columns,
 .row {
   display: grid;
@@ -155,10 +156,20 @@
 @container (min-width: 220px) {
   .columns,
   .row {
+    grid-template-columns: minmax(0, 1fr) 52px;
+  }
+
+  .colSize {
+    display: block;
+  }
+}
+
+@container (min-width: 300px) {
+  .columns,
+  .row {
     grid-template-columns: minmax(0, 1fr) 52px 48px;
   }
 
-  .colSize,
   .colDate {
     display: block;
   }
