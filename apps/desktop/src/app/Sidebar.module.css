@@ -108,8 +108,8 @@
   flex: 1;
   height: 28px;
   padding-right: 4px;
-  color: var(--fg2);
-  font-size: var(--text-sm);
+  color: var(--fg);
+  font-size: var(--text-md);
 }
 
 .appButtons {
