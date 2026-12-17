@@ -8,9 +8,9 @@ export type DashboardColumn = "status" | "cpu" | "memory" | "disk" | "network" |
 export const DASHBOARD_COLUMNS: DashboardColumn[] = ["status", "cpu", "memory", "disk", "network", "load", "uptime"];
 
 export type ColumnWidth = [least: number, most: string];
-export const NAME_WIDTH: ColumnWidth = [140, "2fr"];
+export const NAME_WIDTH: ColumnWidth = [120, "2fr"];
 export const COLUMN_WIDTHS: Record<DashboardColumn, ColumnWidth> = {
-  status: [88, "0.8fr"],
+  status: [104, "0.8fr"],
   cpu: [72, "80px"],
   memory: [72, "80px"],
   disk: [80, "90px"],

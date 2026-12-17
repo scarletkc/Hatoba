@@ -255,8 +255,9 @@
   margin: 4px 0 0;
 }
 
+/* Retry follows the text rather than the cell's end, which can be far off when the status takes a row's width. */
 .statusText {
-  flex: 1;
+  flex: 0 1 auto;
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;

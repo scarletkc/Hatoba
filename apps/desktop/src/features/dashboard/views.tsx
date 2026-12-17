@@ -72,7 +72,7 @@ function RetryIcon({ host, readout, t }: { host: AnyHostView; readout: HostReado
   if (!canRetry(readout)) return null;
   return (
     <span className={s.actions} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <IconButton icon="arrow-clockwise" label={t("btn.retry")} onClick={() => retryHost(host.id)} />
+      <IconButton small icon="arrow-clockwise" label={t("btn.retry")} onClick={() => retryHost(host.id)} />
     </span>
   );
 }
@@ -492,10 +492,12 @@ export const StatsRow = memo(function StatsRow({
   const { t, alerts } = view;
   const telnet = isTelnetHost(host);
   const reading = leftOut || telnet ? undefined : latestReading(readout);
-  // Empty cells rather than dashes for a host that never has readings; a dash is a value not read this time.
+  // Without readings the status, with its reason, takes the place of the values. Beside readings it is the state
+  // alone, so the column stays narrow, and the reason and the last reading's time are in its tooltip.
+  const wide = !reading && columns[0] === "status";
+  // With the status column off: empty cells for a host that never has readings, a dash for a value not read this time.
   const never = telnet || !!leftOut || readout?.phase === "unsupported";
   const status = statusLine(t, readout, readAt);
-  // The state alone, so the column stays narrow; the reason and the last reading's time are in its tooltip.
   const word = readout?.phase === "reading" ? t("dashboard.state.reading") : statusParts(t, readout).title;
   const cell = (c: DashboardColumn) => {
     if (c !== "status" && never) return null;
@@ -506,7 +508,7 @@ export const StatsRow = memo(function StatsRow({
         return (
           <span className={s.cellStatus}>
             <span className={cx(s.statusText, s[status.tone])} title={status.full}>
-              {word}
+              {wide ? status.full : word}
             </span>
             <RetryIcon host={host} readout={readout} t={t} />
           </span>
@@ -562,11 +564,17 @@ export const StatsRow = memo(function StatsRow({
         <span className={s.name}>{host.name}</span>
         {host.favorite && <Icon name="star" fill className={s.fav} />}
       </span>
-      {columns.map((c) => (
-        <span key={c} className={cx(s.cell, c !== "status" && s.valueCell)}>
-          {cell(c)}
+      {wide ? (
+        <span className={s.cell} style={{ gridColumn: `span ${columns.length}` }}>
+          {cell("status")}
         </span>
-      ))}
+      ) : (
+        columns.map((c) => (
+          <span key={c} className={cx(s.cell, c !== "status" && s.valueCell)}>
+            {cell(c)}
+          </span>
+        ))
+      )}
       <span className={s.action}>
         <ConnectButton
           id={host.id}
