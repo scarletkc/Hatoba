@@ -143,7 +143,7 @@
   --fill: rgba(255, 255, 255, 0.07);
   --fill2: rgba(255, 255, 255, 0.11);
   --group: rgba(255, 255, 255, 0.035);
-  --sel: rgba(255, 255, 255, 0.1);
+  --sel: rgba(255, 255, 255, 0.13);
   --accent: #0a84ff;
   --rowsel: color-mix(in srgb, var(--accent) 24%, transparent);
   --accenttint: color-mix(in srgb, var(--accent) 20%, transparent);
