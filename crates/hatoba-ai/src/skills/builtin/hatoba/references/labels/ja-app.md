@@ -13,7 +13,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Back | 戻る |
 | Forward | 進む |
 | Hosts | ホスト |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Keys | 鍵 |
 | Sessions | セッション |
 | New Session | 新しいセッション |
@@ -143,7 +143,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Notes | メモ |
 | AI Notes | AI 向けメモ |
 | Test Connection | 接続テスト |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Delete Host | ホストを削除 |
 | Save | 保存 |
 | Cancel | キャンセル |

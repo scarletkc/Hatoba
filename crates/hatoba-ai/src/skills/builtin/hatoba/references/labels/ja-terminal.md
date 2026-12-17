@@ -224,7 +224,7 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | No port forwards yet | ポートフォワーディングがまだありません |
 | Add Forward | 転送を追加 |
 | Add Port Forward | ポートフォワーディングを追加 |
@@ -255,7 +255,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Start | 開始 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Starting… | 開始中… |
 | Stop | 停止 |
 | Retry | 再試行 |
@@ -268,7 +268,7 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Close Button | ウィンドウを閉じるとき |
 | Disconnect all sessions when locked | ロック時にすべてのセッションを切断 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Copy Address | アドレスをコピー |
 | Stop | 停止 |
 | Port forwarding stopped. {reason} | ポートフォワーディングが停止しました。{reason} |
