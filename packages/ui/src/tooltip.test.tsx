@@ -94,6 +94,23 @@ describe("Tooltip", () => {
     expect(button("stop").getAttribute("aria-label")).toBe("Stop");
     expect(button("stop").getAttribute("aria-description")).toBe("Stop and send the queued message (Esc)");
     expect(button("lock").hasAttribute("title")).toBe(false);
+
+    rerender(
+      <>
+        <Tooltip label="Send" shortcut="Enter">
+          <button type="button" data-name="send" aria-label="Send">
+            S
+          </button>
+        </Tooltip>
+        <Tooltip label="12% used">
+          <button type="button" data-name="meter" aria-label="Context: 12% used">
+            M
+          </button>
+        </Tooltip>
+      </>,
+    );
+    expect(button("send").getAttribute("aria-description")).toBe("Enter");
+    expect(button("meter").hasAttribute("aria-description")).toBe(false);
   });
 
   it("shows nothing for the pointer leaving before the delay, or for touch and focus", () => {

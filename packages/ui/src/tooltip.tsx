@@ -129,13 +129,15 @@ export function Tooltip({
   }, [anchor, leave]);
 
   const own = children.props;
-  const text = shortcut ? `${label} (${shortcut})` : label;
   const name = own["aria-label"];
+  const text = shortcut ? `${label} (${shortcut})` : label;
+  // Said after the name, so only what the name doesn't say already.
+  const description = name === undefined ? undefined : name.includes(label) ? shortcut : text;
   return (
     <>
       {cloneElement(children, {
         "aria-label": name ?? text,
-        "aria-description": own["aria-description"] ?? (name !== undefined && name !== text ? text : undefined),
+        "aria-description": own["aria-description"] ?? description,
         onPointerEnter: (e: PointerEvent<HTMLElement>) => {
           own.onPointerEnter?.(e);
           enter(e);
