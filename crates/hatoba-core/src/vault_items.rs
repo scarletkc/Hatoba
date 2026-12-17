@@ -252,7 +252,7 @@ mod tests {
 
         map.remove("m1");
         assert!(map.ai_message_ids("c1").next().is_none());
-        assert!(map.ai_messages.get("c1").is_none());
+        assert!(!map.ai_messages.contains_key("c1"));
 
         map.remove("k1");
         assert_eq!(map.counts(), (1, 0, 2));

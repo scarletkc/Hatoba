@@ -94,6 +94,9 @@ fn set_place(item: &mut Item, place: i64) {
     }
 }
 
+/// `(new_places, renumbered_existing_puts)` returned by [`Vault::allocate_host_places`].
+pub type AllocatedHostPlaces = (Vec<i64>, Vec<(String, Item)>);
+
 impl Vault {
     /// Writes as few of them as it can, in one transaction. Ids that name neither are skipped, and
     /// the hosts `order` leaves out keep their places.
@@ -118,7 +121,7 @@ impl Vault {
     /// Allocates `count` consecutive places at the end of the custom order (or `0` for all when
     /// no host has a custom place yet), returning `(new_places, renumbered_existing_puts)` without
     /// writing anything so callers can commit everything in one batch transaction.
-    pub fn allocate_host_places(&self, count: usize) -> Result<(Vec<i64>, Vec<(String, Item)>)> {
+    pub fn allocate_host_places(&self, count: usize) -> Result<AllocatedHostPlaces> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
         }

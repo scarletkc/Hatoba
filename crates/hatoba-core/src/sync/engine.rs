@@ -345,7 +345,10 @@ fn adopt(
     let row = remote_row(remote);
     tx.upsert_item_row(&row)?;
     batch.touched.push(match decoded {
-        Some(item) if !row.deleted => SyncTouched::Decoded { id: row.id, item },
+        Some(item) if !row.deleted => SyncTouched::Decoded {
+            id: row.id,
+            item: Box::new(item),
+        },
         _ => SyncTouched::Row {
             id: row.id,
             envelope: row.envelope,
@@ -471,7 +474,10 @@ fn resolve_conflict(
             let row = remote_row(remote);
             tx.upsert_item_row(&row)?;
             batch.touched.push(match remote_item {
-                Some(item) if !row.deleted => SyncTouched::Decoded { id: row.id, item },
+                Some(item) if !row.deleted => SyncTouched::Decoded {
+                    id: row.id,
+                    item: Box::new(item),
+                },
                 _ => SyncTouched::Row {
                     id: row.id,
                     envelope: row.envelope,
@@ -517,7 +523,7 @@ fn save_conflict_copy(
     })?;
     batch.touched.push(SyncTouched::Decoded {
         id: copy_id,
-        item: copy,
+        item: Box::new(copy),
     });
     Ok(())
 }

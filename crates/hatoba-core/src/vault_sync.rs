@@ -37,7 +37,7 @@ pub(crate) enum SyncTouched {
     },
     Decoded {
         id: String,
-        item: Item,
+        item: Box<Item>,
     },
 }
 
@@ -52,7 +52,7 @@ fn apply_touched(
         SyncTouched::Decoded { id, mut item } => {
             item.strip_message_data();
             let is_ai = item.is_ai_data();
-            let prev = items.insert(id, item);
+            let prev = items.insert(id, *item);
             if !is_ai || prev.is_some_and(|p| !p.is_ai_data()) {
                 summary.touched_non_ai = true;
             }
