@@ -420,11 +420,24 @@ impl Fetcher {
             )
         };
         let cache = self.cache.as_ref();
+        let store = |target: &Url| {
+            cache.put(
+                (target.as_str().to_owned(), full_page, custom_proxy),
+                cached.clone(),
+            );
+            // When default fetch falls back to whole-page HTML, `format_fetch_result` tells the
+            // caller to continue with `full_page: true`; cache under both keys so paging hits.
+            if !full_page && part == Some(PagePart::Whole) {
+                cache.put(
+                    (target.as_str().to_owned(), true, custom_proxy),
+                    cached.clone(),
+                );
+            }
+        };
         if fetched.url != url {
-            let final_key = (fetched.url.as_str().to_owned(), full_page, custom_proxy);
-            cache.put(final_key, cached.clone());
+            store(&fetched.url);
         }
-        cache.put(requested_key, cached);
+        store(&url);
         Ok(result)
     }
 

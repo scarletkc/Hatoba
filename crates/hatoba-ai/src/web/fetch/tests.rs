@@ -926,4 +926,27 @@ async fn paging_reuses_cached_page_while_offset_zero_fetches_fresh() {
     assert_eq!(fresh.content.len(), MAX_FETCH_CHARS);
     assert!(fresh.content.chars().all(|c| c == 'B'));
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
+
+    // Whole-page HTML fallback from a default (`full_page: false`) fetch is also cached under
+    // `full_page: true`, matching the continuation hint `format_fetch_result` emits.
+    let rows: String = (0..2500)
+        .map(|i| format!("<tr><td>key-{i:04}</td><td>val-{i:04}</td></tr>"))
+        .collect();
+    let whole_html = format!("<!doctype html><html><body><table>{rows}</table></body></html>");
+    Mock::given(method("GET"))
+        .and(path("/whole"))
+        .respond_with(body("text/html", whole_html))
+        .mount(&server)
+        .await;
+    let whole_url = public_url(&server, "/whole");
+    let first = f.fetch(&whole_url, 0, false, &cancel).await.unwrap();
+    assert_eq!(first.part, Some(PagePart::Whole));
+    let before = server.received_requests().await.unwrap().len();
+    let cont = f
+        .fetch(&whole_url, MAX_FETCH_CHARS as u64, true, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(cont.part, Some(PagePart::Whole));
+    assert!(!cont.content.is_empty());
+    assert_eq!(server.received_requests().await.unwrap().len(), before);
 }
