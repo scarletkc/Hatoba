@@ -261,6 +261,27 @@
   border-top-right-radius: 0;
 }
 
+/* The rows a drag carries stay where they are, dimmed. */
+.list [data-dragging] {
+  opacity: 0.4;
+}
+
+/* The folder a drag would move files into: a row, a folder in the path bar, or Parent folder. */
+.row[data-drop-target],
+.row[data-drop-target]:hover {
+  background: var(--accenttint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.crumb[data-drop-target],
+.back[data-drop-target] {
+  background: var(--accenttint);
+  box-shadow:
+    0 0 0 2px var(--accenttint),
+    0 0 0 3px var(--accent);
+  color: var(--fg);
+}
+
 .nameCell {
   display: flex;
   align-items: center;

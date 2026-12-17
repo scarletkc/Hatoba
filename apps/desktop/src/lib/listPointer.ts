@@ -12,6 +12,9 @@ const DRAG_THRESHOLD = 4;
 const EDGE = 40;
 const MAX_SCROLL = 18;
 const CONTROLS = "button, a, input, textarea, select, [role='button']";
+const GHOST_ROWS = 5;
+const GHOST_CARDS = 3;
+const STACK_STEP = 6;
 
 export interface Box {
   left: number;
@@ -30,6 +33,8 @@ export interface Point {
 }
 
 export type BoxMode = "replace" | "add" | "toggle";
+
+export type Layout = "rows" | "grid";
 
 export function inBox(places: Place[], box: Box): string[] {
   return places
@@ -94,6 +99,90 @@ export function placesOf(list: HTMLElement, rows: HTMLElement[]): Place[] {
     const b = el.getBoundingClientRect();
     return { id: el.dataset.id!, left: b.left + dx, top: b.top + dy, right: b.right + dx, bottom: b.bottom + dy };
   });
+}
+
+/**
+ * What a press on a row carries once it drags: the selected rows when it is one of them, otherwise the row alone,
+ * which then becomes the selection, as in a file manager. They dim in the list, and copies of them follow the pointer
+ * with their number when there are several: rows one under another, cards stacked.
+ */
+export class Carry {
+  /** The rows carried, in the list's order. */
+  ids: string[] = [];
+  private rows: HTMLElement[] = [];
+  private ghost: HTMLElement | null = null;
+  private readonly selection: string[];
+  private readonly grab: Point;
+
+  /** `grab` is where the copies hang from the pointer: by default, the point of the row that was pressed. */
+  constructor(
+    private readonly site: () => BoxSite,
+    private readonly pressed: HTMLElement,
+    e: ReactPointerEvent<HTMLElement>,
+    grab?: Point,
+  ) {
+    this.selection = site().selected();
+    const r = pressed.getBoundingClientRect();
+    this.grab = grab ?? { x: e.clientX - r.left, y: e.clientY - r.top };
+  }
+
+  /** `pick` selects the pressed row alone. */
+  start(list: HTMLElement, pick: (id: string) => void, layout: Layout = "rows") {
+    const site = this.site();
+    const id = this.pressed.dataset.id!;
+    const selected = new Set(this.selection);
+    if (selected.has(id)) {
+      this.ids = site.ids().filter((x) => selected.has(x));
+    } else {
+      this.ids = [id];
+      pick(id);
+    }
+    const carried = new Set(this.ids);
+    this.rows = rowsOf(list, site.ids()).filter((el) => carried.has(el.dataset.id!));
+    for (const el of this.rows) el.dataset.dragging = "";
+    const pressed = this.pressed;
+    this.ghost = ghostOf([pressed, ...this.rows.filter((el) => el !== pressed)], this.ids.length, pressed, layout);
+  }
+
+  follow(client: Point) {
+    if (this.ghost) this.ghost.style.transform = `translate(${client.x - this.grab.x}px, ${client.y - this.grab.y}px)`;
+  }
+
+  end() {
+    this.ghost?.remove();
+    for (const el of this.rows) delete el.dataset.dragging;
+  }
+}
+
+function ghostOf(rows: HTMLElement[], count: number, pressed: HTMLElement, layout: Layout): HTMLElement {
+  const ghost = document.createElement("div");
+  ghost.className = s.ghost;
+  ghost.dataset.stack = layout;
+  ghost.setAttribute("aria-hidden", "true");
+  const r = pressed.getBoundingClientRect();
+  ghost.style.width = `${r.width}px`;
+  if (layout === "grid") ghost.style.height = `${r.height}px`;
+  const copies = rows.slice(0, layout === "rows" ? GHOST_ROWS : GHOST_CARDS).map((el, i) => {
+    const r = el.getBoundingClientRect();
+    const copy = el.cloneNode(true) as HTMLElement;
+    copy.removeAttribute("data-id");
+    copy.removeAttribute("role");
+    delete copy.dataset.dragging;
+    copy.style.width = `${r.width}px`;
+    copy.style.height = `${r.height}px`;
+    if (layout === "grid") copy.style.transform = `translate(${i * STACK_STEP}px, ${i * STACK_STEP}px)`;
+    return copy;
+  });
+  // Cards behind come first, so the pressed one paints over them.
+  ghost.append(...(layout === "grid" ? copies.reverse() : copies));
+  if (count > 1) {
+    const badge = document.createElement("span");
+    badge.className = s.count;
+    badge.textContent = String(count);
+    ghost.appendChild(badge);
+  }
+  document.body.appendChild(ghost);
+  return ghost;
 }
 
 /**
