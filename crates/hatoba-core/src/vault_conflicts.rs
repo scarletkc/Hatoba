@@ -61,10 +61,15 @@ fn conflict_entry(
     row: ConflictRow,
     keep_message_data: bool,
 ) -> Option<ConflictEntry> {
-    let resolution = Resolution::parse(&row.resolution)?;
+    let ConflictRow {
+        id,
+        conflict: c,
+        reviewed,
+    } = row;
+    let resolution = Resolution::parse(&c.resolution)?;
     let decode = |envelope: &Option<String>| -> Option<Item> {
         let env = envelope.as_deref()?;
-        let plain = crypto::open_json(key, &Aad::item(&row.item_id), env).ok()?;
+        let plain = crypto::open_json(key, &Aad::item(&c.item_id), env).ok()?;
         let mut item = Item::from_plaintext(&plain).ok()?;
         if !keep_message_data {
             item.strip_message_data();
@@ -72,16 +77,16 @@ fn conflict_entry(
         Some(item)
     };
     Some(ConflictEntry {
-        id: row.id,
-        local: decode(&row.local_envelope),
-        remote: decode(&row.remote_envelope),
-        item_id: row.item_id,
+        id,
+        local: decode(&c.local_envelope),
+        remote: decode(&c.remote_envelope),
+        item_id: c.item_id,
         resolution,
-        local_deleted: row.local_deleted,
-        remote_deleted: row.remote_deleted,
-        local_updated_at: row.local_updated_at,
-        remote_updated_at: row.remote_updated_at,
-        created_at: row.created_at,
-        reviewed: row.reviewed,
+        local_deleted: c.local_deleted,
+        remote_deleted: c.remote_deleted,
+        local_updated_at: c.local_updated_at,
+        remote_updated_at: c.remote_updated_at,
+        created_at: c.created_at,
+        reviewed,
     })
 }

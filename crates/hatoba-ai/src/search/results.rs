@@ -50,6 +50,17 @@ impl Root {
         }
     }
 
+    /// The kept paths of the lines `found` holds, sorted, each once.
+    fn kept_paths(&self, found: &Found<'_>, search: &Search) -> Vec<String> {
+        let mut paths: Vec<String> = lines(found)
+            .iter()
+            .filter_map(|line| self.kept(line, search))
+            .collect();
+        paths.sort();
+        paths.dedup();
+        paths
+    }
+
     pub(super) fn kept(&self, printed: &str, search: &Search) -> Option<String> {
         match &self.prefix {
             Some(prefix) => {
@@ -163,12 +174,7 @@ fn count(n: usize, one: &str, many: &str) -> String {
 #[must_use]
 pub fn glob_result(pattern: &str, search: &Search, found: &Found<'_>) -> String {
     let root = Root::of(found.start);
-    let mut paths: Vec<String> = lines(found)
-        .iter()
-        .filter_map(|line| root.kept(line, search))
-        .collect();
-    paths.sort();
-    paths.dedup();
+    let paths = root.kept_paths(found, search);
     let place = root.place(search);
     let pattern = pattern.trim();
     let mut out = if paths.is_empty() {
@@ -381,12 +387,7 @@ pub fn grep_result(args: &GrepArgs, search: &Search, found: &Found<'_>) -> Strin
     let mut cut = false;
     let (entries, summary, kind) = match mode {
         GrepOutput::FilesWithMatches => {
-            let mut paths: Vec<String> = lines(found)
-                .iter()
-                .filter_map(|line| root.kept(line, search))
-                .collect();
-            paths.sort();
-            paths.dedup();
+            let paths = root.kept_paths(found, search);
             let summary = format!(
                 "{} with a matching line {place}",
                 count(paths.len(), "file", "files")

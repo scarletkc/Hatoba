@@ -31,14 +31,21 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { ForwardInput, ForwardView, HostView, RunningForwardView } from "@/ipc/types";
 import { forwardDest, forwardLabel, forwardRule, hostPort } from "@/lib/address";
-import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { OsIcon } from "@/lib/OsIcon";
 import { isMac } from "@/lib/platform";
 import { forwardFailure, runningForward, useConnections } from "@/session/connections";
-import { dropForwardRule, putForwardRule, startForward, stopForward, useForwardRules } from "@/session/forwards";
+import {
+  copyForwardAddress,
+  dropForwardRule,
+  putForwardRule,
+  startForward,
+  stopForward,
+  useForwardRules,
+} from "@/session/forwards";
 import { formatTarget } from "@/session/quickConnect";
 import { ForwardDialog } from "./ForwardDialog";
+import { focusListOnPress } from "./hostPointer";
 import s from "./ForwardsPage.module.css";
 
 const toInput = (f: ForwardView, patch: Partial<ForwardInput> = {}): ForwardInput => ({
@@ -195,15 +202,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
 
   const toggle = (f: ForwardView, running: boolean) => void (running ? stop(f) : start(f));
 
-  const copy = async (address: string) => {
-    try {
-      await writeClipboard(address);
-      toast(t("terminal.fwd.copied", { addr: address }), "success");
-    } catch {
-      toast(t("clipboard.unavailable"), "error");
-    }
-  };
-
   const edit = (f: ForwardView) => setDialog({ forward: f });
 
   const move = (delta: number) => {
@@ -253,7 +251,13 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
         onSelect: () => toggle(f, running !== null),
       },
       ...(local
-        ? [{ label: t("terminal.fwd.copy", { addr: local }), icon: "copy", onSelect: () => void copy(local) }]
+        ? [
+            {
+              label: t("terminal.fwd.copy", { addr: local }),
+              icon: "copy",
+              onSelect: () => void copyForwardAddress(local),
+            },
+          ]
         : []),
       { label: t("btn.edit"), icon: "pencil-simple", disabled: saving, onSelect: () => edit(f) },
       { kind: "separator" },
@@ -334,9 +338,7 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
           aria-activedescendant={selected ? optionId + selected.id : undefined}
           onMouseDown={(e) => {
             // A press on a row selects it and leaves the keys to the list, as in the hosts list.
-            if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
-            e.preventDefault();
-            listRef.current?.focus({ preventScroll: true });
+            focusListOnPress(e, listRef.current);
           }}
           onClick={(e) => {
             if (!(e.target as Element).closest('[role="option"]')) setSelectedId(null);
@@ -369,7 +371,7 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
                     onEdit={() => edit(f)}
                     onRemove={() => void remove(f)}
                     onToggle={() => toggle(f, state.running !== null)}
-                    onCopy={(address) => void copy(address)}
+                    onCopy={(address) => void copyForwardAddress(address)}
                     onContext={(e) => onContext(e, f)}
                   />
                 );

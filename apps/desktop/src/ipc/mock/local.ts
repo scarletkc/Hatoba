@@ -1,7 +1,7 @@
 import type { Platform } from "@/lib/platform";
 import type { FrameHandler, HatobaApi } from "../api";
 import { FRAME_CLOSED, FRAME_DATA, type LocalShellView } from "../types";
-import { delay, fail, frame, type MockDeps } from "./shared";
+import { delay, fail, frame, sessionStates, type MockDeps } from "./shared";
 import { FakeShell } from "./shell";
 
 export function mockLocalShells(platform: Platform): LocalShellView[] {
@@ -57,27 +57,14 @@ export function createLocalMock(ctx: LocalMockDeps): LocalApi {
         machine: platform === "macos" ? "Demo-MacBook" : "DEMO-PC",
       });
       shells.set(sid, fake);
+      const stateEvt = sessionStates(emit, sid, null);
       setTimeout(() => {
-        emit("ssh://state", {
-          session_id: sid,
-          host_id: null,
-          state: "connected",
-          latency_ms: null,
-          error: null,
-          exit_status: null,
-        });
+        stateEvt("connected");
         fake.start();
       }, 0);
       fake.onExit = () => {
         onFrame(frame(FRAME_CLOSED, new Uint8Array()));
-        emit("ssh://state", {
-          session_id: sid,
-          host_id: null,
-          state: "disconnected",
-          latency_ms: null,
-          error: null,
-          exit_status: 0,
-        });
+        stateEvt("disconnected", { exit_status: 0 });
         shells.delete(sid);
       };
       return sid;

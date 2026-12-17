@@ -288,17 +288,14 @@ fn bracket_end(name: &[char], open: usize) -> Option<usize> {
     }
     let start = i;
     while let Some(&c) = name.get(i) {
-        match c {
+        i += match c {
             ']' if i > start => return Some(i + 1),
             '[' if name.get(i + 1) == Some(&':') => {
-                let len = name[i + 2..].windows(2).position(|w| w == [':', ']'])?;
-                i += len + 4;
-                continue;
+                name[i + 2..].windows(2).position(|w| w == [':', ']'])? + 4
             }
-            '\\' => i += 1,
-            _ => {}
-        }
-        i += 1;
+            '\\' => 2,
+            _ => 1,
+        };
     }
     None
 }

@@ -172,12 +172,7 @@ function AuthPromptDialog({ item }: { item: PromptItem & { kind: "auth" } }) {
             </label>
           ))}
         </div>
-        <div className={s.actions}>
-          <Button onClick={cancel}>{t("btn.cancel")}</Button>
-          <Button variant="primary" type="submit">
-            {t("terminal.auth.submit")}
-          </Button>
-        </div>
+        <SubmitActions label={t("terminal.auth.submit")} onCancel={cancel} />
       </form>
     </Modal>
   );
@@ -288,12 +283,11 @@ function SecretDialog({ item }: { item: PromptItem & { kind: "secret" } }) {
             onChange={(e) => setValue(e.target.value)}
           />
         </div>
-        <div className={s.actions}>
-          <Button onClick={cancel}>{t("btn.cancel")}</Button>
-          <Button variant="primary" type="submit" disabled={!value}>
-            {r.kind === "sudo" ? t("btn.continue") : t("terminal.connect")}
-          </Button>
-        </div>
+        <SubmitActions
+          label={r.kind === "sudo" ? t("btn.continue") : t("terminal.connect")}
+          disabled={!value}
+          onCancel={cancel}
+        />
       </form>
     </Modal>
   );
@@ -330,13 +324,21 @@ function UsernameDialog({ item }: { item: PromptItem & { kind: "username" } }) {
             onChange={(e) => setValue(e.target.value)}
           />
         </div>
-        <div className={s.actions}>
-          <Button onClick={cancel}>{t("btn.cancel")}</Button>
-          <Button variant="primary" type="submit" disabled={!name || /\s/.test(name)}>
-            {t("terminal.connect")}
-          </Button>
-        </div>
+        <SubmitActions label={t("terminal.connect")} disabled={!name || /\s/.test(name)} onCancel={cancel} />
       </form>
     </Modal>
+  );
+}
+
+/** Cancel, and the button that sends the dialog's form. */
+function SubmitActions({ label, disabled, onCancel }: { label: string; disabled?: boolean; onCancel: () => void }) {
+  const t = useT();
+  return (
+    <div className={s.actions}>
+      <Button onClick={onCancel}>{t("btn.cancel")}</Button>
+      <Button variant="primary" type="submit" disabled={disabled}>
+        {label}
+      </Button>
+    </div>
   );
 }

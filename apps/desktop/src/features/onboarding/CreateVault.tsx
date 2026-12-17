@@ -7,7 +7,7 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { NewPasswordFields, useNewPassword } from "./PasswordStrength";
 import { RecoveryCodeSection } from "./RecoveryCode";
-import { WizardCard } from "./WizardCard";
+import { WizardActions, WizardCard } from "./WizardCard";
 
 export function CreatePassword({
   steps,
@@ -49,13 +49,7 @@ export function CreatePassword({
       footer={
         <>
           {busy && <span style={{ fontSize: 12, color: "var(--fg2)" }}>{t("vault.create.busy")}</span>}
-          <FooterSpacer />
-          <Button onClick={onBack} disabled={busy}>
-            {t("btn.back")}
-          </Button>
-          <Button variant="primary" type="submit" busy={busy} disabled={!pw.valid}>
-            {t("vault.create.submit")}
-          </Button>
+          <WizardActions busy={busy} disabled={!pw.valid} submitLabel={t("vault.create.submit")} onBack={onBack} />
         </>
       }
     >

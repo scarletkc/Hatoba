@@ -11,19 +11,16 @@ use hatoba_core::model::ProxyKind;
 use zeroize::Zeroizing;
 
 use super::text;
-use super::{Entry, Gateway, Jump, Proxy, Source, non_empty, port_or};
+use super::{Entry, Gateway, Jump, Proxy, Source, non_empty, port_or, read_file_source};
 use crate::error::AppResult;
 
 pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
-    let Some(path) = path.map(Path::to_path_buf).or_else(default_file) else {
-        return Ok(Source::default());
-    };
-    let text = text::decode(&text::read_file(&path)?);
-    Ok(Source {
-        location: Some(path.to_string_lossy().into_owned()),
-        encrypted: false,
-        entries: parse(&text, &Places::of_this_device()),
-        ..Source::default()
+    read_file_source(path, default_file, |text| {
+        Ok(Source {
+            encrypted: false,
+            entries: parse(text, &Places::of_this_device()),
+            ..Source::default()
+        })
     })
 }
 

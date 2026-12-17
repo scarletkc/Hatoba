@@ -1,8 +1,7 @@
-import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import type { FrameHandler, HatobaApi } from "../api";
 import { FRAME_CLOSED, FRAME_DATA, type TelnetHostView } from "../types";
 import * as D from "./data";
-import { delay, fail, frame, type MockDeps } from "./shared";
+import { checkHostInput, delay, fail, frame, sessionStates, type MockDeps } from "./shared";
 
 class FakeTelnet {
   onExit: (() => void) | null = null;
@@ -145,28 +144,15 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
     telnets.set(sid, fake);
     if (hostId)
       state.telnetHosts = state.telnetHosts.map((h) => (h.id === hostId ? { ...h, last_connected_at: Date.now() } : h));
+    const stateEvt = sessionStates(ctx.emit, sid, hostId);
     setTimeout(() => {
       if (telnets.get(sid) !== fake) return;
-      ctx.emit("ssh://state", {
-        session_id: sid,
-        host_id: hostId,
-        state: "connected",
-        latency_ms: null,
-        error: null,
-        exit_status: null,
-      });
+      stateEvt("connected");
       fake.start();
     }, 0);
     fake.onExit = () => {
       onFrame(frame(FRAME_CLOSED, new Uint8Array()));
-      ctx.emit("ssh://state", {
-        session_id: sid,
-        host_id: hostId,
-        state: "disconnected",
-        latency_ms: null,
-        error: null,
-        exit_status: null,
-      });
+      stateEvt("disconnected");
       telnets.delete(sid);
     };
     return sid;
@@ -179,11 +165,7 @@ export function createTelnetMock(ctx: MockDeps): TelnetApi {
     },
     telnet_host_save: async (input) => {
       ctx.needUnlocked();
-      if (!input.address.trim()) fail("invalid_input", "address is required", { field: "address" });
-      if (byteCount(input.ai_notes) > HOST_NOTES_MAX_BYTES)
-        fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
-      if (input.proxy_mode === "proxy" && !state.proxies.some((p) => p.id === input.proxy_id))
-        fail("invalid_input", "proxy not found", { field: "proxy_id" });
+      checkHostInput(state, input);
       const existing = input.id ? state.telnetHosts.find((h) => h.id === input.id) : undefined;
       const view: TelnetHostView = {
         id: existing?.id ?? ctx.id("t"),

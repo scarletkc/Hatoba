@@ -9,12 +9,12 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  ContextMenu,
   ErrorText,
   HintText,
   Icon,
   IconButton,
   LinkButton,
-  Menu,
   Spinner,
   confirm,
   isImeEvent,
@@ -587,7 +587,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           <span>{t("sftp.dropHere", { path: cwd ?? "~" })}</span>
         </div>
       )}
-      {menu.anchor && <Menu anchor={menu.anchor} entries={menuEntries} onClose={menu.close} minWidth={168} />}
+      <ContextMenu menu={menu} entries={menuEntries} />
     </div>
   );
 }

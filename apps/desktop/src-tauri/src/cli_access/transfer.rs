@@ -47,6 +47,21 @@ impl Ctx<'_> {
         })
     }
 
+    /// The connection, how sudo runs when `sudo`, and an SFTP channel on the connection.
+    async fn open_copy(
+        &self,
+        target: &Target,
+        sudo: bool,
+    ) -> Result<(pool::Lease, Option<RunAs>, SftpClient), String> {
+        let lease = self.lease(target).await?;
+        let run_as = match sudo {
+            true => Some(self.run_as(&lease.session, target, "the copy").await?),
+            false => None,
+        };
+        let sftp = self.sftp(&lease, target).await?;
+        Ok((lease, run_as, sftp))
+    }
+
     async fn sftp(&self, lease: &pool::Lease, target: &Target) -> Result<SftpClient, String> {
         lease
             .session
@@ -64,21 +79,13 @@ pub(super) async fn upload(
     sudo: bool,
     mode: Option<u32>,
 ) -> End {
-    let target = match ctx.target(host) {
-        Ok(target) => target,
-        Err(message) => return End::error(message),
-    };
-    let id = ctx.begin(
-        CliActivityKind::Upload,
-        &target,
-        detail(sudo, format!("{local} → {remote}")),
-    );
-    let end = match run_upload(ctx, &target, Path::new(&local), &remote, sudo, mode).await {
-        Ok(()) => End::ok(),
-        Err(message) => End::error(message),
-    };
-    ctx.finish(&id, &end);
-    end
+    let detail = detail(sudo, format!("{local} → {remote}"));
+    ctx.activity(host, CliActivityKind::Upload, detail, async |target| {
+        run_upload(ctx, target, Path::new(&local), &remote, sudo, mode)
+            .await
+            .map_or_else(End::error, |()| End::ok())
+    })
+    .await
 }
 
 async fn run_upload(
@@ -101,12 +108,7 @@ async fn run_upload(
         .and_then(|n| n.to_str())
         .ok_or_else(|| format!("{} has no file name", local.display()))?
         .to_owned();
-    let lease = ctx.lease(target).await?;
-    let run_as = match sudo {
-        true => Some(ctx.run_as(&lease.session, target, "the copy").await?),
-        false => None,
-    };
-    let sftp = ctx.sftp(&lease, target).await?;
+    let (lease, run_as, sftp) = ctx.open_copy(target, sudo).await?;
     let result = async {
         if let Some(run_as) = &run_as {
             return upload_as_root(
@@ -181,21 +183,13 @@ pub(super) async fn download(
     local: String,
     sudo: bool,
 ) -> End {
-    let target = match ctx.target(host) {
-        Ok(target) => target,
-        Err(message) => return End::error(message),
-    };
-    let id = ctx.begin(
-        CliActivityKind::Download,
-        &target,
-        detail(sudo, format!("{remote} → {local}")),
-    );
-    let end = match run_download(ctx, &target, &remote, PathBuf::from(&local), sudo).await {
-        Ok(()) => End::ok(),
-        Err(message) => End::error(message),
-    };
-    ctx.finish(&id, &end);
-    end
+    let detail = detail(sudo, format!("{remote} → {local}"));
+    ctx.activity(host, CliActivityKind::Download, detail, async |target| {
+        run_download(ctx, target, &remote, PathBuf::from(&local), sudo)
+            .await
+            .map_or_else(End::error, |()| End::ok())
+    })
+    .await
 }
 
 async fn run_download(
@@ -205,12 +199,7 @@ async fn run_download(
     mut local: PathBuf,
     sudo: bool,
 ) -> Result<(), String> {
-    let lease = ctx.lease(target).await?;
-    let run_as = match sudo {
-        true => Some(ctx.run_as(&lease.session, target, "the copy").await?),
-        false => None,
-    };
-    let sftp = ctx.sftp(&lease, target).await?;
+    let (lease, run_as, sftp) = ctx.open_copy(target, sudo).await?;
     let result = async {
         let remote = match run_as {
             Some(_) => absolute(&sftp, remote).await?,

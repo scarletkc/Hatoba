@@ -96,26 +96,17 @@ pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> 
     Item::from_plaintext(&plain)
 }
 
-pub(crate) fn decode_envelope_stripped_with_cipher(
-    cipher: &crypto::VaultCipher,
-    id: &str,
-    envelope_json: &str,
-    scratch: &mut Zeroizing<Vec<u8>>,
-) -> Result<Item> {
-    crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = Item::from_plaintext_stripped(scratch);
-    scratch.zeroize();
-    res
-}
-
+/// `read` is [`Item::from_plaintext`], or `Item::from_plaintext_stripped` for an item that does
+/// not keep a message part's `data`.
 pub(crate) fn decode_envelope_with_cipher(
     cipher: &crypto::VaultCipher,
     id: &str,
     envelope_json: &str,
     scratch: &mut Zeroizing<Vec<u8>>,
+    read: fn(&[u8]) -> Result<Item>,
 ) -> Result<Item> {
     crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = Item::from_plaintext(scratch);
+    let res = read(scratch);
     scratch.zeroize();
     res
 }
@@ -132,7 +123,8 @@ pub(crate) fn next_updated_at(previous: Option<&ItemRow>, now: i64) -> i64 {
 }
 
 /// Item ids are what the Worker accepts: `[A-Za-z0-9_-]{1,64}`.
-fn valid_id(id: &str) -> bool {
+#[must_use]
+pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()

@@ -3,14 +3,12 @@ import {
   Badge,
   Button,
   ErrorText,
-  FooterSpacer,
   FormRow,
+  FormSheet,
   Group,
   Icon,
   IconButton,
   PopupSelect,
-  Sheet,
-  SheetHeader,
   Switch,
   TextArea,
   TextField,
@@ -44,7 +42,7 @@ import type { AiMemoryView, AnyHostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { aiErrorMessage } from "./aiShared";
 import { useFreshReads } from "./freshReads";
-import { EmptyBlock, StatusRow } from "./sectionParts";
+import { EmptyBlock, LoadStatus } from "./sectionParts";
 import { SettingRow } from "./shared";
 import a from "./AiPane.module.css";
 import s from "./SkillsSection.module.css";
@@ -199,18 +197,8 @@ export function MemorySection({ enabled, settled }: { enabled: MemorySwitch | nu
 
       {(!loaded || list.length === 0) && (
         <div className={cx(layoutStyles.group, a.clip)}>
-          {!loaded && !loadError && <StatusRow tone="progress">{t("aiSettings.loading")}</StatusRow>}
-          {!loaded && !!loadError && (
-            <StatusRow
-              tone="error"
-              action={
-                <Button size="sm" onClick={() => reads.refresh()}>
-                  {t("btn.retry")}
-                </Button>
-              }
-            >
-              {t("aiSettings.memory.loadFailed")} {aiErrorMessage(t, loadError)}
-            </StatusRow>
+          {!loaded && (
+            <LoadStatus failed={t("aiSettings.memory.loadFailed")} error={loadError} onRetry={() => reads.refresh()} />
           )}
           {loaded && (
             <EmptyBlock
@@ -311,7 +299,7 @@ function MemoryDialog({
   onSaved: (saved: AiMemoryView, replaced: readonly string[]) => void;
 }) {
   const t = useT();
-  const ids = { form: useId(), name: useId(), description: useId(), content: useId() };
+  const ids = { name: useId(), description: useId(), content: useId() };
   const [name, setName] = useState(memory?.name ?? "");
   const [description, setDescription] = useState(memory?.description ?? "");
   const [content, setContent] = useState(memory?.content ?? "");
@@ -382,94 +370,78 @@ function MemoryDialog({
       : problem.text;
 
   return (
-    <Sheet
+    <FormSheet
       width={520}
-      onClose={saving ? undefined : onClose}
+      busy={saving}
       closeOnBackdrop={false}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={saving}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={ids.form} busy={saving}>
-            {t("btn.save")}
-          </Button>
-        </>
-      }
+      title={memory ? t("aiSettings.memory.dlg.editTitle") : t("aiSettings.memory.dlg.newTitle")}
+      submitLabel={t("btn.save")}
+      className={s.form}
+      onSubmit={() => void save()}
+      onClose={onClose}
     >
-      <SheetHeader title={memory ? t("aiSettings.memory.dlg.editTitle") : t("aiSettings.memory.dlg.newTitle")} />
-      <form
-        id={ids.form}
-        className={s.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <Group>
-          <FormRow label={t("aiSettings.memory.f.name")} htmlFor={ids.name} error={nameProblem ? message : null}>
-            <TextField
-              id={ids.name}
-              autoFocus
-              value={name}
-              invalid={nameProblem}
-              placeholder={t("aiSettings.memory.f.namePlaceholder")}
-              onChange={(e) => {
-                setName(e.target.value);
-                setProblem(null);
-              }}
-            />
-          </FormRow>
-          <FormRow label={t("aiSettings.memory.f.scope")}>
-            <PopupSelect<MemoryScope>
-              ariaLabel={t("aiSettings.memory.f.scope")}
-              value={scope}
-              options={options}
-              onChange={(next) => {
-                setScope(next);
-                setProblem(null);
-              }}
-              minWidth={220}
-            />
-          </FormRow>
-          <FormRow
-            label={t("aiSettings.memory.f.description")}
-            htmlFor={ids.description}
-            error={descriptionProblem ? message : null}
-          >
-            <TextField
-              id={ids.description}
-              value={description}
-              invalid={descriptionProblem}
-              placeholder={t("aiSettings.memory.f.descriptionPlaceholder")}
-              onChange={(e) => {
-                setDescription(e.target.value);
-                setProblem(null);
-              }}
-            />
-          </FormRow>
-        </Group>
-        <div className={s.stack}>
-          <TextArea
-            id={ids.content}
-            className={s.plain}
-            rows={6}
-            value={content}
-            aria-label={t("aiSettings.memory.f.content")}
-            aria-invalid={contentProblem || undefined}
-            placeholder={t("aiSettings.memory.f.contentPlaceholder")}
+      <Group>
+        <FormRow label={t("aiSettings.memory.f.name")} htmlFor={ids.name} error={nameProblem ? message : null}>
+          <TextField
+            id={ids.name}
+            autoFocus
+            value={name}
+            invalid={nameProblem}
+            placeholder={t("aiSettings.memory.f.namePlaceholder")}
             onChange={(e) => {
-              setContent(e.target.value);
+              setName(e.target.value);
               setProblem(null);
             }}
           />
-          {contentProblem && <ErrorText className={s.problem}>{message}</ErrorText>}
-          <span className={cx(s.counter, used > max && s.counterOver)}>
-            {t("aiSettings.memory.size", { n: nf.format(used), max: nf.format(max) })}
-          </span>
-        </div>
-      </form>
-    </Sheet>
+        </FormRow>
+        <FormRow label={t("aiSettings.memory.f.scope")}>
+          <PopupSelect<MemoryScope>
+            ariaLabel={t("aiSettings.memory.f.scope")}
+            value={scope}
+            options={options}
+            onChange={(next) => {
+              setScope(next);
+              setProblem(null);
+            }}
+            minWidth={220}
+          />
+        </FormRow>
+        <FormRow
+          label={t("aiSettings.memory.f.description")}
+          htmlFor={ids.description}
+          error={descriptionProblem ? message : null}
+        >
+          <TextField
+            id={ids.description}
+            value={description}
+            invalid={descriptionProblem}
+            placeholder={t("aiSettings.memory.f.descriptionPlaceholder")}
+            onChange={(e) => {
+              setDescription(e.target.value);
+              setProblem(null);
+            }}
+          />
+        </FormRow>
+      </Group>
+      <div className={s.stack}>
+        <TextArea
+          id={ids.content}
+          className={s.plain}
+          rows={6}
+          value={content}
+          aria-label={t("aiSettings.memory.f.content")}
+          aria-invalid={contentProblem || undefined}
+          placeholder={t("aiSettings.memory.f.contentPlaceholder")}
+          onChange={(e) => {
+            setContent(e.target.value);
+            setProblem(null);
+          }}
+        />
+        {contentProblem && <ErrorText className={s.problem}>{message}</ErrorText>}
+        <span className={cx(s.counter, used > max && s.counterOver)}>
+          {t("aiSettings.memory.size", { n: nf.format(used), max: nf.format(max) })}
+        </span>
+      </div>
+    </FormSheet>
   );
 }
