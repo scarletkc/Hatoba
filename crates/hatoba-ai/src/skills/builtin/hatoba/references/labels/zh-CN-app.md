@@ -8,18 +8,21 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
-| Lock | 锁定 |
-| Settings | 设置 |
+| Hide Sidebar | 隐藏侧边栏 |
+| Show Sidebar | 显示侧边栏 |
+| Back | 后退 |
+| Forward | 前进 |
 | Hosts | 主机 |
-| Forwards | 端口转发 |
 | Port Forwarding | 端口转发 |
 | Keys | 密钥库 |
-| Sync | 云同步 |
-| Cloud Sync | 云同步 |
-| New Local Terminal | 新建本地终端 |
+| Sessions | 会话 |
+| New Session | 新建会话 |
+| Connect to Host | 连接主机 |
 | This Computer | 本机 |
-| New Tab | 新建标签页 |
-| Close Tab | 关闭标签页 |
+| Close Session | 关闭会话 |
+| Cloud Sync | 云同步 |
+| Lock | 锁定 |
+| Settings | 设置 |
 | Show AI Panel | 显示 AI 面板 |
 | Hide AI Panel | 隐藏 AI 面板 |
 | Minimize | 最小化 |
@@ -33,6 +36,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Connecting… | 正在连接… |
 | Connection failed | 连接失败 |
 | Disconnected | 已断开 |
+| Show Resource Usage | 显示资源占用 |
 | Find in terminal | 在终端中查找 |
 | SFTP | SFTP |
 | More actions | 更多操作 |
@@ -285,14 +289,16 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
-| New Tab | 新建标签页 |
-| Close Tab | 关闭标签页 |
+| Connect to Host | 连接主机 |
+| Close Session | 关闭会话 |
 | Lock | 锁定 |
 | Settings | 设置 |
 | Show AI Panel | 显示 AI 面板 |
 | Hide AI Panel | 隐藏 AI 面板 |
 | Search hosts or ssh user@host | 搜索主机或 ssh user@host |
 | Right-Click in Terminal | 终端中的右键 |
+| Back | 后退 |
+| Forward | 前进 |
 
 ### Zoom
 

@@ -5,7 +5,7 @@ description: "How Hatoba works: its windows, menus, settings and features, and w
 
 # Hatoba
 
-Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal tabs for SSH sessions and for the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. Windows is the first platform; macOS and Linux follow. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
+Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal sessions over SSH and in the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. Windows is the first platform; macOS and Linux follow. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
 
 - Local first: everything works offline. Hatoba runs no server and collects no telemetry.
 - Sync is optional. It goes through a Worker and a D1 database in the user's own Cloudflare account, straight to D1, or a sync server the user runs with Docker. The cloud holds only ciphertext.
@@ -13,15 +13,16 @@ Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface).
 
 ## Window layout
 
-- Tab bar (top, merged with the title bar, across the whole window). The first tab is the home tab, a house icon. Each open SSH session gets its own tab after it, with a status dot (orange connecting, green connected, red failed, grey disconnected), and the same host can be open in several tabs; a local terminal tab (a shell of this computer) shows a terminal icon. Then **New Tab** (+), which goes to the hosts page and focuses the search box, and **New Local Terminal** (the arrow after it), which lists this computer's shells. At the right: **Lock**, **Settings** (gear) and the AI button (sparkle). Windows and Linux show their own minimize, maximize and close buttons there; macOS uses its native window buttons at the left.
-- Home tab. A navigation rail at its left edge, an icon over each name: **Hosts** (the hosts page, which also shows resource usage), **Forwards** (the Port Forwarding page) and **Keys**, and at the bottom **Sync** (the Cloud Sync page), whose icon shows the sync status. Other pages, such as the host editor, open in the home tab too. Session tabs have no rail, so a terminal has the window's whole width. A card asking for a GitHub star appears occasionally in the home tab's lower right corner.
-- Terminal tab. A status bar sits above the terminal: connection state, `user@host:port`, the jump host ("via"), latency in ms, and the buttons **Show Resource Usage** (or the resource usage readout once it is on), **Find in terminal**, **Port Forwarding** (for a host with rules), **SFTP** and **More actions**. The SFTP file panel opens to the right of the terminal.
-- AI panel. At the window's right edge, below the tab bar. It shows the active tab's conversation. Open it with the AI button or Ctrl+Shift+A (⌘⇧A on macOS).
-- Settings. A window with the tabs General, Appearance, Terminal, Proxies, Security, AI and About. Open it with the gear in the title bar or with Ctrl+, (⌘, on macOS).
+- Title row (top, across the window). From the left, after macOS's window buttons: **Hide Sidebar** (**Show Sidebar** while it is hidden), **Back** and **Forward** through the pages and sessions viewed, and the name of the current session. At the right: the AI button (sparkle), and on Windows and Linux their own minimize, maximize and close buttons.
+- Sidebar (left, below the title row). The pages **Hosts** (which also shows resource usage), **Port Forwarding** and **Keys**; then the open sessions under **Sessions**, whose + (**New Session**) lists this computer's shells and **Connect to Host**. An SSH session has a status dot (orange connecting, green connected, red failed, grey disconnected), and a host can be open in several; a local terminal shows a terminal icon. × (**Close Session**) or a middle click closes one; drag to reorder. At the bottom: **Cloud Sync**, whose icon shows the sync status, **Lock** and **Settings** (gear). Drag its right edge to resize it (double-click resets) or far left to hide it. A narrow window hides it. While hidden, pointing at **Show Sidebar** previews it over the content, and a click opens it.
+- Pages. Each fills the panel beside the sidebar, as a session does; the host editor and other pages open there too. Occasionally a card in a page's lower right corner asks for a GitHub star.
+- Session. A status bar sits above the terminal: connection state, `user@host:port`, the jump host ("via"), latency in ms, and the buttons **Show Resource Usage** (or the resource usage readout once it is on), **Find in terminal**, **Port Forwarding** (for a host with rules), **SFTP** and **More actions**. The SFTP file panel opens to the right of the terminal.
+- AI panel. At the window's right edge, below the title row. It shows the current session's conversation (the pages share one). Open it with the AI button or Ctrl+Shift+A (⌘⇧A on macOS).
+- Settings. A window with the tabs General, Appearance, Terminal, Proxies, Security, AI and About. Open it with the sidebar's gear or with Ctrl+, (⌘, on macOS).
 - System tray (Windows and Linux). An icon in the notification area while Hatoba runs, with **Open Hatoba**, **Lock**, **Update to vX.Y.Z** once a newer release is found, running port forwards and **Quit Hatoba**; a left click opens the window. Closing the window asks whether to minimize to the tray or quit (Settings → General → **Close Button**). macOS has no tray: its red button hides the window and the Dock icon brings it back.
 - Lock screen and first launch. Both replace the whole window: the lock screen asks for the master password, and first launch offers to create a vault or restore one from the cloud.
 
-Other labels: **This Computer**, **Close Tab**, **Show AI Panel**, **Hide AI Panel**, **Minimize**, **Maximize**, **Restore Down**, **Minimize to Tray**, **Connected**, **Connecting…**, **Connection failed**, **Disconnected**.
+Other labels: **This Computer**, **Show AI Panel**, **Hide AI Panel**, **Minimize**, **Maximize**, **Restore Down**, **Minimize to Tray**, **Connected**, **Connecting…**, **Connection failed**, **Disconnected**.
 
 ## Reference files
 
@@ -33,12 +34,12 @@ Read the file that matches the question with `read_skill`, giving the path shown
 | `references/command-line.md` | The `hatoba` command: opening hosts from a terminal, and letting coding agents and scripts use the saved SSH hosts with `hatoba hosts`, `hatoba exec` and `hatoba cp`, and the assistant's memories of those hosts with `hatoba memory` |
 | `references/resource-usage.md` | Resource usage on the hosts page: every host's status, CPU, memory, disk and network as a list or cards, sorting, thresholds, how hosts are read, hosts that need a password or failed to sign in, leaving hosts out |
 | `references/keys-vault-and-lock.md` | The master password, recovery code, locking and auto-lock, Windows Hello and Touch ID, the PIN, the encrypted backup, and the Keys page (import, generate, deploy, known hosts) |
-| `references/terminal.md` | The terminal tab: local terminal tabs and their shells, Telnet hosts and tabs, status bar, copy and paste, search, links, context menus, and the Terminal settings (font, cursor, scrollback, local terminal shell) |
+| `references/terminal.md` | Sessions: local terminals and their shells, Telnet hosts, status bar, copy and paste, search, links, context menus, and the Terminal settings (font, cursor, scrollback, local terminal shell) |
 | `references/sftp.md` | The SFTP file panel: browsing, upload, download, rename, delete, transfers |
 | `references/port-forwarding.md` | Port forwarding (local, remote and SOCKS): creating rules, auto-start, starting and stopping them on the host's shared connection |
 | `references/sync.md` | Cloud Sync: what syncs, the setup wizard, joining a cloud vault from a device that has its own, the status page, devices, conflicts, restoring on a new device, disconnecting |
 | `references/sync-worker.md` | The sync Worker: deploying it from Hatoba, connecting a Worker deployed by hand, a self-hosted server, direct D1 mode, upgrading |
-| `references/ai-panel.md` | Using the AI assistant: the panel, one conversation per tab, moving between hosts, `/` commands (`/btw`, `/clear`, `/compact`, `/mcp`, `/memory`, `/model`, skills, MCP prompts) and `@` mentions, the + menu (Slash Commands, Skills, MCP Tools), the MCP servers of a conversation |
+| `references/ai-panel.md` | Using the AI assistant: the panel, one conversation per session, moving between hosts, `/` commands (`/btw`, `/clear`, `/compact`, `/mcp`, `/memory`, `/model`, skills, MCP prompts) and `@` mentions, the + menu (Slash Commands, Skills, MCP Tools), the MCP servers of a conversation |
 | `references/ai-tools.md` | What the AI assistant can call and which calls wait for the user: the tools, permission modes (Manual approval, Auto, Bypass), approval cards, Allow for This Conversation and Always Allow |
 | `references/ai-history.md` | AI conversation history: search, open, rename, pin, export and delete, Edit and Resend, and forking a conversation into a new one |
 | `references/ai-models.md` | The model picker, the Thinking Level (Default to Max), the context meter, Compact and automatic compaction, the reasoning display |
@@ -83,7 +84,7 @@ Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releas
 
 *Feedback.* When the user hits what looks like a bug, or asks for something Hatoba does not do, suggest reporting it. Do not send them there for a question this skill answers.
 
-- A bug: **Report a Problem** in Settings → About (the star card on the home tab has it too). It opens GitHub's bug report form with the Hatoba version and the operating system filled in.
+- A bug: **Report a Problem** in Settings → About (the star card has it too). It opens GitHub's bug report form with the Hatoba version and the operating system filled in.
 - A feature request: https://github.com/scarletkc/Hatoba/issues/new?template=feature_request.yml (the "Suggest a feature" form: the problem, where it happens, what happens if nothing changes, a proposed solution).
 - A security vulnerability: report it privately at https://github.com/scarletkc/Hatoba/security/advisories/new, not as a public issue.
 - Offer to draft the text: what happened, the steps, what was expected, the version (Settings → About) and OS, and for a connection or sync problem the SSH server, the authentication method, ProxyJump, a proxy or ssh-agent, or the sync method. Remind the user to leave out host names, addresses, keys, passwords, tokens, recovery codes and other secrets, and to read any logs before pasting them (on Windows they are in `%LOCALAPPDATA%\app.hatoba.desktop\logs`). The user submits the report; never submit anything on their behalf.
@@ -95,7 +96,7 @@ Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releas
 - https://api.github.com/repos/scarletkc/Hatoba/releases/latest (JSON)
 - https://raw.githubusercontent.com/scarletkc/Hatoba/main/README.md
 
-The `main` branch can be ahead of the latest release and of the user's version, so say where a statement comes from. Compare the latest release with {{HATOBA_VERSION}}. If a newer release exists, point to **Check for Updates** in Settings → About, or to the dot on the gear in the title bar (**Settings (update available)**), which opens About. Once a check finds the newer version, **Download and Install** there downloads it, checks its signature, then closes Hatoba to install it and opens it again; see `references/settings.md`.
+The `main` branch can be ahead of the latest release and of the user's version, so say where a statement comes from. Compare the latest release with {{HATOBA_VERSION}}. If a newer release exists, point to **Check for Updates** in Settings → About, or to the dot on the sidebar's gear (**Settings (update available)**), which opens About. Once a check finds the newer version, **Download and Install** there downloads it, checks its signature, then closes Hatoba to install it and opens it again; see `references/settings.md`.
 
 ## Not in Hatoba (current version)
 

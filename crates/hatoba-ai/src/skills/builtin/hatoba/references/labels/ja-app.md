@@ -8,18 +8,21 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
+| Hide Sidebar | サイドバーを非表示 |
+| Show Sidebar | サイドバーを表示 |
+| Back | 戻る |
+| Forward | 進む |
+| Hosts | ホスト |
+| Port Forwarding | ポート転送 |
+| Keys | 鍵 |
+| Sessions | セッション |
+| New Session | 新しいセッション |
+| Connect to Host | ホストに接続 |
+| This Computer | このコンピューター |
+| Close Session | セッションを閉じる |
+| Cloud Sync | クラウド同期 |
 | Lock | ロック |
 | Settings | 設定 |
-| Hosts | ホスト |
-| Forwards | ポート転送 |
-| Port Forwarding | ポートフォワーディング |
-| Keys | 鍵 |
-| Sync | 同期 |
-| Cloud Sync | クラウド同期 |
-| New Local Terminal | 新しいローカル ターミナル |
-| This Computer | このコンピューター |
-| New Tab | 新しいタブ |
-| Close Tab | タブを閉じる |
 | Show AI Panel | AI パネルを表示 |
 | Hide AI Panel | AI パネルを隠す |
 | Minimize | 最小化 |
@@ -33,6 +36,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connecting… | 接続中… |
 | Connection failed | 接続に失敗 |
 | Disconnected | 切断済み |
+| Show Resource Usage | リソース使用状況を表示 |
 | Find in terminal | ターミナル内を検索 |
 | SFTP | SFTP |
 | More actions | その他の操作 |
@@ -138,7 +142,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Notes | メモ |
 | AI Notes | AI 向けメモ |
 | Test Connection | 接続テスト |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Delete Host | ホストを削除 |
 | Save | 保存 |
 | Cancel | キャンセル |
@@ -285,14 +289,16 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| New Tab | 新しいタブ |
-| Close Tab | タブを閉じる |
+| Connect to Host | ホストに接続 |
+| Close Session | セッションを閉じる |
 | Lock | ロック |
 | Settings | 設定 |
 | Show AI Panel | AI パネルを表示 |
 | Hide AI Panel | AI パネルを隠す |
 | Search hosts or ssh user@host | ホストを検索、または ssh user@host |
 | Right-Click in Terminal | ターミナルでの右クリック |
+| Back | 戻る |
+| Forward | 進む |
 
 ### Zoom
 

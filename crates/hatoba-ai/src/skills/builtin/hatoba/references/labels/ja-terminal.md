@@ -1,14 +1,14 @@
-# Japanese labels: terminal tabs, SFTP, port forwarding and connection errors
+# Japanese labels: terminal sessions, SFTP, port forwarding and connection errors
 
 The labels that these files name in English, as the interface shows them in Japanese (ja). Quote them exactly; the same English label can read differently in another file or section. A word in braces, such as {host}, stands for the value the interface fills in.
 
 ## `references/terminal.md`
 
-### Local terminal tabs
+### Local terminals
 
 | en | ja |
 |---|---|
-| New Local Terminal | 新しいローカル ターミナル |
+| Sessions | セッション |
 | Local Terminal | ローカル ターミナル |
 | Connect to Host | ホストに接続 |
 | This Computer | このコンピューター |
@@ -31,7 +31,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | via | 経由: |
 | Show Resource Usage | リソース使用状況を表示 |
 | Find in terminal | ターミナル内を検索 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | SFTP ファイルパネルを表示/非表示 |
 | More actions | その他の操作 |
@@ -202,7 +202,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Upload | アップロード |
 | Discard Changes | 変更を破棄 |
 | Their last saves haven’t uploaded to {host} yet. | 最後の保存が {host} にまだアップロードされていません。 |
-| Their last saves haven’t uploaded to {host}, and the tab isn’t connected. Reconnect to upload them. | 最後の保存が {host} にまだアップロードされておらず、このタブは接続されていません。アップロードするには再接続してください。 |
+| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. | 最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。 |
 | Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. | 最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 「{name}」をエディターで開けませんでした。設定 → ターミナルでエディターを選べます。 |
 | {n} files didn’t upload. | {n} 個のファイルがアップロードされませんでした。 |
@@ -224,13 +224,13 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| Port Forwarding | ポートフォワーディング |
-| No port forwards yet | ポートフォワーディングがまだありません |
+| Port Forwarding | ポート転送 |
+| No port forwards yet | ポート転送がまだありません |
 | Add Forward | 転送を追加 |
-| Add Port Forward | ポートフォワーディングを追加 |
+| Add Port Forward | ポート転送を追加 |
 | Host | ホスト |
 | Choose a host. | ホストを選択してください。 |
-| Edit Port Forward | ポートフォワーディングを編集 |
+| Edit Port Forward | ポート転送を編集 |
 | Name | 名前 |
 | Add | 追加 |
 | Type | 種類 |
@@ -255,12 +255,12 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Start | 開始 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Starting… | 開始中… |
 | Stop | 停止 |
 | Retry | 再試行 |
-| Manage Port Forwarding | ポートフォワーディングを管理 |
-| Can’t read the port forwards. | ポートフォワーディングを読み込めません。 |
+| Manage Port Forwarding | ポート転送を管理 |
+| Can’t read the port forwards. | ポート転送を読み込めません。 |
 
 ### Keep running in the background
 
@@ -268,10 +268,10 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Close Button | ウィンドウを閉じるとき |
 | Disconnect all sessions when locked | ロック時にすべてのセッションを切断 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Copy Address | アドレスをコピー |
 | Stop | 停止 |
-| Port forwarding stopped. {reason} | ポートフォワーディングが停止しました。{reason} |
+| Port forwarding stopped. {reason} | ポート転送が停止しました。{reason} |
 
 ## `references/troubleshooting-connections.md`
 

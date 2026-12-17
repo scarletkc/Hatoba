@@ -126,14 +126,14 @@ describe("the dialog of an edit that deletes file changes", () => {
       );
     });
     expect(button("Revert and Send").disabled).toBe(true);
-    expect(document.body.textContent).toContain("Reconnect the tab to revert these files.");
+    expect(document.body.textContent).toContain("Reconnect the session to revert these files.");
     expect(button("Keep Files and Send").disabled).toBe(false);
     await click("Cancel");
     await expect(answer).resolves.toBe(false);
     expect(reverts).toBe(0);
   });
 
-  it("reverts only the files on the tab's server, and lists the others as not reverted", async () => {
+  it("reverts only the files on the session's server, and lists the others as not reverted", async () => {
     render();
     const other = "admin@10.0.0.9:22";
     const mixed = [change("c1", "/etc/nginx/nginx.conf"), change("c2", "/etc/hosts", false, other)];
@@ -145,7 +145,7 @@ describe("the dialog of an edit that deletes file changes", () => {
         return { status: "reverted", wrote: true };
       });
     });
-    const elsewhere = `This tab is connected to ${SERVER}, so it cannot revert this file.`;
+    const elsewhere = `This session is connected to ${SERVER}, so it cannot revert this file.`;
     const items = () => [...document.body.querySelectorAll("li")].map((li) => li.textContent ?? "");
     expect(items()[0]).toContain(elsewhere);
     expect(items()[1]).not.toContain(elsewhere);

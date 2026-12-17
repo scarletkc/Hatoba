@@ -17,7 +17,7 @@ import { approvalOf, type TurnOutcome, type TurnState } from "./turn";
 export const HOME_SLOT = "home";
 
 /**
- * Slots are keyed by tab id ("home" for the home tab), or by a background id for a conversation the tab no
+ * Slots are keyed by tab id ("home" for the pages), or by a background id for a conversation the tab no
  * longer shows, and a conversation lives in at most one slot.
  */
 export interface Slot {

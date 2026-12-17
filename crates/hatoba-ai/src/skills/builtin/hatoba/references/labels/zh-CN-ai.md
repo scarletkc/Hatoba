@@ -18,7 +18,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Right-Click in Terminal | 终端中的右键 |
 | Show context menu | 弹出菜单 |
 
-### One conversation per tab
+### One conversation per session
 
 | en | zh-CN |
 |---|---|
