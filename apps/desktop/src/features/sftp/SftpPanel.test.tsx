@@ -420,18 +420,30 @@ function layOut(host: HTMLElement, height = 400) {
   return list;
 }
 
-async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+function pointerEvent(type: string, y: number, keys: MouseEventInit = {}) {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 200, clientY: y, ...keys });
   Object.defineProperty(e, "pointerId", { value: 1 });
-  await act(async () => void target.dispatchEvent(e));
+  return e;
+}
+
+async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+  await act(async () => void target.dispatchEvent(pointerEvent(type, y, keys)));
+}
+
+/** Lets go at `y` with the click on `on` that a browser sends in the same task, before the drag's swallow of it
+    times out. */
+async function release(on: Element, y: number, keys: MouseEventInit = {}) {
+  await act(async () => {
+    window.dispatchEvent(pointerEvent("pointerup", y));
+    on.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys }));
+  });
 }
 
 /** Presses `from` at `y`, drags to `to`, and lets go with the click that follows. */
 async function drawBox(from: Element, y: number, to: number, keys: MouseEventInit = {}) {
   await pointer(from, "pointerdown", y, keys);
   await pointer(window, "pointermove", to);
-  await pointer(window, "pointerup", to);
-  await act(async () => void from.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys })));
+  await release(from, to, keys);
   await settle();
 }
 
@@ -457,8 +469,7 @@ describe("SftpPanel selection box", () => {
     await pointer(window, "pointermove", 90);
     expect(selectedNames(host)).toEqual(["src", "a.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).not.toBeNull();
-    await pointer(window, "pointerup", 90);
-    await act(async () => list.click());
+    await release(list, 90);
     await settle();
     expect(selectedNames(host)).toEqual(["src", "a.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
@@ -474,8 +485,7 @@ describe("SftpPanel selection box", () => {
     await pointer(name, "pointerdown", 50);
     await pointer(window, "pointermove", 150);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
-    await pointer(window, "pointerup", 150);
-    await act(async () => list.click());
+    await release(list, 150);
     expect(selectedNames(host)).toEqual(["src"]);
     await clickRow(host, 1);
     await clickRow(host, 2, { shiftKey: true });
@@ -525,8 +535,7 @@ describe("SftpPanel selection box", () => {
     expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
     await pointer(window, "pointermove", 60);
-    await pointer(window, "pointerup", 60);
-    await act(async () => list.click());
+    await release(list, 60);
     await settle();
     expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
     // The range still runs from the row clicked first.
