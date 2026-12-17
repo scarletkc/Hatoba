@@ -154,6 +154,7 @@ async fn run<S>(
     let mut buf = vec![0u8; 16 * 1024];
     let mut pending = BytesMut::new();
     let mut flush_at: Option<Instant> = None;
+    let mut writer_done = false;
     let error = loop {
         let can_send = pending.len() >= FLUSH_BYTES || (!pending.is_empty() && flush_at.is_none());
         let wait_flush = !can_send && !pending.is_empty() && flush_at.is_some();
@@ -218,6 +219,7 @@ async fn run<S>(
                 Some(Command::Close) | None => break None,
             },
             written = &mut write_task => {
+                writer_done = true;
                 break match written {
                     Ok(Err(e)) => Some(e.to_string()),
                     _ => None,
@@ -226,15 +228,17 @@ async fn run<S>(
         }
     };
     drop(out);
-    if error.is_none() {
-        if tokio::time::timeout(CLOSE_DRAIN, &mut write_task)
-            .await
-            .is_err()
-        {
+    if !writer_done {
+        if error.is_none() {
+            if tokio::time::timeout(CLOSE_DRAIN, &mut write_task)
+                .await
+                .is_err()
+            {
+                write_task.abort();
+            }
+        } else {
             write_task.abort();
         }
-    } else {
-        write_task.abort();
     }
     send_pending(&mut pending, &events).await;
     let _ = events.send(TelnetEvent::Closed { error }).await;

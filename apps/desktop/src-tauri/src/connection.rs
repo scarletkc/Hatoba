@@ -549,11 +549,11 @@ async fn start_auto(state: &AppState, conn: &Connection) {
         let mut opening = tauri::async_runtime::spawn(async move { open_kind(&session, &f).await });
         match tokio::time::timeout(JOIN_TIMEOUT, &mut opening).await {
             Ok(Ok(Ok(running))) => {
-                if let Err(e) = conn.add_forward(state, &id, running) {
-                    if e.code != ErrorCode::NotFound {
-                        tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
-                        conn.add_failure(&id, e);
-                    }
+                if let Err(e) = conn.add_forward(state, &id, running)
+                    && e.code != ErrorCode::NotFound
+                {
+                    tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
+                    conn.add_failure(&id, e);
                 }
             }
             Ok(Ok(Err(e))) => {
@@ -568,7 +568,7 @@ async fn start_auto(state: &AppState, conn: &Connection) {
                 conn.add_failure(
                     &id,
                     AppError::ssh(
-                        crate::error::SshErrorKind::Timeout,
+                        SshErrorKind::Timeout,
                         "timed out waiting for the server to start the port forward",
                     ),
                 );
