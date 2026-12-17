@@ -14,7 +14,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Close AI Panel | AI パネルを閉じる |
 | Open Settings → AI | 設定 → AI を開く |
 | Ask AI | AI に質問 |
-| More actions | その他の操作 |
+| More Actions | その他の操作 |
 | Right-Click in Terminal | ターミナルでの右クリック |
 | Show context menu | コンテキストメニューを表示 |
 
@@ -27,9 +27,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Model | モデル |
 | Thinking Level | 思考レベル |
 | Compact | 圧縮 |
-| Send (Enter) | 送信（Enter） |
+| Send | 送信 |
 | Stop | 停止 |
-| Stop and Send the Queued Message (Esc) | 停止して待機中のメッセージを送信（Esc） |
+| Stop and Send the Queued Message | 停止して待機中のメッセージを送信 |
 | Queued: sends when the turn ends | 待機中：作業が終わったら送信します |
 | Edit | 編集 |
 | Remove the Queued Message | 待機中のメッセージを削除 |

@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { Chip, ErrorText, HintText, Icon, LinkButton, Spinner, StatusLine } from "@hatoba/ui";
+import { Chip, ErrorText, HintText, Icon, LinkButton, Spinner, StatusLine, Tooltip } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { diffLines, diffStats, withContext } from "./diff";
@@ -98,9 +98,11 @@ export function FileChange({ state, replaceAll }: { state: FilePreviewState; rep
                 <span className={cx(s.text, s[row.kind])}>
                   {row.text}
                   {row.noEol && (
-                    <span className={s.noEol} title={t("ai.approval.noEol")} aria-label={t("ai.approval.noEol")}>
-                      {" ⊘"}
-                    </span>
+                    <Tooltip label={t("ai.approval.noEol")}>
+                      <span className={s.noEol} role="img">
+                        {" ⊘"}
+                      </span>
+                    </Tooltip>
                   )}
                 </span>
               </Fragment>

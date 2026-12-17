@@ -37,9 +37,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Connection failed | 连接失败 |
 | Disconnected | 已断开 |
 | Show Resource Usage | 显示资源占用 |
-| Find in terminal | 在终端中查找 |
+| Find in Terminal | 在终端中查找 |
 | SFTP | SFTP |
-| More actions | 更多操作 |
+| More Actions | 更多操作 |
 | General | 通用 |
 | Appearance | 外观 |
 | Terminal | 终端 |
@@ -204,7 +204,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Retry | 重试 |
 | Connection closed | 连接已断开 |
 | Reconnect | 重新连接 |
-| More actions | 更多操作 |
+| More Actions | 更多操作 |
 | Disconnect all sessions when locked | 锁定时断开所有会话 |
 | Security | 安全 |
 

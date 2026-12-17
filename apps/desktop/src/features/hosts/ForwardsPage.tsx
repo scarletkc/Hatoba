@@ -32,6 +32,7 @@ import { api } from "@/ipc/api";
 import type { ForwardInput, ForwardView, HostView, RunningForwardView } from "@/ipc/types";
 import { forwardDest, forwardLabel, forwardRule, hostPort } from "@/lib/address";
 import { cx } from "@/lib/cx";
+import { focusListOnPress } from "@/lib/listPointer";
 import { OsIcon } from "@/lib/OsIcon";
 import { isMac } from "@/lib/platform";
 import { forwardFailure, runningForward, useConnections } from "@/session/connections";
@@ -44,7 +45,6 @@ import {
   useForwardRules,
 } from "@/session/forwards";
 import { ForwardDialog } from "./ForwardDialog";
-import { focusListOnPress } from "./hostPointer";
 import s from "./ForwardsPage.module.css";
 
 const toInput = (f: ForwardView, patch: Partial<ForwardInput> = {}): ForwardInput => ({

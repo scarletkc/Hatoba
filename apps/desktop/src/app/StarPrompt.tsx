@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Button, Icon } from "@hatoba/ui";
+import { Button, Icon, Tooltip } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, bugReportUrl } from "@/lib/github";
@@ -30,9 +30,11 @@ export function StarPrompt() {
       <div className={s.head}>
         <Icon name="star" fill className={s.icon} />
         <span className={s.title}>{t("sidebar.star.title")}</span>
-        <button type="button" className={s.close} title={t("btn.close")} aria-label={t("btn.close")} onClick={finish}>
-          <Icon name="x" />
-        </button>
+        <Tooltip label={t("btn.close")}>
+          <button type="button" className={s.close} onClick={finish}>
+            <Icon name="x" />
+          </button>
+        </Tooltip>
       </div>
       <p className={s.body}>{t("sidebar.star.body")}</p>
       <div className={s.actions}>

@@ -40,26 +40,13 @@
   overflow-y: auto;
 }
 
-/*
- * The box drawn from beside the hosts, and the line where moved hosts go; both scroll with the hosts. The
- * box stays below the list's sticky head, and the line passes under it.
- */
-.marquee,
+/* The line where moved hosts go. It scrolls with the hosts and passes under the list's sticky head. */
 .dropLine {
   position: absolute;
   z-index: 1;
-  pointer-events: none;
-}
-
-.marquee {
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-mark);
-  background: var(--accenttint);
-}
-
-.dropLine {
   border-radius: var(--radius-hair);
   background: var(--accent);
+  pointer-events: none;
 }
 
 .scroll [data-dragging] {

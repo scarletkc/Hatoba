@@ -29,9 +29,10 @@ The rest is stated only here.
 ## UI copy
 
 - English uses Title Case for buttons, menu items, tabs, section headers, setting labels that are
-  noun phrases, and the titles of dialogs that do something. It uses sentence case for switch
-  labels, choices, tooltips, status lines, empty states and titles that are questions. The website
-  uses sentence case for its buttons and links. No em dash, exclamation mark, "please" or "we".
+  noun phrases, and the titles of dialogs that do something. An icon button's tooltip is its name,
+  so it is Title Case too. Sentence case is for switch labels, choices, the other tooltips, status
+  lines, empty states and titles that are questions. The website uses sentence case for its buttons
+  and links. No em dash, exclamation mark, "please" or "we".
 - Labels say what happens, and don't read like their neighbors. "Auto-start" next to a Start button
   became "Start on connect" (#284), and "Leave Out of Dashboard" became "Don’t Read Usage" (#306).
 - Hints show only when they apply, and never refer to something the reader hasn't seen (#234).

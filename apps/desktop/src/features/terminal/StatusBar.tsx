@@ -1,4 +1,4 @@
-import { Icon, IconButton, StatusDot, controlStyles } from "@hatoba/ui";
+import { Icon, IconButton, StatusDot, Tooltip, controlStyles } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { TabStatus } from "@/app/tabs";
 import { cx } from "@/lib/cx";
@@ -86,53 +86,59 @@ export function StatusBar({
       )}
       <IconButton
         icon="magnifying-glass"
-        label={`${t("terminal.find")} (${findHint})`}
+        label={t("terminal.find")}
+        shortcut={findHint}
         active={findOpen}
         onClick={onFind}
       />
       {forwards && (
-        <button
-          type="button"
-          className={cx(controlStyles.iconButton, forwardsOpen && controlStyles.iconButtonActive, s.fwd)}
-          disabled={!connected}
-          data-forwards-trigger=""
-          aria-haspopup="dialog"
-          aria-expanded={forwardsOpen}
-          aria-label={
-            forwardCount > 0
-              ? `${t("terminal.fwd")} (${t("terminal.fwd.running", { n: forwardCount })})`
-              : t("terminal.fwd")
-          }
-          title={
+        <Tooltip
+          label={
             forwardCount > 0
               ? `${t("terminal.fwd")} · ${t("terminal.fwd.running", { n: forwardCount })}`
               : t("terminal.fwd")
           }
-          onClick={(e) => onForwards(e.currentTarget)}
         >
-          <Icon name="arrows-left-right" />
-          {forwardCount > 0 && <span className={s.fwdCount}>{forwardCount}</span>}
-        </button>
+          <button
+            type="button"
+            className={cx(controlStyles.iconButton, forwardsOpen && controlStyles.iconButtonActive, s.fwd)}
+            disabled={!connected}
+            data-forwards-trigger=""
+            aria-haspopup="dialog"
+            aria-expanded={forwardsOpen}
+            aria-label={
+              forwardCount > 0
+                ? `${t("terminal.fwd")} (${t("terminal.fwd.running", { n: forwardCount })})`
+                : t("terminal.fwd")
+            }
+            onClick={(e) => onForwards(e.currentTarget)}
+          >
+            <Icon name="arrows-left-right" />
+            {forwardCount > 0 && <span className={s.fwdCount}>{forwardCount}</span>}
+          </button>
+        </Tooltip>
       )}
       {!local && !telnet && (
-        <button
-          type="button"
-          className={cx(
-            controlStyles.iconButton,
-            sftpOpen && connected && controlStyles.iconButtonActive,
-            s.sftp,
-            sftpOpen && connected && s.sftpOn,
-          )}
-          disabled={!connected}
-          aria-pressed={sftpOpen && connected}
-          title={t("terminal.sftpToggle")}
-          onClick={onToggleSftp}
-        >
-          <Icon name="folder-simple" size={14} />
-          <span className={s.sftpLabel} data-label={t("terminal.sftp")}>
-            {t("terminal.sftp")}
-          </span>
-        </button>
+        <Tooltip label={t("terminal.sftpToggle")}>
+          <button
+            type="button"
+            className={cx(
+              controlStyles.iconButton,
+              sftpOpen && connected && controlStyles.iconButtonActive,
+              s.sftp,
+              sftpOpen && connected && s.sftpOn,
+            )}
+            disabled={!connected}
+            aria-label={t("terminal.sftp")}
+            aria-pressed={sftpOpen && connected}
+            onClick={onToggleSftp}
+          >
+            <Icon name="folder-simple" size={14} />
+            <span className={s.sftpLabel} data-label={t("terminal.sftp")}>
+              {t("terminal.sftp")}
+            </span>
+          </button>
+        </Tooltip>
       )}
       <IconButton
         icon="dots-three"
@@ -161,37 +167,54 @@ function StatsReadout({
   const latest = stats?.history.at(-1);
   const mem = latest ? percentOf(latest.mem_used, latest.mem_total) : null;
   const value = (v: number | null | undefined, format: (v: number) => string) => (v != null ? format(v) : "—");
+  const readings = kind !== "failed" && kind !== "unsupported";
+  const net = latest?.net_interfaces.length ? latest : undefined;
+  // Named with the readings, which a narrow status bar hides.
+  const name = readings
+    ? [
+        `${t("terminal.stats.cpu")} ${value(latest?.cpu_percent, formatPercent)}`,
+        `${t("terminal.stats.mem")} ${value(mem, formatPercent)}`,
+        ...(net
+          ? [
+              t("terminal.stats.rx", { rate: value(net.net_rx_rate, formatRate) }),
+              t("terminal.stats.tx", { rate: value(net.net_tx_rate, formatRate) }),
+            ]
+          : []),
+      ].join(", ")
+    : undefined;
   return (
-    <button
-      type="button"
-      className={cx(s.stats, open && s.statsOpen)}
-      data-stats-trigger=""
-      aria-haspopup="dialog"
-      aria-expanded={open}
-      title={t("terminal.stats")}
-      onClick={(e) => onClick(e.currentTarget)}
-    >
-      <Icon
-        name={kind === "failed" ? "warning-circle" : "gauge"}
-        size={14}
-        className={cx(kind === "failed" && s.statsFailed)}
-      />
-      {kind !== "failed" && kind !== "unsupported" && (
-        <span className={s.statsText}>
-          <span>
-            {t("terminal.stats.cpu")} <b className={s.pct}>{value(latest?.cpu_percent, formatPercent)}</b>
-          </span>
-          <span>
-            {t("terminal.stats.mem")} <b className={s.pct}>{value(mem, formatPercent)}</b>
-          </span>
-          {latest && latest.net_interfaces.length > 0 && (
-            <span className={s.statsNet}>
-              ↓ <b className={s.rate}>{value(latest.net_rx_rate, formatRate)}</b> ↑{" "}
-              <b className={s.rate}>{value(latest.net_tx_rate, formatRate)}</b>
+    <Tooltip label={t("terminal.stats")}>
+      <button
+        type="button"
+        aria-label={name && `${t("terminal.stats")}: ${name}`}
+        className={cx(s.stats, open && s.statsOpen)}
+        data-stats-trigger=""
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={(e) => onClick(e.currentTarget)}
+      >
+        <Icon
+          name={kind === "failed" ? "warning-circle" : "gauge"}
+          size={14}
+          className={cx(kind === "failed" && s.statsFailed)}
+        />
+        {readings && (
+          <span className={s.statsText}>
+            <span>
+              {t("terminal.stats.cpu")} <b className={s.pct}>{value(latest?.cpu_percent, formatPercent)}</b>
             </span>
-          )}
-        </span>
-      )}
-    </button>
+            <span>
+              {t("terminal.stats.mem")} <b className={s.pct}>{value(mem, formatPercent)}</b>
+            </span>
+            {net && (
+              <span className={s.statsNet}>
+                ↓ <b className={s.rate}>{value(net.net_rx_rate, formatRate)}</b> ↑{" "}
+                <b className={s.rate}>{value(net.net_tx_rate, formatRate)}</b>
+              </span>
+            )}
+          </span>
+        )}
+      </button>
+    </Tooltip>
   );
 }
