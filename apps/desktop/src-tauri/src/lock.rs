@@ -83,7 +83,7 @@ pub fn teardown_for_reload(app: &AppHandle) {
     let Some(app_state) = app.try_state::<AppState>() else {
         return;
     };
-    app_state.dashboard.stop_all();
+    app_state.dashboard.unwatch_all();
     app_state.ssh.cancel_prompts();
     let sessions = app_state.ssh.take_all();
     let locals = app_state.local.take_all();

@@ -199,6 +199,18 @@ impl Dashboard {
         }
     }
 
+    /// Stops active dashboard watches and readers (e.g. on WebView reload) while keeping
+    /// credential holds and host capability cache intact until the vault locks.
+    pub fn unwatch_all(&self) {
+        let mut inner = self.inner.lock_unpoisoned();
+        inner.watch = None;
+        for entry in inner.hosts.values_mut() {
+            if let Some(reader) = entry.reader.take() {
+                reader.cancel.cancel();
+            }
+        }
+    }
+
     pub fn wake(&self, host_id: &str) {
         if let Some(reader) = self
             .inner
@@ -1391,5 +1403,39 @@ mod tests {
         });
         futures::future::join_all(tasks).await;
         assert_eq!(most.load(std::sync::atomic::Ordering::SeqCst), MAX_SETUPS);
+    }
+
+    #[test]
+    fn unwatch_all_cancels_readers_without_clearing_holds() {
+        let dash = Dashboard::default();
+        let bastion = JumpVersion {
+            id: "bastion".to_owned(),
+            version: "v1".to_owned(),
+        };
+        dash.hold(
+            "app",
+            DashboardHold::SignInFailed,
+            None,
+            "app v".to_owned(),
+            Some(&bastion),
+        );
+        let cancel = CancellationToken::new();
+        {
+            let mut inner = dash.inner.lock_unpoisoned();
+            inner.hosts.entry("app".to_owned()).or_default().reader = Some(Reader {
+                id: 1,
+                cancel: cancel.clone(),
+                retry: Arc::new(Notify::new()),
+            });
+        }
+
+        dash.unwatch_all();
+
+        assert!(cancel.is_cancelled());
+        let inner = dash.inner.lock_unpoisoned();
+        assert!(inner.watch.is_none());
+        assert!(inner.hosts["app"].reader.is_none());
+        assert!(inner.hosts["app"].hold.is_some());
+        assert!(inner.hop_holds.contains_key("bastion"));
     }
 }
