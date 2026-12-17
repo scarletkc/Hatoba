@@ -61,9 +61,10 @@
   outline-offset: -2px;
 }
 
+/* Selected like the rail's item below it. */
 .tabActive,
 .tabActive:hover {
-  background: var(--fill2);
+  background: var(--sel);
   color: var(--fg);
   font-weight: 500;
 }
@@ -72,7 +73,7 @@
 .tab[data-dragging] {
   position: relative;
   z-index: 1;
-  background: linear-gradient(var(--fill2), var(--fill2)), var(--side-solid);
+  background: linear-gradient(var(--sel), var(--sel)), var(--side-solid);
 }
 
 .tabIcon {
