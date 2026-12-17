@@ -174,7 +174,7 @@ fn describe(
             }
         ),
         RemoteSearchError::PermissionDenied => format!(
-            "Permission denied: the user this tab is logged in as cannot read {path}. {tool} \
+            "Permission denied: the user this session is logged in as cannot read {path}. {tool} \
              never uses sudo. To go on, use send_input to run the search with sudo in the \
              terminal's shell, where the user can enter a password, or ask the user.",
             tool = tool.name()

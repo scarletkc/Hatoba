@@ -46,12 +46,7 @@ pub enum PromptTools {
 /// Control characters and line breaks become spaces, so a name cannot add lines of its own, and
 /// `&`, `<` and `>` are escaped, so it cannot open or close a section either.
 fn one_line(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    cleaned
-        .trim()
+    super::notes::one_line(s)
         .replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -213,8 +208,8 @@ fn local_context(local: &LocalPrompt<'_>, user: Option<&str>) -> String {
     let os = one_line(local.os);
     let shell = one_line(local.shell);
     let mut out = format!(
-        "The terminal tab is a local terminal on the user's own computer \"{device}\" ({os}), not \
-         a remote host. It runs {shell}"
+        "The session is a local terminal on the user's own computer \"{device}\" ({os}), not a \
+         remote host. It runs {shell}"
     );
     match user {
         Some(user) => out.push_str(&format!(" as the user \"{user}\".")),
@@ -245,18 +240,18 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
     let mut out = String::from("You are the AI assistant built into Hatoba, an SSH client. ");
     out.push_str(match ctx.tools {
         PromptTools::Terminal if local.is_some() => {
-            "You help the user on their own computer through a local terminal tab: you can read \
-             its screen, run commands on this computer, search, read and edit its files and type \
+            "You help the user on their own computer through a local terminal: you can read its \
+             screen, run commands on this computer, search, read and edit its files and type \
              into its shell, and use the other tools this request offers, within the permissions \
              the user grants.\n"
         }
         PromptTools::Terminal if telnet => {
-            "You help the user with the device of their Telnet terminal tab, such as a switch or \
-             a router: you can read its screen and type into it, and use the other tools this \
+            "You help the user with the device of their Telnet session, such as a switch or a \
+             router: you can read its screen and type into it, and use the other tools this \
              request offers, within the permissions the user grants.\n"
         }
         PromptTools::Terminal => {
-            "You help the user with the remote host of their terminal tab: you can read its \
+            "You help the user with the remote host of their SSH session: you can read its \
              screen, run commands on it, search, read and edit its files and type into its \
              shell, and use the other tools this request offers, within the permissions the user \
              grants.\n"
@@ -265,8 +260,8 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
             "No terminal is attached to this conversation, so you cannot read a screen, run \
              commands, read or edit files or type into a shell. You can use the tools this \
              request offers: fetching pages, and searching the web, reading skills and MCP tools \
-             when they are offered. Ask the user to connect a terminal tab when an answer needs \
-             the host.\n"
+             when they are offered. Ask the user to open or reconnect a session when an answer \
+             needs the host.\n"
         }
         // Only the fallback of Compact: the conversation's other requests have tools, and a
         // summary that said otherwise would mislead the requests after it.
@@ -291,9 +286,9 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
     } else if telnet {
         match &host {
             Some(host) => out.push_str(&format!(
-                "The terminal tab is a Telnet session to the host \"{host}\"."
+                "The session connects over Telnet to the host \"{host}\"."
             )),
-            None => out.push_str("The terminal tab is a Telnet session."),
+            None => out.push_str("The session connects over Telnet."),
         }
         out.push_str(
             " Telnet has no exec channel and no file access, so work through send_input in the \
@@ -302,15 +297,15 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
     } else if terminal {
         match (&host, &user) {
             (Some(host), Some(user)) => out.push_str(&format!(
-                "The terminal tab is connected to the host \"{host}\" as the user \"{user}\".\n"
+                "The session is connected to the host \"{host}\" as the user \"{user}\".\n"
             )),
             (Some(host), None) => out.push_str(&format!(
-                "The terminal tab is connected to the host \"{host}\".\n"
+                "The session is connected to the host \"{host}\".\n"
             )),
             (None, Some(user)) => out.push_str(&format!(
-                "The terminal tab is logged in as the user \"{user}\".\n"
+                "The session is logged in as the user \"{user}\".\n"
             )),
-            (None, None) => out.push_str("A terminal tab is attached.\n"),
+            (None, None) => out.push_str("A terminal is attached.\n"),
         }
         // The version exchange's string, as the server sent it; nothing runs on the host for it.
         let server = ctx
@@ -475,8 +470,8 @@ mod tests {
             tools: PromptTools::Terminal,
         });
         for needle in [
-            "the device of their Telnet terminal tab",
-            "The terminal tab is a Telnet session to the host \"core-switch\". Telnet has no exec \
+            "the device of their Telnet session",
+            "The session connects over Telnet to the host \"core-switch\". Telnet has no exec \
              channel and no file access",
             "a call of send_input, fetch_url or an MCP tool shows the user an approval card",
         ] {
@@ -884,12 +879,12 @@ mod tests {
         });
         assert_eq!(
             prompt,
-            r#"You are the AI assistant built into Hatoba, an SSH client. You help the user with the remote host of their terminal tab: you can read its screen, run commands on it, search, read and edit its files and type into its shell, and use the other tools this request offers, within the permissions the user grants.
+            r#"You are the AI assistant built into Hatoba, an SSH client. You help the user with the remote host of their SSH session: you can read its screen, run commands on it, search, read and edit its files and type into its shell, and use the other tools this request offers, within the permissions the user grants.
 
 <context>
 Today's date is 2026-10-09.
 You are the model "Claude Opus 5.5" (claude-opus-5-5), which this request asks for through the provider "Anthropic".
-The terminal tab is connected to the host "prod-db" as the user "ops".
+The session is connected to the host "prod-db" as the user "ops".
 The SSH server identifies itself as "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5".
 </context>
 

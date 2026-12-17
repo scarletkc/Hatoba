@@ -20,8 +20,8 @@ use crate::dto::{AiFilePreview, AiFileRevert, AiRevertFailure};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 
-pub(super) const DISCONNECTED: &str = "The terminal tab is disconnected, so the tool did not \
-     run. Ask the user to reconnect the tab.";
+pub(super) const DISCONNECTED: &str = "The session is disconnected, so the tool did not run. \
+     Ask the user to reconnect it.";
 
 /// The cancelled result of an `edit_file` or `write_file` call that ran when the turn stopped:
 /// its write, if it had begun, was not cut off.
@@ -604,7 +604,7 @@ fn card_read(
         Some(base) if base.path == path && base.server == server => Ok(Some(base.file)),
         Some(base) => Err(format!(
             "{path} was not changed: the approval card showed the change to {} on {}, and the \
-             tab is now connected to {server}. Call {tool} again so that the user reviews the \
+             session is now connected to {server}. Call {tool} again so that the user reviews the \
              change on this server.",
             base.path, base.server
         )),
@@ -668,7 +668,7 @@ async fn write_bytes(
 /// failed on the host (a full disk, say) may have.
 fn unfinished(path: &str, error: &RemoteFileError, closed: bool) -> String {
     let reconnect = if closed {
-        " once the user has reconnected the tab"
+        " once the user has reconnected the session"
     } else {
         ""
     };
@@ -737,9 +737,9 @@ fn describe(path: &str, op: Op, error: RemoteFileError, from_card: bool) -> Stri
         // Only a revert's deletion refuses a link.
         RemoteFileError::SymbolicLink => format!("{path} is a symbolic link."),
         RemoteFileError::PermissionDenied => format!(
-            "Permission denied: the user this tab is logged in as cannot {verb} {path}. The file \
-             tools never use sudo. To go on, use send_input to run a command with sudo in the \
-             terminal's shell, where the user can enter a password, or ask the user."
+            "Permission denied: the user this session is logged in as cannot {verb} {path}. The \
+             file tools never use sudo. To go on, use send_input to run a command with sudo in \
+             the terminal's shell, where the user can enter a password, or ask the user."
         ),
         // Only edit_file and write_file read a file whole; read_file reads a large one in parts.
         RemoteFileError::TooLarge(size) => format!(
@@ -788,6 +788,15 @@ pub(super) fn command_failed(what: &str, status: Option<u32>, stderr: &str) -> S
 
 fn revert_failed(reason: AiRevertFailure, detail: Option<String>) -> Revert {
     Revert::from(AiFileRevert::Failed { reason, detail })
+}
+
+/// A failed command or a connection that went may have left the write or deletion unfinished.
+fn failed_with(e: &RemoteFileError) -> Revert {
+    let reason = match e {
+        RemoteFileError::Failed { .. } | RemoteFileError::Ssh(_) => AiRevertFailure::Unfinished,
+        _ => AiRevertFailure::Failed,
+    };
+    revert_failed(reason, Some(e.to_string()))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -968,10 +977,7 @@ fn deleted(result: Option<Result<String, RemoteFileError>>) -> Option<Revert> {
         }
         // `rm` may have run before the time ran out, the command failed or the connection went.
         None => revert_failed(AiRevertFailure::Unfinished, None),
-        Some(Err(e @ (RemoteFileError::Failed { .. } | RemoteFileError::Ssh(_)))) => {
-            revert_failed(AiRevertFailure::Unfinished, Some(e.to_string()))
-        }
-        Some(Err(e)) => revert_failed(AiRevertFailure::Failed, Some(e.to_string())),
+        Some(Err(e)) => failed_with(&e),
     })
 }
 
@@ -992,10 +998,7 @@ fn written(result: Option<Result<String, RemoteFileError>>) -> Option<Revert> {
         // The write may have begun before the time ran out, the command failed or the connection
         // went.
         None => revert_failed(AiRevertFailure::Unfinished, None),
-        Some(Err(e @ (RemoteFileError::Failed { .. } | RemoteFileError::Ssh(_)))) => {
-            revert_failed(AiRevertFailure::Unfinished, Some(e.to_string()))
-        }
-        Some(Err(e)) => revert_failed(AiRevertFailure::Failed, Some(e.to_string())),
+        Some(Err(e)) => failed_with(&e),
     })
 }
 
@@ -1079,7 +1082,7 @@ mod tests {
             unfinished("x", &gone, true),
             "Writing x failed: the connection closed. The file holds either what it held before \
              or all of the new text, so read it with read_file once the user has reconnected the \
-             tab before you change it."
+             session before you change it."
         );
     }
 

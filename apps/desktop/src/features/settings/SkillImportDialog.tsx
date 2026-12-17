@@ -1,38 +1,27 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
-  Button,
   ErrorText,
-  FooterSpacer,
   Group,
   HintText,
   Icon,
-  LinkButton,
   Section,
   Sheet,
+  SheetActions,
   SheetHeader,
   StatusLine,
   TextField,
   toast,
 } from "@hatoba/ui";
-import { errorMessage } from "@/app/errors";
 import { formatBytes, useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, SkillImportPreview, SkillIssue, SkillView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import {
-  SKILL_FILE_MAX_BYTES,
-  byteLength,
-  describeIssue,
-  nameProblemKey,
-  skillNameProblem,
-  sourceName,
-  suggestSkillName,
-} from "./skillsLogic";
+import { describeIssue, nameProblemKey, skillNameProblem, sourceName, suggestSkillName } from "./skillsLogic";
+import { SkillFiles, SkillLoadFailed, SkillRejection } from "./SkillParts";
+import { useLiveLoad } from "./liveLoad";
 import s from "./SkillsSection.module.css";
 
 type Choice = "rename" | "replace";
-
-const SKILL_MD = "SKILL.md";
 
 /**
  * When the name is taken, the user replaces the saved skill or imports under a new name; the built-in
@@ -74,29 +63,13 @@ export function SkillImportDialog({
     }
   };
 
-  useEffect(() => {
-    live.current = true;
-    void load();
-    return () => {
-      live.current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  useLiveLoad(live, load, [path]);
 
   const reserved = !!preview && preview.reserved_name && preview.issues.length === 0;
   const clash = !!preview && !reserved && preview.existing_id !== null && preview.issues.length === 0;
   const renameProblem = skillNameProblem(newName.trim(), takenNames);
   const renaming = reserved || (clash && choice === "rename");
   const canImport = !!preview && preview.issues.length === 0 && !importing && (!renaming || !renameProblem);
-
-  const allPaths = preview ? [SKILL_MD, ...preview.files.map((f) => f.path)] : [];
-  const allOpen = allPaths.length > 0 && allPaths.every((p) => open.has(p));
-  const toggle = (p: string) =>
-    setOpen((o) => {
-      const next = new Set(o);
-      if (!next.delete(p)) next.add(p);
-      return next;
-    });
 
   const doImport = async () => {
     if (!preview || !canImport) return;
@@ -154,17 +127,15 @@ export function SkillImportDialog({
       onClose={importing ? undefined : onClose}
       closeOnBackdrop={false}
       footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={importing}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={ids.form} busy={importing} disabled={!canImport}>
-            {clash && choice === "replace"
-              ? t("aiSettings.skills.imp.submitReplace")
-              : t("aiSettings.skills.imp.submit")}
-          </Button>
-        </>
+        <SheetActions
+          label={
+            clash && choice === "replace" ? t("aiSettings.skills.imp.submitReplace") : t("aiSettings.skills.imp.submit")
+          }
+          busy={importing}
+          disabled={!canImport}
+          form={ids.form}
+          onCancel={onClose}
+        />
       }
     >
       <SheetHeader title={t("aiSettings.skills.imp.title")} subtitle={t("aiSettings.skills.imp.subtitle")} />
@@ -175,14 +146,7 @@ export function SkillImportDialog({
         </StatusLine>
       )}
       {!!loadError && (
-        <div className={s.loadFailed}>
-          <ErrorText className={s.problem}>
-            {t("aiSettings.skills.imp.failed")} {errorMessage(t, loadError)}
-          </ErrorText>
-          <Button size="sm" onClick={() => void load()}>
-            {t("btn.retry")}
-          </Button>
-        </div>
+        <SkillLoadFailed failed={t("aiSettings.skills.imp.failed")} error={loadError} onRetry={() => void load()} />
       )}
 
       {preview && (
@@ -250,31 +214,13 @@ export function SkillImportDialog({
           )}
 
           {preview.body !== null && (
-            <Section title={t("aiSettings.skills.imp.files")}>
-              <div className={s.blockBar}>
-                <HintText>{t("aiSettings.skills.fileCount", { n: preview.files.length + 1 })}</HintText>
-                <LinkButton onClick={() => setOpen(new Set(allOpen ? [] : allPaths))}>
-                  {allOpen ? t("aiSettings.skills.imp.collapseAll") : t("aiSettings.skills.imp.expandAll")}
-                </LinkButton>
-              </div>
-              <Group>
-                <ContentBlock
-                  path={SKILL_MD}
-                  content={preview.body}
-                  open={open.has(SKILL_MD)}
-                  onToggle={() => toggle(SKILL_MD)}
-                />
-                {preview.files.map((f) => (
-                  <ContentBlock
-                    key={f.path}
-                    path={f.path}
-                    content={f.content}
-                    open={open.has(f.path)}
-                    onToggle={() => toggle(f.path)}
-                  />
-                ))}
-              </Group>
-            </Section>
+            <SkillFiles
+              title={t("aiSettings.skills.imp.files")}
+              body={preview.body}
+              files={preview.files}
+              open={open}
+              setOpen={setOpen}
+            />
           )}
 
           {preview.frontmatter_keys.length > 0 && (
@@ -296,52 +242,10 @@ export function SkillImportDialog({
             </Section>
           )}
 
-          {rejected && (
-            <ErrorText className={s.problem}>
-              {errorMessage(t, rejected)}
-              {rejected.detail && <div className={cx(s.detail, "selectable")}>{rejected.detail}</div>}
-            </ErrorText>
-          )}
+          {rejected && <SkillRejection error={rejected} />}
         </form>
       )}
     </Sheet>
-  );
-}
-
-export function ContentBlock({
-  path,
-  content,
-  open,
-  onToggle,
-}: {
-  path: string;
-  content: string;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const t = useT();
-  const bytes = byteLength(content);
-  return (
-    <div className={cx(s.block, open && s.blockOpen)}>
-      <button
-        type="button"
-        className={s.blockHead}
-        aria-expanded={open}
-        aria-label={t("aiSettings.skills.file.toggle", { path })}
-        onClick={onToggle}
-      >
-        <span className={s.fileToggle} aria-hidden>
-          <Icon name="caret-right" />
-        </span>
-        <span className={s.blockPath}>{path}</span>
-        <span className={cx(s.size, bytes > SKILL_FILE_MAX_BYTES && s.counterOver)}>{formatBytes(bytes)}</span>
-      </button>
-      {open && (
-        <pre className={cx(s.content, "selectable", content === "" && s.contentEmpty)} tabIndex={0}>
-          {content === "" ? t("aiSettings.skills.imp.noContent") : content}
-        </pre>
-      )}
-    </div>
   );
 }
 

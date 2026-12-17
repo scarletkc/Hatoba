@@ -3,6 +3,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use hatoba_core::loopback::CallbackPages;
 use tauri::AppHandle;
 use tauri::ipc::Channel;
 
@@ -67,19 +68,8 @@ fn document(input: &SignInPageInput, page: &SignInPageText) -> String {
     )
 }
 
-pub fn cloudflare_pages(
-    input: &SignInPageInput,
-) -> hatoba_core::sync::deploy::oauth::CallbackPages {
-    hatoba_core::sync::deploy::oauth::CallbackPages {
-        finishing: document(input, &input.finishing),
-        cancelled: document(input, &input.cancelled),
-        out_of_date: document(input, &input.out_of_date),
-        failed: document(input, &input.failed),
-    }
-}
-
-pub fn chatgpt_pages(input: &SignInPageInput) -> hatoba_ai::chatgpt::oauth::CallbackPages {
-    hatoba_ai::chatgpt::oauth::CallbackPages {
+pub fn pages(input: &SignInPageInput) -> CallbackPages {
+    CallbackPages {
         finishing: document(input, &input.finishing),
         cancelled: document(input, &input.cancelled),
         out_of_date: document(input, &input.out_of_date),
@@ -128,10 +118,10 @@ mod tests {
 
     #[test]
     fn the_page_takes_the_language_and_the_theme() {
-        let light = cloudflare_pages(&input("ja", false)).finishing;
+        let light = pages(&input("ja", false)).finishing;
         assert!(light.starts_with("<!doctype html><html lang=\"ja\"><head>"));
         assert!(light.contains("<h1>Continue in Hatoba</h1><p>You can close this tab.</p>"));
-        let dark = chatgpt_pages(&input("en", true)).cancelled;
+        let dark = pages(&input("en", true)).cancelled;
         assert!(dark.contains("<html lang=\"en\" class=\"dark\">"));
         assert!(dark.contains("<h1>Sign-in cancelled</h1>"));
     }
@@ -140,7 +130,7 @@ mod tests {
     fn text_is_escaped_and_breaks_only_between_words() {
         let mut given = input("zh-CN\"><script>", false);
         given.failed = text("登录\u{200b}失败", "<b>&</b>");
-        let page = cloudflare_pages(&given).failed;
+        let page = pages(&given).failed;
         assert!(page.contains("lang=\"zh-CN&quot;&gt;&lt;script&gt;\""));
         assert!(page.contains("<title>登录失败</title>"));
         assert!(page.contains("<h1>登录<wbr>失败</h1>"));

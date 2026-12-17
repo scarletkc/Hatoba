@@ -1990,6 +1990,8 @@ export type LocalPrefs = {
 	local_shell: string | null,
 	/**  The app the system opens each kind of file with while `None`. */
 	sftp_editor: string | null,
+	/**  The SFTP panel's width in CSS pixels. */
+	sftp_panel_width: number,
 };
 
 export type LocalShellKind = "unix" | 

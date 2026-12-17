@@ -221,6 +221,7 @@ function useKeysView(): PageView {
     };
   }
 
+  const rowMenu = list.rowMenu(menuEntries);
   return {
     count: t("keys.count", { n: keys.length }),
     search: (
@@ -286,9 +287,7 @@ function useKeysView(): PageView {
     ),
     overlays: (
       <>
-        {list.menu.anchor && list.menuItem && (
-          <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
-        )}
+        {rowMenu && <Menu {...rowMenu} />}
         {dialogs}
       </>
     ),

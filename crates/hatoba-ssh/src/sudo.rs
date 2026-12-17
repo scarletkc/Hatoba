@@ -22,7 +22,7 @@ use crate::error::SshError;
 use crate::exec::Exec;
 use crate::remote_file::RemoteFileError;
 use crate::script::{check_line, command, is_single_line, last_line};
-use crate::session::{ExecOutput, SshSession};
+use crate::session::{ExecOutput, ExecStep, SshSession};
 use crate::sftp::{Tracker, TransferProgress, create_local_part};
 
 /// The line the scripts print before what they report, so that anything the login shell's startup
@@ -339,12 +339,6 @@ async fn receive(
             msg = reader.wait() => msg,
         };
         match msg {
-            Some(ChannelMsg::Success) => accepted = true,
-            Some(ChannelMsg::Failure) => {
-                return Err(ssh(SshError::channel(
-                    "the server refused to run the command",
-                )));
-            }
             Some(ChannelMsg::Data { data }) => {
                 if let Some((tracker, _)) = body.as_mut() {
                     file.write_all(&data).await.map_err(write_error)?;
@@ -369,14 +363,10 @@ async fn receive(
                     out.stderr.extend_from_slice(&data);
                 }
             }
-            Some(ChannelMsg::ExitStatus { exit_status }) => out.exit_status = Some(exit_status),
-            Some(ChannelMsg::Close) => break,
-            Some(_) => {}
-            None => {
-                if out.exit_status.is_some() || accepted {
+            msg => {
+                if let ExecStep::Ended = out.take_msg(session, &mut accepted, msg).map_err(ssh)? {
                     break;
                 }
-                return Err(ssh(session.close_error()));
             }
         }
     }

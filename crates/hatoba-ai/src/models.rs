@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use reqwest::header::{CONTENT_TYPE, HeaderValue};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
@@ -95,51 +94,46 @@ fn first_u64(value: &Value, keys: &[&str]) -> Option<u64> {
         .filter(|n| *n > 0)
 }
 
-fn chat_completions_model(item: &Value) -> Option<ModelInfo> {
-    let id = item.get("id").and_then(Value::as_str)?.trim();
-    if id.is_empty() {
-        return None;
-    }
-    let name = ["display_name", "name"]
-        .iter()
-        .find_map(|k| item.get(*k).and_then(Value::as_str))
+/// The first of `keys` that `value` has as a string, trimmed, unless that is empty.
+fn first_str<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
+    keys.iter()
+        .find_map(|k| value.get(*k).and_then(Value::as_str))
         .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .unwrap_or(id);
-    Some(ModelInfo {
+        .filter(|s| !s.is_empty())
+}
+
+/// Model `id` of an OpenAI-style list, named by its `display_name` or `name` when it has one.
+fn listed_model(item: &Value, id: &str) -> ModelInfo {
+    ModelInfo {
         id: id.to_owned(),
-        name: name.to_owned(),
+        name: first_str(item, &["display_name", "name"])
+            .unwrap_or(id)
+            .to_owned(),
         context_window: first_u64(item, CONTEXT_KEYS),
+        max_output_tokens: None,
+        efforts: None,
+        adaptive_thinking: None,
+    }
+}
+
+fn chat_completions_model(item: &Value) -> Option<ModelInfo> {
+    let id = first_str(item, &["id"])?;
+    Some(ModelInfo {
         max_output_tokens: first_u64(item, OUTPUT_KEYS).or_else(|| {
             item.get("top_provider")
                 .and_then(|p| first_u64(p, &["max_completion_tokens"]))
         }),
-        efforts: None,
-        adaptive_thinking: None,
+        ..listed_model(item, id)
     })
 }
 
 /// TypeSafe's `models[]` names a model by `name`, an OpenAI-style `data[]` by `id`. A decision
 /// model has no thinking levels.
 fn system_one_model(item: &Value) -> Option<ModelInfo> {
-    let id = ["id", "name"]
-        .iter()
-        .find_map(|k| item.get(*k).and_then(Value::as_str))
-        .map(str::trim)
-        .filter(|id| !id.is_empty())?;
-    let name = ["display_name", "name"]
-        .iter()
-        .find_map(|k| item.get(*k).and_then(Value::as_str))
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .unwrap_or(id);
+    let id = first_str(item, &["id", "name"])?;
     Some(ModelInfo {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        context_window: first_u64(item, CONTEXT_KEYS),
-        max_output_tokens: None,
         efforts: Some(Vec::new()),
-        adaptive_thinking: None,
+        ..listed_model(item, id)
     })
 }
 
@@ -170,17 +164,8 @@ fn chatgpt_model(item: &Value) -> Option<ModelInfo> {
     if item.get("visibility").and_then(Value::as_str) != Some("list") {
         return None;
     }
-    let id = ["slug", "id"]
-        .iter()
-        .find_map(|k| item.get(*k).and_then(Value::as_str))
-        .map(str::trim)
-        .filter(|id| !id.is_empty())?;
-    let name = item
-        .get("display_name")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .unwrap_or(id);
+    let id = first_str(item, &["slug", "id"])?;
+    let name = first_str(item, &["display_name"]).unwrap_or(id);
     let efforts = item
         .get("supported_reasoning_levels")
         .and_then(Value::as_array)
@@ -356,19 +341,11 @@ impl TestOutcome {
     }
 
     fn failed(failure: TestFailure, err: &AiError) -> Self {
-        let message = match err {
-            AiError::Http { message, .. }
-            | AiError::InvalidUrl(message)
-            | AiError::Config(message)
-            | AiError::Network(message)
-            | AiError::Protocol(message) => message.clone(),
-            other => other.to_string(),
-        };
         Self {
             ok: false,
             failure: Some(failure),
             status: err.status(),
-            message: Some(message),
+            message: Some(err.detail()),
         }
     }
 }
@@ -472,20 +449,15 @@ async fn probe_model(
         }
         Protocol::SystemOne => return probe_decision(http, provider, model, cancel).await,
     };
-    let body = bytes::Bytes::from(body.to_string());
-    let response = provider
-        .send(cancel, |headers| {
-            http.post(url.clone())
-                .headers(headers)
-                .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
-                .body(body.clone())
-        })
-        .await?;
-    if response.status().is_success() {
-        Ok(())
-    } else {
-        Err(provider.error(response, cancel).await)
-    }
+    chat::post_json(
+        http,
+        provider,
+        &url,
+        bytes::Bytes::from(body.to_string()),
+        cancel,
+    )
+    .await
+    .map(drop)
 }
 
 async fn probe_decision(

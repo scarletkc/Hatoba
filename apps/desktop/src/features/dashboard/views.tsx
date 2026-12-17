@@ -58,6 +58,18 @@ export interface View {
   onContext(e: MouseEvent, host: AnyHostView): void;
 }
 
+/** What makes a card or a row one of the list's options. */
+function optionProps(view: View, host: AnyHostView, selected: boolean) {
+  return {
+    role: "option",
+    "aria-selected": selected,
+    "data-id": host.id,
+    onClick: (e: MouseEvent) => view.onSelect(e, host.id),
+    onDoubleClick: () => view.onConnect(host.id),
+    onContextMenu: (e: MouseEvent) => view.onContext(e, host),
+  } as const;
+}
+
 export interface ListState {
   dot: string;
   last: string;
@@ -371,13 +383,8 @@ export const HostCard = memo(function HostCard({
   return (
     <Card
       interactive
-      role="option"
-      aria-selected={selected}
-      data-id={host.id}
+      {...optionProps(view, host, selected)}
       className={cx(s.card, selected && s.cardSel, stats && (leftOut || telnet) && s.cardLeftOut)}
-      onClick={(e) => view.onSelect(e, host.id)}
-      onDoubleClick={() => view.onConnect(host.id)}
-      onContextMenu={(e) => view.onContext(e, host)}
     >
       <div className={s.cardHead}>
         {telnet ? (
@@ -546,14 +553,9 @@ export const StatsRow = memo(function StatsRow({
   };
   return (
     <div
-      role="option"
-      aria-selected={selected}
-      data-id={host.id}
+      {...optionProps(view, host, selected)}
       className={cx(s.row, s.grid, selected && s.rowSel, (leftOut || telnet) && s.cardLeftOut, readAt && s.staleRow)}
       style={gridOf(columns)}
-      onClick={(e) => view.onSelect(e, host.id)}
-      onDoubleClick={() => view.onConnect(host.id)}
-      onContextMenu={(e) => view.onContext(e, host)}
     >
       <span className={s.rowName}>
         {telnet ? (

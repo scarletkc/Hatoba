@@ -71,7 +71,7 @@ pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
         }
         Some(path) => (
             path.to_string_lossy().into_owned(),
-            parse_reg(&read_text(path)?),
+            parse_reg(&text::read_secret_text(path)?),
         ),
         None => match read_default()? {
             Some(found) => found,
@@ -148,18 +148,12 @@ fn read_default() -> AppResult<Found> {
     )))
 }
 
-/// A file's text, which holds a proxy password, wiped when dropped along with its bytes.
-fn read_text(path: &Path) -> AppResult<Zeroizing<String>> {
-    let bytes = Zeroizing::new(text::read_file(path)?);
-    Ok(Zeroizing::new(text::decode(&bytes)))
-}
-
 fn read_folder(dir: &Path) -> AppResult<Vec<(String, Settings)>> {
     let mut sessions = Vec::new();
     for (path, _) in text::files_under(dir, 0)? {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let mut settings = Settings::default();
-        for line in read_text(&path)?.lines() {
+        for line in text::read_secret_text(&path)?.lines() {
             if let Some((key, value)) = line.split_once('=') {
                 settings
                     .0

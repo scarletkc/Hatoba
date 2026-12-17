@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Button,
   Chip,
@@ -32,7 +32,8 @@ import {
   withAlwaysAllow,
 } from "./mcpLogic";
 import { MCP_TEMPLATES, type McpTemplate } from "./mcpTemplates";
-import { EmptyBlock, StatusRow } from "./sectionParts";
+import { EmptyBlock, LoadStatus } from "./sectionParts";
+import { useLiveLoad } from "./liveLoad";
 import a from "./AiPane.module.css";
 import s from "./McpSection.module.css";
 
@@ -81,13 +82,7 @@ export function McpSection() {
     }
   }, []);
 
-  useEffect(() => {
-    live.current = true;
-    void load();
-    return () => {
-      live.current = false;
-    };
-  }, [load]);
+  useLiveLoad(live, load, [load]);
 
   // The state of a server changes when a conversation starts it, as well as when this pane does.
   useBackendEvent("ai://mcp-status", setOneStatus);
@@ -219,18 +214,8 @@ export function McpSection() {
       )}
 
       <div className={cx(layoutStyles.group, a.clip)}>
-        {!loaded && !loadError && <StatusRow tone="progress">{t("aiSettings.loading")}</StatusRow>}
-        {!loaded && !!loadError && (
-          <StatusRow
-            tone="error"
-            action={
-              <Button size="sm" onClick={() => void load()}>
-                {t("btn.retry")}
-              </Button>
-            }
-          >
-            {t("aiSettings.mcp.loadFailed")} {aiErrorMessage(t, loadError)}
-          </StatusRow>
+        {!loaded && (
+          <LoadStatus failed={t("aiSettings.mcp.loadFailed")} error={loadError} onRetry={() => void load()} />
         )}
         {loaded && list.length === 0 && (
           <EmptyBlock

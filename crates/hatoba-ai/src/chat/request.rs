@@ -466,28 +466,39 @@ struct RawCcAssistant<'a>(&'a Value);
 
 impl Serialize for RawCcAssistant<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let Some(map) = self.0.as_object() else {
-            return self.0.serialize(serializer);
-        };
-        let has_role = map.contains_key("role");
-        let mut out = serializer.serialize_map(Some(map.len() + usize::from(!has_role)))?;
-        let mut emitted_role = false;
-        for (k, v) in map {
-            if !has_role && !emitted_role && k.as_str() > "role" {
-                out.serialize_entry("role", "assistant")?;
-                emitted_role = true;
+        serialize_object(self.0, serializer, |map, serializer| {
+            let has_role = map.contains_key("role");
+            let mut out = serializer.serialize_map(Some(map.len() + usize::from(!has_role)))?;
+            let mut emitted_role = false;
+            for (k, v) in map {
+                if !has_role && !emitted_role && k.as_str() > "role" {
+                    out.serialize_entry("role", "assistant")?;
+                    emitted_role = true;
+                }
+                if k == "role" {
+                    out.serialize_entry("role", "assistant")?;
+                    emitted_role = true;
+                } else {
+                    out.serialize_entry(k, v)?;
+                }
             }
-            if k == "role" {
+            if !emitted_role {
                 out.serialize_entry("role", "assistant")?;
-                emitted_role = true;
-            } else {
-                out.serialize_entry(k, v)?;
             }
-        }
-        if !emitted_role {
-            out.serialize_entry("role", "assistant")?;
-        }
-        out.end()
+            out.end()
+        })
+    }
+}
+
+/// A replayed `raw` value that is not an object goes out as it is; `write` gets an object's map.
+fn serialize_object<S: serde::Serializer>(
+    value: &Value,
+    serializer: S,
+    write: impl FnOnce(&serde_json::Map<String, Value>, S) -> Result<S::Ok, S::Error>,
+) -> Result<S::Ok, S::Error> {
+    match value.as_object() {
+        Some(map) => write(map, serializer),
+        None => value.serialize(serializer),
     }
 }
 
@@ -650,17 +661,16 @@ struct RawWithoutId<'a>(&'a Value);
 
 impl Serialize for RawWithoutId<'_> {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let Some(map) = self.0.as_object() else {
-            return self.0.serialize(serializer);
-        };
-        let len = map.len() - usize::from(map.contains_key("id"));
-        let mut out = serializer.serialize_map(Some(len))?;
-        for (k, v) in map {
-            if k != "id" {
-                out.serialize_entry(k, v)?;
+        serialize_object(self.0, serializer, |map, serializer| {
+            let len = map.len() - usize::from(map.contains_key("id"));
+            let mut out = serializer.serialize_map(Some(len))?;
+            for (k, v) in map {
+                if k != "id" {
+                    out.serialize_entry(k, v)?;
+                }
             }
-        }
-        out.end()
+            out.end()
+        })
     }
 }
 

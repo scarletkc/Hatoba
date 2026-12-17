@@ -7,7 +7,6 @@ import {
   HintText,
   Icon,
   LinkButton,
-  PopupSelect,
   StatusLine,
   TextField,
   isImeEvent,
@@ -19,7 +18,7 @@ import type { AppError, DeployStart, DeployStep, UpgradeDefaults, UpgradePlan } 
 import { cx } from "@/lib/cx";
 import { DEPLOY_GUIDE_URL, DEPLOY_TOKEN_URL, openExternal } from "@/lib/external";
 import { SignInWaiting, useSignIn } from "./CloudflareSignIn";
-import { deployError, DeployErrorLink, LABEL, signedOut, StepList } from "./DeployStep";
+import { AccountSelect, deployError, DeployErrorLink, LABEL, signedOut, StepList } from "./DeployStep";
 import type { T } from "./syncUtils";
 import type { StepState } from "./wizardTypes";
 import s from "./Wizard.module.css";
@@ -318,16 +317,9 @@ export function UpgradeDialog({ bundled, onClose }: { bundled: string; onClose: 
         <div className={d.form}>
           <Field label={t("sync.dep.account")} htmlFor={accountFieldId}>
             {start.accounts.length > 1 ? (
-              <PopupSelect
-                ariaLabel={t("sync.dep.account")}
-                icon="buildings"
+              <AccountSelect
+                accounts={start.accounts}
                 value={accountId}
-                placeholder={t("sync.dep.account.choose")}
-                options={start.accounts.map((a) => ({
-                  value: a.id,
-                  label: a.name || a.id,
-                  hint: a.name ? a.id.slice(0, 8) : undefined,
-                }))}
                 onChange={(id) => {
                   setAccountId(id);
                   void inspect(id);

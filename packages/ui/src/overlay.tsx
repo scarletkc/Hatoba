@@ -126,6 +126,35 @@ export function windowSurface(): { left: number; top: number; right: number; bot
   return { left: pad, top: pad, right: window.innerWidth - pad, bottom: window.innerHeight - pad };
 }
 
+/**
+ * Where a menu opened at `anchor` goes: inside the window, and above the point where it would run off
+ * the bottom. It is placed again whenever one of `measure` changes.
+ */
+export function useMenuPlace(
+  ref: RefObject<HTMLElement | null>,
+  anchor: MenuAnchor,
+  measure: readonly unknown[] = [],
+): { left: number; top: number; transformOrigin: string } {
+  // Measured first at the window's left edge, before any paint: at an anchor near the right edge the
+  // menu would be squeezed, wrap and measure taller than it ends up, and sit that much too high.
+  const [pos, setPos] = useState({ left: 0, top: anchor.y, transformOrigin: "left top" });
+  const { x, y, alignRight, above } = anchor;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // Its layout size: the bounding box would take in the opening animation's scale.
+    const r = { width: el.offsetWidth, height: el.offsetHeight };
+    const b = windowSurface();
+    const left = Math.max(b.left + 8, Math.min(alignRight ? x - r.width : x, b.right - r.width - 8));
+    let top = y;
+    const flipped = top + r.height > b.bottom - 8;
+    if (flipped) top = Math.max(b.top + 8, (above ?? y - 8) - r.height);
+    setPos({ left, top, transformOrigin: `${alignRight ? "right" : "left"} ${flipped ? "bottom" : "top"}` });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `measure` is the caller's list of size inputs
+  }, [ref, x, y, alignRight, above, ...measure]);
+  return pos;
+}
+
 const FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
 
 /** What each open menu took the focus from. */
@@ -177,9 +206,7 @@ export function Menu({
   const id = useId();
   // Captured while rendering, before the menu takes the focus.
   const [opener] = useState(() => focusOwner(document.activeElement) as HTMLElement | null);
-  // Measured first at the window's left edge, before any paint: at an anchor near the right edge the
-  // menu would be squeezed, wrap and measure taller than it ends up, and sit that much too high.
-  const [pos, setPos] = useState({ left: 0, top: anchor.y, transformOrigin: "left top" });
+  const pos = useMenuPlace(ref, anchor);
   const [focus, setFocus] = useState(-1);
   const items = entries.flatMap((e, i) =>
     e.kind === "separator" || e.kind === "header" || (isItem(e) && e.disabled) ? [] : [i],
@@ -243,20 +270,6 @@ export function Menu({
     };
   }, [locked, whileLocked, opener, giveBack, tellOpener]);
 
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    // Its layout size: the bounding box would take in the opening animation's scale.
-    const r = { width: el.offsetWidth, height: el.offsetHeight };
-    let left = anchor.alignRight ? anchor.x - r.width : anchor.x;
-    let top = anchor.y;
-    const b = windowSurface();
-    left = Math.max(b.left + 8, Math.min(left, b.right - r.width - 8));
-    const flipped = top + r.height > b.bottom - 8;
-    if (flipped) top = Math.max(b.top + 8, (anchor.above ?? anchor.y - 8) - r.height);
-    const transformOrigin = `${anchor.alignRight ? "right" : "left"} ${flipped ? "bottom" : "top"}`;
-    setPos({ left, top, transformOrigin });
-  }, [anchor.x, anchor.y, anchor.alignRight, anchor.above]);
   useExitAnimation(ref, !locked);
 
   useEffect(() => {
@@ -411,6 +424,11 @@ export function useMenu() {
   }, []);
   const close = useCallback(() => setAnchor(null), []);
   return { anchor, openAt, openBelow, close };
+}
+
+/** The actions on a row or a view, opened by a right-click or a menu button, while `menu` is open. */
+export function ContextMenu({ menu, entries }: { menu: ReturnType<typeof useMenu>; entries: MenuEntry[] }) {
+  return menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={168} />;
 }
 
 export interface SelectOption<V> {
@@ -582,6 +600,94 @@ export function SheetHeader({ title, subtitle }: { title: ReactNode; subtitle?: 
 }
 
 export const FooterSpacer = () => <div className={o.sheetFooterSpacer} />;
+
+/**
+ * Cancel and the primary action, at the end of a sheet's footer. Cancel is off while the action is busy. The action
+ * submits the form that `form` names, else runs `onAction`.
+ */
+export function SheetActions({
+  label,
+  busy,
+  disabled,
+  form,
+  onAction,
+  onCancel,
+}: {
+  label: ReactNode;
+  busy?: boolean;
+  disabled?: boolean;
+  form?: string;
+  onAction?: () => void;
+  onCancel: () => void;
+}) {
+  const strings = useUiStrings();
+  return (
+    <>
+      <FooterSpacer />
+      <Button onClick={onCancel} disabled={busy}>
+        {strings.cancel}
+      </Button>
+      <Button
+        variant="primary"
+        type={form ? "submit" : undefined}
+        form={form}
+        busy={busy}
+        disabled={disabled}
+        onClick={onAction}
+      >
+        {label}
+      </Button>
+    </>
+  );
+}
+
+/** A sheet that is one form, saved by its footer's action or by Enter. It can't be closed while `busy`. */
+export function FormSheet({
+  title,
+  subtitle,
+  width,
+  busy,
+  submitLabel,
+  closeOnBackdrop,
+  className,
+  onSubmit,
+  onClose,
+  children,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  width?: number;
+  busy?: boolean;
+  submitLabel: ReactNode;
+  closeOnBackdrop?: boolean;
+  /** The form's class. */
+  className?: string;
+  onSubmit: () => void;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const formId = useId();
+  return (
+    <Sheet
+      width={width}
+      onClose={busy ? undefined : onClose}
+      closeOnBackdrop={closeOnBackdrop}
+      footer={<SheetActions label={submitLabel} busy={busy} form={formId} onCancel={onClose} />}
+    >
+      <SheetHeader title={title} subtitle={subtitle} />
+      <form
+        id={formId}
+        className={className}
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit();
+        }}
+      >
+        {children}
+      </form>
+    </Sheet>
+  );
+}
 
 export interface ConfirmOptions {
   title: string;

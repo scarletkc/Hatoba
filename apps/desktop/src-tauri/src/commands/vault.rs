@@ -220,16 +220,25 @@ pub async fn vault_create(
 ) -> AppResult<String> {
     check_new_password("password", &password)?;
     let password = Zeroizing::new(password);
-    let vault = state.vault.clone();
-    let code = blocking(move || {
-        Ok(vault
-            .lock()
-            .map_err(|_| AppError::internal("vault poisoned"))?
-            .create(&password)?)
-    })
-    .await?;
+    let code = on_vault(&state, move |v| Ok(v.create(&password)?)).await?;
     after_unlock(&app, &state);
     Ok(code.to_string())
+}
+
+/// Runs `f` on the vault off the async runtime, locked or not. A poisoned lock fails the command
+/// here rather than being taken over.
+async fn on_vault<R: Send + 'static>(
+    state: &AppState,
+    f: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
+) -> AppResult<R> {
+    let vault = Arc::clone(&state.vault);
+    blocking(move || {
+        let mut vault = vault
+            .lock()
+            .map_err(|_| AppError::internal("vault poisoned"))?;
+        f(&mut vault)
+    })
+    .await
 }
 
 /// Wrong passwords are throttled with increasing delays (persisted).
@@ -241,14 +250,7 @@ pub async fn vault_unlock(
     password: String,
 ) -> AppResult<()> {
     let password = Zeroizing::new(password);
-    let vault = state.vault.clone();
-    blocking(move || {
-        Ok(vault
-            .lock()
-            .map_err(|_| AppError::internal("vault poisoned"))?
-            .unlock(&password)?)
-    })
-    .await?;
+    on_vault(&state, move |v| Ok(v.unlock(&password)?)).await?;
     after_unlock(&app, &state);
     Ok(())
 }
@@ -260,19 +262,14 @@ pub async fn vault_unlock(
 pub async fn vault_unlock_biometric(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
     let unlocked = match biometric::unlock(&app, state.secrets.as_ref()).await {
         Ok(key) => {
-            let vault = state.vault.clone();
-            blocking(move || {
-                vault
-                    .lock()
-                    .map_err(|_| AppError::internal("vault poisoned"))?
-                    .unlock_with_vault_key(key)
-                    .map_err(|e| match e {
-                        hatoba_core::Error::WrongVaultKey => AppError::new(
-                            ErrorCode::BiometricStale,
-                            "biometric unlock holds another vault's key",
-                        ),
-                        e => e.into(),
-                    })
+            on_vault(&state, move |v| {
+                v.unlock_with_vault_key(key).map_err(|e| match e {
+                    hatoba_core::Error::WrongVaultKey => AppError::new(
+                        ErrorCode::BiometricStale,
+                        "biometric unlock holds another vault's key",
+                    ),
+                    e => e.into(),
+                })
             })
             .await
         }
@@ -304,12 +301,8 @@ pub async fn vault_unlock_pin(
     } else {
         None
     };
-    let vault = state.vault.clone();
-    let result = blocking(move || {
-        Ok(vault
-            .lock()
-            .map_err(|_| AppError::internal("vault poisoned"))?
-            .unlock_with_pin(&pin, stored.as_deref().map(String::as_str))?)
+    let result = on_vault(&state, move |v| {
+        Ok(v.unlock_with_pin(&pin, stored.as_deref().map(String::as_str))?)
     })
     .await;
     // The copy goes with the last wrong PIN, or later if removing it failed then.
@@ -337,14 +330,7 @@ pub async fn vault_verify_password(
     password: String,
 ) -> AppResult<bool> {
     let password = Zeroizing::new(password);
-    let vault = state.vault.clone();
-    blocking(move || {
-        Ok(vault
-            .lock()
-            .map_err(|_| AppError::internal("vault poisoned"))?
-            .verify_password(&password)?)
-    })
-    .await
+    on_vault(&state, move |v| Ok(v.verify_password(&password)?)).await
 }
 
 /// Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
@@ -370,12 +356,8 @@ pub async fn vault_change_password(
         }
         None => {
             let (cur, new) = (Zeroizing::new(current), Zeroizing::new(next));
-            let vault = state.vault.clone();
-            blocking(move || {
-                vault
-                    .lock()
-                    .map_err(|_| AppError::internal("vault poisoned"))?
-                    .change_password(&cur, &new)?;
+            on_vault(&state, move |v| {
+                v.change_password(&cur, &new)?;
                 Ok(())
             })
             .await?;
@@ -412,12 +394,8 @@ pub async fn vault_recover(
         }
         None => {
             let (code, pw) = (Zeroizing::new(recovery_code), Zeroizing::new(new_password));
-            let vault = state.vault.clone();
-            blocking(move || {
-                vault
-                    .lock()
-                    .map_err(|_| AppError::internal("vault poisoned"))?
-                    .recover(&code, &pw)?;
+            on_vault(&state, move |v| {
+                v.recover(&code, &pw)?;
                 Ok(())
             })
             .await?;
@@ -480,15 +458,7 @@ pub async fn vault_rotate_recovery(
         }
         None => {
             let pw = Zeroizing::new(password);
-            let vault = state.vault.clone();
-            blocking(move || {
-                Ok(vault
-                    .lock()
-                    .map_err(|_| AppError::internal("vault poisoned"))?
-                    .rotate_recovery(&pw)?
-                    .0)
-            })
-            .await?
+            on_vault(&state, move |v| Ok(v.rotate_recovery(&pw)?.0)).await?
         }
     };
     Ok(code.to_string())
@@ -537,12 +507,8 @@ pub async fn pin_enable(
         ));
     }
     let pin = Zeroizing::new(pin);
-    let vault = state.vault.clone();
-    blocking(move || {
-        vault
-            .lock()
-            .map_err(|_| AppError::internal("vault poisoned"))?
-            .set_pin(&pin, false)?;
+    on_vault(&state, move |v| {
+        v.set_pin(&pin, false)?;
         Ok(())
     })
     .await?;

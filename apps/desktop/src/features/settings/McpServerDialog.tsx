@@ -2,16 +2,14 @@ import { useEffect, useId, useState } from "react";
 import {
   Button,
   ErrorText,
-  FooterSpacer,
   FormRow,
+  FormSheet,
   Group,
   HintText,
   IconButton,
   LinkButton,
   Section,
   Segmented,
-  Sheet,
-  SheetHeader,
   Switch,
   TextField,
   WarningText,
@@ -74,7 +72,7 @@ export function McpServerDialog({
   onSaved: (saved: McpServerView) => void;
 }) {
   const t = useT();
-  const ids = { form: useId(), name: useId(), command: useId(), url: useId(), rows: useId() };
+  const ids = { name: useId(), command: useId(), url: useId(), rows: useId() };
   const fromTemplate = server ? null : template;
   const [form, setForm] = useState<McpForm>(() =>
     fromTemplate ? templateMcpForm(fromTemplate, otherNames) : initialMcpForm(server),
@@ -177,164 +175,148 @@ export function McpServerDialog({
   const setSecrets = (rows: SecretRow[]) => patch(form.kind === "stdio" ? { env: rows } : { headers: rows });
 
   return (
-    <Sheet
+    <FormSheet
       width={680}
-      onClose={saving ? undefined : onClose}
+      busy={saving}
       closeOnBackdrop={false}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={saving}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={ids.form} busy={saving}>
-            {t("btn.save")}
-          </Button>
-        </>
-      }
+      title={server ? t("aiSettings.mcp.dlg.editTitle") : t("aiSettings.mcp.dlg.addTitle")}
+      submitLabel={t("btn.save")}
+      className={s.form}
+      onSubmit={() => void save()}
+      onClose={onClose}
     >
-      <SheetHeader title={server ? t("aiSettings.mcp.dlg.editTitle") : t("aiSettings.mcp.dlg.addTitle")} />
-      <form
-        id={ids.form}
-        className={s.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <Group>
-          <FormRow label={t("aiSettings.mcp.f.name")} htmlFor={ids.name} error={nameError}>
-            <TextField
-              id={ids.name}
-              autoFocus={!fromTemplate}
-              value={form.name}
-              invalid={!!nameError}
-              placeholder={t("aiSettings.mcp.f.namePlaceholder")}
-              onChange={(e) => patch({ name: e.target.value })}
+      <Group>
+        <FormRow label={t("aiSettings.mcp.f.name")} htmlFor={ids.name} error={nameError}>
+          <TextField
+            id={ids.name}
+            autoFocus={!fromTemplate}
+            value={form.name}
+            invalid={!!nameError}
+            placeholder={t("aiSettings.mcp.f.namePlaceholder")}
+            onChange={(e) => patch({ name: e.target.value })}
+          />
+        </FormRow>
+        <FormRow label={t("aiSettings.mcp.f.transport")} top>
+          <div className={s.stack}>
+            <Segmented<TransportKind>
+              ariaLabel={t("aiSettings.mcp.f.transport")}
+              value={form.kind}
+              options={[
+                { value: "stdio", label: t("aiSettings.mcp.transport.stdio") },
+                { value: "http", label: t("aiSettings.mcp.transport.http") },
+              ]}
+              onChange={(kind) => patch({ kind })}
             />
-          </FormRow>
-          <FormRow label={t("aiSettings.mcp.f.transport")} top>
-            <div className={s.stack}>
-              <Segmented<TransportKind>
-                ariaLabel={t("aiSettings.mcp.f.transport")}
-                value={form.kind}
-                options={[
-                  { value: "stdio", label: t("aiSettings.mcp.transport.stdio") },
-                  { value: "http", label: t("aiSettings.mcp.transport.http") },
-                ]}
-                onChange={(kind) => patch({ kind })}
-              />
-              <HintText>
-                {t(form.kind === "stdio" ? "aiSettings.mcp.transport.stdioHint" : "aiSettings.mcp.transport.httpHint")}
-              </HintText>
-            </div>
-          </FormRow>
-          {form.kind === "stdio" ? (
-            <>
-              <FormRow label={t("aiSettings.mcp.f.command")} htmlFor={ids.command} top error={commandError}>
-                <div className={s.stack}>
-                  <TextField
-                    id={ids.command}
-                    mono
-                    value={form.command}
-                    invalid={!!commandError}
-                    placeholder={t("aiSettings.mcp.f.commandPlaceholder")}
-                    onChange={(e) => {
-                      setSplitFailed(false);
-                      patch({ command: e.target.value });
-                    }}
-                  />
-                  {looksLikeCommandLine(form.command) && form.args.length === 0 ? (
-                    <WarningText>
-                      {splitFailed ? t("aiSettings.mcp.f.splitFailed") : t("aiSettings.mcp.f.commandLine")}{" "}
-                      <LinkButton onClick={splitCommand}>{t("aiSettings.mcp.f.split")}</LinkButton>
-                    </WarningText>
-                  ) : (
-                    <HintText>{t("aiSettings.mcp.f.commandHint")}</HintText>
-                  )}
-                </div>
-              </FormRow>
-              <FormRow label={t("aiSettings.mcp.f.args")} top>
-                <div className={s.stack}>
-                  {form.args.map((arg, i) => (
-                    <div className={s.argRow} key={arg.uid}>
-                      <TextField
-                        mono
-                        autoFocus={focusUid === arg.uid}
-                        aria-label={`${t("aiSettings.mcp.f.argPlaceholder")} ${i + 1}`}
-                        value={arg.value}
-                        placeholder={t("aiSettings.mcp.f.argPlaceholder")}
-                        onChange={(e) => setArg(arg.uid, e.target.value)}
-                        onKeyDown={(e) => {
-                          // Enter adds the next argument; it must not save the whole form.
-                          if (e.key !== "Enter" || isImeEvent(e)) return;
-                          e.preventDefault();
-                          addArg(arg.uid);
-                        }}
-                      />
-                      <IconButton
-                        icon="x"
-                        size={14}
-                        label={t("aiSettings.mcp.f.argRemove", { n: i + 1 })}
-                        onClick={() => patch({ args: form.args.filter((a) => a.uid !== arg.uid) })}
-                      />
-                    </div>
-                  ))}
-                  <div>
-                    <Button size="sm" icon="plus" onClick={() => addArg()}>
-                      {t("aiSettings.mcp.f.argsAdd")}
-                    </Button>
-                  </div>
-                </div>
-              </FormRow>
-            </>
-          ) : (
-            <FormRow label={t("aiSettings.mcp.f.url")} htmlFor={ids.url} top error={urlError}>
+            <HintText>
+              {t(form.kind === "stdio" ? "aiSettings.mcp.transport.stdioHint" : "aiSettings.mcp.transport.httpHint")}
+            </HintText>
+          </div>
+        </FormRow>
+        {form.kind === "stdio" ? (
+          <>
+            <FormRow label={t("aiSettings.mcp.f.command")} htmlFor={ids.command} top error={commandError}>
               <div className={s.stack}>
                 <TextField
-                  id={ids.url}
+                  id={ids.command}
                   mono
-                  value={form.url}
-                  invalid={!!urlError}
-                  placeholder={t("aiSettings.mcp.f.urlPlaceholder")}
-                  onChange={(e) => patch({ url: e.target.value })}
+                  value={form.command}
+                  invalid={!!commandError}
+                  placeholder={t("aiSettings.mcp.f.commandPlaceholder")}
+                  onChange={(e) => {
+                    setSplitFailed(false);
+                    patch({ command: e.target.value });
+                  }}
                 />
+                {looksLikeCommandLine(form.command) && form.args.length === 0 ? (
+                  <WarningText>
+                    {splitFailed ? t("aiSettings.mcp.f.splitFailed") : t("aiSettings.mcp.f.commandLine")}{" "}
+                    <LinkButton onClick={splitCommand}>{t("aiSettings.mcp.f.split")}</LinkButton>
+                  </WarningText>
+                ) : (
+                  <HintText>{t("aiSettings.mcp.f.commandHint")}</HintText>
+                )}
               </div>
             </FormRow>
-          )}
-        </Group>
-
-        <Section title={form.kind === "stdio" ? t("aiSettings.mcp.f.env") : t("aiSettings.mcp.f.headers")}>
-          {form.kind === "http" && <HintText>{t("aiSettings.mcp.f.headersHint")}</HintText>}
-          <SecretRows
-            // The two transports keep their own rows; switching must not carry one's focus or values into the other.
-            key={form.kind}
-            kind={form.kind === "stdio" ? "env" : "header"}
-            rows={secrets}
-            problems={secretProblems}
-            idPrefix={ids.rows}
-            valueFocusUid={valueFocusUid}
-            tokenLink={tokenLink}
-            onChange={setSecrets}
-          />
-        </Section>
-
-        <Group>
-          <FormRow label={t("aiSettings.mcp.f.alwaysAsk")} top>
-            <div className={s.alwaysAsk}>
-              <Switch
-                checked={form.alwaysAsk}
-                label={t("aiSettings.mcp.f.alwaysAsk")}
-                onChange={(alwaysAsk) => patch({ alwaysAsk })}
+            <FormRow label={t("aiSettings.mcp.f.args")} top>
+              <div className={s.stack}>
+                {form.args.map((arg, i) => (
+                  <div className={s.argRow} key={arg.uid}>
+                    <TextField
+                      mono
+                      autoFocus={focusUid === arg.uid}
+                      aria-label={`${t("aiSettings.mcp.f.argPlaceholder")} ${i + 1}`}
+                      value={arg.value}
+                      placeholder={t("aiSettings.mcp.f.argPlaceholder")}
+                      onChange={(e) => setArg(arg.uid, e.target.value)}
+                      onKeyDown={(e) => {
+                        // Enter adds the next argument; it must not save the whole form.
+                        if (e.key !== "Enter" || isImeEvent(e)) return;
+                        e.preventDefault();
+                        addArg(arg.uid);
+                      }}
+                    />
+                    <IconButton
+                      icon="x"
+                      size={14}
+                      label={t("aiSettings.mcp.f.argRemove", { n: i + 1 })}
+                      onClick={() => patch({ args: form.args.filter((a) => a.uid !== arg.uid) })}
+                    />
+                  </div>
+                ))}
+                <div>
+                  <Button size="sm" icon="plus" onClick={() => addArg()}>
+                    {t("aiSettings.mcp.f.argsAdd")}
+                  </Button>
+                </div>
+              </div>
+            </FormRow>
+          </>
+        ) : (
+          <FormRow label={t("aiSettings.mcp.f.url")} htmlFor={ids.url} top error={urlError}>
+            <div className={s.stack}>
+              <TextField
+                id={ids.url}
+                mono
+                value={form.url}
+                invalid={!!urlError}
+                placeholder={t("aiSettings.mcp.f.urlPlaceholder")}
+                onChange={(e) => patch({ url: e.target.value })}
               />
-              <HintText className={s.alwaysAskHint}>{t("aiSettings.mcp.f.alwaysAskHint")}</HintText>
             </div>
           </FormRow>
-        </Group>
+        )}
+      </Group>
 
-        {rejected.general && <ErrorText className={cx(s.problem, s.pre, "selectable")}>{rejected.general}</ErrorText>}
-      </form>
-    </Sheet>
+      <Section title={form.kind === "stdio" ? t("aiSettings.mcp.f.env") : t("aiSettings.mcp.f.headers")}>
+        {form.kind === "http" && <HintText>{t("aiSettings.mcp.f.headersHint")}</HintText>}
+        <SecretRows
+          // The two transports keep their own rows; switching must not carry one's focus or values into the other.
+          key={form.kind}
+          kind={form.kind === "stdio" ? "env" : "header"}
+          rows={secrets}
+          problems={secretProblems}
+          idPrefix={ids.rows}
+          valueFocusUid={valueFocusUid}
+          tokenLink={tokenLink}
+          onChange={setSecrets}
+        />
+      </Section>
+
+      <Group>
+        <FormRow label={t("aiSettings.mcp.f.alwaysAsk")} top>
+          <div className={s.alwaysAsk}>
+            <Switch
+              checked={form.alwaysAsk}
+              label={t("aiSettings.mcp.f.alwaysAsk")}
+              onChange={(alwaysAsk) => patch({ alwaysAsk })}
+            />
+            <HintText className={s.alwaysAskHint}>{t("aiSettings.mcp.f.alwaysAskHint")}</HintText>
+          </div>
+        </FormRow>
+      </Group>
+
+      {rejected.general && <ErrorText className={cx(s.problem, s.pre, "selectable")}>{rejected.general}</ErrorText>}
+    </FormSheet>
   );
 }
 
