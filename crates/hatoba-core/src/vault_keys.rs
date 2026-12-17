@@ -9,7 +9,7 @@ use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID, Settings, new_id};
 use crate::recovery::RecoveryCode;
 use crate::store::{ItemRow, KeyMeta, StoreOps, meta};
-use crate::vault::{Unlocked, Vault, decode_envelope_stripped_with_cipher, seal_item};
+use crate::vault::{Unlocked, Vault, decode_envelope_with_cipher, seal_item};
 use crate::vault_items::ItemMap;
 
 const VAULT_CHECK_PLAINTEXT: &[u8] = b"hatoba vault check v1";
@@ -297,7 +297,15 @@ impl Vault {
         let cipher = crypto::VaultCipher::new(key);
         let mut scratch = Zeroizing::new(Vec::new());
         for (id, env) in self.store.live_item_envelopes()? {
-            if decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch).is_ok() {
+            if decode_envelope_with_cipher(
+                &cipher,
+                &id,
+                &env,
+                &mut scratch,
+                Item::from_plaintext_stripped,
+            )
+            .is_ok()
+            {
                 return Ok(true);
             }
         }
@@ -332,7 +340,13 @@ impl Vault {
             let mut items = ItemMap::new();
             let mut scratch = Zeroizing::new(Vec::new());
             for (id, env) in rows {
-                match decode_envelope_stripped_with_cipher(&cipher, &id, &env, &mut scratch) {
+                match decode_envelope_with_cipher(
+                    &cipher,
+                    &id,
+                    &env,
+                    &mut scratch,
+                    Item::from_plaintext_stripped,
+                ) {
                     Ok(item) => {
                         items.insert(id, item);
                     }
@@ -355,7 +369,13 @@ impl Vault {
                     let mut local = Vec::with_capacity(chunk.len());
                     let mut scratch = Zeroizing::new(Vec::new());
                     for (id, env) in chunk.iter_mut() {
-                        match decode_envelope_stripped_with_cipher(cipher, id, env, &mut scratch) {
+                        match decode_envelope_with_cipher(
+                            cipher,
+                            id,
+                            env,
+                            &mut scratch,
+                            Item::from_plaintext_stripped,
+                        ) {
                             Ok(item) => local.push((std::mem::take(id), item)),
                             // Id only: never the error detail, which could hint at contents.
                             Err(_) => {

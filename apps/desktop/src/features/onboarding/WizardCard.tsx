@@ -1,5 +1,6 @@
 import type { FormEvent, ReactNode } from "react";
-import { Icon } from "@hatoba/ui";
+import { Button, FooterSpacer, Icon } from "@hatoba/ui";
+import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import s from "./WizardCard.module.css";
 
@@ -24,6 +25,32 @@ export function Steps({ labels, current }: { labels: string[]; current: number }
         );
       })}
     </ol>
+  );
+}
+
+/** A step's Back button and the button that submits it. */
+export function WizardActions({
+  busy,
+  disabled,
+  submitLabel,
+  onBack,
+}: {
+  busy?: boolean;
+  disabled: boolean;
+  submitLabel: string;
+  onBack: () => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      <FooterSpacer />
+      <Button onClick={onBack} disabled={busy}>
+        {t("btn.back")}
+      </Button>
+      <Button variant="primary" type="submit" busy={busy} disabled={disabled}>
+        {submitLabel}
+      </Button>
+    </>
   );
 }
 

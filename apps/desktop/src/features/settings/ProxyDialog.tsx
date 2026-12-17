@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Button, ErrorText, FooterSpacer, FormRow, Group, Segmented, Sheet, SheetHeader, TextField } from "@hatoba/ui";
+import { ErrorText, FormRow, FormSheet, Group, Segmented, TextField } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
@@ -53,7 +53,7 @@ export function ProxyDialog({
   onSaved: (p: ProxyView) => void;
 }) {
   const t = useT();
-  const ids = { form: useId(), name: useId(), address: useId(), port: useId(), username: useId(), password: useId() };
+  const ids = { name: useId(), address: useId(), port: useId(), username: useId(), password: useId() };
   const [form, setForm] = useState<Form>(() => initialForm(proxy));
   const [errors, setErrors] = useState<Errors>({});
   const [saving, setSaving] = useState(false);
@@ -131,118 +131,102 @@ export function ProxyDialog({
   };
 
   return (
-    <Sheet
+    <FormSheet
       width={520}
-      onClose={saving ? undefined : onClose}
+      busy={saving}
       closeOnBackdrop={false}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={saving}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={ids.form} busy={saving}>
-            {t("btn.save")}
-          </Button>
-        </>
-      }
+      title={proxy ? t("settings.proxy.dlg.editTitle") : t("settings.proxy.dlg.addTitle")}
+      submitLabel={t("btn.save")}
+      className={s.form}
+      onSubmit={() => void save()}
+      onClose={onClose}
     >
-      <SheetHeader title={proxy ? t("settings.proxy.dlg.editTitle") : t("settings.proxy.dlg.addTitle")} />
-      <form
-        id={ids.form}
-        className={s.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
-        <Group>
-          <FormRow label={t("settings.proxy.f.name")} htmlFor={ids.name} error={errors.name}>
+      <Group>
+        <FormRow label={t("settings.proxy.f.name")} htmlFor={ids.name} error={errors.name}>
+          <TextField
+            id={ids.name}
+            autoFocus
+            value={form.name}
+            invalid={!!errors.name}
+            placeholder={t("settings.proxy.f.namePlaceholder")}
+            onChange={(e) => patch({ name: e.target.value }, "name")}
+          />
+        </FormRow>
+        <FormRow label={t("settings.proxy.f.kind")}>
+          <Segmented<ProxyKind>
+            ariaLabel={t("settings.proxy.f.kind")}
+            value={form.kind}
+            options={[
+              { value: "socks5", label: KIND_LABEL.socks5 },
+              { value: "http", label: KIND_LABEL.http },
+            ]}
+            onChange={setKind}
+          />
+        </FormRow>
+        <FormRow
+          label={t("settings.proxy.f.address")}
+          htmlFor={ids.address}
+          error={[errors.address, errors.port].filter(Boolean).join(" ") || null}
+        >
+          <div className={s.addrRow}>
             <TextField
-              id={ids.name}
-              autoFocus
-              value={form.name}
-              invalid={!!errors.name}
-              placeholder={t("settings.proxy.f.namePlaceholder")}
-              onChange={(e) => patch({ name: e.target.value }, "name")}
-            />
-          </FormRow>
-          <FormRow label={t("settings.proxy.f.kind")}>
-            <Segmented<ProxyKind>
-              ariaLabel={t("settings.proxy.f.kind")}
-              value={form.kind}
-              options={[
-                { value: "socks5", label: KIND_LABEL.socks5 },
-                { value: "http", label: KIND_LABEL.http },
-              ]}
-              onChange={setKind}
-            />
-          </FormRow>
-          <FormRow
-            label={t("settings.proxy.f.address")}
-            htmlFor={ids.address}
-            error={[errors.address, errors.port].filter(Boolean).join(" ") || null}
-          >
-            <div className={s.addrRow}>
-              <TextField
-                id={ids.address}
-                mono
-                value={form.address}
-                invalid={!!errors.address}
-                placeholder="127.0.0.1"
-                onChange={(e) => patch({ address: e.target.value }, "address")}
-                onPaste={(e) => {
-                  if (takeUrl(e.clipboardData.getData("text"))) e.preventDefault();
-                }}
-                onBlur={() => takeUrl(form.address)}
-              />
-              <label className={s.portLabel} htmlFor={ids.port}>
-                {t("settings.proxy.f.port")}
-              </label>
-              <TextField
-                id={ids.port}
-                mono
-                inputMode="numeric"
-                value={form.port}
-                invalid={!!errors.port}
-                onChange={(e) => patch({ port: e.target.value }, "port")}
-              />
-            </div>
-          </FormRow>
-        </Group>
-
-        <Group>
-          <FormRow label={t("settings.proxy.f.username")} htmlFor={ids.username} error={errors.username}>
-            <TextField
-              id={ids.username}
+              id={ids.address}
               mono
-              autoComplete="off"
-              value={form.username}
-              invalid={!!errors.username}
-              placeholder={t("settings.proxy.f.usernamePlaceholder")}
-              onChange={(e) => patch({ username: e.target.value }, "username")}
+              value={form.address}
+              invalid={!!errors.address}
+              placeholder="127.0.0.1"
+              onChange={(e) => patch({ address: e.target.value }, "address")}
+              onPaste={(e) => {
+                if (takeUrl(e.clipboardData.getData("text"))) e.preventDefault();
+              }}
+              onBlur={() => takeUrl(form.address)}
+            />
+            <label className={s.portLabel} htmlFor={ids.port}>
+              {t("settings.proxy.f.port")}
+            </label>
+            <TextField
+              id={ids.port}
+              mono
+              inputMode="numeric"
+              value={form.port}
+              invalid={!!errors.port}
+              onChange={(e) => patch({ port: e.target.value }, "port")}
+            />
+          </div>
+        </FormRow>
+      </Group>
+
+      <Group>
+        <FormRow label={t("settings.proxy.f.username")} htmlFor={ids.username} error={errors.username}>
+          <TextField
+            id={ids.username}
+            mono
+            autoComplete="off"
+            value={form.username}
+            invalid={!!errors.username}
+            placeholder={t("settings.proxy.f.usernamePlaceholder")}
+            onChange={(e) => patch({ username: e.target.value }, "username")}
+          />
+        </FormRow>
+        {form.username.trim() !== "" && (
+          <FormRow label={t("settings.proxy.f.password")} htmlFor={ids.password} error={errors.password}>
+            <SavedKeyField
+              id={ids.password}
+              hasSaved={hasSaved}
+              draft={form.password}
+              allowClear={false}
+              invalid={!!errors.password}
+              placeholder={t("settings.proxy.f.passwordPlaceholder")}
+              newPlaceholder={t("settings.proxy.f.passwordNew")}
+              keepLabel={t("settings.proxy.f.keepPassword")}
+              clearedLabel={t("settings.proxy.f.passwordCleared")}
+              onChange={(password) => patch({ password }, "password")}
             />
           </FormRow>
-          {form.username.trim() !== "" && (
-            <FormRow label={t("settings.proxy.f.password")} htmlFor={ids.password} error={errors.password}>
-              <SavedKeyField
-                id={ids.password}
-                hasSaved={hasSaved}
-                draft={form.password}
-                allowClear={false}
-                invalid={!!errors.password}
-                placeholder={t("settings.proxy.f.passwordPlaceholder")}
-                newPlaceholder={t("settings.proxy.f.passwordNew")}
-                keepLabel={t("settings.proxy.f.keepPassword")}
-                clearedLabel={t("settings.proxy.f.passwordCleared")}
-                onChange={(password) => patch({ password }, "password")}
-              />
-            </FormRow>
-          )}
-        </Group>
+        )}
+      </Group>
 
-        {errors.general && <ErrorText>{errors.general}</ErrorText>}
-      </form>
-    </Sheet>
+      {errors.general && <ErrorText>{errors.general}</ErrorText>}
+    </FormSheet>
   );
 }

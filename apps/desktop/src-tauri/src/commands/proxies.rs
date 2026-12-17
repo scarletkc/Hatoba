@@ -3,14 +3,25 @@ use hatoba_core::vault::Vault;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
+use crate::commands::hosts::check_port;
 use crate::convert::{proxy_view, proxy_views};
 use crate::dto::{LocalPrefs, ProxyInput, ProxyKind, ProxyView};
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, blocking};
 use crate::sync;
 
-/// The longest SOCKS5 username or password (RFC 1929); HTTP proxies get the same limit.
+/// The longest SOCKS5 username or password (RFC 1929); HTTP proxies and Telnet logins get the
+/// same limit.
 pub(crate) const MAX_CREDENTIAL_BYTES: usize = 255;
+
+/// `username`, trimmed, unless it is too long or has a control character.
+pub(crate) fn checked_username(username: &str) -> AppResult<&str> {
+    let username = username.trim();
+    if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
+        return Err(AppError::invalid("username", "username is not valid"));
+    }
+    Ok(username)
+}
 
 pub fn device_default(vault: &Vault) -> Option<String> {
     crate::prefs::read(vault).ok()?.default_proxy_id
@@ -54,16 +65,8 @@ pub fn proxy_from_input(input: &ProxyInput, existing: Option<&Proxy>) -> AppResu
             "address is not a valid host name or IP",
         ));
     }
-    if input.port == 0 {
-        return Err(AppError::invalid(
-            "port",
-            "port must be between 1 and 65535",
-        ));
-    }
-    let username = input.username.trim();
-    if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
-        return Err(AppError::invalid("username", "username is not valid"));
-    }
+    check_port(input.port)?;
+    let username = checked_username(&input.username)?;
     if input.kind == ProxyKind::Http && username.contains(':') {
         return Err(AppError::invalid(
             "username",

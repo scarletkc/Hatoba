@@ -5,7 +5,7 @@ import { errorMessage } from "@/app/errors";
 import { formatBytes, useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { useStatusPopover } from "./popover";
-import { Sparkline } from "./Sparkline";
+import { NetChart, Sparkline } from "./Sparkline";
 import {
   formatLoad,
   formatPercent,
@@ -22,8 +22,6 @@ import s from "./StatsPopover.module.css";
 
 const CHART_WIDTH = 276;
 const CHART_HEIGHT = 34;
-/** So an idle line stays flat at the bottom. */
-const MIN_RATE_SCALE = 1024;
 
 export function StatsPopover({
   anchor,
@@ -246,36 +244,21 @@ function Usage({
 function NetworkSection({ history, reading, picked, onPick }: ChartProps) {
   const t = useT();
   if (reading.net_interfaces.length === 0) return null;
-  const rx = history.map((r) => r.net_rx_rate);
-  const tx = history.map((r) => r.net_tx_rate);
-  const max = Math.max(MIN_RATE_SCALE, ...rx.map((v) => v ?? 0), ...tx.map((v) => v ?? 0));
   const rate = (v: number | null) => (v != null ? formatRate(v) : "—");
   return (
     <div className={s.section}>
-      <div className={s.row}>
-        <span className={s.label}>
-          {t("terminal.stats.net")}
-          <span className={s.sub}>{reading.net_interfaces.join(", ")}</span>
-        </span>
-        <span className={s.legend} aria-label={t("terminal.stats.rx", { rate: rate(reading.net_rx_rate) })}>
-          <i className={cx(s.key, s.rxLine)} />↓ {rate(reading.net_rx_rate)}
-        </span>
-        <span className={s.legend} aria-label={t("terminal.stats.tx", { rate: rate(reading.net_tx_rate) })}>
-          <i className={cx(s.key, s.txLine)} />↑ {rate(reading.net_tx_rate)}
-        </span>
-      </div>
-      <Sparkline
-        series={[
-          { values: rx, className: s.rxLine },
-          { values: tx, className: s.txLine },
-        ]}
-        times={history.map((r) => r.at)}
-        span={STATS_WINDOW_MS}
+      <NetChart
+        history={history}
+        reading={reading}
+        styles={s}
+        rate={rate}
+        legendLabels={{
+          rx: t("terminal.stats.rx", { rate: rate(reading.net_rx_rate) }),
+          tx: t("terminal.stats.tx", { rate: rate(reading.net_tx_rate) }),
+        }}
         gap={STATS_GAP_MS}
-        max={max}
         width={CHART_WIDTH}
         height={CHART_HEIGHT}
-        label={t("terminal.stats.chartNet")}
         picked={picked}
         onPick={onPick}
       />

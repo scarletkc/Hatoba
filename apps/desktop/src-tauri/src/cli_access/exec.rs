@@ -62,18 +62,11 @@ pub(super) async fn exec(
     sudo: bool,
     stdin: bool,
 ) -> End {
-    let target = match ctx.target(host) {
-        Ok(target) => target,
-        Err(message) => return End::error(message),
-    };
-    let id = ctx.begin(
-        CliActivityKind::Exec,
-        &target,
-        detail(sudo, command.clone()),
-    );
-    let end = run_exec(ctx, &target, &command, cwd.as_deref(), sudo, stdin).await;
-    ctx.finish(&id, &end);
-    end
+    let detail = detail(sudo, command.clone());
+    ctx.activity(host, CliActivityKind::Exec, detail, async |target| {
+        run_exec(ctx, target, &command, cwd.as_deref(), sudo, stdin).await
+    })
+    .await
 }
 
 async fn run_exec(

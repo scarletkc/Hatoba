@@ -52,3 +52,12 @@ pub use session::{
 };
 pub use sftp::{FileEntry, RemoteStat, SftpClient, TransferDirection, TransferProgress};
 pub use suggest::ServerSuggestions;
+
+/// Waits until `deadline`, or forever without one: a `select!` branch for a deadline that may not
+/// be set.
+pub async fn sleep_until(deadline: Option<tokio::time::Instant>) {
+    match deadline {
+        Some(deadline) => tokio::time::sleep_until(deadline).await,
+        None => std::future::pending().await,
+    }
+}

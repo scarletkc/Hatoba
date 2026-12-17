@@ -1,10 +1,35 @@
 import type { ReactNode } from "react";
-import { Icon, WordBreaks } from "@hatoba/ui";
+import { Button, Icon, WordBreaks } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import s from "./Wizard.module.css";
 
 export type WizardStep = 1 | 2 | 3;
+
+/** Back, and Continue to the next step, which while `busy` leaves Back off too. */
+export function BackContinue({
+  busy,
+  disabled,
+  onBack,
+  onContinue,
+}: {
+  busy?: boolean;
+  disabled: boolean;
+  onBack: () => void;
+  onContinue: () => void;
+}) {
+  const t = useT();
+  return (
+    <>
+      <Button onClick={onBack} disabled={busy}>
+        {t("btn.back")}
+      </Button>
+      <Button variant="primary" busy={busy} disabled={disabled} onClick={onContinue}>
+        {t("btn.continue")}
+      </Button>
+    </>
+  );
+}
 
 export function WizardFrame({
   step,

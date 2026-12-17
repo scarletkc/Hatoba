@@ -1,10 +1,10 @@
 import { Hono } from "hono";
-import { MAX_BODY_BYTES_SMALL, MAX_KDF_PARAMS_BYTES, MAX_KEY_BLOB_BYTES, SECRET_KEY_BYTES } from "../config";
+import { MAX_BODY_BYTES_SMALL, MAX_KEY_BLOB_BYTES, SECRET_KEY_BYTES } from "../config";
 import type { AppEnv } from "../env";
 import { invalidSession, notInitialized } from "../errors";
 import { limitBody, requireSession } from "../middleware";
 import { sha256Hex } from "../util";
-import { readBase64Secret, readJsonBody, readKdfParams, readKdfSalt, readString } from "../validate";
+import { readBase64Secret, readJsonBody, readPasswordFields, readString } from "../validate";
 
 export const vaultRoutes = new Hono<AppEnv>();
 
@@ -36,10 +36,7 @@ vaultRoutes.get("/vault", requireSession(), async (c) => {
  */
 vaultRoutes.put("/vault/password", requireSession(["full", "recovery"]), limitBody(MAX_BODY_BYTES_SMALL), async (c) => {
   const body = await readJsonBody(c);
-  const kdfSalt = readKdfSalt(body);
-  const kdfParams = readKdfParams(body, "kdf_params", MAX_KDF_PARAMS_BYTES);
-  const authKey = readBase64Secret(body, "auth_key", SECRET_KEY_BYTES);
-  const protectedVaultKey = readString(body, "protected_vault_key", { maxBytes: MAX_KEY_BLOB_BYTES });
+  const { kdfSalt, kdfParams, authKey, protectedVaultKey } = readPasswordFields(body);
 
   // Recovery material rotates as a pair: a new recovery code changes both values.
   const rotatingRecovery = body.recovery_vault_key !== undefined || body.recovery_auth !== undefined;

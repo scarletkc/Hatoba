@@ -120,6 +120,19 @@ fn write_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
     .write(tx)
 }
 
+/// `remote`'s key metadata, the newer of the two schema versions, and `check`, sealed with
+/// `remote`'s vault key.
+fn write_remote_vault_meta(tx: &impl StoreOps, remote: &VaultMeta, check: &str) -> Result<()> {
+    tx.set_meta(
+        meta::SCHEMA_VERSION,
+        &crate::store::SCHEMA_VERSION
+            .max(remote.schema_version)
+            .to_string(),
+    )?;
+    write_remote_key_meta(tx, remote)?;
+    tx.set_meta(meta::VAULT_CHECK, check)
+}
+
 /// Records `remote` as the one that the revisions and the pull cursor belong to from now on.
 fn write_remote_identity(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
     match remote.created_at {
@@ -376,14 +389,7 @@ impl Vault {
         let check = seal_vault_check(&vault_key)?;
         let config = config.map(serde_json::to_string).transpose()?;
         self.store.transaction(|tx| {
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION
-                    .max(remote.schema_version)
-                    .to_string(),
-            )?;
-            write_remote_key_meta(tx, remote)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            write_remote_vault_meta(tx, remote, &check)?;
             tx.set_meta(meta::DEVICE_ID, device_id)?;
             if let Some(config) = &config {
                 tx.set_meta(meta::SYNC_BACKEND, config)?;
@@ -501,14 +507,7 @@ impl Vault {
                 tx.mark_all_dirty_for_upload()?;
             }
             drop_stale_recovery_auth(tx, &remote.recovery_vault_key)?;
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION
-                    .max(remote.schema_version)
-                    .to_string(),
-            )?;
-            write_remote_key_meta(tx, remote)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            write_remote_vault_meta(tx, remote, &check)?;
             tx.delete_meta(meta::UNLOCK_FAILURES)?;
             tx.delete_meta(meta::UNLOCK_LAST_FAILURE_AT)?;
             tx.set_meta(meta::SYNC_BACKEND, &config)?;

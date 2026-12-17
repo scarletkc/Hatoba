@@ -1,12 +1,45 @@
 import { useCallback, useState, type FormEvent } from "react";
-import { Button, Dialog, ErrorText, FooterSpacer, Sheet, SheetHeader, TextField, toast } from "@hatoba/ui";
+import {
+  Button,
+  Dialog,
+  ErrorText,
+  FooterSpacer,
+  Sheet,
+  SheetActions,
+  SheetHeader,
+  TextField,
+  toast,
+} from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { NewPasswordFields, useNewPassword } from "@/features/onboarding/PasswordStrength";
 import { RecoveryCodeSection } from "@/features/onboarding/RecoveryCode";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
+import { usePasswordForm } from "@/lib/passwordForm";
 import s from "./dialogs.module.css";
+
+/**
+ * The dialogs that change the master password or the recovery code, for whichever of `"password"` and `"recovery"` is
+ * `open`. A new recovery code asks for the password first, and its code stays on screen after that dialog closes.
+ */
+export function VaultSecretDialogs({ open, onClose }: { open: string | null; onClose: () => void }) {
+  const t = useT();
+  const [newCode, setNewCode] = useState<string | null>(null);
+  return (
+    <>
+      {open === "recovery" && (
+        <VerifyPasswordDialog
+          body={t("settings.verify.recovery")}
+          onClose={onClose}
+          onVerify={async (pw) => setNewCode(await api.vault_rotate_recovery(pw))}
+        />
+      )}
+      {open === "password" && <ChangePasswordDialog onClose={onClose} />}
+      {newCode && <NewRecoveryDialog code={newCode} onClose={() => setNewCode(null)} />}
+    </>
+  );
+}
 
 export function VerifyPasswordDialog({
   body,
@@ -19,24 +52,11 @@ export function VerifyPasswordDialog({
   onClose: () => void;
 }) {
   const t = useT();
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
-    if (!password || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onVerify(password);
-      setPassword("");
-      onClose();
-    } catch (err) {
-      setError(errorMessage(t, err));
-      setBusy(false);
-    }
-  };
+  const { password, setPassword, busy, error, setError, submit } = usePasswordForm(async (entered, clear) => {
+    await onVerify(entered);
+    clear();
+    onClose();
+  });
 
   return (
     <Dialog
@@ -55,7 +75,13 @@ export function VerifyPasswordDialog({
         </>
       }
     >
-      <form className={s.verify} onSubmit={(e) => void submit(e)}>
+      <form
+        className={s.verify}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
         <TextField
           large
           secret
@@ -113,15 +139,13 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
       onClose={busy ? undefined : onClose}
       closeOnBackdrop={false}
       footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" busy={busy} disabled={!canSubmit} onClick={() => void submit()}>
-            {t("settings.change.submit")}
-          </Button>
-        </>
+        <SheetActions
+          label={t("settings.change.submit")}
+          busy={busy}
+          disabled={!canSubmit}
+          onAction={() => void submit()}
+          onCancel={onClose}
+        />
       }
     >
       <SheetHeader title={t("settings.change.title")} subtitle={syncOn ? t("sync.password.body") : undefined} />
@@ -201,15 +225,13 @@ export function SetPinDialog({ onClose }: { onClose: () => void }) {
       onClose={busy ? undefined : onClose}
       closeOnBackdrop={false}
       footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" busy={busy} disabled={!canSubmit} onClick={() => void submit()}>
-            {t("settings.pin.submit")}
-          </Button>
-        </>
+        <SheetActions
+          label={t("settings.pin.submit")}
+          busy={busy}
+          disabled={!canSubmit}
+          onAction={() => void submit()}
+          onCancel={onClose}
+        />
       }
     >
       <SheetHeader title={t("settings.pin.title")} subtitle={t("settings.pin.body")} />

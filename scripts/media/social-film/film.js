@@ -620,6 +620,8 @@ async function loadSnap(name, faces) {
   const snap = { name, f, doc };
   grid(snap, name === "ai-empty" ? 1 : CLOSE);
   void doc.body.offsetHeight;
+  // promo.js has the same lines, but it loads as a classic script and this film as a module, so they share no file.
+  // jscpd:ignore-start
   for (const e of doc.querySelectorAll("[data-value]")) e.value = e.getAttribute("data-value");
   for (const e of doc.querySelectorAll("[data-scroll]")) {
     const [x, y] = e.getAttribute("data-scroll").split(",").map(Number);
@@ -627,6 +629,7 @@ async function loadSnap(name, faces) {
     e.scrollTop = y;
   }
   const term = termOverlay(doc);
+  // jscpd:ignore-end
   // A face that only a later block uses would otherwise load on that block's first frame.
   const sample = `Aa0 ${doc.body.textContent.replace(/\s+/g, "").slice(0, 4000)}`;
   const weights = LANG === "zh" ? [400, 500, 600, 700] : [400, 500, 600];
@@ -653,6 +656,8 @@ function blocksOf(snap) {
 // An answer streams a word at a time: each text node becomes one span per word, and code spans and
 // tables show with their first word rather than as empty boxes ahead of it.
 function split(md, doc) {
+  // promo.js has the same lines, but it loads as a classic script and this film as a module, so they share no file.
+  // jscpd:ignore-start
   const walker = doc.createTreeWalker(md, NodeFilter.SHOW_TEXT);
   const nodes = [];
   while (walker.nextNode()) nodes.push(walker.currentNode);
@@ -671,6 +676,7 @@ function split(md, doc) {
     const k = md.words.findIndex((w) => e.compareDocumentPosition(w) & Node.DOCUMENT_POSITION_FOLLOWING);
     return { e, k: k < 0 ? md.words.length : k };
   });
+  // jscpd:ignore-end
 }
 
 function setup() {
@@ -737,6 +743,8 @@ function setup() {
     // The user's message can change height between snapshots, long after it has scrolled away.
     const grown = prev ? cssHeight(blocks[0]) - cssHeight(prev.blocks[0]) : 0;
     let y = clamp(from + grown, 0, max);
+    // promo.js has the same lines, but it loads as a classic script and this film as a module, so they share no file.
+    // jscpd:ignore-start
     snap.scroll0 = y;
     snap.moves = [];
     blocks.slice(seen).forEach((b, j) => {
@@ -749,6 +757,7 @@ function setup() {
       if (want > y + 0.5) snap.moves.push({ t: APPEAR[seen + j], d: want - y });
       y = Math.max(y, want);
     });
+    // jscpd:ignore-end
     from = y;
     seen = blocks.length;
     prev = snap;
