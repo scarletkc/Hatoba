@@ -544,7 +544,7 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
     let mut created: Vec<(usize, String, String, Option<Jump>)> = Vec::new();
     let mut by_entry: HashMap<String, String> = HashMap::new();
 
-    let (staged_other, staged_hosts) = {
+    let (sync_on, staged_other, staged_hosts) = {
         let mut stage = ImportStage::new(v)?;
         for (entry, path) in chosen {
             let name = host_name(&entry);
@@ -672,7 +672,7 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                     .push(format!("{name}: {what} was not imported")),
             }
         }
-        (stage.staged_other, stage.staged_hosts)
+        (stage.sync_on, stage.staged_other, stage.staged_hosts)
     };
 
     let (places, mut puts) = v.allocate_host_places(staged_hosts.len())?;
@@ -680,6 +680,21 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
     puts.extend(staged_other);
     for ((id, mut host), place) in staged_hosts.into_iter().zip(places) {
         host.sort = place;
+        if sync_on && Item::Host(host.clone()).plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES {
+            let name = host.name.clone();
+            let had_note = !host.note.is_empty();
+            host.note.clear();
+            if !had_note || Item::Host(host.clone()).plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES {
+                result.hosts_created = result.hosts_created.saturating_sub(1);
+                result.warnings.push(format!(
+                    "{name}: it is too large to sync and was not imported"
+                ));
+                continue;
+            }
+            result.warnings.push(format!(
+                "{name}: its note was too long to sync and was not imported"
+            ));
+        }
         puts.push((id, Item::Host(host)));
     }
     if !puts.is_empty() {
@@ -1539,5 +1554,58 @@ mod tests {
             via_named.jump_host_id.as_deref(),
             Some(saved_bastion.as_str())
         );
+    }
+
+    #[test]
+    fn import_size_check_accounts_for_allocated_sort_position() {
+        let mut v = vault();
+        // Turn on sync and custom host ordering so the imported host receives a non-zero `sort`.
+        v.set_sync_config(Some(&hatoba_core::sync::SyncConfig::Worker {
+            url: "https://sync.example.com".into(),
+            deployment: None,
+        }))
+        .unwrap();
+        let existing_id = v
+            .put(
+                None,
+                Item::Host(Host {
+                    name: "existing".into(),
+                    address: "10.0.0.1".into(),
+                    ..Host::default()
+                }),
+            )
+            .unwrap();
+        v.arrange_hosts(&[existing_id]).unwrap();
+
+        let base_entry = entry("sized-host", &[]);
+        let base_host = Host {
+            name: base_entry.name.clone(),
+            address: base_entry.address.clone(),
+            port: base_entry.port,
+            username: base_entry.username.clone().unwrap(),
+            ..Host::default()
+        };
+        let base_len = Item::Host(base_host).plaintext_len().unwrap();
+        // Fill `note` so `sort == 0` fits exactly within `MAX_ITEM_PLAINTEXT_BYTES`, while a
+        // positive `sort` (e.g. `,"sort":2048`) pushes the serialized item over the limit.
+        let note_len = MAX_ITEM_PLAINTEXT_BYTES - base_len;
+        let boundary_entry = Entry {
+            note: "x".repeat(note_len),
+            ..base_entry
+        };
+        let result = import(&mut v, vec![boundary_entry], &["sized-host"], &[]);
+        assert_eq!(result.hosts_created, 1);
+        assert!(
+            result
+                .warnings
+                .iter()
+                .any(|w| w.contains("its note was too long to sync")),
+            "warnings: {:?}",
+            result.warnings
+        );
+        let (_, imported) = host(&v, "sized-host");
+        assert!(imported.sort > 0);
+        assert!(imported.note.is_empty());
+        assert!(Item::Host(imported).plaintext_len().unwrap() <= MAX_ITEM_PLAINTEXT_BYTES);
     }
 }

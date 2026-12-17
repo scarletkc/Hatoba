@@ -246,16 +246,17 @@ impl Vault {
         }
         let now = self.clock.now_ms();
         let unlocked = self.unlocked.as_mut().ok_or(Error::Locked)?;
-        let row = self
-            .store
-            .item_row(id)?
-            .filter(|r| !r.deleted)
-            .ok_or_else(|| Error::ItemNotFound(id.to_owned()))?;
-        self.store.upsert_item_row(&ItemRow::tombstone(
-            id.to_owned(),
-            row.revision,
-            next_updated_at(Some(&row), now),
-        ))?;
+        self.store.transaction(|tx| {
+            let row = tx
+                .item_row(id)?
+                .filter(|r| !r.deleted)
+                .ok_or_else(|| Error::ItemNotFound(id.to_owned()))?;
+            tx.upsert_item_row(&ItemRow::tombstone(
+                id.to_owned(),
+                row.revision,
+                next_updated_at(Some(&row), now),
+            ))
+        })?;
         unlocked.items.remove(id);
         Ok(())
     }
@@ -713,5 +714,26 @@ mod tests {
             (10, true, true, t0 + 12_501)
         );
         assert!(msg_tomb.envelope.is_none());
+    }
+
+    #[test]
+    fn delete_rolls_back_tombstone_when_local_state_cleanup_fails() {
+        let (mut vault, _, _) = created();
+        let id = vault.put(None, host("alpha")).unwrap();
+        vault.set_last_connected(&id, 100).unwrap();
+
+        vault
+            .store
+            .conn()
+            .execute_batch("DROP TABLE local_state")
+            .unwrap();
+        assert!(matches!(vault.delete(&id), Err(Error::Store(_))));
+
+        let row = vault.store.item_row(&id).unwrap().unwrap();
+        assert!(
+            !row.deleted,
+            "tombstone must not commit when local_state cleanup fails"
+        );
+        assert!(vault.get(&id).is_some());
     }
 }

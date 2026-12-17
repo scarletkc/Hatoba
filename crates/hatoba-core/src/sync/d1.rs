@@ -22,7 +22,7 @@
 //! [`forget_credentials`](SyncBackend::forget_credentials) wipes it, and stored by the shell in
 //! the OS credential store.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 
 use async_trait::async_trait;
@@ -656,7 +656,11 @@ impl SyncBackend for D1Backend {
         while start < sendable.len() {
             let mut end = start;
             let mut bytes = 0usize;
+            let mut seen = HashSet::new();
             while end < sendable.len() && end - start < MAX_PUSH_BATCH_ITEMS {
+                if !seen.insert(sendable[end].1.id.as_str()) {
+                    break;
+                }
                 let len = sendable[end].1.envelope.as_ref().map_or(0, String::len);
                 if end > start && bytes.saturating_add(len) > MAX_PUSH_BATCH_BYTES {
                     break;

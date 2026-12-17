@@ -1040,7 +1040,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn debounce_preserves_manual_trigger_arriving_during_wait() {
         let sync = Arc::new(SyncController::default());
         let waker = Arc::clone(&sync);

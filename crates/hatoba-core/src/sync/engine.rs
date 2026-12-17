@@ -194,8 +194,9 @@ pub(crate) async fn sync_round_into(
         if !v.is_unlocked() {
             return Err(Error::Locked);
         }
+        let pending = v.try_pending_count()?;
         v.record_sync_completed()?;
-        report.pending_after = v.try_pending_count()?;
+        report.pending_after = pending;
         Ok(())
     })?;
     tracing::debug!(

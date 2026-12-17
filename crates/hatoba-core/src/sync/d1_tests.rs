@@ -1235,7 +1235,8 @@ async fn push_batches_writes_conflicts_and_duplicates_within_chunk_limits() {
         fake.scalar("SELECT MAX(seq) FROM items")
     );
 
-    // Duplicate ids in one batch execute sequentially in order within one HTTP request.
+    // Repeated ids split into separate sub-batches so a miss on an earlier change is resolved
+    // before a later change to the same id runs.
     fake.requests.store(0, Ordering::SeqCst);
     let dup_results = b
         .push(vec![
@@ -1244,7 +1245,7 @@ async fn push_batches_writes_conflicts_and_duplicates_within_chunk_limits() {
         ])
         .await
         .unwrap();
-    assert_eq!(fake.requests.load(Ordering::SeqCst), 1);
+    assert_eq!(fake.requests.load(Ordering::SeqCst), 2);
     assert!(matches!(
         &dup_results[0],
         PushResult::Ok { id, revision: 1, .. } if id == "dup"
@@ -1324,5 +1325,38 @@ async fn d1_round_keeps_committed_chunks_when_a_later_chunk_is_rate_limited() {
             report2.pending_after
         ),
         (5, 0, 0)
+    );
+}
+
+#[tokio::test]
+async fn push_resolves_miss_before_later_change_to_same_id() {
+    let (server, _fake) = start().await;
+    let b = backend(&server);
+    b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
+        .await
+        .unwrap();
+
+    // `missing` does not exist yet: the first update at revision 1 must report `not_found`
+    // rather than conflicting with the insert at revision 0 that follows in the same push.
+    let res = b
+        .push(vec![
+            change("missing", 1, Some("env-update"), 10),
+            change("missing", 0, Some("env-insert"), 11),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(
+        res,
+        vec![
+            PushResult::Error {
+                id: "missing".into(),
+                error: "not_found".into(),
+            },
+            PushResult::Ok {
+                id: "missing".into(),
+                revision: 1,
+                seq: 1,
+            },
+        ]
     );
 }
