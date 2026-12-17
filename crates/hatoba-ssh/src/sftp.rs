@@ -500,13 +500,7 @@ impl SftpClient {
             .create_remote_part(remote, mode)
             .await
             .map_err(|(e, _)| e)?;
-        if let Some(mode) = mode
-            && let Err(e) = self.restrict(&target, remote, mode).await
-        {
-            drop(target);
-            let _ = self.sftp.remove_file(part.as_str()).await;
-            return Err(e);
-        }
+        let target = self.restrict_part(target, &part, remote, mode).await?;
         let name = local.display().to_string();
         let result = self
             .write_file(
@@ -565,13 +559,7 @@ impl SftpClient {
                 .write_in_place(source, total, remote, old, in_place, &progress, &cancel)
                 .await;
         }
-        if let Some(mode) = mode
-            && let Err(e) = self.restrict(&target, remote, mode).await
-        {
-            drop(target);
-            let _ = self.sftp.remove_file(part.as_str()).await;
-            return Err(e);
-        }
+        let target = self.restrict_part(target, &part, remote, mode).await?;
         let result = self
             .write_file(
                 target,
@@ -626,6 +614,25 @@ impl SftpClient {
             return Err(self.err("set permissions of", remote, e));
         }
         Ok(())
+    }
+
+    /// [`restrict`](Self::restrict) for the new `.part` file `target` when there is a `mode`; when
+    /// that fails, the `.part` file is closed and removed.
+    async fn restrict_part(
+        &self,
+        target: russh_sftp::client::fs::File,
+        part: &str,
+        remote: &str,
+        mode: Option<u32>,
+    ) -> Result<russh_sftp::client::fs::File, SshError> {
+        if let Some(mode) = mode
+            && let Err(e) = self.restrict(&target, remote, mode).await
+        {
+            drop(target);
+            let _ = self.sftp.remove_file(part).await;
+            return Err(e);
+        }
+        Ok(target)
     }
 
     /// Writes `source` into `remote` itself, which keeps its owner, group and mode. The open file

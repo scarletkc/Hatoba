@@ -34,11 +34,7 @@ impl AiManager {
         let Some(content) = stored.content else {
             return Ok(None);
         };
-        let unreadable = |_| AppError::internal("unreadable file snapshot");
-        let change = files::Change {
-            meta: serde_json::from_str(&stored.meta).map_err(unreadable)?,
-            content: serde_json::from_str(&content).map_err(unreadable)?,
-        };
+        let change = decode(&stored.meta, &content)?;
         Ok(Some(files::change_preview(&change)))
     }
 
@@ -92,11 +88,7 @@ impl AiManager {
                     ));
                 }
             };
-            let unreadable = |_| AppError::internal("unreadable file snapshot");
-            let change = files::Change {
-                meta: serde_json::from_str(&stored.meta).map_err(unreadable)?,
-                content: serde_json::from_str(&content).map_err(unreadable)?,
-            };
+            let change = decode(&stored.meta, &content)?;
             let later = later_writes(&v, &key, &change.meta);
             // Counted under the guard a lock takes first, so the lock sees the write.
             let writing = session_id.map(|id| self.0.writes.begin(id));
@@ -193,6 +185,15 @@ impl Drop for Reverting<'_> {
     fn drop(&mut self) {
         guard(&self.0.reverts).remove(&self.1);
     }
+}
+
+/// A change as [`files::Change::encode`] stored it.
+fn decode(meta: &str, content: &str) -> AppResult<files::Change> {
+    let unreadable = |_| AppError::internal("unreadable file snapshot");
+    Ok(files::Change {
+        meta: serde_json::from_str(meta).map_err(unreadable)?,
+        content: serde_json::from_str(content).map_err(unreadable)?,
+    })
 }
 
 /// Reverting it first, newest first, may bring the file back to what this call wrote.

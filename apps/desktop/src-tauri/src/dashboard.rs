@@ -980,13 +980,14 @@ async fn read_step(
         }
     };
     dash.reading_with(host_id, &config);
-    dash.emit(DashboardEvent::Reading {
+    let reading = |tab| DashboardEvent::Reading {
         host_id: host.clone(),
         os: session
             .server_os()
             .map(|os| hatoba_ssh::ServerOs::as_str(os).to_owned()),
         tab,
-    });
+    };
+    dash.emit(reading(tab));
     let mut checked = tokio::time::Instant::now();
     let wait = loop {
         match events.recv().await {
@@ -998,13 +999,7 @@ async fn read_step(
                 // A tab took the connection over: it is the tab's from now on.
                 if !tab && !dash.owns(host_id) {
                     tab = true;
-                    dash.emit(DashboardEvent::Reading {
-                        host_id: host.clone(),
-                        os: session
-                            .server_os()
-                            .map(|os| hatoba_ssh::ServerOs::as_str(os).to_owned()),
-                        tab,
-                    });
+                    dash.emit(reading(tab));
                 }
                 // A connection serves the host as it was when it connected: after an edit or a
                 // sync pull, the reader connects again (a tab keeps its connection).

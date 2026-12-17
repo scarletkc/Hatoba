@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, ErrorText, FooterSpacer, Icon, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
+import { Button, Checkbox, ErrorText, Icon, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
@@ -8,6 +8,7 @@ import { api, toAppError } from "@/ipc/api";
 import type { ImportPreview, ImportSource } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { pickOpenPath } from "@/lib/native";
+import { ImportActions, usePicked } from "./ImportActions";
 import s from "./ImportDialog.module.css";
 
 export const IMPORT_APPS = {
@@ -44,7 +45,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
   const [path, setPath] = useState<string | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const { picked, setPicked, toggle } = usePicked();
   const [importKeys, setImportKeys] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -76,15 +77,6 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
   // `~/.ssh/config` is named as on the user's system; another client's sessions where they were read.
   const location = app ? preview?.location : platform === "windows" ? "%USERPROFILE%\\.ssh\\config" : "~/.ssh/config";
 
-  const toggle = (id: string, on: boolean) =>
-    setPicked((prev) => {
-      const next = new Set(prev);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-
-  const allPicked = useMemo(() => !!items && items.length > 0 && items.every((c) => picked.has(c.id)), [items, picked]);
   const keyFiles = useMemo(
     () => [
       ...new Set(
@@ -130,12 +122,16 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
     <Sheet
       onClose={busy ? undefined : onClose}
       footer={
-        <>
-          {items && items.length > 0 && (
-            <Button size="sm" onClick={() => setPicked(allPicked ? new Set() : new Set(items.map((c) => c.id)))}>
-              {allPicked ? t("hosts.import.selectNone") : t("hosts.import.selectAll")}
-            </Button>
-          )}
+        <ImportActions
+          pickable={items?.map((c) => c.id) ?? []}
+          picked={picked}
+          setPicked={setPicked}
+          label={t("hosts.import.submit", { n: picked.size })}
+          busy={busy}
+          ready={!!items}
+          onImport={() => void submit()}
+          onCancel={onClose}
+        >
           {CHOOSE[source].map((choice) => (
             <Button
               key={"directory" in choice ? "folder" : "file"}
@@ -146,14 +142,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
               {"directory" in choice ? t("hosts.import.chooseFolder") : t("hosts.import.chooseFile")}
             </Button>
           ))}
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" busy={busy} disabled={!items || picked.size === 0} onClick={() => void submit()}>
-            {t("hosts.import.submit", { n: picked.size })}
-          </Button>
-        </>
+        </ImportActions>
       }
     >
       <SheetHeader

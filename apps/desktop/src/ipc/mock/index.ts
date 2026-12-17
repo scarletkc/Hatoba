@@ -1,3 +1,4 @@
+import { DEFAULT_PREFS } from "@/app/defaultPrefs";
 import { formatTarget } from "@/session/quickConnect";
 import type { HatobaApi, Unlisten } from "../api";
 import type { EventMap } from "../types";
@@ -106,7 +107,7 @@ export function createMockApi(): HatobaApi {
     proxies: demo === "empty" ? [] : D.PROXIES.map((p) => ({ ...p })),
     // The demo keeps prefs only until the page reloads, so a reload starts it over.
     prefs: VISITOR
-      ? { ...D.PREFS, ai_panel_open: true }
+      ? { ...DEFAULT_PREFS, ai_panel_open: true }
       : readStoredPrefs(() => localStorage.getItem("hatoba.mock.prefs")),
   };
   const lang = passedLocale();

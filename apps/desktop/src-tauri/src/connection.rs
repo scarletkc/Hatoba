@@ -10,6 +10,7 @@ use std::time::Duration;
 use futures::stream::{self, StreamExt};
 use hatoba_core::model::{ForwardKind, Item, PortForward};
 use hatoba_core::vault::Vault;
+use hatoba_ssh::forward::host_port;
 use hatoba_ssh::{
     ConnectConfig, DynamicForward, ForwardHandle, LocalForward, RemoteForward, SshSession,
 };
@@ -668,14 +669,6 @@ pub fn forget_hosts(app: &AppHandle, host_ids: &[String]) {
         }
     }
     changed(app);
-}
-
-fn host_port(host: &str, port: u16) -> String {
-    if host.contains(':') {
-        format!("[{host}]:{port}")
-    } else {
-        format!("{host}:{port}")
-    }
 }
 
 /// Where this computer reaches a forward listening on `addr`: `localhost` for the address it

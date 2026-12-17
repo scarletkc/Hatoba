@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Button, ErrorText, FooterSpacer, HintText, Sheet, SheetHeader, TextField } from "@hatoba/ui";
+import { ErrorText, HintText, Sheet, SheetActions, SheetHeader, TextField } from "@hatoba/ui";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
 import { workspace } from "@/app/parts";
@@ -55,15 +55,13 @@ export function RecoverSheet({ onClose }: { onClose: () => void }) {
       // Opened from the lock screen, where every other dialog stays hidden.
       whileLocked
       footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" busy={busy} disabled={!canSubmit} onClick={() => void submit()}>
-            {t("vault.recover.submit")}
-          </Button>
-        </>
+        <SheetActions
+          label={t("vault.recover.submit")}
+          busy={busy}
+          disabled={!canSubmit}
+          onAction={() => void submit()}
+          onCancel={onClose}
+        />
       }
     >
       <SheetHeader title={t("vault.recover.title")} subtitle={t("vault.recover.subtitle")} />

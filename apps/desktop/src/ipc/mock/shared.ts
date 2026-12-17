@@ -1,13 +1,16 @@
+import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { appError } from "../api";
 import type {
   AppError,
   EventMap,
   GroupView,
+  HostInput,
   HostView,
   KeyView,
   KnownHostKeyView,
   LocalPrefs,
   ProxyView,
+  SessionStateEvent,
   TelnetHostView,
 } from "../types";
 
@@ -47,6 +50,34 @@ export function fail(code: AppError["code"], detail: string = code, extra: Parti
 }
 
 export const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** What a save refuses for an SSH host and a Telnet host alike. */
+export function checkHostInput(
+  state: MockState,
+  input: Pick<HostInput, "address" | "ai_notes" | "proxy_mode" | "proxy_id">,
+) {
+  if (!input.address.trim()) fail("invalid_input", "address is required", { field: "address" });
+  if (byteCount(input.ai_notes) > HOST_NOTES_MAX_BYTES)
+    fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
+  if (input.proxy_mode === "proxy" && !state.proxies.some((p) => p.id === input.proxy_id))
+    fail("invalid_input", "proxy not found", { field: "proxy_id" });
+}
+
+export type SessionStates = (state: SessionStateEvent["state"], extra?: Partial<SessionStateEvent>) => void;
+
+/** Sends the `ssh://state` events of session `sid`, with no latency, error or exit status unless `extra` has one. */
+export function sessionStates(emit: MockEmit, sid: string, hostId: string | null): SessionStates {
+  return (state, extra = {}) =>
+    emit("ssh://state", {
+      session_id: sid,
+      host_id: hostId,
+      state,
+      latency_ms: null,
+      error: null,
+      exit_status: null,
+      ...extra,
+    });
+}
 
 export function frame(tag: number, payload: Uint8Array): Uint8Array {
   const out = new Uint8Array(payload.length + 1);

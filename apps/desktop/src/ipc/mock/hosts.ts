@@ -1,10 +1,9 @@
-import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { ENV_MAX_VARS, envRows, envTooLarge, validateEnvRows } from "@/lib/envVars";
 import type { Platform } from "@/lib/platform";
 import { appError, type HatobaApi } from "../api";
 import type { AppError, GroupView, HostView } from "../types";
 import * as D from "./data";
-import { delay, fail, type MockDeps } from "./shared";
+import { checkHostInput, delay, fail, type MockDeps } from "./shared";
 
 /** As `PLACE_STEP` in Rust. */
 const PLACE_STEP = 1 << 16;
@@ -90,11 +89,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
     },
     host_save: async (input) => {
       needUnlocked();
-      if (!input.address.trim()) fail("invalid_input", "address is required", { field: "address" });
-      if (byteCount(input.ai_notes) > HOST_NOTES_MAX_BYTES)
-        fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
-      if (input.proxy_mode === "proxy" && !state.proxies.some((p) => p.id === input.proxy_id))
-        fail("invalid_input", "proxy not found", { field: "proxy_id" });
+      checkHostInput(state, input);
       const env = input.env.map((v) => ({ name: v.name.trim(), value: v.value }));
       if (
         env.length > ENV_MAX_VARS ||

@@ -1,53 +1,36 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import {
-  Button,
-  EmptyState,
-  FormRow,
-  Group,
-  HintText,
-  Icon,
-  IconButton,
-  LinkButton,
-  PopupSelect,
-  Section,
-  TagInput,
-  TextArea,
-  TextField,
-  WarningText,
-  isImeEvent,
-  type SelectOption,
-} from "@hatoba/ui";
+import { useMemo } from "react";
+import { FormRow, Group, HintText, LinkButton, Section, TextField, WarningText } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
-import { InstructionsField } from "@/features/ai/InstructionsField";
-import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import type { HostDraft } from "@/lib/hostDraft";
-import { proxySummary } from "@/features/settings/proxyLogic";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
-import type { ProxyMode, TelnetHostInput, TelnetHostView } from "@/ipc/types";
-import { cx } from "@/lib/cx";
+import type { TelnetHostInput, TelnetHostView } from "@/ipc/types";
+import {
+  GroupAndTagRows,
+  HostEditorFrame,
+  HostNotFound,
+  NameAndAddressRows,
+  NoteSections,
+  PasswordRow,
+  ProxyPicker,
+} from "./HostEditorParts";
 import { ProtocolRow } from "./ProtocolRow";
-import { useHostsUi } from "./ui";
-import { handleHostSaveError, useDeleteHost, useHostEditorShortcuts, validateAddressAndPort } from "./useHostEditor";
+import {
+  handleHostSaveError,
+  hostDraft,
+  proxyDeleted,
+  sharedHostForm,
+  useDeleteHost,
+  useHostEditorShortcuts,
+  useHostEditor,
+  validateHostFields,
+  type SharedHostForm,
+} from "./useHostEditor";
 import s from "./HostEditPage.module.css";
 
-interface Form {
-  name: string;
-  address: string;
-  port: string;
-  username: string;
-  /** The saved password is never loaded. */
-  password: string;
-  replacing: boolean;
+interface Form extends SharedHostForm {
   forget: boolean;
-  groupId: string | null;
-  tags: string[];
-  proxyMode: ProxyMode;
-  proxyId: string | null;
-  note: string;
-  aiNotes: string;
-  favorite: boolean;
 }
 
 type FieldKey = "name" | "address" | "port" | "username" | "password" | "proxy" | "aiNotes";
@@ -64,22 +47,7 @@ const BACKEND_FIELDS: Record<string, FieldKey> = {
 };
 
 function initialForm(host: TelnetHostView | undefined, groupId: string | null, draft: HostDraft | undefined): Form {
-  return {
-    name: host?.name ?? draft?.name ?? "",
-    address: host?.address ?? draft?.address ?? "",
-    port: host ? String(host.port) : (draft?.port ?? "23"),
-    username: host?.username ?? draft?.username ?? "",
-    password: draft?.password ?? "",
-    replacing: false,
-    forget: false,
-    groupId: host ? host.group_id : groupId,
-    tags: host?.tags ?? draft?.tags ?? [],
-    proxyMode: host?.proxy_mode ?? draft?.proxyMode ?? "device_default",
-    proxyId: host?.proxy_id ?? draft?.proxyId ?? null,
-    note: host?.note ?? draft?.note ?? "",
-    aiNotes: host?.ai_notes ?? draft?.aiNotes ?? "",
-    favorite: host?.favorite ?? draft?.favorite ?? false,
-  };
+  return { ...sharedHostForm(host, groupId, draft, { port: "23" }), forget: false };
 }
 
 export function TelnetEditPage({
@@ -96,31 +64,16 @@ export function TelnetEditPage({
   const t = useT();
   const navigate = useApp((st) => st.navigate);
   const telnetHosts = useVaultData((st) => st.telnetHosts);
-  const groups = useVaultData((st) => st.groups);
   const proxies = useVaultData((st) => st.proxies);
-  const defaultProxyId = useApp((st) => st.prefs.default_proxy_id);
-  const tagList = useVaultData((st) => st.tags);
 
   const host = useMemo(() => telnetHosts.find((h) => h.id === hostId), [telnetHosts, hostId]);
-  const [form, setForm] = useState<Form>(() => initialForm(host, groupId, draft));
-  const [errors, setErrors] = useState<Errors>({});
-  const [saving, setSaving] = useState(false);
-  const passwordRef = useRef<HTMLInputElement>(null);
+  const editor = useHostEditor<Form, FieldKey>(back, () => initialForm(host, groupId, draft));
+  const { form, errors, setErrors, patch, saving, persist, goBack } = editor;
   const showSaved = !!host?.has_password && !form.replacing && !form.forget;
 
-  const patch = (p: Partial<Form>, field?: FieldKey) => {
-    setForm((f) => ({ ...f, ...p }));
-    if (field) setErrors((e) => (e[field] ? { ...e, [field]: undefined } : e));
-  };
-
-  const goBack = () => navigate({ kind: "hosts", group: back });
-
   const validate = (): Errors => {
-    const e: Errors = validateAddressAndPort(t, form.address, form.port);
-    if (form.proxyMode === "proxy" && !proxies.some((p) => p.id === form.proxyId))
-      e.proxy = t("hosts.err.proxyDeleted");
-    if (byteCount(form.aiNotes) > HOST_NOTES_MAX_BYTES)
-      e.aiNotes = t("ai.instructions.tooLong", { max: HOST_NOTES_MAX_BYTES.toLocaleString(t.locale) });
+    const e: Errors = validateHostFields(t, form);
+    if (proxyDeleted(proxies, form)) e.proxy = t("hosts.err.proxyDeleted");
     return e;
   };
 
@@ -151,296 +104,88 @@ export function TelnetEditPage({
     if (saving) return;
     const e = validate();
     if (Object.values(e).some(Boolean)) return showErrors(e);
-    setSaving(true);
-    try {
-      const saved = await api.telnet_host_save(toInput());
-      await useVaultData.getState().reload();
-      useHostsUi.getState().select([saved.id]);
-      goBack();
-    } catch (err) {
-      handleHostSaveError(t, err, BACKEND_FIELDS, showErrors);
-      setSaving(false);
-    }
+    await persist(
+      () => api.telnet_host_save(toInput()),
+      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors),
+    );
   };
 
   const remove = useDeleteHost(host, (id) => api.telnet_host_delete(id), goBack);
 
-  useHostEditorShortcuts(form, save, goBack);
+  const onKeyDown = useHostEditorShortcuts(form, save, goBack);
 
-  const onKeyDown = (e: KeyboardEvent) => {
-    const target = e.target as HTMLElement;
-    if (
-      e.key === "Enter" &&
-      !isImeEvent(e) &&
-      !e.defaultPrevented &&
-      target.tagName === "INPUT" &&
-      target.getAttribute("type") !== "checkbox"
-    ) {
-      e.preventDefault();
-      void save();
-    }
-  };
+  if (hostId && !host) return <HostNotFound onBack={goBack} />;
 
-  const groupOptions: SelectOption<string | null>[] = [
-    { value: null, label: t("hosts.f.none") },
-    ...groups.map((g) => ({ value: g.id, label: g.name })),
-  ];
-  const proxyValue = form.proxyMode === "proxy" ? `proxy:${form.proxyId ?? ""}` : form.proxyMode;
-  const defaultProxy = proxies.find((p) => p.id === defaultProxyId);
-  const defaultHint = defaultProxy?.name ?? t(defaultProxyId ? "hosts.f.proxyDeleted" : "hosts.f.proxyDirect");
-  const proxyOptions: SelectOption<string>[] = [
-    { value: "device_default", label: t("hosts.f.proxyDefault"), hint: defaultHint },
-    { value: "direct", label: t("hosts.f.proxyDirect") },
-    ...proxies.map((p) => ({ value: `proxy:${p.id}`, label: p.name, hint: proxySummary(p) })),
-    ...(form.proxyMode === "proxy" && !proxies.some((p) => p.id === form.proxyId)
-      ? [{ value: proxyValue, label: t("hosts.f.proxyDeleted") }]
-      : []),
-  ];
-  const setProxy = (value: string) =>
-    value.startsWith("proxy:")
-      ? patch({ proxyMode: "proxy", proxyId: value.slice("proxy:".length) }, "proxy")
-      : patch({ proxyMode: value as ProxyMode, proxyId: null }, "proxy");
-
-  if (hostId && !host) {
-    return (
-      <div className={s.page}>
-        <EmptyState
-          icon="hard-drives"
-          title={t("hosts.notFound.title")}
-          body={t("hosts.notFound.body")}
-          actions={<Button onClick={goBack}>{t("btn.back")}</Button>}
-        />
-      </div>
-    );
-  }
-
-  const groupName = groups.find((g) => g.id === form.groupId)?.name ?? t("hosts.title");
   const toSsh = () =>
     navigate({
       kind: "host-edit",
       hostId: null,
       groupId: form.groupId,
       back,
-      draft: {
-        name: form.name,
-        address: form.address,
-        port: form.port.trim() === "23" ? undefined : form.port,
-        username: form.username,
-        password: form.password,
-        tags: form.tags,
-        proxyMode: form.proxyMode,
-        proxyId: form.proxyId,
-        note: form.note,
-        aiNotes: form.aiNotes,
-        favorite: form.favorite,
-      },
+      draft: hostDraft(form, "23", form.password),
     });
 
   return (
-    <div className={s.page} onKeyDown={onKeyDown}>
-      <div className={s.bar}>
-        <IconButton icon="caret-left" label={t("btn.back")} className={s.back} onClick={goBack} />
-        <span className={s.crumbGroup}>{groupName}</span>
-        <span className={s.crumbSep}>/</span>
-        <span className={s.crumbName}>{form.name.trim() || t("hosts.newHost")}</span>
-        <div className={s.spacer} />
-        <IconButton
-          icon="star"
-          fill={form.favorite}
-          className={cx(s.favButton, form.favorite && s.favOn)}
-          aria-pressed={form.favorite}
-          label={form.favorite ? t("hosts.menu.unfavorite") : t("hosts.menu.favorite")}
-          onClick={() => patch({ favorite: !form.favorite })}
-        />
-        <Button onClick={goBack}>{t("btn.cancel")}</Button>
-        <Button variant="primary" busy={saving} onClick={() => void save()}>
-          {t("btn.save")}
-        </Button>
-      </div>
+    <HostEditorFrame editor={editor} onKeyDown={onKeyDown} onSave={() => void save()}>
+      <Section title={t("hosts.edit.sec.basic")}>
+        <Group>
+          {!hostId && <ProtocolRow value="telnet" onChange={(p) => p === "ssh" && toSsh()} />}
+          <NameAndAddressRows idPrefix="telnet" form={form} errors={errors} patch={patch} />
+        </Group>
+      </Section>
 
-      <div className={s.scroll}>
-        <div className={s.column}>
-          <Section title={t("hosts.edit.sec.basic")}>
-            <Group>
-              {!hostId && <ProtocolRow value="telnet" onChange={(p) => p === "ssh" && toSsh()} />}
-              <FormRow label={t("hosts.f.name")} htmlFor="telnet-name" error={errors.name}>
-                <TextField
-                  id="telnet-name"
-                  autoFocus
-                  value={form.name}
-                  invalid={!!errors.name}
-                  placeholder={form.address.trim() || t("hosts.f.namePlaceholder")}
-                  onChange={(e) => patch({ name: e.target.value }, "name")}
-                />
-              </FormRow>
-              <FormRow
-                label={t("hosts.f.address")}
-                htmlFor="telnet-address"
-                error={[errors.address, errors.port].filter(Boolean).join(" ") || null}
-              >
-                <div className={s.addrRow}>
-                  <TextField
-                    id="telnet-address"
-                    mono
-                    value={form.address}
-                    invalid={!!errors.address}
-                    placeholder={t("hosts.f.addressPlaceholder")}
-                    onChange={(e) => patch({ address: e.target.value }, "address")}
-                  />
-                  <label className={s.portLabel} htmlFor="telnet-port">
-                    {t("hosts.f.port")}
-                  </label>
-                  <TextField
-                    id="telnet-port"
-                    mono
-                    inputMode="numeric"
-                    value={form.port}
-                    invalid={!!errors.port}
-                    onChange={(e) => patch({ port: e.target.value }, "port")}
-                  />
-                </div>
-              </FormRow>
-            </Group>
-          </Section>
-
-          <Section title={t("hosts.edit.sec.login")}>
-            <Group>
-              <FormRow label={t("hosts.f.user")} htmlFor="telnet-username" error={errors.username}>
-                <TextField
-                  id="telnet-username"
-                  mono
-                  value={form.username}
-                  invalid={!!errors.username}
-                  onChange={(e) => patch({ username: e.target.value }, "username")}
-                />
-              </FormRow>
-              <FormRow label={t("hosts.f.password")} htmlFor="telnet-password" error={errors.password}>
-                {showSaved ? (
-                  <div className={s.savedRow}>
-                    <div className={s.savedField}>
-                      <Icon name="check-circle" fill />
-                      {t("hosts.f.passwordSaved")}
-                    </div>
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        patch({ replacing: true });
-                        requestAnimationFrame(() => passwordRef.current?.focus());
-                      }}
-                    >
-                      {t("hosts.f.replace")}
-                    </Button>
-                    <LinkButton onClick={() => patch({ forget: true })}>{t("hosts.f.forgetPassword")}</LinkButton>
-                  </div>
-                ) : (
-                  <div className={s.passwordRow}>
-                    <TextField
-                      id="telnet-password"
-                      ref={passwordRef}
-                      secret
-                      autoComplete="new-password"
-                      value={form.password}
-                      invalid={!!errors.password}
-                      placeholder={
-                        form.replacing ? t("hosts.f.passwordNewPlaceholder") : t("hosts.f.telnetPasswordPlaceholder")
-                      }
-                      onChange={(e) => patch({ password: e.target.value }, "password")}
-                    />
-                    {(form.replacing || form.forget) && (
-                      <LinkButton onClick={() => patch({ replacing: false, forget: false, password: "" })}>
-                        {t("hosts.f.keepSaved")}
-                      </LinkButton>
-                    )}
-                  </div>
-                )}
-              </FormRow>
-              <FormRow label="">
-                <div className={s.jump}>
-                  <HintText>{t("hosts.f.telnetLoginHint")}</HintText>
-                  <WarningText>{t("hosts.f.telnetPlaintext")}</WarningText>
-                </div>
-              </FormRow>
-            </Group>
-          </Section>
-
-          <Section title={t("hosts.edit.sec.org")}>
-            <Group>
-              <FormRow label={t("hosts.f.group")}>
-                <div>
-                  <PopupSelect
-                    ariaLabel={t("hosts.f.group")}
-                    icon="folder-simple"
-                    value={form.groupId}
-                    options={groupOptions}
-                    minWidth={200}
-                    onChange={(groupId) => patch({ groupId })}
-                  />
-                </div>
-              </FormRow>
-              <FormRow label={t("hosts.f.tags")}>
-                <TagInput
-                  value={form.tags}
-                  placeholder={t("hosts.f.addTag")}
-                  suggestions={tagList.map((x) => x.name)}
-                  onChange={(tags) => patch({ tags })}
-                />
-              </FormRow>
-              <FormRow label={t("hosts.f.proxy")} top error={errors.proxy}>
-                <div className={s.keyRow}>
-                  <div className={s.fill}>
-                    <PopupSelect<string>
-                      ariaLabel={t("hosts.f.proxy")}
-                      icon="globe"
-                      value={proxyValue}
-                      options={proxyOptions}
-                      showHint={form.proxyMode === "device_default"}
-                      minWidth={340}
-                      onChange={setProxy}
-                    />
-                  </div>
-                  <LinkButton onClick={() => useApp.getState().openSettings(true, "proxies")}>
-                    {t("hosts.f.manageProxies")}
-                  </LinkButton>
-                </div>
-              </FormRow>
-            </Group>
-          </Section>
-
-          <Section title={t("hosts.edit.sec.note")}>
-            <TextArea
-              aria-label={t("hosts.f.note")}
-              value={form.note}
-              rows={3}
-              onChange={(e) => patch({ note: e.target.value })}
+      <Section title={t("hosts.edit.sec.login")}>
+        <Group>
+          <FormRow label={t("hosts.f.user")} htmlFor="telnet-username" error={errors.username}>
+            <TextField
+              id="telnet-username"
+              mono
+              value={form.username}
+              invalid={!!errors.username}
+              onChange={(e) => patch({ username: e.target.value }, "username")}
             />
-          </Section>
-
-          <Section title={t("hosts.edit.sec.ai")}>
-            <div className={s.aiNotes}>
-              <HintText>{t("hosts.f.aiNotesHint")}</HintText>
-              <InstructionsField
-                id="telnet-aiNotes"
-                label={t("hosts.f.aiNotes")}
-                value={form.aiNotes}
-                max={HOST_NOTES_MAX_BYTES}
-                rows={4}
-                placeholder={t("hosts.f.aiNotesPlaceholder")}
-                error={errors.aiNotes}
-                onChange={(aiNotes) => patch({ aiNotes }, "aiNotes")}
-              />
+          </FormRow>
+          <PasswordRow
+            id="telnet-password"
+            form={form}
+            error={errors.password}
+            showSaved={showSaved}
+            keepSaved={form.replacing || form.forget}
+            placeholder={t("hosts.f.telnetPasswordPlaceholder")}
+            savedActions={
+              <LinkButton onClick={() => patch({ forget: true })}>{t("hosts.f.forgetPassword")}</LinkButton>
+            }
+            onKeepSaved={() => patch({ replacing: false, forget: false, password: "" })}
+            patch={patch}
+          />
+          <FormRow label="">
+            <div className={s.jump}>
+              <HintText>{t("hosts.f.telnetLoginHint")}</HintText>
+              <WarningText>{t("hosts.f.telnetPlaintext")}</WarningText>
             </div>
-          </Section>
+          </FormRow>
+        </Group>
+      </Section>
 
-          {host && (
-            <div className={s.footer}>
-              <div className={s.spacer} />
-              <LinkButton tone="danger" onClick={() => void remove()}>
-                {t("hosts.delete")}
-              </LinkButton>
-            </div>
-          )}
+      <Section title={t("hosts.edit.sec.org")}>
+        <Group>
+          <GroupAndTagRows form={form} patch={patch} />
+          <FormRow label={t("hosts.f.proxy")} top error={errors.proxy}>
+            <ProxyPicker form={form} patch={patch} />
+          </FormRow>
+        </Group>
+      </Section>
+
+      <NoteSections idPrefix="telnet" form={form} error={errors.aiNotes} patch={patch} />
+
+      {host && (
+        <div className={s.footer}>
+          <div className={s.spacer} />
+          <LinkButton tone="danger" onClick={() => void remove()}>
+            {t("hosts.delete")}
+          </LinkButton>
         </div>
-      </div>
-    </div>
+      )}
+    </HostEditorFrame>
   );
 }

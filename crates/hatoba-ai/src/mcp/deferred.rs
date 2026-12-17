@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 
 use super::McpTool;
 pub use super::check::{check_arguments, mismatch_result};
-use crate::tools::{CALL_MCP_TOOL, MAX_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag};
+use crate::tools::{CALL_MCP_TOOL, MAX_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag, one_line};
 
 pub const DEFER_PERCENT: u64 = 10;
 pub const LIST_PERCENT: u64 = 2;
@@ -117,14 +117,6 @@ fn render_list(servers: &[(&str, Vec<&str>)], named: &[bool]) -> String {
         servers.len(),
         escape_closing_tag(&body, LIST_TAG)
     )
-}
-
-fn one_line(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    cleaned.trim().to_owned()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

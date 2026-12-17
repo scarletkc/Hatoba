@@ -14,9 +14,9 @@ use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use hatoba_ai::search::takes_line_break;
 use hatoba_ssh::remote_search::{GrepMode, GrepQuery, RemoteSearchError, Scope, SearchOutput};
 use regex::bytes::{Regex, RegexBuilder};
-use regex_syntax::hir::{Class, Hir, HirKind, Look};
 
 use super::files::{resolve, shown};
 
@@ -118,11 +118,7 @@ fn walk(
         let entries = match fs::read_dir(&path) {
             Ok(entries) => entries,
             Err(e) => {
-                let message = if e.kind() == std::io::ErrorKind::PermissionDenied {
-                    "Permission denied".to_owned()
-                } else {
-                    e.to_string()
-                };
+                let message = io_message(&e);
                 stderr
                     .extend_from_slice(format!("find: '{}': {message}\n", shown(&path)).as_bytes());
                 continue;
@@ -322,25 +318,12 @@ fn spans_lines(query: &GrepQuery<'_>) -> bool {
         .is_none_or(|hir| takes_line_break(&hir))
 }
 
-fn takes_line_break(hir: &Hir) -> bool {
-    match hir.kind() {
-        HirKind::Empty => false,
-        HirKind::Literal(literal) => literal.0.contains(&b'\n'),
-        HirKind::Class(Class::Unicode(class)) => class
-            .ranges()
-            .iter()
-            .any(|r| r.start() <= '\n' && '\n' <= r.end()),
-        HirKind::Class(Class::Bytes(class)) => class
-            .ranges()
-            .iter()
-            .any(|r| r.start() <= b'\n' && b'\n' <= r.end()),
-        HirKind::Look(look) => matches!(
-            look,
-            Look::Start | Look::End | Look::StartLF | Look::EndLF | Look::StartCRLF | Look::EndCRLF
-        ),
-        HirKind::Repetition(repetition) => takes_line_break(&repetition.sub),
-        HirKind::Capture(capture) => takes_line_break(&capture.sub),
-        HirKind::Concat(all) | HirKind::Alternation(all) => all.iter().any(takes_line_break),
+/// What `find` and `rg` print for `e`, in their own words for a denied permission.
+fn io_message(e: &std::io::Error) -> String {
+    if e.kind() == std::io::ErrorKind::PermissionDenied {
+        "Permission denied".to_owned()
+    } else {
+        e.to_string()
     }
 }
 
@@ -359,11 +342,7 @@ fn search_file(
         // A binary file, as rg leaves it out.
         Ok(None) => return true,
         Err(e) => {
-            let message = if e.kind() == std::io::ErrorKind::PermissionDenied {
-                "Permission denied".to_owned()
-            } else {
-                e.to_string()
-            };
+            let message = io_message(&e);
             stderr.extend_from_slice(format!("rg: {printed}: {message}\n").as_bytes());
             return true;
         }

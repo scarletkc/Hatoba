@@ -12,11 +12,9 @@ pub mod runtime;
 pub mod settings;
 pub mod skills;
 
+use hatoba_core::vault::{Clock, SystemClock};
 use hatoba_ipc::error;
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or_default()
+    SystemClock.now_ms()
 }

@@ -97,20 +97,35 @@ pub fn run(app: &App, command: Command) -> i32 {
 }
 
 fn memory(app: &App, op: Op) -> i32 {
+    answer(app, op, |frame| {
+        match frame {
+            Frame::Stdout(bytes) => {
+                if write_out(&mut io::stdout(), &bytes).is_err() {
+                    return Some(FAILED);
+                }
+            }
+            Frame::Notice(text) => eprintln!("hatoba: {text}"),
+            _ => {}
+        }
+        None
+    })
+}
+
+/// Sends `op` and reads the answer to its end, handing every frame before the end to `on_frame`,
+/// which may stop with an exit status.
+fn answer(app: &App, op: Op, mut on_frame: impl FnMut(Frame) -> Option<i32>) -> i32 {
     let mut stream = match request(app, op) {
         Ok(stream) => stream,
         Err(message) => return fail(&message, FAILED),
     };
     loop {
         match Frame::read(&mut stream) {
-            Ok(Some(Frame::Stdout(bytes))) => {
-                if write_out(&mut io::stdout(), &bytes).is_err() {
-                    return FAILED;
+            Ok(Some(Frame::End(end))) => return ended(end, FAILED),
+            Ok(Some(frame)) => {
+                if let Some(status) = on_frame(frame) {
+                    return status;
                 }
             }
-            Ok(Some(Frame::Notice(text))) => eprintln!("hatoba: {text}"),
-            Ok(Some(Frame::End(end))) => return ended(end, FAILED),
-            Ok(Some(_)) => {}
             Ok(None) | Err(_) => return fail(ENDED_EARLY, FAILED),
         }
     }
@@ -146,32 +161,25 @@ fn memory_text(bytes: Vec<u8>) -> Result<String, String> {
 }
 
 fn hosts(app: &App, json: bool) -> i32 {
-    let mut stream = match request(app, Op::Hosts) {
-        Ok(stream) => stream,
-        Err(message) => return fail(&message, FAILED),
-    };
-    loop {
-        match Frame::read(&mut stream) {
-            Ok(Some(Frame::Hosts(hosts))) => {
-                let text = if json {
-                    let mut text = serde_json::to_string_pretty(&hosts).unwrap_or_default();
-                    text.push('\n');
-                    text
-                } else {
-                    table(&hosts)
-                };
-                if io::stdout().write_all(text.as_bytes()).is_err() {
-                    return FAILED;
-                }
-                if hosts.is_empty() && !json {
-                    eprintln!("hatoba: no SSH hosts are saved in Hatoba yet");
-                }
-            }
-            Ok(Some(Frame::End(end))) => return ended(end, FAILED),
-            Ok(Some(_)) => {}
-            Ok(None) | Err(_) => return fail(ENDED_EARLY, FAILED),
+    answer(app, Op::Hosts, |frame| {
+        let Frame::Hosts(hosts) = frame else {
+            return None;
+        };
+        let text = if json {
+            let mut text = serde_json::to_string_pretty(&hosts).unwrap_or_default();
+            text.push('\n');
+            text
+        } else {
+            table(&hosts)
+        };
+        if io::stdout().write_all(text.as_bytes()).is_err() {
+            return Some(FAILED);
         }
-    }
+        if hosts.is_empty() && !json {
+            eprintln!("hatoba: no SSH hosts are saved in Hatoba yet");
+        }
+        None
+    })
 }
 
 const ENDED_EARLY: &str = "Hatoba closed the connection before it answered";

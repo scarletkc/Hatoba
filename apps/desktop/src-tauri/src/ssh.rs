@@ -364,6 +364,30 @@ fn host_key_status<'a>(
     (kind, previous)
 }
 
+/// The keys saved for `host:port`; `None` while the vault is locked.
+fn saved_host_keys(app: &AppHandle, host: &str, port: u16) -> Option<Vec<(String, KnownHost)>> {
+    let state = state(app);
+    let vault = state.vault();
+    vault
+        .is_unlocked()
+        .then(|| known_host_keys(&vault, host, port))
+}
+
+/// The types of the keys saved for `host:port`; none while the vault is locked.
+fn saved_key_types(app: &AppHandle, host: &str, port: u16) -> Vec<String> {
+    saved_host_keys(app, host, port)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|(_, k)| k.key_type)
+        .collect()
+}
+
+fn is_saved(known: &[(String, KnownHost)], key: &HostKeyInfo) -> bool {
+    known
+        .iter()
+        .any(|(_, k)| k.key_type == key.key_type && k.public_key == key.public_key)
+}
+
 fn save_host_key(vault: &mut Vault, host: &str, port: u16, key: &HostKeyInfo) -> AppResult<()> {
     for (id, _) in known_host_keys(vault, host, port)
         .into_iter()
@@ -388,30 +412,15 @@ fn save_host_key(vault: &mut Vault, host: &str, port: u16, key: &HostKeyInfo) ->
 #[async_trait]
 impl HostKeyVerifier for Verifier {
     async fn known_key_types(&self, host: &str, port: u16) -> Vec<String> {
-        let state = state(&self.app);
-        let vault = state.vault();
-        if !vault.is_unlocked() {
-            return Vec::new();
-        }
-        known_host_keys(&vault, host, port)
-            .into_iter()
-            .map(|(_, k)| k.key_type)
-            .collect()
+        saved_key_types(&self.app, host, port)
     }
 
     async fn verify(&self, host: &str, port: u16, key: &HostKeyInfo) -> bool {
         let state = state(&self.app);
-        let known: Vec<(String, KnownHost)> = {
-            let vault = state.vault();
-            if !vault.is_unlocked() {
-                return false;
-            }
-            known_host_keys(&vault, host, port)
+        let Some(known) = saved_host_keys(&self.app, host, port) else {
+            return false;
         };
-        if known
-            .iter()
-            .any(|(_, k)| k.key_type == key.key_type && k.public_key == key.public_key)
-        {
+        if is_saved(&known, key) {
             return true;
         }
         // A known host presenting a different key of a saved type is blocked until the user
@@ -474,20 +483,9 @@ pub struct Interactive {
 #[async_trait]
 impl KeyboardInteractive for Interactive {
     async fn respond(&self, request: PromptRequest) -> Option<Vec<Zeroizing<String>>> {
-        let request_id = uuid::Uuid::now_v7().to_string();
-        let (tx, rx) = oneshot::channel();
-        state(&self.app)
-            .ssh
-            .auth_waiters
-            .lock_unpoisoned()
-            .insert(request_id.clone(), tx);
-        let _open = OpenPrompt {
-            app: self.app.clone(),
-            kind: PromptKind::Auth,
-            request_id: request_id.clone(),
-        };
+        let (open, rx) = OpenPrompt::new(&self.app);
         let event = AuthPrompt {
-            request_id,
+            request_id: open.request_id.clone(),
             session_id: self.session_id.clone(),
             name: if request.name.is_empty() {
                 request.host.clone()
@@ -534,20 +532,9 @@ impl KeyboardInteractive for Interactive {
             // Whoever shows it stops the connection to give up.
             return Some(Box::pin(std::future::pending()));
         }
-        let request_id = uuid::Uuid::now_v7().to_string();
-        let (tx, rx) = oneshot::channel();
-        state(&self.app)
-            .ssh
-            .auth_waiters
-            .lock_unpoisoned()
-            .insert(request_id.clone(), tx);
-        let open = OpenPrompt {
-            app: self.app.clone(),
-            kind: PromptKind::Auth,
-            request_id: request_id.clone(),
-        };
+        let (open, rx) = OpenPrompt::new(&self.app);
         let event = AuthBanner {
-            request_id,
+            request_id: open.request_id.clone(),
             session_id: self.session_id.clone(),
             target: target_label(&banner.username, &banner.host, banner.port),
             text: banner.text,
@@ -569,21 +556,10 @@ pub async fn ask_sudo_password(
     target: &str,
     wrong: bool,
 ) -> Option<Zeroizing<String>> {
-    let request_id = uuid::Uuid::now_v7().to_string();
-    let (tx, rx) = oneshot::channel();
-    state(app)
-        .ssh
-        .auth_waiters
-        .lock_unpoisoned()
-        .insert(request_id.clone(), tx);
     // Dropped with this future too, when the `hatoba` request stops while it waits.
-    let _open = OpenPrompt {
-        app: app.clone(),
-        kind: PromptKind::Auth,
-        request_id: request_id.clone(),
-    };
+    let (open, rx) = OpenPrompt::new(app);
     let event = AuthPrompt {
-        request_id,
+        request_id: open.request_id.clone(),
         session_id: None,
         name: name.to_owned(),
         instructions: String::new(),
@@ -623,6 +599,27 @@ struct OpenPrompt {
     app: AppHandle,
     kind: PromptKind,
     request_id: String,
+}
+
+impl OpenPrompt {
+    /// A new request, whose answer comes on the receiver.
+    fn new(app: &AppHandle) -> (Self, oneshot::Receiver<Option<Vec<String>>>) {
+        let request_id = uuid::Uuid::now_v7().to_string();
+        let (tx, rx) = oneshot::channel();
+        state(app)
+            .ssh
+            .auth_waiters
+            .lock_unpoisoned()
+            .insert(request_id.clone(), tx);
+        (
+            Self {
+                app: app.clone(),
+                kind: PromptKind::Auth,
+                request_id,
+            },
+            rx,
+        )
+    }
 }
 
 impl Drop for OpenPrompt {
@@ -704,30 +701,14 @@ impl HostKeyVerifier for UnattendedVerifier {
     async fn known_key_types(&self, host: &str, port: u16) -> Vec<String> {
         self.outcome.hops.fetch_add(1, Ordering::Relaxed);
         self.outcome.signing_in.store(false, Ordering::Relaxed);
-        let state = state(&self.app);
-        let vault = state.vault();
-        if !vault.is_unlocked() {
-            return Vec::new();
-        }
-        known_host_keys(&vault, host, port)
-            .into_iter()
-            .map(|(_, k)| k.key_type)
-            .collect()
+        saved_key_types(&self.app, host, port)
     }
 
     async fn verify(&self, host: &str, port: u16, key: &HostKeyInfo) -> bool {
-        let known = {
-            let state = state(&self.app);
-            let vault = state.vault();
-            if !vault.is_unlocked() {
-                return false;
-            }
-            known_host_keys(&vault, host, port)
+        let Some(known) = saved_host_keys(&self.app, host, port) else {
+            return false;
         };
-        if known
-            .iter()
-            .any(|(_, k)| k.key_type == key.key_type && k.public_key == key.public_key)
-        {
+        if is_saved(&known, key) {
             self.outcome.signing_in.store(true, Ordering::Relaxed);
             return true;
         }

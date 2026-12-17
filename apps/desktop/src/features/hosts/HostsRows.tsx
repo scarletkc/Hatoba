@@ -99,23 +99,30 @@ export const HostRow = memo(function HostRow({
         ))}
       </div>
       <div className={cx(s.last, failed && s.lastFailed)}>{last}</div>
-      <div className={s.action}>
-        <Button
-          size="xs"
-          variant="primary"
-          tabIndex={-1}
-          className={s.connect}
-          onClick={(e) => {
-            e.stopPropagation();
-            onConnect(host.id);
-          }}
-        >
-          {connectLabel}
-        </Button>
-      </div>
+      <RowConnect label={connectLabel} onConnect={() => onConnect(host.id)} />
     </div>
   );
 });
+
+/** Connects without the click reaching the row, which would select it. */
+function RowConnect({ label, onConnect }: { label: string; onConnect: () => void }) {
+  return (
+    <div className={s.action}>
+      <Button
+        size="xs"
+        variant="primary"
+        tabIndex={-1}
+        className={s.connect}
+        onClick={(e) => {
+          e.stopPropagation();
+          onConnect();
+        }}
+      >
+        {label}
+      </Button>
+    </div>
+  );
+}
 
 export function TargetText({ target }: { target: TypedTarget }) {
   return (
@@ -191,20 +198,7 @@ export function QuickRow({
           />
         )}
       </div>
-      <div className={s.action}>
-        <Button
-          size="xs"
-          variant="primary"
-          tabIndex={-1}
-          className={s.connect}
-          onClick={(e) => {
-            e.stopPropagation();
-            onConnect(item.id);
-          }}
-        >
-          {connectLabel}
-        </Button>
-      </div>
+      <RowConnect label={connectLabel} onConnect={() => onConnect(item.id)} />
     </div>
   );
 }

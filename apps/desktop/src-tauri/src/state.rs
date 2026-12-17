@@ -8,7 +8,7 @@ use std::time::Instant;
 use hatoba_assistant::ai::AiManager;
 use hatoba_assistant::dropped::DroppedPaths;
 use hatoba_assistant::mcp::McpManager;
-use hatoba_core::vault::Vault;
+use hatoba_core::vault::{Clock, SystemClock, Vault};
 use tauri::{AppHandle, Manager};
 
 use crate::app_proxy::AppProxy;
@@ -126,13 +126,11 @@ impl AppState {
         &self,
         f: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
     ) -> AppResult<R> {
-        let vault = Arc::clone(&self.vault);
-        blocking(move || {
-            let mut guard = vault.lock_unpoisoned();
-            if !guard.is_unlocked() {
+        self.vault_blocking(move |v| {
+            if !v.is_unlocked() {
                 return Err(AppError::locked());
             }
-            f(&mut guard)
+            f(v)
         })
         .await
     }
@@ -206,10 +204,7 @@ pub fn state(app: &AppHandle) -> tauri::State<'_, AppState> {
 }
 
 pub fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or_default()
+    SystemClock.now_ms()
 }
 
 pub async fn blocking<R: Send + 'static>(
