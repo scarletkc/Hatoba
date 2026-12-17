@@ -73,7 +73,7 @@ Plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K and so
 - The find bar searches the visible screen and the scrollback. Enter goes to the next match, Shift+Enter to the previous one, Esc closes the bar. It shows "No results" or the position as i/n.
 - HTTP and HTTPS links in the output open in the default browser with Ctrl+click (⌘+click on macOS), including local HTTP services. Other schemes are not opened. A plain click only selects text.
 
-Other labels: **Previous**, **Next**, **Close Find**, **Copy if selected, otherwise paste**.
+Other labels: **Previous**, **Next**, **Close find**, **Copy if selected, otherwise paste**.
 
 ## Command suggestions
 

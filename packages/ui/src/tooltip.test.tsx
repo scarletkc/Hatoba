@@ -78,7 +78,7 @@ describe("Tooltip", () => {
     expect(tooltip()?.querySelector("kbd")?.textContent).toBe("Ctrl+Shift+L");
   });
 
-  it("names a control without a name of its own, with the shortcut", () => {
+  it("names a control without a name of its own, and describes one with a name, with the shortcut", () => {
     render(
       <>
         <Lock />
@@ -90,7 +90,9 @@ describe("Tooltip", () => {
       </>,
     );
     expect(button("lock").getAttribute("aria-label")).toBe("Lock (Ctrl+Shift+L)");
+    expect(button("lock").hasAttribute("aria-description")).toBe(false);
     expect(button("stop").getAttribute("aria-label")).toBe("Stop");
+    expect(button("stop").getAttribute("aria-description")).toBe("Stop and send the queued message (Esc)");
     expect(button("lock").hasAttribute("title")).toBe(false);
   });
 
@@ -205,6 +207,25 @@ describe("Tooltip", () => {
     enter(button("toggle"));
     wait(TOOLTIP_DELAY);
     expect(tooltip()).toBeNull();
+  });
+
+  it("shows nothing over the menu its control has open", () => {
+    const menu = (open: boolean) => (
+      <Tooltip label="Add">
+        <button type="button" data-name="add" aria-haspopup="menu" aria-expanded={open}>
+          +
+        </button>
+      </Tooltip>
+    );
+    render(menu(true));
+    enter(button("add"));
+    wait(TOOLTIP_DELAY);
+    expect(tooltip()).toBeNull();
+    leave(button("add"));
+    rerender(menu(false));
+    enter(button("add"));
+    wait(TOOLTIP_DELAY);
+    expect(tooltip()?.textContent).toBe("Add");
   });
 
   it("keeps the control's own pointer handlers", () => {

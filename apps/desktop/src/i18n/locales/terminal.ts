@@ -326,7 +326,7 @@ export default defineMessages({
     "terminal.find.placeholder": "Find",
     "terminal.find.prev": "Previous",
     "terminal.find.next": "Next",
-    "terminal.find.close": "Close Find",
+    "terminal.find.close": "Close find",
     "terminal.find.none": "No results",
     "terminal.find.count": "{i}/{n}",
 

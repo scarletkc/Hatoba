@@ -453,7 +453,11 @@ function MainView({
         "plug",
         t("ai.tools"),
         <>
-          {failed && <span className={s.itemDot} title={t("ai.tools.someFailed")} />}
+          {failed && (
+            <Tooltip label={t("ai.tools.someFailed")}>
+              <span className={s.itemDot} role="img" />
+            </Tooltip>
+          )}
           {rows.length > 0 && (
             <span className={s.itemHint}>
               {used}/{rows.length}

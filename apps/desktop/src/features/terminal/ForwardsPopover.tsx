@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Icon, LinkButton, ListRow, Spinner, overlayStyles, toast, type MenuAnchor } from "@hatoba/ui";
+import { Icon, LinkButton, ListRow, Spinner, Tooltip, overlayStyles, toast, type MenuAnchor } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useT } from "@/i18n";
 import type { ForwardView, RunningForwardView } from "@/ipc/types";
@@ -158,24 +158,22 @@ function ForwardRow({
     );
   const to = <span className={s.dest}>{kind === "dynamic" ? t("terminal.fwd.socks") : `→ ${dest}`}</span>;
 
+  // A starting forward turns its state icon into a spinner, so the row keeps its height.
+  const state = starting ? (
+    <Tooltip label={t("terminal.fwd.starting")}>
+      <span className={s.state} role="status" aria-label={t("terminal.fwd.starting")}>
+        <Spinner size={14} />
+      </span>
+    </Tooltip>
+  ) : (
+    <span className={cx(s.state, running && s.stateRunning, failed && s.stateFailed)}>
+      <Icon name={running ? "check-circle" : failed ? "warning-circle" : "circle"} fill={running || failed} />
+    </span>
+  );
   return (
     <ListRow
       size="sm"
-      leading={
-        // A starting forward turns its state icon into a spinner, so the row keeps its height.
-        <span
-          className={cx(s.state, running && s.stateRunning, failed && !starting && s.stateFailed)}
-          role={starting ? "status" : undefined}
-          aria-label={starting ? t("terminal.fwd.starting") : undefined}
-          title={starting ? t("terminal.fwd.starting") : undefined}
-        >
-          {starting ? (
-            <Spinner size={14} />
-          ) : (
-            <Icon name={running ? "check-circle" : failed ? "warning-circle" : "circle"} fill={running || failed} />
-          )}
-        </span>
-      }
+      leading={state}
       status={failed && <span className={s.error}>{error}</span>}
       trailing={
         <LinkButton className={s.action} disabled={busy !== null} onClick={running ? onStop : onStart}>

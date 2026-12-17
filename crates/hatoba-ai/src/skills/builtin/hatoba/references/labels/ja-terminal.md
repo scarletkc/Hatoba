@@ -74,7 +74,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | No results | 一致なし |
 | Previous | 前へ |
 | Next | 次へ |
-| Close Find | 検索を閉じる |
+| Close find | 検索を閉じる |
 | Confirm before pasting multiple lines | 複数行を貼り付ける前に確認 |
 | Terminal | ターミナル |
 | Right-Click in Terminal | ターミナルでの右クリック |

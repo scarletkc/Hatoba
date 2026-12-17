@@ -34,6 +34,7 @@ const warmUp = () => {
 
 interface TriggerProps {
   "aria-label"?: string;
+  "aria-description"?: string;
   onPointerEnter?: (e: PointerEvent<HTMLElement>) => void;
   onPointerLeave?: (e: PointerEvent<HTMLElement>) => void;
   onPointerDown?: (e: PointerEvent<HTMLElement>) => void;
@@ -52,9 +53,10 @@ interface Hover {
  * click gives the focus too. A press, any key, or the pointer leaving puts it away until the pointer
  * comes back, and the pointer goes through it to what is under it.
  *
- * Its child is a single element that passes pointer handlers on to the control. A child without an
- * `aria-label` takes the label and shortcut as one, so give a control with text of its own an
- * `aria-label`.
+ * Its child is a single element that passes pointer handlers on to the control. As with a title, the
+ * label and shortcut name a child without an `aria-label` and describe one with an `aria-label` of
+ * its own, so give a control with text of its own an `aria-label`. A control whose menu is open
+ * shows none, which would cover the menu.
  */
 export function Tooltip({
   label,
@@ -86,8 +88,9 @@ export function Tooltip({
   }, []);
 
   const enter = (e: PointerEvent<HTMLElement>) => {
-    if (e.pointerType !== "mouse" || off) return;
     const anchor = e.currentTarget;
+    if (e.pointerType !== "mouse" || off) return;
+    if (anchor.hasAttribute("aria-haspopup") && anchor.getAttribute("aria-expanded") === "true") return;
     const now = warm();
     clearTimeout(timer.current);
     setHover({ anchor, shown: now, instant: now });
@@ -126,10 +129,13 @@ export function Tooltip({
   }, [anchor, leave]);
 
   const own = children.props;
+  const text = shortcut ? `${label} (${shortcut})` : label;
+  const name = own["aria-label"];
   return (
     <>
       {cloneElement(children, {
-        "aria-label": own["aria-label"] ?? (shortcut ? `${label} (${shortcut})` : label),
+        "aria-label": name ?? text,
+        "aria-description": own["aria-description"] ?? (name !== undefined && name !== text ? text : undefined),
         onPointerEnter: (e: PointerEvent<HTMLElement>) => {
           own.onPointerEnter?.(e);
           enter(e);

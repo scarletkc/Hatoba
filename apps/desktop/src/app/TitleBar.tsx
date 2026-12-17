@@ -32,11 +32,11 @@ export function TitleBar() {
   return (
     <div className={s.bar} data-sidebar={sidebar} data-tauri-drag-region>
       <div className={s.nav} data-tauri-drag-region>
-        {/* Not over the sidebar, which peeks out from under the toggle. */}
+        {/* Not over the sidebar, which peeks out from under the toggle while it is hidden. */}
         <Tooltip
           label={t(shown ? "sidebar.hide" : "sidebar.show")}
           shortcut={shortcutLabel(platform, "Ctrl+Shift+S", "⌃⌘S")}
-          disabled={sidebar === "overlay"}
+          disabled={sidebar !== "inline"}
         >
           <button
             type="button"
