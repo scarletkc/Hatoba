@@ -25,10 +25,15 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(crate) async fn connect(sockets: &[String]) -> Result<(Agent, Vec<AgentIdentity>), SshError> {
     if sockets.is_empty() {
-        let mut agent = connect_platform().await?;
-        let identities = agent
-            .request_identities()
+        let no_answer = || format!("no answer in {} seconds", PROBE_TIMEOUT.as_secs());
+        let mut agent = tokio::time::timeout(PROBE_TIMEOUT, connect_platform())
             .await
+            .map_err(|_| {
+                SshError::other(format!("ssh-agent is not available: {}", no_answer()))
+            })??;
+        let identities = tokio::time::timeout(PROBE_TIMEOUT, agent.request_identities())
+            .await
+            .map_err(|_| SshError::other(format!("ssh-agent request failed: {}", no_answer())))?
             .map_err(|e| SshError::other(format!("ssh-agent request failed: {e}")))?;
         return Ok((agent, identities));
     }

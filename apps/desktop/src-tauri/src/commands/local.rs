@@ -49,7 +49,7 @@ pub async fn local_open(
     options: LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let (cols, rows) = clamp_size(options.cols, options.rows);
     let size = PtySize { cols, rows };
     let version = app.package_info().version.to_string();
@@ -170,7 +170,7 @@ pub async fn local_write_bytes(
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
     // Like SSH sessions, local shells take no input behind the lock screen.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     state
         .local
         .get(session_id)?

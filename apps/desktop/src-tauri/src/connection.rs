@@ -541,8 +541,44 @@ where
 async fn start_auto(state: &AppState, conn: &Connection) {
     let pending = pending_auto_forwards(state, &conn.host_id);
     run_bounded(pending, AUTO_START_CONCURRENCY, |id| async move {
-        if let Err(e) = open_forward(state, conn, &id).await {
-            tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
+        let f = match saved_forward(state, &conn.host_id, &id) {
+            Ok(f) => f,
+            Err(_) => return,
+        };
+        let session = conn.session.clone();
+        let mut opening = tauri::async_runtime::spawn(async move { open_kind(&session, &f).await });
+        match tokio::time::timeout(JOIN_TIMEOUT, &mut opening).await {
+            Ok(Ok(Ok(running))) => {
+                if let Err(e) = conn.add_forward(state, &id, running) {
+                    if e.code != ErrorCode::NotFound {
+                        tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
+                        conn.add_failure(&id, e);
+                    }
+                }
+            }
+            Ok(Ok(Err(e))) => {
+                tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
+                conn.add_failure(&id, e);
+            }
+            Ok(Err(e)) => {
+                tracing::warn!(forward_id = %id, "auto-start forward failed: {e}");
+            }
+            Err(_) => {
+                tracing::warn!(forward_id = %id, "auto-start forward timed out");
+                conn.add_failure(
+                    &id,
+                    AppError::ssh(
+                        crate::error::SshErrorKind::Timeout,
+                        "timed out waiting for the server to start the port forward",
+                    ),
+                );
+                // Stop a forward whose server reply arrives after we gave up waiting.
+                tauri::async_runtime::spawn(async move {
+                    if let Ok(Ok(running)) = opening.await {
+                        running.handle.stop();
+                    }
+                });
+            }
         }
     })
     .await;

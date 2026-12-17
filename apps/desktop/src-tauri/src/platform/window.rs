@@ -48,7 +48,12 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<(WebviewWindow, bool
         .inner_size(INITIAL_SIZE.0 + MARGIN, INITIAL_SIZE.1 + MARGIN)
         .min_inner_size(MIN_SIZE.0 + MARGIN, MIN_SIZE.1 + MARGIN)
         .center()
-        .visible(false);
+        .visible(false)
+        .on_page_load(|window, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                crate::lock::teardown_for_reload(window.app_handle());
+            }
+        });
 
     // Windows / Linux: our own title bar merged with the tab bar. macOS: keep the native traffic
     // lights over a transparent title bar.

@@ -362,6 +362,30 @@ fn is_lone_password_prompt(prompts: &[russh::client::Prompt]) -> bool {
     prompts.len() == 1 && prompts[0].prompt.to_ascii_lowercase().contains("password")
 }
 
+struct AgentSigner<'a> {
+    agent: &'a mut agent::Agent,
+    clock: &'a Arc<ConnectClock>,
+    pause: bool,
+}
+
+impl russh::Signer for AgentSigner<'_> {
+    type Error = russh::AgentAuthError;
+
+    fn auth_sign(
+        &mut self,
+        key: &AgentIdentity,
+        hash_alg: Option<HashAlg>,
+        to_sign: Vec<u8>,
+    ) -> impl Future<Output = Result<Vec<u8>, Self::Error>> + Send {
+        async move {
+            // Pause only while the agent itself signs (after PK_OK), so hardware/password-manager
+            // prompts do not trip the connect timeout while a stalled server still does.
+            let _pause = self.pause.then(|| self.clock.pause());
+            self.agent.auth_sign(key, hash_alg, to_sign).await
+        }
+    }
+}
+
 async fn agent_auth(
     handle: &mut Handle<ClientHandler>,
     ctx: &AuthContext<'_>,
@@ -374,12 +398,18 @@ async fn agent_auth(
         ));
     }
     let total = identities.len();
+    let pause = ctx.interactive.is_some_and(|i| i.is_interactive());
+    let mut signer = AgentSigner {
+        agent: &mut agent,
+        clock: ctx.clock,
+        pause,
+    };
     for identity in identities {
         let outcome = match identity {
             AgentIdentity::PublicKey { key, .. } => {
                 let hash = rsa_hash(handle, key.algorithm().is_rsa()).await;
                 let request =
-                    handle.authenticate_publickey_with(ctx.username, key, hash, &mut agent);
+                    handle.authenticate_publickey_with(ctx.username, key, hash, &mut signer);
                 answer(ctx, request).await?
             }
             AgentIdentity::Certificate { certificate, .. } => {
@@ -388,7 +418,7 @@ async fn agent_auth(
                     ctx.username,
                     certificate,
                     hash,
-                    &mut agent,
+                    &mut signer,
                 );
                 answer(ctx, request).await?
             }

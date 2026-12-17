@@ -402,9 +402,8 @@ pub async fn telnet_write_bytes(
 }
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
-    // Like SSH sessions, Telnet tabs take no input behind the lock screen. The vault's guard is
-    // held until the input is queued, so a lock cannot slip in between.
-    let _vault = state.require_unlocked()?;
+    // Like SSH sessions, Telnet tabs take no input behind the lock screen.
+    state.check_unlocked()?;
     state
         .telnet
         .get(session_id)?

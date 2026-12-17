@@ -721,7 +721,11 @@ async fn read_host(
 ) {
     let state = state(&app);
     loop {
-        let Ok(Some(plan)) = state.with_unlocked(|v| Ok(plan(v, &host_id))) else {
+        let id = host_id.clone();
+        let Ok(Some(plan)) = state
+            .with_unlocked_blocking(move |v| Ok(plan(v, &id)))
+            .await
+        else {
             break;
         };
         let config = plan.versions.config.clone();
@@ -926,7 +930,11 @@ async fn connect_step(
         return Next::Wait(None);
     }
     let os = session.server_os().map(hatoba_ssh::ServerOs::as_str);
-    if let Err(e) = state.with_unlocked(|v| Ok(v.set_host_os(host_id, os)?)) {
+    let id = host_id.to_owned();
+    if let Err(e) = state
+        .with_unlocked_blocking(move |v| Ok(v.set_host_os(&id, os)?))
+        .await
+    {
         tracing::debug!("server OS not recorded: {}", e.detail);
     }
     Next::Read {
@@ -990,11 +998,14 @@ async fn read_step(
                 // sync pull, the reader connects again (a tab keeps its connection).
                 if checked.elapsed() >= CONFIG_CHECK {
                     checked = tokio::time::Instant::now();
-                    let current = state.with_unlocked(|v| {
-                        Ok(v.get(host_id)
-                            .and_then(Item::as_host)
-                            .map(|h| config_version(v, h)))
-                    });
+                    let id = host.clone();
+                    let current = state
+                        .with_unlocked_blocking(move |v| {
+                            Ok(v.get(&id)
+                                .and_then(Item::as_host)
+                                .map(|h| config_version(v, h)))
+                        })
+                        .await;
                     if !matches!(current, Ok(Some(c)) if c == config) {
                         break Some(Duration::ZERO);
                     }

@@ -232,10 +232,16 @@ async fn run_with(
         )
         .await?
         {
-            Some(run) => return Ok(run),
+            Some(run) => {
+                shared.note_wrapped_ok();
+                return Ok(run);
+            }
             None => {
-                tracing::info!("the host cannot run the command script; commands run as they are");
-                shared.set_plain_commands();
+                if shared.note_wrapped_failed() {
+                    tracing::info!(
+                        "the host cannot run the command script; commands run as they are"
+                    );
+                }
             }
         }
     }
@@ -335,6 +341,7 @@ async fn wrapped(
     }
     let mut out = Collected::default();
     let mut pipe = None;
+    let mut scanned = 0;
 
     // Until the script says it is ready, nothing goes to the host but the command line above, and
     // sudo's password.
@@ -344,7 +351,7 @@ async fn wrapped(
             () = &mut stop => return Ok(Some(not_started())),
             msg = reader.wait() => match out.take(session, msg)? {
                 Step::More => {
-                    if take_line(&mut out.output.stdout, &marker, Find::First).is_some() {
+                    if take_first_line(&mut out.output.stdout, &marker, &mut scanned).is_some() {
                         if gives_password {
                             drop_sudo_line_break(&mut out.output.stderr);
                         }
@@ -468,7 +475,10 @@ async fn wrapped(
     if ended {
         writer.ended();
     }
-    let report = take_line(&mut out.output.stdout, &marker, Find::Last);
+    let report = deadline
+        .is_some()
+        .then(|| take_line(&mut out.output.stdout, &marker, Find::Last))
+        .flatten();
     if sink.is_some() {
         out.release();
         if deadline.is_some() {
@@ -643,6 +653,7 @@ pub async fn run_local(
         return Err(SshError::other("sh has no pipes"));
     };
     let mut pipes = LocalPipes::default();
+    let mut scanned = 0;
 
     loop {
         tokio::select! {
@@ -650,7 +661,7 @@ pub async fn run_local(
             () = &mut stop => return Ok(not_started()),
             read = stdout.read(&mut pipes.out_buf), if pipes.out_open => {
                 pipes.take_out(read)?;
-                if take_line(&mut pipes.output.stdout, &marker, Find::First).is_some() {
+                if take_first_line(&mut pipes.output.stdout, &marker, &mut scanned).is_some() {
                     break;
                 }
             }
@@ -709,7 +720,10 @@ pub async fn run_local(
     drop(held);
     let mut output = pipes.output;
     output.exit_status = exited.flatten();
-    let report = take_line(&mut output.stdout, &marker, Find::Last);
+    let report = deadline
+        .is_some()
+        .then(|| take_line(&mut output.stdout, &marker, Find::Last))
+        .flatten();
     let stopped = match (deadline, report.as_deref()) {
         (None, _) => None,
         (Some(_), Some("ended")) => Some(Stopped::Ended),
@@ -893,33 +907,71 @@ impl Collected {
 
 #[derive(Clone, Copy)]
 enum Find {
+    #[cfg(test)]
     First,
     Last,
+}
+
+/// Scans `stdout` incrementally from `*scanned` for the first `{marker} {word}\n`, advancing
+/// `*scanned` past bytes that can no longer start a match as more output arrives.
+fn take_first_line(stdout: &mut Vec<u8>, marker: &str, scanned: &mut usize) -> Option<String> {
+    let prefix = format!("{marker} ");
+    let prefix = prefix.as_bytes();
+    let last = stdout.len().checked_sub(prefix.len())?;
+    let first = prefix[0];
+    let from = (*scanned).min(stdout.len());
+    let mut pending = None;
+    for start in from..=last {
+        if stdout[start] != first || !stdout[start..].starts_with(prefix) {
+            continue;
+        }
+        let word = start + prefix.len();
+        let Some(offset) = stdout[word..].iter().position(|&b| b == b'\n') else {
+            if stdout[word..].iter().all(u8::is_ascii_lowercase) {
+                pending.get_or_insert(start);
+            }
+            continue;
+        };
+        let end = word + offset;
+        let text = &stdout[word..end];
+        if !text.is_empty() && text.iter().all(u8::is_ascii_lowercase) {
+            let found = String::from_utf8_lossy(text).into_owned();
+            stdout.drain(start..=end);
+            *scanned = start;
+            return Some(found);
+        }
+    }
+    *scanned = pending.unwrap_or_else(|| stdout.len().saturating_sub(prefix.len() - 1));
+    None
 }
 
 /// Removes the line `{marker} {word}\n` from `stdout` and returns the word. What comes before it
 /// on its line stays: output without a line break at its end, or that the login shell's startup
 /// files printed. `None` until the whole line is there.
 fn take_line(stdout: &mut Vec<u8>, marker: &str, find: Find) -> Option<String> {
-    let prefix = format!("{marker} ");
-    let prefix = prefix.as_bytes();
-    let last = stdout.len().checked_sub(prefix.len())?;
-    let line = |start: usize| {
-        if !stdout[start..].starts_with(prefix) {
-            return None;
+    match find {
+        #[cfg(test)]
+        Find::First => take_first_line(stdout, marker, &mut 0),
+        Find::Last => {
+            let prefix = format!("{marker} ");
+            let prefix = prefix.as_bytes();
+            let last = stdout.len().checked_sub(prefix.len())?;
+            let first = prefix[0];
+            let (start, word, end) = (0..=last).rev().find_map(|start| {
+                if stdout[start] != first || !stdout[start..].starts_with(prefix) {
+                    return None;
+                }
+                let word = start + prefix.len();
+                let end = stdout[word..].iter().position(|&b| b == b'\n')? + word;
+                let text = &stdout[word..end];
+                (!text.is_empty() && text.iter().all(u8::is_ascii_lowercase))
+                    .then_some((start, word, end))
+            })?;
+            let text = String::from_utf8_lossy(&stdout[word..end]).into_owned();
+            stdout.drain(start..=end);
+            Some(text)
         }
-        let word = start + prefix.len();
-        let end = stdout[word..].iter().position(|&b| b == b'\n')? + word;
-        let text = &stdout[word..end];
-        (!text.is_empty() && text.iter().all(u8::is_ascii_lowercase)).then_some((start, word, end))
-    };
-    let (start, word, end) = match find {
-        Find::First => (0..=last).find_map(line)?,
-        Find::Last => (0..=last).rev().find_map(line)?,
-    };
-    let text = String::from_utf8_lossy(&stdout[word..end]).into_owned();
-    stdout.drain(start..=end);
-    Some(text)
+    }
 }
 
 fn take_pipe_line(stdout: &mut Vec<u8>, marker: &str) -> Option<String> {
@@ -1023,6 +1075,52 @@ mod tests {
             Some("b")
         );
         assert_eq!(out, b"hatoba-run-7 a\nx\n");
+    }
+
+    #[test]
+    fn take_first_line_scans_incrementally_across_chunk_splits() {
+        // Split across prefix boundary and across the word/newline boundary, with a false
+        // prefix ahead of it that must not stall or prevent matching.
+        let chunks: &[&[u8]] = &[
+            b"motd line 1\n",
+            b"hatoba-run-7 123\n",
+            b"noise hatoba-r",
+            b"un-7 set",
+            b"sid\ntail",
+        ];
+        let mut out = Vec::new();
+        let mut scanned = 0;
+        for chunk in &chunks[..chunks.len() - 1] {
+            out.extend_from_slice(chunk);
+            assert_eq!(
+                take_first_line(&mut out, "hatoba-run-7", &mut scanned),
+                None
+            );
+        }
+        out.extend_from_slice(chunks[chunks.len() - 1]);
+        assert_eq!(
+            take_first_line(&mut out, "hatoba-run-7", &mut scanned).as_deref(),
+            Some("setsid")
+        );
+        assert_eq!(out, b"motd line 1\nhatoba-run-7 123\nnoise tail");
+
+        // Cursor advances on long output without newlines instead of rescanning from 0.
+        let mut big = Vec::new();
+        let mut scanned = 0;
+        for _ in 0..5 {
+            big.extend_from_slice(&[b'a'; 100]);
+            assert_eq!(
+                take_first_line(&mut big, "hatoba-run-7", &mut scanned),
+                None
+            );
+            assert!(scanned > big.len() - 20);
+        }
+        big.extend_from_slice(b"hatoba-run-7 perl\n");
+        assert_eq!(
+            take_first_line(&mut big, "hatoba-run-7", &mut scanned).as_deref(),
+            Some("perl")
+        );
+        assert_eq!(big, vec![b'a'; 500]);
     }
 
     #[test]

@@ -1,5 +1,6 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use russh::ChannelOpenFailure;
 use tokio::io::AsyncWriteExt;
@@ -11,6 +12,10 @@ use crate::error::{SshError, SshErrorKind};
 use crate::handler::{Forwarded, SessionShared};
 use crate::session::SshSession;
 use crate::socks::{self, Failure};
+
+const REMOTE_LISTEN_TIMEOUT: Duration = Duration::from_secs(15);
+const SOCKS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+const DEST_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalForward {
@@ -170,7 +175,7 @@ async fn accept_loop(
                 Err(e) => {
                     tracing::debug!("accept failed: {e}");
                     // Avoid a hot loop on persistent errors such as EMFILE.
-                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                    tokio::time::sleep(Duration::from_millis(50)).await;
                 }
             },
         }
@@ -203,9 +208,12 @@ async fn pipe(
     cancel: CancellationToken,
 ) -> Result<(), SshError> {
     let _ = tcp.set_nodelay(true);
-    let channel = open_direct(&session, peer, dest_host, dest_port)
-        .await
-        .map_err(SshError::from)?;
+    let channel = tokio::select! {
+        () = cancel.cancelled() => return Ok(()),
+        opened = open_direct(&session, peer, dest_host, dest_port) => {
+            opened.map_err(SshError::from)?
+        }
+    };
     copy(tcp, channel.into_stream(), cancel).await
 }
 
@@ -234,8 +242,18 @@ async fn serve_socks(
     let _ = tcp.set_nodelay(true);
     let request = tokio::select! {
         () = cancel.cancelled() => return Ok(()),
-        request = socks::accept(&mut tcp) => request
-            .map_err(|e| SshError::new(SshErrorKind::Io, format!("SOCKS: {e}")))?,
+        request = tokio::time::timeout(SOCKS_HANDSHAKE_TIMEOUT, socks::accept(&mut tcp)) => {
+            match request {
+                Ok(Ok(request)) => request,
+                Ok(Err(e)) => return Err(SshError::new(SshErrorKind::Io, format!("SOCKS: {e}"))),
+                Err(_) => {
+                    return Err(SshError::new(
+                        SshErrorKind::Timeout,
+                        "SOCKS handshake timed out",
+                    ));
+                }
+            }
+        }
     };
     let opened = tokio::select! {
         () = cancel.cancelled() => return Ok(()),
@@ -304,11 +322,17 @@ pub(crate) async fn start_remote(
         id: shared.add_remote_route(&address, u32::from(fwd.bind_port), tx),
         shared,
     };
-    let picked = session
-        .handle()
-        .tcpip_forward(address.clone(), u32::from(fwd.bind_port))
-        .await
-        .map_err(|e| match e {
+    let req_session = session.clone();
+    let req_address = address.clone();
+    let req_port = u32::from(fwd.bind_port);
+    let mut opening = tokio::spawn(async move {
+        req_session
+            .handle()
+            .tcpip_forward(req_address, req_port)
+            .await
+    });
+    let picked = match tokio::time::timeout(REMOTE_LISTEN_TIMEOUT, &mut opening).await {
+        Ok(Ok(result)) => result.map_err(|e| match e {
             russh::Error::RequestDenied => SshError::new(
                 SshErrorKind::Channel,
                 format!(
@@ -318,7 +342,37 @@ pub(crate) async fn start_remote(
                 ),
             ),
             e => SshError::from(e),
-        })?;
+        })?,
+        Ok(Err(e)) => return Err(SshError::other(e.to_string())),
+        Err(_) => {
+            // A server that answers late starts listening; cancel it once its reply arrives.
+            let cleanup_session = session.clone();
+            let cleanup_address = address.clone();
+            let bind_port = fwd.bind_port;
+            tokio::spawn(async move {
+                if let Ok(Ok(picked)) = opening.await
+                    && !cleanup_session.is_closed()
+                {
+                    let port = if bind_port == 0 {
+                        picked
+                    } else {
+                        u32::from(bind_port)
+                    };
+                    let _ = cleanup_session
+                        .handle()
+                        .cancel_tcpip_forward(cleanup_address, port)
+                        .await;
+                }
+            });
+            return Err(SshError::new(
+                SshErrorKind::Timeout,
+                format!(
+                    "timed out waiting for the server to listen on {}",
+                    host_port(&address, fwd.bind_port)
+                ),
+            ));
+        }
+    };
     let port = match fwd.bind_port {
         0 => u16::try_from(picked).unwrap_or(0),
         port => port,
@@ -390,19 +444,29 @@ async fn serve_forwarded(
     let Forwarded { channel, reply } = forwarded;
     let connected = tokio::select! {
         () = cancel.cancelled() => return Ok(()),
-        connected = TcpStream::connect((dest_host, dest_port)) => connected,
+        connected = tokio::time::timeout(
+            DEST_CONNECT_TIMEOUT,
+            TcpStream::connect((dest_host, dest_port)),
+        ) => connected,
     };
     match connected {
-        Ok(tcp) => {
+        Ok(Ok(tcp)) => {
             let _ = tcp.set_nodelay(true);
             reply.accept().await;
             copy(tcp, channel.into_stream(), cancel).await
         }
-        Err(e) => {
+        Ok(Err(e)) => {
             reply.reject(ChannelOpenFailure::ConnectFailed).await;
             Err(SshError::io_context(
                 &format!("connect to {}", host_port(dest_host, dest_port)),
                 &e,
+            ))
+        }
+        Err(_) => {
+            reply.reject(ChannelOpenFailure::ConnectFailed).await;
+            Err(SshError::new(
+                SshErrorKind::Timeout,
+                format!("connect to {}: timed out", host_port(dest_host, dest_port)),
             ))
         }
     }

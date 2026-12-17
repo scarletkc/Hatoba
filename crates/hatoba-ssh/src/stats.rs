@@ -150,17 +150,31 @@ pub(crate) async fn start(
 ) -> Result<(StatsHandle, mpsc::Receiver<StatsEvent>), SshError> {
     let secs = interval.as_secs().clamp(1, 60);
     let extra = if mounts { " mounts" } else { "" };
-    channel
-        .exec(true, format!("sh -s -- {secs}{extra}"))
-        .await
-        .map_err(SshError::from)?;
-    wait_request_reply(&mut channel, "exec").await?;
+    let started = async {
+        channel
+            .exec(true, format!("sh -s -- {secs}{extra}"))
+            .await
+            .map_err(SshError::from)?;
+        wait_request_reply(&mut channel, "exec").await
+    }
+    .await;
+    if let Err(e) = started {
+        let _ = channel.close().await;
+        return Err(e);
+    }
     let (reader, writer) = channel.split();
-    writer
-        .data_bytes(Bytes::from_static(SCRIPT.as_bytes()))
-        .await
-        .map_err(SshError::from)?;
-    writer.eof().await.map_err(SshError::from)?;
+    let fed = async {
+        writer
+            .data_bytes(Bytes::from_static(SCRIPT.as_bytes()))
+            .await
+            .map_err(SshError::from)?;
+        writer.eof().await.map_err(SshError::from)
+    }
+    .await;
+    if let Err(e) = fed {
+        let _ = writer.close().await;
+        return Err(e);
+    }
 
     let (tx, rx) = mpsc::channel(EVENT_CAPACITY);
     let cancel = CancellationToken::new();

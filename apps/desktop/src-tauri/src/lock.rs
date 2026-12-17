@@ -1,10 +1,13 @@
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 use tauri_specta::Event;
 
 use crate::dto::{LockReason, VaultLockedEvent};
+use crate::local::LocalLive;
+use crate::ssh::LiveSession;
 use crate::state::{AppState, state};
 use crate::{prefs, sync};
 
@@ -40,9 +43,7 @@ fn idle_time(state: &AppState) -> Duration {
 
 fn idle_lock_due(state: &AppState, idle: Duration) -> bool {
     let minutes = state.lock_policy.auto_lock_minutes.load(Ordering::Relaxed);
-    minutes != 0
-        && state.vault().is_unlocked()
-        && idle >= Duration::from_secs(u64::from(minutes) * 60)
+    minutes != 0 && state.is_unlocked() && idle >= Duration::from_secs(u64::from(minutes) * 60)
 }
 
 fn disconnects_on_lock(state: &AppState) -> bool {
@@ -51,6 +52,53 @@ fn disconnects_on_lock(state: &AppState) -> bool {
 
 fn locks_on_sleep(state: &AppState) -> bool {
     state.lock_policy.lock_on_sleep.load(Ordering::Relaxed)
+}
+
+async fn close_taken_sessions(
+    state: &AppState,
+    sessions: Vec<(String, Arc<LiveSession>)>,
+    locals: Vec<(String, Arc<LocalLive>)>,
+) {
+    let ssh = futures::future::join_all(sessions.into_iter().map(|(id, live)| {
+        let ai = &state.ai;
+        async move {
+            // A file write the assistant began on it runs to its end first.
+            ai.file_writes_ended(&id).await;
+            live.close().await;
+        }
+    }));
+    let local = futures::future::join_all(locals.into_iter().map(|(id, live)| {
+        let ai = &state.ai;
+        async move {
+            ai.file_writes_ended(&id).await;
+            live.close();
+        }
+    }));
+    futures::join!(ssh, local);
+}
+
+/// Tears down terminal sessions, pending prompts and dashboard watches when the main WebView
+/// reloads. Standalone port forwards in `state.connections` keep running for the reloaded page.
+pub fn teardown_for_reload(app: &AppHandle) {
+    let Some(app_state) = app.try_state::<AppState>() else {
+        return;
+    };
+    app_state.dashboard.stop_all();
+    app_state.ssh.cancel_prompts();
+    let sessions = app_state.ssh.take_all();
+    let locals = app_state.local.take_all();
+    for live in app_state.telnet.take_all() {
+        live.close();
+    }
+    if sessions.is_empty() && locals.is_empty() {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = state(&app);
+        close_taken_sessions(&state, sessions, locals).await;
+        crate::connection::changed(&app);
+    });
 }
 
 /// Live SSH sessions stay connected but masked unless the user chose otherwise. Every AI turn and
@@ -105,22 +153,7 @@ pub async fn lock_vault(app: &AppHandle, reason: LockReason) {
             for live in state.telnet.take_all() {
                 live.close();
             }
-            let ssh = futures::future::join_all(sessions.into_iter().map(|(id, live)| {
-                let ai = &state.ai;
-                async move {
-                    // A file write the assistant began on it runs to its end first.
-                    ai.file_writes_ended(&id).await;
-                    live.close().await;
-                }
-            }));
-            let local = futures::future::join_all(locals.into_iter().map(|(id, live)| {
-                let ai = &state.ai;
-                async move {
-                    ai.file_writes_ended(&id).await;
-                    live.close();
-                }
-            }));
-            futures::join!(ssh, local);
+            close_taken_sessions(&state, sessions, locals).await;
             futures::future::join_all(connections.iter().map(|c| c.close())).await;
             crate::connection::changed(app);
         }
@@ -144,7 +177,7 @@ pub fn spawn_watchers(app: AppHandle) {
         let mut sleeps = crate::platform::power::watch_sleep();
         while sleeps.recv().await.is_some() {
             let state = state(&app);
-            if locks_on_sleep(&state) && state.vault().is_unlocked() {
+            if locks_on_sleep(&state) && state.is_unlocked() {
                 lock_vault(&app, LockReason::Sleep).await;
             }
         }

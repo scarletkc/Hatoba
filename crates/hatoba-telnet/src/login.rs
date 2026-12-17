@@ -3,6 +3,7 @@
 //! `enable` or `sudo` never gets the password. A line the user starts at a prompt is a user name of
 //! their own, after which the saved one is not typed; an Enter at a banner is not.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use zeroize::Zeroizing;
@@ -114,7 +115,7 @@ impl AutoLogin {
 
 #[derive(Default)]
 pub struct LastLine {
-    line: Vec<u8>,
+    line: VecDeque<u8>,
     escape: Escape,
 }
 
@@ -146,7 +147,12 @@ impl LastLine {
     }
 
     fn text(&self) -> String {
-        String::from_utf8_lossy(&self.line)
+        let mut buf = [0u8; TAIL];
+        let (first, second) = self.line.as_slices();
+        let len = first.len() + second.len();
+        buf[..first.len()].copy_from_slice(first);
+        buf[first.len()..len].copy_from_slice(second);
+        String::from_utf8_lossy(&buf[..len])
             .trim_end()
             .to_lowercase()
     }
@@ -162,14 +168,14 @@ impl LastLine {
                 b'\r' | b'\n' => self.line.clear(),
                 // Backspace, as a server's line editing sends it.
                 0x08 => {
-                    self.line.pop();
+                    self.line.pop_back();
                 }
                 0x00..=0x1f | 0x7f => {}
                 _ => {
                     if self.line.len() >= TAIL {
-                        self.line.remove(0);
+                        self.line.pop_front();
                     }
-                    self.line.push(byte);
+                    self.line.push_back(byte);
                 }
             },
             Escape::Start => {
@@ -351,5 +357,15 @@ mod tests {
         let mut l = AutoLogin::new(Some("admin".into()), None);
         assert_eq!(typed(l.output(b"Username: ")), Some("admin\r".into()));
         assert!(l.is_done());
+    }
+
+    #[test]
+    fn a_prompt_after_a_long_line_still_matches() {
+        let mut line = LastLine::default();
+        line.push(&vec![b'x'; TAIL * 2 + 17]);
+        line.push(b" Password: ");
+        assert!(line.asks_password());
+        line.push(b"\x08\x08");
+        assert!(!line.asks_password());
     }
 }

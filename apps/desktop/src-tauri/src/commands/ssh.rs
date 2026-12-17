@@ -417,7 +417,7 @@ pub async fn ssh_write_bytes(
 
 async fn write_shell(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
     // Sessions stay connected behind the lock screen, but take no input until unlocked.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let live = state.ssh.get(session_id)?;
     live.shell.write(data).await?;
     Ok(())
@@ -448,7 +448,7 @@ pub async fn ssh_stats_start(
     channel: Channel<StatsEvent>,
 ) -> AppResult<u64> {
     // Nothing runs on the server behind the lock screen.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     // Taken before the round trip to the server, so ids follow the order the starts arrived in.
     let id = NEXT_STATS_ID.fetch_add(1, Ordering::Relaxed);
     let live = state.ssh.get(&session_id)?;
@@ -489,7 +489,7 @@ pub async fn ssh_suggestions(
     session_id: String,
 ) -> AppResult<Option<ServerSuggestionsView>> {
     // Nothing runs on the server behind the lock screen.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let live = state.ssh.get(&session_id)?;
     let found = live.session.suggestions().await?;
     Ok(found.map(|s| ServerSuggestionsView {

@@ -140,6 +140,15 @@ impl AppState {
         self.unlocked.load(Ordering::Acquire)
     }
 
+    /// Lock-free unlock check for hot paths (keystrokes, SFTP/stats) that do not read the vault.
+    pub(crate) fn check_unlocked(&self) -> AppResult<()> {
+        if self.is_unlocked() {
+            Ok(())
+        } else {
+            Err(AppError::locked())
+        }
+    }
+
     /// Cached device-local zoom preference so window events never lock the vault mutex.
     /// `prefs_save` writes both; every other writer of the local prefs keeps the stored `ui_zoom`.
     pub fn ui_zoom(&self) -> u32 {
