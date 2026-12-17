@@ -417,18 +417,32 @@ function layOut(host: HTMLElement, height = 400) {
   return list;
 }
 
-async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+function pointerEvent(type: string, y: number, keys: MouseEventInit = {}) {
   const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: 200, clientY: y, ...keys });
   Object.defineProperty(e, "pointerId", { value: 1 });
-  await act(async () => void target.dispatchEvent(e));
+  return e;
+}
+
+async function pointer(target: EventTarget, type: string, y: number, keys: MouseEventInit = {}) {
+  await act(async () => void target.dispatchEvent(pointerEvent(type, y, keys)));
+}
+
+/**
+ * Lets go at `y` and clicks `on` in one act, as a browser clicks before any timer runs: between two acts, React's act
+ * waits a macrotask, and on a slow runner the zero-delay timer that ends a swallowed click fires first.
+ */
+async function release(y: number, on: Element, keys: MouseEventInit = {}) {
+  await act(async () => {
+    window.dispatchEvent(pointerEvent("pointerup", y));
+    on.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys }));
+  });
 }
 
 /** Presses `from` at `y`, drags to `to`, and lets go with the click that follows. */
 async function drawBox(from: Element, y: number, to: number, keys: MouseEventInit = {}) {
   await pointer(from, "pointerdown", y, keys);
   await pointer(window, "pointermove", to);
-  await pointer(window, "pointerup", to);
-  await act(async () => void from.dispatchEvent(new MouseEvent("click", { bubbles: true, ...keys })));
+  await release(to, from, keys);
   await settle();
 }
 
@@ -454,8 +468,7 @@ describe("SftpPanel selection box", () => {
     await pointer(window, "pointermove", 90);
     expect(selectedNames(host)).toEqual(["src", "a.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).not.toBeNull();
-    await pointer(window, "pointerup", 90);
-    await act(async () => list.click());
+    await release(90, list);
     await settle();
     expect(selectedNames(host)).toEqual(["src", "a.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
@@ -471,8 +484,7 @@ describe("SftpPanel selection box", () => {
     await pointer(name, "pointerdown", 50);
     await pointer(window, "pointermove", 150);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
-    await pointer(window, "pointerup", 150);
-    await act(async () => list.click());
+    await release(150, list);
     expect(selectedNames(host)).toEqual(["a.log", "b.log"]);
     await drawBox(name, 50, 150);
     expect(selectedNames(host)).toEqual(["src"]);
@@ -520,8 +532,7 @@ describe("SftpPanel selection box", () => {
     expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
     expect(list.querySelector(":scope > [aria-hidden]")).toBeNull();
     await pointer(window, "pointermove", 60);
-    await pointer(window, "pointerup", 60);
-    await act(async () => list.click());
+    await release(60, list);
     await settle();
     expect(selectedNames(host)).toEqual(["a.log", "b.log", "c.log"]);
     // The range still runs from the row clicked first.
