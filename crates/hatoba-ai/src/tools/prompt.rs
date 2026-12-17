@@ -310,7 +310,7 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
             (None, Some(user)) => out.push_str(&format!(
                 "The session is logged in as the user \"{user}\".\n"
             )),
-            (None, None) => out.push_str("A session is attached.\n"),
+            (None, None) => out.push_str("A terminal is attached.\n"),
         }
         // The version exchange's string, as the server sent it; nothing runs on the host for it.
         let server = ctx

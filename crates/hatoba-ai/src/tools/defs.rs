@@ -110,7 +110,7 @@ fn read_terminal_tool() -> ToolDef {
 fn run_command_tool(place: ToolPlace) -> ToolDef {
     let (runs, apart, shared) = match place {
         ToolPlace::Ssh | ToolPlace::Telnet => (
-            "Run a shell command on a new exec channel of the session's SSH connection",
+            "Run a shell command on a new exec channel of the host's SSH connection",
             "The channel has no PTY",
             "working directory, environment variables or sudo session",
         ),

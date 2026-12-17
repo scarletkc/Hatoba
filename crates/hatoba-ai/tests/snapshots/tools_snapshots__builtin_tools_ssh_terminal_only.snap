@@ -22,7 +22,7 @@ expression: builtin_tools(&terminal_only)
   },
   {
     "name": "run_command",
-    "description": "Run a shell command on a new exec channel of the session's SSH connection and return its stdout, stderr and exit status. The channel has no PTY, so interactive programs and password prompts do not work, and it does not share the terminal shell's working directory, environment variables or sudo session: it starts in the user's home directory, or in `workdir` when given. Its output does not appear in the terminal. The command is stopped after timeout_seconds (default 120, at most 600). Output longer than 30,000 characters keeps its first 7,500 and last 22,500 characters.",
+    "description": "Run a shell command on a new exec channel of the host's SSH connection and return its stdout, stderr and exit status. The channel has no PTY, so interactive programs and password prompts do not work, and it does not share the terminal shell's working directory, environment variables or sudo session: it starts in the user's home directory, or in `workdir` when given. Its output does not appear in the terminal. The command is stopped after timeout_seconds (default 120, at most 600). Output longer than 30,000 characters keeps its first 7,500 and last 22,500 characters.",
     "input_schema": {
       "properties": {
         "command": {
