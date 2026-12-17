@@ -4,7 +4,8 @@ import { translate, useT, type Locale } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AppMenuAction, AppMenuEntry, AppMenuInput, StandardMenuItem } from "@/ipc/types";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
-import { matchShortcut, matchZoom, type ShortcutAction, type ZoomAction } from "./shortcuts";
+import { isEcho } from "./keyEcho";
+import type { ShortcutAction, ZoomAction } from "./shortcuts";
 import { useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useOfferedUpdate, useUpdate } from "./update";
@@ -115,9 +116,9 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
           action("sidebar", t(st.sidebarShown ? "sidebar.hide" : "sidebar.show")),
           action("ai_panel", t(st.aiOpen ? "ai.hide" : "ai.show")),
           SEPARATOR,
-          action("zoom_in", t("appMenu.zoomIn")),
-          action("zoom_out", t("appMenu.zoomOut")),
-          action("zoom_reset", t("appMenu.actualSize")),
+          action("zoom_in", t("appMenu.zoomIn"), true),
+          action("zoom_out", t("appMenu.zoomOut"), true),
+          action("zoom_reset", t("appMenu.actualSize"), true),
           SEPARATOR,
           standard("fullscreen", t("appMenu.fullscreen")),
         ],
@@ -156,20 +157,6 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
  */
 export const useMenuBarPlace = create(() => ({ onHome: true, back: false, forward: false }));
 
-/** The menu item that a key of Hatoba's stands for, if any. */
-export function keyAction(e: KeyboardEvent): AppMenuAction | null {
-  const command = matchShortcut(e, "macos", true);
-  const zoom = matchZoom(e, "macos");
-  const found =
-    Object.entries(COMMANDS).find(([, c]) => c === command) ?? Object.entries(ZOOMS).find(([, z]) => z === zoom);
-  return (found?.[0] as AppMenuAction | undefined) ?? null;
-}
-
-let lastKey: { action: AppMenuAction; at: number } | null = null;
-
-/** How long after the page ran a key's action the menu item with that key is taken for an echo. */
-const ECHO_MS = 500;
-
 /** Hatoba's items in the macOS menu bar, in the interface's language. */
 export function useMenuBar() {
   const locale = useT().locale;
@@ -186,21 +173,10 @@ export function useMenuBar() {
     api.app_menu_set(menuBar(locale, state)).catch(() => {});
   }, [platform, locale, unlocked, onHome, back, forward, update, installing, sidebarShown, aiOpen]);
 
-  // macOS gives the menu only the keys the page leaves, and the page takes these. Should a key
-  // reach both anyway, the item doesn't run a second time.
-  useEffect(() => {
-    if (platform !== "macos") return;
-    const onKey = (e: KeyboardEvent) => {
-      const action = keyAction(e);
-      if (action) lastKey = { action, at: performance.now() };
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [platform]);
-
   // The backend has already brought the window back.
   useBackendEvent("app-menu://action", ({ action }) => {
-    if (lastKey?.action === action && performance.now() - lastKey.at < ECHO_MS) return;
+    const command = COMMANDS[action] ?? (ZOOMS[action] && `zoom:${ZOOMS[action]}`);
+    if (command && isEcho(command, "menu")) return;
     void import("./menuActions")
       .then(({ runAppMenuAction }) => runAppMenuAction(action))
       .catch((e: unknown) => console.error("menu action failed", e));

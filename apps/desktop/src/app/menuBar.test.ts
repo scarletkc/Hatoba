@@ -5,7 +5,7 @@ import type { AppMenuEntry } from "@/ipc/types";
 vi.mock("./store", () => ({ useApp: Object.assign(() => null, { getState: () => ({}) }) }));
 vi.mock("./sidebarLayout", () => ({ useSidebarShown: () => true }));
 
-import { keyAction, menuBar, type MenuBarState } from "./menuBar";
+import { menuBar, type MenuBarState } from "./menuBar";
 
 const UNLOCKED: MenuBarState = {
   unlocked: true,
@@ -60,9 +60,9 @@ describe("menuBar", () => {
     ).toBe(false);
   });
 
-  it("leaves only Close Window and Report a Problem on while locked", () => {
+  it("leaves on while locked only what works there", () => {
     const on = actions({ ...UNLOCKED, unlocked: false }).filter((e) => e.enabled);
-    expect(on.map((e) => e.action)).toEqual(["close_window", "report"]);
+    expect(on.map((e) => e.action)).toEqual(["close_window", "zoom_in", "zoom_out", "zoom_reset", "report"]);
   });
 
   it("turns off what has nothing to act on", () => {
@@ -74,15 +74,6 @@ describe("menuBar", () => {
       back: false,
       forward: true,
     });
-  });
-
-  it("knows which item a key of Hatoba's stands for", () => {
-    const key = (init: KeyboardEventInit) => keyAction(new KeyboardEvent("keydown", init));
-    expect(key({ key: "l", code: "KeyL", metaKey: true })).toBe("lock");
-    expect(key({ key: "s", code: "KeyS", metaKey: true, ctrlKey: true })).toBe("sidebar");
-    expect(key({ key: "=", code: "Equal", metaKey: true })).toBe("zoom_in");
-    expect(key({ key: "Tab", code: "Tab", ctrlKey: true, shiftKey: true })).toBe("prev_tab");
-    expect(key({ key: "c", code: "KeyC", metaKey: true })).toBeNull();
   });
 
   it("follows the interface's language", () => {

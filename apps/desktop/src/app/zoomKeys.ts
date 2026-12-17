@@ -8,6 +8,7 @@ import type { Platform } from "@/lib/platform";
 import { ZOOM_STEPS } from "@/lib/zoom";
 import { defaultTerminalSettings, FONT_SIZE_MAX, FONT_SIZE_MIN, useTermSettings } from "@/session/theme";
 import { errorMessage } from "./errors";
+import { isEcho } from "./keyEcho";
 import { matchZoom, type ZoomAction } from "./shortcuts";
 import { useApp } from "./store";
 import { showZoomHud } from "./ZoomHud";
@@ -121,7 +122,7 @@ export function useZoomKeys(platform: Platform) {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      zoomAt(action, focusOwner(document.activeElement), platform);
+      if (!isEcho(`zoom:${action}`, "key")) zoomAt(action, focusOwner(document.activeElement), platform);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

@@ -8,16 +8,16 @@ import { useApp } from "./store";
 import { offerInstall, useUpdate } from "./update";
 import { zoomAt } from "./zoomKeys";
 
-/** What the title row's menu and the macOS menu bar run. Only Report a Problem works while locked. */
+/** What the title row's menu and the macOS menu bar run. Report a Problem and zoom work while locked, as their keys do. */
 export function runAppMenuAction(action: AppMenuAction) {
   const app = useApp.getState();
   if (action === "report") return void openExternal(bugReportUrl(app.info));
-  if (app.phase !== "unlocked") return;
-  const command = COMMANDS[action];
-  if (command) return runCommand(command);
   const zoom = ZOOMS[action];
   // The menu has handed the focus back by now, and the menu bar never takes it.
   if (zoom) return zoomAt(zoom, focusOwner(document.activeElement), app.info.platform);
+  if (app.phase !== "unlocked") return;
+  const command = COMMANDS[action];
+  if (command) return runCommand(command);
   switch (action) {
     case "about":
       app.openSettings(true, "about");
