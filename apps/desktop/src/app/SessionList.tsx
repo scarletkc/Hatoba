@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
-import { Icon, Menu, type MenuEntry } from "@hatoba/ui";
+import { Icon, Menu, Tooltip, type MenuEntry } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { motion } from "@/lib/motion";
@@ -154,17 +154,17 @@ export function SessionList({
     <div className={s.sessions}>
       <div className={s.header}>
         <span className={s.heading}>{t("sidebar.sessions")}</span>
-        <button
-          type="button"
-          className={s.add}
-          title={t("sidebar.newSession")}
-          aria-label={t("sidebar.newSession")}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen("add")}
-          onClick={openMenu("add")}
-        >
-          <Icon name="plus" />
-        </button>
+        <Tooltip label={t("sidebar.newSession")}>
+          <button
+            type="button"
+            className={s.add}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen("add")}
+            onClick={openMenu("add")}
+          >
+            <Icon name="plus" />
+          </button>
+        </Tooltip>
       </div>
       <div ref={scroller} className={s.scroller}>
         {tabs.length === 0 ? (
@@ -222,19 +222,19 @@ export function SessionList({
                     {number !== undefined && <span className={s.number}>{number}</span>}
                   </span>
                   <AiActivity slotId={tab.id} />
-                  <span
-                    role="button"
-                    tabIndex={-1}
-                    aria-label={t("tabs.close")}
-                    title={t("tabs.close")}
-                    className={s.close}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void closeSessionTab(tab.id);
-                    }}
-                  >
-                    <Icon name="x" />
-                  </span>
+                  <Tooltip label={t("tabs.close")}>
+                    <span
+                      role="button"
+                      tabIndex={-1}
+                      className={s.close}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void closeSessionTab(tab.id);
+                      }}
+                    >
+                      <Icon name="x" />
+                    </span>
+                  </Tooltip>
                 </button>
               );
             })}

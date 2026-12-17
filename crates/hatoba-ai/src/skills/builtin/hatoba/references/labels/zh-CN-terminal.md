@@ -30,11 +30,11 @@ The labels that these files name in English, as the interface shows them in Simp
 | Disconnected | 已断开 |
 | via | 经由 |
 | Show Resource Usage | 显示资源占用 |
-| Find in terminal | 在终端中查找 |
+| Find in Terminal | 在终端中查找 |
 | Port Forwarding | 端口转发 |
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | 显示或隐藏 SFTP 文件面板 |
-| More actions | 更多操作 |
+| More Actions | 更多操作 |
 
 ### Resource usage
 
@@ -72,9 +72,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Paste multiple lines? | 粘贴多行内容？ |
 | Find | 查找 |
 | No results | 无结果 |
-| Previous (Shift+Enter) | 上一个（Shift+Enter） |
-| Next (Enter) | 下一个（Enter） |
-| Close find (Esc) | 关闭查找（Esc） |
+| Previous | 上一个 |
+| Next | 下一个 |
+| Close Find | 关闭查找 |
 | Confirm before pasting multiple lines | 粘贴多行文本前确认 |
 | Terminal | 终端 |
 | Right-Click in Terminal | 终端中的右键 |
@@ -144,13 +144,16 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
-| Upload files | 上传文件 |
-| New folder | 新建文件夹 |
+| Upload Files | 上传文件 |
+| New Folder | 新建文件夹 |
 | Refresh | 刷新 |
-| Parent folder | 上级目录 |
+| Parent Folder | 上级目录 |
 | Name | 名称 |
 | Size | 大小 |
 | Modified | 修改 |
+| Permissions | 权限 |
+| List Density | 列表密度 |
+| Drag to resize, double-click to reset | 拖动调整宽度，双击恢复默认宽度 |
 | This folder is empty | 此文件夹为空 |
 | Loading… | 正在读取… |
 | Can’t read this folder | 无法读取此目录 |
@@ -212,7 +215,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Transfers | 传输 |
-| Cancel transfer | 取消传输 |
+| Cancel Transfer | 取消传输 |
 | Dismiss | 清除 |
 | Waiting | 等待中 |
 | Cancelled | 已取消 |

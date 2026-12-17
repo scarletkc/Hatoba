@@ -30,11 +30,11 @@ The labels that these files name in English, as the interface shows them in Trad
 | Disconnected | 已中斷連線 |
 | via | 經由 |
 | Show Resource Usage | 顯示資源使用量 |
-| Find in terminal | 在終端機中尋找 |
+| Find in Terminal | 在終端機中尋找 |
 | Port Forwarding | 連接埠轉送 |
 | SFTP | SFTP |
 | Show or hide the SFTP file panel | 顯示或隱藏 SFTP 檔案面板 |
-| More actions | 更多動作 |
+| More Actions | 更多動作 |
 
 ### Resource usage
 
@@ -72,9 +72,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Paste multiple lines? | 貼上多行內容？ |
 | Find | 尋找 |
 | No results | 無結果 |
-| Previous (Shift+Enter) | 上一個（Shift+Enter） |
-| Next (Enter) | 下一個（Enter） |
-| Close find (Esc) | 關閉尋找（Esc） |
+| Previous | 上一個 |
+| Next | 下一個 |
+| Close Find | 關閉尋找 |
 | Confirm before pasting multiple lines | 貼上多行文字前確認 |
 | Terminal | 終端機 |
 | Right-Click in Terminal | 終端機中的右鍵 |
@@ -144,13 +144,16 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| Upload files | 上傳檔案 |
-| New folder | 新增資料夾 |
+| Upload Files | 上傳檔案 |
+| New Folder | 新增資料夾 |
 | Refresh | 重新整理 |
-| Parent folder | 上層目錄 |
+| Parent Folder | 上層目錄 |
 | Name | 名稱 |
 | Size | 大小 |
 | Modified | 修改 |
+| Permissions | 權限 |
+| List Density | 清單密度 |
+| Drag to resize, double-click to reset | 拖曳調整寬度，按兩下還原預設寬度 |
 | This folder is empty | 此資料夾是空的 |
 | Loading… | 正在讀取… |
 | Can’t read this folder | 無法讀取此目錄 |
@@ -212,7 +215,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Transfers | 傳輸 |
-| Cancel transfer | 取消傳輸 |
+| Cancel Transfer | 取消傳輸 |
 | Dismiss | 清除 |
 | Waiting | 等待中 |
 | Cancelled | 已取消 |

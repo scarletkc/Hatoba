@@ -10,7 +10,7 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react";
-import { Icon, LinkButton, Menu, confirm, isImeEvent, toast, useMenu, type MenuEntry } from "@hatoba/ui";
+import { Icon, LinkButton, Menu, Tooltip, confirm, isImeEvent, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT, type MessageKey } from "@/i18n";
 import type { AiConversationView, AiEffort, AiModelRef, AiPermissionMode } from "@/ipc/types";
@@ -103,6 +103,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   const queued = slot.queued;
   const sideKey = shortcutLabel(platform, "Alt+Enter", "⌥↩");
   const sendKey = shortcutLabel(platform, "Ctrl+Enter", "⌘↩");
+  const enterKey = shortcutLabel(platform, "Enter", "↩");
   useTerminalSelection(slotId);
 
   useEffect(() => {
@@ -445,38 +446,41 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
             openRef={openModels}
           />
           {slot.conversationId && (
-            <button
-              type="button"
-              className={s.side}
-              title={t("ai.side.askHint", { key: sideKey })}
-              aria-label={t("ai.side.ask")}
-              disabled={!canSide || resolving || menu.busy}
-              onClick={() => void submit("side")}
-            >
-              <Icon name="chat-teardrop-dots" size={16} />
-            </button>
+            <Tooltip label={t("ai.side.askHint")} shortcut={sideKey}>
+              <button
+                type="button"
+                className={s.side}
+                aria-label={t("ai.side.ask")}
+                disabled={!canSide || resolving || menu.busy}
+                onClick={() => void submit("side")}
+              >
+                <Icon name="chat-teardrop-dots" size={16} />
+              </button>
+            </Tooltip>
           )}
           {busy ? (
-            <button
-              type="button"
-              className={cx(s.send, s.stop)}
-              title={queued ? t("ai.stopAndSend") : t("ai.stopHint")}
-              aria-label={t("ai.stop")}
-              onClick={() => void stopTurn(slotId)}
-            >
-              <Icon name="stop" fill size={12} />
-            </button>
+            <Tooltip label={queued ? t("ai.stopAndSend") : t("ai.stop")} shortcut="Esc">
+              <button
+                type="button"
+                className={cx(s.send, s.stop)}
+                aria-label={t("ai.stop")}
+                onClick={() => void stopTurn(slotId)}
+              >
+                <Icon name="stop" fill size={12} />
+              </button>
+            </Tooltip>
           ) : (
-            <button
-              type="button"
-              className={s.send}
-              title={blocked ? t("ai.fit.blocked") : t("ai.send")}
-              aria-label={t("ai.send")}
-              disabled={!canSend || resolving || menu.busy}
-              onClick={() => void submit("enter")}
-            >
-              <Icon name="arrow-up" size={14} />
-            </button>
+            <Tooltip label={blocked ? t("ai.fit.blocked") : t("ai.send")} shortcut={blocked ? undefined : enterKey}>
+              <button
+                type="button"
+                className={s.send}
+                aria-label={t("ai.send")}
+                disabled={!canSend || resolving || menu.busy}
+                onClick={() => void submit("enter")}
+              >
+                <Icon name="arrow-up" size={14} />
+              </button>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -505,24 +509,21 @@ function QueuedCard({ slotId, queued }: { slotId: string; queued: QueuedMessage 
         <LinkButton className={s.queuedEdit} title={t("ai.queued.editHint")} onClick={() => editQueued(slotId)}>
           {t("ai.queued.edit")}
         </LinkButton>
-        <button
-          type="button"
-          className={s.queuedAction}
-          title={t("ai.stopAndSend")}
-          aria-label={t("ai.queued.sendNow")}
-          onClick={() => void stopTurn(slotId)}
-        >
-          <Icon name="arrow-up" size={12} />
-        </button>
-        <button
-          type="button"
-          className={s.queuedAction}
-          title={t("ai.queued.remove")}
-          aria-label={t("ai.queued.remove")}
-          onClick={() => discardQueued(slotId)}
-        >
-          <Icon name="x" size={12} />
-        </button>
+        <Tooltip label={t("ai.stopAndSend")} shortcut="Esc">
+          <button
+            type="button"
+            className={s.queuedAction}
+            aria-label={t("ai.queued.sendNow")}
+            onClick={() => void stopTurn(slotId)}
+          >
+            <Icon name="arrow-up" size={12} />
+          </button>
+        </Tooltip>
+        <Tooltip label={t("ai.queued.remove")}>
+          <button type="button" className={s.queuedAction} onClick={() => discardQueued(slotId)}>
+            <Icon name="x" size={12} />
+          </button>
+        </Tooltip>
       </div>
       <QueuedAttachments attachments={messageAttachments(queued)} onRemove={(a) => removeQueuedAttachment(slotId, a)} />
       <div className={s.queuedText}>{queued.typed}</div>
@@ -599,25 +600,26 @@ const ModelPicker = memo(function ModelPicker({
   const fit = useModelFit(ref, fullRef, nameRef, name, level);
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.model, fit === "icon" && s.modelIconOnly)}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
-        aria-label={current ? `${t("ai.model")}: ${title}` : t("ai.model")}
-        title={title}
-        disabled={entries.length === 0}
-        onClick={() => ref.current && menu.openBelow(ref.current, true)}
-      >
-        <Icon name="cube" size={14} className={s.modelIcon} />
-        {fit !== "icon" && <span className={s.modelName}>{name}</span>}
-        {fit === "full" && level && <span className={s.modelEffort}>{level}</span>}
-        {fit !== "icon" && <Icon name="caret-down" size={10} className={s.modelIcon} />}
-        {/* Hidden copies at their full width, which tell how much of the button fits. */}
-        <ModelLabel ref={fullRef} name={name} level={level} />
-        <ModelLabel ref={nameRef} name={name} level={null} />
-      </button>
+      <Tooltip label={title}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.model, fit === "icon" && s.modelIconOnly)}
+          aria-haspopup="menu"
+          aria-expanded={!!menu.anchor}
+          aria-label={current ? `${t("ai.model")}: ${title}` : t("ai.model")}
+          disabled={entries.length === 0}
+          onClick={() => ref.current && menu.openBelow(ref.current, true)}
+        >
+          <Icon name="cube" size={14} className={s.modelIcon} />
+          {fit !== "icon" && <span className={s.modelName}>{name}</span>}
+          {fit === "full" && level && <span className={s.modelEffort}>{level}</span>}
+          {fit !== "icon" && <Icon name="caret-down" size={10} className={s.modelIcon} />}
+          {/* Hidden copies at their full width, which tell how much of the button fits. */}
+          <ModelLabel ref={fullRef} name={name} level={level} />
+          <ModelLabel ref={nameRef} name={name} level={null} />
+        </button>
+      </Tooltip>
       {menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={220} />}
     </>
   );
@@ -673,19 +675,19 @@ function ModeButton({ slotId, mode }: { slotId: string; mode: AiPermissionMode }
     );
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.mode, mode === "auto" && s.modeAuto, mode === "bypass" && s.modeBypass)}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
-        aria-label={`${t("ai.mode")}: ${label}`}
-        title={`${t("ai.mode")}: ${label}`}
-        onClick={() => ref.current && menu.openBelow(ref.current)}
-      >
-        <Icon name={MODE_ICON[mode]} size={14} />
-        {short && <span>{short}</span>}
-      </button>
+      <Tooltip label={`${t("ai.mode")}: ${label}`}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.mode, mode === "auto" && s.modeAuto, mode === "bypass" && s.modeBypass)}
+          aria-haspopup="menu"
+          aria-expanded={!!menu.anchor}
+          onClick={() => ref.current && menu.openBelow(ref.current)}
+        >
+          <Icon name={MODE_ICON[mode]} size={14} />
+          {short && <span>{short}</span>}
+        </button>
+      </Tooltip>
       {menu.anchor && <Menu anchor={menu.anchor} onClose={menu.close} minWidth={230} entries={entries} />}
     </>
   );
@@ -798,18 +800,19 @@ const ContextMeter = memo(function ContextMeter({
           {t("ai.compact")}
         </LinkButton>
       )}
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.meter, m.warn && s.meterWarn, full && s.meterFull)}
-        title={title}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
-        aria-label={`${t("ai.meter")}: ${summary}`}
-        onClick={() => ref.current && menu.openBelow(ref.current, true)}
-      >
-        {m.ratio !== null ? <Ring ratio={m.ratio} /> : <span>{`${approx}${formatTokens(m.tokens)}`}</span>}
-      </button>
+      <Tooltip label={title}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.meter, m.warn && s.meterWarn, full && s.meterFull)}
+          aria-haspopup="menu"
+          aria-expanded={!!menu.anchor}
+          aria-label={`${t("ai.meter")}: ${summary}`}
+          onClick={() => ref.current && menu.openBelow(ref.current, true)}
+        >
+          {m.ratio !== null ? <Ring ratio={m.ratio} /> : <span>{`${approx}${formatTokens(m.tokens)}`}</span>}
+        </button>
+      </Tooltip>
       {menu.anchor && (
         <Menu
           anchor={menu.anchor}

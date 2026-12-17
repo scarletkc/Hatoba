@@ -11,13 +11,6 @@ export function parentPath(path: string): string {
   return trimmed.slice(0, i);
 }
 
-export function splitLastSegment(path: string): [string, string] {
-  if (path === "/") return ["", "/"];
-  const trimmed = path.replace(/\/+$/, "");
-  const i = trimmed.lastIndexOf("/");
-  return [trimmed.slice(0, i + 1), trimmed.slice(i + 1)];
-}
-
 export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }

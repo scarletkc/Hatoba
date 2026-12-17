@@ -7,6 +7,7 @@ import {
   LinkButton,
   SearchField,
   StatusLine,
+  Tooltip,
   confirm,
   isImeEvent,
   useMenu,
@@ -256,16 +257,12 @@ function Activity({ id }: { id: string }) {
   const t = useT();
   const activity = useAi((st) => conversationActivity(st, id));
   if (activity === "idle") return null;
-  const label = t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning");
   return (
-    <span
-      className={cx(s.activity, activity === "waiting" ? s.activityWaiting : s.activityRunning)}
-      title={label}
-      aria-label={label}
-      role="img"
-    >
-      <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} size={12} />
-    </span>
+    <Tooltip label={t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning")}>
+      <span className={cx(s.activity, activity === "waiting" ? s.activityWaiting : s.activityRunning)} role="img">
+        <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} size={12} />
+      </span>
+    </Tooltip>
   );
 }
 

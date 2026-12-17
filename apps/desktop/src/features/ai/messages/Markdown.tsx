@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { DisclosureCaret, Icon, controlStyles, toast } from "@hatoba/ui";
+import { DisclosureCaret, Icon, Tooltip, controlStyles, toast } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
@@ -180,15 +180,11 @@ const CodeBlock = memo(function CodeBlock({
           fallback
         )}
       </pre>
-      <button
-        type="button"
-        className={s.copy}
-        title={t(copied ? "btn.copied" : "btn.copy")}
-        aria-label={t("btn.copy")}
-        onClick={() => void copy()}
-      >
-        <Icon name={copied ? "check" : "copy"} size={14} />
-      </button>
+      <Tooltip label={t(copied ? "btn.copied" : "btn.copy")}>
+        <button type="button" className={s.copy} aria-label={t("btn.copy")} onClick={() => void copy()}>
+          <Icon name={copied ? "check" : "copy"} size={14} />
+        </button>
+      </Tooltip>
     </div>
   );
 });

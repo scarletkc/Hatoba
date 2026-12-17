@@ -300,7 +300,7 @@ export function createAiSeed(ctx: AiMockCtx) {
             at(4 * MIN),
             type.id,
             "error",
-            "The terminal tab disconnected while waiting. Output before that:\n\ndocker system prune -af\nDeleted Containers:",
+            "The session disconnected while waiting. Output before that:\n\ndocker system prune -af\nDeleted Containers:",
           ),
           result(at(5 * MIN), fetch.id, "cancelled", "The call was cancelled before it ran."),
           result(at(5 * MIN), mcp.id, "error", "No running MCP server offers the tool mcp__github__create_issue."),
