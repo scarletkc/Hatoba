@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Tooltip } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { api, isTauri } from "@/ipc/api";
 import { cx } from "@/lib/cx";
@@ -41,38 +42,39 @@ export function WindowControls() {
 
   return (
     <div className={cx(s.caption, !focused && s.captionInactive)}>
-      <button
-        type="button"
-        className={s.captionButton}
-        title={t("window.minimize")}
-        aria-label={t("window.minimize")}
-        onClick={() => void currentWindow().then((w) => w?.minimize())}
-      >
-        {glyph(s.glyphMin)}
-      </button>
-      <button
-        type="button"
-        className={s.captionButton}
-        title={maximized ? t("window.restore") : t("window.maximize")}
-        aria-label={maximized ? t("window.restore") : t("window.maximize")}
-        onClick={() => void currentWindow().then((w) => w?.toggleMaximize())}
-        onMouseEnter={() => {
-          if (platform !== "windows") return;
-          snapTimer.current = window.setTimeout(() => void api.window_snap_overlay().catch(() => {}), 650);
-        }}
-        onMouseLeave={() => window.clearTimeout(snapTimer.current)}
-      >
-        {maximized ? glyph(s.glyphRestore) : glyph(s.glyphMax)}
-      </button>
-      <button
-        type="button"
-        className={cx(s.captionButton, s.captionClose)}
-        title={t("window.close")}
-        aria-label={t("window.close")}
-        onClick={() => void currentWindow().then((w) => w?.close())}
-      >
-        {glyph(s.glyphClose)}
-      </button>
+      <Tooltip label={t("window.minimize")}>
+        <button
+          type="button"
+          className={s.captionButton}
+          onClick={() => void currentWindow().then((w) => w?.minimize())}
+        >
+          {glyph(s.glyphMin)}
+        </button>
+      </Tooltip>
+      {/* On Windows the Snap Layouts flyout opens there instead, as on native windows. */}
+      <Tooltip label={maximized ? t("window.restore") : t("window.maximize")} disabled={platform === "windows"}>
+        <button
+          type="button"
+          className={s.captionButton}
+          onClick={() => void currentWindow().then((w) => w?.toggleMaximize())}
+          onMouseEnter={() => {
+            if (platform !== "windows") return;
+            snapTimer.current = window.setTimeout(() => void api.window_snap_overlay().catch(() => {}), 650);
+          }}
+          onMouseLeave={() => window.clearTimeout(snapTimer.current)}
+        >
+          {maximized ? glyph(s.glyphRestore) : glyph(s.glyphMax)}
+        </button>
+      </Tooltip>
+      <Tooltip label={t("window.close")}>
+        <button
+          type="button"
+          className={cx(s.captionButton, s.captionClose)}
+          onClick={() => void currentWindow().then((w) => w?.close())}
+        >
+          {glyph(s.glyphClose)}
+        </button>
+      </Tooltip>
     </div>
   );
 }

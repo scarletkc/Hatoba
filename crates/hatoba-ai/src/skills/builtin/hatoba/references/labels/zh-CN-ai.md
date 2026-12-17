@@ -27,9 +27,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Model | 模型 |
 | Thinking Level | 思考程度 |
 | Compact | 压缩 |
-| Send (Enter) | 发送（Enter） |
+| Send | 发送 |
 | Stop | 停止 |
-| Stop and Send the Queued Message (Esc) | 停止并发送排队的消息（Esc） |
+| Stop and Send the Queued Message | 停止并发送排队的消息 |
 | Queued: sends when the turn ends | 排队中，当前任务结束后发送 |
 | Edit | 编辑 |
 | Remove the Queued Message | 删除排队的消息 |

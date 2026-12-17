@@ -16,6 +16,7 @@ import {
   Spinner,
   StatusLine,
   Switch,
+  Tooltip,
   overlayStyles,
   useExitAnimation,
   useOverlaysLocked,
@@ -77,20 +78,20 @@ export function AddButton({
 
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.button, anchor && s.buttonOpen)}
-        aria-haspopup="dialog"
-        aria-expanded={!!anchor}
-        aria-label={label}
-        title={label}
-        data-add-trigger
-        onClick={toggle}
-      >
-        <Icon name="plus" size={14} />
-        {failed && <span className={s.failedDot} />}
-      </button>
+      <Tooltip label={label}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.button, anchor && s.buttonOpen)}
+          aria-haspopup="dialog"
+          aria-expanded={!!anchor}
+          data-add-trigger
+          onClick={toggle}
+        >
+          <Icon name="plus" size={14} />
+          {failed && <span className={s.failedDot} />}
+        </button>
+      </Tooltip>
       {anchor && (
         <Popover
           anchor={anchor}

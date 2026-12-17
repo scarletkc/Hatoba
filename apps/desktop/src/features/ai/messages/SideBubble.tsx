@@ -27,6 +27,7 @@ export function SideBubble({ slotId, q }: { slotId: string; q: SideQuestion }) {
           <IconButton
             icon="stop"
             label={t("ai.side.stop")}
+            shortcut="Esc"
             size={14}
             className={s.messageAction}
             onClick={() => stopSideQuestion(slotId)}

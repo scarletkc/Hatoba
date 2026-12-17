@@ -72,9 +72,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Paste multiple lines? | 粘贴多行内容？ |
 | Find | 查找 |
 | No results | 无结果 |
-| Previous (Shift+Enter) | 上一个（Shift+Enter） |
-| Next (Enter) | 下一个（Enter） |
-| Close find (Esc) | 关闭查找（Esc） |
+| Previous | 上一个 |
+| Next | 下一个 |
+| Close Find | 关闭查找 |
 | Confirm before pasting multiple lines | 粘贴多行文本前确认 |
 | Terminal | 终端 |
 | Right-Click in Terminal | 终端中的右键 |

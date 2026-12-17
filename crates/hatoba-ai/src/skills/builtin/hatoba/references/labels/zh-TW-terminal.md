@@ -72,9 +72,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Paste multiple lines? | 貼上多行內容？ |
 | Find | 尋找 |
 | No results | 無結果 |
-| Previous (Shift+Enter) | 上一個（Shift+Enter） |
-| Next (Enter) | 下一個（Enter） |
-| Close find (Esc) | 關閉尋找（Esc） |
+| Previous | 上一個 |
+| Next | 下一個 |
+| Close Find | 關閉尋找 |
 | Confirm before pasting multiple lines | 貼上多行文字前確認 |
 | Terminal | 終端機 |
 | Right-Click in Terminal | 終端機中的右鍵 |

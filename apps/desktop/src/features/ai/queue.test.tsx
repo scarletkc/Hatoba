@@ -493,7 +493,6 @@ describe("the input area", () => {
     patchSlot(HOME_SLOT, { draft: "still typing" });
     render();
     const now = document.querySelector<HTMLButtonElement>('button[aria-label="Send Now"]')!;
-    expect(now.title).toBe("Stop and Send the Queued Message (Esc)");
     await act(async () => now.click());
     expect(ipc.stop).toHaveBeenCalledWith("c1");
 

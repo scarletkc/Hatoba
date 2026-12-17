@@ -99,9 +99,9 @@ export default defineMessages({
     "terminal.hostMissing": "找不到这台主机，它可能已被删除。",
 
     "terminal.find.placeholder": "查找",
-    "terminal.find.prev": "上一个（Shift+Enter）",
-    "terminal.find.next": "下一个（Enter）",
-    "terminal.find.close": "关闭查找（Esc）",
+    "terminal.find.prev": "上一个",
+    "terminal.find.next": "下一个",
+    "terminal.find.close": "关闭查找",
     "terminal.find.none": "无结果",
     "terminal.find.count": "{i}/{n}",
 
@@ -324,9 +324,9 @@ export default defineMessages({
     "terminal.hostMissing": "This host no longer exists. It may have been deleted.",
 
     "terminal.find.placeholder": "Find",
-    "terminal.find.prev": "Previous (Shift+Enter)",
-    "terminal.find.next": "Next (Enter)",
-    "terminal.find.close": "Close find (Esc)",
+    "terminal.find.prev": "Previous",
+    "terminal.find.next": "Next",
+    "terminal.find.close": "Close Find",
     "terminal.find.none": "No results",
     "terminal.find.count": "{i}/{n}",
 
@@ -559,9 +559,9 @@ export default defineMessages({
     "terminal.hostMissing": "このホストは見つかりません。削除された可能性があります。",
 
     "terminal.find.placeholder": "検索",
-    "terminal.find.prev": "前へ（Shift+Enter）",
-    "terminal.find.next": "次へ（Enter）",
-    "terminal.find.close": "検索を閉じる（Esc）",
+    "terminal.find.prev": "前へ",
+    "terminal.find.next": "次へ",
+    "terminal.find.close": "検索を閉じる",
     "terminal.find.none": "一致なし",
     "terminal.find.count": "{i}/{n}",
 
@@ -785,9 +785,9 @@ export default defineMessages({
     "terminal.hostMissing": "找不到這台主機，它可能已被刪除。",
 
     "terminal.find.placeholder": "尋找",
-    "terminal.find.prev": "上一個（Shift+Enter）",
-    "terminal.find.next": "下一個（Enter）",
-    "terminal.find.close": "關閉尋找（Esc）",
+    "terminal.find.prev": "上一個",
+    "terminal.find.next": "下一個",
+    "terminal.find.close": "關閉尋找",
     "terminal.find.none": "無結果",
     "terminal.find.count": "{i}/{n}",
 
