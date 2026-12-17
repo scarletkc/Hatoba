@@ -22,6 +22,7 @@ import {
   useMenu,
   type MenuEntry,
 } from "@hatoba/ui";
+import { reuseByKey } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { formatBytes, formatDate, useT } from "@/i18n";
@@ -48,34 +49,6 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 
 function sortEntries(list: FileEntry[]): FileEntry[] {
   return [...list].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || collator.compare(a.name, b.name));
-}
-
-function sameEntry(a: FileEntry, b: FileEntry): boolean {
-  return (
-    a.path === b.path &&
-    a.name === b.name &&
-    a.is_dir === b.is_dir &&
-    a.size === b.size &&
-    a.modified === b.modified &&
-    a.permissions === b.permissions
-  );
-}
-
-/** Keeps unchanged `FileEntry` references (and the array itself when identical) so `FileRow` stays memoized. */
-function reuseEntries(prev: FileEntry[], next: FileEntry[]): FileEntry[] {
-  if (prev.length === 0) return next.length === 0 ? prev : next;
-  const old = new Map(prev.map((e) => [e.path, e]));
-  let same = prev.length === next.length;
-  const merged = next.map((e, i) => {
-    const before = old.get(e.path);
-    if (before && sameEntry(before, e)) {
-      if (prev[i] !== before) same = false;
-      return before;
-    }
-    same = false;
-    return e;
-  });
-  return same ? prev : merged;
 }
 
 const PANEL_DEFAULT_WIDTH = 360;
@@ -193,7 +166,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         listed(dir, list, previous) {
           setCwd(dir);
           const sorted = sortEntries(list);
-          setEntries((prev) => reuseEntries(prev, sorted));
+          setEntries((prev) => reuseByKey(prev, sorted, (e) => e.path));
           if (previous === dir) {
             const listed = new Set(list.map((entry) => entry.path));
             const moved = follow.current;
