@@ -21,7 +21,7 @@ import { goBack, goForward } from "./history";
 import { useLaunches } from "./launch";
 import { LoadFailed } from "./LoadFailed";
 import { useShortcuts, type ShortcutAction } from "./shortcuts";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, focusOutOfSidebar } from "./Sidebar";
 import { toggleSidebar, useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
 import { StarPrompt } from "./StarPrompt";
 import { useApp, type Page } from "./store";
@@ -159,6 +159,7 @@ function Main() {
         toggleAiPanel();
         break;
       case "sidebar":
+        focusOutOfSidebar();
         toggleSidebar();
         break;
       case "back":

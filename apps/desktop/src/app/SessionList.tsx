@@ -28,7 +28,7 @@ export function sameTitleNumbers(tabs: { id: string; title: string }[], opened: 
 const openedAt = new Map<string, number>();
 let openedCount = 0;
 
-function openOrder(tabs: SessionTab[]): Map<string, number> {
+export function openOrder(tabs: SessionTab[]): Map<string, number> {
   for (const tab of tabs) if (!openedAt.has(tab.id)) openedAt.set(tab.id, openedCount++);
   for (const id of openedAt.keys()) if (!tabs.some((tab) => tab.id === id)) openedAt.delete(id);
   return openedAt;

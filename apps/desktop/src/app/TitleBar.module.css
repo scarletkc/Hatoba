@@ -62,6 +62,12 @@
   text-overflow: ellipsis;
 }
 
+/* As the session's row shows it. */
+.number {
+  font-weight: 400;
+  color: var(--fg3);
+}
+
 /* The AI panel toggle. */
 .aiButton {
   position: relative;

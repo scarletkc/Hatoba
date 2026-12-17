@@ -4,6 +4,7 @@ import { AiPanelButton } from "@/features/ai/AiPanelButton";
 import { useT } from "@/i18n";
 import { shortcutLabel } from "@/lib/platform";
 import { canGoBack, canGoForward, goBack, goForward, useHistory } from "./history";
+import { openOrder, sameTitleNumbers } from "./SessionList";
 import { leavePeek, peekFromToggle, toggleSidebar, useSidebar, useSidebarMode } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
@@ -80,14 +81,17 @@ export function TitleBar() {
   );
 }
 
-/** The session on show. A page has a heading of its own, which the title row would only repeat. */
+/**
+ * The session on show, with the number its row has when sessions share a title. A page has a heading of
+ * its own, which the title row would only repeat.
+ */
 function ViewTitle() {
-  const session = useTabs((st) =>
-    st.active === "home" ? null : (st.tabs.find((tab) => tab.id === st.active)?.title ?? null),
-  );
+  const session = useTabs((st) => st.tabs.find((tab) => tab.id === st.active));
+  const number = useTabs((st) => (session ? sameTitleNumbers(st.tabs, openOrder(st.tabs)).get(session.id) : undefined));
   return (
     <div className={s.title} data-tauri-drag-region>
-      {session}
+      {session?.title}
+      {number && <span className={s.number}> {number}</span>}
     </div>
   );
 }

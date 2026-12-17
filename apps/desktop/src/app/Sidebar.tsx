@@ -61,6 +61,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
     // In front of a session, its own page's row goes back to the page as it was left, editor and group included.
     if (onPages || key !== current) useApp.getState().navigate(target);
     useTabs.getState().activate("home");
+    if (mode === "overlay") focusOutOfSidebar();
     closeSidebarOverlay();
   };
   const selected = (key: Key) => onPages && current === key;
@@ -82,6 +83,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
   return (
     <nav
       ref={root}
+      data-sidebar=""
       className={cx(st.sidebar, mode === "overlay" ? st.overlay : st.inline)}
       aria-label="Hatoba"
       onPointerEnter={holdPeek}
@@ -125,6 +127,12 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
   );
 }
 
+/** A focused row goes with the sidebar. The toggle, which brings the sidebar back, takes the focus instead. */
+export function focusOutOfSidebar() {
+  if (document.activeElement?.closest("[data-sidebar]"))
+    document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
+}
+
 /** Over the content it closes on Escape or a press anywhere else. */
 function useOverlayDismiss(root: RefObject<HTMLElement | null>, overlay: boolean) {
   useEffect(() => {
@@ -141,12 +149,12 @@ function useOverlayDismiss(root: RefObject<HTMLElement | null>, overlay: boolean
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (document.activeElement?.closest('[role="menu"], [role="dialog"], [role="alertdialog"], [aria-modal="true"]'))
         return;
+      // A peek leaves the focus where it was, so Escape still goes there, as to vi in the terminal.
+      if (useSidebar.getState().peek && !root.current?.contains(document.activeElement)) return;
       e.preventDefault();
       e.stopPropagation();
-      // The focused row goes with the sidebar, which would leave the focus nowhere.
-      const inside = root.current?.contains(document.activeElement);
+      focusOutOfSidebar();
       closeSidebarOverlay();
-      if (inside) document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
     };
     window.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey, true);

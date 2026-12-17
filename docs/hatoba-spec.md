@@ -451,7 +451,7 @@ An upgrade runs the same deployment, with a sign-in or an API token: it requires
 ### 7.1 Connection and authentication
 
 - Host keys are trusted on first use, when the user confirms the fingerprint, or imported from a `known_hosts` file the user picks, which adds only keys of a type not yet saved for that address and port. Each is saved per host, port, and key type as a `known_host` item that syncs, for each ProxyJump hop too. A key of a type not yet saved needs the same confirmation. A changed key of a saved type **blocks the connection** with a warning that shows the previous key, and continues only when the user explicitly updates that type's fingerprint.
-- After a disconnect the tab offers **Reconnect** instead of reconnecting on its own.
+- After a disconnect the session offers **Reconnect** instead of reconnecting on its own.
 - A server that holds the login until the user acts on its message, as Tailscale SSH's check mode does, gets its message shown with its links, and the wait does not count toward the connection timeout, except for connections made without the user.
 - ssh-agent: each hop uses the agent `ssh` would use for it (`IdentityAgent` from `~/.ssh/config`, read as `ssh` reads it except that `Match` and `Include` are not followed, or `SSH_AUTH_SOCK`; on Windows the OpenSSH agent's named pipe). An app started from Finder or a desktop launcher does not inherit the `SSH_AUTH_SOCK` a shell startup file sets, so the login shell's is tried first.
 - Imports from `~/.ssh/config` and other clients read private key files only when the user ticks the option that lists them, and only those files. Saved passwords, keys a client keeps itself, and `ProxyCommand` are not imported, and the import says so.
@@ -475,7 +475,7 @@ An upgrade runs the same deployment, with a sign-in or an API token: it requires
 - **Edit** opens a remote file in an editor on this computer. Scripts, programs, installers, shortcuts, and web pages always open in the platform's text editor, since the system's app for them would run the copy.
 - A save is uploaded once it has stayed unchanged for half a second (editors write in steps) and differs from what the server has. When the remote file's size or modification time changed since the last download or upload, the user chooses to overwrite or discard.
 - The upload goes through a temporary `.part` file that gets the file's owner, group, and permission bits before any content goes in, and then replaces the file, so a script keeps its execute bit and a `chmod` made on the server meanwhile stays. When the `.part` file cannot be made or cannot get the owner and group, the content is written into the file itself, once the open file is checked to be the one the upload compared and not a symlink put in its place. A symlink is resolved when the file opens, so the link stays a link.
-- Nothing uploads behind the lock screen. The local copies are deleted when editing ends, when the tab closes, and when Hatoba quits, and copies a crash left are deleted at the next start.
+- Nothing uploads behind the lock screen. The local copies are deleted when editing ends, when the session closes, and when Hatoba quits, and copies a crash left are deleted at the next start.
 
 ### 7.4 Port forwarding
 
@@ -485,7 +485,7 @@ An upgrade runs the same deployment, with a sign-in or an API token: it requires
 
 ### 7.5 Local terminal
 
-A local terminal tab runs a shell of this computer next to the SSH tabs, so local work needs no second terminal app, and the AI assistant can help with it.
+A local terminal session runs a shell of this computer next to the SSH sessions, so local work needs no second terminal app, and the AI assistant can help with it.
 
 - The shell starts with `TERM=xterm-256color`, `COLORTERM=truecolor`, and `TERM_PROGRAM=Hatoba`. On macOS it is a login shell, as Terminal and VS Code start it, and on macOS and Linux it gets a UTF-8 `LANG` when none is set, since an app started from the Dock or a launcher may have none.
 - WSL distributions are listed without Docker Desktop's and Rancher Desktop's own, as Windows Terminal leaves them out.
@@ -496,7 +496,7 @@ A local terminal tab runs a shell of this computer next to the SSH tabs, so loca
 - Telnet hosts are items of their own (§5.1), and the editor says that Telnet is not encrypted.
 - On port 23 the client opens the option negotiation, as PuTTY does; on another port it waits for the server, as the `telnet` command does, so a service such as SMTP gets no Telnet commands. An option is answered only when its state changes, so negotiation never loops (RFC 854).
 - The saved user name and password are typed only at a matching prompt that ends the output, each once. Typing stops once the password is typed, after the user's own Enter, two minutes after connecting, or on lock, so a later `su`, `enable`, or `sudo` never gets the password. A prompt that comes back after a wrong password is left to the user.
-- The AI assistant has only `read_terminal` and `send_input` in a Telnet tab, as Telnet has no exec channel or file access.
+- The AI assistant has only `read_terminal` and `send_input` in a Telnet session, as Telnet has no exec channel or file access.
 
 ---
 

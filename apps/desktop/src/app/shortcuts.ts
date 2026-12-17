@@ -34,9 +34,10 @@ export function matchShortcut(e: KeyboardEvent, platform: Platform, inTerminal: 
     if (!e.shiftKey) {
       if (key === "[") return "back";
       if (key === "]") return "forward";
-      // Where a layout types brackets with ⌥, by the keys that type them on US English.
-      if (e.code === "BracketLeft") return "back";
-      if (e.code === "BracketRight") return "forward";
+      // Where a layout types brackets with ⌥, by the keys that type them on US English, unless the key
+      // zooms there, as + does on German and = on Dvorak.
+      if (e.code === "BracketLeft" && !matchZoom(e, platform)) return "back";
+      if (e.code === "BracketRight" && !matchZoom(e, platform)) return "forward";
     }
     if (key === "k") return e.shiftKey || !inTerminal ? "search" : null;
     if (key === "t" && !e.shiftKey) return "newTab";
