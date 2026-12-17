@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
+  ContextMenu,
   EmptyState,
   Icon,
   IconButton,
   LinkButton,
-  Menu,
   SearchField,
   StatusLine,
   Tooltip,
@@ -248,7 +248,7 @@ export function History({
           })}
         </div>
       )}
-      {menu.anchor && <Menu anchor={menu.anchor} entries={menuEntries} onClose={menu.close} minWidth={168} />}
+      <ContextMenu menu={menu} entries={menuEntries} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ use std::io::Read;
 use std::path::Path;
 
 use hatoba_core::model::{Item, KeyAlgorithm as CoreAlg, SshKey};
+use hatoba_core::vault::Vault;
 use hatoba_ssh::{KeyAlgorithm as SshAlg, ParsedKey};
 use tauri::{AppHandle, State};
 use zeroize::{Zeroize, Zeroizing};
@@ -92,31 +93,44 @@ fn store_parsed(
             "" => default_key_name(parsed.algorithm).to_owned(),
             n => n.to_owned(),
         };
-        let key = SshKey {
-            name,
-            algorithm: core_algorithm(parsed.algorithm),
-            // OpenSSH text as imported (possibly passphrase-encrypted); the vault encrypts it
-            // again.
-            private_key: parsed.openssh_private.clone(),
-            passphrase: if parsed.encrypted {
-                passphrase.map(Zeroizing::new)
-            } else {
-                None
-            },
-            public_key: parsed.public_openssh.clone(),
-            fingerprint: parsed.fingerprint.clone(),
-            comment: parsed.comment.clone(),
-            created_at: now_ms(),
-            updated_at: 0,
+        let passphrase = if parsed.encrypted {
+            passphrase.map(Zeroizing::new)
+        } else {
+            None
         };
+        // OpenSSH text as imported (possibly passphrase-encrypted); the vault encrypts it again.
+        let key = new_key(name, &parsed, parsed.openssh_private.clone(), passphrase);
         let id = v.put(None, Item::Key(key))?;
-        let saved = v
-            .get(&id)
-            .and_then(Item::as_key)
-            .cloned()
-            .ok_or_else(|| AppError::not_found("key"))?;
-        Ok(key_view(&id, &saved, v))
+        saved_view(v, &id)
     })
+}
+
+/// A key to save, of what `parsed` reads in it, with `private_key` as its OpenSSH text.
+pub(crate) fn new_key(
+    name: String,
+    parsed: &ParsedKey,
+    private_key: Zeroizing<String>,
+    passphrase: Option<Zeroizing<String>>,
+) -> SshKey {
+    SshKey {
+        name,
+        algorithm: core_algorithm(parsed.algorithm),
+        private_key,
+        passphrase,
+        public_key: parsed.public_openssh.clone(),
+        fingerprint: parsed.fingerprint.clone(),
+        comment: parsed.comment.clone(),
+        created_at: now_ms(),
+        updated_at: 0,
+    }
+}
+
+fn saved_view(v: &Vault, id: &str) -> AppResult<KeyView> {
+    let saved = v
+        .get(id)
+        .and_then(Item::as_key)
+        .ok_or_else(|| AppError::not_found("key"))?;
+    Ok(key_view(id, saved, v))
 }
 
 #[tauri::command]
@@ -213,12 +227,7 @@ pub async fn key_rename(app: AppHandle, id: String, name: String) -> AppResult<K
                 .ok_or_else(|| AppError::not_found("key"))?;
             key.name = name.to_owned();
             v.put(Some(&id), Item::Key(key))?;
-            let saved = v
-                .get(&id)
-                .and_then(Item::as_key)
-                .cloned()
-                .ok_or_else(|| AppError::not_found("key"))?;
-            Ok(key_view(&id, &saved, v))
+            saved_view(v, &id)
         })?;
         sync::local_change(&app);
         Ok(view)
@@ -226,6 +235,8 @@ pub async fn key_rename(app: AppHandle, id: String, name: String) -> AppResult<K
     .await
 }
 
+// jscpd:ignore-start
+// Only the frame every vault command has, which group_delete ends with too, matches here.
 /// The UI lists the hosts using the key before calling this; they fall back to "ask".
 #[tauri::command]
 #[specta::specta]
@@ -244,6 +255,7 @@ pub async fn key_delete(app: AppHandle, id: String) -> AppResult<()> {
     })
     .await
 }
+// jscpd:ignore-end
 
 #[tauri::command]
 #[specta::specta]

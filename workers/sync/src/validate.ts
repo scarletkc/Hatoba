@@ -1,4 +1,5 @@
 import type { Context } from "hono";
+import { MAX_KDF_PARAMS_BYTES, MAX_KEY_BLOB_BYTES, SECRET_KEY_BYTES } from "./config";
 import { ApiError } from "./errors";
 import { base64ToBytes, exceedsBytes } from "./util";
 
@@ -86,6 +87,19 @@ export function readKdfParams(obj: JsonObject, key: string, maxBytes: number): s
   }
   if (!isObject(parsed)) throw invalid(key, "must encode a JSON object");
   return value;
+}
+
+/**
+ * What a new master password brings: its KDF salt and parameters, the auth key it derives and the vault key it
+ * protects. They are read in that order, so a 400 names the first invalid one.
+ */
+export function readPasswordFields(obj: JsonObject) {
+  return {
+    kdfSalt: readKdfSalt(obj),
+    kdfParams: readKdfParams(obj, "kdf_params", MAX_KDF_PARAMS_BYTES),
+    authKey: readBase64Secret(obj, "auth_key", SECRET_KEY_BYTES),
+    protectedVaultKey: readString(obj, "protected_vault_key", { maxBytes: MAX_KEY_BLOB_BYTES }),
+  };
 }
 
 export function readDevice(obj: JsonObject, maxNameBytes: number): { deviceId: string; deviceName: string } {

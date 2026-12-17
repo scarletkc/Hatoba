@@ -391,19 +391,27 @@ export class TurnRunner {
 
   private joinsNow(convId: string): (call: AiToolCall) => boolean {
     const mode = callMode(this.mode, getSlot(this.slotId).mode);
-    const saved = useAllowances.getState().list ?? [];
+    const { dialect, allows } = this.allowance(convId);
+    return (call) => {
+      const kind = toolKind(call.name);
+      const args = parseArgs(call.arguments) ?? {};
+      return concurrencySafe(kind, args, dialect) && !mustAsk({ kind, mode, allowed: allows(kind, args) });
+    };
+  }
+
+  /**
+   * What tells now, without waiting, whether a call is allowed: the approvals the user chose for this conversation and
+   * saved on this device, which name the tab's host, and the syntax of the tab's shell.
+   */
+  private allowance(convId: string) {
     const target = this.target();
     const host = target ? hostRefOf(target.tab) : null;
     const dialect = dialectOf(target?.tab.local?.kind);
     const grants = useAi.getState().allowed[convId] ?? [];
-    return (call) => {
-      const kind = toolKind(call.name);
-      const args = parseArgs(call.arguments) ?? {};
-      return (
-        concurrencySafe(kind, args, dialect) &&
-        !mustAsk({ kind, mode, allowed: callAllowed(kind, args, null, grants, saved, host, dialect) })
-      );
-    };
+    const saved = useAllowances.getState().list ?? [];
+    const allows = (kind: ToolKind, args: Record<string, unknown>) =>
+      callAllowed(kind, args, null, grants, saved, host, dialect);
+    return { target, dialect, allows };
   }
 
   private async runAlongside(convId: string, call: AiToolCall, release: () => void) {
@@ -571,17 +579,12 @@ export class TurnRunner {
    */
   private prefetch(convId: string, calls: readonly AiToolCall[]) {
     if (callMode(this.mode, getSlot(this.slotId).mode) !== "auto") return;
-    const target = this.target();
-    const host = target ? hostRefOf(target.tab) : null;
-    const dialect = dialectOf(target?.tab.local?.kind);
-    const grants = useAi.getState().allowed[convId] ?? [];
-    const saved = useAllowances.getState().list ?? [];
+    const { target, dialect, allows } = this.allowance(convId);
     for (const call of calls) {
       const kind = toolKind(call.name);
       if (!PREFETCHED.includes(kind) || this.verdicts.has(call.id) || (needsSession(kind) && !target)) continue;
       const args = parseArgs(call.arguments) ?? {};
-      const allowed = callAllowed(kind, args, null, grants, saved, host, dialect);
-      if (!mustAsk({ kind, mode: "auto", allowed }) || hardRule({ kind, args, dialect })) continue;
+      if (!mustAsk({ kind, mode: "auto", allowed: allows(kind, args) }) || hardRule({ kind, args, dialect })) continue;
       this.verdicts.set(call.id, this.askJudge(convId, call.id, null));
     }
   }

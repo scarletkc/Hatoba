@@ -60,7 +60,7 @@ import { MemorySection } from "./MemorySection";
 import { ProviderDialog } from "./ProviderDialog";
 import { SearchSection } from "./SearchSection";
 import { SkillsSection } from "./SkillsSection";
-import { EmptyBlock, StatusRow } from "./sectionParts";
+import { EmptyBlock, LoadStatus } from "./sectionParts";
 import { Pane, SettingRow, usePrefs } from "./shared";
 import s from "./AiPane.module.css";
 
@@ -172,24 +172,15 @@ export function AiPane() {
           )}
         </div>
         <div className={cx(layoutStyles.group, s.clip)}>
-          {!loaded && !loadError && <StatusRow tone="progress">{t("aiSettings.loading")}</StatusRow>}
-          {!loaded && !!loadError && (
-            <StatusRow
-              tone="error"
-              action={
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setLoadError(null);
-                    reads.refresh();
-                  }}
-                >
-                  {t("btn.retry")}
-                </Button>
-              }
-            >
-              {t("aiSettings.loadFailed")} {aiErrorMessage(t, loadError)}
-            </StatusRow>
+          {!loaded && (
+            <LoadStatus
+              failed={t("aiSettings.loadFailed")}
+              error={loadError}
+              onRetry={() => {
+                setLoadError(null);
+                reads.refresh();
+              }}
+            />
           )}
           {loaded && providers.length === 0 && (
             <EmptyBlock

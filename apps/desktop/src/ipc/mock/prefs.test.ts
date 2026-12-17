@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { PREFS } from "./data";
+import { DEFAULT_PREFS } from "@/app/defaultPrefs";
 import { readStoredPrefs as readPrefs } from "./prefs";
 
 const readStoredPrefs = (json: string | null) => readPrefs(() => json);
 
 describe("readStoredPrefs", () => {
   it("reads stored values as Rust's LocalPrefs::from_stored does", () => {
-    expect(readStoredPrefs(null)).toEqual(PREFS);
-    expect(readStoredPrefs("{not json")).toEqual(PREFS);
+    expect(readStoredPrefs(null)).toEqual(DEFAULT_PREFS);
+    expect(readStoredPrefs("{not json")).toEqual(DEFAULT_PREFS);
     expect(
       readPrefs(() => {
         throw new DOMException("denied", "SecurityError");
       }),
-    ).toEqual(PREFS);
+    ).toEqual(DEFAULT_PREFS);
 
     const prefs = readStoredPrefs(
       JSON.stringify({
@@ -24,7 +24,7 @@ describe("readStoredPrefs", () => {
       }),
     );
     expect(prefs).toEqual({
-      ...PREFS,
+      ...DEFAULT_PREFS,
       language: "ja",
       ai_permission_mode: "auto",
       ai_panel_width: 520,
@@ -45,6 +45,6 @@ describe("readStoredPrefs", () => {
         ai_bypass_confirmed: true,
       }),
     );
-    expect(prefs).toEqual({ ...PREFS, ai_bypass_confirmed: true });
+    expect(prefs).toEqual({ ...DEFAULT_PREFS, ai_bypass_confirmed: true });
   });
 });

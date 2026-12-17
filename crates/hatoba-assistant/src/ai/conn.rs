@@ -65,6 +65,8 @@ impl Conn {
         }
     }
 
+    // jscpd:ignore-start
+    // LocalTools::write has the same signature: this computer's writes are handed to it.
     pub async fn write(
         &self,
         path: &str,
@@ -77,6 +79,7 @@ impl Conn {
             Self::Local(local) => local.tools.write(path, content, expect, mode).await,
         }
     }
+    // jscpd:ignore-end
 
     pub async fn delete(&self, path: &str, expect: &[u8]) -> Result<String, RemoteFileError> {
         match self {

@@ -236,7 +236,10 @@ node scripts/ci/comment-width.mjs   # Rust comment lines within 100 characters, 
 cargo clippy --workspace --all-targets -- -D warnings
 pnpm lint           # ESLint for the desktop frontend and packages/ui; warnings fail too
 pnpm format:check   # Prettier; `pnpm format` rewrites the files it reports
+pnpm duplicates     # jscpd: fails on copied code in Rust, TypeScript and JavaScript outside tests
 ```
+
+Move copied code into one shared function or component. Where two copies must stay apart, such as two formats that change separately, wrap one in `jscpd:ignore-start` and `jscpd:ignore-end` comments and say why next to them.
 
 ## Troubleshooting
 

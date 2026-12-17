@@ -2,6 +2,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use encoding_rs::Encoding;
+use zeroize::Zeroizing;
 
 use crate::error::{AppError, AppResult};
 
@@ -30,6 +31,12 @@ pub(super) fn read_file_up_to(path: &Path, max: u64) -> AppResult<Vec<u8>> {
         return Err(AppError::io(format!("{} is too large", path.display())));
     }
     Ok(bytes)
+}
+
+/// A file's text, wiped when dropped along with its bytes, for a file that holds passwords.
+pub(super) fn read_secret_text(path: &Path) -> AppResult<Zeroizing<String>> {
+    let bytes = Zeroizing::new(read_file(path)?);
+    Ok(Zeroizing::new(decode(&bytes)))
 }
 
 /// Decodes the text of a file another app saved: UTF-8 or UTF-16 with a byte order mark, UTF-16

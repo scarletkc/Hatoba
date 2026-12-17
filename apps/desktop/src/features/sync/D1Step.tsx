@@ -7,7 +7,7 @@ import { api, toAppError } from "@/ipc/api";
 import type { AppError, SyncConfigInput } from "@/ipc/types";
 import { API_TOKENS_URL, openExternal } from "@/lib/external";
 import { EMPTY_D1, type D1Form } from "./wizardTypes";
-import { WizardFrame, WizardTitle } from "./WizardFrame";
+import { BackContinue, WizardFrame, WizardTitle } from "./WizardFrame";
 import s from "./Wizard.module.css";
 
 export function D1Step({
@@ -102,16 +102,11 @@ export function D1Step({
     <WizardFrame
       step={2}
       footer={
-        <>
-          <Button onClick={onBack}>{t("btn.back")}</Button>
-          <Button
-            variant="primary"
-            disabled={!canContinue}
-            onClick={() => onNext(config(form.databaseId), form.initialized)}
-          >
-            {t("btn.continue")}
-          </Button>
-        </>
+        <BackContinue
+          disabled={!canContinue}
+          onBack={onBack}
+          onContinue={() => onNext(config(form.databaseId), form.initialized)}
+        />
       }
     >
       <WizardTitle title={t("sync.d1.title")} body={t("sync.d1.body")} />

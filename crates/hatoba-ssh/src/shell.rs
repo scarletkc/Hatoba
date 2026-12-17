@@ -13,6 +13,7 @@ use tokio_util::sync::CancellationToken;
 use crate::error::SshError;
 use crate::handler::CloseReason;
 use crate::session::{SshSession, wait_request_reply};
+use crate::sleep_until;
 
 const FLUSH_INTERVAL: Duration = Duration::from_millis(8);
 const FLUSH_BYTES: usize = 32 * 1024;
@@ -579,13 +580,6 @@ async fn pump(
         }
     };
     let _ = tx.send(event).await;
-}
-
-async fn sleep_until(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
-    }
 }
 
 #[cfg(test)]

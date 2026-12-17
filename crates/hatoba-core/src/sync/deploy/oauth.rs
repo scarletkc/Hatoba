@@ -15,12 +15,12 @@ use reqwest::Url;
 use reqwest::header::CONTENT_TYPE;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
+pub use crate::loopback::CallbackPages;
+use crate::loopback::{self, respond};
 use crate::sync::http::{build_client, is_loopback_host, map_transport, read_body};
 
 /// Hatoba's OAuth client in Cloudflare. It is public: a desktop app cannot keep a secret.
@@ -32,8 +32,6 @@ const SCOPE: &str = "workers-scripts.write d1.write";
 /// and not another path.
 const CALLBACK_PATH: &str = "/callback";
 const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(15 * 60);
-const CALLBACK_READ_TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_CALLBACK_BYTES: usize = 16 * 1024;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Endpoints {
@@ -48,40 +46,6 @@ impl Default for Endpoints {
             authorize: "https://dash.cloudflare.com/oauth2/auth".into(),
             token: "https://dash.cloudflare.com/oauth2/token".into(),
             revoke: "https://dash.cloudflare.com/oauth2/revoke".into(),
-        }
-    }
-}
-
-/// The pages the browser shows when it comes back to Hatoba, as whole HTML documents.
-#[derive(Clone, Debug)]
-pub struct CallbackPages {
-    /// Shown as the code arrives, before Hatoba exchanges it, so it reads right however that ends.
-    pub finishing: String,
-    pub cancelled: String,
-    pub out_of_date: String,
-    /// Cloudflare came back without a code.
-    pub failed: String,
-}
-
-impl Default for CallbackPages {
-    fn default() -> Self {
-        Self {
-            finishing: plain_page(
-                "Continue in Hatoba",
-                "Hatoba finishes the sign-in. You can close this tab.",
-            ),
-            cancelled: plain_page(
-                "Sign-in cancelled",
-                "You can close this tab and go back to Hatoba.",
-            ),
-            out_of_date: plain_page(
-                "This sign-in page is out of date",
-                "Go back to Hatoba and sign in again.",
-            ),
-            failed: plain_page(
-                "Sign-in failed",
-                "Cloudflare sent no sign-in code. Go back to Hatoba and try again.",
-            ),
         }
     }
 }
@@ -201,7 +165,7 @@ impl SignIn {
             redirect_uri,
             state,
             verifier,
-            pages: Arc::default(),
+            pages: Arc::new(CallbackPages::plain("Cloudflare")),
         })
     }
 
@@ -259,32 +223,9 @@ impl SignIn {
     }
 
     async fn callback(&self) -> Result<Callback> {
-        let (sender, mut receiver) = mpsc::channel(1);
-        let state: Arc<str> = Arc::from(self.state.as_str());
-        let pages = &self.pages;
-        let mut handlers = tokio::task::JoinSet::new();
-        loop {
-            tokio::select! {
-                biased;
-                Some(callback) = receiver.recv() => return Ok(callback),
-                accepted = self.listener.accept() => {
-                    let (stream, _) = accepted.map_err(|_| Error::CloudflareSignIn)?;
-                    let (sender, state, pages) =
-                        (sender.clone(), Arc::clone(&state), Arc::clone(pages));
-                    // Browsers open spare connections that send nothing; each is read on its own.
-                    handlers.spawn(async move {
-                        if let Ok(Some(callback)) = tokio::time::timeout(
-                            CALLBACK_READ_TIMEOUT,
-                            serve_callback(stream, &state, &pages),
-                        )
-                        .await
-                        {
-                            let _ = sender.send(callback).await;
-                        }
-                    });
-                }
-            }
-        }
+        loopback::wait_for_callback(&self.listener, &self.state, &self.pages, serve_callback)
+            .await
+            .map_err(|_| Error::CloudflareSignIn)
     }
 }
 
@@ -319,85 +260,44 @@ impl Grant {
     }
 }
 
-fn plain_page(title: &str, text: &str) -> String {
-    format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title>\
-         <style>body{{font-family:system-ui,sans-serif;max-width:32rem;margin:15vh auto;\
-         padding:0 1rem;line-height:1.5}}</style></head>\
-         <body><h1>{title}</h1><p>{text}</p></body></html>"
-    )
-}
-
-/// The page holds only text and inline styles and pictures, so nothing else may load or run.
-fn respond(status: &str, body: &str) -> String {
-    format!(
-        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n\
-         Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; img-src data:\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-}
-
 /// `None` leaves the sign-in waiting: the request was not the callback of this sign-in.
 async fn serve_callback(
-    mut stream: TcpStream,
-    state: &str,
-    pages: &CallbackPages,
+    stream: TcpStream,
+    state: Arc<str>,
+    pages: Arc<CallbackPages>,
 ) -> Option<Callback> {
-    let mut request = Zeroizing::new(Vec::new());
-    let mut chunk = [0u8; 2048];
-    while !request.windows(4).any(|w| w == b"\r\n\r\n") {
-        let read = stream.read(&mut chunk).await.ok()?;
-        if read == 0 || request.len() + read > MAX_CALLBACK_BYTES {
-            return None;
+    loopback::serve(stream, CALLBACK_PATH, |url| {
+        let param = |key: &str| {
+            url.query_pairs()
+                .find(|(k, _)| k == key)
+                .map(|(_, v)| Zeroizing::new(v.into_owned()))
+                .filter(|v| !v.is_empty())
+        };
+        if param("state").as_deref().map(String::as_str) != Some(&*state) {
+            (respond("400 Bad Request", &pages.out_of_date), None)
+        } else if let Some(error) = param("error") {
+            let denied = error.as_str() == "access_denied";
+            (
+                respond("200 OK", &pages.cancelled),
+                Some(if denied {
+                    Callback::Denied
+                } else {
+                    Callback::Failed
+                }),
+            )
+        } else if let Some(code) = param("code") {
+            (
+                respond("200 OK", &pages.finishing),
+                Some(Callback::Code(code)),
+            )
+        } else {
+            (
+                respond("400 Bad Request", &pages.failed),
+                Some(Callback::Failed),
+            )
         }
-        request.extend_from_slice(&chunk[..read]);
-    }
-    let line = request.split(|b| *b == b'\n').next()?;
-    let line = std::str::from_utf8(line).ok()?.trim_end();
-    let mut parts = line.split(' ');
-    let (method, target) = (parts.next()?, parts.next()?);
-    let url = Url::parse(&format!("http://127.0.0.1{target}")).ok()?;
-    let param = |key: &str| {
-        url.query_pairs()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| Zeroizing::new(v.into_owned()))
-            .filter(|v| !v.is_empty())
-    };
-    let (answer, callback) = if method != "GET" || url.path() != CALLBACK_PATH {
-        (
-            respond(
-                "404 Not Found",
-                &plain_page("Not found", "Nothing is here."),
-            ),
-            None,
-        )
-    } else if param("state").as_deref().map(String::as_str) != Some(state) {
-        (respond("400 Bad Request", &pages.out_of_date), None)
-    } else if let Some(error) = param("error") {
-        let denied = error.as_str() == "access_denied";
-        (
-            respond("200 OK", &pages.cancelled),
-            Some(if denied {
-                Callback::Denied
-            } else {
-                Callback::Failed
-            }),
-        )
-    } else if let Some(code) = param("code") {
-        (
-            respond("200 OK", &pages.finishing),
-            Some(Callback::Code(code)),
-        )
-    } else {
-        (
-            respond("400 Bad Request", &pages.failed),
-            Some(Callback::Failed),
-        )
-    };
-    let _ = stream.write_all(answer.as_bytes()).await;
-    let _ = stream.shutdown().await;
-    callback
+    })
+    .await
 }
 
 #[cfg(test)]

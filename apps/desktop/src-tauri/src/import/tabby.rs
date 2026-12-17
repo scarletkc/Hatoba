@@ -10,17 +10,11 @@ use hatoba_core::model::ProxyKind;
 use serde_yaml_ng::Value;
 use zeroize::Zeroizing;
 
-use super::text;
-use super::{Entry, Jump, Proxy, Source, non_empty};
+use super::{Entry, Jump, Proxy, Source, non_empty, read_file_source};
 use crate::error::{AppError, AppResult};
 
 pub(super) fn read(path: Option<&Path>) -> AppResult<Source> {
-    let Some(path) = path.map(Path::to_path_buf).or_else(default_file) else {
-        return Ok(Source::default());
-    };
-    let mut source = parse(&text::decode(&text::read_file(&path)?))?;
-    source.location = Some(path.to_string_lossy().into_owned());
-    Ok(source)
+    read_file_source(path, default_file, parse)
 }
 
 fn default_file() -> Option<PathBuf> {

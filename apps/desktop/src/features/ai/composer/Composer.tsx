@@ -49,6 +49,14 @@ export function isPlainPasteKey(e: KeyboardEvent): boolean {
   return e.key.toLowerCase() === "v" && e.shiftKey && !e.altKey && (e.ctrlKey || e.metaKey);
 }
 
+/** What `isPlainPasteKey` pastes: the clipboard's text, its line ends made `\n`. */
+export function pastePlain(t: ReturnType<typeof useT>, insertText: (text: string) => void) {
+  readClipboard().then(
+    (text) => text && insertText(text.replace(/\r\n?/g, "\n")),
+    () => toast(t("clipboard.unavailable"), "error"),
+  );
+}
+
 export function insertAtCaret(
   el: HTMLTextAreaElement | null,
   value: string,
@@ -306,10 +314,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     if (menu.onKeyDown(e)) return;
     if (isPlainPasteKey(e)) {
       e.preventDefault();
-      readClipboard().then(
-        (text) => text && insertText(text.replace(/\r\n?/g, "\n")),
-        () => toast(t("clipboard.unavailable"), "error"),
-      );
+      pastePlain(t, insertText);
       return;
     }
     if (isSideQuestionKey(e)) {
