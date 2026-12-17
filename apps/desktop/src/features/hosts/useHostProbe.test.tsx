@@ -16,7 +16,7 @@ vi.mock("@/ipc/api", async (importActual) => {
 
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
-import { PROBE_INTERVAL_MS, PROBE_LIMIT, useHostProbe } from "./useHostProbe";
+import { PROBE_INTERVAL_MS, PROBE_LIMIT, useHostProbe, useProbeStatus } from "./useHostProbe";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -57,6 +57,7 @@ describe("useHostProbe", () => {
     hostsProbe.mockReset();
     useApp.setState({ phase: "unlocked" });
     useVaultData.setState({ hosts: [], telnetHosts: [] });
+    useProbeStatus.setState({ online: {} });
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     host = document.createElement("div");
     document.body.appendChild(host);
@@ -103,9 +104,9 @@ describe("useHostProbe", () => {
     expect(latest["h-000"]).toBe(false);
   });
 
-  it("does not probe when disabled, locked, empty, or hidden and resumes on visibilitychange", async () => {
-    function Probe({ list, enabled }: { list: HostView[]; enabled: boolean }) {
-      useHostProbe(list, enabled);
+  it("does not probe when disabled, paused, empty, or hidden and resumes on visibilitychange", async () => {
+    function Probe({ list, enabled, paused = false }: { list: HostView[]; enabled: boolean; paused?: boolean }) {
+      useHostProbe(list, enabled, paused);
       return null;
     }
 
@@ -116,14 +117,13 @@ describe("useHostProbe", () => {
       root.render(<Probe list={[]} enabled />);
     });
     await act(async () => {
-      useApp.setState({ phase: "locked" });
-      root.render(<Probe list={[makeHost("h1")]} enabled />);
+      root.render(<Probe list={[makeHost("h1")]} enabled paused />);
     });
     expect(hostsProbe).not.toHaveBeenCalled();
 
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
     await act(async () => {
-      useApp.setState({ phase: "unlocked" });
+      root.render(<Probe list={[makeHost("h1")]} enabled />);
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 2);
@@ -176,23 +176,23 @@ describe("useHostProbe", () => {
     expect("h2" in latest).toBe(false);
   });
 
-  it("pauses probing without clearing cached dots when inactive, but clears when disabled or locked", async () => {
+  it("keeps cached dots while paused and across a remount, and clears them when disabled or locked", async () => {
     let latest: Record<string, boolean> = {};
-    function Probe({ list, enabled, active }: { list: HostView[]; enabled: boolean; active: boolean }) {
-      latest = useHostProbe(list, enabled, active);
+    function Probe({ list, enabled, paused }: { list: HostView[]; enabled: boolean; paused: boolean }) {
+      latest = useHostProbe(list, enabled, paused);
       return null;
     }
 
     hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
     await act(async () => {
-      root.render(<Probe list={[makeHost("h1")]} enabled active />);
+      root.render(<Probe list={[makeHost("h1")]} enabled paused={false} />);
     });
     expect(hostsProbe).toHaveBeenCalledTimes(1);
     expect(latest).toEqual({ h1: true });
 
-    // Switching away from Home pauses probing without flashing cached status back to empty.
+    // Dashboard mode pauses probing without flashing the dots back to empty.
     await act(async () => {
-      root.render(<Probe list={[makeHost("h1")]} enabled active={false} />);
+      root.render(<Probe list={[makeHost("h1")]} enabled paused />);
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 2);
@@ -200,11 +200,14 @@ describe("useHostProbe", () => {
     expect(hostsProbe).toHaveBeenCalledTimes(1);
     expect(latest).toEqual({ h1: true });
 
-    // Returning to Home keeps cached dots while the refresh is still in flight.
+    // Leaving Home unmounts the page; coming back shows the dots while the refresh is in flight.
+    act(() => root.unmount());
+    root = createRoot(host);
+    latest = {};
     let resolveRefresh!: (v: { id: string; online: boolean }[]) => void;
     hostsProbe.mockImplementationOnce(() => new Promise((r) => (resolveRefresh = r)));
     await act(async () => {
-      root.render(<Probe list={[makeHost("h1")]} enabled active />);
+      root.render(<Probe list={[makeHost("h1")]} enabled paused={false} />);
     });
     expect(hostsProbe).toHaveBeenCalledTimes(2);
     expect(latest).toEqual({ h1: true });
@@ -214,11 +217,23 @@ describe("useHostProbe", () => {
     });
     expect(latest).toEqual({ h1: false });
 
-    // Locking the vault clears cached status.
+    // Turning probing off hides and drops the dots.
+    await act(async () => {
+      root.render(<Probe list={[makeHost("h1")]} enabled={false} paused={false} />);
+    });
+    expect(latest).toEqual({});
+    expect(useProbeStatus.getState().online).toEqual({});
+
+    // Locking the vault drops them too, so none from before come back after unlocking.
+    hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
+    await act(async () => {
+      root.render(<Probe list={[makeHost("h1")]} enabled paused={false} />);
+    });
+    expect(latest).toEqual({ h1: true });
     await act(async () => {
       useApp.setState({ phase: "locked" });
     });
-    expect(latest).toEqual({});
+    expect(useProbeStatus.getState().online).toEqual({});
   });
 
   it("keeps cached dots for hosts outside the active group filter and prunes only deleted vault hosts", async () => {

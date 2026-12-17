@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { create } from "zustand";
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
@@ -8,9 +9,26 @@ export const PROBE_INTERVAL_MS = 60_000;
 /** The list is ordered, so the top comes first. */
 export const PROBE_LIMIT = 200;
 
-export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, active = true): Record<string, boolean> {
-  const unlocked = useApp((st) => st.phase === "unlocked");
-  const [probe, setProbe] = useState<Record<string, boolean>>({});
+const NONE: Record<string, boolean> = {};
+
+/**
+ * Kept outside the page, which unmounts whenever a terminal tab shows: going back to Home shows the
+ * dots it had while the next probe runs, as switching groups does.
+ */
+export const useProbeStatus = create<{ online: Record<string, boolean> }>(() => ({ online: NONE }));
+
+function clearProbeStatus() {
+  if (useProbeStatus.getState().online !== NONE) useProbeStatus.setState({ online: NONE });
+}
+
+// The page unmounts behind the lock screen; nothing it showed before comes back after unlocking.
+useApp.subscribe((s, prev) => {
+  if (prev.phase === "unlocked" && s.phase !== "unlocked") clearProbeStatus();
+});
+
+/** `paused` stops probing but keeps the dots, for Dashboard mode, which probes first hops itself. */
+export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, paused = false): Record<string, boolean> {
+  const online = useProbeStatus((st) => st.online);
   const probeKey = useMemo(
     () =>
       hosts
@@ -20,14 +38,13 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, ac
         .join(","),
     [hosts],
   );
-  const canProbe = enabled && unlocked;
-  const running = canProbe && active && !!probeKey;
+  const running = enabled && !paused && !!probeKey;
 
   useEffect(() => {
-    if (!canProbe) {
-      setProbe((prev) => (Object.keys(prev).length === 0 ? prev : {}));
-      return;
-    }
+    if (!enabled) clearProbeStatus();
+  }, [enabled]);
+
+  useEffect(() => {
     if (!running) return;
     const ids = probeKey.split(",");
     const allowed = new Set(ids);
@@ -53,20 +70,19 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, ac
       try {
         const results = await api.hosts_probe(ids);
         if (cancelled) return;
+        // The list may be one group: hosts outside it keep their dots until they leave the vault.
         const { hosts: sshHosts, telnetHosts } = useVaultData.getState();
         const existing = new Set<string>(ids);
         for (const h of sshHosts) existing.add(h.id);
         for (const h of telnetHosts) existing.add(h.id);
-        setProbe((prev) => {
-          const next: Record<string, boolean> = {};
-          for (const [id, online] of Object.entries(prev)) {
-            if (existing.has(id)) next[id] = online;
-          }
-          for (const r of results) {
-            if (allowed.has(r.id)) next[r.id] = r.online;
-          }
-          return next;
-        });
+        const next: Record<string, boolean> = {};
+        for (const [id, up] of Object.entries(useProbeStatus.getState().online)) {
+          if (existing.has(id)) next[id] = up;
+        }
+        for (const r of results) {
+          if (allowed.has(r.id)) next[r.id] = r.online;
+        }
+        useProbeStatus.setState({ online: next });
       } catch {
         /* probing is best effort */
       } finally {
@@ -91,7 +107,7 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, ac
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [probeKey, canProbe, running]);
+  }, [probeKey, running]);
 
-  return probe;
+  return enabled ? online : NONE;
 }
