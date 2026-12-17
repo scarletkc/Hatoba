@@ -177,6 +177,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | These files will be permanently deleted from the server. This can’t be undone. | これらのファイルはサーバーから完全に削除されます。元に戻せません。 |
 | These items and everything in the selected folders will be permanently deleted from the server. This can’t be undone. | これらの項目と、選択したフォルダーの中身はすべてサーバーから完全に削除されます。元に戻せません。 |
 | Path copied | パスをコピーしました |
+| “{folder}” already has an item named “{name}”. | 「{folder}」には「{name}」がすでにあります。 |
 | Drop to upload to {path} | ここにドロップして {path} にアップロード |
 
 ### Edit files

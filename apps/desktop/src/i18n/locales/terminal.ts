@@ -191,6 +191,7 @@ export default defineMessages({
     "sftp.eta.minutes": "约 {n} 分钟",
     "sftp.eta.hours": "约 {n} 小时",
     "sftp.invalidName": "名称不能为空，也不能包含 /。",
+    "sftp.move.taken": "“{folder}”中已有“{name}”。",
 
     "sftp.menu.edit": "编辑",
     "sftp.editing": "正在编辑",
@@ -421,6 +422,7 @@ export default defineMessages({
     "sftp.eta.minutes": "{n} min left",
     "sftp.eta.hours": "{n} h left",
     "sftp.invalidName": "The name can’t be empty or contain /.",
+    "sftp.move.taken": "“{folder}” already has an item named “{name}”.",
 
     "sftp.menu.edit": "Edit",
     "sftp.editing": "Editing",
@@ -656,6 +658,7 @@ export default defineMessages({
     "sftp.eta.minutes": "残り約 {n} 分",
     "sftp.eta.hours": "残り約 {n} 時間",
     "sftp.invalidName": "名前を空にしたり、/ を含めたりすることはできません。",
+    "sftp.move.taken": "「{folder}」には「{name}」がすでにあります。",
 
     "sftp.menu.edit": "編集",
     "sftp.editing": "編集中",
@@ -880,6 +883,7 @@ export default defineMessages({
     "sftp.eta.minutes": "約 {n} 分鐘",
     "sftp.eta.hours": "約 {n} 小時",
     "sftp.invalidName": "名稱不能空白，也不能包含 /。",
+    "sftp.move.taken": "「{folder}」中已有「{name}」。",
 
     "sftp.menu.edit": "編輯",
     "sftp.editing": "正在編輯",

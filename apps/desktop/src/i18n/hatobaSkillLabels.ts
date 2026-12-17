@@ -405,6 +405,7 @@ export const AREAS: Area[] = [
           "sftp.delete.files",
           "sftp.delete.items",
           "sftp.pathCopied",
+          "sftp.move.taken",
           "sftp.dropHere",
         ],
         "Edit files": [

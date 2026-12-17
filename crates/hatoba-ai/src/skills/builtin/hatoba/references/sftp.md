@@ -34,6 +34,7 @@ Right-click a file or folder, or the empty area of the list, for the menu. Keybo
 - **New Folder** adds a row where you type the name. **Rename** edits the name in place; Enter or leaving the field commits and Esc cancels. A name cannot be empty or contain `/`.
 - **Delete** asks first, once for all the selected rows. A file is deleted for good; a folder is deleted with everything in it ("permanently deleted from the server. This can’t be undone"). The root directory cannot be deleted.
 - **Copy Path** copies the full remote path to the clipboard.
+- **Moving**: drag a file or folder by its icon or name onto a folder in the list, a folder in the path bar, or the **Parent folder** arrow, and let go to move it there; the folder it would go into is highlighted. Dragging one of several selected rows moves them all, and dragging a row outside the selection moves that row alone. A folder can't go into itself or a folder inside it. A name the target folder already has stays where it is, since the server won't replace it ("“folder” already has an item named “name”."). Esc while dragging moves nothing.
 
 Other labels: **Path copied**.
 
@@ -75,6 +76,6 @@ Other labels: **Cancelled**, **Done**.
 
 ## Not supported
 
-A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, moving files by drag and drop inside the panel, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
+A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, copying files on the server, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
 
 The error "The SFTP subsystem isn’t available." is explained in `references/troubleshooting-connections.md`, and other file errors in `references/troubleshooting.md`.
