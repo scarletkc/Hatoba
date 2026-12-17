@@ -190,6 +190,10 @@ impl Connection {
         self.users().failed.insert(id.to_owned(), error);
     }
 
+    fn forward_failure(&self, id: &str) -> Option<AppError> {
+        self.users().failed.get(id).cloned()
+    }
+
     fn stop_forward(&self, id: &str) -> bool {
         let mut found = false;
         self.leave(|users| {
@@ -433,10 +437,15 @@ pub async fn start(
     let starting = open(app, &state, host_id, overrides, None).await?;
     record_connected(&state, host_id, &starting.0.session);
     let conn = &starting.0;
-    // The host's auto-start forwards started with a connection opened for this one.
+    // The host's auto-start forwards started with a connection opened for this one. If `start_auto`
+    // already tried this rule and recorded a failure or timeout, return it rather than sending a
+    // competing request (e.g. a second fixed-port remote listen while the first is still pending).
     let started = match conn.forward_port(forward_id) {
         Some(port) => Ok(port),
-        None => open_forward(&state, conn, forward_id).await,
+        None => match conn.forward_failure(forward_id) {
+            Some(err) => Err(err),
+            None => open_forward(&state, conn, forward_id).await,
+        },
     };
     drop(starting);
     changed(app);
