@@ -80,7 +80,44 @@ fn fold(text: &str) -> Vec<char> {
     text.chars().flat_map(char::to_lowercase).collect()
 }
 
+/// Zero-allocation case-insensitive match check matching `fold()` (`char::to_lowercase`) exactly,
+/// so non-matching entries avoid building `chars`/`folded`/`origin` vectors.
+fn contains_folded(text: &str, needle: &[char]) -> bool {
+    let Some((&first, rest)) = needle.split_first() else {
+        return true;
+    };
+    if text.is_ascii() {
+        if !needle.iter().all(char::is_ascii) {
+            return false;
+        }
+        return text.as_bytes().windows(needle.len()).any(|w| {
+            w.iter()
+                .zip(needle)
+                .all(|(b, n)| b.to_ascii_lowercase() == *n as u8)
+        });
+    }
+    for (byte_idx, c) in text.char_indices() {
+        let mut lower = c.to_lowercase();
+        while let Some(ch) = lower.next() {
+            if ch == first {
+                let mut tail = lower.clone().chain(
+                    text[byte_idx + c.len_utf8()..]
+                        .chars()
+                        .flat_map(char::to_lowercase),
+                );
+                if rest.iter().all(|&want| tail.next() == Some(want)) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 fn snippet(text: &str, needle: &[char]) -> Option<String> {
+    if !contains_folded(text, needle) {
+        return None;
+    }
     let chars: Vec<char> = text.chars().collect();
     let mut folded = Vec::with_capacity(chars.len());
     let mut origin = Vec::with_capacity(chars.len());
@@ -118,4 +155,26 @@ fn snippet(text: &str, needle: &[char]) -> Option<String> {
         out.push('…');
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn contains_folded_matches_ascii_and_unicode_expansions() {
+        assert!(contains_folded("Hello World", &fold("world")));
+        assert!(!contains_folded("Hello World", &fold("missing")));
+        assert!(!contains_folded("Hello World", &fold("日本語")));
+        // Dotted capital I expands to `i` + combining dot above under `to_lowercase()`.
+        assert!(contains_folded("a\u{0130}b", &fold("i\u{0307}b")));
+        assert!(contains_folded("a\u{0130}b", &['\u{0307}', 'b']));
+        // Kelvin sign folds to ASCII `k`.
+        assert!(contains_folded("temp 300\u{212A}", &fold("k")));
+        assert_eq!(
+            snippet("temp 300\u{212A}", &fold("k")),
+            Some("temp 300\u{212A}".into())
+        );
+        assert_eq!(snippet("unrelated text", &fold("needle")), None);
+    }
 }

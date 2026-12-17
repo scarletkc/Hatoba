@@ -1,10 +1,10 @@
 # SFTP file panel
 
-The SFTP panel is a remote file browser beside a terminal. It uses the tab's SSH connection, so it needs a connected tab and a server whose SFTP subsystem is enabled.
+The SFTP panel is a remote file browser beside a terminal. It uses the session's SSH connection, so it needs a connected session and a server whose SFTP subsystem is enabled.
 
 ## Open it
 
-Once the SSH tab connects, click **SFTP** in the status bar to open the panel. Click it again to hide the panel. Each tab has its own panel. It starts in the login (home) directory.
+Once the SSH session connects, click **SFTP** in the status bar to open the panel. Click it again to hide the panel. Each session has its own panel. It starts in the login (home) directory.
 
 Other labels: **Show or hide the SFTP file panel**.
 
@@ -16,7 +16,7 @@ Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, 
 
 - Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder and selects the folder you were in. The arrow keys move the selection.
 - Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none. Dragging a box over rows does not select them.
-- While the panel is open in the active tab and the window has focus, the current folder refreshes on its own when entries are added, removed or renamed, and again when the window gets focus back or you switch back to the tab.
+- While the panel is open in the session in view and the window has focus, the current folder refreshes on its own when entries are added, removed or renamed, and again when the window gets focus back or you switch back to the session.
 - **Can’t read this folder** (with Retry) means the server refused the listing, for example because of permissions.
 
 ## Files and folders
@@ -43,29 +43,29 @@ Other messages:
 
 ## Edit files
 
-**Edit** in a file's menu opens the file in an editor on this computer. Hatoba downloads it into a folder of its own (under the app's data folder, keeping the file name so the editor picks the syntax by its extension), opens it, and uploads every save over the tab's connection, once the file has not changed for half a second. Each upload shows under **Transfers**. Double-click still downloads.
+**Edit** in a file's menu opens the file in an editor on this computer. Hatoba downloads it into a folder of its own (under the app's data folder, keeping the file name so the editor picks the syntax by its extension), opens it, and uploads every save over the session's connection, once the file has not changed for half a second. Each upload shows under **Transfers**. Double-click still downloads.
 
 - **The editor** is set in Settings → Terminal → **SFTP** → **Editor**, on this device only (not synced): **System Default** opens each file with the app the system opens that kind of file with, and **Choose a Program** picks a program (an `.exe` on Windows, an app on macOS). A file the system has no app for, such as `nginx.conf` or `.bashrc`, opens in the platform's text editor: Notepad on Windows, TextEdit (or the default text editor) on macOS, the desktop's text editor on Linux. Scripts, programs and web pages (`.sh`, `.py`, `.bat`, `.ps1`, `.js`, `.exe`, `.html`, `.svg` and similar) always open in the text editor rather than in the app that would run them, such as a browser.
-- **Editing** above the transfers lists the tab's files with their state: **Saved** (the server has the last save), **Waiting to upload**, **Uploading…**, **Changed on the server**, or the server's error in red. Click a file's name to open it in the editor again (**Open in Editor**). **Upload Again** retries a failed upload, and × is **Stop Editing**.
+- **Editing** above the transfers lists the session's files with their state: **Saved** (the server has the last save), **Waiting to upload**, **Uploading…**, **Changed on the server**, or the server's error in red. Click a file's name to open it in the editor again (**Open in Editor**). **Upload Again** retries a failed upload, and × is **Stop Editing**.
 - **A change on the server**: before each upload Hatoba compares the server's file with what it last downloaded or uploaded (size and modification time). When it changed, it asks "“name” changed on the server": **Overwrite** uploads your copy over it; **Discard My Changes** downloads the server's file into the copy again (editors that watch their files reload it). Esc leaves the question for later; **Resolve Conflict** on the file's row asks again, and so does the next save.
 - **How the file is written**: through a temporary `.part` file next to it that replaces it when complete, so a dropped connection never leaves a half-written file. The new file keeps the owner, group and permissions the file has on the server, so a script keeps its execute bit and a file a service reads through its group stays readable; a `chmod` made on the server while editing stays too. When the `.part` file cannot be made that way (the folder isn't writable, or the file belongs to another user and the login user isn't root), the save is written into the file itself, which keeps its owner and permissions; a connection dropped during that write leaves the file partly written until the next upload, which writes it again. Editing a symlink writes the file it points to, so the link stays a link. A file the login user cannot write shows the server's error (such as "Permission denied"); to edit it, use `sudo` with an editor in the terminal.
-- **While the tab is disconnected**, saves wait and upload once it reconnects, as does a save whose upload failed while the connection was dropping.
-- **Locking Hatoba pauses editing**: nothing uploads while it is locked, and the editor keeps the file open. After the unlock, a file whose last save did not upload, such as one saved behind the lock screen, asks "Upload the changes to “name”?": **Upload**, or **Discard Changes**, which downloads the server's file into the copy again (or stops editing while the tab is disconnected). Editing goes on either way.
-- **Editing ends** with **Stop Editing**, closing the tab, or quitting Hatoba, and the copy is deleted then. A file whose last save did not upload asks first: **Upload** or **Discard Changes**, or **Cancel** to keep editing. Quitting while Hatoba is locked asks "Discard changes and quit?" without naming the files, since uploading needs the unlock. Copies left behind by a crash are deleted at the next start.
+- **While the session is disconnected**, saves wait and upload once it reconnects, as does a save whose upload failed while the connection was dropping.
+- **Locking Hatoba pauses editing**: nothing uploads while it is locked, and the editor keeps the file open. After the unlock, a file whose last save did not upload, such as one saved behind the lock screen, asks "Upload the changes to “name”?": **Upload**, or **Discard Changes**, which downloads the server's file into the copy again (or stops editing while the session is disconnected). Editing goes on either way.
+- **Editing ends** with **Stop Editing**, closing the session, or quitting Hatoba, and the copy is deleted then. A file whose last save did not upload asks first: **Upload** or **Discard Changes**, or **Cancel** to keep editing. Quitting while Hatoba is locked asks "Discard changes and quit?" without naming the files, since uploading needs the unlock. Copies left behind by a crash are deleted at the next start.
 
 Other labels: **Edit**, **Editing**, **Upload**, **Discard Changes**.
 
 Other messages:
 
 - "Its last save hasn’t uploaded to … yet."
-- "Its last save hasn’t uploaded to …, and the tab isn’t connected. Reconnect to upload it."
+- "Its last save hasn’t uploaded to …, and the session isn’t connected. Reconnect to upload it."
 - "Its last save hadn’t uploaded when Hatoba locked."
 - "Couldn’t open “name” in an editor. You can choose one in Settings → Terminal." (no editor started: check the program chosen in Settings, or choose one)
-- "The file didn’t upload." / "… files didn’t upload." (closing the tab or stopping the edit found an upload that failed; the tab stays open)
+- "The file didn’t upload." / "… files didn’t upload." (closing the session or stopping the edit found an upload that failed; the session stays open)
 
 ## Transfers
 
-Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. Uploads and downloads started in the panel run one at a time for each tab, in the order they started, and the rest show **Waiting** until their turn. Opening and saving an edited file doesn't wait for them. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
+Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. Uploads and downloads started in the panel run one at a time for each session, in the order they started, and the rest show **Waiting** until their turn. Opening and saving an edited file doesn't wait for them. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
 
 Other labels: **Cancelled**, **Done**.
 

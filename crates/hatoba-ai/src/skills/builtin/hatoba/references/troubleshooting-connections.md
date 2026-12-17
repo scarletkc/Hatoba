@@ -6,7 +6,7 @@ Covers every kind of SSH failure, jump hosts, host key prompts, sign-in messages
 
 A failed connection shows a card over the terminal, titled "Can’t connect to" plus the host name, with the reason, a code line (`CODE · time`, or `CODE · N retries · time`), and the buttons **Copy Diagnostics**, **Ask AI**, **Edit Host** and **Retry**. The host list shows **Failed** on that host. **Test Connection** in the host editor gives the same reasons.
 
-**Ask AI** opens the AI panel on that tab with these diagnostics attached as a chip ("Connection diagnostics · host"), and a suggested question in the input. Nothing is sent until the user sends the message. In the conversation they arrive as a `<connection_diagnostics host="…">` block before the question. **Copy Diagnostics** copies the same text to the clipboard. The text is English and holds no secrets (no password, key or passphrase), only the host's name, address, user and settings:
+**Ask AI** opens the AI panel on that session with these diagnostics attached as a chip ("Connection diagnostics · host"), and a suggested question in the input. Nothing is sent until the user sends the message. In the conversation they arrive as a `<connection_diagnostics host="…">` block before the question. **Copy Diagnostics** copies the same text to the clipboard. The text is English and holds no secrets (no password, key or passphrase), only the host's name, address, user and settings:
 
 ```
 Hatoba connection diagnostics
@@ -21,7 +21,7 @@ Attempts: <n>
 Time: <ISO time>
 ```
 
-`Proxy:` names the proxy in use (`deleted` when it no longer exists). `Error:` has the code and, in brackets, the error class and SSH kind. `Detail:` is the useful part; for a chain of jump hosts it starts with `hop i/N (host:port):`. Read the kind first, then the detail. A failed tab has no connected terminal, so the assistant cannot run commands on the host or read its screen; it can explain the error, say what to check, and name the Hatoba setting to change (**Address**, **Port**, **Method**, **Jump Host**, **Proxy**, the key). It should not ask for passwords or keys.
+`Proxy:` names the proxy in use (`deleted` when it no longer exists). `Error:` has the code and, in brackets, the error class and SSH kind. `Detail:` is the useful part; for a chain of jump hosts it starts with `hop i/N (host:port):`. Read the kind first, then the detail. A failed session has no connected terminal, so the assistant cannot run commands on the host or read its screen; it can explain the error, say what to check, and name the Hatoba setting to change (**Address**, **Port**, **Method**, **Jump Host**, **Proxy**, the key). It should not ask for passwords or keys.
 
 ## Each kind of failure
 
@@ -41,7 +41,7 @@ Messages that contain the host, port or seconds are paraphrased. "Edit" means **
 | `io` (EIO) | See the messages below | A local or network read/write failure: network change, a local firewall or antivirus. Retry |
 | `channel` (ECHANNEL) | See the messages below. Detail: `server refused to open the channel: …`, or `jump host could not open a tunnel to <host>:<port>` | Session limit (`MaxSessions`) or a user whose session is refused. With a jump host: the jump host forbids forwarding (`AllowTcpForwarding no`), or cannot reach the target |
 | `sftp` (ESFTP) | See the messages below | The SFTP subsystem is disabled on the server, or a file operation failed; see `references/sftp.md` |
-| `cancelled` (ECANCELED) | See the messages below | The connection was cancelled (a tab closed or a prompt cancelled). Nothing to fix |
+| `cancelled` (ECANCELED) | See the messages below | The connection was cancelled (a session closed or a prompt cancelled). Nothing to fix |
 | `proxy_unreachable` (EPROXY) | See the messages below. Detail: `cannot reach the proxy <address:port>: …`, or `timed out … while connecting to the proxy` | The proxy is not running, or its **Address** or **Port** (Settings → Proxies) is wrong. Start or fix it, or choose **No proxy** |
 | `proxy_auth` (EPROXYAUTH) | See the messages below. Detail: `the proxy … requires a username and password`, `… rejected the username or password`, or `(HTTP 407)` | Set or fix the proxy's **Username** and **Password** in Settings → Proxies |
 | `proxy` (EPROXY) | "The proxy couldn’t connect to <host>:<port>…". Detail: `did not answer as a SOCKS5 proxy`, `closed the connection during the … handshake`, `not allowed by its rules`, `(HTTP 403)`, `(HTTP 502)`, or `closed before the SSH handshake finished` | The wrong **Type** (SOCKS5 and HTTP often use different ports), the proxy's rules block the server, or the proxy cannot reach it |
@@ -97,7 +97,7 @@ A message the server sends while signing in (an SSH banner) prints in the termin
 
 ## Dropped connections and keepalive
 
-When a session ends after it was connected, the tab turns grey with the banner **Connection closed** and a reason in brackets, then **Reconnect**. Hatoba never reconnects by itself, and a reconnect starts a new shell (use tmux or screen on the server to keep work).
+When a connection ends after it was up, the session turns grey with the banner **Connection closed** and a reason in brackets, then **Reconnect**. Hatoba never reconnects by itself, and a reconnect starts a new shell (use tmux or screen on the server to keep work).
 
 Other labels: **Disconnected**.
 

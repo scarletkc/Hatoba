@@ -16,37 +16,47 @@
     0 0 0 0.5px var(--winline);
 }
 
+/* The title row across the top, the sidebar below it on the left, the content beside it. The frame's
+   surface lies under all of them, so the content's rounded corner cuts out to it rather than to the page
+   behind, and Mica shows through it once. The sidebar's overlay is placed against this box. */
 .window {
+  --frame-line: var(--line2);
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
   height: 100%;
-}
-
-/* The home tab's rail, then the content. The chrome's surface lies under both, not under the rail alone, so
-   the content's rounded corner cuts out to it rather than to the page behind. Mica shows through it. */
-.workspace {
-  flex: 1;
-  min-height: 0;
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-rows: var(--titlebar-height) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   background: var(--side);
 }
 
-/* The page or terminal, with the AI panel at its right. The tab bar and the home tab's rail are one surface
-   around it, as in Teams or Windows Terminal, so the line between them is the content's own. */
+/* Against the darker frame, the dark theme's stronger line would stand out. */
+:root[data-theme="dark"] .window {
+  --frame-line: var(--line);
+}
+
+.window[data-sidebar="inline"] {
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+}
+
+/* The page or terminal, with the AI panel at its right. The title row and the sidebar are one surface
+   around it, so the line between them is the content's own. */
 .content {
-  flex: 1;
+  grid-row: 2;
+  grid-column: -2 / -1;
   min-width: 0;
+  min-height: 0;
   display: flex;
-  border-top: 0.5px solid var(--line2);
+  border-top: 0.5px solid var(--frame-line);
   background: var(--win);
 }
 
-/* Beside the rail the content is a panel with its top left corner rounded, as in Microsoft Store and the other
-   Windows 11 apps, so where the tab bar meets the rail reads as one shape rather than two lines crossing. */
-.contentBeside {
-  border-left: 0.5px solid var(--line2);
+/* Beside the sidebar the content is a panel with its top left corner rounded, as in Microsoft Store and the
+   other Windows 11 apps, so where the title row meets the sidebar reads as one shape rather than two lines
+   crossing. */
+.window[data-sidebar="inline"] .content {
+  border-left: 0.5px solid var(--frame-line);
   border-top-left-radius: var(--radius-md);
   overflow: hidden;
 }

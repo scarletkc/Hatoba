@@ -22,7 +22,7 @@ export function SyncPage() {
   if (sync.kind === "none")
     return (
       <div className={s.page}>
-        <PageHeader title={t("rail.sync")} />
+        <PageHeader title={t("sidebar.sync")} />
         <SyncWizard />
       </div>
     );

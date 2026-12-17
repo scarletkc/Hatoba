@@ -14,4 +14,5 @@ pub use defs::*;
 pub use names::*;
 pub use notes::*;
 pub use prompt::*;
+pub(crate) use results::BoundedText;
 pub use results::*;

@@ -5,7 +5,7 @@ A message to the assistant can carry attachments that go with it when the user s
 | Kind | Where it comes from | Chip label |
 |---|---|---|
 | Connection diagnostics | **Ask AI** on a failed connection's card | Connection diagnostics · host |
-| Terminal selection | Text selected in the tab's terminal | Selection · N lines |
+| Terminal selection | Text selected in the session's terminal | Selection · N lines |
 | Pasted text | A long paste into the input | Pasted text · N lines |
 | Text file | **Add Text Files** in the + menu, the clipboard, or dropping on the panel | file name · N lines |
 | File on the host | A file picked after `@` | file name · N lines |
@@ -14,21 +14,21 @@ A message to the assistant can carry attachments that go with it when the user s
 | Skill | `/<skill>` at the start of the message | Skill /name |
 | MCP prompt | `/mcp__<server>__<prompt>` at the start of the message | Prompt name |
 
-A message carries at most one diagnostics attachment and one selection, and any number of the others. They are stored in this order: diagnostics, selection, then the others in the order they were added, a skill or prompt that the message's `/` command attached first. `@` and `/` are covered in `references/ai-panel.md`. A file or folder on the host shows the assistant its content as it was when you sent the message, with its path; to change the file, the assistant still reads it with **Read file** first. The home tab has no selection or diagnostics, but it can take pastes and files. Pastes, files, skills and prompts stay with the conversation's unsent draft in memory until they are sent or removed, while terminal selection and connection diagnostics chips stay with the tab.
+A message carries at most one diagnostics attachment and one selection, and any number of the others. They are stored in this order: diagnostics, selection, then the others in the order they were added, a skill or prompt that the message's `/` command attached first. `@` and `/` are covered in `references/ai-panel.md`. A file or folder on the host shows the assistant its content as it was when you sent the message, with its path; to change the file, the assistant still reads it with **Read file** first. The pages' chat has no selection or diagnostics, but it can take pastes and files. Pastes, files, skills and prompts stay with the conversation's unsent draft in memory until they are sent or removed, while terminal selection and connection diagnostics chips stay with the session.
 
 ## Terminal selection
 
-Text selected in the tab's terminal appears as a chip above the input while the panel shows that tab's conversation. It follows the selection as it changes. **Ask AI** in the terminal's menus (`references/terminal.md`) opens the panel with the input focused. Hover or click the chip to preview the first lines, and press × to leave it out. Very long selections are cut like a long tool result (first 7,500 and last 22,500 characters) and marked "truncated". After a message takes the selection, the chip comes back only when the selection changes.
+Text selected in the session's terminal appears as a chip above the input while the panel shows that session's conversation. It follows the selection as it changes. **Ask AI** in the terminal's menus (`references/terminal.md`) opens the panel with the input focused. Hover or click the chip to preview the first lines, and press × to leave it out. Very long selections are cut like a long tool result (first 7,500 and last 22,500 characters) and marked "truncated". After a message takes the selection, the chip comes back only when the selection changes.
 
 Other labels: **Preview the selection**, **Don’t Attach the Selection**.
 
 ## Asking about a failed connection
 
-When a connection fails, the card over the terminal has **Copy Diagnostics**, **Ask AI**, **Edit Host** and **Retry**. **Ask AI** opens the AI panel on that tab and does three things:
+When a connection fails, the card over the terminal has **Copy Diagnostics**, **Ask AI**, **Edit Host** and **Retry**. **Ask AI** opens the AI panel on that session and does three things:
 
 - It attaches the connection diagnostics as a chip titled "Connection diagnostics · <host>". They hold the host's name, address and port, username, authentication kind, jump host, proxy, error kind and detail, the number of attempts and the time, and never a password, key or passphrase. Like a selection, a very long text is cut.
 - It puts a suggested question in the input, selected, so typing replaces it. This happens only when the input was empty; a draft you already wrote stays.
-- It sends nothing. Hover or click the chip to preview exactly what will be sent; × (**Don’t Attach the Diagnostics**) leaves it out. They stay on the tab until they are sent or removed.
+- It sends nothing. Hover or click the chip to preview exactly what will be sent; × (**Don’t Attach the Diagnostics**) leaves it out. They stay with the session until they are sent or removed.
 
 Other labels: **Preview the diagnostics that will be sent**.
 
@@ -37,7 +37,7 @@ Other messages:
 - "Sent with your next message:"
 - "I can’t connect to this host. Can you help me find out why?"
 
-While the tab is not connected the terminal tools are unavailable, so the assistant can explain the error and what to check in Hatoba but cannot run anything on the host; `references/troubleshooting-connections.md` explains each error kind. If no provider is set up yet, the panel first asks for one (Settings → AI).
+While the session is not connected the terminal tools are unavailable, so the assistant can explain the error and what to check in Hatoba but cannot run anything on the host; `references/troubleshooting-connections.md` explains each error kind. If no provider is set up yet, the panel first asks for one (Settings → AI).
 
 ## Long pastes
 
@@ -61,7 +61,7 @@ Other labels: **Preview the file**.
 
 ## The terminal's screen
 
-Each message sent while a connected terminal tab is attached also shows the assistant that tab's screen as it is at that moment: the last 20 lines, or the whole screen while a full-screen program such as vim, less or htop runs, never the scrollback. Hatoba adds it when it stores the message, so no chip shows in the input. The sent message shows it as a collapsed block, "Terminal screen · N lines" with the host, marked "full-screen program" when one was running. Like attachments, it is stored and synced with the conversation and appears in an export, but History search skips it. The assistant reads the screen again only when it needs earlier lines or the screen may have changed since. To stop sending it in a conversation, turn off **Send Terminal Screen** in the input area's + menu; that holds for the conversation on this device until the app quits. Without a connected terminal the switch is off and says "Needs a connected terminal". A conversation where it was not changed follows **Send with Each Message by Default** under Settings → AI → **Terminal Screen** (synced, on by default).
+Each message sent while a connected session is attached also shows the assistant that session's screen as it is at that moment: the last 20 lines, or the whole screen while a full-screen program such as vim, less or htop runs, never the scrollback. Hatoba adds it when it stores the message, so no chip shows in the input. The sent message shows it as a collapsed block, "Terminal screen · N lines" with the host, marked "full-screen program" when one was running. Like attachments, it is stored and synced with the conversation and appears in an export, but History search skips it. The assistant reads the screen again only when it needs earlier lines or the screen may have changed since. To stop sending it in a conversation, turn off **Send Terminal Screen** in the input area's + menu; that holds for the conversation on this device until the app quits. Without a connected terminal the switch is off and says "Needs a connected terminal". A conversation where it was not changed follows **Send with Each Message by Default** under Settings → AI → **Terminal Screen** (synced, on by default).
 
 ## Does it fit the model?
 

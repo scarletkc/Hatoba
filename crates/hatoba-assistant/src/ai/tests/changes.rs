@@ -538,7 +538,7 @@ async fn no_turn_starts_while_a_revert_runs() {
 
     let entries = |calls: &[&str]| crate::ai::entries::Entries {
         ids: vec!["e1".into()],
-        list: vec![AiEntry::assistant(
+        list: vec![Arc::new(AiEntry::assistant(
             1,
             AssistantEntry {
                 tool_calls: calls
@@ -552,7 +552,7 @@ async fn no_turn_starts_while_a_revert_runs() {
                 finish: Finish::ToolCalls,
                 ..AssistantEntry::default()
             },
-        )],
+        ))],
     };
     assert!(crate::ai::calls::shares_id(
         &entries(&["dup", "dup", "c3"]),
@@ -568,9 +568,9 @@ async fn no_turn_starts_while_a_revert_runs() {
     let response = |calls: &[&str]| entries(calls).list.remove(0);
     let list = [
         response(&["call_1"]),
-        AiEntry::user(2, "next"),
+        Arc::new(AiEntry::user(2, "next")),
         response(&["call_1", "call_2"]),
-        AiEntry::user(4, "noted"),
+        Arc::new(AiEntry::user(4, "noted")),
     ];
     assert_eq!(
         crate::ai::notes::response_with_call(&list[..3], "call_1"),

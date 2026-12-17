@@ -1,3 +1,6 @@
+use std::borrow::Borrow;
+use std::sync::Arc;
+
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::mcp::{change, deferred};
 use hatoba_ai::tools::{self, PermissionMode};
@@ -23,7 +26,7 @@ use crate::mcp::Offer;
 /// Deferred from the first message that listed the MCP tools in an `mcp_tools` note.
 /// `entries` is every entry of the conversation, so a compaction leaves the choice as it
 /// was.
-pub(super) fn mcp_deferred(entries: &[AiEntry]) -> bool {
+pub(super) fn mcp_deferred(entries: &[Arc<AiEntry>]) -> bool {
     entries.iter().any(|e| match &e.body {
         EntryBody::User { text, .. } => has_note(text, MCP_TOOLS),
         _ => false,
@@ -38,7 +41,7 @@ pub(super) fn mcp_deferred(entries: &[AiEntry]) -> bool {
 pub(super) fn mcp_note(
     v: &Vault,
     context: &AiTurnContext,
-    entries: &[AiEntry],
+    entries: &[Arc<AiEntry>],
     from: usize,
     offer: &Offer,
 ) -> String {
@@ -76,7 +79,7 @@ pub(super) fn mcp_note(
 /// None before a conversation's first reply, once its MCP tools are deferred, where the
 /// `mcp_tools` note says what changed, and for the message that defers them, whose
 /// `mcp_tools` note is `listed`. `entries` is every entry before the message.
-pub(super) fn mcp_change_note(entries: &[AiEntry], offer: &Offer, listed: &str) -> String {
+pub(super) fn mcp_change_note(entries: &[Arc<AiEntry>], offer: &Offer, listed: &str) -> String {
     if !listed.is_empty() || mcp_deferred(entries) {
         return String::new();
     }
@@ -87,7 +90,7 @@ pub(super) fn mcp_change_note(entries: &[AiEntry], offer: &Offer, listed: &str) 
 
 /// None before the first reply, and when that reply is from before replies recorded them. A
 /// summary leaves them as they were, as it leaves the terminal tools.
-fn mcp_servers_before(entries: &[AiEntry]) -> Option<Vec<String>> {
+fn mcp_servers_before(entries: &[Arc<AiEntry>]) -> Option<Vec<String>> {
     let mut notes = Vec::new();
     for entry in entries.iter().rev() {
         match &entry.body {
@@ -109,7 +112,7 @@ fn mcp_servers_before(entries: &[AiEntry]) -> Option<Vec<String>> {
 /// notes.
 pub(super) fn with_place_memories(
     v: &Vault,
-    earlier: &[AiEntry],
+    earlier: &[Arc<AiEntry>],
     notes: &str,
     place: Option<&memory::Place>,
 ) -> String {
@@ -142,7 +145,7 @@ pub(super) fn with_place_memories(
 
 /// The model sees nothing before a summary, so the summary's note is the last one that
 /// counts. Notes stored before [`tools::MEMORY_NOTE_HOST`] name it in `host`.
-fn memories_shown(earlier: &[AiEntry], name: &str) -> bool {
+fn memories_shown(earlier: &[Arc<AiEntry>], name: &str) -> bool {
     let shows = |text: &str| {
         note_attr(text, MEMORY, tools::MEMORY_NOTE_HOST)
             .or_else(|| note_attr(text, MEMORY, "host"))
@@ -235,7 +238,7 @@ fn stored_model_label(v: &Vault, provider_id: &str, model_id: &str) -> String {
 ///   conversation's first message.
 pub(super) fn notes_before(
     v: &Vault,
-    earlier: &[AiEntry],
+    earlier: &[Arc<AiEntry>],
     came_from: Option<&str>,
     (host_now, place): (Option<&str>, Option<&memory::Place>),
     context: &AiTurnContext,
@@ -319,9 +322,9 @@ pub(super) fn notes_before(
 /// with. None when the model was told of none: before the first message, or in a
 /// conversation from before every first message named its mode. The model sees nothing
 /// before a summary, so one without a note tells of none either.
-pub(super) fn noted_permission(entries: &[AiEntry]) -> Option<PermissionMode> {
+pub(super) fn noted_permission<E: Borrow<AiEntry>>(entries: &[E]) -> Option<PermissionMode> {
     for entry in entries.iter().rev() {
-        match &entry.body {
+        match &entry.borrow().body {
             EntryBody::User { text, .. } => {
                 match note_attr(text, PERMISSION_MODE, "mode").as_deref() {
                     Some("bypass") => return Some(PermissionMode::Bypass),
@@ -366,7 +369,7 @@ pub(super) fn pending_reverts(
     v: &Vault,
     conversation_id: &str,
     ids: &[String],
-    earlier: &[AiEntry],
+    earlier: &[Arc<AiEntry>],
 ) -> Vec<(String, files::ChangeMeta)> {
     let snapshots = match v.ai_file_snapshots(conversation_id) {
         Ok(snapshots) => snapshots,
@@ -417,7 +420,7 @@ pub(super) fn pending_reverts(
         .collect()
 }
 
-pub(super) fn response_with_call(entries: &[AiEntry], tool_call_id: &str) -> Option<usize> {
+pub(super) fn response_with_call(entries: &[Arc<AiEntry>], tool_call_id: &str) -> Option<usize> {
     entries.iter().rposition(|e| match &e.body {
         EntryBody::Assistant(a) => a.tool_calls.iter().any(|c| c.id == tool_call_id),
         _ => false,
@@ -429,7 +432,7 @@ pub(super) fn response_with_call(entries: &[AiEntry], tool_call_id: &str) -> Opt
 /// terminal tools recorded, or what a `shell_change` note says on a newer message that got no
 /// reply. `None` when that terminal was a host's, the reply is from before replies recorded
 /// it, or a `host_change` note or a summary came after it.
-fn shell_before(earlier: &[AiEntry]) -> Option<String> {
+fn shell_before(earlier: &[Arc<AiEntry>]) -> Option<String> {
     for entry in earlier.iter().rev() {
         match &entry.body {
             EntryBody::Assistant(a) => match a.terminal {
@@ -456,7 +459,7 @@ fn shell_before(earlier: &[AiEntry]) -> Option<String> {
 /// reply's request offered, or what a `terminal_change` note says on a newer message that got
 /// no reply. `None` when the newest reply is from before replies recorded it, or when there
 /// is no reply.
-fn terminal_before(earlier: &[AiEntry]) -> Option<bool> {
+fn terminal_before(earlier: &[Arc<AiEntry>]) -> Option<bool> {
     for entry in earlier.iter().rev() {
         match &entry.body {
             EntryBody::Assistant(a) => return a.terminal,

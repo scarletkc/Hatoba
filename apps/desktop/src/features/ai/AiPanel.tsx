@@ -29,6 +29,7 @@ import { Composer } from "./composer/Composer";
 import { usePanelFileDrop } from "./fileDrop";
 import { History } from "./history/History";
 import { hostInfo } from "./calls/hostInfo";
+import { clampWidth, CONTENT_MIN, PANEL_DEFAULT_WIDTH } from "./panelSize";
 import { MessageList } from "./messages/Messages";
 import { chats, hasModels } from "@/lib/ai/models";
 import { connectionFor, movedFrom, placeLabel } from "@/lib/ai/place";
@@ -36,13 +37,6 @@ import { sideRunning } from "./side";
 import { aiTextScale } from "@/lib/ai/textSize";
 import { getSlot, HOME_SLOT, offersHomeConversation, useAi } from "./store";
 import s from "./AiPanel.module.css";
-
-export const PANEL_DEFAULT_WIDTH = 380;
-const PANEL_MIN = 300;
-const PANEL_MAX = 900;
-const CONTENT_MIN = 480;
-
-const clampWidth = (w: number) => Math.round(Math.min(PANEL_MAX, Math.max(PANEL_MIN, w)));
 
 export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: boolean }) {
   const t = useT();

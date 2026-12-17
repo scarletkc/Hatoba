@@ -70,7 +70,7 @@ export const en = {
       },
       {
         term: "Terminal",
-        text: "Tabs, truecolor, CJK input methods, search, clickable links, and a confirmation before a multi-line paste.",
+        text: "A session list in the sidebar, truecolor, CJK input methods, search, clickable links, and a confirmation before a multi-line paste.",
       },
       {
         term: "SFTP",

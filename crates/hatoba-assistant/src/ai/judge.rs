@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, AutoVerdict, EntryBody, ToolStatus, pair_results};
 use hatoba_ai::judge::{self, JudgeCall, JudgeFailure, JudgeMessage, JudgeState, Verdict};
@@ -14,7 +15,7 @@ use serde_json::{Map, Value};
 
 use super::blocks::leading_blocks;
 use super::calls::{calls_of, open_call_at};
-use super::entries::{Entries, find_conversation};
+use super::entries::find_conversation;
 use super::job::resolve_call;
 use super::places::{conversation_place_name, saved_host};
 use super::request::{bytes_prefix, resolve_model};
@@ -45,14 +46,14 @@ impl AiManager {
         let (chosen, asked, response) = {
             let v = unlocked(vault)?;
             let conversation = find_conversation(&v, conversation_id)?;
-            let entries = Entries::load(&v, conversation_id)?;
-            let (at, index) = open_call_at(&entries, tool_call_id)?;
-            let response = entries.ids[at].clone();
             let chosen = v.settings().ai.judge_model;
-            let asked = chosen
+            let resolved = chosen
                 .as_ref()
-                .and_then(|m| resolve_model(&v, &m.provider_id, &m.model_id).ok())
-                .map(|(provider, model)| {
+                .and_then(|m| resolve_model(&v, &m.provider_id, &m.model_id).ok());
+            let (built, response) = self.sync_entries(&v, conversation_id, |entries| {
+                let (at, index) = open_call_at(entries, tool_call_id)?;
+                let response = entries.ids[at].clone();
+                let built = resolved.map(|(provider, model)| {
                     let state = judge_state(
                         &v,
                         &self.0.mcp,
@@ -62,8 +63,13 @@ impl AiManager {
                         (at, index),
                         screen_tail,
                     );
-                    (provider, model, state, self.start_op(conversation_id))
+                    (provider, model, state)
                 });
+                Ok((built, response))
+            })?;
+            let asked = built.map(|(provider, model, state)| {
+                (provider, model, state, self.start_op(conversation_id))
+            });
             // No judge names no provider or model.
             (chosen.unwrap_or_default(), asked, response)
         };
@@ -100,12 +106,11 @@ impl AiManager {
             };
             let auto = verdict.to_auto(&chosen.provider_id, &chosen.model_id);
             // Kept only while the call waits: not after its result, a stop or the lock.
-            if open_call_at(
-                &Entries::load_open(&v, conversation_id, Some(&response))?,
-                tool_call_id,
-            )
-            .is_ok()
-            {
+            let still_open =
+                self.open_entries(&v, conversation_id, Some(&response), |entries| {
+                    Ok(open_call_at(entries, tool_call_id).is_ok())
+                })?;
+            if still_open {
                 guard(&self.0.pending_verdicts).insert(
                     (conversation_id.to_owned(), tool_call_id.to_owned()),
                     auto.clone(),
@@ -202,7 +207,7 @@ pub(super) fn judge_state(
     mcp: &McpManager,
     conversation_id: &str,
     conversation: &AiConversation,
-    entries: &[AiEntry],
+    entries: &[Arc<AiEntry>],
     (at, index): (usize, usize),
     screen: Option<&str>,
 ) -> JudgeState {

@@ -467,6 +467,7 @@ fn log_retry(err: &AiError, without: &str) {
 
 pub(super) struct AnthropicAdapter {
     allow_raw: bool,
+    raw_rejected: bool,
     with_effort: bool,
     updates_key: RefusalKey,
     with_updates: bool,
@@ -477,11 +478,12 @@ pub(super) struct AnthropicAdapter {
 }
 
 impl AnthropicAdapter {
-    pub(super) fn new(provider: &ProviderConfig, req: &ChatRequest<'_>) -> Self {
+    pub(super) fn new<E>(provider: &ProviderConfig, req: &ChatRequest<'_, E>) -> Self {
         let updates_key = (provider.base_url.clone(), req.model.id.clone());
         let with_updates = !REFUSED_UPDATES.refused(&updates_key);
         Self {
             allow_raw: true,
+            raw_rejected: false,
             with_effort: true,
             updates_key,
             with_updates,
@@ -494,7 +496,11 @@ impl ProtocolAdapter for AnthropicAdapter {
     type Stream = AnthropicStream;
     const PATH: &'static str = "/v1/messages";
 
-    fn build(&self, _provider: &ProviderConfig, req: &ChatRequest<'_>) -> request::Built {
+    fn build<E: std::borrow::Borrow<crate::entry::AiEntry>>(
+        &self,
+        _provider: &ProviderConfig,
+        req: &ChatRequest<'_, E>,
+    ) -> request::Built {
         request::anthropic(req, self.allow_raw, self.with_effort, self.with_updates)
     }
 
@@ -510,6 +516,7 @@ impl ProtocolAdapter for AnthropicAdapter {
         if built.used_raw && rejects_only_replayed_raw(err) {
             log_retry(err, "replayed blocks");
             self.allow_raw = false;
+            self.raw_rejected = true;
             return true;
         }
         if built.beta.is_some() && may_refuse_updates(err) {
@@ -529,6 +536,7 @@ impl ProtocolAdapter for AnthropicAdapter {
         if built.used_raw && rejects_replayed_raw(err) {
             log_retry(err, "replayed blocks");
             self.allow_raw = false;
+            self.raw_rejected = true;
             return true;
         }
         false
@@ -543,8 +551,12 @@ impl ProtocolAdapter for AnthropicAdapter {
         built: &request::Built,
         result: Result<Assembled, AiError>,
         _request_id: Option<String>,
+        on_event: &mut (dyn FnMut(StreamEvent) + Send),
     ) -> Result<Assembled, AiError> {
         if result.is_ok() {
+            if self.raw_rejected {
+                on_event(StreamEvent::RawIgnored);
+            }
             if self.confirming {
                 REFUSED_UPDATES.note_refused(&self.updates_key);
             } else if built.beta.is_some() {

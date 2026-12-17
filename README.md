@@ -53,9 +53,9 @@ between your devices, and puts an AI assistant beside each terminal.
   Code, Codex, and DeepSeek Harness as a plugin.
 - **Resource usage**: the CPU, memory, disks, and network of every saved host,
   read over SSH with nothing to install on the servers.
-- **Terminal**: tabs, truecolor, CJK input methods, search, and clickable
-  links, with local shells such as PowerShell, WSL, or your login shell beside
-  the SSH tabs.
+- **Terminal**: a session list in the sidebar, truecolor, CJK input methods,
+  search, and clickable links, with local shells such as PowerShell, WSL, or
+  your login shell beside the SSH sessions.
 - **SFTP**: a file panel beside the terminal with drag-and-drop upload and
   download, and remote files edited in your own editor, uploaded on every save.
 - **Port forwarding**: local, remote, and SOCKS forwards that can start with

@@ -58,6 +58,7 @@ fn request<'a>(
         tools,
         entries,
         effort: None,
+        raw_from: 0,
     }
 }
 
@@ -141,7 +142,7 @@ fn assemble<A: Assembler>(
                 }
             }
         }
-        parser.finish(&mut events);
+        parser.finish(&mut events).unwrap();
         for event in events.drain(..) {
             if !assembler.is_done() {
                 assembler.on_event(&event, &mut emit)?;

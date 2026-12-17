@@ -561,6 +561,8 @@ export const PREFS: LocalPrefs = {
   ai_notifications: true,
   ai_panel_open: false,
   ai_panel_width: 380,
+  sidebar_width: 200,
+  sidebar_collapsed: false,
   default_proxy_id: null,
   app_proxy_id: null,
   auto_lock_minutes: 15,

@@ -26,7 +26,9 @@ pub use device::{
 };
 #[cfg(test)]
 use offer::MAX_FETCH_BYTES;
-use offer::{FETCH_TIMEOUT, Wanted, fits_message, list_extras, prompt_view, resource_view};
+use offer::{
+    FETCH_TIMEOUT, ServerTools, Wanted, fits_message, list_extras, prompt_view, resource_view,
+};
 pub use offer::{Offer, OfferedTool, tool_view};
 use std::collections::HashMap;
 use std::future::Future;
@@ -36,9 +38,8 @@ use std::time::Duration;
 use futures::future::join_all;
 use hatoba_ai::entry::ToolStatus;
 use hatoba_ai::mcp::{
-    McpConnection, McpError, McpPrompt, McpResource, McpTool, McpTransportConfig, StderrTail,
+    McpConnection, McpError, McpPrompt, McpResource, McpTransportConfig, StderrTail,
 };
-use hatoba_ai::tools;
 use hatoba_core::Vault;
 use hatoba_core::model::Item;
 use hatoba_core::sync::SharedVault;
@@ -116,7 +117,7 @@ struct ServerState {
     error: Option<String>,
     /// Kept in memory only.
     stderr: StderrTail,
-    tools: Vec<McpTool>,
+    tools: ServerTools,
     prompts: Vec<McpPrompt>,
     resources: Vec<McpResource>,
     listing: bool,
@@ -133,7 +134,7 @@ impl Default for ServerState {
             start: None,
             error: None,
             stderr: StderrTail::new(),
-            tools: Vec::new(),
+            tools: ServerTools::default(),
             prompts: Vec::new(),
             resources: Vec::new(),
             listing: false,
@@ -272,12 +273,12 @@ impl McpManager {
 
     /// The tools of every running server, named as one request offering all of them would
     /// name them (servers sorted by name, then id).
-    fn current_tools(&self) -> Offer {
+    fn current_tools(&self) -> Arc<Offer> {
         let servers: Vec<(String, Arc<Server>)> = guard(&self.0.servers)
             .iter()
             .map(|(id, s)| (id.clone(), Arc::clone(s)))
             .collect();
-        let mut running: Vec<(String, String, Vec<McpTool>)> = servers
+        let mut running: Vec<(String, String, ServerTools)> = servers
             .into_iter()
             .filter_map(|(id, server)| {
                 let s = guard(&server.state);
@@ -285,7 +286,7 @@ impl McpManager {
             })
             .collect();
         running.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
-        Offer::new(&running)
+        Arc::new(Offer::new(&running))
     }
 
     /// Never logged: `error` and `stderr` may quote the server.
@@ -307,7 +308,7 @@ impl McpManager {
             .tools
             .iter()
             .filter(|t| t.server_id == server_id)
-            .map(|t| tool_view(device, t))
+            .map(|t| t.view(device))
             .collect();
         let running = s.phase == McpServerState::Running;
         let prompts = if running {
@@ -349,11 +350,11 @@ impl McpManager {
         vault: &SharedVault,
         context: &AiTurnContext,
         cancel: &CancellationToken,
-    ) -> Offer {
+    ) -> Arc<Offer> {
         let Wanted { wanted, live, off } = {
             let v = guard(vault);
             if !v.is_unlocked() {
-                return Offer::default();
+                return Arc::default();
             }
             Wanted::read(&v, &context.disabled_mcp_servers)
         };
@@ -365,23 +366,23 @@ impl McpManager {
                 .map(|(id, name, config)| self.ensure_running(vault, id, name, config, cancel)),
         )
         .await;
-        let servers: Vec<(String, String, Vec<McpTool>)> = wanted
+        let servers: Vec<(String, String, ServerTools)> = wanted
             .into_iter()
             .zip(lists)
             .filter_map(|((id, name, _), tools)| tools.map(|tools| (id, name, tools)))
             .collect();
-        Offer::new(&servers)
+        Arc::new(Offer::new(&servers))
     }
 
     /// Those [`Self::offer`] would offer, but only of the servers that run now with their
     /// configuration. Starts, restarts and relists nothing, since no tool runs from a side
     /// question; a server that is not running was left out of the conversation's latest request
     /// too, or stopped since. Reads the vault `v` it is called under.
-    pub fn running_offer(&self, v: &Vault, context: &AiTurnContext) -> Offer {
+    pub fn running_offer(&self, v: &Vault, context: &AiTurnContext) -> Arc<Offer> {
         if !v.is_unlocked() {
-            return Offer::default();
+            return Arc::default();
         }
-        let servers: Vec<(String, String, Vec<McpTool>)> =
+        let servers: Vec<(String, String, ServerTools)> =
             Wanted::read(v, &context.disabled_mcp_servers)
                 .wanted
                 .into_iter()
@@ -395,7 +396,7 @@ impl McpManager {
                     tools.map(|tools| (id, name, tools))
                 })
                 .collect();
-        Offer::new(&servers)
+        Arc::new(Offer::new(&servers))
     }
 
     fn prune(&self, vault: &SharedVault, live: &[String]) {
@@ -456,9 +457,9 @@ impl McpManager {
         name: &str,
         config: &McpTransportConfig,
         cancel: &CancellationToken,
-    ) -> Option<Vec<McpTool>> {
+    ) -> Option<ServerTools> {
         enum Next {
-            Ready(Vec<McpTool>),
+            Ready(ServerTools),
             Wait,
             Relist(McpConnection, u64),
             Start(Begun),
@@ -575,7 +576,7 @@ impl McpManager {
                     .await
                 {
                     Ok(conn) => match conn.list_tools().await {
-                        Ok(tools) => Ok((conn, tools)),
+                        Ok(tools) => Ok((conn, ServerTools::new(tools))),
                         Err(e) => {
                             conn.shutdown().await;
                             Err(e)
@@ -646,7 +647,7 @@ impl McpManager {
         conn: &McpConnection,
         generation: u64,
     ) {
-        let result = conn.list_tools().await;
+        let result = conn.list_tools().await.map(ServerTools::new);
         let dead = {
             let mut s = guard(&server.state);
             if s.generation != generation {
@@ -855,8 +856,12 @@ impl McpManager {
     /// Keeps the offer a conversation's calls map back to: that of its latest request, or, once
     /// its MCP tools are deferred, that of its newest message or latest `search_tools` call,
     /// whose names the model was told.
-    pub fn record_offer(&self, conversation_id: &str, offer: Offer) {
-        guard(&self.0.offers).insert(conversation_id.to_owned(), Arc::new(offer));
+    pub fn record_offer(&self, conversation_id: &str, offer: Arc<Offer>) {
+        guard(&self.0.offers).insert(conversation_id.to_owned(), offer);
+    }
+
+    pub fn forget_offer(&self, conversation_id: &str) {
+        guard(&self.0.offers).remove(conversation_id);
     }
 
     /// None after a start of the app or the lock until its next request, message or
@@ -871,12 +876,12 @@ impl McpManager {
     /// are per offer, since cleaned server names can collide and the tools menu changes which
     /// servers a conversation's requests offer.
     pub fn offered(&self, conversation_id: &str, name: &str) -> Option<OfferedTool> {
-        self.latest(conversation_id).find(name).cloned()
+        self.latest(conversation_id).find(name)
     }
 
     pub fn latest(&self, conversation_id: &str) -> Arc<Offer> {
         let offer = guard(&self.0.offers).get(conversation_id).cloned();
-        offer.unwrap_or_else(|| Arc::new(self.current_tools()))
+        offer.unwrap_or_else(|| self.current_tools())
     }
 
     /// Calls an offered tool and returns the result to store: `ok`, `error` (the tool failed,
@@ -933,10 +938,7 @@ impl McpManager {
                 } else {
                     ToolStatus::Ok
                 };
-                (
-                    status,
-                    tools::truncate_result_to(&result.content, tools::MAX_MCP_RESULT_CHARS),
-                )
+                (status, result.content)
             }
             Err(McpError::Cancelled) => (ToolStatus::Cancelled, String::new()),
             Err(McpError::Closed) => {
