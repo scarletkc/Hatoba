@@ -93,16 +93,29 @@ impl AiManager {
         }
     }
 
-    pub(super) fn allow_raw(&self, conversation_id: &str) -> bool {
-        !guard(&self.0.no_raw).contains(conversation_id)
+    pub(super) fn raw_from(&self, conversation_id: &str, ids: &[String]) -> usize {
+        match guard(&self.0.no_raw_through).get(conversation_id) {
+            Some(through) => ids.partition_point(|id| id.as_str() <= through.as_str()),
+            None => 0,
+        }
     }
 
-    pub(super) fn note_raw_ignored(&self, conversation_id: &str) {
-        guard(&self.0.no_raw).insert(conversation_id.to_owned());
+    pub(super) fn note_raw_ignored(&self, conversation_id: &str, through: Option<&str>) {
+        let Some(through) = through else {
+            return;
+        };
+        let mut map = guard(&self.0.no_raw_through);
+        match map.get_mut(conversation_id) {
+            Some(existing) if existing.as_str() >= through => {}
+            Some(existing) => through.clone_into(existing),
+            None => {
+                map.insert(conversation_id.to_owned(), through.to_owned());
+            }
+        }
     }
 
     pub(super) fn forget_no_raw(&self, conversation_id: &str) {
-        guard(&self.0.no_raw).remove(conversation_id);
+        guard(&self.0.no_raw_through).remove(conversation_id);
     }
 
     /// Registers a turn. The caller stopped the previous one under the same vault guard.
@@ -591,7 +604,7 @@ impl AiManager {
         for slot in guard(&self.0.entries_cache).drain() {
             *guard(&slot) = None;
         }
-        guard(&self.0.no_raw).clear();
+        guard(&self.0.no_raw_through).clear();
         hatoba_ai::web::clear_fetch_cache();
     }
 

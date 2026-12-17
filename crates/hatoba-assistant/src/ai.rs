@@ -107,9 +107,10 @@ struct Inner {
     /// Per-conversation incrementally synced entry caches shared across turn requests, `judge`,
     /// `wait_for_results`, and `in_call_order`. Cleared on conversation delete and vault lock.
     entries_cache: Mutex<EntriesCache>,
-    /// Conversations whose provider rejected replayed Anthropic `raw` blocks for their current
-    /// prefix; cleared on compaction, edit-resend, conversation delete, and vault lock.
-    no_raw: Mutex<HashSet<String>>,
+    /// Conversations whose provider rejected replayed Anthropic `raw` blocks through the stored
+    /// entry id; entries after that id still replay newly signed `raw` blocks. Cleared on
+    /// compaction, edit-resend, conversation delete, and vault lock.
+    no_raw_through: Mutex<HashMap<String, String>>,
     chatgpt_sign_in: Mutex<Option<CancellationToken>>,
 }
 
@@ -359,7 +360,8 @@ struct Request {
     system: String,
     tools: Vec<ToolDef>,
     entries: Vec<Arc<AiEntry>>,
-    allow_raw: bool,
+    raw_from: usize,
+    last_entry_id: Option<String>,
 }
 
 impl Request {
@@ -371,7 +373,7 @@ impl Request {
             tools: &self.tools,
             entries: &self.entries,
             effort: self.effort,
-            allow_raw: self.allow_raw,
+            raw_from: self.raw_from,
         }
     }
 }

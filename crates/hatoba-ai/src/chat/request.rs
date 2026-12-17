@@ -303,7 +303,7 @@ fn raw_has_tool_blocks(protocol: Protocol, raw: &Value) -> bool {
 fn plan<'a, E: Borrow<AiEntry>>(
     req: &ChatRequest<'a, E>,
     protocol: Protocol,
-    allow_raw: bool,
+    raw_from: usize,
 ) -> (Vec<Turn<'a>>, bool) {
     let entries: &'a [E] = req.entries;
     let pairs = pair_results(entries);
@@ -321,7 +321,7 @@ fn plan<'a, E: Borrow<AiEntry>>(
                     continue;
                 }
                 if tools_offered || a.tool_calls.is_empty() {
-                    let raw = allow_raw
+                    let raw = i >= raw_from
                         && a.provider_id == req.provider_id
                         && a.model_id == req.model.id
                         && raw_usable(protocol, &a.raw, tools_offered);
@@ -559,7 +559,7 @@ pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
     stream_options: bool,
     with_effort: bool,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::ChatCompletions, true);
+    let (turns, used_raw) = plan(req, Protocol::ChatCompletions, 0);
     let mut messages = Vec::with_capacity(turns.len() + 1);
     if !req.system.is_empty() {
         messages.push(CcMessage::Plain {
@@ -766,7 +766,7 @@ pub(crate) fn responses<E: Borrow<AiEntry>>(
     with_summary: bool,
     namespace: Option<&str>,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::Responses, true);
+    let (turns, used_raw) = plan(req, Protocol::Responses, 0);
     let mut input = Vec::with_capacity(turns.len());
     for turn in turns {
         match turn {
@@ -973,7 +973,8 @@ pub(crate) fn anthropic<E: Borrow<AiEntry>>(
     with_effort: bool,
     with_updates: bool,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::Anthropic, allow_raw);
+    let raw_from = if allow_raw { req.raw_from } else { usize::MAX };
+    let (turns, used_raw) = plan(req, Protocol::Anthropic, raw_from);
     let mut messages: Vec<(Role, Vec<AnthropicBlock<'_>>)> = Vec::new();
     for turn in turns {
         match turn {

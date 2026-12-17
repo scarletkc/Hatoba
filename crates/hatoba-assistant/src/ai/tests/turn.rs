@@ -271,13 +271,33 @@ async fn anthropic_raw_replay_refusal_is_remembered_per_conversation_only() {
                  event: message_stop\ndata: {{\"type\":\"message_stop\"}}\n\n"
             ))
     };
+    let sse_tool_call = ResponseTemplate::new(200)
+        .insert_header("content-type", "text/event-stream")
+        .set_body_string(
+            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m2\",\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}\n\n\
+             event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n\
+             event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"new thought\"}}\n\n\
+             event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig-new\"}}\n\n\
+             event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n\
+             event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"read_terminal\",\"input\":{}}}\n\n\
+             event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n\
+             event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":5}}\n\n\
+             event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        );
     let server = MockServer::start().await;
-    // Conv A first attempt fails with an invalid thinking signature; retry succeeds without raw.
+    // Conv A first attempt fails with an invalid thinking signature; retry returns a newly signed
+    // thinking + tool_use reply so we also verify the tool continuation replays `sig-new`.
     Mock::given(method("POST"))
         .and(path("/v1/messages"))
         .respond_with(ResponseTemplate::new(400).set_body_json(json!({
             "error": {"message": "Invalid signature in thinking block"}
         })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_tool_call)
         .up_to_n_times(1)
         .mount(&server)
         .await;
@@ -348,17 +368,22 @@ async fn anthropic_raw_replay_refusal_is_remembered_per_conversation_only() {
     let conv_a = seed_with_raw("A");
     let conv_b = seed_with_raw("B");
 
-    // Turn 1 in conv A: sends raw -> 400 -> retries without raw -> 200 (2 requests).
+    // Turn 1 in conv A: sends sig-old -> 400 -> retries without raw -> returns sig-new + tool_use;
+    // tool continuation skips sig-old while still replaying sig-new.
     let (_, sink) = f.send_with(Some(&conv_a), "second", ctx.clone()).await;
+    sink.done_with(AiFinish::ToolCalls).await;
+    f.result(&conv_a, "toolu_1", AiToolStatus::Ok, "screen", None)
+        .await
+        .unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv_a).await;
 
-    // Turn 2 in conv A: remembers raw refusal for conv A and skips raw immediately (1 request).
+    // Turn 2 in conv A: still skips sig-old while keeping sig-new (1 request).
     let (_, sink) = f.send_with(Some(&conv_a), "third", ctx.clone()).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv_a).await;
 
-    // Turn 1 in conv B: unaffected by conv A, so it still sends raw (1 request with thinking).
+    // Turn 1 in conv B: unaffected by conv A, so it still sends sig-old (1 request).
     let (_, sink) = f.send_with(Some(&conv_b), "other", ctx).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     f.idle(&conv_b).await;
@@ -370,10 +395,16 @@ async fn anthropic_raw_replay_refusal_is_remembered_per_conversation_only() {
         .into_iter()
         .map(|r| serde_json::from_slice(&r.body).unwrap())
         .collect();
-    assert_eq!(bodies.len(), 4);
-    let has_thinking = |body: &Value| body.to_string().contains("\"signature\":\"sig-old\"");
-    assert!(has_thinking(&bodies[0]));
-    assert!(!has_thinking(&bodies[1]));
-    assert!(!has_thinking(&bodies[2]));
-    assert!(has_thinking(&bodies[3]));
+    assert_eq!(bodies.len(), 5);
+    let has_sig = |body: &Value, sig: &str| {
+        body.to_string()
+            .contains(&format!("\"signature\":\"{sig}\""))
+    };
+    assert!(has_sig(&bodies[0], "sig-old"));
+    assert!(!has_sig(&bodies[1], "sig-old"));
+    assert!(!has_sig(&bodies[2], "sig-old"));
+    assert!(has_sig(&bodies[2], "sig-new"));
+    assert!(!has_sig(&bodies[3], "sig-old"));
+    assert!(has_sig(&bodies[3], "sig-new"));
+    assert!(has_sig(&bodies[4], "sig-old"));
 }

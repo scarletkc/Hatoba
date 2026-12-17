@@ -59,7 +59,7 @@ impl AiManager {
         }
         let conversation = find_conversation(v, conversation_id)
             .map_err(|_| Halt::Failed("The conversation no longer exists.".into()))?;
-        let (context, deferred, cancelled) = {
+        let (context, deferred, cancelled, raw_from, last_entry_id) = {
             let slot = self.entries_slot(conversation_id);
             let mut cell = guard(&slot);
             let cached = match cell.as_mut() {
@@ -79,9 +79,11 @@ impl AiManager {
                 .entries
                 .context_from(conversation.context_start.as_deref());
             let deferred = mcp_deferred(&cached.entries.list);
+            let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
+            let last_entry_id = cached.entries.ids.last().cloned();
             // Cloning `Arc<AiEntry>` handles avoids copying entries and `raw` JSON under the lock.
             let context = cached.entries.list[from..].to_vec();
-            (context, deferred, cancelled)
+            (context, deferred, cancelled, raw_from, last_entry_id)
         };
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
@@ -89,7 +91,6 @@ impl AiManager {
         if nothing_to_send(&context) {
             return Err(Halt::Idle);
         }
-        let allow_raw = self.allow_raw(conversation_id);
         next_request(
             v,
             &turn.context,
@@ -97,7 +98,8 @@ impl AiManager {
             offer,
             context,
             deferred,
-            allow_raw,
+            raw_from,
+            last_entry_id,
         )
         .map_err(Halt::Failed)
     }
@@ -105,6 +107,10 @@ impl AiManager {
 
 /// Every request of a turn, every Compact request and every side question's is built here,
 /// so the last two have their turn's prefix. The error is a sentence for the panel.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "assembles the turn's next Request from pre-resolved context parts"
+)]
 pub(super) fn next_request(
     v: &Vault,
     context: &AiTurnContext,
@@ -112,7 +118,8 @@ pub(super) fn next_request(
     offer: &Offer,
     entries: Vec<Arc<AiEntry>>,
     deferred: bool,
-    allow_raw: bool,
+    raw_from: usize,
+    last_entry_id: Option<String>,
 ) -> Result<Request, String> {
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
     let (system, mut tools) = prompt(v, context, None, server_id);
@@ -132,7 +139,8 @@ pub(super) fn next_request(
         system,
         tools,
         entries,
-        allow_raw,
+        raw_from,
+        last_entry_id,
     })
 }
 

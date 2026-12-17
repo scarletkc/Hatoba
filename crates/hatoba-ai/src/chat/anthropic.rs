@@ -482,7 +482,7 @@ impl AnthropicAdapter {
         let updates_key = (provider.base_url.clone(), req.model.id.clone());
         let with_updates = !REFUSED_UPDATES.refused(&updates_key);
         Self {
-            allow_raw: req.allow_raw,
+            allow_raw: true,
             raw_rejected: false,
             with_effort: true,
             updates_key,

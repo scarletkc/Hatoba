@@ -152,9 +152,12 @@ impl AiManager {
             plain_system,
         } = compact;
         let http = self.http();
+        let last_entry_id = request.last_entry_id.clone();
+        let raw_ignored = std::sync::atomic::AtomicBool::new(false);
         let mut note_raw = |event: StreamEvent| {
             if matches!(event, StreamEvent::RawIgnored) {
-                self.note_raw_ignored(conversation_id);
+                raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
             }
         };
         let response = stream_chat(
@@ -176,7 +179,9 @@ impl AiManager {
         );
         request.tools = Vec::new();
         request.system = plain_system;
-        request.allow_raw = self.allow_raw(conversation_id);
+        if raw_ignored.load(std::sync::atomic::Ordering::Relaxed) {
+            request.raw_from = request.entries.len();
+        }
         let response = stream_chat(
             &http,
             &request.provider,
@@ -319,19 +324,30 @@ impl AiManager {
         defers: bool,
     ) -> AppResult<SideRequest> {
         let conversation = find_conversation(v, conversation_id)?;
-        let (list, deferred) = self.sync_entries(v, conversation_id, |cached| {
-            let entries = &cached.entries;
-            let from = entries.context_from(conversation.context_start.as_deref());
-            let deferred = defers || mcp_deferred(&entries.list);
-            let list = entries.list[from..].to_vec();
-            Ok((list, deferred))
-        })?;
+        let (list, deferred, raw_from, last_entry_id) =
+            self.sync_entries(v, conversation_id, |cached| {
+                let entries = &cached.entries;
+                let from = entries.context_from(conversation.context_start.as_deref());
+                let deferred = defers || mcp_deferred(&entries.list);
+                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let last_entry_id = entries.ids.last().cloned();
+                let list = entries.list[from..].to_vec();
+                Ok((list, deferred, raw_from, last_entry_id))
+            })?;
         if !compactable(&list) {
             return Err(AppError::invalid("conversation_id", "nothing to compact"));
         }
-        let allow_raw = self.allow_raw(conversation_id);
-        let next = next_request(v, context, server_id, offer, list, deferred, allow_raw)
-            .map_err(|message| AppError::invalid("model_id", message))?;
+        let next = next_request(
+            v,
+            context,
+            server_id,
+            offer,
+            list,
+            deferred,
+            raw_from,
+            last_entry_id,
+        )
+        .map_err(|message| AppError::invalid("model_id", message))?;
         Ok(SideRequest::compact(v, context, next, instruction))
     }
 

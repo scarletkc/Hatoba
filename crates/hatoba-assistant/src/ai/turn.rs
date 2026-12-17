@@ -872,7 +872,7 @@ impl AiManager {
                     }
                 }
                 if matches!(event, StreamEvent::RawIgnored) {
-                    self.note_raw_ignored(conversation_id);
+                    self.note_raw_ignored(conversation_id, request.last_entry_id.as_deref());
                 }
                 if let Some(event) = stream_event(event) {
                     turn.emit(event);

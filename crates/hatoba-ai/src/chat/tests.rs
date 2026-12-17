@@ -58,7 +58,7 @@ fn request<'a>(
         tools,
         entries,
         effort: None,
-        allow_raw: true,
+        raw_from: 0,
     }
 }
 

@@ -86,9 +86,10 @@ pub struct ChatRequest<'a, E = AiEntry> {
     pub tools: &'a [ToolDef],
     pub entries: &'a [E],
     pub effort: Option<Effort>,
-    /// Whether Anthropic requests may replay stored `raw` assistant blocks; false after this
-    /// conversation's prefix already caused a replayed-thinking refusal.
-    pub allow_raw: bool,
+    /// Index in `entries` starting from which Anthropic requests may replay stored `raw` assistant
+    /// blocks (`0` allows all entries; `entries.len()` skips all). Entries before this index
+    /// belong to a prefix whose replayed thinking was already rejected.
+    pub raw_from: usize,
 }
 
 impl<E> Clone for ChatRequest<'_, E> {
@@ -108,7 +109,7 @@ impl<E> std::fmt::Debug for ChatRequest<'_, E> {
             .field("tools", &self.tools.len())
             .field("entries", &self.entries.len())
             .field("effort", &self.effort)
-            .field("allow_raw", &self.allow_raw)
+            .field("raw_from", &self.raw_from)
             .finish()
     }
 }

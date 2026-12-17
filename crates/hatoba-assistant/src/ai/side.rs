@@ -141,6 +141,8 @@ impl AiManager {
                 on_event(event);
             }
         };
+        let last_entry_id = request.last_entry_id.clone();
+        let raw_ignored = std::sync::atomic::AtomicBool::new(false);
         let mut forward = |event: StreamEvent| match event {
             StreamEvent::Text(delta) => send(AiSideEvent::Text { delta }),
             StreamEvent::Reasoning(delta) => send(AiSideEvent::Reasoning { delta }),
@@ -148,7 +150,10 @@ impl AiManager {
             StreamEvent::Thinking => send(AiSideEvent::Reasoning {
                 delta: String::new(),
             }),
-            StreamEvent::RawIgnored => self.note_raw_ignored(conversation_id),
+            StreamEvent::RawIgnored => {
+                raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
+            }
             _ => {}
         };
         let response = stream_chat(
@@ -171,7 +176,9 @@ impl AiManager {
         send(AiSideEvent::Restarted);
         request.tools = Vec::new();
         request.system = plain_system;
-        request.allow_raw = self.allow_raw(conversation_id);
+        if raw_ignored.load(std::sync::atomic::Ordering::Relaxed) {
+            request.raw_from = request.entries.len();
+        }
         let response = stream_chat(
             &http,
             &request.provider,
@@ -207,26 +214,37 @@ impl AiManager {
             return Err(AppError::invalid("text", "The question is empty."));
         }
         let conversation = find_conversation(v, conversation_id)?;
-        let (notes, deferred, mut list) = self.sync_entries(v, conversation_id, |cached| {
-            let entries = &cached.entries;
-            let from = entries.context_from(conversation.context_start.as_deref());
-            let notes = match timing {
-                SideTiming::Idle => {
-                    next_message_notes(v, conversation_id, &conversation, entries, context)
-                        + &mcp_change_note(&entries.list, offer, "")
-                }
-                SideTiming::DuringTurn { .. } => String::new(),
-            };
-            let deferred = mcp_deferred(&entries.list);
-            let list = entries.list[from..].to_vec();
-            Ok((notes, deferred, list))
-        })?;
+        let (notes, deferred, mut list, raw_from, last_entry_id) =
+            self.sync_entries(v, conversation_id, |cached| {
+                let entries = &cached.entries;
+                let from = entries.context_from(conversation.context_start.as_deref());
+                let notes = match timing {
+                    SideTiming::Idle => {
+                        next_message_notes(v, conversation_id, &conversation, entries, context)
+                            + &mcp_change_note(&entries.list, offer, "")
+                    }
+                    SideTiming::DuringTurn { .. } => String::new(),
+                };
+                let deferred = mcp_deferred(&entries.list);
+                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let last_entry_id = entries.ids.last().cloned();
+                let list = entries.list[from..].to_vec();
+                Ok((notes, deferred, list, raw_from, last_entry_id))
+            })?;
         if let SideTiming::DuringTurn { approval } = timing {
             side_results(&mut list, approval);
         }
-        let allow_raw = self.allow_raw(conversation_id);
-        let next = next_request(v, context, server_id, offer, list, deferred, allow_raw)
-            .map_err(|message| AppError::invalid("model_id", message))?;
+        let next = next_request(
+            v,
+            context,
+            server_id,
+            offer,
+            list,
+            deferred,
+            raw_from,
+            last_entry_id,
+        )
+        .map_err(|message| AppError::invalid("model_id", message))?;
         let attachments = attachments.trim_end_matches('\n');
         let attachments = if attachments.is_empty() {
             String::new()
