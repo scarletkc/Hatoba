@@ -78,7 +78,6 @@
 
 .crumbs {
   display: flex;
-  justify-content: flex-end; /* a path too long for the bar loses its start, not its end */
   min-width: 0;
   /* Room for a crumb's hover and focus ring, which overflow would clip. */
   margin: 0 -2px;
@@ -89,9 +88,20 @@
   color: var(--fg2);
 }
 
-.crumbsClipped {
+/* Fades the edge where a path too long for the bar goes on. */
+.crumbsClipStart {
   -webkit-mask-image: linear-gradient(to right, transparent, #000 24px);
   mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
+.crumbsClipEnd {
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 24px);
+  mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+
+.crumbsClipStart.crumbsClipEnd {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
 
 .crumbTrack {

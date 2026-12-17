@@ -55,10 +55,13 @@ const clampWidth = (w: number) => Math.round(Math.max(PANEL_MIN, w));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-/** As `ls -l` decides between a time and a year: modified within the past six months. */
+const DAY = 86_400_000;
+
+/** As `ls -l` decides between a time and a year: modified within the past six months. The server's
+    clock can run ahead of this one, so a change up to a day ahead still counts. */
 function recent(ms: number): boolean {
   const age = Date.now() - ms;
-  return age >= 0 && age < (365.2425 / 2) * 86_400_000;
+  return age > -DAY && age < (365.2425 / 2) * DAY;
 }
 
 /** For the narrow column: the day of a recent change, the year of an older one. */
@@ -658,21 +661,32 @@ const FileRow = memo(function FileRow({
   );
 });
 
-/** Each folder above the open one opens with a click. A long path keeps its end in view. */
+/** Each folder above the open one opens with a click. A long path keeps its end in view, and a folder
+    focused by keyboard scrolls into view. */
 function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): void }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [clipped, setClipped] = useState(false);
+  const [clipped, setClipped] = useState({ start: false, end: false });
   const names = path.split("/").filter(Boolean);
   const absolute = path.startsWith("/");
 
+  const showClipped = () => {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.scrollLeft > 0;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setClipped((c) => (c.start === start && c.end === end ? c : { start, end }));
+  };
+
   useLayoutEffect(() => {
     const el = ref.current;
-    const track = el?.firstElementChild as HTMLElement | null;
-    if (!el || !track) return;
-    const check = () => setClipped(track.offsetWidth > el.clientWidth);
-    check();
+    if (!el) return;
+    const toEnd = () => {
+      el.scrollLeft = el.scrollWidth;
+      showClipped();
+    };
+    toEnd();
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(check);
+    const observer = new ResizeObserver(toEnd);
     observer.observe(el);
     return () => observer.disconnect();
   }, [path]);
@@ -691,7 +705,12 @@ function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): voi
   };
 
   return (
-    <span ref={ref} className={cx(s.crumbs, clipped && s.crumbsClipped)} title={path}>
+    <span
+      ref={ref}
+      className={cx(s.crumbs, clipped.start && s.crumbsClipStart, clipped.end && s.crumbsClipEnd)}
+      title={path}
+      onScroll={showClipped}
+    >
       <span className={s.crumbTrack}>
         {absolute &&
           (names.length === 0 ? (
