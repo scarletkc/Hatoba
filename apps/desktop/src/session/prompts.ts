@@ -107,6 +107,7 @@ export function closeAuthPrompt({ request_id }: AuthPromptClosed) {
     held.delete(request_id);
   }
   const waited = (i: PromptItem) =>
+    (i.kind === "hostkey" && i.prompt.request_id === request_id) ||
     (i.kind === "auth" && i.prompt.request_id === request_id) ||
     (i.kind === "banner" && i.banner.request_id === request_id) ||
     (i.kind === "secret" && i.requestId === request_id);
