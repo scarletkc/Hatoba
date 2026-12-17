@@ -37,6 +37,7 @@ export default defineMessages({
     "edit.paste": "粘贴",
     "edit.selectAll": "全选",
     "clipboard.unavailable": "无法访问剪贴板。",
+    "panel.resize": "拖动调整宽度，双击恢复默认宽度",
 
     "field.show": "显示",
     "field.hide": "隐藏",
@@ -224,6 +225,7 @@ export default defineMessages({
     "edit.paste": "Paste",
     "edit.selectAll": "Select All",
     "clipboard.unavailable": "Can’t access the clipboard.",
+    "panel.resize": "Drag to resize, double-click to reset",
 
     "field.show": "Show",
     "field.hide": "Hide",
@@ -430,6 +432,7 @@ export default defineMessages({
     "edit.paste": "貼り付け",
     "edit.selectAll": "すべて選択",
     "clipboard.unavailable": "クリップボードにアクセスできません。",
+    "panel.resize": "ドラッグで幅を変更、ダブルクリックで元に戻す",
 
     "field.show": "表示",
     "field.hide": "非表示",
@@ -634,6 +637,7 @@ export default defineMessages({
     "edit.paste": "貼上",
     "edit.selectAll": "全選",
     "clipboard.unavailable": "無法存取剪貼簿。",
+    "panel.resize": "拖曳調整寬度，按兩下還原預設寬度",
 
     "field.show": "顯示",
     "field.hide": "隱藏",
