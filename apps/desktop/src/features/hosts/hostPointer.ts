@@ -199,8 +199,13 @@ export class HostPointer {
       dimmed: [],
       frame: 0,
     };
-    this.unfollow = followPress({ move: this.move, up: this.up, cancel: this.cancel, key: this.key });
-    window.addEventListener("scroll", this.scrolled, true);
+    this.unfollow = followPress({
+      move: this.move,
+      up: this.up,
+      cancel: this.cancel,
+      key: this.key,
+      scroll: this.scrolled,
+    });
   };
 
   private move = (e: PointerEvent) => {
@@ -400,7 +405,6 @@ export class HostPointer {
     this.press = null;
     this.unfollow?.();
     this.unfollow = null;
-    window.removeEventListener("scroll", this.scrolled, true);
     cancelAnimationFrame(p.frame);
     for (const el of p.overlays) el.remove();
     p.ghost?.remove();

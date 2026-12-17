@@ -222,11 +222,11 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     let screen = "<terminal_state host=\"web-1\" alternate_screen=\"false\" lines=\"1\">\n$\n\
                   </terminal_state>\n\n";
     let notes = format!("{permission}{screen}");
-    let summary = |host: &str| AiEntry::summary(1, format!("{}SUMMARY", shown(host)));
+    let summary = |host: &str| Arc::new(AiEntry::summary(1, format!("{}SUMMARY", shown(host))));
 
     // The first message showed web-1's memories, but the summary those of db-1.
     let earlier = [
-        AiEntry::user(0, format!("{}hello", shown("web-1"))),
+        Arc::new(AiEntry::user(0, format!("{}hello", shown("web-1")))),
         summary("db-1"),
     ];
     let note = place_note(&v, &web);
@@ -238,7 +238,7 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     for earlier in [
         vec![
             summary("db-1"),
-            AiEntry::user(2, format!("{}more", shown("web-1"))),
+            Arc::new(AiEntry::user(2, format!("{}more", shown("web-1")))),
         ],
         vec![summary("web-1")],
     ] {
@@ -250,10 +250,13 @@ fn a_message_after_a_compaction_brings_the_memories_of_its_host() {
     // Notes stored before conversation_host name the conversation's host in host.
     let old = |host: &str| shown(host).replacen("conversation_host=", "host=", 1);
     for earlier in [
-        vec![AiEntry::summary(1, format!("{}SUMMARY", old("web-1")))],
+        vec![Arc::new(AiEntry::summary(
+            1,
+            format!("{}SUMMARY", old("web-1")),
+        ))],
         vec![
             summary("db-1"),
-            AiEntry::user(2, format!("{}more", old("web-1"))),
+            Arc::new(AiEntry::user(2, format!("{}more", old("web-1")))),
         ],
     ] {
         assert_eq!(
@@ -321,4 +324,44 @@ async fn the_memory_tool_saves_host_memories_of_the_conversations_host() {
         )
     );
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+}
+
+#[tokio::test]
+async fn cancelled_memory_job_does_not_write_to_vault() {
+    let f = Fixture::new(vec![]).await;
+    let job = {
+        let v = lock(&f.vault);
+        crate::ai::job::Job::new(
+            &v,
+            "memory",
+            r#"{"action":"save","scope":"global","name":"note","content":"secret"}"#,
+            "0.8.10",
+            ("", ""),
+        )
+    };
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    let shown = Mutex::default();
+    let place = crate::ai::files::Place::default();
+    let seen = crate::ai::files::SeenBy {
+        seen: &f.manager.0.seen,
+        conversation_id: "c",
+        place: &place,
+        shown: &shown,
+        keep: None,
+    };
+    let (status, content) = job
+        .run(
+            &f.manager.0.http,
+            &f.manager.0.mcp,
+            &f.vault,
+            f.env().as_ref(),
+            None,
+            seen,
+            &cancel,
+        )
+        .await;
+    assert_eq!(status, ToolStatus::Cancelled);
+    assert!(content.is_empty());
+    assert!(lock(&f.vault).ai_memories().is_empty());
 }

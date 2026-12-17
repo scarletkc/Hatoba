@@ -57,9 +57,12 @@
 //!   Anthropic-compatible vendor allows and fail every request, so an unknown limit stays 16,000
 //!   at every level.
 
-use std::borrow::Cow;
+use std::borrow::{Borrow, Cow};
 
-use serde_json::{Map, Value, json};
+use bytes::Bytes;
+use serde::Serialize;
+use serde::ser::SerializeMap;
+use serde_json::{Value, json};
 
 use super::ChatRequest;
 use crate::entry::{AiEntry, AssistantEntry, EntryBody, ToolCall, ToolStatus, pair_results};
@@ -74,12 +77,44 @@ pub(crate) const DEFAULT_MAX_TOKENS: u64 = 16_000;
 pub(crate) const MAX_TOKENS_CAP: u64 = 128_000;
 
 pub(crate) struct Built {
+    /// `None` when the request could not be encoded, which sending it reports.
+    pub json: Option<Bytes>,
+    pub request_chars: usize,
+    #[cfg(test)]
     pub body: Value,
     pub used_raw: bool,
     pub sent_effort: bool,
     pub sent_summary: bool,
     pub effort: Option<Effort>,
     pub beta: Option<&'static str>,
+}
+
+fn encode_built<T: Serialize>(
+    payload: &T,
+    used_raw: bool,
+    sent_effort: bool,
+    sent_summary: bool,
+    effort: Option<Effort>,
+    beta: Option<&'static str>,
+) -> Built {
+    let encoded = serde_json::to_string(payload).ok();
+    let request_chars = encoded.as_deref().map_or(0, |json| json.chars().count());
+    #[cfg(test)]
+    let body = encoded
+        .as_deref()
+        .and_then(|json| serde_json::from_str(json).ok())
+        .unwrap_or(Value::Null);
+    Built {
+        json: encoded.map(Bytes::from),
+        request_chars,
+        #[cfg(test)]
+        body,
+        used_raw,
+        sent_effort,
+        sent_summary,
+        effort,
+        beta,
+    }
 }
 
 pub(crate) const UPDATES_BETA: &str = "thinking-display-updates-2026-08-18";
@@ -269,15 +304,19 @@ fn raw_has_tool_blocks(protocol: Protocol, raw: &Value) -> bool {
     }
 }
 
-fn plan<'a>(req: &ChatRequest<'a>, protocol: Protocol, allow_raw: bool) -> (Vec<Turn<'a>>, bool) {
-    let entries: &'a [AiEntry] = req.entries;
+fn plan<'a, E: Borrow<AiEntry>>(
+    req: &ChatRequest<'a, E>,
+    protocol: Protocol,
+    raw_from: usize,
+) -> (Vec<Turn<'a>>, bool) {
+    let entries: &'a [E] = req.entries;
     let pairs = pair_results(entries);
     // Without tools the history carries no tool blocks (see the module docs).
     let tools_offered = !req.tools.is_empty();
     let mut turns = Vec::new();
     let mut used_raw = false;
     for (i, entry) in entries.iter().enumerate() {
-        match &entry.body {
+        match &entry.borrow().body {
             EntryBody::User { text, .. } => turns.push(Turn::User(Cow::Borrowed(text.as_str()))),
             EntryBody::Summary { text } => turns.push(Turn::User(Cow::Owned(summary_text(text)))),
             EntryBody::Tool { .. } => {}
@@ -286,7 +325,7 @@ fn plan<'a>(req: &ChatRequest<'a>, protocol: Protocol, allow_raw: bool) -> (Vec<
                     continue;
                 }
                 if tools_offered || a.tool_calls.is_empty() {
-                    let raw = allow_raw
+                    let raw = i >= raw_from
                         && a.provider_id == req.provider_id
                         && a.model_id == req.model.id
                         && raw_usable(protocol, &a.raw, tools_offered);
@@ -296,13 +335,13 @@ fn plan<'a>(req: &ChatRequest<'a>, protocol: Protocol, allow_raw: bool) -> (Vec<
                     turns.push(Turn::AssistantText(flattened_assistant_text(a)));
                 }
                 for (c, call) in a.tool_calls.iter().enumerate() {
-                    let (status, content) = match pairs.get(&(i, c)).map(|&pos| &entries[pos].body)
-                    {
-                        Some(EntryBody::Tool {
-                            status, content, ..
-                        }) => (*status, content.as_str()),
-                        _ => (ToolStatus::Cancelled, ""),
-                    };
+                    let (status, content) =
+                        match pairs.get(&(i, c)).map(|&pos| &entries[pos].borrow().body) {
+                            Some(EntryBody::Tool {
+                                status, content, ..
+                            }) => (*status, content.as_str()),
+                            _ => (ToolStatus::Cancelled, ""),
+                        };
                     turns.push(if tools_offered {
                         Turn::ToolResult {
                             id: call.id.as_str(),
@@ -417,116 +456,228 @@ fn chat_arguments(arguments: &str) -> Cow<'_, str> {
     }
 }
 
-pub(crate) fn chat_completions(
-    req: &ChatRequest<'_>,
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Serializes a replayed Chat Completions `raw` message with `"role": "assistant"` without
+/// cloning the underlying `serde_json::Value` tree.
+struct RawCcAssistant<'a>(&'a Value);
+
+impl Serialize for RawCcAssistant<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serialize_object(self.0, serializer, |map, serializer| {
+            let has_role = map.contains_key("role");
+            let mut out = serializer.serialize_map(Some(map.len() + usize::from(!has_role)))?;
+            let mut emitted_role = false;
+            for (k, v) in map {
+                if !has_role && !emitted_role && k.as_str() > "role" {
+                    out.serialize_entry("role", "assistant")?;
+                    emitted_role = true;
+                }
+                if k == "role" {
+                    out.serialize_entry("role", "assistant")?;
+                    emitted_role = true;
+                } else {
+                    out.serialize_entry(k, v)?;
+                }
+            }
+            if !emitted_role {
+                out.serialize_entry("role", "assistant")?;
+            }
+            out.end()
+        })
+    }
+}
+
+/// A replayed `raw` value that is not an object goes out as it is; `write` gets an object's map.
+fn serialize_object<S: serde::Serializer>(
+    value: &Value,
+    serializer: S,
+    write: impl FnOnce(&serde_json::Map<String, Value>, S) -> Result<S::Ok, S::Error>,
+) -> Result<S::Ok, S::Error> {
+    match value.as_object() {
+        Some(map) => write(map, serializer),
+        None => value.serialize(serializer),
+    }
+}
+
+#[derive(Serialize)]
+struct CcFunctionCall<'a> {
+    arguments: Cow<'a, str>,
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+struct CcToolCall<'a> {
+    function: CcFunctionCall<'a>,
+    id: &'a str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum CcMessage<'a> {
+    Plain {
+        content: Cow<'a, str>,
+        role: &'static str,
+    },
+    Raw(RawCcAssistant<'a>),
+    RebuiltAssistant {
+        content: Option<&'a str>,
+        role: &'static str,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        tool_calls: Vec<CcToolCall<'a>>,
+    },
+    Tool {
+        content: Cow<'a, str>,
+        role: &'static str,
+        tool_call_id: &'a str,
+    },
+}
+
+#[derive(Serialize)]
+struct CcToolFunction<'a> {
+    description: &'a str,
+    name: &'a str,
+    parameters: &'a Value,
+}
+
+#[derive(Serialize)]
+struct CcTool<'a> {
+    function: CcToolFunction<'a>,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+struct CcStreamOptions {
+    include_usage: bool,
+}
+
+#[derive(Serialize)]
+struct CcBody<'a> {
+    messages: Vec<CcMessage<'a>>,
+    model: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<&'static str>,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream_options: Option<CcStreamOptions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<CcTool<'a>>>,
+}
+
+pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
+    req: &ChatRequest<'_, E>,
     stream_options: bool,
     with_effort: bool,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::ChatCompletions, true);
+    let (turns, used_raw) = plan(req, Protocol::ChatCompletions, 0);
     let mut messages = Vec::with_capacity(turns.len() + 1);
     if !req.system.is_empty() {
-        messages.push(json!({"role": "system", "content": req.system}));
+        messages.push(CcMessage::Plain {
+            role: "system",
+            content: Cow::Borrowed(req.system),
+        });
     }
     for turn in turns {
         match turn {
-            Turn::User(text) => messages.push(json!({"role": "user", "content": text})),
+            Turn::User(text) => messages.push(CcMessage::Plain {
+                role: "user",
+                content: text,
+            }),
             Turn::Assistant { entry, raw: true } => {
-                let mut message = entry.raw.clone();
-                if let Value::Object(map) = &mut message {
-                    map.insert("role".into(), json!("assistant"));
-                }
-                messages.push(message);
+                messages.push(CcMessage::Raw(RawCcAssistant(&entry.raw)));
             }
             Turn::Assistant { entry, raw: false } => {
-                let mut message = Map::new();
-                message.insert("role".into(), json!("assistant"));
-                message.insert(
-                    "content".into(),
-                    if entry.text.is_empty() {
-                        Value::Null
-                    } else {
-                        json!(entry.text)
-                    },
-                );
-                if !entry.tool_calls.is_empty() {
-                    let calls: Vec<Value> = entry
-                        .tool_calls
-                        .iter()
-                        .map(|call| {
-                            json!({
-                                "id": call.id,
-                                "type": "function",
-                                "function": {
-                                    "name": call.name,
-                                    "arguments": chat_arguments(&call.arguments),
-                                },
-                            })
-                        })
-                        .collect();
-                    message.insert("tool_calls".into(), Value::Array(calls));
-                }
-                messages.push(Value::Object(message));
+                let tool_calls = entry
+                    .tool_calls
+                    .iter()
+                    .map(|call| CcToolCall {
+                        id: call.id.as_str(),
+                        kind: "function",
+                        function: CcFunctionCall {
+                            name: call.name.as_str(),
+                            arguments: chat_arguments(&call.arguments),
+                        },
+                    })
+                    .collect();
+                messages.push(CcMessage::RebuiltAssistant {
+                    role: "assistant",
+                    content: (!entry.text.is_empty()).then_some(entry.text.as_str()),
+                    tool_calls,
+                });
             }
-            Turn::AssistantText(text) => {
-                messages.push(json!({"role": "assistant", "content": text}));
-            }
+            Turn::AssistantText(text) => messages.push(CcMessage::Plain {
+                role: "assistant",
+                content: Cow::Owned(text),
+            }),
             Turn::ToolResult {
                 id,
                 status,
                 content,
-            } => messages.push(json!({
-                "role": "tool",
-                "tool_call_id": id,
-                "content": tool_result_text(status, content),
-            })),
+            } => messages.push(CcMessage::Tool {
+                role: "tool",
+                tool_call_id: id,
+                content: tool_result_text(status, content),
+            }),
         }
     }
-    let mut body = Map::new();
-    body.insert("model".into(), json!(req.model.id));
-    body.insert("messages".into(), Value::Array(messages));
-    if !req.tools.is_empty() {
-        let tools: Vec<Value> = req
-            .tools
+    let tools = (!req.tools.is_empty()).then(|| {
+        req.tools
             .iter()
-            .map(|t| {
-                json!({
-                    "type": "function",
-                    "function": {
-                        "name": t.name,
-                        "description": t.description,
-                        "parameters": t.input_schema,
-                    },
-                })
+            .map(|t| CcTool {
+                kind: "function",
+                function: CcToolFunction {
+                    name: t.name.as_str(),
+                    description: t.description.as_str(),
+                    parameters: &t.input_schema,
+                },
             })
-            .collect();
-        body.insert("tools".into(), Value::Array(tools));
-    }
+            .collect()
+    });
     let effort = if with_effort {
         req.model.effort_for(req.effort)
     } else {
         None
     };
-    if let Some(effort) = effort {
-        body.insert("reasoning_effort".into(), json!(effort.as_str()));
-    }
-    body.insert("stream".into(), json!(true));
-    if stream_options {
-        body.insert("stream_options".into(), json!({"include_usage": true}));
-    }
-    Built {
-        body: Value::Object(body),
-        used_raw,
-        sent_effort: effort.is_some(),
-        sent_summary: false,
-        effort,
-        beta: None,
+    let payload = CcBody {
+        messages,
+        model: req.model.id.as_str(),
+        reasoning_effort: effort.map(Effort::as_str),
+        stream: true,
+        stream_options: stream_options.then_some(CcStreamOptions {
+            include_usage: true,
+        }),
+        tools,
+    };
+    encode_built(&payload, used_raw, effort.is_some(), false, effort, None)
+}
+
+/// Serializes a replayed Responses item without its `"id"` field, without cloning the item.
+struct RawWithoutId<'a>(&'a Value);
+
+impl Serialize for RawWithoutId<'_> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serialize_object(self.0, serializer, |map, serializer| {
+            let len = map.len() - usize::from(map.contains_key("id"));
+            let mut out = serializer.serialize_map(Some(len))?;
+            for (k, v) in map {
+                if k != "id" {
+                    out.serialize_entry(k, v)?;
+                }
+            }
+            out.end()
+        })
     }
 }
 
 /// A replayed Responses `raw` array as input items: each item without its `id` (a stateless
 /// request cannot refer to stored items), and without reasoning items that carry neither
 /// `encrypted_content` nor reasoning text, which the provider could only look up by `id`.
-fn responses_items(raw: &Value) -> impl Iterator<Item = Value> + '_ {
+fn responses_items(raw: &Value) -> impl Iterator<Item = RawWithoutId<'_>> {
     let filled = |item: &Value, key: &str| match item.get(key) {
         Some(Value::String(s)) => !s.is_empty(),
         Some(Value::Array(parts)) => !parts.is_empty(),
@@ -540,65 +691,143 @@ fn responses_items(raw: &Value) -> impl Iterator<Item = Value> + '_ {
                 || filled(item, "encrypted_content")
                 || filled(item, "content")
         })
-        .map(|item| {
-            let mut item = item.clone();
-            if let Value::Object(map) = &mut item {
-                map.remove("id");
-            }
-            item
-        })
+        .map(RawWithoutId)
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum ResponsesInput<'a> {
+    Message {
+        content: Cow<'a, str>,
+        role: &'static str,
+        #[serde(rename = "type")]
+        kind: &'static str,
+    },
+    Raw(RawWithoutId<'a>),
+    FunctionCall {
+        arguments: Cow<'a, str>,
+        call_id: &'a str,
+        name: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        namespace: Option<&'a str>,
+        #[serde(rename = "type")]
+        kind: &'static str,
+    },
+    FunctionCallOutput {
+        call_id: &'a str,
+        output: Cow<'a, str>,
+        #[serde(rename = "type")]
+        kind: &'static str,
+    },
+}
+
+#[derive(Serialize)]
+struct ResponsesTool<'a> {
+    description: &'a str,
+    name: &'a str,
+    parameters: &'a Value,
+    strict: bool,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+struct ResponsesNamespace<'a> {
+    description: &'static str,
+    name: &'a str,
+    tools: Vec<ResponsesTool<'a>>,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+enum ResponsesTools<'a> {
+    Plain(Vec<ResponsesTool<'a>>),
+    Namespaced([ResponsesNamespace<'a>; 1]),
+}
+
+#[derive(Serialize)]
+struct ResponsesReasoning {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effort: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<&'static str>,
+}
+
+#[derive(Serialize)]
+struct ResponsesBody<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    include: Option<[&'static str; 1]>,
+    input: Vec<ResponsesInput<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    instructions: Option<&'a str>,
+    model: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning: Option<ResponsesReasoning>,
+    store: bool,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<ResponsesTools<'a>>,
 }
 
 /// With a `namespace` the function tools go in one `namespace` tool of that name, and a call
 /// rebuilt from its fields names it as its `namespace`, as the calls the model makes do; a replayed
 /// `raw` item already does.
-pub(crate) fn responses(
-    req: &ChatRequest<'_>,
+pub(crate) fn responses<E: Borrow<AiEntry>>(
+    req: &ChatRequest<'_, E>,
     with_effort: bool,
     with_summary: bool,
     namespace: Option<&str>,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::Responses, true);
+    let (turns, used_raw) = plan(req, Protocol::Responses, 0);
     let mut input = Vec::with_capacity(turns.len());
     for turn in turns {
         match turn {
             Turn::User(text) => {
                 if !text.trim().is_empty() {
-                    input.push(json!({"type": "message", "role": "user", "content": text}));
+                    input.push(ResponsesInput::Message {
+                        kind: "message",
+                        role: "user",
+                        content: text,
+                    });
                 }
             }
-            Turn::Assistant { entry, raw: true } => input.extend(responses_items(&entry.raw)),
+            Turn::Assistant { entry, raw: true } => {
+                input.extend(responses_items(&entry.raw).map(ResponsesInput::Raw));
+            }
             Turn::Assistant { entry, raw: false } => {
                 if !entry.text.trim().is_empty() {
-                    input.push(
-                        json!({"type": "message", "role": "assistant", "content": entry.text}),
-                    );
+                    input.push(ResponsesInput::Message {
+                        kind: "message",
+                        role: "assistant",
+                        content: Cow::Borrowed(entry.text.as_str()),
+                    });
                 }
                 for call in &entry.tool_calls {
-                    let mut item = json!({
-                        "type": "function_call",
-                        "call_id": call.id,
-                        "name": call.name,
-                        "arguments": chat_arguments(&call.arguments),
+                    input.push(ResponsesInput::FunctionCall {
+                        kind: "function_call",
+                        call_id: call.id.as_str(),
+                        name: call.name.as_str(),
+                        arguments: chat_arguments(&call.arguments),
+                        namespace,
                     });
-                    if let Some(namespace) = namespace {
-                        item["namespace"] = json!(namespace);
-                    }
-                    input.push(item);
                 }
             }
-            Turn::AssistantText(text) => {
-                input.push(json!({"type": "message", "role": "assistant", "content": text}));
-            }
+            Turn::AssistantText(text) => input.push(ResponsesInput::Message {
+                kind: "message",
+                role: "assistant",
+                content: Cow::Owned(text),
+            }),
             Turn::ToolResult {
                 id,
                 status,
                 content,
-            } => input.push(json!({
-                "type": "function_call_output",
-                "call_id": id,
-                "output": tool_result_text(status, content),
-            })),
+            } => input.push(ResponsesInput::FunctionCallOutput {
+                kind: "function_call_output",
+                call_id: id,
+                output: tool_result_text(status, content),
+            }),
         }
     }
     let effort = if with_effort {
@@ -607,63 +836,53 @@ pub(crate) fn responses(
         None
     };
     let reasoning = with_effort && (effort.is_some() || reasons_by_default(req.model));
-
-    let mut body = Map::new();
-    body.insert("model".into(), json!(req.model.id));
-    if !req.system.is_empty() {
-        body.insert("instructions".into(), json!(req.system));
-    }
-    body.insert("input".into(), Value::Array(input));
-    if !req.tools.is_empty() {
-        let tools: Vec<Value> = req
+    let tools = (!req.tools.is_empty()).then(|| {
+        let defs: Vec<ResponsesTool<'_>> = req
             .tools
             .iter()
-            .map(|t| {
-                json!({
-                    "type": "function",
-                    "name": t.name,
-                    "description": t.description,
-                    "parameters": t.input_schema,
-                    // Strict mode, which the Responses API assumes otherwise, needs every
-                    // property required and `additionalProperties: false`.
-                    "strict": false,
-                })
+            .map(|t| ResponsesTool {
+                kind: "function",
+                name: t.name.as_str(),
+                description: t.description.as_str(),
+                parameters: &t.input_schema,
+                // Strict mode, which the Responses API assumes otherwise, needs every property
+                // required and `additionalProperties: false`.
+                strict: false,
             })
             .collect();
-        let tools = match namespace {
-            Some(namespace) => vec![json!({
-                "type": "namespace",
-                "name": namespace,
-                "description": crate::chatgpt::NAMESPACE_DESCRIPTION,
-                "tools": tools,
-            })],
-            None => tools,
-        };
-        body.insert("tools".into(), Value::Array(tools));
-    }
-    if reasoning {
-        let mut fields = Map::new();
-        if let Some(effort) = effort {
-            fields.insert("effort".into(), json!(effort.as_str()));
+        match namespace {
+            Some(namespace) => ResponsesTools::Namespaced([ResponsesNamespace {
+                kind: "namespace",
+                name: namespace,
+                description: crate::chatgpt::NAMESPACE_DESCRIPTION,
+                tools: defs,
+            }]),
+            None => ResponsesTools::Plain(defs),
         }
-        if with_summary {
-            fields.insert("summary".into(), json!("auto"));
-        }
-        if !fields.is_empty() {
-            body.insert("reasoning".into(), Value::Object(fields));
-        }
-        body.insert("include".into(), json!(["reasoning.encrypted_content"]));
-    }
-    body.insert("store".into(), json!(false));
-    body.insert("stream".into(), json!(true));
-    Built {
-        body: Value::Object(body),
+    });
+    let reasoning_field =
+        (reasoning && (effort.is_some() || with_summary)).then(|| ResponsesReasoning {
+            effort: effort.map(Effort::as_str),
+            summary: with_summary.then_some("auto"),
+        });
+    let payload = ResponsesBody {
+        include: reasoning.then_some(["reasoning.encrypted_content"]),
+        input,
+        instructions: (!req.system.is_empty()).then_some(req.system),
+        model: req.model.id.as_str(),
+        reasoning: reasoning_field,
+        store: false,
+        stream: true,
+        tools,
+    };
+    encode_built(
+        &payload,
         used_raw,
-        sent_effort: reasoning,
-        sent_summary: reasoning && with_summary,
+        reasoning,
+        reasoning && with_summary,
         effort,
-        beta: None,
-    }
+        None,
+    )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -672,9 +891,87 @@ enum Role {
     Assistant,
 }
 
+#[derive(Serialize)]
+#[serde(untagged)]
+enum AnthropicBlock<'a> {
+    Text {
+        text: Cow<'a, str>,
+        #[serde(rename = "type")]
+        kind: &'static str,
+    },
+    Raw(&'a Value),
+    ToolUse {
+        id: &'a str,
+        input: Value,
+        name: &'a str,
+        #[serde(rename = "type")]
+        kind: &'static str,
+    },
+    ToolResult {
+        content: Cow<'a, str>,
+        #[serde(skip_serializing_if = "is_false")]
+        is_error: bool,
+        tool_use_id: &'a str,
+        #[serde(rename = "type")]
+        kind: &'static str,
+    },
+}
+
+#[derive(Serialize)]
+struct AnthropicMessage<'a> {
+    content: Vec<AnthropicBlock<'a>>,
+    role: &'static str,
+}
+
+#[derive(Serialize)]
+struct AnthropicCacheControl {
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+struct AnthropicThinking {
+    display: &'static str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+struct AnthropicOutputConfig {
+    effort: &'static str,
+}
+
+#[derive(Serialize)]
+struct AnthropicTool<'a> {
+    description: &'a str,
+    input_schema: &'a Value,
+    name: &'a str,
+}
+
+#[derive(Serialize)]
+struct AnthropicBody<'a> {
+    cache_control: AnthropicCacheControl,
+    max_tokens: u64,
+    messages: Vec<AnthropicMessage<'a>>,
+    model: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    output_config: Option<AnthropicOutputConfig>,
+    stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    thinking: Option<AnthropicThinking>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tools: Option<Vec<AnthropicTool<'a>>>,
+}
+
 /// Appends blocks as a message of `role`, merging into the previous message when it has the
 /// same role (Anthropic needs alternating roles).
-fn push_blocks(messages: &mut Vec<(Role, Vec<Value>)>, role: Role, blocks: Vec<Value>) {
+fn push_blocks<'a>(
+    messages: &mut Vec<(Role, Vec<AnthropicBlock<'a>>)>,
+    role: Role,
+    blocks: Vec<AnthropicBlock<'a>>,
+) {
     if blocks.is_empty() {
         return;
     }
@@ -684,14 +981,15 @@ fn push_blocks(messages: &mut Vec<(Role, Vec<Value>)>, role: Role, blocks: Vec<V
     }
 }
 
-pub(crate) fn anthropic(
-    req: &ChatRequest<'_>,
+pub(crate) fn anthropic<E: Borrow<AiEntry>>(
+    req: &ChatRequest<'_, E>,
     allow_raw: bool,
     with_effort: bool,
     with_updates: bool,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::Anthropic, allow_raw);
-    let mut messages: Vec<(Role, Vec<Value>)> = Vec::new();
+    let raw_from = if allow_raw { req.raw_from } else { usize::MAX };
+    let (turns, used_raw) = plan(req, Protocol::Anthropic, raw_from);
+    let mut messages: Vec<(Role, Vec<AnthropicBlock<'_>>)> = Vec::new();
     for turn in turns {
         match turn {
             Turn::User(text) => {
@@ -699,67 +997,81 @@ pub(crate) fn anthropic(
                     push_blocks(
                         &mut messages,
                         Role::User,
-                        vec![json!({"type": "text", "text": text})],
+                        vec![AnthropicBlock::Text { kind: "text", text }],
                     );
                 }
             }
             Turn::Assistant { entry, raw: true } => {
-                let blocks = entry.raw.as_array().cloned().unwrap_or_default();
+                let blocks: Vec<AnthropicBlock<'_>> = entry
+                    .raw
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(AnthropicBlock::Raw)
+                    .collect();
                 push_blocks(&mut messages, Role::Assistant, blocks);
             }
             Turn::Assistant { entry, raw: false } => {
                 let mut blocks = Vec::new();
                 if !entry.text.trim().is_empty() {
-                    blocks.push(json!({"type": "text", "text": entry.text}));
+                    blocks.push(AnthropicBlock::Text {
+                        kind: "text",
+                        text: Cow::Borrowed(entry.text.as_str()),
+                    });
                 }
                 for call in &entry.tool_calls {
-                    blocks.push(json!({
-                        "type": "tool_use",
-                        "id": call.id,
-                        "name": call.name,
-                        "input": arguments_object(&call.arguments),
-                    }));
+                    blocks.push(AnthropicBlock::ToolUse {
+                        kind: "tool_use",
+                        id: call.id.as_str(),
+                        name: call.name.as_str(),
+                        input: arguments_object(&call.arguments),
+                    });
                 }
                 push_blocks(&mut messages, Role::Assistant, blocks);
             }
             Turn::AssistantText(text) => push_blocks(
                 &mut messages,
                 Role::Assistant,
-                vec![json!({"type": "text", "text": text})],
+                vec![AnthropicBlock::Text {
+                    kind: "text",
+                    text: Cow::Owned(text),
+                }],
             ),
             Turn::ToolResult {
                 id,
                 status,
                 content,
-            } => {
-                let mut block = json!({
-                    "type": "tool_result",
-                    "tool_use_id": id,
-                    "content": tool_result_text(status, content),
-                });
-                if status != ToolStatus::Ok {
-                    block["is_error"] = json!(true);
-                }
-                push_blocks(&mut messages, Role::User, vec![block]);
-            }
+            } => push_blocks(
+                &mut messages,
+                Role::User,
+                vec![AnthropicBlock::ToolResult {
+                    kind: "tool_result",
+                    tool_use_id: id,
+                    content: tool_result_text(status, content),
+                    is_error: status != ToolStatus::Ok,
+                }],
+            ),
         }
     }
-    let messages: Vec<Value> = messages
+    let messages: Vec<AnthropicMessage<'_>> = messages
         .into_iter()
         .map(|(role, mut blocks)| {
             let role = match role {
                 Role::User => {
                     // Tool results must open the user message that follows the tool calls.
-                    let (mut results, rest): (Vec<Value>, Vec<Value>) = blocks
+                    let (mut results, rest): (Vec<_>, Vec<_>) = blocks
                         .into_iter()
-                        .partition(|b| b.get("type") == Some(&json!("tool_result")));
+                        .partition(|b| matches!(b, AnthropicBlock::ToolResult { .. }));
                     results.extend(rest);
                     blocks = results;
                     "user"
                 }
                 Role::Assistant => "assistant",
             };
-            json!({"role": role, "content": blocks})
+            AnthropicMessage {
+                role,
+                content: blocks,
+            }
         })
         .collect();
 
@@ -772,55 +1084,41 @@ pub(crate) fn anthropic(
         && adaptive_thinking(req.model)
         && (effort.is_some() || thinks_by_default(req.model));
     let updates = thinking && with_updates && writes_progress_updates(&req.model.id);
-
-    let mut body = Map::new();
-    body.insert("model".into(), json!(req.model.id));
-    body.insert(
-        "max_tokens".into(),
-        json!(
-            req.model
-                .max_output_tokens
-                .map_or(DEFAULT_MAX_TOKENS, |limit| limit.min(MAX_TOKENS_CAP))
-        ),
-    );
-    if thinking {
-        let display = if updates { "updates" } else { "summarized" };
-        body.insert(
-            "thinking".into(),
-            json!({"type": "adaptive", "display": display}),
-        );
-    }
-    if let Some(effort) = effort {
-        body.insert("output_config".into(), json!({"effort": effort.as_str()}));
-    }
-    body.insert("cache_control".into(), json!({"type": "ephemeral"}));
-    if !req.system.is_empty() {
-        body.insert("system".into(), json!(req.system));
-    }
-    if !req.tools.is_empty() {
-        let tools: Vec<Value> = req
-            .tools
+    let tools = (!req.tools.is_empty()).then(|| {
+        req.tools
             .iter()
-            .map(|t| {
-                json!({
-                    "name": t.name,
-                    "description": t.description,
-                    "input_schema": t.input_schema,
-                })
+            .map(|t| AnthropicTool {
+                name: t.name.as_str(),
+                description: t.description.as_str(),
+                input_schema: &t.input_schema,
             })
-            .collect();
-        body.insert("tools".into(), Value::Array(tools));
-    }
-    body.insert("messages".into(), Value::Array(messages));
-    body.insert("stream".into(), json!(true));
-    Built {
-        body: Value::Object(body),
+            .collect()
+    });
+    let payload = AnthropicBody {
+        cache_control: AnthropicCacheControl { kind: "ephemeral" },
+        max_tokens: req
+            .model
+            .max_output_tokens
+            .map_or(DEFAULT_MAX_TOKENS, |limit| limit.min(MAX_TOKENS_CAP)),
+        messages,
+        model: req.model.id.as_str(),
+        output_config: effort.map(|e| AnthropicOutputConfig { effort: e.as_str() }),
+        stream: true,
+        system: (!req.system.is_empty()).then_some(req.system),
+        thinking: thinking.then_some(AnthropicThinking {
+            kind: "adaptive",
+            display: if updates { "updates" } else { "summarized" },
+        }),
+        tools,
+    };
+    encode_built(
+        &payload,
         used_raw,
-        sent_effort: thinking || effort.is_some(),
-        sent_summary: false,
+        thinking || effort.is_some(),
+        false,
         effort,
-        beta: updates.then_some(UPDATES_BETA),
-    }
+        updates.then_some(UPDATES_BETA),
+    )
 }
 
 #[cfg(test)]

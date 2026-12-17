@@ -449,9 +449,15 @@ async fn probe_model(
         }
         Protocol::SystemOne => return probe_decision(http, provider, model, cancel).await,
     };
-    chat::post_json(http, provider, &url, body.to_string(), cancel)
-        .await
-        .map(drop)
+    chat::post_json(
+        http,
+        provider,
+        &url,
+        bytes::Bytes::from(body.to_string()),
+        cancel,
+    )
+    .await
+    .map(drop)
 }
 
 async fn probe_decision(

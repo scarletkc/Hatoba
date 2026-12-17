@@ -16,16 +16,194 @@ pub fn truncate_result_to(s: &str, max: usize) -> String {
     let head = max / 4;
     let tail = max - head;
     let left_out = total - head - tail;
-    let head_end = s.char_indices().nth(head).map_or(s.len(), |(i, _)| i);
-    let tail_start = s
-        .char_indices()
-        .nth(total - tail)
-        .map_or(s.len(), |(i, _)| i);
+    let head_end = char_byte_index(s, head);
+    let tail_start = char_byte_index(s, total - tail);
     format!(
         "{}\n\n[… {left_out} characters left out …]\n\n{}",
         &s[..head_end],
         &s[tail_start..]
     )
+}
+
+fn char_byte_index(s: &str, chars: usize) -> usize {
+    s.char_indices().nth(chars).map_or(s.len(), |(i, _)| i)
+}
+
+/// Streams text blocks while bounding memory to `O(max)` characters and producing the exact same
+/// head+tail output as [`truncate_result_to`] over the joined text.
+pub(crate) struct BoundedText {
+    max: usize,
+    head_cap: usize,
+    tail_cap: usize,
+    head: String,
+    tail: String,
+    tail_chars: usize,
+    total_chars: usize,
+    overflowed: bool,
+}
+
+impl BoundedText {
+    pub(crate) fn new(max: usize) -> Self {
+        let head_cap = max / 4;
+        Self {
+            max,
+            head_cap,
+            tail_cap: max - head_cap,
+            head: String::new(),
+            tail: String::new(),
+            tail_chars: 0,
+            total_chars: 0,
+            overflowed: false,
+        }
+    }
+
+    pub(crate) fn push_str(&mut self, s: &str) {
+        if s.is_empty() {
+            return;
+        }
+        let added = s.chars().count();
+        if !self.overflowed {
+            if self.total_chars + added <= self.max {
+                self.head.push_str(s);
+                self.total_chars += added;
+                return;
+            }
+            self.overflowed = true;
+            // `total_chars + added > max = head_cap + tail_cap`, so the retained tail starts
+            // strictly after `head_cap` and never overlaps `head`.
+            if self.total_chars < self.head_cap {
+                let need = self.head_cap - self.total_chars;
+                let split = char_byte_index(s, need);
+                self.head.push_str(&s[..split]);
+                self.push_tail(&s[split..], added - need);
+            } else {
+                let split = char_byte_index(&self.head, self.head_cap);
+                self.tail.push_str(&self.head[split..]);
+                self.tail_chars = self.total_chars - self.head_cap;
+                self.head.truncate(split);
+                self.push_tail(s, added);
+            }
+            self.total_chars += added;
+            return;
+        }
+        self.push_tail(s, added);
+        self.total_chars += added;
+    }
+
+    pub(crate) fn push_json(&mut self, value: &serde_json::Value) {
+        let mut writer = BoundedUtf8Writer {
+            out: self,
+            carry: [0; 4],
+            carry_len: 0,
+        };
+        let _ = serde_json::to_writer(&mut writer, value);
+        writer.flush_carry();
+    }
+
+    fn push_tail(&mut self, s: &str, added: usize) {
+        if self.tail_cap == 0 || added == 0 {
+            return;
+        }
+        if added >= self.tail_cap {
+            self.tail.clear();
+            let start = char_byte_index(s, added - self.tail_cap);
+            self.tail.push_str(&s[start..]);
+            self.tail_chars = self.tail_cap;
+            return;
+        }
+        self.tail.push_str(s);
+        self.tail_chars += added;
+        if self.tail_chars > self.tail_cap.saturating_mul(2) {
+            let cut = char_byte_index(&self.tail, self.tail_chars - self.tail_cap);
+            self.tail.drain(..cut);
+            self.tail_chars = self.tail_cap;
+        }
+    }
+
+    pub(crate) fn finish(mut self) -> String {
+        if !self.overflowed {
+            return self.head;
+        }
+        if self.tail_chars > self.tail_cap {
+            let cut = char_byte_index(&self.tail, self.tail_chars - self.tail_cap);
+            self.tail.drain(..cut);
+        }
+        let left_out = self.total_chars - self.head_cap - self.tail_cap;
+        format!(
+            "{}\n\n[… {left_out} characters left out …]\n\n{}",
+            self.head, self.tail
+        )
+    }
+}
+
+struct BoundedUtf8Writer<'a> {
+    out: &'a mut BoundedText,
+    carry: [u8; 4],
+    carry_len: usize,
+}
+
+impl BoundedUtf8Writer<'_> {
+    fn flush_carry(&mut self) {
+        if self.carry_len > 0 {
+            let text = String::from_utf8_lossy(&self.carry[..self.carry_len]);
+            self.out.push_str(&text);
+            self.carry_len = 0;
+        }
+    }
+}
+
+impl std::io::Write for BoundedUtf8Writer<'_> {
+    fn write(&mut self, mut buf: &[u8]) -> std::io::Result<usize> {
+        let total = buf.len();
+        if self.carry_len > 0 {
+            while self.carry_len < 4 && !buf.is_empty() {
+                self.carry[self.carry_len] = buf[0];
+                self.carry_len += 1;
+                buf = &buf[1..];
+                if let Ok(s) = std::str::from_utf8(&self.carry[..self.carry_len]) {
+                    self.out.push_str(s);
+                    self.carry_len = 0;
+                    break;
+                }
+            }
+            if self.carry_len == 4 {
+                self.flush_carry();
+            }
+        }
+        while !buf.is_empty() {
+            match std::str::from_utf8(buf) {
+                Ok(s) => {
+                    self.out.push_str(s);
+                    break;
+                }
+                Err(err) => {
+                    let valid = err.valid_up_to();
+                    if valid > 0 {
+                        // Safety: `from_utf8` verified `&buf[..valid]` is valid UTF-8.
+                        let prefix = std::str::from_utf8(&buf[..valid]).unwrap_or_default();
+                        self.out.push_str(prefix);
+                        buf = &buf[valid..];
+                    }
+                    match err.error_len() {
+                        Some(bad) => {
+                            self.out.push_str("\u{fffd}");
+                            buf = &buf[bad..];
+                        }
+                        None => {
+                            self.carry[..buf.len()].copy_from_slice(buf);
+                            self.carry_len = buf.len();
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        Ok(total)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// The frontend reads the status from that first line, so keep its wording.
@@ -211,5 +389,40 @@ mod tests {
             let text = stopped_command_result(User, state, "exit status: 0\n", "");
             assert!(!text.starts_with("exit status"), "{text}");
         }
+    }
+
+    #[test]
+    fn bounded_text_matches_truncate_result_to_exactly() {
+        let cases: &[(&[&str], usize)] = &[
+            (&[], 12),
+            (&[""], 12),
+            (&["hello"], 12),
+            (&["1234", "5678", "9012"], 12),
+            (&["1234", "5678", "90123"], 12),
+            (&["a", "bcdefghijklmnopqrstuvwxyz"], 12),
+            (&["abcdefghijklm", "nopqrstuvwxyz"], 12),
+            (&["日", "本語テスト", "文字列", "終端"], 8),
+            (&["0123456789abcdefghijklmnopqrstuvwxyz"], 8),
+            (&["ab", "cd", "ef", "gh", "ij", "kl", "mn", "op", "qr"], 8),
+            (&["abcdef"], 0),
+        ];
+        for &(chunks, max) in cases {
+            let mut bounded = BoundedText::new(max);
+            let mut joined = String::new();
+            for chunk in chunks {
+                bounded.push_str(chunk);
+                joined.push_str(chunk);
+            }
+            assert_eq!(
+                bounded.finish(),
+                truncate_result_to(&joined, max),
+                "chunks={chunks:?}, max={max}"
+            );
+        }
+
+        let value = serde_json::json!({"title": "日本語", "body": "a".repeat(200)});
+        let mut bounded = BoundedText::new(40);
+        bounded.push_json(&value);
+        assert_eq!(bounded.finish(), truncate_result_to(&value.to_string(), 40));
     }
 }

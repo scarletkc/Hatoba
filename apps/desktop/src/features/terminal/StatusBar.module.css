@@ -13,17 +13,13 @@
   min-width: 0;
 }
 
+/* The address gives way first: a state cut to "Conn…" says nothing. */
 .state {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  min-width: 0;
   color: var(--fg);
-}
-
-.stateText {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .sep {

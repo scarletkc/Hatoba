@@ -184,7 +184,7 @@ export function SyncConflictsView({ onClose }: { onClose: () => void }) {
 
   return (
     <div className={s.page}>
-      <PageHeader title={t("rail.sync")}>
+      <PageHeader title={t("sidebar.sync")}>
         <Button onClick={onClose}>{t("btn.later")}</Button>
       </PageHeader>
       <div className={s.scroll}>

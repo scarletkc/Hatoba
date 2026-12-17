@@ -65,6 +65,15 @@ fn is_image(name: &str) -> bool {
     })
 }
 
+fn metadata_refusal(meta: std::io::Result<std::fs::Metadata>) -> Option<DroppedFileRefusal> {
+    match meta {
+        Ok(meta) if !meta.is_file() => Some(DroppedFileRefusal::Unreadable),
+        Ok(meta) if meta.len() > FILE_MAX_BYTES => Some(DroppedFileRefusal::TooLarge),
+        Ok(_) => None,
+        Err(_) => Some(DroppedFileRefusal::Unreadable),
+    }
+}
+
 pub fn read(path: &Path) -> DroppedFile {
     let name = base_name(path);
     let refused = |reason| DroppedFile::Refused {
@@ -74,14 +83,15 @@ pub fn read(path: &Path) -> DroppedFile {
     if is_image(&name) {
         return refused(DroppedFileRefusal::Image);
     }
+    // Check file type before opening: on Unix, opening a FIFO blocks until a writer opens it.
+    if let Some(reason) = metadata_refusal(std::fs::metadata(path)) {
+        return refused(reason);
+    }
     let Ok(file) = std::fs::File::open(path) else {
         return refused(DroppedFileRefusal::Unreadable);
     };
-    match file.metadata() {
-        Ok(meta) if !meta.is_file() => return refused(DroppedFileRefusal::Unreadable),
-        Ok(meta) if meta.len() > FILE_MAX_BYTES => return refused(DroppedFileRefusal::TooLarge),
-        Ok(_) => {}
-        Err(_) => return refused(DroppedFileRefusal::Unreadable),
+    if let Some(reason) = metadata_refusal(file.metadata()) {
+        return refused(reason);
     }
     // One byte more than the limit, in case the file grew since its size was read.
     let mut bytes = Vec::new();
@@ -244,5 +254,21 @@ mod tests {
         assert!(!json.contains(&*dir.0.to_string_lossy()));
         assert_eq!(base_name(Path::new("/home/someone/a.txt")), "a.txt");
         assert_eq!(base_name(Path::new("C:\\Users\\someone\\b.txt")), "b.txt");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fifo_is_refused_without_blocking() {
+        let dir = TempDir::new("fifo");
+        let fifo = dir.0.join("pipe.txt");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(
+            read(&fifo),
+            refused("pipe.txt", DroppedFileRefusal::Unreadable)
+        );
     }
 }

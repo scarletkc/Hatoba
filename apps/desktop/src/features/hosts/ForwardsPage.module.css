@@ -117,6 +117,7 @@
   white-space: nowrap;
   font-size: var(--text-sm);
   font-weight: 600;
+  color: var(--fg2);
 }
 
 .hostTarget {
@@ -152,7 +153,7 @@
   padding-left: 24px;
 }
 
-/* The name over the rule, or the rule alone; two lines fit a compact row. */
+/* Two lines fit a compact row. */
 .titles {
   display: flex;
   flex-direction: column;
@@ -171,16 +172,19 @@
 .rule {
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  color: var(--fg2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Under a name, the rule reads as its detail. */
-.ruleDetail {
+.kind {
   font-size: var(--text-xs);
   color: var(--fg2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .arrow {

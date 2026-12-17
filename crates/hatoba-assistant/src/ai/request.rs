@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use hatoba_ai::chat::ToolDef;
 use hatoba_ai::entry::{AiEntry, EntryBody};
@@ -16,96 +17,98 @@ use hatoba_core::model::{
 use hatoba_core::sync::SharedVault;
 use zeroize::Zeroizing;
 
-use super::entries::{CachedEntries, cancel_open_calls, find_conversation};
+use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::notes::mcp_deferred;
 use super::places::{local_name, quick_label, saved_host};
 use super::skills::enabled_skills;
-use super::{AiEnv, Halt, Request, Turn, chatgpt, lock, memory};
+use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
 use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
 };
 use crate::mcp::Offer;
 
-pub(super) fn prepare(
-    vault: &SharedVault,
-    env: &dyn AiEnv,
-    conversation_id: &str,
-    turn: &Turn,
-    offer: &Offer,
-    cached: &mut Option<CachedEntries>,
-) -> Result<Request, Halt> {
-    let mut stored = false;
-    let result = prepare_locked(
-        &mut lock(vault),
-        conversation_id,
-        turn,
-        offer,
-        cached,
-        &mut stored,
-    );
-    if stored {
-        env.changed();
-    }
-    result
-}
-
-fn prepare_locked(
-    v: &mut Vault,
-    conversation_id: &str,
-    turn: &Turn,
-    offer: &Offer,
-    cached: &mut Option<CachedEntries>,
-    stored: &mut bool,
-) -> Result<Request, Halt> {
-    if turn.cancel.is_cancelled() || !v.is_unlocked() {
-        return Err(Halt::Stopped);
-    }
-    let conversation = find_conversation(v, conversation_id)
-        .map_err(|_| Halt::Failed("The conversation no longer exists.".into()))?;
-    let cached = match cached.as_mut() {
-        Some(cached) => {
-            cached.sync(v, conversation_id)?;
-            cached
+impl AiManager {
+    pub(super) fn prepare(
+        &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
+        conversation_id: &str,
+        turn: &Turn,
+        offer: &Offer,
+    ) -> Result<Request, Halt> {
+        let mut stored = false;
+        let result =
+            self.prepare_locked(&mut lock(vault), conversation_id, turn, offer, &mut stored);
+        if stored {
+            env.changed();
         }
-        None => cached.insert(CachedEntries::load(v, conversation_id)?),
-    };
-    let cancelled = cancel_open_calls(v, conversation_id, &mut cached.entries, HashMap::new())?;
-    if !cancelled.is_empty() {
-        *stored = true;
-        cached.stamp = v.ai_entries_stamp();
+        result
+    }
+
+    fn prepare_locked(
+        &self,
+        v: &mut Vault,
+        conversation_id: &str,
+        turn: &Turn,
+        offer: &Offer,
+        stored: &mut bool,
+    ) -> Result<Request, Halt> {
+        if turn.cancel.is_cancelled() || !v.is_unlocked() {
+            return Err(Halt::Stopped);
+        }
+        let conversation = find_conversation(v, conversation_id)
+            .map_err(|_| Halt::Failed("The conversation no longer exists.".into()))?;
+        let mut cached = turn.synced_entries(v, conversation_id)?;
+        let cancelled = cancel_open_calls(v, conversation_id, &mut cached.entries, HashMap::new())?;
+        if !cancelled.is_empty() {
+            *stored = true;
+            cached.stamp = v.ai_entries_stamp();
+        }
+        let from = cached
+            .entries
+            .context_from(conversation.context_start.as_deref());
+        let deferred = mcp_deferred(&cached.entries.list);
+        let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
+        let last_entry_id = cached.entries.ids.last().cloned();
+        // `Arc<AiEntry>` handles: the request shares the entries rather than copying them.
+        let context = cached.entries.list[from..].to_vec();
+        turn.seed_entries(cached);
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
+        if nothing_to_send(&context) {
+            return Err(Halt::Idle);
+        }
+        next_request(
+            v,
+            &turn.context,
+            turn.server_id.as_deref(),
+            offer,
+            context,
+            deferred,
+            raw_from,
+            last_entry_id,
+        )
+        .map_err(Halt::Failed)
     }
-    let from = cached
-        .entries
-        .context_from(conversation.context_start.as_deref());
-    let deferred = mcp_deferred(&cached.entries.list);
-    let context = cached.entries.list[from..].to_vec();
-    if nothing_to_send(&context) {
-        return Err(Halt::Idle);
-    }
-    next_request(
-        v,
-        &turn.context,
-        turn.server_id.as_deref(),
-        offer,
-        context,
-        deferred,
-    )
-    .map_err(Halt::Failed)
 }
 
 /// Every request of a turn, every Compact request and every side question's is built here,
 /// so the last two have their turn's prefix. The error is a sentence for the panel.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "assembles the turn's next Request from pre-resolved context parts"
+)]
 pub(super) fn next_request(
     v: &Vault,
     context: &AiTurnContext,
     server_id: Option<&str>,
     offer: &Offer,
-    entries: Vec<AiEntry>,
+    entries: Vec<Arc<AiEntry>>,
     deferred: bool,
+    raw_from: usize,
+    last_entry_id: Option<String>,
 ) -> Result<Request, String> {
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
     let (system, mut tools) = prompt(v, context, None, server_id);
@@ -125,13 +128,15 @@ pub(super) fn next_request(
         system,
         tools,
         entries,
+        raw_from,
+        last_entry_id,
     })
 }
 
 /// Whether a request built from these entries would carry nothing, or end with an assistant
 /// message (newer models reject that as a prefill). The adapter skips blank assistant entries
 /// and places every result right after its call, so those are looked past.
-pub(super) fn nothing_to_send(entries: &[AiEntry]) -> bool {
+pub(super) fn nothing_to_send(entries: &[Arc<AiEntry>]) -> bool {
     for entry in entries.iter().rev() {
         match &entry.body {
             EntryBody::Tool { .. } => {}

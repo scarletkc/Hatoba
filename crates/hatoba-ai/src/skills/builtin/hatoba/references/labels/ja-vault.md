@@ -84,7 +84,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Generate Key | 新しい鍵を生成 |
 | Name | 名前 |
 | Type | 種類 |
-| Fingerprint | フィンガープリント |
 | Created | 作成日 |
 | Used By | 使用中 |
 | Unused | 未使用 |
@@ -282,7 +281,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Can’t access the clipboard. | クリップボードにアクセスできません。 |
 | Can’t read this folder | このフォルダーを読み取れません |
 | The name can’t be empty or contain /. | 名前を空にしたり、/ を含めたりすることはできません。 |
-| Port Forwarding | ポートフォワーディング |
+| Port Forwarding | ポート転送 |
 | Skipped {size} of output | {size} の出力をスキップしました |
 
 ### Updates

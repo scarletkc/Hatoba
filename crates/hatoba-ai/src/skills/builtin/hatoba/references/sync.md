@@ -2,7 +2,7 @@
 
 Cloud Sync keeps the vault the same on several devices. It is optional and off until set up. Hatoba runs no sync service: the data goes to a Worker and a D1 database in the user's own Cloudflare account, straight to D1, or to a sync server the user runs with Docker, always encrypted on the device first, so the cloud holds ciphertext only. Setting up, deploying and upgrading the Worker or the server is in `references/sync-worker.md`.
 
-Open it from the navigation rail (**Sync**, at the bottom). Its icon shows the current state, and pointing at it says the state and when the last sync was.
+Open it with **Cloud Sync** at the bottom of the sidebar. Its icon shows the current state, and pointing at it says the state and when the last sync was.
 
 Other labels: **Sync is off**, **Stored on this device only**, **Will retry automatically**, **Enter your master password again**, **Resolved automatically, review pending**.
 

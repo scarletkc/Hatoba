@@ -205,8 +205,10 @@ fn unencodable() -> AiError {
     AiError::Protocol("the request could not be encoded".into())
 }
 
-fn encode<T: Serialize + ?Sized>(body: &T) -> Result<String, AiError> {
-    serde_json::to_string(body).map_err(|_| unencodable())
+fn encode<T: Serialize + ?Sized>(body: &T) -> Result<bytes::Bytes, AiError> {
+    serde_json::to_vec(body)
+        .map(bytes::Bytes::from)
+        .map_err(|_| unencodable())
 }
 
 fn probability(value: &Value) -> Option<f64> {
@@ -311,7 +313,7 @@ async fn post(
     http: &reqwest::Client,
     provider: &ProviderConfig,
     url: Url,
-    body: String,
+    body: bytes::Bytes,
     cancel: &CancellationToken,
 ) -> Result<Value, AiError> {
     let response = chat::post_json(http, provider, &url, body, cancel).await?;
@@ -498,6 +500,8 @@ fn rejects_forced_tool(err: &AiError) -> bool {
     }
 }
 
+static REFUSED_FORCED_TOOL: chat::RefusalMemory = chat::RefusalMemory::new();
+
 struct Emulation<'a> {
     http: &'a reqwest::Client,
     protocol: Protocol,
@@ -512,18 +516,31 @@ struct Emulation<'a> {
 
 impl Emulation<'_> {
     async fn run(&self) -> Result<Evaluation, AiError> {
-        let response = match self.send(true).await {
-            Err(err) if rejects_forced_tool(&err) => self.send(false).await?,
-            other => other?,
+        let key = (self.provider.base_url.clone(), self.model.id.clone());
+        let try_forced = !REFUSED_FORCED_TOOL.refused(&key);
+        let mut confirming = false;
+        let response = if try_forced {
+            match self.send(true).await {
+                Err(err) if rejects_forced_tool(&err) => {
+                    confirming = true;
+                    self.send(false).await?
+                }
+                other => other?,
+            }
+        } else {
+            self.send(false).await?
         };
         let usage = self.usage(&response);
         let arguments = self
             .arguments(&response)
             .ok_or_else(|| malformed("the model called no tool and wrote no JSON object"))?;
-        Ok(Evaluation {
-            answers: derive_answers(self.questions, &arguments)?,
-            usage,
-        })
+        let answers = derive_answers(self.questions, &arguments)?;
+        if confirming {
+            REFUSED_FORCED_TOOL.note_refused(&key);
+        } else if try_forced {
+            REFUSED_FORCED_TOOL.note_accepted(&key);
+        }
+        Ok(Evaluation { answers, usage })
     }
 
     async fn send(&self, forced: bool) -> Result<Value, AiError> {

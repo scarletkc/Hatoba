@@ -885,3 +885,68 @@ Edit \~/.bashrc, press Ctrl\+C, mail \<me@x.example> or use \*k\* and snake\_cas
 ![An \[alt\] text](<https://x.example/i(1).png?a=1&b=2> "Img title") ![spaced](<https://x.example/i 2.png>) inline"##
     );
 }
+
+#[tokio::test]
+async fn paging_reuses_cached_page_while_offset_zero_fetches_fresh() {
+    let server = MockServer::start().await;
+    let first_body = "A".repeat(MAX_FETCH_CHARS + 200);
+    let second_body = "B".repeat(MAX_FETCH_CHARS + 200);
+    Mock::given(method("GET"))
+        .and(path("/doc"))
+        .respond_with(body("text/plain", first_body))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/doc"))
+        .respond_with(body("text/plain", second_body))
+        .mount(&server)
+        .await;
+
+    let f = fetcher();
+    let cancel = CancellationToken::new();
+    let url = public_url(&server, "/doc");
+
+    let page1 = f.fetch(&url, 0, false, &cancel).await.unwrap();
+    assert_eq!(page1.content.len(), MAX_FETCH_CHARS);
+    assert!(page1.content.chars().all(|c| c == 'A'));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+
+    // Paging (`offset > 0`) serves from cache without hitting the server again.
+    let page2 = f
+        .fetch(&url, MAX_FETCH_CHARS as u64, false, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(page2.content.len(), 200);
+    assert!(page2.content.chars().all(|c| c == 'A'));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+
+    // `offset == 0` always fetches fresh.
+    let fresh = f.fetch(&url, 0, false, &cancel).await.unwrap();
+    assert_eq!(fresh.content.len(), MAX_FETCH_CHARS);
+    assert!(fresh.content.chars().all(|c| c == 'B'));
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+
+    // Whole-page HTML fallback from a default (`full_page: false`) fetch is also cached under
+    // `full_page: true`, matching the continuation hint `format_fetch_result` emits.
+    let rows: String = (0..2500)
+        .map(|i| format!("<tr><td>key-{i:04}</td><td>val-{i:04}</td></tr>"))
+        .collect();
+    let whole_html = format!("<!doctype html><html><body><table>{rows}</table></body></html>");
+    Mock::given(method("GET"))
+        .and(path("/whole"))
+        .respond_with(body("text/html", whole_html))
+        .mount(&server)
+        .await;
+    let whole_url = public_url(&server, "/whole");
+    let first = f.fetch(&whole_url, 0, false, &cancel).await.unwrap();
+    assert_eq!(first.part, Some(PagePart::Whole));
+    let before = server.received_requests().await.unwrap().len();
+    let cont = f
+        .fetch(&whole_url, MAX_FETCH_CHARS as u64, true, &cancel)
+        .await
+        .unwrap();
+    assert_eq!(cont.part, Some(PagePart::Whole));
+    assert!(!cont.content.is_empty());
+    assert_eq!(server.received_requests().await.unwrap().len(), before);
+}

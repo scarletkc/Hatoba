@@ -184,7 +184,9 @@ impl Job {
             Self::RunCommand(args) => run_command(env, session_id, &args, cancel).await,
             Self::Memory(args, place) => {
                 let mut v = lock(vault);
-                if v.is_unlocked() {
+                if cancel.is_cancelled() {
+                    (ToolStatus::Cancelled, String::new())
+                } else if v.is_unlocked() {
                     memory::run(&mut v, place.as_ref(), &args)
                 } else {
                     (ToolStatus::Error, "The vault is locked.".to_owned())

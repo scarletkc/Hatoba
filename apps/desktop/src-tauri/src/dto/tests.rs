@@ -32,6 +32,8 @@ fn ai_prefs_default_to_manual_and_unknown_values_fall_back() {
     assert!(!prefs.ai_bypass_confirmed && !prefs.ai_panel_open);
     assert!(prefs.ai_notifications);
     assert_eq!(prefs.ai_panel_width, 380);
+    assert_eq!(prefs.sidebar_width, 200);
+    assert!(!prefs.sidebar_collapsed);
 
     // The tool call limit an older version stored is ignored.
     let prefs = LocalPrefs::from_stored(

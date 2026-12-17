@@ -6,7 +6,6 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| Sync | 同期 |
 | Cloud Sync | クラウド同期 |
 | Sync is off | クラウド同期はオフ |
 | Stored on this device only | このデバイスにのみ保存 |

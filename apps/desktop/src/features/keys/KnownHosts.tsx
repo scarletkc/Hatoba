@@ -189,7 +189,9 @@ export function useKnownHostsView(active: boolean, pageRef: RefObject<HTMLElemen
                   </span>
                   <span className={s.cellCreated}>{formatDate(k.keys[0].trusted_at)}</span>
                   <span className={s.cellUsed}>
-                    {names.length > 0 && (
+                    {names.length === 0 ? (
+                      <span className={s.unused}>{t("keys.unused")}</span>
+                    ) : (
                       <>
                         <span className={s.usedFirst}>{names[0]}</span>
                         {names.length > 1 && <span className={s.usedMore}>+{names.length - 1}</span>}
@@ -241,11 +243,11 @@ function KnownHostDetail({
           <div className={s.panelTile}>
             <Icon name="fingerprint" />
           </div>
+          {/* No line of key types under the name: each key's section is titled with its type. */}
           <div className={s.panelHeadText}>
             <div className={s.panelName} title={name}>
               {name}
             </div>
-            <div className={s.panelMeta}>{typeLabels(known).join(" · ")}</div>
           </div>
         </div>
 

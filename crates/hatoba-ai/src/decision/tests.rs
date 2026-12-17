@@ -925,3 +925,49 @@ async fn cancelling_drops_the_decision_request() {
     assert_eq!(err, AiError::Cancelled);
     assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }
+
+#[tokio::test]
+async fn forced_tool_refusal_is_remembered_for_subsequent_evaluations() {
+    let server = MockServer::start().await;
+    // Reject forced tool_choice on any request that sends it; accept `tool_choice: "auto"`.
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .and(wiremock::matchers::body_string_contains(
+            "\"function\":{\"name\":\"answer\"}",
+        ))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "tool_choice is not supported by this model"}
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/chat/completions"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(chat_reply(&model_arguments())))
+        .mount(&server)
+        .await;
+    let p = provider(format!("{}/v1", server.uri()), Protocol::ChatCompletions);
+
+    // RefusalMemory requires REFUSAL_STRIKES (2) confirmed refusals in a row before remembering.
+    assert_answered(&ask(&p, "no-forced-tool-model").await.unwrap());
+    assert_answered(&ask(&p, "no-forced-tool-model").await.unwrap());
+    // Third evaluation skips the forced attempt and succeeds in a single request.
+    assert_answered(&ask(&p, "no-forced-tool-model").await.unwrap());
+
+    let bodies: Vec<Value> = raw_bodies(&server)
+        .await
+        .into_iter()
+        .map(|s| serde_json::from_str(&s).unwrap())
+        .collect();
+    assert_eq!(bodies.len(), 5);
+    assert_eq!(
+        bodies[0]["tool_choice"],
+        json!({"type": "function", "function": {"name": "answer"}})
+    );
+    assert_eq!(bodies[1]["tool_choice"], json!("auto"));
+    assert_eq!(
+        bodies[2]["tool_choice"],
+        json!({"type": "function", "function": {"name": "answer"}})
+    );
+    assert_eq!(bodies[3]["tool_choice"], json!("auto"));
+    assert_eq!(bodies[4]["tool_choice"], json!("auto"));
+}

@@ -1,7 +1,8 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use hatoba_ai::AiError;
-use hatoba_ai::chat::{ToolDef, complete};
+use hatoba_ai::chat::{StreamEvent, ToolDef, stream_chat};
 use hatoba_ai::entry::{AiEntry, AssistantEntry, EntryBody};
 use hatoba_ai::provider::ModelSpec;
 use hatoba_ai::tools::{self, escape_closing_tag};
@@ -14,7 +15,7 @@ use super::entries::{Entries, append, cancel_open_calls, find_conversation};
 use super::notes::{mcp_deferred, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{next_request, resolve_model, turn_server_id};
-use super::side::{COMPACT, SideRequest, log_side_request_usage};
+use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
 use super::view::{entry_view, error_kind, error_text};
 use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
 use crate::dto::{AiEntryView, AiTurnContext, AiTurnEvent};
@@ -50,9 +51,10 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            compact_request(
+            self.compact_request(
                 &v,
                 conversation_id,
+                None,
                 context,
                 server_id.as_deref(),
                 &offer,
@@ -86,9 +88,10 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            let view = store_summary(&mut v, conversation_id, &summary)?;
-            // The summary no longer holds the files the model read.
+            let view = self.store_summary(&mut v, conversation_id, None, &summary)?;
+            // The summary no longer holds the files the model read or prior stale raw blocks.
             self.0.seen.forget(conversation_id);
+            self.forget_no_raw(conversation_id);
             view
         };
         drop(op);
@@ -141,7 +144,22 @@ impl AiManager {
             plain_system,
         } = compact;
         let http = self.http();
-        let response = complete(&http, &request.provider, &request.chat(), cancel).await?;
+        let last_entry_id = request.last_entry_id.clone();
+        let raw_ignored = std::sync::atomic::AtomicBool::new(false);
+        let mut note_raw = |event: StreamEvent| {
+            if matches!(event, StreamEvent::RawIgnored) {
+                raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
+                self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
+            }
+        };
+        let response = stream_chat(
+            &http,
+            &request.provider,
+            &request.chat(),
+            cancel,
+            &mut note_raw,
+        )
+        .await?;
         log_side_request_usage(conversation_id, COMPACT, false, response.usage);
         if let Some(summary) = summary_of(&response) {
             return Ok(Some(summary));
@@ -151,9 +169,15 @@ impl AiManager {
             tool_calls = response.tool_calls.len(),
             "AI compaction answered without a summary; asking again without tools"
         );
-        request.tools = Vec::new();
-        request.system = plain_system;
-        let response = complete(&http, &request.provider, &request.chat(), cancel).await?;
+        without_tools(&mut request, plain_system, &raw_ignored);
+        let response = stream_chat(
+            &http,
+            &request.provider,
+            &request.chat(),
+            cancel,
+            &mut note_raw,
+        )
+        .await?;
         log_side_request_usage(conversation_id, COMPACT, true, response.usage);
         if !response.tool_calls.is_empty() {
             tracing::info!(
@@ -166,6 +190,7 @@ impl AiManager {
     }
 
     /// The conversation counts as compacting from the start, which refuses a side question.
+    /// `existing_offer` reuses the offer `start_turn` already resolved when present.
     pub(super) async fn compact_before(
         &self,
         vault: &SharedVault,
@@ -173,20 +198,29 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         defers: bool,
+        existing_offer: Option<&Offer>,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
-        let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
+        let owned_offer;
+        let offer = match existing_offer {
+            Some(offer) => offer,
+            None => {
+                owned_offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
+                &owned_offer
+            }
+        };
         let compact = {
             let v = lock(vault);
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            compact_request(
+            self.compact_request(
                 &v,
                 conversation_id,
+                Some(turn),
                 &turn.context,
                 turn.server_id.as_deref(),
-                &offer,
+                offer,
                 COMPACT_INSTRUCTION,
                 defers,
             )
@@ -242,9 +276,10 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            match store_summary(&mut v, conversation_id, &summary) {
+            match self.store_summary(&mut v, conversation_id, Some(turn), &summary) {
                 Ok(view) => {
                     self.0.seen.forget(conversation_id);
+                    self.forget_no_raw(conversation_id);
                     turn.emit(AiTurnEvent::Entry { entry: view });
                 }
                 Err(e) if e.code == ErrorCode::Locked => return Err(CompactFailure::Stopped),
@@ -259,6 +294,88 @@ impl AiManager {
         tracing::info!(conversation_id, "AI conversation compacted automatically");
         env.changed();
         Ok(())
+    }
+
+    /// `defers`: the message it comes before defers the MCP tools, which its stored entries do
+    /// not say yet. `turn`: the turn it compacts in, if any.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pieces of compact, read under one vault lock"
+    )]
+    fn compact_request(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        turn: Option<&Turn>,
+        context: &AiTurnContext,
+        server_id: Option<&str>,
+        offer: &Offer,
+        instruction: &str,
+        defers: bool,
+    ) -> AppResult<SideRequest> {
+        let conversation = find_conversation(v, conversation_id)?;
+        let (list, deferred, raw_from, last_entry_id) =
+            self.turn_entries(v, conversation_id, turn, |entries| {
+                let from = entries.context_from(conversation.context_start.as_deref());
+                let deferred = defers || mcp_deferred(&entries.list);
+                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let last_entry_id = entries.ids.last().cloned();
+                let list = entries.list[from..].to_vec();
+                Ok((list, deferred, raw_from, last_entry_id))
+            })?;
+        if !compactable(&list) {
+            return Err(AppError::invalid("conversation_id", "nothing to compact"));
+        }
+        let next = next_request(
+            v,
+            context,
+            server_id,
+            offer,
+            list,
+            deferred,
+            raw_from,
+            last_entry_id,
+        )
+        .map_err(|message| AppError::invalid("model_id", message))?;
+        Ok(SideRequest::compact(v, context, next, instruction))
+    }
+
+    /// The model sees nothing before a summary, so the summary starts with the `permission_mode`
+    /// note of the mode the model was told of, which the request puts before the summary's
+    /// block: the mode stays that one, also for the rest of a turn compacted between tool
+    /// calls. A conversation whose messages never named one gets no note, and its next message
+    /// names the mode. The `memory` note follows it, with the memories as they are now.
+    fn store_summary(
+        &self,
+        v: &mut Vault,
+        conversation_id: &str,
+        turn: Option<&Turn>,
+        summary: &str,
+    ) -> AppResult<AiEntryView> {
+        let mut conversation = find_conversation(v, conversation_id)?;
+        let noted = self.turn_entries(v, conversation_id, turn, |entries| {
+            Ok(noted_permission(&entries.list))
+        })?;
+        let place = conversation_memory_place(v, &conversation);
+        let text = format!(
+            "{}{}{summary}",
+            noted.map(tools::permission_mode_block).unwrap_or_default(),
+            memory::note(v, place.as_ref())
+        );
+        let entry = Arc::new(AiEntry::summary(now_ms(), text));
+        let before = v.ai_entries_stamp();
+        let entry_id = append(v, conversation_id, &entry)?;
+        let after = v.ai_entries_stamp();
+        let view = entry_view(&entry_id, &entry);
+        match turn {
+            Some(turn) => turn.record_appended_entry(before, entry_id.clone(), entry, after),
+            None => {
+                self.record_appended_entry(conversation_id, before, entry_id.clone(), entry, after)
+            }
+        }
+        conversation.context_start = Some(entry_id);
+        v.put(Some(conversation_id), Item::AiConversation(conversation))?;
+        Ok(view)
     }
 }
 
@@ -328,31 +445,7 @@ fn summary_of(response: &AssistantEntry) -> Option<String> {
     (response.tool_calls.is_empty() && !text.is_empty()).then(|| text.to_owned())
 }
 
-/// `defers`: the message it comes before defers the MCP tools, which its stored entries do
-/// not say yet.
-fn compact_request(
-    v: &Vault,
-    conversation_id: &str,
-    context: &AiTurnContext,
-    server_id: Option<&str>,
-    offer: &Offer,
-    instruction: &str,
-    defers: bool,
-) -> AppResult<SideRequest> {
-    let conversation = find_conversation(v, conversation_id)?;
-    let mut entries = Entries::load(v, conversation_id)?;
-    let from = entries.context_from(conversation.context_start.as_deref());
-    let deferred = defers || mcp_deferred(&entries.list);
-    let list = entries.list.split_off(from);
-    if !compactable(&list) {
-        return Err(AppError::invalid("conversation_id", "nothing to compact"));
-    }
-    let next = next_request(v, context, server_id, offer, list, deferred)
-        .map_err(|message| AppError::invalid("model_id", message))?;
-    Ok(SideRequest::compact(v, context, next, instruction))
-}
-
-fn compactable(context: &[AiEntry]) -> bool {
+fn compactable(context: &[Arc<AiEntry>]) -> bool {
     context
         .iter()
         .any(|e| matches!(e.body, EntryBody::User { .. } | EntryBody::Assistant(_)))
@@ -377,7 +470,7 @@ pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
 pub(super) fn compaction_before(
     v: &Vault,
     context: &AiTurnContext,
-    list: &[AiEntry],
+    list: &[Arc<AiEntry>],
     text: &str,
     saved: u64,
 ) -> bool {
@@ -423,27 +516,6 @@ fn over_threshold(tokens: u64, window: u64) -> bool {
     tokens.saturating_mul(10) > window.saturating_mul(AUTO_COMPACT_TENTHS)
 }
 
-/// The model sees nothing before a summary, so the summary starts with the `permission_mode`
-/// note of the mode the model was told of, which the request puts before the summary's
-/// block: the mode stays that one, also for the rest of a turn compacted between tool
-/// calls. A conversation whose messages never named one gets no note, and its next message
-/// names the mode. The `memory` note follows it, with the memories as they are now.
-fn store_summary(v: &mut Vault, conversation_id: &str, summary: &str) -> AppResult<AiEntryView> {
-    let mut conversation = find_conversation(v, conversation_id)?;
-    let noted = noted_permission(&Entries::load(v, conversation_id)?.list);
-    let place = conversation_memory_place(v, &conversation);
-    let text = format!(
-        "{}{}{summary}",
-        noted.map(tools::permission_mode_block).unwrap_or_default(),
-        memory::note(v, place.as_ref())
-    );
-    let entry = AiEntry::summary(now_ms(), text);
-    let entry_id = append(v, conversation_id, &entry)?;
-    conversation.context_start = Some(entry_id.clone());
-    v.put(Some(conversation_id), Item::AiConversation(conversation))?;
-    Ok(entry_view(&entry_id, &entry))
-}
-
 /// Only between tool calls, when the context ends with a tool result: a new message is
 /// checked before it is stored ([`compaction_before`]), because a summary stored after it
 /// would leave it outside the context. After a compaction the context ends with the
@@ -459,7 +531,7 @@ pub(super) fn compaction_due(request: &Request) -> bool {
 }
 
 /// Counted the way the panel's meter counts them.
-fn context_tokens(entries: &[AiEntry]) -> u64 {
+fn context_tokens(entries: &[Arc<AiEntry>]) -> u64 {
     let last_usage = entries
         .iter()
         .enumerate()

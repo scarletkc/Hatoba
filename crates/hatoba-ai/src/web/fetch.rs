@@ -12,16 +12,17 @@
 
 mod extract;
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
 use std::rc::Rc;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use markup5ever_rcdom::{Node, NodeData};
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, LOCATION};
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use url::{Host, Url};
 
@@ -41,10 +42,101 @@ const MIN_MAIN_CHARS: usize = 500;
 const MAX_TITLE_CHARS: usize = 300;
 /// Stack of the thread that converts HTML (the converter recurses once per nesting level).
 const CONVERT_STACK: usize = 64 * 1024 * 1024;
+const MAX_CONVERSIONS: usize = 4;
+/// How long a page waits for a conversion slot before it converts on its own thread anyway, so
+/// conversions that never end slow the next pages down but never stop them.
+const CONVERT_SLOT_WAIT: Duration = Duration::from_secs(5);
+const CACHE_CAPACITY: usize = 8;
+const CACHE_TTL: Duration = Duration::from_secs(300);
 const ACCEPT_VALUE: &str = "text/html, application/xhtml+xml, text/markdown, text/plain, \
      application/json, application/xml;q=0.9, text/*;q=0.8";
 const REDIRECT_BLOCKED: &str = "the URL redirected to an address on a loopback, private, \
      link-local or otherwise non-public network, which fetch_url does not fetch";
+
+static CONVERT_SLOTS: LazyLock<Arc<Semaphore>> =
+    LazyLock::new(|| Arc::new(Semaphore::new(MAX_CONVERSIONS)));
+static FETCH_CACHE: LazyLock<FetchCache> = LazyLock::new(FetchCache::new);
+
+/// Clears cached pages used for `fetch_url` paging (called on vault lock and proxy changes).
+pub fn clear_fetch_cache() {
+    FETCH_CACHE.clear();
+}
+
+type CacheKey = (String, bool, bool);
+
+#[derive(Clone)]
+struct CachedPage {
+    url: String,
+    content_type: String,
+    title: Option<String>,
+    part: Option<PagePart>,
+    content: Arc<String>,
+    truncated: bool,
+    fetched_at: Instant,
+}
+
+struct FetchCache {
+    entries: Mutex<VecDeque<(CacheKey, CachedPage)>>,
+    ttl: Duration,
+}
+
+impl FetchCache {
+    fn new() -> Self {
+        Self::with_ttl(CACHE_TTL)
+    }
+
+    fn with_ttl(ttl: Duration) -> Self {
+        Self {
+            entries: Mutex::new(VecDeque::new()),
+            ttl,
+        }
+    }
+
+    fn get(&self, key: &CacheKey) -> Option<CachedPage> {
+        let now = Instant::now();
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries.retain(|(_, entry)| now.saturating_duration_since(entry.fetched_at) <= self.ttl);
+        let pos = entries.iter().position(|(k, _)| k == key)?;
+        let (k, entry) = entries.remove(pos)?;
+        let out = entry.clone();
+        entries.push_back((k, entry));
+        Some(out)
+    }
+
+    fn put(&self, key: CacheKey, entry: CachedPage) {
+        let now = Instant::now();
+        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        entries
+            .retain(|(k, e)| k != &key && now.saturating_duration_since(e.fetched_at) <= self.ttl);
+        while entries.len() >= CACHE_CAPACITY {
+            entries.pop_front();
+        }
+        entries.push_back((key, entry));
+    }
+
+    fn clear(&self) {
+        self.entries
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+}
+
+enum CacheSlot {
+    Global,
+    #[cfg(test)]
+    Local(Arc<FetchCache>),
+}
+
+impl CacheSlot {
+    fn as_ref(&self) -> &FetchCache {
+        match self {
+            Self::Global => &FETCH_CACHE,
+            #[cfg(test)]
+            Self::Local(cache) => cache,
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FetchResult {
@@ -147,6 +239,7 @@ pub(crate) struct Fetcher {
     max_bytes: usize,
     timeout: Duration,
     proxy: Proxy,
+    cache: CacheSlot,
 }
 
 pub(crate) enum Proxy {
@@ -177,6 +270,7 @@ impl Fetcher {
             max_bytes: MAX_DOWNLOAD_BYTES,
             timeout: FETCH_TIMEOUT,
             proxy: Proxy::System,
+            cache: CacheSlot::Global,
         }
     }
 
@@ -195,6 +289,7 @@ impl Fetcher {
             max_bytes,
             timeout,
             proxy: Proxy::None,
+            cache: CacheSlot::Local(Arc::new(FetchCache::new())),
         }
     }
 
@@ -249,11 +344,34 @@ impl Fetcher {
         cancel: &CancellationToken,
     ) -> Result<FetchResult, AiError> {
         let url = parse_url(url)?;
+        let custom_proxy = matches!(self.proxy, Proxy::At(_));
+        let requested_key = (url.as_str().to_owned(), full_page, custom_proxy);
+        // Only paging (`offset > 0`) reads from the cache: `offset == 0` always fetches fresh so
+        // checking a page after a live change never sees stale content.
+        if offset > 0 {
+            self.check_host(&url, false)?;
+            if let Some(cached) = self.cache.as_ref().get(&requested_key) {
+                return Ok(FetchResult {
+                    title: cached.title,
+                    part: cached.part,
+                    ..page(
+                        cached.url,
+                        cached.content_type,
+                        &cached.content,
+                        offset,
+                        cached.truncated,
+                    )
+                });
+            }
+        }
         let targets = Arc::new(Mutex::new(HashSet::new()));
         let client = self.client(&targets)?;
-        let hop = tokio::time::timeout(self.timeout, self.follow(&client, &targets, url, cancel))
-            .await
-            .map_err(|_| AiError::Network("fetching the page timed out".into()))??;
+        let hop = tokio::time::timeout(
+            self.timeout,
+            self.follow(&client, &targets, url.clone(), cancel),
+        )
+        .await
+        .map_err(|_| AiError::Network("fetching the page timed out".into()))??;
         let fetched = match hop {
             Hop::Page(fetched) => fetched,
             Hop::Elsewhere { at, to } => {
@@ -279,17 +397,47 @@ impl Fetcher {
         } else {
             (text, None, None)
         };
-        Ok(FetchResult {
+        let final_url = fetched.url.to_string();
+        let cached = CachedPage {
+            url: final_url.clone(),
+            content_type: fetched.media_type.clone(),
+            title: title.clone(),
+            part,
+            content: Arc::new(content),
+            truncated: fetched.truncated,
+            fetched_at: Instant::now(),
+        };
+        let result = FetchResult {
             title,
             part,
             ..page(
-                fetched.url.to_string(),
+                final_url,
                 fetched.media_type,
-                &content,
+                &cached.content,
                 offset,
                 fetched.truncated,
             )
-        })
+        };
+        let cache = self.cache.as_ref();
+        let store = |target: &Url| {
+            cache.put(
+                (target.as_str().to_owned(), full_page, custom_proxy),
+                cached.clone(),
+            );
+            // When default fetch falls back to whole-page HTML, `format_fetch_result` tells the
+            // caller to continue with `full_page: true`; cache under both keys so paging hits.
+            if !full_page && part == Some(PagePart::Whole) {
+                cache.put(
+                    (target.as_str().to_owned(), true, custom_proxy),
+                    cached.clone(),
+                );
+            }
+        };
+        if fetched.url != url {
+            store(&fetched.url);
+        }
+        store(&url);
+        Ok(result)
     }
 
     async fn follow(
@@ -474,6 +622,13 @@ struct Converted {
 }
 
 async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted {
+    let permit = tokio::time::timeout(
+        CONVERT_SLOT_WAIT,
+        Arc::clone(&CONVERT_SLOTS).acquire_owned(),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok);
     let html = Arc::new(html);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let input = Arc::clone(&html);
@@ -481,6 +636,7 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
         .name("hatoba-ai-html".into())
         .stack_size(CONVERT_STACK)
         .spawn(move || {
+            let _permit = permit;
             let _ = tx.send(convert_html(&input, &url, full_page));
         });
     let converted = match spawned {

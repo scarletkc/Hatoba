@@ -397,6 +397,29 @@ function HostRow({ host, connected }: { host: HostView; connected: boolean }) {
   );
 }
 
+function kindName(t: ReturnType<typeof useT>, f: ForwardView): string {
+  if (f.kind === "dynamic") return t("terminal.fwd.socks");
+  return t(f.kind === "remote" ? "hosts.fwd.kindName.remote" : "hosts.fwd.kindName.local");
+}
+
+/** `socks` names a dynamic rule as a SOCKS proxy; off where the type is said beside it. */
+function RuleText({ forward: f, bind, socks }: { forward: ForwardView; bind: string; socks: boolean }) {
+  const t = useT();
+  return (
+    <>
+      {f.kind === "remote" ? t("terminal.fwd.onServer", { addr: bind }) : bind}
+      {f.kind === "dynamic" ? (
+        socks && <span className={s.arrow}>{t("terminal.fwd.socks")}</span>
+      ) : (
+        <>
+          <span className={s.arrow}>→</span>
+          {forwardDest(t, f)}
+        </>
+      )}
+    </>
+  );
+}
+
 function ForwardRow({
   id,
   forward: f,
@@ -445,25 +468,25 @@ function ForwardRow({
       onDoubleClick={onEdit}
       onContextMenu={onContext}
     >
+      {/* Two lines on every row: the name over the rule, or without a name the rule over its type. */}
       <span className={s.nameCell}>
-        <span className={s.titles}>
-          {f.name && (
+        {f.name ? (
+          <span className={s.titles}>
             <span className={s.name} title={f.name}>
               {f.name}
             </span>
-          )}
-          <span className={cx(s.rule, f.name && s.ruleDetail)} title={rule}>
-            {f.kind === "remote" ? t("terminal.fwd.onServer", { addr: bind }) : bind}
-            {f.kind === "dynamic" ? (
-              <span className={s.arrow}>{t("terminal.fwd.socks")}</span>
-            ) : (
-              <>
-                <span className={s.arrow}>→</span>
-                {forwardDest(t, f)}
-              </>
-            )}
+            <span className={s.rule} title={rule}>
+              <RuleText forward={f} bind={bind} socks />
+            </span>
           </span>
-        </span>
+        ) : (
+          <span className={s.titles}>
+            <span className={s.name} title={rule}>
+              <RuleText forward={f} bind={bind} socks={false} />
+            </span>
+            <span className={s.kind}>{kindName(t, f)}</span>
+          </span>
+        )}
       </span>
       <span className={s.status} title={statusTitle} onDoubleClick={keepClick}>
         {starting ? (

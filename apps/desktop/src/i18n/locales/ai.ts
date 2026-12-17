@@ -49,7 +49,7 @@ export default defineMessages({
     "ai.notice.disconnected": "{host} 未连接，连接上之前助手无法操作终端。",
     "ai.notice.connecting": "正在连接 {host}…",
     "ai.notice.moveHost": "这个对话之前在 {from} 上进行。发送下一条消息后，它会转到 {to}。",
-    "ai.notice.homeConversation": "对话“{title}”没有终端，可以在这个标签页里继续。",
+    "ai.notice.homeConversation": "对话“{title}”没有终端，可以在这个会话里继续。",
 
     "ai.input.label": "发给 AI 助手的消息",
     "ai.input.placeholder": "问问这个终端或让助手操作，/ 使用命令，@ 添加文件",
@@ -191,10 +191,10 @@ export default defineMessages({
     "ai.revert.dropped": "这次修改已经无法撤销：为了腾出空间，保存的副本已被丢弃。",
     "ai.revert.already": "{path} 已经是调用之前的内容，没有写入任何东西。",
     "ai.revert.alreadyGone": "{path} 已经不存在，不需要删除。",
-    "ai.revert.failed.disconnected": "连接这个对话的标签页后才能撤销。",
-    "ai.revert.failed.otherServer": "标签页连接的是另一台服务器。连接到 {server} 后才能撤销。",
+    "ai.revert.failed.disconnected": "连接这个对话所在的会话后才能撤销。",
+    "ai.revert.failed.otherServer": "会话连接的是另一台服务器。连接到 {server} 后才能撤销。",
     "ai.revert.failed.permissionDenied":
-      "权限不足：这个标签页登录的用户不能修改这个文件，撤销也不会使用 sudo。请在终端里用 sudo 手动恢复。",
+      "权限不足：这个会话登录的用户不能修改这个文件，撤销也不会使用 sudo。请在终端里用 sudo 手动恢复。",
     "ai.revert.failed.notText": "这次调用写入之后文件又被改过，现在已经不是 Hatoba 能读取的文本文件，所以没有撤销。",
     "ai.revert.failed.symbolicLink":
       "这次调用创建的文件现在被一个符号链接取代了，所以没有撤销，链接和它指向的文件都保持原样。请在终端里检查。",
@@ -354,8 +354,8 @@ export default defineMessages({
     "ai.editFiles.revert": "撤销并发送",
     "ai.editFiles.sendAnyway": "仍然发送",
     "ai.editFiles.failed": "有些文件没能撤销。“仍然发送”会丢弃它们保存的修改。",
-    "ai.editFiles.disconnected": "重新连接标签页后才能撤销这些文件。",
-    "ai.editFiles.otherServer": "这个标签页连接的是 {server}，无法撤销这个文件的修改。",
+    "ai.editFiles.disconnected": "重新连接会话后才能撤销这些文件。",
+    "ai.editFiles.otherServer": "这个会话连接的是 {server}，无法撤销这个文件的修改。",
     "ai.editFiles.noneHere": "连接到 {server} 后才能撤销这些文件。",
     "ai.editFiles.changed": "文件已经不是这次调用写入的内容。",
     "ai.editFiles.gone": "文件已经不存在。",
@@ -553,7 +553,7 @@ export default defineMessages({
     "ai.notice.disconnected": "{host} isn’t connected, so the assistant can’t use the terminal until it connects.",
     "ai.notice.connecting": "Connecting to {host}…",
     "ai.notice.moveHost": "This conversation was on {from}. Your next message moves it to {to}.",
-    "ai.notice.homeConversation": "“{title}” has no terminal. You can continue it in this tab.",
+    "ai.notice.homeConversation": "“{title}” has no terminal. You can continue it in this session.",
 
     "ai.input.label": "Message to the assistant",
     "ai.input.placeholder": "Ask about this terminal, or type / for commands and @ for files",
@@ -703,11 +703,11 @@ export default defineMessages({
     "ai.revert.dropped": "This change can no longer be reverted: its saved copy was dropped to make room.",
     "ai.revert.already": "{path} already held what it held before the call, so nothing was written.",
     "ai.revert.alreadyGone": "{path} no longer exists, so there was nothing to delete.",
-    "ai.revert.failed.disconnected": "Connect this conversation’s tab to revert the change.",
+    "ai.revert.failed.disconnected": "Connect this conversation’s session to revert the change.",
     "ai.revert.failed.otherServer":
-      "The tab is connected to another server. Connect it to {server} to revert the change.",
+      "The session is connected to another server. Connect it to {server} to revert the change.",
     "ai.revert.failed.permissionDenied":
-      "Permission denied: the user this tab is logged in as cannot change the file, and Revert never uses sudo. Restore it in the terminal with sudo instead.",
+      "Permission denied: the user this session is logged in as cannot change the file, and Revert never uses sudo. Restore it in the terminal with sudo instead.",
     "ai.revert.failed.notText":
       "The file changed after this call wrote it and is no longer a text file Hatoba can read, so Revert left it as it is.",
     "ai.revert.failed.symbolicLink":
@@ -874,8 +874,8 @@ export default defineMessages({
     "ai.editFiles.revert": "Revert and Send",
     "ai.editFiles.sendAnyway": "Send Anyway",
     "ai.editFiles.failed": "Some files couldn’t be reverted. Send Anyway drops their saved changes.",
-    "ai.editFiles.disconnected": "Reconnect the tab to revert these files.",
-    "ai.editFiles.otherServer": "This tab is connected to {server}, so it cannot revert this file.",
+    "ai.editFiles.disconnected": "Reconnect the session to revert these files.",
+    "ai.editFiles.otherServer": "This session is connected to {server}, so it cannot revert this file.",
     "ai.editFiles.noneHere": "Connect to {server} to revert these files.",
     "ai.editFiles.changed": "The file no longer holds what the call wrote.",
     "ai.editFiles.gone": "The file no longer exists.",
@@ -1085,7 +1085,7 @@ export default defineMessages({
     "ai.notice.disconnected": "{host} に接続されていないため、接続するまでアシスタントはターミナルを操作できません。",
     "ai.notice.connecting": "{host} に接続しています…",
     "ai.notice.moveHost": "この会話は {from} で行われていました。次のメッセージで {to} に移ります。",
-    "ai.notice.homeConversation": "会話「{title}」にはターミナルがありません。このタブで続けられます。",
+    "ai.notice.homeConversation": "会話「{title}」にはターミナルがありません。このセッションで続けられます。",
 
     "ai.input.label": "アシスタントへのメッセージ",
     "ai.input.placeholder": "このターミナルについて質問、/ でコマンド、@ でファイルを追加",
@@ -1228,10 +1228,11 @@ export default defineMessages({
     "ai.revert.dropped": "この変更はもう元に戻せません。容量を空けるため、保存していたコピーを破棄しました。",
     "ai.revert.already": "{path} はすでに呼び出し前の内容だったため、何も書き込みませんでした。",
     "ai.revert.alreadyGone": "{path} はもう存在しないため、削除するものはありませんでした。",
-    "ai.revert.failed.disconnected": "元に戻すには、この会話のタブを接続してください。",
-    "ai.revert.failed.otherServer": "タブは別のサーバーに接続しています。元に戻すには {server} に接続してください。",
+    "ai.revert.failed.disconnected": "元に戻すには、この会話のセッションを接続してください。",
+    "ai.revert.failed.otherServer":
+      "セッションは別のサーバーに接続しています。元に戻すには {server} に接続してください。",
     "ai.revert.failed.permissionDenied":
-      "権限がありません：このタブでログインしているユーザーはファイルを変更できず、元に戻す操作は sudo を使いません。ターミナルで sudo を使って復元してください。",
+      "権限がありません：このセッションでログインしているユーザーはファイルを変更できず、元に戻す操作は sudo を使いません。ターミナルで sudo を使って復元してください。",
     "ai.revert.failed.notText":
       "この呼び出しが書き込んだ後にファイルが変更され、Hatoba が読めるテキストファイルではなくなったため、元に戻しませんでした。",
     "ai.revert.failed.symbolicLink":
@@ -1396,8 +1397,8 @@ export default defineMessages({
     "ai.editFiles.sendAnyway": "このまま送信",
     "ai.editFiles.failed":
       "一部のファイルは元に戻せませんでした。「このまま送信」すると、保存していたそれらの変更は破棄されます。",
-    "ai.editFiles.disconnected": "これらのファイルを元に戻すには、タブを再接続してください。",
-    "ai.editFiles.otherServer": "このタブは {server} に接続しているため、このファイルは元に戻せません。",
+    "ai.editFiles.disconnected": "これらのファイルを元に戻すには、セッションを再接続してください。",
+    "ai.editFiles.otherServer": "このセッションは {server} に接続しているため、このファイルは元に戻せません。",
     "ai.editFiles.noneHere": "これらのファイルを元に戻すには、{server} に接続してください。",
     "ai.editFiles.changed": "ファイルはもうこの呼び出しが書き込んだ内容ではありません。",
     "ai.editFiles.gone": "ファイルがもう存在しません。",
@@ -1606,7 +1607,7 @@ export default defineMessages({
     "ai.notice.disconnected": "{host} 未連線，連上之前助理無法操作終端機。",
     "ai.notice.connecting": "正在連線 {host}…",
     "ai.notice.moveHost": "這個對話之前在 {from} 上進行。傳送下一則訊息後，它會轉到 {to}。",
-    "ai.notice.homeConversation": "對話「{title}」沒有終端機，可以在這個分頁裡繼續。",
+    "ai.notice.homeConversation": "對話「{title}」沒有終端機，可以在這個工作階段裡繼續。",
 
     "ai.input.label": "傳給 AI 助理的訊息",
     "ai.input.placeholder": "問問這個終端機或讓助理操作，/ 使用命令，@ 新增檔案",
@@ -1748,10 +1749,10 @@ export default defineMessages({
     "ai.revert.dropped": "這次修改已經無法復原：為了騰出空間，儲存的副本已被丟棄。",
     "ai.revert.already": "{path} 已經是呼叫之前的內容，沒有寫入任何東西。",
     "ai.revert.alreadyGone": "{path} 已經不存在，不需要刪除。",
-    "ai.revert.failed.disconnected": "連線這個對話的分頁後才能復原。",
-    "ai.revert.failed.otherServer": "分頁連線的是另一台伺服器。連線到 {server} 後才能復原。",
+    "ai.revert.failed.disconnected": "連線這個對話所在的工作階段後才能復原。",
+    "ai.revert.failed.otherServer": "工作階段連線的是另一台伺服器。連線到 {server} 後才能復原。",
     "ai.revert.failed.permissionDenied":
-      "權限不足：這個分頁登入的使用者不能修改這個檔案，復原也不會使用 sudo。請在終端機裡用 sudo 手動還原。",
+      "權限不足：這個工作階段登入的使用者不能修改這個檔案，復原也不會使用 sudo。請在終端機裡用 sudo 手動還原。",
     "ai.revert.failed.notText": "這次呼叫寫入之後檔案又被改過，現在已經不是 Hatoba 能讀取的文字檔案，所以沒有復原。",
     "ai.revert.failed.symbolicLink":
       "這次呼叫建立的檔案現在被一個符號連結取代了，所以沒有復原，連結和它指向的檔案都保持原樣。請在終端機裡檢查。",
@@ -1911,8 +1912,8 @@ export default defineMessages({
     "ai.editFiles.revert": "復原並傳送",
     "ai.editFiles.sendAnyway": "仍然傳送",
     "ai.editFiles.failed": "有些檔案無法復原。「仍然傳送」會丟棄它們儲存的修改。",
-    "ai.editFiles.disconnected": "重新連線分頁後才能復原這些檔案。",
-    "ai.editFiles.otherServer": "這個分頁連線的是 {server}，無法復原這個檔案的修改。",
+    "ai.editFiles.disconnected": "重新連線工作階段後才能復原這些檔案。",
+    "ai.editFiles.otherServer": "這個工作階段連線的是 {server}，無法復原這個檔案的修改。",
     "ai.editFiles.noneHere": "連線到 {server} 後才能復原這些檔案。",
     "ai.editFiles.changed": "檔案已經不是這次呼叫寫入的內容。",
     "ai.editFiles.gone": "檔案已經不存在。",
