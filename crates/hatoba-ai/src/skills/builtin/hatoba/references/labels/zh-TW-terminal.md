@@ -151,6 +151,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Name | 名稱 |
 | Size | 大小 |
 | Modified | 修改 |
+| Permissions | 權限 |
+| List Density | 清單密度 |
+| Drag to resize, double-click to reset | 拖曳調整寬度，按兩下還原預設寬度 |
 | This folder is empty | 此資料夾是空的 |
 | Loading… | 正在讀取… |
 | Can’t read this folder | 無法讀取此目錄 |

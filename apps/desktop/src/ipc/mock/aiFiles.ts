@@ -20,8 +20,7 @@ interface Snapshot {
 /** Rust keeps 32 MB; the mock keeps just over what "bigfile" writes, so it drops the changes before it. */
 const SNAPSHOT_CAP = 15_800;
 
-const FILE_DISCONNECTED =
-  "The terminal tab is disconnected, so the tool did not run. Ask the user to reconnect the tab.";
+const FILE_DISCONNECTED = "The session is disconnected, so the tool did not run. Ask the user to reconnect it.";
 
 const filePath = (p: string) =>
   p === "~"
@@ -340,7 +339,7 @@ export function createAiFiles(ctx: AiMockCtx) {
     const wait = (ms: number) => (turn ? sleep(turn, ms) : delay(ms).then(() => true));
     switch (x.name) {
       case "run_command": {
-        if (!sessionId) return { status: "error", content: "The terminal tab is not connected." };
+        if (!sessionId) return { status: "error", content: "The session is not connected." };
         const command = String(args.command ?? "");
         // Files changed behind a call's back, for its revert to find.
         if (command === "rm /etc/motd") remoteFiles.delete("/etc/motd");

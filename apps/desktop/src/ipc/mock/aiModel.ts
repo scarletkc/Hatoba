@@ -525,10 +525,10 @@ export function createAiModel(ctx: AiMockCtx) {
         return {
           reasoning: "",
           text: say(
-            "No terminal tab is attached to this conversation, so I can’t run commands or read the screen. Open a host and ask me again.",
-            "这个对话没有连接终端标签页，所以我无法运行命令或读取屏幕。请打开一台主机，然后再问我一次。",
-            "この会話にはターミナルのタブがつながっていないため、コマンドの実行も画面の読み取りもできません。ホストを開いてから、もう一度聞いてください。",
-            "這個對話沒有連線終端機分頁，所以我無法執行命令或讀取螢幕。請開啟一台主機，然後再問我一次。",
+            "No terminal is attached to this conversation, so I can’t run commands or read the screen. Open a host and ask me again.",
+            "这个对话没有连接终端，所以我无法运行命令或读取屏幕。请打开一台主机，然后再问我一次。",
+            "この会話にはターミナルがつながっていないため、コマンドの実行も画面の読み取りもできません。ホストを開いてから、もう一度聞いてください。",
+            "這個對話沒有連線終端機，所以我無法執行命令或讀取螢幕。請開啟一台主機，然後再問我一次。",
           ),
           calls: [],
           finish: "stop",

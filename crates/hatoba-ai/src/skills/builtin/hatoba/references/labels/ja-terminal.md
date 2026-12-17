@@ -151,6 +151,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Name | 名前 |
 | Size | サイズ |
 | Modified | 更新 |
+| Permissions | 権限 |
+| List Density | リストの密度 |
+| Drag to resize, double-click to reset | ドラッグで幅を変更、ダブルクリックで元に戻す |
 | This folder is empty | このフォルダーは空です |
 | Loading… | 読み込み中… |
 | Can’t read this folder | このフォルダーを読み取れません |

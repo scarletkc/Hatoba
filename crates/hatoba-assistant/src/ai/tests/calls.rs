@@ -650,7 +650,7 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
     assert_eq!(view_content(&c5), ("c5", AiToolStatus::Error, DISCONNECTED));
     let c6 = f.run(&conv, "c6", None, None).await.unwrap();
     assert_eq!(view_content(&c6).1, AiToolStatus::Error);
-    assert!(view_content(&c6).2.contains("runs in the terminal tab"));
+    assert!(view_content(&c6).2.contains("runs in the terminal and"));
     let c7 = f.run(&conv, "c7", None, None).await.unwrap();
     assert_eq!(view_content(&c7).1, AiToolStatus::Ok);
     assert!(view_content(&c7).2.contains(VERSION));
