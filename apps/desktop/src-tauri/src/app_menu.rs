@@ -1,5 +1,6 @@
-//! The menu bar on macOS: the standard items, which macOS carries out itself, and Hatoba's own, which
-//! the title row's menu shows on Windows and Linux. The frontend sends it in the interface's language.
+//! The menu bar on macOS: the standard items, which macOS carries out itself, and Hatoba's own,
+//! which the title row's menu shows on Windows and Linux. The frontend sends it in the interface's
+//! language.
 
 use tauri::menu::{
     HELP_SUBMENU_ID, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu, WINDOW_SUBMENU_ID,
