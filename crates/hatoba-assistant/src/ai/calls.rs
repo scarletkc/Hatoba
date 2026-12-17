@@ -114,9 +114,9 @@ impl AiManager {
                             Job::new(&v, &call.name, arguments, &env.app_version(), caller)
                         }
                     };
-                // Snapshots are kept by call id, so a call whose id another call of its response shares
-                // (stored by an older build) keeps none: neither block could tell whose change it
-                // holds.
+                // Snapshots are kept by call id, so a call whose id another call of its response
+                // shares (stored by an older build) keeps none: neither block could tell whose
+                // change it holds.
                 let keeps = !shares_id(entries, tool_call_id);
                 let response = entries.newest_response();
                 Ok((job, keeps, response))
