@@ -211,6 +211,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_save,
             settings::prefs_get,
             settings::prefs_save,
+            settings::autostart_get,
+            settings::autostart_set,
             settings::star_prompt_get,
             settings::star_prompt_done,
             history::command_history_list,

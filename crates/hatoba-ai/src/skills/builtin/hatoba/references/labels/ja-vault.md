@@ -148,6 +148,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | 繁體中文 | 繁體中文 |
 | English | English |
 | 日本語 | 日本語 |
+| Launch at login | ログイン時に起動 |
 | Show host reachability | ホストの接続状態を表示 |
 | Close Button | ウィンドウを閉じるとき |
 | Ask every time | 毎回確認する |

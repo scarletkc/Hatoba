@@ -311,6 +311,9 @@ export const commands = {
 	/**  Readable while locked: the unlock screen needs the language. */
 	prefsGet: () => __TAURI_INVOKE<LocalPrefs>("prefs_get"),
 	prefsSave: (prefs: LocalPrefs) => __TAURI_INVOKE<null>("prefs_save", { prefs }),
+	/**  Whether Hatoba is registered to launch at login with the operating system. */
+	autostartGet: () => __TAURI_INVOKE<boolean>("autostart_get"),
+	autostartSet: (enabled: boolean) => __TAURI_INVOKE<boolean>("autostart_set", { enabled }),
 	/**  The first read records when this device started waiting. */
 	starPromptGet: () => __TAURI_INVOKE<StarPrompt>("star_prompt_get"),
 	starPromptDone: () => __TAURI_INVOKE<null>("star_prompt_done"),

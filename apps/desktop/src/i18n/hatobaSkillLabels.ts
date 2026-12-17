@@ -676,6 +676,7 @@ export const AREAS: Area[] = [
           "settings.language.zhTW",
           "settings.language.en",
           "settings.language.ja",
+          "settings.launchAtLogin",
           "settings.probe",
           "settings.closeAction",
           "settings.closeAction.ask",

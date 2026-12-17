@@ -64,6 +64,7 @@ export function GeneralPane() {
     <Pane>
       <Group>
         <LanguageRow />
+        <LaunchAtLoginRow />
       </Group>
 
       {/* macOS has no close-button row, which leaves the notifications. */}
@@ -180,6 +181,46 @@ function LanguageRow() {
         <Icon name="caret-up-down" className={controlStyles.popupCaret} />
       </button>
       {menu.anchor && <Menu anchor={menu.anchor} onClose={menu.close} minWidth={200} entries={entries} />}
+    </SettingRow>
+  );
+}
+
+/** Launch at login lives in the OS, so the row reads and writes it through the backend. */
+function LaunchAtLoginRow() {
+  const t = useT();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .autostart_get()
+      .then((on) => live && setEnabled(on))
+      .catch(() => live && setEnabled(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const toggle = async (next: boolean) => {
+    setBusy(true);
+    try {
+      setEnabled(await api.autostart_set(next));
+    } catch (e) {
+      toast(errorMessage(t, e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <SettingRow label={t("settings.launchAtLogin")}>
+      <Switch
+        label={t("settings.launchAtLogin")}
+        checked={enabled ?? false}
+        disabled={enabled === null || busy}
+        onChange={(on) => void toggle(on)}
+      />
     </SettingRow>
   );
 }

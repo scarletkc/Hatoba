@@ -1,0 +1,366 @@
+//! Launch at login via the platform's own mechanism, so the OS remains the source of truth:
+//!
+//! - macOS: a LaunchAgent plist in `~/Library/LaunchAgents/<identifier>.plist`.
+//! - Windows: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, accounting for Task Manager's
+//!   `StartupApproved\Run` disable flag.
+//! - Linux: an XDG desktop entry in `$XDG_CONFIG_HOME/autostart/<identifier>.desktop` (using
+//!   `APPIMAGE` when running from an AppImage).
+
+use std::path::Path;
+
+use crate::error::{AppError, AppResult};
+
+pub use imp::{is_enabled, set_enabled};
+
+#[cfg_attr(windows, allow(dead_code))]
+const IDENTIFIER: &str = env!("HATOBA_IDENTIFIER");
+#[cfg_attr(not(windows), allow(dead_code))]
+const VALUE_NAME: &str = env!("HATOBA_MAIN_BINARY");
+
+#[cfg_attr(windows, allow(dead_code))]
+fn write_if_changed(path: &Path, contents: &str) -> std::io::Result<()> {
+    if std::fs::read(path).is_ok_and(|old| old == contents.as_bytes()) {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(path, contents)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+fn remove_if_exists(path: &Path) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    }
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn xml_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+/// LaunchAgent plist for macOS. `LimitLoadToSessionType = Aqua` restricts it to GUI login sessions.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn macos_plist(label: &str, exe: &Path) -> AppResult<String> {
+    let exe = exe
+        .to_str()
+        .ok_or_else(|| AppError::internal("executable path is not valid UTF-8"))?;
+    let label = xml_escape(label);
+    let exe = xml_escape(exe);
+    Ok(format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
+         <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \
+         \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
+         <plist version=\"1.0\">\n\
+         <dict>\n\
+         \t<key>Label</key>\n\
+         \t<string>{label}</string>\n\
+         \t<key>ProgramArguments</key>\n\
+         \t<array>\n\
+         \t\t<string>{exe}</string>\n\
+         \t</array>\n\
+         \t<key>RunAtLoad</key>\n\
+         \t<true/>\n\
+         \t<key>LimitLoadToSessionType</key>\n\
+         \t<string>Aqua</string>\n\
+         </dict>\n\
+         </plist>\n"
+    ))
+}
+
+/// Quotes an executable path for a Freedesktop `.desktop` `Exec=` key per the Desktop Entry spec.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn desktop_exec_quote(exe: &Path) -> AppResult<String> {
+    let exe = exe
+        .to_str()
+        .ok_or_else(|| AppError::internal("executable path is not valid UTF-8"))?;
+    if exe.contains(['\r', '\n', '\0']) {
+        return Err(AppError::internal(
+            "executable path contains a control character",
+        ));
+    }
+    let mut out = String::with_capacity(exe.len() + 2);
+    out.push('"');
+    for ch in exe.chars() {
+        match ch {
+            '\\' | '"' | '`' | '$' => {
+                out.push('\\');
+                out.push(ch);
+            }
+            '%' => out.push_str("%%"),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    Ok(out)
+}
+
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn linux_desktop_entry(exe: &Path) -> AppResult<String> {
+    let exec = desktop_exec_quote(exe)?;
+    Ok(format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Version=1.0\n\
+         Name=Hatoba\n\
+         Exec={exec}\n\
+         X-GNOME-Autostart-enabled=true\n"
+    ))
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_run_command(exe: &Path) -> AppResult<String> {
+    let exe = exe
+        .to_str()
+        .ok_or_else(|| AppError::internal("executable path is not valid UTF-8"))?;
+    if exe.contains(['"', '\r', '\n', '\0']) {
+        return Err(AppError::internal(
+            "executable path contains an unsupported character",
+        ));
+    }
+    Ok(format!("\"{exe}\""))
+}
+
+/// Windows Task Manager disables a `Run` entry by writing a binary value under
+/// `Explorer\StartupApproved\Run` whose first byte is odd (`0x03`, `0x07`, ...). Even bytes
+/// (`0x02`, `0x06`, ...) or an absent value mean enabled.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn startup_approved_enabled(bytes: Option<&[u8]>) -> bool {
+    match bytes.and_then(|b| b.first()) {
+        Some(&first) => first % 2 == 0,
+        None => true,
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod imp {
+    use std::path::PathBuf;
+
+    use super::{IDENTIFIER, macos_plist, remove_if_exists, write_if_changed};
+    use crate::error::{AppError, AppResult};
+
+    fn plist_path() -> AppResult<PathBuf> {
+        let home = dirs::home_dir().ok_or_else(|| AppError::internal("no home folder"))?;
+        Ok(home
+            .join("Library/LaunchAgents")
+            .join(format!("{IDENTIFIER}.plist")))
+    }
+
+    pub fn is_enabled() -> AppResult<bool> {
+        Ok(plist_path()?.is_file())
+    }
+
+    pub fn set_enabled(enabled: bool) -> AppResult<()> {
+        let path = plist_path()?;
+        if enabled {
+            let exe = std::env::current_exe()?;
+            let contents = macos_plist(IDENTIFIER, &exe)?;
+            write_if_changed(&path, &contents)?;
+        } else {
+            remove_if_exists(&path)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod imp {
+    use std::path::PathBuf;
+
+    use super::{IDENTIFIER, linux_desktop_entry, remove_if_exists, write_if_changed};
+    use crate::error::{AppError, AppResult};
+
+    fn desktop_path() -> AppResult<PathBuf> {
+        let config = dirs::config_dir().ok_or_else(|| AppError::internal("no config folder"))?;
+        Ok(config
+            .join("autostart")
+            .join(format!("{IDENTIFIER}.desktop")))
+    }
+
+    fn current_exe() -> std::io::Result<PathBuf> {
+        // An AppImage runs from a temporary mount that disappears on exit; `APPIMAGE` names the
+        // actual file.
+        match std::env::var_os("APPIMAGE") {
+            Some(appimage) if !appimage.is_empty() => Ok(PathBuf::from(appimage)),
+            _ => std::env::current_exe(),
+        }
+    }
+
+    pub fn is_enabled() -> AppResult<bool> {
+        Ok(desktop_path()?.is_file())
+    }
+
+    pub fn set_enabled(enabled: bool) -> AppResult<()> {
+        let path = desktop_path()?;
+        if enabled {
+            let exe = current_exe()?;
+            let contents = linux_desktop_entry(&exe)?;
+            write_if_changed(&path, &contents)?;
+        } else {
+            remove_if_exists(&path)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+mod imp {
+    use winreg::RegKey;
+    use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
+
+    use super::{VALUE_NAME, startup_approved_enabled, windows_run_command};
+    use crate::error::AppResult;
+
+    const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
+    const STARTUP_APPROVED_KEY: &str =
+        r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+
+    pub fn is_enabled() -> AppResult<bool> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        let run = match hkcu.open_subkey_with_flags(RUN_KEY, KEY_READ) {
+            Ok(key) => key,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(e.into()),
+        };
+        let has_entry = match run.get_value::<String, _>(VALUE_NAME) {
+            Ok(val) => !val.trim().is_empty(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => return Err(e.into()),
+        };
+        if !has_entry {
+            return Ok(false);
+        }
+        let approved = hkcu
+            .open_subkey_with_flags(STARTUP_APPROVED_KEY, KEY_READ)
+            .ok()
+            .and_then(|key| key.get_raw_value(VALUE_NAME).ok());
+        Ok(startup_approved_enabled(
+            approved.as_ref().map(|v| v.bytes.as_slice()),
+        ))
+    }
+
+    pub fn set_enabled(enabled: bool) -> AppResult<()> {
+        let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+        if enabled {
+            let exe = std::env::current_exe()?;
+            let command = windows_run_command(&exe)?;
+            let (run, _) = hkcu.create_subkey(RUN_KEY)?;
+            run.set_value(VALUE_NAME, &command)?;
+            // Clear any prior Task Manager disable override so the entry actually runs.
+            delete_value_if_exists(&hkcu, STARTUP_APPROVED_KEY, VALUE_NAME)?;
+        } else {
+            delete_value_if_exists(&hkcu, RUN_KEY, VALUE_NAME)?;
+            delete_value_if_exists(&hkcu, STARTUP_APPROVED_KEY, VALUE_NAME)?;
+        }
+        Ok(())
+    }
+
+    fn delete_value_if_exists(root: &RegKey, subkey: &str, name: &str) -> std::io::Result<()> {
+        let key = match root.open_subkey_with_flags(subkey, KEY_SET_VALUE) {
+            Ok(key) => key,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(e),
+        };
+        match key.delete_value(name) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    #[test]
+    fn macos_plist_escapes_xml_and_sets_aqua_session() {
+        let plist = macos_plist(
+            "app.hatoba.desktop",
+            Path::new("/Applications/Hatoba & Co's <App>/Contents/MacOS/Hatoba"),
+        )
+        .unwrap();
+        assert!(plist.contains("<string>app.hatoba.desktop</string>"));
+        assert!(plist.contains(
+            "<string>/Applications/Hatoba &amp; Co&apos;s &lt;App&gt;/Contents/MacOS/Hatoba</string>"
+        ));
+        assert!(plist.contains("<key>RunAtLoad</key>\n\t<true/>"));
+        assert!(plist.contains("<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>"));
+    }
+
+    #[test]
+    fn linux_desktop_entry_quotes_and_escapes_exec_path() {
+        let entry =
+            linux_desktop_entry(Path::new(r#"/opt/My Apps/Hatoba $100% "dev"/hatoba"#)).unwrap();
+        assert!(entry.starts_with("[Desktop Entry]\n"));
+        assert!(entry.contains(r#"Exec="/opt/My Apps/Hatoba \$100%% \"dev\"/hatoba""#));
+        assert!(entry.contains("X-GNOME-Autostart-enabled=true\n"));
+    }
+
+    #[test]
+    fn linux_desktop_entry_rejects_newlines() {
+        assert!(linux_desktop_entry(Path::new("/opt/hatoba\nExec=evil")).is_err());
+    }
+
+    #[test]
+    fn windows_run_command_quotes_executable() {
+        assert_eq!(
+            windows_run_command(Path::new(r"C:\Program Files\Hatoba\Hatoba.exe")).unwrap(),
+            r#""C:\Program Files\Hatoba\Hatoba.exe""#
+        );
+        assert!(windows_run_command(Path::new("C:\\bad\"path\\Hatoba.exe")).is_err());
+    }
+
+    #[test]
+    fn windows_startup_approved_flags_distinguish_enabled_and_disabled() {
+        assert!(startup_approved_enabled(None));
+        assert!(startup_approved_enabled(Some(&[2, 0, 0, 0])));
+        assert!(startup_approved_enabled(Some(&[6, 0, 0, 0])));
+        assert!(!startup_approved_enabled(Some(&[3, 0, 0, 0])));
+        assert!(!startup_approved_enabled(Some(&[7, 0, 0, 0])));
+    }
+
+    #[test]
+    fn file_write_and_remove_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir
+            .path()
+            .join("LaunchAgents")
+            .join("app.hatoba.desktop.plist");
+
+        assert!(!file.is_file());
+        // Removing a missing file succeeds.
+        remove_if_exists(&file).unwrap();
+
+        let content = macos_plist(
+            "app.hatoba.desktop",
+            Path::new("/Applications/Hatoba.app/Contents/MacOS/Hatoba"),
+        )
+        .unwrap();
+        write_if_changed(&file, &content).unwrap();
+        assert!(file.is_file());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), content);
+
+        // Writing identical content is idempotent.
+        write_if_changed(&file, &content).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), content);
+
+        remove_if_exists(&file).unwrap();
+        assert!(!file.is_file());
+        remove_if_exists(&file).unwrap();
+    }
+}

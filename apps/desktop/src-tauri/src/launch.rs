@@ -97,6 +97,9 @@ pub fn uninstall_command() -> bool {
     if let Err(e) = platform::cli::uninstall() {
         eprintln!("removing the hatoba command failed: {e}");
     }
+    if let Err(e) = platform::autostart::set_enabled(false) {
+        eprintln!("removing the launch-at-login entry failed: {e}");
+    }
     true
 }
 

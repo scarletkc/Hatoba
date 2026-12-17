@@ -148,6 +148,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | 繁體中文 | 繁體中文 |
 | English | English |
 | 日本語 | 日本語 |
+| Launch at login | 登入時自動啟動 |
 | Show host reachability | 顯示主機線上狀態 |
 | Close Button | 關閉視窗時 |
 | Ask every time | 每次詢問 |

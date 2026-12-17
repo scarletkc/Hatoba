@@ -13,6 +13,8 @@ vi.mock("@/lib/clipboard", async (importActual) => ({
 }));
 
 const cliCommandGet = vi.fn<() => Promise<CliCommandView>>();
+const autostartGet = vi.fn<() => Promise<boolean>>(async () => false);
+const autostartSet = vi.fn<(enabled: boolean) => Promise<boolean>>(async (enabled) => enabled);
 vi.mock("@/ipc/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/ipc/api")>();
   return {
@@ -20,6 +22,8 @@ vi.mock("@/ipc/api", async (importOriginal) => {
     api: new Proxy(actual.api, {
       get(target, prop, receiver) {
         if (prop === "cli_command_get") return cliCommandGet;
+        if (prop === "autostart_get") return autostartGet;
+        if (prop === "autostart_set") return autostartSet;
         return Reflect.get(target, prop, receiver);
       },
     }),
@@ -36,6 +40,8 @@ afterEach(() => {
   act(() => unmount?.());
   unmount = null;
   cliCommandGet.mockReset();
+  autostartGet.mockReset().mockResolvedValue(false);
+  autostartSet.mockReset().mockImplementation(async (enabled) => enabled);
   writeClipboard.mockClear();
 });
 
@@ -107,5 +113,65 @@ describe("GeneralPane skill row", () => {
       copyButton?.click();
     });
     expect(writeClipboard).toHaveBeenCalledWith("npx skills update hatoba-cli -g");
+  });
+});
+
+describe("GeneralPane launch at login row", () => {
+  const findSwitch = (host: HTMLElement) =>
+    host.querySelector<HTMLButtonElement>(`button[role="switch"][aria-label="${t("settings.launchAtLogin")}"]`);
+
+  it("reads the current OS state and toggles launch at login", async () => {
+    cliCommandGet.mockResolvedValue({
+      enabled: false,
+      location: "/usr/local/bin/hatoba",
+      on_path: true,
+      access: false,
+      skill_outdated: false,
+    });
+    autostartGet.mockResolvedValue(true);
+
+    const host = renderGeneralPane();
+    const sw = await until(() => {
+      const el = findSwitch(host);
+      return el && !el.disabled ? el : null;
+    });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+
+    await act(async () => {
+      sw.click();
+    });
+    expect(autostartSet).toHaveBeenCalledWith(false);
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+
+    await act(async () => {
+      sw.click();
+    });
+    expect(autostartSet).toHaveBeenCalledWith(true);
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("keeps the previous state when autostart_set fails", async () => {
+    cliCommandGet.mockResolvedValue({
+      enabled: false,
+      location: "/usr/local/bin/hatoba",
+      on_path: true,
+      access: false,
+      skill_outdated: false,
+    });
+    autostartGet.mockResolvedValue(false);
+    autostartSet.mockRejectedValueOnce({ code: "io", detail: "permission denied" });
+
+    const host = renderGeneralPane();
+    const sw = await until(() => {
+      const el = findSwitch(host);
+      return el && !el.disabled ? el : null;
+    });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+
+    await act(async () => {
+      sw.click();
+    });
+    expect(autostartSet).toHaveBeenCalledWith(true);
+    expect(sw.getAttribute("aria-checked")).toBe("false");
   });
 });
