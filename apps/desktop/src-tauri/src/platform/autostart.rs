@@ -338,7 +338,7 @@ mod imp {
             .ok()
             .and_then(|key| key.get_raw_value(VALUE_NAME).ok());
         Ok(startup_approved_enabled(
-            approved.as_ref().map(|v| v.bytes.as_slice()),
+            approved.as_ref().map(|v| &v.bytes[..]),
         ))
     }
 
