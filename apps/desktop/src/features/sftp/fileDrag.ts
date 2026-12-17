@@ -10,6 +10,8 @@ export const DROP = "data-drop";
 export interface FileSite extends BoxSite {
   /** The folder the list shows. */
   folder(): string | null;
+  /** Where its drop targets are. Another session's panel can be in view too, with folders on another server. */
+  panel(): HTMLElement | null;
   move(paths: string[], into: string): void;
 }
 
@@ -44,7 +46,8 @@ export class FileDrag implements Drag {
   update(_list: HTMLElement, _at: Point, client: Point) {
     this.carry.follow(client);
     // The list holds the pointer, so nothing under it sees it: a target is found where the pointer is.
-    const el = document.elementFromPoint(client.x, client.y)?.closest<HTMLElement>(`[${DROP}]`) ?? null;
+    const hit = document.elementFromPoint(client.x, client.y)?.closest<HTMLElement>(`[${DROP}]`) ?? null;
+    const el = hit && this.site().panel()?.contains(hit) ? hit : null;
     const into = el?.getAttribute(DROP) ?? null;
     const ok = el !== null && into !== null && canMoveInto(this.carry.ids, into, this.site().folder());
     this.into = ok ? into : null;

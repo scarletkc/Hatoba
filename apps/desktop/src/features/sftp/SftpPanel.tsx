@@ -333,7 +333,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       }),
     );
     if (taken.length > 0) toast(t("sftp.move.taken", { name: taken[0], folder: baseName(into) }), "error");
-    else failOnAny(results);
+    failOnAny(results);
     directory.current?.changed(cwd);
   };
 
@@ -384,6 +384,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         setSelected(paths);
       },
       folder: () => cwd,
+      panel: () => rootRef.current,
       move: (paths, into) => void move(paths, into),
     },
     dragFromRows,

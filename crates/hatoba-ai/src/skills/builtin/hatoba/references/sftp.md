@@ -76,6 +76,6 @@ Other labels: **Cancelled**, **Done**.
 
 ## Not supported
 
-A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, copying files on the server, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
+A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
 
 The error "The SFTP subsystem isn’t available." is explained in `references/troubleshooting-connections.md`, and other file errors in `references/troubleshooting.md`.

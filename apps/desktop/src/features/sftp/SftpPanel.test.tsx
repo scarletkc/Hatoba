@@ -632,19 +632,34 @@ describe("SftpPanel moving files", () => {
   });
 
   it("leaves a name the folder already has where it is, and says so", async () => {
-    backend.stat.mockImplementation(absent([`${src}/b.log`]));
+    backend.stat.mockImplementation(absent(["/b.log"]));
     const host = await render();
     layOut(host);
     await clickRow(host, 2);
     await clickRow(host, 3, { ctrlKey: true });
     await pointer(nameOf(host, 2), "pointerdown", 120);
-    under(rowsOf(host)[0]);
+    under([...host.querySelectorAll("button")].find((el) => el.textContent === "/")!);
+    await pointer(window, "pointermove", 0);
+    await pointer(window, "pointerup", 0);
+    await settle();
+
+    expect(backend.renamed).toEqual([`${home}/b.log -> /b.log`]);
+    expect(document.body.textContent).toContain(t("sftp.move.taken", { name: "a.log", folder: "/" }));
+  });
+
+  it("takes no folder from outside the panel", async () => {
+    const host = await render();
+    layOut(host);
+    const elsewhere = document.createElement("div");
+    elsewhere.setAttribute("data-drop", "/tmp");
+    document.body.append(elsewhere);
+    await pointer(nameOf(host, 2), "pointerdown", 120);
+    under(elsewhere);
     await pointer(window, "pointermove", 60);
     await pointer(window, "pointerup", 60);
     await settle();
-
-    expect(backend.renamed).toEqual([`${home}/b.log -> ${src}/b.log`]);
-    expect(document.body.textContent).toContain(t("sftp.move.taken", { name: "a.log", folder: "src" }));
+    elsewhere.remove();
+    expect(backend.renamed).toEqual([]);
   });
 
   it("moves nothing after Escape", async () => {

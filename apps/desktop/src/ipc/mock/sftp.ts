@@ -124,7 +124,7 @@ export function createSftpMock(ctx: SftpMockDeps): SftpApi & { startTransfer: St
     sftp_home: async () => "/srv/api",
     sftp_stat: async (_sid, path) => {
       // A folder that has been listed exists, wherever it is.
-      if (listed.has(path)) return DIR_STAT;
+      if (path === "/" || listed.has(path)) return DIR_STAT;
       const entry = listing(parentOf(path)).find((e) => e.path === path);
       return entry ? { is_dir: entry.is_dir, size: entry.size, modified: entry.modified } : null;
     },
