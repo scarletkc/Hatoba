@@ -11,6 +11,7 @@ import {
 import { cx } from "./cx";
 import s from "./controls.module.css";
 import { useUiStrings } from "./strings";
+import { Tooltip } from "./tooltip";
 
 export { s as controlStyles };
 
@@ -124,9 +125,14 @@ export function LinkButton({
   );
 }
 
-export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+// Its tooltip takes the place of a title.
+export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title"> {
   icon: string;
   label: string;
+  /** Shown as a key beside the label in the tooltip, and read with the label. */
+  shortcut?: string;
+  /** What the tooltip says in place of the label, such as why the button is disabled. */
+  hint?: string;
   active?: boolean;
   size?: number;
   fill?: boolean;
@@ -135,26 +141,28 @@ export interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, active, size, fill, small, danger, className, type = "button", ...rest },
+  { icon, label, shortcut, hint, active, size, fill, small, danger, className, type = "button", ...rest },
   ref,
 ) {
   return (
-    <button
-      ref={ref}
-      type={type}
-      aria-label={label}
-      title={label}
-      className={cx(
-        s.iconButton,
-        small && s.iconButtonSmall,
-        danger && s.iconButtonDanger,
-        active && s.iconButtonActive,
-        className,
-      )}
-      {...rest}
-    >
-      <Icon name={icon} size={size} fill={fill} />
-    </button>
+    <Tooltip label={hint ?? label} shortcut={shortcut}>
+      <button
+        ref={ref}
+        type={type}
+        // Without a hint, the tooltip names the button, with its shortcut.
+        aria-label={hint === undefined ? undefined : label}
+        className={cx(
+          s.iconButton,
+          small && s.iconButtonSmall,
+          danger && s.iconButtonDanger,
+          active && s.iconButtonActive,
+          className,
+        )}
+        {...rest}
+      >
+        <Icon name={icon} size={size} fill={fill} />
+      </button>
+    </Tooltip>
   );
 });
 
@@ -198,15 +206,11 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         {...rest}
       />
       {secret && (
-        <button
-          type="button"
-          className={s.fieldAdornmentButton}
-          aria-label={revealed ? strings.hide : strings.show}
-          title={revealed ? strings.hide : strings.show}
-          onClick={() => setRevealed((v) => !v)}
-        >
-          <Icon name={revealed ? "eye-slash" : "eye"} />
-        </button>
+        <Tooltip label={revealed ? strings.hide : strings.show}>
+          <button type="button" className={s.fieldAdornmentButton} onClick={() => setRevealed((v) => !v)}>
+            <Icon name={revealed ? "eye-slash" : "eye"} />
+          </button>
+        </Tooltip>
       )}
       {trailing && <span className={s.fieldAdornment}>{trailing}</span>}
     </div>
@@ -224,7 +228,7 @@ export interface SegmentOption<V extends string> {
   value: V;
   label: string;
   icon?: string;
-  /** Names the segment, also to assistive technology, where a narrow page shows only its icon. */
+  /** Names the segment in a tooltip, where a narrow page shows only its icon. */
   title?: string;
   disabled?: boolean;
 }
@@ -277,22 +281,30 @@ export function Segmented<V extends string>({
           style={{ width: pill.w, height: pill.h, transform: `translate(${pill.x}px, ${pill.y}px)` }}
         />
       )}
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          disabled={o.disabled}
-          className={cx(s.segment, o.value === value && s.segmentOn)}
-          title={o.title}
-          aria-label={o.title && o.label}
-          onClick={() => onChange(o.value)}
-        >
-          {o.icon && <Icon name={o.icon} />}
-          <span data-label={o.label}>{o.label}</span>
-        </button>
-      ))}
+      {options.map((o) => {
+        const segment = (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={o.value === value}
+            disabled={o.disabled}
+            className={cx(s.segment, o.value === value && s.segmentOn)}
+            aria-label={o.title && o.label}
+            onClick={() => onChange(o.value)}
+          >
+            {o.icon && <Icon name={o.icon} />}
+            <span data-label={o.label}>{o.label}</span>
+          </button>
+        );
+        return o.title ? (
+          <Tooltip key={o.value} label={o.title}>
+            {segment}
+          </Tooltip>
+        ) : (
+          segment
+        );
+      })}
     </div>
   );
 }
@@ -314,27 +326,19 @@ export function Stepper({
 }) {
   return (
     <div className={s.stepper}>
-      <button
-        type="button"
-        aria-label={downLabel}
-        title={downLabel}
-        disabled={value <= min}
-        onClick={() => onChange(value - 1)}
-      >
-        <Icon name="minus" />
-      </button>
+      <Tooltip label={downLabel}>
+        <button type="button" disabled={value <= min} onClick={() => onChange(value - 1)}>
+          <Icon name="minus" />
+        </button>
+      </Tooltip>
       <span className={s.stepValue} aria-live="polite">
         {value}
       </span>
-      <button
-        type="button"
-        aria-label={upLabel}
-        title={upLabel}
-        disabled={value >= max}
-        onClick={() => onChange(value + 1)}
-      >
-        <Icon name="plus" />
-      </button>
+      <Tooltip label={upLabel}>
+        <button type="button" disabled={value >= max} onClick={() => onChange(value + 1)}>
+          <Icon name="plus" />
+        </button>
+      </Tooltip>
     </div>
   );
 }

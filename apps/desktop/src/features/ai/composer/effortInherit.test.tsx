@@ -69,7 +69,7 @@ describe("Composer thinking effort inheritance", () => {
       root.unmount();
       host.remove();
     };
-    const modelButton = host.querySelector<HTMLButtonElement>(`button[title*="${t("ai.effort")}:"]`);
-    expect(modelButton?.title).toContain(`${t("ai.effort")}: ${t("ai.effort.high")}`);
+    const modelButton = host.querySelector<HTMLButtonElement>(`button[aria-label*="${t("ai.effort")}:"]`);
+    expect(modelButton?.getAttribute("aria-label")).toContain(`${t("ai.effort")}: ${t("ai.effort.high")}`);
   });
 });

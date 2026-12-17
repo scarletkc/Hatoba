@@ -1,5 +1,5 @@
 import { useRef, type MouseEvent, type RefObject } from "react";
-import { Button, Icon, IconButton, Menu, SearchField, Segmented, Switch, TagChip, useMenu } from "@hatoba/ui";
+import { Button, Icon, IconButton, Menu, SearchField, Segmented, Switch, TagChip, Tooltip, useMenu } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { GroupView, ImportSource, LocalPrefs, QuickTarget } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -18,17 +18,17 @@ export function NewHostSplitButton({ onNewHost, onNewGroup }: { onNewHost: () =>
       <Button variant="primary" icon="plus" onClick={onNewHost}>
         {t("hosts.newHost")}
       </Button>
-      <Button
-        ref={buttonRef}
-        variant="primary"
-        icon="caret-down"
-        className={s.splitCaret}
-        aria-label={t("hosts.newMenu")}
-        title={t("hosts.newMenu")}
-        aria-haspopup="menu"
-        aria-expanded={!!menu.anchor}
-        onClick={() => buttonRef.current && menu.openBelow(buttonRef.current, true)}
-      />
+      <Tooltip label={t("hosts.newMenu")}>
+        <Button
+          ref={buttonRef}
+          variant="primary"
+          icon="caret-down"
+          className={s.splitCaret}
+          aria-haspopup="menu"
+          aria-expanded={!!menu.anchor}
+          onClick={() => buttonRef.current && menu.openBelow(buttonRef.current, true)}
+        />
+      </Tooltip>
       {menu.anchor && (
         <Menu
           anchor={menu.anchor}

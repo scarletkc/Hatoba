@@ -1,0 +1,10 @@
+/* Drawn in the list's content, so it scrolls with the rows: the list needs `position: relative`. Below a sticky
+   head with a higher z-index, as only the part that shows is drawn. */
+.box {
+  position: absolute;
+  z-index: 1;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-mark);
+  background: var(--accenttint);
+  pointer-events: none;
+}

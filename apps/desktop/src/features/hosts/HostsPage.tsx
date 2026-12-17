@@ -34,6 +34,7 @@ import { api } from "@/ipc/api";
 import { isTelnetHost, type AnyHostView, type GroupView, type ImportSource } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { writeClipboard } from "@/lib/clipboard";
+import { focusListOnPress } from "@/lib/listPointer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { connectHost, connectTarget, connectTelnetTarget } from "@/session/connect";
@@ -59,7 +60,7 @@ import {
 import { HostRow, QuickRowsList, TELNET_ROW, TYPED_ROW, type QuickRowItem } from "./HostsRows";
 import { ImportDialog } from "./ImportDialog";
 import { hostApi } from "./hostApi";
-import { focusListOnPress, useHostPointer } from "./hostPointer";
+import { useHostPointer } from "./hostPointer";
 import {
   buildColumnsMenuEntries,
   buildGroupMenuEntries,
@@ -460,17 +461,18 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const pointer = useHostPointer({
     list: () => listRef.current,
     layout: () => (live.current.view === "cards" ? "grid" : "rows"),
-    hostIds: () => latest.current.hostIds,
+    ids: () => latest.current.hostIds,
     selected: () => latest.current.selected,
     canMove: () => !live.current.searching,
+    anchor: () => anchor.current,
     mac: () => isMac(platform),
-    boxSelect: (ids) => {
-      anchor.current = ids[ids.length - 1] ?? null;
+    select: (ids, from) => {
+      anchor.current = from;
       pickRows(ids);
     },
     pick,
     drop: (moving, before) => live.current.moveTo(moving, before),
-    classes: { box: s.marquee, line: s.dropLine, ghost: s.dragGhost, count: s.dragCount },
+    classes: { line: s.dropLine, ghost: s.dragGhost, count: s.dragCount },
   });
 
   // One call for the whole selection. Its change event reloads the list, also after a failure

@@ -37,9 +37,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Connection failed | 連線失敗 |
 | Disconnected | 已中斷連線 |
 | Show Resource Usage | 顯示資源使用量 |
-| Find in terminal | 在終端機中尋找 |
+| Find in Terminal | 在終端機中尋找 |
 | SFTP | SFTP |
-| More actions | 更多動作 |
+| More Actions | 更多動作 |
 | General | 一般 |
 | Appearance | 外觀 |
 | Terminal | 終端機 |
@@ -204,7 +204,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Retry | 重試 |
 | Connection closed | 連線已中斷 |
 | Reconnect | 重新連線 |
-| More actions | 更多動作 |
+| More Actions | 更多動作 |
 | Disconnect all sessions when locked | 鎖定時中斷所有工作階段 |
 | Security | 安全性 |
 

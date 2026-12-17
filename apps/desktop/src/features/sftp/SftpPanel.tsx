@@ -29,6 +29,7 @@ import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { boxDrag, focusListOnPress, useListPointer, type BoxSite, type DragFor } from "@/lib/listPointer";
 import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
@@ -121,6 +122,13 @@ function tooltip(e: FileEntry): string {
   return lines.join("\n");
 }
 
+/**
+ * As in Finder's and Explorer's list views, a box starts beside a row's icon and name, which are where a file is
+ * dragged from. A message's text stays selectable.
+ */
+const boxFromRows: DragFor<BoxSite> = (e, list, site) =>
+  (e.target as Element).closest(`.${s.name}, .${s.nameCell} > i, .${s.message}`) ? null : boxDrag(e, list, site);
+
 function revealRow(list: Element, index: number) {
   list.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
 }
@@ -157,6 +165,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
+  /** A press on a row's name draws no box, and its release beside the row must not select none either. */
+  const pressedRow = useRef(false);
   /** Set when another folder has been listed: the row to show once it renders, or null for the top. */
   const reveal = useRef<string | null | undefined>(undefined);
   /**
@@ -367,6 +377,21 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     setSelected([]);
   };
 
+  const box = useListPointer(
+    {
+      list: () => listRef.current,
+      ids: () => entries.map((e) => e.path),
+      selected: () => selected,
+      anchor: () => anchor.current,
+      mac: () => isMac(platform),
+      select: (paths, from) => {
+        anchor.current = from;
+        setSelected(paths);
+      },
+    },
+    boxFromRows,
+  );
+
   const showMenu = (e: MouseEvent, entry: FileEntry | null) => {
     e.preventDefault();
     e.stopPropagation();
@@ -555,7 +580,13 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         aria-multiselectable
         aria-busy={loading}
         onKeyDown={onKeyDown}
-        onClick={(e) => e.target === e.currentTarget && selectNone()}
+        onPointerDown={box.down}
+        onMouseDown={(e) => {
+          pressedRow.current = !!(e.target as Element).closest('[role="option"]');
+          // A press picks or boxes rows rather than selecting their text.
+          if (!(e.target as Element).closest(`.${s.message}`)) focusListOnPress(e, listRef.current);
+        }}
+        onClick={(e) => e.target === e.currentTarget && !pressedRow.current && selectNone()}
         onContextMenu={(e) => showMenu(e, null)}
       >
         {creating && (
@@ -644,6 +675,7 @@ const FileRow = memo(function FileRow({
   return (
     <div
       role="option"
+      data-id={entry.path}
       data-index={index}
       aria-selected={selected}
       className={cx(s.row, selected && s.rowSelected)}
