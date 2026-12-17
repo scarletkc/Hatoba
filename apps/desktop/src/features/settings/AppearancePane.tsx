@@ -55,6 +55,18 @@ export function AppearancePane() {
             onChange={(density) => setPrefs({ density })}
           />
         </SettingRow>
+        <SettingRow label={t("settings.reduceMotion")}>
+          <Segmented
+            ariaLabel={t("settings.reduceMotion")}
+            value={prefs.reduce_motion}
+            options={[
+              { value: "system", label: t("settings.reduceMotion.system") },
+              { value: "on", label: t("settings.reduceMotion.on") },
+              { value: "off", label: t("settings.reduceMotion.off") },
+            ]}
+            onChange={(reduce_motion) => setPrefs({ reduce_motion })}
+          />
+        </SettingRow>
         <SettingRow
           label={t("settings.zoom")}
           hint={zoom.max < ZOOM_STEPS[ZOOM_STEPS.length - 1] ? t("settings.zoom.max", { n: zoom.max }) : undefined}

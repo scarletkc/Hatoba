@@ -440,14 +440,12 @@
 }
 
 /* Reduced motion leaves only the fades (base.css), which these keep. */
-@media (prefers-reduced-motion: reduce) {
-  .popIn,
-  .backdrop,
-  .sheet,
-  .dialog,
-  .toast {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .popIn,
+:root[data-motion="reduce"] .backdrop,
+:root[data-motion="reduce"] .sheet,
+:root[data-motion="reduce"] .dialog,
+:root[data-motion="reduce"] .toast {
+  animation-duration: var(--motion-fade) !important;
 }
 
 .toastError i {

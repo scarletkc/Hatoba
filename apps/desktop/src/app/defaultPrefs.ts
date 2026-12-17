@@ -5,6 +5,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   language: "system",
   appearance: "system",
   density: "regular",
+  reduce_motion: "system",
   ui_zoom: 100,
   host_probe: true,
   auto_update_check: true,
