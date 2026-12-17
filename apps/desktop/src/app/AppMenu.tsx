@@ -111,7 +111,7 @@ export function AppMenuButton() {
           {offered && <span className={s.updateDot} />}
         </button>
       </Tooltip>
-      {menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} minWidth={200} />}
+      {menu.anchor && <Menu anchor={menu.anchor} entries={entries} onClose={menu.close} />}
     </>
   );
 }
