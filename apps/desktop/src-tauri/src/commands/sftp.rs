@@ -287,6 +287,11 @@ pub(crate) async fn run_transfer(
     result
 }
 
+/// What follows the last `/` of `path`.
+fn remote_name(path: &str) -> String {
+    path.rsplit('/').next().unwrap_or(path).to_owned()
+}
+
 /// `local_path` comes from the native save dialog.
 #[tauri::command]
 #[specta::specta]
@@ -298,11 +303,7 @@ pub async fn sftp_download(
     local_path: String,
 ) -> AppResult<String> {
     let sftp = client(&state, &session_id).await?;
-    let name = remote_path
-        .rsplit('/')
-        .next()
-        .unwrap_or(&remote_path)
-        .to_owned();
+    let name = remote_name(&remote_path);
     let local = PathBuf::from(local_path);
     Ok(spawn_transfer(
         app,
@@ -328,11 +329,7 @@ pub async fn sftp_download_into(
     local_dir: String,
 ) -> AppResult<String> {
     let sftp = client(&state, &session_id).await?;
-    let name = remote_path
-        .rsplit('/')
-        .next()
-        .unwrap_or(&remote_path)
-        .to_owned();
+    let name = remote_name(&remote_path);
     let local_name = local_name(&name)?;
     let dir = PathBuf::from(local_dir);
     Ok(spawn_transfer(

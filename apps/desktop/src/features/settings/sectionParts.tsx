@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Icon, ListRow, StatusLine } from "@hatoba/ui";
+import { Button, Icon, ListRow, StatusLine } from "@hatoba/ui";
+import { useT } from "@/i18n";
+import { aiErrorMessage } from "./aiShared";
 import s from "./AiPane.module.css";
 
 export function StatusRow({
@@ -16,6 +18,24 @@ export function StatusRow({
     <ListRow role={tone === "error" ? "status" : undefined} trailing={action}>
       <StatusLine tone={tone}>{children}</StatusLine>
     </ListRow>
+  );
+}
+
+/** In place of a list that hasn't loaded: progress, or `failed` and why with a way to retry. */
+export function LoadStatus({ failed, error, onRetry }: { failed: string; error: unknown; onRetry: () => void }) {
+  const t = useT();
+  if (!error) return <StatusRow tone="progress">{t("aiSettings.loading")}</StatusRow>;
+  return (
+    <StatusRow
+      tone="error"
+      action={
+        <Button size="sm" onClick={onRetry}>
+          {t("btn.retry")}
+        </Button>
+      }
+    >
+      {failed} {aiErrorMessage(t, error)}
+    </StatusRow>
   );
 }
 

@@ -17,7 +17,6 @@ import {
   PageHeader,
   Spinner,
   StatusDot,
-  Switch,
   confirm,
   isImeEvent,
   layoutStyles,
@@ -32,13 +31,20 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { ForwardInput, ForwardView, HostView, RunningForwardView } from "@/ipc/types";
 import { forwardDest, forwardLabel, forwardRule, hostPort } from "@/lib/address";
-import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { OsIcon } from "@/lib/OsIcon";
 import { isMac } from "@/lib/platform";
 import { forwardFailure, runningForward, useConnections } from "@/session/connections";
-import { dropForwardRule, putForwardRule, startForward, stopForward, useForwardRules } from "@/session/forwards";
+import {
+  copyForwardAddress,
+  dropForwardRule,
+  putForwardRule,
+  startForward,
+  stopForward,
+  useForwardRules,
+} from "@/session/forwards";
 import { ForwardDialog } from "./ForwardDialog";
+import { focusListOnPress } from "./hostPointer";
 import s from "./ForwardsPage.module.css";
 
 const toInput = (f: ForwardView, patch: Partial<ForwardInput> = {}): ForwardInput => ({
@@ -195,15 +201,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
 
   const toggle = (f: ForwardView, running: boolean) => void (running ? stop(f) : start(f));
 
-  const copy = async (address: string) => {
-    try {
-      await writeClipboard(address);
-      toast(t("terminal.fwd.copied", { addr: address }), "success");
-    } catch {
-      toast(t("clipboard.unavailable"), "error");
-    }
-  };
-
   const edit = (f: ForwardView) => setDialog({ forward: f });
 
   const move = (delta: number) => {
@@ -253,9 +250,24 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
         onSelect: () => toggle(f, running !== null),
       },
       ...(local
-        ? [{ label: t("terminal.fwd.copy", { addr: local }), icon: "copy", onSelect: () => void copy(local) }]
+        ? [
+            {
+              label: t("terminal.fwd.copy", { addr: local }),
+              icon: "copy",
+              onSelect: () => void copyForwardAddress(local),
+            },
+          ]
         : []),
       { label: t("btn.edit"), icon: "pencil-simple", disabled: saving, onSelect: () => edit(f) },
+      { kind: "separator" },
+      {
+        label: t("hosts.fwd.autoStart"),
+        icon: "plugs-connected",
+        checked: f.auto_start,
+        keepOpen: true,
+        disabled: saving,
+        onSelect: () => void setAutoStart(f, !f.auto_start),
+      },
       { kind: "separator" },
       { label: t("btn.delete"), icon: "trash", danger: true, disabled: saving, onSelect: () => void remove(f) },
     ];
@@ -312,7 +324,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
           <div className={cx(layoutStyles.tableHead, s.cols)}>
             <span className={s.headName}>{t("hosts.col.name")}</span>
             <span className={s.headStatus}>{t("hosts.fwd.col.status")}</span>
-            <span>{t("hosts.fwd.autoStart")}</span>
             <span />
           </div>
         )}
@@ -326,9 +337,7 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
           aria-activedescendant={selected ? optionId + selected.id : undefined}
           onMouseDown={(e) => {
             // A press on a row selects it and leaves the keys to the list, as in the hosts list.
-            if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
-            e.preventDefault();
-            listRef.current?.focus({ preventScroll: true });
+            focusListOnPress(e, listRef.current);
           }}
           onClick={(e) => {
             if (!(e.target as Element).closest('[role="option"]')) setSelectedId(null);
@@ -361,8 +370,7 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
                     onEdit={() => edit(f)}
                     onRemove={() => void remove(f)}
                     onToggle={() => toggle(f, state.running !== null)}
-                    onAutoStart={(on) => void setAutoStart(f, on)}
-                    onCopy={(address) => void copy(address)}
+                    onCopy={(address) => void copyForwardAddress(address)}
                     onContext={(e) => onContext(e, f)}
                   />
                 );
@@ -395,6 +403,29 @@ function HostRow({ host, connected }: { host: HostView; connected: boolean }) {
   );
 }
 
+function kindName(t: ReturnType<typeof useT>, f: ForwardView): string {
+  if (f.kind === "dynamic") return t("terminal.fwd.socks");
+  return t(f.kind === "remote" ? "hosts.fwd.kindName.remote" : "hosts.fwd.kindName.local");
+}
+
+/** `socks` names a dynamic rule as a SOCKS proxy; off where the type is said beside it. */
+function RuleText({ forward: f, bind, socks }: { forward: ForwardView; bind: string; socks: boolean }) {
+  const t = useT();
+  return (
+    <>
+      {f.kind === "remote" ? t("terminal.fwd.onServer", { addr: bind }) : bind}
+      {f.kind === "dynamic" ? (
+        socks && <span className={s.arrow}>{t("terminal.fwd.socks")}</span>
+      ) : (
+        <>
+          <span className={s.arrow}>→</span>
+          {forwardDest(t, f)}
+        </>
+      )}
+    </>
+  );
+}
+
 function ForwardRow({
   id,
   forward: f,
@@ -404,7 +435,6 @@ function ForwardRow({
   onEdit,
   onRemove,
   onToggle,
-  onAutoStart,
   onCopy,
   onContext,
 }: {
@@ -416,7 +446,6 @@ function ForwardRow({
   onEdit(): void;
   onRemove(): void;
   onToggle(): void;
-  onAutoStart(on: boolean): void;
   onCopy(address: string): void;
   onContext(e: MouseEvent): void;
 }) {
@@ -443,25 +472,25 @@ function ForwardRow({
       onDoubleClick={onEdit}
       onContextMenu={onContext}
     >
+      {/* Two lines on every row: the name over the rule, or without a name the rule over its type. */}
       <span className={s.nameCell}>
-        <span className={s.titles}>
-          {f.name && (
+        {f.name ? (
+          <span className={s.titles}>
             <span className={s.name} title={f.name}>
               {f.name}
             </span>
-          )}
-          <span className={cx(s.rule, f.name && s.ruleDetail)} title={rule}>
-            {f.kind === "remote" ? t("terminal.fwd.onServer", { addr: bind }) : bind}
-            {f.kind === "dynamic" ? (
-              <span className={s.arrow}>{t("terminal.fwd.socks")}</span>
-            ) : (
-              <>
-                <span className={s.arrow}>→</span>
-                {forwardDest(t, f)}
-              </>
-            )}
+            <span className={s.rule} title={rule}>
+              <RuleText forward={f} bind={bind} socks />
+            </span>
           </span>
-        </span>
+        ) : (
+          <span className={s.titles}>
+            <span className={s.name} title={rule}>
+              <RuleText forward={f} bind={bind} socks={false} />
+            </span>
+            <span className={s.kind}>{kindName(t, f)}</span>
+          </span>
+        )}
       </span>
       <span className={s.status} title={statusTitle} onDoubleClick={keepClick}>
         {starting ? (
@@ -490,16 +519,15 @@ function ForwardRow({
           </>
         )}
       </span>
-      <span className={s.auto} onDoubleClick={keepClick}>
-        <Switch
-          checked={f.auto_start}
-          disabled={pending}
-          label={t("hosts.fwd.autoStartFor", { rule: forwardLabel(t, f) })}
-          onChange={onAutoStart}
-        />
-      </span>
       <span className={s.actions} onDoubleClick={keepClick}>
-        <Button size="xs" className={s.toggle} disabled={busy} onClick={onToggle}>
+        {/* As Connect on the hosts list, Start and Stop show with the row's other actions; a failed rule keeps Retry out. */}
+        <Button
+          size="xs"
+          variant={running ? undefined : "primary"}
+          className={cx(s.toggle, (running || !failure) && s.reveal)}
+          disabled={busy}
+          onClick={onToggle}
+        >
           {running ? t("terminal.fwd.stop") : failure ? t("btn.retry") : t("terminal.fwd.start")}
         </Button>
         <IconButton

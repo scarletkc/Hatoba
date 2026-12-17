@@ -1,3 +1,5 @@
+import { appendFileSync } from "node:fs";
+
 export function githubClient(token, { userAgent, baseUrl } = {}) {
   const base = (baseUrl || process.env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
 
@@ -29,4 +31,11 @@ export function githubClient(token, { userAgent, baseUrl } = {}) {
   }
 
   return { request, all };
+}
+
+/** Prints a step's output, and sets it when the step runs in GitHub Actions. */
+export function setOutput(name, value) {
+  const output = `${name}=${value}`;
+  console.log(output);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${output}\n`);
 }

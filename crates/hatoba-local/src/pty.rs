@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
+use hatoba_ssh::sleep_until;
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, native_pty_system};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
@@ -291,13 +292,6 @@ async fn send_pending(pending: &mut BytesMut, events: &mpsc::Sender<PtyEvent>) -
         }
     }
     true
-}
-
-async fn sleep_until(deadline: Option<Instant>) {
-    match deadline {
-        Some(deadline) => tokio::time::sleep_until(deadline).await,
-        None => std::future::pending().await,
-    }
 }
 
 #[cfg(test)]

@@ -59,7 +59,7 @@ import {
 import { HostRow, QuickRowsList, TELNET_ROW, TYPED_ROW, type QuickRowItem } from "./HostsRows";
 import { ImportDialog } from "./ImportDialog";
 import { hostApi } from "./hostApi";
-import { useHostPointer } from "./hostPointer";
+import { focusListOnPress, useHostPointer } from "./hostPointer";
 import {
   buildColumnsMenuEntries,
   buildGroupMenuEntries,
@@ -729,9 +729,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
         onPointerDown={pointer.down}
         onMouseDown={(e) => {
           // A press picks, moves or boxes hosts rather than selecting their text.
-          if (e.button !== 0 || (e.target as Element).closest("button, a, input, textarea, select")) return;
-          e.preventDefault();
-          listRef.current?.focus({ preventScroll: true });
+          focusListOnPress(e, listRef.current);
         }}
         onClick={(e) => {
           if (!(e.target as Element).closest('[role="option"], button')) selectNone();

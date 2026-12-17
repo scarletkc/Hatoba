@@ -14,7 +14,7 @@ export const MAX_TITLE_CHARS = 200;
  * For each tool call, keyed `entry index:call index`, the index of the result that answers it: the first
  * result with its ID stored after the call that no earlier call took, as Rust's `pair_results` pairs them.
  */
-function pairResults(entries: AiEntryView[]): Map<string, number> {
+export function pairResults(entries: AiEntryView[]): Map<string, number> {
   const results = new Map<string, number[]>();
   for (const [i, e] of entries.entries()) {
     if (e.role !== "tool") continue;

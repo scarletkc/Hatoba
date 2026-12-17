@@ -136,21 +136,45 @@ pub(crate) struct Assembled {
     pub raw: serde_json::Value,
 }
 
-pub(crate) trait Assembler {
-    fn on_event(
+/// Where a reply's events go as they arrive.
+pub(crate) type Emit<'a> = dyn FnMut(StreamEvent) + Send + 'a;
+
+pub(crate) trait Assembler: Sized {
+    /// An event's `data`, trimmed and not empty, and its `event` name.
+    fn on_data(
         &mut self,
-        event: &SseEvent,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
+        name: Option<&str>,
+        data: &str,
+        emit: &mut Emit<'_>,
     ) -> Result<(), AiError>;
     /// A whole JSON response from a server that ignored `stream: true`.
-    fn on_json(
-        &mut self,
-        body: serde_json::Value,
-        emit: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> Result<(), AiError>;
+    fn on_json(&mut self, body: serde_json::Value, emit: &mut Emit<'_>) -> Result<(), AiError>;
     /// `[DONE]`, `message_stop` or `response.completed`; the rest of the stream is ignored.
     fn is_done(&self) -> bool;
-    fn finish(self, emit: &mut (dyn FnMut(StreamEvent) + Send)) -> Result<Assembled, AiError>;
+    /// A stop reason came, so a stream that ends without its last event still holds the whole
+    /// response.
+    fn stopped(&self) -> bool {
+        false
+    }
+    /// The response, once it is known to be whole.
+    fn assemble(self, emit: &mut Emit<'_>) -> Result<Assembled, AiError>;
+
+    fn on_event(&mut self, event: &SseEvent, emit: &mut Emit<'_>) -> Result<(), AiError> {
+        let data = event.data.trim();
+        if data.is_empty() {
+            return Ok(());
+        }
+        self.on_data(event.event.as_deref(), data, emit)
+    }
+
+    fn finish(self, emit: &mut Emit<'_>) -> Result<Assembled, AiError> {
+        if !self.is_done() && !self.stopped() {
+            return Err(AiError::Network(
+                "the stream ended before the response was complete".into(),
+            ));
+        }
+        self.assemble(emit)
+    }
 }
 
 pub(crate) type RefusalKey = (String, String);
@@ -205,12 +229,7 @@ pub(super) trait ProtocolAdapter {
         req: &ChatRequest<'_, E>,
     ) -> request::Built;
 
-    fn retry(
-        &mut self,
-        built: &request::Built,
-        err: &AiError,
-        on_event: &mut (dyn FnMut(StreamEvent) + Send),
-    ) -> bool;
+    fn retry(&mut self, built: &request::Built, err: &AiError, on_event: &mut Emit<'_>) -> bool;
 
     fn stream(&self, built: &request::Built) -> Self::Stream;
 
@@ -223,7 +242,7 @@ pub(super) trait ProtocolAdapter {
         _built: &request::Built,
         result: Result<Assembled, AiError>,
         _request_id: Option<String>,
-        _on_event: &mut (dyn FnMut(StreamEvent) + Send),
+        _on_event: &mut Emit<'_>,
     ) -> Result<Assembled, AiError> {
         result
     }
@@ -236,7 +255,7 @@ async fn run_adapter<P: ProtocolAdapter, E: Borrow<AiEntry>>(
     base: &url::Url,
     req: &ChatRequest<'_, E>,
     cancel: &CancellationToken,
-    on_event: &mut (dyn FnMut(StreamEvent) + Send),
+    on_event: &mut Emit<'_>,
 ) -> Result<AssistantEntry, AiError> {
     let url = net::endpoint(base, P::PATH);
     loop {
@@ -263,7 +282,7 @@ pub async fn stream_chat<E: Borrow<AiEntry>>(
     provider: &ProviderConfig,
     req: &ChatRequest<'_, E>,
     cancel: &CancellationToken,
-    on_event: &mut (dyn FnMut(StreamEvent) + Send),
+    on_event: &mut Emit<'_>,
 ) -> Result<AssistantEntry, AiError> {
     if provider.protocol == Protocol::SystemOne {
         return Err(AiError::Config(CANNOT_CHAT.into()));
@@ -449,6 +468,25 @@ fn json_post(
         .body(body)
 }
 
+/// A response with a status other than success is the provider's error.
+pub(crate) async fn post_json(
+    http: &reqwest::Client,
+    provider: &ProviderConfig,
+    url: &url::Url,
+    body: Bytes,
+    cancel: &CancellationToken,
+) -> Result<reqwest::Response, AiError> {
+    let response = provider
+        .send(cancel, |headers| {
+            json_post(http, url, headers, body.clone())
+        })
+        .await?;
+    if !response.status().is_success() {
+        return Err(provider.error(response, cancel).await);
+    }
+    Ok(response)
+}
+
 /// A ChatGPT provider only streams, so `stream: true` is added and the stream assembled into what
 /// a whole response holds: `output` (every item as its `response.output_item.done` sent it),
 /// `usage` and `status`.
@@ -477,14 +515,7 @@ pub(crate) async fn responses_body(
     stream: bool,
     cancel: &CancellationToken,
 ) -> Result<serde_json::Value, AiError> {
-    let response = provider
-        .send(cancel, |headers| {
-            json_post(http, url, headers, body.clone())
-        })
-        .await?;
-    if !response.status().is_success() {
-        return Err(provider.error(response, cancel).await);
-    }
+    let response = post_json(http, provider, url, body, cancel).await?;
     if !stream {
         return net::read_json(response, cancel).await;
     }
@@ -508,7 +539,7 @@ async fn consume_responses(
     provider: &ProviderConfig,
     response: reqwest::Response,
     cancel: &CancellationToken,
-    on_event: &mut (dyn FnMut(StreamEvent) + Send),
+    on_event: &mut Emit<'_>,
 ) -> Result<Assembled, AiError> {
     let request_id = chatgpt_request_id(provider, response.headers());
     let result = consume(response, ResponsesStream::new(), cancel, on_event).await;
@@ -519,7 +550,7 @@ async fn consume<A: Assembler>(
     response: reqwest::Response,
     mut assembler: A,
     cancel: &CancellationToken,
-    on_event: &mut (dyn FnMut(StreamEvent) + Send),
+    on_event: &mut Emit<'_>,
 ) -> Result<Assembled, AiError> {
     let content_type = response
         .headers()
@@ -574,7 +605,7 @@ fn into_entry<E>(
     req: &ChatRequest<'_, E>,
     assembled: Assembled,
     request_chars: usize,
-    on_event: &mut (dyn FnMut(StreamEvent) + Send),
+    on_event: &mut Emit<'_>,
 ) -> AssistantEntry {
     let usage = assembled.usage.unwrap_or_else(|| {
         let output_chars = assembled.text.chars().count()

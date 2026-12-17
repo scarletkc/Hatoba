@@ -1,5 +1,5 @@
+import { DEFAULT_PREFS } from "@/app/defaultPrefs";
 import type { LocalPrefs } from "../types";
-import { PREFS } from "./data";
 
 type ChoicePref =
   "language" | "appearance" | "density" | "ai_permission_mode" | "hosts_view" | "hosts_sort" | "close_action";
@@ -31,7 +31,7 @@ function fits(key: keyof LocalPrefs, value: unknown): boolean {
   if (key === "default_proxy_id" || key === "app_proxy_id" || key === "local_shell" || key === "sftp_editor")
     return value === null || typeof value === "string";
   if (key === "dashboard_hidden_columns") return Array.isArray(value) && value.every((v) => typeof v === "string");
-  const fallback = PREFS[key];
+  const fallback = DEFAULT_PREFS[key];
   // Rust stores the numbers as u32.
   if (typeof fallback === "number")
     return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff;
@@ -50,10 +50,10 @@ export function readStoredPrefs(read: () => string | null): LocalPrefs {
   } catch {
     // Unreadable prefs are all defaults.
   }
-  const prefs: Record<string, unknown> = { ...PREFS };
+  const prefs: Record<string, unknown> = { ...DEFAULT_PREFS };
   if (stored && typeof stored === "object") {
     for (const [key, value] of Object.entries(stored)) {
-      if (Object.hasOwn(PREFS, key) && fits(key as keyof LocalPrefs, value)) prefs[key] = value;
+      if (Object.hasOwn(DEFAULT_PREFS, key) && fits(key as keyof LocalPrefs, value)) prefs[key] = value;
     }
   }
   return prefs as unknown as LocalPrefs;

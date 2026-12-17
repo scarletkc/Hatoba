@@ -4,7 +4,7 @@
 //! available or stopped being available. Once the tools are deferred, the `mcp_tools` note does
 //! this.
 
-use crate::tools::escape_closing_tag;
+use crate::tools::{escape_closing_tag, one_line};
 
 pub const TAG: &str = "mcp_change";
 
@@ -88,14 +88,6 @@ pub fn servers_after<'a>(
         }
     }
     servers
-}
-
-fn one_line(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    cleaned.trim().to_owned()
 }
 
 #[cfg(test)]

@@ -23,7 +23,7 @@ import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { DeployKeyDialog, GenerateKeyDialog, ImportKeyDialog, RenameKeyDialog } from "./KeyDialogs";
 import { KeyDetail } from "./KeyDetail";
-import { keyTypeLabel, shortFingerprint } from "./keyUtils";
+import { keyTypeLabel } from "./keyUtils";
 import { useKnownHostsView } from "./KnownHosts";
 import s from "./KeysPage.module.css";
 import { useListControls } from "./useListControls";
@@ -221,6 +221,7 @@ function useKeysView(): PageView {
     };
   }
 
+  const rowMenu = list.rowMenu(menuEntries);
   return {
     count: t("keys.count", { n: keys.length }),
     search: (
@@ -239,7 +240,6 @@ function useKeysView(): PageView {
           <div className={s.head}>
             <span className={s.headName}>{t("keys.col.name")}</span>
             <span>{t("keys.col.type")}</span>
-            <span>{t("keys.col.fingerprint")}</span>
             <span>{t("keys.col.created")}</span>
             <span>{t("keys.col.usedBy")}</span>
           </div>
@@ -257,9 +257,6 @@ function useKeysView(): PageView {
                   <Chip mono className={s.typeBadge}>
                     {keyTypeLabel(k)}
                   </Chip>
-                  <span className={s.cellFingerprint} title={k.fingerprint}>
-                    {shortFingerprint(k.fingerprint)}
-                  </span>
                   <span className={s.cellCreated}>{formatDate(k.created_at)}</span>
                   <span className={s.cellUsed}>
                     {users.length === 0 ? (
@@ -290,9 +287,7 @@ function useKeysView(): PageView {
     ),
     overlays: (
       <>
-        {list.menu.anchor && list.menuItem && (
-          <Menu anchor={list.menu.anchor} onClose={list.menu.close} entries={menuEntries(list.menuItem)} />
-        )}
+        {rowMenu && <Menu {...rowMenu} />}
         {dialogs}
       </>
     ),

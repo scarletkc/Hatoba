@@ -84,7 +84,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | Generate Key | 生成新密钥 |
 | Name | 名称 |
 | Type | 类型 |
-| Fingerprint | 指纹 |
 | Created | 创建 |
 | Used By | 使用中 |
 | Unused | 未使用 |
