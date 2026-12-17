@@ -12,7 +12,7 @@ Other labels: **Show or hide the SFTP file panel**.
 
 The header shows **SFTP**, the host name and three buttons. Under it, the path bar has a back arrow to the parent folder, the current path and the item count; click a folder in the path to open it. The list shows folders first, then files, with Name, Size and Modified. Modified shows the day of a change from the past six months and the year of an older one; as the panel gets wider, it adds the time or the full date, and a **Permissions** column appears (such as `-rw-r--r--`). Hover a row for permissions, exact size and modification time. Files that only the owner can read (private keys, `.env`) get a lock icon.
 
-- **Width**: drag the panel's left edge to resize it, up to half the tab, and double-click the edge for the default width. The width is kept on this device for every tab.
+- **Width**: drag the panel's left edge to resize it, up to as wide as the terminal beside it, and double-click the edge for the default width. The width is kept on this device for every session.
 - **Row height** follows **List Density** in Settings → Appearance.
 
 Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, **This folder is empty**, **Loading…**.

@@ -1,7 +1,7 @@
 .panel {
   position: relative;
   flex: none;
-  /* The width comes from SftpPanel.tsx; the terminal keeps at least half the tab. */
+  /* The width comes from SftpPanel.tsx; the terminal keeps at least as much. */
   max-width: 50%;
   container-type: inline-size;
   display: flex;

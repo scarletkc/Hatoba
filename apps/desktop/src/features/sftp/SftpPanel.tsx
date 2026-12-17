@@ -473,7 +473,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
       <PanelResizer
         panel={rootRef}
         label={t("panel.resize")}
-        // The terminal keeps at least half the tab.
+        // The terminal keeps at least as much width as the panel.
         fit={(w, room) => clampWidth(Math.min(w, room / 2))}
         onDrag={setDragWidth}
         onEnd={(width) => {
