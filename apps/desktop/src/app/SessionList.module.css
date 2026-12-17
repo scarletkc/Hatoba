@@ -1,0 +1,202 @@
+/* The open sessions, under the pages. Only the list scrolls. The +, each row's × and the gear below
+   share one column 24px from the sidebar's right edge. */
+.sessions {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 24px;
+  margin: 16px 0 2px;
+  padding: 0 12px 0 20px;
+}
+
+.heading {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--fg2);
+}
+
+/* --fg2 is the heading's grey on the light frame; on the dark one it is a step too bright. */
+:root[data-theme="dark"] .heading {
+  color: color-mix(in srgb, var(--fg2) 70%, var(--fg3));
+}
+
+.add {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg2);
+  font-size: var(--icon-16);
+}
+
+.add:hover,
+.add[aria-expanded="true"] {
+  background: var(--fill);
+  color: var(--fg);
+}
+
+/* The right padding is the scrollbar's gutter, kept while there is none, so the rows don't narrow and their ×
+   stays in its column when the list starts to scroll. */
+.scroller {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 0 8px 8px;
+  scrollbar-gutter: stable;
+}
+
+.scroller::-webkit-scrollbar {
+  width: 8px;
+}
+
+.scroller::-webkit-scrollbar-thumb {
+  border-width: 2px;
+}
+
+@supports not (scrollbar-gutter: stable) {
+  .scroller {
+    padding-right: 8px;
+  }
+}
+
+/* TabDrag reads the gap between the rows from here, so they have no margins of their own. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.row,
+.empty {
+  width: 100%;
+  height: 32px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: 0 6px 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-size: var(--text-md);
+  text-align: left;
+}
+
+/* Compact density tightens these with the lists. */
+:root[data-density="compact"] .row,
+:root[data-density="compact"] .empty {
+  height: 28px;
+}
+
+/* A new session's row opens out from nothing (useOpenNewRows), so its content stays inside it meanwhile. */
+.row {
+  overflow: hidden;
+  color: var(--fg);
+}
+
+.row:hover {
+  background: var(--fill);
+}
+
+/* Inside the row: the list clips what stands out of it, which would cut the first row's ring. */
+.row:focus-visible,
+.empty:focus-visible {
+  outline-offset: -2px;
+}
+
+.selected,
+.selected:hover {
+  background: var(--sel);
+}
+
+/* Over the rows it passes, so their labels do not show through. */
+.row[data-dragging] {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(var(--sel), var(--sel)), var(--side-solid);
+}
+
+/* 8px from the icon, as the pages' labels. */
+.label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  margin-left: 2px;
+  white-space: nowrap;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Kept whole while the title gives way, as it tells the sessions apart. */
+.number {
+  flex: none;
+  color: var(--fg3);
+}
+
+.close {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-xs);
+  font-size: var(--icon-16);
+  color: var(--fg2);
+  visibility: hidden;
+  opacity: 0;
+  transition-property: opacity, visibility, background-color, color;
+  transition-duration: var(--motion-fade);
+  transition-timing-function: var(--ease-out);
+}
+
+.row:hover .close,
+.selected .close {
+  visibility: visible;
+  opacity: 1;
+}
+
+.close:hover {
+  background: var(--fill2);
+  color: var(--fg);
+}
+
+.empty {
+  gap: var(--space-8);
+  color: var(--fg3);
+}
+
+.empty:hover,
+.empty[aria-expanded="true"] {
+  background: var(--fill);
+  color: var(--fg2);
+}
+
+.emptyIcon {
+  flex: none;
+  font-size: var(--icon-16);
+}

@@ -139,7 +139,7 @@ fn the_mode_last_noted_reads_back_auto_too() {
         let summarized = vec![AiEntry::summary(2, format!("{note}SUMMARY"))];
         assert_eq!(crate::ai::notes::noted_permission(&summarized), Some(mode));
     }
-    assert_eq!(crate::ai::notes::noted_permission(&[]), None);
+    assert_eq!(crate::ai::notes::noted_permission::<AiEntry>(&[]), None);
     let old = vec![AiEntry::user(0, "first"), AiEntry::summary(1, "SUMMARY")];
     assert_eq!(crate::ai::notes::noted_permission(&old), None);
 }

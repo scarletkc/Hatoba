@@ -11,12 +11,10 @@ pub const MAIN: &str = "main";
 /// macOS traffic lights: x is the close button's left edge, y the extra height tao gives the title
 /// bar container below the buttons, so a larger y moves them down by as much. As measured on macOS
 /// 26, the buttons are 14 pt across and 23 pt apart, at x = 18, 41 and 64, and their center is
-/// 2 pt above y: y = 24 centers them at 22, on the row of the 44 pt title bar, where the tab bar
-/// centers its tabs. They stand on the home tab's navigation rail, 96 pt wide on macOS, 18 pt from
-/// both its edges at 100% interface zoom and below. They stay put as the interface zooms in: the
-/// rail grows with what it holds above 100%, and the title bar with its tabs from 150%, so the
-/// lights keep to their left and top, as by a wider Finder sidebar. The tab bar starts past the
-/// rail. tao re-applies the position on every redraw and after leaving fullscreen.
+/// 2 pt above y: y = 24 centers them at 22, on the row of the 44 pt title bar, where its buttons
+/// are centered. They stay put as the interface zooms in, so the title bar's first button keeps
+/// its distance from them in window points rather than CSS pixels. tao re-applies the position on
+/// every redraw and after leaving fullscreen.
 #[cfg(target_os = "macos")]
 const TRAFFIC_LIGHT_X: f64 = 18.0;
 #[cfg(target_os = "macos")]
@@ -55,7 +53,7 @@ pub fn create_main_window(app: &AppHandle) -> tauri::Result<(WebviewWindow, bool
             }
         });
 
-    // Windows / Linux: our own title bar merged with the tab bar. macOS: keep the native traffic
+    // Windows / Linux: our own title bar across the window. macOS: keep the native traffic
     // lights over a transparent title bar.
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);

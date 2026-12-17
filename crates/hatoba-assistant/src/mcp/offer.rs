@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use hatoba_ai::chat::ToolDef;
@@ -5,6 +6,7 @@ use hatoba_ai::mcp::deferred::ListedTool;
 use hatoba_ai::mcp::{self, McpConnection, McpPrompt, McpResource, McpTool, McpTransportConfig};
 use hatoba_ai::provider::Protocol;
 use hatoba_core::Vault;
+use serde_json::Value;
 
 use super::device::{DeviceState, error_kind, transport_config};
 use crate::dto::{
@@ -16,6 +18,61 @@ pub(super) const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 /// is refused here rather than sent to the WebView to be refused there.
 pub(super) const MAX_FETCH_BYTES: usize = 512 * 1024;
 
+/// A running server's listed tools with their JSON schemas pre-cleaned once per list/relist for
+/// both schema dialects (`Anthropic` vs OpenAI-family), so AI requests never rerun `clean_schema`
+/// under the vault mutex.
+#[derive(Clone, Debug)]
+pub(super) struct ServerTools {
+    tools: Arc<[McpTool]>,
+    anthropic_schemas: Arc<[Value]>,
+    chat_schemas: Arc<[Value]>,
+}
+
+impl Default for ServerTools {
+    fn default() -> Self {
+        Self {
+            tools: Arc::from([]),
+            anthropic_schemas: Arc::from([]),
+            chat_schemas: Arc::from([]),
+        }
+    }
+}
+
+impl ServerTools {
+    pub(super) fn new(tools: Vec<McpTool>) -> Self {
+        let anthropic_schemas: Arc<[Value]> = tools
+            .iter()
+            .map(|t| mcp::clean_schema(&t.input_schema, Protocol::Anthropic))
+            .collect();
+        let chat_schemas: Arc<[Value]> = tools
+            .iter()
+            .map(|t| mcp::clean_schema(&t.input_schema, Protocol::ChatCompletions))
+            .collect();
+        Self {
+            tools: Arc::from(tools),
+            anthropic_schemas,
+            chat_schemas,
+        }
+    }
+
+    pub(super) fn len(&self) -> usize {
+        self.tools.len()
+    }
+
+    pub(super) fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    fn schema(&self, protocol: Protocol, index: usize) -> &Value {
+        match protocol {
+            Protocol::Anthropic => &self.anthropic_schemas[index],
+            Protocol::ChatCompletions | Protocol::Responses | Protocol::SystemOne => {
+                &self.chat_schemas[index]
+            }
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct OfferedTool {
     pub name: String,
@@ -24,20 +81,48 @@ pub struct OfferedTool {
     pub tool: McpTool,
 }
 
+#[derive(Clone, Debug)]
+pub(super) struct OfferedEntry {
+    pub(super) name: String,
+    pub(super) server_id: String,
+    pub(super) server_name: String,
+    source: ServerTools,
+    index: usize,
+}
+
+impl OfferedEntry {
+    pub(super) fn tool(&self) -> &McpTool {
+        &self.source.tools[self.index]
+    }
+
+    pub(super) fn to_offered_tool(&self) -> OfferedTool {
+        OfferedTool {
+            name: self.name.clone(),
+            server_id: self.server_id.clone(),
+            server_name: self.server_name.clone(),
+            tool: self.tool().clone(),
+        }
+    }
+
+    pub(super) fn view(&self, device: &DeviceState) -> McpToolView {
+        tool_view_parts(device, &self.name, &self.server_id, self.tool())
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Offer {
-    pub(super) tools: Vec<OfferedTool>,
+    pub(super) tools: Vec<OfferedEntry>,
 }
 
 impl Offer {
     /// The servers are `(id, name, tools)` sorted by name, then id.
-    pub(super) fn new(servers: &[(String, String, Vec<McpTool>)]) -> Self {
+    pub(super) fn new(servers: &[(String, String, ServerTools)]) -> Self {
         let input: Vec<(&str, Vec<&str>)> = servers
             .iter()
             .map(|(_, name, tools)| {
                 (
                     name.as_str(),
-                    tools.iter().map(|t| t.name.as_str()).collect(),
+                    tools.tools.iter().map(|t| t.name.as_str()).collect(),
                 )
             })
             .collect();
@@ -46,25 +131,29 @@ impl Offer {
             .iter()
             .zip(names)
             .flat_map(|((id, server_name, tools), names)| {
-                tools.iter().zip(names).map(|(tool, name)| OfferedTool {
-                    name,
-                    server_id: id.clone(),
-                    server_name: server_name.clone(),
-                    tool: tool.clone(),
-                })
+                names
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, name)| OfferedEntry {
+                        name,
+                        server_id: id.clone(),
+                        server_name: server_name.clone(),
+                        source: tools.clone(),
+                        index,
+                    })
             })
             .collect();
         Self { tools }
     }
 
-    /// Descriptions as the server wrote them, schemas cleaned for the protocol.
+    /// Descriptions as the server wrote them, schemas pre-cleaned for the protocol.
     pub fn tool_defs(&self, protocol: Protocol) -> Vec<ToolDef> {
         self.tools
             .iter()
             .map(|t| ToolDef {
                 name: t.name.clone(),
-                description: t.tool.description.clone(),
-                input_schema: mcp::clean_schema(&t.tool.input_schema, protocol),
+                description: t.tool().description.clone(),
+                input_schema: t.source.schema(protocol, t.index).clone(),
             })
             .collect()
     }
@@ -76,7 +165,7 @@ impl Offer {
                 name: &t.name,
                 server_id: &t.server_id,
                 server: &t.server_name,
-                tool: &t.tool,
+                tool: t.tool(),
             })
             .collect()
     }
@@ -86,8 +175,11 @@ impl Offer {
         mcp::change::server_names(self.tools.iter().map(|t| t.server_name.as_str()))
     }
 
-    pub(super) fn find(&self, name: &str) -> Option<&OfferedTool> {
-        self.tools.iter().find(|t| t.name == name)
+    pub(super) fn find(&self, name: &str) -> Option<OfferedTool> {
+        self.tools
+            .iter()
+            .find(|t| t.name == name)
+            .map(OfferedEntry::to_offered_tool)
     }
 }
 
@@ -120,11 +212,20 @@ impl Wanted {
 }
 
 pub fn tool_view(device: &DeviceState, tool: &OfferedTool) -> McpToolView {
-    let a = &tool.tool.annotations;
+    tool_view_parts(device, &tool.name, &tool.server_id, &tool.tool)
+}
+
+fn tool_view_parts(
+    device: &DeviceState,
+    name: &str,
+    server_id: &str,
+    tool: &McpTool,
+) -> McpToolView {
+    let a = &tool.annotations;
     McpToolView {
-        name: tool.name.clone(),
-        tool: tool.tool.name.clone(),
-        description: tool.tool.description.clone(),
+        name: name.to_owned(),
+        tool: tool.name.clone(),
+        description: tool.description.clone(),
         annotations: McpToolAnnotations {
             title: a.title.clone(),
             read_only_hint: a.read_only_hint,
@@ -132,7 +233,7 @@ pub fn tool_view(device: &DeviceState, tool: &OfferedTool) -> McpToolView {
             idempotent_hint: a.idempotent_hint,
             open_world_hint: a.open_world_hint,
         },
-        always_allow: device.allows(&tool.server_id, &tool.tool.name),
+        always_allow: device.allows(server_id, &tool.name),
     }
 }
 

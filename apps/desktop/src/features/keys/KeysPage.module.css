@@ -28,25 +28,26 @@
   container-type: inline-size;
 }
 
-/* Table: 名称 | 类型 | 指纹 | 创建 | 使用中 */
+/* Keys: name | type | created | used by. Known hosts: host | type | trusted | used by. */
 .head,
 .row {
+  --type-col: 116px;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) 116px minmax(0, 1.5fr) 78px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.6fr) var(--type-col) 78px minmax(0, 1fr);
   gap: var(--space-8);
   align-items: center;
 }
 
-/* A narrow list (beside the AI panel, or in a small window) drops the creation date and the hosts,
- * then everything but the name, which the detail panel shows anyway. */
+/* A narrow list (beside the AI panel, or in a small window) drops the date and the hosts, then everything but the
+ * name, which the detail panel shows anyway. */
 @container (max-width: 520px) {
   .head,
   .row {
-    grid-template-columns: minmax(0, 1fr) 116px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) var(--type-col);
   }
 
-  .head > :nth-child(n + 4),
-  .row > :nth-child(n + 4) {
+  .head > :nth-child(n + 3),
+  .row > :nth-child(n + 3) {
     display: none;
   }
 }
@@ -128,29 +129,10 @@
   justify-self: start;
 }
 
-/* Known hosts: 主机 | 类型 | 信任 | 使用中 */
+/* A type chip and a count of more types. */
 .knownList .head,
 .knownList .row {
-  grid-template-columns: minmax(0, 1.6fr) 132px 78px minmax(0, 1fr);
-}
-
-@container (max-width: 520px) {
-  .knownList .head,
-  .knownList .row {
-    grid-template-columns: minmax(0, 1fr) 132px;
-  }
-
-  .knownList .head > :nth-child(3),
-  .knownList .row > :nth-child(3) {
-    display: none;
-  }
-}
-
-@container (max-width: 320px) {
-  .knownList .head,
-  .knownList .row {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  --type-col: 132px;
 }
 
 .cellTypes {
@@ -158,15 +140,6 @@
   align-items: center;
   gap: var(--space-6);
   min-width: 0;
-}
-
-.cellFingerprint {
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-  color: var(--fg2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .cellCreated {

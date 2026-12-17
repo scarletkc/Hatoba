@@ -276,7 +276,7 @@
 
 .groupIcon {
   font-size: var(--icon-16);
-  color: var(--accent);
+  color: var(--fg2);
   flex: none;
 }
 

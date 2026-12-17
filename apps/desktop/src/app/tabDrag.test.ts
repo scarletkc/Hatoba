@@ -3,22 +3,22 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TabDrag, dropIndex, shiftOf, type Slot } from "./tabDrag";
 import { useTabs } from "./tabs";
 
-// Three tabs 100, 60 and 80 px wide, 2 px apart.
+// Three rows 100, 60 and 80 px tall, 2 px apart.
 const slots: Slot[] = [
-  { left: 0, width: 100 },
-  { left: 102, width: 60 },
-  { left: 164, width: 80 },
+  { top: 0, height: 100 },
+  { top: 102, height: 60 },
+  { top: 164, height: 80 },
 ];
 
 describe("dropIndex", () => {
-  it("moves right once the right edge passes a neighbour's middle", () => {
+  it("moves down once the bottom edge passes a neighbour's middle", () => {
     expect(dropIndex(slots, 0, 0)).toBe(0);
     expect(dropIndex(slots, 0, 31)).toBe(0);
     expect(dropIndex(slots, 0, 33)).toBe(1);
     expect(dropIndex(slots, 0, 144)).toBe(2);
   });
 
-  it("moves left once the left edge passes a neighbour's middle", () => {
+  it("moves up once the top edge passes a neighbour's middle", () => {
     expect(dropIndex(slots, 2, 164)).toBe(2);
     expect(dropIndex(slots, 2, 133)).toBe(2);
     expect(dropIndex(slots, 2, 131)).toBe(1);
@@ -28,7 +28,7 @@ describe("dropIndex", () => {
 });
 
 describe("shiftOf", () => {
-  it("moves the tabs passed over by the dragged tab's step", () => {
+  it("moves the rows passed over by the dragged row's step", () => {
     expect([0, 1, 2, 3].map((i) => shiftOf(i, 0, 2, 102))).toEqual([0, -102, -102, 0]);
     expect([0, 1, 2, 3].map((i) => shiftOf(i, 3, 1, 62))).toEqual([0, 62, 62, 0]);
     expect([0, 1, 2].map((i) => shiftOf(i, 1, 1, 62))).toEqual([0, 0, 0]);
@@ -60,9 +60,9 @@ describe("moveTab", () => {
 });
 
 describe("TabDrag", () => {
-  let strip: HTMLElement;
+  let list: HTMLElement;
   let drag: TabDrag;
-  const el = (title: string) => strip.querySelector<HTMLElement>(`[data-title="${title}"]`)!;
+  const el = (title: string) => list.querySelector<HTMLElement>(`[data-title="${title}"]`)!;
   const tabOf = (title: string) => useTabs.getState().tabs.find((t) => t.title === title)!;
   const press = (title: string, target: Element = el(title)) =>
     drag.down(
@@ -71,39 +71,39 @@ describe("TabDrag", () => {
         target,
         currentTarget: el(title),
         pointerId: 1,
-        clientX: 10,
+        clientY: 10,
       } as unknown as ReactPointerEvent<HTMLElement>,
       tabOf(title).id,
     );
-  const pointer = (type: string, clientX: number) => {
-    const e = new MouseEvent(type, { clientX });
+  const pointer = (type: string, clientY: number) => {
+    const e = new MouseEvent(type, { clientY });
     Object.defineProperty(e, "pointerId", { value: 1 });
     window.dispatchEvent(e);
   };
-  const moveTo = (clientX: number) => pointer("pointermove", clientX);
+  const moveTo = (clientY: number) => pointer("pointermove", clientY);
   const order = () => useTabs.getState().tabs.map((t) => t.title);
 
   beforeEach(() => {
     useTabs.setState({ tabs: [], active: "home" });
-    strip = document.createElement("div");
-    // jsdom lays nothing out: the tabs are 100, 60 and 80 px wide, side by side.
+    list = document.createElement("div");
+    // jsdom lays nothing out: the rows are 100, 60 and 80 px tall, one under another.
     const places = { a: [0, 100], b: [100, 60], c: [160, 80] };
-    for (const [title, [left, width]] of Object.entries(places)) {
+    for (const [title, [top, height]] of Object.entries(places)) {
       const id = useTabs.getState().openSession({ hostId: title, target: null }, title);
-      strip.insertAdjacentHTML(
+      list.insertAdjacentHTML(
         "beforeend",
         `<button data-tab-id="${id}" data-title="${title}"><span role="button">x</span></button>`,
       );
-      el(title).getBoundingClientRect = () => ({ left, width }) as DOMRect;
+      el(title).getBoundingClientRect = () => ({ top, height }) as DOMRect;
     }
-    document.body.append(strip);
+    document.body.append(list);
     useTabs.getState().activate("home");
     drag = new TabDrag();
   });
 
   afterEach(() => {
     drag.dispose();
-    strip.remove();
+    list.remove();
   });
 
   it("brings a pressed tab to the front, but not for its close button", () => {
@@ -119,13 +119,13 @@ describe("TabDrag", () => {
     el("b").remove();
     drag.rendered(useTabs.getState().tabs);
     expect(() => moveTo(40)).not.toThrow();
-    expect(strip.querySelector("[data-dragging]")).toBeNull();
+    expect(list.querySelector("[data-dragging]")).toBeNull();
     press("a");
     moveTo(40);
     expect(el("a").hasAttribute("data-dragging")).toBe(true);
   });
 
-  it("does not drag a tab that left the strip", () => {
+  it("does not drag a row that left the list", () => {
     press("b");
     const gone = el("b");
     gone.remove();
@@ -139,8 +139,8 @@ describe("TabDrag", () => {
   it("moves a tab where it is let go", () => {
     press("a");
     moveTo(110);
-    expect(el("a").style.transform).toBe("translateX(100px)");
-    expect(el("b").style.transform).toBe("translateX(-100px)");
+    expect(el("a").style.transform).toBe("translateY(100px)");
+    expect(el("b").style.transform).toBe("translateY(-100px)");
     expect(el("c").style.transform).toBe("");
     pointer("pointerup", 110);
     expect(order()).toEqual(["b", "a", "c"]);
@@ -152,11 +152,25 @@ describe("TabDrag", () => {
   it("puts a tab back on Escape", () => {
     press("c");
     moveTo(-300);
-    expect(el("c").style.transform).toBe("translateX(-160px)");
-    expect([el("a").style.transform, el("b").style.transform]).toEqual(["translateX(80px)", "translateX(80px)"]);
+    expect(el("c").style.transform).toBe("translateY(-160px)");
+    expect([el("a").style.transform, el("b").style.transform]).toEqual(["translateY(80px)", "translateY(80px)"]);
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect([el("a").style.transform, el("b").style.transform]).toEqual(["", ""]);
     pointer("pointerup", -300);
     expect(order()).toEqual(["a", "b", "c"]);
+  });
+
+  it("puts a row back when its list scrolls, but not for other scrolling", () => {
+    const other = document.createElement("div");
+    document.body.append(other);
+    press("a");
+    moveTo(110);
+    other.dispatchEvent(new Event("scroll"));
+    expect(el("a").style.transform).toBe("translateY(100px)");
+    list.dispatchEvent(new Event("scroll"));
+    expect([el("a").style.transform, el("b").style.transform]).toEqual(["", ""]);
+    pointer("pointerup", 110);
+    expect(order()).toEqual(["a", "b", "c"]);
+    other.remove();
   });
 });

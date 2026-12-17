@@ -1945,6 +1945,9 @@ export type LocalPrefs = {
 	ai_panel_open: boolean,
 	/**  The AI panel's width in CSS pixels. */
 	ai_panel_width: number,
+	/**  The sidebar's width in CSS pixels, kept while it is collapsed. */
+	sidebar_width: number,
+	sidebar_collapsed: boolean,
 	/**  The proxy that hosts set to the device default connect through, on this device. */
 	default_proxy_id: string | null,
 	/**

@@ -84,7 +84,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | Generate Key | 產生新金鑰 |
 | Name | 名稱 |
 | Type | 類型 |
-| Fingerprint | 指紋 |
 | Created | 建立 |
 | Used By | 使用中 |
 | Unused | 未使用 |

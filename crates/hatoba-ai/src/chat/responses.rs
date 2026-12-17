@@ -569,7 +569,7 @@ pub(super) struct ResponsesAdapter {
 }
 
 impl ResponsesAdapter {
-    pub(super) fn new(provider: &ProviderConfig, req: &ChatRequest<'_>) -> Self {
+    pub(super) fn new<E>(provider: &ProviderConfig, req: &ChatRequest<'_, E>) -> Self {
         let key = (provider.base_url.clone(), req.model.id.clone());
         let with_summary = !REFUSED_SUMMARY.refused(&key);
         Self {
@@ -585,7 +585,11 @@ impl ProtocolAdapter for ResponsesAdapter {
     type Stream = ResponsesStream;
     const PATH: &'static str = "/responses";
 
-    fn build(&self, provider: &ProviderConfig, req: &ChatRequest<'_>) -> request::Built {
+    fn build<E: std::borrow::Borrow<crate::entry::AiEntry>>(
+        &self,
+        provider: &ProviderConfig,
+        req: &ChatRequest<'_, E>,
+    ) -> request::Built {
         let namespace = provider.is_chatgpt().then_some(chatgpt::NAMESPACE);
         request::responses(req, self.with_effort, self.with_summary, namespace)
     }
@@ -624,6 +628,7 @@ impl ProtocolAdapter for ResponsesAdapter {
         built: &request::Built,
         result: Result<Assembled, AiError>,
         request_id: Option<String>,
+        _on_event: &mut (dyn FnMut(StreamEvent) + Send),
     ) -> Result<Assembled, AiError> {
         if result.is_ok() {
             if self.confirming_summary {

@@ -132,9 +132,9 @@
 
 :root[data-theme="dark"] {
   --win: #1e1e20;
-  --side-solid: #2a2a2e;
+  --side-solid: #161618;
   --side: var(--side-solid);
-  --side-translucent: rgba(42, 42, 46, 0.58);
+  --side-translucent: rgba(22, 22, 24, 0.6);
   --fg: #f5f5f7;
   --fg2: rgba(235, 235, 245, 0.64);
   --fg3: rgba(235, 235, 245, 0.32);

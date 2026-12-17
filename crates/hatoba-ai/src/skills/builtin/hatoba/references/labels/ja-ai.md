@@ -18,7 +18,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Right-Click in Terminal | ターミナルでの右クリック |
 | Show context menu | コンテキストメニューを表示 |
 
-### One conversation per tab
+### One conversation per session
 
 | en | ja |
 |---|---|

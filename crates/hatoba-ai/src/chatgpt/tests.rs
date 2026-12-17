@@ -224,6 +224,7 @@ async fn chat(
         tools,
         entries,
         effort: None,
+        raw_from: 0,
     };
     let mut events = Vec::new();
     let result = stream_chat(

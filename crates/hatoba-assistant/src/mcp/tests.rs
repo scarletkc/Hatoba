@@ -401,7 +401,7 @@ fn args(value: Value) -> Map<String, Value> {
     value.as_object().cloned().unwrap_or_default()
 }
 
-fn names(tools: &[OfferedTool]) -> Vec<&str> {
+fn names(tools: &[super::offer::OfferedEntry]) -> Vec<&str> {
     tools.iter().map(|t| t.name.as_str()).collect()
 }
 
@@ -603,7 +603,6 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
 fn offer_tool(mcp: &McpManager, name: &str) -> OfferedTool {
     mcp.current_tools()
         .find(name)
-        .cloned()
         .unwrap_or_else(|| panic!("no tool {name}"))
 }
 

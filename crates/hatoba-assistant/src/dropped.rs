@@ -74,6 +74,13 @@ pub fn read(path: &Path) -> DroppedFile {
     if is_image(&name) {
         return refused(DroppedFileRefusal::Image);
     }
+    // Check file type before opening: on Unix, opening a FIFO blocks until a writer opens it.
+    match std::fs::metadata(path) {
+        Ok(meta) if !meta.is_file() => return refused(DroppedFileRefusal::Unreadable),
+        Ok(meta) if meta.len() > FILE_MAX_BYTES => return refused(DroppedFileRefusal::TooLarge),
+        Ok(_) => {}
+        Err(_) => return refused(DroppedFileRefusal::Unreadable),
+    }
     let Ok(file) = std::fs::File::open(path) else {
         return refused(DroppedFileRefusal::Unreadable);
     };
@@ -244,5 +251,21 @@ mod tests {
         assert!(!json.contains(&*dir.0.to_string_lossy()));
         assert_eq!(base_name(Path::new("/home/someone/a.txt")), "a.txt");
         assert_eq!(base_name(Path::new("C:\\Users\\someone\\b.txt")), "b.txt");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fifo_is_refused_without_blocking() {
+        let dir = TempDir::new("fifo");
+        let fifo = dir.0.join("pipe.txt");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        assert_eq!(
+            read(&fifo),
+            refused("pipe.txt", DroppedFileRefusal::Unreadable)
+        );
     }
 }
