@@ -57,9 +57,10 @@
   background: #e4e4ea;
 }
 
+/* Darker than the content, as the sidebar is in the dark theme. */
 .dark .side,
 .preview.dark .side {
-  background: #38383d;
+  background: #161618;
 }
 
 .lines {

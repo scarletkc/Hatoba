@@ -49,7 +49,7 @@ const CONTENT_NAMES: &[&str] = &["article", "body", "column", "content", "main",
 /// as one text (listings, search results, client-rendered shells) or Readability finds none.
 pub(super) fn main_content(html: &str, url: &str) -> Option<String> {
     let page = Document::from(html);
-    let chosen = readability_choice(html, url, &page)?;
+    let chosen = readability_choice(url, &page)?;
     let keep: HashSet<NodeId> = with_ancestors(chosen.iter().copied())
         .union(&with_ancestors(page.select("pre").nodes().iter().copied()))
         .copied()
@@ -70,10 +70,10 @@ pub(super) fn main_content(html: &str, url: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
-fn readability_choice<'a>(html: &str, url: &str, page: &'a Document) -> Option<Vec<NodeRef<'a>>> {
-    // Readability changes the document it reads, so it reads a copy whose elements carry their
-    // position in `page`.
-    let copy = Document::from(html);
+fn readability_choice<'a>(url: &str, page: &'a Document) -> Option<Vec<NodeRef<'a>>> {
+    // Readability mutates its document, so clone the parsed arena instead of reparsing HTML;
+    // node positions match `page` identically.
+    let copy = page.clone();
     for (i, n) in copy.select("*").nodes().iter().enumerate() {
         n.set_attr(MARK, &i.to_string());
     }

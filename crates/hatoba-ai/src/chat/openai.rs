@@ -342,7 +342,7 @@ pub(super) struct ChatCompletionsAdapter {
 }
 
 impl ChatCompletionsAdapter {
-    pub(super) fn new(provider: &ProviderConfig, req: &ChatRequest<'_>) -> Self {
+    pub(super) fn new<E>(provider: &ProviderConfig, req: &ChatRequest<'_, E>) -> Self {
         let key = (provider.base_url.clone(), req.model.id.clone());
         let stream_options = !REFUSED_STREAM_OPTIONS.refused(&key);
         Self {
@@ -358,7 +358,11 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
     type Stream = ChatCompletionsStream;
     const PATH: &'static str = "/chat/completions";
 
-    fn build(&self, _provider: &ProviderConfig, req: &ChatRequest<'_>) -> request::Built {
+    fn build<E: std::borrow::Borrow<crate::entry::AiEntry>>(
+        &self,
+        _provider: &ProviderConfig,
+        req: &ChatRequest<'_, E>,
+    ) -> request::Built {
         request::chat_completions(req, self.stream_options, self.with_effort)
     }
 
@@ -392,6 +396,7 @@ impl ProtocolAdapter for ChatCompletionsAdapter {
         _built: &request::Built,
         result: Result<Assembled, AiError>,
         _request_id: Option<String>,
+        _on_event: &mut (dyn FnMut(StreamEvent) + Send),
     ) -> Result<Assembled, AiError> {
         if result.is_ok() {
             if self.confirming_stream_options {

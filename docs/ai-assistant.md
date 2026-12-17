@@ -2,7 +2,7 @@
 
 This is §13 of the [architecture and requirements](hatoba-spec.md), numbered as part of that document; its §0 says what these sections hold and that the code is the source of truth for how the assistant works.
 
-The AI assistant is a chat panel beside the terminal tabs. It reads the screen, runs commands, reads and edits files on the host, types into the shell, searches the web, and fetches pages, within the permission mode the user chose (§13.5). It calls a model provider that the user configures with their own API key or their ChatGPT account, over OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages (§13.2), so it works with any service or local server that offers one of them. Nothing is sent anywhere until the user adds a provider and sends a message. Its defaults follow Claude Code, Codex, and Cursor (principle 5 in §3.2).
+The AI assistant is a chat panel beside the terminal sessions. It reads the screen, runs commands, reads and edits files on the host, types into the shell, searches the web, and fetches pages, within the permission mode the user chose (§13.5). It calls a model provider that the user configures with their own API key or their ChatGPT account, over OpenAI Chat Completions, OpenAI Responses, or Anthropic Messages (§13.2), so it works with any service or local server that offers one of them. Nothing is sent anywhere until the user adds a provider and sends a message. Its defaults follow Claude Code, Codex, and Cursor (principle 5 in §3.2).
 
 Conversations are vault items (§5.1), encrypted and synced like hosts and keys.
 
@@ -26,7 +26,7 @@ The system prompt stays the same for as long as it can, so the provider's prompt
 - The tab's host: its display name and user name, and the identification string its SSH server sent in the version exchange (such as `SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5`, without control characters; nothing runs on the host for it). A quick-connect target has no display name, so it is named by its `user@host:port`. A local tab (§7.5) sends the computer's name, its system, the shell, and the local user name.
 - The current date, the model's display name and ID, and its provider's display name.
 - The rules for the permission modes (§13.5), the custom instructions and the host's AI notes (§13.10), the rule on memories while memory is on (§13.12), and the name and description of each enabled skill (§13.8).
-- The conversation's entries from `context_start` on, with the notes and attachment blocks of §13.3: the screen of the tab with each message while **Send Terminal Screen** is on (the default), and the memories in `memory` notes.
+- The conversation's entries from `context_start` on, with the notes and attachment blocks of §13.3: the screen of the session with each message while **Send Terminal Screen** is on (the default), and the memories in `memory` notes.
 
 Nothing else comes from the vault: addresses, passwords, keys, and other hosts reach the provider only when they appear on the screen, in a tool result, or in connection diagnostics the user attaches. Pasted text, files, skills, MCP prompts and resources, and files and folders on the host reach it only as attachments the user sends.
 
@@ -62,9 +62,9 @@ A provider that chats uses one of three protocols, and `hatoba-ai` has one adapt
 - Sessions: the tokens stay on the device, sealed under the vault key; they never sync and never reach the WebView. Each refresh replaces the refresh token, and reusing a replaced one revokes the session, so a session's refreshes run one at a time and a refresh that was sent runs to its end. **Sign Out** and deleting the provider revoke the refresh token at OpenAI.
 - Requests: every request on this route has `stream: true` and `store: false` and sends none of the fields the route refuses. The route takes function tools only in a namespace, so they go in one `namespace` tool named `hatoba`.
 
-## 13.3 Conversations and tabs
+## 13.3 Conversations and sessions
 
-- Each terminal tab has its own current conversation, and so does the home tab, which has no terminal. Without a connected terminal, requests offer every tool but the terminal tools, so the assistant can still chat, search, fetch, read skills, and use MCP tools.
+- Each terminal session has its own current conversation, and the pages, such as Hosts, which have no terminal, share one. Without a connected terminal, requests offer every tool but the terminal tools, so the assistant can still chat, search, fetch, read skills, and use MCP tools.
 - A conversation opened in a tab of another host moves to that host with its next message, which notes the move. A quick connection has no saved host, so the conversation item records its target instead (§5.1), in lowercase and without brackets, and a move between a target and a saved host with the same address, port, and user is no move.
 - A message carries the tab's screen in a `terminal_state` note, which Rust writes when it stores the message, so the note is stored and synced with it and every later request carries the screen as it was. `Settings.ai.send_terminal_screen` (synced, on by default) sets the default per conversation.
 - A side question asks the conversation's model without adding to the conversation or stopping its turn. Its request is the conversation's next request with the question appended, so the provider's prompt cache serves it, and its answer is not stored, synced, exported, or searched, and no later request carries it.

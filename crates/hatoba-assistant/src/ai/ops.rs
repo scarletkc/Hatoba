@@ -5,17 +5,17 @@ use std::time::Duration;
 
 use hatoba_ai::entry::{AiEntry, EntryBody, ToolStatus};
 use hatoba_ai::tools::{self, BuiltinTool};
-use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
+use hatoba_core::{AiEntriesStamp, Vault};
 use hatoba_ssh::remote_command;
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
-use super::entries::{Entries, append, cancel_open_calls, find_conversation};
+use super::entries::{CachedEntries, Entries, append, cancel_open_calls, find_conversation};
 use super::view::entry_view;
 use super::{
-    AiEnv, AiManager, EventSink, Halted, Op, OpGuard, OpKind, Ran, Turn, Waiting, files, guard,
-    lock,
+    AiEnv, AiManager, EventSink, Halted, Op, OpGuard, OpKind, Ran, Turn, TurnEntries, Waiting,
+    files, guard, lock,
 };
 use crate::dto::{AiEntryView, AiTurnContext, AiTurnEndReason, AiTurnEvent};
 use crate::error::{AppError, AppResult};
@@ -31,18 +31,128 @@ impl AiManager {
         guard(&self.0.turns).get(conversation_id).cloned()
     }
 
-    pub(super) fn open_response(&self, conversation_id: &str) -> Option<String> {
-        let turn = self.running(conversation_id)?;
-        guard(&turn.response).clone()
+    /// Runs `f` on all the conversation's entries, read under the vault guard `v`: those of its
+    /// running turn, synced, or else read for this call only.
+    pub(super) fn sync_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        f: impl FnOnce(&Entries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        self.turn_entries(
+            v,
+            conversation_id,
+            self.running(conversation_id).as_deref(),
+            f,
+        )
+    }
+
+    /// Like [`Self::sync_entries`], through `turn` when the caller runs in one, so a turn that a
+    /// stop replaced never fills its successor's entries.
+    pub(super) fn turn_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        turn: Option<&Turn>,
+        f: impl FnOnce(&Entries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        match turn {
+            Some(turn) => turn.with_entries(v, conversation_id, |cached| f(&cached.entries)),
+            None => f(&Entries::load(v, conversation_id)?),
+        }
+    }
+
+    /// Runs `f` on the entries an open call's checks read: at least the conversation's newest
+    /// response and what follows it. The running turn's when only appends came since it read
+    /// them; else read from `response` on, or from the turn's newest response
+    /// ([`Entries::load_open`]), rather than all of them again.
+    pub(super) fn open_entries<T>(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        response: Option<&str>,
+        f: impl FnOnce(&Entries) -> AppResult<T>,
+    ) -> AppResult<T> {
+        let Some(turn) = self.running(conversation_id) else {
+            return f(&Entries::load_open(v, conversation_id, response)?);
+        };
+        let hint = match response {
+            Some(response) => Some(response.to_owned()),
+            None => guard(&turn.response).clone(),
+        };
+        turn.with_appended_entries(
+            v,
+            conversation_id,
+            || Entries::load_open(v, conversation_id, hint.as_deref()),
+            f,
+        )
+    }
+
+    /// Advances the running turn's entries in place right after `append`, avoiding a later
+    /// decrypt when no other write happened meanwhile.
+    pub(super) fn record_appended_entry(
+        &self,
+        conversation_id: &str,
+        before: AiEntriesStamp,
+        entry_id: String,
+        entry: Arc<AiEntry>,
+        after: AiEntriesStamp,
+    ) {
+        if let Some(turn) = self.running(conversation_id) {
+            turn.record_appended_entry(before, entry_id, entry, after);
+        }
+    }
+
+    pub(super) fn raw_from(&self, conversation_id: &str, ids: &[String]) -> usize {
+        match guard(&self.0.no_raw_through).get(conversation_id) {
+            Some(through) => ids.partition_point(|id| id.as_str() <= through.as_str()),
+            None => 0,
+        }
+    }
+
+    pub(super) fn note_raw_ignored(&self, conversation_id: &str, through: Option<&str>) {
+        let Some(through) = through else {
+            return;
+        };
+        let mut map = guard(&self.0.no_raw_through);
+        match map.get_mut(conversation_id) {
+            Some(existing) if existing.as_str() >= through => {}
+            Some(existing) => through.clone_into(existing),
+            None => {
+                map.insert(conversation_id.to_owned(), through.to_owned());
+            }
+        }
+    }
+
+    pub(super) fn forget_no_raw(&self, conversation_id: &str) {
+        guard(&self.0.no_raw_through).remove(conversation_id);
+    }
+
+    /// After entries were deleted, a new entry's id only exceeds the newest one left (`last`),
+    /// so the bound moves down to it: a deleted id above it would cover new replies.
+    pub(super) fn keep_no_raw_within(&self, conversation_id: &str, last: Option<&str>) {
+        let mut map = guard(&self.0.no_raw_through);
+        let Some(through) = map.get_mut(conversation_id) else {
+            return;
+        };
+        match last {
+            Some(last) if last < through.as_str() => last.clone_into(through),
+            Some(_) => {}
+            None => {
+                map.remove(conversation_id);
+            }
+        }
     }
 
     /// Registers a turn. The caller stopped the previous one under the same vault guard.
+    /// `entries` are the conversation's, read under that guard, when the caller has them.
     pub(super) fn register(
         &self,
         conversation_id: &str,
         context: AiTurnContext,
         server_id: Option<String>,
         sink: Arc<dyn EventSink>,
+        entries: Option<CachedEntries>,
     ) -> Arc<Turn> {
         let turn = Arc::new(Turn {
             cancel: CancellationToken::new(),
@@ -54,12 +164,17 @@ impl AiManager {
             ended: AtomicBool::new(false),
             streamed: Mutex::new(None),
             response: Mutex::new(None),
+            entries: Mutex::new(TurnEntries {
+                cached: entries,
+                dropped: false,
+            }),
         });
         guard(&self.0.turns).insert(conversation_id.to_owned(), Arc::clone(&turn));
         turn
     }
 
     pub(super) fn forget(&self, conversation_id: &str, turn: &Arc<Turn>) {
+        turn.drop_entries();
         let mut turns = guard(&self.0.turns);
         if turns
             .get(conversation_id)
@@ -77,6 +192,7 @@ impl AiManager {
         if let Some(turn) = &turn {
             turn.cancel.cancel();
             turn.waiting.notify_waiters();
+            turn.drop_entries();
         }
         for op in guard(&self.0.ops).values() {
             if op.conversation_id.as_deref() == Some(conversation_id) {
@@ -512,10 +628,14 @@ impl AiManager {
         for op in guard(&self.0.ops).values() {
             op.cancel.cancel();
         }
-        // File content stays in memory only while the vault is unlocked, and so do verdicts.
+        // File content stays in memory only while the vault is unlocked, and so do verdicts,
+        // per-conversation raw flags, and fetched web pages; the stops above dropped every
+        // turn's entries.
         guard(&self.0.file_bases).clear();
         guard(&self.0.restore_bases).clear();
         guard(&self.0.pending_verdicts).clear();
+        guard(&self.0.no_raw_through).clear();
+        hatoba_ai::web::clear_fetch_cache();
     }
 
     pub(super) fn busy(&self, conversation_id: &str) -> bool {

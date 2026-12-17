@@ -223,3 +223,204 @@ async fn an_unknown_model_is_an_error_of_the_turn() {
         .await;
     assert_eq!(empty.err().unwrap().field.as_deref(), Some("text"));
 }
+
+#[tokio::test]
+async fn consecutive_all_duplicate_tool_call_id_responses_stop_at_three() {
+    let dup = || {
+        calls(&[
+            ("dup_0", "read_terminal", json!({})),
+            ("dup_0", "read_terminal", json!({})),
+        ])
+    };
+    let f = Fixture::new(vec![dup(), dup(), dup(), dup()]).await;
+    let (started, sink) = f.send(None, "loop").await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    assert_eq!(sink.errors().len(), 1);
+    f.idle(&started.conversation.id).await;
+    assert_eq!(f.requests().await.len(), 3);
+}
+
+#[tokio::test]
+async fn deleting_a_conversation_forgets_its_mcp_offer() {
+    let f = Fixture::new(vec![answer("hi")]).await;
+    let (started, sink) = f.send(None, "hello").await;
+    let conv = started.conversation.id;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+
+    f.manager.0.mcp.record_offer(&conv, Arc::default());
+    assert!(f.manager.0.mcp.has_offer(&conv));
+
+    f.manager
+        .delete_conversation(&f.vault, f.env().as_ref(), &conv)
+        .unwrap();
+    assert!(!f.manager.0.mcp.has_offer(&conv));
+}
+
+#[tokio::test]
+async fn anthropic_raw_replay_refusal_is_remembered_per_conversation_only() {
+    let sse_reply = |text: &str| {
+        ResponseTemplate::new(200)
+            .insert_header("content-type", "text/event-stream")
+            .set_body_string(format!(
+                "event: message_start\ndata: {{\"type\":\"message_start\",\"message\":{{\"id\":\"m1\",\"usage\":{{\"input_tokens\":10,\"output_tokens\":0}}}}}}\n\n\
+                 event: content_block_start\ndata: {{\"type\":\"content_block_start\",\"index\":0,\"content_block\":{{\"type\":\"text\",\"text\":\"\"}}}}\n\n\
+                 event: content_block_delta\ndata: {{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{{\"type\":\"text_delta\",\"text\":\"{text}\"}}}}\n\n\
+                 event: content_block_stop\ndata: {{\"type\":\"content_block_stop\",\"index\":0}}\n\n\
+                 event: message_delta\ndata: {{\"type\":\"message_delta\",\"delta\":{{\"stop_reason\":\"end_turn\"}},\"usage\":{{\"output_tokens\":5}}}}\n\n\
+                 event: message_stop\ndata: {{\"type\":\"message_stop\"}}\n\n"
+            ))
+    };
+    let sse_tool_call = ResponseTemplate::new(200)
+        .insert_header("content-type", "text/event-stream")
+        .set_body_string(
+            "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"m2\",\"usage\":{\"input_tokens\":10,\"output_tokens\":0}}}\n\n\
+             event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n\
+             event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"new thought\"}}\n\n\
+             event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"sig-new\"}}\n\n\
+             event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n\
+             event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"read_terminal\",\"input\":{}}}\n\n\
+             event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n\
+             event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"},\"usage\":{\"output_tokens\":5}}\n\n\
+             event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+        );
+    let server = MockServer::start().await;
+    // Conv A first attempt fails with an invalid thinking signature; retry returns a newly signed
+    // thinking + tool_use reply so we also verify the tool continuation replays `sig-new`.
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": {"message": "Invalid signature in thinking block"}
+        })))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_tool_call)
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(sse_reply("ok"))
+        .mount(&server)
+        .await;
+
+    let f = Fixture::new(vec![]).await;
+    let provider_id = {
+        let mut v = lock(&f.vault);
+        v.put(
+            None,
+            Item::AiProvider(AiProvider {
+                name: "Anthropic".into(),
+                protocol: AiProtocol::Anthropic,
+                base_url: server.uri(),
+                api_key: Zeroizing::new("sk-ant".into()),
+                models: vec![AiModel {
+                    id: "claude-sonnet-4-5".into(),
+                    name: "Claude".into(),
+                    ..AiModel::default()
+                }],
+                ..AiProvider::default()
+            }),
+        )
+        .unwrap()
+    };
+    let ctx = AiTurnContext {
+        provider_id: provider_id.clone(),
+        model_id: "claude-sonnet-4-5".into(),
+        ..f.context()
+    };
+    let seed_with_raw = |title: &str| {
+        let mut v = lock(&f.vault);
+        let id = v
+            .put(
+                None,
+                Item::AiConversation(AiConversation {
+                    title: title.into(),
+                    ..AiConversation::default()
+                }),
+            )
+            .unwrap();
+        append(&mut v, &id, &AiEntry::user(1, manual("first"))).unwrap();
+        append(
+            &mut v,
+            &id,
+            &AiEntry::assistant(
+                2,
+                AssistantEntry {
+                    provider_id: provider_id.clone(),
+                    model_id: "claude-sonnet-4-5".into(),
+                    text: "prior".into(),
+                    raw: json!([
+                        {"type": "thinking", "thinking": "hmm", "signature": "sig-old"},
+                        {"type": "text", "text": "prior"}
+                    ]),
+                    finish: Finish::Stop,
+                    ..AssistantEntry::default()
+                },
+            ),
+        )
+        .unwrap();
+        id
+    };
+    let conv_a = seed_with_raw("A");
+    let conv_b = seed_with_raw("B");
+
+    // Turn 1 in conv A: sends sig-old -> 400 -> retries without raw -> returns sig-new + tool_use;
+    // tool continuation skips sig-old while still replaying sig-new.
+    let (_, sink) = f.send_with(Some(&conv_a), "second", ctx.clone()).await;
+    sink.done_with(AiFinish::ToolCalls).await;
+    f.result(&conv_a, "toolu_1", AiToolStatus::Ok, "screen", None)
+        .await
+        .unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv_a).await;
+
+    // Turn 2 in conv A: still skips sig-old while keeping sig-new (1 request).
+    let (_, sink) = f.send_with(Some(&conv_a), "third", ctx.clone()).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv_a).await;
+
+    // Turn 1 in conv B: unaffected by conv A, so it still sends sig-old (1 request).
+    let (_, sink) = f.send_with(Some(&conv_b), "other", ctx).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv_b).await;
+
+    let bodies: Vec<Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert_eq!(bodies.len(), 5);
+    let has_sig = |body: &Value, sig: &str| {
+        body.to_string()
+            .contains(&format!("\"signature\":\"{sig}\""))
+    };
+    assert!(has_sig(&bodies[0], "sig-old"));
+    assert!(!has_sig(&bodies[1], "sig-old"));
+    assert!(!has_sig(&bodies[2], "sig-old"));
+    assert!(has_sig(&bodies[2], "sig-new"));
+    assert!(!has_sig(&bodies[3], "sig-old"));
+    assert!(has_sig(&bodies[3], "sig-new"));
+    assert!(has_sig(&bodies[4], "sig-old"));
+}
+
+#[test]
+fn an_edit_lowers_the_raw_replay_bound_to_the_newest_kept_entry() {
+    let manager = AiManager::default();
+    let ids: Vec<String> = ["01", "02", "03", "04"].map(String::from).into();
+    // Rejected through an entry the edit deletes, stored by a device whose clock ran ahead.
+    manager.note_raw_ignored("c", Some("09"));
+    assert_eq!(manager.raw_from("c", &ids), 4);
+    // Entries after the newest one kept get ids above it, and replay their raw blocks again.
+    manager.keep_no_raw_within("c", Some("02"));
+    assert_eq!(manager.raw_from("c", &ids), 2);
+    manager.keep_no_raw_within("c", Some("03"));
+    assert_eq!(manager.raw_from("c", &ids), 2);
+    manager.keep_no_raw_within("c", None);
+    assert_eq!(manager.raw_from("c", &ids), 0);
+}

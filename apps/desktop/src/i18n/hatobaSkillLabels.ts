@@ -25,18 +25,21 @@ export const AREAS: Area[] = [
     files: {
       "SKILL.md": {
         "Window layout": [
-          "sidebar.lock",
-          "sidebar.settings",
+          "sidebar.hide",
+          "sidebar.show",
+          "nav.back",
+          "nav.forward",
           "hosts.title",
-          "rail.forwards",
           "sidebar.forwards",
           "sidebar.keys",
-          "rail.sync",
-          "sidebar.sync",
-          "tabs.newMenu",
+          "sidebar.sessions",
+          "sidebar.newSession",
+          "tabs.hosts",
           "terminal.local.thisComputer",
-          "tabs.newTab",
           "tabs.close",
+          "sidebar.sync",
+          "sidebar.lock",
+          "sidebar.settings",
           "ai.show",
           "ai.hide",
           "window.minimize",
@@ -50,6 +53,7 @@ export const AREAS: Area[] = [
           "dashboard.state.connecting",
           "terminal.status.failed",
           "terminal.status.disconnected",
+          "terminal.stats.show",
           "terminal.find",
           "terminal.sftp",
           "terminal.more",
@@ -241,7 +245,7 @@ export const AREAS: Area[] = [
       },
       "references/shortcuts.md": {
         "App shortcuts": [
-          "tabs.newTab",
+          "tabs.hosts",
           "tabs.close",
           "tray.lock",
           "sidebar.settings",
@@ -249,6 +253,8 @@ export const AREAS: Area[] = [
           "ai.hide",
           "hosts.search",
           "settings.rightClick",
+          "nav.back",
+          "nav.forward",
         ],
         Zoom: ["settings.term.size", "settings.tab.appearance", "settings.aiPanel", "settings.aiText", "settings.zoom"],
       },
@@ -256,11 +262,11 @@ export const AREAS: Area[] = [
   },
   {
     name: "terminal",
-    title: "terminal tabs, SFTP, port forwarding and connection errors",
+    title: "terminal sessions, SFTP, port forwarding and connection errors",
     files: {
       "references/terminal.md": {
-        "Local terminal tabs": [
-          "tabs.newMenu",
+        "Local terminals": [
+          "sidebar.sessions",
           "terminal.local.title",
           "tabs.hosts",
           "terminal.local.thisComputer",
@@ -804,7 +810,6 @@ export const AREAS: Area[] = [
     files: {
       "references/sync.md": {
         "": [
-          "rail.sync",
           "sidebar.sync",
           "sync.footer.none",
           "sync.footer.none_sub",
@@ -1074,7 +1079,7 @@ export const AREAS: Area[] = [
           "settings.rightClick",
           "settings.rightClick.menu",
         ],
-        "One conversation per tab": [
+        "One conversation per session": [
           "ai.newConversation",
           "ai.history",
           "ai.model",

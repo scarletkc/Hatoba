@@ -130,7 +130,9 @@ async fn a_stop_keeps_the_text_when_the_task_acts_first() {
         conv
     };
     let sink = Arc::new(Sink::default());
-    let turn = f.manager.register(&conv, f.context(), None, sink.clone());
+    let turn = f
+        .manager
+        .register(&conv, f.context(), None, sink.clone(), None);
     *turn.streamed.lock().unwrap() = Some(Streamed {
         provider_id: f.provider_id.clone(),
         model_id: "m1".into(),
@@ -754,7 +756,9 @@ async fn a_settled_stop_leaves_a_later_stop_alone() {
         tokio::time::sleep(Duration::from_millis(30)).await;
         f.manager.stop_locked(&mut lock(&f.vault), &conv);
         let next = Arc::new(Sink::default());
-        let _turn = f.manager.register(&conv, f.context(), None, next.clone());
+        let _turn = f
+            .manager
+            .register(&conv, f.context(), None, next.clone(), None);
         let second_command = f.manager.start_call(&conv, "c2", OpKind::Command).unwrap();
         let ends = async {
             tokio::time::sleep(Duration::from_millis(30)).await;

@@ -23,7 +23,7 @@ use super::places::{
     Place, conversation_memory_place, conversation_place_name, entry_place, host_target,
     memory_place, moved_from, moves_to, names_server, place_name, tab_local, tab_shell, tab_target,
 };
-use super::request::{nothing_to_send, prepare, turn_server_id};
+use super::request::{nothing_to_send, turn_server_id};
 use super::side::SideRequest;
 use super::view::{conversation_view, entry_view, error_kind, error_text, stream_event};
 use super::{
@@ -64,15 +64,11 @@ struct OpenedTurn {
     cached: Option<CachedEntries>,
 }
 
+const MAX_CONSECUTIVE_DUPLICATE_CALL_RESPONSES: u8 = 3;
+
 enum AfterOffer {
-    Compact {
-        opened: OpenedTurn,
-        defers: bool,
-    },
-    Committed {
-        started: AiSendStarted,
-        cached: Option<CachedEntries>,
-    },
+    Compact { opened: OpenedTurn, defers: bool },
+    Committed { started: AiSendStarted },
 }
 
 impl AiManager {
@@ -174,43 +170,39 @@ impl AiManager {
         // An edit deletes its message and the entries after it only now, so a stop while the
         // servers started leaves them. When no compaction is due, the message commits under the
         // same vault guard without re-reading the conversation.
-        let (started, cached) =
-            match self.prepare_or_commit(vault, env.as_ref(), opened, &offer, &text) {
-                Ok(AfterOffer::Committed { started, cached }) => (started, cached),
-                Ok(AfterOffer::Compact { opened, defers }) => {
-                    // The summary is stored before the message, so the message stays in the
-                    // context. A failed compaction is logged and the message goes anyway: the
-                    // request may still fit, and if it does not, the provider's error says so. A
-                    // stop meanwhile is checked below.
-                    if let Err(CompactFailure::Failed { .. }) = self
-                        .compact_before(vault, env.as_ref(), &id, &turn, defers)
-                        .await
-                    {
-                        tracing::warn!(conversation_id = %id, "AI message sent without compaction");
-                    }
-                    match self.commit_user_message(vault, env.as_ref(), opened, &offer, &text) {
-                        Ok(committed) => committed,
-                        Err(e) => {
-                            // Stopped, locked or deleted meanwhile: the turn cannot go on.
-                            self.abort_turn(&id, &turn);
-                            return Err(e);
-                        }
+        let started = match self.prepare_or_commit(vault, env.as_ref(), opened, &offer, &text) {
+            Ok(AfterOffer::Committed { started }) => started,
+            Ok(AfterOffer::Compact { opened, defers }) => {
+                // The summary is stored before the message, so the message stays in the
+                // context. A failed compaction is logged and the message goes anyway: the
+                // request may still fit, and if it does not, the provider's error says so. A
+                // stop meanwhile is checked below.
+                if let Err(CompactFailure::Failed { .. }) = self
+                    .compact_before(vault, env.as_ref(), &id, &turn, defers, Some(&offer))
+                    .await
+                {
+                    tracing::warn!(conversation_id = %id, "AI message sent without compaction");
+                }
+                match self.commit_user_message(vault, env.as_ref(), opened, &offer, &text) {
+                    Ok(committed) => committed,
+                    Err(e) => {
+                        // Stopped, locked or deleted meanwhile: the turn cannot go on.
+                        self.abort_turn(&id, &turn);
+                        return Err(e);
                     }
                 }
-                Err(e) => {
-                    self.abort_turn(&id, &turn);
-                    return Err(e);
-                }
-            };
+            }
+            Err(e) => {
+                self.abort_turn(&id, &turn);
+                return Err(e);
+            }
+        };
         if replace.is_some() {
             tracing::info!(conversation_id = %id, "AI message edited; turn started");
         } else {
             tracing::info!(conversation_id = %id, "AI turn started");
         }
-        Ok((
-            started,
-            self.task(vault.clone(), env, id, turn, false, cached),
-        ))
+        Ok((started, self.task(vault.clone(), env, id, turn, false)))
     }
 
     fn abort_turn(&self, conversation_id: &str, turn: &Arc<Turn>) {
@@ -246,7 +238,7 @@ impl AiManager {
                 }
                 None => (open_new_conversation(&v, text, &context), Vec::new(), None),
             };
-            let turn = self.register(&plan.id, context, server_id, sink);
+            let turn = self.register(&plan.id, context, server_id, sink, None);
             // The panel stopped listening to the previous turn's channel, so the entries the stop
             // stored reach it on this one.
             for entry in cancelled {
@@ -395,7 +387,7 @@ impl AiManager {
         vault: &SharedVault,
         env: &dyn AiEnv,
         opened: OpenedTurn,
-        offer: &Offer,
+        offer: &Arc<Offer>,
         text: &str,
     ) -> AppResult<AfterOffer> {
         let mut changed = false;
@@ -410,7 +402,7 @@ impl AiManager {
         &self,
         vault: &SharedVault,
         mut opened: OpenedTurn,
-        offer: &Offer,
+        offer: &Arc<Offer>,
         text: &str,
         changed: &mut bool,
     ) -> AppResult<AfterOffer> {
@@ -419,10 +411,9 @@ impl AiManager {
             return Err(stopped_before_send());
         }
         if opened.plan.created.is_some() {
-            let (started, cached) =
-                self.commit_user_message_locked(&mut v, opened, offer, text, None)?;
+            let started = self.commit_user_message_locked(&mut v, opened, offer, text, None)?;
             *changed = true;
-            return Ok(AfterOffer::Committed { started, cached });
+            return Ok(AfterOffer::Committed { started });
         }
         let id = opened.plan.id.clone();
         let was_fresh = opened
@@ -451,6 +442,9 @@ impl AiManager {
             }
             None => CachedEntries::load(&v, &id)?,
         };
+        if opened.plan.edit.is_some() {
+            self.keep_no_raw_within(&id, cached.entries.ids.last().map(String::as_str));
+        }
         let from = cached
             .entries
             .context_from(conversation.context_start.as_deref());
@@ -472,10 +466,11 @@ impl AiManager {
             saved,
         );
         if compact {
-            opened.cached = Some(cached);
+            // The compaction reads them through the turn, and the message takes them back.
+            opened.turn.seed_entries(cached);
             return Ok(AfterOffer::Compact { opened, defers });
         }
-        let (started, cached) = self.commit_user_message_locked(
+        let started = self.commit_user_message_locked(
             &mut v,
             opened,
             offer,
@@ -483,7 +478,7 @@ impl AiManager {
             Some((conversation, cached, listed, changed_note)),
         )?;
         *changed = true;
-        Ok(AfterOffer::Committed { started, cached })
+        Ok(AfterOffer::Committed { started })
     }
 
     fn commit_user_message(
@@ -491,9 +486,9 @@ impl AiManager {
         vault: &SharedVault,
         env: &dyn AiEnv,
         opened: OpenedTurn,
-        offer: &Offer,
+        offer: &Arc<Offer>,
         text: &str,
-    ) -> AppResult<(AiSendStarted, Option<CachedEntries>)> {
+    ) -> AppResult<AiSendStarted> {
         let committed = {
             let mut v = unlocked(vault)?;
             // Stopped, or replaced by a newer message, while the servers started or the context
@@ -512,10 +507,10 @@ impl AiManager {
         &self,
         v: &mut Vault,
         opened: OpenedTurn,
-        offer: &Offer,
+        offer: &Arc<Offer>,
         text: &str,
         preloaded: Option<(AiConversation, CachedEntries, String, String)>,
-    ) -> AppResult<(AiSendStarted, Option<CachedEntries>)> {
+    ) -> AppResult<AiSendStarted> {
         let OpenedTurn {
             turn,
             plan:
@@ -545,7 +540,7 @@ impl AiManager {
                 let cached = if is_new {
                     CachedEntries::from_parts(Entries::empty(), v.ai_entries_stamp())
                 } else {
-                    match cached.take() {
+                    match cached.take().or_else(|| turn.take_entries()) {
                         Some(mut c) => {
                             c.sync(v, &id)?;
                             c
@@ -594,7 +589,7 @@ impl AiManager {
             // message lists (or listed before, unchanged), until a search finds others; the
             // turn's requests change them no more.
             if deferred || !listed.is_empty() {
-                self.0.mcp.record_offer(&id, offer.clone());
+                self.0.mcp.record_offer(&id, Arc::clone(offer));
             }
             (listed, changed_note, notes)
         };
@@ -607,6 +602,7 @@ impl AiManager {
         let entry_id = append(v, &id, &entry)?;
         let user_entry = entry_view(&entry_id, &entry);
         cached.push(entry_id, entry, v.ai_entries_stamp());
+        turn.seed_entries(cached);
         let before = conversation.clone();
         // The conversation keeps the level of its last message.
         conversation.effort = turn.context.effort.map(Into::into);
@@ -620,13 +616,10 @@ impl AiManager {
         if conversation != before {
             v.put(Some(&id), Item::AiConversation(conversation.clone()))?;
         }
-        Ok((
-            AiSendStarted {
-                conversation: conversation_view(v, &id, &conversation),
-                user_entry,
-            },
-            Some(cached),
-        ))
+        Ok(AiSendStarted {
+            conversation: conversation_view(v, &id, &conversation),
+            user_entry,
+        })
     }
 
     /// A conversation that ends with the model's answer has nothing to retry: the request would
@@ -658,16 +651,9 @@ impl AiManager {
         if stored {
             env.changed();
         }
-        let (turn, compact, cached) = registered?;
+        let (turn, compact) = registered?;
         tracing::info!(conversation_id = %conversation_id, "AI turn retried");
-        Ok(self.task(
-            vault.clone(),
-            env,
-            conversation_id,
-            turn,
-            compact,
-            Some(cached),
-        ))
+        Ok(self.task(vault.clone(), env, conversation_id, turn, compact))
     }
 
     fn open_retry_locked(
@@ -678,7 +664,7 @@ impl AiManager {
         server_id: Option<String>,
         sink: Arc<dyn EventSink>,
         stored: &mut bool,
-    ) -> AppResult<(Arc<Turn>, bool, CachedEntries)> {
+    ) -> AppResult<(Arc<Turn>, bool)> {
         let mut v = unlocked(vault)?;
         let mut conversation = find_conversation(&v, conversation_id)?;
         self.not_reverting(conversation_id)?;
@@ -703,12 +689,12 @@ impl AiManager {
             *stored = true;
         }
         let compact = compaction_before(&v, &context, &entries.list[from..], "", 0);
-        let stamp = v.ai_entries_stamp();
-        let turn = self.register(conversation_id, context, server_id, sink);
+        let cached = CachedEntries::from_parts(entries, v.ai_entries_stamp());
+        let turn = self.register(conversation_id, context, server_id, sink, Some(cached));
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
-        Ok((turn, compact, CachedEntries::from_parts(entries, stamp)))
+        Ok((turn, compact))
     }
 
     fn task(
@@ -718,13 +704,12 @@ impl AiManager {
         conversation_id: String,
         turn: Arc<Turn>,
         compact: bool,
-        cached: Option<CachedEntries>,
     ) -> TurnTask {
         let manager = self.clone();
         Box::pin(async move {
             let compacted = if compact {
                 manager
-                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, false)
+                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, false, None)
                     .await
             } else {
                 Ok(())
@@ -741,7 +726,7 @@ impl AiManager {
                         );
                     }
                     manager
-                        .turn_loop(&vault, env.as_ref(), &conversation_id, &turn, cached)
+                        .turn_loop(&vault, env.as_ref(), &conversation_id, &turn)
                         .await
                 }
             };
@@ -757,11 +742,11 @@ impl AiManager {
         env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
-        mut cached: Option<CachedEntries>,
     ) -> AiTurnEndReason {
+        let mut duplicate_call_responses: u8 = 0;
         loop {
             let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
-            let request = match prepare(vault, env, conversation_id, turn, &offer, &mut cached) {
+            let request = match self.prepare(vault, env, conversation_id, turn, &offer) {
                 Ok(request) => request,
                 Err(halt) => return halted(turn, conversation_id, halt),
             };
@@ -806,12 +791,27 @@ impl AiManager {
                 mcp_servers,
                 ..response
             };
-            let entry_id = match store_response(vault, env, conversation_id, turn, response) {
-                Ok(entry_id) => entry_id,
-                Err(halt) => return halted(turn, conversation_id, halt),
-            };
+            let (entry_id, all_duplicate) =
+                match self.store_response(vault, env, conversation_id, turn, response) {
+                    Ok(stored) => stored,
+                    Err(halt) => return halted(turn, conversation_id, halt),
+                };
             if !wants_results {
                 return end_reason(finish, empty);
+            }
+            if all_duplicate {
+                duplicate_call_responses += 1;
+                if duplicate_call_responses >= MAX_CONSECUTIVE_DUPLICATE_CALL_RESPONSES {
+                    return halted(
+                        turn,
+                        conversation_id,
+                        Halt::Failed(
+                            "The model repeated duplicate tool call IDs too many times.".into(),
+                        ),
+                    );
+                }
+            } else {
+                duplicate_call_responses = 0;
             }
             if let Err(halt) = wait_for_results(vault, conversation_id, turn, &entry_id).await {
                 return halted(turn, conversation_id, halt);
@@ -873,7 +873,12 @@ impl AiManager {
                         _ => {}
                     }
                 }
-                turn.emit(stream_event(event));
+                if matches!(event, StreamEvent::RawIgnored) {
+                    self.note_raw_ignored(conversation_id, request.last_entry_id.as_deref());
+                }
+                if let Some(event) = stream_event(event) {
+                    turn.emit(event);
+                }
             };
             stream_chat(
                 &http,
@@ -908,6 +913,73 @@ impl AiManager {
                 Err(AiTurnEndReason::Error)
             }
         }
+    }
+
+    /// Stored under the vault guard, so the `entry` and `done` events keep the store's order
+    /// against a concurrent stop.
+    ///
+    /// Calls that share their id with another call of the response cannot be told apart by their
+    /// results (a result answers the first open call with its id), so none of them runs: each
+    /// gets an error result here, sent before `done` so the frontend never handles them.
+    fn store_response(
+        &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
+        conversation_id: &str,
+        turn: &Turn,
+        response: AssistantEntry,
+    ) -> Result<(String, bool), Halt> {
+        // The next message is noted when it has the other set of tools, or another local shell.
+        let response = AssistantEntry {
+            terminal: Some(turn.context.tab),
+            shell: tab_shell(&turn.context),
+            ..response
+        };
+        let finish = response.finish;
+        let shared = shared_call_ids(&response.tool_calls);
+        let all_duplicate =
+            !response.tool_calls.is_empty() && shared.len() == response.tool_calls.len();
+        let entry_id = {
+            let mut v = lock(vault);
+            if turn.cancel.is_cancelled() || !v.is_unlocked() {
+                return Err(Halt::Stopped);
+            }
+            // Stored whole now, so a stop no longer stores the part that streamed.
+            guard(&turn.streamed).take();
+            let entry = Arc::new(AiEntry::assistant(now_ms(), response));
+            let before = v.ai_entries_stamp();
+            let entry_id = append(&mut v, conversation_id, &entry)?;
+            let after = v.ai_entries_stamp();
+            turn.record_appended_entry(before, entry_id.clone(), Arc::clone(&entry), after);
+            *guard(&turn.response) = Some(entry_id.clone());
+            turn.emit(AiTurnEvent::Entry {
+                entry: entry_view(&entry_id, &entry),
+            });
+            for (id, count) in shared {
+                let result = Arc::new(AiEntry::tool(
+                    now_ms(),
+                    id.as_str(),
+                    ToolStatus::Error,
+                    format!(
+                        "The call did not run: {count} tool calls of this response have the id \
+                         \"{id}\", and each call needs an id of its own."
+                    ),
+                ));
+                let before = v.ai_entries_stamp();
+                let result_id = append(&mut v, conversation_id, &result)?;
+                let after = v.ai_entries_stamp();
+                turn.record_appended_entry(before, result_id.clone(), Arc::clone(&result), after);
+                turn.emit(AiTurnEvent::Entry {
+                    entry: entry_view(&result_id, &result),
+                });
+            }
+            turn.emit(AiTurnEvent::Done {
+                finish: finish.into(),
+            });
+            entry_id
+        };
+        env.changed();
+        Ok((entry_id, all_duplicate))
     }
 }
 
@@ -961,64 +1033,6 @@ fn end_reason(finish: Finish, empty: bool) -> AiTurnEndReason {
     }
 }
 
-/// Stored under the vault guard, so the `entry` and `done` events keep the store's order
-/// against a concurrent stop.
-///
-/// Calls that share their id with another call of the response cannot be told apart by their
-/// results (a result answers the first open call with its id), so none of them runs: each
-/// gets an error result here, sent before `done` so the frontend never handles them.
-fn store_response(
-    vault: &SharedVault,
-    env: &dyn AiEnv,
-    conversation_id: &str,
-    turn: &Turn,
-    response: AssistantEntry,
-) -> Result<String, Halt> {
-    // The next message is noted when it has the other set of tools, or another local shell.
-    let response = AssistantEntry {
-        terminal: Some(turn.context.tab),
-        shell: tab_shell(&turn.context),
-        ..response
-    };
-    let finish = response.finish;
-    let shared = shared_call_ids(&response.tool_calls);
-    let entry_id = {
-        let mut v = lock(vault);
-        if turn.cancel.is_cancelled() || !v.is_unlocked() {
-            return Err(Halt::Stopped);
-        }
-        // Stored whole now, so a stop no longer stores the part that streamed.
-        guard(&turn.streamed).take();
-        let entry = AiEntry::assistant(now_ms(), response);
-        let entry_id = append(&mut v, conversation_id, &entry)?;
-        *guard(&turn.response) = Some(entry_id.clone());
-        turn.emit(AiTurnEvent::Entry {
-            entry: entry_view(&entry_id, &entry),
-        });
-        for (id, count) in shared {
-            let result = AiEntry::tool(
-                now_ms(),
-                id.as_str(),
-                ToolStatus::Error,
-                format!(
-                    "The call did not run: {count} tool calls of this response have the id \
-                     \"{id}\", and each call needs an id of its own."
-                ),
-            );
-            let result_id = append(&mut v, conversation_id, &result)?;
-            turn.emit(AiTurnEvent::Entry {
-                entry: entry_view(&result_id, &result),
-            });
-        }
-        turn.emit(AiTurnEvent::Done {
-            finish: finish.into(),
-        });
-        entry_id
-    };
-    env.changed();
-    Ok(entry_id)
-}
-
 pub(super) async fn wait_for_results(
     vault: &SharedVault,
     conversation_id: &str,
@@ -1035,15 +1049,24 @@ pub(super) async fn wait_for_results(
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(Halt::Stopped);
             }
-            // The response and the entries after it; the history before it is not read.
-            let entries = Entries::load_from(&v, conversation_id, entry_id)?;
-            if entries.ids.first().is_none_or(|id| id != entry_id) {
-                return Err(Halt::Failed(
-                    "The model's response is no longer stored.".into(),
-                ));
-            }
-            if fix_up_missing_results(&entries.list).is_empty() {
-                return Ok(());
+            let done = turn.with_appended_entries(
+                &v,
+                conversation_id,
+                || Entries::load_from(&v, conversation_id, entry_id),
+                |entries| {
+                    Ok(entries
+                        .entry_index(entry_id)
+                        .map(|at| fix_up_missing_results(&entries.list[at..]).is_empty()))
+                },
+            )?;
+            match done {
+                Some(true) => return Ok(()),
+                Some(false) => {}
+                None => {
+                    return Err(Halt::Failed(
+                        "The model's response is no longer stored.".into(),
+                    ));
+                }
             }
         }
         tokio::select! {

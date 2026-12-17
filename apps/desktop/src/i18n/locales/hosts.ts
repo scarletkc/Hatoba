@@ -657,7 +657,7 @@ export default defineMessages({
     "hosts.notFound.body": "別のデバイスで削除された可能性があります。",
 
     "hosts.fwd.count": "{n} 件",
-    "hosts.fwd.empty": "ポートフォワーディングがまだありません",
+    "hosts.fwd.empty": "ポート転送がまだありません",
     "hosts.fwd.emptyBody":
       "ホストの SSH 接続を通してポートを転送します。ローカル（ssh -L）、リモート（ssh -R）、SOCKS プロキシ（ssh -D）を使えます。",
     "hosts.fwd.add": "転送を追加",
@@ -666,12 +666,12 @@ export default defineMessages({
     "hosts.fwd.col.status": "状態",
     "hosts.fwd.stopped": "停止中",
     "hosts.fwd.autoPort": "自動",
-    "hosts.fwd.removeTitle": "ポートフォワーディング {rule} を削除しますか？",
-    "hosts.fwd.loadFailed": "ポートフォワーディングを読み込めません。",
-    "hosts.fwd.lost": "ポートフォワーディングが停止しました。{reason}",
-    "hosts.fwd.lostToast": "{host}: ポートフォワーディングが停止しました。{reason}",
-    "hosts.fwd.dialog.addTitle": "ポートフォワーディングを追加",
-    "hosts.fwd.dialog.editTitle": "ポートフォワーディングを編集",
+    "hosts.fwd.removeTitle": "ポート転送 {rule} を削除しますか？",
+    "hosts.fwd.loadFailed": "ポート転送を読み込めません。",
+    "hosts.fwd.lost": "ポート転送が停止しました。{reason}",
+    "hosts.fwd.lostToast": "{host}: ポート転送が停止しました。{reason}",
+    "hosts.fwd.dialog.addTitle": "ポート転送を追加",
+    "hosts.fwd.dialog.editTitle": "ポート転送を編集",
     "hosts.fwd.dialog.subtitle":
       "ssh -L と同じです。このコンピューターのポートから、サーバーが到達できるアドレスへつなぎます。",
     "hosts.fwd.dialog.subtitleRemote":

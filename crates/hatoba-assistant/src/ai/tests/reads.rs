@@ -1,5 +1,6 @@
 use super::*;
-use crate::ai::entries::{CachedEntries, Entries};
+use crate::ai::entries::CachedEntries;
+use crate::ai::guard;
 use hatoba_core::model::AiModelRef as CoreModelRef;
 
 fn enable_context_window(f: &Fixture) {
@@ -57,19 +58,6 @@ fn parts_read(f: &Fixture) -> usize {
     lock(&f.vault).ai_parts_read()
 }
 
-/// Waits for `wait_for_results` to finish its initial check and park on `Notify`, so subsequent
-/// counts do not race the turn loop.
-async fn wait_for_parts(f: &Fixture, target: usize) {
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while parts_read(f) < target {
-        assert!(
-            Instant::now() < deadline,
-            "timed out waiting for parts read"
-        );
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
-}
-
 #[tokio::test]
 async fn turn_and_call_paths_load_conversation_entries_minimally() {
     // 1. Plain send on a 20-entry conversation (10 user + 10 assistant).
@@ -107,8 +95,8 @@ async fn turn_and_call_paths_load_conversation_entries_minimally() {
     assert_eq!(parts_read(&f) - before, 20);
 
     // 3. Tool round + tool_run + second round on a 20-entry conversation.
-    // Before: 122 + 44 + 25 = 191 parts read.
-    // After: 20 (initial) + 1 (wait #1) + 2 (tool_run) + 2 (wait #2) + 2 (round-2 sync) = 27.
+    // Before turns shared their entries: 27 parts read.
+    // After: 20 (initial) + 0 (the turn's entries take each response and result in place) = 20.
     let f = Fixture::new(vec![
         calls(&[("c1", "read_skill", json!({"name": "demo"}))]),
         answer("final"),
@@ -120,16 +108,15 @@ async fn turn_and_call_paths_load_conversation_entries_minimally() {
     let before = parts_read(&f);
     let (_, sink) = f.send(Some(&conv), "run a skill").await;
     sink.done_with(AiFinish::ToolCalls).await;
-    wait_for_parts(&f, before + 21).await;
-    assert_eq!(parts_read(&f) - before, 21);
+    assert_eq!(parts_read(&f) - before, 20);
 
     f.run(&conv, "c1", None, None).await.unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
-    assert_eq!(parts_read(&f) - before, 27);
+    assert_eq!(parts_read(&f) - before, 20);
 
     // 4. Frontend tool_result turn on a 20-entry conversation.
-    // Before: 122 + 22 + 25 = 169 parts read.
-    // After: 20 (initial) + 1 (wait #1) + 1 (tool_result) + 2 (wait #2) + 2 (round-2 sync) = 26.
+    // Before turns shared their entries: 26 parts read.
+    // After: 20 (initial) + 0 = 20.
     let f = Fixture::new(vec![
         calls(&[("c1", "read_terminal", json!({}))]),
         answer("after"),
@@ -140,18 +127,17 @@ async fn turn_and_call_paths_load_conversation_entries_minimally() {
     let before = parts_read(&f);
     let (_, sink) = f.send(Some(&conv), "read screen").await;
     sink.done_with(AiFinish::ToolCalls).await;
-    wait_for_parts(&f, before + 21).await;
-    assert_eq!(parts_read(&f) - before, 21);
+    assert_eq!(parts_read(&f) - before, 20);
 
     f.result(&conv, "c1", AiToolStatus::Ok, "screen", None)
         .await
         .unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
-    assert_eq!(parts_read(&f) - before, 26);
+    assert_eq!(parts_read(&f) - before, 20);
 
     // 5. Judge call on an open tool call in a 22-entry conversation.
-    // Before: 44 parts read (2 full loads). First load stays full for judge_state across
-    // summaries; post-request check uses load_open (1 part).
+    // Before turns shared their entries: 23 parts read (full reload + post-request check).
+    // After: 0 parts read (reuses the turn's synced cache).
     let judge_server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/v1/systemone"))
@@ -208,10 +194,10 @@ async fn turn_and_call_paths_load_conversation_entries_minimally() {
     let before_turn = parts_read(&f);
     let (_, sink) = f.send(Some(&conv), "uptime").await;
     sink.done_with(AiFinish::ToolCalls).await;
-    wait_for_parts(&f, before_turn + 21).await;
+    assert_eq!(parts_read(&f) - before_turn, 20);
     let before_judge = parts_read(&f);
     f.manager.judge(&f.vault, &conv, "c1", None).await.unwrap();
-    assert_eq!(parts_read(&f) - before_judge, 23);
+    assert_eq!(parts_read(&f) - before_judge, 0);
 }
 
 #[tokio::test]
@@ -258,7 +244,6 @@ async fn cached_entries_sync_and_load_open_handle_appends_and_rewrites() {
 
     let mut cached = CachedEntries::load(&v, &conv).unwrap();
     assert_eq!(cached.entries.list.len(), 10);
-    let last_assistant = cached.entries.newest_response().unwrap();
 
     // Unchanged vault reads zero parts.
     let before = v.ai_parts_read();
@@ -276,24 +261,12 @@ async fn cached_entries_sync_and_load_open_handle_appends_and_rewrites() {
     );
     assert_eq!(cached.entries.list.len(), 11);
 
-    // load_open reads only from the hinted response onward (assistant + extra user = 2 parts).
-    let before = v.ai_parts_read();
-    let open = Entries::load_open(&v, &conv, Some(&last_assistant)).unwrap();
-    assert_eq!(v.ai_parts_read() - before, 2);
-    assert_eq!(open.ids[0], last_assistant);
-
-    // Deleting an earlier entry forces a full reload on sync and falls back in load_open when the
-    // hinted response is gone.
+    // Deleting an earlier entry forces a full reload on sync.
     v.ai_delete_entries_from(&conv, &last_user).unwrap();
     let before = v.ai_parts_read();
     cached.sync(&v, &conv).unwrap();
     assert_eq!(v.ai_parts_read() - before, 8);
     assert_eq!(cached.entries.list.len(), 8);
-
-    let before = v.ai_parts_read();
-    let fallback = Entries::load_open(&v, &conv, Some(&last_assistant)).unwrap();
-    assert_eq!(v.ai_parts_read() - before, 8);
-    assert_eq!(fallback.list.len(), 8);
 
     // Deleting every remaining entry also invalidates the cache back to empty.
     v.ai_delete_entries_from(&conv, &first_user).unwrap();
@@ -315,4 +288,56 @@ async fn cached_entries_reload_after_a_lock_and_unlock() {
 
     cached.sync(&v, &conv).unwrap();
     assert_eq!(cached.entries.ids, [first_user, extra]);
+}
+
+#[tokio::test]
+async fn a_message_after_a_compaction_reads_no_entry_again() {
+    let f = Fixture::new(vec![
+        answer("First answer."),
+        answer("SUMMARY: the user asked a first question."),
+        answer("Second answer."),
+    ])
+    .await;
+    // 90% of 1,000 tokens: the first answer used 105, and the long message adds 900 more.
+    f.set_context_window(1_000);
+    let (started, sink) = f.send(None, "first question").await;
+    let conv = started.conversation.id;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+
+    let before = parts_read(&f);
+    let (_, sink) = f.send(Some(&conv), &"disk ".repeat(720)).await;
+    assert_eq!(summaries(&sink).len(), 1);
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    // The two entries before the message, read once when it opens.
+    assert_eq!(parts_read(&f) - before, 2);
+}
+
+#[tokio::test]
+async fn a_turn_keeps_the_entries_only_while_it_runs() {
+    let f = Fixture::new(vec![
+        calls(&[("c1", "read_terminal", json!({}))]),
+        answer("after"),
+        calls(&[("c2", "read_terminal", json!({}))]),
+    ])
+    .await;
+    let (started, sink) = f.send(None, "read screen").await;
+    let conv = started.conversation.id;
+    sink.done_with(AiFinish::ToolCalls).await;
+    let turn = f.manager.running(&conv).unwrap();
+    assert!(guard(&turn.entries).cached.is_some());
+    f.result(&conv, "c1", AiToolStatus::Ok, "screen", None)
+        .await
+        .unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    assert!(guard(&turn.entries).cached.is_none());
+
+    let (_, sink) = f.send(Some(&conv), "again").await;
+    sink.done_with(AiFinish::ToolCalls).await;
+    let turn = f.manager.running(&conv).unwrap();
+    assert!(guard(&turn.entries).cached.is_some());
+    f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
+    assert!(guard(&turn.entries).cached.is_none());
 }
