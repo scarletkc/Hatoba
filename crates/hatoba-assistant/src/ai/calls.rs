@@ -258,9 +258,9 @@ impl AiManager {
     /// While the conversation's turn runs and is not being stopped (`cancel`), the result is
     /// stored only once every earlier call of its response has a result, whichever finishes
     /// first. Before that it waits, and is woken when a result of the turn is stored or the
-    /// turn ends. `check` runs first each time, under the same vault guard, with the
-    /// conversation's entries (from `response` on when no turn runs, see
-    /// [`Self::sync_entries`]): an error or a value ends the wait without storing.
+    /// turn ends. `check` runs first each time, under the same vault guard, with the entries
+    /// [`Self::open_entries`] gives from `response` on: an error or a value ends the wait without
+    /// storing.
     #[expect(
         clippy::too_many_arguments,
         reason = "internal helper taking the call's context, known response hint, and callbacks"

@@ -408,3 +408,19 @@ async fn anthropic_raw_replay_refusal_is_remembered_per_conversation_only() {
     assert!(has_sig(&bodies[3], "sig-new"));
     assert!(has_sig(&bodies[4], "sig-old"));
 }
+
+#[test]
+fn an_edit_lowers_the_raw_replay_bound_to_the_newest_kept_entry() {
+    let manager = AiManager::default();
+    let ids: Vec<String> = ["01", "02", "03", "04"].map(String::from).into();
+    // Rejected through an entry the edit deletes, stored by a device whose clock ran ahead.
+    manager.note_raw_ignored("c", Some("09"));
+    assert_eq!(manager.raw_from("c", &ids), 4);
+    // Entries after the newest one kept get ids above it, and replay their raw blocks again.
+    manager.keep_no_raw_within("c", Some("02"));
+    assert_eq!(manager.raw_from("c", &ids), 2);
+    manager.keep_no_raw_within("c", Some("03"));
+    assert_eq!(manager.raw_from("c", &ids), 2);
+    manager.keep_no_raw_within("c", None);
+    assert_eq!(manager.raw_from("c", &ids), 0);
+}
