@@ -13,7 +13,7 @@ use crate::handler::{Forwarded, SessionShared};
 use crate::session::SshSession;
 use crate::socks::{self, Failure};
 
-const REMOTE_LISTEN_TIMEOUT: Duration = Duration::from_secs(15);
+const REMOTE_LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
 const SOCKS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const DEST_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 

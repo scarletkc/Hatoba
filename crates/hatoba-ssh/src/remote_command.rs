@@ -27,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
-use crate::error::SshError;
+use crate::error::{SshError, SshErrorKind};
 use crate::local_sh::LocalSh;
 use crate::script::last_line;
 use crate::server_os::ServerOs;
@@ -220,27 +220,39 @@ async fn run_with(
     tokio::pin!(stop);
     let shared = session.shared();
     // Win32-OpenSSH runs commands with cmd.exe or PowerShell, which have no `sh`.
-    if !shared.plain_commands() && session.server_os() != Some(ServerOs::Windows) {
-        match wrapped(
-            session,
-            command,
-            workdir,
-            run_as,
-            &mut stdin,
-            stop.as_mut(),
-            sink,
-        )
-        .await?
-        {
-            Some(run) => {
-                shared.note_wrapped_ok();
-                return Ok(run);
-            }
-            None => {
-                if shared.note_wrapped_failed() {
-                    tracing::info!(
-                        "the host cannot run the command script; commands run as they are"
-                    );
+    if session.server_os() != Some(ServerOs::Windows) {
+        while !shared.plain_commands() {
+            match wrapped(
+                session,
+                command,
+                workdir,
+                run_as,
+                &mut stdin,
+                stop.as_mut(),
+                sink,
+            )
+            .await?
+            {
+                Some(run) => {
+                    shared.note_wrapped_ok();
+                    return Ok(run);
+                }
+                None => {
+                    if session.is_closed() {
+                        return Err(SshError::new(
+                            SshErrorKind::Disconnected,
+                            "the SSH connection closed before the command started",
+                        ));
+                    }
+                    if shared.note_wrapped_failed() {
+                        tracing::info!(
+                            "the host cannot run the command script; commands run as they are"
+                        );
+                        break;
+                    }
+                    // The first early close before the script is ready may be a transient channel
+                    // drop; retry `wrapped` once before latching plain mode so `sudo`/`workdir`
+                    // commands still succeed on hosts that have `sh`.
                 }
             }
         }

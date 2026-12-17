@@ -552,7 +552,13 @@ async fn start_auto(state: &AppState, conn: &Connection) {
     run_bounded(pending, AUTO_START_CONCURRENCY, |id| async move {
         let f = match saved_forward(state, &conn.host_id, &id) {
             Ok(f) => f,
-            Err(_) => return,
+            Err(e) => {
+                if e.code != ErrorCode::NotFound {
+                    tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
+                    conn.add_failure(&id, e);
+                }
+                return;
+            }
         };
         let session = conn.session.clone();
         let mut opening = tauri::async_runtime::spawn(async move { open_kind(&session, &f).await });
@@ -571,6 +577,7 @@ async fn start_auto(state: &AppState, conn: &Connection) {
             }
             Ok(Err(e)) => {
                 tracing::warn!(forward_id = %id, "auto-start forward failed: {e}");
+                conn.add_failure(&id, AppError::internal(e.to_string()));
             }
             Err(_) => {
                 tracing::warn!(forward_id = %id, "auto-start forward timed out");
