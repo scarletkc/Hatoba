@@ -1,72 +1,15 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { Button, Icon, controlStyles } from "./controls";
 import { cx } from "./cx";
+import { useExitAnimation, useLockStore, useOverlaysLocked, windowSurface } from "./layer";
 import { WordBreaks } from "./layout";
 import o from "./overlay.module.css";
 import { useUiStrings } from "./strings";
 
 export { o as overlayStyles };
-
-// Overlays render into document.body, outside the app that a lock screen hides, so they hide
-// themselves while the app is locked (setOverlaysLocked).
-const useLockStore = create<{ locked: boolean }>(() => ({ locked: false }));
-
-export const useOverlaysLocked = () => useLockStore((st) => st.locked);
-
-const LAYER_ROLES = new Set(["dialog", "alertdialog", "menu", "listbox", "status"]);
-
-/**
- * Lets an overlay animate out after React has removed it. Overlays unmount the moment their owner
- * stops rendering them, so a copy of their last frame takes their place, inert, while the styles for
- * `[data-closing]` play, and goes once those animations end. The copy fades from the opacity the
- * overlay had, so one closed before it finished appearing leaves nothing behind. `shown` is false
- * while the overlay renders nothing. Nothing stays behind while the app locks, and nothing is
- * copied where the browser has no animations to play (tests).
- */
-export function useExitAnimation(ref: RefObject<HTMLElement | null>, shown = true) {
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!shown || !node || typeof node.getAnimations !== "function") return;
-    return () => {
-      const parent = node.parentNode;
-      const next = node.nextSibling;
-      const opacity = parent ? getComputedStyle(node).opacity : "0";
-      // Development mode also runs this while the element stays, to run the effect twice; by the
-      // microtask, React has removed an element that really unmounted.
-      queueMicrotask(() => {
-        if (node.isConnected || !parent?.isConnected || opacity === "0" || useLockStore.getState().locked) return;
-        const ghost = node.cloneNode(true) as HTMLElement;
-        ghost.inert = true;
-        ghost.setAttribute("aria-hidden", "true");
-        ghost.style.pointerEvents = "none";
-        ghost.style.opacity = opacity;
-        for (const el of [ghost, ...ghost.querySelectorAll("[id]")]) el.removeAttribute("id");
-        // No longer a layer: code that counts the open dialogs and menus by role passes over it.
-        for (const el of [ghost, ...ghost.querySelectorAll("[role]")])
-          if (LAYER_ROLES.has(el.getAttribute("role") ?? "")) el.removeAttribute("role");
-        ghost.setAttribute("data-closing", "");
-        parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
-        // Not the ones that loop, such as a spinner inside it: they never finish.
-        const animations = ghost
-          .getAnimations({ subtree: true })
-          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
-        if (!animations.length) ghost.remove();
-        else void Promise.allSettled(animations.map((a) => a.finished)).then(() => ghost.remove());
-      });
-    };
-  }, [ref, shown]);
-}
+export { useExitAnimation, useOverlaysLocked, windowSurface };
 
 export function setOverlaysLocked(locked: boolean) {
   if (useLockStore.getState().locked === locked) return;
@@ -109,21 +52,6 @@ export interface MenuAnchor {
   above?: number;
   /** The button it opened from. Pressing it again closes the menu through the button's own click. */
   trigger?: HTMLElement;
-}
-
-/**
- * The part of the viewport that menus and popovers stay inside. While the app paints its own window
- * chrome (`:root[data-floating]`, as Hatoba does on Linux), the viewport also covers the transparent
- * margin around the window surface (`--win-pad`), where clicks pass through to the desktop or start a
- * resize. The margin is `--win-pad-px` window pixels, which the interface zoom (`--ui-zoom`) divides
- * into CSS pixels.
- */
-export function windowSurface(): { left: number; top: number; right: number; bottom: number } {
-  const root = document.documentElement;
-  const css = getComputedStyle(root);
-  const zoom = parseFloat(css.getPropertyValue("--ui-zoom")) || 1;
-  const pad = root.hasAttribute("data-floating") ? (parseFloat(css.getPropertyValue("--win-pad-px")) || 0) / zoom : 0;
-  return { left: pad, top: pad, right: window.innerWidth - pad, bottom: window.innerHeight - pad };
 }
 
 const FOCUS_EVENTS = ["focus", "blur", "focusin", "focusout"];
