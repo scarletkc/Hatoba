@@ -420,7 +420,10 @@ async fn post(
     built: &request::Built,
     cancel: &CancellationToken,
 ) -> Result<reqwest::Response, AiError> {
-    let body = built.json.clone();
+    let body = built
+        .json
+        .clone()
+        .ok_or_else(|| AiError::Protocol("the request could not be encoded".into()))?;
     provider
         .send(cancel, |mut headers| {
             if let Some(beta) = built.beta {

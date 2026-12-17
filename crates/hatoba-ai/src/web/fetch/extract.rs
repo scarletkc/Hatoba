@@ -45,62 +45,10 @@ const NAVIGATION_NAMES: &[&str] = &[
 ];
 const CONTENT_NAMES: &[&str] = &["article", "body", "column", "content", "main", "shadow"];
 
-/// Iterative depth and element count of a `dom_query` document, matching `fetch::dom_size`.
-pub(super) fn dom_size(page: &Document) -> (usize, usize) {
-    let (mut deepest, mut elements) = (0, 0);
-    let mut stack = vec![(page.root(), 1usize)];
-    while let Some((node, depth)) = stack.pop() {
-        deepest = deepest.max(depth);
-        if node.is_element() {
-            elements += 1;
-        }
-        for child in node.children_it(false) {
-            stack.push((child, depth + 1));
-        }
-    }
-    (deepest, elements)
-}
-
-fn child_element<'a>(node: NodeRef<'a>, name: &str) -> Option<NodeRef<'a>> {
-    node.children_it(false)
-        .find(|c| c.is_element() && c.has_name(name))
-}
-
-fn head(page: &Document) -> Option<NodeRef<'_>> {
-    let html = child_element(page.root(), "html")?;
-    child_element(html, "head")
-}
-
-pub(super) fn page_title(page: &Document, max_chars: usize) -> Option<String> {
-    let title = child_element(head(page)?, "title")?;
-    let text: String = title
-        .text()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(max_chars)
-        .collect();
-    (!text.is_empty()).then_some(text)
-}
-
-pub(super) fn base_url(page: &Document, url: &url::Url) -> url::Url {
-    head(page)
-        .and_then(|head| child_element(head, "base"))
-        .and_then(|base| base.attr("href"))
-        .and_then(|href| url.join(href.trim()).ok())
-        .filter(|base| matches!(base.scheme(), "http" | "https"))
-        .unwrap_or_else(|| url.clone())
-}
-
 /// The HTML of the main content of `html`, the page at `url`; `None` when the page does not read
 /// as one text (listings, search results, client-rendered shells) or Readability finds none.
-#[cfg(test)]
 pub(super) fn main_content(html: &str, url: &str) -> Option<String> {
-    main_content_from(Document::from(html), url)
-}
-
-pub(super) fn main_content_from(page: Document, url: &str) -> Option<String> {
+    let page = Document::from(html);
     let chosen = readability_choice(url, &page)?;
     let keep: HashSet<NodeId> = with_ancestors(chosen.iter().copied())
         .union(&with_ancestors(page.select("pre").nodes().iter().copied()))

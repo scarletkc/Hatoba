@@ -43,6 +43,9 @@ const MAX_TITLE_CHARS: usize = 300;
 /// Stack of the thread that converts HTML (the converter recurses once per nesting level).
 const CONVERT_STACK: usize = 64 * 1024 * 1024;
 const MAX_CONVERSIONS: usize = 4;
+/// How long a page waits for a conversion slot before it converts on its own thread anyway, so
+/// conversions that never end slow the next pages down but never stop them.
+const CONVERT_SLOT_WAIT: Duration = Duration::from_secs(5);
 const CACHE_CAPACITY: usize = 8;
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const ACCEPT_VALUE: &str = "text/html, application/xhtml+xml, text/markdown, text/plain, \
@@ -361,11 +364,10 @@ impl Fetcher {
                 });
             }
         }
-        let deadline = tokio::time::Instant::now() + self.timeout;
         let targets = Arc::new(Mutex::new(HashSet::new()));
         let client = self.client(&targets)?;
-        let hop = tokio::time::timeout_at(
-            deadline,
+        let hop = tokio::time::timeout(
+            self.timeout,
             self.follow(&client, &targets, url.clone(), cancel),
         )
         .await
@@ -389,10 +391,7 @@ impl Fetcher {
             let converted = tokio::select! {
                 biased;
                 () = cancel.cancelled() => return Err(AiError::Cancelled),
-                res = tokio::time::timeout_at(
-                    deadline,
-                    html_to_markdown(text, fetched.url.clone(), full_page),
-                ) => res.map_err(|_| AiError::Network("fetching the page timed out".into()))?,
+                converted = html_to_markdown(text, fetched.url.clone(), full_page) => converted,
             };
             (converted.markdown, converted.title, Some(converted.part))
         } else {
@@ -623,13 +622,13 @@ struct Converted {
 }
 
 async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted {
-    let Ok(permit) = Arc::clone(&CONVERT_SLOTS).acquire_owned().await else {
-        return Converted {
-            markdown: document_text(&html),
-            title: None,
-            part: PagePart::Whole,
-        };
-    };
+    let permit = tokio::time::timeout(
+        CONVERT_SLOT_WAIT,
+        Arc::clone(&CONVERT_SLOTS).acquire_owned(),
+    )
+    .await
+    .ok()
+    .and_then(Result::ok);
     let html = Arc::new(html);
     let (tx, rx) = tokio::sync::oneshot::channel();
     let input = Arc::clone(&html);
@@ -671,48 +670,9 @@ fn parse_html(html: &str) -> Rc<Node> {
 
 fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
     let converter = markdown_converter();
-    if !full_page {
-        let page = dom_query::Document::from(html);
-        let title = extract::page_title(&page, MAX_TITLE_CHARS);
-        let (depth, elements) = extract::dom_size(&page);
-        if depth > MAX_DOM_DEPTH {
-            return Converted {
-                markdown: document_text(html),
-                title,
-                part: PagePart::Whole,
-            };
-        }
-        let base = extract::base_url(&page, url);
-        let main = (elements <= extract::MAX_ELEMENTS)
-            .then(|| extract::main_content_from(page, url.as_str()))
-            .flatten()
-            .and_then(|main| {
-                let main = parse_html(&main);
-                absolute_links(&main, &base);
-                converter.convert(&main).ok()
-            })
-            .filter(|markdown| markdown.chars().count() >= MIN_MAIN_CHARS);
-        if let Some(markdown) = main {
-            return Converted {
-                markdown,
-                title,
-                part: PagePart::Main,
-            };
-        }
-        let tree = parse_html(html);
-        absolute_links(&tree, &base);
-        let markdown = converter
-            .convert(&tree)
-            .unwrap_or_else(|_| document_text(html));
-        return Converted {
-            markdown,
-            title,
-            part: PagePart::Whole,
-        };
-    }
     let tree = parse_html(html);
     let title = page_title(&tree);
-    let (depth, _) = dom_size(&tree);
+    let (depth, elements) = dom_size(&tree);
     if depth > MAX_DOM_DEPTH {
         return Converted {
             markdown: document_text(html),
@@ -721,14 +681,29 @@ fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
         };
     }
     let base = base_url(&tree, url);
-    absolute_links(&tree, &base);
-    let markdown = converter
-        .convert(&tree)
-        .unwrap_or_else(|_| document_text(html));
+    let main = (!full_page && elements <= extract::MAX_ELEMENTS)
+        .then(|| extract::main_content(html, url.as_str()))
+        .flatten()
+        .and_then(|main| {
+            let main = parse_html(&main);
+            absolute_links(&main, &base);
+            converter.convert(&main).ok()
+        })
+        .filter(|markdown| markdown.chars().count() >= MIN_MAIN_CHARS);
+    let (markdown, part) = match main {
+        Some(markdown) => (markdown, PagePart::Main),
+        None => {
+            absolute_links(&tree, &base);
+            let markdown = converter
+                .convert(&tree)
+                .unwrap_or_else(|_| document_text(html));
+            (markdown, PagePart::Whole)
+        }
+    };
     Converted {
         markdown,
         title,
-        part: PagePart::Whole,
+        part,
     }
 }
 
