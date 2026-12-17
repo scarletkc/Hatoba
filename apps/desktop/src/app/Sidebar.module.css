@@ -1,11 +1,11 @@
-/* The home tab's navigation rail: an icon over each name, Cloud Sync at the bottom. */
+/* The home tab's navigation rail: an icon over each name, Cloud Sync at the bottom. It stands on the
+   workspace's surface: a background of its own would lay a second translucent layer over Mica. */
 .rail {
   width: var(--rail-width);
   height: 100%;
   flex: none;
   display: flex;
   flex-direction: column;
-  background: var(--side);
   color: var(--fg);
 }
 

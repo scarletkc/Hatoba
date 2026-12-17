@@ -24,11 +24,13 @@
   height: 100%;
 }
 
-/* The home tab's rail, then the content. The rail stands on the window itself, so Mica shows through. */
+/* The home tab's rail, then the content. The chrome's surface lies under both, not under the rail alone, so
+   the content's rounded corner cuts out to it rather than to the page behind. Mica shows through it. */
 .workspace {
   flex: 1;
   min-height: 0;
   display: flex;
+  background: var(--side);
 }
 
 /* The page or terminal, with the AI panel at its right. The tab bar and the home tab's rail are one surface
