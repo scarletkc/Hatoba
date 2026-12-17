@@ -177,6 +177,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | These files will be permanently deleted from the server. This can’t be undone. | 这些文件会从服务器上永久删除，无法撤销。 |
 | These items and everything in the selected folders will be permanently deleted from the server. This can’t be undone. | 这些项目及所选文件夹中的所有内容会从服务器上永久删除，无法撤销。 |
 | Path copied | 路径已复制 |
+| “{folder}” already has an item named “{name}”. | “{folder}”中已有“{name}”。 |
 | Drop to upload to {path} | 松开以上传到 {path} |
 
 ### Edit files
