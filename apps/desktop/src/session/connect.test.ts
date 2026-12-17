@@ -73,11 +73,13 @@ vi.mock("@hatoba/ui", async (importActual) => ({
 const askPassword = vi.hoisted(() => vi.fn());
 const askSecret = vi.hoisted(() => vi.fn());
 const cancelSessionPrompts = vi.hoisted(() => vi.fn());
+const cancelTabPrompts = vi.hoisted(() => vi.fn());
 vi.mock("./prompts", async (importActual) => ({
   ...(await importActual<typeof import("./prompts")>()),
   askPassword,
   askSecret,
   cancelSessionPrompts,
+  cancelTabPrompts,
 }));
 
 const mockedApi = vi.hoisted(() => ({
@@ -306,7 +308,7 @@ describe("LiveSession connect and reconnect", () => {
     const s1 = track(new LiveSession("tab-pw-ok", { hostId: "h-ask", target: null }));
     s1.attach(container);
     await flush();
-    expect(askPassword).toHaveBeenCalledWith(askHost);
+    expect(askPassword).toHaveBeenCalledWith(askHost, "tab-pw-ok");
     expect(mockedApi.ssh_connect).toHaveBeenNthCalledWith(
       2,
       "h-ask",
@@ -337,18 +339,26 @@ describe("LiveSession connect and reconnect", () => {
     const s1 = track(new LiveSession("tab-key-ok", { hostId: "h1", target: null }));
     s1.attach(container);
     await flush();
-    expect(askSecret).toHaveBeenNthCalledWith(1, {
-      kind: "passphrase",
-      hostName: "Prod",
-      target: "ops@10.0.0.1:22",
-      wrong: false,
-    });
-    expect(askSecret).toHaveBeenNthCalledWith(2, {
-      kind: "passphrase",
-      hostName: "Prod",
-      target: "ops@10.0.0.1:22",
-      wrong: true,
-    });
+    expect(askSecret).toHaveBeenNthCalledWith(
+      1,
+      {
+        kind: "passphrase",
+        hostName: "Prod",
+        target: "ops@10.0.0.1:22",
+        wrong: false,
+      },
+      "tab-key-ok",
+    );
+    expect(askSecret).toHaveBeenNthCalledWith(
+      2,
+      {
+        kind: "passphrase",
+        hostName: "Prod",
+        target: "ops@10.0.0.1:22",
+        wrong: true,
+      },
+      "tab-key-ok",
+    );
     expect(s1.status).toBe("connected");
 
     mockedApi.ssh_connect
@@ -507,5 +517,22 @@ describe("LiveSession connect and reconnect", () => {
       expect.any(Function),
     );
     expect(getSession(tabId)?.sessionId).toBe("sid-saved");
+  });
+
+  it("cancels tab-tagged secret prompts when a tab disposes", async () => {
+    const reqErr = appError("key_parse", "passphrase required", { key_kind: "passphrase_required" });
+    mockedApi.ssh_connect.mockRejectedValueOnce(reqErr);
+    let resolveSecret!: (v: string | null) => void;
+    askSecret.mockImplementationOnce(() => new Promise((r) => (resolveSecret = r)));
+
+    const s = track(new LiveSession("tab-dispose-secret", { hostId: "h1", target: null }));
+    s.attach(container);
+    await flush();
+    expect(askSecret).toHaveBeenCalledTimes(1);
+
+    await s.dispose();
+    expect(cancelTabPrompts).toHaveBeenCalledWith("tab-dispose-secret");
+    resolveSecret(null);
+    await flush();
   });
 });

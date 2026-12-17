@@ -259,33 +259,46 @@ export function Menu({
   }, [anchor.x, anchor.y, anchor.alignRight, anchor.above]);
   useExitAnimation(ref, !locked);
 
+  const menuRef = useRef({ close, select, items, focus, highlighted, trigger: anchor.trigger, tellOpener, id });
+  menuRef.current = { close, select, items, focus, highlighted, trigger: anchor.trigger, tellOpener, id };
+
   useEffect(() => {
+    if (locked) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
       // The press then moves the focus on from what opened the menu, as it would without the menu.
-      if (ref.current && !ref.current.contains(target) && !anchor.trigger?.contains(target)) close();
+      if (ref.current && !ref.current.contains(target) && !menuRef.current.trigger?.contains(target))
+        menuRef.current.close();
     };
     const onKey = (e: KeyboardEvent) => {
+      const {
+        close: closeMenu,
+        select: selectItem,
+        items: curItems,
+        focus: curFocus,
+        highlighted: curHighlighted,
+        id: menuId,
+      } = menuRef.current;
       // The menu takes every key while it is open, as native menus do. Escape would otherwise also
       // close the sheet the menu opened in and drop the form's edits, and Tab would leave the menu.
       e.preventDefault();
       e.stopPropagation();
       if (e.key === "Escape") {
-        close();
+        closeMenu();
       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-        const idx = items.indexOf(focus);
+        const idx = curItems.indexOf(curFocus);
         const step = idx < 0 ? (e.key === "ArrowDown" ? 0 : -1) : e.key === "ArrowDown" ? idx + 1 : idx - 1;
-        const next = items[(step + items.length) % items.length] ?? -1;
+        const next = curItems[(step + curItems.length) % curItems.length] ?? -1;
         setFocus(next);
-        document.getElementById(`${id}-${next}`)?.scrollIntoView({ block: "nearest" });
+        document.getElementById(`${menuId}-${next}`)?.scrollIntoView({ block: "nearest" });
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-        if (highlighted?.kind !== "choice") return;
-        const at = highlighted.options.findIndex((o) => o.value === highlighted.value);
-        const next = highlighted.options[at + (e.key === "ArrowRight" ? 1 : -1)];
-        if (next) highlighted.onChange(next.value);
+        if (curHighlighted?.kind !== "choice") return;
+        const at = curHighlighted.options.findIndex((o) => o.value === curHighlighted.value);
+        const next = curHighlighted.options[at + (e.key === "ArrowRight" ? 1 : -1)];
+        if (next) curHighlighted.onChange(next.value);
       } else if (e.key === "Enter") {
-        if (!highlighted || !isItem(highlighted)) close();
-        else if (!highlighted.disabled) select(highlighted);
+        if (!curHighlighted || !isItem(curHighlighted)) closeMenu();
+        else if (!curHighlighted.disabled) selectItem(curHighlighted);
       }
     };
     // Text inserted without a key press goes to the caret, which stays in the text field behind the menu.
@@ -295,8 +308,8 @@ export function Menu({
     // Another app took the focus. What opened the menu hears that it lost the focus, and has it again
     // when the app comes back, as it would without the menu.
     const onLeave = () => {
-      tellOpener(null);
-      close();
+      menuRef.current.tellOpener(null);
+      menuRef.current.close();
     };
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
@@ -308,7 +321,7 @@ export function Menu({
       window.removeEventListener("beforeinput", onInput, true);
       window.removeEventListener("blur", onLeave);
     };
-  });
+  }, [locked]);
 
   const leave = (i: number) => () => setFocus((f) => (f === i ? -1 : f));
 
@@ -482,6 +495,9 @@ export function PopupSelect<V>({
   );
 }
 
+/** Visible modals in open order, so Escape acts only on the topmost one (even when it has no `onClose`). */
+const modalStack: symbol[] = [];
+
 export function Modal({
   children,
   onClose,
@@ -497,6 +513,8 @@ export function Modal({
   whileLocked?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const modalIdRef = useRef<symbol | null>(null);
+  modalIdRef.current ??= Symbol("modal");
   const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
@@ -507,6 +525,8 @@ export function Modal({
   closeRef.current = onClose;
   useEffect(() => {
     if (locked) return;
+    const modalId = modalIdRef.current!;
+    modalStack.push(modalId);
     const node = ref.current;
     if (!node?.contains(document.activeElement)) {
       // Skips controls taken out of the tab order, such as the unselected tabs of a tablist.
@@ -518,13 +538,15 @@ export function Modal({
       first?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && closeRef.current) {
-        e.stopPropagation();
-        closeRef.current();
-      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (modalStack[modalStack.length - 1] !== modalId) return;
+      e.stopPropagation();
+      closeRef.current?.();
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      const idx = modalStack.lastIndexOf(modalId);
+      if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
@@ -645,7 +667,10 @@ const useConfirmStore = create<{
 
 export function confirm(options: ConfirmOptions): Promise<boolean> {
   if (useLockStore.getState().locked) return Promise.resolve(false);
-  return new Promise((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  const prev = useConfirmStore.getState().pending;
+  const next = new Promise<boolean>((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  prev?.resolve(false);
+  return next;
 }
 
 export function ConfirmHost() {
@@ -653,6 +678,7 @@ export function ConfirmHost() {
   const pending = useConfirmStore((st) => st.pending);
   if (!pending) return null;
   const done = (ok: boolean) => {
+    if (useConfirmStore.getState().pending !== pending) return;
     useConfirmStore.setState({ pending: null });
     pending.resolve(ok);
   };

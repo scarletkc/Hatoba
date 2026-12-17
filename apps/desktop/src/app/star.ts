@@ -18,7 +18,9 @@ export const useStarPrompt = create<StarPromptState>((set, get) => ({
   load: () => {
     loading ??= api.star_prompt_get().then(
       (prompt) => set({ prompt }),
-      () => {},
+      () => {
+        loading = null;
+      },
     );
     return loading;
   },

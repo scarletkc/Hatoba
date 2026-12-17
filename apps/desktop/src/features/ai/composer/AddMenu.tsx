@@ -48,7 +48,7 @@ export function AddButton({
   onCommand,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff" | "screen">;
   onAddFiles: () => void;
   onCommand: (skill: string | null) => void;
 }) {
@@ -132,7 +132,7 @@ export function McpPopover({
   onClose,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff">;
   anchor: DOMRect;
   onClose: (restoreFocus: boolean) => void;
 }) {
@@ -153,7 +153,7 @@ function McpList({
   onManage,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff">;
   head?: ReactNode;
   onManage: () => void;
 }) {
@@ -332,7 +332,7 @@ function MainView({
   onClose,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff" | "screen">;
   rows: ToolsMenuRow[];
   terminal: boolean;
   onAddFiles: () => void;

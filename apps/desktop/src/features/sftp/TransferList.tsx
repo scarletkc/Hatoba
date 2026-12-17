@@ -1,3 +1,5 @@
+import { memo } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Icon, IconButton } from "@hatoba/ui";
 import { formatBytes, useT } from "@/i18n";
 import { api } from "@/ipc/api";
@@ -5,10 +7,9 @@ import { cx } from "@/lib/cx";
 import { formatProgress, useTransfers, type TransferItem } from "@/session/transfers";
 import s from "./TransferList.module.css";
 
-export function TransferList({ sessionId }: { sessionId: string }) {
+export const TransferList = memo(function TransferList({ sessionId }: { sessionId: string }) {
   const t = useT();
-  const all = useTransfers((st) => st.items);
-  const items = all.filter((i) => i.session_id === sessionId);
+  const items = useTransfers(useShallow((st) => st.items.filter((i) => i.session_id === sessionId)));
   if (items.length === 0) return null;
   return (
     <div className={s.section}>
@@ -18,7 +19,7 @@ export function TransferList({ sessionId }: { sessionId: string }) {
       ))}
     </div>
   );
-}
+});
 
 function TransferRow({ item }: { item: TransferItem }) {
   const t = useT();

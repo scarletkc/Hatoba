@@ -77,10 +77,16 @@ export const useTabs = create<TabsState>((set, get) => ({
       tabs: s.tabs.map((t) => (t.id === id && !t.local && !t.telnet ? { ...t, hostId, target: null, title } : t)),
     })),
   update: (id, patch) =>
-    set((s) => ({
-      tabs: s.tabs.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-      connectedOnce: s.connectedOnce || patch.status === "connected",
-    })),
+    set((s) => {
+      const i = s.tabs.findIndex((t) => t.id === id);
+      if (i < 0) return s;
+      const cur = s.tabs[i];
+      const changed = (Object.keys(patch) as (keyof TabPatch)[]).some((k) => patch[k] !== cur[k]);
+      const connectedOnce = s.connectedOnce || patch.status === "connected";
+      if (!changed && connectedOnce === s.connectedOnce) return s;
+      const tabs = changed ? s.tabs.map((t, idx) => (idx === i ? { ...t, ...patch } : t)) : s.tabs;
+      return { tabs, connectedOnce };
+    }),
   cycle: (direction) => {
     const { tabs, active } = get();
     const order = ["home", ...tabs.map((t) => t.id)];

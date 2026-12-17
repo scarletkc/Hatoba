@@ -102,6 +102,24 @@ interface AppState {
 }
 
 let vaultReads = 0;
+let prefsSeq = 0;
+let prefsInFlight = 0;
+let committedPrefs: LocalPrefs | null = null;
+let zoomSeq = 0;
+let pendingZoomTarget: number | null = null;
+
+/** The zoom level currently requested (including an in-flight `window_zoom`), or the applied zoom. */
+export function currentZoomTarget(): number {
+  return pendingZoomTarget ?? useApp.getState().zoom.zoom;
+}
+
+/** Applies a backend-pushed `window://zoom` update and keeps the pending target in sync. */
+export function applyExternalZoom(zoom: ZoomView) {
+  zoomSeq++;
+  pendingZoomTarget = null;
+  useApp.setState({ zoom });
+  applyZoom(zoom.zoom);
+}
 
 export const useApp = create<AppState>((set, get) => ({
   phase: "boot",
@@ -130,16 +148,40 @@ export const useApp = create<AppState>((set, get) => ({
 
   navigate: (page) => set({ page }),
   setPrefs: async (prefs) => {
+    if (prefsInFlight === 0) committedPrefs = get().prefs;
+    const mine = ++prefsSeq;
+    prefsInFlight++;
     set({ prefs });
     applyPrefs(prefs);
-    await api.prefs_save(prefs);
+    try {
+      await api.prefs_save(prefs);
+      committedPrefs = prefs;
+    } catch (e) {
+      if (mine === prefsSeq && committedPrefs) {
+        set({ prefs: committedPrefs });
+        applyPrefs(committedPrefs);
+      }
+      throw e;
+    } finally {
+      prefsInFlight--;
+      if (prefsInFlight === 0) committedPrefs = null;
+    }
   },
   setZoom: async (percent) => {
-    const zoom = await api.window_zoom(percent);
-    set({ zoom });
-    applyZoom(zoom.zoom);
-    if (zoom.zoom !== get().prefs.ui_zoom) await get().setPrefs({ ...get().prefs, ui_zoom: zoom.zoom });
-    return zoom;
+    const mine = ++zoomSeq;
+    pendingZoomTarget = percent;
+    try {
+      const zoom = await api.window_zoom(percent);
+      if (mine !== zoomSeq) return get().zoom;
+      pendingZoomTarget = null;
+      set({ zoom });
+      applyZoom(zoom.zoom);
+      if (zoom.zoom !== get().prefs.ui_zoom) await get().setPrefs({ ...get().prefs, ui_zoom: zoom.zoom });
+      return zoom;
+    } catch (e) {
+      if (mine === zoomSeq) pendingZoomTarget = null;
+      throw e;
+    }
   },
   refreshVault: async () => {
     // Status reads run off the main thread and can finish out of order; keep the latest one asked for.
@@ -164,7 +206,10 @@ export function resolveLocale(prefs: LocalPrefs): Locale {
   return prefs.language === "system" ? detectLocale() : prefs.language;
 }
 
-const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const darkQuery =
+  typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
 
 export function applyPrefs(prefs: LocalPrefs) {
   const root = document.documentElement;

@@ -1,6 +1,7 @@
 import { hostById, useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import type { AppError, HostView, QuickTarget, SshErrorKind } from "@/ipc/types";
+import { hostPort } from "@/lib/address";
 
 const SSH_CODES: Record<SshErrorKind, string> = {
   dns: "ENOTFOUND",
@@ -49,7 +50,7 @@ export function diagnosticsText(
   const proxy = proxyLine(saved);
   const lines = [
     "Hatoba connection diagnostics",
-    `Host: ${saved?.name ?? fallbackName}${host ? ` (${host.address}:${host.port})` : ""}`,
+    `Host: ${saved?.name ?? fallbackName}${host ? ` (${hostPort(host.address, host.port)})` : ""}`,
     host && `User: ${host.username}`,
     host && `Auth: ${saved ? saved.auth_kind : "quick connect (agent, then password or keyboard-interactive)"}`,
     jump && `Jump host: ${jump}`,
@@ -78,5 +79,5 @@ function proxyLine(host: HostView | undefined): string | null {
   if (!id) return null;
   const p = useVaultData.getState().proxies.find((x) => x.id === id);
   const via = mode === "proxy" ? "" : " (device default)";
-  return p ? `${p.kind} ${p.address}:${p.port}${via}` : `deleted${via}`;
+  return p ? `${p.kind} ${hostPort(p.address, p.port)}${via}` : `deleted${via}`;
 }

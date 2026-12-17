@@ -1,4 +1,4 @@
-import { formatTelnetTarget } from "@/session/quickConnect";
+import { formatTarget, formatTelnetTarget } from "@/session/quickConnect";
 import { isTelnetHost, type AnyHostView } from "@/ipc/types";
 import type { ShellDialect } from "../rules/commandRules";
 
@@ -13,6 +13,6 @@ export function hostInfo(host: AnyHostView | undefined): HostInfo | null {
   if (!host) return null;
   return {
     name: host.name,
-    target: isTelnetHost(host) ? `telnet ${formatTelnetTarget(host)}` : `${host.username}@${host.address}:${host.port}`,
+    target: isTelnetHost(host) ? `telnet ${formatTelnetTarget(host)}` : formatTarget(host),
   };
 }

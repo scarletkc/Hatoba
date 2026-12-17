@@ -145,7 +145,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     : telnet
       ? telnetTarget && `telnet ${formatTelnetTarget(telnetTarget)}`
       : host
-        ? `${host.username}@${host.address}:${host.port}`
+        ? formatTarget(host)
         : tab.target
           ? formatTarget(tab.target)
           : null;

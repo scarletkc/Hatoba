@@ -38,6 +38,7 @@ import { OsIcon } from "@/lib/OsIcon";
 import { isMac } from "@/lib/platform";
 import { forwardFailure, runningForward, useConnections } from "@/session/connections";
 import { dropForwardRule, putForwardRule, startForward, stopForward, useForwardRules } from "@/session/forwards";
+import { formatTarget } from "@/session/quickConnect";
 import { ForwardDialog } from "./ForwardDialog";
 import s from "./ForwardsPage.module.css";
 
@@ -344,7 +345,7 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
               key={host.id}
               ref={host.id === hostId ? focused : undefined}
               role="group"
-              aria-label={`${host.name}, ${hostTarget(host)}`}
+              aria-label={`${host.name}, ${formatTarget(host)}`}
               className={s.hostGroup}
             >
               <HostRow host={host} connected={connections.some((c) => c.host_id === host.id)} />
@@ -379,8 +380,6 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
   );
 }
 
-const hostTarget = (host: HostView) => (host.username ? `${host.username}@` : "") + hostPort(host.address, host.port);
-
 /**
  * Hidden from a screen reader, which hears the name and address as the group's label: a listbox's
  * group holds only options.
@@ -390,7 +389,7 @@ function HostRow({ host, connected }: { host: HostView; connected: boolean }) {
     <div className={s.hostRow} aria-hidden>
       <OsIcon os={host.os} badge={connected ? "var(--green)" : "var(--fg3)"} />
       <span className={s.hostName}>{host.name}</span>
-      <span className={s.hostTarget}>{hostTarget(host)}</span>
+      <span className={s.hostTarget}>{formatTarget(host)}</span>
     </div>
   );
 }

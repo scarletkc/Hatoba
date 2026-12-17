@@ -93,6 +93,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
   const groups = useVaultData((st) => st.groups);
   const tagList = useVaultData((st) => st.tags);
   const tabs = useTabs((st) => st.tabs);
+  const activeHome = useTabs((st) => st.active === "home");
   const recents = useRecentTargets((st) => st.targets);
   const { selection, favorites, tags: pickedTags, select, setFavorites, setTags, clearFilters } = useHostsUi();
   const view = prefs.hosts_view;
@@ -151,7 +152,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     [filtered, listSort, t.locale, pending],
   );
   // Dashboard mode probes first hops itself and never reads `probe`.
-  const probe = useHostProbe(base, hostProbe && !stats);
+  const probe = useHostProbe(base, hostProbe && !stats && activeHome);
   const index = useMemo(() => buildHostIndex(base), [base]);
   // `user@host` and `ssh …` input is also a target to connect to, and so is `telnet host [port]`. The
   // list is then filtered by its destination, without the syntax around it.
@@ -438,6 +439,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     const ids = shown.map((h) => h.id);
     const order = moveHosts(ids, hostIds, moving, before);
     if (order.every((id, i) => id === ids[i])) return;
+    const prevSort = sort;
     setArranged({ hosts: allHosts, order });
     if (sort !== "custom") setSort("custom");
     api
@@ -445,6 +447,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
       .then(() => useVaultData.getState().reload())
       .catch((e: unknown) => {
         setArranged(null);
+        if (prevSort !== "custom" && useApp.getState().prefs.hosts_sort === "custom") setSort(prevSort);
         fail(e);
       });
   };

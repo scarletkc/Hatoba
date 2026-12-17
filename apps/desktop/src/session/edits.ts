@@ -11,7 +11,7 @@ interface EditsState {
   /** Conflicts whose question the user put off; one asks again once it is resolved and comes back. */
   deferred: Record<string, true>;
   handle(event: RemoteEditEvent): void;
-  load(list: RemoteEditView[]): void;
+  load(list: RemoteEditView[], skip?: ReadonlySet<string>): void;
   defer(editId: string, deferred: boolean): void;
 }
 
@@ -26,7 +26,18 @@ export const useEdits = create<EditsState>((set) => ({
       const keep = edit?.state === "conflict" && s.deferred[edit_id];
       return { items: edit ? { ...items, [edit_id]: edit } : items, deferred: keep ? s.deferred : deferred };
     }),
-  load: (list) => set({ items: Object.fromEntries(list.map((e) => [e.edit_id, e])) }),
+  load: (list, skip) =>
+    set((s) => {
+      if (!skip || skip.size === 0) return { items: Object.fromEntries(list.map((e) => [e.edit_id, e])) };
+      const items: Record<string, RemoteEditView> = {};
+      for (const e of list) {
+        if (!skip.has(e.edit_id)) items[e.edit_id] = e;
+      }
+      for (const id of skip) {
+        if (id in s.items) items[id] = s.items[id];
+      }
+      return { items };
+    }),
   defer: (editId, deferred) =>
     set((s) => {
       const { [editId]: _put, ...rest } = s.deferred;

@@ -21,6 +21,7 @@ import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { ForwardKind, ForwardView } from "@/ipc/types";
+import { formatTarget } from "@/session/quickConnect";
 import s from "./ForwardDialog.module.css";
 
 type FieldKey = "name" | "host_id" | "bind_address" | "bind_port" | "dest_host" | "dest_port";
@@ -77,7 +78,7 @@ export function ForwardDialog({
         .map((h) => ({
           value: h.id,
           label: h.name,
-          hint: `${h.username ? `${h.username}@` : ""}${h.address}:${h.port}`,
+          hint: formatTarget(h),
         })),
     [hosts],
   );

@@ -595,4 +595,71 @@ describe("SessionSuggestions ghost text while echoing", () => {
     h.flushFrame();
     expect(h.suggest.current).toEqual({ rest: after, x: x + widthOf(ch), y: 0 });
   });
+
+  it("skips scheduling and computing while the tab is inactive, and recomputes on activation", () => {
+    let active = false;
+    const owner = { key: "tab:inactive-test", saved: false };
+    addToHistory(owner, "git status");
+    let buffer: SuggestBuffer = {
+      type: "normal",
+      baseY: 0,
+      viewportY: 0,
+      cursorX: 2,
+      cursorY: 0,
+      getLine: (y) => (y === 0 ? makeLine("$ ", 40) : undefined),
+    };
+    const term = {
+      cols: 40,
+      rows: 24,
+      modes: { applicationCursorKeysMode: false },
+      buffer: {
+        get active() {
+          return buffer;
+        },
+      },
+      focus: vi.fn(),
+    } as unknown as Terminal;
+    const rafQueue: FrameRequestCallback[] = [];
+    const rafSpy = vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation((cb) => {
+      rafQueue.push(cb);
+      return rafQueue.length;
+    });
+    const cafSpy = vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation(() => {});
+    const suggest = new SessionSuggestions({
+      tabId: "inactive-test",
+      term,
+      history: () => owner,
+      isConnected: () => true,
+      isOpened: () => true,
+      isDisposed: () => false,
+      isActive: () => active,
+      isSsh: () => false,
+      sessionId: () => "sid-inactive",
+      write: () => {},
+    });
+    cleanup = () => {
+      suggest.dispose();
+      forgetHistory();
+      rafSpy.mockRestore();
+      cafSpy.mockRestore();
+    };
+
+    suggest.onInput("git");
+    buffer = { ...buffer, cursorX: 5, getLine: (y) => (y === 0 ? makeLine("$ git", 40) : undefined) };
+    suggest.onWriteParsed();
+    expect(rafQueue).toHaveLength(0);
+    expect(suggest.current).toBeNull();
+
+    active = true;
+    suggest.onActiveChange(true);
+    expect(rafQueue).toHaveLength(1);
+    rafQueue.shift()!(0);
+    expect(suggest.current).toEqual({ rest: " status", x: 5, y: 0 });
+
+    suggest.schedule();
+    expect(rafQueue).toHaveLength(1);
+    active = false;
+    suggest.onActiveChange(false);
+    expect(cafSpy).toHaveBeenCalled();
+  });
 });

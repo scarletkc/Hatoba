@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StarPrompt } from "@/ipc/types";
 
-const backend = vi.hoisted(() => ({ gets: 0, dones: 0, stored: null as StarPrompt | null }));
+const backend = vi.hoisted(() => ({ gets: 0, dones: 0, failOnce: false, stored: null as StarPrompt | null }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
     star_prompt_get: async () => {
       backend.gets++;
+      if (backend.failOnce) {
+        backend.failOnce = false;
+        throw new Error("busy");
+      }
       return { ...backend.stored! };
     },
     star_prompt_done: async () => {
@@ -29,6 +33,7 @@ async function load() {
 beforeEach(() => {
   backend.gets = 0;
   backend.dones = 0;
+  backend.failOnce = false;
   backend.stored = waiting(0);
 });
 
@@ -58,6 +63,17 @@ describe("star prompt store", () => {
     await Promise.all([useStarPrompt.getState().load(), useStarPrompt.getState().load()]);
     await useStarPrompt.getState().load();
     expect(backend.gets).toBe(1);
+    expect(useStarPrompt.getState().prompt).toEqual(waiting(DAY));
+  });
+
+  it("retries loading after a failed attempt", async () => {
+    const { useStarPrompt } = await load();
+    backend.failOnce = true;
+    backend.stored = waiting(DAY);
+    await useStarPrompt.getState().load();
+    expect(useStarPrompt.getState().prompt).toBeNull();
+    await useStarPrompt.getState().load();
+    expect(backend.gets).toBe(2);
     expect(useStarPrompt.getState().prompt).toEqual(waiting(DAY));
   });
 
@@ -98,7 +114,7 @@ describe("useStarPromptDue", () => {
   });
 });
 
-describe("connectedOnce", () => {
+describe("connectedOnce and tab updates", () => {
   it("stays set after the connected tab closes", async () => {
     const { useTabs } = await load();
     const id = useTabs.getState().openSession({ hostId: "h1", target: null }, "web-1");
@@ -107,5 +123,16 @@ describe("connectedOnce", () => {
     useTabs.getState().update(id, { status: "connected", sessionId: "s1" });
     useTabs.getState().closeTab(id);
     expect(useTabs.getState().connectedOnce).toBe(true);
+  });
+
+  it("keeps the tabs array reference when update() changes nothing or the tab is missing", async () => {
+    const { useTabs } = await load();
+    const id = useTabs.getState().openSession({ hostId: "h1", target: null }, "web-1");
+    const before = useTabs.getState().tabs;
+    useTabs.getState().update(id, { status: "connecting", sessionId: null });
+    expect(useTabs.getState().tabs).toBe(before);
+    useTabs.getState().update("missing-tab", { status: "connected" });
+    expect(useTabs.getState().tabs).toBe(before);
+    expect(useTabs.getState().connectedOnce).toBe(false);
   });
 });

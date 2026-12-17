@@ -14,6 +14,7 @@ import { formatBytes, formatMessageTime, useT } from "@/i18n";
 import type { GroupView, HostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { OsIcon } from "@/lib/OsIcon";
+import { formatTarget } from "@/session/quickConnect";
 import { dashboardSwitch, openTerminal, retryHost } from "./actions";
 import { statusColor, statusText } from "./status";
 import { isStale, memPercent, readingGapMs, mountPercent, pastThreshold, rootPercent } from "./logic";
@@ -60,7 +61,7 @@ export function HostDetail({
   const now = Date.now();
   const stale = shown && isStale(readout, now, interval);
   const status = statusText(t, readout);
-  const target = `${host.username ? `${host.username}@` : ""}${host.address}:${host.port}`;
+  const target = formatTarget(host);
   const gap = readingGapMs(interval);
   const times = history.map((r) => r.at);
   const phase = readout?.phase;

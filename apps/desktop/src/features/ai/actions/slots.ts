@@ -86,6 +86,8 @@ export function clearBackground(id: string) {
 
 function dropBackground(id: string) {
   lastChange.delete(id);
+  reloadSeq.delete(id);
+  reloadInFlight.delete(id);
   useAi.setState((st) => {
     const slots = { ...st.slots };
     const background = { ...st.background };
@@ -111,6 +113,7 @@ function resetToNewDraft(slotId: string) {
 }
 
 export function clearSlot(slotId: string) {
+  invalidateReload(slotId);
   const id = getSlot(slotId).conversationId;
   if (id) dropDraft(id);
   if (inBackground(slotId)) dropBackground(slotId);
@@ -125,32 +128,85 @@ export function newConversation(slotId: string) {
 
 export const remoteStops = new Set<string>();
 
+const reloadSeq = new Map<string, number>();
+const reloadInFlight = new Set<string>();
+
+export function isReloadingSlot(slotId: string): boolean {
+  return reloadInFlight.has(slotId);
+}
+
+function invalidateReload(slotId: string) {
+  reloadSeq.set(slotId, (reloadSeq.get(slotId) ?? 0) + 1);
+  reloadInFlight.delete(slotId);
+}
+
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false;
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  const keys = Object.keys(ao);
+  if (keys.length !== Object.keys(bo).length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const k = keys[i];
+    if (!Object.prototype.hasOwnProperty.call(bo, k) || !deepEqual(ao[k], bo[k])) return false;
+  }
+  return true;
+}
+
+function reuseByKey<T>(prev: T[], next: T[], keyOf: (item: T) => string): T[] {
+  if (prev.length === 0) return next.length === 0 ? prev : next;
+  const old = new Map(prev.map((item) => [keyOf(item), item]));
+  let same = prev.length === next.length;
+  const merged = next.map((item, i) => {
+    const before = old.get(keyOf(item));
+    if (before && deepEqual(before, item)) {
+      if (prev[i] !== before) same = false;
+      return before;
+    }
+    same = false;
+    return item;
+  });
+  return same ? prev : merged;
+}
+
 export async function reloadSlot(slotId: string) {
   const id = getSlot(slotId).conversationId;
   if (!id) return;
+  const mine = (reloadSeq.get(slotId) ?? 0) + 1;
+  reloadSeq.set(slotId, mine);
+  reloadInFlight.add(slotId);
   try {
     const detail = await api.ai_conversation_get(id);
-    if (getSlot(slotId).conversationId !== id) return;
+    if (reloadSeq.get(slotId) !== mine || getSlot(slotId).conversationId !== id) return;
     // A turn an earlier page started ended on its own, and nothing tells how, so its queued message goes back.
     // A poll that sees the end of one the user is stopping leaves it to the stop, which sends it.
     const remoteEnded = getSlot(slotId).remoteRunning && !detail.running && !remoteStops.has(id);
     patchSlot(slotId, (s) => ({
-      conversation: detail.conversation,
-      entries: s.turn ? s.entries : detail.entries,
-      fileChanges: detail.file_changes,
+      conversation: deepEqual(s.conversation, detail.conversation) ? s.conversation : detail.conversation,
+      entries: s.turn ? s.entries : reuseByKey(s.entries, detail.entries, (e) => e.entry_id),
+      fileChanges: reuseByKey(s.fileChanges, detail.file_changes, (c) => `${c.response_id}:${c.tool_call_id}`),
       loading: false,
       loadFailed: false,
       remoteRunning: detail.running && !runners.has(slotId),
     }));
     if (remoteEnded) giveBackQueued(slotId);
   } catch (e) {
-    if (getSlot(slotId).conversationId !== id) return;
+    if (reloadSeq.get(slotId) !== mine || getSlot(slotId).conversationId !== id) return;
     if (toAppError(e).code === "not_found") {
       giveBackQueued(slotId);
       clearSlot(slotId);
       return;
     }
     patchSlot(slotId, { loading: false, loadFailed: true });
+  } finally {
+    if (reloadSeq.get(slotId) === mine) reloadInFlight.delete(slotId);
   }
 }
 
@@ -175,6 +231,8 @@ export function conversationBusy(id: string): boolean {
 function moveSlot(from: string, to: string) {
   noteChange(from);
   noteChange(to);
+  invalidateReload(from);
+  invalidateReload(to);
   const source = getSlot(from);
   const runner = runners.get(from);
   setSlot(to, source);
@@ -266,6 +324,7 @@ export function continueHomeConversation(tabId: string): boolean {
 }
 
 export function detachSlot(slotId: string) {
+  invalidateReload(slotId);
   stopSideQuestion(slotId);
   const current = getSlot(slotId);
   if (current.conversationId) saveDraft(current.conversationId, current);
@@ -273,6 +332,7 @@ export function detachSlot(slotId: string) {
   stopSlot(slotId);
   setSlot(slotId, null);
   lastChange.delete(slotId);
+  reloadSeq.delete(slotId);
   for (const [id, tab] of Object.entries(useAi.getState().background)) {
     if (tab !== slotId) continue;
     const bg = getSlot(id);
@@ -297,7 +357,10 @@ export function resetForLock() {
   for (const runner of [...runners.values()]) runner.dispose();
   runners.clear();
   resetAllowances();
-  for (const id of Object.keys(useAi.getState().slots)) giveBackQueued(id);
+  for (const id of Object.keys(useAi.getState().slots)) {
+    invalidateReload(id);
+    giveBackQueued(id);
+  }
   useAi.setState((st) => ({
     history: null,
     slots: Object.fromEntries(

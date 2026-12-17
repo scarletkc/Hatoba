@@ -14,6 +14,7 @@ vi.mock("@/ipc/api", async (importActual) => {
   };
 });
 
+import { useApp } from "@/app/store";
 import { PROBE_INTERVAL_MS, PROBE_LIMIT, useHostProbe } from "./useHostProbe";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,6 +54,8 @@ describe("useHostProbe", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     hostsProbe.mockReset();
+    useApp.setState({ phase: "unlocked" });
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -62,6 +65,7 @@ describe("useHostProbe", () => {
     act(() => root.unmount());
     host.remove();
     vi.useRealTimers();
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
   });
 
   it("probes up to PROBE_LIMIT hosts immediately, repeats on interval, and ignores errors", async () => {
@@ -97,7 +101,7 @@ describe("useHostProbe", () => {
     expect(latest["h-000"]).toBe(false);
   });
 
-  it("does not probe when disabled or empty", async () => {
+  it("does not probe when disabled, locked, empty, or hidden and resumes on visibilitychange", async () => {
     function Probe({ list, enabled }: { list: HostView[]; enabled: boolean }) {
       useHostProbe(list, enabled);
       return null;
@@ -109,6 +113,64 @@ describe("useHostProbe", () => {
     await act(async () => {
       root.render(<Probe list={[]} enabled />);
     });
+    await act(async () => {
+      useApp.setState({ phase: "locked" });
+      root.render(<Probe list={[makeHost("h1")]} enabled />);
+    });
     expect(hostsProbe).not.toHaveBeenCalled();
+
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    await act(async () => {
+      useApp.setState({ phase: "unlocked" });
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 2);
+    });
+    expect(hostsProbe).not.toHaveBeenCalled();
+
+    hostsProbe.mockResolvedValue([{ id: "h1", online: true }]);
+    Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    expect(hostsProbe).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not overlap slow probes and prunes removed host ids", async () => {
+    let latest: Record<string, boolean> = {};
+    function Probe({ list, enabled }: { list: HostView[]; enabled: boolean }) {
+      latest = useHostProbe(list, enabled);
+      return null;
+    }
+
+    let resolveFirst!: (v: { id: string; online: boolean }[]) => void;
+    hostsProbe.mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)));
+
+    await act(async () => {
+      root.render(<Probe list={[makeHost("h1"), makeHost("h2")]} enabled />);
+    });
+    expect(hostsProbe).toHaveBeenCalledTimes(1);
+
+    // Even after 2 intervals pass, a still-running probe does not overlap.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PROBE_INTERVAL_MS * 2);
+    });
+    expect(hostsProbe).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveFirst([
+        { id: "h1", online: true },
+        { id: "h2", online: false },
+      ]);
+    });
+    expect(latest).toEqual({ h1: true, h2: false });
+
+    // Removing h2 prunes it from probe state on the next probe.
+    hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
+    await act(async () => {
+      root.render(<Probe list={[makeHost("h1")]} enabled />);
+    });
+    expect(latest).toEqual({ h1: true });
+    expect("h2" in latest).toBe(false);
   });
 });

@@ -32,6 +32,7 @@ import { api, appError } from "@/ipc/api";
 import type { AuthKind, HostInput, HostView, ProxyMode, QuickTarget } from "@/ipc/types";
 import { proxySummary } from "@/features/settings/proxyLogic";
 import { cx } from "@/lib/cx";
+import { formatTarget } from "@/session/quickConnect";
 import { ENV_FOCUS_ID, EnvVarsSection } from "./EnvVarsSection";
 import { ProtocolRow } from "./ProtocolRow";
 import { useHostsUi } from "./ui";
@@ -297,7 +298,7 @@ export function HostEditPage({
         .map((h) => ({
           value: h.id,
           label: h.name,
-          hint: `${h.username ? `${h.username}@` : ""}${h.address}:${h.port}`,
+          hint: formatTarget(h),
         })),
     ],
     [hosts, hostId, t],

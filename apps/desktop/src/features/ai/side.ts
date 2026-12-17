@@ -39,7 +39,7 @@ export function sideRunning(q: SideQuestion | null | undefined): boolean {
   return !!q && (q.phase === "waiting" || q.phase === "thinking" || q.phase === "streaming");
 }
 
-export function canAskSide(slot: Slot, text: string): boolean {
+export function canAskSide(slot: Pick<Slot, "conversationId" | "compacting" | "loading">, text: string): boolean {
   return !!slot.conversationId && !slot.compacting && !slot.loading && !!text.trim();
 }
 
