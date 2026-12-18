@@ -829,7 +829,15 @@ export class LiveSession {
     signal?: AbortSignal,
   ) {
     const last = this.writeQueue[this.writeQueue.length - 1];
-    if (this.writing && last?.kind === "text" && last.sid === sid && !signal && !last.signal) {
+    // Never merge past a trailing Escape: Telnet's line editor reads ESC+char in one chunk as Alt.
+    if (
+      this.writing &&
+      last?.kind === "text" &&
+      last.sid === sid &&
+      !signal &&
+      !last.signal &&
+      !last.data.endsWith("\x1b")
+    ) {
       last.data += data;
       if (waiter) last.waiters.push(waiter);
     } else {

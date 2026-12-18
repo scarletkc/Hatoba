@@ -843,6 +843,31 @@ describe("FIFO write queue, outputDecoder reset, and option diffing", () => {
     expect(sent).toEqual(["in-flight", "user-queued"]);
   });
 
+  it("does not coalesce a standalone Escape with the next keystroke during a backlog", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: string[] = [];
+    writeText.mockImplementation((_sid: string, data: string) => {
+      sent.push(data);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    session.sessionId = "telnet-esc";
+    session.status = "connected";
+
+    onData("busy");
+    onData("\x1b");
+    onData("a");
+    onData("b");
+
+    while (resolvers.length > 0) {
+      resolvers.shift()!();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(sent).toEqual(["busy", "\x1b", "ab"]);
+  });
+
   it("resets outputDecoder on reconnect so truncated UTF-8 bytes do not corrupt the new session", async () => {
     const frames: Array<(frame: Uint8Array) => void> = [];
     localOpen.mockImplementation(async (_id, _size, onFrame: (f: Uint8Array) => void) => {
