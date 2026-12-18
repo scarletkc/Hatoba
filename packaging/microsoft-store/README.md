@@ -11,7 +11,7 @@ These fields are the same in every language:
 | Field | Value |
 |---|---|
 | Product name | Hatoba |
-| What's new in this version | Empty, so that an update changes only the package URL |
+| What's new in this version | Empty, so that a release needs no text written for the Store |
 | Additional system requirements | Empty |
 | Copyright and trademark info | Copyright © 2026 ScarletKc |
 | Developed by | ScarletKc |
@@ -34,9 +34,13 @@ python packaging/microsoft-store/render.py
 
 It needs Playwright's Chromium and `pnpm install`, like the social preview in [`scripts/media`](../../scripts/media/README.md), which also makes the screenshots.
 
+## Update the Store
+
+Each stable release brings the Store's listing to these files, and so does a run of the Microsoft Store workflow by hand between releases: [Microsoft Store](../../docs/releasing.md#microsoft-store) describes both. [`submit.py`](submit.py) does it through the Store's submission API: it compares the draft submission with the text and images here, writes what differs, and submits the draft. Its tests run with those of `build.py`, below.
+
 ## Import into Partner Center
 
-`build.py` puts all four listings into one folder that Partner Center imports. It needs only Python 3:
+A submission made by hand, as the first one is, imports the listings from a folder that `build.py` builds. It needs only Python 3:
 
 ```sh
 python packaging/microsoft-store/build.py

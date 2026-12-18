@@ -308,9 +308,9 @@ jobs:
       id-token: write
     uses: ./.github/workflows/site.yml
 
-  # Each stable release updates the winget and AUR packages, while Scoop's Extras bucket finds the
-  # release by itself. Prereleases are not submitted. A failure here leaves the published release as
-  # it is; docs/releasing.md describes the setup and how to retry.
+  # Each stable release updates the winget, AUR and npm packages and the Microsoft Store, while
+  # Scoop's Extras bucket finds the release by itself. Prereleases are not submitted. A failure here
+  # leaves the published release as it is; docs/releasing.md describes the setup and how to retry.
   winget:
     name: winget
     needs: [preflight, publish]
@@ -408,3 +408,17 @@ jobs:
           fi
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
+
+  # Brings the Microsoft Store to the release: its package, and the text and images of its listing.
+  store:
+    name: Microsoft Store
+    needs: [preflight, publish]
+    # Runs once the repository variable MSSTORE_PUBLISH is true, when the packages environment has
+    # the settings of the Store's submission API.
+    if: needs.preflight.outputs.prerelease == 'false' && vars.MSSTORE_PUBLISH == 'true'
+    uses: ./.github/workflows/microsoft-store.yml
+    with:
+      tag: ${{ needs.preflight.outputs.tag }}
+      mode: submit
+    # The secrets of the packages environment reach the called workflow's job only when inherited.
+    secrets: inherit
