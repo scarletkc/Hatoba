@@ -48,7 +48,7 @@ a color swatch or a row of a list.
 | A dialog with its own actions | `Dialog` |
 | Progress or the result of a step on the screen | `StatusLine` |
 | A short hint, warning or error under a control | `HintText`, `WarningText`, `ErrorText` |
-| A short note about an action that has no place on screen to show it, such as a failed copy | `toast()` |
+| A short note about an action that has no place on screen to show it, such as a failed copy | `toast()`, with an `action` for one link it offers, such as release notes |
 | A note that stays on a step or in a dialog | `Callout` |
 | A state or label on a row | `Chip` |
 | A small label beside a name, such as Default | `Badge` |

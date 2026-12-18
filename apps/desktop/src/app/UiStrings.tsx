@@ -10,6 +10,7 @@ export function AppUiStrings({ children }: { children: ReactNode }) {
       hide: t("field.hide"),
       removeTag: (name) => t("field.removeTag", { name }),
       cancel: t("btn.cancel"),
+      close: t("btn.close"),
     }),
     [t],
   );

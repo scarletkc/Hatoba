@@ -265,6 +265,14 @@ pub struct AvailableUpdate {
     pub release_url: String,
 }
 
+/// The version this launch upgraded to, the first time it runs.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+pub struct UpgradeNotice {
+    pub version: String,
+    /// The GitHub release of `version`, even when a newer one is out.
+    pub release_url: String,
+}
+
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum UpdateProgress {

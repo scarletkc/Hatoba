@@ -2,7 +2,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appError } from "@/ipc/api";
-import type { AvailableUpdate, PackageManager, UpdateCheck, UpdateProgress } from "@/ipc/types";
+import type { AvailableUpdate, PackageManager, UpdateCheck, UpdateProgress, UpgradeNotice } from "@/ipc/types";
 
 const backend = vi.hoisted(() => ({
   calls: 0,
@@ -15,6 +15,10 @@ const backend = vi.hoisted(() => ({
   autoInstall: false,
   canInstallOnQuit: true,
   manager: null as PackageManager | null,
+  upgrades: 0,
+  upgrade: null as UpgradeNotice | null,
+  toasts: [] as { text: string; action?: { label: string; onClick: () => void } }[],
+  opened: [] as string[],
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -32,6 +36,22 @@ vi.mock("@/ipc/api", async (importActual) => ({
       backend.downloads++;
       return backend.download!(onProgress);
     },
+    update_take_upgrade: () => {
+      backend.upgrades++;
+      return Promise.resolve(backend.upgrade);
+    },
+  },
+}));
+
+vi.mock("@hatoba/ui", () => ({
+  toast: (text: string, _tone: string, options: { action?: { label: string; onClick: () => void } }) =>
+    backend.toasts.push({ text, action: options.action }),
+}));
+
+vi.mock("@/lib/external", () => ({
+  openExternal: (url: string) => {
+    backend.opened.push(url);
+    return Promise.resolve();
   },
 }));
 
@@ -373,5 +393,37 @@ describe("startAutoCheck", () => {
     void useUpdate.getState().installUpdate();
     await pass(48 * HOUR);
     expect(backend.calls).toBe(1);
+  });
+});
+
+describe("announceUpgrade", () => {
+  beforeEach(() => {
+    backend.upgrades = 0;
+    backend.toasts = [];
+    backend.opened = [];
+  });
+
+  it("links the release that now runs, once per launch", async () => {
+    const { announceUpgrade } = await load();
+    backend.upgrade = {
+      version: "0.10.0",
+      release_url: "https://github.com/scarletkc/Hatoba/releases/tag/v0.10.0",
+    };
+    announceUpgrade();
+    announceUpgrade();
+    await vi.waitFor(() => expect(backend.toasts).toHaveLength(1));
+    expect(backend.upgrades).toBe(1);
+    expect(backend.toasts[0].text).toContain("0.10.0");
+    backend.toasts[0].action!.onClick();
+    expect(backend.opened).toEqual(["https://github.com/scarletkc/Hatoba/releases/tag/v0.10.0"]);
+  });
+
+  it("says nothing when the backend has nothing to announce", async () => {
+    const { announceUpgrade } = await load();
+    backend.upgrade = null;
+    announceUpgrade();
+    await vi.waitFor(() => expect(backend.upgrades).toBe(1));
+    await Promise.resolve();
+    expect(backend.toasts).toEqual([]);
   });
 });
