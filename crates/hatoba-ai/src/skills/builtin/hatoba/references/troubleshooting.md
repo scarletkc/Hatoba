@@ -10,10 +10,12 @@ When importing a key, or connecting with one:
 - "This key is protected by a passphrase. Enter it to continue."
 - "Incorrect passphrase for this key."
 - "Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported."
+- "Keys on a hardware security key can’t be imported. Add this key to your SSH agent, then set the host’s method to SSH Agent."
 - "The private key is invalid or damaged."
 - "This private key can’t be read."
 
 - Supported formats are OpenSSH, PEM and PuTTY (.ppk); supported algorithms are Ed25519, ECDSA, RSA and the ML-DSA hybrids MLDSA44-Ed25519 and MLDSA87-P384 (for example, DSA keys are not).
+- A key on a hardware security key (FIDO2: `ed25519-sk` or `ecdsa-sk`) works only through an SSH agent that supports security keys. Add the key to the agent and set the host's **Method** to **SSH Agent**.
 - An ML-DSA hybrid key works only on servers that support it (OpenSSH 10.6 and later for MLDSA44-Ed25519); other servers reject it.
 - Enter the passphrase in the import form (it is saved encrypted with the key) or when Hatoba asks for it at connect; a wrong one asks again. A key on a jump host needs its passphrase saved.
 - A key that is "invalid or damaged" is usually truncated: copy the whole text including the BEGIN and END lines, or import the file instead of pasting.
