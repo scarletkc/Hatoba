@@ -40,7 +40,7 @@ Open it with **Keys** in the sidebar. A switch beside the title shows **Your Key
 
 Other labels: **Public Key**, **Used by**, **Last used**.
 
-- **Import** opens **Import Private Key**. Choose a file (**Choose File**) or **Paste Text**, give the key a name, and enter its passphrase if it has one (the passphrase is saved encrypted with the key). OpenSSH, PEM and PuTTY (.ppk) formats are supported; the algorithms are Ed25519, ECDSA, RSA and the ML-DSA hybrids MLDSA44-Ed25519 and MLDSA87-P384.
+- **Import** opens **Import Private Key**. Choose a file (**Choose File**) or **Paste Text**, give the key a name, and enter its passphrase if it has one (the passphrase is saved encrypted with the key). OpenSSH, PEM and PuTTY (.ppk) formats are supported; the algorithms are Ed25519, ECDSA, RSA and the ML-DSA hybrids MLDSA44-Ed25519 and MLDSA87-P384. A key on a hardware security key (FIDO2: `ed25519-sk` or `ecdsa-sk`) can't be imported; use it through the SSH agent, with the host's method set to **SSH Agent**.
 - **Generate Key** makes an Ed25519 key (recommended), an RSA 4096 key or an MLDSA44-Ed25519 key on this device, with a comment and an optional passphrase. RSA takes a few seconds.
 - An ML-DSA hybrid key works only on servers that support it (OpenSSH 10.6 and later for MLDSA44-Ed25519).
 - **Deploy to Host** picks a host, connects with that host's existing authentication, and appends the key's public key to `~/.ssh/authorized_keys` on the server. After that the host can use **Key** authentication.

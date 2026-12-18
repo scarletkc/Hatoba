@@ -41,6 +41,8 @@ pub enum KeyError {
     WrongPassphrase,
     #[error("unsupported key algorithm: {0}")]
     UnsupportedAlgorithm(String),
+    #[error("the key is on a hardware security key, which only an SSH agent can sign with")]
+    SecurityKey,
     #[error("invalid key: {0}")]
     Invalid(String),
 }
@@ -126,6 +128,13 @@ fn decode(text: &str, passphrase: Option<&str>) -> Result<(PrivateKey, Format, b
         }
         Format::OpenSsh => {
             let key = PrivateKey::from_openssh(text.trim()).map_err(map_ssh_key_error)?;
+            // Before the passphrase, which would be asked for in vain.
+            if matches!(
+                key.algorithm(),
+                Algorithm::SkEd25519 | Algorithm::SkEcdsaSha2NistP256
+            ) {
+                return Err(KeyError::SecurityKey);
+            }
             if !key.is_encrypted() {
                 return Ok((key, format, false));
             }

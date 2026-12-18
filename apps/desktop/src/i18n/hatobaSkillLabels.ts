@@ -845,9 +845,12 @@ export const AREAS: Area[] = [
           "key.err.passphrase_required",
           "key.err.wrong_passphrase",
           "key.err.unsupported_algorithm",
+          "key.err.security_key",
           "key.err.invalid",
           "err.key_parse",
           "hosts.auth.ask",
+          "hosts.f.method",
+          "hosts.auth.agent",
         ],
         "Locked, password and recovery": [
           "err.locked",

@@ -39,6 +39,40 @@ ssh-keygen -q -t rsa -b 2048 -m PKCS8 -N "$PASS" -C pem -f rsa_pkcs8_enc
 # Legacy encrypted PEM with AES-256-CBC (ssh-keygen only writes AES-128)
 openssl rsa -in rsa_pkcs1 -aes256 -traditional -passout pass:"$PASS" -out rsa_pkcs1_aes256 2>/dev/null
 
+# Security key (FIDO) key files. ssh-keygen needs a security key to make one, so write them with a
+# made-up key handle and the public keys above. Re-encrypting one needs no security key.
+python3 - <<'PY'
+import base64, struct
+
+def s(b):
+    return struct.pack(">I", len(b)) + b
+
+def public_parts(path):
+    blob, parts = base64.b64decode(open(path).read().split()[1]), []
+    while blob:
+        n = struct.unpack(">I", blob[:4])[0]
+        parts.append(blob[4:4 + n])
+        blob = blob[4 + n:]
+    return parts[1:]
+
+def write(path, algorithm, public):
+    public = s(algorithm) + b"".join(map(s, public)) + s(b"ssh:")
+    flags = b"\x01"  # A touch is required.
+    private = b"\0" * 8 + public + flags + s(b"\x2a" * 64) + s(b"") + s(b"test-" + path.encode())
+    private += bytes(range(1, -len(private) % 8 + 1))
+    key = b"openssh-key-v1\0" + s(b"none") + s(b"none") + s(b"") + struct.pack(">I", 1)
+    text = base64.b64encode(key + s(public) + s(private)).decode()
+    lines = [text[i:i + 70] for i in range(0, len(text), 70)]
+    with open(path, "w", newline="\n") as f:
+        f.write("\n".join(["-----BEGIN OPENSSH PRIVATE KEY-----", *lines, "-----END OPENSSH PRIVATE KEY-----", ""]))
+
+write("ed25519_sk", b"sk-ssh-ed25519@openssh.com", public_parts("ed25519.pub"))
+write("ecdsa256_sk", b"sk-ecdsa-sha2-nistp256@openssh.com", public_parts("ecdsa256.pub"))
+PY
+chmod 600 ed25519_sk ecdsa256_sk
+cp ed25519_sk ed25519_sk_enc
+ssh-keygen -q -p -P '' -N "$PASS" -f ed25519_sk_enc >/dev/null
+
 # PuTTY: v2 and v3, plain and encrypted, converted from the OpenSSH keys above
 for v in 2 3; do
   puttygen ed25519 -O private -o ed25519_v$v.ppk --ppk-param version=$v

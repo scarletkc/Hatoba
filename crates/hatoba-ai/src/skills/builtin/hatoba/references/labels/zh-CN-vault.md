@@ -258,9 +258,12 @@ The labels that these files name in English, as the interface shows them in Simp
 | This key is protected by a passphrase. Enter it to continue. | 这个私钥受口令保护，请输入口令。 |
 | Incorrect passphrase for this key. | 私钥口令不正确。 |
 | Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported. | 不支持这种密钥算法。支持 Ed25519、ECDSA、RSA 和 ML-DSA 混合密钥。 |
+| Keys on a hardware security key can’t be imported. Add this key to your SSH agent, then set the host’s method to SSH Agent. | 硬件安全密钥上的密钥不能导入。请把它加到 SSH Agent，再把主机的认证方式设为 SSH Agent。 |
 | The private key is invalid or damaged. | 私钥内容无效或已损坏。 |
 | This private key can’t be read. | 无法读取这个私钥。 |
 | Ask Each Time | 每次询问 |
+| Method | 方式 |
+| SSH Agent | SSH Agent |
 
 ### Locked, password and recovery
 
