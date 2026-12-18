@@ -62,28 +62,28 @@ export const UserMessage = memo(function UserMessage({
   return (
     <>
       {notes}
-      <div className={s.userRow}>
-        <div className={s.userActions}>
-          {parts.typed && <CopyButton text={parts.typed} />}
-          {onResend && (
-            <IconButton
-              icon="pencil-simple"
-              label={t("ai.edit")}
-              size={14}
-              className={s.messageAction}
-              onClick={() => setEditing(true)}
-            />
-          )}
-          {onFork && <ForkButton onFork={() => onFork(entryId)} />}
-        </div>
-        <div className={s.userStack}>
-          {screen?.kind === "terminal_state" && <ScreenCard note={screen} />}
-          {parts.attachments.map((a, i) => (
-            <AttachmentCardFor key={i} attachment={a} />
-          ))}
+      <div className={s.userStack}>
+        {screen?.kind === "terminal_state" && <ScreenCard note={screen} />}
+        {parts.attachments.map((a, i) => (
+          <AttachmentCardFor key={i} attachment={a} />
+        ))}
+        <div className={s.userRow}>
+          <div className={s.userActions}>
+            {parts.typed && <CopyButton text={parts.typed} />}
+            {onResend && (
+              <IconButton
+                icon="pencil-simple"
+                label={t("ai.edit")}
+                size={14}
+                className={s.messageAction}
+                onClick={() => setEditing(true)}
+              />
+            )}
+            {onFork && <ForkButton onFork={() => onFork(entryId)} />}
+          </div>
           <div className={cx(s.user, pending && s.userPending, "selectable")}>{parts.typed}</div>
-          <MessageTime at={at} />
         </div>
+        <MessageTime at={at} />
       </div>
     </>
   );
