@@ -2,7 +2,7 @@
 
 usage:
   python scripts/media/promo/capture.py              # once, with `pnpm dev` running
-  python scripts/media/promo/render.py [--lang en|zh] [--bpm 120] [--music track.mp3 --music-bpm 94 --music-offset -0.06] [--out DIR]
+  python scripts/media/promo/render.py [--lang en|zh] [--bpm 120] [--music track.mp3 --music-offset 0.37] [--out DIR]
   python scripts/media/promo/render.py --small --from-master docs/media/hatoba-promo-en.mp4
   python scripts/media/promo/render.py --stills 0,9.5,37.4 [--lang zh]
 
@@ -117,7 +117,6 @@ def main():
     ap.add_argument("--bpm", type=float, default=120)
     ap.add_argument("--fps", type=int, default=60)
     ap.add_argument("--music", type=Path)
-    ap.add_argument("--music-bpm", type=float, help="source tempo, to match to --bpm without changing pitch")
     ap.add_argument("--music-gain", type=float, default=0.0, help="dB")
     ap.add_argument("--music-offset", type=float, default=0.0, help="seconds to delay the music, or to skip into it when negative")
     ap.add_argument("--small", action="store_true", help="a film under 10 MB, for a video in a GitHub comment")
@@ -162,7 +161,7 @@ def main():
 
     def mix(path):
         sfx.mix(info["cues"], info["duration"], path, music=args.music, music_gain=args.music_gain,
-                music_offset=args.music_offset, stem=stem, speed=args.bpm / args.music_bpm if args.music_bpm else 1.0)
+                music_offset=args.music_offset, stem=stem)
 
     if args.audio_only:
         mixed = work / f"audio-{args.lang}.wav"

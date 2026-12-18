@@ -1,10 +1,10 @@
 """Synthesize the promo's sound effects from the page's cues: original, so they carry no license.
 
 render.py calls mix() with the cues index.html exports (PROMO.cues). Every sound is built here from
-sines and filtered noise. The chimes and the file move resolve to G.
+sines and filtered noise. The pitched ones sit on D major so they agree with each other.
 
 usage (standalone, from a cues file render.py wrote):
-  python scripts/media/promo/sfx.py out/cues-en.json out/audio-en.wav --duration 62 [--music track.mp3 --music-bpm 94 --music-offset -0.06]
+  python scripts/media/promo/sfx.py out/cues-en.json out/audio-en.wav --duration 70 [--music track.mp3 --music-offset 0.37]
 """
 import argparse
 import json
@@ -109,6 +109,13 @@ def splash(**_):
     return x * 0.9
 
 
+def thud(**_):
+    n = int(0.5 * SR)
+    x = osc(glide(n, 140, 52, 9)) * env(n, 0.003, 0.12)
+    x += lowpass(noise(n), 300) * env(n, 0.001, 0.05) * 0.5
+    return x * 1.1
+
+
 def clack(p=0, **_):
     n = int(0.25 * SR)
     f = semis(880, p)
@@ -200,6 +207,13 @@ def success(p=0, **_):
     return out
 
 
+def ding(p=0, **_):
+    n = int(1.0 * SR)
+    f = semis(D5 * 2, p)
+    t = np.arange(n) / SR
+    return (np.sin(2 * np.pi * f * t) * env(n, 0.002, 0.35) + 0.25 * np.sin(2 * np.pi * f * 2.76 * t) * env(n, 0.001, 0.08)) * 0.55
+
+
 def tick(p=0, **_):
     n = int(0.12 * SR)
     a = marimba(semis(D5 * 2, p + 7), n) * 0.45
@@ -242,16 +256,26 @@ def lock(p=0, **_):
     return out
 
 
-def lift(**_):
-    n = int(0.23 * SR)
-    tone = osc(glide(n, semis(D5, -7), D5, 6))
-    return tone * env(n, 0.006, 0.058) * 0.55
+def unlock(p=0, **_):
+    n = int(0.35 * SR)
+    out = lock(p)[:n] * 0.6
+    m = int(0.16 * SR)
+    i = int(0.09 * SR)
+    out[i : i + m] += osc(np.linspace(semis(700, p), semis(1500, p), m)) * env(m, 0.005, 0.05) * 0.5
+    return out
 
 
-def drop(**_):
-    n = int(0.32 * SR)
-    hit = lowpass(noise(n), 900) * env(n, 0.001, 0.025)
-    return hit + marimba(semis(D5, -7), n) * 0.7
+def wipe(**_):
+    n = int(1.8 * SR)
+    t = np.linspace(0, 1, n)
+    shape = np.sin(np.pi * np.clip(t / 0.75, 0, 1)) ** 1.5
+    x = swept(noise(n), 300, 1800, 1.2) * shape * 0.8
+    x += lowpass(noise(n), 400) * shape * 0.5
+    for _ in range(14):
+        b = bubble(p=rng.uniform(-2, 16)) * rng.uniform(0.15, 0.4)
+        i = int(rng.uniform(0.1, 1.3) * SR)
+        x[i : i + len(b)] += b[: n - i]
+    return np.stack([x, np.roll(x, 240)])
 
 
 def waves(dur=10.0, **_):
@@ -268,7 +292,7 @@ def waves(dur=10.0, **_):
     return np.stack(out)
 
 
-SOUNDS = {f.__name__: f for f in (pop, splash, clack, whoosh, swish, click, key, chime, success, tick, boop, send, lock, lift, drop, waves)}
+SOUNDS = {f.__name__: f for f in (pop, bubble, splash, thud, clack, whoosh, swish, click, key, chime, sparkle, success, ding, tick, boop, send, lock, unlock, wipe, waves)}
 
 
 # ---------- mixing ----------
@@ -283,15 +307,11 @@ def reverb(x, seconds=1.4, wet=0.16):
     return x + w * wet
 
 
-def load_music(path, n, offset, speed):
-    """A negative offset skips the pickup in source seconds, before pitch-preserving tempo adjustment."""
+def load_music(path, n, offset=0.0):
+    """The track as a (2, n) array: delayed by offset seconds (or started that far in when negative),
+    and faded out over the film's last seconds."""
     seek = ["-ss", f"{-offset:.3f}"] if offset < 0 else []
-    tempo = ["-af", f"atempo={speed}"] if speed != 1 else []
-    raw = subprocess.run(
-        ["ffmpeg", "-loglevel", "error", *seek, "-i", str(path), *tempo, "-t", str(n / SR),
-         "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"],
-        capture_output=True, check=True,
-    ).stdout
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", *seek, "-i", str(path), "-f", "f32le", "-ac", "2", "-ar", str(SR), "-"], capture_output=True, check=True).stdout
     m = np.frombuffer(raw, dtype=np.float32).reshape(-1, 2).T.astype(np.float64)
     out = np.zeros((2, n))
     i = int(max(0.0, offset) * SR)
@@ -300,7 +320,7 @@ def load_music(path, n, offset, speed):
     return out
 
 
-def mix(cues, duration, path, music=None, music_gain=0.0, music_offset=0.0, sfx_gain=-4.0, stem=None, speed=1.0):
+def mix(cues, duration, path, music=None, music_gain=0.0, music_offset=0.0, sfx_gain=-4.0, stem=None):
     n = int(duration * SR)
     bus = np.zeros((2, n))
     for c in cues:
@@ -320,8 +340,9 @@ def mix(cues, duration, path, music=None, music_gain=0.0, music_offset=0.0, sfx_
     if stem:
         wavfile.write(stem, SR, (bus.T * 32767).astype(np.int16))
     if music:
-        bus = bus * 10 ** (sfx_gain / 20) + load_music(music, n, music_offset, speed) * 10 ** (music_gain / 20)
-    fade = min(n, int(3 * SR))
+        bus = bus * 10 ** (sfx_gain / 20) + load_music(music, n, music_offset) * 10 ** (music_gain / 20)
+    # Everything fades out over the last 3.5 seconds.
+    fade = min(n, int(3.5 * SR))
     bus[:, n - fade :] *= np.linspace(1, 0, fade) ** 1.5
     bus *= 0.89 / max(1e-9, np.abs(bus).max(), 0.89)
     wavfile.write(path, SR, (bus.T * 32767).astype(np.int16))
@@ -332,13 +353,12 @@ def main():
     ap.add_argument("cues", type=Path)
     ap.add_argument("out", type=Path)
     ap.add_argument("--music", type=Path)
-    ap.add_argument("--music-bpm", type=float, default=120)
     ap.add_argument("--music-gain", type=float, default=0.0)
     ap.add_argument("--music-offset", type=float, default=0.0)
     ap.add_argument("--duration", type=float, required=True)
     args = ap.parse_args()
     cues = json.loads(args.cues.read_text())
-    mix(cues, args.duration, args.out, music=args.music, music_gain=args.music_gain, music_offset=args.music_offset, speed=120 / args.music_bpm)
+    mix(cues, args.duration, args.out, music=args.music, music_gain=args.music_gain, music_offset=args.music_offset)
     print(args.out)
 
 

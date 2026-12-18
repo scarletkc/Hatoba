@@ -1,41 +1,17 @@
 # Update the screenshots, films, and social preview
 
-The screenshots and the promo film use the browser frontend's mock backend. The website's English pages use the screenshots in `docs/media`, and its Chinese and Japanese pages the ones in `apps/site/src/assets/screenshots`. The promo film is in `docs/media` in English and Chinese, and the README opens with the English one.
-
-Install Python 3, ffmpeg with libx264, and ffprobe. Run `pnpm install` at the repository root for the app, icons and website fonts. Start `pnpm dev`, then run these commands from the repository root in another terminal.
+The scripts in this folder capture the screenshots and the promo film's product shots from the browser frontend's mock backend. The website's English pages use the screenshots in `docs/media`, and its Chinese and Japanese pages the ones in `apps/site/src/assets/screenshots`. The promo film is in `docs/media` in English and Chinese, and the README opens with the English one. `?ai=showcase` in `apps/desktop/src/ipc/mock/ai.ts` scripts the AI conversation they show. They need Python 3 and ffmpeg with libx264. Start `pnpm dev`, then from the repository root:
 
 ```sh
 pip install -r scripts/media/requirements.txt
 playwright install chromium
 python scripts/media/screenshots.py                  # ai-assistant, ai-approval, dashboard, and sync-deploy PNGs
 python scripts/media/screenshots.py --locale zh-CN   # the same in Chinese, and with --locale zh-TW or ja in Traditional Chinese or Japanese
+python scripts/media/promo/capture.py                # the app's states that the film shows, in English and Chinese
+python scripts/media/promo/render.py --lang en --music track.mp3 --music-offset 0.37   # hatoba-promo-en.mp4, and --lang zh
 ```
 
-### README film
-
-The 62-second film follows a Tokyo host from search to the sidebar session list. It shows a file moved over SFTP, four approvals as the AI assistant fixes an nginx 502, the request returning 200, and resource usage on two hosts. The sync scene shows the choice of a Cloudflare account or a self-hosted server, then a Worker deployment.
-
-If port 1420 is busy, start `pnpm --filter @hatoba/desktop exec vite --host 127.0.0.1 --port 14877` and add `--url http://127.0.0.1:14877` to the capture command. Capture both languages before rendering either one. Check the stills at the README's width of about 800 pixels.
-
-```sh
-python scripts/media/promo/capture.py
-python scripts/media/promo/render.py --lang en --stills 1.5,3.8,7,9,14.8,19.5,22,24.5,26,29,33,37,40.5,42,47,51,55,59
-python scripts/media/promo/render.py --lang zh --stills 1.5,3.8,7,9,14.8,19.5,22,24.5,26,29,33,37,40.5,42,47,51,55,59
-```
-
-For a browser preview, run `python -m http.server --bind 127.0.0.1` at the repository root and open `http://127.0.0.1:8000/scripts/media/promo/index.html`. Add `?lang=zh` for Chinese. The preview is silent.
-
-Use gritz16's “Meet Me at the Lobby” for both cuts. Keep the MP3 outside the repository and replace `track.mp3` with its path. Despite the 120 BPM in the filename, the recording has a 94 BPM pulse. The commands below skip the first 60 ms and match it to the film's 120 BPM without changing pitch. Use `--out DIR` to preview a render before replacing the 1080p60 files in `docs/media`.
-
-```sh
-python scripts/media/promo/render.py --lang en --music track.mp3 --music-bpm 94 --music-offset -0.06
-python scripts/media/promo/render.py --lang zh --music track.mp3 --music-bpm 94 --music-offset -0.06
-python scripts/media/promo/render.py --small --from-master docs/media/hatoba-promo-en.mp4
-```
-
-GitHub plays the README video from an attachment. Drag `scripts/media/promo/out/hatoba-promo-en-small.mp4` (under 10 MB) into a GitHub comment box and replace the attachment URL in the README with the link GitHub gives you.
-
-### Social film
+`--out DIR` writes somewhere else for a look before replacing the files. GitHub doesn't play videos from the repository, so the README plays the English film from an attachment: `render.py --small`, with the same music options, writes a copy under the 10 MB that GitHub takes, and dragging it into a comment box on GitHub gives its link. The film is an animation in `scripts/media/promo/index.html`, which plays in a browser when the repository root is served (`python -m http.server`, then `/scripts/media/promo/index.html`), and `scripts/media/promo/sfx.py` synthesizes its sound effects. The music isn't in the repository: the films use gritz16's "Meet Me at the Lobby" (120 BPM), and `--music-offset 0.37` puts its downbeats on the film's beats.
 
 The film for social posts is a separate 44-second animation in `scripts/media/social-film`, with its own score. It isn't in the repository: render it when a post needs it. The app in it is the promo film's capture, so run `capture.py` first. [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) renders it, so it needs a clone of that with its dependencies installed (`sh plugin/skills/lemo-opuscar/scripts/setup.sh deps` in the clone, which also names a tool that is missing or too old):
 

@@ -9,25 +9,35 @@ and animates the real elements, so the product shots match the app exactly.
 """
 import argparse
 import re
-import sys
 import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from screenshots import LOCALES as SITE, PREFS
-
+ROOT = Path(__file__).resolve().parents[3]
 OUT = Path(__file__).resolve().parent / "out" / "snapshots"
+PREFS = 'localStorage.setItem("hatoba.mock.prefs", JSON.stringify({ ai_panel_width: 440 }));'
 
 LOCALES = {
     "en": {
-        **SITE["en"],
+        "browser": "en-US",
         "prompt": "nginx keeps returning 502. Find out why and fix it.",
+        "show_ai": "Show AI Panel",
+        "run": "Run",
+        "fixed": "Fixed.",
+        "cards": "Cards",
+        "stats": "Resource Usage",
+        "hosts": "Hosts",
     },
     "zh": {
-        **SITE["zh-CN"],
+        "browser": "zh-CN",
         "prompt": "nginx 一直返回 502，找出原因并修好它。",
+        "show_ai": "显示 AI 面板",
+        "run": "运行",
+        "fixed": "修好了。",
+        "cards": "卡片",
+        "stats": "资源占用",
+        "hosts": "主机",
     },
 }
 
@@ -60,7 +70,7 @@ async () => {
 
 
 def fix_urls(html):
-    """Vite serves /src from the desktop package. The film serves the repository root."""
+    """Points the app's font and icon URLs at the same files under the repo, which render.py serves."""
 
     def repl(m):
         url = m.group(2)
@@ -87,63 +97,39 @@ def main():
             out = OUT / lang
             out.mkdir(parents=True, exist_ok=True)
 
-            def page(query="", width=1240, height=660):
-                ctx = browser.new_context(viewport={"width": width, "height": height}, locale=label["browser"], color_scheme="dark")
+            def page(query="", width=1240):
+                ctx = browser.new_context(viewport={"width": width, "height": 660}, locale=label["browser"], color_scheme="dark")
                 ctx.add_init_script(PREFS)
                 pg = ctx.new_page()
-                pg.goto(args.url.rstrip("/") + "/?platform=windows&sync=none" + query)
-                pg.get_by_text("prod-api-tokyo", exact=True).first.wait_for()
+                pg.goto(args.url + "/" + query)
+                pg.wait_for_timeout(1500)
                 return pg
 
-            def save(pg, name, *, hover=False):
-                if not hover:
-                    pg.mouse.move(-10, -10)
+            def save(pg, name):
+                pg.mouse.move(-10, -10)
                 pg.wait_for_timeout(400)
                 (out / f"{name}.html").write_text(fix_urls(pg.evaluate(SERIALIZE)), encoding="utf-8")
                 print(lang, name)
 
             pg = page()
             save(pg, "hosts")
-            pg.locator('[class*="_searchWrap_"] input').fill("tokyo")
-            save(pg, "filtered")
             pg.get_by_text("prod-api-tokyo", exact=True).first.dblclick()
-            pg.get_by_role("tab", selected=True).get_by_text("prod-api-tokyo").wait_for()
-            sftp = pg.get_by_role("button", name="SFTP", exact=True)
-            sftp.wait_for()
-            pg.wait_for_timeout(3000)
+            pg.wait_for_timeout(2500)
             save(pg, "term")
-            sftp.click()
-            readme = pg.get_by_text("README.md", exact=True)
-            folder = pg.get_by_text(".github", exact=True)
-            readme.wait_for()
+            pg.get_by_text("SFTP", exact=True).first.click()
+            pg.wait_for_timeout(1500)
             save(pg, "sftp")
-            readme.hover()
-            pg.mouse.down()
-            folder.hover()
-            pg.locator("[data-drop-target]").wait_for()
-            save(pg, "drag", hover=True)
-            pg.mouse.up()
-            readme.wait_for(state="detached")
-            save(pg, "moved")
-            folder.dblclick()
-            readme.wait_for()
-            save(pg, "folder")
-            sftp.click()
-            pg.get_by_label(re.compile("^" + re.escape(label["show_ai"]))).hover()
-            pg.get_by_role("tooltip").wait_for()
-            save(pg, "tooltip", hover=True)
-            pg.context.close()
 
-            # social-film uses the same four approvals at 1400 × 660.
-            pg = page("&ai=showcase", 1400)
+            pg = page("?ai=showcase", 1400)
             pg.get_by_text("prod-api-tokyo", exact=True).first.dblclick()
             pg.wait_for_timeout(1500)
             pg.get_by_label(re.compile("^" + re.escape(label["show_ai"]))).click()
             pg.wait_for_timeout(600)
+            for old in out.glob("ai-*.html"):
+                old.unlink()
             save(pg, "ai-empty")
             box = pg.locator("textarea").last
             box.fill(label["prompt"])
-            save(pg, "prompt")
             box.press("Enter")
             runs = 0
             deadline = time.time() + 60
@@ -162,27 +148,22 @@ def main():
                 raise SystemExit(f"{lang}: the conversation asked for {runs} approvals, and promo.js plays four")
             pg.wait_for_timeout(5000)
             save(pg, "ai-done")
-            pg.context.close()
 
-            # Resource usage: the hosts page as cards, once the first readings are in
-            pg = page(height=840)
+            # Resource usage: the hosts page as cards, once the first readings are in. The session the
+            # film opened stays in the sidebar, and Escape clears the host it selected.
+            pg = page()
+            pg.get_by_text("prod-api-tokyo", exact=True).first.dblclick()
+            pg.wait_for_timeout(1500)
+            pg.get_by_role("button", name=label["hosts"], exact=True).click()
+            pg.keyboard.press("Escape")
             pg.get_by_role("radio", name=label["cards"]).click()
             pg.get_by_role("switch", name=label["stats"]).click()
-            # CPU and network rates need a second sample, which arrives separately for each host.
-            for host in ("prod-api-tokyo", "db-osaka-01"):
-                card = pg.locator('[class*="_card_"]').filter(has=pg.get_by_text(host, exact=True))
-                card.locator('[role="meter"][aria-label="CPU"][aria-valuenow]').wait_for()
+            # A CPU reading needs a second sample, which arrives separately for each host.
+            pg.wait_for_function("""() => {
+                const cpu = [...document.querySelectorAll('[role="meter"][aria-label="CPU"]')];
+                return cpu.length > 0 && cpu.every((m) => m.hasAttribute("aria-valuenow"));
+            }""")
             save(pg, "dash")
-            pg.get_by_text(label["sync"], exact=True).first.click()
-            proceed = pg.get_by_role("button", name=label["continue"])
-            proceed.wait_for()
-            save(pg, "sync")
-            proceed.click()
-            pg.get_by_role("button", name=label["sign_in"], exact=True).click()
-            pg.get_by_role("button", name=label["deploy"], exact=True).click()
-            pg.get_by_text(label["deployed"]).wait_for()
-            save(pg, "deployed")
-            pg.context.close()
         browser.close()
     (OUT / "README.txt").write_text("Generated by capture.py from the app's mock frontend.\n")
 
