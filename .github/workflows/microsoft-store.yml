@@ -3,9 +3,10 @@ name: Microsoft Store
 # Gives the Microsoft Store a release. It copies the release's Store installer to R2, because
 # Partner Center refuses a package URL that redirects, as the downloads of a GitHub release do.
 # Then it brings the Store submission to that package and to the text and images in
-# packaging/microsoft-store, and submits it for certification. release.yml calls it for each stable
-# release while the repository variable MSSTORE_PUBLISH is true; docs/releasing.md describes the
-# modes of a run by hand.
+# packaging/microsoft-store, and submits it for certification. Last, it deletes from R2 the
+# installers that the Store has moved past. release.yml calls it for each stable release while the
+# repository variable MSSTORE_PUBLISH is true; docs/releasing.md describes the modes of a run by
+# hand.
 on:
   workflow_call:
     inputs:
@@ -95,6 +96,7 @@ jobs:
           ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout: |
+            scripts/lib
             scripts/release
             packaging/microsoft-store
             docs/media
@@ -150,3 +152,25 @@ jobs:
           MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
           MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
           MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
+      # The bucket keeps the installer that the Store offers, the newest older one and the newer ones.
+      # store-bucket.mjs names the rest from the bucket's listing and the Store's catalog, and names
+      # none when it can't tell what the Store offers. Each is deleted by its own key.
+      - name: Delete the installers the Store has moved past
+        shell: bash
+        run: |
+          aws s3api list-objects-v2 --bucket "$BUCKET" --endpoint-url "$R2_ENDPOINT" --query 'Contents[].Key' --output json > keys.json
+          node scripts/release/store-bucket.mjs "$R2_PUBLIC_URL" "$TAG" < keys.json > stale.txt
+          while IFS= read -r key; do
+            if [ "$MODE" = check ]; then
+              echo "- Would delete $key from the bucket."
+            else
+              aws s3 rm "s3://$BUCKET/$key" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+              echo "- Deleted $key from the bucket."
+            fi
+          done < stale.txt | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+          AWS_DEFAULT_REGION: auto
