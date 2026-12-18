@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UI_TOKENS = createRequire(import.meta.url).resolve("@hatoba/ui/tokens.css");
 const UI_SRC = resolve(dirname(UI_TOKENS), "..");
-const GUARDED = [resolve(SRC, "features"), resolve(SRC, "app"), resolve(SRC, "lib"), UI_SRC];
+const GUARDED = [SRC, UI_SRC];
 const PROPS = ["font-size", "border-radius", "gap", "row-gap", "column-gap"];
 
 // Stylesheets that draw something whose colors stay fixed whatever the theme, so they keep their
@@ -27,8 +27,31 @@ const FIXED_COLORS: Record<string, string> = {
 
 // A mask reads only the alpha of its colors.
 const MASKS = new Set(["mask-image", "-webkit-mask-image", "mask", "-webkit-mask"]);
-const RAW_COLOR =
-  /#[0-9a-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(?:black|white|gr[ae]y|silver|red|green|blue|yellow|orange|purple|pink)(?![\w-])/i;
+// Every named color in CSS Color 4, so a stray `navy` or `tomato` fails as a hex code would.
+const NAMED_COLORS = `
+  aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue blueviolet brown burlywood
+  cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan darkgoldenrod darkgray
+  darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen
+  darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink deepskyblue dimgray dimgrey dodgerblue
+  firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green greenyellow grey honeydew
+  hotpink indianred indigo ivory khaki lavender lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan
+  lightgoldenrodyellow lightgray lightgreen lightgrey lightpink lightsalmon lightseagreen lightskyblue lightslategray
+  lightslategrey lightsteelblue lightyellow lime limegreen linen magenta maroon mediumaquamarine mediumblue
+  mediumorchid mediumpurple mediumseagreen mediumslateblue mediumspringgreen mediumturquoise mediumvioletred
+  midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive olivedrab orange orangered orchid
+  palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum powderblue purple
+  rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue
+  slateblue slategray slategrey snow springgreen steelblue tan teal thistle tomato turquoise violet wheat white
+  whitesmoke yellow yellowgreen
+`
+  .trim()
+  .split(/\s+/);
+const RAW_COLOR = new RegExp(
+  String.raw`#[0-9a-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(?:${NAMED_COLORS.join("|")})(?![\w-])`,
+  "i",
+);
+// A file name or a string, such as url("teal.svg") or content: "Red", names no color.
+const isRawColor = (value: string) => RAW_COLOR.test(value.replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, ""));
 
 function cssFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -98,7 +121,7 @@ describe("feature stylesheets", () => {
       .filter((file) => !(where(file) in FIXED_COLORS))
       .flatMap((file) =>
         declarations(readFileSync(file, "utf8"), null)
-          .filter((d) => !MASKS.has(d.prop) && RAW_COLOR.test(d.value))
+          .filter((d) => !MASKS.has(d.prop) && isRawColor(d.value))
           .map((d) => `${where(file)}:${d.line} ${d.prop}: ${d.value.replace(/\s+/g, " ")}`),
       );
     expect(raw).toEqual([]);
@@ -107,7 +130,7 @@ describe("feature stylesheets", () => {
   it("keep fixed colors only where they are still needed", () => {
     const stale = Object.keys(FIXED_COLORS).filter((path) => {
       const file = files.find((f) => where(f) === path);
-      return !file || !declarations(readFileSync(file, "utf8"), null).some((d) => RAW_COLOR.test(d.value));
+      return !file || !declarations(readFileSync(file, "utf8"), null).some((d) => isRawColor(d.value));
     });
     expect(stale).toEqual([]);
   });

@@ -125,21 +125,6 @@
   display: flex;
 }
 
-.spin {
-  animation: spin 1.2s linear infinite;
-}
-
-:root[data-motion="reduce"] .spin {
-  animation-duration: 1.2s !important;
-  animation-iteration-count: infinite !important;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* Over the content panel's edge, with the AI panel's look. */
 .resize {
   position: absolute;

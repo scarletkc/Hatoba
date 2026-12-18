@@ -20,6 +20,7 @@ export function Icon({
   fill,
   size,
   color,
+  spin,
   className,
   style,
 }: {
@@ -27,13 +28,15 @@ export function Icon({
   fill?: boolean;
   size?: number;
   color?: string;
+  /** Turns the icon while work is under way, such as a refresh. */
+  spin?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }) {
   return (
     <i
       aria-hidden
-      className={cx(fill ? "ph-fill" : "ph", `ph-${name}`, className)}
+      className={cx(fill ? "ph-fill" : "ph", `ph-${name}`, spin && s.spinner, className)}
       style={{ fontSize: size, color, ...style }}
     />
   );
@@ -107,19 +110,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
 export function LinkButton({
   icon,
+  spin,
   tone,
   className,
   children,
   type = "button",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string; tone?: "accent" | "danger" | "muted" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string; spin?: boolean; tone?: "accent" | "danger" | "muted" }) {
   return (
     <button
       type={type}
       className={cx(s.link, tone === "danger" && s.linkDanger, tone === "muted" && s.linkMuted, className)}
       {...rest}
     >
-      {icon && <Icon name={icon} size={14} />}
+      {icon && <Icon name={icon} size={14} spin={spin} />}
       {children}
     </button>
   );
@@ -136,12 +140,14 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   active?: boolean;
   size?: number;
   fill?: boolean;
+  /** Turns the icon while the button's work is under way. */
+  spin?: boolean;
   small?: boolean;
   danger?: boolean;
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, shortcut, hint, active, size, fill, small, danger, className, type = "button", ...rest },
+  { icon, label, shortcut, hint, active, size, fill, spin, small, danger, className, type = "button", ...rest },
   ref,
 ) {
   return (
@@ -160,7 +166,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         )}
         {...rest}
       >
-        <Icon name={icon} size={size} fill={fill} />
+        <Icon name={icon} size={size} fill={fill} spin={spin} />
       </button>
     </Tooltip>
   );
@@ -406,7 +412,7 @@ export function StatusDot({ color, size = 7 }: { color: string; size?: number })
 }
 
 export function Spinner({ size = 14 }: { size?: number }) {
-  return <Icon name="circle-notch" className={s.spinner} size={size} />;
+  return <Icon name="circle-notch" spin size={size} />;
 }
 
 export function Badge({ children }: { children: ReactNode }) {

@@ -44,22 +44,6 @@
   color: var(--fg2);
 }
 
-.spin i {
-  display: inline-block;
-  animation: spin 1.1s linear infinite;
-}
-
-:root[data-motion="reduce"] .spin i {
-  animation-duration: 1.1s !important;
-  animation-iteration-count: infinite !important;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 .pathBar {
   display: flex;
   align-items: center;

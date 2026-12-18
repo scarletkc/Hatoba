@@ -201,3 +201,89 @@
   background: var(--fill);
   transition-duration: var(--motion-hover);
 }
+
+/* OptionCard: a choice with a radio, a title, a sentence and an icon. */
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-12);
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--group);
+  box-shadow: inset 0 0 0 0.5px var(--line2);
+  text-align: left;
+}
+
+.option:hover:not(.optionOn) {
+  background: var(--fill);
+}
+
+.optionOn {
+  background: var(--accenttint);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.optionRadio {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  border-radius: 50%;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--fieldline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.optionOn .optionRadio {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.optionRadioDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--fg-on-accent);
+}
+
+.optionText {
+  flex: 1;
+  min-width: 0;
+}
+
+.optionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-8);
+  font-weight: 600;
+}
+
+.optionBody {
+  display: block;
+  margin-top: 4px;
+  color: var(--fg2);
+  line-height: 1.5;
+  text-wrap: pretty;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.optionIcon {
+  font-size: var(--icon-24);
+  color: var(--fg2);
+}
+
+.optionOn .optionIcon {
+  color: var(--accent);
+}

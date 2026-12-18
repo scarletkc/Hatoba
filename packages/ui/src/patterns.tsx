@@ -1,6 +1,7 @@
 import type { HTMLAttributes, ReactNode } from "react";
 import { Icon, Spinner } from "./controls";
 import { cx } from "./cx";
+import { WordBreaks } from "./layout";
 import p from "./patterns.module.css";
 
 export { p as patternStyles };
@@ -163,5 +164,53 @@ export function Card({
     <div className={cx(p.card, interactive && p.cardInteractive, className)} {...rest}>
       {children}
     </div>
+  );
+}
+
+/** A few choices that each need a sentence, one of which is picked. Holds `OptionCard`s. */
+export function OptionCards({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={p.options} role="radiogroup" aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+export function OptionCard({
+  selected,
+  icon,
+  title,
+  badge,
+  body,
+  onSelect,
+}: {
+  selected: boolean;
+  icon: string;
+  title: ReactNode;
+  /** Beside the title, such as a "Recommended" `Chip`. */
+  badge?: ReactNode;
+  body: ReactNode;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      className={cx(p.option, selected && p.optionOn)}
+      onClick={onSelect}
+    >
+      <span className={p.optionRadio}>{selected && <span className={p.optionRadioDot} />}</span>
+      <span className={p.optionText}>
+        <span className={p.optionTitle}>
+          {title}
+          {badge}
+        </span>
+        <span className={p.optionBody}>
+          <WordBreaks>{body}</WordBreaks>
+        </span>
+      </span>
+      <Icon name={icon} className={p.optionIcon} />
+    </button>
   );
 }

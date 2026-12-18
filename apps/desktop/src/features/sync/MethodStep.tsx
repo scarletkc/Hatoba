@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { Button, Chip, Icon, LinkButton, WordBreaks } from "@hatoba/ui";
+import { Button, Chip, LinkButton, OptionCard, OptionCards } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
-import { cx } from "@/lib/cx";
 import { EncryptionDialog } from "./EncryptionDialog";
 import type { Method } from "./wizardTypes";
 import { WizardFrame, WizardTitle } from "./WizardFrame";
-import s from "./Wizard.module.css";
 
 export function MethodStep({
   method,
@@ -53,30 +51,19 @@ export function MethodStep({
         }
       >
         <WizardTitle title={t("sync.w1.title")} body={t("sync.w1.body")} />
-        <div className={s.options} role="radiogroup" aria-label={t("sync.step.method")}>
+        <OptionCards label={t("sync.step.method")}>
           {options.map((o) => (
-            <button
+            <OptionCard
               key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={method === o.value}
-              className={cx(s.option, method === o.value && s.optionOn)}
-              onClick={() => onChange(o.value)}
-            >
-              <span className={s.radio}>{method === o.value && <span className={s.radioDot} />}</span>
-              <span className={s.optionText}>
-                <span className={s.optionTitle}>
-                  {o.title}
-                  {o.recommended && <Chip tone="accent">{t("sync.opt.recommended")}</Chip>}
-                </span>
-                <span className={s.optionDesc}>
-                  <WordBreaks>{o.desc}</WordBreaks>
-                </span>
-              </span>
-              <Icon name={o.icon} className={s.optionIcon} />
-            </button>
+              selected={method === o.value}
+              icon={o.icon}
+              title={o.title}
+              badge={o.recommended && <Chip tone="accent">{t("sync.opt.recommended")}</Chip>}
+              body={o.desc}
+              onSelect={() => onChange(o.value)}
+            />
           ))}
-        </div>
+        </OptionCards>
       </WizardFrame>
       {explain && <EncryptionDialog onClose={() => setExplain(false)} />}
     </>

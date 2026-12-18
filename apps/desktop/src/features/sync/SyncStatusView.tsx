@@ -141,9 +141,7 @@ export function SyncStatusView({ status, onReview }: { status: SyncStatus; onRev
       <div className={s.scroll}>
         <div className={s.column}>
           <div className={s.header}>
-            <div className={view.spin ? s.spin : undefined}>
-              <StatusTile icon={view.icon} color={view.color} />
-            </div>
+            <StatusTile icon={view.icon} color={view.color} spin={view.spin} />
             <div className={s.headerText}>
               <div className={s.title}>{view.title}</div>
               <div className={s.sub}>{view.sub}</div>

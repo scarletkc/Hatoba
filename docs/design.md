@@ -37,6 +37,7 @@ a color swatch or a row of a list.
 | A quiet command inside text or a row | `LinkButton` |
 | One choice from a few, all visible | `Segmented` |
 | One choice from many | `PopupSelect` |
+| One choice from a few that each need a sentence, such as the first step of a setup | `OptionCards` of `OptionCard`s |
 | On or off | `Switch` for a setting that applies at once, `Checkbox` for a choice a form submits |
 | Actions on a row or a view | `Menu` and `useMenu`, or `ContextMenu` on right-click |
 | A settings page | `PageHeader`, then `Section` and `Group` of `Row`s |
@@ -52,7 +53,7 @@ a color swatch or a row of a list.
 | A state or label on a row | `Chip` |
 | A small label beside a name, such as Default | `Badge` |
 | A host's or snippet's tag | `Tag` |
-| Waiting | `Spinner` |
+| Waiting | `Spinner`, or the `spin` prop on an icon that stands for the work, such as a refresh |
 | An icon | `Icon`, with a Phosphor name |
 
 ## Layout
