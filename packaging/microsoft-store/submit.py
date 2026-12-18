@@ -32,7 +32,7 @@ MODES = ("check", "draft", "submit")
 LANGUAGE_CODES = {"en": "en", "zh-CN": "zh-hans", "zh-TW": "zh-hant", "ja": "ja"}
 # A listing's images as the API returns them, and what a request for upload URLs calls each kind.
 IMAGE_KINDS = {"storeLogos": "Logo", "screenshots": "Screenshot"}
-# The status of a draft whose package Partner Center could not download or scan, until a package is committed again.
+# The code of the error in a draft's status after Partner Center refused its package.
 PACKAGE_REFUSED = "packageuploaderror"
 ATTEMPTS = 4
 RETRY_SECONDS = 15
@@ -340,8 +340,8 @@ def write_images(store, code, held, files_by_kind):
 def write(store, draft, wanted, differences):
     """Writes the differences, and waits after each change: the draft takes the next one only when it is ready again."""
     listings = listings_of(draft, wanted)
-    # First: a package that Partner Center refuses stops the run before the listing changes, and a
-    # draft whose package it refused earlier is ready for the listing only after a new commit.
+    # First: a package that Partner Center refuses stops the run before the listing changes, and
+    # the waits after the listing's changes stop on a package that it refused earlier.
     if differences.package or differences.refused:
         if differences.package:
             store.api("PATCH", f"/packages/{draft.package['packageId']}", {"packageUrl": wanted.package_url})
