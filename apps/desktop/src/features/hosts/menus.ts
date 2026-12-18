@@ -1,4 +1,4 @@
-import type { MenuEntry } from "@hatoba/ui";
+import { tagColor, type MenuEntry } from "@hatoba/ui";
 import { dashboardSwitch, retryHost, setShownOnDashboard } from "@/features/dashboard/actions";
 import { DASHBOARD_COLUMNS, shownOnDashboard, type DashboardColumn } from "@/features/dashboard/logic";
 import type { HostReadout } from "@/features/dashboard/readings";
@@ -186,6 +186,7 @@ export function buildTagsMenuEntries(
   return [
     ...tagList.map((tag) => ({
       label: tag.name,
+      dot: tagColor(tag.name),
       hint: String(tag.count),
       checked: activeTags.includes(tag.name),
       keepOpen: true,

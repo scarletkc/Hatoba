@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { MenuEntry } from "@hatoba/ui";
+import { tagColor, type MenuEntry } from "@hatoba/ui";
 import { NO_READOUT } from "@/features/dashboard/readings";
 import type { GroupView, HostView, TelnetHostView } from "@/ipc/types";
 
@@ -144,6 +144,7 @@ describe("hosts pure menu builders", () => {
       onChange: onTags,
     });
     expect(labels(activeTagsMenu)).toContain(t("hosts.tags.clear"));
+    expect(activeTagsMenu[0]).toMatchObject({ label: "prod", dot: tagColor("prod") });
 
     const onCols = vi.fn();
     const cols = buildColumnsMenuEntries(t, { hiddenColumns: ["uptime"], onChange: onCols });
