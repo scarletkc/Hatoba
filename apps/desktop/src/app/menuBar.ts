@@ -81,7 +81,7 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
           standard("hide_others", t("appMenu.hideOthers")),
           standard("show_all", t("appMenu.showAll")),
           SEPARATOR,
-          standard("quit", t("tray.quit")),
+          action("quit", t("tray.quit"), true),
         ],
       },
       {

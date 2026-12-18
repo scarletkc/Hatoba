@@ -84,7 +84,7 @@ pub enum AppSubmenuRole {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub enum AppMenuEntry {
-    /// One of Hatoba's own, which the frontend carries out on an [`AppMenuEvent`].
+    /// One of Hatoba's own. The frontend carries out most of them, on an [`AppMenuEvent`].
     Action {
         action: AppMenuAction,
         label: String,
@@ -106,7 +106,6 @@ pub enum StandardMenuItem {
     Hide,
     HideOthers,
     ShowAll,
-    Quit,
     Undo,
     Redo,
     Cut,
@@ -140,6 +139,7 @@ pub enum AppMenuAction {
     NextTab,
     PrevTab,
     Report,
+    Quit,
 }
 
 /// An item of Hatoba's own was chosen from the menu bar.

@@ -39,7 +39,7 @@ describe("menuBar", () => {
     const standard = (title: string) =>
       bar.submenus.find((sub) => sub.title === title)!.entries.flatMap((e) => (e.kind === "standard" ? [e.item] : []));
     expect(standard("Edit")).toEqual(["undo", "redo", "cut", "copy", "paste", "select_all"]);
-    expect(standard("Hatoba")).toEqual(["services", "hide", "hide_others", "show_all", "quit"]);
+    expect(standard("Hatoba")).toEqual(["services", "hide", "hide_others", "show_all"]);
   });
 
   it("names the toggles by what they do now", () => {
@@ -62,7 +62,7 @@ describe("menuBar", () => {
 
   it("leaves on while locked only what works there", () => {
     const on = actions({ ...UNLOCKED, unlocked: false }).filter((e) => e.enabled);
-    expect(on.map((e) => e.action)).toEqual(["close_window", "zoom_in", "zoom_out", "zoom_reset", "report"]);
+    expect(on.map((e) => e.action)).toEqual(["quit", "close_window", "zoom_in", "zoom_out", "zoom_reset", "report"]);
   });
 
   it("turns off what has nothing to act on", () => {
