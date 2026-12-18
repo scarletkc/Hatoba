@@ -334,7 +334,9 @@ pub async fn ai_provider_save(
     input: AiProviderInput,
 ) -> AppResult<AiProviderView> {
     let base_url = checked_base_url(&input.base_url)?;
-    let view = state.with_unlocked(|v| save_provider(v, &input, base_url))?;
+    let view = state
+        .with_unlocked_blocking(move |v| save_provider(v, &input, base_url))
+        .await?;
     sync::local_change(&app);
     Ok(view)
 }
@@ -378,13 +380,13 @@ pub async fn ai_chatgpt_sign_in(
     link: Channel<SignInLink>,
 ) -> AppResult<AiChatgptSignIn> {
     let sessions = chatgpt::sessions();
-    // Registered with the read, so a lock either came first or cancels the sign-in.
-    let (request, op) = state.with_unlocked(|v| {
-        Ok((
-            chatgpt::sign_in_request(v, provider_id.as_deref())?,
-            state.ai.background_op(),
-        ))
-    })?;
+    // Registered before reading, so a lock either came first (making the read fail as locked) or
+    // cancels the sign-in.
+    let op = state.ai.background_op();
+    let req_provider_id = provider_id.clone();
+    let request = state
+        .with_unlocked_blocking(move |v| chatgpt::sign_in_request(v, req_provider_id.as_deref()))
+        .await?;
     let cancel = state.ai.chatgpt_sign_in_started(op.token());
     let sign_in = hatoba_ai::chatgpt::oauth::SignIn::start(sessions.endpoints(), &request)
         .await?
@@ -405,9 +407,9 @@ pub async fn ai_chatgpt_sign_in(
             );
             AppError::from(e)
         })?;
-    let stored = state.with_unlocked(|v| {
-        let account = chatgpt::account_of(&credentials);
-        match &provider_id {
+    let account = chatgpt::account_of(&credentials);
+    let stored = state
+        .with_unlocked_blocking(move |v| match &provider_id {
             Some(id) => {
                 let mut provider = find_provider(v, id)?;
                 if provider.chatgpt.as_ref() != Some(&account) {
@@ -444,8 +446,8 @@ pub async fn ai_chatgpt_sign_in(
                     true,
                 )),
             },
-        }
-    });
+        })
+        .await;
     let stored = match stored {
         Ok(stored) => match sessions.signed_in(&stored.0, &credentials).await {
             Ok(()) => Ok(stored),
@@ -458,41 +460,48 @@ pub async fn ai_chatgpt_sign_in(
     let (id, first_sign_in) = stored.inspect_err(|_| sessions.revoke_later(credentials.clone()))?;
     // A provider without models, such as a new one or one whose earlier sign-in did not allow
     // plan use, gets the account's models.
-    let config = state.with_unlocked(|v| {
-        let provider = find_provider(v, &id)?;
-        Ok((credentials.plan_enabled() && provider.models.is_empty())
-            .then(|| hatoba_assistant::ai::provider_config(&id, &provider)))
-    })?;
+    let plan_enabled = credentials.plan_enabled();
+    let cfg_id = id.clone();
+    let config = state
+        .with_unlocked_blocking(move |v| {
+            let provider = find_provider(v, &cfg_id)?;
+            Ok((plan_enabled && provider.models.is_empty())
+                .then(|| hatoba_assistant::ai::provider_config(&cfg_id, &provider)))
+        })
+        .await?;
     if let Some(config) = config {
         // The sign-in is done, so Cancel no longer stops it; a lock still does.
         match hatoba_ai::models::list_models(&state.ai.http(), &config, op.token()).await {
             Ok(models) => {
-                state.with_unlocked(|v| {
-                    let mut provider = find_provider(v, &id)?;
-                    // Models saved or synced meanwhile stay.
-                    if !provider.models.is_empty() {
-                        return Ok(());
-                    }
-                    provider.models = models
-                        .into_iter()
-                        .map(|m| CoreModel {
-                            id: m.id,
-                            name: m.name,
-                            context_window: m.context_window,
-                            max_output_tokens: m.max_output_tokens,
-                            efforts: m.efforts.map(|levels| {
-                                levels
-                                    .into_iter()
-                                    .map(AiEffort::from)
-                                    .map(Into::into)
-                                    .collect()
-                            }),
-                            adaptive_thinking: m.adaptive_thinking,
-                        })
-                        .collect();
-                    v.put(Some(&id), Item::AiProvider(provider))?;
-                    Ok(())
-                })?;
+                let save_id = id.clone();
+                state
+                    .with_unlocked_blocking(move |v| {
+                        let mut provider = find_provider(v, &save_id)?;
+                        // Models saved or synced meanwhile stay.
+                        if !provider.models.is_empty() {
+                            return Ok(());
+                        }
+                        provider.models = models
+                            .into_iter()
+                            .map(|m| CoreModel {
+                                id: m.id,
+                                name: m.name,
+                                context_window: m.context_window,
+                                max_output_tokens: m.max_output_tokens,
+                                efforts: m.efforts.map(|levels| {
+                                    levels
+                                        .into_iter()
+                                        .map(AiEffort::from)
+                                        .map(Into::into)
+                                        .collect()
+                                }),
+                                adaptive_thinking: m.adaptive_thinking,
+                            })
+                            .collect();
+                        v.put(Some(&save_id), Item::AiProvider(provider))?;
+                        Ok(())
+                    })
+                    .await?;
             }
             Err(e) => tracing::info!(
                 kind = hatoba_assistant::ai::error_kind(&e),
@@ -503,7 +512,9 @@ pub async fn ai_chatgpt_sign_in(
     }
     drop(op);
     sync::local_change(&app);
-    let provider = state.with_unlocked(|v| Ok(provider_view(v, &id, &find_provider(v, &id)?)))?;
+    let provider = state
+        .with_unlocked_blocking(move |v| Ok(provider_view(v, &id, &find_provider(v, &id)?)))
+        .await?;
     tracing::info!(first_sign_in, "signed in with ChatGPT");
     Ok(AiChatgptSignIn {
         provider,
@@ -525,10 +536,14 @@ pub async fn ai_chatgpt_sign_out(
     state: State<'_, AppState>,
     provider_id: String,
 ) -> AppResult<bool> {
-    let op = state.with_unlocked(|v| {
-        chatgpt::chatgpt_account(v, &provider_id)?;
-        Ok(state.ai.background_op())
-    })?;
+    let op = state.ai.background_op();
+    let check_id = provider_id.clone();
+    state
+        .with_unlocked_blocking(move |v| {
+            chatgpt::chatgpt_account(v, &check_id)?;
+            Ok(())
+        })
+        .await?;
     let revoked = chatgpt::sessions()
         .sign_out(&provider_id, op.token())
         .await?;
@@ -542,9 +557,11 @@ pub async fn ai_provider_models(
     state: State<'_, AppState>,
     input: AiProviderInput,
 ) -> AppResult<Vec<AiModel>> {
-    // Registered with the read, so a lock either came first or aborts the request.
-    let (config, op) =
-        state.with_unlocked(|v| Ok((provider_config_for(v, &input)?, state.ai.background_op())))?;
+    // Registered before reading, so a lock either came first or aborts the request.
+    let op = state.ai.background_op();
+    let config = state
+        .with_unlocked_blocking(move |v| provider_config_for(v, &input))
+        .await?;
     let mut models = hatoba_ai::models::list_models_unfilled(&state.ai.http(), &config, op.token())
         .await
         .map_err(|e| {
@@ -577,9 +594,11 @@ pub async fn ai_provider_test(
     state: State<'_, AppState>,
     input: AiProviderInput,
 ) -> AppResult<AiTestResult> {
-    let (config, op) =
-        state.with_unlocked(|v| Ok((provider_config_for(v, &input)?, state.ai.background_op())))?;
     let model = input.models.first().map(|m| m.id.trim().to_owned());
+    let op = state.ai.background_op();
+    let config = state
+        .with_unlocked_blocking(move |v| provider_config_for(v, &input))
+        .await?;
     let outcome =
         hatoba_ai::models::test_connection(&state.ai.http(), &config, model.as_deref(), op.token())
             .await;
@@ -685,7 +704,9 @@ pub async fn search_provider_save(
         )?),
         SearchKind::Brave | SearchKind::Tavily => None,
     };
-    let view = state.with_unlocked(|v| save_search_provider(v, &input, base_url))?;
+    let view = state
+        .with_unlocked_blocking(move |v| save_search_provider(v, &input, base_url))
+        .await?;
     sync::local_change(&app);
     Ok(view)
 }
@@ -707,8 +728,10 @@ pub async fn search_provider_test(
     state: State<'_, AppState>,
     input: SearchProviderInput,
 ) -> AppResult<AiTestResult> {
-    let (config, op) =
-        state.with_unlocked(|v| Ok((search_config_for(v, &input)?, state.ai.background_op())))?;
+    let op = state.ai.background_op();
+    let config = state
+        .with_unlocked_blocking(move |v| search_config_for(v, &input))
+        .await?;
     let result =
         hatoba_ai::web::web_search(&state.ai.http(), &config, TEST_QUERY, op.token()).await;
     Ok(match result {
@@ -779,13 +802,15 @@ pub(crate) fn rename_conversation(
 pub async fn ai_conversations_list(
     state: State<'_, AppState>,
 ) -> AppResult<Vec<AiConversationView>> {
-    state.with_unlocked(|v| {
-        let last = v.ai_last_activities();
-        Ok(v.ai_conversations()
-            .iter()
-            .map(|(id, c)| conversation_view_at(id, c, last.get(id).copied().unwrap_or(0)))
-            .collect())
-    })
+    state
+        .with_unlocked_blocking(|v| {
+            let last = v.ai_last_activities();
+            Ok(v.ai_conversations()
+                .iter()
+                .map(|(id, c)| conversation_view_at(id, c, last.get(id).copied().unwrap_or(0)))
+                .collect())
+        })
+        .await
 }
 
 #[tauri::command]
@@ -794,7 +819,8 @@ pub async fn ai_conversation_get(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<AiConversationDetail> {
-    state.ai.conversation_detail(&state.vault, &id)
+    let (ai, vault) = (state.ai.clone(), state.vault.clone());
+    blocking(move || ai.conversation_detail(&vault, &id)).await
 }
 
 #[tauri::command]
@@ -805,7 +831,9 @@ pub async fn ai_conversation_rename(
     id: String,
     title: String,
 ) -> AppResult<AiConversationView> {
-    let view = state.with_unlocked(|v| rename_conversation(v, &id, &title))?;
+    let view = state
+        .with_unlocked_blocking(move |v| rename_conversation(v, &id, &title))
+        .await?;
     sync::local_change(&app);
     Ok(view)
 }
@@ -818,7 +846,9 @@ pub async fn ai_conversation_pin(
     id: String,
     pinned: bool,
 ) -> AppResult<AiConversationView> {
-    let view = state.with_unlocked(|v| update_conversation(v, &id, |c| c.pinned = pinned))?;
+    let view = state
+        .with_unlocked_blocking(move |v| update_conversation(v, &id, |c| c.pinned = pinned))
+        .await?;
     sync::local_change(&app);
     Ok(view)
 }
@@ -830,9 +860,8 @@ pub async fn ai_conversation_delete(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<()> {
-    state
-        .ai
-        .delete_conversation(&state.vault, &AppEnv(app), &id)
+    let (ai, vault) = (state.ai.clone(), state.vault.clone());
+    blocking(move || ai.delete_conversation(&vault, &AppEnv(app), &id)).await
 }
 
 #[tauri::command]
@@ -937,7 +966,8 @@ pub async fn ai_file_changes(
     state: State<'_, AppState>,
     conversation_id: String,
 ) -> AppResult<Vec<AiFileChange>> {
-    state.ai.file_changes(&state.vault, &conversation_id)
+    let (ai, vault) = (state.ai.clone(), state.vault.clone());
+    blocking(move || ai.file_changes(&vault, &conversation_id)).await
 }
 
 /// `None` once the change was reverted or dropped.
@@ -949,14 +979,18 @@ pub async fn ai_file_change_diff(
     response_id: String,
     tool_call_id: String,
 ) -> AppResult<Option<AiFilePreview>> {
-    state.ai.file_change_diff(
-        &state.vault,
-        SnapshotKey {
-            conversation_id: &conversation_id,
-            response_id: &response_id,
-            tool_call_id: &tool_call_id,
-        },
-    )
+    let (ai, vault) = (state.ai.clone(), state.vault.clone());
+    blocking(move || {
+        ai.file_change_diff(
+            &vault,
+            SnapshotKey {
+                conversation_id: &conversation_id,
+                response_id: &response_id,
+                tool_call_id: &tool_call_id,
+            },
+        )
+    })
+    .await
 }
 
 /// Null while the tab is not connected.
@@ -1094,7 +1128,9 @@ pub async fn ai_compact(
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_skill_commands(state: State<'_, AppState>) -> AppResult<Vec<AiSkillCommand>> {
-    state.with_unlocked(|v| Ok(hatoba_assistant::ai::skill_commands(v)))
+    state
+        .with_unlocked_blocking(|v| Ok(hatoba_assistant::ai::skill_commands(v)))
+        .await
 }
 
 #[tauri::command]
@@ -1105,7 +1141,9 @@ pub async fn ai_skill_text(
     name: String,
 ) -> AppResult<String> {
     let version = AppEnv(app).app_version();
-    state.with_unlocked(|v| hatoba_assistant::ai::skill_text(v, &name, &version))
+    state
+        .with_unlocked_blocking(move |v| hatoba_assistant::ai::skill_text(v, &name, &version))
+        .await
 }
 
 #[tauri::command]
@@ -1116,7 +1154,9 @@ pub async fn ai_host_list(
     session_id: String,
     path: String,
 ) -> AppResult<AiHostListing> {
-    state.with_unlocked(|_| Ok(()))?;
+    if !state.is_unlocked() {
+        return Err(AppError::locked());
+    }
     let session = AppEnv(app).session(&session_id);
     Ok(hatoba_assistant::ai::mentions::list(session, &path).await)
 }
@@ -1129,7 +1169,9 @@ pub async fn ai_host_read(
     session_id: String,
     path: String,
 ) -> AppResult<AiHostFile> {
-    state.with_unlocked(|_| Ok(()))?;
+    if !state.is_unlocked() {
+        return Err(AppError::locked());
+    }
     let session = AppEnv(app).session(&session_id);
     Ok(hatoba_assistant::ai::mentions::read(session, &path).await)
 }
@@ -1208,7 +1250,9 @@ pub async fn ai_read_dropped_files(
     state: State<'_, AppState>,
     paths: Vec<String>,
 ) -> AppResult<Vec<DroppedFile>> {
-    state.with_unlocked(|_| Ok(()))?;
+    if !state.is_unlocked() {
+        return Err(AppError::locked());
+    }
     let paths = state.dropped.take(&paths).ok_or_else(|| {
         AppError::invalid("paths", "Only files dropped on the window can be read.")
     })?;

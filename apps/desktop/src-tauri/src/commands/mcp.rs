@@ -378,7 +378,7 @@ pub(crate) fn export(v: &Vault) -> String {
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_servers_list(state: State<'_, AppState>) -> AppResult<Vec<McpServerView>> {
-    state.with_unlocked(|v| Ok(servers_list(v)))
+    state.with_unlocked_blocking(|v| Ok(servers_list(v))).await
 }
 
 #[tauri::command]
@@ -389,7 +389,9 @@ pub async fn mcp_server_save(
     input: McpServerInput,
 ) -> AppResult<McpServerView> {
     let url = checked_url(&input.transport)?;
-    let saved = state.with_unlocked(|v| save_server(v, &input, url))?;
+    let saved = state
+        .with_unlocked_blocking(move |v| save_server(v, &input, url))
+        .await?;
     let id = saved.view.id.clone();
     tracing::info!(server_id = %id, transport = saved.server.transport.kind_str(), "MCP server saved");
     sync::local_change(&app);
@@ -415,7 +417,10 @@ pub async fn mcp_server_delete(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<()> {
-    state.with_unlocked(|v| delete_server(v, &id))?;
+    let delete_id = id.clone();
+    state
+        .with_unlocked_blocking(move |v| delete_server(v, &delete_id))
+        .await?;
     tracing::info!(server_id = %id, "MCP server deleted");
     sync::local_change(&app);
     state.mcp.forget(&state.vault, &id).await;
@@ -430,7 +435,10 @@ pub async fn mcp_server_set_enabled(
     id: String,
     enabled: bool,
 ) -> AppResult<()> {
-    state.with_unlocked(|v| set_enabled(v, &id, enabled))?;
+    let target_id = id.clone();
+    state
+        .with_unlocked_blocking(move |v| set_enabled(v, &target_id, enabled))
+        .await?;
     if !enabled {
         state.mcp.stop(&state.vault, &id).await;
     }
@@ -443,10 +451,13 @@ pub async fn mcp_server_status(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<McpServerStatus> {
-    let device = state.with_unlocked(|v| {
-        find_server(v, &id)?;
-        Ok(DeviceState::load(v))
-    })?;
+    let target_id = id.clone();
+    let device = state
+        .with_unlocked_blocking(move |v| {
+            find_server(v, &target_id)?;
+            Ok(DeviceState::load(v))
+        })
+        .await?;
     Ok(state.mcp.status(&device, &id))
 }
 
@@ -456,17 +467,23 @@ pub async fn mcp_server_start(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<McpServerStatus> {
-    let (name, config) = state.with_unlocked(|v| {
-        let server = find_server(v, &id)?;
-        Ok((server.name, transport_config(&server.transport)))
-    })?;
+    let target_id = id.clone();
+    let (name, config) = state
+        .with_unlocked_blocking(move |v| {
+            let server = find_server(v, &target_id)?;
+            Ok((server.name, transport_config(&server.transport)))
+        })
+        .await?;
     Ok(state.mcp.start_now(&state.vault, &id, &name, config).await)
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_server_stop(state: State<'_, AppState>, id: String) -> AppResult<()> {
-    state.with_unlocked(|v| find_server(v, &id).map(drop))?;
+    let target_id = id.clone();
+    state
+        .with_unlocked_blocking(move |v| find_server(v, &target_id).map(drop))
+        .await?;
     state.mcp.stop(&state.vault, &id).await;
     Ok(())
 }
@@ -480,9 +497,16 @@ pub async fn mcp_set_always_allow(
     tool: Option<String>,
     allow: bool,
 ) -> AppResult<()> {
-    state.with_unlocked(|v| set_always_allow(v, &server_id, tool.as_deref(), allow))?;
-    state.mcp.emit(&state.vault, &server_id);
-    Ok(())
+    let target_id = server_id.clone();
+    state
+        .with_unlocked_blocking(move |v| set_always_allow(v, &target_id, tool.as_deref(), allow))
+        .await?;
+    let (mcp, vault) = (state.mcp.clone(), state.vault.clone());
+    crate::state::blocking(move || {
+        mcp.emit(&vault, &server_id);
+        Ok(())
+    })
+    .await
 }
 
 /// From the offer of the conversation's latest request, as `ai_tool_run` resolves it, else from the
@@ -495,7 +519,10 @@ pub async fn mcp_tool_info(
     conversation_id: String,
     name: String,
 ) -> AppResult<Option<McpToolInfo>> {
-    state.with_unlocked(|v| Ok(tool_info(v, &state.mcp, &conversation_id, &name)))
+    let mcp = state.mcp.clone();
+    state
+        .with_unlocked_blocking(move |v| Ok(tool_info(v, &mcp, &conversation_id, &name)))
+        .await
 }
 
 #[tauri::command]
@@ -506,7 +533,10 @@ pub async fn mcp_proxy_info(
     // Not `arguments`, which the generated TypeScript binding could not name a parameter.
     call_arguments: String,
 ) -> AppResult<McpProxyInfo> {
-    state.with_unlocked(|v| Ok(proxy_info(v, &state.mcp, &conversation_id, &call_arguments)))
+    let mcp = state.mcp.clone();
+    state
+        .with_unlocked_blocking(move |v| Ok(proxy_info(v, &mcp, &conversation_id, &call_arguments)))
+        .await
 }
 
 /// Starts the servers a conversation with `disabled_mcp_servers` switched off uses, as its next
@@ -518,7 +548,9 @@ pub async fn mcp_warm(
     state: State<'_, AppState>,
     disabled_mcp_servers: Vec<String>,
 ) -> AppResult<()> {
-    state.with_unlocked(|_| Ok(()))?;
+    if !state.is_unlocked() {
+        return Err(AppError::locked());
+    }
     state.mcp.warm(&state.vault, disabled_mcp_servers);
     Ok(())
 }
@@ -567,7 +599,9 @@ pub async fn mcp_import_preview(
 ) -> AppResult<McpImportPreview> {
     let json = Zeroizing::new(json);
     let report = parse(&json)?;
-    state.with_unlocked(|v| Ok(import_preview(v, &report)))
+    state
+        .with_unlocked_blocking(move |v| Ok(import_preview(v, &report)))
+        .await
 }
 
 /// Adds every importable server; env and header values move into the vault.
@@ -580,7 +614,9 @@ pub async fn mcp_import(
 ) -> AppResult<Vec<McpServerView>> {
     let json = Zeroizing::new(json);
     let report = parse(&json)?;
-    let views = state.with_unlocked(|v| import_servers(v, report))?;
+    let views = state
+        .with_unlocked_blocking(move |v| import_servers(v, report))
+        .await?;
     tracing::info!(count = views.len(), "MCP servers imported");
     sync::local_change(&app);
     Ok(views)
@@ -589,7 +625,7 @@ pub async fn mcp_import(
 #[tauri::command]
 #[specta::specta]
 pub async fn mcp_export(state: State<'_, AppState>) -> AppResult<String> {
-    state.with_unlocked(|v| Ok(export(v)))
+    state.with_unlocked_blocking(|v| Ok(export(v))).await
 }
 
 #[cfg(test)]

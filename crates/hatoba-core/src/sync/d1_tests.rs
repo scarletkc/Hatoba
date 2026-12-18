@@ -3,18 +3,16 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::TcpListener;
-use tokio::sync::Notify;
 use wiremock::matchers::{header, method, path, path_regex, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zeroize::Zeroizing;
 
-use super::d1::{D1Backend, PUSH_CONCURRENCY, list_databases_at, verify_token_at};
+use super::d1::{
+    D1Backend, MAX_PUSH_BATCH_BYTES, MAX_PUSH_BATCH_ITEMS, list_databases_at, verify_token_at,
+};
 use super::*;
 use crate::crypto::{KdfParams, auth_hash, random_key};
 use crate::error::Error;
@@ -31,7 +29,10 @@ const PW: &str = "d1-test-password";
 struct FakeD1 {
     db: Mutex<rusqlite::Connection>,
     statements: Mutex<Vec<String>>,
-    /// Holds back the `meta.seq` catch-up at the end of a push, as if it had not run yet.
+    requests: AtomicUsize,
+    /// When set, fails that 1-based HTTP request with HTTP 429.
+    fail_request_at: AtomicUsize,
+    /// Holds back the `meta.seq` catch-up at the end of each batch, as if it had not run yet.
     hold_meta_catch_up: AtomicBool,
 }
 
@@ -40,6 +41,8 @@ impl FakeD1 {
         Arc::new(Self {
             db: Mutex::new(rusqlite::Connection::open_in_memory().unwrap()),
             statements: Mutex::new(Vec::new()),
+            requests: AtomicUsize::new(0),
+            fail_request_at: AtomicUsize::new(0),
             hold_meta_catch_up: AtomicBool::new(false),
         })
     }
@@ -73,10 +76,14 @@ impl FakeD1 {
         }
         out
     }
-    fn execute_query(&self, request_body: &[u8]) -> (u16, Value) {
-        let body: Value = serde_json::from_slice(request_body).unwrap();
-        let sql = body["sql"].as_str().unwrap().to_owned();
-        let params: Vec<SqlValue> = body["params"]
+
+    fn execute_one(
+        &self,
+        db: &rusqlite::Connection,
+        entry: &Value,
+    ) -> std::result::Result<Value, (u16, Value)> {
+        let sql = entry["sql"].as_str().unwrap().to_owned();
+        let params: Vec<SqlValue> = entry["params"]
             .as_array()
             .cloned()
             .unwrap_or_default()
@@ -86,30 +93,21 @@ impl FakeD1 {
         self.statements.lock().unwrap().push(sql.clone());
         if self.hold_meta_catch_up.load(Ordering::SeqCst) && sql.starts_with("UPDATE meta SET seq")
         {
-            return (
-                200,
-                json!({
-                    "success": true, "errors": [], "messages": [],
-                    "result": [{ "results": [], "success": true, "meta": { "changes": 0, "duration": 0.1 } }]
-                }),
-            );
+            return Ok(json!({
+                "results": [], "success": true, "meta": { "changes": 0, "duration": 0.1 }
+            }));
         }
-
-        let db = self.db.lock().unwrap();
-        let mut stmt = match db.prepare(&sql) {
-            Ok(s) => s,
-            Err(e) => {
-                return (
-                    400,
-                    json!({
-                        "success": false,
-                        "errors": [{"code": 7500, "message": format!("{e}: SQLITE_ERROR")}],
-                        "messages": [],
-                        "result": null
-                    }),
-                );
-            }
-        };
+        let mut stmt = db.prepare(&sql).map_err(|e| {
+            (
+                400,
+                json!({
+                    "success": false,
+                    "errors": [{"code": 7500, "message": format!("{e}: SQLITE_ERROR")}],
+                    "messages": [],
+                    "result": null
+                }),
+            )
+        })?;
         let names: Vec<String> = stmt
             .column_names()
             .iter()
@@ -133,7 +131,7 @@ impl FakeD1 {
         };
         drop(stmt);
         if let Err(e) = outcome {
-            return (
+            return Err((
                 400,
                 json!({
                     "success": false,
@@ -141,16 +139,55 @@ impl FakeD1 {
                     "messages": [],
                     "result": null
                 }),
-            );
+            ));
         }
         let changes = db.changes();
-        (
-            200,
-            json!({
-                "success": true, "errors": [], "messages": [],
-                "result": [{ "results": results, "success": true, "meta": { "changes": changes, "duration": 0.1 } }]
-            }),
-        )
+        Ok(json!({
+            "results": results, "success": true, "meta": { "changes": changes, "duration": 0.1 }
+        }))
+    }
+
+    fn execute_query(&self, request_body: &[u8]) -> (u16, Value) {
+        let n = self.requests.fetch_add(1, Ordering::SeqCst) + 1;
+        let fail_at = self.fail_request_at.load(Ordering::SeqCst);
+        if fail_at != 0 && n == fail_at {
+            return (
+                429,
+                json!({
+                    "success": false,
+                    "errors": [{"code": 971, "message": "rate limited"}],
+                    "messages": [],
+                    "result": null
+                }),
+            );
+        }
+        let body: Value = serde_json::from_slice(request_body).unwrap();
+        let db = self.db.lock().unwrap();
+        if let Some(batch) = body.get("batch").and_then(Value::as_array) {
+            db.execute_batch("BEGIN IMMEDIATE").unwrap();
+            let mut results = Vec::with_capacity(batch.len());
+            for entry in batch {
+                match self.execute_one(&db, entry) {
+                    Ok(res) => results.push(res),
+                    Err(err) => {
+                        let _ = db.execute_batch("ROLLBACK");
+                        return err;
+                    }
+                }
+            }
+            db.execute_batch("COMMIT").unwrap();
+            return (
+                200,
+                json!({ "success": true, "errors": [], "messages": [], "result": results }),
+            );
+        }
+        match self.execute_one(&db, &body) {
+            Ok(res) => (
+                200,
+                json!({ "success": true, "errors": [], "messages": [], "result": [res] }),
+            ),
+            Err(err) => err,
+        }
     }
 }
 
@@ -772,6 +809,45 @@ async fn token_and_permission_errors_are_mapped() {
     assert!(matches!(b.health().await, Err(Error::Server(m)) if m == "http 502"));
 }
 
+/// A backend whose every `/query` call gets a 200 with `result`.
+async fn answering(result: Value) -> (MockServer, D1Backend) {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "success": true, "errors": [], "messages": [], "result": result
+        })))
+        .mount(&server)
+        .await;
+    let b = backend(&server);
+    (server, b)
+}
+
+#[tokio::test]
+async fn push_fails_when_a_batch_answer_is_missing_statements() {
+    // One write plus the catch-up are sent; only one result comes back.
+    let (_server, b) = answering(json!([
+        {"results": [], "success": true, "meta": {"changes": 0}}
+    ]))
+    .await;
+    assert!(matches!(
+        b.push(vec![change("a", 0, Some("e"), 1)]).await,
+        Err(Error::Protocol(_))
+    ));
+}
+
+#[tokio::test]
+async fn push_fails_when_a_batch_statement_failed() {
+    let (_server, b) = answering(json!([
+        {"results": [], "success": false, "meta": {"changes": 0}},
+        {"results": [], "success": true, "meta": {"changes": 0}}
+    ]))
+    .await;
+    assert!(matches!(
+        b.push(vec![change("a", 0, Some("e"), 1)]).await,
+        Err(Error::Server(_))
+    ));
+}
+
 #[tokio::test]
 async fn offline_is_reported() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1124,89 +1200,9 @@ fn schema_matches_worker_migration_meta_and_items() {
 }
 
 #[tokio::test]
-async fn push_runs_concurrently_bounded_and_preserves_semantics() {
-    let fake = FakeD1::new();
-    let in_flight = Arc::new(AtomicUsize::new(0));
-    let max_in_flight = Arc::new(AtomicUsize::new(0));
-    let gate_enabled = Arc::new(AtomicBool::new(false));
-    let parallel_seen = Arc::new(AtomicBool::new(false));
-    let notify = Arc::new(Notify::new());
-
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    let server_task = {
-        let fake = fake.clone();
-        let in_flight = in_flight.clone();
-        let max_in_flight = max_in_flight.clone();
-        let gate_enabled = gate_enabled.clone();
-        let parallel_seen = parallel_seen.clone();
-        let notify = notify.clone();
-        tokio::spawn(async move {
-            loop {
-                let Ok((stream, _)) = listener.accept().await else {
-                    break;
-                };
-                let fake = fake.clone();
-                let in_flight = in_flight.clone();
-                let max_in_flight = max_in_flight.clone();
-                let gate_enabled = gate_enabled.clone();
-                let parallel_seen = parallel_seen.clone();
-                let notify = notify.clone();
-                tokio::spawn(async move {
-                    let mut reader = BufReader::new(stream);
-                    let mut content_length = 0usize;
-                    let mut line = String::new();
-                    loop {
-                        line.clear();
-                        if reader.read_line(&mut line).await.unwrap_or(0) == 0 || line == "\r\n" {
-                            break;
-                        }
-                        if let Some(val) = line
-                            .strip_prefix("content-length:")
-                            .or_else(|| line.strip_prefix("Content-Length:"))
-                        {
-                            content_length = val.trim().parse().unwrap_or(0);
-                        }
-                    }
-                    let mut body = vec![0u8; content_length];
-                    if reader.read_exact(&mut body).await.is_err() {
-                        return;
-                    }
-
-                    let current = in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-                    max_in_flight.fetch_max(current, Ordering::SeqCst);
-                    if gate_enabled.load(Ordering::SeqCst) {
-                        if current >= 2 {
-                            parallel_seen.store(true, Ordering::SeqCst);
-                            notify.notify_waiters();
-                        } else if !parallel_seen.load(Ordering::SeqCst) {
-                            let _ =
-                                tokio::time::timeout(Duration::from_millis(200), notify.notified())
-                                    .await;
-                        }
-                    }
-
-                    let (status, json_body) = fake.execute_query(&body);
-                    in_flight.fetch_sub(1, Ordering::SeqCst);
-
-                    let payload = json_body.to_string();
-                    let resp = format!(
-                        "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
-                        payload.len()
-                    );
-                    let _ = reader.into_inner().write_all(resp.as_bytes()).await;
-                });
-            }
-        })
-    };
-
-    let b = D1Backend::with_base_url(
-        &format!("http://{addr}/client/v4"),
-        ACCOUNT,
-        DATABASE,
-        TOKEN,
-    )
-    .unwrap();
+async fn push_batches_writes_conflicts_and_duplicates_within_chunk_limits() {
+    let (server, fake) = start().await;
+    let b = backend(&server);
     b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
         .await
         .unwrap();
@@ -1217,17 +1213,14 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
     .await
     .unwrap();
 
-    max_in_flight.store(0, Ordering::SeqCst);
-    parallel_seen.store(false, Ordering::SeqCst);
-    gate_enabled.store(true, Ordering::SeqCst);
-
+    fake.requests.store(0, Ordering::SeqCst);
     let big = "x".repeat(70 * 1024);
-    let mut batch = Vec::with_capacity(PUSH_CONCURRENCY * 2 + 4);
+    let mut batch = Vec::with_capacity(MAX_PUSH_BATCH_ITEMS + 20);
     batch.push(change("existing-conflict", 0, Some("stale"), 10));
     batch.push(change("too-big", 0, Some(&big), 11));
     batch.push(change("missing", 5, Some("v1"), 12));
     batch.push(change("existing-ok", 1, Some("v2"), 13));
-    for i in 0..(PUSH_CONCURRENCY * 2) {
+    for i in 0..60 {
         batch.push(change(
             &format!("new-{i:02}"),
             0,
@@ -1238,11 +1231,9 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
     let expected_ids: Vec<String> = batch.iter().map(|c| c.id.clone()).collect();
 
     let results = b.push(batch).await.unwrap();
-    let peak = max_in_flight.load(Ordering::SeqCst);
-    assert!(
-        (2..=PUSH_CONCURRENCY).contains(&peak),
-        "expected concurrent in-flight requests in 2..={PUSH_CONCURRENCY}, got {peak}"
-    );
+    // 63 sendable items -> 2 write batches (50 + 13) + 1 conflict lookup = 3 requests.
+    assert_eq!(fake.requests.load(Ordering::SeqCst), 3);
+
     let got_ids: Vec<&str> = results.iter().map(PushResult::id).collect();
     assert_eq!(got_ids, expected_ids);
     assert!(matches!(
@@ -1283,8 +1274,9 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
         fake.scalar("SELECT MAX(seq) FROM items")
     );
 
-    gate_enabled.store(false, Ordering::SeqCst);
-    max_in_flight.store(0, Ordering::SeqCst);
+    // Repeated ids split into separate sub-batches so a miss on an earlier change is resolved
+    // before a later change to the same id runs.
+    fake.requests.store(0, Ordering::SeqCst);
     let dup_results = b
         .push(vec![
             change("dup", 0, Some("v1"), 100),
@@ -1292,7 +1284,7 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
         ])
         .await
         .unwrap();
-    assert_eq!(max_in_flight.load(Ordering::SeqCst), 1);
+    assert_eq!(fake.requests.load(Ordering::SeqCst), 2);
     assert!(matches!(
         &dup_results[0],
         PushResult::Ok { id, revision: 1, .. } if id == "dup"
@@ -1306,27 +1298,104 @@ async fn push_runs_concurrently_bounded_and_preserves_semantics() {
             .as_deref(),
         Some("v2")
     );
-    server_task.abort();
 
-    let err_server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .respond_with(cf_error(429, 971, "rate limited").insert_header("retry-after", "5"))
-        .mount(&err_server)
-        .await;
-    let err_backend = backend(&err_server);
-    let err_batch: Vec<Change> = (0..(PUSH_CONCURRENCY * 3))
-        .map(|i| change(&format!("item-{i:02}"), 0, Some("env"), i as i64))
+    // Large envelopes split by byte budget (`MAX_PUSH_BATCH_BYTES`) even under the item limit.
+    fake.requests.store(0, Ordering::SeqCst);
+    let med = "m".repeat(50 * 1024);
+    let expected_batches = (15 * med.len()).div_ceil(MAX_PUSH_BATCH_BYTES);
+    let large_batch: Vec<Change> = (0..15)
+        .map(|i| change(&format!("med-{i:02}"), 0, Some(&med), 200 + i as i64))
         .collect();
-    let err = err_backend.push(err_batch).await.unwrap_err();
-    assert!(matches!(
-        err,
-        Error::RateLimited {
-            retry_after_secs: Some(5)
+    let res = b.push(large_batch).await.unwrap();
+    assert_eq!(res.len(), 15);
+    assert!(res.iter().all(|r| matches!(r, PushResult::Ok { .. })));
+    assert_eq!(fake.requests.load(Ordering::SeqCst), expected_batches);
+}
+
+#[tokio::test]
+async fn d1_round_keeps_committed_chunks_when_a_later_chunk_is_rate_limited() {
+    let (server, fake) = start().await;
+    let clock = Arc::new(ManualClock::new(1_700_000_000_000));
+    let (a, a_backend) = device(&server, &clock, true);
+    enable_sync(&a, &a_backend, PW, None, info("a"))
+        .await
+        .unwrap();
+
+    // Add more than one D1 batch of hosts so `push_all` sends two chunks.
+    {
+        let mut g = a.lock().unwrap();
+        for i in 0..(MAX_PUSH_BATCH_ITEMS + 5) {
+            g.put(
+                None,
+                Item::Host(Host {
+                    name: format!("h-{i:03}"),
+                    ..Host::default()
+                }),
+            )
+            .unwrap();
         }
-    ));
-    let sent = err_server.received_requests().await.unwrap().len();
-    assert!(
-        (1..=PUSH_CONCURRENCY).contains(&sent),
-        "expected between 1 and {PUSH_CONCURRENCY} requests before short-circuiting, got {sent}"
+    }
+    // Reset request counter: request 1 is pull, request 2 is push chunk 1, request 3 is chunk 2.
+    fake.requests.store(0, Ordering::SeqCst);
+    fake.fail_request_at.store(3, Ordering::SeqCst);
+
+    let mut report = SyncReport::default();
+    let err = SyncEngine::new(a.clone(), Arc::new(backend(&server)))
+        .sync_into(&mut report)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::RateLimited { .. }), "got {err:?}");
+    assert_eq!(report.pushed, MAX_PUSH_BATCH_ITEMS as u32);
+    assert_eq!(a.lock().unwrap().pending_count(), 5);
+    assert_eq!(
+        fake.scalar("SELECT seq FROM meta"),
+        fake.scalar("SELECT MAX(seq) FROM items")
+    );
+
+    // Retry finishes the remaining 5 items cleanly with zero conflicts.
+    fake.fail_request_at.store(0, Ordering::SeqCst);
+    let report2 = engine::sync_round(&a, &a_backend, &SyncOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        (
+            report2.pushed,
+            report2.conflicts_resolved,
+            report2.pending_after
+        ),
+        (5, 0, 0)
+    );
+}
+
+#[tokio::test]
+async fn push_resolves_miss_before_later_change_to_same_id() {
+    let (server, _fake) = start().await;
+    let b = backend(&server);
+    b.setup(init(&random_key().unwrap(), &random_key().unwrap()))
+        .await
+        .unwrap();
+
+    // `missing` does not exist yet: the first update at revision 1 must report `not_found`
+    // rather than conflicting with the insert at revision 0 that follows in the same push.
+    let res = b
+        .push(vec![
+            change("missing", 1, Some("env-update"), 10),
+            change("missing", 0, Some("env-insert"), 11),
+        ])
+        .await
+        .unwrap();
+    assert_eq!(
+        res,
+        vec![
+            PushResult::Error {
+                id: "missing".into(),
+                error: "not_found".into(),
+            },
+            PushResult::Ok {
+                id: "missing".into(),
+                revision: 1,
+                seq: 1,
+            },
+        ]
     );
 }

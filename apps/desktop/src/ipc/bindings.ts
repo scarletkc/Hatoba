@@ -18,6 +18,7 @@ export const commands = {
 	windowFloating: () => __TAURI_INVOKE<boolean>("window_floating"),
 	windowHideToTray: () => __TAURI_INVOKE<void>("window_hide_to_tray"),
 	appQuit: () => __TAURI_INVOKE<void>("app_quit"),
+	appMenuSet: (menu: AppMenuInput) => __TAURI_INVOKE<void>("app_menu_set", { menu }),
 	traySetMenu: (menu: TrayMenuInput) => __TAURI_INVOKE<void>("tray_set_menu", { menu }),
 	/**  The WebView sends one only while the window is not focused. */
 	notificationShow: (notification: NotificationInput) => __TAURI_INVOKE<void>("notification_show", { notification }),
@@ -484,6 +485,7 @@ export const commands = {
 /** Events */
 export const events = {
 	aiMcpStatus: makeEvent<McpServerStatus>("ai://mcp-status"),
+	appMenuAction: makeEvent<AppMenuEvent>("app-menu://action"),
 	appLaunch: makeEvent<LaunchEvent>("app://launch"),
 	appNotificationClick: makeEvent<NotificationTarget>("app://notification-click"),
 	cliActivity: makeEvent<CliActivityEvent>("cli://activity"),
@@ -1173,6 +1175,36 @@ export type AppInfo = {
 	/**  The zoom already applied to the main window, so startup does not apply it a second time. */
 	zoom: ZoomView | null,
 };
+
+export type AppMenuAction = "about" | "check_updates" | "update" | "settings" | "lock" | "new_tab" | "new_local" | "close_tab" | "close_window" | "sidebar" | "ai_panel" | "zoom_in" | "zoom_out" | "zoom_reset" | "back" | "forward" | "next_tab" | "prev_tab" | "report";
+
+export type AppMenuEntry = 
+/**  One of Hatoba's own, which the frontend carries out on an [`AppMenuEvent`]. */
+{ kind: "action"; action: AppMenuAction; label: string; enabled: boolean } | 
+/**  One that macOS carries out itself, with its own shortcut. */
+{ kind: "standard"; item: StandardMenuItem; label: string } | { kind: "separator" };
+
+/**  An item of Hatoba's own was chosen from the menu bar. */
+export type AppMenuEvent = {
+	action: AppMenuAction,
+};
+
+/**
+ *  The menu bar on macOS, in the interface's language. Windows and Linux show Hatoba's own items in
+ *  the title row's menu instead, so nothing reads it there.
+ */
+export type AppMenuInput = {
+	submenus: AppSubmenu[],
+};
+
+export type AppSubmenu = {
+	title: string,
+	/**  macOS adds its own items to these two, such as the open windows and the search field. */
+	role: AppSubmenuRole | null,
+	entries: AppMenuEntry[],
+};
+
+export type AppSubmenuRole = "window" | "help";
 
 export type Appearance = "system" | "light" | "dark";
 
@@ -2482,6 +2514,8 @@ export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth
 "proxy" | 
 /**  The host or the device default names a proxy that was deleted. */
 "proxy_missing" | "other";
+
+export type StandardMenuItem = "services" | "hide" | "hide_others" | "show_all" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "select_all" | "fullscreen" | "minimize" | "maximize";
 
 /**  Device-local state of the home tab's GitHub star prompt, never synced. */
 export type StarPrompt = {

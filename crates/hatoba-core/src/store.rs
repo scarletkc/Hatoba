@@ -78,6 +78,13 @@ impl KeyMeta {
         store.set_meta(meta::PROTECTED_VAULT_KEY, &self.protected_vault_key)?;
         store.set_meta(meta::RECOVERY_VAULT_KEY, &self.recovery_vault_key)
     }
+
+    pub(crate) fn insert_new(&self, store: &impl StoreOps) -> Result<()> {
+        store.insert_meta(meta::KDF_SALT, &self.kdf_salt)?;
+        store.insert_meta(meta::KDF_PARAMS, &self.kdf_params)?;
+        store.insert_meta(meta::PROTECTED_VAULT_KEY, &self.protected_vault_key)?;
+        store.insert_meta(meta::RECOVERY_VAULT_KEY, &self.recovery_vault_key)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -388,6 +395,14 @@ pub trait StoreOps {
         Ok(())
     }
 
+    fn insert_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO meta (key, value) VALUES (?1, ?2)",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
     fn delete_meta(&self, key: &str) -> Result<()> {
         self.conn()
             .execute("DELETE FROM meta WHERE key = ?1", [key])?;
@@ -478,6 +493,22 @@ pub trait StoreOps {
         Ok(out)
     }
 
+    /// Binds every id in one statement, so callers pass at most one push chunk.
+    fn item_rows_by_ids(&self, ids: &[&str]) -> Result<Vec<ItemRow>> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders = vec!["?"; ids.len()].join(",");
+        let mut stmt = self.conn().prepare(&format!(
+            "SELECT {ITEM_COLUMNS} FROM items WHERE id IN ({placeholders}) ORDER BY id"
+        ))?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(ids), row_to_item)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    #[cfg(test)]
     fn dirty_rows(&self) -> Result<Vec<ItemRow>> {
         let mut stmt = self.conn().prepare(&format!(
             "SELECT {ITEM_COLUMNS} FROM items WHERE dirty = 1 ORDER BY id"
@@ -491,7 +522,7 @@ pub trait StoreOps {
     fn dirty_ids(&self) -> Result<Vec<(String, bool)>> {
         let mut stmt = self
             .conn()
-            .prepare("SELECT id, deleted FROM items WHERE dirty = 1")?;
+            .prepare("SELECT id, deleted FROM items WHERE dirty = 1 ORDER BY id")?;
         let rows = stmt
             .query_map([], |row| Ok((row.get(0)?, row.get::<_, i64>(1)? != 0)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -512,9 +543,9 @@ pub trait StoreOps {
         Ok(from_i64(n))
     }
 
-    /// A tombstone also deletes the item's command history. Every deletion, made on this device or
-    /// pulled by sync, writes its tombstone here, so a deleted host's history goes in the same
-    /// transaction.
+    /// A tombstone also deletes the item's command history and device-local state. Every deletion,
+    /// made on this device or pulled by sync, writes its tombstone here, so a deleted host's local
+    /// data goes in the same transaction.
     fn upsert_item_row(&self, row: &ItemRow) -> Result<()> {
         self.conn().execute(
             "INSERT INTO items (id, envelope, revision, deleted, dirty, updated_at) \
@@ -526,6 +557,7 @@ pub trait StoreOps {
         )?;
         if row.deleted {
             self.delete_command_history(&row.id)?;
+            self.delete_local_state(&row.id)?;
         }
         Ok(())
     }
@@ -577,11 +609,13 @@ pub trait StoreOps {
         Ok(requeued.flatten() == Some(1))
     }
 
-    /// Deletes an item row outright, leaving no tombstone, and the item's command history.
+    /// Deletes an item row outright, leaving no tombstone, along with its command history and
+    /// device-local state.
     fn delete_item_row(&self, id: &str) -> Result<()> {
         self.conn()
             .execute("DELETE FROM items WHERE id = ?1", [id])?;
-        self.delete_command_history(id)
+        self.delete_command_history(id)?;
+        self.delete_local_state(id)
     }
 
     fn clear_conflicts(&self) -> Result<()> {
@@ -786,6 +820,12 @@ pub trait StoreOps {
         Ok(())
     }
 
+    fn delete_local_state(&self, item_id: &str) -> Result<()> {
+        self.conn()
+            .execute("DELETE FROM local_state WHERE item_id = ?1", [item_id])?;
+        Ok(())
+    }
+
     fn put_snapshot(&self, row: &SnapshotRow) -> Result<()> {
         self.conn().execute(
             &format!(
@@ -894,27 +934,40 @@ pub trait StoreOps {
     }
 
     fn trim_snapshots(&self, max: u64) -> Result<u64> {
-        let mut dropped = 0;
-        loop {
-            let total: i64 = self.conn().query_row(
-                "SELECT COALESCE(SUM(size), 0) FROM ai_file_snapshots",
-                [],
-                |r| r.get(0),
-            )?;
-            if from_i64(total) <= max {
-                return Ok(dropped);
-            }
-            let n = self.conn().execute(
-                "UPDATE ai_file_snapshots SET content = NULL, size = 0, state = 'dropped' \
-                 WHERE rowid = (SELECT rowid FROM ai_file_snapshots \
-                 WHERE content IS NOT NULL ORDER BY rowid LIMIT 1)",
-                [],
-            )?;
-            if n == 0 {
-                return Ok(dropped);
-            }
-            dropped += 1;
+        let total: i64 = self.conn().query_row(
+            "SELECT COALESCE(SUM(size), 0) FROM ai_file_snapshots",
+            [],
+            |r| r.get(0),
+        )?;
+        let mut remaining = from_i64(total);
+        if remaining <= max {
+            return Ok(0);
         }
+        let mut cutoff = None;
+        {
+            let mut stmt = self.conn().prepare_cached(
+                "SELECT rowid, size FROM ai_file_snapshots \
+                 WHERE content IS NOT NULL ORDER BY rowid",
+            )?;
+            let mut rows = stmt.query([])?;
+            while remaining > max
+                && let Some(row) = rows.next()?
+            {
+                let rowid: i64 = row.get(0)?;
+                let size: i64 = row.get(1)?;
+                cutoff = Some(rowid);
+                remaining = remaining.saturating_sub(from_i64(size));
+            }
+        }
+        let Some(cutoff) = cutoff else {
+            return Ok(0);
+        };
+        let n = self.conn().execute(
+            "UPDATE ai_file_snapshots SET content = NULL, size = 0, state = 'dropped' \
+             WHERE rowid <= ?1 AND content IS NOT NULL",
+            [cutoff],
+        )?;
+        Ok(n as u64)
     }
 
     fn command_history(&self, owner: &str) -> Result<Option<CommandHistoryRow>> {
@@ -981,12 +1034,10 @@ impl StoreOps for StoreTx<'_> {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        let existed = path.exists();
+        precreate_private(path);
         let conn = Connection::open(path)?;
         let store = Self::init(conn)?;
-        if !existed {
-            restrict_permissions(path);
-        }
+        restrict_permissions(path);
         Ok(store)
     }
 
@@ -1058,11 +1109,37 @@ impl Store {
     }
 }
 
+/// SQLite gives the `-wal` and `-shm` files the database file's mode, so pre-creating a missing
+/// database file as `0600` keeps all three from ever being world-readable.
+#[cfg(unix)]
+fn precreate_private(path: &Path) {
+    use std::os::unix::fs::OpenOptionsExt;
+    // Let `Connection::open` report any parent-directory or permission error itself.
+    let _ = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path);
+}
+
+#[cfg(not(unix))]
+fn precreate_private(_path: &Path) {}
+
 #[cfg(unix)]
 fn restrict_permissions(path: &Path) {
     use std::os::unix::fs::PermissionsExt;
-    if let Err(e) = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)) {
+    let mode = std::fs::Permissions::from_mode(0o600);
+    if let Err(e) = std::fs::set_permissions(path, mode.clone()) {
         tracing::warn!(error = %e, "could not restrict database file permissions");
+    }
+    for suffix in ["-wal", "-shm"] {
+        let mut sidecar = path.as_os_str().to_os_string();
+        sidecar.push(suffix);
+        if let Err(e) = std::fs::set_permissions(Path::new(&sidecar), mode.clone())
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(error = %e, "could not restrict database sidecar permissions");
+        }
     }
 }
 
@@ -1505,19 +1582,6 @@ mod tests {
         assert!(keys(&store).is_empty());
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn database_file_is_private() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("v.db");
-        drop(Store::open(&path).unwrap());
-        assert_eq!(
-            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-    }
-
     #[test]
     fn key_meta_round_trip_and_requires_all_four_keys() {
         let store = Store::open_in_memory().unwrap();
@@ -1629,5 +1693,117 @@ mod tests {
         assert_eq!(all_local.len(), 2);
         assert_eq!(all_local["h1"], store.local_state("h1").unwrap());
         assert_eq!(all_local["h2"], store.local_state("h2").unwrap());
+    }
+
+    #[test]
+    fn item_rows_by_ids_returns_the_found_rows_ordered_by_id() {
+        let store = Store::open_in_memory().unwrap();
+        for id in ["row-a", "row-b", "row-c"] {
+            store
+                .upsert_item_row(&row(id, Some("env"), 1, true))
+                .unwrap();
+        }
+        assert!(store.item_rows_by_ids(&[]).unwrap().is_empty());
+        assert!(store.item_rows_by_ids(&["missing"]).unwrap().is_empty());
+
+        let rows = store
+            .item_rows_by_ids(&["row-c", "missing", "row-a", "row-b"])
+            .unwrap();
+        let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["row-a", "row-b", "row-c"]);
+    }
+
+    #[test]
+    fn local_state_is_removed_when_item_is_deleted() {
+        let store = Store::open_in_memory().unwrap();
+        store
+            .upsert_item_row(&row("a", Some("x"), 1, false))
+            .unwrap();
+        store
+            .upsert_item_row(&row("b", Some("y"), 1, false))
+            .unwrap();
+        store
+            .upsert_item_row(&row("c", Some("z"), 1, false))
+            .unwrap();
+        for id in ["a", "b", "c"] {
+            store.set_last_connected(id, 100).unwrap();
+            store.set_host_os(id, Some("linux")).unwrap();
+        }
+        store
+            .upsert_item_row(&ItemRow::tombstone("a".into(), 1, 200))
+            .unwrap();
+        store.delete_item_row("b").unwrap();
+
+        assert_eq!(store.local_state("a").unwrap(), LocalItemState::default());
+        assert_eq!(store.local_state("b").unwrap(), LocalItemState::default());
+        assert_eq!(store.last_connected("c").unwrap(), Some(100));
+        assert_eq!(store.all_local_state().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn trim_snapshots_drops_oldest_until_under_cap() {
+        let store = Store::open_in_memory().unwrap();
+        for i in 0..5 {
+            store
+                .put_snapshot(&snapshot("c", "r", &format!("call-{i}"), 20))
+                .unwrap();
+        }
+        assert_eq!(store.trim_snapshots(35).unwrap(), 4);
+        let states: Vec<(SnapshotState, u64)> = store
+            .snapshot_list(None)
+            .unwrap()
+            .into_iter()
+            .map(|r| (r.state, r.size))
+            .collect();
+        assert_eq!(
+            states,
+            [
+                (SnapshotState::Dropped, 0),
+                (SnapshotState::Dropped, 0),
+                (SnapshotState::Dropped, 0),
+                (SnapshotState::Dropped, 0),
+                (SnapshotState::Written, 20),
+            ]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn database_and_sidecar_permissions_are_tightened_on_every_open() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v.db");
+        let wal = dir.path().join("v.db-wal");
+        let shm = dir.path().join("v.db-shm");
+
+        let store = Store::open(&path).unwrap();
+        store.set_meta("k", "v").unwrap();
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        for sidecar in [&wal, &shm] {
+            if let Ok(meta) = std::fs::metadata(sidecar) {
+                assert_eq!(meta.permissions().mode() & 0o777, 0o600, "{sidecar:?}");
+            }
+        }
+
+        // Loosen permissions on the existing DB and WAL, then reopen.
+        let loose = std::fs::Permissions::from_mode(0o644);
+        std::fs::set_permissions(&path, loose.clone()).unwrap();
+        if wal.exists() {
+            std::fs::set_permissions(&wal, loose).unwrap();
+        }
+        let _reopened = Store::open(&path).unwrap();
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        if wal.exists() {
+            assert_eq!(
+                std::fs::metadata(&wal).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
     }
 }

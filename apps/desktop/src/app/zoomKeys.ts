@@ -8,6 +8,7 @@ import type { Platform } from "@/lib/platform";
 import { ZOOM_STEPS } from "@/lib/zoom";
 import { defaultTerminalSettings, FONT_SIZE_MAX, FONT_SIZE_MIN, useTermSettings } from "@/session/theme";
 import { errorMessage } from "./errors";
+import { isEcho } from "./keyEcho";
 import { matchZoom, type ZoomAction } from "./shortcuts";
 import { useApp } from "./store";
 import { showZoomHud } from "./ZoomHud";
@@ -99,7 +100,7 @@ function zoomAiText(action: ZoomAction, el: Element | null) {
   showZoomHud(`${text_size} px`, el?.closest("[data-zoom='ai']")?.getBoundingClientRect() ?? null);
 }
 
-function zoom(action: ZoomAction, el: Element | null, platform: Platform) {
+export function zoomAt(action: ZoomAction, el: Element | null, platform: Platform) {
   switch (zoomTarget(el)) {
     case "terminal":
       return zoomTerminal(action, el, platform);
@@ -121,7 +122,7 @@ export function useZoomKeys(platform: Platform) {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      zoom(action, focusOwner(document.activeElement), platform);
+      if (!isEcho(`zoom:${action}`, "key")) zoomAt(action, focusOwner(document.activeElement), platform);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
