@@ -25,10 +25,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .panelAnimate {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .panelAnimate {
+  animation-duration: var(--motion-fade) !important;
 }
 
 .header {

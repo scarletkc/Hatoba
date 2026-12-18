@@ -36,10 +36,8 @@
 }
 
 /* A fade, so it stays with reduced motion. */
-@media (prefers-reduced-motion: reduce) {
-  .center {
-    animation-duration: var(--motion-page) !important;
-  }
+:root[data-motion="reduce"] .center {
+  animation-duration: var(--motion-page) !important;
 }
 
 .logo {

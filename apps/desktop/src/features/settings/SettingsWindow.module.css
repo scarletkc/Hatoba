@@ -26,10 +26,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .window {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .window {
+  animation-duration: var(--motion-fade) !important;
 }
 
 .toolbar {
