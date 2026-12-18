@@ -248,7 +248,8 @@ pub struct ImportResult {
 /// What an import left out of one host, or why it left out the host itself.
 #[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct ImportWarning {
-    pub host: String,
+    /// Its [`ImportCandidate::id`], because two hosts can have the same name.
+    pub id: String,
     pub problems: Vec<ImportProblem>,
 }
 

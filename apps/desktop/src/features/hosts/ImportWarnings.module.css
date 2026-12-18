@@ -21,6 +21,13 @@
   border-top: 0.5px solid var(--line);
 }
 
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-12);
+}
+
 .name {
   font-weight: 500;
 }

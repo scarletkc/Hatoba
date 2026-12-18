@@ -549,7 +549,7 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
             let name = host_name(&entry);
             let report = reports.len();
             reports.push(ImportWarning {
-                host: name.clone(),
+                id: entry.id.clone(),
                 problems: Vec::new(),
             });
             let problems = &mut reports[report].problems;
@@ -778,9 +778,9 @@ mod tests {
         v
     }
 
-    fn warning(host: &str, problems: impl Into<Vec<ImportProblem>>) -> ImportWarning {
+    fn warning(id: &str, problems: impl Into<Vec<ImportProblem>>) -> ImportWarning {
         ImportWarning {
-            host: host.into(),
+            id: id.into(),
             problems: problems.into(),
         }
     }
@@ -1540,6 +1540,11 @@ mod tests {
                 Entry {
                     skipped_proxy: Some("SOCKS4 proxy 10.0.0.1:1080".into()),
                     jump: Some(Jump::Named("ops@gone".into())),
+                    id: "Prod/old".into(),
+                    ..entry("old", &[])
+                },
+                Entry {
+                    id: "Staging/old".into(),
                     ..entry("old", &[])
                 },
                 Entry {
@@ -1552,7 +1557,7 @@ mod tests {
                     ..entry("unnamed", &[])
                 },
             ],
-            &["xshell", "old", "agent", "unnamed"],
+            &["xshell", "Prod/old", "Staging/old", "agent", "unnamed"],
             &[],
         );
         assert_eq!(
@@ -1565,7 +1570,7 @@ mod tests {
                     }]
                 ),
                 warning(
-                    "old",
+                    "Prod/old",
                     [
                         ImportProblem::ProxySkipped {
                             proxy: "SOCKS4 proxy 10.0.0.1:1080".into()

@@ -1887,7 +1887,8 @@ export type ImportSource = "ssh_config" | "xshell" | "finalshell" | "mobaxterm" 
 
 /**  What an import left out of one host, or why it left out the host itself. */
 export type ImportWarning = {
-	host: string,
+	/**  Its [`ImportCandidate::id`], because two hosts can have the same name. */
+	id: string,
 	problems: ImportProblem[],
 };
 

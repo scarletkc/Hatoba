@@ -1,6 +1,7 @@
 import { useT } from "@/i18n";
-import type { ImportProblem, ImportWarning } from "@/ipc/types";
+import type { ImportCandidate, ImportProblem, ImportWarning } from "@/ipc/types";
 import { ENV_MAX_BYTES, ENV_MAX_VARS, ENV_NAME_MAX_CHARS, ENV_VALUE_MAX_CHARS } from "@/lib/envVars";
+import { CandidateLocation } from "./CandidateLocation";
 import s from "./ImportWarnings.module.css";
 
 type T = ReturnType<typeof useT>;
@@ -63,21 +64,34 @@ function problemText(t: T, problem: ImportProblem, app: string): string {
 }
 
 /** What an import left out, by host. `app` is null for `~/.ssh/config`, which keeps no keys itself. */
-export function ImportWarnings({ warnings, app }: { warnings: ImportWarning[]; app: string | null }) {
+export function ImportWarnings({
+  warnings,
+  candidates,
+  app,
+}: {
+  warnings: ImportWarning[];
+  candidates: ImportCandidate[];
+  app: string | null;
+}) {
   const t = useT();
+  const problems = new Map(warnings.map((w) => [w.id, w.problems]));
   return (
     <ul className={s.hosts}>
-      {warnings.map((w, i) => (
-        // Two sessions can have the same name.
-        <li key={i} className={s.host}>
-          <div className={s.name}>{w.host}</div>
-          <ul className={s.problems}>
-            {w.problems.map((p, j) => (
-              <li key={j}>{problemText(t, p, app ?? "")}</li>
-            ))}
-          </ul>
-        </li>
-      ))}
+      {candidates
+        .filter((c) => problems.has(c.id))
+        .map((c) => (
+          <li key={c.id} className={s.host}>
+            <div className={s.head}>
+              <span className={s.name}>{c.name}</span>
+              <CandidateLocation candidate={c} />
+            </div>
+            <ul className={s.problems}>
+              {problems.get(c.id)?.map((p, i) => (
+                <li key={i}>{problemText(t, p, app ?? "")}</li>
+              ))}
+            </ul>
+          </li>
+        ))}
     </ul>
   );
 }

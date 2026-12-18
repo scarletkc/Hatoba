@@ -8,6 +8,7 @@ import { api, toAppError } from "@/ipc/api";
 import type { ImportPreview, ImportResult, ImportSource } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { pickOpenPath } from "@/lib/native";
+import { CandidateLocation } from "./CandidateLocation";
 import { ImportActions, usePicked } from "./ImportActions";
 import { ImportWarnings } from "./ImportWarnings";
 import s from "./ImportDialog.module.css";
@@ -139,7 +140,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
           title={t("hosts.import.done", { n: incomplete.hosts_created })}
           subtitle={t("hosts.import.warnings")}
         />
-        <ImportWarnings warnings={incomplete.warnings} app={app} />
+        <ImportWarnings warnings={incomplete.warnings} candidates={items ?? []} app={app} />
       </Sheet>
     );
   }
@@ -191,17 +192,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
               <Checkbox checked={picked.has(c.id)} onChange={(on) => toggle(c.id, on)}>
                 <span className={s.alias}>{c.name}</span>
               </Checkbox>
-              <span className={s.target}>
-                {c.username && <span className={s.dim}>{c.username}@</span>}
-                {c.address}
-                <span className={s.dim}>:{c.port}</span>
-              </span>
-              {c.folder && (
-                <span className={s.via} title={`${t("hosts.f.group")}: ${c.folder}`}>
-                  <Icon name="folder-simple" />
-                  <span className={s.chipText}>{c.folder}</span>
-                </span>
-              )}
+              <CandidateLocation candidate={c} />
               {c.jump && (
                 <span className={s.via} title={t("hosts.viaTitle", { name: c.jump })}>
                   <Icon name="path" />

@@ -274,7 +274,7 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
             problems.push({ kind: "key_passphrase", path: c.identity_file });
           if (c.kept_key !== null) problems.push({ kind: "key_kept", key: c.kept_key });
           if (c.skipped_proxy) problems.push({ kind: "proxy_skipped", proxy: c.skipped_proxy });
-          return { host: c.name, problems };
+          return { id: c.id, problems };
         })
         .filter((w) => w.problems.length > 0);
       const keys = keyFiles.filter((f) => f !== D.LOCKED_KEY_FILE);

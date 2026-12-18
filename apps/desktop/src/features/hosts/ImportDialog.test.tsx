@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ImportProblem } from "@/ipc/types";
+import type { ImportCandidate, ImportProblem } from "@/ipc/types";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -102,8 +102,10 @@ describe("ImportDialog", () => {
     expect(document.activeElement).toBe(done);
     const items = [...document.querySelectorAll("[role=dialog] ul ul")].map((ul) => ul.parentElement?.textContent);
     expect(items).toEqual([
-      "build-arm" + t("hosts.import.problem.key_passphrase", { path: "~/.ssh/build_ed25519" }),
-      "lab-gpu" + t("hosts.import.problem.proxy_skipped", { proxy: "ProxyCommand nc -X 5 -x 127.0.0.1:7890 %h %p" }),
+      "build-arm" + "ci@10.0.4.31:22" + t("hosts.import.problem.key_passphrase", { path: "~/.ssh/build_ed25519" }),
+      "lab-gpu" +
+        "kc@gpu.lab.internal:22" +
+        t("hosts.import.problem.proxy_skipped", { proxy: "ProxyCommand nc -X 5 -x 127.0.0.1:7890 %h %p" }),
     ]);
     act(() => done.click());
     expect(onClose).toHaveBeenCalledOnce();
@@ -121,6 +123,36 @@ describe("ImportDialog", () => {
 });
 
 describe("ImportWarnings", () => {
+  const candidate = (id: string, more: Partial<ImportCandidate> = {}): ImportCandidate => ({
+    id,
+    name: id,
+    address: `${id}.example.org`,
+    port: 22,
+    username: "ops",
+    folder: null,
+    identity_file: null,
+    identity_file_found: false,
+    kept_key: null,
+    jump: null,
+    proxy: null,
+    skipped_proxy: null,
+    exists: false,
+    ...more,
+  });
+
+  it("tells apart two sessions with the same name", () => {
+    const db = (folder: string, address: string) => candidate(`${folder}/db`, { name: "db", folder, address });
+    render(
+      <ImportWarnings
+        warnings={[{ id: "Prod/db", problems: [{ kind: "note_too_long" }] }]}
+        candidates={[db("Staging", "10.0.1.5"), db("Prod", "10.0.0.5")]}
+        app="SecureCRT"
+      />,
+    );
+    const items = [...document.querySelectorAll("ul ul")].map((ul) => ul.parentElement?.textContent);
+    expect(items).toEqual(["db" + "ops@10.0.0.5:22" + "Prod" + t("hosts.import.problem.note_too_long")]);
+  });
+
   const path = "C:\\keys\\id";
   const problems: ImportProblem[] = [
     { kind: "key_unlisted", path },
@@ -150,7 +182,7 @@ describe("ImportWarnings", () => {
     const before = getLocale();
     setLocale(locale);
     try {
-      render(<ImportWarnings warnings={[{ host: "web", problems }]} app="Xshell" />);
+      render(<ImportWarnings warnings={[{ id: "web", problems }]} candidates={[candidate("web")]} app="Xshell" />);
       const texts = [...document.querySelectorAll("ul ul li")].map((li) => li.textContent ?? "");
       expect(texts).toHaveLength(problems.length);
       expect(new Set(texts).size).toBe(problems.length);
