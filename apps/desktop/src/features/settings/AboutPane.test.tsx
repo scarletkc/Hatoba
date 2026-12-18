@@ -48,8 +48,7 @@ function open(manager: PackageManager | null, installs_on_quit = manager === nul
 
 const buttons = (host: HTMLElement) => [...host.querySelectorAll("button")].map((b) => b.textContent);
 const autoSwitch = (host: HTMLElement) => host.querySelector(`[aria-label="${t("settings.about.auto")}"]`);
-const installSwitch = (host: HTMLElement) =>
-  host.querySelector<HTMLButtonElement>(`[aria-label="${t("settings.about.autoInstall")}"]`);
+const installSwitch = (host: HTMLElement) => host.querySelector(`[aria-label="${t("settings.about.autoInstall")}"]`);
 
 describe("AboutPane", () => {
   it("installs a newer release itself", () => {
@@ -71,11 +70,11 @@ describe("AboutPane", () => {
     expect(buttons(host)).toContain(t("settings.about.install"));
   });
 
-  it("turns automatic installs off with the automatic check", () => {
+  it("has the switch for automatic installs only while it checks automatically", () => {
     const host = open(null);
-    expect(installSwitch(host)).toMatchObject({ ariaChecked: "true", disabled: false });
+    expect(installSwitch(host)?.ariaChecked).toBe("true");
     act(() => useApp.setState({ prefs: { ...DEFAULT_PREFS, auto_update_check: false } }));
-    expect(installSwitch(host)).toMatchObject({ ariaChecked: "false", disabled: true });
+    expect(installSwitch(host)).toBeNull();
   });
 
   it("has no switch for automatic installs in a copy that can't install on quit", () => {

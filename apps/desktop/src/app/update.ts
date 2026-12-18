@@ -36,6 +36,7 @@ export function installsOnQuit({ info, prefs }: { info: AppInfo; prefs: LocalPre
 }
 
 let running: Promise<void> | null = null;
+let downloading: Promise<void> | null = null;
 
 export const useUpdate = create<UpdateState>((set, get) => ({
   checking: false,
@@ -62,6 +63,8 @@ export const useUpdate = create<UpdateState>((set, get) => ({
     return running;
   },
   installUpdate: async () => {
+    // The tray and the menus offer the install during a download for later too; it uses that download.
+    if (downloading) await downloading;
     if (get().install || get().checking) return;
     set({ install: { kind: "starting" }, installError: null });
     try {
@@ -76,15 +79,19 @@ export const useUpdate = create<UpdateState>((set, get) => ({
     const { result, install, waiting } = get();
     const version = result?.update?.version;
     if (!version || version === waiting || install || !installsOnQuit(useApp.getState())) return;
-    set({ install: { kind: "starting" } });
-    try {
-      await api.update_download((install) => set({ install }));
-      set({ waiting: version });
-    } catch (e) {
-      console.warn("update not downloaded", e);
-    } finally {
-      set({ install: null });
-    }
+    downloading = (async () => {
+      set({ install: { kind: "starting" } });
+      try {
+        await api.update_download((install) => set({ install }));
+        set({ waiting: version });
+      } catch (e) {
+        console.warn("update not downloaded", e);
+      } finally {
+        set({ install: null });
+        downloading = null;
+      }
+    })();
+    await downloading;
   },
 }));
 

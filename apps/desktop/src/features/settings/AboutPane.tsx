@@ -233,12 +233,11 @@ export function AboutPane() {
             />
           </SettingRow>
         )}
-        {canInstallOnQuit && (
+        {canInstallOnQuit && prefs.auto_update_check && (
           <SettingRow label={t("settings.about.autoInstall")} hint={t("settings.about.autoInstall.hint")}>
             <Switch
               label={t("settings.about.autoInstall")}
-              checked={onQuit}
-              disabled={!prefs.auto_update_check}
+              checked={prefs.auto_update_install}
               onChange={(auto_update_install) => setPrefs({ auto_update_install })}
             />
           </SettingRow>

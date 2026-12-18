@@ -243,7 +243,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Menu | 選單 |
 | Help | 輔助說明 |
 | Hatoba v{version} is available. | 新版本 v{version} 可供下載。 |
-| v{version} is downloaded and installs when you quit Hatoba. | v{version} 已下載，將在結束 Hatoba 時安裝。 |
+| v{version} installs when you quit Hatoba. | v{version} 將在結束 Hatoba 時安裝。 |
 | Copy Command | 複製命令 |
 | Installed with Scoop. Update it with {command}. | 透過 Scoop 安裝，請用 {command} 更新。 |
 | Installed from the AUR package hatoba-bin. Update it with your AUR helper. | 透過 AUR 的 hatoba-bin 安裝，請用 AUR 助理更新。 |
