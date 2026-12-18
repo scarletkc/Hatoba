@@ -86,6 +86,27 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+      # Microsoft's timestamp server and WebView2 downloads now and then fail a request that
+      # succeeds seconds later, and neither signtool nor the bundler tries again; the bundler asks
+      # Microsoft about WebView2 even when it has a copy cached. Signing each file and both bundles
+      # run through this script, which does. It is written here rather than kept in scripts/,
+      # because the job builds the release commit, which can be older than the script.
+      - name: Set up retries
+        run: |
+          $retry = Join-Path $env:RUNNER_TEMP retry.ps1
+          Set-Content $retry @'
+          $ErrorActionPreference = 'Stop'
+          $command, $arguments = $args
+          foreach ($delay in 5, 15, 45) {
+            & $command @arguments
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            "Failed with exit code $LASTEXITCODE. Trying again in $delay seconds."
+            Start-Sleep $delay
+          }
+          & $command @arguments
+          exit $LASTEXITCODE
+          '@
+          "RETRY=$retry" >> $env:GITHUB_ENV
       # The tool versions that Microsoft's Artifact Signing action uses, fixed by their NuGet
       # checksums. The config written here makes the bundler sign each file with them.
       - name: Set up Artifact Signing
@@ -120,28 +141,11 @@ jobs:
               'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential'
             )
           } | ConvertTo-Json | Set-Content $metadata
-          # The timestamp server now and then fails a request that succeeds seconds later, and one
-          # failed signature fails the whole bundle, so each file gets a few tries. The script is
-          # written here, not kept in scripts/, because the job builds the release commit, which can
-          # be older than the script.
-          $sign = Join-Path $tools sign.ps1
-          Set-Content $sign @'
-          $ErrorActionPreference = 'Stop'
-          $signtool, $arguments = $args
-          foreach ($delay in 5, 15, 45) {
-            & $signtool @arguments
-            if ($LASTEXITCODE -eq 0) { exit 0 }
-            "Signing failed with exit code $LASTEXITCODE. Trying again in $delay seconds."
-            Start-Sleep $delay
-          }
-          & $signtool @arguments
-          exit $LASTEXITCODE
-          '@
           $config = Join-Path $tools tauri.sign.json
           @{ bundle = @{ windows = @{ signCommand = @{
             cmd = 'pwsh'
             args = @(
-              '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sign,
+              '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $env:RETRY,
               (Join-Path $tools 'Microsoft.Windows.SDK.BuildTools\bin\10.0.26100.0\x64\signtool.exe'),
               'sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.acs.microsoft.com', '/td', 'SHA256',
               '/dlib', (Join-Path $tools 'Microsoft.ArtifactSigning.Client\bin\x64\Azure.CodeSigning.Dlib.dll'),
@@ -170,10 +174,12 @@ jobs:
       # The installer that the Microsoft Store links to (docs/releasing.md, Microsoft Store). It gets
       # no updater signature, since installed apps update from the other installer.
       - name: Bundle the Microsoft Store installer
-        run: pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG --config "$env:GITHUB_WORKSPACE/apps/desktop/src-tauri/tauri.microsoftstore.conf.json"
+        run: |
+          & $env:RETRY pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG --config "$env:GITHUB_WORKSPACE/apps/desktop/src-tauri/tauri.microsoftstore.conf.json"
       # Both bundles write the same file name.
       - run: Move-Item target/release/bundle/nsis target/release/bundle/nsis-store
-      - run: pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG
+      - run: |
+          & $env:RETRY pnpm tauri bundle --bundles nsis --config $env:SIGN_CONFIG
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
