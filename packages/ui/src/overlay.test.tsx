@@ -266,24 +266,51 @@ describe("Menu", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
-    it("opens under a resting pointer and closes when it rests on another row", () => {
+    /** The pointer moving from one row to another at (x, y), as a browser reports it. */
+    const move = (from: Element | undefined, to: Element | undefined, x = 0, y = 0) =>
+      act(() => {
+        const at = { bubbles: true, clientX: x, clientY: y };
+        if (from) from.dispatchEvent(new MouseEvent("mouseout", { ...at, relatedTarget: to ?? null }));
+        else to!.dispatchEvent(new MouseEvent("mouseover", at));
+      });
+    const expanded = () => document.querySelector("[aria-expanded=true]")?.textContent;
+
+    it("opens and swaps submenus at once under the pointer", () => {
+      render(<Bar onClose={() => {}} onSelect={() => {}} />);
+      move(undefined, row("File"));
+      expect(expanded()).toBe("File");
+      move(row("File"), row("Edit"));
+      expect(expanded()).toBe("Edit");
+      expect(active()).toBe("Edit");
+      move(row("Edit"), row("About"));
+      expect(menus()).toHaveLength(1);
+    });
+
+    it("keeps the submenu while the pointer heads into it, and shows what it stops on", () => {
       vi.useFakeTimers();
       try {
         render(<Bar onClose={() => {}} onSelect={() => {}} />);
-        const hover = (el: Element | undefined) =>
-          act(() => void el!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })));
-        hover(row("File"));
+        move(undefined, row("File"));
+        // Beside the menu, whose rows end at x = 200.
+        menus()[1]!.getBoundingClientRect = () => new DOMRect(200, 0, 180, 100);
+        move(row("File"), row("Edit"), 160, 30);
+        act(
+          () =>
+            void row("Edit")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 165, clientY: 32 })),
+        );
+        expect(expanded()).toBe("File");
+        expect(active()).toBe("File");
+        act(() => void vi.advanceTimersByTime(300));
+        expect(expanded()).toBe("Edit");
+
+        // Moving down instead leaves the way into the submenu, and the row under it shows at once.
+        move(row("Edit"), row("About"), 150, 40);
+        act(
+          () =>
+            void row("About")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 150, clientY: 60 })),
+        );
         expect(menus()).toHaveLength(1);
-        act(() => void vi.advanceTimersByTime(250));
-        expect(menus()).toHaveLength(2);
-        // Passing over a row on the way into the submenu doesn't close it.
-        hover(row("About"));
-        hover(menus()[1]);
-        act(() => void vi.advanceTimersByTime(250));
-        expect(menus()).toHaveLength(2);
-        hover(row("About"));
-        act(() => void vi.advanceTimersByTime(250));
-        expect(menus()).toHaveLength(1);
+        expect(active()).toBe("About");
       } finally {
         vi.useRealTimers();
       }

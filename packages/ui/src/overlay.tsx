@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -64,8 +65,24 @@ export type MenuSubmenu = {
 
 export type MenuEntry = MenuRow | MenuChoice | MenuSubmenu;
 
-/** Long enough that crossing a row on the way to an open submenu doesn't swap it. */
-const SUBMENU_DELAY = 200;
+type Point = { x: number; y: number };
+
+/**
+ * How long the pointer may take on its way into an open submenu: other rows it crosses meanwhile
+ * keep the submenu as it is.
+ */
+const GRACE_MS = 300;
+
+/** Whether `p` lies inside the polygon `area`, by counting the edges a ray from it crosses. */
+function inside(p: Point, area: Point[]): boolean {
+  let hit = false;
+  for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+    const a = area[i]!;
+    const b = area[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
 
 const isItem = (e: MenuEntry): e is MenuItem => e.kind === undefined || e.kind === "item";
 
@@ -174,7 +191,10 @@ export function Menu({
   const [subActive, setSubActive] = useState(false);
   const [subFocus, setSubFocus] = useState(-1);
   const [subPos, setSubPos] = useState<{ left: number; top: number } | null>(null);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // While the pointer heads from the open submenu's row into the submenu, the rows it crosses wait,
+  // as in the platforms' menus: the area between where it left the row and the submenu's near edge.
+  const grace = useRef<{ area: Point[]; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const hovered = useRef(-1);
   const opened = open === null ? undefined : entries[open];
   const submenu = opened?.kind === "submenu" ? opened : null;
   const subItems = submenu ? submenu.entries.flatMap((e, i) => (isItem(e) && !e.disabled ? [i] : [])) : [];
@@ -189,8 +209,12 @@ export function Menu({
       ? `${id}-${focus}-${highlighted.options.findIndex((o) => o.value === highlighted.value)}`
       : highlighted && `${id}-${focus}`;
 
+  const endGrace = () => {
+    if (grace.current) clearTimeout(grace.current.timer);
+    grace.current = null;
+  };
   const openSub = (i: number, byKey: boolean) => {
-    clearTimeout(hoverTimer.current);
+    endGrace();
     const entry = entries[i];
     setFocus(i);
     setOpen(i);
@@ -198,21 +222,52 @@ export function Menu({
     setSubFocus(byKey && entry?.kind === "submenu" ? entry.entries.findIndex((e) => isItem(e) && !e.disabled) : -1);
   };
   const closeSub = () => {
-    clearTimeout(hoverTimer.current);
+    endGrace();
     setOpen(null);
     setSubActive(false);
     setSubFocus(-1);
   };
-  // The pointer resting on a row opens its submenu, or closes the one open beside another row.
-  const hoverRow = (i: number) => {
+  // The pointer on a row opens its submenu at once, or closes the one open beside another row.
+  const pointAt = (i: number) => {
+    const next = entries[i]?.kind === "submenu" ? i : null;
+    if (next === null) closeSub();
+    else if (next !== open) openSub(next, false);
     setFocus(i);
     setSubActive(false);
-    clearTimeout(hoverTimer.current);
-    const next = entries[i]?.kind === "submenu" ? i : null;
-    if (next === open) return;
-    hoverTimer.current = setTimeout(() => (next === null ? closeSub() : openSub(next, false)), SUBMENU_DELAY);
   };
-  useEffect(() => () => clearTimeout(hoverTimer.current), []);
+  const latestPointAt = useRef(pointAt);
+  latestPointAt.current = pointAt;
+  const hoverRow = (i: number, e: ReactMouseEvent) => {
+    hovered.current = i;
+    if (grace.current && inside({ x: e.clientX, y: e.clientY }, grace.current.area)) return;
+    endGrace();
+    pointAt(i);
+  };
+  const leaveRow = (i: number, e: ReactMouseEvent) => {
+    hovered.current = -1;
+    const panel = subRef.current?.getBoundingClientRect();
+    if (i !== open || !panel) return void setFocus((f) => (f === i ? -1 : f));
+    const right = panel.left >= e.clientX;
+    const near = right ? panel.left : panel.right;
+    const far = right ? panel.right : panel.left;
+    endGrace();
+    grace.current = {
+      // A few pixels behind the pointer, so that the row it moves onto first is inside.
+      area: [
+        { x: e.clientX + (right ? -5 : 5), y: e.clientY },
+        { x: near, y: panel.top },
+        { x: far, y: panel.top },
+        { x: far, y: panel.bottom },
+        { x: near, y: panel.bottom },
+      ],
+      // A pointer that stops on the way shows what it rests on.
+      timer: setTimeout(() => {
+        grace.current = null;
+        if (hovered.current >= 0) latestPointAt.current(hovered.current);
+      }, GRACE_MS),
+    };
+  };
+  useEffect(() => () => endGrace(), []);
 
   // Beside the menu, on the side with room, its first row level with the row that opened it.
   useLayoutEffect(() => {
@@ -358,7 +413,13 @@ export function Menu({
     };
   });
 
-  const leave = (i: number) => () => setFocus((f) => (f === i ? -1 : f));
+  const rowEvents = (i: number) => ({
+    onMouseEnter: (e: ReactMouseEvent) => hoverRow(i, e),
+    onMouseMove: (e: ReactMouseEvent) => {
+      if (grace.current) hoverRow(i, e);
+    },
+    onMouseLeave: (e: ReactMouseEvent) => leaveRow(i, e),
+  });
 
   if (locked) return null;
   const subHasCheck = submenu?.entries.some((x) => isItem(x) && x.checked !== undefined) ?? false;
@@ -372,7 +433,8 @@ export function Menu({
       style={subPos ?? { left: 0, top: 0, visibility: "hidden" }}
       onMouseDown={(e) => e.preventDefault()}
       onMouseEnter={() => {
-        clearTimeout(hoverTimer.current);
+        endGrace();
+        hovered.current = -1;
         setFocus(open ?? -1);
         setSubActive(true);
       }}
@@ -384,8 +446,10 @@ export function Menu({
           id={`${id}-${open}-${k}`}
           hasCheck={subHasCheck}
           focused={subFocus === k}
-          onEnter={() => setSubFocus(k)}
-          onLeave={() => setSubFocus((f) => (f === k ? -1 : f))}
+          events={{
+            onMouseEnter: () => setSubFocus(k),
+            onMouseLeave: () => setSubFocus((f) => (f === k ? -1 : f)),
+          }}
           onSelect={select}
         />
       ))}
@@ -420,8 +484,7 @@ export function Menu({
                 role="group"
                 aria-label={e.label}
                 className={cx(o.menuChoice, focus === i && o.menuChoiceFocused)}
-                onMouseEnter={() => hoverRow(i)}
-                onMouseLeave={leave(i)}
+                {...rowEvents(i)}
               >
                 <div className={o.menuChoiceLabel}>{e.label}</div>
                 <div className={o.menuChoiceOptions}>
@@ -451,8 +514,7 @@ export function Menu({
                 aria-haspopup="menu"
                 aria-expanded={open === i}
                 className={cx(o.menuItem, focus === i && !inSub ? o.menuItemFocused : open === i && o.menuItemOpen)}
-                onMouseEnter={() => hoverRow(i)}
-                onMouseLeave={leave(i)}
+                {...rowEvents(i)}
                 onClick={() => openSub(i, false)}
               >
                 {hasCheck && <span className={o.menuCheck} />}
@@ -469,8 +531,7 @@ export function Menu({
               id={`${id}-${i}`}
               hasCheck={hasCheck}
               focused={focus === i}
-              onEnter={() => hoverRow(i)}
-              onLeave={leave(i)}
+              events={rowEvents(i)}
               onSelect={select}
             />
           );
@@ -488,16 +549,18 @@ function MenuRowView({
   id,
   hasCheck,
   focused,
-  onEnter,
-  onLeave,
+  events,
   onSelect,
 }: {
   entry: MenuRow;
   id: string;
   hasCheck: boolean;
   focused: boolean;
-  onEnter: () => void;
-  onLeave: () => void;
+  events: {
+    onMouseEnter: (e: ReactMouseEvent) => void;
+    onMouseMove?: (e: ReactMouseEvent) => void;
+    onMouseLeave: (e: ReactMouseEvent) => void;
+  };
   onSelect: (item: MenuItem) => void;
 }) {
   if (e.kind === "separator") return <div role="separator" className={o.menuSeparator} />;
@@ -510,8 +573,7 @@ function MenuRowView({
       aria-checked={e.checked}
       disabled={e.disabled}
       className={cx(o.menuItem, focused && o.menuItemFocused, e.danger && o.menuItemDanger)}
-      onMouseEnter={onEnter}
-      onMouseLeave={onLeave}
+      {...events}
       onClick={() => onSelect(e)}
     >
       {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
