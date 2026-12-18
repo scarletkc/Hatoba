@@ -8,6 +8,12 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
+| Menu | 菜单 |
+| File | 文件 |
+| Edit | 编辑 |
+| View | 显示 |
+| Go | 前往 |
+| Help | 帮助 |
 | Hide Sidebar | 隐藏侧边栏 |
 | Show Sidebar | 显示侧边栏 |
 | Back | 后退 |
@@ -57,7 +63,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | Report a Problem | 反馈问题 |
 | Check for Updates | 检查更新 |
 | Download and Install | 下载并安装 |
-| Settings (update available) | 设置（有新版本） |
 
 ## `references/hosts-and-connecting.md`
 
@@ -308,4 +313,48 @@ The labels that these files name in English, as the interface shows them in Simp
 | Appearance | 外观 |
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |
+| Zoom | 缩放 |
+
+### Menus
+
+| en | zh-CN |
+|---|---|
+| Menu | 菜单 |
+| File | 文件 |
+| Connect to Host | 连接主机 |
+| New Local Terminal | 新建本地终端 |
+| Close Session | 关闭会话 |
+| Settings | 设置 |
+| Lock | 锁定 |
+| Exit | 退出 |
+| Quit Hatoba | 退出 Hatoba |
+| Close Window | 关闭窗口 |
+| Edit | 编辑 |
+| Undo | 撤销 |
+| Redo | 重做 |
+| Cut | 剪切 |
+| Copy | 复制 |
+| Paste | 粘贴 |
+| Select All | 全选 |
+| View | 显示 |
+| Show Sidebar | 显示侧边栏 |
+| Hide Sidebar | 隐藏侧边栏 |
+| Show AI Panel | 显示 AI 面板 |
+| Hide AI Panel | 隐藏 AI 面板 |
+| Zoom In | 放大 |
+| Zoom Out | 缩小 |
+| Actual Size | 实际大小 |
+| Enter Full Screen | 进入全屏幕 |
+| Go | 前往 |
+| Back | 后退 |
+| Forward | 前进 |
+| Next Session | 下一个会话 |
+| Previous Session | 上一个会话 |
+| Help | 帮助 |
+| Check for Updates | 检查更新 |
+| Update to v{version} | 更新到 v{version} |
+| Report a Problem | 反馈问题 |
+| About Hatoba | 关于 Hatoba |
+| Window | 窗口 |
+| Minimize | 最小化 |
 | Zoom | 缩放 |

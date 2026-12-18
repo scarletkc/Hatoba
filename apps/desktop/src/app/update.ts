@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, AvailableUpdate, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { useApp } from "./store";
@@ -56,6 +57,17 @@ export const useUpdate = create<UpdateState>((set, get) => ({
     }
   },
 }));
+
+/** Settings → About, and there the confirmation to install the release that a check found. */
+export function offerInstall() {
+  const app = useApp.getState();
+  const update = useUpdate.getState().result?.update;
+  if (app.phase !== "unlocked" || !update) return;
+  app.openSettings(true, "about");
+  void import("@/features/settings/AboutPane")
+    .then(({ confirmInstall }) => confirmInstall(t, update))
+    .catch((e: unknown) => console.error("update confirmation failed", e));
+}
 
 /** A copy that a package manager installed offers none: the package manager updates it. */
 export function useOfferedUpdate(): AvailableUpdate | null {
