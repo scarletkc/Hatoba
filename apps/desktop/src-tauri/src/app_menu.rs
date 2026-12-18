@@ -14,7 +14,7 @@ use crate::dto::{
 use crate::platform;
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const ACTIONS: [(AppMenuAction, &str); 19] = [
+const ACTIONS: [(AppMenuAction, &str); 20] = [
     (AppMenuAction::About, "app-menu:about"),
     (AppMenuAction::CheckUpdates, "app-menu:check-updates"),
     (AppMenuAction::Update, "app-menu:update"),
@@ -34,6 +34,7 @@ const ACTIONS: [(AppMenuAction, &str); 19] = [
     (AppMenuAction::NextTab, "app-menu:next-tab"),
     (AppMenuAction::PrevTab, "app-menu:prev-tab"),
     (AppMenuAction::Report, "app-menu:report"),
+    (AppMenuAction::Quit, "app-menu:quit"),
 ];
 
 /// Hatoba's keys for them. The page takes all but ⇧⌘W first, and macOS hands the menu only the keys
@@ -57,6 +58,7 @@ fn keys(action: AppMenuAction) -> Option<&'static str> {
         Forward => Some("Cmd+]"),
         NextTab => Some("Ctrl+Tab"),
         PrevTab => Some("Ctrl+Shift+Tab"),
+        Quit => Some("Cmd+Q"),
         About | CheckUpdates | Update | Report => None,
     }
 }
@@ -120,7 +122,6 @@ fn standard(
         StandardMenuItem::Hide => PredefinedMenuItem::hide(app, text),
         StandardMenuItem::HideOthers => PredefinedMenuItem::hide_others(app, text),
         StandardMenuItem::ShowAll => PredefinedMenuItem::show_all(app, text),
-        StandardMenuItem::Quit => PredefinedMenuItem::quit(app, text),
         StandardMenuItem::Undo => PredefinedMenuItem::undo(app, text),
         StandardMenuItem::Redo => PredefinedMenuItem::redo(app, text),
         StandardMenuItem::Cut => PredefinedMenuItem::cut(app, text),
@@ -143,6 +144,12 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         if let Some(window) = app.get_webview_window(platform::window::MAIN) {
             let _ = window.close();
         }
+        return;
+    }
+    // The predefined item sends `terminate:`, as the Dock's Quit and a log-off do. Tauri gets no
+    // `ExitRequested` from that, which is where saves that did not upload are asked about.
+    if action == AppMenuAction::Quit {
+        app.exit(0);
         return;
     }
     // The rest act in the window, which may have been closed. Report a Problem opens the browser.
