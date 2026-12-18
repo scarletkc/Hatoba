@@ -182,7 +182,8 @@ export function useHostEditorShortcuts(form: unknown, save: () => Promise<void>,
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Only from a single-line field: the tag input handles its own Enter.
+  // Only from a single-line field: the tag input handles its own Enter. React also sends the keys of a
+  // dialog opened from the page here, whose field saves the dialog instead.
   return (e: KeyboardEvent) => {
     const target = e.target as HTMLElement;
     if (
@@ -190,6 +191,7 @@ export function useHostEditorShortcuts(form: unknown, save: () => Promise<void>,
       !isImeEvent(e) &&
       !e.defaultPrevented &&
       target.tagName === "INPUT" &&
+      e.currentTarget.contains(target) &&
       target.getAttribute("type") !== "checkbox"
     ) {
       e.preventDefault();

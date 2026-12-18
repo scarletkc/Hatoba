@@ -235,6 +235,14 @@
   box-shadow: var(--shadow-seg);
 }
 
+/* Fixed, so that focusing it never scrolls the page. */
+.focusGuard {
+  position: fixed;
+  top: 0;
+  left: 0;
+  outline: none;
+}
+
 /* Modal backdrop */
 .backdrop {
   position: fixed;
@@ -245,6 +253,7 @@
   justify-content: center;
   padding: 72px 24px 24px;
   background: var(--scrim);
+  outline: none;
   animation: fade var(--motion-base) var(--ease-out);
 }
 

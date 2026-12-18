@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { TelnetHostView } from "@/ipc/types";
+import type { GroupView, TelnetHostView } from "@/ipc/types";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -10,11 +10,12 @@ const mockApi = {
   workspace_snapshot: vi.fn(async () => ({
     hosts: [],
     telnet_hosts: [] as TelnetHostView[],
-    groups: [],
+    groups: [] as GroupView[],
     tags: [],
     keys: [],
     proxies: [],
   })),
+  group_save: vi.fn(),
   telnet_host_save: vi.fn(),
   telnet_host_delete: vi.fn(),
 };
@@ -119,6 +120,39 @@ describe("TelnetEditPage", () => {
     });
     expect(mockApi.telnet_host_save).toHaveBeenCalledTimes(1);
     expect(useApp.getState().page).toEqual({ kind: "hosts", group: "g-1" });
+  });
+
+  it("creates a group from the editor and selects it, and Enter in its name does not save the host", async () => {
+    const group: GroupView = { id: "g-new", name: "Core", parent_id: null, sort: 0, dashboard: true };
+    mockApi.group_save.mockResolvedValue(group);
+    mockApi.workspace_snapshot.mockResolvedValue({
+      hosts: [],
+      telnet_hosts: [TELNET_HOST],
+      groups: [group],
+      tags: [],
+      keys: [],
+      proxies: [],
+    });
+    mount();
+    act(() => button(t("sidebar.newGroup"))?.click());
+    const input = document.querySelector<HTMLInputElement>('[role="alertdialog"] input')!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "Core");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    act(() => void input.dispatchEvent(enter));
+    expect(enter.defaultPrevented).toBe(false);
+    expect(mockApi.telnet_host_save).not.toHaveBeenCalled();
+
+    act(() => input.form!.requestSubmit());
+    await flush();
+    expect(mockApi.group_save).toHaveBeenCalledWith({ id: null, name: "Core", parent_id: null, sort: 0 });
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.querySelector(`[aria-label="${t("hosts.f.group")}"]`)?.textContent).toBe("Core");
+
+    await act(async () => button(t("btn.save"))?.click());
+    expect(mockApi.telnet_host_save).toHaveBeenCalledWith(expect.objectContaining({ group_id: "g-new" }));
   });
 
   it("goes back on Escape when clean, and stays when changed", () => {

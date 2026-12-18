@@ -49,9 +49,12 @@ export function useExitAnimation(ref: RefObject<HTMLElement | null>, shown = tru
         ghost.style.pointerEvents = "none";
         ghost.style.opacity = opacity;
         for (const el of [ghost, ...ghost.querySelectorAll("[id]")]) el.removeAttribute("id");
-        // No longer a layer: code that looks for the open dialogs, menus or tooltips by role passes over it.
-        for (const el of [ghost, ...ghost.querySelectorAll("[role]")])
-          if (LAYER_ROLES.has(el.getAttribute("role") ?? "")) el.removeAttribute("role");
+        // No longer a layer: code that looks for the open dialogs, menus or tooltips passes over it.
+        for (const el of [ghost, ...ghost.querySelectorAll("[role]")]) {
+          if (!LAYER_ROLES.has(el.getAttribute("role") ?? "")) continue;
+          el.removeAttribute("role");
+          el.removeAttribute("aria-modal");
+        }
         ghost.setAttribute("data-closing", "");
         parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
         ghosts.add(ghost);

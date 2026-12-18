@@ -82,6 +82,76 @@ describe("Modal", () => {
     expect(document.activeElement?.textContent).toBe("Upload");
   });
 
+  it("goes around at its ends when Tab leaves it, and to its start when the focus comes from behind it", () => {
+    render(
+      <>
+        <button type="button">Behind</button>
+        <Modal>
+          <button type="button">First</button>
+          <button type="button">Middle</button>
+          <button type="button">Last</button>
+          <button type="button" disabled>
+            Disabled
+          </button>
+        </Modal>
+      </>,
+    );
+    const focused = () => document.activeElement?.textContent;
+    const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!;
+    const [start, end] = document.querySelectorAll<HTMLElement>(`.${overlayStyles.focusGuard}`);
+    // The browser gives Tab to the neighbouring guard; jsdom has no tab order of its own.
+    act(() => start.focus());
+    expect(focused()).toBe("Last");
+    act(() => end.focus());
+    expect(focused()).toBe("First");
+    act(() => button("Behind").focus());
+    act(() => start.focus());
+    expect(focused()).toBe("First");
+  });
+
+  it("holds the focus itself while all its controls are disabled", () => {
+    render(
+      <Modal>
+        <button type="button" disabled>
+          Upgrade
+        </button>
+      </Modal>,
+    );
+    const backdrop = document.querySelector(`.${overlayStyles.backdrop}`);
+    const guards = document.querySelectorAll<HTMLElement>(`.${overlayStyles.focusGuard}`);
+    for (const guard of guards) {
+      act(() => guard.focus());
+      expect(document.activeElement).toBe(backdrop);
+    }
+  });
+
+  it("no longer counts as an open dialog while its copy fades out", async () => {
+    const fading = { effect: { getComputedTiming: () => ({ endTime: 140 }) }, finished: new Promise(() => {}) };
+    Object.defineProperty(HTMLElement.prototype, "getAnimations", { value: () => [fading], configurable: true });
+    try {
+      const dialog = <Dialog title="Delete host" actions={<button type="button">Delete</button>} />;
+      function Page({ open }: { open: boolean }) {
+        return open ? dialog : null;
+      }
+      const host = document.createElement("div");
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      unmount = () => {
+        root.unmount();
+        host.remove();
+      };
+      act(() => root.render(<Page open />));
+      expect(document.querySelector("[aria-modal]")).not.toBeNull();
+      await act(async () => root.render(<Page open={false} />));
+      expect(document.querySelector("[data-closing]")?.textContent).toContain("Delete host");
+      expect(document.querySelector("[aria-modal], [role='alertdialog']")).toBeNull();
+    } finally {
+      delete (HTMLElement.prototype as { getAnimations?: unknown }).getAnimations;
+      // Removes the copy, whose animation never ends here.
+      act(() => setOverlaysLocked(true));
+    }
+  });
+
   it("skips the unselected tabs of a tablist", () => {
     render(
       <Modal>
