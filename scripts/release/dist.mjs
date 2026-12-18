@@ -101,9 +101,9 @@ export function assembleRelease(version, dist, { notes, repository, now = new Da
   return [...files, CHECKSUMS, LATEST];
 }
 
-function run(command, args, root) {
+function run(command, args, root, { stderr = "inherit" } = {}) {
   console.log(`+ ${[command, ...args].join(" ")}`);
-  execFileSync(command, args, { cwd: root, stdio: "inherit" });
+  execFileSync(command, args, { cwd: root, stdio: ["inherit", "inherit", stderr] });
 }
 
 export async function publish(version, repository, notes, dist, root = ROOT) {
@@ -118,25 +118,31 @@ export async function publish(version, repository, notes, dist, root = ROOT) {
   if (!existing) {
     // A prerelease never becomes the latest release, whose latest.json installed stable versions read.
     const flags = prerelease ? ["--prerelease", "--latest=false"] : [];
-    run(
-      "gh",
-      [
-        "release",
-        "create",
-        tag,
-        ...assets,
-        "--repo",
-        repository,
-        "--target",
-        sha,
-        "--title",
-        `Hatoba ${tag}`,
-        "--notes-file",
-        notes,
-        ...flags,
-      ],
-      root,
-    );
+    const args = [
+      "release",
+      "create",
+      tag,
+      ...assets,
+      "--repo",
+      repository,
+      "--target",
+      sha,
+      "--title",
+      `Hatoba ${tag}`,
+      "--notes-file",
+      notes,
+      ...flags,
+    ];
+    try {
+      // Piped to recognize the refusal below; other failures keep gh's error.
+      run("gh", args, root, { stderr: "pipe" });
+    } catch (error) {
+      if (!error.stderr?.toString().includes("Resource not accessible by integration")) throw error;
+      process.stderr.write(error.stderr);
+      throw new Error(
+        `GitHub refused to let this job create the ${tag} release. Publish it from your computer with your own gh login: "Retry a failed release" in docs/releasing.md gives the commands. The release commit is ${sha}.`,
+      );
+    }
     return;
   }
   if (existing.draft) {
