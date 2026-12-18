@@ -187,13 +187,14 @@ impl RemoteEdits {
         }
     }
 
+    /// The edits a reload stops, and the sessions they upload through. An edit whose save waits
+    /// for the answer asked after the unlock is not one: stopping it would upload that save.
     pub fn snapshot(&self) -> OpenEdits {
         let inner = self.inner.lock_unpoisoned();
+        let stopping = || inner.edits.values().filter(|e| !e.view().held);
         OpenEdits {
-            ids: inner.edits.keys().cloned().collect(),
-            sessions: inner
-                .edits
-                .values()
+            ids: stopping().map(|e| e.id.clone()).collect(),
+            sessions: stopping()
                 .filter_map(|e| inner.sessions.get(&e.tab_id).cloned())
                 .collect(),
         }
@@ -871,14 +872,15 @@ mod tests {
     }
 
     #[test]
-    fn the_snapshot_names_only_the_sessions_edits_upload_through() {
+    fn the_snapshot_names_the_edits_to_stop_and_only_their_sessions() {
         let edits = RemoteEdits::default();
         {
             let mut inner = edits.inner.lock_unpoisoned();
-            for (id, tab) in [("e1", "t1"), ("e2", "t1"), ("e3", "t3")] {
+            for (id, tab) in [("e1", "t1"), ("e2", "t1"), ("e3", "t3"), ("held", "t4")] {
                 inner.edits.insert(id.to_owned(), edit(id, tab));
             }
-            for (tab, session) in [("t1", "s1"), ("t2", "s2")] {
+            inner.edits["held"].view.lock_unpoisoned().held = true;
+            for (tab, session) in [("t1", "s1"), ("t2", "s2"), ("t4", "s4")] {
                 inner.sessions.insert(tab.to_owned(), session.to_owned());
             }
         }

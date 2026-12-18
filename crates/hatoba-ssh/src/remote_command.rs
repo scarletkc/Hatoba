@@ -928,12 +928,9 @@ fn take_first_line(stdout: &mut Vec<u8>, marker: &str, scanned: &mut usize) -> O
 /// on its line stays: output without a line break at its end, or that the login shell's startup
 /// files printed. `None` until the whole line is there.
 fn take_last_line(stdout: &mut Vec<u8>, marker: &str) -> Option<String> {
-    let prefix = format!("{marker} ");
-    let prefix = prefix.as_bytes();
-    let last = stdout.len().checked_sub(prefix.len())?;
-    let first = prefix[0];
-    let (start, word, end) = (0..=last).rev().find_map(|start| {
-        if stdout[start] != first || !stdout[start..].starts_with(prefix) {
+    let prefix = format!("{marker} ").into_bytes();
+    let (start, word, end) = (0..stdout.len()).rev().find_map(|start| {
+        if !stdout[start..].starts_with(&prefix) {
             return None;
         }
         let word = start + prefix.len();
