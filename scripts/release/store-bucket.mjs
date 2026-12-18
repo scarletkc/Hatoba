@@ -25,8 +25,11 @@ function versionOfKey(key) {
 
 /**
  * The keys to delete: the Store installers older than the one the Store offers, except the newest
- * of them and the one of this run's tag. The newest stays because a Store client that read the
- * catalog before the Store moved on still downloads it. Every other object in the bucket stays.
+ * of them and the one of this run's tag. The newest stays as a margin: it is usually the package
+ * the Store offered before, which a client that read the catalog a moment earlier may still
+ * download. After a release that the Store skipped or refused, it is that release's installer
+ * instead: the bucket doesn't record which packages the Store offered. Every other object in the
+ * bucket stays.
  */
 export function staleInstallers(keys, offeredUrls, publicUrl, tag) {
   const base = `${publicUrl.replace(/\/+$/, "")}/`;
