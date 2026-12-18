@@ -81,6 +81,8 @@ The [documentation](https://hatoba.fog.moe/docs/) covers each one in detail.
 The [download page](https://hatoba.fog.moe/download/) offers the newest
 release for your system, with its checksums and install steps, and
 [Releases](https://github.com/scarletkc/Hatoba/releases) has every version.
+On Windows, it is also in the
+[Microsoft Store](https://apps.microsoft.com/detail/xpdp4vzv2pqk0l).
 
 Package managers can install and update it too. On Windows, with
 [winget](https://learn.microsoft.com/windows/package-manager/winget/):
