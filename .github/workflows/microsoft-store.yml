@@ -1,0 +1,152 @@
+name: Microsoft Store
+
+# Gives the Microsoft Store a release. It copies the release's Store installer to R2, because
+# Partner Center refuses a package URL that redirects, as the downloads of a GitHub release do.
+# Then it brings the Store submission to that package and to the text and images in
+# packaging/microsoft-store, and submits it for certification. release.yml calls it for each stable
+# release while the repository variable MSSTORE_PUBLISH is true; docs/releasing.md describes the
+# modes of a run by hand.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      mode:
+        type: string
+        required: true
+      # The commit whose listing goes to the Store. A run by hand takes the one it started on.
+      ref:
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release, such as v0.8.10
+        type: string
+        required: true
+      mode:
+        description: check lists what would change, draft writes it to the draft submission, submit also submits the draft
+        type: choice
+        options:
+          - check
+          - draft
+          - submit
+        default: check
+
+permissions:
+  contents: read
+
+jobs:
+  submit:
+    name: Submit
+    runs-on: ubuntu-latest
+    # The product has one draft submission, which two runs must not write at once.
+    concurrency:
+      group: microsoft-store
+      cancel-in-progress: false
+    # Partner Center scans a new package before the draft takes a submission, which the job waits
+    # for.
+    timeout-minutes: 75
+    # Holds the R2 token and the client secret for the Store's submission API, as it holds the
+    # package managers' tokens for release.yml.
+    environment: packages
+    env:
+      TAG: ${{ inputs.tag }}
+      MODE: ${{ inputs.mode }}
+      BUCKET: hatoba-downloads
+    steps:
+      - name: Check the settings
+        run: |
+          case "$MODE" in
+            check | draft | submit) ;;
+            *)
+              echo "::error::The mode is check, draft or submit, not $MODE."
+              exit 1
+              ;;
+          esac
+          missing=""
+          for name in R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_ENDPOINT R2_PUBLIC_URL \
+            MSSTORE_TENANT_ID MSSTORE_CLIENT_ID MSSTORE_CLIENT_SECRET MSSTORE_SELLER_ID MSSTORE_PRODUCT_ID; do
+            [ -n "${!name}" ] || missing="${missing:+$missing, }$name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Add $missing to the packages environment, as docs/releasing.md describes."
+            exit 1
+          fi
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          # A secret rather than a variable: it holds the account ID, and the public run logs show
+          # variables.
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
+      # The scripts, the listing and its screenshots come from the release commit that the Release
+      # workflow names, or from the commit a run by hand started on. They never come from the tag: a
+      # run by hand takes any tag, and its code would run in the job that holds the R2 token and the
+      # Store's client secret.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/release
+            packaging/microsoft-store
+            docs/media
+            apps/site/src/assets/screenshots
+      - name: Name the installer
+        run: |
+          name=$(node --input-type=module -e 'import { installerName } from "./scripts/release/installers.mjs"; console.log(installerName("store", process.argv[1]));' "${TAG#v}")
+          echo "NAME=$name" >> "$GITHUB_ENV"
+          echo "PACKAGE_URL=${R2_PUBLIC_URL%/}/$TAG/$name" >> "$GITHUB_ENV"
+        env:
+          R2_PUBLIC_URL: ${{ vars.R2_PUBLIC_URL }}
+      - name: Download the installer
+        if: inputs.mode != 'check'
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release --pattern "$NAME" --pattern SHA256SUMS.txt
+          cd release && sha256sum --check --ignore-missing SHA256SUMS.txt
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # R2 takes each checksum algorithm in only one of S3's two checksum types, so the upload sends
+      # no checksum rather than rely on the type the AWS CLI picks. The next step checks the SHA-256
+      # of what the package URL serves.
+      - name: Upload to R2
+        if: inputs.mode != 'check'
+        run: aws s3 cp "release/$NAME" "s3://$BUCKET/$TAG/$NAME" --endpoint-url "$R2_ENDPOINT" --no-progress
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          AWS_DEFAULT_REGION: auto
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      # Partner Center wants the file itself at the package URL, with no redirect. The retries
+      # outlast the minutes for which Cloudflare may cache a 404 from a request made before the
+      # upload.
+      - name: Check the package URL
+        if: inputs.mode != 'check'
+        run: |
+          status=$(curl --silent --show-error --fail --retry 5 --retry-delay 60 --retry-all-errors \
+            --create-dirs --output "served/$NAME" --write-out '%{http_code}' "$PACKAGE_URL")
+          if [ "$status" != 200 ]; then
+            echo "::error::$PACKAGE_URL answers with $status instead of the installer."
+            exit 1
+          fi
+          cd served && sha256sum --check --ignore-missing ../release/SHA256SUMS.txt
+      - name: Update the Store submission
+        # Naming the shell turns on pipefail, without which tee would hide a failure of the script.
+        shell: bash
+        run: |
+          printf 'Microsoft Store, %s for %s:\n\n' "$MODE" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+          python3 packaging/microsoft-store/submit.py "$MODE" --package-url "$PACKAGE_URL" | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
