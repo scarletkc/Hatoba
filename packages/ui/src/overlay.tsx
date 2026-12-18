@@ -713,19 +713,32 @@ function mountModalPortal(seq: number, el: HTMLDivElement) {
   if (!el.isConnected) document.body.insertBefore(el, above);
 }
 
-/** Tab past either end of a modal goes to its other end: the browser would go on into the page behind it. */
-function wrapTab(e: KeyboardEvent, node: HTMLElement) {
-  const stops = [
-    ...node.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]"),
-  ].filter(
-    (el) =>
-      el.tabIndex >= 0 && !el.matches(":disabled") && (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
+/**
+ * A tab stop before and after a modal's content, so that Tab past either end goes to the other one and not into the
+ * page behind it. In between the browser moves the focus: it knows stops of its own, such as a scrolling message.
+ */
+function FocusGuard({ end, modal }: { end: "start" | "end"; modal: RefObject<HTMLElement | null> }) {
+  return (
+    <div
+      tabIndex={0}
+      aria-hidden
+      className={o.focusGuard}
+      onFocus={(e) => {
+        const node = modal.current;
+        const stops = [
+          ...(node?.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]") ??
+            []),
+        ].filter(
+          (el) =>
+            el.tabIndex >= 0 &&
+            !el.matches(":disabled") &&
+            (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
+        );
+        const backwards = end === "start" && node?.contains(e.relatedTarget);
+        stops.at(backwards ? -1 : 0)?.focus();
+      }}
+    />
   );
-  const ahead = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-  const active = document.activeElement;
-  if (active && node.contains(active) && stops.some((el) => (active.compareDocumentPosition(el) & ahead) !== 0)) return;
-  e.preventDefault();
-  stops.at(e.shiftKey ? -1 : 0)?.focus();
 }
 
 export function Modal({
@@ -796,9 +809,8 @@ export function Modal({
       first?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || modalStack[modalStack.length - 1] !== seq) return;
-      if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && node) wrapTab(e, node);
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (modalStack[modalStack.length - 1] !== seq) return;
       e.stopPropagation();
       closeRef.current?.();
     };
@@ -814,15 +826,19 @@ export function Modal({
   // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
   return createPortal(
     locked ? null : (
-      <div
-        ref={ref}
-        className={cx(o.backdrop, center && o.backdropCenter)}
-        onMouseDown={(e) => {
-          if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
-        }}
-      >
-        {children}
-      </div>
+      <>
+        <FocusGuard end="start" modal={ref} />
+        <div
+          ref={ref}
+          className={cx(o.backdrop, center && o.backdropCenter)}
+          onMouseDown={(e) => {
+            if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
+          }}
+        >
+          {children}
+        </div>
+        <FocusGuard end="end" modal={ref} />
+      </>
     ),
     portalEl,
   );
