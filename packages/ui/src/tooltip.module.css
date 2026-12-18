@@ -65,8 +65,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .fade {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .fade {
+  animation-duration: var(--motion-fade) !important;
 }
