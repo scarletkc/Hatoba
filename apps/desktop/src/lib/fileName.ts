@@ -1,4 +1,4 @@
-/** A name every file system accepts, without an extension. */
+/** Drops the characters a file system refuses. It adds no extension. */
 export function safeFileName(title: string, fallback: string): string {
   const base = title
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
