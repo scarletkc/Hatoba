@@ -359,6 +359,10 @@ def write(store, draft, wanted, differences):
         store.say(f"- Wrote the images in {code}.")
 
 
+def shown(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
 def differing_keys(before, after, skip=()):
     return sorted(key for key in set(before) | set(after) if key not in skip and before.get(key) != after.get(key))
 
@@ -367,8 +371,9 @@ def verify(store, before, wanted):
     """Reads the draft back: it must hold what this folder decides, and everything else as it was.
 
     The API's write calls can't be tried without changing the draft, so this is what keeps a
-    surprise in them out of a submission. It names what differs and never the values, which
-    include the publisher's contact details.
+    surprise in them out of a submission. It names what differs. It shows the values only of the
+    package, which a run's log is the one place to read: the rest includes the publisher's
+    contact details.
     """
     after = read_draft(store)
     listings_before, listings_after = listings_of(before, wanted), listings_of(after, wanted)
@@ -376,7 +381,10 @@ def verify(store, before, wanted):
     if after.package.get("packageUrl") != wanted.package_url:
         wrong.append("the package URL")
     # Partner Center gives a package a new ID when it changes.
-    wrong += [f"the package's {key}" for key in differing_keys(before.package, after.package, ("packageUrl", "packageId"))]
+    wrong += [
+        f"the package's {key} (was {shown(before.package.get(key))}, is {shown(after.package.get(key))})"
+        for key in differing_keys(before.package, after.package, ("packageUrl", "packageId"))
+    ]
     for module in ("availability", "properties"):
         wrong += [f"{module}.{key}" for key in differing_keys(before.metadata.get(module) or {}, after.metadata.get(module) or {})]
     for code, fields in wanted.text.items():

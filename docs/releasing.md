@@ -175,6 +175,8 @@ While the repository variable `MSSTORE_PUBLISH` is `true`, the **Microsoft Store
 
 The workflow decides the package URL and, in each language, the listing's text and images. The rest of the submission stays as Partner Center has it and is edited there: the properties, with the support contact and the notes for certification, the availability, the installer parameters, and which languages the listing has.
 
+In the package's details in Partner Center, leave the last table empty, the one for return codes of other installation failures. A package that the workflow writes loses a return code entered there, and the run then stops because the draft doesn't read back as written. The URL for all other return codes covers them.
+
 The Store takes no change while a submission is in certification. A run in that time leaves the draft as it is and says so in its summary, so the Store misses that release: the next release brings it up to date, or a run by hand once the certification is over.
 
 To run the workflow by hand, choose `main` in **Actions → Microsoft Store → Run workflow**, enter a release's tag, and choose a mode:
