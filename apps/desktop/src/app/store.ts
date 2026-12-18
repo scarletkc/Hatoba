@@ -210,10 +210,9 @@ export function resolveLocale(prefs: LocalPrefs): Locale {
   return prefs.language === "system" ? detectLocale() : prefs.language;
 }
 
-const darkQuery =
-  typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-color-scheme: dark)")
-    : null;
+const hasMatchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function";
+const darkQuery = hasMatchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const reducedMotionQuery = hasMatchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
 export function applyPrefs(prefs: LocalPrefs) {
   const root = document.documentElement;
@@ -229,10 +228,16 @@ export function applyPrefs(prefs: LocalPrefs) {
   // Mica follows the window's theme, not the page's: a dark page on a light system would sit on light Mica.
   if (root.dataset.material === "mica") void setWindowTheme(prefs.appearance === "system" ? null : theme);
   root.dataset.density = prefs.density;
+  // The styles read this attribute, not the media query, which a setting can't turn off.
+  const reduceMotion =
+    prefs.reduce_motion === "on" || (prefs.reduce_motion === "system" && !!reducedMotionQuery?.matches);
+  if (reduceMotion) root.dataset.motion = "reduce";
+  else delete root.dataset.motion;
   setLocale(resolveLocale(prefs));
 }
 
-darkQuery?.addEventListener("change", () => applyPrefs(useApp.getState().prefs));
+for (const query of [darkQuery, reducedMotionQuery])
+  query?.addEventListener("change", () => applyPrefs(useApp.getState().prefs));
 
 export function isDarkTheme(): boolean {
   return document.documentElement.dataset.theme === "dark";

@@ -172,6 +172,10 @@ The labels that these files name in English, as the interface shows them in Trad
 | List Density | 清單密度 |
 | Regular | 標準 |
 | Compact | 精簡 |
+| Reduce Motion | 減少動態效果 |
+| Auto | 跟隨系統 |
+| On | 開啟 |
+| Off | 關閉 |
 | Zoom | 縮放 |
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |

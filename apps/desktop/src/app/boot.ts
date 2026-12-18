@@ -62,7 +62,8 @@ export async function boot() {
     } else useApp.setState({ phase: "locked" });
   } catch (e) {
     console.error("boot failed", e);
-    applyPrefs(DEFAULT_PREFS);
+    // The store has the prefs read before the failure, or the defaults when their own read failed.
+    applyPrefs(useApp.getState().prefs);
     useApp.setState({ phase: "locked" });
   }
 }

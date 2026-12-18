@@ -18,6 +18,7 @@ Language comes first, then three sections: **Window and Notifications** (**Notif
 
 - **Appearance**: **Light**, **Dark**, or **Auto** (follows the system and changes live).
 - **List Density**: **Regular** or **Compact** rows in lists.
+- **Reduce Motion**: **Auto** (follows the system's own setting), **On**, or **Off**. With it on, nothing in the window slides or grows; menus, dialogs, and pages only fade.
 - **Zoom**: the size of the whole window, 67% to 200% (default 100%), kept on this device because the right size depends on the screen. Zooming in stops at the largest size whose smallest window still fits the screen, and a note under **Zoom** says which. Ctrl+= / Ctrl+- / Ctrl+0 (⌘ on macOS) change it too while neither a terminal nor the AI panel has focus; see `references/shortcuts.md`.
 - **AI Panel** → **Text Size** (11 to 24, default 13, synced): the size of the conversation, the input and the approval cards in the AI panel; the panel's header keeps the window's size. Ctrl+= / Ctrl+- / Ctrl+0 (⌘ on macOS) change it too while the panel has focus.
 
