@@ -170,6 +170,9 @@ class PartnerCenter:
     def post_packages_commit(self, _):
         self.package["packageId"] = self.new_id()
         self.busy = self.scans
+        # As Partner Center did to the return code of Hatoba's package that had no scenario.
+        if "errorDetails" in self.package:
+            self.package["errorDetails"] = [entry for entry in self.package["errorDetails"] if entry.get("errorScenario")]
         # The new scan's result replaces the last one's.
         reason = self.refused_urls.get(self.package["packageUrl"])
         self.status_errors = [refused_package(reason)] if reason else []
@@ -402,6 +405,13 @@ class Surprises(Submission):
     def test_a_package_url_that_did_not_take(self):
         self.center.ignore_package_update = True
         self.assertStops("not what was written.*the package URL")
+
+    def test_shows_what_became_of_a_package_field(self):
+        success = {"errorScenario": "installationSuccessful", "errorScenarioDetails": [{"errorValue": "0"}]}
+        self.center.package["errorDetails"] = [success, {"errorScenarioDetails": [{"errorValue": "2"}]}]
+        message = self.assertStops("not what was written")
+        self.assertIn('the package\'s errorDetails (was [{"errorScenario":"installationSuccessful",', message)
+        self.assertIn('{"errorScenarioDetails":[{"errorValue":"2"}]}], is [{"errorScenario":"installationSuccessful",', message)
 
     def test_an_image_that_reads_back_different(self):
         self.center.damage_new_images = True
