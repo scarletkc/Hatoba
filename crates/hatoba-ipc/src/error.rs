@@ -121,6 +121,7 @@ pub enum KeyParseErrorKind {
     PassphraseRequired,
     WrongPassphrase,
     UnsupportedAlgorithm,
+    SecurityKey,
     Invalid,
 }
 
@@ -345,6 +346,7 @@ impl From<hatoba_ssh::KeyError> for AppError {
             K::PassphraseRequired => KeyParseErrorKind::PassphraseRequired,
             K::WrongPassphrase => KeyParseErrorKind::WrongPassphrase,
             K::UnsupportedAlgorithm(_) => KeyParseErrorKind::UnsupportedAlgorithm,
+            K::SecurityKey => KeyParseErrorKind::SecurityKey,
             K::Invalid(_) => KeyParseErrorKind::Invalid,
         };
         Self::key(kind, e.to_string())

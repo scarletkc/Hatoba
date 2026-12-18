@@ -510,6 +510,23 @@ fn unsupported_and_broken_input() {
 }
 
 #[test]
+fn security_keys_are_told_apart_without_asking_for_a_passphrase() {
+    for (name, passphrase) in [
+        ("ed25519_sk", None),
+        ("ecdsa256_sk", None),
+        ("ed25519_sk_enc", None),
+        ("ed25519_sk_enc", Some(PASS)),
+        ("ed25519_sk_enc", Some("definitely-wrong")),
+    ] {
+        assert_eq!(
+            parse_private_key(&read(name), passphrase).unwrap_err(),
+            KeyError::SecurityKey,
+            "{name} with {passphrase:?}"
+        );
+    }
+}
+
+#[test]
 fn tampered_ppk_fails_integrity_check() {
     let ppk = read("ed25519_v3.ppk").replace("Comment: test-ed25519", "Comment: tampered");
     assert!(matches!(

@@ -258,9 +258,12 @@ The labels that these files name in English, as the interface shows them in Japa
 | This key is protected by a passphrase. Enter it to continue. | この鍵はパスフレーズで保護されています。パスフレーズを入力してください。 |
 | Incorrect passphrase for this key. | 鍵のパスフレーズが正しくありません。 |
 | Unsupported key algorithm. Ed25519, ECDSA, RSA and ML-DSA hybrid keys are supported. | サポートされていない鍵アルゴリズムです。Ed25519、ECDSA、RSA、ML-DSA ハイブリッド鍵に対応しています。 |
+| Keys on a hardware security key can’t be imported. Add this key to your SSH agent, then set the host’s method to SSH Agent. | ハードウェアセキュリティキーの鍵はインポートできません。この鍵を SSH エージェントに追加し、ホストの認証方式を SSH Agent にしてください。 |
 | The private key is invalid or damaged. | 秘密鍵が無効か、破損しています。 |
 | This private key can’t be read. | この秘密鍵を読み込めません。 |
 | Ask Each Time | 毎回入力 |
+| Method | 方式 |
+| SSH Agent | SSH Agent |
 
 ### Locked, password and recovery
 
