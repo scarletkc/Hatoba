@@ -522,7 +522,6 @@ function ForwardRow({
         {/* As Connect on the hosts list, Start and Stop show with the row's other actions; a failed rule keeps Retry out. */}
         <Button
           size="xs"
-          variant={running ? undefined : "primary"}
           className={cx(s.toggle, (running || !failure) && s.reveal)}
           disabled={busy}
           onClick={onToggle}
