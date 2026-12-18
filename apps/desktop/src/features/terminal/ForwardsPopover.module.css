@@ -152,11 +152,16 @@
   color: var(--fg2);
 }
 
+/* Highlighted as a Menu's row is. */
 .manage:hover {
+  background: var(--fill);
+}
+
+:root[data-platform="macos"] .manage:hover {
   background: var(--accent);
   color: #ffffff;
 }
 
-.manage:hover i {
+:root[data-platform="macos"] .manage:hover i {
   color: #ffffff;
 }

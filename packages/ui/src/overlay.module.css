@@ -60,14 +60,20 @@
   transition: none;
 }
 
-/* One highlight, from the pointer or the arrow keys alike (Menu's focus), never one of each. */
+/* One highlight, from the pointer or the arrow keys alike (Menu's focus), never one of each. Windows' and Linux's own
+   menus mark it with a neutral fill, macOS's with the accent color. */
 .menuItemFocused:not(:disabled) {
+  background: var(--fill);
+}
+
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) {
   background: var(--accent);
   color: #ffffff;
 }
 
-.menuItemFocused:not(:disabled) .menuHint,
-.menuItemFocused:not(:disabled) .menuIcon {
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuHint,
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuIcon,
+:root[data-platform="macos"] .menuItemFocused .menuCaret {
   color: #ffffff;
 }
 
@@ -94,11 +100,7 @@
   flex: none;
 }
 
-.menuItemFocused .menuCaret {
-  color: #ffffff;
-}
-
-.menuItemFocused .menuBadge {
+:root[data-platform="macos"] .menuItemFocused .menuBadge {
   background: #ffffff;
 }
 
