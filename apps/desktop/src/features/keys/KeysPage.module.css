@@ -362,11 +362,14 @@
   white-space: nowrap;
 }
 
+/* As tall without buttons, so the line stays put between Keys and Known Hosts. */
 .panelFoot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-6);
+  box-sizing: content-box;
+  min-height: var(--field-height);
   padding: 10px 20px;
   border-top: 0.5px solid var(--line);
   flex: none;
