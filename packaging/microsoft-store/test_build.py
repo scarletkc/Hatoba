@@ -282,11 +282,11 @@ class BrokenSources(Sources):
         self.assertFails("8 items, and the template has room for 7")
 
     def test_long_keyword(self):
-        self.edit("en.md", "2. en", "2. " + "x" * 41)
-        self.assertFails("41 characters, more than the 40")
+        self.edit("en.md", "2. en", "2. " + "x" * 31)
+        self.assertFails("31 characters, more than the 30")
 
     def test_too_many_keyword_words(self):
-        self.edit("en.md", "2. en", "2. " + " ".join("abcdefghijklmnopqrst"))
+        self.edit("en.md", "1. ssh client\n2. en", "1. " + " ".join("abcdefghijk") + "\n2. " + " ".join("lmnopqrstuv"))
         self.assertFails("22 words, more than the 21")
 
     def test_long_short_description(self):

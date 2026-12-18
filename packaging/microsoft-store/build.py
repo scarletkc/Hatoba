@@ -36,7 +36,9 @@ MAX_DESCRIPTION = 10_000
 MAX_SHORT_DESCRIPTION = 270
 MAX_FEATURE = 200
 MAX_LICENSE_TERMS = 10_000
-MAX_SEARCH_TERM = 40
+# Ten fewer than Partner Center's form takes: the submission API, which submit.py sends them to,
+# refuses a longer one.
+MAX_SEARCH_TERM = 30
 MAX_SEARCH_TERM_WORDS = 21
 MAX_IMAGE_BYTES = 50_000_000
 BOX_ART_SIZES = {(1080, 1080), (2160, 2160)}
@@ -272,6 +274,27 @@ def read_shared(path):
     )
 
 
+@dataclass
+class Listings:
+    shared: Shared
+    by_language: dict  # language -> Listing
+    screenshots: dict  # language -> its screenshots' files, in the order the listing shows them
+
+
+def read_listings(here=HERE, root=ROOT):
+    """Reads and checks the text and the images of every language."""
+    shared = read_shared(here / "README.md")
+    check_image(shared.box_art, "box art")
+    check_image(shared.poster_art, "poster art")
+    by_language, screenshots = {}, {}
+    for lang in LANGUAGES:
+        by_language[lang] = read_listing(here / f"{lang}.md", root)
+        screenshots[lang] = [by_language[lang].screenshots / name for name in shared.screenshots]
+        for path in screenshots[lang]:
+            check_image(path, "a screenshot")
+    return Listings(shared, by_language, screenshots)
+
+
 def png_size(path):
     if not path.is_file():
         raise ListingError(f"{rel(path)} is missing")
@@ -354,19 +377,16 @@ class Build:
 
 def build(here=HERE, root=ROOT):
     header, fields = read_template(here / "template.csv")
-    shared = read_shared(here / "README.md")
-    check_image(shared.box_art, "box art")
-    check_image(shared.poster_art, "poster art")
+    listings = read_listings(here, root)
+    shared = listings.shared
     images = {shared.box_art.name: shared.box_art, shared.poster_art.name: shared.poster_art}
     values = {}
     for lang in LANGUAGES:
         path = here / f"{lang}.md"
-        listing = read_listing(path, root)
+        listing = listings.by_language[lang]
         screenshots = []
-        for name in shared.screenshots:
-            source = listing.screenshots / name
-            check_image(source, "a screenshot")
-            screenshots.append(f"{lang}-{name}")
+        for source in listings.screenshots[lang]:
+            screenshots.append(f"{lang}-{source.name}")
             images[screenshots[-1]] = source
         values[lang] = {
             "ProductName": shared.product_name,
