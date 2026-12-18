@@ -32,8 +32,8 @@ function row(text: string, { wrapped = false, suggestFrom = Infinity } = {}): Su
     isWrapped: wrapped,
     length: COLS,
     translateToString: (trimRight = false, start = 0, end = COLS) => {
-      const s = chars.slice(start, end).join("");
-      return trimRight ? s.trimEnd() : s;
+      // As in xterm, trimming drops the empty cells and keeps the spaces written.
+      return chars.slice(start, trimRight ? Math.min(end, text.length) : end).join("");
     },
     getCell: (x) => (x < COLS ? cell(x) : undefined),
   };
@@ -160,6 +160,13 @@ describe("reading the line", () => {
     const first = "$ " + "a".repeat(COLS - 2);
     const buf = screen([row(first), row("bc", { wrapped: true })], 2, 1);
     expect(textBeforeCursor(buf)).toBe(first + "bc");
+  });
+
+  it("adds no space where a wide character wraps", () => {
+    const first = "$ " + "a".repeat(COLS - 3);
+    const rows = [row(first), row("界", { wrapped: true })];
+    expect(textBeforeCursor(screen(rows, 1, 1))).toBe(first + "界");
+    expect(textAfterCursor(screen(rows, 2, 0)).text).toBe(first.slice(2) + "界");
   });
 
   it("tells a shell's own suggestion from typed text after the cursor", () => {

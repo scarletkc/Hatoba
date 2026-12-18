@@ -104,7 +104,7 @@ export function SkillsSection({ builtin }: { builtin: BuiltinSwitch | null }) {
 
   const exportSkill = async (skill: SkillView) => {
     try {
-      const path = await pickSavePath(`${skill.name}.zip`, { name: "Zip", extension: "zip" });
+      const path = await pickSavePath(`${skill.name}.zip`, { name: "Zip", extensions: ["zip"] });
       if (!path) return;
       await api.skill_export(skill.id, path);
       toast(t("aiSettings.skills.exported", { name: skill.name }), "success");

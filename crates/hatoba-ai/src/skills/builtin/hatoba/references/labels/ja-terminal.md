@@ -61,6 +61,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Paste | 貼り付け |
 | Select All | すべて選択 |
 | Find | 検索 |
+| Export Text | テキストをエクスポート |
 | Ask AI | AI に質問 |
 | Clear Scrollback | スクロールバックを消去 |
 | Edit Host | ホストを編集 |
