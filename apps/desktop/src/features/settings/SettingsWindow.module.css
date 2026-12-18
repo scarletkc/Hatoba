@@ -94,7 +94,9 @@
   color: var(--fg);
 }
 
-.tabOn i {
+/* macOS's settings toolbar tints the selected tab's icon. Windows and Linux mark it with the background alone, as
+   the sidebar marks the open page. */
+:root[data-platform="macos"] .tabOn i {
   color: var(--accent);
 }
 
