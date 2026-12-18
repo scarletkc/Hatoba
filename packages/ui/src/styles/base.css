@@ -188,20 +188,22 @@ input::-ms-reveal {
 /* One run, or a looping animation would repeat every 0.01ms and flicker. Spinners opt back in where
  * they are defined: a still one reads as stuck. So do popovers and dialogs, which then only fade:
  * nothing moves or grows. Transitions that move or resize take the --motion durations set to zero
- * here; fades keep theirs, as macOS keeps its dissolves with Reduce Motion. */
-@media (prefers-reduced-motion: reduce) {
-  :root {
-    --motion-fast: 0s;
-    --motion-base: 0s;
-    --motion-slow: 0s;
-    --motion-rise: 0px;
-    --motion-pop: 1;
-  }
+ * here; fades keep theirs, as macOS keeps its dissolves with Reduce Motion.
+ *
+ * The app sets the attribute from its Reduce Motion setting, which can go against the system: a
+ * media query could not be turned off. */
+:root[data-motion="reduce"] {
+  --motion-fast: 0s;
+  --motion-base: 0s;
+  --motion-slow: 0s;
+  --motion-rise: 0px;
+  --motion-pop: 1;
+}
 
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+/* :where() keeps this below every rule that opts back in. */
+:where(:root[data-motion="reduce"]) *,
+:where(:root[data-motion="reduce"]) *::before,
+:where(:root[data-motion="reduce"]) *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
 }

@@ -29,10 +29,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .card {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .card {
+  animation-duration: var(--motion-fade) !important;
 }
 
 .head {

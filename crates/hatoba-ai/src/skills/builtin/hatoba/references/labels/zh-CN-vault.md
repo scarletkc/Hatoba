@@ -172,6 +172,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | List Density | 列表密度 |
 | Regular | 标准 |
 | Compact | 紧凑 |
+| Reduce Motion | 减少动态效果 |
+| Auto | 跟随系统 |
+| On | 开启 |
+| Off | 关闭 |
 | Zoom | 缩放 |
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |

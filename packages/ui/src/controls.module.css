@@ -552,11 +552,9 @@
 }
 
 /* Keeps turning with reduced motion, as macOS's spinner does (base.css). */
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 0.9s !important;
-    animation-iteration-count: infinite !important;
-  }
+:root[data-motion="reduce"] .spinner {
+  animation-duration: 0.9s !important;
+  animation-iteration-count: infinite !important;
 }
 
 @keyframes spin {
