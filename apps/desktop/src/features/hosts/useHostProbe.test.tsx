@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostView } from "@/ipc/types";
+import type { HostView, ProxyView } from "@/ipc/types";
 
 const hostsProbe = vi.hoisted(() => vi.fn());
 vi.mock("@/ipc/api", async (importActual) => {
@@ -56,7 +56,8 @@ describe("useHostProbe", () => {
     vi.useFakeTimers();
     hostsProbe.mockReset();
     useApp.setState({ phase: "unlocked" });
-    useVaultData.setState({ hosts: [], telnetHosts: [] });
+    useVaultData.setState({ hosts: [], telnetHosts: [], proxies: [] });
+    useApp.setState({ prefs: { ...useApp.getState().prefs, host_probe: true, default_proxy_id: null } });
     useProbeStatus.setState({ online: {} });
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
     host = document.createElement("div");
@@ -275,6 +276,52 @@ describe("useHostProbe", () => {
     });
     expect(latest).toEqual({ h1: false });
     expect(Object.keys(useProbeStatus.getState().online)).toHaveLength(1);
+  });
+
+  it("shows no cached dot once the proxy a probe goes through changes, and keeps the others", async () => {
+    let latest: Record<string, boolean> = {};
+    function Probe({ list }: { list: HostView[] }) {
+      latest = useHostProbe(list, true);
+      return null;
+    }
+    const proxy = (updated_at: number) => ({ id: "p1", address: "10.9.9.9", port: 1080, updated_at }) as ProxyView;
+
+    const direct = { ...makeHost("direct"), proxy_mode: "direct" as const };
+    const viaDefault = makeHost("default");
+    const viaJump = { ...makeHost("child"), proxy_mode: "direct" as const, jump_host_id: "default" };
+    const viaProxy = { ...makeHost("named"), proxy_mode: "proxy" as const, proxy_id: "p1" };
+    const list = [direct, viaDefault, viaJump, viaProxy];
+    const all = { direct: true, default: true, child: true, named: true };
+    useVaultData.setState({ hosts: list, telnetHosts: [], proxies: [proxy(1)] });
+    hostsProbe.mockImplementation(async (ids: string[]) => ids.map((id) => ({ id, online: true })));
+    await act(async () => {
+      root.render(<Probe list={list} />);
+    });
+    expect(latest).toEqual(all);
+
+    // A new device default reroutes the hosts on it, and those behind a jump host on it.
+    let resolveProbe!: (v: { id: string; online: boolean }[]) => void;
+    hostsProbe.mockImplementationOnce(() => new Promise((r) => (resolveProbe = r)));
+    await act(async () => {
+      useApp.setState({ prefs: { ...useApp.getState().prefs, default_proxy_id: "p1" } });
+    });
+    expect(latest).toEqual({ direct: true, named: true });
+    await act(async () => {
+      resolveProbe(list.map((h) => ({ id: h.id, online: h.id !== "child" })));
+    });
+    expect(latest).toEqual({ ...all, child: false });
+
+    // Editing that proxy reroutes every host that goes through it.
+    hostsProbe.mockImplementationOnce(() => new Promise((r) => (resolveProbe = r)));
+    await act(async () => {
+      useVaultData.setState({ proxies: [proxy(2)] });
+    });
+    expect(latest).toEqual({ direct: true });
+    await act(async () => {
+      resolveProbe(list.map((h) => ({ id: h.id, online: true })));
+    });
+    expect(latest).toEqual(all);
+    expect(Object.keys(useProbeStatus.getState().online)).toHaveLength(4);
   });
 
   it("keeps cached dots for hosts outside the active group filter and prunes only deleted vault hosts", async () => {

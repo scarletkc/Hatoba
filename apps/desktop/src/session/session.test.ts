@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { appError } from "@/ipc/api";
+import type { HostView } from "@/ipc/types";
 import { confirmMultilinePaste } from "./paste";
 import { schemeFor, searchColors } from "./schemes";
 import { serverListsOf } from "./history";
@@ -782,10 +784,12 @@ describe("FIFO write queue, outputDecoder reset, and option diffing", () => {
     onData("stuck");
     expect(sent).toEqual([["ssh-old", "stuck"]]);
 
-    // Disconnect and open a replacement session while the old write is still hanging.
-    await session.disconnect();
-    session.sessionId = "ssh-new";
-    session.status = "connected";
+    // Reconnect while the old write is still hanging.
+    useVaultData.setState({ hosts: [{ id: "host" } as HostView] });
+    sshConnect.mockResolvedValueOnce("ssh-new");
+    suggestions.mockResolvedValue({ history: [], commands: [] });
+    await session.reconnect(async () => ({ password: null, passphrase: null }));
+    expect(session.sessionId).toBe("ssh-new");
 
     onData("fresh");
     expect(sent).toEqual([
