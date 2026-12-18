@@ -224,8 +224,8 @@ async fn run_with(
     let shared = session.shared();
     // Win32-OpenSSH runs commands with cmd.exe or PowerShell, which have no `sh`.
     if !shared.plain_commands() && session.server_os() != Some(ServerOs::Windows) {
-        for attempt in 0..2 {
-            match wrapped(
+        for _ in 0..2 {
+            let retry = match wrapped(
                 session,
                 command,
                 workdir,
@@ -236,33 +236,20 @@ async fn run_with(
             )
             .await?
             {
-                Wrapped::Ran(run) => {
-                    shared.note_wrapped_ok();
-                    return Ok(run);
-                }
-                Wrapped::Dropped => {
-                    if shared.note_wrapped_failed() {
-                        tracing::info!(
-                            "the host cannot run the command script; commands run as they are"
-                        );
-                        break;
-                    }
-                    // The channel closed without an exit status before the script was ready;
-                    // retry `wrapped` at most once so a transient drop does not reject
-                    // `sudo`/`workdir` commands on a host that has `sh`.
-                    if attempt == 0 {
-                        continue;
-                    }
-                    break;
-                }
-                Wrapped::Unsupported => {
-                    if shared.note_wrapped_failed() {
-                        tracing::info!(
-                            "the host cannot run the command script; commands run as they are"
-                        );
-                    }
-                    break;
-                }
+                Wrapped::Ran(run) => return Ok(run),
+                // A channel that closed without an exit status before the script was ready ran
+                // nothing, so one more try keeps a passing drop from failing a `workdir` command
+                // on a host that has `sh`. A host that ended the exec with a status has answered,
+                // and trying again would run a forced command again.
+                Wrapped::Dropped => true,
+                Wrapped::Unsupported => false,
+            };
+            if shared.note_wrapped_failed() {
+                tracing::info!("the host cannot run the command script; commands run as they are");
+                break;
+            }
+            if !retry {
+                break;
             }
         }
     }
@@ -314,9 +301,10 @@ fn request(command: &str, workdir: Option<&str>, marker: &str) -> String {
 
 enum Wrapped {
     Ran(CommandRun),
-    /// Channel closed without an exit status before the script signaled ready (transient drop).
+    /// The channel closed without an exit status before the script was ready.
     Dropped,
-    /// Server exited without signaling ready (e.g. non-POSIX shell or ForceCommand).
+    /// The server ended the exec with a status before the script was ready: a host without `sh`,
+    /// or one with a forced command.
     Unsupported,
 }
 
@@ -381,6 +369,7 @@ async fn wrapped(
             msg = reader.wait() => match out.take(session, msg)? {
                 ExecStep::More => {
                     if take_first_line(&mut out.output.stdout, &marker, &mut scanned).is_some() {
+                        session.shared().note_wrapped_ok();
                         if gives_password {
                             drop_sudo_line_break(&mut out.output.stderr);
                         }
@@ -510,7 +499,7 @@ async fn wrapped(
     }
     let report = deadline
         .is_some()
-        .then(|| take_line(&mut out.output.stdout, &marker, Find::Last))
+        .then(|| take_last_line(&mut out.output.stdout, &marker))
         .flatten();
     if sink.is_some() {
         out.release();
@@ -755,7 +744,7 @@ pub async fn run_local(
     output.exit_status = exited.flatten();
     let report = deadline
         .is_some()
-        .then(|| take_line(&mut output.stdout, &marker, Find::Last))
+        .then(|| take_last_line(&mut output.stdout, &marker))
         .flatten();
     let stopped = match (deadline, report.as_deref()) {
         (None, _) => None,
@@ -901,15 +890,9 @@ impl Collected {
     }
 }
 
-#[derive(Clone, Copy)]
-enum Find {
-    #[cfg(test)]
-    First,
-    Last,
-}
-
-/// Scans `stdout` incrementally from `*scanned` for the first `{marker} {word}\n`, advancing
-/// `*scanned` past bytes that can no longer start a match as more output arrives.
+/// Like [`take_last_line`], for the first such line. The output before the script is ready can
+/// be long, so each call goes on from `*scanned`, where the last one stopped, instead of scanning
+/// every chunk from the start.
 fn take_first_line(stdout: &mut Vec<u8>, marker: &str, scanned: &mut usize) -> Option<String> {
     let prefix = format!("{marker} ");
     let prefix = prefix.as_bytes();
@@ -944,30 +927,23 @@ fn take_first_line(stdout: &mut Vec<u8>, marker: &str, scanned: &mut usize) -> O
 /// Removes the line `{marker} {word}\n` from `stdout` and returns the word. What comes before it
 /// on its line stays: output without a line break at its end, or that the login shell's startup
 /// files printed. `None` until the whole line is there.
-fn take_line(stdout: &mut Vec<u8>, marker: &str, find: Find) -> Option<String> {
-    match find {
-        #[cfg(test)]
-        Find::First => take_first_line(stdout, marker, &mut 0),
-        Find::Last => {
-            let prefix = format!("{marker} ");
-            let prefix = prefix.as_bytes();
-            let last = stdout.len().checked_sub(prefix.len())?;
-            let first = prefix[0];
-            let (start, word, end) = (0..=last).rev().find_map(|start| {
-                if stdout[start] != first || !stdout[start..].starts_with(prefix) {
-                    return None;
-                }
-                let word = start + prefix.len();
-                let end = stdout[word..].iter().position(|&b| b == b'\n')? + word;
-                let text = &stdout[word..end];
-                (!text.is_empty() && text.iter().all(u8::is_ascii_lowercase))
-                    .then_some((start, word, end))
-            })?;
-            let text = String::from_utf8_lossy(&stdout[word..end]).into_owned();
-            stdout.drain(start..=end);
-            Some(text)
+fn take_last_line(stdout: &mut Vec<u8>, marker: &str) -> Option<String> {
+    let prefix = format!("{marker} ");
+    let prefix = prefix.as_bytes();
+    let last = stdout.len().checked_sub(prefix.len())?;
+    let first = prefix[0];
+    let (start, word, end) = (0..=last).rev().find_map(|start| {
+        if stdout[start] != first || !stdout[start..].starts_with(prefix) {
+            return None;
         }
-    }
+        let word = start + prefix.len();
+        let end = stdout[word..].iter().position(|&b| b == b'\n')? + word;
+        let text = &stdout[word..end];
+        (!text.is_empty() && text.iter().all(u8::is_ascii_lowercase)).then_some((start, word, end))
+    })?;
+    let text = String::from_utf8_lossy(&stdout[word..end]).into_owned();
+    stdout.drain(start..=end);
+    Some(text)
 }
 
 fn take_pipe_line(stdout: &mut Vec<u8>, marker: &str) -> Option<String> {
@@ -1036,14 +1012,14 @@ mod tests {
     fn take_line_keeps_what_comes_before_and_after_the_marker() {
         let mut out = b"motd\nhatoba-run-7 setsid\nrest".to_vec();
         assert_eq!(
-            take_line(&mut out, "hatoba-run-7", Find::First).as_deref(),
+            take_first_line(&mut out, "hatoba-run-7", &mut 0).as_deref(),
             Some("setsid")
         );
         assert_eq!(out, b"motd\nrest");
 
         let mut out = b"no line break at its endhatoba-run-7 ended\n".to_vec();
         assert_eq!(
-            take_line(&mut out, "hatoba-run-7", Find::Last).as_deref(),
+            take_last_line(&mut out, "hatoba-run-7").as_deref(),
             Some("ended")
         );
         assert_eq!(out, b"no line break at its end");
@@ -1054,13 +1030,13 @@ mod tests {
             b"hatoba-run-7 \n",
         ] {
             let mut out = text.to_vec();
-            assert_eq!(take_line(&mut out, "hatoba-run-7", Find::Last), None);
+            assert_eq!(take_last_line(&mut out, "hatoba-run-7"), None);
             assert_eq!(out, text);
         }
 
         let mut out = b"hatoba-run-7 a\nx\nhatoba-run-7 b\n".to_vec();
         assert_eq!(
-            take_line(&mut out, "hatoba-run-7", Find::Last).as_deref(),
+            take_last_line(&mut out, "hatoba-run-7").as_deref(),
             Some("b")
         );
         assert_eq!(out, b"hatoba-run-7 a\nx\n");

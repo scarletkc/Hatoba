@@ -169,10 +169,7 @@ async fn run<S>(
                     permit.send(TelnetEvent::Data(chunk));
                     flush_at = Some(Instant::now() + FLUSH_INTERVAL);
                 }
-                Err(_) => {
-                    write_task.abort();
-                    return;
-                }
+                Err(_) => break None,
             },
             () = sleep_until(flush_at), if wait_flush => {
                 flush_at = None;

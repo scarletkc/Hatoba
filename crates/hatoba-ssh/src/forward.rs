@@ -13,7 +13,9 @@ use crate::handler::{Forwarded, SessionShared};
 use crate::session::SshSession;
 use crate::socks::{self, Failure};
 
-const REMOTE_LISTEN_TIMEOUT: Duration = Duration::from_secs(10);
+/// Longer than the 10 seconds after which the desktop app takes a connection that does not answer
+/// for dead and opens another: at the same length, this error could come first.
+const REMOTE_LISTEN_TIMEOUT: Duration = Duration::from_secs(15);
 const SOCKS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 const DEST_CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -350,18 +352,19 @@ pub(crate) async fn start_remote(
             .await
     });
     let picked = match tokio::time::timeout(REMOTE_LISTEN_TIMEOUT, &mut opening).await {
-        Ok(Ok(result)) => result.map_err(|e| match e {
-            russh::Error::RequestDenied => SshError::new(
-                SshErrorKind::Channel,
-                format!(
-                    "the server did not listen on {}: the port may be in use or need root, or the \
-                     server does not allow remote forwarding",
-                    host_port(&address, fwd.bind_port)
+        Ok(joined) => joined
+            .unwrap_or(Err(russh::Error::Disconnect))
+            .map_err(|e| match e {
+                russh::Error::RequestDenied => SshError::new(
+                    SshErrorKind::Channel,
+                    format!(
+                        "the server did not listen on {}: the port may be in use or need root, or \
+                         the server does not allow remote forwarding",
+                        host_port(&address, fwd.bind_port)
+                    ),
                 ),
-            ),
-            e => SshError::from(e),
-        })?,
-        Ok(Err(e)) => return Err(SshError::other(e.to_string())),
+                e => SshError::from(e),
+            })?,
         Err(_) => {
             // A server that answers late starts listening; cancel it once its reply arrives.
             let cleanup_session = session.clone();
@@ -383,7 +386,7 @@ pub(crate) async fn start_remote(
                 }
             });
             return Err(SshError::new(
-                SshErrorKind::Timeout,
+                SshErrorKind::Channel,
                 format!(
                     "timed out waiting for the server to listen on {}",
                     host_port(&address, fwd.bind_port)

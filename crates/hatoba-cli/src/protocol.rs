@@ -201,7 +201,7 @@ impl Frame {
     }
 
     /// Like [`Self::encode`], refusing a payload larger than [`MAX_FRAME`] before sending it.
-    pub fn try_encode(&self) -> io::Result<Vec<u8>> {
+    pub(crate) fn try_encode(&self) -> io::Result<Vec<u8>> {
         let (kind, payload) = self.payload();
         if payload.len() > MAX_FRAME {
             return Err(invalid(format!(

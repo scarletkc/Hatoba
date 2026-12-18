@@ -359,10 +359,13 @@ pub async fn join_tab(
     host_id: &str,
     overrides: &Overrides,
     session_id: &str,
+    epoch: u64,
 ) -> AppResult<(Tab, bool)> {
     let state = state(app);
     let gate = state.connections.gate(host_id);
     let _held = gate.lock().await;
+    // After a reload during the wait, signing in would ask on a page that has no such tab.
+    state.check_page_epoch(epoch)?;
     // Read behind the gate: the host may have changed while a sign-in held it.
     let config = config_of(&state, host_id)?;
     if let Some(tab) = state
@@ -439,8 +442,9 @@ pub async fn start(
     record_connected(&state, host_id, &starting.0.session);
     let conn = &starting.0;
     // The host's auto-start forwards started with a connection opened for this one. If `start_auto`
-    // already tried this rule and recorded a failure or timeout, return it rather than sending a
-    // competing request (e.g. a second fixed-port remote listen while the first is still pending).
+    // already tried this rule and recorded a failure, return it rather than sending a competing
+    // request (e.g. a second fixed-port remote listen while the first, which timed out, may still
+    // be pending on the server).
     let started = match conn.forward_port(forward_id) {
         Some(port) => Ok(port),
         None => match conn.forward_failure(forward_id) {
@@ -551,51 +555,8 @@ where
 async fn start_auto(state: &AppState, conn: &Connection) {
     let pending = pending_auto_forwards(state, &conn.host_id);
     run_bounded(pending, AUTO_START_CONCURRENCY, |id| async move {
-        let f = match saved_forward(state, &conn.host_id, &id) {
-            Ok(f) => f,
-            Err(e) => {
-                if e.code != ErrorCode::NotFound {
-                    tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
-                    conn.add_failure(&id, e);
-                }
-                return;
-            }
-        };
-        let session = conn.session.clone();
-        let mut opening = tauri::async_runtime::spawn(async move { open_kind(&session, &f).await });
-        match tokio::time::timeout(JOIN_TIMEOUT, &mut opening).await {
-            Ok(Ok(Ok(running))) => {
-                if let Err(e) = conn.add_forward(state, &id, running)
-                    && e.code != ErrorCode::NotFound
-                {
-                    tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
-                    conn.add_failure(&id, e);
-                }
-            }
-            Ok(Ok(Err(e))) => {
-                tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
-                conn.add_failure(&id, e);
-            }
-            Ok(Err(e)) => {
-                tracing::warn!(forward_id = %id, "auto-start forward failed: {e}");
-                conn.add_failure(&id, AppError::internal(e.to_string()));
-            }
-            Err(_) => {
-                tracing::warn!(forward_id = %id, "auto-start forward timed out");
-                conn.add_failure(
-                    &id,
-                    AppError::ssh(
-                        SshErrorKind::Timeout,
-                        "timed out waiting for the server to start the port forward",
-                    ),
-                );
-                // Stop a forward whose server reply arrives after we gave up waiting.
-                tauri::async_runtime::spawn(async move {
-                    if let Ok(Ok(running)) = opening.await {
-                        running.handle.stop();
-                    }
-                });
-            }
+        if let Err(e) = open_forward(state, conn, &id).await {
+            tracing::warn!(forward_id = %id, "auto-start forward failed: {}", e.detail);
         }
     })
     .await;

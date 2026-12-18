@@ -53,8 +53,10 @@ pub(crate) struct SessionShared {
     closed_tx: watch::Sender<bool>,
     reason: Mutex<Option<CloseReason>>,
     server_id: OnceLock<String>,
-    /// Whether the host can run `remote_command`'s `sh` wrapper: latches plain mode only after
-    /// two consecutive early closes before any wrapped command succeeds.
+    /// Whether commands run under `remote_command`'s `sh` script or as they are. Plain mode latches
+    /// at the second early close before the script was ever ready on this connection. Once it was
+    /// ready, the host stays on the script, and a script that gets ready also takes the connection
+    /// out of plain mode.
     command_mode: AtomicU8,
     remote: Mutex<RemoteRoutes>,
 }
@@ -166,8 +168,8 @@ impl SessionShared {
         self.command_mode.store(CMD_WRAPPED, Ordering::Relaxed);
     }
 
-    /// Returns `true` when this failure latches plain mode (second consecutive early close before
-    /// any wrapped command succeeded).
+    /// Notes a channel that ended before the script was ready. `true` when this latches plain mode:
+    /// the second such end before the script was ever ready on this connection.
     pub(crate) fn note_wrapped_failed(&self) -> bool {
         let mut current = self.command_mode.load(Ordering::Relaxed);
         loop {

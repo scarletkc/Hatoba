@@ -3,7 +3,7 @@
 //! asking. The lock only pauses editing; the copy is deleted when editing ends, and the copies a
 //! crash leaves at the next start.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,11 @@ struct Inner {
     edits: HashMap<String, Arc<Edit>>,
     sessions: HashMap<String, String>,
     quit: bool,
+}
+
+pub struct OpenEdits {
+    pub ids: Vec<String>,
+    pub sessions: HashSet<String>,
 }
 
 struct Edit {
@@ -180,6 +185,22 @@ impl RemoteEdits {
             Err(e) if e.code == ErrorCode::NotFound => Ok(true),
             other => other,
         }
+    }
+
+    pub fn snapshot(&self) -> OpenEdits {
+        let inner = self.inner.lock_unpoisoned();
+        OpenEdits {
+            ids: inner.edits.keys().cloned().collect(),
+            sessions: inner
+                .edits
+                .values()
+                .filter_map(|e| inner.sessions.get(&e.tab_id).cloned())
+                .collect(),
+        }
+    }
+
+    pub async fn stop_with_upload(&self, edit_ids: &[String]) {
+        futures::future::join_all(edit_ids.iter().map(|id| self.stop(id, true))).await;
     }
 
     /// Whether the copy holds a save the server does not have, also one the worker has not
@@ -825,7 +846,47 @@ fn conflict() -> AppError {
 
 #[cfg(test)]
 mod tests {
-    use super::{folder_name, local_name};
+    use super::*;
+
+    fn edit(id: &str, tab_id: &str) -> Arc<Edit> {
+        let (commands, _) = mpsc::unbounded_channel();
+        Arc::new(Edit {
+            id: id.to_owned(),
+            tab_id: tab_id.to_owned(),
+            remote: format!("/srv/{id}"),
+            opened: format!("/srv/{id}"),
+            dir: PathBuf::new(),
+            copy: PathBuf::new(),
+            commands,
+            view: Mutex::new(RemoteEditView {
+                edit_id: id.to_owned(),
+                tab_id: tab_id.to_owned(),
+                name: id.to_owned(),
+                remote_path: format!("/srv/{id}"),
+                state: RemoteEditState::Saved,
+                error: None,
+                held: false,
+            }),
+        })
+    }
+
+    #[test]
+    fn the_snapshot_names_only_the_sessions_edits_upload_through() {
+        let edits = RemoteEdits::default();
+        {
+            let mut inner = edits.inner.lock_unpoisoned();
+            for (id, tab) in [("e1", "t1"), ("e2", "t1"), ("e3", "t3")] {
+                inner.edits.insert(id.to_owned(), edit(id, tab));
+            }
+            for (tab, session) in [("t1", "s1"), ("t2", "s2")] {
+                inner.sessions.insert(tab.to_owned(), session.to_owned());
+            }
+        }
+        let mut open = edits.snapshot();
+        open.ids.sort();
+        assert_eq!(open.ids, ["e1", "e2", "e3"]);
+        assert_eq!(open.sessions, HashSet::from(["s1".to_owned()]));
+    }
 
     #[test]
     fn copies_keep_the_name_where_the_platform_allows_it() {

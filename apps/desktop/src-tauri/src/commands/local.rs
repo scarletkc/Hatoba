@@ -129,7 +129,7 @@ fn pump(
                         break;
                     }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
-                        // The WebView went away (reload / window closed): the shell goes too.
+                        // The WebView went away (window closed): the shell goes too.
                         live.close();
                         break;
                     }

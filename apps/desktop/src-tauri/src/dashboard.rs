@@ -109,6 +109,17 @@ struct Held {
     retry_by: Option<String>,
 }
 
+impl Inner {
+    fn unwatch(&mut self) {
+        self.watch = None;
+        for entry in self.hosts.values_mut() {
+            if let Some(reader) = entry.reader.take() {
+                reader.cancel.cancel();
+            }
+        }
+    }
+}
+
 impl HopGate {
     fn new() -> Self {
         Self {
@@ -191,24 +202,13 @@ impl Dashboard {
         if inner.watch.as_ref().is_none_or(|w| w.id != id) {
             return;
         }
-        inner.watch = None;
-        for entry in inner.hosts.values_mut() {
-            if let Some(reader) = entry.reader.take() {
-                reader.cancel.cancel();
-            }
-        }
+        inner.unwatch();
     }
 
-    /// Stops active dashboard watches and readers (e.g. on WebView reload) while keeping
-    /// credential holds and host capability cache intact until the vault locks.
+    /// For a reload. The holds stay until the lock: a host that is held is not signed in to again
+    /// after a reload, which a server's fail2ban would count.
     pub fn unwatch_all(&self) {
-        let mut inner = self.inner.lock_unpoisoned();
-        inner.watch = None;
-        for entry in inner.hosts.values_mut() {
-            if let Some(reader) = entry.reader.take() {
-                reader.cancel.cancel();
-            }
-        }
+        self.inner.lock_unpoisoned().unwatch();
     }
 
     pub fn wake(&self, host_id: &str) {
@@ -298,7 +298,7 @@ impl Dashboard {
             return;
         };
         if !sink(event) {
-            // The page is gone (a reload, say) without unwatching.
+            // The page is gone (its window closed, say) without unwatching.
             self.unwatch(id);
         }
     }

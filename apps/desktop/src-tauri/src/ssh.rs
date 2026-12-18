@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -142,6 +142,10 @@ impl SshManager {
         self.sessions.take_all()
     }
 
+    pub fn take_all_except(&self, keep: &HashSet<String>) -> Vec<(String, Arc<LiveSession>)> {
+        self.sessions.take_all_except(keep)
+    }
+
     pub fn answer_hostkey(&self, request_id: &str, accept: bool) {
         if let Some(tx) = self.hostkey_waiters.lock_unpoisoned().remove(request_id) {
             let _ = tx.send(accept);
@@ -168,7 +172,8 @@ impl SshManager {
             .is_some()
     }
 
-    /// Cancels every pending host-key and auth prompt (e.g. when the WebView reloads).
+    /// For a reload: the new page shows none of the dialogs, so the connections waiting on them
+    /// fail now instead of after [`PROMPT_TIMEOUT`].
     pub fn cancel_prompts(&self) {
         self.hostkey_waiters.lock_unpoisoned().clear();
         self.auth_waiters.lock_unpoisoned().clear();
@@ -336,7 +341,13 @@ pub fn build_config(
 pub struct Verifier {
     pub app: AppHandle,
     pub session_id: Option<String>,
+    pub page_epoch: Option<u64>,
     pub on_ask: Option<OnAsk>,
+}
+
+/// A tab's connect that outlived its page asks nothing: the reloaded page has no such tab.
+fn page_gone(state: &AppState, page_epoch: Option<u64>) -> bool {
+    page_epoch.is_some_and(|epoch| state.page_epoch() != epoch)
 }
 
 pub(crate) fn known_host_keys(vault: &Vault, host: &str, port: u16) -> Vec<(String, KnownHost)> {
@@ -423,6 +434,9 @@ impl HostKeyVerifier for Verifier {
         if is_saved(&known, key) {
             return true;
         }
+        if page_gone(&state, self.page_epoch) {
+            return false;
+        }
         // A known host presenting a different key of a saved type is blocked until the user
         // explicitly chooses "update fingerprint"; another type needs a new trust decision.
         let (kind, previous) = host_key_status(&known, key);
@@ -476,6 +490,7 @@ impl HostKeyVerifier for Verifier {
 pub struct Interactive {
     pub app: AppHandle,
     pub session_id: Option<String>,
+    pub page_epoch: Option<u64>,
     pub on_ask: Option<OnAsk>,
     pub on_banner: Option<OnBanner>,
 }
@@ -483,6 +498,9 @@ pub struct Interactive {
 #[async_trait]
 impl KeyboardInteractive for Interactive {
     async fn respond(&self, request: PromptRequest) -> Option<Vec<Zeroizing<String>>> {
+        if page_gone(&state(&self.app), self.page_epoch) {
+            return None;
+        }
         let (open, rx) = OpenPrompt::new(&self.app);
         let event = AuthPrompt {
             request_id: open.request_id.clone(),
@@ -815,18 +833,21 @@ pub async fn connect_asking(
     on_ask: Option<OnAsk>,
     on_banner: Option<OnBanner>,
 ) -> AppResult<SshSession> {
+    let page_epoch = session_id.is_some().then(|| state(app).page_epoch());
     crate::ssh_agent::resolve(&mut cfg).await;
     let attempt = Attempt::of(&cfg);
     attempt.log_start();
     cfg.keyboard_interactive = Some(Arc::new(Interactive {
         app: app.clone(),
         session_id: session_id.clone(),
+        page_epoch,
         on_ask: on_ask.clone(),
         on_banner,
     }));
     let verifier = Arc::new(Verifier {
         app: app.clone(),
         session_id,
+        page_epoch,
         on_ask,
     });
     let result = hatoba_ssh::connect(cfg, verifier)

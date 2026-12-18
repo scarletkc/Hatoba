@@ -7,6 +7,7 @@ use tauri_specta::Event;
 
 use crate::dto::{LockReason, VaultLockedEvent};
 use crate::local::LocalLive;
+use crate::remote_edit::OpenEdits;
 use crate::ssh::LiveSession;
 use crate::state::{AppState, state};
 use crate::{prefs, sync};
@@ -80,34 +81,48 @@ async fn close_taken_sessions(
 struct TakenSessions {
     ssh: Vec<(String, Arc<LiveSession>)>,
     local: Vec<(String, Arc<LocalLive>)>,
+    edits: OpenEdits,
 }
 
 fn teardown_state_for_reload(app_state: &AppState) -> TakenSessions {
     app_state.bump_page_epoch();
     app_state.dashboard.unwatch_all();
     app_state.ssh.cancel_prompts();
-    let ssh = app_state.ssh.take_all();
+    let edits = app_state.edits.snapshot();
+    // An edit uploads through the session of its tab, found by id, so those sessions close only
+    // once their edits have stopped.
+    let ssh = app_state.ssh.take_all_except(&edits.sessions);
     let local = app_state.local.take_all();
     for live in app_state.telnet.take_all() {
         live.close();
     }
-    TakenSessions { ssh, local }
+    TakenSessions { ssh, local, edits }
 }
 
-/// Tears down terminal sessions, pending prompts and dashboard watches when the main WebView
-/// reloads. Standalone port forwards in `state.connections` keep running for the reloaded page.
+/// The reloaded page knows none of the terminal sessions' ids, and sending to the old page's
+/// channels does not fail, so nothing else would close those sessions. Forwards and the hosts'
+/// shared connections stay: the new page lists them again.
 pub fn teardown_for_reload(app: &AppHandle) {
     let Some(app_state) = app.try_state::<AppState>() else {
         return;
     };
-    let taken = teardown_state_for_reload(&app_state);
-    if taken.ssh.is_empty() && taken.local.is_empty() {
+    let TakenSessions { ssh, local, edits } = teardown_state_for_reload(&app_state);
+    if ssh.is_empty() && local.is_empty() && edits.ids.is_empty() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = state(&app);
-        close_taken_sessions(&state, taken.ssh, taken.local).await;
+        let edited = async {
+            state.edits.stop_with_upload(&edits.ids).await;
+            let sessions = edits
+                .sessions
+                .iter()
+                .filter_map(|id| state.ssh.take(id).map(|live| (id.clone(), live)))
+                .collect();
+            close_taken_sessions(&state, sessions, Vec::new()).await;
+        };
+        futures::join!(close_taken_sessions(&state, ssh, local), edited);
         crate::connection::changed(&app);
     });
 }

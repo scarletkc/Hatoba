@@ -140,7 +140,8 @@ impl AppState {
         self.unlocked.load(Ordering::Acquire)
     }
 
-    /// Lock-free unlock check for hot paths (keystrokes, SFTP/stats) that do not read the vault.
+    /// Without the vault's mutex, which a slow vault operation can hold: what does not read the
+    /// vault, such as keystrokes, does not wait behind it.
     pub(crate) fn check_unlocked(&self) -> AppResult<()> {
         if self.is_unlocked() {
             Ok(())
@@ -149,14 +150,14 @@ impl AppState {
         }
     }
 
-    /// Monotonic counter bumped before each WebView reload teardown so in-flight opens can tell
-    /// that their page is already gone after they register.
-    pub fn page_epoch(&self) -> u64 {
+    /// Bumped at each reload, for what a page started to tell that the page is gone: an open in
+    /// flight during the reload registers its session after the teardown took the others.
+    pub(crate) fn page_epoch(&self) -> u64 {
         self.page_epoch.load(Ordering::SeqCst)
     }
 
-    pub fn bump_page_epoch(&self) -> u64 {
-        self.page_epoch.fetch_add(1, Ordering::SeqCst) + 1
+    pub(crate) fn bump_page_epoch(&self) {
+        self.page_epoch.fetch_add(1, Ordering::SeqCst);
     }
 
     pub(crate) fn check_page_epoch(&self, epoch: u64) -> AppResult<()> {

@@ -53,6 +53,7 @@ pub async fn ssh_connect(
     options: ConnectOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let session_id = uuid::Uuid::now_v7().to_string();
     let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
     let env = state.with_unlocked(|v| {
@@ -64,6 +65,7 @@ pub async fn ssh_connect(
     let (live, events) = open_terminal(
         &app,
         &state,
+        epoch,
         Target::Host(&host_id, overrides(&options)),
         env,
         &session_id,
@@ -93,6 +95,7 @@ pub async fn ssh_connect_target(
     options: ConnectOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let target = quick::validate(target)?;
     // Known hosts live in the vault. The device's default proxy applies.
     let proxy = state.with_unlocked(|v| resolve_proxy(v, &HostProxy::DeviceDefault))?;
@@ -108,6 +111,7 @@ pub async fn ssh_connect_target(
     let (live, events) = open_terminal(
         &app,
         &state,
+        epoch,
         Target::Own(Box::new(cfg)),
         Vec::new(),
         &session_id,
@@ -140,12 +144,12 @@ enum Target<'a> {
 async fn open_terminal(
     app: &AppHandle,
     state: &AppState,
+    epoch: u64,
     target: Target<'_>,
     env: Vec<(String, String)>,
     session_id: &str,
     options: &ConnectOptions,
 ) -> AppResult<(Arc<LiveSession>, mpsc::Receiver<ShellEvent>)> {
-    let epoch = state.page_epoch();
     let host_id = match &target {
         Target::Host(id, _) => Some(*id),
         Target::Own(_) => None,
@@ -180,9 +184,10 @@ async fn open_terminal(
         Target::Host(host_id, overrides) => {
             let mut retried = false;
             loop {
-                let (tab, joined) = connection::join_tab(app, host_id, &overrides, session_id)
-                    .await
-                    .map_err(fail)?;
+                let (tab, joined) =
+                    connection::join_tab(app, host_id, &overrides, session_id, epoch)
+                        .await
+                        .map_err(fail)?;
                 let conn = Arc::clone(tab.connection());
                 let opening = conn.session.open_shell(shell_opts.clone());
                 let opened = if joined {
@@ -356,9 +361,10 @@ enum End {
         exit_status: Option<u32>,
     },
     Error(SshError),
-    /// A tab close or a vault lock took the session out of the registry, which closes its credits.
+    /// A tab close, a vault lock or a reload took the session out of the registry, which closes its
+    /// credits.
     ClosedLocally,
-    /// The WebView dropped the channel (reload, window closed).
+    /// The WebView dropped the channel (window closed).
     Stopped,
 }
 

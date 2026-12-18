@@ -6,7 +6,7 @@ use std::process::{Command as Process, Stdio};
 use crate::App;
 use crate::args::{Command, Place, SAVE_USAGE, SWITCH};
 use crate::endpoint;
-use crate::protocol::{End, Frame, HostInfo, Op, Request, VERSION};
+use crate::protocol::{End, Frame, HostInfo, MAX_FRAME, Op, Request, VERSION};
 
 /// The exit status of `exec` when Hatoba could not run the command, as `ssh` has it.
 const EXEC_FAILED: i32 = 255;
@@ -456,9 +456,12 @@ fn encode_request(op: Op) -> Result<Vec<u8>, String> {
         version: VERSION,
         op,
     });
-    frame
-        .try_encode()
-        .map_err(|_| "the request is too large for Hatoba to send (limit 1 MB)".to_owned())
+    frame.try_encode().map_err(|_| {
+        format!(
+            "the request is too large for Hatoba to send (limit {} MiB)",
+            MAX_FRAME >> 20
+        )
+    })
 }
 
 fn request(app: &App, op: Op) -> Result<Stream, String> {

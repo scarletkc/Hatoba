@@ -120,8 +120,8 @@ pub struct AuthBanner {
     pub text: String,
 }
 
-/// An `ssh://auth-prompt` that is no longer waited for, because the request that asked it ended
-/// unanswered: its dialog closes.
+/// An `ssh://auth-prompt`, `ssh://hostkey-prompt` or `ssh://auth-banner` that is no longer waited
+/// for, because the request that asked it ended unanswered: its dialog closes.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "ssh://auth-prompt-closed")]
 pub struct AuthPromptClosed {
