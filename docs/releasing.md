@@ -159,10 +159,11 @@ Do this once. Until `AUR_PUBLISH` and `NPM_PUBLISH` are set, the AUR and npm job
 
 ## Microsoft Store
 
-In Partner Center, Hatoba is an EXE app, product ID `XPDP4VZV2PQK0L`, whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), so it differs from the other installer in two ways:
+In Partner Center, Hatoba is an EXE app, product ID `XPDP4VZV2PQK0L`, whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), so it differs from the other installer in three ways:
 
 - It carries the WebView2 Runtime, because a Store installer may not download anything while it runs.
 - It has no updater signature. Copies installed from the Store update themselves from the other installer, as winget's do.
+- Run silently, it leaves an installed Hatoba of the same or a newer version as it is and exits with 0. The Store offers Install even where Hatoba was installed another way or has updated itself past the Store's version, and would otherwise put the older version back.
 
 Partner Center refuses a package URL that redirects, as the downloads of a GitHub release do, so the Store's package URL is a copy of the installer in the R2 bucket `hatoba-downloads`. The Store doesn't get every release, since a copy installed from it updates itself. To give the Store a release:
 
