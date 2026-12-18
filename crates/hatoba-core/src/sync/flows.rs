@@ -253,7 +253,7 @@ pub async fn join_remote_vault(
 ) -> Result<Joined> {
     let device_id = with_vault(vault, |v| {
         joinable(v)?;
-        v.try_device_id()
+        v.device_id()
     })?;
     if !backend.health().await?.initialized {
         return Err(Error::RemoteNotInitialized);
@@ -294,7 +294,7 @@ pub async fn sign_in(
 ) -> Result<Session> {
     let (device_id, config) = with_vault(vault, |v| {
         if v.is_initialized()? {
-            Ok((v.try_device_id()?, v.sync_config()?))
+            Ok((v.device_id()?, v.sync_config()?))
         } else {
             Err(Error::VaultNotInitialized)
         }
@@ -423,7 +423,7 @@ pub async fn recover_remote(
     let recovery_auth = code.recovery_auth();
     let (device_id, existing) = with_vault(vault, |v| {
         Ok(if v.is_initialized()? {
-            (v.try_device_id()?, true)
+            (v.device_id()?, true)
         } else {
             (new_id(), false)
         })

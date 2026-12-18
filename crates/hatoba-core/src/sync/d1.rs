@@ -10,10 +10,12 @@
 //!   batch call: `INSERT … ON CONFLICT(id) DO NOTHING RETURNING revision, seq` for new items,
 //!   `UPDATE … WHERE id = ? AND revision = ? RETURNING revision, seq` otherwise; an empty
 //!   returning row means somebody else got there first, and the missing ids are read back in one
-//!   batched `SELECT … WHERE id IN (…)` lookup.
+//!   `SELECT … WHERE id IN (…)` lookup.
 //! * **`seq`** is assigned *inside* each write statement as one more than the larger of
 //!   `meta.seq` and `MAX(items.seq)`, matching the Worker so devices on both modes share one
-//!   database safely. Both backends take the larger of the two counters because each one may lag:
+//!   database safely. It is taken in the same statement as the write and never by a separate
+//!   bump, so seqs rise in commit order whether or not D1 runs a `/query` batch as one
+//!   transaction. Both backends take the larger of the two counters because each one may lag:
 //!   `meta.seq` behind a write whose catch-up has not run yet, `MAX(items.seq)` behind a seq the
 //!   Worker used up on a lost race.
 //!
@@ -44,10 +46,12 @@ use crate::sync::cloudflare::{CfBody, CfClient, CfError, CfFailure, is_identifie
 pub use super::cloudflare::CLOUDFLARE_API_BASE;
 const FAR_FUTURE_MS: i64 = 253_402_300_799_000;
 const NO_SUCH_TABLE: &str = "d1 no such table";
+/// Hatoba's own bounds on one `/query` call, chosen to keep a request small.
 pub(super) const MAX_PUSH_BATCH_ITEMS: usize = 50;
 pub(super) const MAX_PUSH_BATCH_BYTES: usize = 512 * 1024;
-/// Stay under D1's 100 bound parameters per statement limit for conflict lookups.
-const MAX_IN_PARAMS: usize = 90;
+// D1 allows 100 bound parameters per statement, and the conflict lookup binds one per item of a
+// sub-batch.
+const _: () = assert!(MAX_PUSH_BATCH_ITEMS <= 100);
 const CATCH_UP_META_SEQ: &str = "UPDATE meta SET seq = (SELECT COALESCE(MAX(seq), 0) FROM items) \
     WHERE id = 1 AND seq < (SELECT COALESCE(MAX(seq), 0) FROM items)";
 
@@ -327,8 +331,7 @@ impl D1Backend {
         Ok(row)
     }
 
-    /// Sends one sub-batch of item writes plus `meta.seq` catch-up in a single D1 `/query` batch,
-    /// then fetches any conflicting rows in one batched `WHERE id IN (…)` lookup.
+    /// `batch` never repeats an id: `push` starts a new sub-batch on a repeated one.
     async fn push_batch(
         &self,
         batch: &[(usize, &Change)],
@@ -378,35 +381,26 @@ impl D1Backend {
             return Ok(());
         }
 
-        let mut miss_ids: Vec<&str> = misses.iter().map(|(_, c)| c.id.as_str()).collect();
-        miss_ids.sort_unstable();
-        miss_ids.dedup();
-        let selects: Vec<Value> = miss_ids
-            .chunks(MAX_IN_PARAMS)
-            .map(|ids| {
-                let placeholders = vec!["?"; ids.len()].join(", ");
-                json!({
-                    "sql": format!(
-                        "SELECT id, envelope, revision, seq, deleted, updated_at \
-                         FROM items WHERE id IN ({placeholders})"
-                    ),
-                    "params": ids,
-                })
-            })
-            .collect();
-        let found = self.query_batch(selects).await?;
-        let mut by_id: HashMap<String, RemoteItem> = HashMap::with_capacity(miss_ids.len());
-        for stmt in found {
-            for row in &stmt.rows {
-                let item = item_from_row(row)?;
-                by_id.insert(item.id.clone(), item);
-            }
+        let placeholders = vec!["?"; misses.len()].join(", ");
+        let found = self
+            .query(
+                &format!(
+                    "SELECT id, envelope, revision, seq, deleted, updated_at \
+                     FROM items WHERE id IN ({placeholders})"
+                ),
+                misses.iter().map(|(_, c)| json!(c.id)).collect(),
+            )
+            .await?;
+        let mut by_id: HashMap<String, RemoteItem> = HashMap::with_capacity(found.rows.len());
+        for row in &found.rows {
+            let item = item_from_row(row)?;
+            by_id.insert(item.id.clone(), item);
         }
         for (orig_idx, c) in misses {
-            slots[orig_idx] = Some(match by_id.get(&c.id) {
+            slots[orig_idx] = Some(match by_id.remove(&c.id) {
                 Some(server) => PushResult::Conflict {
                     id: c.id.clone(),
-                    server: server.clone(),
+                    server,
                 },
                 None => PushResult::Error {
                     id: c.id.clone(),

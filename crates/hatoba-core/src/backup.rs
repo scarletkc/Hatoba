@@ -247,7 +247,7 @@ mod tests {
         assert!(fresh.is_unlocked());
         assert_eq!(fresh.get(&host).unwrap().display_name(), "backup-host-name");
         assert!(fresh.get(&gone).is_none());
-        assert_ne!(fresh.device_id(), vault.device_id());
+        assert_ne!(fresh.device_id().unwrap(), vault.device_id().unwrap());
         assert_eq!(
             fresh.pending_count(),
             3,

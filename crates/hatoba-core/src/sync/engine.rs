@@ -220,7 +220,7 @@ async fn pull_all(
     let cancel = &options.cancel;
     let mut pulled_changes = false;
     loop {
-        let since = with_vault(vault, cancel, |v| v.try_sync_cursor())?;
+        let since = with_vault(vault, cancel, |v| v.sync_cursor())?;
         let page = cancel.guard(backend.pull(since, PULL_PAGE_SIZE)).await?;
         let has_more = page.has_more;
         let next = page.next_since;
@@ -543,12 +543,6 @@ fn too_large_to_send(row: &ItemRow) -> bool {
 }
 
 fn split_by_bytes<'a>(rows: &[&'a ItemRow], max_bytes: usize) -> Vec<Vec<&'a ItemRow>> {
-    if rows.is_empty() {
-        return Vec::new();
-    }
-    if max_bytes == usize::MAX {
-        return vec![rows.to_vec()];
-    }
     let mut chunks = Vec::new();
     let mut current = Vec::new();
     let mut bytes = 0usize;
@@ -575,7 +569,7 @@ async fn push_all(
 ) -> Result<()> {
     let cancel = &options.cancel;
     let (max_items, max_bytes) = backend.max_push_chunk();
-    let max_items = max_items.clamp(1, MAX_CHANGES_PER_PUSH);
+    let max_items = max_items.min(MAX_CHANGES_PER_PUSH);
     // How often each item has been pushed this round; bounds retries and conflict ping-pong.
     let mut attempts: HashMap<String, u8> = HashMap::new();
     loop {

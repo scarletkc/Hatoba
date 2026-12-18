@@ -97,9 +97,6 @@ impl Vault {
     /// Writes every `(id, item)` pair in one store transaction, updating the in-memory item map
     /// only after commit so a failure leaves the vault untouched.
     pub fn put_batch(&mut self, puts: Vec<(String, Item)>) -> Result<()> {
-        if !self.is_unlocked() {
-            return Err(Error::Locked);
-        }
         for (id, item) in &puts {
             validate_item_id(id, item)?;
         }

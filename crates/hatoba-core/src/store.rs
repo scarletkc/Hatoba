@@ -493,41 +493,22 @@ pub trait StoreOps {
         Ok(out)
     }
 
+    /// Binds every id in one statement, so callers pass at most one push chunk.
     fn item_rows_by_ids(&self, ids: &[&str]) -> Result<Vec<ItemRow>> {
-        let mut out = Vec::with_capacity(ids.len());
         if ids.is_empty() {
-            return Ok(out);
+            return Ok(Vec::new());
         }
-        if ids.len() == 1 {
-            if let Some(row) = self.item_row(ids[0])? {
-                out.push(row);
-            }
-            return Ok(out);
-        }
-        const CHUNK_SIZE: usize = 500;
-        for chunk in ids.chunks(CHUNK_SIZE) {
-            let prefix = format!("SELECT {ITEM_COLUMNS} FROM items WHERE id IN (");
-            let mut sql = String::with_capacity(prefix.len() + chunk.len() * 2 + 12);
-            sql.push_str(&prefix);
-            for i in 0..chunk.len() {
-                if i > 0 {
-                    sql.push(',');
-                }
-                sql.push('?');
-            }
-            sql.push_str(") ORDER BY id");
-            let mut stmt = self.conn().prepare(&sql)?;
-            let mut rows = stmt.query(rusqlite::params_from_iter(chunk.iter()))?;
-            while let Some(row) = rows.next()? {
-                out.push(row_to_item(row)?);
-            }
-        }
-        if ids.len() > CHUNK_SIZE {
-            out.sort_by(|a, b| a.id.cmp(&b.id));
-        }
-        Ok(out)
+        let placeholders = vec!["?"; ids.len()].join(",");
+        let mut stmt = self.conn().prepare(&format!(
+            "SELECT {ITEM_COLUMNS} FROM items WHERE id IN ({placeholders}) ORDER BY id"
+        ))?;
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(ids), row_to_item)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
     }
 
+    #[cfg(test)]
     fn dirty_rows(&self) -> Result<Vec<ItemRow>> {
         let mut stmt = self.conn().prepare(&format!(
             "SELECT {ITEM_COLUMNS} FROM items WHERE dirty = 1 ORDER BY id"
@@ -1128,22 +1109,17 @@ impl Store {
     }
 }
 
-/// Pre-creates a missing database file with mode `0600` before SQLite opens it, so neither the
-/// file nor the `-wal`/`-shm` sidecars SQLite inherits its mode from start world-readable.
+/// SQLite gives the `-wal` and `-shm` files the database file's mode, so pre-creating a missing
+/// database file as `0600` keeps all three from ever being world-readable.
 #[cfg(unix)]
 fn precreate_private(path: &Path) {
     use std::os::unix::fs::OpenOptionsExt;
-    match std::fs::OpenOptions::new()
+    // Let `Connection::open` report any parent-directory or permission error itself.
+    let _ = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .mode(0o600)
-        .open(path)
-    {
-        Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        // Let `Connection::open` report any parent-directory or permission error itself.
-        Err(_) => {}
-    }
+        .open(path);
 }
 
 #[cfg(not(unix))]
@@ -1606,19 +1582,6 @@ mod tests {
         assert!(keys(&store).is_empty());
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn database_file_is_private() {
-        use std::os::unix::fs::PermissionsExt;
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("v.db");
-        drop(Store::open(&path).unwrap());
-        assert_eq!(
-            std::fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
-    }
-
     #[test]
     fn key_meta_round_trip_and_requires_all_four_keys() {
         let store = Store::open_in_memory().unwrap();
@@ -1733,28 +1696,21 @@ mod tests {
     }
 
     #[test]
-    fn item_rows_by_ids_returns_ordered_rows_across_chunks() {
+    fn item_rows_by_ids_returns_the_found_rows_ordered_by_id() {
         let store = Store::open_in_memory().unwrap();
-        let mut ids = Vec::new();
-        for i in 0..520 {
-            let id = format!("row-{i:04}");
+        for id in ["row-a", "row-b", "row-c"] {
             store
-                .upsert_item_row(&row(&id, Some(&format!("env-{i}")), i as u64, true))
+                .upsert_item_row(&row(id, Some("env"), 1, true))
                 .unwrap();
-            ids.push(id);
         }
         assert!(store.item_rows_by_ids(&[]).unwrap().is_empty());
-        let one = store.item_rows_by_ids(&["row-0005"]).unwrap();
-        assert_eq!(one.len(), 1);
-        assert_eq!(one[0].id, "row-0005");
         assert!(store.item_rows_by_ids(&["missing"]).unwrap().is_empty());
 
-        let mut query: Vec<&str> = ids.iter().rev().map(String::as_str).collect();
-        query.push("missing");
-        let rows = store.item_rows_by_ids(&query).unwrap();
-        assert_eq!(rows.len(), 520);
-        assert_eq!(rows[0].id, "row-0000");
-        assert_eq!(rows[519].id, "row-0519");
+        let rows = store
+            .item_rows_by_ids(&["row-c", "missing", "row-a", "row-b"])
+            .unwrap();
+        let ids: Vec<&str> = rows.iter().map(|r| r.id.as_str()).collect();
+        assert_eq!(ids, ["row-a", "row-b", "row-c"]);
     }
 
     #[test]
@@ -1785,7 +1741,7 @@ mod tests {
     }
 
     #[test]
-    fn trim_snapshots_drops_multiple_rows_in_one_call() {
+    fn trim_snapshots_drops_oldest_until_under_cap() {
         let store = Store::open_in_memory().unwrap();
         for i in 0..5 {
             store
@@ -1849,6 +1805,5 @@ mod tests {
                 0o600
             );
         }
-        drop(store);
     }
 }

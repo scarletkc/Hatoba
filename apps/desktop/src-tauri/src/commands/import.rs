@@ -318,10 +318,6 @@ impl<'a> ImportStage<'a> {
         })
     }
 
-    fn too_large(&self, item: &Item) -> AppResult<bool> {
-        Ok(self.sync_on && item.plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES)
-    }
-
     /// The private key moves into the staged item rather than being copied; a later host with the
     /// same file finds the key by its fingerprint.
     fn stage_identity(&mut self, path: &str, parsed: &mut ParsedKey) -> (String, bool) {
@@ -524,9 +520,6 @@ impl<'a> ImportStage<'a> {
 }
 
 fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
-    if !v.is_unlocked() {
-        return Err(hatoba_core::Error::Locked.into());
-    }
     let Prepared {
         chosen,
         mut identities,
@@ -603,11 +596,9 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
             };
             // As the host editor does while sync is on, a host too large to sync is not saved.
             // Its note, which other clients don't bound, is left out when that is enough.
-            let mut item = Item::Host(host.clone());
-            if stage.too_large(&item)? {
+            if stage.sync_on && over_sync_limit(&Item::Host(host.clone()))? {
                 host.note.clear();
-                item = Item::Host(host.clone());
-                if stage.too_large(&item)? {
+                if over_sync_limit(&Item::Host(host.clone()))? {
                     result.warnings.push(format!(
                         "{name}: it is too large to sync and was not imported"
                     ));
@@ -676,27 +667,28 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
     puts.extend(staged_other);
     for ((id, mut host), place) in staged_hosts.into_iter().zip(places) {
         host.sort = place;
-        if sync_on && Item::Host(host.clone()).plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES {
-            let name = host.name.clone();
-            let had_note = !host.note.is_empty();
+        let mut item = Item::Host(host);
+        // The place and the jump host add a few bytes after the first check. The host is kept
+        // even if that is not enough, as another host of this import may jump through it.
+        if sync_on
+            && over_sync_limit(&item)?
+            && let Item::Host(host) = &mut item
+            && !host.note.is_empty()
+        {
             host.note.clear();
-            if !had_note || Item::Host(host.clone()).plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES {
-                result.hosts_created = result.hosts_created.saturating_sub(1);
-                result.warnings.push(format!(
-                    "{name}: it is too large to sync and was not imported"
-                ));
-                continue;
-            }
             result.warnings.push(format!(
-                "{name}: its note was too long to sync and was not imported"
+                "{}: its note was too long to sync and was not imported",
+                host.name
             ));
         }
-        puts.push((id, Item::Host(host)));
+        puts.push((id, item));
     }
-    if !puts.is_empty() {
-        v.put_batch(puts)?;
-    }
+    v.put_batch(puts)?;
     Ok(result)
+}
+
+fn over_sync_limit(item: &Item) -> AppResult<bool> {
+    Ok(item.plaintext_len()? > MAX_ITEM_PLAINTEXT_BYTES)
 }
 
 type GatewayKey = (String, u16, Option<String>, Option<String>);
@@ -1465,7 +1457,7 @@ mod tests {
     }
 
     #[test]
-    fn import_places_hosts_and_gateways_in_custom_order_in_one_batch() {
+    fn import_places_hosts_and_gateways_in_custom_order() {
         let mut v = vault();
         let first = v
             .put(
@@ -1501,17 +1493,6 @@ mod tests {
             first_sort < s1 && s1 < s2 && s2 < sgw,
             "{first_sort} {s1} {s2} {sgw}"
         );
-
-        // Importing into a locked vault fails without modifying anything.
-        v.lock();
-        let wanted = HashSet::from(["locked-host".to_owned()]);
-        let prepared = prepare_import(
-            vec![entry("locked-host", &[])],
-            &KeyFiles::new(),
-            &wanted,
-            &HashSet::new(),
-        );
-        assert!(import_hosts(&mut v, prepared).is_err());
     }
 
     #[test]

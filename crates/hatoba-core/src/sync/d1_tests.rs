@@ -32,7 +32,7 @@ struct FakeD1 {
     requests: AtomicUsize,
     /// When set, fails that 1-based HTTP request with HTTP 429.
     fail_request_at: AtomicUsize,
-    /// Holds back the `meta.seq` catch-up at the end of a push, as if it had not run yet.
+    /// Holds back the `meta.seq` catch-up at the end of each batch, as if it had not run yet.
     hold_meta_catch_up: AtomicBool,
 }
 
@@ -809,6 +809,45 @@ async fn token_and_permission_errors_are_mapped() {
     assert!(matches!(b.health().await, Err(Error::Server(m)) if m == "http 502"));
 }
 
+/// A backend whose every `/query` call gets a 200 with `result`.
+async fn answering(result: Value) -> (MockServer, D1Backend) {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "success": true, "errors": [], "messages": [], "result": result
+        })))
+        .mount(&server)
+        .await;
+    let b = backend(&server);
+    (server, b)
+}
+
+#[tokio::test]
+async fn push_fails_when_a_batch_answer_is_missing_statements() {
+    // One write plus the catch-up are sent; only one result comes back.
+    let (_server, b) = answering(json!([
+        {"results": [], "success": true, "meta": {"changes": 0}}
+    ]))
+    .await;
+    assert!(matches!(
+        b.push(vec![change("a", 0, Some("e"), 1)]).await,
+        Err(Error::Protocol(_))
+    ));
+}
+
+#[tokio::test]
+async fn push_fails_when_a_batch_statement_failed() {
+    let (_server, b) = answering(json!([
+        {"results": [], "success": false, "meta": {"changes": 0}},
+        {"results": [], "success": true, "meta": {"changes": 0}}
+    ]))
+    .await;
+    assert!(matches!(
+        b.push(vec![change("a", 0, Some("e"), 1)]).await,
+        Err(Error::Server(_))
+    ));
+}
+
 #[tokio::test]
 async fn offline_is_reported() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1192,7 +1231,7 @@ async fn push_batches_writes_conflicts_and_duplicates_within_chunk_limits() {
     let expected_ids: Vec<String> = batch.iter().map(|c| c.id.clone()).collect();
 
     let results = b.push(batch).await.unwrap();
-    // 63 sendable items -> 2 write batches (50 + 13) + 1 batched conflict lookup = 3 requests.
+    // 63 sendable items -> 2 write batches (50 + 13) + 1 conflict lookup = 3 requests.
     assert_eq!(fake.requests.load(Ordering::SeqCst), 3);
 
     let got_ids: Vec<&str> = results.iter().map(PushResult::id).collect();

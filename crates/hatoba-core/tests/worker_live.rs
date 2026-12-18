@@ -194,7 +194,7 @@ async fn two_devices_through_a_real_worker() {
     );
     assert_eq!(devices.iter().filter(|d| d.current).count(), 1);
 
-    let b_id = b.lock().unwrap().device_id();
+    let b_id = b.lock().unwrap().device_id().unwrap();
     flows::revoke_device(backend_a.as_ref(), &b_id)
         .await
         .expect("revoke");

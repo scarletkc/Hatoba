@@ -377,7 +377,7 @@ pub async fn sync_revoke_device(
     device_id: String,
 ) -> AppResult<()> {
     let backend = state.sync.require_backend()?;
-    let current = state.vault().try_device_id()? == device_id;
+    let current = state.vault().device_id()? == device_id;
     flows::revoke_device(backend.as_ref(), &device_id).await?;
     if current {
         clear_session(state.secrets.as_ref())?;

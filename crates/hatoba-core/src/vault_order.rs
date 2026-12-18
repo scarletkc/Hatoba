@@ -94,7 +94,6 @@ fn set_place(item: &mut Item, place: i64) {
     }
 }
 
-/// `(new_places, renumbered_existing_puts)` returned by [`Vault::allocate_host_places`].
 pub type AllocatedHostPlaces = (Vec<i64>, Vec<(String, Item)>);
 
 impl Vault {
@@ -153,8 +152,6 @@ impl Vault {
                 .collect();
             return Ok((places, Vec::new()));
         }
-        // Not enough room past `max_place`: renumber existing placed hosts and place the new ones
-        // after them.
         let placed = self.placed_hosts();
         let total = placed.len() + count;
         let all = numbered(total);

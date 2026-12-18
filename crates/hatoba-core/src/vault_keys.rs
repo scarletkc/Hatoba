@@ -119,14 +119,8 @@ impl Vault {
     }
 
     /// Empty before the vault exists, unless a restore from the cloud was attempted.
-    pub fn try_device_id(&self) -> Result<String> {
+    pub fn device_id(&self) -> Result<String> {
         Ok(self.store.get_meta(meta::DEVICE_ID)?.unwrap_or_default())
-    }
-
-    /// Empty before the vault exists, unless a restore from the cloud was attempted.
-    #[must_use]
-    pub fn device_id(&self) -> String {
-        self.try_device_id().unwrap_or_default()
     }
 
     /// The device id a restore from the cloud (flow B) signs in with, stored by the first attempt.
@@ -608,7 +602,7 @@ mod tests {
                 && status.failed_attempts == 0
                 && status.retry_at.is_none()
         );
-        assert!(!vault.device_id().is_empty());
+        assert!(!vault.device_id().unwrap().is_empty());
         assert_eq!(
             vault.settings(),
             Settings {
@@ -1072,17 +1066,24 @@ mod tests {
             vault.recover("AAAA-AAAA-AAAA-AAAA", "new-pw"),
             Err(Error::Store(_))
         ));
-        assert!(matches!(vault.try_device_id(), Err(Error::Store(_))));
-        assert!(matches!(vault.try_sync_cursor(), Err(Error::Store(_))));
+        assert!(matches!(vault.device_id(), Err(Error::Store(_))));
+        assert!(matches!(vault.sync_cursor(), Err(Error::Store(_))));
     }
 
     #[test]
-    fn create_refuses_to_overwrite_existing_key_meta_even_if_precheck_bypassed() {
-        let (vault, _clock, _code) = created();
-        let meta = KeyMeta::read(&vault.store).unwrap();
-        assert!(matches!(
-            meta.insert_new(&vault.store),
-            Err(Error::Store(_))
-        ));
+    fn init_vault_meta_refuses_a_created_vault_and_keeps_its_key_meta() {
+        let (mut vault, _clock, _code) = created();
+        let original = KeyMeta::read(&vault.store).unwrap();
+        let other = KeyMeta {
+            kdf_salt: "other-salt".into(),
+            kdf_params: "other-params".into(),
+            protected_vault_key: "other-protected".into(),
+            recovery_vault_key: "other-recovery".into(),
+        };
+        let result = vault.store.transaction(|tx| {
+            init_vault_meta(tx, crate::store::SCHEMA_VERSION, &other, "other-check")
+        });
+        assert!(matches!(result, Err(Error::VaultAlreadyInitialized)));
+        assert_eq!(KeyMeta::read(&vault.store).unwrap(), original);
     }
 }

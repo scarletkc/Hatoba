@@ -114,7 +114,8 @@ pub(crate) fn next_updated_at(previous: Option<&ItemRow>, now: i64) -> i64 {
     previous.map_or(now, |p| now.max(p.updated_at.saturating_add(1)))
 }
 
-/// Item, device and Cloudflare identifiers: `[A-Za-z0-9_-]{1,64}`.
+/// Item ids are what the Worker accepts, `[A-Za-z0-9_-]{1,64}`, and device ids and Cloudflare
+/// account and database ids fit the same rule.
 #[must_use]
 pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())

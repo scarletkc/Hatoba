@@ -160,6 +160,7 @@ fn write_remote_vault_meta(tx: &impl StoreOps, remote: &VaultMeta, check: &str) 
     write_remote_key_meta(tx, remote)?;
     tx.set_meta(meta::VAULT_CHECK, check)
 }
+
 /// Records `remote` as the one that the revisions and the pull cursor belong to from now on.
 fn write_remote_identity(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
     match remote.created_at {
@@ -218,14 +219,9 @@ impl Vault {
         }
     }
 
-    pub fn try_sync_cursor(&self) -> Result<u64> {
+    pub fn sync_cursor(&self) -> Result<u64> {
         let n = self.store.get_meta_i64(meta::SYNC_CURSOR)?.unwrap_or(0);
         Ok(u64::try_from(n).unwrap_or(0))
-    }
-
-    #[must_use]
-    pub fn sync_cursor(&self) -> u64 {
-        self.try_sync_cursor().unwrap_or(0)
     }
 
     #[must_use]
@@ -268,7 +264,7 @@ impl Vault {
             auth_key: keys.auth_key,
             recovery_auth,
             vault_key,
-            device_id: self.try_device_id()?,
+            device_id: self.device_id()?,
         })
     }
 
@@ -370,7 +366,7 @@ impl Vault {
     }
 
     /// Runs `f` inside one store transaction with the vault key and current clock reading, then
-    /// updates every touched item in the decrypted item map after commit with one cipher.
+    /// updates every touched item in the decrypted item map after commit.
     ///
     /// Tombstoned or missing rows leave the map; rows that fail to decrypt are logged (id only),
     /// removed from the map and counted in the returned `skipped` count.
@@ -598,10 +594,10 @@ mod tests {
         vault.set_sync_config(Some(&cfg)).unwrap();
         vault.store.set_meta(meta::SYNC_CURSOR, "42").unwrap();
         assert_eq!(vault.sync_config().unwrap(), Some(cfg));
-        assert_eq!(vault.sync_cursor(), 42);
+        assert_eq!(vault.sync_cursor().unwrap(), 42);
         vault.set_sync_config(None).unwrap();
         assert_eq!(vault.sync_config().unwrap(), None);
-        assert_eq!(vault.sync_cursor(), 0);
+        assert_eq!(vault.sync_cursor().unwrap(), 0);
     }
 
     #[test]
@@ -634,7 +630,7 @@ mod tests {
         assert!(!vault.dirty_rows().unwrap().iter().any(|r| r.id == host_id));
 
         vault.queue_all_for_upload().unwrap();
-        assert_eq!(vault.sync_cursor(), 0);
+        assert_eq!(vault.sync_cursor().unwrap(), 0);
         let queued = vault
             .dirty_rows()
             .unwrap()

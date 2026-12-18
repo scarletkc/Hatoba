@@ -47,9 +47,9 @@ fn merge_trigger(pending: Option<Trigger>, incoming: Trigger) -> Trigger {
     }
 }
 
-fn after_debounce(initial: Option<Trigger>, arrived: Option<Trigger>) -> Option<Trigger> {
+fn after_debounce(initial: Trigger, arrived: Option<Trigger>) -> Trigger {
     match arrived {
-        Some(next) if next != Trigger::LocalChange => Some(next),
+        Some(next) if next != Trigger::LocalChange => next,
         _ => initial,
     }
 }
@@ -631,11 +631,21 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
         .with_cancel(conn.cancel.clone());
     let mut report = SyncReport::default();
     let result = engine.sync_into(&mut report).await;
-    // Pages pulled before a failure stay in the vault, so the UI reads them either way.
+    // Pages pulled before a failure stay in the vault, so the UI and the hooks below act on them
+    // either way.
     if let Some(scope) = pull_change_scope(&report)
         && st.sync.is_current(&conn)
     {
         data_changed(app, scope);
+        // A ChatGPT provider deleted on another device ends its session here.
+        if report.pulled > 0 && report.touched_non_ai {
+            hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
+            // A rule deleted on another device stops here, and one renamed there is renamed in
+            // the tray.
+            crate::connection::rules_changed(app);
+            // The proxy of this device's own connections, edited or deleted on another device.
+            crate::app_proxy::refresh(app);
+        }
     }
     let outcome = match result {
         Ok(()) => {
@@ -653,16 +663,6 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             });
             if current {
                 adopt_legacy_prefs(app);
-                // A ChatGPT provider deleted on another device ends its session here.
-                if report.pulled > 0 && report.touched_non_ai {
-                    hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
-                    // A rule deleted on another device stops here, and one renamed there is renamed
-                    // in the tray.
-                    crate::connection::rules_changed(app);
-                    // The proxy of this device's own connections, edited or deleted on another
-                    // device.
-                    crate::app_proxy::refresh(app);
-                }
             }
             Ok(())
         }
@@ -703,8 +703,8 @@ fn adopt_legacy_prefs(app: &AppHandle) {
     }
 }
 
-async fn debounce_local_change(sync: &SyncController, duration: Duration) -> Option<Trigger> {
-    let mut trigger = Some(Trigger::LocalChange);
+async fn debounce_local_change(sync: &SyncController, duration: Duration) -> Trigger {
+    let mut trigger = Trigger::LocalChange;
     let deadline = tokio::time::Instant::now() + duration;
     loop {
         tokio::select! {
@@ -712,7 +712,7 @@ async fn debounce_local_change(sync: &SyncController, duration: Duration) -> Opt
             () = sync.wake.notified() => {
                 let arrived = sync.inner().pending_trigger.take();
                 trigger = after_debounce(trigger, arrived);
-                if trigger != Some(Trigger::LocalChange) {
+                if trigger != Trigger::LocalChange {
                     return trigger;
                 }
             }
@@ -739,7 +739,7 @@ pub fn spawn_scheduler(app: AppHandle) {
                 .is_ok();
             let mut trigger = st.sync.inner().pending_trigger.take();
             if woke && trigger == Some(Trigger::LocalChange) {
-                trigger = debounce_local_change(&st.sync, DEBOUNCE).await;
+                trigger = Some(debounce_local_change(&st.sync, DEBOUNCE).await);
             }
             let due = trigger.is_some() || !woke;
             let manual = trigger == Some(Trigger::Manual);
@@ -1054,7 +1054,7 @@ mod tests {
         });
         let started = tokio::time::Instant::now();
         let resolved = debounce_local_change(&sync, Duration::from_secs(5)).await;
-        assert_eq!(resolved, Some(Trigger::Manual));
+        assert_eq!(resolved, Trigger::Manual);
         assert!(
             started.elapsed() < Duration::from_secs(1),
             "Manual trigger woke debounce immediately"
@@ -1062,16 +1062,16 @@ mod tests {
         assert_eq!(sync.inner().pending_trigger, None);
     }
 
-    #[tokio::test]
-    async fn debounce_coalesces_local_changes_and_keeps_manual_at_deadline() {
+    #[tokio::test(start_paused = true)]
+    async fn debounce_ends_as_local_change_unless_manual_is_queued_at_deadline() {
         let sync = SyncController::default();
-        // Only local changes arriving during debounce resolve back to LocalChange.
+        // With nothing arriving during the wait, the debounce ends as a local change.
         let resolved = debounce_local_change(&sync, Duration::from_millis(15)).await;
-        assert_eq!(resolved, Some(Trigger::LocalChange));
+        assert_eq!(resolved, Trigger::LocalChange);
 
         // A Manual trigger queued right at the deadline is kept rather than discarded.
         sync.inner().pending_trigger = Some(Trigger::Manual);
         let resolved = debounce_local_change(&sync, Duration::ZERO).await;
-        assert_eq!(resolved, Some(Trigger::Manual));
+        assert_eq!(resolved, Trigger::Manual);
     }
 }
