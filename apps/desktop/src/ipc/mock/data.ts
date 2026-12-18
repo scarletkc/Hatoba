@@ -837,6 +837,9 @@ const candidate = (c: Partial<Candidate> & Pick<Candidate, "id" | "address">): C
   ...c,
 });
 
+/** The one with a passphrase, which an import skips. */
+export const LOCKED_KEY_FILE = "~/.ssh/build_ed25519";
+
 export function importCandidates(source: ImportSource): Candidate[] {
   const prod = say("Production", "生产", "生產");
   switch (source) {
@@ -868,7 +871,7 @@ export function importCandidates(source: ImportSource): Candidate[] {
           id: "build-arm",
           address: "10.0.4.31",
           username: "ci",
-          identity_file: "~/.ssh/build_ed25519",
+          identity_file: LOCKED_KEY_FILE,
           identity_file_found: true,
         }),
         candidate({

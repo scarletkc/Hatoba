@@ -1848,6 +1848,8 @@ export type ImportCandidate = {
 	exists: boolean,
 };
 
+export type ImportEnvReason = "name" | "name_too_long" | "value" | "value_too_long" | "too_many" | "too_large";
+
 export type ImportPreview = {
 	/**
 	 *  The file, folder or registry key the hosts were read from; `None` when nothing was found
@@ -1859,13 +1861,36 @@ export type ImportPreview = {
 	candidates: ImportCandidate[],
 };
 
+export type ImportProblem = 
+/**  Not one of the files the user agreed to have read, as when it appeared after the preview. */
+{ kind: "key_unlisted"; path: string } | { kind: "key_unreadable"; path: string } | { kind: "key_passphrase"; path: string } | 
+/**  The host signs in with the SSH agent, which has to hold the key. */
+{ kind: "key_on_security_key"; path: string } | { kind: "key_rejected"; path: string; reason: KeyParseErrorKind } | 
+/**  See [`ImportCandidate::kept_key`]. */
+{ kind: "key_kept"; key: string } | 
+/**  See [`ImportCandidate::skipped_proxy`]. */
+{ kind: "proxy_skipped"; proxy: string } | { kind: "proxy_rejected"; proxy: string; reason: ImportProxyReason } | { kind: "jump_missing"; jump: string } | 
+/**  Never holds the value, which can be a secret. */
+{ kind: "env_rejected"; name: string; reason: ImportEnvReason } | { kind: "note_too_long" } | 
+/**  The host was not imported. */
+{ kind: "host_too_large" };
+
+export type ImportProxyReason = "address" | "username" | "username_colon" | "too_long";
+
 export type ImportResult = {
 	hosts_created: number,
 	keys_imported: number,
-	warnings: string[],
+	warnings: ImportWarning[],
 };
 
 export type ImportSource = "ssh_config" | "xshell" | "finalshell" | "mobaxterm" | "putty" | "securecrt" | "tabby";
+
+/**  What an import left out of one host, or why it left out the host itself. */
+export type ImportWarning = {
+	/**  Its [`ImportCandidate::id`], because two hosts can have the same name. */
+	id: string,
+	problems: ImportProblem[],
+};
 
 export type ItemType = "host" | "telnet_host" | "group" | "key" | "known_host" | "forward" | "snippet" | "proxy" | "ai_provider" | "search_provider" | "ai_conversation" | "ai_message" | "skill" | "skill_file" | "mcp_server" | "ai_memory" | "settings";
 

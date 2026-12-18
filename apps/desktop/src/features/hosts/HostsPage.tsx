@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -577,8 +578,9 @@ export function HostsPage({ group: requested }: { group: string | null }) {
 
   const newControls = <NewHostSplitButton onNewHost={newHost} onNewGroup={() => setEditingGroup("new")} />;
   const importControls = <ImportHostsButton onImport={setImporting} />;
+  // The key keeps an open dialog as it is when the first hosts replace the empty page.
   const dialogs = (
-    <>
+    <Fragment key="dialogs">
       {importing && <ImportDialog source={importing} onClose={() => setImporting(null)} />}
       {editingGroup && (
         <GroupDialog
@@ -602,7 +604,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
           })}
         />
       )}
-    </>
+    </Fragment>
   );
 
   const searchField = (
