@@ -185,7 +185,7 @@ To run the workflow by hand, choose `main` in **Actions → Microsoft Store → 
 
 The job of a release takes the listing from the release commit. A run by hand takes it from `main`, so it also brings a change to the listing's text or images to the Store between releases: run it with the tag of the release that the Store offers.
 
-When the job of a release fails, fix the cause on `main` and run the workflow by hand in `submit` mode with the release's tag, because a rerun of the job uses the release commit and cannot pick up the fix. A run writes only what still differs, commits a package again when Partner Center refused the last one, and submits a draft that an earlier run wrote and could not submit. It stops before it submits when the draft doesn't read back as written.
+When the job of a release fails, fix the cause on `main` and run the workflow by hand in `submit` mode with the release's tag, because a rerun of the job uses the release commit and cannot pick up the fix. A run writes only what still differs, commits a package again when Partner Center refused the last one, and submits a draft that an earlier run wrote and could not submit. It stops before it submits when the draft doesn't read back as written. After that stop, correct in Partner Center what the message names before the next run, which submits the draft as it finds it.
 
 The Store installs Hatoba from the file at its package URL, so that file must not change, and a version must stay in the bucket while the Store offers it. Each version takes about 300 MB: delete only the versions older than the one the Store offers.
 
