@@ -1774,6 +1774,40 @@
         },
         "reasoning": false
       },
+      "mistral-5-flash": {
+        "limit": {
+          "context": 1048576,
+          "output": 262144
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        ]
+      },
+      "mistral-5-nano": {
+        "limit": {
+          "context": 1048576,
+          "output": 262144
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "low",
+              "high",
+              "max"
+            ]
+          }
+        ]
+      },
       "mistral-embed": {
         "limit": {
           "context": 8000,
