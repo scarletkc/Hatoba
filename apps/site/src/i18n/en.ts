@@ -55,7 +55,7 @@ export const en = {
       "No Hatoba server: sync runs entirely in your own Cloudflare account or on your own server.",
       "Optional: everything works offline without it.",
     ],
-    alt: "The Cloud Sync page with the connection, the devices, and the encryption notice",
+    alt: "The sync Worker deployed to a Cloudflare account, with every step checked off",
   },
   essentials: {
     title: "Everything you need from an SSH client",

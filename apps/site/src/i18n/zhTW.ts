@@ -51,7 +51,7 @@ export const zhTW: Messages = {
       "沒有 Hatoba 伺服器：同步完全在你自己的 Cloudflare 帳戶裡或伺服器上執行。",
       "同步是選用的：不開啟它，所有功能也都能離線使用。",
     ],
-    alt: "雲端同步頁面，顯示連線方式、裝置清單和加密說明",
+    alt: "同步 Worker 已部署到 Cloudflare 帳戶，每個步驟都已完成",
   },
   essentials: {
     title: "SSH 用戶端該有的，這裡都有",
