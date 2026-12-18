@@ -26,8 +26,6 @@ import build
 
 API = "https://api.store.microsoft.com"
 LOGIN = "https://login.microsoftonline.com"
-# The Store's public catalog, which winget reads too, names the package the Store offers now.
-CATALOG = "https://storeedgefd.dsx.mp.microsoft.com/v9.0/packageManifests/XPDP4VZV2PQK0L"
 SETTINGS = ("MSSTORE_TENANT_ID", "MSSTORE_CLIENT_ID", "MSSTORE_CLIENT_SECRET", "MSSTORE_SELLER_ID", "MSSTORE_PRODUCT_ID")
 MODES = ("check", "draft", "submit")
 # The submission API's names for the languages of the listings.
@@ -38,7 +36,7 @@ ATTEMPTS = 4
 RETRY_SECONDS = 15
 POLL_SECONDS = 10
 # Partner Center downloads and scans the installer before the draft is ready again.
-READY_SECONDS = 30 * 60
+READY_SECONDS = 45 * 60
 TIMEOUT_SECONDS = 120
 
 
@@ -375,17 +373,6 @@ def verify(store, before, wanted):
         raise StoreError(f"The draft is not what was written, so it is not submitted. Differing: {', '.join(wrong)}")
 
 
-def offered_package_url(store):
-    status, data = store.request("Reading the Store's catalog", "GET", CATALOG, {})
-    try:
-        urls = {installer["InstallerUrl"] for version in parse(data)["Data"]["Versions"] for installer in version["Installers"]}
-    except (KeyError, TypeError):
-        urls = set()
-    if status != 200 or len(urls) != 1:
-        raise StoreError("The Store's catalog doesn't say which package the Store offers, so whether the draft was submitted is unknown")
-    return urls.pop()
-
-
 def run(mode, wanted, store):
     say = store.say
     store.wait_until_ready()
@@ -400,10 +387,8 @@ def run(mode, wanted, store):
         say("- Wrote them to the draft, and the draft reads back as written.")
     if mode == "draft":
         return
-    # A draft that an earlier run wrote and could not submit differs from what the Store offers.
-    if not differences and offered_package_url(store) == wanted.package_url:
-        say("- The Store already offers this package, so nothing is submitted.")
-        return
+    # Also when this run wrote nothing: the API doesn't say whether the draft holds changes that an
+    # earlier run wrote and didn't submit.
     say(f"- Submitted for certification as submission {store.submit()}.")
 
 

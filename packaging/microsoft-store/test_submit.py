@@ -30,7 +30,7 @@ WRITES = ("PUT", "PATCH", "POST")
 
 
 class PartnerCenter:
-    """Microsoft's side: sign-in, the product's draft, the hosts of its images, and the Store's catalog."""
+    """Microsoft's side: sign-in, the product's draft, and the hosts of its images."""
 
     def __init__(self):
         self.package = {
@@ -48,7 +48,6 @@ class PartnerCenter:
         self.availability = {"markets": ["US", "JP"], "pricing": "FREE"}
         self.blobs = {}
         self.uploaded = {}
-        self.offered = OLD_URL
         self.ongoing = ""
         self.scans = 2  # polls of the status for which a new package keeps the draft busy
         self.busy = 0
@@ -100,9 +99,6 @@ class PartnerCenter:
             self.seen_auth.add(host)
         if url.startswith(submit.LOGIN):
             return self.sign_in(url, body)
-        if url == submit.CATALOG:
-            installers = [{"InstallerUrl": self.offered}, {"InstallerUrl": self.offered}] if self.offered else []
-            return 200, {}, json.dumps({"Data": {"Versions": [{"Installers": installers}]}}).encode()
         if host == "upload.example":
             return self.take_upload(method, url, headers, body)
         if url.startswith(PRODUCT):
@@ -356,17 +352,19 @@ class Submit(Submission):
         self.run_mode("submit")
         self.assertEqual(len(self.center.submissions), 1)
 
-    def test_submits_nothing_when_the_store_offers_the_package(self):
-        self.run_mode("draft")
-        self.center.offered = NEW_URL
-        self.run_mode("submit")
-        self.assertEqual(self.center.submissions, [])
-        self.assertEqual(self.said[-1], "- The Store already offers this package, so nothing is submitted.")
+    def test_submits_a_change_to_the_listing_alone(self):
+        self.edit("en.md", "Short description in en.", "Another one.")
+        self.run_mode("draft", OLD_URL)
+        self.run_mode("submit", OLD_URL)
+        (submission,) = self.center.submissions
+        self.assertEqual(submission["package"], OLD_URL)
+        self.assertEqual(submission["listings"]["en"]["shortDescription"], "Another one.")
 
-    def test_stops_when_the_catalog_does_not_name_one_package(self):
-        self.run_mode("draft")
-        self.center.offered = ""
-        self.assertStops("catalog doesn't say which package")
+    def test_submits_again_after_a_submission_that_failed(self):
+        self.center.fail[("POST", "/submit")] = [500]
+        self.assertStops("POST /submit failed with HTTP 500")
+        self.run_mode("submit")
+        self.assertEqual(len(self.center.submissions), 1)
 
     def test_leaves_the_draft_while_a_submission_is_in_certification(self):
         self.center.ongoing = "submission-0"
@@ -408,7 +406,7 @@ class Surprises(Submission):
 
     def test_a_draft_that_never_gets_ready(self):
         self.center.scans = 10**6
-        self.assertStops("not ready after 30 minutes")
+        self.assertStops("not ready after 45 minutes")
         self.assertLess(self.center.now, submit.READY_SECONDS + 2 * submit.POLL_SECONDS)
 
     def test_a_note_about_the_package_is_said_once(self):

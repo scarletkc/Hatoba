@@ -181,7 +181,7 @@ To run the workflow by hand, choose `main` in **Actions → Microsoft Store → 
 
 - `check` lists what differs between the draft and the release, and changes nothing.
 - `draft` also copies the installer and writes the differences to the draft, where Partner Center shows them.
-- `submit` also submits the draft. It submits nothing when the Store already offers the release's package and the draft has nothing new.
+- `submit` also submits the draft, whether or not this run changed it.
 
 A run by hand takes the listing from `main`, so it also brings a change to the listing's text or images to the Store between releases: run it with the tag of the release that the Store offers.
 

@@ -43,7 +43,7 @@ jobs:
       cancel-in-progress: false
     # Partner Center scans a new package before the draft takes a submission, which the job waits
     # for.
-    timeout-minutes: 60
+    timeout-minutes: 75
     # Holds the R2 token and the client secret for the Store's submission API, as it holds the
     # package managers' tokens for release.yml.
     environment: packages
