@@ -58,6 +58,21 @@ export function UsedHosts({ hosts, empty }: { hosts: HostView[]; empty: string }
   );
 }
 
+export function PublicKeyBlock({ publicKey, onCopy }: { publicKey: string; onCopy: () => void }) {
+  const t = useT();
+  return (
+    <div className={s.block}>
+      <div className={s.blockHead}>
+        <span className={s.blockTitle}>{t("keys.detail.publicKey")}</span>
+        <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={onCopy}>
+          {t("btn.copy")}
+        </LinkButton>
+      </div>
+      <div className={`${s.publicKey} selectable`}>{publicKey}</div>
+    </div>
+  );
+}
+
 export function KeyDetail({
   keyView,
   onCopyPublic,
@@ -113,15 +128,7 @@ export function KeyDetail({
           )}
         </div>
 
-        <div className={s.block}>
-          <div className={s.blockHead}>
-            <span className={s.blockTitle}>{t("keys.detail.publicKey")}</span>
-            <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={onCopyPublic}>
-              {t("btn.copy")}
-            </LinkButton>
-          </div>
-          <div className={`${s.publicKey} selectable`}>{keyView.public_key}</div>
-        </div>
+        <PublicKeyBlock publicKey={keyView.public_key} onCopy={onCopyPublic} />
 
         <div className={s.block}>
           <div className={s.blockTitle}>{t("keys.detail.privateKey")}</div>

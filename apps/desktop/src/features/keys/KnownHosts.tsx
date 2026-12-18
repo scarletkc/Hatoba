@@ -9,7 +9,7 @@ import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { hostPort } from "@/lib/address";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
-import { UsedHosts } from "./KeyDetail";
+import { PublicKeyBlock, UsedHosts } from "./KeyDetail";
 import type { PageView } from "./KeysPage";
 import { hostKeyTypeLabel } from "./keyUtils";
 import { KnownHostsImportDialog } from "./KnownHostsImport";
@@ -252,20 +252,17 @@ function KnownHostDetail({
         </div>
 
         {known.keys.map((key) => (
-          <div key={key.key_type} className={s.block}>
-            <div className={s.blockHead}>
-              <span className={s.blockTitle}>{hostKeyTypeLabel(key.key_type)}</span>
-              <LinkButton icon="copy" aria-label={t("keys.detail.copyPublic")} onClick={() => onCopyPublic(key)}>
-                {t("btn.copy")}
-              </LinkButton>
+          <div key={key.key_type} className={s.hostKey}>
+            <div className={s.block}>
+              <div className={s.blockTitle}>{hostKeyTypeLabel(key.key_type)}</div>
+              <div className={s.facts}>
+                <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
+                <span className={`${s.fingerprint} selectable`}>{key.fingerprint}</span>
+                <span className={s.factLabel}>{t("keys.known.trusted")}</span>
+                <span>{formatDate(key.trusted_at)}</span>
+              </div>
             </div>
-            <div className={s.facts}>
-              <span className={s.factLabel}>{t("keys.detail.fingerprint")}</span>
-              <span className={`${s.fingerprint} selectable`}>{key.fingerprint}</span>
-              <span className={s.factLabel}>{t("keys.known.trusted")}</span>
-              <span>{formatDate(key.trusted_at)}</span>
-            </div>
-            <div className={`${s.publicKey} selectable`}>{key.public_key}</div>
+            <PublicKeyBlock publicKey={key.public_key} onCopy={() => onCopyPublic(key)} />
           </div>
         ))}
 

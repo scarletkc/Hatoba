@@ -314,6 +314,18 @@
   white-space: nowrap;
 }
 
+/* A known host's key keeps a key detail's spacing between its facts and its public key, and the wider gap to the
+   next key sets each key apart. */
+.hostKey {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.hostKey + .hostKey {
+  margin-top: var(--space-12);
+}
+
 .usedHosts {
   display: flex;
   flex-direction: column;
