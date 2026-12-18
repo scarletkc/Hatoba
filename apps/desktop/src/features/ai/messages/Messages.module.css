@@ -80,16 +80,24 @@
   overflow-wrap: anywhere;
 }
 
-.userRow {
+.userStack {
+  min-width: 0;
   display: flex;
-  justify-content: flex-end;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-6);
+}
+
+.userRow {
+  max-width: 100%;
+  display: flex;
   align-items: flex-start;
   gap: var(--space-4);
   padding-left: 4px;
 }
 
 .user {
-  max-width: 100%;
+  min-width: 0;
   padding: 7px 11px;
   border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xs) var(--radius-xl);
   background: var(--accenttint);
@@ -105,8 +113,9 @@
 }
 
 /*
- * Copy and Edit sit left of the user's message and show on hover or keyboard focus. Hidden,
- * they stay focusable but take no taps, so a tap there on a touch screen only shows them.
+ * Copy, Edit and Fork sit left of the bubble, centered on its first line, and show on hover or
+ * keyboard focus. Hidden, they stay focusable but take no taps, so a tap there on a touch screen
+ * only shows them.
  */
 .userActions {
   flex: none;
@@ -114,13 +123,13 @@
   justify-content: flex-end;
   gap: var(--space-2);
   min-width: 24px;
-  margin-top: 3px;
+  margin-top: calc(7px + (1.55 * var(--text-md) - 24px) / 2);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--motion-fade) var(--ease-out);
 }
 
-.userRow:hover .userActions,
+.userStack:hover .userActions,
 .userActions:has(:focus-visible) {
   opacity: 1;
   pointer-events: auto;
@@ -153,20 +162,6 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   cursor: default;
-}
-
-/* The message with a terminal selection card above it; an open card takes the row's width. */
-.userStack {
-  min-width: 0;
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--space-6);
-}
-
-.userStack:has(> [data-selection-open="true"]) {
-  flex: 1 1 auto;
 }
 
 .editAttachment {

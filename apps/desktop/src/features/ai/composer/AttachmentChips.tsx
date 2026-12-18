@@ -435,7 +435,7 @@ function AttachmentCard({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className={cx(s.card, open && s.cardOpen)} data-selection-open={open}>
+    <div className={cx(s.card, open && s.cardOpen)}>
       <button type="button" className={s.cardHead} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <Icon name={icon} size={14} className={s.chipIcon} />
         <span className={s.cardTitle}>{title}</span>
