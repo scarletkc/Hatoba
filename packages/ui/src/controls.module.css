@@ -64,34 +64,34 @@
 
 .primary {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
   font-weight: 500;
   box-shadow: none;
   padding: 0 14px;
 }
 
 .primary .icon {
-  color: #ffffff;
+  color: var(--fg-on-accent);
   font-size: var(--icon-14);
 }
 
 .primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 90%, #000000 10%);
+  background: var(--accent-hover);
 }
 
 .primary:active:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 80%, #000000 20%);
+  background: var(--accent-pressed);
 }
 
 .danger {
   background: var(--red);
-  color: #ffffff;
+  color: var(--fg-on-accent);
   font-weight: 500;
   box-shadow: none;
 }
 
 .danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 88%, #000000 12%);
+  background: var(--red-hover);
 }
 
 .small {
@@ -366,8 +366,8 @@
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: #ffffff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: var(--knob);
+  box-shadow: var(--shadow-knob);
   transition:
     transform var(--motion-base) var(--ease-out),
     width var(--motion-fast) var(--ease-out);
@@ -424,7 +424,7 @@
 /* The check stays in the box while hidden: the box's baseline, and so the line it sits on, stay put. */
 .checkboxBox i {
   font-size: var(--icon-10);
-  color: #ffffff;
+  color: var(--fg-on-accent);
   visibility: hidden;
   opacity: 0;
   transform: scale(0.6);

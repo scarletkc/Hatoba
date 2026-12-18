@@ -30,6 +30,28 @@
   --os-netbsd: #ff6600;
   --os-windows: #0078d4;
 
+  /* AI provider logos in their brand colors; a black or white logo takes --fg instead */
+  --provider-deepseek: #5786fe;
+  --provider-googlegemini: #8e75b2;
+  --provider-mistralai: #fa520f;
+  --provider-alibabacloud: #ff6a00;
+  --provider-perplexity: #1fb8cd;
+  --provider-nvidia: #76b900;
+  --provider-cloudflare: #f38020;
+  --provider-baidu: #2932e1;
+  --provider-poe: #5d5cde;
+
+  /* Syntax colors for code in the AI panel (highlight.ts), after Atom One, darkened or lightened
+     where a color was too faint for small text on the panel */
+  --code-comment: #6f737b;
+  --code-keyword: #a626a4;
+  --code-string: #3b8638;
+  --code-number: #986801;
+  --code-function: #3a6fe0;
+  --code-type: #a36b00;
+  --code-tag: #d23f31;
+  --code-literal: #0b7fae;
+
   /*
    * Resource usage charts: received in the accent, sent in this purple; the pair passes the
    * color-vision checks against the popover on both themes
@@ -50,6 +72,17 @@
   --os-freebsd: #e66259;
   --os-windows: #3395f4;
   --chart-tx: oklch(0.63 0.15 315);
+  --provider-googlegemini: #a690c8;
+  --provider-baidu: #6a71ff;
+  --provider-poe: #8584f0;
+  --code-comment: #868b94;
+  --code-keyword: #c678dd;
+  --code-string: #98c379;
+  --code-number: #d19a66;
+  --code-function: #61afef;
+  --code-type: #e5c07b;
+  --code-tag: #e06c75;
+  --code-literal: #56b6c2;
 }
 
 /* Mica on Windows 11: let the native material show through the frame around the content: the

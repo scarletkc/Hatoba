@@ -107,30 +107,6 @@
   font-family: inherit;
 }
 
-/* Syntax colors (`highlight.ts`), after Atom One, darkened or lightened where a color was too faint
-   for small text on the panel. */
-.codeBlock {
-  --code-comment: #6f737b;
-  --code-keyword: #a626a4;
-  --code-string: #3b8638;
-  --code-number: #986801;
-  --code-function: #3a6fe0;
-  --code-type: #a36b00;
-  --code-tag: #d23f31;
-  --code-literal: #0b7fae;
-}
-
-:root[data-theme="dark"] .codeBlock {
-  --code-comment: #868b94;
-  --code-keyword: #c678dd;
-  --code-string: #98c379;
-  --code-number: #d19a66;
-  --code-function: #61afef;
-  --code-type: #e5c07b;
-  --code-tag: #e06c75;
-  --code-literal: #56b6c2;
-}
-
 .codeBlock :global(.hljs-comment),
 .codeBlock :global(.hljs-quote) {
   color: var(--code-comment);

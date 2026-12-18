@@ -113,6 +113,20 @@
     0 14px 36px rgba(0, 0, 0, 0.14);
   --shadow-btn: 0 0 0 0.5px var(--btnline), 0 1px 1.5px rgba(0, 0, 0, 0.05);
   --shadow-seg: 0 1px 2px rgba(0, 0, 0, 0.12), 0 0 0 0.5px var(--line);
+  /* On an --accent, --red or --green fill, in both themes: labels, glyphs and the dots of a radio. */
+  --fg-on-accent: #ffffff;
+  --accent-hover: color-mix(in srgb, var(--accent) 90%, #000000 10%);
+  --accent-pressed: color-mix(in srgb, var(--accent) 80%, #000000 20%);
+  --red-hover: color-mix(in srgb, var(--red) 88%, #000000 12%);
+  --knob: #ffffff;
+  --shadow-knob: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-field: 0 0 0 0.5px var(--fieldline), 0 1px 2px rgba(0, 0, 0, 0.03);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.05);
+  --shadow-logo: 0 6px 16px rgba(0, 0, 0, 0.2);
+  /* Rims for a surface whose own brightness is fixed whatever the theme, such as a terminal color
+     scheme's preview. */
+  --rim-on-dark: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 0 0 1px rgba(0, 0, 0, 0.16);
+  --rim-on-light: 0 0 0 0.5px rgba(0, 0, 0, 0.16);
   --focus-ring: 0 0 0 1px var(--accent), 0 0 0 3.5px var(--accenttint);
   --error-ring: 0 0 0 1px var(--red), 0 0 0 3.5px color-mix(in srgb, var(--red) 16%, transparent);
   --scrim: rgba(0, 0, 0, 0.18);

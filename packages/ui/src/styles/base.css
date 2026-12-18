@@ -166,7 +166,7 @@ input::-ms-reveal {
 
 ::-webkit-scrollbar-thumb {
   background: var(--fill2);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   border: 3px solid transparent;
   background-clip: padding-box;
 }

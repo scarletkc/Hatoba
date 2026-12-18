@@ -30,6 +30,8 @@ Read a guide before you start a task it covers:
 - [Copy and UI](docs/house-rules/copy-and-ui.md): changes to what users see or read: the UI and
   how it looks or behaves, text in any language including error messages, the README, the website,
   the built-in `hatoba` skill, release notes and posts.
+- [Design language](docs/design.md): building or restyling a screen: which component and token to
+  use.
 - [The assistant's prompt](docs/house-rules/assistant-prompt.md): changes to what the assistant's
   model reads: its system prompt, the tools' descriptions and schemas, and the notes and tool
   results in its messages, most of them in `crates/hatoba-ai/src/tools/`.

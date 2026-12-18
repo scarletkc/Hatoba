@@ -146,7 +146,7 @@
 
 .captionClose:hover {
   background: var(--caption-close);
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }
 
 .captionInactive .captionButton {

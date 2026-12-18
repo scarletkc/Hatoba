@@ -123,7 +123,7 @@
 
 .stepDot_current {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }
 
 .stepDot_done {
@@ -204,7 +204,7 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #ffffff;
+  background: var(--fg-on-accent);
 }
 
 .optionText {

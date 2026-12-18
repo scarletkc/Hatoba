@@ -112,7 +112,7 @@
   padding: 0 7px;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  box-shadow: inset 1px 0 0 color-mix(in srgb, #fff 28%, transparent);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--fg-on-accent) 28%, transparent);
 }
 
 .toolbar {

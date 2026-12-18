@@ -8,9 +8,7 @@
   margin-bottom: 6px;
   border-radius: var(--radius-lg);
   background: var(--field);
-  box-shadow:
-    0 0 0 0.5px var(--fieldline),
-    0 1px 2px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-field);
 }
 
 .queuedHead {
@@ -77,9 +75,7 @@
   flex-direction: column;
   border-radius: var(--radius-lg);
   background: var(--field);
-  box-shadow:
-    0 0 0 0.5px var(--fieldline),
-    0 1px 2px rgba(0, 0, 0, 0.03);
+  box-shadow: var(--shadow-field);
 }
 
 .box:focus-within {
@@ -277,11 +273,11 @@
   border: 0;
   border-radius: 50%;
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }
 
 .send:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 88%, #000000 12%);
+  background: var(--accent-hover);
 }
 
 .send:disabled {
