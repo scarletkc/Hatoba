@@ -134,15 +134,13 @@ export async function publish(version, repository, notes, dist, root = ROOT) {
       ...flags,
     ];
     try {
-      // Piped to tell GitHub refusing the tag apart from other failures, which keep gh's error.
+      // Piped to recognize the refusal below; other failures keep gh's error.
       run("gh", args, root, { stderr: "pipe" });
     } catch (error) {
-      const stderr = error.stderr?.toString() ?? "";
-      if (!/\bHTTP 403\b/.test(stderr) || (await github(`${repository}/git/ref/tags/${tag}`, { allowMissing: true })))
-        throw error;
-      process.stderr.write(stderr);
+      if (!error.stderr?.toString().includes("Resource not accessible by integration")) throw error;
+      process.stderr.write(error.stderr);
       throw new Error(
-        `GitHub refused to let this job create the ${tag} tag at ${sha.slice(0, 7)}, likely because main changed files in .github/workflows after that commit. Push the tag with your own credentials, then choose Re-run failed jobs:\n\n  git tag --no-sign ${tag} ${sha}\n  git push origin refs/tags/${tag}`,
+        `GitHub refused to let this job create the ${tag} release. Publish it from your computer with your own gh login: "Retry a failed release" in docs/releasing.md gives the commands. The release commit is ${sha}.`,
       );
     }
     return;

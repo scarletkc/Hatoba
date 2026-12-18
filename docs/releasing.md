@@ -189,11 +189,19 @@ On the page of the failed run, choose **Re-run failed jobs**. The rerun uses the
 - `vX.Y.Z` already points to another commit. Bump to a new version instead of moving the tag.
 - A draft release uses the tag. Review the draft on GitHub, delete or publish it, and rerun the job.
 - The release's pre-release mark does not match the version. Correct it on GitHub and rerun the job.
-- GitHub refuses to let the job create the tag: `gh release create` answers `HTTP 403: Resource not accessible by integration`, and neither the tag nor the release exists. This happened when commits that changed files in `.github/workflows` reached `main` between the release commit and the approval. Push the tag at the release commit with your own credentials, using the two commands the job's error gives with the tag and the commit filled in, and rerun the job, which then publishes the release with your tag. `--no-sign` keeps the tag lightweight, like the other release tags, where `tag.gpgsign` is on.
+- GitHub refuses the job's token: `gh release create` answers `HTTP 403: Resource not accessible by integration`. It did so for v0.9.0 although the token had `contents: write`, and again after the tag was pushed by hand. Why is not known. Publish the release from your computer instead, with a `gh` login that has the `repo` and `workflow` scopes. Run the script in a checkout of the release commit, because it releases the commit it runs on, and give it the files that the run built:
 
   ```sh
-  git tag --no-sign vX.Y.Z <release commit>
-  git push origin refs/tags/vX.Y.Z
+  git fetch origin
+  git worktree add --detach ../hatoba-release <release commit>
+  cd ../hatoba-release
+  gh run download <run ID> --name release-notes --dir release-notes
+  gh run download <run ID> --name hatoba-windows --dir dist
+  gh run download <run ID> --name hatoba-linux --dir dist
+  gh run download <run ID> --name hatoba-macos --dir dist
+  GH_TOKEN="$(gh auth token)" node scripts/release/release.mjs publish --notes release-notes/release-notes.md --dist dist
   ```
+
+  The job's error names the release commit, and the run ID is the number after `/runs/` in the address of the run's page. Then choose **Re-run failed jobs**: **Publish** leaves the finished release as it is, and the jobs after it run.
 
 When the release commit itself needs a fix, for example because a build fails on it, merge the fix and prepare the next version: the workflow releases only the commit that set the version.
