@@ -144,14 +144,3 @@ export function conversationMarkdown({ conversation, entries, host }: ExportSour
   });
   return `${blocks.join("\n\n")}\n`;
 }
-
-export function exportFileName(title: string, fallback: string): string {
-  const base = title
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-    .replace(/^\.+/, "")
-    .slice(0, 80)
-    .replace(/[. ]+$/, "");
-  return `${base || fallback}.md`;
-}

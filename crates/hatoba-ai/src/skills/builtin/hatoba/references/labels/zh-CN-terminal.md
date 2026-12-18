@@ -61,6 +61,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Paste | 粘贴 |
 | Select All | 全选 |
 | Find | 查找 |
+| Export Text | 导出文本 |
 | Ask AI | 询问 AI |
 | Clear Scrollback | 清除回滚缓冲 |
 | Edit Host | 编辑主机 |

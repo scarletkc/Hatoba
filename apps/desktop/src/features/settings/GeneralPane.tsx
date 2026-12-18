@@ -20,6 +20,7 @@ import type { CliActivity, CliCommandView, CloseAction, Language } from "@/ipc/t
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { dateStamp } from "@/lib/fileName";
 import { pickSavePath } from "@/lib/native";
 import { Pane, Section, SettingRow, usePrefs } from "./shared";
 import s from "./shared.module.css";
@@ -46,9 +47,7 @@ export function GeneralPane() {
   const exportBackup = async () => {
     setExporting(true);
     try {
-      const d = new Date();
-      const p = (n: number) => String(n).padStart(2, "0");
-      const name = `hatoba-backup-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.hatoba`;
+      const name = `hatoba-backup-${dateStamp(new Date())}.hatoba`;
       const path = await pickSavePath(name, { name: "Hatoba Backup", extension: "hatoba" });
       if (!path) return;
       await api.vault_export_backup(path);

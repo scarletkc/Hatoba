@@ -105,7 +105,7 @@ pub fn notification_show(app: AppHandle, notification: NotificationInput) {
     notification::show(&app, notification);
 }
 
-const TEXT_EXTENSIONS: [&str; 3] = ["txt", "md", "json"];
+const TEXT_EXTENSIONS: [&str; 4] = ["txt", "log", "md", "json"];
 
 #[tauri::command]
 #[specta::specta]
@@ -117,7 +117,7 @@ pub async fn save_text_file(path: String, contents: String) -> AppResult<()> {
         if !path.is_absolute() || path.is_dir() || !is_text_file(&path) {
             return Err(AppError::invalid(
                 "path",
-                "choose a .txt, .md or .json file location",
+                "choose a .txt, .log, .md or .json file location",
             ));
         }
         std::fs::write(&path, contents)?;
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn saves_only_the_text_files_the_app_exports() {
-        for name in ["code.txt", "Chat.MD", "mcp-servers.json"] {
+        for name in ["code.txt", "web-01.log", "Chat.MD", "mcp-servers.json"] {
             assert!(is_text_file(Path::new(name)), "{name}");
         }
         for name in ["run.exe", "notes", "config.json.bat", ".md"] {

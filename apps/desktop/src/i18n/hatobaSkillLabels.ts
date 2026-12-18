@@ -358,6 +358,7 @@ export const AREAS: Area[] = [
           "terminal.menu.paste",
           "terminal.menu.selectAll",
           "terminal.menu.find",
+          "terminal.menu.exportText",
           "terminal.menu.askAi",
           "terminal.menu.clear",
           "terminal.menu.editHost",

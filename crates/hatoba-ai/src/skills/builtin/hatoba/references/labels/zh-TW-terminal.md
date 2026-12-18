@@ -61,6 +61,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Paste | 貼上 |
 | Select All | 全選 |
 | Find | 尋找 |
+| Export Text | 匯出文字 |
 | Ask AI | 詢問 AI |
 | Clear Scrollback | 清除捲動緩衝區 |
 | Edit Host | 編輯主機 |
