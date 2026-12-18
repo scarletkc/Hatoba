@@ -101,9 +101,9 @@ export function assembleRelease(version, dist, { notes, repository, now = new Da
   return [...files, CHECKSUMS, LATEST];
 }
 
-function run(command, args, root) {
+function run(command, args, root, { stderr = "inherit" } = {}) {
   console.log(`+ ${[command, ...args].join(" ")}`);
-  execFileSync(command, args, { cwd: root, stdio: "inherit" });
+  execFileSync(command, args, { cwd: root, stdio: ["inherit", "inherit", stderr] });
 }
 
 export async function publish(version, repository, notes, dist, root = ROOT) {
@@ -118,25 +118,33 @@ export async function publish(version, repository, notes, dist, root = ROOT) {
   if (!existing) {
     // A prerelease never becomes the latest release, whose latest.json installed stable versions read.
     const flags = prerelease ? ["--prerelease", "--latest=false"] : [];
-    run(
-      "gh",
-      [
-        "release",
-        "create",
-        tag,
-        ...assets,
-        "--repo",
-        repository,
-        "--target",
-        sha,
-        "--title",
-        `Hatoba ${tag}`,
-        "--notes-file",
-        notes,
-        ...flags,
-      ],
-      root,
-    );
+    const args = [
+      "release",
+      "create",
+      tag,
+      ...assets,
+      "--repo",
+      repository,
+      "--target",
+      sha,
+      "--title",
+      `Hatoba ${tag}`,
+      "--notes-file",
+      notes,
+      ...flags,
+    ];
+    try {
+      // Piped to tell GitHub refusing the tag apart from other failures, which keep gh's error.
+      run("gh", args, root, { stderr: "pipe" });
+    } catch (error) {
+      const stderr = error.stderr?.toString() ?? "";
+      if (!/\bHTTP 403\b/.test(stderr) || (await github(`${repository}/git/ref/tags/${tag}`, { allowMissing: true })))
+        throw error;
+      process.stderr.write(stderr);
+      throw new Error(
+        `GitHub refused to let this job create the ${tag} tag at ${sha.slice(0, 7)}, likely because main changed files in .github/workflows after that commit. Push the tag with your own credentials, then choose Re-run failed jobs:\n\n  git tag --no-sign ${tag} ${sha}\n  git push origin refs/tags/${tag}`,
+      );
+    }
     return;
   }
   if (existing.draft) {
