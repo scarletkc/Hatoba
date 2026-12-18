@@ -115,9 +115,9 @@ pub async fn hosts_import_preview(
 
 /// It imports as keys only the unencrypted key files in `key_files`, the ones the preview listed
 /// and the user confirmed. A host whose key file is not among them (the sessions or the files
-/// changed after the preview) asks how to sign in, with a warning. A host whose key is on a hardware
-/// security key signs in with the SSH agent, with a warning too. With no `key_files`, no private key
-/// file is read.
+/// changed after the preview) asks how to sign in, with a warning. A host whose key is on a
+/// hardware security key signs in with the SSH agent, with a warning too. With no `key_files`, no
+/// private key file is read.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_import(
