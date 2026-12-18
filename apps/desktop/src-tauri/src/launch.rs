@@ -13,6 +13,9 @@ use crate::state::{MutexExt, now_ms};
 
 /// The uninstaller runs Hatoba with this to take the `hatoba` command off the `PATH`.
 const UNINSTALL_COMMAND: &str = "--uninstall-command";
+/// Follows `UNINSTALL_COMMAND` when Hatoba is going away rather than being upgraded by hand
+/// (`windows/installer-hooks.nsh`).
+const UNINSTALL_LAUNCH_AT_LOGIN: &str = "--launch-at-login";
 
 /// A file in the app data folder that says the next launch is the restart into an update. The
 /// updater and `AppHandle::restart` start the new version with this launch's arguments, which
@@ -91,14 +94,18 @@ pub fn forwarded(app: &AppHandle, argv: Vec<String>) {
 }
 
 pub fn uninstall_command() -> bool {
-    if std::env::args().nth(1).as_deref() != Some(UNINSTALL_COMMAND) {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() != Some(UNINSTALL_COMMAND) {
         return false;
     }
     if let Err(e) = platform::cli::uninstall() {
         eprintln!("removing the hatoba command failed: {e}");
     }
-    // Launch at login stays: an upgrade by hand runs the old uninstaller without `/UPDATE`, and
-    // unlike the command, which `cli::restore` puts back, nothing would turn it on again.
+    if args.next().as_deref() == Some(UNINSTALL_LAUNCH_AT_LOGIN)
+        && let Err(e) = platform::autostart::set_enabled(false)
+    {
+        eprintln!("turning launch at login off failed: {e}");
+    }
     true
 }
 
