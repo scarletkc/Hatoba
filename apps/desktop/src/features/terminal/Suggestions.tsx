@@ -131,9 +131,10 @@ export function SuggestionList({
     input.current?.focus();
   }, [pos]);
 
+  // Also once the list is placed, as no row exists before, and for a new search that selects the same index.
   useEffect(() => {
     ref.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+  }, [active, pos, filter]);
 
   const close = () => {
     onClose();

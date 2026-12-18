@@ -61,6 +61,11 @@ const press = (key: string, init: KeyboardEventInit = {}) =>
   act(
     () => void input().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init })),
   );
+const type = (text: string) =>
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), text);
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
 describe("SuggestionList", () => {
   it("lists the snippets, then the history without the commands that are snippets", () => {
@@ -73,11 +78,6 @@ describe("SuggestionList", () => {
   });
 
   it("selects the command that the search begins before a snippet found by its tag", () => {
-    const type = (text: string) =>
-      act(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), text);
-        input().dispatchEvent(new Event("input", { bubbles: true }));
-      });
     useVaultData.setState({ snippets: [{ id: "c", name: "Release", command: "./ship.sh", tags: ["git"] }] });
     type("git");
     expect(options().map((o) => [o.textContent, o.getAttribute("aria-selected")])).toEqual([
@@ -87,6 +87,14 @@ describe("SuggestionList", () => {
     type("rel");
     press("Enter");
     expect(session.acceptListed).toHaveBeenCalledWith("./ship.sh");
+  });
+
+  it("scrolls to the selected row when it opens and when the search changes", () => {
+    const scrolledTo = () => vi.mocked(Element.prototype.scrollIntoView).mock.contexts.at(-1);
+    expect(scrolledTo()).toBe(options()[0]);
+    vi.mocked(Element.prototype.scrollIntoView).mockClear();
+    type("d");
+    expect(scrolledTo()).toBe(options()[0]);
   });
 
   it("fills in a snippet's command with Enter", () => {
