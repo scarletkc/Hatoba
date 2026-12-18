@@ -3,7 +3,7 @@ import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { loadCatalog, refreshAfterSync } from "./actions/conversations";
-import { detachSlot, openNotified, reloadAll, reloadSlot, resetForLock } from "./actions/slots";
+import { detachSlot, isReloadingSlot, openNotified, reloadAll, reloadSlot, resetForLock } from "./actions/slots";
 import { applyMcpStatus, loadMcp, resetMcp, useMcp } from "./mcp";
 import { useAi } from "./store";
 
@@ -77,7 +77,8 @@ export function useAiLifecycle() {
   useEffect(() => {
     if (!remote) return;
     const timer = window.setInterval(() => {
-      for (const [id, s] of Object.entries(useAi.getState().slots)) if (s.remoteRunning) void reloadSlot(id);
+      for (const [id, s] of Object.entries(useAi.getState().slots))
+        if (s.remoteRunning && !isReloadingSlot(id)) void reloadSlot(id);
     }, 2000);
     return () => window.clearInterval(timer);
   }, [remote]);

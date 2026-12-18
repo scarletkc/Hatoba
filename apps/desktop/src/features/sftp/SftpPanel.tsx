@@ -22,6 +22,7 @@ import {
   useMenu,
   type MenuEntry,
 } from "@hatoba/ui";
+import { reuseByKey } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { formatBytes, formatDate, useT } from "@/i18n";
@@ -164,7 +165,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         error: setError,
         listed(dir, list, previous) {
           setCwd(dir);
-          setEntries(sortEntries(list));
+          const sorted = sortEntries(list);
+          setEntries((prev) => reuseByKey(prev, sorted, (e) => e.path));
           if (previous === dir) {
             const listed = new Set(list.map((entry) => entry.path));
             const moved = follow.current;
@@ -348,7 +350,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const pickAndUpload = async () => upload(await pickUploadFiles());
 
-  const { dragging, html5 } = useFileDrop(rootRef, active && unlocked, (paths) => void upload(paths));
+  const { dragging, html5 } = useFileDrop(rootRef, active && unlocked && !!cwd, (paths) => void upload(paths));
 
   const pickWith = (path: string, keys: PickKeys) => {
     const from = anchor.current ?? focus ?? path;
@@ -397,8 +399,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     if (!entry) selectNone();
     else if (!several) pickWith(entry.path, ALONE);
     const common: MenuEntry[] = [
-      { label: t("sftp.menu.newFolder"), icon: "folder-plus", onSelect: () => setCreating(true) },
-      { label: t("sftp.menu.upload"), icon: "upload-simple", onSelect: () => void pickAndUpload() },
+      { label: t("sftp.menu.newFolder"), icon: "folder-plus", disabled: !cwd, onSelect: () => setCreating(true) },
+      { label: t("sftp.menu.upload"), icon: "upload-simple", disabled: !cwd, onSelect: () => void pickAndUpload() },
       { label: t("sftp.menu.refresh"), icon: "arrows-clockwise", onSelect: refresh },
     ];
     if (!entry) {
@@ -529,6 +531,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           icon="upload-simple"
           label={t("sftp.upload")}
           className={s.iconBtn}
+          disabled={!cwd}
           onClick={() => void pickAndUpload()}
         />
         <IconButton

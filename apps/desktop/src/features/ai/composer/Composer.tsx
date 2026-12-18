@@ -10,10 +10,11 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { Icon, LinkButton, Menu, Tooltip, confirm, isImeEvent, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { useT, type MessageKey } from "@/i18n";
-import type { AiConversationView, AiEffort, AiModelRef, AiPermissionMode } from "@/ipc/types";
+import type { AiConversationView, AiEffort, AiEntryView, AiModelRef, AiPermissionMode } from "@/ipc/types";
 import { readClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { shortcutLabel } from "@/lib/platform";
@@ -41,9 +42,14 @@ import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
 import { chats, conversationModel, findModel, judgeChosen, sameModel } from "@/lib/ai/models";
 import { messageAttachments, messageText, takenBeside } from "../queue";
 import { canAskSide } from "../side";
-import { blankSlot, getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage } from "../store";
+import { getSlot, patchDraft, patchSlot, slotGeneration, slotOf, useAi, type QueuedMessage } from "../store";
 import { MODE_ICON } from "../tools";
 import s from "./Composer.module.css";
+
+const EMPTY_ENTRIES: AiEntryView[] = [];
+const EMPTY_STRINGS: string[] = [];
+/** Quantize streamed text length (~100 tokens) so Composer does not re-render on every token delta. */
+const LIVE_CHAR_STEP = 400;
 
 export function isPlainPasteKey(e: KeyboardEvent): boolean {
   return e.key.toLowerCase() === "v" && e.shiftKey && !e.altKey && (e.ctrlKey || e.metaKey);
@@ -91,15 +97,35 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   const providers = useAi((st) => st.catalog.providers);
   const settings = useAi((st) => st.catalog.settings);
   const defaultMode = useApp((st) => st.prefs.ai_permission_mode);
-  const stored = useAi((st) => st.slots[slotId]);
-  const blank = useMemo(() => blankSlot(defaultMode), [defaultMode]);
-  const slot = stored ?? blank;
+  const slot = useAi(
+    useShallow((st) => {
+      const cur = st.slots[slotId];
+      const liveChars = cur?.turn?.live ? cur.turn.live.text.length + cur.turn.live.reasoning.length : 0;
+      return {
+        conversationId: cur?.conversationId ?? null,
+        conversation: cur?.conversation ?? null,
+        entries: cur?.entries ?? EMPTY_ENTRIES,
+        model: cur?.model ?? null,
+        effort: cur?.effort ?? null,
+        mode: cur?.mode ?? defaultMode,
+        draft: cur?.draft ?? "",
+        queued: cur?.queued ?? null,
+        compacting: cur?.compacting ?? false,
+        loading: cur?.loading ?? false,
+        remoteRunning: cur?.remoteRunning ?? false,
+        mcpOff: cur?.mcpOff ?? EMPTY_STRINGS,
+        screen: cur?.screen ?? null,
+        hasTurn: !!cur?.turn,
+        pendingChars: liveChars > 0 ? Math.ceil(liveChars / LIVE_CHAR_STEP) * LIVE_CHAR_STEP : 0,
+      };
+    }),
+  );
   const model = useMemo(
     () => conversationModel(slot.entries, providers, settings, slot.model),
     [slot.entries, providers, settings, slot.model],
   );
   const platform = useApp((st) => st.info.platform);
-  const busy = !!slot.turn || slot.remoteRunning;
+  const busy = slot.hasTurn || slot.remoteRunning;
   const queued = slot.queued;
   const sideKey = shortcutLabel(platform, "Alt+Enter", "⌥↩");
   const sendKey = shortcutLabel(platform, "Ctrl+Enter", "⌘↩");
@@ -125,7 +151,6 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   }, [slot.draft, textSize]);
 
   const ctxWindow = findModel(providers, model)?.model.context_window ?? null;
-  const live = slot.turn?.live ? slot.turn.live.text + slot.turn.live.reasoning : "";
   const meter: MeterState = useMemo(
     () =>
       contextUsage({
@@ -133,9 +158,9 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         contextStart: slot.conversation?.context_start ?? null,
         model,
         contextWindow: ctxWindow,
-        pending: live,
+        pendingChars: slot.pendingChars,
       }),
-    [slot.entries, slot.conversation?.context_start, model, ctxWindow, live],
+    [slot.entries, slot.conversation?.context_start, model, ctxWindow, slot.pendingChars],
   );
   const pending = usePendingAttachments(slotId);
   // The queued message goes with what the box holds, which leaves a chip of a kind it has, or alone while the
@@ -152,7 +177,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   }, [meter, pending, slot.draft, queued]);
   const blocked = fit.level === "over";
 
-  const canCompact = !!slot.conversationId && !slot.turn && !slot.compacting && slot.entries.length > 0;
+  const canCompact = !!slot.conversationId && !slot.hasTurn && !slot.compacting && slot.entries.length > 0;
   const canSend = (!!slot.draft.trim() || !!queued) && !!model && !blocked;
   // While a turn runs, Rust asks with the turn's model, not the one picked here that the fit is measured
   // against, so the provider's own limit decides.

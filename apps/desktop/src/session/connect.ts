@@ -4,27 +4,16 @@ import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { t } from "@/i18n";
-import type { HostView, LocalShellView, QuickTarget } from "@/ipc/types";
-import { hostConnected } from "./connections";
+import type { LocalShellView, QuickTarget } from "@/ipc/types";
+import { collectCredentials, NO_CREDENTIALS } from "./credentials";
 import { endTabEdits } from "./edits";
 import { startSessionListeners } from "./listeners";
 import { loadLocalShells, preferredShell, shellName } from "./localShells";
-import { askPassword, askUsername } from "./prompts";
+import { askUsername } from "./prompts";
 import { formatTarget, formatTelnetTarget, savedHostFor } from "./quickConnect";
-import { ensureSession, getSession, type Credentials } from "./session";
+import { ensureSession, getSession } from "./session";
 
-const NONE: Credentials = { password: null, passphrase: null };
-
-/**
- * A host whose connection is open gets no password prompt: a new tab or forward joins it without
- * signing in. Key passphrases are asked lazily, only if the backend reports it has none (see
- * LiveSession.connect).
- */
-export async function collectCredentials(host: HostView): Promise<Credentials | null> {
-  if (host.auth_kind !== "ask" || hostConnected(host.id)) return NONE;
-  const password = await askPassword(host);
-  return password === null ? null : { password, passphrase: null };
-}
+export { collectCredentials };
 
 export async function connectHost(hostId: string): Promise<void> {
   startSessionListeners();
@@ -91,13 +80,13 @@ export async function reconnectSession(tabId: string): Promise<void> {
   if (!session || session.status === "connecting") return;
   // A quick connection saved as a host since (Save as Host) reconnects as that host.
   if (session.local || session.telnet) {
-    await session.reconnect(async () => NONE);
+    await session.reconnect(async () => NO_CREDENTIALS);
     return;
   }
   const saved = session.target ? savedHostFor(useVaultData.getState().hosts, session.target) : undefined;
   if (saved) session.adoptHost(saved);
   const host = hostById(session.hostId);
-  await session.reconnect(async () => (host ? collectCredentials(host) : NONE));
+  await session.reconnect(async () => (host ? collectCredentials(host, tabId) : NO_CREDENTIALS));
 }
 
 /**

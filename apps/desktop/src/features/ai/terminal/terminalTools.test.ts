@@ -111,10 +111,11 @@ describe("send_input terminal delivery", () => {
   ])("sends text and keys in order through the existing keyboard path", async (args, bytes) => {
     vi.useFakeTimers();
     const live = session(true);
-    const pending = sendInput(live, JSON.stringify(args), new AbortController().signal);
+    const ctrl = new AbortController();
+    const pending = sendInput(live, JSON.stringify(args), ctrl.signal);
     await vi.advanceTimersByTimeAsync(1200);
     expect(await pending).toEqual({ status: "ok", content: "Output after the input:\n\n(no output)" });
-    expect(live.sendInput).toHaveBeenCalledExactlyOnceWith(bytes);
+    expect(live.sendInput).toHaveBeenCalledExactlyOnceWith(bytes, ctrl.signal);
   });
 
   it("marks output that the terminal skipped", async () => {

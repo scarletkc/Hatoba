@@ -24,12 +24,12 @@ let generation = 0;
 let reading: Promise<void> | null = null;
 let again = false;
 
-function equal(a: unknown, b: unknown): boolean {
+export function deepEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
   if (Array.isArray(a)) {
     if (!Array.isArray(b) || a.length !== b.length) return false;
-    for (let i = 0; i < a.length; i++) if (!equal(a[i], b[i])) return false;
+    for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false;
     return true;
   }
   if (Array.isArray(b)) return false;
@@ -39,19 +39,19 @@ function equal(a: unknown, b: unknown): boolean {
   if (keys.length !== Object.keys(bo).length) return false;
   for (let i = 0; i < keys.length; i++) {
     const k = keys[i];
-    if (!Object.prototype.hasOwnProperty.call(bo, k) || !equal(ao[k], bo[k])) return false;
+    if (!Object.prototype.hasOwnProperty.call(bo, k) || !deepEqual(ao[k], bo[k])) return false;
   }
   return true;
 }
 
 /** Keeps the previous object of an item that has not changed, so rows of it do not render again. */
-function reuse<T extends { id: string }>(prev: T[], next: T[]): T[] {
+export function reuseByKey<T>(prev: T[], next: T[], keyOf: (item: T) => string): T[] {
   if (prev.length === 0) return next.length === 0 ? prev : next;
-  const old = new Map(prev.map((x) => [x.id, x]));
+  const old = new Map(prev.map((x) => [keyOf(x), x]));
   let same = prev.length === next.length;
   const merged = next.map((x, i) => {
-    const before = old.get(x.id);
-    if (before && equal(before, x)) {
+    const before = old.get(keyOf(x));
+    if (before && deepEqual(before, x)) {
       if (prev[i] !== before) same = false;
       return before;
     }
@@ -59,6 +59,10 @@ function reuse<T extends { id: string }>(prev: T[], next: T[]): T[] {
     return x;
   });
   return same ? prev : merged;
+}
+
+function reuse<T extends { id: string }>(prev: T[], next: T[]): T[] {
+  return reuseByKey(prev, next, (x) => x.id);
 }
 
 function reuseTags(prev: TagCount[], next: TagCount[]): TagCount[] {

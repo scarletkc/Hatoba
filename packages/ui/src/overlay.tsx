@@ -340,8 +340,9 @@ export function Menu({
 
   useExitAnimation(ref, !locked);
 
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+  // Rebuilt each render with the state it reads; the window listeners stay put and call the latest.
+  const handlers = {
+    down: (e: MouseEvent) => {
       const target = e.target as Node;
       // The press then moves the focus on from what opened the menu, as it would without the menu.
       if (
@@ -351,8 +352,8 @@ export function Menu({
         !anchor.trigger?.contains(target)
       )
         close();
-    };
-    const onKey = (e: KeyboardEvent) => {
+    },
+    key: (e: KeyboardEvent) => {
       // The menu takes every key while it is open, as native menus do. Escape would otherwise also
       // close the sheet the menu opened in and drop the form's edits, and Tab would leave the menu.
       e.preventDefault();
@@ -391,17 +392,26 @@ export function Menu({
         if (!highlighted || !isItem(highlighted)) close();
         else if (!highlighted.disabled) select(highlighted);
       }
-    };
+    },
+    // Another app took the focus. What opened the menu hears that it lost the focus, and has it again
+    // when the app comes back, as it would without the menu.
+    leave: () => {
+      tellOpener(null);
+      close();
+    },
+  };
+  const latest = useRef(handlers);
+  latest.current = handlers;
+
+  useEffect(() => {
+    if (locked) return;
+    const onDown = (e: MouseEvent) => latest.current.down(e);
+    const onKey = (e: KeyboardEvent) => latest.current.key(e);
     // Text inserted without a key press goes to the caret, which stays in the text field behind the menu.
     const onInput = (e: InputEvent) => {
       if (document.activeElement === ref.current) e.preventDefault();
     };
-    // Another app took the focus. What opened the menu hears that it lost the focus, and has it again
-    // when the app comes back, as it would without the menu.
-    const onLeave = () => {
-      tellOpener(null);
-      close();
-    };
+    const onLeave = () => latest.current.leave();
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("beforeinput", onInput, true);
@@ -412,7 +422,7 @@ export function Menu({
       window.removeEventListener("beforeinput", onInput, true);
       window.removeEventListener("blur", onLeave);
     };
-  });
+  }, [locked]);
 
   const rowEvents = (i: number) => ({
     onMouseEnter: (e: ReactMouseEvent) => hoverRow(i, e),
@@ -682,6 +692,27 @@ export function PopupSelect<V>({
   );
 }
 
+/** Monotonic render-order counter so nested modals stack outer-to-inner regardless of effect order. */
+let modalSeq = 0;
+/** Visible modal sequence numbers sorted ascending; the last entry is the topmost modal for Escape. */
+const modalStack: number[] = [];
+/** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
+const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
+
+function mountModalPortal(seq: number, el: HTMLDivElement) {
+  const existing = modalPortals.findIndex((entry) => entry.el === el);
+  if (existing >= 0) {
+    if (el.isConnected) return;
+    modalPortals.splice(existing, 1);
+  }
+  const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
+  const above = insertAt < 0 ? null : modalPortals[insertAt].el;
+  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el });
+  // Development mode runs the layout effect again on a container still in its place: moving it would
+  // take the focus from the control autoFocus gave it to.
+  if (!el.isConnected) document.body.insertBefore(el, above);
+}
+
 export function Modal({
   children,
   onClose,
@@ -697,6 +728,11 @@ export function Modal({
   whileLocked?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const seqRef = useRef<number | null>(null);
+  seqRef.current ??= ++modalSeq;
+  const [portalEl] = useState(() => document.createElement("div"));
+  // Connect before commit so React's autoFocus on portal children targets a connected element.
+  mountModalPortal(seqRef.current, portalEl);
   const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
@@ -705,8 +741,35 @@ export function Modal({
   // from running again and pulling focus back to the first control.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useExitAnimation(ref, !locked);
+  useLayoutEffect(() => {
+    mountModalPortal(seqRef.current!, portalEl);
+    return () => {
+      const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
+      if (idx >= 0) modalPortals.splice(idx, 1);
+      // Defer removal by a microtask so useExitAnimation can clone into a connected parent first.
+      queueMicrotask(() => {
+        if (modalPortals.some((entry) => entry.el === portalEl)) return;
+        if (portalEl.childElementCount === 0) {
+          portalEl.remove();
+          return;
+        }
+        const observer = new MutationObserver(() => {
+          if (portalEl.childElementCount === 0) {
+            observer.disconnect();
+            portalEl.remove();
+          }
+        });
+        observer.observe(portalEl, { childList: true });
+      });
+    };
+  }, [portalEl]);
   useEffect(() => {
     if (locked) return;
+    const seq = seqRef.current!;
+    const insertAt = modalStack.findIndex((s) => s > seq);
+    if (insertAt < 0) modalStack.push(seq);
+    else modalStack.splice(insertAt, 0, seq);
     const node = ref.current;
     if (!node?.contains(document.activeElement)) {
       // Skips controls taken out of the tab order, such as the unselected tabs of a tablist.
@@ -718,32 +781,34 @@ export function Modal({
       first?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && closeRef.current) {
-        e.stopPropagation();
-        closeRef.current();
-      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (modalStack[modalStack.length - 1] !== seq) return;
+      e.stopPropagation();
+      closeRef.current?.();
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      const idx = modalStack.indexOf(seq);
+      if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
     };
   }, [opener, locked, whileLocked]);
-  useExitAnimation(ref, !locked);
-  // Kept mounted, so the dialog comes back as it was after unlocking.
-  if (locked) return null;
+  // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
   return createPortal(
-    <div
-      ref={ref}
-      className={cx(o.backdrop, center && o.backdropCenter)}
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
-      }}
-    >
-      {children}
-    </div>,
-    document.body,
+    locked ? null : (
+      <div
+        ref={ref}
+        className={cx(o.backdrop, center && o.backdropCenter)}
+        onMouseDown={(e) => {
+          if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
+        }}
+      >
+        {children}
+      </div>
+    ),
+    portalEl,
   );
 }
 
@@ -933,7 +998,10 @@ const useConfirmStore = create<{
 
 export function confirm(options: ConfirmOptions): Promise<boolean> {
   if (useLockStore.getState().locked) return Promise.resolve(false);
-  return new Promise((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  const prev = useConfirmStore.getState().pending;
+  const next = new Promise<boolean>((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  prev?.resolve(false);
+  return next;
 }
 
 export function ConfirmHost() {
@@ -941,6 +1009,7 @@ export function ConfirmHost() {
   const pending = useConfirmStore((st) => st.pending);
   if (!pending) return null;
   const done = (ok: boolean) => {
+    if (useConfirmStore.getState().pending !== pending) return;
     useConfirmStore.setState({ pending: null });
     pending.resolve(ok);
   };

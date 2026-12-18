@@ -23,15 +23,41 @@ export function WindowControls() {
 
   useEffect(() => {
     let disposed = false;
+    let resizeTimer: number | undefined;
     const unlisten: (() => void)[] = [];
+    const register = async (pending: Promise<() => void>) => {
+      const un = await pending;
+      if (disposed) un();
+      else unlisten.push(un);
+    };
     void currentWindow().then(async (w) => {
       if (!w || disposed) return;
-      setMaximized(await w.isMaximized());
-      unlisten.push(await w.onResized(() => void w.isMaximized().then(setMaximized)));
-      unlisten.push(await w.onFocusChanged(({ payload }) => setFocused(payload)));
+      const maximizedNow = await w.isMaximized();
+      if (disposed) return;
+      setMaximized(maximizedNow);
+      const checkMaximized = () => {
+        if (disposed) return;
+        window.clearTimeout(resizeTimer);
+        resizeTimer = window.setTimeout(() => {
+          resizeTimer = undefined;
+          if (disposed) return;
+          void w.isMaximized().then((next) => {
+            if (!disposed) setMaximized(next);
+          });
+        }, 80);
+      };
+      await register(w.onResized(checkMaximized));
+      if (disposed) return;
+      await register(
+        w.onFocusChanged(({ payload }) => {
+          if (!disposed) setFocused(payload);
+        }),
+      );
     });
     return () => {
       disposed = true;
+      window.clearTimeout(resizeTimer);
+      window.clearTimeout(snapTimer.current);
       unlisten.forEach((u) => u());
     };
   }, []);
