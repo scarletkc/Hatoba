@@ -1250,8 +1250,8 @@ export type AuthPrompt = {
 };
 
 /**
- *  An `ssh://auth-prompt` that is no longer waited for, because the request that asked it ended
- *  unanswered: its dialog closes.
+ *  An `ssh://auth-prompt`, `ssh://hostkey-prompt` or `ssh://auth-banner` that is no longer waited
+ *  for, because the request that asked it ended unanswered: its dialog closes.
  */
 export type AuthPromptClosed = {
 	request_id: string,

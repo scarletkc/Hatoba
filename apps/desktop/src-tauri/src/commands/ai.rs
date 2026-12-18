@@ -65,7 +65,7 @@ struct TurnChannel(Channel<AiTurnEvent>);
 
 impl EventSink for TurnChannel {
     fn send(&self, event: AiTurnEvent) {
-        // A reloaded WebView drops its channels; the turn goes on and its entries are stored.
+        // The page may be gone; the turn goes on and its entries are stored.
         let _ = self.0.send(event);
     }
 }
@@ -1185,7 +1185,7 @@ pub async fn ai_side_question(
     input: AiSideQuestionInput,
     channel: Channel<AiSideEvent>,
 ) -> AppResult<AiSideAnswer> {
-    // A reloaded WebView drops its channels; the answer then has nowhere to go.
+    // The page may be gone; the answer then has nowhere to go.
     let send = move |event: AiSideEvent| {
         let _ = channel.send(event);
     };

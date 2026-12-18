@@ -864,13 +864,20 @@ impl SshSession {
 
     pub async fn sftp(&self) -> Result<SftpClient, SshError> {
         let mut channel = self.open_channel().await?;
-        channel
-            .request_subsystem(true, "sftp")
-            .await
-            .map_err(SshError::from)?;
-        wait_request_reply(&mut channel, "sftp subsystem")
-            .await
-            .map_err(|e| SshError::new(SshErrorKind::Sftp, e.message))?;
+        let requested = async {
+            channel
+                .request_subsystem(true, "sftp")
+                .await
+                .map_err(SshError::from)?;
+            wait_request_reply(&mut channel, "sftp subsystem")
+                .await
+                .map_err(|e| SshError::new(SshErrorKind::Sftp, e.message))
+        }
+        .await;
+        if let Err(e) = requested {
+            let _ = channel.close().await;
+            return Err(e);
+        }
         SftpClient::start(self.clone(), channel.into_stream()).await
     }
 

@@ -191,6 +191,10 @@ impl Connection {
         self.users().failed.insert(id.to_owned(), error);
     }
 
+    fn forward_failure(&self, id: &str) -> Option<AppError> {
+        self.users().failed.get(id).cloned()
+    }
+
     fn stop_forward(&self, id: &str) -> bool {
         let mut found = false;
         self.leave(|users| {
@@ -355,10 +359,13 @@ pub async fn join_tab(
     host_id: &str,
     overrides: &Overrides,
     session_id: &str,
+    epoch: u64,
 ) -> AppResult<(Tab, bool)> {
     let state = state(app);
     let gate = state.connections.gate(host_id);
     let _held = gate.lock().await;
+    // After a reload during the wait, signing in would ask on a page that has no such tab.
+    state.check_page_epoch(epoch)?;
     // Read behind the gate: the host may have changed while a sign-in held it.
     let config = config_of(&state, host_id)?;
     if let Some(tab) = state
@@ -434,10 +441,16 @@ pub async fn start(
     let starting = open(app, &state, host_id, overrides, None).await?;
     record_connected(&state, host_id, &starting.0.session);
     let conn = &starting.0;
-    // The host's auto-start forwards started with a connection opened for this one.
+    // The host's auto-start forwards started with a connection opened for this one. If `start_auto`
+    // already tried this rule and recorded a failure, return it rather than sending a competing
+    // request (e.g. a second fixed-port remote listen while the first, which timed out, may still
+    // be pending on the server).
     let started = match conn.forward_port(forward_id) {
         Some(port) => Ok(port),
-        None => open_forward(&state, conn, forward_id).await,
+        None => match conn.forward_failure(forward_id) {
+            Some(err) => Err(err),
+            None => open_forward(&state, conn, forward_id).await,
+        },
     };
     drop(starting);
     changed(app);
