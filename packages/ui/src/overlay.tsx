@@ -735,7 +735,10 @@ function FocusGuard({ end, modal }: { end: "start" | "end"; modal: RefObject<HTM
             (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
         );
         const backwards = end === "start" && node?.contains(e.relatedTarget);
-        stops.at(backwards ? -1 : 0)?.focus();
+        const stop = stops.at(backwards ? -1 : 0);
+        // While a running task disables every control, the modal itself holds the focus.
+        if (!stop) node?.setAttribute("tabindex", "-1");
+        (stop ?? node)?.focus();
       }}
     />
   );

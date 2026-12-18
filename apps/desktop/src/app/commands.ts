@@ -8,14 +8,14 @@ import { toggleSidebar } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
 
-const SWITCHES_VIEW = new Set<ShortcutAction>(["back", "forward", "nextTab", "prevTab"]);
+const SWITCHES_VIEW = new Set<ShortcutAction>(["search", "newTab", "back", "forward", "nextTab", "prevTab"]);
 
 /** What Hatoba's shortcuts and the same items of the app menu do. */
 export function runCommand(action: ShortcutAction) {
   const app = useApp.getState();
   // Behind the lock screen the tabs stay as they are.
   if (app.phase === "locked") return;
-  // Behind a dialog, showing another session would give the focus to its terminal, under the dialog.
+  // Behind a dialog, another session's terminal or the host search would take the focus, under the dialog.
   if (SWITCHES_VIEW.has(action) && document.querySelector("[aria-modal]")) return;
   const tabsState = useTabs.getState();
   switch (action) {
