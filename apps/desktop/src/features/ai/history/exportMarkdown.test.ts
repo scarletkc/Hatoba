@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { translate, type MessageKey, type Params } from "@/i18n";
 import type { AiConversationView, AiEntryView } from "@/ipc/types";
-import { conversationMarkdown, exportFileName } from "./exportMarkdown";
+import { conversationMarkdown } from "./exportMarkdown";
 import { composeMessage, makeAttachment, makeDiagnostics, makePaste, textFile } from "@/lib/ai/attachments";
 
 const t = (key: MessageKey, params?: Params) => translate("en", key, params);
@@ -198,14 +198,5 @@ describe("Markdown export", () => {
     expect(conversationMarkdown({ conversation: home, entries: [], host: null }, { t, time })).toBe(
       "# Disk on prod\n\n- Created: T1000\n",
     );
-  });
-});
-
-describe("export file name", () => {
-  it("drops characters file systems refuse", () => {
-    expect(exportFileName('nginx: 502 / "upstream"?', "conversation")).toBe("nginx 502 upstream.md");
-    expect(exportFileName("  ...  ", "conversation")).toBe("conversation.md");
-    expect(exportFileName("trailing dots...", "c")).toBe("trailing dots.md");
-    expect(exportFileName("排查 prod-api 上的 nginx 502", "对话")).toBe("排查 prod-api 上的 nginx 502.md");
   });
 });

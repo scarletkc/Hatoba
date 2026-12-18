@@ -44,7 +44,7 @@ export function RecoveryCodeSection({
 
   const saveText = async () => {
     try {
-      const path = await pickSavePath("hatoba-recovery-code.txt", { name: "Text", extension: "txt" });
+      const path = await pickSavePath("hatoba-recovery-code.txt", { name: "Text", extensions: ["txt"] });
       if (!path) return;
       const text = `${t("vault.code.fileHeader")}\n\n${code}\n\n${t("vault.code.fileNote")}\n${formatDate(Date.now())}\n`;
       await api.save_text_file(path, text);

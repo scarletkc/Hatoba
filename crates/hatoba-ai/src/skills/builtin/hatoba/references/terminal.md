@@ -1,6 +1,6 @@
 # Terminal
 
-Each SSH connection and local terminal (below) is a session with a full terminal (256 colors and truecolor, CJK wide characters and input methods, mouse support for programs such as vim and tmux). Sessions out of view keep running. There are no split panes and no session logging.
+Each SSH connection and local terminal (below) is a session with a full terminal (256 colors and truecolor, CJK wide characters and input methods, mouse support for programs such as vim and tmux). Sessions out of view keep running. There are no split panes and no automatic session logs; **Export Text** (see Menus below) saves what a session shows to a file.
 
 ## Local terminals
 
@@ -55,9 +55,10 @@ Other labels: **Memory**, **Swap**, **No swap**, **Network**, **Disk**, **Readin
 
 **More Actions** and the right-click menu share most entries. Right-click shows the menu when **Right-Click in Terminal** is set to **Show context menu** (see Settings below), the default on macOS; elsewhere right-click by default copies the selection, or pastes when nothing is selected. A program that tracks the mouse (vim, tmux) gets the right click itself unless Shift is held. It gets drags too: hold Shift (⌥ on macOS) to select text.
 
-- Right-click menu: Copy, Paste, Select All, Ask AI, Clear Scrollback, Find…
-- **More Actions** menu: Reconnect, Disconnect, Copy, Paste, Clear Scrollback, Select All, Find…, Ask AI, Edit Host. A quick connection (see `references/hosts-and-connecting.md`) has **Save as Host** instead of Edit Host.
+- Right-click menu: Copy, Paste, Select All, Ask AI, Clear Scrollback, Find, Export Text
+- **More Actions** menu: Reconnect, Disconnect, Copy, Paste, Clear Scrollback, Select All, Find, Export Text, Ask AI, Edit Host. A quick connection (see `references/hosts-and-connecting.md`) has **Save as Host** instead of Edit Host.
 - **Ask AI** is enabled when text is selected. It opens the AI panel with the selection attached; see `references/ai-attachments.md`.
+- **Export Text** saves the session's text, the scrollback and the screen, as a plain text file at a place you choose, without colors. It works after a disconnect too, until the session is closed. Output that has left the scrollback (**Scrollback** in Settings → Terminal sets its length) is no longer there to save.
 
 ## Copy, paste, search and links
 

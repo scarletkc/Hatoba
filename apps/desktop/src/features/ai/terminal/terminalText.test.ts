@@ -22,8 +22,8 @@ function buffer(
     getLine: (y) => {
       const row = rows[y];
       if (!row) return undefined;
-      const cells = row[0].padEnd(cols, " ");
-      return { isWrapped: !!row[1], translateToString: (trim?: boolean) => (trim ? cells.trimEnd() : cells) };
+      // As in xterm, trimming drops the empty cells and keeps the spaces written.
+      return { isWrapped: !!row[1], translateToString: (trim?: boolean) => (trim ? row[0] : row[0].padEnd(cols, " ")) };
     },
   };
 }

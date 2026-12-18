@@ -24,6 +24,7 @@ import { useTermSettings, useTerminalChrome } from "@/session/theme";
 import { ForwardsPopover } from "./ForwardsPopover";
 import { FindBar } from "./FindBar";
 import { ConnectingOverlay, DisconnectedBanner, ErrorCard, LocalErrorCard, TelnetErrorCard } from "./Overlays";
+import { exportTerminalText } from "./exportText";
 import { clearStats, startStats, stopStats, useSessionStats } from "./stats";
 import { StatsPopover } from "./StatsPopover";
 import { StatusBar } from "./StatusBar";
@@ -193,6 +194,14 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       icon: "magnifying-glass",
       onSelect: () => setFindOpen(true),
     };
+    const exportText: MenuEntry = {
+      label: t("terminal.menu.exportText"),
+      icon: "export",
+      onSelect: () => {
+        session.focus();
+        void exportTerminalText(session.term, tab.title);
+      },
+    };
     const selection = hasSelection ? session.term.getSelection() : "";
     const askAi: MenuEntry = {
       label: t("terminal.menu.askAi"),
@@ -200,7 +209,9 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       disabled: !selection.trim(),
       onSelect: () => askAiAbout(tab.id, selection),
     };
-    if (context) return [copy, paste, selectAll, { kind: "separator" }, askAi, { kind: "separator" }, clear, find];
+    if (context) {
+      return [copy, paste, selectAll, { kind: "separator" }, askAi, { kind: "separator" }, clear, find, exportText];
+    }
     const reconnect = (label: string): MenuEntry => ({
       label,
       icon: "arrow-clockwise",
@@ -224,6 +235,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         selectAll,
         { kind: "separator" },
         find,
+        exportText,
         askAi,
         { kind: "separator" },
         {
@@ -244,6 +256,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         selectAll,
         { kind: "separator" },
         find,
+        exportText,
         askAi,
       ];
     }
@@ -257,6 +270,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       selectAll,
       { kind: "separator" },
       find,
+      exportText,
       // Also here: with right click set to copy/paste there is no context menu.
       askAi,
       { kind: "separator" },
