@@ -214,6 +214,155 @@ describe("Menu", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  describe("submenus", () => {
+    const menus = () => [...document.querySelectorAll("[role=menu]")];
+    const row = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent === label);
+    const active = () => document.getElementById(menus()[0]?.getAttribute("aria-activedescendant") ?? "")?.textContent;
+
+    function Bar({ onClose, onSelect }: { onClose: () => void; onSelect: (label: string) => void }) {
+      return (
+        <Menu
+          anchor={{ x: 0, y: 0 }}
+          onClose={onClose}
+          entries={[
+            {
+              kind: "submenu",
+              label: "File",
+              entries: [
+                { label: "Settings", onSelect: () => onSelect("Settings") },
+                { kind: "separator" },
+                { label: "Exit", onSelect: () => onSelect("Exit") },
+              ],
+            },
+            {
+              kind: "submenu",
+              label: "Edit",
+              entries: [
+                { label: "Undo", disabled: true, onSelect: () => onSelect("Undo") },
+                { label: "Copy", onSelect: () => onSelect("Copy") },
+              ],
+            },
+            { label: "About", onSelect: () => onSelect("About") },
+          ]}
+        />
+      );
+    }
+
+    it("opens with → or Enter, starts on its first enabled row, and goes back with ← and Escape", () => {
+      const onClose = vi.fn();
+      const onSelect = vi.fn();
+      render(<Bar onClose={onClose} onSelect={onSelect} />);
+      key("ArrowDown");
+      key("ArrowDown");
+      expect(active()).toBe("Edit");
+      key("ArrowRight");
+      expect(menus()).toHaveLength(2);
+      expect(row("Edit")?.getAttribute("aria-expanded")).toBe("true");
+      expect(active()).toBe("Copy");
+      key("ArrowLeft");
+      expect(menus()).toHaveLength(1);
+      expect(active()).toBe("Edit");
+      key("Enter");
+      expect(active()).toBe("Copy");
+      key("Escape");
+      expect(menus()).toHaveLength(1);
+      expect(onClose).not.toHaveBeenCalled();
+      key("Escape");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("runs a row of the submenu with Enter or a click, and closes the whole menu", () => {
+      const onClose = vi.fn();
+      const onSelect = vi.fn();
+      render(<Bar onClose={onClose} onSelect={onSelect} />);
+      key("ArrowDown");
+      key("ArrowRight");
+      key("ArrowDown");
+      key("Enter");
+      expect(onSelect).toHaveBeenLastCalledWith("Exit");
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      click(row("Edit"));
+      click(row("Copy"));
+      expect(onSelect).toHaveBeenLastCalledWith("Copy");
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the menu open on a press in the submenu", () => {
+      const onClose = vi.fn();
+      render(<Bar onClose={onClose} onSelect={() => {}} />);
+      click(row("File"));
+      act(() => void menus()[1]!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => void document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    /** The pointer moving from one row to another at (x, y), as a browser reports it. */
+    const move = (from: Element | undefined, to: Element | undefined, x = 0, y = 0) =>
+      act(() => {
+        const at = { bubbles: true, clientX: x, clientY: y };
+        if (from) from.dispatchEvent(new MouseEvent("mouseout", { ...at, relatedTarget: to ?? null }));
+        else to!.dispatchEvent(new MouseEvent("mouseover", at));
+      });
+    const expanded = () => document.querySelector("[aria-expanded=true]")?.textContent;
+
+    it("opens and swaps submenus at once under the pointer", () => {
+      render(<Bar onClose={() => {}} onSelect={() => {}} />);
+      move(undefined, row("File"));
+      expect(expanded()).toBe("File");
+      move(row("File"), row("Edit"));
+      expect(expanded()).toBe("Edit");
+      expect(active()).toBe("Edit");
+      move(row("Edit"), row("About"));
+      expect(menus()).toHaveLength(1);
+    });
+
+    it("closes a submenu the pointer opened with ←, and owns its rows", () => {
+      render(<Bar onClose={() => {}} onSelect={() => {}} />);
+      move(undefined, row("File"));
+      const sub = menus()[1]!;
+      expect(menus()[0]!.getAttribute("aria-owns")).toBe(sub.id);
+      expect(row("File")!.getAttribute("aria-controls")).toBe(sub.id);
+      key("ArrowLeft");
+      expect(menus()).toHaveLength(1);
+      expect(active()).toBe("File");
+      expect(menus()[0]!.hasAttribute("aria-owns")).toBe(false);
+    });
+
+    it("keeps the submenu while the pointer heads into it, and shows what it stops on", () => {
+      vi.useFakeTimers();
+      try {
+        render(<Bar onClose={() => {}} onSelect={() => {}} />);
+        move(undefined, row("File"));
+        // Beside the menu, whose rows end at x = 200.
+        menus()[1]!.getBoundingClientRect = () => new DOMRect(200, 0, 180, 100);
+        move(row("File"), row("Edit"), 160, 30);
+        act(
+          () =>
+            void row("Edit")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 165, clientY: 32 })),
+        );
+        expect(expanded()).toBe("File");
+        expect(active()).toBe("File");
+        act(() => void vi.advanceTimersByTime(300));
+        expect(expanded()).toBe("Edit");
+
+        // Moving down instead leaves the way into the submenu, and the row under it shows at once.
+        move(row("Edit"), row("About"), 150, 40);
+        act(
+          () =>
+            void row("About")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 150, clientY: 60 })),
+        );
+        expect(menus()).toHaveLength(1);
+        expect(active()).toBe("About");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it("goes to the last item on ↑ from nothing highlighted", () => {
     const onSelect = vi.fn();
     render(

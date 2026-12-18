@@ -238,6 +238,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Enjoying Hatoba? | 喜欢 Hatoba 吗？ |
 | Star | 点 Star |
 | Update to v{version} | 更新到 v{version} |
+| Menu | 菜单 |
+| Help | 帮助 |
 | Hatoba v{version} is available. | 新版本 v{version} 可供下载。 |
 | Copy Command | 复制命令 |
 | Installed with Scoop. Update it with {command}. | 通过 Scoop 安装，请用 {command} 更新。 |

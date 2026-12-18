@@ -52,6 +52,100 @@ pub struct ClosePromptEvent;
 #[tauri_specta(event_name = "tray://update")]
 pub struct TrayUpdateEvent;
 
+/// The menu bar on macOS, in the interface's language. Windows and Linux show Hatoba's own items in
+/// the title row's menu instead, so nothing reads it there.
+#[derive(Debug, Clone, Deserialize, Type)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct AppMenuInput {
+    pub submenus: Vec<AppSubmenu>,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub struct AppSubmenu {
+    pub title: String,
+    /// macOS adds its own items to these two, such as the open windows and the search field.
+    pub role: Option<AppSubmenuRole>,
+    pub entries: Vec<AppMenuEntry>,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum AppSubmenuRole {
+    Window,
+    Help,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum AppMenuEntry {
+    /// One of Hatoba's own, which the frontend carries out on an [`AppMenuEvent`].
+    Action {
+        action: AppMenuAction,
+        label: String,
+        enabled: bool,
+    },
+    /// One that macOS carries out itself, with its own shortcut.
+    Standard {
+        item: StandardMenuItem,
+        label: String,
+    },
+    Separator,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub enum StandardMenuItem {
+    Services,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Quit,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    Fullscreen,
+    Minimize,
+    Maximize,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AppMenuAction {
+    About,
+    CheckUpdates,
+    Update,
+    Settings,
+    Lock,
+    NewTab,
+    NewLocal,
+    CloseTab,
+    CloseWindow,
+    Sidebar,
+    AiPanel,
+    ZoomIn,
+    ZoomOut,
+    ZoomReset,
+    Back,
+    Forward,
+    NextTab,
+    PrevTab,
+    Report,
+}
+
+/// An item of Hatoba's own was chosen from the menu bar.
+#[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "app-menu://action")]
+pub struct AppMenuEvent {
+    pub action: AppMenuAction,
+}
+
 #[derive(Debug, Clone, Deserialize, Type)]
 // macOS has no tray, so nothing reads them there.
 #[cfg_attr(target_os = "macos", allow(dead_code))]

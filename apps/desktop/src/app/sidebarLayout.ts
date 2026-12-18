@@ -83,6 +83,13 @@ export function useSidebarMode(): SidebarMode {
   return useSidebar((st) => sidebarMode(collapsed, st));
 }
 
+/** A peek is only a preview: the toggle still shows the sidebar for good. */
+export function useSidebarShown(): boolean {
+  const mode = useSidebarMode();
+  const peek = useSidebar((st) => st.peek);
+  return mode !== "hidden" && !peek;
+}
+
 export function useSidebarWidth(): number {
   const pref = useApp((st) => st.prefs.sidebar_width);
   const dragWidth = useSidebar((st) => st.dragWidth);

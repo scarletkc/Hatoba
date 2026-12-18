@@ -8,6 +8,12 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
+| Menu | 選單 |
+| File | 檔案 |
+| Edit | 編輯 |
+| View | 顯示方式 |
+| Go | 前往 |
+| Help | 輔助說明 |
 | Hide Sidebar | 隱藏側邊欄 |
 | Show Sidebar | 顯示側邊欄 |
 | Back | 上一頁 |
@@ -57,7 +63,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | Report a Problem | 回報問題 |
 | Check for Updates | 檢查更新 |
 | Download and Install | 下載並安裝 |
-| Settings (update available) | 設定（有新版本） |
 
 ## `references/hosts-and-connecting.md`
 
@@ -308,4 +313,48 @@ The labels that these files name in English, as the interface shows them in Trad
 | Appearance | 外觀 |
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |
+| Zoom | 縮放 |
+
+### Menus
+
+| en | zh-TW |
+|---|---|
+| Menu | 選單 |
+| File | 檔案 |
+| Connect to Host | 連線到主機 |
+| New Local Terminal | 新增本機終端機 |
+| Close Session | 關閉工作階段 |
+| Settings | 設定 |
+| Lock | 鎖定 |
+| Exit | 結束 |
+| Quit Hatoba | 結束 Hatoba |
+| Close Window | 關閉視窗 |
+| Edit | 編輯 |
+| Undo | 還原 |
+| Redo | 重做 |
+| Cut | 剪下 |
+| Copy | 複製 |
+| Paste | 貼上 |
+| Select All | 全選 |
+| View | 顯示方式 |
+| Show Sidebar | 顯示側邊欄 |
+| Hide Sidebar | 隱藏側邊欄 |
+| Show AI Panel | 顯示 AI 面板 |
+| Hide AI Panel | 隱藏 AI 面板 |
+| Zoom In | 放大 |
+| Zoom Out | 縮小 |
+| Actual Size | 實際大小 |
+| Enter Full Screen | 進入全螢幕 |
+| Go | 前往 |
+| Back | 上一頁 |
+| Forward | 下一頁 |
+| Next Session | 下一個工作階段 |
+| Previous Session | 上一個工作階段 |
+| Help | 輔助說明 |
+| Check for Updates | 檢查更新 |
+| Update to v{version} | 更新到 v{version} |
+| Report a Problem | 回報問題 |
+| About Hatoba | 關於 Hatoba |
+| Window | 視窗 |
+| Minimize | 縮到最小 |
 | Zoom | 縮放 |

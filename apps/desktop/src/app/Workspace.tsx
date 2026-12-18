@@ -1,13 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { toast } from "@hatoba/ui";
-import { toggleAiPanel } from "@/features/ai/actions";
 import { EditFilesHost } from "@/features/ai/calls/EditFiles";
 import { useAiLifecycle } from "@/features/ai/lifecycle";
 import { ForwardsPage } from "@/features/hosts/ForwardsPage";
 import { HostEditPage } from "@/features/hosts/HostEditPage";
 import { TelnetEditPage } from "@/features/hosts/TelnetEditPage";
 import { HostsPage } from "@/features/hosts/HostsPage";
-import { useHostsUi } from "@/features/hosts/ui";
 import { KeysPage } from "@/features/keys/KeysPage";
 import { EditDialogs } from "@/features/sftp/EditDialogs";
 import { SessionDialogs } from "@/features/terminal/SessionDialogs";
@@ -15,14 +13,15 @@ import { TerminalView } from "@/features/terminal/TerminalView";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
-import { closeSessionTab, openLocalTerminal } from "@/session/connect";
 import { startForwardListeners } from "@/session/forwards";
-import { goBack, goForward } from "./history";
 import { useLaunches } from "./launch";
+import { canGoBack, canGoForward, useHistory } from "./history";
 import { LoadFailed } from "./LoadFailed";
-import { useShortcuts, type ShortcutAction } from "./shortcuts";
-import { Sidebar, focusOutOfSidebar } from "./Sidebar";
-import { toggleSidebar, useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
+import { useMenuBarPlace } from "./menuBar";
+import { runCommand } from "./commands";
+import { useShortcuts } from "./shortcuts";
+import { Sidebar } from "./Sidebar";
+import { useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
 import { StarPrompt } from "./StarPrompt";
 import { useApp, type Page } from "./store";
 import { useTabs } from "./tabs";
@@ -34,6 +33,16 @@ import s from "./App.module.css";
 const aiPanel = lazyModule(() => import("@/features/ai/AiPanel"));
 const settings = lazyModule(() => import("@/features/settings/SettingsWindow"));
 const syncPage = lazyModule(() => import("@/features/sync/SyncPage"));
+
+/** Tells the menu bar whether there is a session to close and a page to go back or forward to. */
+function useFeedMenuBar() {
+  const onHome = useTabs((st) => st.active === "home");
+  const back = useHistory(canGoBack);
+  const forward = useHistory(canGoForward);
+  useEffect(() => {
+    useMenuBarPlace.setState({ onHome, back, forward });
+  }, [onHome, back, forward]);
+}
 
 /** Awaited with the workspace's code, so a panel left open shows with the first frame. */
 export async function warm() {
@@ -50,6 +59,7 @@ export function WorkspaceMain() {
   const unlocked = phase === "unlocked";
 
   useAiLifecycle();
+  useFeedMenuBar();
   useActivityPing(unlocked);
   useAutoUpdateCheck(unlocked);
   useLaunches(unlocked);
@@ -120,60 +130,10 @@ function Main() {
     if (panel.failed) toast(t("err.internal"), "error");
   }, [panel.failed, t]);
 
-  const onShortcut = useCallback((action: ShortcutAction) => {
-    const app = useApp.getState();
-    // Behind the lock screen the tabs stay as they are.
-    if (app.phase === "locked") return;
-    // Behind a dialog, showing another session would give the focus to its terminal, under the dialog.
-    if (SWITCHES_VIEW.has(action) && document.querySelector("[aria-modal]")) return;
-    const tabsState = useTabs.getState();
-    switch (action) {
-      case "search":
-      case "newTab":
-        if (app.page.kind !== "hosts") {
-          app.navigate({ kind: "hosts", group: null });
-          useHostsUi.getState().clearFilters();
-        }
-        tabsState.activate("home");
-        app.focusSearch();
-        break;
-      case "newLocal":
-        void openLocalTerminal();
-        break;
-      case "closeTab":
-        if (tabsState.active !== "home") void closeSessionTab(tabsState.active);
-        break;
-      case "nextTab":
-        tabsState.cycle(1);
-        break;
-      case "prevTab":
-        tabsState.cycle(-1);
-        break;
-      case "settings":
-        app.openSettings(true);
-        break;
-      case "lock":
-        void app.lock();
-        break;
-      case "aiPanel":
-        toggleAiPanel();
-        break;
-      case "sidebar":
-        focusOutOfSidebar();
-        toggleSidebar();
-        break;
-      case "back":
-        goBack();
-        break;
-      case "forward":
-        goForward();
-        break;
-    }
-  }, []);
-  useShortcuts(platform, onShortcut);
+  useShortcuts(platform, runCommand);
 
   return (
-    <Frame sidebar={<Sidebar onNewTab={() => onShortcut("newTab")} />}>
+    <Frame sidebar={<Sidebar onNewTab={() => runCommand("newTab")} />}>
       <div className={s.content}>
         <div className={s.body}>
           {showPage && (
@@ -215,8 +175,6 @@ function Frame({ sidebar, children }: { sidebar: ReactNode; children: ReactNode 
     </div>
   );
 }
-
-const SWITCHES_VIEW = new Set<ShortcutAction>(["back", "forward", "nextTab", "prevTab"]);
 
 function HomePage({ page }: { page: Page }) {
   switch (page.kind) {
