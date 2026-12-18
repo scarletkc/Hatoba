@@ -6,14 +6,17 @@ use hatoba_core::model::{
     MAX_HOST_ENV_VARS, MAX_ITEM_PLAINTEXT_BYTES, Proxy, ProxyKind, check_env_var, new_id,
 };
 use hatoba_core::vault::Vault;
-use hatoba_ssh::{KeyError, ParsedKey};
+use hatoba_ssh::ParsedKey;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::commands::hosts::MAX_NAME_CHARS;
 use crate::commands::proxies::MAX_CREDENTIAL_BYTES;
-use crate::dto::{ImportCandidate, ImportPreview, ImportResult, ImportSource};
-use crate::error::AppResult;
+use crate::dto::{
+    ImportCandidate, ImportEnvReason, ImportPreview, ImportProblem, ImportProxyReason,
+    ImportResult, ImportSource, ImportWarning,
+};
+use crate::error::{AppError, AppResult, KeyParseErrorKind};
 use crate::import::{self, Entry, Gateway, Jump};
 use crate::platform::system::default_user;
 use crate::state::{AppState, blocking};
@@ -171,10 +174,7 @@ type Identities = HashMap<String, Identity>;
 
 enum Identity {
     Key(ParsedKey),
-    /// On a hardware security key, which only an SSH agent can sign with.
-    SecurityKey,
-    /// Not imported, for this reason.
-    Skipped(String),
+    Skipped(ImportProblem),
 }
 
 struct Prepared {
@@ -219,9 +219,7 @@ fn prepare_import(
             let identity = if confirmed.contains(path) {
                 read_identity(path, held.get(path))
             } else {
-                Identity::Skipped(format!(
-                    "{path} was not among the confirmed key files and was not imported"
-                ))
+                Identity::Skipped(ImportProblem::KeyUnlisted { path: path.clone() })
             };
             identities.insert(path.clone(), identity);
         }
@@ -375,24 +373,24 @@ impl<'a> ImportStage<'a> {
         Some(id)
     }
 
-    fn stage_proxy(&mut self, proxy: &import::Proxy) -> Result<String, String> {
+    fn stage_proxy(&mut self, proxy: &import::Proxy) -> Result<String, ImportProxyReason> {
         let address = unbracketed(&proxy.address);
         if address.is_empty()
             || address.len() > 255
             || address.contains(|c: char| c.is_whitespace() || c.is_control())
             || address.contains(['@', '/', '\\'])
         {
-            return Err("the address is not a valid host name or IP".into());
+            return Err(ImportProxyReason::Address);
         }
         let username = proxy.username.trim();
-        if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
-            return Err("the username is not valid".into());
+        if username.contains(char::is_control) {
+            return Err(ImportProxyReason::Username);
         }
         if proxy.kind == ProxyKind::Http && username.contains(':') {
-            return Err("an HTTP proxy username can't contain a colon".into());
+            return Err(ImportProxyReason::UsernameColon);
         }
-        if proxy.password.len() > MAX_CREDENTIAL_BYTES {
-            return Err("the password is longer than 255 bytes".into());
+        if username.len() > MAX_CREDENTIAL_BYTES || proxy.password.len() > MAX_CREDENTIAL_BYTES {
+            return Err(ImportProxyReason::TooLong);
         }
         let password = if username.is_empty() {
             zeroize::Zeroizing::new(String::new())
@@ -539,13 +537,22 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
         keys_imported: 0,
         warnings: Vec::new(),
     };
-    let mut created: Vec<(usize, String, String, Option<Jump>)> = Vec::new();
+    // One for each chosen entry. Those without a problem are dropped at the end.
+    let mut reports: Vec<ImportWarning> = Vec::new();
+    let mut report_of: HashMap<usize, usize> = HashMap::new();
+    let mut created: Vec<(usize, String, Option<Jump>)> = Vec::new();
     let mut by_entry: HashMap<String, String> = HashMap::new();
 
     let (sync_on, staged_other, staged_hosts) = {
         let mut stage = ImportStage::new(v)?;
         for (entry, path) in chosen {
             let name = host_name(&entry);
+            let report = reports.len();
+            reports.push(ImportWarning {
+                host: name.clone(),
+                problems: Vec::new(),
+            });
+            let problems = &mut reports[report].problems;
             let auth = match path.and_then(|p| identities.get_mut(&p).map(|slot| (p, slot))) {
                 None if entry.agent => HostAuth::Agent,
                 None => HostAuth::Ask,
@@ -555,52 +562,43 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                         result.keys_imported += u32::from(fresh);
                         HostAuth::Key { key_id }
                     }
-                    Identity::SecurityKey => {
-                        result.warnings.push(format!(
-                            "{name}: {path} is on a hardware security key; add it to the SSH agent, which the host signs in with"
-                        ));
-                        HostAuth::Agent
-                    }
-                    Identity::Skipped(reason) => {
-                        result.warnings.push(format!("{name}: {reason}"));
-                        HostAuth::Ask
+                    Identity::Skipped(problem) => {
+                        problems.push(problem.clone());
+                        match problem {
+                            // Only an SSH agent can sign with it.
+                            ImportProblem::KeyOnSecurityKey { .. } => HostAuth::Agent,
+                            _ => HostAuth::Ask,
+                        }
                     }
                 },
             };
             if let Some(key) = &entry.kept_key
                 && matches!(auth, HostAuth::Ask)
             {
-                let key = if key.is_empty() {
-                    String::new()
-                } else {
-                    format!(" {key}")
-                };
-                result.warnings.push(format!(
-                    "{name}: the private key{key} stays in the client it came from; import its file from the Keys page"
-                ));
+                problems.push(ImportProblem::KeyKept { key: key.clone() });
             }
             if let Some(skipped) = &entry.skipped_proxy {
-                result.warnings.push(format!(
-                    "{name}: {skipped} was not imported; set a proxy or jump host for it"
-                ));
+                problems.push(ImportProblem::ProxySkipped {
+                    proxy: skipped.clone(),
+                });
             }
             let proxy = match &entry.proxy {
                 None => HostProxy::DeviceDefault,
                 Some(proxy) => match stage.stage_proxy(proxy) {
                     Ok(proxy_id) => HostProxy::Proxy { proxy_id },
                     Err(reason) => {
-                        result.warnings.push(format!(
-                            "{name}: proxy {} was not imported: {reason}",
-                            proxy.label()
-                        ));
+                        problems.push(ImportProblem::ProxyRejected {
+                            proxy: proxy.label(),
+                            reason,
+                        });
                         HostProxy::DeviceDefault
                     }
                 },
             };
             let mut host = Host {
                 group_id: stage.stage_group(&entry.folder),
-                env: import_env(&name, &entry.set_env, &mut result.warnings),
-                name: name.clone(),
+                env: import_env(&entry.set_env, problems),
+                name,
                 address: entry.address,
                 port: entry.port,
                 username: entry.username.unwrap_or_else(default_user),
@@ -614,24 +612,22 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
             if stage.sync_on && over_sync_limit(&Item::Host(host.clone()))? {
                 host.note.clear();
                 if over_sync_limit(&Item::Host(host.clone()))? {
-                    result.warnings.push(format!(
-                        "{name}: it is too large to sync and was not imported"
-                    ));
+                    // The host isn't there, so nothing else about it matters.
+                    *problems = vec![ImportProblem::HostTooLarge];
                     continue;
                 }
-                result.warnings.push(format!(
-                    "{name}: its note was too long to sync and was not imported"
-                ));
+                problems.push(ImportProblem::NoteTooLong);
             }
             let (id, idx) = stage.stage_host(host, true);
             result.hosts_created += 1;
             by_entry.insert(entry.id, id.clone());
-            created.push((idx, id, name, entry.jump));
+            report_of.insert(idx, report);
+            created.push((idx, id, entry.jump));
         }
 
         let mut gateways: HashMap<GatewayKey, String> = HashMap::new();
-        for (idx, id, name, jump) in created {
-            let (jump_id, what) = match &jump {
+        for (idx, id, jump) in created {
+            let (jump_id, label) = match &jump {
                 None => continue,
                 Some(Jump::Named(raw)) => {
                     let first = raw.split(',').next().unwrap_or_default();
@@ -643,10 +639,7 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                         .next()
                         .unwrap_or_default()
                         .to_lowercase();
-                    (
-                        stage.hosts_by_name.get(&alias).cloned(),
-                        format!("ProxyJump {raw}"),
-                    )
+                    (stage.hosts_by_name.get(&alias).cloned(), raw.clone())
                 }
                 Some(Jump::Entry(entry)) => {
                     let jump_name = names.get(entry).cloned().unwrap_or_else(|| entry.clone());
@@ -654,24 +647,21 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                         .get(entry)
                         .or_else(|| stage.hosts_by_name.get(&jump_name.to_lowercase()))
                         .cloned();
-                    (found, format!("jump host {jump_name}"))
+                    (found, jump_name)
                 }
                 Some(Jump::Gateways(list)) => (
                     stage.gateway_chain(list, &mut gateways, &mut result),
-                    format!(
-                        "gateway {}",
-                        list.iter()
-                            .map(Gateway::label)
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ),
+                    list.iter()
+                        .map(Gateway::label)
+                        .collect::<Vec<_>>()
+                        .join(", "),
                 ),
             };
             match jump_id {
                 Some(jump_id) if jump_id != id => stage.set_staged_jump(idx, jump_id),
-                _ => result
-                    .warnings
-                    .push(format!("{name}: {what} was not imported")),
+                _ => reports[report_of[&idx]]
+                    .problems
+                    .push(ImportProblem::JumpMissing { jump: label }),
             }
         }
         (stage.sync_on, stage.staged_other, stage.staged_hosts)
@@ -680,7 +670,7 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
     let (places, mut puts) = v.allocate_host_places(staged_hosts.len())?;
     puts.reserve(staged_other.len() + staged_hosts.len());
     puts.extend(staged_other);
-    for ((id, mut host), place) in staged_hosts.into_iter().zip(places) {
+    for (idx, ((id, mut host), place)) in staged_hosts.into_iter().zip(places).enumerate() {
         host.sort = place;
         let mut item = Item::Host(host);
         // The place and the jump host add a few bytes after the first check. The host is kept
@@ -691,14 +681,16 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
             && !host.note.is_empty()
         {
             host.note.clear();
-            result.warnings.push(format!(
-                "{}: its note was too long to sync and was not imported",
-                host.name
-            ));
+            // A gateway added on the way has no note, so this is always an entry's host.
+            if let Some(&report) = report_of.get(&idx) {
+                reports[report].problems.push(ImportProblem::NoteTooLong);
+            }
         }
         puts.push((id, item));
     }
     v.put_batch(puts)?;
+    reports.retain(|r| !r.problems.is_empty());
+    result.warnings = reports;
     Ok(result)
 }
 
@@ -708,28 +700,41 @@ fn over_sync_limit(item: &Item) -> AppResult<bool> {
 
 type GatewayKey = (String, u16, Option<String>, Option<String>);
 
-fn import_env(name: &str, set_env: &[(String, String)], warnings: &mut Vec<String>) -> Vec<EnvVar> {
+fn import_env(set_env: &[(String, String)], problems: &mut Vec<ImportProblem>) -> Vec<EnvVar> {
     let mut env: Vec<EnvVar> = Vec::new();
     let mut bytes = 0;
-    for (var_name, value) in set_env {
-        let var = EnvVar::new(var_name.as_str(), value.as_str());
-        let size = var_name.len() + value.len();
-        let problem = if env.iter().any(|v| v.name == *var_name) {
-            Err(EnvVarError::NameDuplicate(var_name.clone()))
-        } else if env.len() == MAX_HOST_ENV_VARS {
+    for (name, value) in set_env {
+        // As in OpenSSH, a name given twice keeps its first value.
+        if env.iter().any(|v| v.name == *name) {
+            continue;
+        }
+        let var = EnvVar::new(name.as_str(), value.as_str());
+        let size = name.len() + value.len();
+        let checked = if env.len() == MAX_HOST_ENV_VARS {
             Err(EnvVarError::TooMany)
         } else if bytes + size > MAX_HOST_ENV_BYTES {
             Err(EnvVarError::TooLarge)
         } else {
             check_env_var(&var)
         };
-        match problem {
+        let reason = match checked {
             Ok(()) => {
                 bytes += size;
                 env.push(var);
+                continue;
             }
-            Err(e) => warnings.push(format!("{name}: SetEnv {var_name} was not imported: {e}")),
-        }
+            Err(EnvVarError::NameMissing | EnvVarError::NameInvalid(_)) => ImportEnvReason::Name,
+            Err(EnvVarError::NameTooLong) => ImportEnvReason::NameTooLong,
+            Err(EnvVarError::ValueInvalid(_)) => ImportEnvReason::Value,
+            Err(EnvVarError::ValueTooLong(_)) => ImportEnvReason::ValueTooLong,
+            Err(EnvVarError::TooMany) => ImportEnvReason::TooMany,
+            Err(EnvVarError::TooLarge) => ImportEnvReason::TooLarge,
+            Err(EnvVarError::NameDuplicate(_)) => continue,
+        };
+        problems.push(ImportProblem::EnvRejected {
+            name: name.clone(),
+            reason,
+        });
     }
     env
 }
@@ -740,17 +745,19 @@ fn read_identity(path: &str, held: Option<&Zeroizing<Vec<u8>>>) -> Identity {
         Some(bytes) => crate::commands::keys::key_file_text(bytes.clone()),
         None => crate::commands::keys::read_key_file(Path::new(path)),
     };
-    let text = match text {
-        Ok(text) => text,
-        Err(e) => return Identity::Skipped(format!("can't read {path}: {}", e.detail)),
-    };
-    match hatoba_ssh::parse_private_key(&text, None) {
+    let parsed = text.and_then(|text| Ok(hatoba_ssh::parse_private_key(&text, None)?));
+    match parsed {
         Ok(parsed) => Identity::Key(parsed),
-        Err(KeyError::SecurityKey) => Identity::SecurityKey,
-        Err(KeyError::PassphraseRequired) => Identity::Skipped(format!(
-            "{path} is passphrase-protected; import it from the Keys page"
-        )),
-        Err(other) => Identity::Skipped(format!("{path}: {other}")),
+        Err(e) => Identity::Skipped(key_problem(path.to_owned(), &e)),
+    }
+}
+
+fn key_problem(path: String, error: &AppError) -> ImportProblem {
+    match error.key_kind {
+        None => ImportProblem::KeyUnreadable { path },
+        Some(KeyParseErrorKind::PassphraseRequired) => ImportProblem::KeyPassphrase { path },
+        Some(KeyParseErrorKind::SecurityKey) => ImportProblem::KeyOnSecurityKey { path },
+        Some(reason) => ImportProblem::KeyRejected { path, reason },
     }
 }
 
@@ -769,6 +776,13 @@ mod tests {
         v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
             .unwrap();
         v
+    }
+
+    fn warning(host: &str, problems: impl Into<Vec<ImportProblem>>) -> ImportWarning {
+        ImportWarning {
+            host: host.into(),
+            problems: problems.into(),
+        }
     }
 
     struct KeyDir(PathBuf);
@@ -992,10 +1006,22 @@ mod tests {
         );
 
         assert_eq!((result.hosts_created, result.keys_imported), (4, 0));
-        let warnings = result.warnings.join("\n");
-        assert_eq!(result.warnings.len(), 4, "{warnings}");
-        assert!(warnings.contains("passphrase-protected"), "{warnings}");
-        assert!(warnings.contains("too large"), "{warnings}");
+        let passphrase = ImportProblem::KeyPassphrase {
+            path: locked.clone(),
+        };
+        let rejected = |path: &str| ImportProblem::KeyRejected {
+            path: path.into(),
+            reason: KeyParseErrorKind::UnsupportedFormat,
+        };
+        assert_eq!(
+            result.warnings,
+            [
+                warning("locked", [passphrase.clone()]),
+                warning("locked-too", [passphrase]),
+                warning("big", [rejected(&big)]),
+                warning("text", [rejected(&not_a_key)]),
+            ]
+        );
         for alias in ["locked", "locked-too", "big", "text"] {
             assert!(matches!(auth_of(&v, alias), HostAuth::Ask), "{alias}");
         }
@@ -1022,7 +1048,14 @@ mod tests {
             &[&plain, &locked],
         );
         assert_eq!((result.hosts_created, result.keys_imported), (2, 0));
-        assert_eq!(result.warnings.len(), 2, "{:?}", result.warnings);
+        let on_security_key = |path: &str| ImportProblem::KeyOnSecurityKey { path: path.into() };
+        assert_eq!(
+            result.warnings,
+            [
+                warning("plain", [on_security_key(&plain)]),
+                warning("locked", [on_security_key(&locked)]),
+            ]
+        );
         for alias in ["plain", "locked"] {
             assert!(matches!(auth_of(&v, alias), HostAuth::Agent), "{alias}");
         }
@@ -1054,24 +1087,12 @@ mod tests {
         );
 
         assert_eq!((result.hosts_created, result.keys_imported), (3, 1));
-        assert_eq!(result.warnings.len(), 2, "{:?}", result.warnings);
-        let warning = |alias: &str| {
-            result
-                .warnings
-                .iter()
-                .find(|w| w.starts_with(&format!("{alias}: ")))
-                .cloned()
-                .unwrap_or_default()
-        };
-        assert!(
-            warning("appeared").contains("was not among the confirmed key files"),
-            "{:?}",
-            result.warnings
-        );
-        assert!(
-            warning("gone").contains("can't read"),
-            "{:?}",
-            result.warnings
+        assert_eq!(
+            result.warnings,
+            [
+                warning("appeared", [ImportProblem::KeyUnlisted { path: appeared }]),
+                warning("gone", [ImportProblem::KeyUnreadable { path: gone }]),
+            ]
         );
         assert!(matches!(auth_of(&v, "listed"), HostAuth::Key { .. }));
         assert!(matches!(auth_of(&v, "appeared"), HostAuth::Ask));
@@ -1086,58 +1107,66 @@ mod tests {
                 .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
                 .collect()
         };
-        let mut warnings = Vec::new();
+        let rejected = |name: &str, reason| ImportProblem::EnvRejected {
+            name: name.into(),
+            reason,
+        };
+        let mut problems = Vec::new();
         let env = import_env(
-            "app",
-            &pairs(&[("TZ", "UTC"), ("BAD-NAME", "x"), ("LANG", "C.UTF-8")]),
-            &mut warnings,
+            &pairs(&[
+                ("TZ", "UTC"),
+                ("BAD-NAME", "x"),
+                ("BELL", "\u{7}"),
+                ("LANG", "C.UTF-8"),
+            ]),
+            &mut problems,
         );
         assert_eq!(
             env,
             [EnvVar::new("TZ", "UTC"), EnvVar::new("LANG", "C.UTF-8")]
         );
-        assert_eq!(warnings.len(), 1);
-        assert!(
-            warnings[0].starts_with("app: SetEnv BAD-NAME was not imported"),
-            "{warnings:?}"
+        assert_eq!(
+            problems,
+            [
+                rejected("BAD-NAME", ImportEnvReason::Name),
+                rejected("BELL", ImportEnvReason::Value),
+            ]
         );
 
-        let mut warnings = Vec::new();
+        let mut problems = Vec::new();
         let env = import_env(
-            "twice",
             &pairs(&[("TZ", "UTC"), ("TZ", "Asia/Tokyo")]),
-            &mut warnings,
+            &mut problems,
         );
         assert_eq!(env, [EnvVar::new("TZ", "UTC")]);
-        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert_eq!(problems, []);
 
         let many: Vec<(String, String)> = (0..=MAX_HOST_ENV_VARS)
             .map(|i| (format!("V{i}"), String::new()))
             .collect();
-        let mut warnings = Vec::new();
+        let mut problems = Vec::new();
+        assert_eq!(import_env(&many, &mut problems).len(), MAX_HOST_ENV_VARS);
         assert_eq!(
-            import_env("big", &many, &mut warnings).len(),
-            MAX_HOST_ENV_VARS
+            problems,
+            [rejected(
+                &format!("V{MAX_HOST_ENV_VARS}"),
+                ImportEnvReason::TooMany
+            )]
         );
-        assert_eq!(warnings.len(), 1);
 
         let long = "x".repeat(4_000);
         let wide: Vec<(String, String)> = (0..5)
             .map(|i| (format!("L{i}"), long.clone()))
             .chain([("TZ".to_owned(), "UTC".to_owned())])
             .collect();
-        let mut warnings = Vec::new();
-        let env = import_env("wide", &wide, &mut warnings);
+        let mut problems = Vec::new();
+        let env = import_env(&wide, &mut problems);
         assert_eq!(
             env.iter().map(|v| v.name.as_str()).collect::<Vec<_>>(),
             ["L0", "L1", "L2", "L3", "TZ"]
         );
         assert_eq!(hatoba_core::model::check_host_env(&env), Ok(()));
-        assert_eq!(warnings.len(), 1);
-        assert!(
-            warnings[0].starts_with("wide: SetEnv L4 was not imported"),
-            "{warnings:?}"
-        );
+        assert_eq!(problems, [rejected("L4", ImportEnvReason::TooLarge)]);
     }
 
     #[test]
@@ -1235,9 +1264,29 @@ mod tests {
             &["a", "b", "c", "d", "e", "f", "g", "h"],
             &[],
         );
-        assert_eq!(result.warnings.len(), 2, "{:?}", result.warnings);
-        assert!(result.warnings[0].starts_with("d: proxy HTTP proxy.example.org:3128"));
-        assert!(result.warnings[1].starts_with("g: proxy SOCKS5 proxy example:1080"));
+        let rejected = |proxy: &str, reason| ImportProblem::ProxyRejected {
+            proxy: proxy.into(),
+            reason,
+        };
+        assert_eq!(
+            result.warnings,
+            [
+                warning(
+                    "d",
+                    [rejected(
+                        "HTTP proxy.example.org:3128",
+                        ImportProxyReason::UsernameColon
+                    )]
+                ),
+                warning(
+                    "g",
+                    [rejected(
+                        "SOCKS5 proxy example:1080",
+                        ImportProxyReason::Address
+                    )]
+                ),
+            ]
+        );
 
         let proxies = v.proxies();
         assert_eq!(proxies.len(), 4);
@@ -1344,7 +1393,15 @@ mod tests {
             &[],
         );
         assert_eq!(result.hosts_created, 8 + 2, "two gateways are added");
-        assert_eq!(result.warnings, ["api: jump host missing was not imported"]);
+        assert_eq!(
+            result.warnings,
+            [warning(
+                "api",
+                [ImportProblem::JumpMissing {
+                    jump: "missing".into()
+                }]
+            )]
+        );
 
         let jump_of = |name: &str| host(&v, name).1.jump_host_id;
         let bastion = host(&v, "bastion").0;
@@ -1437,8 +1494,8 @@ mod tests {
         assert_eq!(
             result.warnings,
             [
-                "long: its note was too long to sync and was not imported",
-                "huge: it is too large to sync and was not imported",
+                warning("long", [ImportProblem::NoteTooLong]),
+                warning("huge", [ImportProblem::HostTooLarge]),
             ]
         );
         assert_eq!(result.hosts_created, 2);
@@ -1482,6 +1539,7 @@ mod tests {
                 },
                 Entry {
                     skipped_proxy: Some("SOCKS4 proxy 10.0.0.1:1080".into()),
+                    jump: Some(Jump::Named("ops@gone".into())),
                     ..entry("old", &[])
                 },
                 Entry {
@@ -1500,8 +1558,23 @@ mod tests {
         assert_eq!(
             result.warnings,
             [
-                "xshell: the private key id_rsa_2048 stays in the client it came from; import its file from the Keys page",
-                "old: SOCKS4 proxy 10.0.0.1:1080 was not imported; set a proxy or jump host for it",
+                warning(
+                    "xshell",
+                    [ImportProblem::KeyKept {
+                        key: "id_rsa_2048".into()
+                    }]
+                ),
+                warning(
+                    "old",
+                    [
+                        ImportProblem::ProxySkipped {
+                            proxy: "SOCKS4 proxy 10.0.0.1:1080".into()
+                        },
+                        ImportProblem::JumpMissing {
+                            jump: "ops@gone".into()
+                        },
+                    ]
+                ),
             ]
         );
         assert!(matches!(auth_of(&v, "agent"), HostAuth::Agent));
@@ -1626,13 +1699,9 @@ mod tests {
         };
         let result = import(&mut v, vec![boundary_entry], &["sized-host"], &[]);
         assert_eq!(result.hosts_created, 1);
-        assert!(
-            result
-                .warnings
-                .iter()
-                .any(|w| w.contains("its note was too long to sync")),
-            "warnings: {:?}",
-            result.warnings
+        assert_eq!(
+            result.warnings,
+            [warning("sized-host", [ImportProblem::NoteTooLong])]
         );
         let (_, imported) = host(&v, "sized-host");
         assert!(imported.sort > 0);

@@ -1,7 +1,7 @@
 import { ENV_MAX_VARS, envRows, envTooLarge, validateEnvRows } from "@/lib/envVars";
 import type { Platform } from "@/lib/platform";
 import { appError, type HatobaApi } from "../api";
-import type { AppError, GroupView, HostView } from "../types";
+import type { AppError, GroupView, HostView, ImportProblem } from "../types";
 import * as D from "./data";
 import { checkHostInput, delay, fail, type MockDeps } from "./shared";
 
@@ -267,10 +267,18 @@ export function createHostsMock(ctx: HostsMockDeps): HostsApi & { placeNewHost(a
         });
       }
       touch();
-      const warnings = chosen.flatMap((c) =>
-        c.skipped_proxy ? [`${c.name}: ${c.skipped_proxy} was not imported; set a proxy or jump host for it`] : [],
-      );
-      return { hosts_created: chosen.length, keys_imported: keyFiles.length, warnings };
+      const warnings = chosen
+        .map((c) => {
+          const problems: ImportProblem[] = [];
+          if (c.identity_file === D.LOCKED_KEY_FILE && keyFiles.includes(c.identity_file))
+            problems.push({ kind: "key_passphrase", path: c.identity_file });
+          if (c.kept_key !== null) problems.push({ kind: "key_kept", key: c.kept_key });
+          if (c.skipped_proxy) problems.push({ kind: "proxy_skipped", proxy: c.skipped_proxy });
+          return { host: c.name, problems };
+        })
+        .filter((w) => w.problems.length > 0);
+      const keys = keyFiles.filter((f) => f !== D.LOCKED_KEY_FILE);
+      return { hosts_created: chosen.length, keys_imported: keys.length, warnings };
     },
   };
 }

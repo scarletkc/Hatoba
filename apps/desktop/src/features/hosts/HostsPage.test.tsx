@@ -400,3 +400,27 @@ describe("HostsPage host probing", () => {
     expect(probeCallsSince(from)).toBe(2);
   });
 });
+
+describe("HostsPage import", () => {
+  it("keeps the dialog with what was left out when the first hosts replace the empty page", async () => {
+    const { hosts, telnetHosts } = useVaultData.getState();
+    await act(() => api.hosts_delete([...hosts, ...telnetHosts].map((h) => h.id)));
+    await act(() => useVaultData.getState().reload());
+    mount();
+    expect(document.body.textContent).toContain(t("hosts.empty.title"));
+
+    click(button(t("hosts.import"))!);
+    click(button("PuTTY")!);
+    const submit = await until(() => button(t("hosts.import.submit", { n: 3 })));
+    const dialog = document.querySelector("[role=dialog]");
+    click(submit);
+    const done = await until(() => button(t("btn.done")));
+    await until(() => ids().length === 3 || null);
+
+    expect(document.body.textContent).not.toContain(t("hosts.empty.title"));
+    expect(document.querySelector("[role=dialog]")).toBe(dialog);
+    expect(dialog?.textContent).toContain("old-box");
+    click(done);
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  });
+});

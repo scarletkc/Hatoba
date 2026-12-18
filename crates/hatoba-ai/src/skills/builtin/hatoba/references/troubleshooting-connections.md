@@ -79,7 +79,7 @@ Set it in the host editor: **Organization & Network** → **Jump Host**, then pi
 - Each hop has its own host key prompts (below) and may ask for a verification code.
 - If a jump host's connection dies later, the disconnect reason reads "the connection through jump host … was lost". The status bar shows "via" and the jump host's name.
 - To isolate a problem, connect to the jump host alone, then use **Test Connection** on the final host.
-- Not supported: `ProxyCommand`. Use a jump host, a proxy (below), or a system VPN or tunnel. Importing an SSH config keeps `ProxyJump` only when its first hop names a host that exists in Hatoba; otherwise the import warns.
+- Not supported: `ProxyCommand`. Use a jump host, a proxy (below), or a system VPN or tunnel. Importing an SSH config keeps `ProxyJump` only when its first hop names a host that exists in Hatoba; otherwise the dialog lists it as left out after the import.
 
 ## Proxies
 
