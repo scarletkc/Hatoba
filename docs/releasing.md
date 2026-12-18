@@ -172,6 +172,7 @@ While the repository variable `MSSTORE_PUBLISH` is `true`, the **Microsoft Store
 1. It copies the release's Store installer to the bucket and checks that `https://dl.hatoba.fog.moe/vX.Y.Z/Hatoba_X.Y.Z_windows-x64-store-setup.exe` serves it.
 2. [`submit.py`](../packaging/microsoft-store/submit.py) compares the product's draft submission in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview) with that URL and with the text and images in [`packaging/microsoft-store`](../packaging/microsoft-store/README.md), writes what differs to the draft, and reads the draft back.
 3. It submits the draft for certification, which can take three business days. The run summary lists what changed.
+4. It deletes from the bucket the installers that the Store has moved past.
 
 The workflow decides the package URL and, in each language, the listing's text and images. The rest of the submission stays as Partner Center has it and is edited there: the properties, with the support contact and the notes for certification, the availability, the installer parameters, and which languages the listing has.
 
@@ -181,7 +182,7 @@ The Store takes no change while a submission is in certification. A run in that 
 
 To run the workflow by hand, choose `main` in **Actions → Microsoft Store → Run workflow**, enter a release's tag, and choose a mode:
 
-- `check` lists what differs between the draft and the release, and changes nothing.
+- `check` lists what differs between the draft and the release and which installers a run would delete, and changes nothing.
 - `draft` also copies the installer and writes the differences to the draft, where Partner Center shows them.
 - `submit` also submits the draft, whether or not this run changed it.
 
@@ -189,7 +190,7 @@ The job of a release takes the listing from the release commit. A run by hand ta
 
 When the job of a release fails, fix the cause on `main` and run the workflow by hand in `submit` mode with the release's tag, because a rerun of the job uses the release commit and cannot pick up the fix. A run writes only what still differs, commits a package again when Partner Center refused the last one, and submits a draft that an earlier run wrote and could not submit. It stops before it submits when the draft doesn't read back as written. After that stop, correct in Partner Center what the message names before the next run, which submits the draft as it finds it.
 
-The Store installs Hatoba from the file at its package URL, so that file must not change, and a version must stay in the bucket while the Store offers it. Each version takes about 300 MB: delete only the versions older than the one the Store offers.
+The Store installs Hatoba from the file at its package URL, so that file must not change, and a version must stay in the bucket while the Store offers it. Each version takes about 300 MB. A run asks the Store's public catalog which package it offers and deletes the Store installers of older versions, except the newest of them. That one is usually the package the Store offered before, which a Store client that read the catalog a moment earlier may still download. After a release that the Store skipped or refused, it is that release's installer instead. When the catalog can't be read, or names a package that is not in the bucket, the run deletes nothing and warns.
 
 ### Set up the Microsoft Store
 
