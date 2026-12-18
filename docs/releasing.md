@@ -189,5 +189,19 @@ On the page of the failed run, choose **Re-run failed jobs**. The rerun uses the
 - `vX.Y.Z` already points to another commit. Bump to a new version instead of moving the tag.
 - A draft release uses the tag. Review the draft on GitHub, delete or publish it, and rerun the job.
 - The release's pre-release mark does not match the version. Correct it on GitHub and rerun the job.
+- GitHub refuses the job's token: `gh release create` answers `HTTP 403: Resource not accessible by integration`. It did so for v0.9.0 although the token had `contents: write`, and again after the tag was pushed by hand. Why is not known. Publish the release from your computer instead, with a `gh` login that has the `repo` and `workflow` scopes. Run the script in a checkout of the release commit, because it releases the commit it runs on, and give it the files that the run built:
+
+  ```sh
+  git fetch origin
+  git worktree add --detach ../hatoba-release <release commit>
+  cd ../hatoba-release
+  gh run download <run ID> --name release-notes --dir release-notes
+  gh run download <run ID> --name hatoba-windows --dir dist
+  gh run download <run ID> --name hatoba-linux --dir dist
+  gh run download <run ID> --name hatoba-macos --dir dist
+  GH_TOKEN="$(gh auth token)" node scripts/release/release.mjs publish --notes release-notes/release-notes.md --dist dist
+  ```
+
+  The job's error names the release commit, and the run ID is the number after `/runs/` in the address of the run's page. Then choose **Re-run failed jobs**: **Publish** leaves the finished release as it is, and the jobs after it run.
 
 When the release commit itself needs a fix, for example because a build fails on it, merge the fix and prepare the next version: the workflow releases only the commit that set the version.
