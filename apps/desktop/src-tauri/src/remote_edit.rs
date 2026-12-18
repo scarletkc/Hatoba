@@ -38,11 +38,6 @@ struct Inner {
     quit: bool,
 }
 
-pub struct OpenEdits {
-    pub ids: Vec<String>,
-    pub sessions: HashSet<String>,
-}
-
 struct Edit {
     id: String,
     tab_id: String,
@@ -187,21 +182,48 @@ impl RemoteEdits {
         }
     }
 
-    /// The edits a reload stops, and the sessions they upload through. An edit whose save waits
-    /// for the answer asked after the unlock is not one: stopping it would upload that save.
-    pub fn snapshot(&self) -> OpenEdits {
-        let inner = self.inner.lock_unpoisoned();
-        let stopping = || inner.edits.values().filter(|e| !e.view().held);
-        OpenEdits {
-            ids: stopping().map(|e| e.id.clone()).collect(),
-            sessions: stopping()
-                .filter_map(|e| inner.sessions.get(&e.tab_id).cloned())
-                .collect(),
-        }
+    pub fn is_empty(&self) -> bool {
+        self.inner.lock_unpoisoned().edits.is_empty()
     }
 
-    pub async fn stop_with_upload(&self, edit_ids: &[String]) {
-        futures::future::join_all(edit_ids.iter().map(|id| self.stop(id, true))).await;
+    /// The sessions that the edits upload through.
+    pub fn sessions(&self) -> HashSet<String> {
+        self.sessions_except(&HashSet::new())
+    }
+
+    /// `ended` names edits whose workers may not have removed them yet.
+    fn sessions_except(&self, ended: &HashSet<&str>) -> HashSet<String> {
+        let inner = self.inner.lock_unpoisoned();
+        inner
+            .edits
+            .values()
+            .filter(|e| !ended.contains(e.id.as_str()))
+            .filter_map(|e| inner.sessions.get(&e.tab_id).cloned())
+            .collect()
+    }
+
+    /// An edit whose save waits for the answer asked after the unlock is not among them: stopping
+    /// it would upload that save.
+    fn ending_at_reload(&self) -> Vec<Arc<Edit>> {
+        let inner = self.inner.lock_unpoisoned();
+        let ending = inner.edits.values().filter(|e| !e.view().held);
+        ending.cloned().collect()
+    }
+
+    /// A reload closes every tab, so each edit uploads its save and ends as it does when its tab
+    /// closes. Returns the sessions of the edits that go on: the reloaded page asks again about a
+    /// conflict or a save that waits for an answer, and that answer uploads through them.
+    pub async fn end_for_reload(&self) -> HashSet<String> {
+        let ending = self.ending_at_reload();
+        let stopped =
+            futures::future::join_all(ending.iter().map(|e| self.stop(&e.id, true))).await;
+        let ended = ending
+            .iter()
+            .zip(&stopped)
+            .filter(|(_, stopped)| matches!(stopped, Ok(true)))
+            .map(|(e, _)| e.id.as_str())
+            .collect();
+        self.sessions_except(&ended)
     }
 
     /// Whether the copy holds a save the server does not have, also one the worker has not
@@ -871,8 +893,7 @@ mod tests {
         })
     }
 
-    #[test]
-    fn the_snapshot_names_the_edits_to_stop_and_only_their_sessions() {
+    fn open_edits() -> RemoteEdits {
         let edits = RemoteEdits::default();
         {
             let mut inner = edits.inner.lock_unpoisoned();
@@ -884,10 +905,36 @@ mod tests {
                 inner.sessions.insert(tab.to_owned(), session.to_owned());
             }
         }
-        let mut open = edits.snapshot();
-        open.ids.sort();
-        assert_eq!(open.ids, ["e1", "e2", "e3"]);
-        assert_eq!(open.sessions, HashSet::from(["s1".to_owned()]));
+        edits
+    }
+
+    fn sessions(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|&id| id.to_owned()).collect()
+    }
+
+    #[test]
+    fn a_reload_does_not_end_an_edit_whose_save_waits_for_an_answer() {
+        let mut ending: Vec<String> = open_edits()
+            .ending_at_reload()
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        ending.sort();
+        assert_eq!(ending, ["e1", "e2", "e3"]);
+    }
+
+    #[test]
+    fn a_session_is_needed_until_every_edit_of_its_tab_has_ended() {
+        let edits = open_edits();
+        assert_eq!(edits.sessions(), sessions(&["s1", "s4"]));
+        assert_eq!(
+            edits.sessions_except(&HashSet::from(["e1"])),
+            sessions(&["s1", "s4"])
+        );
+        assert_eq!(
+            edits.sessions_except(&HashSet::from(["e1", "e2", "e3"])),
+            sessions(&["s4"])
+        );
     }
 
     #[test]

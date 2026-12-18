@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
@@ -7,7 +8,6 @@ use tauri_specta::Event;
 
 use crate::dto::{LockReason, VaultLockedEvent};
 use crate::local::LocalLive;
-use crate::remote_edit::OpenEdits;
 use crate::ssh::LiveSession;
 use crate::state::{AppState, state};
 use crate::{prefs, sync};
@@ -81,22 +81,23 @@ async fn close_taken_sessions(
 struct TakenSessions {
     ssh: Vec<(String, Arc<LiveSession>)>,
     local: Vec<(String, Arc<LocalLive>)>,
-    edits: OpenEdits,
+    /// Left in the registry for the edits that upload through them.
+    edited: HashSet<String>,
 }
 
 fn teardown_state_for_reload(app_state: &AppState) -> TakenSessions {
     app_state.bump_page_epoch();
     app_state.dashboard.unwatch_all();
     app_state.ssh.cancel_prompts();
-    let edits = app_state.edits.snapshot();
     // An edit uploads through the session of its tab, found by id, so those sessions close only
-    // once their edits have stopped.
-    let ssh = app_state.ssh.take_all_except(&edits.sessions);
+    // once their edits have ended.
+    let edited = app_state.edits.sessions();
+    let ssh = app_state.ssh.take_all_except(&edited);
     let local = app_state.local.take_all();
     for live in app_state.telnet.take_all() {
         live.close();
     }
-    TakenSessions { ssh, local, edits }
+    TakenSessions { ssh, local, edited }
 }
 
 /// The reloaded page knows none of the terminal sessions' ids, and sending to the old page's
@@ -106,23 +107,22 @@ pub fn teardown_for_reload(app: &AppHandle) {
     let Some(app_state) = app.try_state::<AppState>() else {
         return;
     };
-    let TakenSessions { ssh, local, edits } = teardown_state_for_reload(&app_state);
-    if ssh.is_empty() && local.is_empty() && edits.ids.is_empty() {
+    let TakenSessions { ssh, local, edited } = teardown_state_for_reload(&app_state);
+    if ssh.is_empty() && local.is_empty() && app_state.edits.is_empty() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = state(&app);
-        let edited = async {
-            state.edits.stop_with_upload(&edits.ids).await;
-            let sessions = edits
-                .sessions
-                .iter()
+        let edits = async {
+            let needed = state.edits.end_for_reload().await;
+            let sessions = edited
+                .difference(&needed)
                 .filter_map(|id| state.ssh.take(id).map(|live| (id.clone(), live)))
                 .collect();
             close_taken_sessions(&state, sessions, Vec::new()).await;
         };
-        futures::join!(close_taken_sessions(&state, ssh, local), edited);
+        futures::join!(close_taken_sessions(&state, ssh, local), edits);
         crate::connection::changed(&app);
     });
 }
