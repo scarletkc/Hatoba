@@ -85,9 +85,9 @@ enum ExitRequest {
 
 impl ExitRequest {
     /// Windows shutting down or logging off would end the installer halfway, and another installer
-    /// that closes Hatoba is installing already. Neither asks first. On macOS the Dock's Quit doesn't
-    /// ask either, so a log-off there looks the same; the updater puts the new app in place in one
-    /// last step, which a log-off can't split.
+    /// that closes Hatoba is installing already. Neither asks first. On macOS the Dock's Quit
+    /// doesn't ask either, so a log-off there looks the same; the updater puts the new app in place
+    /// in one last step, which a log-off can't split.
     fn installs(self, macos: bool) -> bool {
         match self {
             Self::Quit => true,
