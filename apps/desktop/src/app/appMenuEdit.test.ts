@@ -37,6 +37,10 @@ vi.mock("@/session/session", () => ({
 
 import { appEditEntries } from "./appMenuEdit";
 
+// jsdom has no editing commands. The page has something to undo and nothing to redo.
+const pageHistory = { undo: true, redo: false };
+document.queryCommandEnabled = (command: string) => pageHistory[command as keyof typeof pageHistory];
+
 const t = (key: string) => key;
 const rows = (target: Element | null) => appEditEntries(target, t, "windows");
 const states = (entries: MenuRow[]) =>
@@ -66,7 +70,7 @@ describe("appEditEntries", () => {
     const entries = rows(field);
     expect(states(entries)).toEqual([
       "appMenu.undo Ctrl+Z",
-      "appMenu.redo Ctrl+Y",
+      "appMenu.redo Ctrl+Y (off)",
       "edit.cut Ctrl+X",
       "edit.copy Ctrl+C",
       "edit.paste Ctrl+V",
@@ -76,13 +80,16 @@ describe("appEditEntries", () => {
     await Promise.resolve();
     expect(clipboard.written).toEqual(["hello"]);
 
-    // jsdom has no editing commands.
     const exec = vi.fn(() => true);
     document.execCommand = exec;
     field.blur();
     run(entries, "appMenu.undo");
     expect(document.activeElement).toBe(field);
     expect(exec).toHaveBeenCalledWith("undo");
+
+    pageHistory.undo = false;
+    expect(states(rows(field))[0]).toBe("appMenu.undo Ctrl+Z (off)");
+    pageHistory.undo = true;
   });
 
   it("gives Linux its redo key, and leaves a read-only field to copying", () => {

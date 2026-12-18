@@ -27,7 +27,8 @@ export function AppMenuButton() {
   const back = useHistory(canGoBack);
   const forward = useHistory(canGoForward);
   const offered = useOfferedUpdate();
-  const installing = useUpdate((st) => st.install !== null);
+  // installUpdate does nothing while a check runs.
+  const busy = useUpdate((st) => st.install !== null || st.checking);
   const menu = useMenu();
   // Read as the menu opens, from what had the focus: the menu takes it while open.
   const [edit, setEdit] = useState<MenuRow[]>([]);
@@ -84,8 +85,8 @@ export function AppMenuButton() {
       badge: offered !== null,
       entries: [
         offered
-          ? item("update", t("tray.update", { version: offered.version }), undefined, installing)
-          : item("check_updates", t("settings.about.check"), undefined, installing),
+          ? item("update", t("tray.update", { version: offered.version }), undefined, busy)
+          : item("check_updates", t("settings.about.check"), undefined, busy),
         item("report", t("settings.about.report")),
         SEPARATOR,
         item("about", t("appMenu.about")),

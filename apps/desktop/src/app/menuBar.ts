@@ -39,7 +39,7 @@ export interface MenuBarState {
   forward: boolean;
   /** The version a check found, which the update item installs. */
   update: string | null;
-  installing: boolean;
+  busy: boolean;
   sidebarShown: boolean;
   aiOpen: boolean;
 }
@@ -71,8 +71,8 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
           SEPARATOR,
           action("settings", t("sidebar.settings")),
           st.update
-            ? action("update", t("tray.update", { version: st.update }), st.unlocked && !st.installing)
-            : action("check_updates", t("settings.about.check"), st.unlocked && !st.installing),
+            ? action("update", t("tray.update", { version: st.update }), st.unlocked && !st.busy)
+            : action("check_updates", t("settings.about.check"), st.unlocked && !st.busy),
           action("lock", t("sidebar.lock")),
           SEPARATOR,
           standard("services", t("appMenu.services")),
@@ -163,15 +163,16 @@ export function useMenuBar() {
   const platform = useApp((st) => st.info.platform);
   const unlocked = useApp((st) => st.phase === "unlocked");
   const update = useOfferedUpdate()?.version ?? null;
-  const installing = useUpdate((st) => st.install !== null);
+  // installUpdate does nothing while a check runs.
+  const busy = useUpdate((st) => st.install !== null || st.checking);
   const sidebarShown = useSidebarShown();
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
   const { onHome, back, forward } = useMenuBarPlace();
   useEffect(() => {
     if (platform !== "macos") return;
-    const state = { unlocked, onHome, back, forward, update, installing, sidebarShown, aiOpen };
+    const state = { unlocked, onHome, back, forward, update, busy, sidebarShown, aiOpen };
     api.app_menu_set(menuBar(locale, state)).catch(() => {});
-  }, [platform, locale, unlocked, onHome, back, forward, update, installing, sidebarShown, aiOpen]);
+  }, [platform, locale, unlocked, onHome, back, forward, update, busy, sidebarShown, aiOpen]);
 
   // The backend has already brought the window back.
   useBackendEvent("app-menu://action", ({ action }) => {

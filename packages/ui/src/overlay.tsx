@@ -381,6 +381,7 @@ export function Menu({
         }
       } else if (highlighted?.kind === "submenu") {
         if (e.key === "ArrowRight" || e.key === "Enter") openSub(focus, true);
+        else if (e.key === "ArrowLeft") closeSub();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (highlighted?.kind !== "choice") return;
         const at = highlighted.options.findIndex((o) => o.value === highlighted.value);
@@ -427,6 +428,7 @@ export function Menu({
   const panel = submenu && (
     <div
       ref={subRef}
+      id={`${id}-sub`}
       role="menu"
       aria-labelledby={`${id}-${open}`}
       className={cx(o.menu, !subHasCheck && o.menuNoCheck, subHasIcon && o.menuIcons)}
@@ -462,6 +464,8 @@ export function Menu({
         role="menu"
         tabIndex={-1}
         aria-activedescendant={activeId}
+        // The submenu's rows count as the menu's own, so the highlight may point into them.
+        aria-owns={submenu ? `${id}-sub` : undefined}
         className={cx(o.menu, o.popIn, !hasCheck && o.menuNoCheck, hasIcon && o.menuIcons)}
         style={{ ...pos, minWidth }}
         // A press on an item leaves the focus on the menu.
@@ -513,6 +517,7 @@ export function Menu({
                 role="menuitem"
                 aria-haspopup="menu"
                 aria-expanded={open === i}
+                aria-controls={open === i ? `${id}-sub` : undefined}
                 className={cx(o.menuItem, focus === i && !inSub ? o.menuItemFocused : open === i && o.menuItemOpen)}
                 {...rowEvents(i)}
                 onClick={() => openSub(i, false)}

@@ -286,6 +286,18 @@ describe("Menu", () => {
       expect(menus()).toHaveLength(1);
     });
 
+    it("closes a submenu the pointer opened with ←, and owns its rows", () => {
+      render(<Bar onClose={() => {}} onSelect={() => {}} />);
+      move(undefined, row("File"));
+      const sub = menus()[1]!;
+      expect(menus()[0]!.getAttribute("aria-owns")).toBe(sub.id);
+      expect(row("File")!.getAttribute("aria-controls")).toBe(sub.id);
+      key("ArrowLeft");
+      expect(menus()).toHaveLength(1);
+      expect(active()).toBe("File");
+      expect(menus()[0]!.hasAttribute("aria-owns")).toBe(false);
+    });
+
     it("keeps the submenu while the pointer heads into it, and shows what it stops on", () => {
       vi.useFakeTimers();
       try {

@@ -22,9 +22,11 @@ export function appEditEntries(target: Element | null, t: (key: MessageKey) => s
       field?.focus();
       document.execCommand(command);
     };
+    // The page keeps one history for all its fields, as Ctrl+Z does.
+    const can = (command: "undo" | "redo") => editable && document.queryCommandEnabled(command);
     return [
-      { label: t("appMenu.undo"), hint: keys ? key("Z") : undefined, disabled: !editable, onSelect: run("undo") },
-      { label: t("appMenu.redo"), hint: keys ? redoKey : undefined, disabled: !editable, onSelect: run("redo") },
+      { label: t("appMenu.undo"), hint: keys ? key("Z") : undefined, disabled: !can("undo"), onSelect: run("undo") },
+      { label: t("appMenu.redo"), hint: keys ? redoKey : undefined, disabled: !can("redo"), onSelect: run("redo") },
       { kind: "separator" },
     ];
   };
