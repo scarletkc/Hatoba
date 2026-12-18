@@ -758,7 +758,7 @@ const WORD_RATE = 40;
 const LEAD = 0.75;
 const SNAP_CSS = `html{zoom:${Z}}
 *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}
-::-webkit-scrollbar{display:none}
+::-webkit-scrollbar-thumb{background:transparent!important}
 .promo-term{position:absolute;left:18px;top:14px;right:0;bottom:0;z-index:5;pointer-events:none;font:13px/19px "Cascadia Mono",Consolas,monospace;color:#d5d8de;white-space:pre}
 .promo-term .l{position:absolute;left:0;height:19px;border-radius:3px}
 .promo-term .k{position:absolute;left:0;top:0;height:19px;background:#d5d8de}
