@@ -48,7 +48,7 @@ export function GeneralPane() {
     setExporting(true);
     try {
       const name = `hatoba-backup-${dateStamp(new Date())}.hatoba`;
-      const path = await pickSavePath(name, { name: "Hatoba Backup", extension: "hatoba" });
+      const path = await pickSavePath(name, { name: "Hatoba Backup", extensions: ["hatoba"] });
       if (!path) return;
       await api.vault_export_backup(path);
       toast(t("settings.backup.done"), "success");

@@ -157,7 +157,7 @@ export async function exportConversation(id: string) {
     );
     const path = await pickSavePath(`${safeFileName(conversation.title, t("ai.export.fileName"))}.md`, {
       name: "Markdown",
-      extension: "md",
+      extensions: ["md"],
     });
     if (!path) return;
     await api.save_text_file(path, text);

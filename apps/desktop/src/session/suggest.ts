@@ -72,7 +72,8 @@ function cursorLine(buf: SuggestBuffer): { first: number; cursor: number; last: 
 export function textBeforeCursor(buf: SuggestBuffer): string {
   const { first, cursor } = cursorLine(buf);
   let text = "";
-  for (let y = first; y < cursor; y++) text += buf.getLine(y)?.translateToString(false) ?? "";
+  // Trimmed, as a wide character that doesn't fit and wraps leaves an empty cell behind.
+  for (let y = first; y < cursor; y++) text += buf.getLine(y)?.translateToString(true) ?? "";
   return text + (buf.getLine(cursor)?.translateToString(false, 0, buf.cursorX) ?? "");
 }
 
@@ -103,7 +104,7 @@ export function textAfterCursor(buf: SuggestBuffer): { text: string; suggested: 
       const chars = cell.getChars();
       if (chars !== "" && chars !== " " && !looksSuggested(cell)) suggested = false;
     }
-    text += line.translateToString(false, from);
+    text += line.translateToString(true, from);
   }
   text = text.trimEnd();
   return { text, suggested: text !== "" && suggested };

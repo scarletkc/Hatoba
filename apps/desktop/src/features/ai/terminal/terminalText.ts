@@ -23,8 +23,9 @@ function lineEndingAt(buf: BufferLike, last: number): { first: number; text: str
   let first = last;
   while (first > 0 && buf.getLine(first)?.isWrapped) first--;
   let text = "";
-  // Keep the spaces at a wrap point: they are part of the joined line.
-  for (let y = first; y <= last; y++) text += buf.getLine(y)?.translateToString(y === last) ?? "";
+  // Trimming keeps the spaces written at a wrap point, which are part of the joined line. It drops the
+  // empty cell a wide character leaves behind when it doesn't fit and wraps.
+  for (let y = first; y <= last; y++) text += buf.getLine(y)?.translateToString(true) ?? "";
   return { first, text: text.trimEnd() };
 }
 

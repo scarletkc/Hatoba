@@ -6,11 +6,11 @@ import { isTauri } from "@/ipc/api";
  */
 export async function pickSavePath(
   defaultName: string,
-  filter: { name: string; extension: string },
+  filter: { name: string; extensions: string[] },
 ): Promise<string | null> {
   if (!isTauri()) return defaultName;
   const { save } = await import("@tauri-apps/plugin-dialog");
-  return save({ defaultPath: defaultName, filters: [{ name: filter.name, extensions: [filter.extension] }] });
+  return save({ defaultPath: defaultName, filters: [filter] });
 }
 
 /**

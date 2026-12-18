@@ -23,6 +23,11 @@ describe("terminalText", () => {
     expect(terminalText(term)).toBe("one\ntwo\n\nabcdefghijklmno\nfive\n$\n");
   });
 
+  it("adds no space where a wide character wraps, and keeps one that was written there", async () => {
+    expect(terminalText(await terminal("123456789界"))).toBe("123456789界\n");
+    expect(terminalText(await terminal("123456789 界"))).toBe("123456789 界\n");
+  });
+
   it("puts a full-screen program's screen after the scrollback it covers", async () => {
     const term = await terminal("one\r\ntwo\r\nthree\r\n$ vim\x1b[?1049h\x1b[Hnotes");
     expect(terminalText(term)).toBe("one\ntwo\nthree\n$ vim\nnotes\n");

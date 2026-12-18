@@ -157,7 +157,7 @@ export function McpSection() {
 
   const exportServers = async () => {
     try {
-      const path = await pickSavePath("mcp-servers.json", { name: "JSON", extension: "json" });
+      const path = await pickSavePath("mcp-servers.json", { name: "JSON", extensions: ["json"] });
       if (!path) return;
       await api.save_text_file(path, await api.mcp_export());
       toast(t("aiSettings.mcp.exported"), "success", 4200);

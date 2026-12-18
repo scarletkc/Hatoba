@@ -21,7 +21,7 @@ export async function exportTerminalText(term: Terminal, title: string) {
   const now = new Date();
   const name = `${safeFileName(title, "terminal")}-${dateStamp(now)}-${timeStamp(now)}.txt`;
   try {
-    const path = await pickSavePath(name, { name: "Text", extension: "txt" });
+    const path = await pickSavePath(name, { name: "Text", extensions: ["txt", "log"] });
     if (!path) return;
     await api.save_text_file(path, text);
     toast(t("terminal.export.done"), "success");
