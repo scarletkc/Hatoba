@@ -3,23 +3,21 @@ import { Button, Icon, Tooltip } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, bugReportUrl } from "@/lib/github";
-import { useStarPrompt, useStarPromptDue } from "./star";
+import { useHasConnected, useStarPrompt, useStarPromptDue } from "./star";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
-import { useOfferedUpdate } from "./update";
 import s from "./StarPrompt.module.css";
 
 export function StarPrompt() {
   const t = useT();
   const info = useApp((st) => st.info);
-  const due = useStarPromptDue(useTabs((st) => st.connectedOnce));
+  const due = useStarPromptDue(useHasConnected());
   const home = useTabs((st) => st.active === "home");
-  const updateAvailable = useOfferedUpdate() !== null;
   useEffect(() => {
     void useStarPrompt.getState().load();
   }, []);
 
-  if (!home || updateAvailable || !due) return null;
+  if (!home || !due) return null;
   const { finish } = useStarPrompt.getState();
   const open = (url: string) => {
     finish();
