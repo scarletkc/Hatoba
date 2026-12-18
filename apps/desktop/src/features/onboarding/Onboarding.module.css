@@ -44,10 +44,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .logo {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .logo {
+  animation-duration: var(--motion-fade) !important;
 }
 
 /* The default button, focused as the window opens: no ring until the keyboard is used (Onboarding). */

@@ -86,8 +86,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .page {
-    animation-duration: var(--motion-page) !important;
-  }
+:root[data-motion="reduce"] .page {
+  animation-duration: var(--motion-page) !important;
 }
