@@ -758,7 +758,7 @@ const WORD_RATE = 40;
 const LEAD = 0.75;
 const SNAP_CSS = `html{zoom:${Z}}
 *,*::before,*::after{transition:none!important;animation:none!important;caret-color:transparent!important}
-::-webkit-scrollbar{display:none}
+::-webkit-scrollbar-thumb{background:transparent!important}
 .promo-term{position:absolute;left:18px;top:14px;right:0;bottom:0;z-index:5;pointer-events:none;font:13px/19px "Cascadia Mono",Consolas,monospace;color:#d5d8de;white-space:pre}
 .promo-term .l{position:absolute;left:0;height:19px;border-radius:3px}
 .promo-term .k{position:absolute;left:0;top:0;height:19px;background:#d5d8de}
@@ -928,7 +928,10 @@ const app = (() => {
     {
       const doc = S.hosts.doc;
       const rows = all(one(doc, "rows"), "row").filter((r) => r.parentElement === one(doc, "rows"));
-      const selClass = [...rows[0].classList].find((c) => /^_rowSel_/.test(c));
+      // No row is selected until a search selects the first match: take the class from the style sheet.
+      const mod = [...rows[0].classList].find((c) => /^_row_/.test(c)).split("_")[2];
+      const css = [...doc.querySelectorAll("style")].map((e) => e.textContent).join("");
+      const selClass = css.match(new RegExp(`_rowSel_${mod}_\\d+`))[0];
       const names = rows.map((r) => one(r, "name").textContent.trim());
       const count = one(doc, "pageCount");
       H.hosts = {
@@ -941,7 +944,11 @@ const app = (() => {
         first: rows[0],
       };
     }
-    H.tab = one(S.term.doc, "tabActive");
+    H.tab = one(one(S.term.doc, "sessions"), "selected");
+    // Every snapshot of the session reads the host's usage at its own moment. Keep the terminal's.
+    const stats = one(S.term.doc, "statsText").innerHTML;
+    for (const name of ["sftp", "ai-empty", ...STAGES.map((s) => s[0])])
+      one(S[name].doc, "statsText").innerHTML = stats;
     H.termRect = rectOf(S.term, one(S.term.doc, "term"), W1);
     {
       const doc = S.sftp.doc;
@@ -1233,7 +1240,7 @@ const app = (() => {
         row.e.style.overflow = "hidden";
       });
       const picked = t >= T_PICK;
-      h.first.classList.toggle(h.selClass, !picked);
+      h.first.classList.toggle(h.selClass, t >= T_FILTER && !picked);
       h.prod.classList.toggle(h.selClass, picked);
     }
     if (shown(expander, t >= T_TERM && t < T_TERM + 0.6)) {
