@@ -113,6 +113,7 @@ export const useApp = create<AppState>((set, get) => ({
     local_user: "",
     device_name: "",
     package_manager: null,
+    installs_on_quit: false,
     zoom: null,
   },
   floating: false,

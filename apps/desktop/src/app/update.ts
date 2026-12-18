@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
-import type { AppError, AvailableUpdate, UpdateCheck, UpdateProgress } from "@/ipc/types";
+import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { useApp } from "./store";
 
 const RECHECK_MS = 24 * 60 * 60 * 1000;
@@ -15,11 +15,24 @@ interface UpdateState {
   result: UpdateCheck | null;
   checkedAt: number | null;
   error: AppError | null;
+  /** A download for later counts too. */
   install: UpdateProgress | { kind: "starting" } | null;
   installError: AppError | null;
+  /** The version that is downloaded and installs when the user quits. */
+  waiting: string | null;
   /** A call while a check is running joins that check. */
   check(): Promise<void>;
   installUpdate(): Promise<void>;
+  /**
+   * Downloads the release a check found, unless the user installs updates by hand. Nobody asked for
+   * this download, so a failure only leaves the button to install it; the next check tries again.
+   */
+  downloadForQuit(): Promise<void>;
+}
+
+/** Whether Hatoba downloads a newer release by itself and installs it when the user quits. */
+export function installsOnQuit({ info, prefs }: { info: AppInfo; prefs: LocalPrefs }): boolean {
+  return info.installs_on_quit && prefs.auto_update_check && prefs.auto_update_install;
 }
 
 let running: Promise<void> | null = null;
@@ -31,17 +44,20 @@ export const useUpdate = create<UpdateState>((set, get) => ({
   error: null,
   install: null,
   installError: null,
+  waiting: null,
   check: () => {
     running ??= (async () => {
       set({ checking: true, error: null, installError: null });
       try {
-        set({ result: await api.update_check(), checkedAt: Date.now() });
+        // The backend may have dropped a download that this answer replaces, so it's asked again.
+        set({ result: await api.update_check(), checkedAt: Date.now(), waiting: null });
       } catch (e) {
         set({ error: toAppError(e) });
       } finally {
         set({ checking: false });
         running = null;
       }
+      if (!get().error) void get().downloadForQuit();
     })();
     return running;
   },
@@ -56,31 +72,47 @@ export const useUpdate = create<UpdateState>((set, get) => ({
       set({ install: null });
     }
   },
+  downloadForQuit: async () => {
+    const { result, checking, install, waiting } = get();
+    const version = result?.update?.version;
+    // A check that is running may find a newer release, and downloads what it finds.
+    if (!version || version === waiting || checking || install || !installsOnQuit(useApp.getState())) return;
+    set({ install: { kind: "starting" } });
+    try {
+      await api.update_download((install) => set({ install }));
+      set({ waiting: version });
+    } catch (e) {
+      console.warn("update not downloaded", e);
+    } finally {
+      set({ install: null });
+    }
+  },
 }));
 
-/** Settings → About, and there the confirmation to install the release that a check found. */
+/**
+ * Settings → About, and there the confirmation to install the release that a check found. For a copy
+ * that a package manager installed, About says how to update it.
+ */
 export function offerInstall() {
   const app = useApp.getState();
   const update = useUpdate.getState().result?.update;
   if (app.phase !== "unlocked" || !update) return;
   app.openSettings(true, "about");
+  if (app.info.package_manager) return;
   void import("@/features/settings/AboutPane")
     .then(({ confirmInstall }) => confirmInstall(t, update))
     .catch((e: unknown) => console.error("update confirmation failed", e));
 }
 
-/** A copy that a package manager installed offers none: the package manager updates it. */
 export function useOfferedUpdate(): AvailableUpdate | null {
-  const update = useUpdate((s) => s.result?.update ?? null);
-  const managed = useApp((st) => st.info.package_manager !== null);
-  return managed ? null : update;
+  return useUpdate((s) => s.result?.update ?? null);
 }
 
 let started = false;
 
 /**
  * Checks again 24 hours after the last check that succeeded for as long as Hatoba runs, hidden in the
- * tray too. Never when a package manager installed Hatoba.
+ * tray too.
  */
 export function startAutoCheck() {
   if (started) return;
@@ -91,15 +123,19 @@ export function startAutoCheck() {
 }
 
 function autoCheck() {
-  const { prefs, info } = useApp.getState();
-  if (!prefs.auto_update_check || info.package_manager) return;
+  if (!useApp.getState().prefs.auto_update_check) return;
   const { checkedAt, install } = useUpdate.getState();
   if (install) return;
   if (checkedAt === null || Date.now() - checkedAt >= RECHECK_MS) void useUpdate.getState().check();
 }
 
 export function useAutoUpdateCheck(unlocked: boolean) {
+  const onQuit = useApp(installsOnQuit);
   useEffect(() => {
     if (unlocked) startAutoCheck();
   }, [unlocked]);
+  // Turned on after a check found a release.
+  useEffect(() => {
+    if (unlocked && onQuit) void useUpdate.getState().downloadForQuit();
+  }, [unlocked, onQuit]);
 }

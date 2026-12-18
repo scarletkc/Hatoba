@@ -12,7 +12,7 @@ const backend = vi.hoisted(() => ({
 
 const app = vi.hoisted(() => ({
   phase: "unlocked",
-  info: { package_manager: null as PackageManager | null },
+  info: { package_manager: null as PackageManager | null, installs_on_quit: false },
   prefs: { close_action: "ask" } as Partial<LocalPrefs>,
   saved: [] as Partial<LocalPrefs>[],
   setPrefs: async (prefs: Partial<LocalPrefs>) => {
@@ -174,19 +174,23 @@ describe("useTrayMenu", () => {
     expect(backend.menus.at(-1)).toMatchObject({ update: null });
   });
 
-  it("offers no update when a package manager installed Hatoba", async () => {
-    app.info.package_manager = "scoop";
-    useUpdate.setState({ result: found("0.2.0") });
-    await render(<Menu />);
-    expect(backend.menus.at(-1)).toMatchObject({ update: null });
-  });
-
   it("opens Settings → About and installs when the update item is clicked", async () => {
     useUpdate.setState({ result: found("0.2.0") });
     await render(<Menu />);
     await act(async () => backend.trayUpdate!());
     // The confirmation's code loads with the settings window.
     await vi.waitFor(() => expect(backend.calls).toEqual(["settings:true:about", "install"]));
+  });
+
+  it("only opens Settings → About when a package manager installed Hatoba", async () => {
+    app.info.package_manager = "scoop";
+    useUpdate.setState({ result: found("0.2.0") });
+    await render(<Menu />);
+    expect(backend.menus.at(-1)).toMatchObject({ update: "Update to v0.2.0", can_update: true });
+    await act(async () => backend.trayUpdate!());
+    await import("@/features/settings/AboutPane");
+    await act(async () => {});
+    expect(backend.calls).toEqual(["settings:true:about"]);
   });
 
   it("ignores the update item while the vault is locked", async () => {

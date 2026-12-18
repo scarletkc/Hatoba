@@ -65,6 +65,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app::save_text_file,
             app::activity_ping,
             app::update_check,
+            app::update_download,
             app::update_install,
             cli::launch_take,
             cli::cli_command_get,
@@ -461,6 +462,11 @@ pub fn run() {
                 platform::window::reopen_main(app);
                 let _ = tauri_specta::Event::emit(&dto::RemoteEditQuitEvent, app);
             }
+            tauri::RunEvent::ExitRequested { code, .. } => {
+                if let Some(state) = app.try_state::<state::AppState>() {
+                    state.updates.exit_requested(code);
+                }
+            }
             tauri::RunEvent::Exit => {
                 if let Some(state) = app.try_state::<state::AppState>() {
                     tauri::async_runtime::block_on(state.mcp.shutdown());
@@ -472,6 +478,7 @@ pub fn run() {
                     }
                     state.edits.shutdown();
                 }
+                update::install_on_quit(app);
             }
             // macOS: a Dock click shows the window again. Every click counts, including one while
             // the window still leaves fullscreen and is visible, so it cancels a pending hide;

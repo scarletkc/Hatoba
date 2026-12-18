@@ -128,6 +128,9 @@ pub struct LocalPrefs {
     /// Check GitHub for a newer release once after the first unlock of each launch.
     /// On by default; the request carries no identifier.
     pub auto_update_check: bool,
+    /// Download the release a check finds and install it when the user quits. Counts only while
+    /// `auto_update_check` is on.
+    pub auto_update_install: bool,
     /// The permission mode new conversations start in on this device.
     pub ai_permission_mode: AiPermissionMode,
     /// The user confirmed the first switch to bypass on this device.
@@ -188,6 +191,7 @@ impl Default for LocalPrefs {
             ui_zoom: 100,
             host_probe: true,
             auto_update_check: true,
+            auto_update_install: true,
             ai_permission_mode: AiPermissionMode::Manual,
             ai_bypass_confirmed: false,
             ai_notifications: true,

@@ -3,8 +3,12 @@
 //! tauri.conf.json. A stable version reads `latest.json` from the endpoint there, which is the
 //! latest stable release; a prerelease version reads it from the newest release, prereleases
 //! included. A copy that a package manager installed leaves updates to it.
+//!
+//! The update a check found can also wait on disk and install when the user quits. Nothing protects
+//! those files, so what they hold installs only after the same signature check, against the key in
+//! tauri.conf.json, that a download passes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, Once};
 use std::time::{Duration, Instant};
@@ -12,12 +16,13 @@ use std::time::{Duration, Instant};
 use hatoba_core::version::Version;
 use serde::Deserialize;
 use tauri::ipc::Channel;
+use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_updater::{Error as UpdaterError, Update, Updater, UpdaterExt};
 
 use crate::dto::{AvailableUpdate, PackageManager, UpdateCheck, UpdateProgress};
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::state::{AppState, MutexExt};
+use crate::state::{AppState, MutexExt, blocking};
 
 const RELEASE_PAGE: &str = "https://github.com/scarletkc/Hatoba/releases/tag/v";
 const GITHUB: Releases<'static> = Releases {
@@ -35,16 +40,60 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 /// resource folder: beside `Hatoba.exe` on Windows, `/usr/lib/Hatoba` on Linux. Scoop's manifest
 /// writes `scoop`, as it does for other Tauri apps, and the AUR package `aur`.
 const PACKAGE_MANAGER_MARKER: &str = "managed-by-package-manager";
+/// The update that waits for the user to quit, in the app's cache folder.
+const WAITING_DIR: &str = "update";
+/// The release's `latest.json`.
+const WAITING_MANIFEST: &str = "latest.json";
+const WAITING_PACKAGE: &str = "package";
 
 #[derive(Default)]
 pub struct Updates {
     found: Mutex<Option<Update>>,
-    installing: AtomicBool,
+    busy: AtomicBool,
+    exit: Mutex<ExitRequest>,
 }
 
 impl Updates {
     fn found(&self) -> MutexGuard<'_, Option<Update>> {
         self.found.lock_unpoisoned()
+    }
+
+    fn to_install(&self) -> AppResult<Update> {
+        self.found()
+            .clone()
+            .ok_or_else(|| AppError::not_found("update"))
+    }
+
+    /// `code` is the one of the `ExitRequested` event that was let through.
+    pub fn exit_requested(&self, code: Option<i32>) {
+        *self.exit.lock_unpoisoned() = if code == Some(tauri::RESTART_EXIT_CODE) {
+            ExitRequest::Restart
+        } else {
+            ExitRequest::Quit
+        };
+    }
+}
+
+/// What asked the app to exit. Tauri sends no request when the system ends the app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum ExitRequest {
+    #[default]
+    None,
+    Quit,
+    Restart,
+}
+
+impl ExitRequest {
+    /// Windows shutting down or logging off would end the installer halfway, and another installer
+    /// that closes Hatoba is installing already. Neither asks first. On macOS quitting doesn't ask
+    /// either, so a log-off there looks the same; the updater puts the new app in place in one last
+    /// step, which a log-off can't split.
+    fn installs(self, macos: bool) -> bool {
+        match self {
+            Self::Quit => true,
+            Self::Restart => false,
+            Self::None => macos,
+        }
     }
 }
 
@@ -55,8 +104,19 @@ struct Releases<'a> {
     downloads: &'a str,
 }
 
-pub async fn check<R: Runtime>(app: &AppHandle<R>, updates: &Updates) -> AppResult<UpdateCheck> {
-    check_with(app, updates, &GITHUB, before_exit(app)).await
+pub async fn check(app: &AppHandle, updates: &Updates) -> AppResult<UpdateCheck> {
+    let check = check_with(app, updates, &GITHUB, before_exit(app)).await?;
+    // Only the newest release installs on quit: not one that was withdrawn or has a successor.
+    let found = updates.found().as_ref().map(|u| u.raw_json.clone());
+    let dir = waiting_dir(app)?;
+    blocking(move || {
+        if waiting_manifest(&dir) != found {
+            forget(&dir);
+        }
+        Ok(())
+    })
+    .await?;
+    Ok(check)
 }
 
 /// Runs when the installer is about to start and Hatoba to exit: on Windows, after the download
@@ -114,16 +174,17 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
         ));
     }
     let state = app.state::<AppState>();
-    let update = state
-        .updates
-        .found()
-        .clone()
-        .ok_or_else(|| AppError::not_found("update"))?;
-    let _installing = Installing::start(&state.updates.installing)?;
-    let bytes = download(&update, |p| {
-        let _ = progress.send(p);
-    })
-    .await?;
+    let update = state.updates.to_install()?;
+    let _busy = Busy::start(&state.updates.busy)?;
+    let bytes = match waiting_package(waiting_dir(app)?, update.clone()).await? {
+        Some(bytes) => bytes,
+        None => {
+            download(&update, |p| {
+                let _ = progress.send(p);
+            })
+            .await?
+        }
+    };
     let _ = progress.send(UpdateProgress::Installing);
     tracing::info!("installing Hatoba {}", update.version);
     let data_dir = app
@@ -142,6 +203,168 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
     // Windows never gets here: the updater exits once the installer starts. Elsewhere the new
     // version is in place and runs after a restart.
     app.restart()
+}
+
+/// Whether this copy can install an update without asking for anything. A deb package needs an
+/// administrator's password, as does an app in a folder the user can't change. A build that no
+/// bundler packaged is a development one.
+pub fn installs_on_quit<R: Runtime>(app: &AppHandle<R>) -> bool {
+    if tauri::is_dev() || package_manager(app).is_some() {
+        return false;
+    }
+    match tauri::utils::platform::bundle_type() {
+        Some(BundleType::Nsis) => true,
+        #[cfg(target_os = "linux")]
+        Some(BundleType::AppImage) => app
+            .env()
+            .appimage
+            .is_some_and(|image| Path::new(&image).parent().is_some_and(writable)),
+        #[cfg(target_os = "macos")]
+        Some(BundleType::App) => std::env::current_exe().is_ok_and(|exe| {
+            // Hatoba.app/Contents/MacOS/Hatoba
+            exe.ancestors().nth(3).is_some_and(|bundle| {
+                bundle.extension().is_some_and(|ext| ext == "app")
+                    && writable(bundle)
+                    && bundle.parent().is_some_and(writable)
+            })
+        }),
+        _ => false,
+    }
+}
+
+#[cfg(unix)]
+fn writable(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: the path is a NUL-terminated string that outlives the call.
+    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+}
+
+/// Downloads the update a check found, to install it when the user quits.
+pub async fn download_for_quit(
+    app: &AppHandle,
+    progress: &Channel<UpdateProgress>,
+) -> AppResult<()> {
+    if !installs_on_quit(app) {
+        return Err(AppError::internal("this copy can't install on quit"));
+    }
+    let state = app.state::<AppState>();
+    let update = state.updates.to_install()?;
+    let _busy = Busy::start(&state.updates.busy)?;
+    let dir = waiting_dir(app)?;
+    if waiting_package(dir.clone(), update.clone())
+        .await?
+        .is_some()
+    {
+        return Ok(());
+    }
+    let bytes = download(&update, |p| {
+        let _ = progress.send(p);
+    })
+    .await
+    .inspect_err(|e| tracing::warn!("Hatoba {} not downloaded: {}", update.version, e.detail))?;
+    blocking(move || Ok(keep(&dir, &update.raw_json, &bytes)?)).await
+}
+
+/// Installs the update that waits for it, at the end of `RunEvent::Exit`. Hatoba does not open
+/// again, and on Windows this doesn't return.
+pub fn install_on_quit(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let exit = *state.updates.exit.lock_unpoisoned();
+    if !exit.installs(cfg!(target_os = "macos")) || !installs_on_quit(app) {
+        return;
+    }
+    // Quitting doesn't wait for an install the user started.
+    let Ok(_busy) = Busy::start(&state.updates.busy) else {
+        return;
+    };
+    let wanted = crate::prefs::read(&state.vault())
+        .is_ok_and(|prefs| prefs.auto_update_check && prefs.auto_update_install);
+    if !wanted {
+        return;
+    }
+    let Ok(dir) = waiting_dir(app) else {
+        return;
+    };
+    if let Err(e) = install_waiting(app, &dir) {
+        tracing::warn!("update not installed on quit: {}", e.detail);
+    }
+}
+
+fn install_waiting(app: &AppHandle, dir: &Path) -> AppResult<()> {
+    let Some(manifest) = waiting_manifest(dir) else {
+        return Ok(());
+    };
+    let Some(update) = quit_updater(app)?
+        .restore_update(manifest)
+        .map_err(classify)?
+    else {
+        // This launch is the version that was waiting, or a later one.
+        forget(dir);
+        return Ok(());
+    };
+    let bytes = std::fs::read(dir.join(WAITING_PACKAGE))?;
+    tracing::info!("installing Hatoba {} on quit", update.version);
+    // Unpacking takes a moment, in which a window would only hang.
+    if let Some(window) = app.get_webview_window(crate::platform::window::MAIN) {
+        let _ = window.hide();
+    }
+    update.install(bytes).map_err(classify)
+}
+
+fn quit_updater<R: Runtime>(app: &AppHandle<R>) -> AppResult<Updater> {
+    let handle = app.clone();
+    app.updater_builder()
+        .on_before_exit(move || handle.cleanup_before_exit())
+        .restart_after_install(false)
+        // The install mode in tauri.conf.json shows the installer's progress.
+        .installer_arg("/S")
+        .build()
+        .map_err(classify)
+}
+
+fn waiting_dir<R: Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
+    app.path()
+        .app_cache_dir()
+        .map(|dir| dir.join(WAITING_DIR))
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+fn keep(dir: &Path, manifest: &serde_json::Value, package: &[u8]) -> std::io::Result<()> {
+    forget(dir);
+    std::fs::create_dir_all(dir)?;
+    std::fs::write(dir.join(WAITING_PACKAGE), package)?;
+    // Last, since a package without it doesn't count.
+    std::fs::write(dir.join(WAITING_MANIFEST), manifest.to_string())
+}
+
+fn forget(dir: &Path) {
+    if let Err(e) = std::fs::remove_dir_all(dir)
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!("a downloaded update was not deleted: {e}");
+    }
+}
+
+fn waiting_manifest(dir: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&std::fs::read(dir.join(WAITING_MANIFEST)).ok()?).ok()
+}
+
+/// The package that waits, if it is this update's.
+async fn waiting_package(dir: PathBuf, update: Update) -> AppResult<Option<Vec<u8>>> {
+    blocking(move || {
+        if waiting_manifest(&dir).as_ref() != Some(&update.raw_json) {
+            return Ok(None);
+        }
+        let package = std::fs::read(dir.join(WAITING_PACKAGE)).ok();
+        Ok(package.filter(|bytes| update.verify(bytes).is_ok()))
+    })
+    .await
 }
 
 pub fn package_manager<R: Runtime>(app: &AppHandle<R>) -> Option<PackageManager> {
@@ -227,18 +450,20 @@ async fn download(update: &Update, report: impl Fn(UpdateProgress)) -> AppResult
         .map_err(classify)
 }
 
-struct Installing<'a>(&'a AtomicBool);
+struct Busy<'a>(&'a AtomicBool);
 
-impl<'a> Installing<'a> {
+impl<'a> Busy<'a> {
     fn start(flag: &'a AtomicBool) -> AppResult<Self> {
         if flag.swap(true, Ordering::AcqRel) {
-            return Err(AppError::internal("an update is already being installed"));
+            return Err(AppError::internal(
+                "an update is already being downloaded or installed",
+            ));
         }
         Ok(Self(flag))
     }
 }
 
-impl Drop for Installing<'_> {
+impl Drop for Busy<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::Release);
     }
@@ -450,8 +675,11 @@ mod tests {
     }
 
     async fn check_at(server: &MockServer, updates: &Updates) -> AppResult<UpdateCheck> {
-        let app = app(&format!("{}/latest.json", server.uri()));
-        check(app.handle(), updates).await
+        check_endpoint(&format!("{}/latest.json", server.uri()), updates).await
+    }
+
+    async fn check_endpoint(endpoint: &str, updates: &Updates) -> AppResult<UpdateCheck> {
+        check_with(app(endpoint).handle(), updates, &GITHUB, || {}).await
     }
 
     #[cfg(windows)]
@@ -641,7 +869,7 @@ mod tests {
             .unwrap()
             .port();
         let endpoint = format!("http://127.0.0.1:{port}/latest.json");
-        let err = check(app(&endpoint).handle(), &Updates::default())
+        let err = check_endpoint(&endpoint, &Updates::default())
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::SyncOffline);
@@ -687,12 +915,95 @@ mod tests {
     }
 
     #[test]
-    fn one_install_at_a_time() {
+    fn one_download_or_install_at_a_time() {
         let flag = AtomicBool::new(false);
-        let first = Installing::start(&flag).unwrap();
-        assert!(Installing::start(&flag).is_err());
+        let first = Busy::start(&flag).unwrap();
+        assert!(Busy::start(&flag).is_err());
         drop(first);
-        assert!(Installing::start(&flag).is_ok());
+        assert!(Busy::start(&flag).is_ok());
+    }
+
+    #[test]
+    fn only_quitting_installs_the_update_that_waits() {
+        let installs = |codes: &[Option<i32>], macos| {
+            let updates = Updates::default();
+            for code in codes {
+                updates.exit_requested(*code);
+            }
+            let exit = *updates.exit.lock().unwrap();
+            exit.installs(macos)
+        };
+        for macos in [false, true] {
+            // The tray's Quit, and the last window closing.
+            assert!(installs(&[Some(0)], macos));
+            assert!(installs(&[None], macos));
+            // The restart into an update that is installed already.
+            assert!(!installs(&[Some(tauri::RESTART_EXIT_CODE)], macos));
+        }
+        // Windows shutting down, or an installer closing Hatoba.
+        assert!(!installs(&[], false));
+        // Quit in the macOS menu bar.
+        assert!(installs(&[], true));
+    }
+
+    #[tokio::test]
+    async fn the_package_that_waits_is_checked_again() {
+        let server = MockServer::start().await;
+        let latest = manifest(&server, "0.2.0");
+        serve(
+            &server,
+            ResponseTemplate::new(200).set_body_json(latest.clone()),
+            INSTALLER,
+        )
+        .await;
+        let updates = Updates::default();
+        check_at(&server, &updates).await.unwrap();
+        let update = updates.to_install().unwrap();
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join(WAITING_DIR);
+        let waiting = || waiting_package(dir.clone(), update.clone());
+
+        assert_eq!(waiting().await.unwrap(), None);
+        keep(&dir, &update.raw_json, INSTALLER).unwrap();
+        assert_eq!(waiting().await.unwrap().as_deref(), Some(INSTALLER));
+
+        // Another program changed it, or the disk did.
+        std::fs::write(dir.join(WAITING_PACKAGE), b"tampered installer").unwrap();
+        assert_eq!(waiting().await.unwrap(), None);
+
+        // Another release's package, or one not written to the end.
+        let other = manifest(&server, "0.3.0");
+        keep(&dir, &other, INSTALLER).unwrap();
+        assert_eq!(waiting().await.unwrap(), None);
+        keep(&dir, &update.raw_json, INSTALLER).unwrap();
+        std::fs::remove_file(dir.join(WAITING_MANIFEST)).unwrap();
+        assert_eq!(waiting().await.unwrap(), None);
+
+        forget(&dir);
+        assert!(!dir.exists());
+    }
+
+    #[tokio::test]
+    async fn what_is_read_back_on_quit_installs_only_as_the_signed_newer_version() {
+        let server = MockServer::start().await;
+        let restore = |version: &str, manifest: Value| {
+            quit_updater(app_at(version, &format!("{}/latest.json", server.uri())).handle())
+                .unwrap()
+                .restore_update(manifest)
+                .unwrap()
+        };
+        let update = restore("0.1.0", manifest(&server, "0.2.0")).unwrap();
+        assert!(update.verify(INSTALLER).is_ok());
+
+        // The next launch is that version.
+        assert!(restore("0.2.0", manifest(&server, "0.2.0")).is_none());
+
+        // A changed manifest can't pass an older package off as a newer one, nor another program.
+        let update = restore("0.2.0", manifest(&server, "0.3.0")).unwrap();
+        for package in [INSTALLER, b"tampered installer"] {
+            let err = update.install(package).map_err(classify).unwrap_err();
+            assert_eq!(err.code, ErrorCode::UpdateSignature);
+        }
     }
 
     async fn list_releases(server: &MockServer, releases: Value) {
