@@ -34,33 +34,20 @@ python packaging/microsoft-store/render.py
 
 It needs Playwright's Chromium and `pnpm install`, like the social preview in [`scripts/media`](../../scripts/media/README.md), which also makes the screenshots.
 
-## Update the Store
+## Check an edit
 
-Each stable release brings the Store's listing to these files, and so does a run of the Microsoft Store workflow by hand between releases: [Microsoft Store](../../docs/releasing.md#microsoft-store) describes both. [`submit.py`](submit.py) does it through the Store's submission API: it compares the draft submission with the text and images here, writes what differs, and submits the draft. Its tests run with those of `build.py`, below.
-
-## Import into Partner Center
-
-A submission made by hand, as the first one is, imports the listings from a folder that `build.py` builds. It needs only Python 3:
+[`build.py`](build.py) reads the text and images as a release does and says what is wrong with them. It needs only Python 3:
 
 ```sh
 python packaging/microsoft-store/build.py
 ```
 
-It writes `out/HatobaStore` next to itself, which Git ignores:
+It fails when a field is missing, holds other Markdown, is longer than the Store takes, or has more items than the Store takes, or when an image is missing, damaged, or a size the Store doesn't take. CI runs it on these files, along with the tests of both scripts:
 
-```text
-HatobaStore/
-├── Hatoba.csv            every field of the four listings
-├── box-art.png
-├── poster-art.png
-├── en-ai-assistant.png   and the other three screenshots, in the order above
-├── zh-CN-ai-assistant.png
-├── zh-TW-ai-assistant.png
-└── ja-ai-assistant.png
+```sh
+python -m unittest discover -s packaging/microsoft-store
 ```
 
-It writes nothing when a field is missing, holds other Markdown, is longer than the Store takes, or has more items than the listing has fields for, or when an image is missing, damaged, or a size the Store doesn't take. It replaces the folder only once the new one is complete, and only when the folder holds nothing but an earlier build: a `Hatoba.csv` and the images it names. `--check` checks without writing, and `python -m unittest discover -s packaging/microsoft-store` runs its tests, as CI does.
+## Update the Store
 
-In Partner Center, open the Store listing page of Hatoba's submission, choose **Import listing**, and upload the `HatobaStore` folder. Check each language's listing before you submit.
-
-`Hatoba.csv` follows [`template.csv`](template.csv), an empty listing exported with **Export listing**, field for field. Partner Center names its language columns in the language of its own interface, Chinese here, and `build.py` knows only those names: to import from another interface language, export a new template and add its column names to `COLUMNS`.
+Each stable release brings the Store's listing to these files, and so does a run of the Microsoft Store workflow by hand between releases: [Microsoft Store](../../docs/releasing.md#microsoft-store) describes both. [`submit.py`](submit.py) does it through the Store's submission API: it compares the draft submission with the text and images here, writes what differs, and submits the draft.
