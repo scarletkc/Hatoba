@@ -6,7 +6,7 @@ use hatoba_core::model::{
     MAX_HOST_ENV_VARS, MAX_ITEM_PLAINTEXT_BYTES, Proxy, ProxyKind, check_env_var, new_id,
 };
 use hatoba_core::vault::Vault;
-use hatoba_ssh::ParsedKey;
+use hatoba_ssh::{KeyError, ParsedKey};
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
@@ -115,8 +115,9 @@ pub async fn hosts_import_preview(
 
 /// It imports as keys only the unencrypted key files in `key_files`, the ones the preview listed
 /// and the user confirmed. A host whose key file is not among them (the sessions or the files
-/// changed after the preview) asks how to sign in, with a warning. With no `key_files`, no private
-/// key file is read.
+/// changed after the preview) asks how to sign in, with a warning. A host whose key is on a
+/// hardware security key signs in with the SSH agent, with a warning too. With no `key_files`, no
+/// private key file is read.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_import(
@@ -166,7 +167,15 @@ fn identity_path(entry: &Entry, held: &KeyFiles) -> Option<String> {
 
 type KeyFiles = HashMap<String, Zeroizing<Vec<u8>>>;
 
-type Identities = HashMap<String, Result<ParsedKey, String>>;
+type Identities = HashMap<String, Identity>;
+
+enum Identity {
+    Key(ParsedKey),
+    /// On a hardware security key, which only an SSH agent can sign with.
+    SecurityKey,
+    /// Not imported, for this reason.
+    Skipped(String),
+}
 
 struct Prepared {
     chosen: Vec<(Entry, Option<String>)>,
@@ -210,7 +219,7 @@ fn prepare_import(
             let identity = if confirmed.contains(path) {
                 read_identity(path, held.get(path))
             } else {
-                Err(format!(
+                Identity::Skipped(format!(
                     "{path} was not among the confirmed key files and was not imported"
                 ))
             };
@@ -541,12 +550,18 @@ fn import_hosts(v: &mut Vault, prepared: Prepared) -> AppResult<ImportResult> {
                 None if entry.agent => HostAuth::Agent,
                 None => HostAuth::Ask,
                 Some((path, slot)) => match slot {
-                    Ok(parsed) => {
+                    Identity::Key(parsed) => {
                         let (key_id, fresh) = stage.stage_identity(&path, parsed);
                         result.keys_imported += u32::from(fresh);
                         HostAuth::Key { key_id }
                     }
-                    Err(reason) => {
+                    Identity::SecurityKey => {
+                        result.warnings.push(format!(
+                            "{name}: {path} is on a hardware security key; add it to the SSH agent, which the host signs in with"
+                        ));
+                        HostAuth::Agent
+                    }
+                    Identity::Skipped(reason) => {
                         result.warnings.push(format!("{name}: {reason}"));
                         HostAuth::Ask
                     }
@@ -720,18 +735,23 @@ fn import_env(name: &str, set_env: &[(String, String)], warnings: &mut Vec<Strin
 }
 
 /// Passphrase-protected keys are left to the Keys page.
-fn read_identity(path: &str, held: Option<&Zeroizing<Vec<u8>>>) -> Result<ParsedKey, String> {
+fn read_identity(path: &str, held: Option<&Zeroizing<Vec<u8>>>) -> Identity {
     let text = match held {
         Some(bytes) => crate::commands::keys::key_file_text(bytes.clone()),
         None => crate::commands::keys::read_key_file(Path::new(path)),
+    };
+    let text = match text {
+        Ok(text) => text,
+        Err(e) => return Identity::Skipped(format!("can't read {path}: {}", e.detail)),
+    };
+    match hatoba_ssh::parse_private_key(&text, None) {
+        Ok(parsed) => Identity::Key(parsed),
+        Err(KeyError::SecurityKey) => Identity::SecurityKey,
+        Err(KeyError::PassphraseRequired) => Identity::Skipped(format!(
+            "{path} is passphrase-protected; import it from the Keys page"
+        )),
+        Err(other) => Identity::Skipped(format!("{path}: {other}")),
     }
-    .map_err(|e| format!("can't read {path}: {}", e.detail))?;
-    hatoba_ssh::parse_private_key(&text, None).map_err(|e| match e {
-        hatoba_ssh::KeyError::PassphraseRequired => {
-            format!("{path} is passphrase-protected; import it from the Keys page")
-        }
-        other => format!("{path}: {other}"),
-    })
 }
 
 #[cfg(test)]
@@ -845,7 +865,9 @@ mod tests {
         let (shared, shared_fp) = dir.key("id_shared", None);
         let (existing, existing_fp) = dir.key("id_existing", None);
         let mut v = vault();
-        let parsed = read_identity(&existing, None).unwrap();
+        let Identity::Key(parsed) = read_identity(&existing, None) else {
+            panic!("the key file is readable");
+        };
         v.put(
             None,
             Item::Key(SshKey {
@@ -978,6 +1000,37 @@ mod tests {
             assert!(matches!(auth_of(&v, alias), HostAuth::Ask), "{alias}");
         }
         assert!(v.keys().is_empty());
+    }
+
+    #[test]
+    fn hosts_with_a_key_on_a_security_key_use_the_agent() {
+        let dir = KeyDir::new();
+        let plain = dir.file(
+            "id_ed25519_sk",
+            include_str!("../../../../../crates/hatoba-ssh/tests/fixtures/keys/ed25519_sk"),
+        );
+        let locked = dir.file(
+            "id_locked_sk",
+            include_str!("../../../../../crates/hatoba-ssh/tests/fixtures/keys/ed25519_sk_enc"),
+        );
+        let mut v = vault();
+
+        let result = import(
+            &mut v,
+            vec![entry("plain", &[&plain]), entry("locked", &[&locked])],
+            &["plain", "locked"],
+            &[&plain, &locked],
+        );
+        assert_eq!((result.hosts_created, result.keys_imported), (2, 0));
+        assert_eq!(result.warnings.len(), 2, "{:?}", result.warnings);
+        for alias in ["plain", "locked"] {
+            assert!(matches!(auth_of(&v, alias), HostAuth::Agent), "{alias}");
+        }
+        assert!(v.keys().is_empty());
+
+        let result = import(&mut v, vec![entry("unread", &[&plain])], &["unread"], &[]);
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+        assert!(matches!(auth_of(&v, "unread"), HostAuth::Ask));
     }
 
     #[test]
