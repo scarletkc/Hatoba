@@ -713,6 +713,21 @@ function mountModalPortal(seq: number, el: HTMLDivElement) {
   if (!el.isConnected) document.body.insertBefore(el, above);
 }
 
+/** Tab past either end of a modal goes to its other end: the browser would go on into the page behind it. */
+function wrapTab(e: KeyboardEvent, node: HTMLElement) {
+  const stops = [
+    ...node.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex]"),
+  ].filter(
+    (el) =>
+      el.tabIndex >= 0 && !el.matches(":disabled") && (el.checkVisibility?.({ visibilityProperty: true }) ?? true),
+  );
+  const ahead = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+  const active = document.activeElement;
+  if (active && node.contains(active) && stops.some((el) => (active.compareDocumentPosition(el) & ahead) !== 0)) return;
+  e.preventDefault();
+  stops.at(e.shiftKey ? -1 : 0)?.focus();
+}
+
 export function Modal({
   children,
   onClose,
@@ -781,8 +796,9 @@ export function Modal({
       first?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      if (modalStack[modalStack.length - 1] !== seq) return;
+      if (e.defaultPrevented || modalStack[modalStack.length - 1] !== seq) return;
+      if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey && node) wrapTab(e, node);
+      if (e.key !== "Escape") return;
       e.stopPropagation();
       closeRef.current?.();
     };

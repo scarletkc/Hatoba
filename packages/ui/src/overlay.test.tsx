@@ -82,6 +82,51 @@ describe("Modal", () => {
     expect(document.activeElement?.textContent).toBe("Upload");
   });
 
+  it("keeps Tab in the topmost modal, going around at its ends", () => {
+    const tab = (shiftKey = false) => {
+      const e = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      act(() => void (document.activeElement ?? document.body).dispatchEvent(e));
+      return { wrapped: e.defaultPrevented, on: document.activeElement?.textContent };
+    };
+    const focus = (text: string) =>
+      act(() => [...document.querySelectorAll("button")].find((b) => b.textContent === text)!.focus());
+    function Page({ nested }: { nested: boolean }) {
+      return (
+        <>
+          <button type="button">Behind</button>
+          <Modal>
+            <button type="button">First</button>
+            <button type="button">Middle</button>
+            <button type="button">Last</button>
+            <button type="button" disabled>
+              Disabled
+            </button>
+          </Modal>
+          {nested && (
+            <Modal>
+              <button type="button">Only</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+    render(<Page nested={false} />);
+    expect(tab(true)).toEqual({ wrapped: true, on: "Last" });
+    expect(tab()).toEqual({ wrapped: true, on: "First" });
+    // In between, the browser moves the focus by itself.
+    focus("Middle");
+    expect(tab()).toEqual({ wrapped: false, on: "Middle" });
+    expect(tab(true)).toEqual({ wrapped: false, on: "Middle" });
+    focus("Behind");
+    expect(tab()).toEqual({ wrapped: true, on: "First" });
+
+    act(() => unmount?.());
+    render(<Page nested />);
+    focus("Last");
+    expect(tab()).toEqual({ wrapped: true, on: "Only" });
+    expect(tab()).toEqual({ wrapped: true, on: "Only" });
+  });
+
   it("skips the unselected tabs of a tablist", () => {
     render(
       <Modal>
