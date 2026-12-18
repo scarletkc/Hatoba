@@ -21,6 +21,9 @@ pub struct AppInfo {
     pub device_name: String,
     /// Its presence turns the in-app update off; `None` for the installers from the GitHub release.
     pub package_manager: Option<PackageManager>,
+    /// Whether an update can install when the user quits. Not a deb package, which asks for an
+    /// administrator's password.
+    pub installs_on_quit: bool,
     /// The zoom already applied to the main window, so startup does not apply it a second time.
     pub zoom: Option<ZoomView>,
 }

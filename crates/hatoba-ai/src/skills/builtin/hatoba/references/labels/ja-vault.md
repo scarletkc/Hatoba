@@ -228,6 +228,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Install and Restart | インストールして再起動 |
 | View on GitHub | GitHub で見る |
 | Automatically check for updates | アップデートを自動で確認 |
+| Automatically install updates | アップデートを自動でインストール |
 | Checking… | 確認しています… |
 | Hatoba is up to date. | 最新バージョンです。 |
 | Copy version | バージョンをコピー |
@@ -242,6 +243,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Menu | メニュー |
 | Help | ヘルプ |
 | Hatoba v{version} is available. | 新しいバージョン v{version} があります。 |
+| v{version} installs when you quit Hatoba. | v{version} は Hatoba の終了時にインストールされます。 |
 | Copy Command | コマンドをコピー |
 | Installed with Scoop. Update it with {command}. | Scoop でインストールされています。{command} でアップデートしてください。 |
 | Installed from the AUR package hatoba-bin. Update it with your AUR helper. | AUR の hatoba-bin でインストールされています。AUR ヘルパーでアップデートしてください。 |

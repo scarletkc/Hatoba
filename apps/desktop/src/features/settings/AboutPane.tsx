@@ -14,7 +14,7 @@ import {
 import { AppLogo } from "@/app/AppLogo";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
-import { useUpdate } from "@/app/update";
+import { installsOnQuit, useUpdate } from "@/app/update";
 import { Markdown } from "@/features/ai/messages/Markdown";
 import { formatBytes, formatDate, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError, AvailableUpdate, PackageManager, UpdateProgress } from "@/ipc/types";
@@ -61,6 +61,7 @@ function updateStatus(
     install,
     installError,
     found,
+    waits,
     checked,
   }: {
     checking: boolean;
@@ -68,6 +69,7 @@ function updateStatus(
     install: Install | null;
     installError: AppError | null;
     found: AvailableUpdate | null;
+    waits: boolean;
     checked: boolean;
   },
 ): Status | null {
@@ -77,7 +79,11 @@ function updateStatus(
   if (checking) return busy(t("settings.about.checking"));
   if (error) return failed(t(error.code === "sync_offline" ? "settings.about.offline" : "settings.about.failed"));
   if (installError) return failed(t(installErrorKey(installError)));
-  if (found) return { tone: "update", text: t("settings.about.available", { version: found.version }) };
+  if (found)
+    return {
+      tone: "update",
+      text: t(waits ? "settings.about.waiting" : "settings.about.available", { version: found.version }),
+    };
   if (checked) return { tone: "success", text: t("settings.about.latest") };
   return null;
 }
@@ -129,9 +135,12 @@ export function AboutPane() {
   const version = useApp((st) => st.info.version);
   const platform = useApp((st) => st.info.platform);
   const manager = useApp((st) => st.info.package_manager);
+  const canInstallOnQuit = useApp((st) => st.info.installs_on_quit);
+  const onQuit = useApp(installsOnQuit);
   const [prefs, setPrefs] = usePrefs();
-  const { checking, result, error, install, installError, check } = useUpdate();
+  const { checking, result, error, install, installError, waiting, check } = useUpdate();
   const update = !checking && !error ? (result?.update ?? null) : null;
+  const waits = onQuit && update !== null && update.version === waiting;
 
   const copy = async (text: string) => {
     try {
@@ -143,7 +152,15 @@ export function AboutPane() {
   };
 
   const spinning = checking || install !== null;
-  const status = updateStatus(t, { checking, error, install, installError, found: update, checked: result !== null });
+  const status = updateStatus(t, {
+    checking,
+    error,
+    install,
+    installError,
+    found: update,
+    waits,
+    checked: result !== null,
+  });
   const percent = install && downloadPercent(install);
 
   return (
@@ -195,7 +212,7 @@ export function AboutPane() {
         >
           {update && !manager && (
             <Button variant="primary" disabled={install !== null} onClick={() => void confirmInstall(t, update)}>
-              {t("settings.about.install")}
+              {t(waits ? "settings.about.install.confirm" : "settings.about.install")}
             </Button>
           )}
           {update && manager === "scoop" && (
@@ -207,12 +224,19 @@ export function AboutPane() {
             {t("settings.about.check")}
           </Button>
         </SettingRow>
-        {!manager && (
-          <SettingRow label={t("settings.about.auto")} hint={t("settings.about.auto.hint")}>
+        <SettingRow label={t("settings.about.auto")} hint={t("settings.about.auto.hint")}>
+          <Switch
+            label={t("settings.about.auto")}
+            checked={prefs.auto_update_check}
+            onChange={(auto_update_check) => setPrefs({ auto_update_check })}
+          />
+        </SettingRow>
+        {canInstallOnQuit && prefs.auto_update_check && (
+          <SettingRow label={t("settings.about.autoInstall")} hint={t("settings.about.autoInstall.hint")}>
             <Switch
-              label={t("settings.about.auto")}
-              checked={prefs.auto_update_check}
-              onChange={(auto_update_check) => setPrefs({ auto_update_check })}
+              label={t("settings.about.autoInstall")}
+              checked={prefs.auto_update_install}
+              onChange={(auto_update_install) => setPrefs({ auto_update_install })}
             />
           </SettingRow>
         )}

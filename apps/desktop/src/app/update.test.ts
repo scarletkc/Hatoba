@@ -9,7 +9,11 @@ const backend = vi.hoisted(() => ({
   answer: null as (() => Promise<UpdateCheck>) | null,
   installs: 0,
   install: null as ((onProgress: (p: UpdateProgress) => void) => Promise<void>) | null,
+  downloads: 0,
+  download: null as ((onProgress: (p: UpdateProgress) => void) => Promise<void>) | null,
   autoCheck: false,
+  autoInstall: false,
+  canInstallOnQuit: true,
   manager: null as PackageManager | null,
 }));
 
@@ -24,11 +28,18 @@ vi.mock("@/ipc/api", async (importActual) => ({
       backend.installs++;
       return backend.install!(onProgress);
     },
+    update_download: (onProgress: (p: UpdateProgress) => void) => {
+      backend.downloads++;
+      return backend.download!(onProgress);
+    },
   },
 }));
 
 vi.mock("./store", () => {
-  const state = () => ({ prefs: { auto_update_check: backend.autoCheck }, info: { package_manager: backend.manager } });
+  const state = () => ({
+    prefs: { auto_update_check: backend.autoCheck, auto_update_install: backend.autoInstall },
+    info: { package_manager: backend.manager, installs_on_quit: backend.canInstallOnQuit },
+  });
   return {
     useApp: Object.assign((select: (st: ReturnType<typeof state>) => unknown) => select(state()), { getState: state }),
   };
@@ -73,7 +84,11 @@ beforeEach(() => {
   backend.answer = async () => found(null);
   backend.installs = 0;
   backend.install = () => new Promise(() => {});
+  backend.downloads = 0;
+  backend.download = async () => {};
   backend.autoCheck = false;
+  backend.autoInstall = false;
+  backend.canInstallOnQuit = true;
   backend.manager = null;
 });
 
@@ -90,15 +105,6 @@ describe("update check", () => {
     const update = await load();
     await update.useUpdate.getState().check();
     expect(update.useUpdate.getState().result).toEqual(found(null));
-    expect(offered(update)).toBeNull();
-  });
-
-  it("records a newer release without the dot when a package manager installed Hatoba", async () => {
-    backend.manager = "scoop";
-    const update = await load();
-    backend.answer = async () => found("0.2.0");
-    await update.useUpdate.getState().check();
-    expect(update.useUpdate.getState().result).toEqual(found("0.2.0"));
     expect(offered(update)).toBeNull();
   });
 
@@ -173,6 +179,101 @@ describe("update install", () => {
   });
 });
 
+describe("download to install on quit", () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+  async function check(version: string | null = "0.2.0") {
+    const { useUpdate } = await load();
+    backend.answer = async () => found(version);
+    await useUpdate.getState().check();
+    await settled();
+    return useUpdate;
+  }
+
+  beforeEach(() => {
+    backend.autoCheck = true;
+    backend.autoInstall = true;
+  });
+
+  it("downloads the release a check found, and the next one in its place", async () => {
+    const useUpdate = await check();
+    expect(useUpdate.getState()).toMatchObject({ install: null, waiting: "0.2.0" });
+
+    backend.answer = async () => found("0.3.0");
+    let finish!: () => void;
+    backend.download = () => new Promise((resolve) => (finish = resolve));
+    await useUpdate.getState().check();
+    expect(useUpdate.getState()).toMatchObject({ install: { kind: "starting" }, waiting: null });
+    finish();
+    await settled();
+    expect(useUpdate.getState()).toMatchObject({ install: null, waiting: "0.3.0" });
+    expect(backend.downloads).toBe(2);
+  });
+
+  it("downloads nothing without a newer release", async () => {
+    await check(null);
+    expect(backend.downloads).toBe(0);
+  });
+
+  it.each([
+    ["automatic installs are off", () => (backend.autoInstall = false)],
+    ["automatic checks are off", () => (backend.autoCheck = false)],
+    ["this copy can't install on quit", () => (backend.canInstallOnQuit = false)],
+  ])("leaves the download to the user while %s", async (_, turnOff) => {
+    turnOff();
+    const useUpdate = await check();
+    expect(backend.downloads).toBe(0);
+    expect(useUpdate.getState()).toMatchObject({ result: found("0.2.0"), waiting: null });
+  });
+
+  it("keeps a failure quiet and tries again with the next check", async () => {
+    vi.spyOn(console, "warn").mockImplementationOnce(() => {});
+    backend.download = () => Promise.reject(offline);
+    const useUpdate = await check();
+    expect(useUpdate.getState()).toMatchObject({ install: null, installError: null, error: null, waiting: null });
+
+    backend.download = async () => {};
+    await useUpdate.getState().check();
+    await settled();
+    expect(useUpdate.getState().waiting).toBe("0.2.0");
+  });
+
+  it("waits for a running check, which may find a newer release", async () => {
+    backend.autoInstall = false;
+    const useUpdate = await check();
+    let finish!: (v: UpdateCheck) => void;
+    backend.answer = () => new Promise((resolve) => (finish = resolve));
+    const next = useUpdate.getState().check();
+    backend.autoInstall = true;
+    await useUpdate.getState().downloadForQuit();
+    expect(backend.downloads).toBe(0);
+    finish(found("0.3.0"));
+    await next;
+    await settled();
+    expect(backend.downloads).toBe(1);
+    expect(useUpdate.getState().waiting).toBe("0.3.0");
+  });
+
+  it("starts once the user turns automatic installs on", async () => {
+    backend.autoInstall = false;
+    const { useUpdate, useAutoUpdateCheck } = await load();
+    backend.answer = async () => found("0.2.0");
+    await useUpdate.getState().check();
+    const Probe = () => {
+      useAutoUpdateCheck(true);
+      return null;
+    };
+    const root = createRoot(document.createElement("div"));
+    await act(async () => root.render(createElement(Probe)));
+    expect(backend.downloads).toBe(0);
+    backend.autoInstall = true;
+    await act(async () => root.render(createElement(Probe)));
+    expect(backend.downloads).toBe(1);
+    expect(useUpdate.getState().waiting).toBe("0.2.0");
+    act(() => root.unmount());
+  });
+});
+
 describe("startAutoCheck", () => {
   const HOUR = 60 * 60 * 1000;
   const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -191,13 +292,17 @@ describe("startAutoCheck", () => {
     expect(useUpdate.getState().result).toBeNull();
   });
 
-  it("never checks when a package manager installed Hatoba", async () => {
+  it("tells a copy that a package manager installed about a newer release, and downloads nothing", async () => {
     backend.autoCheck = true;
+    backend.autoInstall = true;
     backend.manager = "aur";
-    const { startAutoCheck } = await load();
-    startAutoCheck();
-    await pass(48 * HOUR);
-    expect(backend.calls).toBe(0);
+    backend.canInstallOnQuit = false;
+    backend.answer = async () => found("0.2.0");
+    const update = await load();
+    update.startAutoCheck();
+    await pass(0);
+    expect(offered(update)).toEqual(found("0.2.0").update);
+    expect(backend.downloads).toBe(0);
   });
 
   it("checks after the first unlock, once however often it is asked", async () => {
