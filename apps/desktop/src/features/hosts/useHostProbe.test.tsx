@@ -4,12 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostView, ProxyView } from "@/ipc/types";
 
 const hostsProbe = vi.hoisted(() => vi.fn());
+const prefsSave = vi.hoisted(() => vi.fn());
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
   return {
     ...actual,
     api: new Proxy(actual.api, {
-      get: (target, prop) => (prop === "hosts_probe" ? hostsProbe : Reflect.get(target, prop)),
+      get: (target, prop) =>
+        prop === "hosts_probe" ? hostsProbe : prop === "prefs_save" ? prefsSave : Reflect.get(target, prop),
     }),
   };
 });
@@ -55,6 +57,8 @@ describe("useHostProbe", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     hostsProbe.mockReset();
+    prefsSave.mockReset();
+    prefsSave.mockResolvedValue(undefined);
     useApp.setState({ phase: "unlocked" });
     useVaultData.setState({ hosts: [], telnetHosts: [], proxies: [] });
     useApp.setState({ prefs: { ...useApp.getState().prefs, host_probe: true, default_proxy_id: null } });
@@ -322,6 +326,38 @@ describe("useHostProbe", () => {
     });
     expect(latest).toEqual(all);
     expect(Object.keys(useProbeStatus.getState().online)).toHaveLength(4);
+  });
+
+  it("probes a new device default only once it is saved, since the backend reads it from disk", async () => {
+    function Probe({ list }: { list: HostView[] }) {
+      useHostProbe(list, true);
+      return null;
+    }
+    const host = makeHost("h1");
+    useVaultData.setState({
+      hosts: [host],
+      telnetHosts: [],
+      proxies: [{ id: "p1", address: "10.9.9.9", port: 1080, updated_at: 1 } as ProxyView],
+    });
+    hostsProbe.mockImplementation(async (ids: string[]) => ids.map((id) => ({ id, online: true })));
+    await act(async () => {
+      root.render(<Probe list={[host]} />);
+    });
+    expect(hostsProbe).toHaveBeenCalledTimes(1);
+
+    let finishSave!: () => void;
+    prefsSave.mockImplementationOnce(() => new Promise<void>((r) => (finishSave = r)));
+    let saving!: Promise<void>;
+    await act(async () => {
+      saving = useApp.getState().setPrefs({ ...useApp.getState().prefs, default_proxy_id: "p1" });
+    });
+    expect(hostsProbe).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finishSave();
+      await saving;
+    });
+    expect(hostsProbe).toHaveBeenCalledTimes(2);
   });
 
   it("keeps cached dots for hosts outside the active group filter and prunes only deleted vault hosts", async () => {
