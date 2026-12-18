@@ -814,6 +814,35 @@ describe("FIFO write queue, outputDecoder reset, and option diffing", () => {
     resolvers[2]();
   });
 
+  it("drops a queued sendInput when its AbortSignal aborts before the write starts", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: string[] = [];
+    writeText.mockImplementation((_sid: string, data: string) => {
+      sent.push(data);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    session.sessionId = "ssh-abort";
+    session.status = "connected";
+
+    onData("in-flight");
+    onData("user-queued");
+    const ctrl = new AbortController();
+    const abortedSend = session.sendInput("rm -rf /tmp/test\r", ctrl.signal);
+
+    ctrl.abort();
+    await expect(abortedSend).rejects.toMatchObject({ detail: expect.stringContaining("aborted") });
+
+    resolvers.shift()!();
+    await Promise.resolve();
+    await Promise.resolve();
+    resolvers.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual(["in-flight", "user-queued"]);
+  });
+
   it("resets outputDecoder on reconnect so truncated UTF-8 bytes do not corrupt the new session", async () => {
     const frames: Array<(frame: Uint8Array) => void> = [];
     localOpen.mockImplementation(async (_id, _size, onFrame: (f: Uint8Array) => void) => {

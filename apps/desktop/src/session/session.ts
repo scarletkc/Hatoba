@@ -190,6 +190,8 @@ type QueuedWrite =
       sid: string;
       data: string;
       waiters: { resolve: () => void; reject: (err: unknown) => void }[];
+      signal?: AbortSignal;
+      cleanup?: () => void;
     }
   | { kind: "bytes"; sid: string; data: number[] };
 
@@ -807,7 +809,10 @@ export class LiveSession {
     if (dropped.length === 0) return;
     const err = toAppError(new Error(reason));
     for (const item of dropped) {
-      if (item.kind === "text") item.waiters.forEach((w) => w.reject(err));
+      if (item.kind === "text") {
+        item.cleanup?.();
+        item.waiters.forEach((w) => w.reject(err));
+      }
     }
   }
 
@@ -817,13 +822,37 @@ export class LiveSession {
     return !!this.local && this.isConnecting && this.pendingSessionId === sid;
   }
 
-  private enqueueText(sid: string, data: string, waiter?: { resolve: () => void; reject: (err: unknown) => void }) {
+  private enqueueText(
+    sid: string,
+    data: string,
+    waiter?: { resolve: () => void; reject: (err: unknown) => void },
+    signal?: AbortSignal,
+  ) {
     const last = this.writeQueue[this.writeQueue.length - 1];
-    if (this.writing && last?.kind === "text" && last.sid === sid) {
+    if (this.writing && last?.kind === "text" && last.sid === sid && !signal && !last.signal) {
       last.data += data;
       if (waiter) last.waiters.push(waiter);
     } else {
-      this.writeQueue.push({ kind: "text", sid, data, waiters: waiter ? [waiter] : [] });
+      const item: Extract<QueuedWrite, { kind: "text" }> = {
+        kind: "text",
+        sid,
+        data,
+        waiters: waiter ? [waiter] : [],
+        signal,
+      };
+      if (signal) {
+        const onAbort = () => {
+          const idx = this.writeQueue.indexOf(item);
+          if (idx < 0) return;
+          this.writeQueue.splice(idx, 1);
+          item.cleanup?.();
+          const err = toAppError(new Error("aborted"));
+          item.waiters.forEach((w) => w.reject(err));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        item.cleanup = () => signal.removeEventListener("abort", onAbort);
+      }
+      this.writeQueue.push(item);
     }
     this.flushWrites();
   }
@@ -832,6 +861,14 @@ export class LiveSession {
     if (this.writing) return;
     while (this.writeQueue.length > 0) {
       const next = this.writeQueue.shift()!;
+      if (next.kind === "text") {
+        next.cleanup?.();
+        if (next.signal?.aborted) {
+          const err = toAppError(new Error("aborted"));
+          next.waiters.forEach((w) => w.reject(err));
+          continue;
+        }
+      }
       if (!this.isWritableSession(next.sid)) {
         if (next.kind === "text" && next.waiters.length > 0) {
           const err = toAppError(new Error("the session is not connected"));
@@ -882,12 +919,13 @@ export class LiveSession {
     this.flushWrites();
   }
 
-  sendInput(data: string): Promise<void> {
+  sendInput(data: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(toAppError(new Error("aborted")));
     const sid = this.sessionId;
     if (!sid || this.status !== "connected")
       return Promise.reject(toAppError(new Error("the session is not connected")));
     this.term.scrollToBottom();
-    return new Promise<void>((resolve, reject) => this.enqueueText(sid, data, { resolve, reject }));
+    return new Promise<void>((resolve, reject) => this.enqueueText(sid, data, { resolve, reject }, signal));
   }
 
   onOutput(listener: (output: TerminalOutput) => void): () => void {
