@@ -120,10 +120,29 @@ jobs:
               'AzurePowerShellCredential', 'AzureDeveloperCliCredential', 'InteractiveBrowserCredential'
             )
           } | ConvertTo-Json | Set-Content $metadata
+          # The timestamp server now and then fails a request that succeeds seconds later, and one
+          # failed signature fails the whole bundle, so each file gets a few tries. The script is
+          # written here, not kept in scripts/, because the job builds the release commit, which can
+          # be older than the script.
+          $sign = Join-Path $tools sign.ps1
+          Set-Content $sign @'
+          $ErrorActionPreference = 'Stop'
+          $signtool, $arguments = $args
+          foreach ($delay in 5, 15, 45) {
+            & $signtool @arguments
+            if ($LASTEXITCODE -eq 0) { exit 0 }
+            "Signing failed with exit code $LASTEXITCODE. Trying again in $delay seconds."
+            Start-Sleep $delay
+          }
+          & $signtool @arguments
+          exit $LASTEXITCODE
+          '@
           $config = Join-Path $tools tauri.sign.json
           @{ bundle = @{ windows = @{ signCommand = @{
-            cmd = Join-Path $tools 'Microsoft.Windows.SDK.BuildTools\bin\10.0.26100.0\x64\signtool.exe'
+            cmd = 'pwsh'
             args = @(
+              '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $sign,
+              (Join-Path $tools 'Microsoft.Windows.SDK.BuildTools\bin\10.0.26100.0\x64\signtool.exe'),
               'sign', '/v', '/fd', 'SHA256', '/tr', 'http://timestamp.acs.microsoft.com', '/td', 'SHA256',
               '/dlib', (Join-Path $tools 'Microsoft.ArtifactSigning.Client\bin\x64\Azure.CodeSigning.Dlib.dll'),
               '/dmdf', $metadata, '%1'
