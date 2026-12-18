@@ -52,19 +52,19 @@
 }
 
 .deepseek {
-  color: #5786fe;
+  color: var(--provider-deepseek);
   -webkit-mask-image: url("./providers/deepseek.svg");
   mask-image: url("./providers/deepseek.svg");
 }
 
 .googlegemini {
-  color: #8e75b2;
+  color: var(--provider-googlegemini);
   -webkit-mask-image: url("./providers/googlegemini.svg");
   mask-image: url("./providers/googlegemini.svg");
 }
 
 .mistralai {
-  color: #fa520f;
+  color: var(--provider-mistralai);
   -webkit-mask-image: url("./providers/mistralai.svg");
   mask-image: url("./providers/mistralai.svg");
 }
@@ -88,25 +88,25 @@
 }
 
 .alibabacloud {
-  color: #ff6a00;
+  color: var(--provider-alibabacloud);
   -webkit-mask-image: url("./providers/alibabacloud.svg");
   mask-image: url("./providers/alibabacloud.svg");
 }
 
 .perplexity {
-  color: #1fb8cd;
+  color: var(--provider-perplexity);
   -webkit-mask-image: url("./providers/perplexity.svg");
   mask-image: url("./providers/perplexity.svg");
 }
 
 .nvidia {
-  color: #76b900;
+  color: var(--provider-nvidia);
   -webkit-mask-image: url("./providers/nvidia.svg");
   mask-image: url("./providers/nvidia.svg");
 }
 
 .cloudflare {
-  color: #f38020;
+  color: var(--provider-cloudflare);
   -webkit-mask-image: url("./providers/cloudflare.svg");
   mask-image: url("./providers/cloudflare.svg");
 }
@@ -118,7 +118,7 @@
 }
 
 .baidu {
-  color: #2932e1;
+  color: var(--provider-baidu);
   -webkit-mask-image: url("./providers/baidu.svg");
   mask-image: url("./providers/baidu.svg");
 }
@@ -130,19 +130,7 @@
 }
 
 .poe {
-  color: #5d5cde;
+  color: var(--provider-poe);
   -webkit-mask-image: url("./providers/poe.svg");
   mask-image: url("./providers/poe.svg");
-}
-
-:root[data-theme="dark"] .googlegemini {
-  color: #a690c8;
-}
-
-:root[data-theme="dark"] .baidu {
-  color: #6a71ff;
-}
-
-:root[data-theme="dark"] .poe {
-  color: #8584f0;
 }

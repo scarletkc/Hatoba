@@ -5,7 +5,8 @@ Rules for everything users see or read.
 Two of them are stated in other docs, which win:
 
 - UI is built from the shared components and design tokens in `packages/ui`, and copy goes in the
-  locale files: [CONTRIBUTING.md](../../CONTRIBUTING.md#open-a-pull-request).
+  locale files: [CONTRIBUTING.md](../../CONTRIBUTING.md#open-a-pull-request). Which component and
+  token to use is in the [design language](../design.md).
 - Check a changed page at the smallest window size with the AI panel open, in each language:
   [Run](../development.md#run).
 

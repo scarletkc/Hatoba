@@ -2,6 +2,7 @@
 
 Hatoba's components and design tokens: buttons, fields, menus, dialogs, sheets, toasts and list
 patterns, in light and dark. The desktop app uses them, and so will the apps that follow it.
+Which one to use for what is in the [design language](../../docs/design.md).
 The package is private to this workspace and is not published.
 
 ## Use

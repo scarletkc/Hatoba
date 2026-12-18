@@ -68,13 +68,13 @@
 
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }
 
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuHint,
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuIcon,
 :root[data-platform="macos"] .menuItemFocused .menuCaret {
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }
 
 .menuItem:disabled {
@@ -101,7 +101,7 @@
 }
 
 :root[data-platform="macos"] .menuItemFocused .menuBadge {
-  background: #ffffff;
+  background: var(--fg-on-accent);
 }
 
 .menuItemDanger {
@@ -136,7 +136,7 @@
 
 /* A dot close to the accent color would vanish into macOS's highlight. */
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuDot > span {
-  box-shadow: 0 0 0 1px #ffffff;
+  box-shadow: 0 0 0 1px var(--fg-on-accent);
 }
 
 .menuLabel {

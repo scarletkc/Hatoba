@@ -159,9 +159,9 @@
 
 :root[data-platform="macos"] .manage:hover {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }
 
 :root[data-platform="macos"] .manage:hover i {
-  color: #ffffff;
+  color: var(--fg-on-accent);
 }

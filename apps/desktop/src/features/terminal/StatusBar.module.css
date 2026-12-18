@@ -77,7 +77,7 @@
   padding: 0 3px;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #ffffff;
+  color: var(--fg-on-accent);
   font-size: var(--text-2xs);
   font-weight: 600;
   line-height: 13px;
