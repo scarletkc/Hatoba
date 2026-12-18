@@ -21,8 +21,7 @@ the terminal, brand logos and charts. These two files are the only places that h
   theme, is the only exception. Add the stylesheet and the reason to `FIXED_COLORS` in
   `apps/desktop/src/styles/styles.test.ts`.
 
-`styles.test.ts` fails CI on a raw color, a raw px text size, radius or gap, or a token name that
-doesn't exist, in the app's stylesheets and in `@hatoba/ui`'s.
+`apps/desktop/src/styles/styles.test.ts` holds both packages' stylesheets to this in CI.
 
 ## Components
 
@@ -34,7 +33,7 @@ a color swatch or a row of a list.
 | Need | Use |
 | --- | --- |
 | A command | `Button`: `primary` for the one main action, `danger` for one that deletes |
-| A command shown as an icon | `IconButton`, whose `label` is its tooltip |
+| A command shown as an icon | `IconButton` |
 | A quiet command inside text or a row | `LinkButton` |
 | One choice from a few, all visible | `Segmented` |
 | One choice from many | `PopupSelect` |
@@ -58,12 +57,7 @@ a color swatch or a row of a list.
 
 ## Layout
 
-- Space things apart with `gap` and the `--space-*` steps, and size rows with `--row`, which follows
-  the list density setting.
-- Round a corner with the radius for its level: `--radius-mark` for marks, `--radius-xs` for parts
-  inside a control, `--radius-sm` for controls, `--radius-md` for popovers and menus, `--radius-lg`
-  for groups and cards, `--radius-xl` for windows and dialogs.
-- Take motion from the `--motion-*` durations and `--ease-*` curves. A fade of color or opacity takes
-  `--motion-hover`, `--motion-fade` or, for a whole page, `--motion-page`, which stay with reduced
-  motion. A move or resize takes `--motion-fast`, `--motion-base` or `--motion-slow`, which reduced
-  motion sets to zero.
+Space things apart with `gap` and the `--space-*` steps, round corners with the `--radius-*` step for
+their level, and animate with the `--motion-*` durations and `--ease-*` curves. The comments in
+`packages/ui/src/styles/tokens.css` say which radius goes with which level, and which durations
+reduced motion turns off.
