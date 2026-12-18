@@ -83,6 +83,14 @@ let lastPrefsSave: Promise<unknown> = Promise.resolve();
 let zoomSeq = 0;
 let pendingZoomTarget: number | null = null;
 
+/** Settles once the last prefs save has, whether or not it failed. */
+export function prefsSaved(): Promise<void> {
+  return lastPrefsSave.then(
+    () => {},
+    () => {},
+  );
+}
+
 /** The zoom level currently requested (including an in-flight `window_zoom`), or the applied zoom. */
 export function currentZoomTarget(): number {
   return pendingZoomTarget ?? useApp.getState().zoom.zoom;

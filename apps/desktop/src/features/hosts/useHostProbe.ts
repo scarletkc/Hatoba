@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { create } from "zustand";
 import { useVaultData } from "@/app/data";
-import { useApp } from "@/app/store";
+import { prefsSaved, useApp } from "@/app/store";
 import { api } from "@/ipc/api";
 import { type AnyHostView, type HostView, isTelnetHost, type ProxyMode, type ProxyView } from "@/ipc/types";
 
@@ -116,6 +116,10 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, pa
       window.clearTimeout(timer);
       timer = undefined;
       try {
+        // The backend reads the device default proxy from disk: a probe sent before a new default is
+        // saved would go the old way and be kept as the new route's.
+        await prefsSaved();
+        if (cancelled) return;
         const results = await api.hosts_probe(ids);
         if (cancelled) return;
         // The list may be one group: hosts outside it keep their dots until they leave the vault or

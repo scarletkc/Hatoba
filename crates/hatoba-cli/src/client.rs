@@ -6,7 +6,7 @@ use std::process::{Command as Process, Stdio};
 use crate::App;
 use crate::args::{Command, Place, SAVE_USAGE, SWITCH};
 use crate::endpoint;
-use crate::protocol::{End, Frame, HostInfo, Op, Request, VERSION};
+use crate::protocol::{End, Frame, HostInfo, MAX_FRAME, Op, Request, VERSION};
 
 /// The exit status of `exec` when Hatoba could not run the command, as `ssh` has it.
 const EXEC_FAILED: i32 = 255;
@@ -451,14 +451,24 @@ fn fail(message: &str, status: i32) -> i32 {
     status
 }
 
-fn request(app: &App, op: Op) -> Result<Stream, String> {
-    let mut stream = connect(app)?;
+fn encode_request(op: Op) -> Result<Vec<u8>, String> {
     let frame = Frame::Request(Request {
         version: VERSION,
         op,
     });
+    frame.try_encode().map_err(|_| {
+        format!(
+            "the request is too large for Hatoba to send (limit {} MiB)",
+            MAX_FRAME >> 20
+        )
+    })
+}
+
+fn request(app: &App, op: Op) -> Result<Stream, String> {
+    let bytes = encode_request(op)?;
+    let mut stream = connect(app)?;
     stream
-        .write_all(&frame.encode())
+        .write_all(&bytes)
         .map_err(|_| ENDED_EARLY.to_owned())?;
     Ok(stream)
 }
@@ -737,5 +747,19 @@ mod tests {
         assert_eq!(ended(End::status(3), 255), 3);
         assert_eq!(ended(End::ok(), 255), 0);
         assert_eq!(ended(End::error("locked"), 255), 255);
+    }
+
+    #[test]
+    fn an_oversized_request_is_refused_before_connecting() {
+        let err = encode_request(Op::Exec {
+            host: "db".into(),
+            command: "x".repeat(crate::protocol::MAX_FRAME),
+            cwd: None,
+            prompt: false,
+            sudo: false,
+            stdin: false,
+        })
+        .unwrap_err();
+        assert!(err.contains("too large"), "{err}");
     }
 }

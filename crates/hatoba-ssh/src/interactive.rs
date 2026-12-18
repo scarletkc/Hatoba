@@ -55,4 +55,11 @@ pub trait KeyboardInteractive: Send + Sync {
         let _ = banner;
         None
     }
+
+    /// Whether a user can answer interactive prompts, including ssh-agent confirmations (1Password,
+    /// `ssh-add -c`, FIDO touch). Unattended background connections return `false` so an agent
+    /// waiting for confirmation still times out instead of pausing the connect clock.
+    fn is_interactive(&self) -> bool {
+        true
+    }
 }
