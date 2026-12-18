@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   EmptyState,
@@ -23,6 +23,7 @@ import type { HostView, ProxyMode } from "@/ipc/types";
 import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { cx } from "@/lib/cx";
 import { formatTarget } from "@/session/quickConnect";
+import { GroupDialog } from "./GroupDialog";
 import { proxyDeleted, type HostEditor, type SharedHostForm } from "./useHostEditor";
 import s from "./HostEditPage.module.css";
 
@@ -219,6 +220,7 @@ export function GroupAndTagRows({ form, patch }: { form: SharedHostForm; patch: 
   const t = useT();
   const groups = useVaultData((st) => st.groups);
   const tagList = useVaultData((st) => st.tags);
+  const [creatingGroup, setCreatingGroup] = useState(false);
   const groupOptions: SelectOption<string | null>[] = [
     { value: null, label: t("hosts.f.none") },
     ...groups.map((g) => ({ value: g.id, label: g.name })),
@@ -226,17 +228,28 @@ export function GroupAndTagRows({ form, patch }: { form: SharedHostForm; patch: 
   return (
     <>
       <FormRow label={t("hosts.f.group")}>
-        <div>
-          <PopupSelect
-            ariaLabel={t("hosts.f.group")}
-            icon="folder-simple"
-            value={form.groupId}
-            options={groupOptions}
-            minWidth={200}
-            onChange={(groupId) => patch({ groupId })}
-          />
+        <div className={s.keyRow}>
+          <div className={s.fill}>
+            <PopupSelect
+              ariaLabel={t("hosts.f.group")}
+              icon="folder-simple"
+              value={form.groupId}
+              options={groupOptions}
+              minWidth={240}
+              onChange={(groupId) => patch({ groupId })}
+            />
+          </div>
+          <LinkButton onClick={() => setCreatingGroup(true)}>{t("sidebar.newGroup")}</LinkButton>
         </div>
       </FormRow>
+      {creatingGroup && (
+        <GroupDialog
+          group={null}
+          count={groups.length}
+          onSaved={(group) => patch({ groupId: group.id })}
+          onClose={() => setCreatingGroup(false)}
+        />
+      )}
       <FormRow label={t("hosts.f.tags")}>
         <TagInput
           value={form.tags}

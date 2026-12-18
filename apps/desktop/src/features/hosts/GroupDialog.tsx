@@ -9,10 +9,12 @@ import type { GroupView } from "@/ipc/types";
 export function GroupDialog({
   group,
   count,
+  onSaved,
   onClose,
 }: {
   group: GroupView | null;
   count: number;
+  onSaved?: (group: GroupView) => void;
   onClose: () => void;
 }) {
   const t = useT();
@@ -22,13 +24,14 @@ export function GroupDialog({
     if (busy || !name.trim()) return;
     setBusy(true);
     try {
-      await api.group_save({
+      const saved = await api.group_save({
         id: group?.id ?? null,
         name: name.trim(),
         parent_id: group?.parent_id ?? null,
         sort: group?.sort ?? count,
       });
       await useVaultData.getState().reload();
+      onSaved?.(saved);
       onClose();
     } catch (e) {
       toast(errorMessage(t, e), "error");
