@@ -148,7 +148,7 @@ jobs:
           node-version: 22
       # Includes checks that the app's version files agree, and that the Worker's do.
       - run: node --test "scripts/**/*.test.mjs"
-      # Checks that the Microsoft Store listing imports: its text, its images and the CSV.
+      # Checks the text and images of the Microsoft Store listing, and the script that sends them.
       - run: python3 -m unittest discover -s packaging/microsoft-store
 
   # Pull requests that change nothing the Rust jobs build or check, apart from the release version,
