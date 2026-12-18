@@ -183,14 +183,21 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      # An installer whose signature Windows doesn't accept never reaches the release.
+      # An installer whose signature Windows doesn't accept never reaches the release, and neither
+      # does one whose uninstaller isn't signed: makensis signs the uninstaller with a command whose
+      # exit code it ignores.
       - name: Check the code signature
         run: |
           foreach ($installer in Get-ChildItem target/release/bundle/nsis/*.exe, target/release/bundle/nsis-store/*.exe) {
-            $name = "$($installer.Directory.Name)/$($installer.Name)"
-            $signature = Get-AuthenticodeSignature $installer.FullName
-            "${name}: $($signature.Status), $($signature.SignerCertificate.Subject)"
-            if ($signature.Status -ne 'Valid') { throw "$name is not signed." }
+            $folder = Join-Path $env:RUNNER_TEMP uninstaller $installer.Directory.Name
+            7z e $installer.FullName uninstall.exe "-o$folder" -y > $null
+            if ($LASTEXITCODE) { throw "7-Zip couldn't extract uninstall.exe from $($installer.Name)." }
+            foreach ($file in $installer, (Get-Item (Join-Path $folder uninstall.exe))) {
+              $name = "$($installer.Directory.Name)/$($file.Name)"
+              $signature = Get-AuthenticodeSignature $file.FullName
+              "${name}: $($signature.Status), $($signature.SignerCertificate.Subject)"
+              if ($signature.Status -ne 'Valid') { throw "$name is not signed." }
+            }
           }
       - run: node scripts/release/release.mjs dist --platform windows --bundle target/release/bundle --output dist
       - uses: actions/upload-artifact@v4

@@ -40,7 +40,7 @@ Installed apps trust only the public key they were built with.
 2. Add a federated credential to the app with the issuer `https://token.actions.githubusercontent.com`, the audience `api://AzureADTokenExchange`, and the subject `repo:scarletkc@50803289/Hatoba@1409494183:environment:release-signing`. Azure accepts only this exact subject. GitHub writes the owner's and the repository's IDs into it: `gh api repos/scarletkc/Hatoba/actions/oidc/customization/sub` shows the part before `:environment:`.
 3. In the `release-signing` environment, add the secrets `AZURE_CLIENT_ID` and `AZURE_TENANT_ID` with the app's client ID and tenant ID. Add the variables `ARTIFACT_SIGNING_ENDPOINT` with the endpoint of the Artifact Signing account's region, such as `https://eus.codesigning.azure.net`, `ARTIFACT_SIGNING_ACCOUNT` with the account's name, and `ARTIFACT_SIGNING_PROFILE` with the certificate profile's name.
 
-The job stops before compiling while any of the five is missing, and fails when the installer it built isn't signed. CI builds installers without code signing.
+The job stops before compiling while any of the five is missing, and fails when an installer it built, or the uninstaller in it, isn't signed. CI builds installers without code signing.
 
 Each signature carries a timestamp, so it stays valid after its certificate expires: Artifact Signing issues certificates that last three days. To sign with another Artifact Signing account, set it up as above and replace the five settings. Installed apps check an update only against the update signing key, so another code signing certificate doesn't affect updates.
 
