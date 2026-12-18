@@ -148,7 +148,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | 繁體中文 | 繁體中文 |
 | English | English |
 | 日本語 | 日本語 |
-| Launch at login | 开机自启 |
+| Launch at login | 登录时启动 |
 | Show host reachability | 显示主机在线状态 |
 | Close Button | 关闭窗口时 |
 | Ask every time | 每次询问 |

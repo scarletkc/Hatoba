@@ -51,7 +51,7 @@ export default defineMessages({
     "settings.language.zhTW": "繁體中文",
     "settings.language.en": "English",
     "settings.language.ja": "日本語",
-    "settings.launchAtLogin": "开机自启",
+    "settings.launchAtLogin": "登录时启动",
 
     "settings.rightClick": "终端中的右键",
     "settings.rightClick.copyPaste": "有选中则复制，否则粘贴",
