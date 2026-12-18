@@ -2,13 +2,21 @@ import { DEFAULT_PREFS } from "@/app/defaultPrefs";
 import type { LocalPrefs } from "../types";
 
 type ChoicePref =
-  "language" | "appearance" | "density" | "ai_permission_mode" | "hosts_view" | "hosts_sort" | "close_action";
+  | "language"
+  | "appearance"
+  | "density"
+  | "reduce_motion"
+  | "ai_permission_mode"
+  | "hosts_view"
+  | "hosts_sort"
+  | "close_action";
 
 /** The values this build knows for each pref that is one of a set; the record keys keep them complete. */
 const CHOICES: { [K in ChoicePref]: Record<LocalPrefs[K], true> } = {
   language: { system: true, "zh-CN": true, "zh-TW": true, en: true, ja: true },
   appearance: { system: true, light: true, dark: true },
   density: { regular: true, compact: true },
+  reduce_motion: { system: true, on: true, off: true },
   ai_permission_mode: { manual: true, auto: true, bypass: true },
   hosts_view: { list: true, cards: true },
   hosts_sort: {

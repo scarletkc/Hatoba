@@ -99,7 +99,7 @@ describe("the permission mode switch", () => {
     act(() => item(t("ai.mode.auto"))?.click());
     expect(getSlot(HOME_SLOT).mode).toBe("auto");
     expect(button.textContent).toBe(t("ai.mode.autoShort"));
-    expect(button.title).toBe(`${t("ai.mode")}: ${t("ai.mode.auto")}`);
+    expect(button.getAttribute("aria-label")).toBe(`${t("ai.mode")}: ${t("ai.mode.auto")}`);
     expect(document.querySelector("[role=dialog], [role=alertdialog]")).toBeNull();
   });
 

@@ -182,6 +182,7 @@ pub async fn telnet_open(
     options: LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let (host, proxy) = state.with_unlocked(|v| {
         let host = find(v, &host_id)?;
         let proxy = crate::ssh::resolve_proxy(v, &host.proxy)?;
@@ -197,7 +198,7 @@ pub async fn telnet_open(
         port: host.port,
         proxy,
     };
-    open(&app, &state, target, login, &options, channel).await
+    open(&app, &state, epoch, target, login, &options, channel).await
 }
 
 /// Through this device's default proxy. The user logs in by hand.
@@ -211,6 +212,7 @@ pub async fn telnet_open_target(
     options: LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let address = address.trim();
     if address.is_empty() || port == 0 {
         return Err(AppError::invalid("address", "address is required"));
@@ -227,6 +229,7 @@ pub async fn telnet_open_target(
     open(
         &app,
         &state,
+        epoch,
         target,
         AutoLogin::new(None, None),
         &options,
@@ -245,6 +248,7 @@ struct Target<'a> {
 async fn open(
     app: &AppHandle,
     state: &AppState,
+    epoch: u64,
     target: Target<'_>,
     login: AutoLogin,
     options: &LocalOpenOptions,
@@ -270,6 +274,11 @@ async fn open(
         let (session, events) = TelnetSession::start(stream, cols, rows, negotiate, login);
         let live = Arc::new(TelnetLive::new(session, target.host_id.clone()));
         state.telnet.insert(session_id.clone(), live.clone());
+        if let Err(err) = state.check_page_epoch(epoch) {
+            state.telnet.remove_if_same(&session_id, &live);
+            live.close();
+            return Err(err);
+        }
         if let Some(host_id) = &target.host_id
             && let Err(e) = vault.set_last_connected(host_id, now_ms())
         {
@@ -313,7 +322,7 @@ fn pump(
                         break;
                     }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
-                        // The WebView went away (reload / window closed): the connection goes too.
+                        // The WebView went away (window closed): the connection goes too.
                         live.close();
                         break;
                     }
@@ -373,9 +382,8 @@ pub async fn telnet_write_bytes(
 // jscpd:ignore-end
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
-    // Like SSH sessions, Telnet tabs take no input behind the lock screen. The vault's guard is
-    // held until the input is queued, so a lock cannot slip in between.
-    let _vault = state.require_unlocked()?;
+    // Like SSH sessions, Telnet tabs take no input behind the lock screen.
+    state.check_unlocked()?;
     state
         .telnet
         .get(session_id)?

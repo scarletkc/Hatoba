@@ -123,6 +123,26 @@ impl Handler for ShellTestHandler {
         Ok(())
     }
 
+    async fn subsystem_request(
+        &mut self,
+        channel: ChannelId,
+        _name: &str,
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_failure(channel)?;
+        Ok(())
+    }
+
+    async fn exec_request(
+        &mut self,
+        channel: ChannelId,
+        _data: &[u8],
+        session: &mut Session,
+    ) -> Result<(), Self::Error> {
+        session.channel_failure(channel)?;
+        Ok(())
+    }
+
     async fn channel_close(
         &mut self,
         _channel: ChannelId,
@@ -357,6 +377,67 @@ async fn channel_close_before_shell_reply_returns_channel_error() {
         .expect("channel close before shell reply should fail open_shell");
     assert_eq!(err.kind, SshErrorKind::Channel, "{err}");
     assert!(err.message.contains("shell"), "{err}");
+
+    session.disconnect().await;
+}
+
+#[tokio::test]
+async fn sftp_subsystem_refusal_returns_sftp_error_and_closes_channel() {
+    let (port, state) = start_server(Script {
+        pty_accepts: true,
+        shell_reply: ShellReply::Accept,
+        hold_pty_reply_until_shell: false,
+    })
+    .await;
+
+    let session = connect(
+        ConnectConfig::new("127.0.0.1", port, "alice", AuthMethod::None),
+        Verifier::accepting(),
+    )
+    .await
+    .unwrap();
+
+    let err = session
+        .sftp()
+        .await
+        .err()
+        .expect("sftp subsystem refusal should fail sftp()");
+    assert_eq!(err.kind, SshErrorKind::Sftp, "{err}");
+
+    tokio::time::timeout(Duration::from_secs(2), state.closed.notified())
+        .await
+        .expect("client must close channel after sftp subsystem refusal");
+    assert!(!session.is_closed(), "session itself must remain usable");
+
+    session.disconnect().await;
+}
+
+#[tokio::test]
+async fn stats_exec_refusal_returns_channel_error_and_closes_channel() {
+    let (port, state) = start_server(Script {
+        pty_accepts: true,
+        shell_reply: ShellReply::Accept,
+        hold_pty_reply_until_shell: false,
+    })
+    .await;
+
+    let session = connect(
+        ConnectConfig::new("127.0.0.1", port, "alice", AuthMethod::None),
+        Verifier::accepting(),
+    )
+    .await
+    .unwrap();
+
+    let err = session
+        .open_stats(Duration::from_secs(2))
+        .await
+        .expect_err("stats exec refusal should fail open_stats()");
+    assert_eq!(err.kind, SshErrorKind::Channel, "{err}");
+
+    tokio::time::timeout(Duration::from_secs(2), state.closed.notified())
+        .await
+        .expect("client must close channel after stats exec refusal");
+    assert!(!session.is_closed(), "session itself must remain usable");
 
     session.disconnect().await;
 }

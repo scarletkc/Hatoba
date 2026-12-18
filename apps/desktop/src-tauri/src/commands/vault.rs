@@ -12,7 +12,7 @@ use crate::commands::sync::{backend_from_input, persist};
 use crate::dto::{LockReason, SyncConfigInput, SyncKind, VaultState, VaultStatus};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::platform::biometric;
-use crate::state::{AppState, blocking};
+use crate::state::{AppState, MutexExt, blocking};
 use crate::{lock, sync};
 
 /// The one requirement a new master password has; a weak one only gets a warning.
@@ -59,9 +59,9 @@ fn keep_pin_for_restart(state: &AppState) {
     // the unlock command's critical path. Re-read under `PIN_STORE_LOCK` so a concurrent
     // `forget_stored_pin` or lock cannot be undone by a late write.
     tokio::task::spawn_blocking(move || {
-        let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _guard = PIN_STORE_LOCK.lock_unpoisoned();
         let wrapped = {
-            let v = vault.lock().unwrap_or_else(|e| e.into_inner());
+            let v = vault.lock_unpoisoned();
             if !v.is_unlocked() || !v.pin_status().persist {
                 return;
             }
@@ -78,7 +78,7 @@ fn keep_pin_for_restart(state: &AppState) {
 /// Removes the PIN's copy in the OS credential store. A copy left behind is harmless: it is read
 /// only while the PIN is kept for after a restart, and setting that writes it again.
 pub(crate) fn forget_stored_pin(state: &AppState) {
-    let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _guard = PIN_STORE_LOCK.lock_unpoisoned();
     if let Err(e) = state.secrets.delete(secret_keys::PIN_VAULT_KEY) {
         tracing::warn!("could not remove the PIN kept for after a restart: {e}");
     }
@@ -220,25 +220,11 @@ pub async fn vault_create(
 ) -> AppResult<String> {
     check_new_password("password", &password)?;
     let password = Zeroizing::new(password);
-    let code = on_vault(&state, move |v| Ok(v.create(&password)?)).await?;
+    let code = state
+        .vault_blocking(move |v| Ok(v.create(&password)?))
+        .await?;
     after_unlock(&app, &state);
     Ok(code.to_string())
-}
-
-/// Runs `f` on the vault off the async runtime, locked or not. A poisoned lock fails the command
-/// here rather than being taken over.
-async fn on_vault<R: Send + 'static>(
-    state: &AppState,
-    f: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
-) -> AppResult<R> {
-    let vault = Arc::clone(&state.vault);
-    blocking(move || {
-        let mut vault = vault
-            .lock()
-            .map_err(|_| AppError::internal("vault poisoned"))?;
-        f(&mut vault)
-    })
-    .await
 }
 
 /// Wrong passwords are throttled with increasing delays (persisted).
@@ -250,7 +236,9 @@ pub async fn vault_unlock(
     password: String,
 ) -> AppResult<()> {
     let password = Zeroizing::new(password);
-    on_vault(&state, move |v| Ok(v.unlock(&password)?)).await?;
+    state
+        .vault_blocking(move |v| Ok(v.unlock(&password)?))
+        .await?;
     after_unlock(&app, &state);
     Ok(())
 }
@@ -262,16 +250,17 @@ pub async fn vault_unlock(
 pub async fn vault_unlock_biometric(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
     let unlocked = match biometric::unlock(&app, state.secrets.as_ref()).await {
         Ok(key) => {
-            on_vault(&state, move |v| {
-                v.unlock_with_vault_key(key).map_err(|e| match e {
-                    hatoba_core::Error::WrongVaultKey => AppError::new(
-                        ErrorCode::BiometricStale,
-                        "biometric unlock holds another vault's key",
-                    ),
-                    e => e.into(),
+            state
+                .vault_blocking(move |v| {
+                    v.unlock_with_vault_key(key).map_err(|e| match e {
+                        hatoba_core::Error::WrongVaultKey => AppError::new(
+                            ErrorCode::BiometricStale,
+                            "biometric unlock holds another vault's key",
+                        ),
+                        e => e.into(),
+                    })
                 })
-            })
-            .await
+                .await
         }
         Err(e) => Err(e),
     };
@@ -301,10 +290,11 @@ pub async fn vault_unlock_pin(
     } else {
         None
     };
-    let result = on_vault(&state, move |v| {
-        Ok(v.unlock_with_pin(&pin, stored.as_deref().map(String::as_str))?)
-    })
-    .await;
+    let result = state
+        .vault_blocking(
+            move |v| Ok(v.unlock_with_pin(&pin, stored.as_deref().map(String::as_str))?),
+        )
+        .await;
     // The copy goes with the last wrong PIN, or later if removing it failed then.
     if let Err(e) = &result
         && (e.code == ErrorCode::PinUnavailable
@@ -330,7 +320,9 @@ pub async fn vault_verify_password(
     password: String,
 ) -> AppResult<bool> {
     let password = Zeroizing::new(password);
-    on_vault(&state, move |v| Ok(v.verify_password(&password)?)).await
+    state
+        .vault_blocking(move |v| Ok(v.verify_password(&password)?))
+        .await
 }
 
 /// Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
@@ -356,11 +348,12 @@ pub async fn vault_change_password(
         }
         None => {
             let (cur, new) = (Zeroizing::new(current), Zeroizing::new(next));
-            on_vault(&state, move |v| {
-                v.change_password(&cur, &new)?;
-                Ok(())
-            })
-            .await?;
+            state
+                .vault_blocking(move |v| {
+                    v.change_password(&cur, &new)?;
+                    Ok(())
+                })
+                .await?;
         }
     }
     // Biometric and PIN unlock wrap the vault key, which did not change, so they stay valid.
@@ -394,11 +387,12 @@ pub async fn vault_recover(
         }
         None => {
             let (code, pw) = (Zeroizing::new(recovery_code), Zeroizing::new(new_password));
-            on_vault(&state, move |v| {
-                v.recover(&code, &pw)?;
-                Ok(())
-            })
-            .await?;
+            state
+                .vault_blocking(move |v| {
+                    v.recover(&code, &pw)?;
+                    Ok(())
+                })
+                .await?;
         }
     }
     after_unlock(&app, &state);
@@ -458,7 +452,9 @@ pub async fn vault_rotate_recovery(
         }
         None => {
             let pw = Zeroizing::new(password);
-            on_vault(&state, move |v| Ok(v.rotate_recovery(&pw)?.0)).await?
+            state
+                .vault_blocking(move |v| Ok(v.rotate_recovery(&pw)?.0))
+                .await?
         }
     };
     Ok(code.to_string())
@@ -478,7 +474,9 @@ pub async fn biometric_enable(
             "wrong master password",
         ));
     }
-    let key = state.with_unlocked(|v| Ok(v.vault_key_copy()?))?;
+    let key = state
+        .with_unlocked_blocking(|v| Ok(v.vault_key_copy()?))
+        .await?;
     biometric::enroll(&app, state.secrets.as_ref(), &key).await
 }
 
@@ -507,11 +505,12 @@ pub async fn pin_enable(
         ));
     }
     let pin = Zeroizing::new(pin);
-    on_vault(&state, move |v| {
-        v.set_pin(&pin, false)?;
-        Ok(())
-    })
-    .await?;
+    state
+        .vault_blocking(move |v| {
+            v.set_pin(&pin, false)?;
+            Ok(())
+        })
+        .await?;
     // A copy kept for an earlier PIN no longer opens.
     forget_stored_pin(&state);
     Ok(())
@@ -538,7 +537,7 @@ pub async fn pin_set_persist(app: AppHandle, persist: bool) -> AppResult<()> {
         let wrapped = state.vault().set_pin_persist(persist)?;
         match wrapped {
             Some(wrapped) => {
-                let _guard = PIN_STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+                let _guard = PIN_STORE_LOCK.lock_unpoisoned();
                 if let Err(e) = state.secrets.set(secret_keys::PIN_VAULT_KEY, &wrapped) {
                     drop(_guard);
                     if let Err(undo) = state.vault().set_pin_persist(false) {

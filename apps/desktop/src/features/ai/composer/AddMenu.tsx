@@ -16,6 +16,7 @@ import {
   Spinner,
   StatusLine,
   Switch,
+  Tooltip,
   overlayStyles,
   windowSurface,
 } from "@hatoba/ui";
@@ -47,7 +48,7 @@ export function AddButton({
   onCommand,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff" | "screen">;
   onAddFiles: () => void;
   onCommand: (skill: string | null) => void;
 }) {
@@ -76,20 +77,20 @@ export function AddButton({
 
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.button, anchor && s.buttonOpen)}
-        aria-haspopup="dialog"
-        aria-expanded={!!anchor}
-        aria-label={label}
-        title={label}
-        data-add-trigger
-        onClick={toggle}
-      >
-        <Icon name="plus" size={14} />
-        {failed && <span className={s.failedDot} />}
-      </button>
+      <Tooltip label={label}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.button, anchor && s.buttonOpen)}
+          aria-haspopup="dialog"
+          aria-expanded={!!anchor}
+          data-add-trigger
+          onClick={toggle}
+        >
+          <Icon name="plus" size={14} />
+          {failed && <span className={s.failedDot} />}
+        </button>
+      </Tooltip>
       {anchor && (
         <Popover
           anchor={anchor}
@@ -131,7 +132,7 @@ export function McpPopover({
   onClose,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff">;
   anchor: DOMRect;
   onClose: (restoreFocus: boolean) => void;
 }) {
@@ -152,7 +153,7 @@ function McpList({
   onManage,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff">;
   head?: ReactNode;
   onManage: () => void;
 }) {
@@ -303,7 +304,7 @@ function MainView({
   onClose,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff" | "screen">;
   rows: ToolsMenuRow[];
   terminal: boolean;
   onAddFiles: () => void;
@@ -423,7 +424,11 @@ function MainView({
         "plug",
         t("ai.tools"),
         <>
-          {failed && <span className={s.itemDot} title={t("ai.tools.someFailed")} />}
+          {failed && (
+            <Tooltip label={t("ai.tools.someFailed")}>
+              <span className={s.itemDot} role="img" />
+            </Tooltip>
+          )}
           {rows.length > 0 && (
             <span className={s.itemHint}>
               {used}/{rows.length}

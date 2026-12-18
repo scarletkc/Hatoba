@@ -3,7 +3,7 @@
 //! asking. The lock only pauses editing; the copy is deleted when editing ends, and the copies a
 //! crash leaves at the next start.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -180,6 +180,50 @@ impl RemoteEdits {
             Err(e) if e.code == ErrorCode::NotFound => Ok(true),
             other => other,
         }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.inner.lock_unpoisoned().edits.is_empty()
+    }
+
+    /// The sessions that the edits upload through.
+    pub fn sessions(&self) -> HashSet<String> {
+        self.sessions_except(&HashSet::new())
+    }
+
+    /// `ended` names edits whose workers may not have removed them yet.
+    fn sessions_except(&self, ended: &HashSet<&str>) -> HashSet<String> {
+        let inner = self.inner.lock_unpoisoned();
+        inner
+            .edits
+            .values()
+            .filter(|e| !ended.contains(e.id.as_str()))
+            .filter_map(|e| inner.sessions.get(&e.tab_id).cloned())
+            .collect()
+    }
+
+    /// An edit whose save waits for the answer asked after the unlock is not among them: stopping
+    /// it would upload that save.
+    fn ending_at_reload(&self) -> Vec<Arc<Edit>> {
+        let inner = self.inner.lock_unpoisoned();
+        let ending = inner.edits.values().filter(|e| !e.view().held);
+        ending.cloned().collect()
+    }
+
+    /// A reload closes every tab, so each edit uploads its save and ends as it does when its tab
+    /// closes. Returns the sessions of the edits that go on: the reloaded page asks again about a
+    /// conflict or a save that waits for an answer, and that answer uploads through them.
+    pub async fn end_for_reload(&self) -> HashSet<String> {
+        let ending = self.ending_at_reload();
+        let stopped =
+            futures::future::join_all(ending.iter().map(|e| self.stop(&e.id, true))).await;
+        let ended = ending
+            .iter()
+            .zip(&stopped)
+            .filter(|(_, stopped)| matches!(stopped, Ok(true)))
+            .map(|(e, _)| e.id.as_str())
+            .collect();
+        self.sessions_except(&ended)
     }
 
     /// Whether the copy holds a save the server does not have, also one the worker has not
@@ -825,7 +869,73 @@ fn conflict() -> AppError {
 
 #[cfg(test)]
 mod tests {
-    use super::{folder_name, local_name};
+    use super::*;
+
+    fn edit(id: &str, tab_id: &str) -> Arc<Edit> {
+        let (commands, _) = mpsc::unbounded_channel();
+        Arc::new(Edit {
+            id: id.to_owned(),
+            tab_id: tab_id.to_owned(),
+            remote: format!("/srv/{id}"),
+            opened: format!("/srv/{id}"),
+            dir: PathBuf::new(),
+            copy: PathBuf::new(),
+            commands,
+            view: Mutex::new(RemoteEditView {
+                edit_id: id.to_owned(),
+                tab_id: tab_id.to_owned(),
+                name: id.to_owned(),
+                remote_path: format!("/srv/{id}"),
+                state: RemoteEditState::Saved,
+                error: None,
+                held: false,
+            }),
+        })
+    }
+
+    fn open_edits() -> RemoteEdits {
+        let edits = RemoteEdits::default();
+        {
+            let mut inner = edits.inner.lock_unpoisoned();
+            for (id, tab) in [("e1", "t1"), ("e2", "t1"), ("e3", "t3"), ("held", "t4")] {
+                inner.edits.insert(id.to_owned(), edit(id, tab));
+            }
+            inner.edits["held"].view.lock_unpoisoned().held = true;
+            for (tab, session) in [("t1", "s1"), ("t2", "s2"), ("t4", "s4")] {
+                inner.sessions.insert(tab.to_owned(), session.to_owned());
+            }
+        }
+        edits
+    }
+
+    fn sessions(ids: &[&str]) -> HashSet<String> {
+        ids.iter().map(|&id| id.to_owned()).collect()
+    }
+
+    #[test]
+    fn a_reload_does_not_end_an_edit_whose_save_waits_for_an_answer() {
+        let mut ending: Vec<String> = open_edits()
+            .ending_at_reload()
+            .iter()
+            .map(|e| e.id.clone())
+            .collect();
+        ending.sort();
+        assert_eq!(ending, ["e1", "e2", "e3"]);
+    }
+
+    #[test]
+    fn a_session_is_needed_until_every_edit_of_its_tab_has_ended() {
+        let edits = open_edits();
+        assert_eq!(edits.sessions(), sessions(&["s1", "s4"]));
+        assert_eq!(
+            edits.sessions_except(&HashSet::from(["e1"])),
+            sessions(&["s1", "s4"])
+        );
+        assert_eq!(
+            edits.sessions_except(&HashSet::from(["e1", "e2", "e3"])),
+            sessions(&["s4"])
+        );
+    }
 
     #[test]
     fn copies_keep_the_name_where_the_platform_allows_it() {

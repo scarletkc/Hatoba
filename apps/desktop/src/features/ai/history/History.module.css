@@ -77,9 +77,10 @@
   background: var(--fill);
 }
 
+/* The open conversation, marked as the sidebar marks the open session. */
 .rowCurrent,
 .rowCurrent:hover {
-  background: var(--rowsel);
+  background: var(--sel);
 }
 
 .rowMain {

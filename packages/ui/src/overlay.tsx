@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -12,61 +13,13 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { Button, Icon, controlStyles } from "./controls";
 import { cx } from "./cx";
+import { useExitAnimation, useLockStore, useOverlaysLocked, windowSurface } from "./layer";
 import { WordBreaks } from "./layout";
 import o from "./overlay.module.css";
 import { useUiStrings } from "./strings";
 
 export { o as overlayStyles };
-
-// Overlays render into document.body, outside the app that a lock screen hides, so they hide
-// themselves while the app is locked (setOverlaysLocked).
-const useLockStore = create<{ locked: boolean }>(() => ({ locked: false }));
-
-export const useOverlaysLocked = () => useLockStore((st) => st.locked);
-
-const LAYER_ROLES = new Set(["dialog", "alertdialog", "menu", "listbox", "status"]);
-
-/**
- * Lets an overlay animate out after React has removed it. Overlays unmount the moment their owner
- * stops rendering them, so a copy of their last frame takes their place, inert, while the styles for
- * `[data-closing]` play, and goes once those animations end. The copy fades from the opacity the
- * overlay had, so one closed before it finished appearing leaves nothing behind. `shown` is false
- * while the overlay renders nothing. Nothing stays behind while the app locks, and nothing is
- * copied where the browser has no animations to play (tests).
- */
-export function useExitAnimation(ref: RefObject<HTMLElement | null>, shown = true) {
-  useLayoutEffect(() => {
-    const node = ref.current;
-    if (!shown || !node || typeof node.getAnimations !== "function") return;
-    return () => {
-      const parent = node.parentNode;
-      const next = node.nextSibling;
-      const opacity = parent ? getComputedStyle(node).opacity : "0";
-      // Development mode also runs this while the element stays, to run the effect twice; by the
-      // microtask, React has removed an element that really unmounted.
-      queueMicrotask(() => {
-        if (node.isConnected || !parent?.isConnected || opacity === "0" || useLockStore.getState().locked) return;
-        const ghost = node.cloneNode(true) as HTMLElement;
-        ghost.inert = true;
-        ghost.setAttribute("aria-hidden", "true");
-        ghost.style.pointerEvents = "none";
-        ghost.style.opacity = opacity;
-        for (const el of [ghost, ...ghost.querySelectorAll("[id]")]) el.removeAttribute("id");
-        // No longer a layer: code that counts the open dialogs and menus by role passes over it.
-        for (const el of [ghost, ...ghost.querySelectorAll("[role]")])
-          if (LAYER_ROLES.has(el.getAttribute("role") ?? "")) el.removeAttribute("role");
-        ghost.setAttribute("data-closing", "");
-        parent.insertBefore(ghost, next?.parentNode === parent ? next : null);
-        // Not the ones that loop, such as a spinner inside it: they never finish.
-        const animations = ghost
-          .getAnimations({ subtree: true })
-          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
-        if (!animations.length) ghost.remove();
-        else void Promise.allSettled(animations.map((a) => a.finished)).then(() => ghost.remove());
-      });
-    };
-  }, [ref, shown]);
-}
+export { useExitAnimation, useOverlaysLocked, windowSurface };
 
 export function setOverlaysLocked(locked: boolean) {
   if (useLockStore.getState().locked === locked) return;
@@ -98,7 +51,38 @@ export type MenuChoice = {
   onChange: (value: string) => void;
 };
 
-export type MenuEntry = MenuItem | MenuChoice | { kind: "separator" } | { kind: "header"; label: string };
+export type MenuRow = MenuItem | { kind: "separator" } | { kind: "header"; label: string };
+
+/** A row that opens its own rows beside the menu, as a menu bar's menus do. */
+export type MenuSubmenu = {
+  kind: "submenu";
+  label: string;
+  icon?: string;
+  /** A dot that points to something new inside, as the button that opens the menu may have. */
+  badge?: boolean;
+  entries: MenuRow[];
+};
+
+export type MenuEntry = MenuRow | MenuChoice | MenuSubmenu;
+
+type Point = { x: number; y: number };
+
+/**
+ * How long the pointer may take on its way into an open submenu: other rows it crosses meanwhile
+ * keep the submenu as it is.
+ */
+const GRACE_MS = 300;
+
+/** Whether `p` lies inside the polygon `area`, by counting the edges a ray from it crosses. */
+function inside(p: Point, area: Point[]): boolean {
+  let hit = false;
+  for (let i = 0, j = area.length - 1; i < area.length; j = i++) {
+    const a = area[i]!;
+    const b = area[j]!;
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) hit = !hit;
+  }
+  return hit;
+}
 
 const isItem = (e: MenuEntry): e is MenuItem => e.kind === undefined || e.kind === "item";
 
@@ -109,21 +93,6 @@ export interface MenuAnchor {
   above?: number;
   /** The button it opened from. Pressing it again closes the menu through the button's own click. */
   trigger?: HTMLElement;
-}
-
-/**
- * The part of the viewport that menus and popovers stay inside. While the app paints its own window
- * chrome (`:root[data-floating]`, as Hatoba does on Linux), the viewport also covers the transparent
- * margin around the window surface (`--win-pad`), where clicks pass through to the desktop or start a
- * resize. The margin is `--win-pad-px` window pixels, which the interface zoom (`--ui-zoom`) divides
- * into CSS pixels.
- */
-export function windowSurface(): { left: number; top: number; right: number; bottom: number } {
-  const root = document.documentElement;
-  const css = getComputedStyle(root);
-  const zoom = parseFloat(css.getPropertyValue("--ui-zoom")) || 1;
-  const pad = root.hasAttribute("data-floating") ? (parseFloat(css.getPropertyValue("--win-pad-px")) || 0) / zoom : 0;
-  return { left: pad, top: pad, right: window.innerWidth - pad, bottom: window.innerHeight - pad };
 }
 
 /**
@@ -212,14 +181,113 @@ export function Menu({
     e.kind === "separator" || e.kind === "header" || (isItem(e) && e.disabled) ? [] : [i],
   );
   const hasCheck = entries.some((x) => isItem(x) && x.checked !== undefined);
-  const hasIcon = entries.some((x) => isItem(x) && x.icon !== undefined);
+  const hasIcon = entries.some((x) => (isItem(x) || x.kind === "submenu") && x.icon !== undefined);
   const locked = useOverlaysLocked() && !whileLocked;
   const highlighted = entries[focus];
+
+  // The open submenu. It takes the keys once they or the pointer have moved into it.
+  const subRef = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const [subActive, setSubActive] = useState(false);
+  const [subFocus, setSubFocus] = useState(-1);
+  const [subPos, setSubPos] = useState<{ left: number; top: number } | null>(null);
+  // While the pointer heads from the open submenu's row into the submenu, the rows it crosses wait,
+  // as in the platforms' menus: the area between where it left the row and the submenu's near edge.
+  const grace = useRef<{ area: Point[]; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const hovered = useRef(-1);
+  const opened = open === null ? undefined : entries[open];
+  const submenu = opened?.kind === "submenu" ? opened : null;
+  const subItems = submenu ? submenu.entries.flatMap((e, i) => (isItem(e) && !e.disabled ? [i] : [])) : [];
+  const inSub = submenu !== null && subActive;
+
   // A choice's highlight is on its current option.
-  const activeId =
-    highlighted?.kind === "choice"
+  const activeId = inSub
+    ? subFocus >= 0
+      ? `${id}-${open}-${subFocus}`
+      : undefined
+    : highlighted?.kind === "choice"
       ? `${id}-${focus}-${highlighted.options.findIndex((o) => o.value === highlighted.value)}`
       : highlighted && `${id}-${focus}`;
+
+  const endGrace = () => {
+    if (grace.current) clearTimeout(grace.current.timer);
+    grace.current = null;
+  };
+  const openSub = (i: number, byKey: boolean) => {
+    endGrace();
+    const entry = entries[i];
+    setFocus(i);
+    setOpen(i);
+    setSubActive(byKey);
+    setSubFocus(byKey && entry?.kind === "submenu" ? entry.entries.findIndex((e) => isItem(e) && !e.disabled) : -1);
+  };
+  const closeSub = () => {
+    endGrace();
+    setOpen(null);
+    setSubActive(false);
+    setSubFocus(-1);
+  };
+  // The pointer on a row opens its submenu at once, or closes the one open beside another row.
+  const pointAt = (i: number) => {
+    const next = entries[i]?.kind === "submenu" ? i : null;
+    if (next === null) closeSub();
+    else if (next !== open) openSub(next, false);
+    setFocus(i);
+    setSubActive(false);
+  };
+  const latestPointAt = useRef(pointAt);
+  latestPointAt.current = pointAt;
+  const hoverRow = (i: number, e: ReactMouseEvent) => {
+    hovered.current = i;
+    if (grace.current && inside({ x: e.clientX, y: e.clientY }, grace.current.area)) return;
+    endGrace();
+    pointAt(i);
+  };
+  const leaveRow = (i: number, e: ReactMouseEvent) => {
+    hovered.current = -1;
+    const panel = subRef.current?.getBoundingClientRect();
+    if (i !== open || !panel) return void setFocus((f) => (f === i ? -1 : f));
+    const right = panel.left >= e.clientX;
+    const near = right ? panel.left : panel.right;
+    const far = right ? panel.right : panel.left;
+    endGrace();
+    grace.current = {
+      // A few pixels behind the pointer, so that the row it moves onto first is inside.
+      area: [
+        { x: e.clientX + (right ? -5 : 5), y: e.clientY },
+        { x: near, y: panel.top },
+        { x: far, y: panel.top },
+        { x: far, y: panel.bottom },
+        { x: near, y: panel.bottom },
+      ],
+      // A pointer that stops on the way shows what it rests on.
+      timer: setTimeout(() => {
+        grace.current = null;
+        if (hovered.current >= 0) latestPointAt.current(hovered.current);
+      }, GRACE_MS),
+    };
+  };
+  useEffect(() => () => endGrace(), []);
+
+  // Beside the menu, on the side with room, its first row level with the row that opened it.
+  useLayoutEffect(() => {
+    const panel = subRef.current;
+    const row = open === null ? null : document.getElementById(`${id}-${open}`);
+    const menu = ref.current;
+    if (!panel || !row || !menu) {
+      setSubPos(null);
+      return;
+    }
+    const r = row.getBoundingClientRect();
+    const m = menu.getBoundingClientRect();
+    const b = windowSurface();
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    const pad = parseFloat(getComputedStyle(panel).paddingTop) || 0;
+    const left = m.right + width > b.right - 8 ? Math.max(b.left + 8, m.left - width) : m.right;
+    const top = Math.max(b.top + 8, Math.min(r.top - pad, b.bottom - 8 - height));
+    setSubPos({ left, top });
+  }, [open, id, entries]);
 
   const giveBack = useCallback(() => {
     if (opener && opener !== document.body) focusQuietly(opener);
@@ -272,25 +340,49 @@ export function Menu({
 
   useExitAnimation(ref, !locked);
 
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
+  // Rebuilt each render with the state it reads; the window listeners stay put and call the latest.
+  const handlers = {
+    down: (e: MouseEvent) => {
       const target = e.target as Node;
       // The press then moves the focus on from what opened the menu, as it would without the menu.
-      if (ref.current && !ref.current.contains(target) && !anchor.trigger?.contains(target)) close();
-    };
-    const onKey = (e: KeyboardEvent) => {
+      if (
+        ref.current &&
+        !ref.current.contains(target) &&
+        !subRef.current?.contains(target) &&
+        !anchor.trigger?.contains(target)
+      )
+        close();
+    },
+    key: (e: KeyboardEvent) => {
       // The menu takes every key while it is open, as native menus do. Escape would otherwise also
       // close the sheet the menu opened in and drop the form's edits, and Tab would leave the menu.
       e.preventDefault();
       e.stopPropagation();
+      const down = e.key === "ArrowDown";
       if (e.key === "Escape") {
-        close();
-      } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        // One level at a time, as native menus close.
+        if (submenu) closeSub();
+        else close();
+      } else if (inSub && (down || e.key === "ArrowUp")) {
+        const idx = subItems.indexOf(subFocus);
+        const step = idx < 0 ? (down ? 0 : -1) : down ? idx + 1 : idx - 1;
+        setSubFocus(subItems[(step + subItems.length) % subItems.length] ?? -1);
+      } else if (down || e.key === "ArrowUp") {
         const idx = items.indexOf(focus);
-        const step = idx < 0 ? (e.key === "ArrowDown" ? 0 : -1) : e.key === "ArrowDown" ? idx + 1 : idx - 1;
+        const step = idx < 0 ? (down ? 0 : -1) : down ? idx + 1 : idx - 1;
         const next = items[(step + items.length) % items.length] ?? -1;
         setFocus(next);
+        if (submenu && next !== open) closeSub();
         document.getElementById(`${id}-${next}`)?.scrollIntoView({ block: "nearest" });
+      } else if (inSub) {
+        if (e.key === "ArrowLeft") closeSub();
+        else if (e.key === "Enter") {
+          const item = submenu.entries[subFocus];
+          if (item && isItem(item) && !item.disabled) select(item);
+        }
+      } else if (highlighted?.kind === "submenu") {
+        if (e.key === "ArrowRight" || e.key === "Enter") openSub(focus, true);
+        else if (e.key === "ArrowLeft") closeSub();
       } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
         if (highlighted?.kind !== "choice") return;
         const at = highlighted.options.findIndex((o) => o.value === highlighted.value);
@@ -300,17 +392,26 @@ export function Menu({
         if (!highlighted || !isItem(highlighted)) close();
         else if (!highlighted.disabled) select(highlighted);
       }
-    };
+    },
+    // Another app took the focus. What opened the menu hears that it lost the focus, and has it again
+    // when the app comes back, as it would without the menu.
+    leave: () => {
+      tellOpener(null);
+      close();
+    },
+  };
+  const latest = useRef(handlers);
+  latest.current = handlers;
+
+  useEffect(() => {
+    if (locked) return;
+    const onDown = (e: MouseEvent) => latest.current.down(e);
+    const onKey = (e: KeyboardEvent) => latest.current.key(e);
     // Text inserted without a key press goes to the caret, which stays in the text field behind the menu.
     const onInput = (e: InputEvent) => {
       if (document.activeElement === ref.current) e.preventDefault();
     };
-    // Another app took the focus. What opened the menu hears that it lost the focus, and has it again
-    // when the app comes back, as it would without the menu.
-    const onLeave = () => {
-      tellOpener(null);
-      close();
-    };
+    const onLeave = () => latest.current.leave();
     window.addEventListener("mousedown", onDown, true);
     window.addEventListener("keydown", onKey, true);
     window.addEventListener("beforeinput", onInput, true);
@@ -321,89 +422,180 @@ export function Menu({
       window.removeEventListener("beforeinput", onInput, true);
       window.removeEventListener("blur", onLeave);
     };
+  }, [locked]);
+
+  const rowEvents = (i: number) => ({
+    onMouseEnter: (e: ReactMouseEvent) => hoverRow(i, e),
+    onMouseMove: (e: ReactMouseEvent) => {
+      if (grace.current) hoverRow(i, e);
+    },
+    onMouseLeave: (e: ReactMouseEvent) => leaveRow(i, e),
   });
 
-  const leave = (i: number) => () => setFocus((f) => (f === i ? -1 : f));
-
   if (locked) return null;
-  return createPortal(
+  const subHasCheck = submenu?.entries.some((x) => isItem(x) && x.checked !== undefined) ?? false;
+  const subHasIcon = submenu?.entries.some((x) => isItem(x) && x.icon !== undefined) ?? false;
+  const panel = submenu && (
     <div
-      ref={ref}
+      ref={subRef}
+      id={`${id}-sub`}
       role="menu"
-      tabIndex={-1}
-      aria-activedescendant={activeId}
-      className={cx(o.menu, o.popIn, !hasCheck && o.menuNoCheck, hasIcon && o.menuIcons)}
-      style={{ ...pos, minWidth }}
-      // A press on an item leaves the focus on the menu.
+      aria-labelledby={`${id}-${open}`}
+      className={cx(o.menu, !subHasCheck && o.menuNoCheck, subHasIcon && o.menuIcons)}
+      style={subPos ?? { left: 0, top: 0, visibility: "hidden" }}
       onMouseDown={(e) => e.preventDefault()}
-      onBlur={(e) => {
-        const to = e.relatedTarget;
-        if (!(to instanceof Node) || e.currentTarget.contains(to)) return;
-        // Something else took the focus, such as Settings opened with its shortcut, or the menu's
-        // button, whose click then closes the menu.
-        if (to !== opener) tellOpener(to);
-        if (!anchor.trigger?.contains(to)) onClose();
+      onMouseEnter={() => {
+        endGrace();
+        hovered.current = -1;
+        setFocus(open ?? -1);
+        setSubActive(true);
       }}
     >
-      {entries.map((e, i) => {
-        if (e.kind === "separator") return <div key={i} role="separator" className={o.menuSeparator} />;
-        if (e.kind === "header")
-          return (
-            <div key={i} className={o.menuHeader}>
-              {e.label}
-            </div>
-          );
-        if (e.kind === "choice")
-          return (
-            <div
-              key={i}
-              id={`${id}-${i}`}
-              role="group"
-              aria-label={e.label}
-              className={cx(o.menuChoice, focus === i && o.menuChoiceFocused)}
-              onMouseEnter={() => setFocus(i)}
-              onMouseLeave={leave(i)}
-            >
-              <div className={o.menuChoiceLabel}>{e.label}</div>
-              <div className={o.menuChoiceOptions}>
-                {e.options.map((opt, k) => (
-                  <button
-                    key={opt.value}
-                    id={`${id}-${i}-${k}`}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={opt.value === e.value}
-                    className={cx(o.menuChoiceOption, opt.value === e.value && o.menuChoiceOn)}
-                    onClick={() => e.onChange(opt.value)}
-                  >
-                    <span data-label={opt.label}>{opt.label}</span>
-                  </button>
-                ))}
+      {submenu.entries.map((e, k) => (
+        <MenuRowView
+          key={k}
+          entry={e}
+          id={`${id}-${open}-${k}`}
+          hasCheck={subHasCheck}
+          focused={subFocus === k}
+          events={{
+            onMouseEnter: () => setSubFocus(k),
+            onMouseLeave: () => setSubFocus((f) => (f === k ? -1 : f)),
+          }}
+          onSelect={select}
+        />
+      ))}
+    </div>
+  );
+  return createPortal(
+    <>
+      <div
+        ref={ref}
+        role="menu"
+        tabIndex={-1}
+        aria-activedescendant={activeId}
+        // The submenu's rows count as the menu's own, so the highlight may point into them.
+        aria-owns={submenu ? `${id}-sub` : undefined}
+        className={cx(o.menu, o.popIn, !hasCheck && o.menuNoCheck, hasIcon && o.menuIcons)}
+        style={{ ...pos, minWidth }}
+        // A press on an item leaves the focus on the menu.
+        onMouseDown={(e) => e.preventDefault()}
+        onBlur={(e) => {
+          const to = e.relatedTarget;
+          if (!(to instanceof Node) || e.currentTarget.contains(to)) return;
+          // Something else took the focus, such as Settings opened with its shortcut, or the menu's
+          // button, whose click then closes the menu.
+          if (to !== opener) tellOpener(to);
+          if (!anchor.trigger?.contains(to)) onClose();
+        }}
+      >
+        {entries.map((e, i) => {
+          if (e.kind === "choice")
+            return (
+              <div
+                key={i}
+                id={`${id}-${i}`}
+                role="group"
+                aria-label={e.label}
+                className={cx(o.menuChoice, focus === i && o.menuChoiceFocused)}
+                {...rowEvents(i)}
+              >
+                <div className={o.menuChoiceLabel}>{e.label}</div>
+                <div className={o.menuChoiceOptions}>
+                  {e.options.map((opt, k) => (
+                    <button
+                      key={opt.value}
+                      id={`${id}-${i}-${k}`}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={opt.value === e.value}
+                      className={cx(o.menuChoiceOption, opt.value === e.value && o.menuChoiceOn)}
+                      onClick={() => e.onChange(opt.value)}
+                    >
+                      <span data-label={opt.label}>{opt.label}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
+            );
+          if (e.kind === "submenu")
+            return (
+              <button
+                key={i}
+                id={`${id}-${i}`}
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={open === i}
+                aria-controls={open === i ? `${id}-sub` : undefined}
+                className={cx(o.menuItem, focus === i && !inSub ? o.menuItemFocused : open === i && o.menuItemOpen)}
+                {...rowEvents(i)}
+                onClick={() => openSub(i, false)}
+              >
+                {hasCheck && <span className={o.menuCheck} />}
+                {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+                <span className={o.menuLabel}>{e.label}</span>
+                {e.badge && <span className={o.menuBadge} />}
+                <Icon name="caret-right" className={o.menuCaret} />
+              </button>
+            );
+          return (
+            <MenuRowView
+              key={i}
+              entry={e}
+              id={`${id}-${i}`}
+              hasCheck={hasCheck}
+              focused={focus === i}
+              events={rowEvents(i)}
+              onSelect={select}
+            />
           );
-        return (
-          <button
-            key={i}
-            id={`${id}-${i}`}
-            type="button"
-            role={e.checked === undefined ? "menuitem" : e.keepOpen ? "menuitemcheckbox" : "menuitemradio"}
-            aria-checked={e.checked}
-            disabled={e.disabled}
-            className={cx(o.menuItem, focus === i && o.menuItemFocused, e.danger && o.menuItemDanger)}
-            onMouseEnter={() => setFocus(i)}
-            onMouseLeave={leave(i)}
-            onClick={() => select(e)}
-          >
-            {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
-            {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
-            <span className={o.menuLabel}>{e.label}</span>
-            {e.hint && <span className={o.menuHint}>{e.hint}</span>}
-          </button>
-        );
-      })}
-    </div>,
+        })}
+      </div>
+      {panel}
+    </>,
     document.body,
+  );
+}
+
+/** A plain row, separator or header, in a menu or a submenu. */
+function MenuRowView({
+  entry: e,
+  id,
+  hasCheck,
+  focused,
+  events,
+  onSelect,
+}: {
+  entry: MenuRow;
+  id: string;
+  hasCheck: boolean;
+  focused: boolean;
+  events: {
+    onMouseEnter: (e: ReactMouseEvent) => void;
+    onMouseMove?: (e: ReactMouseEvent) => void;
+    onMouseLeave: (e: ReactMouseEvent) => void;
+  };
+  onSelect: (item: MenuItem) => void;
+}) {
+  if (e.kind === "separator") return <div role="separator" className={o.menuSeparator} />;
+  if (e.kind === "header") return <div className={o.menuHeader}>{e.label}</div>;
+  return (
+    <button
+      id={id}
+      type="button"
+      role={e.checked === undefined ? "menuitem" : e.keepOpen ? "menuitemcheckbox" : "menuitemradio"}
+      aria-checked={e.checked}
+      disabled={e.disabled}
+      className={cx(o.menuItem, focused && o.menuItemFocused, e.danger && o.menuItemDanger)}
+      {...events}
+      onClick={() => onSelect(e)}
+    >
+      {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
+      {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+      <span className={o.menuLabel}>{e.label}</span>
+      {e.hint && <span className={o.menuHint}>{e.hint}</span>}
+    </button>
   );
 }
 
@@ -500,6 +692,27 @@ export function PopupSelect<V>({
   );
 }
 
+/** Monotonic render-order counter so nested modals stack outer-to-inner regardless of effect order. */
+let modalSeq = 0;
+/** Visible modal sequence numbers sorted ascending; the last entry is the topmost modal for Escape. */
+const modalStack: number[] = [];
+/** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
+const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
+
+function mountModalPortal(seq: number, el: HTMLDivElement) {
+  const existing = modalPortals.findIndex((entry) => entry.el === el);
+  if (existing >= 0) {
+    if (el.isConnected) return;
+    modalPortals.splice(existing, 1);
+  }
+  const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
+  const above = insertAt < 0 ? null : modalPortals[insertAt].el;
+  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el });
+  // Development mode runs the layout effect again on a container still in its place: moving it would
+  // take the focus from the control autoFocus gave it to.
+  if (!el.isConnected) document.body.insertBefore(el, above);
+}
+
 export function Modal({
   children,
   onClose,
@@ -515,6 +728,11 @@ export function Modal({
   whileLocked?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const seqRef = useRef<number | null>(null);
+  seqRef.current ??= ++modalSeq;
+  const [portalEl] = useState(() => document.createElement("div"));
+  // Connect before commit so React's autoFocus on portal children targets a connected element.
+  mountModalPortal(seqRef.current, portalEl);
   const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
@@ -523,8 +741,35 @@ export function Modal({
   // from running again and pulling focus back to the first control.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useExitAnimation(ref, !locked);
+  useLayoutEffect(() => {
+    mountModalPortal(seqRef.current!, portalEl);
+    return () => {
+      const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
+      if (idx >= 0) modalPortals.splice(idx, 1);
+      // Defer removal by a microtask so useExitAnimation can clone into a connected parent first.
+      queueMicrotask(() => {
+        if (modalPortals.some((entry) => entry.el === portalEl)) return;
+        if (portalEl.childElementCount === 0) {
+          portalEl.remove();
+          return;
+        }
+        const observer = new MutationObserver(() => {
+          if (portalEl.childElementCount === 0) {
+            observer.disconnect();
+            portalEl.remove();
+          }
+        });
+        observer.observe(portalEl, { childList: true });
+      });
+    };
+  }, [portalEl]);
   useEffect(() => {
     if (locked) return;
+    const seq = seqRef.current!;
+    const insertAt = modalStack.findIndex((s) => s > seq);
+    if (insertAt < 0) modalStack.push(seq);
+    else modalStack.splice(insertAt, 0, seq);
     const node = ref.current;
     if (!node?.contains(document.activeElement)) {
       // Skips controls taken out of the tab order, such as the unselected tabs of a tablist.
@@ -536,32 +781,34 @@ export function Modal({
       first?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && closeRef.current) {
-        e.stopPropagation();
-        closeRef.current();
-      }
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (modalStack[modalStack.length - 1] !== seq) return;
+      e.stopPropagation();
+      closeRef.current?.();
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      const idx = modalStack.indexOf(seq);
+      if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
     };
   }, [opener, locked, whileLocked]);
-  useExitAnimation(ref, !locked);
-  // Kept mounted, so the dialog comes back as it was after unlocking.
-  if (locked) return null;
+  // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
   return createPortal(
-    <div
-      ref={ref}
-      className={cx(o.backdrop, center && o.backdropCenter)}
-      onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
-      }}
-    >
-      {children}
-    </div>,
-    document.body,
+    locked ? null : (
+      <div
+        ref={ref}
+        className={cx(o.backdrop, center && o.backdropCenter)}
+        onMouseDown={(e) => {
+          if (closeOnBackdrop && e.target === e.currentTarget) onClose?.();
+        }}
+      >
+        {children}
+      </div>
+    ),
+    portalEl,
   );
 }
 
@@ -751,7 +998,10 @@ const useConfirmStore = create<{
 
 export function confirm(options: ConfirmOptions): Promise<boolean> {
   if (useLockStore.getState().locked) return Promise.resolve(false);
-  return new Promise((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  const prev = useConfirmStore.getState().pending;
+  const next = new Promise<boolean>((resolve) => useConfirmStore.setState({ pending: { ...options, resolve } }));
+  prev?.resolve(false);
+  return next;
 }
 
 export function ConfirmHost() {
@@ -759,6 +1009,7 @@ export function ConfirmHost() {
   const pending = useConfirmStore((st) => st.pending);
   if (!pending) return null;
   const done = (ok: boolean) => {
+    if (useConfirmStore.getState().pending !== pending) return;
     useConfirmStore.setState({ pending: null });
     pending.resolve(ok);
   };

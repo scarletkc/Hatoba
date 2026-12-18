@@ -53,6 +53,7 @@ pub async fn ssh_connect(
     options: ConnectOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let session_id = uuid::Uuid::now_v7().to_string();
     let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
     let env = state.with_unlocked(|v| {
@@ -64,6 +65,7 @@ pub async fn ssh_connect(
     let (live, events) = open_terminal(
         &app,
         &state,
+        epoch,
         Target::Host(&host_id, overrides(&options)),
         env,
         &session_id,
@@ -93,6 +95,7 @@ pub async fn ssh_connect_target(
     options: ConnectOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let target = quick::validate(target)?;
     // Known hosts live in the vault. The device's default proxy applies.
     let proxy = state.with_unlocked(|v| resolve_proxy(v, &HostProxy::DeviceDefault))?;
@@ -108,6 +111,7 @@ pub async fn ssh_connect_target(
     let (live, events) = open_terminal(
         &app,
         &state,
+        epoch,
         Target::Own(Box::new(cfg)),
         Vec::new(),
         &session_id,
@@ -140,6 +144,7 @@ enum Target<'a> {
 async fn open_terminal(
     app: &AppHandle,
     state: &AppState,
+    epoch: u64,
     target: Target<'_>,
     env: Vec<(String, String)>,
     session_id: &str,
@@ -179,9 +184,10 @@ async fn open_terminal(
         Target::Host(host_id, overrides) => {
             let mut retried = false;
             loop {
-                let (tab, joined) = connection::join_tab(app, host_id, &overrides, session_id)
-                    .await
-                    .map_err(fail)?;
+                let (tab, joined) =
+                    connection::join_tab(app, host_id, &overrides, session_id, epoch)
+                        .await
+                        .map_err(fail)?;
                 let conn = Arc::clone(tab.connection());
                 let opening = conn.session.open_shell(shell_opts.clone());
                 let opened = if joined {
@@ -215,6 +221,13 @@ async fn open_terminal(
     };
     let live = Arc::new(live);
     state.ssh.insert(session_id.to_owned(), live.clone());
+    if let Err(err) = state.check_page_epoch(epoch) {
+        if state.ssh.remove_if_same(session_id, &live) {
+            live.close().await;
+            crate::connection::changed(app);
+        }
+        return Err(err);
+    }
     let settled = live.session.settled_latency_ms();
     emit_state(app, session_id, host_id, SessionState::Connected, |e| {
         e.latency_ms = settled;
@@ -348,9 +361,10 @@ enum End {
         exit_status: Option<u32>,
     },
     Error(SshError),
-    /// A tab close or a vault lock took the session out of the registry, which closes its credits.
+    /// A tab close, a vault lock or a reload took the session out of the registry, which closes its
+    /// credits.
     ClosedLocally,
-    /// The WebView dropped the channel (reload, window closed).
+    /// The WebView dropped the channel (window closed).
     Stopped,
 }
 
@@ -417,7 +431,7 @@ pub async fn ssh_write_bytes(
 
 async fn write_shell(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
     // Sessions stay connected behind the lock screen, but take no input until unlocked.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let live = state.ssh.get(session_id)?;
     live.shell.write(data).await?;
     Ok(())
@@ -448,7 +462,7 @@ pub async fn ssh_stats_start(
     channel: Channel<StatsEvent>,
 ) -> AppResult<u64> {
     // Nothing runs on the server behind the lock screen.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     // Taken before the round trip to the server, so ids follow the order the starts arrived in.
     let id = NEXT_STATS_ID.fetch_add(1, Ordering::Relaxed);
     let live = state.ssh.get(&session_id)?;
@@ -489,7 +503,7 @@ pub async fn ssh_suggestions(
     session_id: String,
 ) -> AppResult<Option<ServerSuggestionsView>> {
     // Nothing runs on the server behind the lock screen.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let live = state.ssh.get(&session_id)?;
     let found = live.session.suggestions().await?;
     Ok(found.map(|s| ServerSuggestionsView {

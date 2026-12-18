@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api } from "@/ipc/api";
 import type { AuthBanner, AuthPrompt, AuthPromptClosed, HostKeyPrompt, HostView } from "@/ipc/types";
+import { formatTarget } from "./quickConnect";
 
 /**
  * A one-off secret: never stored anywhere, only handed to `ssh_connect`, or a sudo password for
@@ -24,6 +25,7 @@ export type PromptItem =
       request: SecretRequest;
       resolve: (value: string | null) => void;
       sessionId?: string | null;
+      tabId?: string;
       requestId?: string;
     }
   | { key: string; kind: "username"; target: string; resolve: (value: string | null) => void };
@@ -100,6 +102,12 @@ export function cancelSessionPrompts(sessionId: string) {
   }
 }
 
+export function cancelTabPrompts(tabId: string) {
+  for (const item of usePrompts.getState().items) {
+    if (item.kind === "secret" && item.tabId === tabId) answerSecret(item, null);
+  }
+}
+
 export function closeAuthPrompt({ request_id }: AuthPromptClosed) {
   const pending = held.get(request_id);
   if (pending) {
@@ -107,22 +115,26 @@ export function closeAuthPrompt({ request_id }: AuthPromptClosed) {
     held.delete(request_id);
   }
   const waited = (i: PromptItem) =>
+    (i.kind === "hostkey" && i.prompt.request_id === request_id) ||
     (i.kind === "auth" && i.prompt.request_id === request_id) ||
     (i.kind === "banner" && i.banner.request_id === request_id) ||
     (i.kind === "secret" && i.requestId === request_id);
   usePrompts.setState((s) => ({ items: s.items.filter((i) => !waited(i)) }));
 }
 
-export function askSecret(request: SecretRequest): Promise<string | null> {
-  return new Promise((resolve) => push({ kind: "secret", request, resolve }));
+export function askSecret(request: SecretRequest, tabId?: string): Promise<string | null> {
+  return new Promise((resolve) => push({ kind: "secret", request, resolve, ...(tabId ? { tabId } : {}) }));
 }
 
-export function askPassword(host: HostView): Promise<string | null> {
-  return askSecret({
-    kind: "password",
-    hostName: host.name,
-    target: `${host.username}@${host.address}:${host.port}`,
-  });
+export function askPassword(host: HostView, tabId?: string): Promise<string | null> {
+  return askSecret(
+    {
+      kind: "password",
+      hostName: host.name,
+      target: formatTarget(host),
+    },
+    tabId,
+  );
 }
 
 export function askUsername(target: string): Promise<string | null> {

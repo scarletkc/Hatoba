@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::model::new_id;
 use crate::store::{ItemRow, KeyMeta, Store, StoreOps, meta};
 use crate::vault::Vault;
-use crate::vault_keys::seal_vault_check;
+use crate::vault_keys::{init_vault_meta, seal_vault_check};
 
 pub const BACKUP_FORMAT: &str = "hatoba-backup";
 pub const BACKUP_VERSION: u32 = 1;
@@ -112,7 +112,7 @@ pub fn read_backup(path: &Path) -> Result<BackupFile> {
 impl Vault {
     /// All items are marked unsynced so they upload if sync is enabled later.
     pub fn import_backup_into_new_vault(&mut self, path: &Path, password: &str) -> Result<()> {
-        if self.is_initialized() {
+        if self.is_initialized()? {
             return Err(Error::VaultAlreadyInitialized);
         }
         let file = read_backup(path)?;
@@ -125,20 +125,15 @@ impl Vault {
             Err(Error::Decrypt) => return Err(Error::WrongPassword),
             Err(e) => return Err(e),
         };
+        let key_meta = KeyMeta {
+            kdf_salt: file.kdf_salt,
+            kdf_params: file.kdf_params,
+            protected_vault_key: file.protected_vault_key,
+            recovery_vault_key: file.recovery_vault_key,
+        };
         let check = seal_vault_check(&vault_key)?;
         self.store.transaction(|tx| {
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION.to_string(),
-            )?;
-            KeyMeta {
-                kdf_salt: file.kdf_salt,
-                kdf_params: file.kdf_params,
-                protected_vault_key: file.protected_vault_key,
-                recovery_vault_key: file.recovery_vault_key,
-            }
-            .write(tx)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            init_vault_meta(tx, crate::store::SCHEMA_VERSION, &key_meta, &check)?;
             tx.set_meta(meta::DEVICE_ID, &new_id())?;
             for item in &file.items {
                 tx.upsert_item_row(&ItemRow {
@@ -252,7 +247,7 @@ mod tests {
         assert!(fresh.is_unlocked());
         assert_eq!(fresh.get(&host).unwrap().display_name(), "backup-host-name");
         assert!(fresh.get(&gone).is_none());
-        assert_ne!(fresh.device_id(), vault.device_id());
+        assert_ne!(fresh.device_id().unwrap(), vault.device_id().unwrap());
         assert_eq!(
             fresh.pending_count(),
             3,

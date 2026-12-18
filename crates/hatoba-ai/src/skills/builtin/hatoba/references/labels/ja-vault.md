@@ -173,6 +173,10 @@ The labels that these files name in English, as the interface shows them in Japa
 | List Density | リストの密度 |
 | Regular | 標準 |
 | Compact | コンパクト |
+| Reduce Motion | 動きを減らす |
+| Auto | システムに合わせる |
+| On | オン |
+| Off | オフ |
 | Zoom | ズーム |
 | AI Panel | AI パネル |
 | Text Size | 文字サイズ |
@@ -235,6 +239,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Enjoying Hatoba? | Hatoba は気に入りましたか？ |
 | Star | スターを付ける |
 | Update to v{version} | v{version} にアップデート |
+| Menu | メニュー |
+| Help | ヘルプ |
 | Hatoba v{version} is available. | 新しいバージョン v{version} があります。 |
 | Copy Command | コマンドをコピー |
 | Installed with Scoop. Update it with {command}. | Scoop でインストールされています。{command} でアップデートしてください。 |

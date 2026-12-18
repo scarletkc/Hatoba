@@ -79,6 +79,7 @@ const IN_CALL_ORDER = {
   key_rename: true,
   sync_set_auto: true,
   pin_set_persist: true,
+  window_zoom: true,
 } satisfies Partial<Record<keyof HatobaApi, true>>;
 
 /** Runs each call after the previous one has settled; every caller gets its own result or error. */

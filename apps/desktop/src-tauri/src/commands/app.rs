@@ -2,12 +2,12 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::dto::{
-    AppInfo, NotificationInput, TrayMenuInput, UpdateCheck, UpdateProgress, ZoomView,
+    AppInfo, AppMenuInput, NotificationInput, TrayMenuInput, UpdateCheck, UpdateProgress, ZoomView,
 };
 use crate::error::{AppError, AppResult};
 use crate::platform;
 use crate::state::{AppState, blocking};
-use crate::{notification, tray, update};
+use crate::{app_menu, notification, tray, update};
 
 #[tauri::command]
 #[specta::specta]
@@ -75,6 +75,12 @@ pub fn window_hide_to_tray(app: AppHandle) {
 #[specta::specta]
 pub fn app_quit(app: AppHandle) {
     app.exit(0);
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn app_menu_set(app: AppHandle, menu: AppMenuInput) {
+    app_menu::set(&app, &menu);
 }
 
 #[tauri::command]

@@ -173,6 +173,10 @@ The labels that these files name in English, as the interface shows them in Trad
 | List Density | 清單密度 |
 | Regular | 標準 |
 | Compact | 精簡 |
+| Reduce Motion | 減少動態效果 |
+| Auto | 跟隨系統 |
+| On | 開啟 |
+| Off | 關閉 |
 | Zoom | 縮放 |
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |
@@ -235,6 +239,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Enjoying Hatoba? | 喜歡 Hatoba 嗎？ |
 | Star | 點 Star |
 | Update to v{version} | 更新到 v{version} |
+| Menu | 選單 |
+| Help | 輔助說明 |
 | Hatoba v{version} is available. | 新版本 v{version} 可供下載。 |
 | Copy Command | 複製命令 |
 | Installed with Scoop. Update it with {command}. | 透過 Scoop 安裝，請用 {command} 更新。 |

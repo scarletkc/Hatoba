@@ -13,7 +13,7 @@ import { formatBytes, formatMessageTime, useT, type MessageKey } from "@/i18n";
 import { isTelnetHost, type AnyHostView, type GroupView, type HostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { OsIcon } from "@/lib/OsIcon";
-import { formatTelnetTarget } from "@/session/quickConnect";
+import { formatTarget, formatTelnetTarget } from "@/session/quickConnect";
 import { dashboardSwitch, retryHost } from "./actions";
 import {
   COLUMN_GAP,
@@ -344,9 +344,7 @@ export const HostCard = memo(function HostCard({
   const telnet = isTelnetHost(host);
   const read = stats && !leftOut && !telnet;
   const reading = read ? latestReading(readout) : undefined;
-  const target = telnet
-    ? `telnet ${formatTelnetTarget(host)}`
-    : `${host.username ? `${host.username}@` : ""}${host.address}:${host.port}`;
+  const target = telnet ? `telnet ${formatTelnetTarget(host)}` : formatTarget(host);
   const body = () => {
     if (telnet) return <CardState title={t("hosts.telnet.noStats")} tone="dim" quiet />;
     if (leftOut) {

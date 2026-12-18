@@ -159,12 +159,49 @@ export function blankSlot(mode: AiPermissionMode = defaultMode(), draft = "", ex
   };
 }
 
-export function sendsScreen(slot: Slot, settings: AiSettingsView | null): boolean {
+export function sendsScreen(slot: Pick<Slot, "screen">, settings: AiSettingsView | null): boolean {
   return slot.screen ?? settings?.send_terminal_screen ?? true;
 }
 
 export function getSlot(id: string): Slot {
   return useAi.getState().slots[id] ?? blankSlot();
+}
+
+let catalogEdits = 0;
+let catalogSaving = 0;
+let catalogReloadWaiting = false;
+let catalogReloadFn: (() => Promise<void>) | null = null;
+
+export function registerCatalogReload(fn: () => Promise<void>) {
+  catalogReloadFn = fn;
+}
+
+/** Records a local AI-settings edit so an in-flight catalog read cannot overwrite it. */
+export function noteAiSettingsEdit() {
+  catalogEdits++;
+}
+
+export function beginAiSettingsSave() {
+  catalogSaving++;
+}
+
+export function endAiSettingsSave(failed = false) {
+  if (failed) catalogReloadWaiting = true;
+  catalogSaving = Math.max(0, catalogSaving - 1);
+  if (catalogSaving === 0 && catalogReloadWaiting) void catalogReloadFn?.();
+}
+
+export function catalogSyncState() {
+  return {
+    saving: catalogSaving,
+    edits: catalogEdits,
+    defer: () => {
+      catalogReloadWaiting = true;
+    },
+    clearWaiting: () => {
+      catalogReloadWaiting = false;
+    },
+  };
 }
 
 export function patchSlot(id: string, patch: Partial<Slot> | ((slot: Slot) => Partial<Slot>)) {

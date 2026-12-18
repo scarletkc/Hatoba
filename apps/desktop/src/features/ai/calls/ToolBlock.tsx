@@ -127,7 +127,7 @@ export const ToolBlock = memo(function ToolBlock({
             icon="arrow-counter-clockwise"
             size={14}
             label={t("ai.revert.action")}
-            title={busy ? t("ai.revert.busy") : t("ai.revert.action")}
+            hint={busy ? t("ai.revert.busy") : undefined}
             className={cx(s.toolHeadAction, revert.running && s.toolHeadActionOn)}
             disabled={busy || !!revert.running}
             onClick={() => {

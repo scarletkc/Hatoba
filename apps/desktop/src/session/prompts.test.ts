@@ -11,8 +11,17 @@ vi.mock("@/ipc/api", async (importActual) => ({
   },
 }));
 
-const { cancelSessionPrompts, closeAuthPrompt, pushAuthBanner, pushAuthPrompt, pushHostKeyPrompt, usePrompts } =
-  await import("./prompts");
+const {
+  askPassword,
+  askSecret,
+  cancelSessionPrompts,
+  cancelTabPrompts,
+  closeAuthPrompt,
+  pushAuthBanner,
+  pushAuthPrompt,
+  pushHostKeyPrompt,
+  usePrompts,
+} = await import("./prompts");
 
 const hostKey = (request_id: string, session_id: string): HostKeyPrompt => ({
   request_id,
@@ -58,16 +67,22 @@ describe("pushAuthPrompt", () => {
 });
 
 describe("closeAuthPrompt", () => {
-  it("drops the prompt no longer waited for, unanswered, and leaves the others", () => {
+  it("drops the prompt no longer waited for (including hostkey), unanswered, and leaves the others", () => {
+    usePrompts.setState({ items: [] });
+    answered.hostkeys.length = 0;
+    answered.auths.length = 0;
+    pushHostKeyPrompt(hostKey("hk1", "s1"));
     pushAuthPrompt({ ...login("sudo1", "", false), session_id: null, sudo: true });
     pushAuthPrompt(login("ki1", "s1", false));
     pushAuthPrompt(login("pw1", "s1", true));
     pushAuthPrompt({ ...login("sudo2", "", false), session_id: null, sudo: true });
 
+    closeAuthPrompt({ request_id: "hk1" });
     closeAuthPrompt({ request_id: "sudo1" });
     closeAuthPrompt({ request_id: "ki1" });
     closeAuthPrompt({ request_id: "pw1" });
 
+    expect(answered.hostkeys).toEqual([]);
     expect(answered.auths).toEqual([]);
     const left = usePrompts.getState().items;
     expect(left).toHaveLength(1);
@@ -78,6 +93,9 @@ describe("closeAuthPrompt", () => {
 
 describe("cancelSessionPrompts", () => {
   it("answers the prompts of a closed tab's connection and leaves the others", () => {
+    usePrompts.setState({ items: [] });
+    answered.hostkeys.length = 0;
+    answered.auths.length = 0;
     pushHostKeyPrompt(hostKey("hk1", "s1"));
     pushAuthPrompt(login("pw1", "s1", true));
     pushAuthPrompt(login("ki1", "s1", false));
@@ -93,6 +111,31 @@ describe("cancelSessionPrompts", () => {
     const left = usePrompts.getState().items;
     expect(left).toHaveLength(1);
     expect(left[0].kind === "secret" && left[0].sessionId).toBe("s2");
+    usePrompts.setState({ items: [] });
+  });
+});
+
+describe("cancelTabPrompts", () => {
+  it("cancels only secret prompts belonging to the closed tab and brackets IPv6 targets", async () => {
+    usePrompts.setState({ items: [] });
+    const p1 = askPassword(
+      { name: "v6", username: "root", address: "fe80::1", port: 22 } as Parameters<typeof askPassword>[0],
+      "tab-1",
+    );
+    const p2 = askSecret({ kind: "passphrase", hostName: "other", target: "ops@db:22" }, "tab-2");
+    const items = usePrompts.getState().items;
+    expect(items).toHaveLength(2);
+    expect(items[0].kind === "secret" && items[0].request.target).toBe("root@[fe80::1]:22");
+
+    cancelTabPrompts("tab-1");
+    await expect(p1).resolves.toBeNull();
+    expect(usePrompts.getState().items).toHaveLength(1);
+    const [kept] = usePrompts.getState().items;
+    expect(kept.kind === "secret" && kept.tabId).toBe("tab-2");
+
+    cancelTabPrompts("tab-2");
+    await expect(p2).resolves.toBeNull();
+    expect(usePrompts.getState().items).toEqual([]);
   });
 });
 

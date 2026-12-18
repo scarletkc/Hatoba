@@ -1,0 +1,70 @@
+/* A control's name and shortcut, under it while the pointer rests there (Tooltip). */
+
+.tooltip {
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  max-width: 280px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--tooltip);
+  box-shadow: var(--shadow-tooltip);
+  color: var(--tooltip-fg);
+  font-size: var(--text-sm);
+  line-height: 16px;
+  /* Line breaks in a label (a status and its detail) stay, and CJK breaks only between phrases. */
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+/* The key sits in its own chip, which needs less room on its right. */
+.tooltip:has(.key) {
+  padding-right: 4px;
+}
+
+.label {
+  min-width: 0;
+}
+
+.key {
+  flex: none;
+  padding: 0 4px;
+  border-radius: var(--radius-xs);
+  background: var(--tooltip-key);
+  color: var(--tooltip-fg2);
+  font-family: inherit;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* Appearing, it grows out of the edge next to the control; going, it fades. Once one has shown, the
+   next appears at once (TOOLTIP_SKIP) and goes the same way. With reduced motion it only fades. */
+.fade {
+  animation: tooltipIn var(--motion-fade) var(--ease-out);
+}
+
+.fade[data-closing] {
+  animation: tooltipOut var(--motion-fade) var(--ease-in) forwards;
+}
+
+@keyframes tooltipIn {
+  from {
+    opacity: 0;
+    transform: scale(var(--motion-pop));
+  }
+}
+
+@keyframes tooltipOut {
+  to {
+    opacity: 0;
+  }
+}
+
+:root[data-motion="reduce"] .fade {
+  animation-duration: var(--motion-fade) !important;
+}

@@ -22,6 +22,7 @@ import { useT } from "@/i18n";
 import type { HostView, ProxyMode } from "@/ipc/types";
 import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { cx } from "@/lib/cx";
+import { formatTarget } from "@/session/quickConnect";
 import { proxyDeleted, type HostEditor, type SharedHostForm } from "./useHostEditor";
 import s from "./HostEditPage.module.css";
 
@@ -31,7 +32,7 @@ type Patch<Field extends string> = (p: Partial<SharedHostForm>, field?: Field) =
 export const hostOption = (h: HostView): SelectOption<string> => ({
   value: h.id,
   label: h.name,
-  hint: `${h.username ? `${h.username}@` : ""}${h.address}:${h.port}`,
+  hint: formatTarget(h),
 });
 
 export function HostNotFound({ onBack }: { onBack: () => void }) {

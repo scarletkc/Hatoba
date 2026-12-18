@@ -162,13 +162,11 @@
 }
 
 /* With reduced motion they only fade (base.css). */
-@media (prefers-reduced-motion: reduce) {
-  .connecting,
-  .scrim,
-  .card,
-  .banner {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .connecting,
+:root[data-motion="reduce"] .scrim,
+:root[data-motion="reduce"] .card,
+:root[data-motion="reduce"] .banner {
+  animation-duration: var(--motion-fade) !important;
 }
 
 .bannerText {

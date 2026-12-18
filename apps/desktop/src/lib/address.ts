@@ -1,8 +1,12 @@
 import type { MessageKey, Params } from "@/i18n";
 import type { ForwardView, RunningForwardView } from "@/ipc/types";
 
+export function bracketHost(address: string): string {
+  return address.includes(":") && !address.startsWith("[") ? `[${address}]` : address;
+}
+
 export function hostPort(host: string, port: number | string): string {
-  return `${host.includes(":") ? `[${host}]` : host}:${port}`;
+  return `${bracketHost(host)}:${port}`;
 }
 
 export function forwardRule(

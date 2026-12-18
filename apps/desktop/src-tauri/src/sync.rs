@@ -6,10 +6,10 @@
 //! replaced backend forgets its credentials. Disconnecting also waits for the running round to
 //! stop before the saved settings are cleared.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use hatoba_core::model::Item;
 use hatoba_core::platform::{SecretStore, secret_keys};
 use hatoba_core::sync::{
     Backoff, CancelToken, D1Backend, SyncBackend, SyncConfig, SyncEngine, SyncReport,
@@ -29,6 +29,7 @@ use crate::state::{AppState, MutexExt, state};
 
 const INTERVAL: Duration = Duration::from_secs(60);
 const DEBOUNCE: Duration = Duration::from_secs(2);
+const STATUS_DEBOUNCE: Duration = Duration::from_millis(150);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
@@ -36,6 +37,21 @@ pub enum Trigger {
     LocalChange,
     Focus,
     Manual,
+}
+
+fn merge_trigger(pending: Option<Trigger>, incoming: Trigger) -> Trigger {
+    match (pending, incoming) {
+        (Some(Trigger::Manual), _) | (_, Trigger::Manual) => Trigger::Manual,
+        (Some(existing), Trigger::LocalChange) => existing,
+        (_, next) => next,
+    }
+}
+
+fn after_debounce(initial: Trigger, arrived: Option<Trigger>) -> Trigger {
+    match arrived {
+        Some(next) if next != Trigger::LocalChange => next,
+        _ => initial,
+    }
 }
 
 struct WorkerCheck {
@@ -68,6 +84,8 @@ struct Connection {
 pub struct SyncController {
     inner: Mutex<Inner>,
     wake: Notify,
+    /// Coalesces rapid `LocalChange` status broadcasts off tokio workers.
+    status_emit_scheduled: AtomicBool,
     /// Serialises sync rounds (scheduler vs. "Sync now").
     round: tokio::sync::Mutex<()>,
     setup: tokio::sync::Mutex<()>,
@@ -89,6 +107,7 @@ impl Default for SyncController {
                 too_large: Vec::new(),
             }),
             wake: Notify::new(),
+            status_emit_scheduled: AtomicBool::new(false),
             round: tokio::sync::Mutex::new(()),
             setup: tokio::sync::Mutex::new(()),
         }
@@ -409,15 +428,31 @@ pub fn trigger(app: &AppHandle, trigger: Trigger) {
     let st = state(app);
     {
         let mut inner = st.sync.inner();
-        // A pending immediate trigger wins over a debounced one.
-        if inner.pending_trigger.is_none() || trigger != Trigger::LocalChange {
-            inner.pending_trigger = Some(trigger);
-        }
+        inner.pending_trigger = Some(merge_trigger(inner.pending_trigger, trigger));
     }
     st.sync.wake.notify_one();
     if trigger == Trigger::LocalChange {
-        emit_status(app);
+        schedule_status_emit(app);
     }
+}
+
+/// Coalesces bursts of local edits (such as assistant entries) into one status read off the
+/// tokio workers.
+fn schedule_status_emit(app: &AppHandle) {
+    let st = state(app);
+    if st.sync.status_emit_scheduled.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(STATUS_DEBOUNCE).await;
+        state(&app)
+            .sync
+            .status_emit_scheduled
+            .store(false, Ordering::Release);
+        let emit_app = app.clone();
+        let _ = tauri::async_runtime::spawn_blocking(move || emit_status(&emit_app)).await;
+    });
 }
 
 pub fn status(app: &AppHandle) -> SyncStatus {
@@ -469,21 +504,10 @@ pub fn status(app: &AppHandle) -> SyncStatus {
         ),
     };
     let unlocked = vault.is_unlocked();
-    let counts = unlocked.then(|| {
-        let (mut hosts, mut keys, mut groups) = (0, 0, 0);
-        for (_, item) in vault.items() {
-            match item {
-                Item::Host(_) | Item::TelnetHost(_) => hosts += 1,
-                Item::Key(_) => keys += 1,
-                Item::Group(_) => groups += 1,
-                _ => {}
-            }
-        }
-        SyncCounts {
-            hosts,
-            keys,
-            groups,
-        }
+    let counts = vault.item_counts().map(|(hosts, keys, groups)| SyncCounts {
+        hosts: hosts.min(u32::MAX as usize) as u32,
+        keys: keys.min(u32::MAX as usize) as u32,
+        groups: groups.min(u32::MAX as usize) as u32,
     });
     let too_large = if unlocked {
         too_large_items(&vault, too_large)
@@ -607,11 +631,21 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
         .with_cancel(conn.cancel.clone());
     let mut report = SyncReport::default();
     let result = engine.sync_into(&mut report).await;
-    // Pages pulled before a failure stay in the vault, so the UI reads them either way.
+    // Pages pulled before a failure stay in the vault, so the UI and the hooks below act on them
+    // either way.
     if let Some(scope) = pull_change_scope(&report)
         && st.sync.is_current(&conn)
     {
         data_changed(app, scope);
+        // A ChatGPT provider deleted on another device ends its session here.
+        if report.pulled > 0 && report.touched_non_ai {
+            hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
+            // A rule deleted on another device stops here, and one renamed there is renamed in
+            // the tray.
+            crate::connection::rules_changed(app);
+            // The proxy of this device's own connections, edited or deleted on another device.
+            crate::app_proxy::refresh(app);
+        }
     }
     let outcome = match result {
         Ok(()) => {
@@ -629,16 +663,6 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             });
             if current {
                 adopt_legacy_prefs(app);
-                // A ChatGPT provider deleted on another device ends its session here.
-                if report.pulled > 0 && report.touched_non_ai {
-                    hatoba_assistant::ai::chatgpt::end_orphaned(&st.vault);
-                    // A rule deleted on another device stops here, and one renamed there is renamed
-                    // in the tray.
-                    crate::connection::rules_changed(app);
-                    // The proxy of this device's own connections, edited or deleted on another
-                    // device.
-                    crate::app_proxy::refresh(app);
-                }
             }
             Ok(())
         }
@@ -679,6 +703,27 @@ fn adopt_legacy_prefs(app: &AppHandle) {
     }
 }
 
+async fn debounce_local_change(sync: &SyncController, duration: Duration) -> Trigger {
+    let mut trigger = Trigger::LocalChange;
+    let deadline = tokio::time::Instant::now() + duration;
+    loop {
+        tokio::select! {
+            biased;
+            () = sync.wake.notified() => {
+                let arrived = sync.inner().pending_trigger.take();
+                trigger = after_debounce(trigger, arrived);
+                if trigger != Trigger::LocalChange {
+                    return trigger;
+                }
+            }
+            () = tokio::time::sleep_until(deadline) => {
+                let arrived = sync.inner().pending_trigger.take();
+                return after_debounce(trigger, arrived);
+            }
+        }
+    }
+}
+
 pub fn spawn_scheduler(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut backoff = Backoff::default();
@@ -692,14 +737,11 @@ pub fn spawn_scheduler(app: AppHandle) {
             let woke = tokio::time::timeout(wait, st.sync.wake.notified())
                 .await
                 .is_ok();
-            let trigger = st.sync.inner().pending_trigger.take();
+            let mut trigger = st.sync.inner().pending_trigger.take();
             if woke && trigger == Some(Trigger::LocalChange) {
-                tokio::time::sleep(DEBOUNCE).await;
-                st.sync.inner().pending_trigger.take();
+                trigger = Some(debounce_local_change(&st.sync, DEBOUNCE).await);
             }
-            let due = trigger.is_some()
-                || retry_at.is_none_or(|at| tokio::time::Instant::now() >= at)
-                || !woke;
+            let due = trigger.is_some() || !woke;
             let manual = trigger == Some(Trigger::Manual);
             if !due || st.sync.backend().is_none() || !(st.sync.auto() || manual) {
                 continue;
@@ -744,6 +786,7 @@ impl AppState {
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
 
     use hatoba_core::KdfParams;
     use hatoba_core::model::{Host, Item, SETTINGS_ID};
@@ -754,7 +797,10 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
     use zeroize::Zeroizing;
 
-    use super::{SyncController, pull_change_scope, too_large_items};
+    use super::{
+        SyncController, Trigger, debounce_local_change, merge_trigger, pull_change_scope,
+        too_large_items,
+    };
     use crate::dto::{ChangeScope, ItemType, SyncState};
 
     async fn worker() -> MockServer {
@@ -960,5 +1006,72 @@ mod tests {
             ..SyncReport::default()
         };
         assert_eq!(pull_change_scope(&host_conflict), Some(ChangeScope::All));
+    }
+
+    #[test]
+    fn merge_trigger_never_downgrades_manual_or_immediate_triggers() {
+        assert_eq!(
+            merge_trigger(None, Trigger::LocalChange),
+            Trigger::LocalChange
+        );
+        assert_eq!(
+            merge_trigger(Some(Trigger::LocalChange), Trigger::Manual),
+            Trigger::Manual
+        );
+        assert_eq!(
+            merge_trigger(Some(Trigger::Manual), Trigger::LocalChange),
+            Trigger::Manual
+        );
+        assert_eq!(
+            merge_trigger(Some(Trigger::Manual), Trigger::Focus),
+            Trigger::Manual
+        );
+        assert_eq!(
+            merge_trigger(Some(Trigger::Manual), Trigger::Unlock),
+            Trigger::Manual
+        );
+        assert_eq!(
+            merge_trigger(Some(Trigger::Focus), Trigger::LocalChange),
+            Trigger::Focus
+        );
+        assert_eq!(
+            merge_trigger(Some(Trigger::Focus), Trigger::Manual),
+            Trigger::Manual
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn debounce_preserves_manual_trigger_arriving_during_wait() {
+        let sync = Arc::new(SyncController::default());
+        let waker = Arc::clone(&sync);
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+            {
+                let mut inner = waker.inner();
+                inner.pending_trigger = Some(merge_trigger(inner.pending_trigger, Trigger::Manual));
+            }
+            waker.wake.notify_one();
+        });
+        let started = tokio::time::Instant::now();
+        let resolved = debounce_local_change(&sync, Duration::from_secs(5)).await;
+        assert_eq!(resolved, Trigger::Manual);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "Manual trigger woke debounce immediately"
+        );
+        assert_eq!(sync.inner().pending_trigger, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn debounce_ends_as_local_change_unless_manual_is_queued_at_deadline() {
+        let sync = SyncController::default();
+        // With nothing arriving during the wait, the debounce ends as a local change.
+        let resolved = debounce_local_change(&sync, Duration::from_millis(15)).await;
+        assert_eq!(resolved, Trigger::LocalChange);
+
+        // A Manual trigger queued right at the deadline is kept rather than discarded.
+        sync.inner().pending_trigger = Some(Trigger::Manual);
+        let resolved = debounce_local_change(&sync, Duration::ZERO).await;
+        assert_eq!(resolved, Trigger::Manual);
     }
 }

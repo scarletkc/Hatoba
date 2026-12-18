@@ -1,6 +1,7 @@
 use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::task::Poll;
+use std::time::Duration;
 
 use russh::MethodKind;
 use russh::MethodSet;
@@ -362,6 +363,50 @@ fn is_lone_password_prompt(prompts: &[russh::client::Prompt]) -> bool {
     prompts.len() == 1 && prompts[0].prompt.to_ascii_lowercase().contains("password")
 }
 
+/// Caps how long an interactive agent confirmation (e.g. hardware-key touch) may pause the
+/// connect timeout. While `auth_sign` runs, russh's session task is waiting on the signature and
+/// cannot observe a server disconnect (such as OpenSSH's `LoginGraceTime`), so an unbounded pause
+/// would hang the sign-in indefinitely.
+const AGENT_SIGN_PAUSE_LIMIT: Duration = Duration::from_secs(120);
+
+struct AgentSigner<'a, S> {
+    agent: &'a mut S,
+    clock: &'a Arc<ConnectClock>,
+    pause: bool,
+}
+
+impl<S: russh::Signer + Send> russh::Signer for AgentSigner<'_, S>
+where
+    S::Error: Send,
+{
+    type Error = S::Error;
+
+    async fn auth_sign(
+        &mut self,
+        key: &AgentIdentity,
+        hash_alg: Option<HashAlg>,
+        to_sign: Vec<u8>,
+    ) -> Result<Vec<u8>, Self::Error> {
+        // Pause only while the agent itself signs (after PK_OK), so hardware/password-manager
+        // prompts do not trip the connect timeout while a stalled server still does.
+        if !self.pause {
+            return self.agent.auth_sign(key, hash_alg, to_sign).await;
+        }
+        let pause = self.clock.pause();
+        let sign = self.agent.auth_sign(key, hash_alg, to_sign);
+        tokio::pin!(sign);
+        let early = tokio::select! {
+            signed = &mut sign => Some(signed),
+            () = tokio::time::sleep(AGENT_SIGN_PAUSE_LIMIT) => None,
+        };
+        if let Some(signed) = early {
+            return signed;
+        }
+        drop(pause);
+        sign.await
+    }
+}
+
 async fn agent_auth(
     handle: &mut Handle<ClientHandler>,
     ctx: &AuthContext<'_>,
@@ -374,12 +419,18 @@ async fn agent_auth(
         ));
     }
     let total = identities.len();
+    let pause = ctx.interactive.is_some_and(|i| i.is_interactive());
+    let mut signer = AgentSigner {
+        agent: &mut agent,
+        clock: ctx.clock,
+        pause,
+    };
     for identity in identities {
         let outcome = match identity {
             AgentIdentity::PublicKey { key, .. } => {
                 let hash = rsa_hash(handle, key.algorithm().is_rsa()).await;
                 let request =
-                    handle.authenticate_publickey_with(ctx.username, key, hash, &mut agent);
+                    handle.authenticate_publickey_with(ctx.username, key, hash, &mut signer);
                 answer(ctx, request).await?
             }
             AgentIdentity::Certificate { certificate, .. } => {
@@ -388,7 +439,7 @@ async fn agent_auth(
                     ctx.username,
                     certificate,
                     hash,
-                    &mut agent,
+                    &mut signer,
                 );
                 answer(ctx, request).await?
             }
@@ -441,5 +492,88 @@ async fn rsa_hash(handle: &Handle<ClientHandler>, is_rsa: bool) -> Option<HashAl
             .flatten()
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use russh::Signer;
+    use russh::keys::{Algorithm, PrivateKey};
+
+    use super::*;
+
+    struct SlowSigner(Duration);
+
+    impl Signer for SlowSigner {
+        type Error = russh::AgentAuthError;
+
+        async fn auth_sign(
+            &mut self,
+            _key: &AgentIdentity,
+            _hash_alg: Option<HashAlg>,
+            to_sign: Vec<u8>,
+        ) -> Result<Vec<u8>, Self::Error> {
+            tokio::time::sleep(self.0).await;
+            Ok(to_sign)
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn agent_signer_pauses_connect_clock_only_when_interactive() {
+        let key =
+            PrivateKey::random(&mut russh::keys::key::safe_rng(), Algorithm::Ed25519).unwrap();
+        let identity = AgentIdentity::PublicKey {
+            key: key.public_key().clone(),
+            comment: String::new(),
+        };
+
+        let interactive_clock = ConnectClock::new();
+        let mut inner = SlowSigner(Duration::from_millis(250));
+        let mut signer = AgentSigner {
+            agent: &mut inner,
+            clock: &interactive_clock,
+            pause: true,
+        };
+        let signed = interactive_clock
+            .run(
+                Duration::from_millis(50),
+                signer.auth_sign(&identity, None, b"payload".to_vec()),
+            )
+            .await
+            .expect("interactive agent signing must pause the connect clock")
+            .unwrap();
+        assert_eq!(signed, b"payload");
+
+        let unattended_clock = ConnectClock::new();
+        let mut inner = SlowSigner(Duration::from_millis(250));
+        let mut signer = AgentSigner {
+            agent: &mut inner,
+            clock: &unattended_clock,
+            pause: false,
+        };
+        let err = unattended_clock
+            .run(
+                Duration::from_millis(50),
+                signer.auth_sign(&identity, None, b"payload".to_vec()),
+            )
+            .await
+            .expect_err("unattended agent signing must still time out");
+        assert!(err.message.contains("timed out"), "{err}");
+
+        let stalled_clock = ConnectClock::new();
+        let mut inner = SlowSigner(AGENT_SIGN_PAUSE_LIMIT + Duration::from_secs(60));
+        let mut signer = AgentSigner {
+            agent: &mut inner,
+            clock: &stalled_clock,
+            pause: true,
+        };
+        let err = stalled_clock
+            .run(
+                Duration::from_millis(50),
+                signer.auth_sign(&identity, None, b"payload".to_vec()),
+            )
+            .await
+            .expect_err("stalled interactive agent signing must eventually resume the clock");
+        assert!(err.message.contains("timed out"), "{err}");
     }
 }

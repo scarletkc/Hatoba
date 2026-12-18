@@ -259,8 +259,8 @@ impl AiManager {
             .map_or_else(CancellationToken::new, |turn| turn.cancel.child_token())
     }
 
-    /// The lock cancels its token. Call it under the vault guard that read the provider, so that
-    /// a lock either came first or cancels the request.
+    /// The lock cancels its token. Call it before the vault read of the provider, or under that
+    /// read's guard, so that a lock either came first or cancels the request.
     pub fn background_op(&self) -> OpGuard<'_> {
         self.register_op(None, None, OpKind::Other, CancellationToken::new())
     }

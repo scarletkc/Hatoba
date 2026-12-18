@@ -69,8 +69,6 @@
   flex: 1 1 auto;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .star {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .star {
+  animation-duration: var(--motion-fade) !important;
 }

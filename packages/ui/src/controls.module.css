@@ -168,9 +168,10 @@
   color: var(--red);
 }
 
-.iconButtonActive {
+/* The panel or menu it opens already shows that it is on, so only the background marks it. */
+.iconButtonActive,
+.iconButtonActive:hover:not(:disabled) {
   background: var(--fill2);
-  color: var(--accent);
 }
 
 /* Text fields */
@@ -551,11 +552,9 @@
 }
 
 /* Keeps turning with reduced motion, as macOS's spinner does (base.css). */
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation-duration: 0.9s !important;
-    animation-iteration-count: infinite !important;
-  }
+:root[data-motion="reduce"] .spinner {
+  animation-duration: 0.9s !important;
+  animation-iteration-count: infinite !important;
 }
 
 @keyframes spin {

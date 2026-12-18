@@ -15,10 +15,11 @@ The header shows **SFTP**, the host name and three buttons. Under it, the path b
 - **Width**: drag the panel's left edge to resize it, up to as wide as the terminal beside it, and double-click the edge for the default width. The width is kept on this device for every session.
 - **Row height** follows **List Density** in Settings → Appearance.
 
-Other labels: **Upload files**, **New folder**, **Refresh**, **Parent folder**, **This folder is empty**, **Loading…**.
+Other labels: **Upload Files**, **New Folder**, **Refresh**, **Parent Folder**, **This folder is empty**, **Loading…**.
 
 - Double-click a folder (or select it and press Enter) to open it. Backspace goes to the parent folder and selects the folder you were in. The arrow keys move the selection.
-- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none. Dragging a box over rows does not select them.
+- Ctrl+click (⌘-click on macOS) adds a row to the selection or takes it out, Shift+click or Shift with the arrow keys selects the rows in between, and Ctrl+A (⌘A) selects all. Esc or a click on the empty area of the list selects none.
+- A box dragged from the empty area of the list, or from a row beside its icon and name, selects the rows it touches; the list scrolls while the box is held near its top or bottom. With Shift the box adds the rows to the selection, and with Ctrl (⌘ on macOS) it adds each row it touches or takes it out. Esc while dragging puts back the selection from before.
 - While the panel is open in the session in view and the window has focus, the current folder refreshes on its own when entries are added, removed or renamed, and again when the window gets focus back or you switch back to the session.
 - **Can’t read this folder** (with Retry) means the server refused the listing, for example because of permissions.
 
@@ -33,6 +34,7 @@ Right-click a file or folder, or the empty area of the list, for the menu. Keybo
 - **New Folder** adds a row where you type the name. **Rename** edits the name in place; Enter or leaving the field commits and Esc cancels. A name cannot be empty or contain `/`.
 - **Delete** asks first, once for all the selected rows. A file is deleted for good; a folder is deleted with everything in it ("permanently deleted from the server. This can’t be undone"). The root directory cannot be deleted.
 - **Copy Path** copies the full remote path to the clipboard.
+- **Moving**: drag a file or folder by its icon or name onto a folder in the list, a folder in the path bar, or the **Parent folder** arrow, and let go to move it there; the folder it would go into is highlighted. Dragging one of several selected rows moves them all, and dragging a row outside the selection moves that row alone. A folder can't go into itself or a folder inside it. A name the target folder already has stays where it is, since the server won't replace it ("“folder” already has an item named “name”."). Esc while dragging moves nothing.
 
 Other labels: **Path copied**.
 
@@ -68,12 +70,12 @@ Other messages:
 
 ## Transfers
 
-Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. Uploads and downloads started in the panel run one at a time for each session, in the order they started, and the rest show **Waiting** until their turn. Opening and saving an edited file doesn't wait for them. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
+Uploads and downloads show in a **Transfers** section at the bottom of the panel, one row each, with a progress bar, percentage, speed and time left. Uploads and downloads started in the panel run one at a time for each session, in the order they started, and the rest show **Waiting** until their turn. Opening and saving an edited file doesn't wait for them. The × cancels a running or waiting transfer, or dismisses a finished one (**Cancel Transfer** and **Dismiss**). If a transfer fails, the row shows the error in red. The destination folder refreshes after an upload if it is still open.
 
 Other labels: **Cancelled**, **Done**.
 
 ## Not supported
 
-A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, moving files by drag and drop inside the panel, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
+A built-in editor, editing a file the login user cannot write (through `sudo`), uploading or downloading folders, and changing permissions. For those, use commands in the terminal (`sudo`, `scp`, `rsync`, `chmod`) or an editor on the server.
 
 The error "The SFTP subsystem isn’t available." is explained in `references/troubleshooting-connections.md`, and other file errors in `references/troubleshooting.md`.

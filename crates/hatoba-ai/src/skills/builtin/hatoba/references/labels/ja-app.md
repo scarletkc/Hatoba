@@ -8,6 +8,12 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
+| Menu | メニュー |
+| File | ファイル |
+| Edit | 編集 |
+| View | 表示 |
+| Go | 移動 |
+| Help | ヘルプ |
 | Hide Sidebar | サイドバーを非表示 |
 | Show Sidebar | サイドバーを表示 |
 | Back | 戻る |
@@ -37,9 +43,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connection failed | 接続に失敗 |
 | Disconnected | 切断済み |
 | Show Resource Usage | リソース使用状況を表示 |
-| Find in terminal | ターミナル内を検索 |
+| Find in Terminal | ターミナル内を検索 |
 | SFTP | SFTP |
-| More actions | その他の操作 |
+| More Actions | その他の操作 |
 | General | 一般 |
 | Appearance | 外観 |
 | Terminal | ターミナル |
@@ -57,7 +63,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Report a Problem | 問題を報告 |
 | Check for Updates | アップデートを確認 |
 | Download and Install | ダウンロードしてインストール |
-| Settings (update available) | 設定（アップデートあり） |
 
 ## `references/hosts-and-connecting.md`
 
@@ -204,7 +209,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Retry | 再試行 |
 | Connection closed | 接続が切断されました |
 | Reconnect | 再接続 |
-| More actions | その他の操作 |
+| More Actions | その他の操作 |
 | Disconnect all sessions when locked | ロック時にすべてのセッションを切断 |
 | Security | セキュリティ |
 
@@ -309,3 +314,47 @@ The labels that these files name in English, as the interface shows them in Japa
 | AI Panel | AI パネル |
 | Text Size | 文字サイズ |
 | Zoom | ズーム |
+
+### Menus
+
+| en | ja |
+|---|---|
+| Menu | メニュー |
+| File | ファイル |
+| Connect to Host | ホストに接続 |
+| New Local Terminal | 新しいローカル ターミナル |
+| Close Session | セッションを閉じる |
+| Settings | 設定 |
+| Lock | ロック |
+| Exit | 終了 |
+| Quit Hatoba | Hatoba を終了 |
+| Close Window | ウインドウを閉じる |
+| Edit | 編集 |
+| Undo | 取り消す |
+| Redo | やり直す |
+| Cut | 切り取り |
+| Copy | コピー |
+| Paste | 貼り付け |
+| Select All | すべて選択 |
+| View | 表示 |
+| Show Sidebar | サイドバーを表示 |
+| Hide Sidebar | サイドバーを非表示 |
+| Show AI Panel | AI パネルを表示 |
+| Hide AI Panel | AI パネルを隠す |
+| Zoom In | 拡大 |
+| Zoom Out | 縮小 |
+| Actual Size | 実際のサイズ |
+| Enter Full Screen | フルスクリーンにする |
+| Go | 移動 |
+| Back | 戻る |
+| Forward | 進む |
+| Next Session | 次のセッション |
+| Previous Session | 前のセッション |
+| Help | ヘルプ |
+| Check for Updates | アップデートを確認 |
+| Update to v{version} | v{version} にアップデート |
+| Report a Problem | 問題を報告 |
+| About Hatoba | Hatoba について |
+| Window | ウインドウ |
+| Minimize | しまう |
+| Zoom | 拡大/縮小 |

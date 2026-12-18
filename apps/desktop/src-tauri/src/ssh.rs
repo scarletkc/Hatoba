@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -142,6 +142,10 @@ impl SshManager {
         self.sessions.take_all()
     }
 
+    pub fn take_all_except(&self, keep: &HashSet<String>) -> Vec<(String, Arc<LiveSession>)> {
+        self.sessions.take_all_except(keep)
+    }
+
     pub fn answer_hostkey(&self, request_id: &str, accept: bool) {
         if let Some(tx) = self.hostkey_waiters.lock_unpoisoned().remove(request_id) {
             let _ = tx.send(accept);
@@ -152,6 +156,27 @@ impl SshManager {
         if let Some(tx) = self.auth_waiters.lock_unpoisoned().remove(request_id) {
             let _ = tx.send(answers);
         }
+    }
+
+    fn remove_hostkey_waiter(&self, request_id: &str) -> bool {
+        self.hostkey_waiters
+            .lock_unpoisoned()
+            .remove(request_id)
+            .is_some()
+    }
+
+    fn remove_auth_waiter(&self, request_id: &str) -> bool {
+        self.auth_waiters
+            .lock_unpoisoned()
+            .remove(request_id)
+            .is_some()
+    }
+
+    /// For a reload: the new page shows none of the dialogs, so the connections waiting on them
+    /// fail now instead of after [`PROMPT_TIMEOUT`].
+    pub fn cancel_prompts(&self) {
+        self.hostkey_waiters.lock_unpoisoned().clear();
+        self.auth_waiters.lock_unpoisoned().clear();
     }
 
     pub fn add_transfer(&self, id: String, token: CancellationToken) {
@@ -316,14 +341,23 @@ pub fn build_config(
 pub struct Verifier {
     pub app: AppHandle,
     pub session_id: Option<String>,
+    pub page_epoch: Option<u64>,
     pub on_ask: Option<OnAsk>,
+}
+
+/// A tab's connect that outlived its page asks nothing: the reloaded page has no such tab.
+fn page_gone(state: &AppState, page_epoch: Option<u64>) -> bool {
+    page_epoch.is_some_and(|epoch| state.page_epoch() != epoch)
 }
 
 pub(crate) fn known_host_keys(vault: &Vault, host: &str, port: u16) -> Vec<(String, KnownHost)> {
     vault
-        .known_hosts()
-        .into_iter()
-        .filter(|(_, k)| k.host.eq_ignore_ascii_case(host) && k.port == port)
+        .items()
+        .filter_map(|(id, item)| {
+            let k = item.as_known_host()?;
+            (k.port == port && k.host.eq_ignore_ascii_case(host))
+                .then(|| (id.to_owned(), k.clone()))
+        })
         .collect()
 }
 
@@ -400,6 +434,9 @@ impl HostKeyVerifier for Verifier {
         if is_saved(&known, key) {
             return true;
         }
+        if page_gone(&state, self.page_epoch) {
+            return false;
+        }
         // A known host presenting a different key of a saved type is blocked until the user
         // explicitly chooses "update fingerprint"; another type needs a new trust decision.
         let (kind, previous) = host_key_status(&known, key);
@@ -410,8 +447,13 @@ impl HostKeyVerifier for Verifier {
             .hostkey_waiters
             .lock_unpoisoned()
             .insert(request_id.clone(), tx);
-        let prompt = HostKeyPrompt {
+        let _open = OpenPrompt {
+            app: self.app.clone(),
+            kind: PromptKind::HostKey,
             request_id: request_id.clone(),
+        };
+        let prompt = HostKeyPrompt {
+            request_id,
             session_id: self.session_id.clone(),
             host: host.to_owned(),
             port,
@@ -430,19 +472,10 @@ impl HostKeyVerifier for Verifier {
             on_ask(Asking::HostKey { target });
         }
         if prompt.emit(&self.app).is_err() {
-            state
-                .ssh
-                .hostkey_waiters
-                .lock_unpoisoned()
-                .remove(&request_id);
             return false;
         }
         let accepted = matches!(tokio::time::timeout(PROMPT_TIMEOUT, rx).await, Ok(Ok(true)));
-        state
-            .ssh
-            .hostkey_waiters
-            .lock_unpoisoned()
-            .remove(&request_id);
+        drop(_open);
         if accepted {
             let saved = state.with_unlocked(|v| save_host_key(v, host, port, key));
             match saved {
@@ -457,6 +490,7 @@ impl HostKeyVerifier for Verifier {
 pub struct Interactive {
     pub app: AppHandle,
     pub session_id: Option<String>,
+    pub page_epoch: Option<u64>,
     pub on_ask: Option<OnAsk>,
     pub on_banner: Option<OnBanner>,
 }
@@ -464,6 +498,9 @@ pub struct Interactive {
 #[async_trait]
 impl KeyboardInteractive for Interactive {
     async fn respond(&self, request: PromptRequest) -> Option<Vec<Zeroizing<String>>> {
+        if page_gone(&state(&self.app), self.page_epoch) {
+            return None;
+        }
         let (open, rx) = OpenPrompt::new(&self.app);
         let event = AuthPrompt {
             request_id: open.request_id.clone(),
@@ -568,10 +605,17 @@ pub async fn ask_sudo_password(
         .map(Zeroizing::new)
 }
 
-/// An `ssh://auth-prompt` or `ssh://auth-banner` being waited for. Dropped, it stops the wait,
-/// and closes the dialog if it is still unanswered.
+#[derive(Clone, Copy)]
+enum PromptKind {
+    Auth,
+    HostKey,
+}
+
+/// An `ssh://auth-prompt`, `ssh://auth-banner` or `ssh://hostkey-prompt` being waited for.
+/// Dropped, it stops the wait, and closes the dialog if it is still unanswered.
 struct OpenPrompt {
     app: AppHandle,
+    kind: PromptKind,
     request_id: String,
 }
 
@@ -588,6 +632,7 @@ impl OpenPrompt {
         (
             Self {
                 app: app.clone(),
+                kind: PromptKind::Auth,
                 request_id,
             },
             rx,
@@ -597,12 +642,12 @@ impl OpenPrompt {
 
 impl Drop for OpenPrompt {
     fn drop(&mut self) {
-        let waiting = state(&self.app)
-            .ssh
-            .auth_waiters
-            .lock_unpoisoned()
-            .remove(&self.request_id);
-        if waiting.is_some() {
+        let ssh = &state(&self.app).ssh;
+        let waiting = match self.kind {
+            PromptKind::Auth => ssh.remove_auth_waiter(&self.request_id),
+            PromptKind::HostKey => ssh.remove_hostkey_waiter(&self.request_id),
+        };
+        if waiting {
             let request_id = std::mem::take(&mut self.request_id);
             let _ = AuthPromptClosed { request_id }.emit(&self.app);
         }
@@ -717,6 +762,10 @@ impl KeyboardInteractive for UnattendedPrompts {
         }
         None
     }
+
+    fn is_interactive(&self) -> bool {
+        false
+    }
 }
 
 /// A host key that is not trusted yet and a prompt from the server both fail the connection, and
@@ -784,18 +833,21 @@ pub async fn connect_asking(
     on_ask: Option<OnAsk>,
     on_banner: Option<OnBanner>,
 ) -> AppResult<SshSession> {
+    let page_epoch = session_id.is_some().then(|| state(app).page_epoch());
     crate::ssh_agent::resolve(&mut cfg).await;
     let attempt = Attempt::of(&cfg);
     attempt.log_start();
     cfg.keyboard_interactive = Some(Arc::new(Interactive {
         app: app.clone(),
         session_id: session_id.clone(),
+        page_epoch,
         on_ask: on_ask.clone(),
         on_banner,
     }));
     let verifier = Arc::new(Verifier {
         app: app.clone(),
         session_id,
+        page_epoch,
         on_ask,
     });
     let result = hatoba_ssh::connect(cfg, verifier)
@@ -1177,5 +1229,56 @@ mod tests {
         let err = build_config(&v, &host_by_id(&v, &nine), Some(&nine), None).unwrap_err();
         assert_eq!(err.field.as_deref(), Some("jump_host_id"));
         assert!(err.detail.contains("loops"), "{}", err.detail);
+    }
+
+    #[test]
+    fn unattended_prompts_are_not_interactive() {
+        let prompts = UnattendedPrompts(Arc::new(Unattended::default()), None);
+        assert!(!prompts.is_interactive());
+    }
+
+    #[tokio::test]
+    async fn hostkey_waiter_removal_and_cancel_prompts_wake_waiters() {
+        let mgr = SshManager::default();
+        let (hk_tx, hk_rx) = oneshot::channel();
+        mgr.hostkey_waiters
+            .lock_unpoisoned()
+            .insert("hk-1".to_owned(), hk_tx);
+        assert!(mgr.remove_hostkey_waiter("hk-1"));
+        assert!(!mgr.remove_hostkey_waiter("hk-1"));
+        assert!(hk_rx.await.is_err());
+
+        let (hk_tx2, hk_rx2) = oneshot::channel();
+        let (auth_tx, auth_rx) = oneshot::channel();
+        mgr.hostkey_waiters
+            .lock_unpoisoned()
+            .insert("hk-2".to_owned(), hk_tx2);
+        mgr.auth_waiters
+            .lock_unpoisoned()
+            .insert("auth-1".to_owned(), auth_tx);
+        mgr.cancel_prompts();
+        assert!(hk_rx2.await.is_err());
+        assert!(auth_rx.await.is_err());
+        assert!(!mgr.remove_hostkey_waiter("hk-2"));
+        assert!(!mgr.remove_auth_waiter("auth-1"));
+    }
+
+    #[test]
+    fn known_host_keys_filters_case_insensitively_by_host_and_port() {
+        let mut v = Vault::open_in_memory().unwrap();
+        v.create_with_params(&hatoba_core::new_id(), KdfParams::for_tests())
+            .unwrap();
+        let k1 = key("ssh-ed25519", "k1");
+        let k2 = key("ssh-rsa", "k2");
+        v.put(None, Item::KnownHost(record("Demo.Example", 22, &k1)))
+            .unwrap();
+        v.put(None, Item::KnownHost(record("demo.example", 2222, &k2)))
+            .unwrap();
+        v.put(None, Item::KnownHost(record("other.example", 22, &k2)))
+            .unwrap();
+
+        let matched = known_host_keys(&v, "demo.example", 22);
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].1.public_key, "k1");
     }
 }

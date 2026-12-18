@@ -195,9 +195,10 @@ describe("parseQuickConnect", () => {
 });
 
 describe("formatTarget", () => {
-  it("brackets IPv6 and leaves out a missing user", () => {
+  it("brackets IPv6 once and leaves out a missing user", () => {
     expect(formatTarget(target("db", 22, "root"))).toBe("root@db:22");
     expect(formatTarget(target("2001:db8::1", 2222, "root"))).toBe("root@[2001:db8::1]:2222");
+    expect(formatTarget(target("[2001:db8::1]", 2222, "root"))).toBe("root@[2001:db8::1]:2222");
     expect(formatTarget(target("db", 22, null))).toBe("db:22");
   });
 });

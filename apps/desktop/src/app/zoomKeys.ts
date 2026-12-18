@@ -1,15 +1,24 @@
 import { useEffect, type RefObject } from "react";
 import { focusOwner, toast } from "@hatoba/ui";
-import { useAi } from "@/features/ai/store";
+import { beginAiSettingsSave, endAiSettingsSave, noteAiSettingsEdit, useAi } from "@/features/ai/store";
 import { AI_TEXT_SIZE_DEFAULT, AI_TEXT_SIZE_MAX, AI_TEXT_SIZE_MIN } from "@/lib/ai/textSize";
 import { t } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { Platform } from "@/lib/platform";
 import { ZOOM_STEPS } from "@/lib/zoom";
-import { defaultTerminalSettings, FONT_SIZE_MAX, FONT_SIZE_MIN, useTermSettings } from "@/session/theme";
+import {
+  beginTermSave,
+  defaultTerminalSettings,
+  endTermSave,
+  FONT_SIZE_MAX,
+  FONT_SIZE_MIN,
+  noteTermEdit,
+  useTermSettings,
+} from "@/session/theme";
 import { errorMessage } from "./errors";
+import { isEcho } from "./keyEcho";
 import { matchZoom, type ZoomAction } from "./shortcuts";
-import { useApp } from "./store";
+import { currentZoomTarget, useApp } from "./store";
 import { showZoomHud } from "./ZoomHud";
 
 export type ZoomTarget = "terminal" | "ai" | "interface";
@@ -39,32 +48,55 @@ export function nextSize(
  * Saves the latest value passed, one save at a time: keys held down or a fast wheel set many sizes,
  * and only the last one needs to reach the store.
  */
-function latestSaver<V>(save: (v: V) => Promise<unknown>): (v: V) => void {
+function latestSaver<V>(
+  save: (v: V) => Promise<unknown>,
+  hooks?: { onStart?: () => void; onEnd?: (failed: boolean) => void },
+): (v: V) => void {
   let pending: { v: V } | null = null;
   let saving = false;
   return (v) => {
     pending = { v };
     if (saving) return;
     saving = true;
+    hooks?.onStart?.();
     void (async () => {
+      let failed = false;
       while (pending) {
         const { v: next } = pending;
         pending = null;
-        await save(next).catch((e) => toast(errorMessage(t, e), "error"));
+        try {
+          await save(next);
+        } catch (e) {
+          failed = true;
+          toast(errorMessage(t, e), "error");
+        }
       }
       saving = false;
+      hooks?.onEnd?.(failed);
     })();
   };
 }
 
-const saveFontSize = latestSaver((font_size: number) => api.settings_save({ terminal: { font_size } }));
-const saveAiTextSize = latestSaver((text_size: number) => api.ai_settings_save({ text_size }));
+const saveFontSize = latestSaver((font_size: number) => api.settings_save({ terminal: { font_size } }), {
+  onStart: beginTermSave,
+  onEnd: endTermSave,
+});
+const saveAiTextSize = latestSaver((text_size: number) => api.ai_settings_save({ text_size }), {
+  onStart: beginAiSettingsSave,
+  onEnd: endAiSettingsSave,
+});
 
 async function zoomInterface(action: ZoomAction) {
   const app = useApp.getState();
-  const next = nextZoom(app.zoom.zoom, action, app.zoom.max);
-  const zoom = next === app.zoom.zoom ? app.zoom : await app.setZoom(next);
-  showZoomHud(`${zoom.zoom}%`, null);
+  const base = currentZoomTarget();
+  const next = nextZoom(base, action, app.zoom.max);
+  if (next === base) {
+    showZoomHud(`${base}%`, null);
+    return;
+  }
+  showZoomHud(`${next}%`, null);
+  const zoom = await app.setZoom(next);
+  if (zoom.zoom !== next && currentZoomTarget() === zoom.zoom) showZoomHud(`${zoom.zoom}%`, null);
 }
 
 function zoomTerminal(action: ZoomAction, el: Element | null, platform: Platform) {
@@ -72,6 +104,7 @@ function zoomTerminal(action: ZoomAction, el: Element | null, platform: Platform
   const reset = defaultTerminalSettings(platform).font_size;
   const font_size = nextSize(settings.font_size, action, { min: FONT_SIZE_MIN, max: FONT_SIZE_MAX, reset });
   if (font_size !== settings.font_size) {
+    noteTermEdit();
     useTermSettings.setState({ settings: { ...settings, font_size } });
     saveFontSize(font_size);
   }
@@ -83,6 +116,7 @@ export function setAiTextSize(text_size: number) {
   const { catalog } = useAi.getState();
   const settings = catalog.settings;
   if (!settings || text_size === settings.text_size) return;
+  noteAiSettingsEdit();
   useAi.setState({ catalog: { ...catalog, settings: { ...settings, text_size } } });
   saveAiTextSize(text_size);
 }
@@ -99,7 +133,7 @@ function zoomAiText(action: ZoomAction, el: Element | null) {
   showZoomHud(`${text_size} px`, el?.closest("[data-zoom='ai']")?.getBoundingClientRect() ?? null);
 }
 
-function zoom(action: ZoomAction, el: Element | null, platform: Platform) {
+export function zoomAt(action: ZoomAction, el: Element | null, platform: Platform) {
   switch (zoomTarget(el)) {
     case "terminal":
       return zoomTerminal(action, el, platform);
@@ -121,7 +155,7 @@ export function useZoomKeys(platform: Platform) {
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      zoom(action, focusOwner(document.activeElement), platform);
+      if (!isEcho(`zoom:${action}`, "key")) zoomAt(action, focusOwner(document.activeElement), platform);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

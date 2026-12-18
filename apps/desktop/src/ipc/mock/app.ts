@@ -31,6 +31,7 @@ type AppApi = Pick<
   | "window_zoom"
   | "window_hide_to_tray"
   | "app_quit"
+  | "app_menu_set"
   | "tray_set_menu"
   | "notification_show"
   | "save_text_file"
@@ -150,6 +151,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     window_zoom: async (percent) => ({ zoom: zoomStep(percent), max: ZOOM_STEPS[ZOOM_STEPS.length - 1] }),
     window_hide_to_tray: async () => {},
     app_quit: async () => {},
+    app_menu_set: async () => {},
     tray_set_menu: async () => {},
     notification_show: async () => {},
     save_text_file: async (path, contents) => {

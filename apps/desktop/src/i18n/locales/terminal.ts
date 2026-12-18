@@ -99,9 +99,9 @@ export default defineMessages({
     "terminal.hostMissing": "找不到这台主机，它可能已被删除。",
 
     "terminal.find.placeholder": "查找",
-    "terminal.find.prev": "上一个（Shift+Enter）",
-    "terminal.find.next": "下一个（Enter）",
-    "terminal.find.close": "关闭查找（Esc）",
+    "terminal.find.prev": "上一个",
+    "terminal.find.next": "下一个",
+    "terminal.find.close": "关闭查找",
     "terminal.find.none": "无结果",
     "terminal.find.count": "{i}/{n}",
 
@@ -191,6 +191,7 @@ export default defineMessages({
     "sftp.eta.minutes": "约 {n} 分钟",
     "sftp.eta.hours": "约 {n} 小时",
     "sftp.invalidName": "名称不能为空，也不能包含 /。",
+    "sftp.move.taken": "“{folder}”中已有“{name}”。",
 
     "sftp.menu.edit": "编辑",
     "sftp.editing": "正在编辑",
@@ -227,10 +228,10 @@ export default defineMessages({
     "terminal.status.failed": "Connection failed",
     "terminal.status.disconnected": "Disconnected",
     "terminal.via": "via",
-    "terminal.find": "Find in terminal",
+    "terminal.find": "Find in Terminal",
     "terminal.sftp": "SFTP",
     "terminal.sftpToggle": "Show or hide the SFTP file panel",
-    "terminal.more": "More actions",
+    "terminal.more": "More Actions",
 
     "terminal.fwd": "Port Forwarding",
     "terminal.fwd.running": "{n} forwards running",
@@ -325,9 +326,9 @@ export default defineMessages({
     "terminal.hostMissing": "This host no longer exists. It may have been deleted.",
 
     "terminal.find.placeholder": "Find",
-    "terminal.find.prev": "Previous (Shift+Enter)",
-    "terminal.find.next": "Next (Enter)",
-    "terminal.find.close": "Close find (Esc)",
+    "terminal.find.prev": "Previous",
+    "terminal.find.next": "Next",
+    "terminal.find.close": "Close Find",
     "terminal.find.none": "No results",
     "terminal.find.count": "{i}/{n}",
 
@@ -378,10 +379,10 @@ export default defineMessages({
     "terminal.banner.open": "Open Link",
 
     "sftp.title": "SFTP",
-    "sftp.upload": "Upload files",
-    "sftp.newFolder": "New folder",
+    "sftp.upload": "Upload Files",
+    "sftp.newFolder": "New Folder",
     "sftp.refresh": "Refresh",
-    "sftp.parent": "Parent folder",
+    "sftp.parent": "Parent Folder",
     "sftp.items": "{n} items",
     "sftp.items_one": "{n} item",
     "sftp.col.name": "Name",
@@ -412,7 +413,7 @@ export default defineMessages({
     "sftp.pathCopied": "Path copied",
     "sftp.dropHere": "Drop to upload to {path}",
     "sftp.transfers": "Transfers",
-    "sftp.cancelTransfer": "Cancel transfer",
+    "sftp.cancelTransfer": "Cancel Transfer",
     "sftp.dismissTransfer": "Dismiss",
     "sftp.transferCancelled": "Cancelled",
     "sftp.transferWaiting": "Waiting",
@@ -421,6 +422,7 @@ export default defineMessages({
     "sftp.eta.minutes": "{n} min left",
     "sftp.eta.hours": "{n} h left",
     "sftp.invalidName": "The name can’t be empty or contain /.",
+    "sftp.move.taken": "“{folder}” already has an item named “{name}”.",
 
     "sftp.menu.edit": "Edit",
     "sftp.editing": "Editing",
@@ -561,9 +563,9 @@ export default defineMessages({
     "terminal.hostMissing": "このホストは見つかりません。削除された可能性があります。",
 
     "terminal.find.placeholder": "検索",
-    "terminal.find.prev": "前へ（Shift+Enter）",
-    "terminal.find.next": "次へ（Enter）",
-    "terminal.find.close": "検索を閉じる（Esc）",
+    "terminal.find.prev": "前へ",
+    "terminal.find.next": "次へ",
+    "terminal.find.close": "検索を閉じる",
     "terminal.find.none": "一致なし",
     "terminal.find.count": "{i}/{n}",
 
@@ -656,6 +658,7 @@ export default defineMessages({
     "sftp.eta.minutes": "残り約 {n} 分",
     "sftp.eta.hours": "残り約 {n} 時間",
     "sftp.invalidName": "名前を空にしたり、/ を含めたりすることはできません。",
+    "sftp.move.taken": "「{folder}」には「{name}」がすでにあります。",
 
     "sftp.menu.edit": "編集",
     "sftp.editing": "編集中",
@@ -788,9 +791,9 @@ export default defineMessages({
     "terminal.hostMissing": "找不到這台主機，它可能已被刪除。",
 
     "terminal.find.placeholder": "尋找",
-    "terminal.find.prev": "上一個（Shift+Enter）",
-    "terminal.find.next": "下一個（Enter）",
-    "terminal.find.close": "關閉尋找（Esc）",
+    "terminal.find.prev": "上一個",
+    "terminal.find.next": "下一個",
+    "terminal.find.close": "關閉尋找",
     "terminal.find.none": "無結果",
     "terminal.find.count": "{i}/{n}",
 
@@ -880,6 +883,7 @@ export default defineMessages({
     "sftp.eta.minutes": "約 {n} 分鐘",
     "sftp.eta.hours": "約 {n} 小時",
     "sftp.invalidName": "名稱不能空白，也不能包含 /。",
+    "sftp.move.taken": "「{folder}」中已有「{name}」。",
 
     "sftp.menu.edit": "編輯",
     "sftp.editing": "正在編輯",

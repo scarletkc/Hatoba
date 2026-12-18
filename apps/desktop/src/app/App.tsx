@@ -5,10 +5,10 @@ import { UnlockScreen } from "@/features/unlock/UnlockScreen";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { useLazyModule } from "@/lib/lazyModule";
-import { applyZoom } from "@/lib/zoom";
 import { ClosePrompt, useTrayMenu } from "./ClosePrompt";
 import { ContextMenuHost } from "./ContextMenu";
 import { LoadFailed } from "./LoadFailed";
+import { useMenuBar } from "./menuBar";
 import { addLockListener, noteLocked, removeLockListener } from "./boot";
 import { onboarding, workspace } from "./parts";
 import { ResizeHandles } from "./ResizeHandles";
@@ -16,7 +16,7 @@ import { useVaultData } from "./data";
 import { useZoomKeys } from "./zoomKeys";
 import { ZoomHud } from "./ZoomHud";
 import { TrafficLights } from "./TrafficLights";
-import { useApp } from "./store";
+import { applyExternalZoom, useApp } from "./store";
 import { WindowChrome } from "./WindowChrome";
 
 // Synchronous with the phase change, so no dialog shows above the lock screen for a frame.
@@ -36,6 +36,7 @@ export function App() {
   useWindowChrome();
   useZoomKeys(platform);
   useTrayMenu();
+  useMenuBar();
 
   if (phase === "boot") return null;
   const overlays = (
@@ -108,10 +109,7 @@ function useGlobalEvents() {
     useApp.getState().refreshSynced();
   });
 
-  useBackendEvent("window://zoom", (zoom) => {
-    useApp.setState({ zoom });
-    applyZoom(zoom.zoom);
-  });
+  useBackendEvent("window://zoom", applyExternalZoom);
 
   useBackendEvent(
     "window://chrome",

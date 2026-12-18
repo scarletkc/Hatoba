@@ -126,6 +126,10 @@ export const en = {
     } as Record<string, string>,
     size: (megabytes: string) => `${megabytes} MB`,
     install: "Install",
+    store: "Microsoft Store",
+    storeBody: "Or install it from the Microsoft Store. Hatoba then updates itself, as with the installer.",
+    /** The text on Microsoft's badge in this language. */
+    storeBadge: "Download from the Microsoft Store",
     packageManager: "Package manager",
     /** Inline Markdown by the ids of PACKAGE_MANAGERS in consts.ts, each followed by its commands. */
     packages: {

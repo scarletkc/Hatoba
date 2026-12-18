@@ -173,6 +173,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | List Density | 列表密度 |
 | Regular | 标准 |
 | Compact | 紧凑 |
+| Reduce Motion | 减少动态效果 |
+| Auto | 跟随系统 |
+| On | 开启 |
+| Off | 关闭 |
 | Zoom | 缩放 |
 | AI Panel | AI 面板 |
 | Text Size | 文字大小 |
@@ -235,6 +239,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Enjoying Hatoba? | 喜欢 Hatoba 吗？ |
 | Star | 点 Star |
 | Update to v{version} | 更新到 v{version} |
+| Menu | 菜单 |
+| Help | 帮助 |
 | Hatoba v{version} is available. | 新版本 v{version} 可供下载。 |
 | Copy Command | 复制命令 |
 | Installed with Scoop. Update it with {command}. | 通过 Scoop 安装，请用 {command} 更新。 |

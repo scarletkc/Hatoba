@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
-import { Icon } from "@hatoba/ui";
+import { Icon, Tooltip } from "@hatoba/ui";
 import { formatRelative, useT } from "@/i18n";
 import type { SyncStatus } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -83,7 +83,8 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
   return (
     <nav
       ref={root}
-      data-sidebar=""
+      // The window and the title row carry data-sidebar too, with the mode.
+      data-sidebar-panel=""
       className={cx(st.sidebar, mode === "overlay" ? st.overlay : st.inline)}
       aria-label="Hatoba"
       onPointerEnter={holdPeek}
@@ -97,17 +98,19 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
       </div>
       <SessionList onNewTab={onNewTab} onContentBelow={setContentBelow} />
       <div className={cx(st.foot, contentBelow && st.footLifted)}>
-        <button
-          type="button"
-          className={cx(st.sync, selected("sync") && st.selected)}
-          aria-current={selected("sync") ? "page" : undefined}
-          title={`${status.title}\n${status.sub}`}
-          onClick={() => open("sync", { kind: "sync" })}
-        >
-          <Icon name={status.icon} className={cx(st.icon, status.spin && st.spin)} color={status.color} />
-          <span className={st.label}>{t("sidebar.sync")}</span>
-          {current === "sync" && <AiActivity slotId="home" />}
-        </button>
+        <Tooltip label={`${status.title}\n${status.sub}`}>
+          <button
+            type="button"
+            className={cx(st.sync, selected("sync") && st.selected)}
+            aria-label={t("sidebar.sync")}
+            aria-current={selected("sync") ? "page" : undefined}
+            onClick={() => open("sync", { kind: "sync" })}
+          >
+            <Icon name={status.icon} className={cx(st.icon, status.spin && st.spin)} color={status.color} />
+            <span className={st.label}>{t("sidebar.sync")}</span>
+            {current === "sync" && <AiActivity slotId="home" />}
+          </button>
+        </Tooltip>
         <div className={st.appButtons}>
           <AppButtons />
         </div>
@@ -129,7 +132,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
 
 /** A focused row goes with the sidebar. The toggle, which brings the sidebar back, takes the focus instead. */
 export function focusOutOfSidebar() {
-  if (document.activeElement?.closest("[data-sidebar]"))
+  if (document.activeElement?.closest("[data-sidebar-panel]"))
     document.querySelector<HTMLElement>("[data-sidebar-toggle]")?.focus();
 }
 
