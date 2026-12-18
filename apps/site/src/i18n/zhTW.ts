@@ -119,6 +119,9 @@ export const zhTW: Messages = {
     },
     size: (megabytes) => `${megabytes} MB`,
     install: "安裝",
+    store: "Microsoft Store",
+    storeBody: "也可以從 Microsoft Store 安裝，之後和用安裝程式安裝時一樣，由 Hatoba 自行更新。",
+    storeBadge: "從 Microsoft Store 下載",
     packageManager: "使用套件管理器",
     packages: {
       winget: "使用 [winget](https://learn.microsoft.com/windows/package-manager/winget/) 安裝 Hatoba：",

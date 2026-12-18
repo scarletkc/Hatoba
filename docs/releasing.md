@@ -159,7 +159,7 @@ Do this once. Until `AUR_PUBLISH` and `NPM_PUBLISH` are set, the AUR and npm job
 
 ## Microsoft Store
 
-In Partner Center, Hatoba is an EXE app whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), so it differs from the other installer in three ways:
+In Partner Center, Hatoba is an EXE app, product ID `XPDP4VZV2PQK0L`, whose package is the release's `Hatoba_X.Y.Z_windows-x64-store-setup.exe`. **Build (Windows)** bundles it with [`tauri.microsoftstore.conf.json`](../apps/desktop/src-tauri/tauri.microsoftstore.conf.json), so it differs from the other installer in three ways:
 
 - It carries the WebView2 Runtime, because a Store installer may not download anything while it runs.
 - It has no updater signature. Copies installed from the Store update themselves from the other installer, as winget's do.
