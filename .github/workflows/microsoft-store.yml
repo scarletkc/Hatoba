@@ -15,6 +15,10 @@ on:
       mode:
         type: string
         required: true
+      # The commit whose listing goes to the Store. A run by hand takes the one it started on.
+      ref:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       tag:
@@ -82,11 +86,13 @@ jobs:
           MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
           MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
           MSSTORE_PRODUCT_ID: ${{ secrets.MSSTORE_PRODUCT_ID }}
-      # The scripts, the listing and its screenshots come from the commit this run started on, not
-      # from the tag: the tag is an input, and its code would run in the job that holds the R2 token
-      # and the Store's client secret.
+      # The scripts, the listing and its screenshots come from the release commit that the Release
+      # workflow names, or from the commit a run by hand started on. They never come from the tag: a
+      # run by hand takes any tag, and its code would run in the job that holds the R2 token and the
+      # Store's client secret.
       - uses: actions/checkout@v4
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
           sparse-checkout: |
             scripts/release

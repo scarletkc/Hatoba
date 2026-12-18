@@ -29,6 +29,10 @@ SIGNATURE = "sig=upload-signature"
 WRITES = ("PUT", "PATCH", "POST")
 
 
+def refused_package(reason):
+    return {"code": "packageuploaderror", "target": "packages", "message": reason}
+
+
 class PartnerCenter:
     """Microsoft's side: sign-in, the product's draft, and the hosts of its images."""
 
@@ -52,6 +56,7 @@ class PartnerCenter:
         self.scans = 2  # polls of the status for which a new package keeps the draft busy
         self.busy = 0
         self.status_errors = []
+        self.refused_urls = {}  # package URL -> why its scan fails
         self.submissions = []
         self.calls = []  # the method and path of every call to the submission API
         self.tokens = []
@@ -165,6 +170,9 @@ class PartnerCenter:
     def post_packages_commit(self, _):
         self.package["packageId"] = self.new_id()
         self.busy = self.scans
+        # The new scan's result replaces the last one's.
+        reason = self.refused_urls.get(self.package["packageUrl"])
+        self.status_errors = [refused_package(reason)] if reason else []
         return self.answer({"pollingUrl": "/status"})
 
     def get_metadata(self, _):
@@ -287,7 +295,7 @@ class WriteDraft(Submission):
         self.assertEqual(self.center.package["installerParameters"], "/S")
         self.assertEqual(self.center.writes(), [("PATCH", "/packages/100"), ("POST", "/packages/commit")])
         self.assertEqual(self.center.slept, [submit.POLL_SECONDS] * self.center.scans)
-        self.assertEqual(self.said[-1], "- Wrote them to the draft, and the draft reads back as written.")
+        self.assertEqual(self.said[-2:], ["- Committed the package. Waiting for Partner Center to download and scan it.", "- The draft reads back as written."])
         self.assertEqual(self.center.submissions, [])
 
     def test_writes_the_text_of_the_language_that_changed(self):
@@ -401,8 +409,30 @@ class Surprises(Submission):
         self.assertStops("not what was written.*screenshots in ja")
 
     def test_a_package_that_partner_center_refuses(self):
-        self.center.status_errors = [{"code": "packageuploaderror", "target": "packages", "message": "The URL redirects"}]
+        self.center.refused_urls[NEW_URL] = "The URL redirects"
+        self.edit("en.md", "Short description in en.", "Another one.")
         self.assertStops("refuses the draft: packageuploaderror \\(packages\\): The URL redirects")
+        self.assertEqual(self.center.writes(), [("PATCH", "/packages/100"), ("POST", "/packages/commit")])
+
+    def test_the_next_package_replaces_a_refused_one(self):
+        self.center.status_errors = [refused_package("The URL redirects")]
+        self.run_mode("submit")
+        (submission,) = self.center.submissions
+        self.assertEqual(submission["package"], NEW_URL)
+
+    def test_commits_a_refused_package_again(self):
+        self.center.status_errors = [refused_package("The download timed out")]
+        self.run_mode("check", OLD_URL)
+        self.assertEqual(
+            self.said,
+            [
+                "- GET /status answered with: packageuploaderror (packages): The download timed out",
+                "- Package: Partner Center refused the one in the draft, so a package is committed again.",
+            ],
+        )
+        self.assertEqual(self.center.writes(), [])
+        self.run_mode("submit", OLD_URL)
+        self.assertEqual(self.center.writes(), [("POST", "/packages/commit"), ("POST", "/submit")])
 
     def test_a_draft_that_never_gets_ready(self):
         self.center.scans = 10**6

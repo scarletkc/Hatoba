@@ -420,5 +420,6 @@ jobs:
     with:
       tag: ${{ needs.preflight.outputs.tag }}
       mode: submit
+      ref: ${{ needs.preflight.outputs.sha }}
     # The secrets of the packages environment reach the called workflow's job only when inherited.
     secrets: inherit

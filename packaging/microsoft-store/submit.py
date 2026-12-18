@@ -32,6 +32,8 @@ MODES = ("check", "draft", "submit")
 LANGUAGE_CODES = {"en": "en", "zh-CN": "zh-hans", "zh-TW": "zh-hant", "ja": "ja"}
 # A listing's images as the API returns them, and what a request for upload URLs calls each kind.
 IMAGE_KINDS = {"storeLogos": "Logo", "screenshots": "Screenshot"}
+# The status of a draft whose package Partner Center could not download or scan, until a package is committed again.
+PACKAGE_REFUSED = "packageuploaderror"
 ATTEMPTS = 4
 RETRY_SECONDS = 15
 POLL_SECONDS = 10
@@ -67,9 +69,11 @@ class Differences:
     package: bool
     text: dict  # language code -> the fields that differ
     images: dict  # language code -> the image kinds that differ
+    # Partner Center refused the draft's package after an earlier run committed it.
+    refused: bool = False
 
     def __bool__(self):
-        return self.package or bool(self.text) or bool(self.images)
+        return self.package or self.refused or bool(self.text) or bool(self.images)
 
 
 def sha256(data):
@@ -176,21 +180,24 @@ class Store:
     def get(self, path):
         return self.api("GET", path).get("responseData") or {}
 
-    def wait_until_ready(self):
-        """Waits until the draft takes changes or a submission. Raises InCertification while a submission is in certification."""
+    def wait_until_ready(self, refused_package_stops=True):
+        """Waits until the draft takes changes or a submission. Raises InCertification while a submission is in certification.
+
+        Returns False, without waiting, for a package that Partner Center refused when that doesn't stop the run.
+        """
         deadline = self.clock() + READY_SECONDS
         while True:
             answer = self.api("GET", "/status")
+            errors = answer.get("errors") or []
+            refused = [error for error in errors if error.get("code") == PACKAGE_REFUSED]
             # Other errors about the package come and go while Partner Center downloads and scans it.
-            fatal = [
-                error
-                for error in answer.get("errors") or []
-                if error.get("code") == "packageuploaderror" or (error.get("target") != "packages" and error.get("code") != "warning")
-            ]
-            if fatal:
-                raise StoreError(f"Partner Center refuses the draft: {error_text(fatal)}")
+            fatal = [error for error in errors if error not in refused and error.get("target") != "packages" and error.get("code") != "warning"]
+            if fatal or (refused and refused_package_stops):
+                raise StoreError(f"Partner Center refuses the draft: {error_text(refused + fatal)}")
+            if refused:
+                return False
             if (answer.get("responseData") or {}).get("isReady"):
-                return
+                return True
             if self.clock() >= deadline:
                 raise StoreError(f"The draft was not ready after {READY_SECONDS // 60} minutes")
             self.sleep(POLL_SECONDS)
@@ -278,7 +285,7 @@ def draft_digests(store, entries):
     return [sha256(store.fetch(entry["assetUrl"], "Reading an image of the draft")) for entry in entries]
 
 
-def compare(store, draft, wanted):
+def compare(store, draft, wanted, refused=False):
     listings = listings_of(draft, wanted)
     text, images = {}, {}
     for code, fields in wanted.text.items():
@@ -289,7 +296,7 @@ def compare(store, draft, wanted):
         differing = [kind for kind, files in kinds.items() if file_digests(files) != draft_digests(store, draft.images[code][kind])]
         if differing:
             images[code] = differing
-    return Differences(draft.package.get("packageUrl") != wanted.package_url, text, images)
+    return Differences(draft.package.get("packageUrl") != wanted.package_url, text, images, refused)
 
 
 def report(differences, draft, wanted, say):
@@ -297,6 +304,8 @@ def report(differences, draft, wanted, say):
         say("- The draft already has this package URL, text and images.")
     if differences.package:
         say(f"- Package URL: from {draft.package.get('packageUrl')} to {wanted.package_url}")
+    if differences.refused:
+        say("- Package: Partner Center refused the one in the draft, so a package is committed again.")
     for code, fields in differences.text.items():
         say(f"- Text in {code}: {', '.join(fields)}")
     for code, kinds in differences.images.items():
@@ -331,18 +340,23 @@ def write_images(store, code, held, files_by_kind):
 def write(store, draft, wanted, differences):
     """Writes the differences, and waits after each change: the draft takes the next one only when it is ready again."""
     listings = listings_of(draft, wanted)
+    # First: a package that Partner Center refuses stops the run before the listing changes, and a
+    # draft whose package it refused earlier is ready for the listing only after a new commit.
+    if differences.package or differences.refused:
+        if differences.package:
+            store.api("PATCH", f"/packages/{draft.package['packageId']}", {"packageUrl": wanted.package_url})
+        store.api("POST", "/packages/commit")
+        store.say("- Committed the package. Waiting for Partner Center to download and scan it.")
+        store.wait_until_ready()
     for code in differences.text:
         # The update replaces the language's whole listing, so it carries the fields this folder leaves alone too.
         store.api("PUT", "/metadata", {"listings": {**listings[code], **wanted.text[code]}})
         store.wait_until_ready()
+        store.say(f"- Wrote the text in {code}.")
     for code in differences.images:
         write_images(store, code, draft.images[code], wanted.images[code])
         store.wait_until_ready()
-    # Last, because Partner Center downloads and scans a new package before the draft is ready again.
-    if differences.package:
-        store.api("PATCH", f"/packages/{draft.package['packageId']}", {"packageUrl": wanted.package_url})
-        store.api("POST", "/packages/commit")
-        store.wait_until_ready()
+        store.say(f"- Wrote the images in {code}.")
 
 
 def differing_keys(before, after, skip=()):
@@ -375,16 +389,16 @@ def verify(store, before, wanted):
 
 def run(mode, wanted, store):
     say = store.say
-    store.wait_until_ready()
+    refused = not store.wait_until_ready(refused_package_stops=False)
     draft = read_draft(store)
-    differences = compare(store, draft, wanted)
+    differences = compare(store, draft, wanted, refused)
     report(differences, draft, wanted, say)
     if mode == "check":
         return
     if differences:
         write(store, draft, wanted, differences)
         verify(store, draft, wanted)
-        say("- Wrote them to the draft, and the draft reads back as written.")
+        say("- The draft reads back as written.")
     if mode == "draft":
         return
     # Also when this run wrote nothing: the API doesn't say whether the draft holds changes that an
@@ -398,9 +412,10 @@ def main(argv=None):
     ap.add_argument("--package-url", required=True, help="where the Store downloads the installer from, without a redirect")
     args = ap.parse_args(argv)
     # A console in a legacy code page, such as GBK on Chinese Windows, lacks characters of the listing.
+    # Each line is written as it is said, so that a run shows where it is while it waits.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="backslashreplace")
+            stream.reconfigure(errors="backslashreplace", line_buffering=True)
     try:
         if not args.package_url.startswith("https://"):
             raise StoreError(f"The package URL must start with https://: {args.package_url}")
