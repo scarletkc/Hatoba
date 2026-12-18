@@ -312,6 +312,9 @@ export const commands = {
 	/**  Readable while locked: the unlock screen needs the language. */
 	prefsGet: () => __TAURI_INVOKE<LocalPrefs>("prefs_get"),
 	prefsSave: (prefs: LocalPrefs) => __TAURI_INVOKE<null>("prefs_save", { prefs }),
+	/**  Whether Hatoba is registered to launch at login with the operating system. */
+	autostartGet: () => __TAURI_INVOKE<boolean>("autostart_get"),
+	autostartSet: (enabled: boolean) => __TAURI_INVOKE<boolean>("autostart_set", { enabled }),
 	/**  The first read records when this device started waiting. */
 	starPromptGet: () => __TAURI_INVOKE<StarPrompt>("star_prompt_get"),
 	starPromptDone: () => __TAURI_INVOKE<null>("star_prompt_done"),
@@ -1586,7 +1589,9 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 
 /**  No editor opened the copy of a remote file. */
-"editor" | "cancelled" | "io" | "internal";
+"editor" | 
+/**  macOS System Settings (Login Items) blocked Hatoba's launch-at-login agent. */
+"login_item_blocked" | "cancelled" | "io" | "internal";
 
 /**
  *  A forward that failed to start on its host's connection, until it starts or stops: a port in

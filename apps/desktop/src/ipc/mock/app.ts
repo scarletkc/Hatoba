@@ -22,6 +22,8 @@ type AppApi = Pick<
   | "settings_save"
   | "prefs_get"
   | "prefs_save"
+  | "autostart_get"
+  | "autostart_set"
   | "star_prompt_get"
   | "star_prompt_done"
   | "window_snap_overlay"
@@ -56,6 +58,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
   const launches = q.get("launch")?.trim() ? [q.get("launch")!.trim().split(/\s+/)] : VISITOR ? [[VISITOR_HOST]] : [];
   let cliCommand = q.get("cli") === "access" || q.get("cli") === "outdated";
   let cliAccess = cliCommand;
+  let autostart = false;
   const cliView = () => ({
     enabled: cliCommand,
     location:
@@ -132,6 +135,11 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     prefs_save: async (next) => {
       state.prefs = next;
       storePrefs();
+    },
+    autostart_get: async () => autostart,
+    autostart_set: async (enabled) => {
+      autostart = enabled;
+      return autostart;
     },
     star_prompt_get: async () => ({ ...starPrompt }),
     star_prompt_done: async () => {

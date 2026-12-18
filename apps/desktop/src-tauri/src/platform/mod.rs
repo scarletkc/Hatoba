@@ -1,3 +1,4 @@
+pub mod autostart;
 pub mod biometric;
 pub mod cli;
 pub mod editor;

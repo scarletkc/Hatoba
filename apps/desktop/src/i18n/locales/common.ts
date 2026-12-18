@@ -187,6 +187,7 @@ export default defineMessages({
     "err.ai_status": "服务商返回了 HTTP {status}：{detail}",
     "err.update_signature": "下载的更新没有 Hatoba 的有效签名，已拒绝安装。",
     "err.editor": "无法在编辑器中打开这个文件。",
+    "err.login_item_blocked": "macOS 阻止了登录时启动。请在系统设置的“登录项”中允许 Hatoba，然后重试。",
 
     "ssh.err.dns": "找不到主机 {host}，请检查地址拼写或 DNS。",
     "ssh.err.refused": "{host}:{port} 拒绝了连接，SSH 服务可能没有运行，或端口不对。",
@@ -414,6 +415,8 @@ export default defineMessages({
     "err.ai_status": "The provider returned HTTP {status}: {detail}",
     "err.update_signature": "The downloaded update isn’t signed by Hatoba, so it wasn’t installed.",
     "err.editor": "Couldn’t open the file in an editor.",
+    "err.login_item_blocked":
+      "macOS blocked launch at login. Allow Hatoba in Login Items in System Settings, then try again.",
 
     "ssh.err.dns": "Can’t find the host {host}. Check the address or DNS.",
     "ssh.err.refused":
@@ -647,6 +650,8 @@ export default defineMessages({
     "err.update_signature":
       "ダウンロードしたアップデートに Hatoba の有効な署名がないため、インストールしませんでした。",
     "err.editor": "ファイルをエディターで開けませんでした。",
+    "err.login_item_blocked":
+      "macOS によってログイン時の起動がブロックされました。システム設定の「ログイン項目」で Hatoba を許可してから、もう一度お試しください。",
 
     "ssh.err.dns": "ホスト {host} が見つかりません。アドレスまたは DNS を確認してください。",
     "ssh.err.refused":
@@ -868,6 +873,7 @@ export default defineMessages({
     "err.ai_status": "供應商傳回了 HTTP {status}：{detail}",
     "err.update_signature": "下載的更新沒有 Hatoba 的有效簽章，已拒絕安裝。",
     "err.editor": "無法在編輯器中開啟這個檔案。",
+    "err.login_item_blocked": "macOS 封鎖了登入時自動啟動。請在系統設定的「登入項目」中允許 Hatoba，然後重試。",
 
     "ssh.err.dns": "找不到主機 {host}，請檢查位址拼字或 DNS。",
     "ssh.err.refused": "{host}:{port} 拒絕了連線，SSH 服務可能沒有執行，或連接埠不對。",

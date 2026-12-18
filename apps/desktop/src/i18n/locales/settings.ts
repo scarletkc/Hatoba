@@ -51,6 +51,7 @@ export default defineMessages({
     "settings.language.zhTW": "繁體中文",
     "settings.language.en": "English",
     "settings.language.ja": "日本語",
+    "settings.launchAtLogin": "登录时启动",
 
     "settings.rightClick": "终端中的右键",
     "settings.rightClick.copyPaste": "有选中则复制，否则粘贴",
@@ -287,6 +288,7 @@ export default defineMessages({
     "settings.language.zhTW": "繁體中文",
     "settings.language.en": "English",
     "settings.language.ja": "日本語",
+    "settings.launchAtLogin": "Launch at login",
 
     "settings.rightClick": "Right-Click in Terminal",
     "settings.rightClick.copyPaste": "Copy if selected, otherwise paste",
@@ -532,6 +534,7 @@ export default defineMessages({
     "settings.language.zhTW": "繁體中文",
     "settings.language.en": "English",
     "settings.language.ja": "日本語",
+    "settings.launchAtLogin": "ログイン時に起動",
 
     "settings.rightClick": "ターミナルでの右クリック",
     "settings.rightClick.copyPaste": "選択があればコピー、なければ貼り付け",
@@ -777,6 +780,7 @@ export default defineMessages({
     "settings.language.zhTW": "繁體中文",
     "settings.language.en": "English",
     "settings.language.ja": "日本語",
+    "settings.launchAtLogin": "登入時自動啟動",
 
     "settings.rightClick": "終端機中的右鍵",
     "settings.rightClick.copyPaste": "有選取時複製，否則貼上",

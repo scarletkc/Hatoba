@@ -216,6 +216,23 @@ pub fn adopt_legacy_prefs_after_unlock(vault: &mut Vault) -> AppResult<bool> {
     adopt_legacy_prefs(vault)
 }
 
+/// Whether Hatoba is registered to launch at login with the operating system.
+#[tauri::command]
+#[specta::specta]
+pub async fn autostart_get() -> AppResult<bool> {
+    blocking(crate::platform::autostart::is_enabled).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn autostart_set(enabled: bool) -> AppResult<bool> {
+    blocking(move || {
+        crate::platform::autostart::set_enabled(enabled)?;
+        crate::platform::autostart::is_enabled()
+    })
+    .await
+}
+
 /// The first read records when this device started waiting.
 #[tauri::command]
 #[specta::specta]
