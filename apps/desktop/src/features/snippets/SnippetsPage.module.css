@@ -1,0 +1,139 @@
+/* The hosts, forwards and keys lists' header, rows and selection, with two lines on every row as the forwards have. */
+.page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+}
+
+.emptyWrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  border-top: 0.5px solid var(--line);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 0.5px solid var(--line);
+}
+
+/* Shared by the column header and every row: name and command · tags · actions. */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) auto;
+  gap: var(--space-16);
+  align-items: center;
+}
+
+.cols > :last-child {
+  width: 82px;
+}
+
+/* Beside the AI panel, or in a small window, the command keeps the room. */
+@container (max-width: 560px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .cols > .tags {
+    display: none;
+  }
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 12px 12px;
+}
+
+.list:focus-visible {
+  outline: none;
+}
+
+.row {
+  height: var(--row);
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  box-shadow: inset 0 -0.5px 0 var(--line);
+}
+
+.row:hover {
+  background: var(--fill);
+}
+
+.rowOn,
+.rowOn:hover {
+  background: var(--rowsel);
+}
+
+.titles {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.name,
+.command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-weight: 500;
+}
+
+.command {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--fg2);
+}
+
+.tags {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tag {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.more {
+  flex: none;
+  font-size: var(--text-sm);
+  color: var(--fg2);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  color: var(--fg2);
+  opacity: 0;
+}
+
+/* On the row under the pointer, the selected one, and the one the keyboard is in. */
+.row:hover .actions,
+.rowOn .actions,
+.row:focus-within .actions {
+  opacity: 1;
+}
+
+.noMatch {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--fg2);
+}

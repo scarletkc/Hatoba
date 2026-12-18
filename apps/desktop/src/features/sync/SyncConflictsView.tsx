@@ -15,7 +15,7 @@ const TYPE_ICON: Record<ConflictView["item_type"], string> = {
   group: "folder-simple",
   known_host: "fingerprint",
   forward: "arrows-left-right",
-  snippet: "terminal-window",
+  snippet: "brackets-curly",
   proxy: "globe",
   settings: "gear",
   ai_provider: "sparkle",
@@ -28,7 +28,18 @@ const TYPE_ICON: Record<ConflictView["item_type"], string> = {
   mcp_server: "plugs",
 };
 
-const MONO_FIELDS = new Set(["name", "address", "port", "username", "key", "fingerprint", "base_url", "path", "env"]);
+const MONO_FIELDS = new Set([
+  "name",
+  "address",
+  "port",
+  "username",
+  "key",
+  "fingerprint",
+  "base_url",
+  "path",
+  "env",
+  "command",
+]);
 
 const BOOL_FIELDS = new Set(["pinned", "enabled", "always_ask"]);
 

@@ -977,17 +977,21 @@ export class LiveSession {
     const trimmed = text.replace(/[\r\n]+$/, "");
     if (!/[\r\n]/.test(trimmed)) text = trimmed;
     if (!text || this.status !== "connected") return;
+    if (!(await this.mayPaste(text))) return;
+    this.term.paste(text);
+    this.term.focus();
+  }
+
+  private async mayPaste(text: string): Promise<boolean> {
     if (/[\r\n]/.test(text) && useTermSettings.getState().settings.confirm_multiline_paste) {
       const ok = await confirmMultilinePaste(text);
       if (!ok) {
         this.term.focus();
-        return;
+        return false;
       }
     }
     // Reading the clipboard or confirming can outlast the session, or the vault being unlocked.
-    if (this.status !== "connected" || useApp.getState().phase !== "unlocked") return;
-    this.term.paste(text);
-    this.term.focus();
+    return this.status === "connected" && useApp.getState().phase === "unlocked";
   }
 
   private onPasteEvent = (e: ClipboardEvent) => {
@@ -1021,7 +1025,14 @@ export class LiveSession {
     return this.suggest.listContext();
   }
 
-  acceptListed(command: string) {
+  /**
+   * Without bracketed paste the shell runs each line of a snippet as it arrives, so it is asked about as a paste is.
+   * In a full-screen program the mode says nothing about the shell: tmux turns it on for itself and leaves the
+   * markers out for a shell that has no such mode.
+   */
+  async acceptListed(command: string) {
+    const held = this.term.modes.bracketedPasteMode && this.term.buffer.active.type !== "alternate";
+    if (!held && !(await this.mayPaste(command))) return;
     this.suggest.acceptListed(command);
   }
 

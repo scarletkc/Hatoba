@@ -14,6 +14,7 @@ const mockApi = {
     tags: [],
     keys: [],
     proxies: [],
+    snippets: [],
   })),
   host_save: vi.fn(),
   host_delete: vi.fn(),
@@ -90,6 +91,7 @@ beforeEach(() => {
     tags: [],
     keys: [],
     proxies: [],
+    snippets: [],
   });
   mockApi.host_save.mockResolvedValue(HOST);
   mockApi.host_delete.mockResolvedValue(undefined);

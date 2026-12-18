@@ -30,6 +30,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Disconnected | 已断开 |
 | via | 经由 |
 | Show Resource Usage | 显示资源占用 |
+| Snippets and History | 代码片段与历史命令 |
 | Find in Terminal | 在终端中查找 |
 | Port Forwarding | 端口转发 |
 | SFTP | SFTP |
@@ -81,17 +82,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | Copy if selected, otherwise paste | 有选中则复制，否则粘贴 |
 | Show context menu | 弹出菜单 |
 
-### Command suggestions
-
-| en | zh-CN |
-|---|---|
-| Command suggestions | 命令建议 |
-| Search commands | 搜索命令 |
-| No matching commands | 没有匹配的命令 |
-| Terminal | 终端 |
-| Suggest commands | 输入时提示命令 |
-| Clear Command History | 清除命令历史 |
-
 ### Terminal settings
 
 | en | zh-CN |
@@ -130,6 +120,48 @@ The labels that these files name in English, as the interface shows them in Simp
 | Choose a Program | 选择程序 |
 | General | 通用 |
 | Appearance | 外观 |
+
+## `references/snippets.md`
+
+### The Snippets page
+
+| en | zh-CN |
+|---|---|
+| Snippets | 代码片段 |
+| No snippets yet | 还没有代码片段 |
+| New Snippet | 新建代码片段 |
+| Name | 名称 |
+| Command | 命令 |
+| Tags | 标签 |
+| Search snippets | 搜索代码片段 |
+| Edit Snippet | 编辑代码片段 |
+| Copy Command | 复制命令 |
+| Edit | 编辑 |
+| Delete | 删除 |
+| Add | 添加 |
+| Save | 保存 |
+
+### Pick one in a terminal
+
+| en | zh-CN |
+|---|---|
+| Snippets and History | 代码片段与历史命令 |
+| Snippets | 代码片段 |
+| History | 历史命令 |
+| Search commands | 搜索命令 |
+| No matching commands | 没有匹配的命令 |
+| Terminal | 终端 |
+| Confirm before pasting multiple lines | 粘贴多行文本前确认 |
+| Save as Snippet | 存为代码片段 |
+| New Snippet | 新建代码片段 |
+
+### Command suggestions
+
+| en | zh-CN |
+|---|---|
+| Terminal | 终端 |
+| Suggest commands | 输入时提示命令 |
+| Clear Command History | 清除命令历史 |
 
 ## `references/sftp.md`
 

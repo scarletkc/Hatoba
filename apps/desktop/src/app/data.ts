@@ -1,7 +1,17 @@
 import { useMemo } from "react";
 import { create } from "zustand";
 import { api } from "@/ipc/api";
-import type { AnyHostView, GroupView, HostView, KeyView, ProxyView, TagCount, TelnetHostView } from "@/ipc/types";
+import type {
+  AnyHostView,
+  GroupView,
+  HostView,
+  KeyView,
+  ProxyView,
+  SnippetView,
+  TagCount,
+  TelnetHostView,
+} from "@/ipc/types";
+import { useApp } from "./store";
 
 /** Contains no secrets, only the DTOs the backend chooses to expose. */
 interface VaultData {
@@ -13,6 +23,7 @@ interface VaultData {
   tags: TagCount[];
   keys: KeyView[];
   proxies: ProxyView[];
+  snippets: SnippetView[];
   reload(): Promise<void>;
   reloadHosts(): Promise<void>;
   clear(): void;
@@ -78,7 +89,15 @@ export const useVaultData = create<VaultData>((set, get) => {
     do {
       again = false;
       const started = ++generation;
-      const { hosts, telnet_hosts: telnetHosts, groups, tags, keys, proxies } = await api.workspace_snapshot();
+      const {
+        hosts,
+        telnet_hosts: telnetHosts,
+        groups,
+        tags,
+        keys,
+        proxies,
+        snippets,
+      } = await api.workspace_snapshot();
       // Cleared meanwhile: drop it, and read again only if a reload asked since.
       if (started !== generation) continue;
       const prev = get();
@@ -93,6 +112,7 @@ export const useVaultData = create<VaultData>((set, get) => {
         tags: reuseTags(prev.tags, tags),
         keys: reuse(prev.keys, keys),
         proxies: reuse(prev.proxies, proxies),
+        snippets: reuse(prev.snippets, snippets),
       });
     } while (again);
   }
@@ -105,6 +125,7 @@ export const useVaultData = create<VaultData>((set, get) => {
     tags: [],
     keys: [],
     proxies: [],
+    snippets: [],
     reload: () => {
       // A change during a read may be missing from it: read once more when it ends.
       if (reading) {
@@ -126,9 +147,17 @@ export const useVaultData = create<VaultData>((set, get) => {
     clear: () => {
       generation++;
       again = false;
-      set({ loaded: false, hosts: [], telnetHosts: [], groups: [], tags: [], keys: [], proxies: [] });
+      set({ loaded: false, hosts: [], telnetHosts: [], groups: [], tags: [], keys: [], proxies: [], snippets: [] });
     },
   };
+});
+
+// Like the command history, the saved commands leave memory when the vault locks; unlocking reads them again. The
+// sessions behind the lock screen still use the rest.
+useApp.subscribe((st, prev) => {
+  if (prev.phase !== "unlocked" || st.phase === "unlocked") return;
+  generation++;
+  useVaultData.setState({ snippets: [] });
 });
 
 export function hostById(id: string | null | undefined): HostView | undefined {

@@ -5,7 +5,7 @@ description: "How Hatoba works: its windows, menus, settings and features, and w
 
 # Hatoba
 
-Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal sessions over SSH and in the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. Windows is the first platform; macOS and Linux follow. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
+Hatoba is a desktop SSH client (Tauri 2, Rust and React). It keeps hosts, SSH keys and settings in an encrypted vault on the device, and offers terminal sessions over SSH and in the shells of this computer, an SFTP file panel, port forwarding (local, remote and SOCKS), optional end-to-end encrypted sync, and an AI assistant panel. Windows is the first platform; macOS and Linux follow. The interface is available in Simplified Chinese (zh-CN), Traditional Chinese (zh-TW), English (en) and Japanese (ja).
 
 - Local first: everything works offline. Hatoba runs no server and collects no telemetry.
 - Sync is optional. It goes through a Worker and a D1 database in the user's own Cloudflare account, straight to D1, or a sync server the user runs with Docker. The cloud holds only ciphertext.
@@ -14,9 +14,9 @@ Hatoba is a desktop SSH client (Tauri 2: a Rust backend with a React interface).
 ## Window layout
 
 - Title row (top, across the window). From the left, after macOS's window buttons: **Menu** (≡; Windows and Linux), **Hide Sidebar** (**Show Sidebar** while it is hidden), **Back** and **Forward** through the pages and sessions viewed, and the name of the current session. At the right: the AI button (sparkle), and on Windows and Linux their own minimize, maximize and close buttons. **Menu** has **File**, **Edit**, **View**, **Go** and **Help** (on macOS, the menu bar); see `references/shortcuts.md`.
-- Sidebar (left, below the title row). The pages **Hosts** (which also shows resource usage), **Port Forwarding** and **Keys**; then the open sessions under **Sessions**, whose + (**New Session**) lists this computer's shells and **Connect to Host**. An SSH session has a status dot (orange connecting, green connected, red failed, grey disconnected), and a host can be open in several; a local terminal shows a terminal icon. × (**Close Session**) or a middle click closes one; drag to reorder. At the bottom: **Cloud Sync**, whose icon shows the sync status, **Lock** and **Settings** (gear). Drag its right edge to resize it (double-click resets) or far left to hide it. A narrow window hides it. While hidden, pointing at **Show Sidebar** previews it over the content, and a click opens it.
+- Sidebar (left, below the title row). The pages **Hosts** (which also shows resource usage), **Port Forwarding**, **Keys** and **Snippets**; then the open sessions under **Sessions**, whose + (**New Session**) lists this computer's shells and **Connect to Host**. An SSH session has a status dot (orange connecting, green connected, red failed, grey disconnected), and a host can be open in several; a local terminal shows a terminal icon. × (**Close Session**) or a middle click closes one; drag to reorder. At the bottom: **Cloud Sync**, whose icon shows the sync status, **Lock** and **Settings** (gear). Drag its right edge to resize it (double-click resets) or far left to hide it. A narrow window hides it. While hidden, pointing at **Show Sidebar** previews it over the content, and a click opens it.
 - Pages. Each fills the panel beside the sidebar, as a session does; the host editor and other pages open there too. Occasionally a card in a page's lower right corner asks for a GitHub star.
-- Session. A status bar sits above the terminal: connection state, `user@host:port`, the jump host ("via"), latency in ms, and the buttons **Show Resource Usage** (or the resource usage readout once it is on), **Find in Terminal**, **Port Forwarding** (for a host with rules), **SFTP** and **More Actions**. The SFTP file panel opens to the right of the terminal.
+- Session. A status bar sits above the terminal: connection state, `user@host:port`, the jump host ("via"), latency in ms, and the buttons **Show Resource Usage** (or the resource usage readout once it is on), **Snippets and History**, **Find in Terminal**, **Port Forwarding** (for a host with rules), **SFTP** and **More Actions**. The SFTP file panel opens to the right of the terminal.
 - AI panel. At the window's right edge, below the title row. It shows the current session's conversation (the pages share one). Open it with the AI button or Ctrl+Shift+A (⌘⇧A on macOS).
 - Settings. A window with the tabs General, Appearance, Terminal, Proxies, Security, AI and About. Open it with the sidebar's gear or with Ctrl+, (⌘, on macOS).
 - System tray (Windows and Linux). An icon in the notification area while Hatoba runs, with **Open Hatoba**, **Lock**, running port forwards and **Quit Hatoba**; a left click opens the window. Closing the window asks whether to minimize to the tray or quit (Settings → General → **Close Button**). macOS has no tray: its red button hides the window and the Dock icon brings it back.
@@ -34,9 +34,10 @@ Read the file that matches the question with `read_skill`, giving the path shown
 | `references/command-line.md` | The `hatoba` command: opening hosts from a terminal, and letting coding agents and scripts use the saved SSH hosts with `hatoba hosts`, `hatoba exec` and `hatoba cp`, and the assistant's memories of those hosts with `hatoba memory` |
 | `references/resource-usage.md` | Resource usage on the hosts page: every host's status, CPU, memory, disk and network as a list or cards, sorting, thresholds, how hosts are read, hosts that need a password or failed to sign in, leaving hosts out |
 | `references/keys-vault-and-lock.md` | The master password, recovery code, locking and auto-lock, Windows Hello and Touch ID, the PIN, the encrypted backup, and the Keys page (import, generate, deploy, known hosts) |
-| `references/terminal.md` | Sessions: local terminals and their shells, Telnet hosts, status bar, copy and paste, search, links, context menus, and the Terminal settings (font, cursor, scrollback, local terminal shell) |
+| `references/terminal.md` | Sessions: local terminals, Telnet hosts, status bar, copy and paste, search, links, context menus, and the Terminal settings |
+| `references/snippets.md` | Snippets, command history, shell prompt suggestions |
 | `references/sftp.md` | The SFTP file panel: browsing, upload, download, rename, delete, transfers |
-| `references/port-forwarding.md` | Port forwarding (local, remote and SOCKS): creating rules, auto-start, starting and stopping them on the host's shared connection |
+| `references/port-forwarding.md` | Port forwarding (local, remote and SOCKS): creating rules, auto-start, starting and stopping them |
 | `references/sync.md` | Cloud Sync: what syncs, the setup wizard, joining a cloud vault from a device that has its own, the status page, devices, conflicts, restoring on a new device, disconnecting |
 | `references/sync-worker.md` | The sync Worker: deploying it from Hatoba, connecting a Worker deployed by hand, a self-hosted server, direct D1 mode, upgrading |
 | `references/ai-panel.md` | Using the AI assistant: the panel, one conversation per session, moving between hosts, `/` commands (`/btw`, `/clear`, `/compact`, `/mcp`, `/memory`, `/model`, skills, MCP prompts) and `@` mentions, the + menu (Slash Commands, Skills, MCP Tools), the MCP servers of a conversation |
@@ -62,7 +63,7 @@ These files name labels in English. The label files give them in the other langu
 | Area | Files |
 |---|---|
 | `app` | This file, hosts and connecting, the hatoba command, resource usage, shortcuts |
-| `terminal` | Terminal, SFTP, port forwarding, connection errors |
+| `terminal` | Terminal, snippets, SFTP, port forwarding, connection errors |
 | `vault` | Keys, vault and lock, settings, other errors |
 | `sync` | Sync, the sync Worker, sync errors |
 | `ai` | The AI panel, tools, history, models, file changes, attachments, side questions |
@@ -100,4 +101,4 @@ The `main` branch can be ahead of the latest release and of the user's version, 
 
 ## Not in Hatoba (current version)
 
-Split panes in a terminal, session logs, snippets, uploading or downloading whole folders over SFTP, `ProxyCommand`, SOCKS4 and HTTPS proxies, Pageant, viewing or exporting a private key, a plaintext export, importing an encrypted backup file from the app, team sharing, a mobile app, a sync service run by Hatoba, and protocols other than SSH and Telnet (serial, RDP, VNC).
+Split panes in a terminal, session logs, uploading or downloading whole folders over SFTP, `ProxyCommand`, SOCKS4 and HTTPS proxies, Pageant, viewing or exporting a private key, a plaintext export, importing an encrypted backup file from the app, team sharing, a mobile app, a sync service run by Hatoba, and protocols other than SSH and Telnet (serial, RDP, VNC).

@@ -314,11 +314,12 @@ export function EmptyState({
   );
 }
 
-export function Tag({ name }: { name: string }) {
+/** Keeps its full width unless `className` lets it shrink; then a long name is cut off. */
+export function Tag({ name, className }: { name: string; className?: string }) {
   return (
-    <span className={controlStyles.tag}>
+    <span className={cx(controlStyles.tag, className)}>
       <span className={controlStyles.tagDot} style={{ background: tagColor(name) }} />
-      {name}
+      <span className={controlStyles.tagName}>{name}</span>
     </span>
   );
 }
@@ -327,7 +328,7 @@ export function TagChip({ name, removeLabel, onRemove }: { name: string; removeL
   return (
     <span className={l.tagChip}>
       <span className={controlStyles.tagDot} style={{ background: tagColor(name) }} />
-      {name}
+      <span className={controlStyles.tagName}>{name}</span>
       <Tooltip label={removeLabel}>
         <button type="button" onClick={onRemove}>
           <Icon name="x" />

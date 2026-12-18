@@ -89,6 +89,7 @@ export function createVaultMock(ctx: {
       state.groups = [];
       state.keys = [];
       state.knownHosts = [];
+      state.snippets = [];
       ctx.resetSyncOff();
       return recovery;
     },

@@ -220,6 +220,8 @@ export const commands = {
 	forwardStart: (hostId: string, forwardId: string, options: ForwardOptions) => __TAURI_INVOKE<number>("forward_start", { hostId, forwardId, options }),
 	forwardStop: (hostId: string, forwardId: string) => __TAURI_INVOKE<void>("forward_stop", { hostId, forwardId }),
 	connectionsList: () => __TAURI_INVOKE<ConnectionsEvent>("connections_list"),
+	snippetSave: (input: SnippetInput) => __TAURI_INVOKE<SnippetView>("snippet_save", { input }),
+	snippetDelete: (id: string) => __TAURI_INVOKE<null>("snippet_delete", { id }),
 	sftpHome: (sessionId: string) => __TAURI_INVOKE<string>("sftp_home", { sessionId }),
 	sftpList: (sessionId: string, path: string) => __TAURI_INVOKE<DirectoryListing>("sftp_list", { sessionId, path }),
 	sftpStat: (sessionId: string, path: string) => __TAURI_INVOKE<{
@@ -2528,6 +2530,22 @@ export type SkillView = {
 	updated_at: number,
 };
 
+export type SnippetInput = {
+	/**  `None` creates a new snippet. */
+	id: string | null,
+	name: string,
+	command: string,
+	tags: string[],
+};
+
+export type SnippetView = {
+	id: string,
+	name: string,
+	/**  It can have several lines. */
+	command: string,
+	tags: string[],
+};
+
 export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth_failed" | "host_key_rejected" | "key_parse" | "disconnected" | "protocol" | "io" | "channel" | "sftp" | "cancelled" | "proxy_unreachable" | 
 /**  The proxy wants a username and password, or did not accept them. */
 "proxy_auth" | 
@@ -2881,6 +2899,7 @@ export type WorkspaceSnapshot = {
 	tags: TagCount[],
 	keys: KeyView[],
 	proxies: ProxyView[],
+	snippets: SnippetView[],
 };
 
 /**  Also sent as `window://zoom` when the window moves to a screen that changes it. */

@@ -1,11 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { isImeEvent, overlayStyles, useExitAnimation, useOverlaysLocked, windowSurface } from "@hatoba/ui";
+import { IconButton, isImeEvent, overlayStyles, useExitAnimation, useOverlaysLocked, windowSurface } from "@hatoba/ui";
+import { useVaultData } from "@/app/data";
+import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
+import type { SnippetView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { shortcutLabel } from "@/lib/platform";
 import type { LiveSession } from "@/session/session";
 import { onHistoryChange } from "@/session/history";
-import { listMatches } from "@/session/suggest";
+import { listMatches, oneLine, snippetMatches } from "@/session/suggest";
 import { terminalFontFamily, useTermSettings, useTerminalChrome } from "@/session/theme";
 import s from "./Suggestions.module.css";
 
@@ -59,24 +63,60 @@ export function SuggestionGhost({ session, area }: { session: LiveSession; area:
 const MAX_ROWS = 200;
 const WIDTH = 480;
 const MAX_HEIGHT = 300;
+const BUTTON_MAX_HEIGHT = 420;
 
-export function SuggestionList({ session, onClose }: { session: LiveSession; onClose: () => void }) {
+/** The saved snippets, then the commands run here. A command that is a snippet's shows once, as the snippet. */
+export function SuggestionList({
+  session,
+  button,
+  onSave,
+  onClose,
+}: {
+  session: LiveSession;
+  /** The button it opens below; without one it opens at the cursor. */
+  button: HTMLElement | null;
+  onSave: (command: string) => void;
+  onClose: () => void;
+}) {
   const t = useT();
   const locked = useOverlaysLocked();
+  const platform = useApp((st) => st.info.platform);
   const [context] = useState(() => session.listContext());
   const [filter, setFilter] = useState(context.typed);
   const history = useSyncExternalStore(onHistoryChange, session.commandHistory);
-  const [active, setActive] = useState(0);
-  const items = useMemo(() => listMatches(filter, history).slice(0, MAX_ROWS), [filter, history]);
+  const [moved, setMoved] = useState<number | null>(null);
+  const allSnippets = useVaultData((st) => st.snippets);
+  const snippets = useMemo(() => snippetMatches(filter, allSnippets).slice(0, MAX_ROWS), [filter, allSnippets]);
+  const commands = useMemo(() => {
+    const saved = new Set(allSnippets.map((x) => x.command));
+    return listMatches(filter, history)
+      .filter((c) => !saved.has(c))
+      .slice(0, MAX_ROWS);
+  }, [filter, history, allSnippets]);
+  const count = snippets.length + commands.length;
+  // Until the user moves: the first row that what they typed begins, rather than a snippet found by its tag.
+  const begins = (text: string) => text.toLocaleLowerCase().startsWith(filter.toLocaleLowerCase());
+  const best = [...snippets.map((x) => begins(x.name) || begins(x.command)), ...commands.map(begins)].indexOf(true);
+  const active = moved ?? Math.max(0, best);
+  const commandAt = (i: number): string | undefined => snippets[i]?.command ?? commands[i - snippets.length];
   const ref = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useExitAnimation(ref, !locked);
 
   const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
+    const b = windowSurface();
+    if (button) {
+      const at = button.getBoundingClientRect();
+      // Over the terminal rather than the sidebar, where the window has the room.
+      const bar = button.parentElement!.getBoundingClientRect();
+      const left = Math.max(b.left + 8, Math.min(Math.max(at.right - WIDTH, bar.left + 8), b.right - WIDTH - 8));
+      const top = at.bottom + 4;
+      setPos({ left, top, maxHeight: Math.min(BUTTON_MAX_HEIGHT, b.bottom - top - 12) });
+      return;
+    }
     const cursor = context.cursor;
     if (!cursor) return;
-    const b = windowSurface();
     const below = b.bottom - (cursor.top + cursor.height) - 12;
     const above = cursor.top - b.top - 12;
     const left = Math.max(b.left + 8, Math.min(cursor.left, b.right - WIDTH - 8));
@@ -85,15 +125,16 @@ export function SuggestionList({ session, onClose }: { session: LiveSession; onC
         ? { left, top: cursor.top + cursor.height + 4, maxHeight: Math.min(MAX_HEIGHT, below) }
         : { left, bottom: window.innerHeight - cursor.top + 4, maxHeight: Math.min(MAX_HEIGHT, above) },
     );
-  }, [context.cursor]);
+  }, [context.cursor, button]);
 
   useEffect(() => {
     input.current?.focus();
   }, [pos]);
 
+  // Also once the list is placed, as no row exists before, and for a new search that selects the same index.
   useEffect(() => {
     ref.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [active]);
+  }, [active, pos, filter]);
 
   const close = () => {
     onClose();
@@ -102,11 +143,25 @@ export function SuggestionList({ session, onClose }: { session: LiveSession; onC
   const pick = (command: string | undefined) => {
     if (command === undefined) return;
     onClose();
-    session.acceptListed(command);
+    void session.acceptListed(command);
+  };
+
+  const save = (command: string | undefined) => {
+    if (command === undefined) return;
+    onClose();
+    onSave(command);
   };
 
   if (locked || !pos) return null;
   const listId = `suggest-${session.tabId}`;
+  const rowProps = (i: number) => ({
+    id: `${listId}-${i}`,
+    "data-index": i,
+    role: "option",
+    "aria-selected": i === active,
+    className: cx(s.row, i === active && s.active),
+    onMouseMove: () => setMoved(i),
+  });
 
   return createPortal(
     <div
@@ -130,10 +185,10 @@ export function SuggestionList({ session, onClose }: { session: LiveSession; onC
         aria-expanded
         aria-controls={listId}
         aria-autocomplete="list"
-        aria-activedescendant={items.length > 0 ? `${listId}-${active}` : undefined}
+        aria-activedescendant={count > 0 ? `${listId}-${active}` : undefined}
         onChange={(e) => {
           setFilter(e.target.value);
-          setActive(0);
+          setMoved(null);
         }}
         onBlur={(e) => {
           // A click on another field keeps the focus there; a click on nothing that takes it returns it to the terminal.
@@ -145,43 +200,82 @@ export function SuggestionList({ session, onClose }: { session: LiveSession; onC
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             const step = e.key === "ArrowDown" ? 1 : -1;
-            if (items.length > 0) setActive((i) => (i + step + items.length) % items.length);
+            if (count > 0) setMoved((active + step + count) % count);
           } else if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
             e.preventDefault();
-            pick(items[active]);
+            pick(commandAt(active));
           } else if (e.key === "Escape") {
             e.preventDefault();
             close();
+          } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            save(commands[active - snippets.length]);
           } else if (e.key === "Delete" && e.shiftKey) {
             e.preventDefault();
-            const command = items[active];
+            // Snippets are deleted on their page.
+            const command = commands[active - snippets.length];
             if (command === undefined) return;
             session.removeListed(command);
-            setActive((i) => Math.max(0, Math.min(i, items.length - 2)));
+            setMoved(Math.max(0, Math.min(active, count - 2)));
           }
         }}
       />
       <div id={listId} role="listbox" aria-label={t("terminal.suggest.list")} className={s.rows}>
-        {items.length === 0 ? (
-          <div className={s.empty}>{t("terminal.suggest.empty")}</div>
-        ) : (
-          items.map((command, i) => (
-            <div
-              key={command}
-              id={`${listId}-${i}`}
-              data-index={i}
-              role="option"
-              aria-selected={i === active}
-              className={cx(s.row, i === active && s.active)}
-              onMouseMove={() => setActive(i)}
-              onClick={() => pick(command)}
-            >
-              {command}
+        {count === 0 && <div className={s.empty}>{t("terminal.suggest.empty")}</div>}
+        {snippets.length > 0 && (
+          <div role="group" aria-label={t("snippets.title")}>
+            <div className={s.section} aria-hidden>
+              {t("snippets.title")}
             </div>
-          ))
+            {snippets.map((x, i) => (
+              <div key={x.id} {...rowProps(i)} title={x.command} onClick={() => pick(x.command)}>
+                <SnippetText snippet={x} />
+              </div>
+            ))}
+          </div>
+        )}
+        {commands.length > 0 && (
+          <div role="group" aria-label={t("terminal.suggest.history")}>
+            {snippets.length > 0 && (
+              <div className={s.section} aria-hidden>
+                {t("terminal.suggest.history")}
+              </div>
+            )}
+            {commands.map((command, at) => {
+              const i = snippets.length + at;
+              return (
+                <div key={command} {...rowProps(i)} onClick={() => pick(command)}>
+                  <span className={s.command}>{command}</span>
+                  {i === active && (
+                    <IconButton
+                      icon="floppy-disk"
+                      size={14}
+                      label={t("terminal.suggest.save")}
+                      shortcut={shortcutLabel(platform, "Ctrl+S", "⌘S")}
+                      className={s.save}
+                      tabIndex={-1}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        save(command);
+                      }}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>,
     document.body,
+  );
+}
+
+function SnippetText({ snippet: { name, command } }: { snippet: SnippetView }) {
+  return (
+    <>
+      <span className={s.name}>{name}</span>
+      {name !== command && <span className={cx(s.command, s.dim)}>{oneLine(command)}</span>}
+    </>
   );
 }

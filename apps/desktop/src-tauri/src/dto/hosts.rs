@@ -395,6 +395,24 @@ pub struct KeyGenerateInput {
     pub passphrase: Option<String>,
 }
 
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct SnippetView {
+    pub id: String,
+    pub name: String,
+    /// It can have several lines.
+    pub command: String,
+    pub tags: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct SnippetInput {
+    /// `None` creates a new snippet.
+    pub id: Option<String>,
+    pub name: String,
+    pub command: String,
+    pub tags: Vec<String>,
+}
+
 /// Every list the workspace holds in memory, read in one pass under a single vault lock.
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct WorkspaceSnapshot {
@@ -404,4 +422,5 @@ pub struct WorkspaceSnapshot {
     pub tags: Vec<TagCount>,
     pub keys: Vec<KeyView>,
     pub proxies: Vec<ProxyView>,
+    pub snippets: Vec<SnippetView>,
 }

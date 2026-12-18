@@ -30,6 +30,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Disconnected | 已中斷連線 |
 | via | 經由 |
 | Show Resource Usage | 顯示資源使用量 |
+| Snippets and History | 程式碼片段與歷史命令 |
 | Find in Terminal | 在終端機中尋找 |
 | Port Forwarding | 連接埠轉送 |
 | SFTP | SFTP |
@@ -81,17 +82,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | Copy if selected, otherwise paste | 有選取時複製，否則貼上 |
 | Show context menu | 顯示選單 |
 
-### Command suggestions
-
-| en | zh-TW |
-|---|---|
-| Command suggestions | 命令建議 |
-| Search commands | 搜尋命令 |
-| No matching commands | 沒有符合的命令 |
-| Terminal | 終端機 |
-| Suggest commands | 輸入時提示命令 |
-| Clear Command History | 清除命令歷史記錄 |
-
 ### Terminal settings
 
 | en | zh-TW |
@@ -130,6 +120,48 @@ The labels that these files name in English, as the interface shows them in Trad
 | Choose a Program | 選擇程式 |
 | General | 一般 |
 | Appearance | 外觀 |
+
+## `references/snippets.md`
+
+### The Snippets page
+
+| en | zh-TW |
+|---|---|
+| Snippets | 程式碼片段 |
+| No snippets yet | 還沒有程式碼片段 |
+| New Snippet | 新增程式碼片段 |
+| Name | 名稱 |
+| Command | 命令 |
+| Tags | 標籤 |
+| Search snippets | 搜尋程式碼片段 |
+| Edit Snippet | 編輯程式碼片段 |
+| Copy Command | 複製命令 |
+| Edit | 編輯 |
+| Delete | 刪除 |
+| Add | 新增 |
+| Save | 儲存 |
+
+### Pick one in a terminal
+
+| en | zh-TW |
+|---|---|
+| Snippets and History | 程式碼片段與歷史命令 |
+| Snippets | 程式碼片段 |
+| History | 歷史命令 |
+| Search commands | 搜尋命令 |
+| No matching commands | 沒有符合的命令 |
+| Terminal | 終端機 |
+| Confirm before pasting multiple lines | 貼上多行文字前確認 |
+| Save as Snippet | 存為程式碼片段 |
+| New Snippet | 新增程式碼片段 |
+
+### Command suggestions
+
+| en | zh-TW |
+|---|---|
+| Terminal | 終端機 |
+| Suggest commands | 輸入時提示命令 |
+| Clear Command History | 清除命令歷史記錄 |
 
 ## `references/sftp.md`
 

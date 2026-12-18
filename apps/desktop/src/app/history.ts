@@ -4,7 +4,7 @@ import { useApp, type Page } from "./store";
 import { useTabs } from "./tabs";
 
 /** The pages Back and Forward go between. An editor isn't one: it belongs to the view it opened from. */
-export type HistoryPage = Extract<Page, { kind: "hosts" | "forwards" | "keys" | "sync" }>;
+export type HistoryPage = Extract<Page, { kind: "hosts" | "forwards" | "keys" | "snippets" | "sync" }>;
 
 export type Entry = { kind: "page"; page: HistoryPage } | { kind: "session"; id: string };
 

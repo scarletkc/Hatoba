@@ -76,6 +76,7 @@ vi.mock("@/features/hosts/ForwardsPage", () => ({ ForwardsPage: () => <div data-
 vi.mock("@/features/hosts/HostEditPage", () => ({ HostEditPage: () => null }));
 vi.mock("@/features/hosts/TelnetEditPage", () => ({ TelnetEditPage: () => null }));
 vi.mock("@/features/keys/KeysPage", () => ({ KeysPage: () => <div data-part="keys" /> }));
+vi.mock("@/features/snippets/SnippetsPage", () => ({ SnippetsPage: () => <div data-part="snippets" /> }));
 vi.mock("@/app/Sidebar", () => ({ Sidebar: () => <nav data-part="sidebar" /> }));
 vi.mock("@/app/TitleBar", () => ({ TitleBar: () => <header data-part="titlebar" /> }));
 vi.mock("@/app/StarPrompt", () => ({ StarPrompt: () => null }));

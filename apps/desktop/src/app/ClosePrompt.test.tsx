@@ -178,7 +178,8 @@ describe("useTrayMenu", () => {
     useUpdate.setState({ result: found("0.2.0") });
     await render(<Menu />);
     await act(async () => backend.trayUpdate!());
-    // The confirmation's code loads with the settings window.
+    // The confirmation's code loads with the settings window, which can outlast the wait on a busy machine.
+    await import("@/features/settings/AboutPane");
     await vi.waitFor(() => expect(backend.calls).toEqual(["settings:true:about", "install"]));
   });
 

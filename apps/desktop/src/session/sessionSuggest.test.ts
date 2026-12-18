@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Terminal } from "@xterm/xterm";
+import { useVaultData } from "@/app/data";
 import { addToHistory, forgetHistory } from "./history";
 import { SessionSuggestions, certainCellWidth, type Suggestion } from "./sessionSuggest";
 import type { SuggestBuffer, SuggestCell, SuggestLine } from "./suggest";
@@ -127,6 +128,7 @@ function createHarness({ cols = 40, history = ["git status"] }: { cols?: number;
   };
   let connected = true;
   const written: string[] = [];
+  const pasted: string[] = [];
   const owner = { key: "tab:ghost-test", saved: false };
   for (const cmd of [...history].reverse()) addToHistory(owner, cmd);
 
@@ -140,6 +142,7 @@ function createHarness({ cols = 40, history = ["git status"] }: { cols?: number;
       },
     },
     focus: vi.fn(),
+    paste: (text: string) => pasted.push(text),
   } as unknown as Terminal;
 
   const suggest: SessionSuggestions = new SessionSuggestions({
@@ -203,6 +206,7 @@ function createHarness({ cols = 40, history = ["git status"] }: { cols?: number;
   return {
     suggest,
     written,
+    pasted,
     type,
     echo,
     setScreen,
@@ -733,5 +737,61 @@ describe("SessionSuggestions ghost text while echoing", () => {
     buffer = { ...buffer, cursorX: 6, getLine: (y) => (y === 0 ? makeLine("$ git ", 40) : undefined) };
     suggest.onWriteParsed();
     expect(written).toEqual(["status"]);
+  });
+});
+
+describe("SessionSuggestions with snippets", () => {
+  let cleanup: (() => void) | null = null;
+
+  beforeEach(() => {
+    forgetHistory();
+    useTermSettings.setState((s) => ({ settings: { ...s.settings, suggest_commands: true } }));
+    useVaultData.setState({
+      snippets: [
+        { id: "a", name: "Pull", command: "git pull --ff-only", tags: [] },
+        { id: "b", name: "Disk", command: "df -h", tags: [] },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    cleanup?.();
+    cleanup = null;
+    useVaultData.setState({ snippets: [] });
+  });
+
+  const typed = (h: ReturnType<typeof createHarness>, text: string) => {
+    h.type(text);
+    h.echo(`$ ${text}`);
+    h.flushFrame();
+  };
+
+  it("suggests a snippet only where the history has no match", () => {
+    const h = createHarness({ history: ["git status"] });
+    cleanup = h.cleanup;
+    typed(h, "g");
+    expect(h.suggest.current?.rest).toBe("it status");
+    h.type("\x7f");
+    h.echo("$ ");
+    typed(h, "d");
+    expect(h.suggest.current?.rest).toBe("f -h");
+  });
+
+  it("puts a command of one line in place of the typed text as keys", () => {
+    const h = createHarness();
+    cleanup = h.cleanup;
+    typed(h, "ab");
+    h.suggest.acceptListed("df -h");
+    expect(h.written).toEqual(["\x7f\x7fdf -h"]);
+    expect(h.pasted).toEqual([]);
+  });
+
+  it("pastes a command of several lines after clearing the typed text", () => {
+    const h = createHarness();
+    cleanup = h.cleanup;
+    typed(h, "ab");
+    h.suggest.acceptListed("cd /srv\ngit pull");
+    expect(h.written).toEqual(["\x7f\x7f"]);
+    expect(h.pasted).toEqual(["cd /srv\ngit pull"]);
   });
 });

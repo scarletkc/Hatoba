@@ -1,4 +1,5 @@
 import type { Terminal } from "@xterm/xterm";
+import { useVaultData } from "@/app/data";
 import { api, toAppError } from "@/ipc/api";
 import {
   addToHistory,
@@ -344,6 +345,10 @@ export class SessionSuggestions {
     const server = serverListsOf(this.host.tabId);
     const rest =
       suggestionFor(typed, historyOf(this.host.history())) ??
+      suggestionFor(
+        typed,
+        useVaultData.getState().snippets.map((x) => x.command),
+      ) ??
       suggestionFor(typed, server.history) ??
       commandNameFor(typed, server.commands) ??
       this.paths.rest(typed);
@@ -367,7 +372,13 @@ export class SessionSuggestions {
 
   acceptListed(command: string) {
     const right = this.host.term.modes.applicationCursorKeysMode ? "\x1bOC" : "\x1b[C";
-    this.host.write(this.tracker.clearKeys(this.host.term.buffer.active, right) + command);
+    const clear = this.tracker.clearKeys(this.host.term.buffer.active, right);
+    // Typed, a Tab would ask the shell to complete and a line break would run the line; a shell takes both as
+    // text in a bracketed paste. An editor takes typed keys as its own commands.
+    if (/[\t\r\n]/.test(command) || this.host.term.buffer.active.type === "alternate") {
+      if (clear) this.host.write(clear);
+      this.host.term.paste(command);
+    } else this.host.write(clear + command);
     this.host.term.focus();
   }
 

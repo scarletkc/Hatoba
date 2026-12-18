@@ -17,6 +17,7 @@ import { readStoredPrefs } from "./prefs";
 import { createSftpMock } from "./sftp";
 import type { MockDeps, MockState } from "./shared";
 import { FakeShell } from "./shell";
+import { createSnippetsMock } from "./snippets";
 import { createSshMock } from "./ssh";
 import { createSyncMock } from "./sync";
 import { createTelnetMock } from "./telnet";
@@ -105,6 +106,7 @@ export function createMockApi(): HatobaApi {
     keys: demo === "empty" ? [] : D.KEYS.map((k) => ({ ...k })),
     knownHosts: demo === "empty" ? [] : D.KNOWN_HOSTS.map((k) => ({ ...k })),
     proxies: demo === "empty" ? [] : D.PROXIES.map((p) => ({ ...p })),
+    snippets: demo === "empty" ? [] : D.SNIPPETS.map((x) => ({ ...x })),
     // The demo keeps prefs only until the page reloads, so a reload starts it over.
     prefs: VISITOR
       ? { ...DEFAULT_PREFS, ai_panel_open: true }
@@ -229,6 +231,7 @@ export function createMockApi(): HatobaApi {
     ...vaultApi,
     ...syncApi,
     ...keysProxiesApi,
+    ...createSnippetsMock(deps),
     ...telnetApi,
     ...appApi,
     ...hostsApi,
@@ -241,7 +244,8 @@ export function createMockApi(): HatobaApi {
         keysProxiesApi.keys_list(),
         keysProxiesApi.proxies_list(),
       ]);
-      return { hosts, telnet_hosts, groups, tags, keys, proxies };
+      const snippets = [...state.snippets].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+      return { hosts, telnet_hosts, groups, tags, keys, proxies, snippets };
     },
     ...dashboard,
     ...sshApi,

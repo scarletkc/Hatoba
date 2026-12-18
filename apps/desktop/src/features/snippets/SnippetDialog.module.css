@@ -1,0 +1,18 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.command {
+  min-height: 96px;
+  max-height: 320px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}

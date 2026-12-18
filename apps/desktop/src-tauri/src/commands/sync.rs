@@ -461,7 +461,11 @@ fn summary(item: &Item, hosts: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static
             ("name", f.name.clone()),
             ("bind_port", f.bind_port.to_string()),
         ],
-        Item::Snippet(s) => vec![("name", s.name.clone())],
+        Item::Snippet(s) => vec![
+            ("name", s.name.clone()),
+            ("command", s.command.clone()),
+            ("tags", s.tags.join(", ")),
+        ],
         // Never the password.
         Item::Proxy(p) => vec![
             ("name", p.name.clone()),

@@ -8,6 +8,7 @@ import type { SessionTab } from "@/app/tabs";
 import { useTerminalWheelZoom } from "@/app/zoomKeys";
 import { askAi as askAiAbout, askAiAboutConnection } from "@/features/ai/actions";
 import { SftpPanel } from "@/features/sftp/SftpPanel";
+import { SnippetDialog } from "@/features/snippets/SnippetDialog";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { shortcutLabel } from "@/lib/platform";
@@ -87,12 +88,14 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     session.focus();
   }, [session]);
 
-  const [listOpen, setListOpen] = useState(false);
+  /** Open at the cursor with the keys, or below the status bar's button. */
+  const [list, setList] = useState<{ button: HTMLElement | null } | null>(null);
+  const [toSave, setToSave] = useState<string | null>(null);
   const seenSuggestTick = useRef(info.suggestTick);
   useEffect(() => {
     if (info.suggestTick !== seenSuggestTick.current) {
       seenSuggestTick.current = info.suggestTick;
-      setListOpen(true);
+      setList({ button: null });
     }
   }, [info.suggestTick]);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -103,12 +106,16 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const closeStats = statsMenu.close;
   useEffect(() => {
     // A popover must not outlive its tab being visible / connected, nor a menu its tab being visible: the
-    // menu would stay over the next tab and keep the keys for this one.
-    if (!active) closeMenu();
+    // menu would stay over the next tab and keep the keys for this one. The dialog would come back with the
+    // tab, but with the keys going to the terminal.
+    if (!active) {
+      closeMenu();
+      setToSave(null);
+    }
     if (!active || !connected) {
       closeForwards();
       closeStats();
-      setListOpen(false);
+      setList(null);
     }
   }, [active, connected, closeMenu, closeForwards, closeStats]);
 
@@ -286,6 +293,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         via={jumpName}
         latencyMs={info.latencyMs}
         findOpen={findOpen}
+        listOpen={list !== null}
         sftpOpen={info.sftpOpen}
         forwards={!!forwardRules?.length}
         forwardCount={hostConnection?.forwards.length ?? 0}
@@ -295,7 +303,12 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         stats={stats}
         statsOpen={!!statsMenu.anchor}
         findHint={shortcutLabel(platform, "Ctrl+Shift+F", "⌘F")}
+        listHint={shortcutLabel(platform, "Ctrl+Shift+Space", "⌘⇧Space")}
         onFind={() => (findOpen ? closeFind() : setFindOpen(true))}
+        onList={(button) => {
+          setList(list ? null : { button });
+          if (list) session.focus();
+        }}
         onShowStats={() => {
           setStatsOn(true);
           session.focus();
@@ -315,7 +328,9 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         <div ref={areaRef} className={s.termArea} style={{ background: chrome.background }}>
           <div ref={containerRef} className={s.term} onContextMenu={onContextMenu} />
           <SuggestionGhost session={session} area={areaRef} />
-          {listOpen && active && connected && <SuggestionList session={session} onClose={() => setListOpen(false)} />}
+          {list && active && connected && (
+            <SuggestionList session={session} button={list.button} onSave={setToSave} onClose={() => setList(null)} />
+          )}
           {findOpen && <FindBar session={session} onClose={closeFind} />}
           {tab.status === "connecting" && (
             <ConnectingOverlay name={host?.name ?? telnetHost?.name ?? tab.title} local={!!local} />
@@ -387,6 +402,21 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         />
       )}
       <ContextMenu menu={menu} entries={menuEntries} />
+      {toSave !== null && active && (
+        <SnippetDialog
+          snippet={null}
+          command={toSave}
+          onClose={() => {
+            setToSave(null);
+            session.focus();
+          }}
+          onSaved={(saved) => {
+            setToSave(null);
+            toast(t("snippets.saved", { name: saved.name }), "success");
+            session.focus();
+          }}
+        />
+      )}
     </div>
   );
 }

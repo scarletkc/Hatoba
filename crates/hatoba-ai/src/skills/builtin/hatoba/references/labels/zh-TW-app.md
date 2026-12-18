@@ -21,6 +21,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Hosts | 主機 |
 | Port Forwarding | 連接埠轉送 |
 | Keys | 金鑰庫 |
+| Snippets | 程式碼片段 |
 | Sessions | 工作階段 |
 | New Session | 新增工作階段 |
 | Connect to Host | 連線到主機 |
@@ -43,6 +44,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Connection failed | 連線失敗 |
 | Disconnected | 已中斷連線 |
 | Show Resource Usage | 顯示資源使用量 |
+| Snippets and History | 程式碼片段與歷史命令 |
 | Find in Terminal | 在終端機中尋找 |
 | SFTP | SFTP |
 | More Actions | 更多動作 |
