@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use russh::client::{self, ChannelOpenHandle, DisconnectReason, Msg};
@@ -10,6 +10,11 @@ use crate::error::{SshError, SshErrorKind};
 use crate::hostkey::{HostKeyInfo, HostKeyVerifier};
 use crate::interactive::{Banner, BannerWait, KeyboardInteractive};
 use crate::net::ConnectClock;
+
+const CMD_PROBE_0: u8 = 0;
+const CMD_PROBE_1: u8 = 1;
+const CMD_PLAIN: u8 = 2;
+const CMD_WRAPPED: u8 = 3;
 
 #[derive(Debug)]
 pub(crate) enum HandlerError {
@@ -48,8 +53,11 @@ pub(crate) struct SessionShared {
     closed_tx: watch::Sender<bool>,
     reason: Mutex<Option<CloseReason>>,
     server_id: OnceLock<String>,
-    /// The host could not run `remote_command`'s script, so commands run as they are.
-    plain_commands: AtomicBool,
+    /// Whether commands run under `remote_command`'s `sh` script or as they are. Plain mode latches
+    /// at the second early close before the script was ever ready on this connection. Once it was
+    /// ready, the host stays on the script, and a script that gets ready also takes the connection
+    /// out of plain mode.
+    command_mode: AtomicU8,
     remote: Mutex<RemoteRoutes>,
 }
 
@@ -81,7 +89,7 @@ impl SessionShared {
             closed_tx: watch::Sender::new(false),
             reason: Mutex::new(None),
             server_id: OnceLock::new(),
-            plain_commands: AtomicBool::new(false),
+            command_mode: AtomicU8::new(CMD_PROBE_0),
             remote: Mutex::new(RemoteRoutes::default()),
         })
     }
@@ -153,11 +161,33 @@ impl SessionShared {
     }
 
     pub(crate) fn plain_commands(&self) -> bool {
-        self.plain_commands.load(Ordering::Relaxed)
+        self.command_mode.load(Ordering::Relaxed) == CMD_PLAIN
     }
 
-    pub(crate) fn set_plain_commands(&self) {
-        self.plain_commands.store(true, Ordering::Relaxed);
+    pub(crate) fn note_wrapped_ok(&self) {
+        self.command_mode.store(CMD_WRAPPED, Ordering::Relaxed);
+    }
+
+    /// Notes a channel that ended before the script was ready. `true` when this latches plain mode:
+    /// the second such end before the script was ever ready on this connection.
+    pub(crate) fn note_wrapped_failed(&self) -> bool {
+        let mut current = self.command_mode.load(Ordering::Relaxed);
+        loop {
+            let next = match current {
+                CMD_PROBE_0 => CMD_PROBE_1,
+                CMD_PROBE_1 => CMD_PLAIN,
+                _ => return false,
+            };
+            match self.command_mode.compare_exchange_weak(
+                current,
+                next,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => return current == CMD_PROBE_1,
+                Err(actual) => current = actual,
+            }
+        }
     }
 
     /// Records why the connection ended (first reason wins) and wakes watchers.
@@ -495,5 +525,24 @@ mod tests {
         local.mark_closed(CloseReason::Local);
         drop(handler);
         assert!(matches!(local.reason(), Some(CloseReason::Local)));
+    }
+
+    #[test]
+    fn plain_commands_latches_only_after_two_early_closes_before_success() {
+        let shared = SessionShared::new();
+        assert!(!shared.plain_commands());
+        assert!(!shared.note_wrapped_failed());
+        assert!(!shared.plain_commands());
+        assert!(shared.note_wrapped_failed());
+        assert!(shared.plain_commands());
+        assert!(!shared.note_wrapped_failed());
+        assert!(shared.plain_commands());
+
+        let healthy = SessionShared::new();
+        assert!(!healthy.note_wrapped_failed());
+        healthy.note_wrapped_ok();
+        assert!(!healthy.note_wrapped_failed());
+        assert!(!healthy.note_wrapped_failed());
+        assert!(!healthy.plain_commands());
     }
 }

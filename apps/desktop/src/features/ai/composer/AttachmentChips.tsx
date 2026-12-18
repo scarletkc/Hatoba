@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Chip, DisclosureCaret, Icon, controlStyles } from "@hatoba/ui";
+import { Button, Chip, DisclosureCaret, Icon, Tooltip, controlStyles } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { tabHostId, useTabs } from "@/app/tabs";
@@ -237,9 +237,11 @@ function AttachmentChip({
           {size && <span className={s.size}>{size}</span>}
           {badge && <Chip tone="warning">{badge}</Chip>}
         </button>
-        <button type="button" className={s.chipRemove} title={removeLabel} aria-label={removeLabel} onClick={onRemove}>
-          <Icon name="x" size={12} />
-        </button>
+        <Tooltip label={removeLabel}>
+          <button type="button" className={s.chipRemove} onClick={onRemove}>
+            <Icon name="x" size={12} />
+          </button>
+        </Tooltip>
       </div>
       {(hover || pinned) && (
         <div className={s.preview} role={action ? "group" : "tooltip"} aria-label={action ? previewTitle : undefined}>

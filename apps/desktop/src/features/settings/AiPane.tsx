@@ -11,6 +11,7 @@ import {
   Segmented,
   StatusLine,
   Switch,
+  Tooltip,
   confirm,
   controlStyles,
   layoutStyles,
@@ -59,7 +60,7 @@ import { MemorySection } from "./MemorySection";
 import { ProviderDialog } from "./ProviderDialog";
 import { SearchSection } from "./SearchSection";
 import { SkillsSection } from "./SkillsSection";
-import { EmptyBlock, StatusRow } from "./sectionParts";
+import { EmptyBlock, LoadStatus } from "./sectionParts";
 import { Pane, SettingRow, usePrefs } from "./shared";
 import s from "./AiPane.module.css";
 
@@ -171,24 +172,15 @@ export function AiPane() {
           )}
         </div>
         <div className={cx(layoutStyles.group, s.clip)}>
-          {!loaded && !loadError && <StatusRow tone="progress">{t("aiSettings.loading")}</StatusRow>}
-          {!loaded && !!loadError && (
-            <StatusRow
-              tone="error"
-              action={
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setLoadError(null);
-                    reads.refresh();
-                  }}
-                >
-                  {t("btn.retry")}
-                </Button>
-              }
-            >
-              {t("aiSettings.loadFailed")} {aiErrorMessage(t, loadError)}
-            </StatusRow>
+          {!loaded && (
+            <LoadStatus
+              failed={t("aiSettings.loadFailed")}
+              error={loadError}
+              onRetry={() => {
+                setLoadError(null);
+                reads.refresh();
+              }}
+            />
           )}
           {loaded && providers.length === 0 && (
             <EmptyBlock
@@ -629,9 +621,11 @@ function JudgeSamples({ outcomes }: { outcomes: AiJudgeSampleOutcome[] }) {
               };
         return (
           <li key={o.name} className={s.sample}>
-            <span className={s.sampleMark} role="img" aria-label={mark.label} title={mark.label}>
-              <Icon name={mark.icon} fill color={mark.color} />
-            </span>
+            <Tooltip label={mark.label}>
+              <span className={s.sampleMark} role="img">
+                <Icon name={mark.icon} fill color={mark.color} />
+              </span>
+            </Tooltip>
             <span className={s.sampleText}>
               <span className={s.sampleName}>{SAMPLE_LABEL[o.name] ? t(SAMPLE_LABEL[o.name]) : o.name}</span>
               <span className={s.sampleMeta}>

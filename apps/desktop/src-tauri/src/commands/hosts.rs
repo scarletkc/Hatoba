@@ -9,7 +9,7 @@ use hatoba_core::vault::Vault;
 use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
-use crate::convert::{group_view, group_views, host_view, host_views};
+use crate::convert::{group_view, group_views, host_view, host_views, tag_list};
 use crate::dto::{
     AuthKind, GroupInput, GroupView, HostInput, HostView, ProbeResult, ProxyMode, TagCount,
     WorkspaceSnapshot,
@@ -59,13 +59,13 @@ pub(crate) fn tags_from_input(input: &[String]) -> Vec<String> {
     tags
 }
 
-pub fn host_from_input(
-    input: &HostInput,
-    existing: Option<&Host>,
-    vault: &Vault,
-) -> AppResult<Host> {
-    let name = input.name.trim();
-    let address = input.address.trim();
+/// A host's name and address, trimmed, once they pass the checks a host's form shows.
+pub(crate) fn checked_name_and_address<'a>(
+    name: &'a str,
+    address: &'a str,
+) -> AppResult<(&'a str, &'a str)> {
+    let name = name.trim();
+    let address = address.trim();
     if name.chars().count() > MAX_NAME_CHARS {
         return Err(AppError::invalid("name", "name is too long"));
     }
@@ -78,12 +78,50 @@ pub fn host_from_input(
             "address is not a valid host name or IP",
         ));
     }
-    if input.port == 0 {
+    Ok((name, address))
+}
+
+pub(crate) fn check_port(port: u16) -> AppResult<()> {
+    if port == 0 {
         return Err(AppError::invalid(
             "port",
             "port must be between 1 and 65535",
         ));
     }
+    Ok(())
+}
+
+pub(crate) fn check_group(group_id: Option<&str>, vault: &Vault) -> AppResult<()> {
+    if let Some(group) = group_id
+        && vault.get(group).and_then(Item::as_group).is_none()
+    {
+        return Err(AppError::invalid("group_id", "group not found"));
+    }
+    Ok(())
+}
+
+/// `name-copy`, or else the first of `name-copy-2`, `name-copy-3` and on that `names` lacks.
+pub(crate) fn copy_name(name: &str, names: &HashSet<String>) -> String {
+    let base = format!("{name}-copy");
+    (1..)
+        .map(|n| {
+            if n == 1 {
+                base.clone()
+            } else {
+                format!("{base}-{n}")
+            }
+        })
+        .find(|n| !names.contains(n))
+        .unwrap_or(base)
+}
+
+pub fn host_from_input(
+    input: &HostInput,
+    existing: Option<&Host>,
+    vault: &Vault,
+) -> AppResult<Host> {
+    let (name, address) = checked_name_and_address(&input.name, &input.address)?;
+    check_port(input.port)?;
     if input.ai_notes.len() > MAX_HOST_AI_NOTES_BYTES {
         return Err(AppError::invalid(
             "ai_notes",
@@ -107,11 +145,7 @@ pub fn host_from_input(
             return Err(AppError::invalid("jump_host_id", "jump host not found"));
         }
     }
-    if let Some(group) = &input.group_id
-        && vault.get(group).and_then(Item::as_group).is_none()
-    {
-        return Err(AppError::invalid("group_id", "group not found"));
-    }
+    check_group(input.group_id.as_deref(), vault)?;
     let proxy = proxy_from_input(input.proxy_mode, input.proxy_id.as_deref(), vault)?;
     let auth = match input.auth_kind {
         AuthKind::Password => match (&input.password, existing.map(|h| &h.auth)) {
@@ -270,17 +304,7 @@ pub async fn host_duplicate(app: AppHandle, id: String) -> AppResult<HostView> {
         let view = crate::state::state(&app).with_unlocked(|v| {
             let mut host = find_host(v, &id)?;
             let names: HashSet<String> = v.hosts().into_iter().map(|(_, h)| h.name).collect();
-            let base = format!("{}-copy", host.name);
-            host.name = (1..)
-                .map(|n| {
-                    if n == 1 {
-                        base.clone()
-                    } else {
-                        format!("{base}-{n}")
-                    }
-                })
-                .find(|n| !names.contains(n))
-                .unwrap_or(base);
+            host.name = copy_name(&host.name, &names);
             host.favorite = false;
             host.sort = v.place_new_host(Some(&id))?;
             let new_id = v.put(None, Item::Host(host))?;
@@ -516,15 +540,7 @@ pub async fn tags_list(state: State<'_, AppState>) -> AppResult<Vec<TagCount>> {
                     *counts.entry(tag.as_str()).or_default() += 1;
                 }
             }
-            let mut tags: Vec<TagCount> = counts
-                .into_iter()
-                .map(|(name, count)| TagCount {
-                    name: name.to_owned(),
-                    count,
-                })
-                .collect();
-            tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
-            Ok(tags)
+            Ok(tag_list(counts))
         })
         .await
 }

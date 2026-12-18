@@ -376,15 +376,20 @@ fn parse_mode(line: &[u8]) -> Option<u32> {
     })
 }
 
+/// The resolved path after the marker, the line after it, and the content after that line.
+fn path_line_content(out: &ExecOutput) -> Result<(String, &[u8], &[u8]), RemoteFileError> {
+    let (path, rest) = after_marker(&out.stdout).ok_or_else(|| failed(out))?;
+    let end = rest
+        .iter()
+        .position(|&b| b == b'\n')
+        .ok_or_else(|| failed(out))?;
+    Ok((path, &rest[..end], &rest[end + 1..]))
+}
+
 fn parse_read(out: &ExecOutput, max: u64) -> Result<RemoteFile, RemoteFileError> {
     match out.exit_status {
         Some(0) => {
-            let (path, rest) = after_marker(&out.stdout).ok_or_else(|| failed(out))?;
-            let end = rest
-                .iter()
-                .position(|&b| b == b'\n')
-                .ok_or_else(|| failed(out))?;
-            let content = &rest[end + 1..];
+            let (path, mode, content) = path_line_content(out)?;
             // The file grew after the script measured it.
             if content.len() as u64 > max {
                 return Err(RemoteFileError::TooLarge(content.len() as u64));
@@ -392,7 +397,7 @@ fn parse_read(out: &ExecOutput, max: u64) -> Result<RemoteFile, RemoteFileError>
             Ok(RemoteFile {
                 path,
                 bytes: content.to_vec(),
-                mode: parse_mode(&rest[..end]),
+                mode: parse_mode(mode),
             })
         }
         Some(2) => Err(RemoteFileError::NotFound),
@@ -410,16 +415,12 @@ fn parse_read(out: &ExecOutput, max: u64) -> Result<RemoteFile, RemoteFileError>
 fn parse_lines(out: &ExecOutput, max: u64) -> Result<RemoteLines, RemoteFileError> {
     match out.exit_status {
         Some(0) => {
-            let (path, rest) = after_marker(&out.stdout).ok_or_else(|| failed(out))?;
-            let end = rest
-                .iter()
-                .position(|&b| b == b'\n')
-                .ok_or_else(|| failed(out))?;
-            let lines = std::str::from_utf8(&rest[..end])
+            let (path, count, content) = path_line_content(out)?;
+            let lines = std::str::from_utf8(count)
                 .ok()
                 .and_then(|n| n.trim().parse().ok())
                 .ok_or_else(|| failed(out))?;
-            let mut bytes = rest[end + 1..].to_vec();
+            let mut bytes = content.to_vec();
             let cut = bytes.len() as u64 > max;
             bytes.truncate(usize::try_from(max).unwrap_or(usize::MAX));
             Ok(RemoteLines {
@@ -481,35 +482,35 @@ fn parse_list(out: &ExecOutput, max: u64) -> Result<RemoteDir, RemoteFileError> 
     }
 }
 
-/// The resolved path of a write that succeeded. Status 0 without the marker is a failure: a login
-/// shell whose startup files exit with 0 never ran the script.
 fn parse_write(out: &ExecOutput) -> Result<String, RemoteFileError> {
     match out.exit_status {
-        Some(0) => after_marker(&out.stdout)
-            .map(|(path, _)| path)
-            .ok_or_else(|| failed(out)),
         Some(2) => Err(RemoteFileError::NoDirectory),
-        Some(3) => Err(RemoteFileError::IsDirectory),
-        Some(4) => Err(RemoteFileError::PermissionDenied),
-        Some(6) => Err(RemoteFileError::NotRegular),
-        Some(7) => Err(RemoteFileError::Changed),
         Some(8) => Err(RemoteFileError::DanglingLink),
         Some(11) => Err(RemoteFileError::Incomplete(last_line(&out.stderr))),
-        _ => Err(failed(out)),
+        _ => parse_change(out),
     }
 }
 
 fn parse_delete(out: &ExecOutput) -> Result<String, RemoteFileError> {
     match out.exit_status {
+        Some(2) => Err(RemoteFileError::NotFound),
+        Some(8) => Err(RemoteFileError::SymbolicLink),
+        _ => parse_change(out),
+    }
+}
+
+/// The resolved path of a write or delete that succeeded, or what the statuses both scripts give
+/// alike mean. Status 0 without the marker is a failure: a login shell whose startup files exit
+/// with 0 never ran the script.
+fn parse_change(out: &ExecOutput) -> Result<String, RemoteFileError> {
+    match out.exit_status {
         Some(0) => after_marker(&out.stdout)
             .map(|(path, _)| path)
             .ok_or_else(|| failed(out)),
-        Some(2) => Err(RemoteFileError::NotFound),
         Some(3) => Err(RemoteFileError::IsDirectory),
         Some(4) => Err(RemoteFileError::PermissionDenied),
         Some(6) => Err(RemoteFileError::NotRegular),
         Some(7) => Err(RemoteFileError::Changed),
-        Some(8) => Err(RemoteFileError::SymbolicLink),
         _ => Err(failed(out)),
     }
 }

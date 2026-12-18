@@ -14,7 +14,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Close AI Panel | 關閉 AI 面板 |
 | Open Settings → AI | 開啟設定 → AI |
 | Ask AI | 詢問 AI |
-| More actions | 更多動作 |
+| More Actions | 更多動作 |
 | Right-Click in Terminal | 終端機中的右鍵 |
 | Show context menu | 顯示選單 |
 
@@ -27,9 +27,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Model | 模型 |
 | Thinking Level | 思考程度 |
 | Compact | 壓縮 |
-| Send (Enter) | 傳送（Enter） |
+| Send | 傳送 |
 | Stop | 停止 |
-| Stop and Send the Queued Message (Esc) | 停止並傳送排隊的訊息（Esc） |
+| Stop and Send the Queued Message | 停止並傳送排隊的訊息 |
 | Queued: sends when the turn ends | 排隊中，目前任務結束後傳送 |
 | Edit | 編輯 |
 | Remove the Queued Message | 刪除排隊的訊息 |

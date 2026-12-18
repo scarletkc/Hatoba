@@ -65,6 +65,8 @@ pub enum ErrorCode {
     UpdateSignature,
     /// No editor opened the copy of a remote file.
     Editor,
+    /// macOS System Settings (Login Items) blocked Hatoba's launch-at-login agent.
+    LoginItemBlocked,
     Cancelled,
     Io,
     Internal,

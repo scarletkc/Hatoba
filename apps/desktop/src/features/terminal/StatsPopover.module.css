@@ -203,11 +203,16 @@
   color: var(--fg2);
 }
 
+/* Highlighted as a Menu's row is. */
 .hide:hover {
+  background: var(--fill);
+}
+
+:root[data-platform="macos"] .hide:hover {
   background: var(--accent);
   color: #ffffff;
 }
 
-.hide:hover i {
+:root[data-platform="macos"] .hide:hover i {
   color: #ffffff;
 }

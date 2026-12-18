@@ -646,6 +646,51 @@ pub struct ExecOutput {
     pub stderr: Vec<u8>,
 }
 
+pub(crate) enum ExecStep {
+    More,
+    Ended,
+}
+
+impl ExecOutput {
+    /// Takes in a message of the command's exec channel. The channel has ended at its close, or
+    /// when it goes away after the server accepted the command or the command exited; before
+    /// that, its going away is the connection's error.
+    pub(crate) fn take_msg(
+        &mut self,
+        session: &SshSession,
+        accepted: &mut bool,
+        msg: Option<ChannelMsg>,
+    ) -> Result<ExecStep, SshError> {
+        match msg {
+            Some(ChannelMsg::Success) => *accepted = true,
+            Some(ChannelMsg::Failure) => {
+                return Err(SshError::channel("the server refused to run the command"));
+            }
+            Some(ChannelMsg::Data { data }) => push_output(&mut self.stdout, &data)?,
+            Some(ChannelMsg::ExtendedData { data, .. }) => push_output(&mut self.stderr, &data)?,
+            Some(ChannelMsg::ExitStatus { exit_status }) => self.exit_status = Some(exit_status),
+            Some(ChannelMsg::Close) => return Ok(ExecStep::Ended),
+            Some(_) => {}
+            None => {
+                if self.exit_status.is_some() || *accepted {
+                    return Ok(ExecStep::Ended);
+                }
+                return Err(session.close_error());
+            }
+        }
+        Ok(ExecStep::More)
+    }
+}
+
+/// Appends `data` to one stream of a command's output, which holds at most [`MAX_EXEC_OUTPUT`].
+pub(crate) fn push_output(to: &mut Vec<u8>, data: &[u8]) -> Result<(), SshError> {
+    if to.len() + data.len() > MAX_EXEC_OUTPUT {
+        return Err(SshError::other("command output is too large"));
+    }
+    to.extend_from_slice(data);
+    Ok(())
+}
+
 /// The connection closes when the last clone, shell, SFTP client and forward are gone, or on
 /// [`disconnect`](Self::disconnect).
 #[derive(Clone)]
@@ -819,13 +864,20 @@ impl SshSession {
 
     pub async fn sftp(&self) -> Result<SftpClient, SshError> {
         let mut channel = self.open_channel().await?;
-        channel
-            .request_subsystem(true, "sftp")
-            .await
-            .map_err(SshError::from)?;
-        wait_request_reply(&mut channel, "sftp subsystem")
-            .await
-            .map_err(|e| SshError::new(SshErrorKind::Sftp, e.message))?;
+        let requested = async {
+            channel
+                .request_subsystem(true, "sftp")
+                .await
+                .map_err(SshError::from)?;
+            wait_request_reply(&mut channel, "sftp subsystem")
+                .await
+                .map_err(|e| SshError::new(SshErrorKind::Sftp, e.message))
+        }
+        .await;
+        if let Err(e) = requested {
+            let _ = channel.close().await;
+            return Err(e);
+        }
         SftpClient::start(self.clone(), channel.into_stream()).await
     }
 
@@ -888,33 +940,11 @@ impl SshSession {
                         tracing::debug!("exec: writing stdin ended early: {e}");
                     }
                 }
-                msg = reader.wait() => match msg {
-                    Some(ChannelMsg::Success) => accepted = true,
-                    Some(ChannelMsg::Failure) => {
-                        return Err(SshError::channel("the server refused to run the command"));
+                msg = reader.wait() => {
+                    if let ExecStep::Ended = out.take_msg(self, &mut accepted, msg)? {
+                        break;
                     }
-                    Some(ChannelMsg::Data { data }) => {
-                        if out.stdout.len() + data.len() > MAX_EXEC_OUTPUT {
-                            return Err(SshError::other("command output is too large"));
-                        }
-                        out.stdout.extend_from_slice(&data);
-                    }
-                    Some(ChannelMsg::ExtendedData { data, .. }) => {
-                        if out.stderr.len() + data.len() > MAX_EXEC_OUTPUT {
-                            return Err(SshError::other("command output is too large"));
-                        }
-                        out.stderr.extend_from_slice(&data);
-                    }
-                    Some(ChannelMsg::ExitStatus { exit_status }) => out.exit_status = Some(exit_status),
-                    Some(ChannelMsg::Close) => break,
-                    Some(_) => {}
-                    None => {
-                        if out.exit_status.is_some() || accepted {
-                            break;
-                        }
-                        return Err(self.close_error());
-                    }
-                },
+                }
             }
         }
         writer.ended();

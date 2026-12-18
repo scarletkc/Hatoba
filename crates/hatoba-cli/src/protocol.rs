@@ -12,6 +12,7 @@
 //! The memory requests are answered with what the command prints: the memories, a memory's
 //! content or what was done as [`Frame::Stdout`], and a line for the person as [`Frame::Notice`].
 
+use std::borrow::Cow;
 use std::io::{self, Read};
 
 use serde::{Deserialize, Serialize};
@@ -179,24 +180,36 @@ const HOSTS: u8 = b'H';
 const END: u8 = b'X';
 
 impl Frame {
+    fn payload(&self) -> (u8, Cow<'_, [u8]>) {
+        match self {
+            Self::Request(r) => (REQUEST, Cow::Owned(json(r))),
+            Self::Stdout(b) => (STDOUT, Cow::Borrowed(b)),
+            Self::Stderr(b) => (STDERR, Cow::Borrowed(b)),
+            Self::Notice(text) => (NOTICE, Cow::Borrowed(text.as_bytes())),
+            Self::SendStdin(token) => (SEND_STDIN, Cow::Borrowed(token.as_bytes())),
+            Self::Progress(p) => (PROGRESS, Cow::Owned(json(p))),
+            Self::Hosts(h) => (HOSTS, Cow::Owned(json(h))),
+            Self::End(e) => (END, Cow::Owned(json(e))),
+        }
+    }
+
     /// The frame as it goes over the endpoint. A payload over [`MAX_FRAME`] is the sender's
     /// mistake; output is sent in smaller pieces.
     pub fn encode(&self) -> Vec<u8> {
-        let (kind, payload) = match self {
-            Self::Request(r) => (REQUEST, json(r)),
-            Self::Stdout(b) => (STDOUT, b.clone()),
-            Self::Stderr(b) => (STDERR, b.clone()),
-            Self::Notice(text) => (NOTICE, text.as_bytes().to_vec()),
-            Self::SendStdin(token) => (SEND_STDIN, token.as_bytes().to_vec()),
-            Self::Progress(p) => (PROGRESS, json(p)),
-            Self::Hosts(h) => (HOSTS, json(h)),
-            Self::End(e) => (END, json(e)),
-        };
-        let mut out = Vec::with_capacity(HEADER + payload.len());
-        out.push(kind);
-        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
-        out.extend_from_slice(&payload);
-        out
+        let (kind, payload) = self.payload();
+        pack(kind, &payload)
+    }
+
+    /// Like [`Self::encode`], refusing a payload larger than [`MAX_FRAME`] before sending it.
+    pub(crate) fn try_encode(&self) -> io::Result<Vec<u8>> {
+        let (kind, payload) = self.payload();
+        if payload.len() > MAX_FRAME {
+            return Err(invalid(format!(
+                "a frame of {} bytes is too large",
+                payload.len()
+            )));
+        }
+        Ok(pack(kind, &payload))
     }
 
     pub fn header(header: [u8; HEADER]) -> io::Result<(u8, usize)> {
@@ -233,6 +246,14 @@ impl Frame {
         from.read_exact(&mut payload)?;
         Self::decode(kind, payload).map(Some)
     }
+}
+
+fn pack(kind: u8, payload: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(HEADER + payload.len());
+    out.push(kind);
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(payload);
+    out
 }
 
 fn json(value: &impl Serialize) -> Vec<u8> {
@@ -376,5 +397,11 @@ mod tests {
         header[1..].copy_from_slice(&((MAX_FRAME as u32) + 1).to_le_bytes());
         assert!(Frame::header(header).is_err());
         assert!(Frame::decode(b'?', Vec::new()).is_err());
+        assert!(Frame::Stdout(vec![0u8; MAX_FRAME]).try_encode().is_ok());
+        assert!(
+            Frame::Stdout(vec![0u8; MAX_FRAME + 1])
+                .try_encode()
+                .is_err()
+        );
     }
 }

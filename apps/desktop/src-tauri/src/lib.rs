@@ -1,5 +1,6 @@
 //! The WebView never receives secrets (spec §3.2).
 
+mod app_menu;
 mod app_proxy;
 mod cli_access;
 mod commands;
@@ -58,6 +59,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app::window_floating,
             app::window_hide_to_tray,
             app::app_quit,
+            app::app_menu_set,
             app::tray_set_menu,
             app::notification_show,
             app::save_text_file,
@@ -211,6 +213,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             settings::settings_save,
             settings::prefs_get,
             settings::prefs_save,
+            settings::autostart_get,
+            settings::autostart_set,
             settings::star_prompt_get,
             settings::star_prompt_done,
             history::command_history_list,
@@ -314,6 +318,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             dto::ClosePromptEvent,
             dto::NotificationTarget,
             dto::TrayUpdateEvent,
+            dto::AppMenuEvent,
         ])
 }
 
@@ -372,9 +377,12 @@ pub fn run() {
 
             launch::queue_startup(&data_dir);
             cli::restore(&app.state::<state::AppState>());
+            platform::autostart::restore();
             cli_access::sync(&handle);
 
             notification::init(&handle);
+            #[cfg(target_os = "macos")]
+            app.on_menu_event(app_menu::on_event);
             lock::spawn_watchers(handle.clone());
             sync::spawn_scheduler(handle.clone());
             #[cfg(not(target_os = "macos"))]

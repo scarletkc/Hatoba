@@ -9,12 +9,12 @@ import {
   type MouseEvent,
 } from "react";
 import {
+  ContextMenu,
   ErrorText,
   HintText,
   Icon,
   IconButton,
   LinkButton,
-  Menu,
   Spinner,
   confirm,
   isImeEvent,
@@ -22,6 +22,7 @@ import {
   useMenu,
   type MenuEntry,
 } from "@hatoba/ui";
+import { reuseByKey } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { formatBytes, formatDate, useT } from "@/i18n";
@@ -29,6 +30,8 @@ import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { boxDrag, focusListOnPress, useListPointer, type DragFor } from "@/lib/listPointer";
+import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
 import { editFile } from "@/session/edits";
@@ -36,7 +39,8 @@ import { browseDirectory } from "./directory";
 import { EditList } from "./EditList";
 import { fileIcon } from "./fileIcon";
 import { pickDownloadFolder, pickSavePath, pickUploadFiles } from "./native";
-import { joinPath, parentPath, splitLastSegment } from "./paths";
+import { FileDrag, type FileSite } from "./fileDrag";
+import { baseName, joinPath, parentPath } from "./paths";
 import { TransferList } from "./TransferList";
 import { useFileDrop } from "./useFileDrop";
 import s from "./SftpPanel.module.css";
@@ -47,10 +51,35 @@ function sortEntries(list: FileEntry[]): FileEntry[] {
   return [...list].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || collator.compare(a.name, b.name));
 }
 
+const PANEL_DEFAULT_WIDTH = 360;
+const PANEL_MIN = 240;
+
+const clampWidth = (w: number) => Math.round(Math.max(PANEL_MIN, w));
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+const DAY = 86_400_000;
+
+/** As `ls -l` decides between a time and a year: modified within the past six months. The server's
+    clock can run ahead of this one, so a change up to a day ahead still counts. */
+function recent(ms: number): boolean {
+  const age = Date.now() - ms;
+  return age > -DAY && age < (365.2425 / 2) * DAY;
+}
+
+/** For the narrow column: the day of a recent change, the year of an older one. */
 function shortDate(ms: number | null): string {
   if (ms == null) return "—";
   const d = new Date(ms);
-  return `${String(d.getMonth() + 1).padStart(2, "0")}/${String(d.getDate()).padStart(2, "0")}`;
+  return recent(ms) ? `${pad(d.getMonth() + 1)}/${pad(d.getDate())}` : String(d.getFullYear());
+}
+
+/** The day and time of a recent change, the full date of an older one. */
+function longDate(ms: number | null): string {
+  if (ms == null) return "—";
+  const d = new Date(ms);
+  const day = `${pad(d.getMonth() + 1)}/${pad(d.getDate())}`;
+  return recent(ms) ? `${day} ${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getFullYear()}/${day}`;
 }
 
 function tooltip(e: FileEntry): string {
@@ -62,12 +91,23 @@ function tooltip(e: FileEntry): string {
   ];
   if (e.modified != null) {
     const d = new Date(e.modified);
-    lines.push(
-      `${formatDate(e.modified)} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`,
-    );
+    lines.push(`${formatDate(e.modified)} ${pad(d.getHours())}:${pad(d.getMinutes())}`);
   }
   return lines.join("\n");
 }
+
+/**
+ * As in Finder's and Explorer's list views, a press on a row's icon or name drags the file, and one beside them draws a
+ * box. A press with a modifier key leaves the name to a click, and a message's text stays selectable.
+ */
+const dragFromRows: DragFor<FileSite> = (e, list, site) => {
+  const target = e.target as Element;
+  if (target.closest(`.${s.message}`)) return null;
+  if (!target.closest(`.${s.name}, .${s.nameCell} > i`)) return boxDrag(e, list, site);
+  const row = target.closest<HTMLElement>('[role="option"][data-id]');
+  const modified = e.shiftKey || e.altKey || e.ctrlKey || e.metaKey;
+  return row && !modified ? new FileDrag(site, row, e) : null;
+};
 
 function revealRow(list: Element, index: number) {
   list.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: "nearest" });
@@ -105,6 +145,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const menu = useMenu();
   const [menuEntries, setMenuEntries] = useState<MenuEntry[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
+  /** A press on a row's name draws no box, and its release beside the row must not select none either. */
+  const pressedRow = useRef(false);
   /** Set when another folder has been listed: the row to show once it renders, or null for the top. */
   const reveal = useRef<string | null | undefined>(undefined);
   /**
@@ -123,7 +165,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         error: setError,
         listed(dir, list, previous) {
           setCwd(dir);
-          setEntries(sortEntries(list));
+          const sorted = sortEntries(list);
+          setEntries((prev) => reuseByKey(prev, sorted, (e) => e.path));
           if (previous === dir) {
             const listed = new Set(list.map((entry) => entry.path));
             const moved = follow.current;
@@ -184,6 +227,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
   const refresh = () => directory.current?.refresh();
   const unlocked = useApp((st) => st.phase === "unlocked");
   const platform = useApp((st) => st.info.platform);
+  const { width, resize } = usePanelWidth("sftp_panel_width", PANEL_DEFAULT_WIDTH, clampWidth);
   const selectedSet = useMemo(() => new Set(selected), [selected]);
   const focus = selected.length > 0 ? selected[selected.length - 1] : null;
 
@@ -278,6 +322,23 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     directory.current?.changed(parentPath(list[0].path));
   };
 
+  /** A name `into` already has is left where it is: SFTP refuses to replace it, with no reason a user could read. */
+  const move = async (paths: string[], into: string) => {
+    const moving = entries.filter((e) => paths.includes(e.path));
+    if (!cwd || moving.length === 0) return;
+    const taken: string[] = [];
+    const results = await Promise.allSettled(
+      moving.map(async (e) => {
+        const to = joinPath(into, e.name);
+        if (await api.sftp_stat(sessionId, to)) taken.push(e.name);
+        else await api.sftp_rename(sessionId, e.path, to);
+      }),
+    );
+    if (taken.length > 0) toast(t("sftp.move.taken", { name: taken[0], folder: baseName(into) }), "error");
+    failOnAny(results);
+    directory.current?.changed(cwd);
+  };
+
   const copyPath = async (path: string) => {
     try {
       await writeClipboard(path);
@@ -289,7 +350,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
 
   const pickAndUpload = async () => upload(await pickUploadFiles());
 
-  const { dragging, html5 } = useFileDrop(rootRef, active && unlocked, (paths) => void upload(paths));
+  const { dragging, html5 } = useFileDrop(rootRef, active && unlocked && !!cwd, (paths) => void upload(paths));
 
   const pickWith = (path: string, keys: PickKeys) => {
     const from = anchor.current ?? focus ?? path;
@@ -313,6 +374,24 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     setSelected([]);
   };
 
+  const box = useListPointer(
+    {
+      list: () => listRef.current,
+      ids: () => entries.map((e) => e.path),
+      selected: () => selected,
+      anchor: () => anchor.current,
+      mac: () => isMac(platform),
+      select: (paths, from) => {
+        anchor.current = from;
+        setSelected(paths);
+      },
+      folder: () => cwd,
+      panel: () => rootRef.current,
+      move: (paths, into) => void move(paths, into),
+    },
+    dragFromRows,
+  );
+
   const showMenu = (e: MouseEvent, entry: FileEntry | null) => {
     e.preventDefault();
     e.stopPropagation();
@@ -320,8 +399,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     if (!entry) selectNone();
     else if (!several) pickWith(entry.path, ALONE);
     const common: MenuEntry[] = [
-      { label: t("sftp.menu.newFolder"), icon: "folder-plus", onSelect: () => setCreating(true) },
-      { label: t("sftp.menu.upload"), icon: "upload-simple", onSelect: () => void pickAndUpload() },
+      { label: t("sftp.menu.newFolder"), icon: "folder-plus", disabled: !cwd, onSelect: () => setCreating(true) },
+      { label: t("sftp.menu.upload"), icon: "upload-simple", disabled: !cwd, onSelect: () => void pickAndUpload() },
       { label: t("sftp.menu.refresh"), icon: "arrows-clockwise", onSelect: refresh },
     ];
     if (!entry) {
@@ -435,10 +514,15 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
     }
   };
 
-  const [dirPrefix, dirLast] = cwd ? splitLastSegment(cwd) : ["", ""];
-
   return (
-    <div ref={rootRef} className={s.panel} {...html5}>
+    <div ref={rootRef} className={s.panel} style={{ width }} {...html5}>
+      <PanelResizer
+        panel={rootRef}
+        label={t("panel.resize")}
+        // The terminal keeps at least as much width as the panel.
+        fit={(w, room) => clampWidth(Math.min(w, room / 2))}
+        {...resize}
+      />
       <div className={s.header}>
         <span className={s.title}>{t("sftp.title")}</span>
         <span className={s.host}>{hostName}</span>
@@ -447,6 +531,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           icon="upload-simple"
           label={t("sftp.upload")}
           className={s.iconBtn}
+          disabled={!cwd}
           onClick={() => void pickAndUpload()}
         />
         <IconButton
@@ -473,19 +558,18 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           className={s.back}
           disabled={!cwd || cwd === "/"}
           onClick={() => cwd && directory.current?.open(parentPath(cwd))}
+          data-drop={cwd && cwd !== "/" ? parentPath(cwd) : undefined}
         />
-        <span className={cx(s.path, "selectable")} title={cwd ?? undefined}>
-          {dirPrefix}
-          <span className={s.pathLast}>{dirLast}</span>
-        </span>
+        {cwd && <Breadcrumbs path={cwd} onOpen={(path) => directory.current?.open(path)} />}
         <div className={s.grow} />
         {cwd && !error && <span className={s.count}>{t("sftp.items", { n: entries.length })}</span>}
       </div>
 
       <div className={s.columns}>
         <span>{t("sftp.col.name")}</span>
-        <span className={s.right}>{t("sftp.col.size")}</span>
-        <span className={s.right}>{t("sftp.col.modified")}</span>
+        <span className={s.colSize}>{t("sftp.col.size")}</span>
+        <span className={s.colDate}>{t("sftp.col.modified")}</span>
+        <span className={s.colPerm}>{t("sftp.col.permissions")}</span>
       </div>
 
       <div
@@ -497,13 +581,19 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         aria-multiselectable
         aria-busy={loading}
         onKeyDown={onKeyDown}
-        onClick={(e) => e.target === e.currentTarget && selectNone()}
+        onPointerDown={box.down}
+        onMouseDown={(e) => {
+          pressedRow.current = !!(e.target as Element).closest('[role="option"]');
+          // A press picks or boxes rows rather than selecting their text.
+          if (!(e.target as Element).closest(`.${s.message}`)) focusListOnPress(e, listRef.current);
+        }}
+        onClick={(e) => e.target === e.currentTarget && !pressedRow.current && selectNone()}
         onContextMenu={(e) => showMenu(e, null)}
       >
         {creating && (
           <div className={s.row}>
             <span className={s.nameCell}>
-              <Icon name="folder-simple" fill size={14} color="var(--accent)" />
+              <Icon name="folder-simple" fill size={16} color="var(--accent)" />
               <NameInput
                 initial={t("sftp.newFolderName")}
                 selectAll
@@ -512,8 +602,6 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
                 returnFocus={rowActions.focusList}
               />
             </span>
-            <span />
-            <span />
           </div>
         )}
         {entries.map((entry, index) => (
@@ -557,7 +645,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           <span>{t("sftp.dropHere", { path: cwd ?? "~" })}</span>
         </div>
       )}
-      {menu.anchor && <Menu anchor={menu.anchor} entries={menuEntries} onClose={menu.close} minWidth={168} />}
+      <ContextMenu menu={menu} entries={menuEntries} />
     </div>
   );
 }
@@ -588,6 +676,8 @@ const FileRow = memo(function FileRow({
   return (
     <div
       role="option"
+      data-id={entry.path}
+      data-drop={entry.is_dir ? entry.path : undefined}
       data-index={index}
       aria-selected={selected}
       className={cx(s.row, selected && s.rowSelected)}
@@ -597,7 +687,7 @@ const FileRow = memo(function FileRow({
       onContextMenu={(e) => actions.showMenu(e, entry)}
     >
       <span className={s.nameCell}>
-        <Icon name={icon.name} fill={icon.fill} size={14} color={icon.color} />
+        <Icon name={icon.name} fill={icon.fill} size={16} color={icon.color} />
         {renaming ? (
           <NameInput
             initial={entry.name}
@@ -609,11 +699,80 @@ const FileRow = memo(function FileRow({
           <span className={s.name}>{entry.name}</span>
         )}
       </span>
-      <span className={s.meta}>{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
-      <span className={s.meta}>{shortDate(entry.modified)}</span>
+      <span className={cx(s.meta, s.colSize)}>{entry.is_dir ? "—" : formatBytes(entry.size)}</span>
+      <span className={cx(s.meta, s.colDate)}>
+        <span className={s.dateShort}>{shortDate(entry.modified)}</span>
+        <span className={s.dateLong}>{longDate(entry.modified)}</span>
+      </span>
+      <span className={cx(s.meta, s.colPerm)}>{entry.permissions}</span>
     </div>
   );
 });
+
+/** Each folder above the open one opens with a click. A long path keeps its end in view, and a folder
+    focused by keyboard scrolls into view. */
+function Breadcrumbs({ path, onOpen }: { path: string; onOpen(path: string): void }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [clipped, setClipped] = useState({ start: false, end: false });
+  const names = path.split("/").filter(Boolean);
+  const absolute = path.startsWith("/");
+
+  const showClipped = () => {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.scrollLeft > 0;
+    const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setClipped((c) => (c.start === start && c.end === end ? c : { start, end }));
+  };
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const toEnd = () => {
+      el.scrollLeft = el.scrollWidth;
+      showClipped();
+    };
+    toEnd();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(toEnd);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [path]);
+
+  const crumb = (name: string, i: number) => {
+    const to = (absolute ? "/" : "") + names.slice(0, i + 1).join("/");
+    return i === names.length - 1 ? (
+      <span key={i} className={s.crumbHere}>
+        {name}
+      </span>
+    ) : (
+      <button key={i} type="button" className={s.crumb} onClick={() => onOpen(to)} data-drop={to}>
+        {name}
+      </button>
+    );
+  };
+
+  return (
+    <span
+      ref={ref}
+      className={cx(s.crumbs, clipped.start && s.crumbsClipStart, clipped.end && s.crumbsClipEnd)}
+      title={path}
+      onScroll={showClipped}
+    >
+      <span className={s.crumbTrack}>
+        {absolute &&
+          (names.length === 0 ? (
+            <span className={s.crumbHere}>/</span>
+          ) : (
+            <button type="button" className={s.crumb} onClick={() => onOpen("/")} data-drop="/">
+              /
+            </button>
+          ))}
+        {names.flatMap((name, i) => [...(i > 0 ? [<span key={`/${i}`}>/</span>] : []), crumb(name, i)])}
+      </span>
+    </span>
+  );
+}
 
 function NameInput({
   initial,

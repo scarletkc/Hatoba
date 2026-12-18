@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { useMenu } from "@hatoba/ui";
+import { useMenu, type MenuEntry } from "@hatoba/ui";
 import { useApp } from "@/app/store";
 import { isMac } from "@/lib/platform";
 
@@ -17,6 +17,7 @@ export function useListControls<T>(visible: readonly T[], idOf: (item: T) => str
   const listRef = useRef<HTMLDivElement>(null);
   const optionId = `${useId()}-row-`;
   const selected = visible.find((x) => idOf(x) === selectedId) ?? visible[0] ?? null;
+  const menuItem = visible.find((x) => idOf(x) === menuId);
 
   const move = (delta: number) => {
     const index = selected ? visible.indexOf(selected) : -1;
@@ -46,8 +47,9 @@ export function useListControls<T>(visible: readonly T[], idOf: (item: T) => str
 
   return {
     selected,
-    menuItem: visible.find((x) => idOf(x) === menuId),
-    menu,
+    /** The props of the right-click menu while it is open, with `entries` for its row. */
+    rowMenu: (entries: (item: T) => MenuEntry[]) =>
+      menu.anchor && menuItem ? { anchor: menu.anchor, onClose: menu.close, entries: entries(menuItem) } : null,
     searchRef,
     listRef,
     /** The page's key handler, with Delete removing the selected row. */

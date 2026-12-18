@@ -377,7 +377,7 @@ pub async fn sync_revoke_device(
     device_id: String,
 ) -> AppResult<()> {
     let backend = state.sync.require_backend()?;
-    let current = state.vault().device_id() == device_id;
+    let current = state.vault().device_id()? == device_id;
     flows::revoke_device(backend.as_ref(), &device_id).await?;
     if current {
         clear_session(state.secrets.as_ref())?;
@@ -411,61 +411,46 @@ pub(crate) fn item_type(item: Option<&Item>) -> ItemType {
 
 fn summary(item: &Item, hosts: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
     match item {
-        Item::Host(h) => vec![
-            ("name", h.name.clone()),
-            ("address", h.address.clone()),
-            ("port", h.port.to_string()),
-            ("username", h.username.clone()),
-            (
-                "auth",
-                match &h.auth {
-                    HostAuth::Password { .. } => "password",
-                    HostAuth::Key { .. } => "key",
-                    HostAuth::Agent => "agent",
-                    HostAuth::Ask => "ask",
-                }
-                .to_owned(),
-            ),
-            // Names are prefixed, so one that reads like another value still reads as a name.
-            (
-                "jump_host",
-                h.jump_host_id.as_deref().map_or_else(String::new, |id| {
-                    hosts(id).map_or_else(|| "deleted".to_owned(), |name| format!("host:{name}"))
-                }),
-            ),
-            (
-                "proxy",
-                match &h.proxy {
-                    HostProxy::DeviceDefault => "device_default".to_owned(),
-                    HostProxy::Direct => "direct".to_owned(),
-                    HostProxy::Proxy { proxy_id } => hosts(proxy_id)
-                        .map_or_else(|| "deleted".to_owned(), |name| format!("proxy:{name}")),
-                },
-            ),
-            ("tags", h.tags.join(", ")),
-            ("note", h.note.clone()),
-            ("ai_notes", h.ai_notes.clone()),
-            ("env", env_summary(&h.env)),
-        ],
+        Item::Host(h) => {
+            let mut rows = place_rows(&h.name, &h.address, h.port, &h.username);
+            rows.extend([
+                (
+                    "auth",
+                    match &h.auth {
+                        HostAuth::Password { .. } => "password",
+                        HostAuth::Key { .. } => "key",
+                        HostAuth::Agent => "agent",
+                        HostAuth::Ask => "ask",
+                    }
+                    .to_owned(),
+                ),
+                // Names are prefixed, so one that reads like another value still reads as a name.
+                (
+                    "jump_host",
+                    h.jump_host_id.as_deref().map_or_else(String::new, |id| {
+                        hosts(id)
+                            .map_or_else(|| "deleted".to_owned(), |name| format!("host:{name}"))
+                    }),
+                ),
+                ("proxy", proxy_summary(&h.proxy, hosts)),
+                ("tags", h.tags.join(", ")),
+                ("note", h.note.clone()),
+                ("ai_notes", h.ai_notes.clone()),
+                ("env", env_summary(&h.env)),
+            ]);
+            rows
+        }
         // Never the password.
-        Item::TelnetHost(h) => vec![
-            ("name", h.name.clone()),
-            ("address", h.address.clone()),
-            ("port", h.port.to_string()),
-            ("username", h.username.clone()),
-            (
-                "proxy",
-                match &h.proxy {
-                    HostProxy::DeviceDefault => "device_default".to_owned(),
-                    HostProxy::Direct => "direct".to_owned(),
-                    HostProxy::Proxy { proxy_id } => hosts(proxy_id)
-                        .map_or_else(|| "deleted".to_owned(), |name| format!("proxy:{name}")),
-                },
-            ),
-            ("tags", h.tags.join(", ")),
-            ("note", h.note.clone()),
-            ("ai_notes", h.ai_notes.clone()),
-        ],
+        Item::TelnetHost(h) => {
+            let mut rows = place_rows(&h.name, &h.address, h.port, &h.username);
+            rows.extend([
+                ("proxy", proxy_summary(&h.proxy, hosts)),
+                ("tags", h.tags.join(", ")),
+                ("note", h.note.clone()),
+                ("ai_notes", h.ai_notes.clone()),
+            ]);
+            rows
+        }
         Item::Group(g) => vec![("name", g.name.clone())],
         Item::Key(k) => vec![
             ("name", k.name.clone()),
@@ -518,24 +503,38 @@ fn targets(item: &Item) -> Vec<(&'static str, String)> {
     match item {
         Item::Host(h) => vec![
             ("jump_host", h.jump_host_id.clone().unwrap_or_default()),
-            (
-                "proxy",
-                match &h.proxy {
-                    HostProxy::DeviceDefault => "device_default".to_owned(),
-                    HostProxy::Direct => "direct".to_owned(),
-                    HostProxy::Proxy { proxy_id } => format!("proxy:{proxy_id}"),
-                },
-            ),
+            ("proxy", proxy_target(&h.proxy)),
         ],
-        Item::TelnetHost(h) => vec![(
-            "proxy",
-            match &h.proxy {
-                HostProxy::DeviceDefault => "device_default".to_owned(),
-                HostProxy::Direct => "direct".to_owned(),
-                HostProxy::Proxy { proxy_id } => format!("proxy:{proxy_id}"),
-            },
-        )],
+        Item::TelnetHost(h) => vec![("proxy", proxy_target(&h.proxy))],
         _ => Vec::new(),
+    }
+}
+
+/// The rows an SSH and a Telnet host both begin with.
+fn place_rows(name: &str, address: &str, port: u16, username: &str) -> Vec<(&'static str, String)> {
+    vec![
+        ("name", name.to_owned()),
+        ("address", address.to_owned()),
+        ("port", port.to_string()),
+        ("username", username.to_owned()),
+    ]
+}
+
+fn proxy_summary(proxy: &HostProxy, hosts: &dyn Fn(&str) -> Option<String>) -> String {
+    match proxy {
+        HostProxy::DeviceDefault => "device_default".to_owned(),
+        HostProxy::Direct => "direct".to_owned(),
+        HostProxy::Proxy { proxy_id } => {
+            hosts(proxy_id).map_or_else(|| "deleted".to_owned(), |name| format!("proxy:{name}"))
+        }
+    }
+}
+
+fn proxy_target(proxy: &HostProxy) -> String {
+    match proxy {
+        HostProxy::DeviceDefault => "device_default".to_owned(),
+        HostProxy::Direct => "direct".to_owned(),
+        HostProxy::Proxy { proxy_id } => format!("proxy:{proxy_id}"),
     }
 }
 

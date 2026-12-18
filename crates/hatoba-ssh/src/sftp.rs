@@ -34,6 +34,7 @@ const OLD_WINDOW: u64 = 16 * 32 * 1024;
 const WRITE_WINDOW: u64 = SFTP_CONCURRENT_WRITES as u64 * SFTP_WRITE_PACKET_LEN as u64;
 const DELETE_LIST_CONCURRENCY: usize = 16;
 const DELETE_CONCURRENCY: usize = 32;
+const STAT_CONCURRENCY: usize = 32;
 
 type SftpError = russh_sftp::client::error::Error;
 
@@ -379,12 +380,8 @@ impl SftpClient {
             .metadata(remote)
             .await
             .map_err(|e| self.err("stat", remote, e))?;
-        if meta.permissions.unwrap_or(0) & S_IFMT == S_IFDIR {
-            return Err(SshError::new(
-                SshErrorKind::Sftp,
-                format!("download {remote}: is a directory"),
-            ));
-        }
+        let stat = remote_stat(meta);
+        check_downloadable(remote, stat)?;
         if cancel.is_cancelled() {
             return Err(SshError::cancelled());
         }
@@ -406,7 +403,7 @@ impl SftpClient {
                 &mut source,
                 &part,
                 target,
-                meta.size.unwrap_or(0),
+                stat.size,
                 &progress,
                 &cancel,
             )
@@ -503,13 +500,7 @@ impl SftpClient {
             .create_remote_part(remote, mode)
             .await
             .map_err(|(e, _)| e)?;
-        if let Some(mode) = mode
-            && let Err(e) = self.restrict(&target, remote, mode).await
-        {
-            drop(target);
-            let _ = self.sftp.remove_file(part.as_str()).await;
-            return Err(e);
-        }
+        let target = self.restrict_part(target, &part, remote, mode).await?;
         let name = local.display().to_string();
         let result = self
             .write_file(
@@ -568,13 +559,7 @@ impl SftpClient {
                 .write_in_place(source, total, remote, old, in_place, &progress, &cancel)
                 .await;
         }
-        if let Some(mode) = mode
-            && let Err(e) = self.restrict(&target, remote, mode).await
-        {
-            drop(target);
-            let _ = self.sftp.remove_file(part.as_str()).await;
-            return Err(e);
-        }
+        let target = self.restrict_part(target, &part, remote, mode).await?;
         let result = self
             .write_file(
                 target,
@@ -629,6 +614,25 @@ impl SftpClient {
             return Err(self.err("set permissions of", remote, e));
         }
         Ok(())
+    }
+
+    /// [`restrict`](Self::restrict) for the new `.part` file `target` when there is a `mode`; when
+    /// that fails, the `.part` file is closed and removed.
+    async fn restrict_part(
+        &self,
+        target: russh_sftp::client::fs::File,
+        part: &str,
+        remote: &str,
+        mode: Option<u32>,
+    ) -> Result<russh_sftp::client::fs::File, SshError> {
+        if let Some(mode) = mode
+            && let Err(e) = self.restrict(&target, remote, mode).await
+        {
+            drop(target);
+            let _ = self.sftp.remove_file(part).await;
+            return Err(e);
+        }
+        Ok(target)
     }
 
     /// Writes `source` into `remote` itself, which keeps its owner, group and mode. The open file
@@ -1065,6 +1069,22 @@ fn remote_stat(meta: russh_sftp::protocol::FileAttributes) -> RemoteStat {
     }
 }
 
+fn check_downloadable(remote: &str, stat: RemoteStat) -> Result<(), SshError> {
+    if stat.is_dir() {
+        return Err(SshError::new(
+            SshErrorKind::Sftp,
+            format!("download {remote}: is a directory"),
+        ));
+    }
+    if stat.is_special() {
+        return Err(SshError::new(
+            SshErrorKind::Sftp,
+            format!("download {remote}: not a regular file"),
+        ));
+    }
+    Ok(())
+}
+
 async fn list_on(
     sftp: &Arc<SftpSession>,
     path: &str,
@@ -1094,19 +1114,18 @@ async fn list_on(
         })
         .collect();
 
-    let links: Vec<usize> = entries
+    let links: Vec<(usize, String)> = entries
         .iter()
         .enumerate()
         .filter(|(_, e)| e.is_symlink)
-        .map(|(i, _)| i)
+        .map(|(i, e)| (i, e.path.clone()))
         .collect();
-    let stats = futures::future::join_all(links.iter().map(|&i| {
+    let mut stats = futures::stream::iter(links.into_iter().map(|(i, target)| {
         let sftp = Arc::clone(sftp);
-        let target = entries[i].path.clone();
-        async move { sftp.metadata(target).await }
+        async move { (i, sftp.metadata(target).await) }
     }))
-    .await;
-    for (i, stat) in links.into_iter().zip(stats) {
+    .buffer_unordered(STAT_CONCURRENCY);
+    while let Some((i, stat)) = stats.next().await {
         if let Ok(meta) = stat {
             entries[i].is_dir = meta.permissions.unwrap_or(0) & S_IFMT == S_IFDIR;
             if !entries[i].is_dir {
@@ -1115,13 +1134,17 @@ async fn list_on(
         }
     }
 
-    entries.sort_by(|a, b| {
+    let mut keyed: Vec<(String, FileEntry)> = entries
+        .into_iter()
+        .map(|e| (e.name.to_lowercase(), e))
+        .collect();
+    keyed.sort_by(|(a_low, a), (b_low, b)| {
         b.is_dir
             .cmp(&a.is_dir)
-            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+            .then_with(|| a_low.cmp(b_low))
             .then_with(|| a.name.cmp(&b.name))
     });
-    Ok(entries)
+    Ok(keyed.into_iter().map(|(_, e)| e).collect())
 }
 
 async fn list_with_stat_on(
@@ -2857,5 +2880,131 @@ mod tests {
             sftp.metadata("file").await,
             Err(SftpError::Timeout)
         ));
+    }
+
+    #[test]
+    fn check_downloadable_refuses_directories_and_special_files() {
+        let stat = |mode: Option<u32>| RemoteStat {
+            size: 0,
+            mtime: None,
+            mode,
+            uid: None,
+            gid: None,
+        };
+        assert!(check_downloadable("/etc/hosts", stat(Some(S_IFREG | 0o644))).is_ok());
+        assert!(check_downloadable("/etc/hosts", stat(None)).is_ok());
+        assert!(check_downloadable("/etc/hosts", stat(Some(0o644))).is_ok());
+
+        let dir_err = check_downloadable("/etc", stat(Some(S_IFDIR | 0o755))).unwrap_err();
+        assert!(dir_err.message.contains("is a directory"), "{dir_err}");
+
+        // FIFO, char device, block device, Unix socket.
+        for mode in [0o010_600, 0o020_666, 0o060_660, 0o140_755] {
+            let err = check_downloadable("/dev/zero", stat(Some(mode))).unwrap_err();
+            assert_eq!(err.kind, SshErrorKind::Sftp);
+            assert!(err.message.contains("not a regular file"), "{err}");
+        }
+    }
+
+    #[tokio::test]
+    async fn list_on_resolves_many_symlinks_and_preserves_sort_order() {
+        struct ManyLinksServer {
+            count: usize,
+            read: bool,
+        }
+
+        impl russh_sftp::server::Handler for ManyLinksServer {
+            type Error = StatusCode;
+
+            fn unimplemented(&self) -> Self::Error {
+                StatusCode::OpUnsupported
+            }
+
+            async fn opendir(
+                &mut self,
+                id: u32,
+                _path: String,
+            ) -> Result<russh_sftp::protocol::Handle, Self::Error> {
+                self.read = false;
+                Ok(russh_sftp::protocol::Handle {
+                    id,
+                    handle: "h".into(),
+                })
+            }
+
+            async fn readdir(
+                &mut self,
+                id: u32,
+                _handle: String,
+            ) -> Result<russh_sftp::protocol::Name, Self::Error> {
+                if self.read {
+                    return Err(StatusCode::Eof);
+                }
+                self.read = true;
+                let mut files = vec![
+                    russh_sftp::protocol::File::new("b.txt", attrs_for(S_IFREG | 0o644)),
+                    russh_sftp::protocol::File::new("a.TXT", attrs_for(S_IFREG | 0o644)),
+                    russh_sftp::protocol::File::new("A.txt", attrs_for(S_IFREG | 0o644)),
+                ];
+                for i in 0..self.count {
+                    files.push(russh_sftp::protocol::File::new(
+                        format!("link_{i:02}"),
+                        attrs_for(S_IFLNK | 0o777),
+                    ));
+                }
+                Ok(russh_sftp::protocol::Name { id, files })
+            }
+
+            async fn stat(
+                &mut self,
+                id: u32,
+                path: String,
+            ) -> Result<russh_sftp::protocol::Attrs, Self::Error> {
+                if path.ends_with("00") {
+                    Ok(russh_sftp::protocol::Attrs {
+                        id,
+                        attrs: attrs_for(S_IFDIR | 0o755),
+                    })
+                } else if path.ends_with("01") {
+                    Err(StatusCode::NoSuchFile)
+                } else {
+                    let mut attrs = attrs_for(S_IFREG | 0o644);
+                    attrs.size = Some(42);
+                    Ok(russh_sftp::protocol::Attrs { id, attrs })
+                }
+            }
+
+            async fn close(
+                &mut self,
+                id: u32,
+                _handle: String,
+            ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+                Ok(ok_status(id))
+            }
+        }
+
+        let total_links = STAT_CONCURRENCY * 2 + 5;
+        let (client, server) = tokio::io::duplex(512 * 1024);
+        russh_sftp::server::run(
+            server,
+            ManyLinksServer {
+                count: total_links,
+                read: false,
+            },
+        )
+        .await;
+        let sftp = Arc::new(SftpSession::new(client).await.unwrap());
+        let entries = list_on(&sftp, "/dir", map_sftp_err).await.unwrap();
+        assert_eq!(entries.len(), total_links + 3);
+        // Directory symlink sorts first; mixed-case files keep exact tie-break order.
+        assert_eq!(entries[0].name, "link_00");
+        assert!(entries[0].is_dir && entries[0].is_symlink);
+        assert_eq!(entries[1].name, "A.txt");
+        assert_eq!(entries[2].name, "a.TXT");
+        assert_eq!(entries[3].name, "b.txt");
+        let broken = entries.iter().find(|e| e.name == "link_01").unwrap();
+        assert!(!broken.is_dir && broken.is_symlink);
+        let target_file = entries.iter().find(|e| e.name == "link_02").unwrap();
+        assert!(!target_file.is_dir && target_file.is_symlink && target_file.size == 42);
     }
 }

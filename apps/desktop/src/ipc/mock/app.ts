@@ -22,6 +22,8 @@ type AppApi = Pick<
   | "settings_save"
   | "prefs_get"
   | "prefs_save"
+  | "autostart_get"
+  | "autostart_set"
   | "star_prompt_get"
   | "star_prompt_done"
   | "window_snap_overlay"
@@ -29,6 +31,7 @@ type AppApi = Pick<
   | "window_zoom"
   | "window_hide_to_tray"
   | "app_quit"
+  | "app_menu_set"
   | "tray_set_menu"
   | "notification_show"
   | "save_text_file"
@@ -55,6 +58,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
   const launches = q.get("launch")?.trim() ? [q.get("launch")!.trim().split(/\s+/)] : VISITOR ? [[VISITOR_HOST]] : [];
   let cliCommand = q.get("cli") === "access" || q.get("cli") === "outdated";
   let cliAccess = cliCommand;
+  let autostart = false;
   const cliView = () => ({
     enabled: cliCommand,
     location:
@@ -132,6 +136,11 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
       state.prefs = next;
       storePrefs();
     },
+    autostart_get: async () => autostart,
+    autostart_set: async (enabled) => {
+      autostart = enabled;
+      return autostart;
+    },
     star_prompt_get: async () => ({ ...starPrompt }),
     star_prompt_done: async () => {
       starPrompt.done = true;
@@ -142,6 +151,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     window_zoom: async (percent) => ({ zoom: zoomStep(percent), max: ZOOM_STEPS[ZOOM_STEPS.length - 1] }),
     window_hide_to_tray: async () => {},
     app_quit: async () => {},
+    app_menu_set: async () => {},
     tray_set_menu: async () => {},
     notification_show: async () => {},
     save_text_file: async (path, contents) => {

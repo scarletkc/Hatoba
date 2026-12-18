@@ -77,47 +77,30 @@ impl Drop for Unlocked {
     }
 }
 
-/// A conversation message part comes back without its `data`; opening the
-/// conversation reads it again from the store ([`Vault::ai_entries`], [`Vault::ai_entries_from`]).
-pub(crate) fn decode_row(key: &[u8; 32], row: &ItemRow) -> Result<Option<Item>> {
-    let Some(env) = row.envelope.as_deref().filter(|_| !row.deleted) else {
-        return Ok(None);
-    };
-    let plain = crypto::with_item_aad(&row.id, |aad| {
-        crypto::VaultCipher::new(key).open_json(aad, env)
-    })?;
-    Item::from_plaintext_stripped(&plain).map(Some)
-}
-
-pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> Result<Item> {
-    let plain = crypto::with_item_aad(id, |aad| {
-        crypto::VaultCipher::new(key).open_json(aad, envelope_json)
-    })?;
-    Item::from_plaintext(&plain)
-}
-
-pub(crate) fn decode_envelope_stripped_with_cipher(
-    cipher: &crypto::VaultCipher,
-    id: &str,
-    envelope_json: &str,
-    scratch: &mut Zeroizing<Vec<u8>>,
-) -> Result<Item> {
-    crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = Item::from_plaintext_stripped(scratch);
-    scratch.zeroize();
-    res
-}
-
+/// `read` is [`Item::from_plaintext`], or `Item::from_plaintext_stripped` for an item that does
+/// not keep a message part's `data`.
 pub(crate) fn decode_envelope_with_cipher(
     cipher: &crypto::VaultCipher,
     id: &str,
     envelope_json: &str,
     scratch: &mut Zeroizing<Vec<u8>>,
+    read: fn(&[u8]) -> Result<Item>,
 ) -> Result<Item> {
     crypto::with_item_aad(id, |aad| cipher.open_json_into(aad, envelope_json, scratch))?;
-    let res = Item::from_plaintext(scratch);
+    let res = read(scratch);
     scratch.zeroize();
     res
+}
+
+pub(crate) fn decode_envelope(key: &[u8; 32], id: &str, envelope_json: &str) -> Result<Item> {
+    let mut scratch = Zeroizing::new(Vec::new());
+    decode_envelope_with_cipher(
+        &crypto::VaultCipher::new(key),
+        id,
+        envelope_json,
+        &mut scratch,
+        Item::from_plaintext,
+    )
 }
 
 pub(crate) fn seal_item(key: &[u8; 32], id: &str, item: &Item) -> Result<crypto::Envelope> {
@@ -131,12 +114,26 @@ pub(crate) fn next_updated_at(previous: Option<&ItemRow>, now: i64) -> i64 {
     previous.map_or(now, |p| now.max(p.updated_at.saturating_add(1)))
 }
 
-/// Item ids are what the Worker accepts: `[A-Za-z0-9_-]{1,64}`.
-fn valid_id(id: &str) -> bool {
+/// Item ids are what the Worker accepts, `[A-Za-z0-9_-]{1,64}`, and device ids and Cloudflare
+/// account and database ids fit the same rule.
+#[must_use]
+pub fn valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len())
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+pub(crate) fn validate_item_id(id: &str, item: &Item) -> Result<()> {
+    if !valid_id(id) {
+        return Err(Error::InvalidItem("malformed id".into()));
+    }
+    if matches!(item, Item::Settings(_)) != (id == SETTINGS_ID) {
+        return Err(Error::InvalidItem(
+            "the settings item must use the fixed settings id".into(),
+        ));
+    }
+    Ok(())
 }
 
 pub struct Vault {
@@ -196,6 +193,12 @@ impl Vault {
             .flat_map(|u| u.items.iter().map(|(id, item)| (id.as_str(), item)))
     }
 
+    /// Counts of `(hosts + telnet hosts, keys, groups)` while unlocked, in O(1).
+    #[must_use]
+    pub fn item_counts(&self) -> Option<(usize, usize, usize)> {
+        self.unlocked.as_ref().map(|u| u.items.counts())
+    }
+
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Item> {
         self.unlocked.as_ref()?.items.get(id)
@@ -210,14 +213,7 @@ impl Vault {
             (None, Item::Settings(_)) => SETTINGS_ID.to_owned(),
             (None, _) => crate::model::new_id(),
         };
-        if !valid_id(&id) {
-            return Err(Error::InvalidItem("malformed id".into()));
-        }
-        if matches!(item, Item::Settings(_)) != (id == SETTINGS_ID) {
-            return Err(Error::InvalidItem(
-                "the settings item must use the fixed settings id".into(),
-            ));
-        }
+        validate_item_id(&id, &item)?;
         let previous = self.store.item_row(&id)?;
         let now = self.clock.now_ms();
         let unlocked = self.unlocked.as_mut().ok_or(Error::Locked)?;
@@ -246,16 +242,17 @@ impl Vault {
         }
         let now = self.clock.now_ms();
         let unlocked = self.unlocked.as_mut().ok_or(Error::Locked)?;
-        let row = self
-            .store
-            .item_row(id)?
-            .filter(|r| !r.deleted)
-            .ok_or_else(|| Error::ItemNotFound(id.to_owned()))?;
-        self.store.upsert_item_row(&ItemRow::tombstone(
-            id.to_owned(),
-            row.revision,
-            next_updated_at(Some(&row), now),
-        ))?;
+        self.store.transaction(|tx| {
+            let row = tx
+                .item_row(id)?
+                .filter(|r| !r.deleted)
+                .ok_or_else(|| Error::ItemNotFound(id.to_owned()))?;
+            tx.upsert_item_row(&ItemRow::tombstone(
+                id.to_owned(),
+                row.revision,
+                next_updated_at(Some(&row), now),
+            ))
+        })?;
         unlocked.items.remove(id);
         Ok(())
     }
@@ -713,5 +710,26 @@ mod tests {
             (10, true, true, t0 + 12_501)
         );
         assert!(msg_tomb.envelope.is_none());
+    }
+
+    #[test]
+    fn delete_rolls_back_tombstone_when_local_state_cleanup_fails() {
+        let (mut vault, _, _) = created();
+        let id = vault.put(None, host("alpha")).unwrap();
+        vault.set_last_connected(&id, 100).unwrap();
+
+        vault
+            .store
+            .conn()
+            .execute_batch("DROP TABLE local_state")
+            .unwrap();
+        assert!(matches!(vault.delete(&id), Err(Error::Store(_))));
+
+        let row = vault.store.item_row(&id).unwrap().unwrap();
+        assert!(
+            !row.deleted,
+            "tombstone must not commit when local_state cleanup fails"
+        );
+        assert!(vault.get(&id).is_some());
     }
 }

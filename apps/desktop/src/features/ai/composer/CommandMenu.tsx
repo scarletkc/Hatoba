@@ -97,7 +97,7 @@ export function useCommandMenu({
   onLocalFiles,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "draft" | "mcpOff">;
   input: RefObject<HTMLTextAreaElement | null>;
   box: RefObject<HTMLDivElement | null>;
   setDraft: (text: string, caret: number, focus: boolean) => void;

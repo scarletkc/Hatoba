@@ -30,12 +30,45 @@ interface TermSettingsState {
   reload(): Promise<void>;
 }
 
+let termEdits = 0;
+let termSaving = 0;
+let termReloadWaiting = false;
+let termReads = 0;
+
+/** Records a local terminal-settings edit so an in-flight read cannot overwrite it. */
+export function noteTermEdit() {
+  termEdits++;
+}
+
+export function beginTermSave() {
+  termSaving++;
+}
+
+export function endTermSave(failed = false) {
+  if (failed) termReloadWaiting = true;
+  termSaving = Math.max(0, termSaving - 1);
+  if (termSaving === 0 && termReloadWaiting) void useTermSettings.getState().reload();
+}
+
 export const useTermSettings = create<TermSettingsState>((set, get) => ({
   settings: defaultTerminalSettings(useApp.getState().info.platform),
   appearanceTick: 0,
   reload: async () => {
+    if (termSaving > 0) {
+      termReloadWaiting = true;
+      return;
+    }
+    termReloadWaiting = false;
+    const edits = termEdits;
+    const read = ++termReads;
     try {
       const { terminal } = await api.settings_get();
+      if (read !== termReads) return;
+      if (edits !== termEdits) {
+        if (termSaving > 0) termReloadWaiting = true;
+        else void get().reload();
+        return;
+      }
       const settings = { ...defaultTerminalSettings(useApp.getState().info.platform), ...terminal };
       // A new object with the same settings would set every open terminal's options again.
       if (JSON.stringify(settings) !== JSON.stringify(get().settings)) set({ settings });
@@ -67,6 +100,14 @@ export function terminalTheme(scheme: TermScheme): ITheme {
   const background =
     scheme.id === DEFAULT_SCHEME.dark ? cssVar("--term", scheme.colors.background) : scheme.colors.background;
   return { cursorAccent: background, ...scheme.colors, background };
+}
+
+export function sameTheme(a: ITheme | undefined, b: ITheme | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a) as (keyof ITheme)[];
+  if (keys.length !== Object.keys(b).length) return false;
+  return keys.every((k) => a[k] === b[k]);
 }
 
 export function terminalChrome(scheme: TermScheme): { background: string; foreground: string } {
@@ -120,11 +161,11 @@ export function watchTerminalAppearance() {
     { attributes: true, attributeFilter: ["data-theme"] },
   );
   useApp.subscribe((s, prev) => {
-    if (prev.settingsOpen && !s.settingsOpen) reload();
+    if ((prev.settingsOpen && !s.settingsOpen) || (prev.phase !== "unlocked" && s.phase === "unlocked")) reload();
   });
   // A pull or a write may have changed the synced terminal settings.
   void api.listen("vault://changed", ({ scope }) => {
-    if (scope === "all") reload();
+    if (scope === "all" && useApp.getState().phase === "unlocked") reload();
   });
   reload();
 }

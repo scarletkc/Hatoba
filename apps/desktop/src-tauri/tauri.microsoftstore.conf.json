@@ -3,7 +3,8 @@
   "bundle": {
     "createUpdaterArtifacts": false,
     "windows": {
-      "webviewInstallMode": { "type": "offlineInstaller", "silent": true }
+      "webviewInstallMode": { "type": "offlineInstaller", "silent": true },
+      "nsis": { "installerHooks": "./windows/store-installer-hooks.nsh" }
     }
   }
 }

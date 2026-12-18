@@ -1,11 +1,12 @@
 ---
+import type { ImageMetadata } from "astro";
 import Badge from "../../components/Badge.astro";
 import CodeBlock from "../../components/CodeBlock.astro";
 import DownloadFile from "../../components/DownloadFile.astro";
 import Link from "../../components/Link.astro";
 import NightBand from "../../components/NightBand.astro";
 import SectionHeader from "../../components/SectionHeader.astro";
-import { BUILD_FROM_SOURCE_URL, PACKAGE_MANAGERS, RELEASES_URL, REPO_URL } from "../../consts";
+import { BUILD_FROM_SOURCE_URL, MICROSOFT_STORE_URL, PACKAGE_MANAGERS, RELEASES_URL, REPO_URL } from "../../consts";
 import { formatDate, localeStaticPaths, messages, type Locale } from "../../i18n";
 import { installSteps } from "../../i18n/install";
 import Base from "../../layouts/Base.astro";
@@ -24,6 +25,11 @@ const description =
   locale === "en"
     ? `${t.meta.downloadLead(release.version)} ${t.meta.description}.`
     : `${t.meta.downloadLead(release.version)}${t.meta.description}。`;
+
+/** Microsoft's badges, in each language and theme: dark goes on a light page and light on a dark one. */
+const storeBadges = import.meta.glob<{ default: ImageMetadata }>("../../assets/microsoft-store/*.svg", { eager: true });
+const storeBadge = (theme: "dark" | "light") =>
+  storeBadges[`../../assets/microsoft-store/${locale}-${theme}.svg`].default;
 ---
 
 <Base
@@ -70,6 +76,23 @@ const description =
           </ul>
           <h3>{t.download.install}</h3>
           <p class="steps" set:html={inlineMarkdown(installSteps(locale, platform, release.names))} />
+          {platform === "windows" && (
+            <>
+              <h3>{t.download.store}</h3>
+              <p class="steps">{t.download.storeBody}</p>
+              <a class="store" href={MICROSOFT_STORE_URL}>
+                <picture>
+                  <source srcset={storeBadge("light").src} media="(prefers-color-scheme: dark)" />
+                  <img
+                    src={storeBadge("dark").src}
+                    alt={t.download.storeBadge}
+                    width={storeBadge("dark").width}
+                    height={storeBadge("dark").height}
+                  />
+                </picture>
+              </a>
+            </>
+          )}
           {PACKAGE_MANAGERS[platform] && (
             <>
               <h3>{t.download.packageManager}</h3>
@@ -203,6 +226,15 @@ const description =
 
   .command + .steps {
     margin-top: var(--space-24);
+  }
+
+  .store {
+    display: inline-block;
+    margin-top: var(--space-12);
+  }
+
+  .store img {
+    display: block;
   }
 
   .more {

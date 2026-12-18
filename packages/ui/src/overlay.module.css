@@ -60,19 +60,48 @@
   transition: none;
 }
 
-/* One highlight, from the pointer or the arrow keys alike (Menu's focus), never one of each. */
+/* One highlight, from the pointer or the arrow keys alike (Menu's focus), never one of each. Windows' and Linux's own
+   menus mark it with a neutral fill, macOS's with the accent color. */
 .menuItemFocused:not(:disabled) {
+  background: var(--fill);
+}
+
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) {
   background: var(--accent);
   color: #ffffff;
 }
 
-.menuItemFocused:not(:disabled) .menuHint,
-.menuItemFocused:not(:disabled) .menuIcon {
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuHint,
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuIcon,
+:root[data-platform="macos"] .menuItemFocused .menuCaret {
   color: #ffffff;
 }
 
 .menuItem:disabled {
   color: var(--fg3);
+}
+
+/* The row whose submenu is open while the keys or the pointer are in the submenu. */
+.menuItemOpen {
+  background: var(--fill);
+}
+
+.menuCaret {
+  font-size: var(--icon-12);
+  color: var(--fg2);
+  flex: none;
+}
+
+.menuBadge {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+}
+
+:root[data-platform="macos"] .menuItemFocused .menuBadge {
+  background: #ffffff;
 }
 
 .menuItemDanger {
@@ -440,14 +469,12 @@
 }
 
 /* Reduced motion leaves only the fades (base.css), which these keep. */
-@media (prefers-reduced-motion: reduce) {
-  .popIn,
-  .backdrop,
-  .sheet,
-  .dialog,
-  .toast {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .popIn,
+:root[data-motion="reduce"] .backdrop,
+:root[data-motion="reduce"] .sheet,
+:root[data-motion="reduce"] .dialog,
+:root[data-motion="reduce"] .toast {
+  animation-duration: var(--motion-fade) !important;
 }
 
 .toastError i {

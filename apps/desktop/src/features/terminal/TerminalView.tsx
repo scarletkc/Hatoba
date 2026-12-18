@@ -1,6 +1,6 @@
 import "@xterm/xterm/css/xterm.css";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { Menu, toast, useMenu, type MenuEntry } from "@hatoba/ui";
+import { ContextMenu, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
@@ -145,7 +145,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     : telnet
       ? telnetTarget && `telnet ${formatTelnetTarget(telnetTarget)}`
       : host
-        ? `${host.username}@${host.address}:${host.port}`
+        ? formatTarget(host)
         : tab.target
           ? formatTarget(tab.target)
           : null;
@@ -194,20 +194,22 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       onSelect: () => askAiAbout(tab.id, selection),
     };
     if (context) return [copy, paste, selectAll, { kind: "separator" }, askAi, { kind: "separator" }, clear, find];
+    const reconnect = (label: string): MenuEntry => ({
+      label,
+      icon: "arrow-clockwise",
+      disabled: tab.status === "connecting",
+      onSelect: () => void reconnectSession(tab.id),
+    });
+    const disconnect: MenuEntry = {
+      label: t("terminal.menu.disconnect"),
+      icon: "plugs",
+      disabled: !connected,
+      onSelect: () => void session.disconnect(),
+    };
     if (telnet) {
       return [
-        {
-          label: t("terminal.menu.reconnect"),
-          icon: "arrow-clockwise",
-          disabled: tab.status === "connecting",
-          onSelect: () => void reconnectSession(tab.id),
-        },
-        {
-          label: t("terminal.menu.disconnect"),
-          icon: "plugs",
-          disabled: !connected,
-          onSelect: () => void session.disconnect(),
-        },
+        reconnect(t("terminal.menu.reconnect")),
+        disconnect,
         { kind: "separator" },
         copy,
         paste,
@@ -227,12 +229,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     }
     if (local) {
       return [
-        {
-          label: t("terminal.local.restart"),
-          icon: "arrow-clockwise",
-          disabled: tab.status === "connecting",
-          onSelect: () => void reconnectSession(tab.id),
-        },
+        reconnect(t("terminal.local.restart")),
         { kind: "separator" },
         copy,
         paste,
@@ -244,18 +241,8 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       ];
     }
     return [
-      {
-        label: t("terminal.menu.reconnect"),
-        icon: "arrow-clockwise",
-        disabled: tab.status === "connecting",
-        onSelect: () => void reconnectSession(tab.id),
-      },
-      {
-        label: t("terminal.menu.disconnect"),
-        icon: "plugs",
-        disabled: !connected,
-        onSelect: () => void session.disconnect(),
-      },
+      reconnect(t("terminal.menu.reconnect")),
+      disconnect,
       { kind: "separator" },
       copy,
       paste,
@@ -399,7 +386,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
           }}
         />
       )}
-      {menu.anchor && <Menu anchor={menu.anchor} entries={menuEntries} onClose={menu.close} minWidth={168} />}
+      <ContextMenu menu={menu} entries={menuEntries} />
     </div>
   );
 }

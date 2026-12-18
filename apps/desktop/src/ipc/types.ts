@@ -6,6 +6,7 @@
  */
 import type {
   AppInfo as RustAppInfo,
+  AppMenuEvent,
   AuthBanner,
   AuthPrompt,
   AuthPromptClosed,
@@ -82,5 +83,6 @@ export interface EventMap {
   "window://close-prompt": ClosePromptEvent;
   "app://notification-click": NotificationTarget;
   "tray://update": TrayUpdateEvent;
+  "app-menu://action": AppMenuEvent;
   "cli://activity": CliActivityEvent;
 }

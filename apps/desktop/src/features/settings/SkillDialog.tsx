@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   Button,
   ErrorText,
@@ -15,7 +15,6 @@ import {
   TextField,
   confirm,
 } from "@hatoba/ui";
-import { errorMessage } from "@/app/errors";
 import { formatBytes, useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, SkillDetail, SkillView } from "@/ipc/types";
@@ -37,6 +36,8 @@ import {
   type SkillDraft,
   type SkillFileDraft,
 } from "./skillsLogic";
+import { SkillLoadFailed, SkillRejection } from "./SkillParts";
+import { useLiveLoad } from "./liveLoad";
 import s from "./SkillsSection.module.css";
 
 export function SkillDialog({
@@ -81,14 +82,7 @@ export function SkillDialog({
     }
   };
 
-  useEffect(() => {
-    live.current = true;
-    void load();
-    return () => {
-      live.current = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  useLiveLoad(live, load, [id]);
 
   const problems = validateSkill(draft, takenNames);
   const dirty = !sameDraft(draft, initial);
@@ -166,7 +160,7 @@ export function SkillDialog({
   return (
     <Sheet
       width={720}
-      onClose={busy ? undefined : () => void requestClose()}
+      onClose={saving ? undefined : () => void requestClose()}
       closeOnBackdrop={false}
       footer={
         <>
@@ -188,14 +182,7 @@ export function SkillDialog({
         </StatusLine>
       )}
       {!!loadError && (
-        <div className={s.loadFailed}>
-          <ErrorText className={s.problem}>
-            {t("aiSettings.skills.loadFailed")} {errorMessage(t, loadError)}
-          </ErrorText>
-          <Button size="sm" onClick={() => void load()}>
-            {t("btn.retry")}
-          </Button>
-        </div>
+        <SkillLoadFailed failed={t("aiSettings.skills.loadFailed")} error={loadError} onRetry={() => void load()} />
       )}
 
       {!loading && !loadError && (
@@ -313,12 +300,7 @@ export function SkillDialog({
             </HintText>
           )}
 
-          {rejected && (
-            <ErrorText className={s.problem}>
-              {errorMessage(t, rejected)}
-              {rejected.detail && <div className={cx(s.detail, "selectable")}>{rejected.detail}</div>}
-            </ErrorText>
-          )}
+          {rejected && <SkillRejection error={rejected} />}
         </form>
       )}
     </Sheet>

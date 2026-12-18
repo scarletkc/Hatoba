@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use tauri::AppHandle;
@@ -240,6 +240,19 @@ impl<T> SessionRegistry<T> {
             })
             .collect()
     }
+
+    pub(crate) fn take_all_except(&self, keep: &HashSet<String>) -> Vec<(String, Arc<T>)> {
+        let mut taken = Vec::new();
+        self.sessions.lock_unpoisoned().retain(|id, live| {
+            if keep.contains(id) {
+                return true;
+            }
+            (self.on_remove)(live);
+            taken.push((id.clone(), Arc::clone(live)));
+            false
+        });
+        taken
+    }
 }
 
 #[cfg(test)]
@@ -310,6 +323,26 @@ mod tests {
         assert_eq!(b.0.load(Ordering::Relaxed), 1);
         assert_eq!(c.0.load(Ordering::Relaxed), 1);
         assert!(reg.take_all().is_empty());
+    }
+
+    #[test]
+    fn take_all_except_leaves_the_kept_sessions_untouched() {
+        let reg = SessionRegistry::new(|d: &Dummy| {
+            d.0.fetch_add(1, Ordering::Relaxed);
+        });
+        let a = Arc::new(Dummy(AtomicUsize::new(0)));
+        let b = Arc::new(Dummy(AtomicUsize::new(0)));
+        reg.insert("a".into(), Arc::clone(&a));
+        reg.insert("b".into(), Arc::clone(&b));
+
+        let keep = HashSet::from(["b".to_owned(), "gone".to_owned()]);
+        let taken = reg.take_all_except(&keep);
+        assert_eq!(taken.len(), 1);
+        assert_eq!(taken[0].0, "a");
+        assert_eq!(a.0.load(Ordering::Relaxed), 1);
+        assert_eq!(b.0.load(Ordering::Relaxed), 0);
+        assert!(Arc::ptr_eq(&reg.get("b").unwrap(), &b));
+        assert!(reg.take_all_except(&keep).is_empty());
     }
 
     #[tokio::test]

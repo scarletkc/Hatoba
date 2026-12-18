@@ -14,11 +14,11 @@ export interface ToolOutcome {
 const QUIET_MS = 1000;
 const POLL_MS = 100;
 
-export const NO_TAB = "No terminal tab is attached to this conversation, so terminal tools cannot run.";
-export const DISCONNECTED = "The terminal tab is disconnected. Ask the user to reconnect it, then try again.";
+export const NO_TAB = "No terminal is attached to this conversation, so terminal tools cannot run.";
+export const DISCONNECTED = "The session is disconnected. Ask the user to reconnect it, then try again.";
 
 export function terminalInUse(title: string): string {
-  const other = title ? `another conversation on this tab ("${title}")` : "another conversation on this tab";
+  const other = title ? `another conversation in this session ("${title}")` : "another conversation in this session";
   return `The terminal is in use by ${other}, whose turn typed into it and is still running, so send_input cannot type into it until that turn ends. Commands that need no interaction can still run with run_command. Otherwise tell the user, and try again after that turn ends.`;
 }
 
@@ -152,11 +152,13 @@ export async function sendInput(
   let ending: Ending | null;
   try {
     const data = text + keys.map((key) => keySequence(key, session.term.modes.applicationCursorKeysMode)).join("");
+    if (signal.aborted) return null;
     const untype = onType();
     try {
-      await session.sendInput(data);
+      await session.sendInput(data, signal);
     } catch (e) {
       untype();
+      if (signal.aborted) return null;
       return { status: "error", content: `The input could not be sent: ${toAppError(e).detail}` };
     }
     ending = await waitQuiet(session, watch, waitSeconds, signal, false);
@@ -183,7 +185,7 @@ export async function sendInput(
     case "disconnected":
       return {
         status: "error",
-        content: `The terminal tab disconnected while waiting. Output before that:\n\n${output}`,
+        content: `The session disconnected while waiting. Output before that:\n\n${output}`,
       };
   }
 }

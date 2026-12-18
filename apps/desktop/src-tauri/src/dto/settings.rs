@@ -103,12 +103,23 @@ pub enum Density {
     Compact,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ReduceMotion {
+    System,
+    On,
+    Off,
+}
+
 /// Device-local UI preferences (readable while locked; never synced).
 #[derive(Debug, Clone, Serialize, Deserialize, Type)]
 pub struct LocalPrefs {
     pub language: Language,
     pub appearance: Appearance,
     pub density: Density,
+    /// Movement and resizing in the interface stop; fades stay. `System` follows the system's
+    /// own setting.
+    pub reduce_motion: ReduceMotion,
     /// The interface zoom in percent, one of [`crate::platform::window::ZOOM_STEPS`]. Kept per
     /// device, since the right size depends on the screen.
     pub ui_zoom: u32,
@@ -163,6 +174,8 @@ pub struct LocalPrefs {
     pub local_shell: Option<String>,
     /// The app the system opens each kind of file with while `None`.
     pub sftp_editor: Option<String>,
+    /// The SFTP panel's width in CSS pixels.
+    pub sftp_panel_width: u32,
 }
 
 impl Default for LocalPrefs {
@@ -171,6 +184,7 @@ impl Default for LocalPrefs {
             language: Language::System,
             appearance: Appearance::System,
             density: Density::Regular,
+            reduce_motion: ReduceMotion::System,
             ui_zoom: 100,
             host_probe: true,
             auto_update_check: true,
@@ -198,6 +212,7 @@ impl Default for LocalPrefs {
             close_action: CloseAction::Ask,
             local_shell: None,
             sftp_editor: None,
+            sftp_panel_width: 360,
         }
     }
 }

@@ -40,6 +40,7 @@ import {
   TextArea,
   TextField,
   ToastHost,
+  Tooltip,
   confirm,
   toast,
   useMenu,
@@ -521,6 +522,16 @@ function Overlays() {
         >
           confirm()
         </Button>
+      </Line>
+      <Line label="Tooltip">
+        <IconButton icon="lock-simple" label="Lock" shortcut="Ctrl+Shift+L" />
+        <IconButton icon="sidebar-simple" label="Show Sidebar" shortcut="⌃⌘S" />
+        <IconButton icon="copy" label="Copy" />
+        <Tooltip label={"Synced\nJust now"}>
+          <Button icon="cloud-check" aria-label="Sync">
+            Sync
+          </Button>
+        </Tooltip>
       </Line>
       <Line label="toast">
         <Button onClick={() => toast("Copied localhost:15432")}>Info</Button>

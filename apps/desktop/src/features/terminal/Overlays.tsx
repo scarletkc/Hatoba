@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import { Button, Icon, LinkButton, Spinner, toast, useExitAnimation } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { useT } from "@/i18n";
@@ -61,36 +61,28 @@ export function ErrorCard({
   };
 
   return (
-    <div className={s.scrim}>
-      <div role="alertdialog" aria-labelledby="term-err-title" className={s.card}>
-        <div className={s.cardHead}>
-          <Icon name="plugs" size={20} color="#ff6b61" />
-          <div id="term-err-title" className={s.cardTitle}>
-            {t("terminal.err.title", { name })}
-          </div>
-        </div>
-        <div className={s.cardBody}>
-          {errorMessage(t, err, { host: (host ?? target)?.address, port: (host ?? target)?.port, timeoutSec: 15 })}
-        </div>
-        <div className={s.meta}>{meta}</div>
-        <div className={s.cardActions}>
-          <LinkButton tone="muted" icon="copy" onClick={() => void copyDiagnostics()}>
-            {t("terminal.err.copyDiag")}
-          </LinkButton>
-          <div className={s.grow} />
-          <Button
-            icon="sparkle"
-            onClick={() => onAskAi(diagnosticsText(host ?? target, name, err, at ?? Date.now(), attempts))}
-          >
-            {t("terminal.err.askAi")}
-          </Button>
-          {host && <Button onClick={onEdit}>{t("terminal.err.editHost")}</Button>}
-          <Button variant="primary" icon="arrow-clockwise" onClick={onRetry}>
-            {t("btn.retry")}
-          </Button>
-        </div>
+    <FailureCard icon="plugs" title={t("terminal.err.title", { name })}>
+      <div className={s.cardBody}>
+        {errorMessage(t, err, { host: (host ?? target)?.address, port: (host ?? target)?.port, timeoutSec: 15 })}
       </div>
-    </div>
+      <div className={s.meta}>{meta}</div>
+      <div className={s.cardActions}>
+        <LinkButton tone="muted" icon="copy" onClick={() => void copyDiagnostics()}>
+          {t("terminal.err.copyDiag")}
+        </LinkButton>
+        <div className={s.grow} />
+        <Button
+          icon="sparkle"
+          onClick={() => onAskAi(diagnosticsText(host ?? target, name, err, at ?? Date.now(), attempts))}
+        >
+          {t("terminal.err.askAi")}
+        </Button>
+        {host && <Button onClick={onEdit}>{t("terminal.err.editHost")}</Button>}
+        <Button variant="primary" icon="arrow-clockwise" onClick={onRetry}>
+          {t("btn.retry")}
+        </Button>
+      </div>
+    </FailureCard>
   );
 }
 
@@ -115,57 +107,57 @@ export function TelnetErrorCard({
       ? t("terminal.telnet.refused", { host: where.host ?? "", port: where.port ?? 23 })
       : errorMessage(t, error, where);
   return (
-    <div className={s.scrim}>
-      <div role="alertdialog" aria-labelledby="term-err-title" className={s.card}>
-        <div className={s.cardHead}>
-          <Icon name="plugs" size={20} color="#ff6b61" />
-          <div id="term-err-title" className={s.cardTitle}>
-            {t("terminal.err.title", { name })}
-          </div>
-        </div>
-        <div className={s.cardBody}>{body}</div>
-        <div className={s.cardActions}>
-          <div className={s.grow} />
-          {onEdit && (
-            <button type="button" className={s.darkButton} onClick={onEdit}>
-              {t("terminal.err.editHost")}
-            </button>
-          )}
-          <button type="button" className={s.primaryButton} onClick={onRetry}>
-            <Icon name="arrow-clockwise" size={13} />
-            {t("btn.retry")}
+    <FailureCard icon="plugs" title={t("terminal.err.title", { name })}>
+      <div className={s.cardBody}>{body}</div>
+      <div className={s.cardActions}>
+        <div className={s.grow} />
+        {onEdit && (
+          <button type="button" className={s.darkButton} onClick={onEdit}>
+            {t("terminal.err.editHost")}
           </button>
-        </div>
+        )}
+        <button type="button" className={s.primaryButton} onClick={onRetry}>
+          <Icon name="arrow-clockwise" size={13} />
+          {t("btn.retry")}
+        </button>
       </div>
-    </div>
+    </FailureCard>
   );
 }
 
 export function LocalErrorCard({ name, error, onRetry }: { name: string; error: AppError | null; onRetry(): void }) {
   const t = useT();
   return (
+    <FailureCard icon="terminal-window" title={t("terminal.local.startFailed", { shell: name })}>
+      {/* What the system said, as it said it: why a program does not start is rarely worth a translation. */}
+      <div className={s.cardBody}>
+        {!error
+          ? ""
+          : error.code === "not_found"
+            ? t("terminal.local.shellGone")
+            : error.detail || errorMessage(t, error)}
+      </div>
+      <div className={s.cardActions}>
+        <div className={s.grow} />
+        <Button variant="primary" icon="arrow-clockwise" onClick={onRetry}>
+          {t("btn.retry")}
+        </Button>
+      </div>
+    </FailureCard>
+  );
+}
+
+function FailureCard({ icon, title, children }: { icon: string; title: string; children: ReactNode }) {
+  return (
     <div className={s.scrim}>
       <div role="alertdialog" aria-labelledby="term-err-title" className={s.card}>
         <div className={s.cardHead}>
-          <Icon name="terminal-window" size={20} color="#ff6b61" />
+          <Icon name={icon} size={20} color="#ff6b61" />
           <div id="term-err-title" className={s.cardTitle}>
-            {t("terminal.local.startFailed", { shell: name })}
+            {title}
           </div>
         </div>
-        {/* What the system said, as it said it: why a program does not start is rarely worth a translation. */}
-        <div className={s.cardBody}>
-          {!error
-            ? ""
-            : error.code === "not_found"
-              ? t("terminal.local.shellGone")
-              : error.detail || errorMessage(t, error)}
-        </div>
-        <div className={s.cardActions}>
-          <div className={s.grow} />
-          <Button variant="primary" icon="arrow-clockwise" onClick={onRetry}>
-            {t("btn.retry")}
-          </Button>
-        </div>
+        {children}
       </div>
     </div>
   );

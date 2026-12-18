@@ -13,6 +13,7 @@ import { detectLocale, setLocale, type Locale } from "@/i18n";
 import type { HostDraft } from "@/lib/hostDraft";
 import { setWindowTheme } from "@/lib/native";
 import { applyZoom } from "@/lib/zoom";
+import { DEFAULT_PREFS } from "./defaultPrefs";
 
 export type Page =
   | { kind: "hosts"; group: string | null }
@@ -40,38 +41,7 @@ export type Phase = "boot" | "onboarding" | "locked" | "unlocked";
 export type SettingsTab = "general" | "appearance" | "terminal" | "proxies" | "security" | "ai" | "about";
 export type SettingsSection = "memory";
 
-export const DEFAULT_PREFS: LocalPrefs = {
-  language: "system",
-  appearance: "system",
-  density: "regular",
-  ui_zoom: 100,
-  host_probe: true,
-  auto_update_check: true,
-  ai_permission_mode: "manual",
-  ai_bypass_confirmed: false,
-  ai_notifications: true,
-  ai_panel_open: false,
-  ai_panel_width: 380,
-  sidebar_width: 200,
-  sidebar_collapsed: false,
-  default_proxy_id: null,
-  app_proxy_id: null,
-  auto_lock_minutes: 15,
-  lock_on_sleep: true,
-  lock_disconnects_sessions: false,
-  clipboard_clear_secs: 90,
-  hosts_view: "list",
-  hosts_sort: "recent",
-  hosts_stats: false,
-  dashboard_hidden_columns: [],
-  dashboard_interval_secs: 3,
-  dashboard_cpu_alert: 90,
-  dashboard_mem_alert: 90,
-  dashboard_disk_alert: 90,
-  close_action: "ask",
-  local_shell: null,
-  sftp_editor: null,
-};
+export { DEFAULT_PREFS };
 
 interface AppState {
   phase: Phase;
@@ -92,7 +62,8 @@ interface AppState {
   syncTick: number;
 
   navigate(page: Page): void;
-  setPrefs(prefs: LocalPrefs): Promise<void>;
+  setPrefs(prefs: LocalPrefs, opts?: { rollback?: boolean }): Promise<void>;
+  reconcilePrefs(patch: Partial<LocalPrefs>): void;
   setZoom(percent: number): Promise<ZoomView>;
   refreshVault(): Promise<VaultStatus>;
   setSync(status: SyncStatus): void;
@@ -104,6 +75,34 @@ interface AppState {
 }
 
 let vaultReads = 0;
+let prefsSeq = 0;
+let prefsInFlight = 0;
+let committedPrefs: LocalPrefs | null = null;
+let reconciledPatch: Partial<LocalPrefs> = {};
+let lastPrefsSave: Promise<unknown> = Promise.resolve();
+let zoomSeq = 0;
+let pendingZoomTarget: number | null = null;
+
+/** Settles once the last prefs save has, whether or not it failed. */
+export function prefsSaved(): Promise<void> {
+  return lastPrefsSave.then(
+    () => {},
+    () => {},
+  );
+}
+
+/** The zoom level currently requested (including an in-flight `window_zoom`), or the applied zoom. */
+export function currentZoomTarget(): number {
+  return pendingZoomTarget ?? useApp.getState().zoom.zoom;
+}
+
+/** Applies a backend-pushed `window://zoom` update and keeps the pending target in sync. */
+export function applyExternalZoom(zoom: ZoomView) {
+  zoomSeq++;
+  pendingZoomTarget = null;
+  useApp.setState({ zoom });
+  applyZoom(zoom.zoom);
+}
 
 export const useApp = create<AppState>((set, get) => ({
   phase: "boot",
@@ -131,17 +130,70 @@ export const useApp = create<AppState>((set, get) => ({
   syncTick: 0,
 
   navigate: (page) => set({ page }),
-  setPrefs: async (prefs) => {
+  setPrefs: async (prefs, opts) => {
+    const rollback = opts?.rollback ?? true;
+    if (prefsInFlight === 0) {
+      committedPrefs = get().prefs;
+      reconciledPatch = {};
+    }
+    const mine = ++prefsSeq;
+    prefsInFlight++;
     set({ prefs });
     applyPrefs(prefs);
-    await api.prefs_save(prefs);
+    const save = api.prefs_save(prefs);
+    lastPrefsSave = save;
+    try {
+      await save;
+      committedPrefs = { ...prefs, ...reconciledPatch };
+    } catch (e) {
+      if (rollback && mine === prefsSeq && committedPrefs) {
+        set({ prefs: committedPrefs });
+        applyPrefs(committedPrefs);
+      }
+      throw e;
+    } finally {
+      prefsInFlight--;
+      if (prefsInFlight === 0) {
+        committedPrefs = null;
+        reconciledPatch = {};
+      }
+    }
+  },
+  reconcilePrefs: (patch) => {
+    const next = { ...get().prefs, ...patch };
+    set({ prefs: next });
+    applyPrefs(next);
+    if (prefsInFlight > 0) {
+      reconciledPatch = { ...reconciledPatch, ...patch };
+      if (committedPrefs) committedPrefs = { ...committedPrefs, ...patch };
+      // A prefs_save in flight carried pre-deletion values and may overwrite disk after the backend
+      // cleared them. Saves run in call order, so once the last one settles, whether it failed or not,
+      // re-persist the reconciled prefs, without rolling back.
+      const mine = prefsSeq;
+      const persist = () => {
+        if (mine !== prefsSeq) return;
+        void api.prefs_save(get().prefs).catch(() => {});
+      };
+      void lastPrefsSave.then(persist, persist);
+    }
   },
   setZoom: async (percent) => {
-    const zoom = await api.window_zoom(percent);
-    set({ zoom });
-    applyZoom(zoom.zoom);
-    if (zoom.zoom !== get().prefs.ui_zoom) await get().setPrefs({ ...get().prefs, ui_zoom: zoom.zoom });
-    return zoom;
+    const mine = ++zoomSeq;
+    pendingZoomTarget = percent;
+    try {
+      const zoom = await api.window_zoom(percent);
+      if (mine !== zoomSeq) return get().zoom;
+      pendingZoomTarget = null;
+      set({ zoom });
+      applyZoom(zoom.zoom);
+      // The window already shows this zoom, so a failed save keeps it rather than rolling the pref back.
+      if (zoom.zoom !== get().prefs.ui_zoom)
+        await get().setPrefs({ ...get().prefs, ui_zoom: zoom.zoom }, { rollback: false });
+      return zoom;
+    } catch (e) {
+      if (mine === zoomSeq) pendingZoomTarget = null;
+      throw e;
+    }
   },
   refreshVault: async () => {
     // Status reads run off the main thread and can finish out of order; keep the latest one asked for.
@@ -166,7 +218,9 @@ export function resolveLocale(prefs: LocalPrefs): Locale {
   return prefs.language === "system" ? detectLocale() : prefs.language;
 }
 
-const darkQuery = typeof window !== "undefined" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const hasMatchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function";
+const darkQuery = hasMatchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const reducedMotionQuery = hasMatchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
 
 export function applyPrefs(prefs: LocalPrefs) {
   const root = document.documentElement;
@@ -182,10 +236,16 @@ export function applyPrefs(prefs: LocalPrefs) {
   // Mica follows the window's theme, not the page's: a dark page on a light system would sit on light Mica.
   if (root.dataset.material === "mica") void setWindowTheme(prefs.appearance === "system" ? null : theme);
   root.dataset.density = prefs.density;
+  // The styles read this attribute, not the media query, which a setting can't turn off.
+  const reduceMotion =
+    prefs.reduce_motion === "on" || (prefs.reduce_motion === "system" && !!reducedMotionQuery?.matches);
+  if (reduceMotion) root.dataset.motion = "reduce";
+  else delete root.dataset.motion;
   setLocale(resolveLocale(prefs));
 }
 
-darkQuery?.addEventListener("change", () => applyPrefs(useApp.getState().prefs));
+for (const query of [darkQuery, reducedMotionQuery])
+  query?.addEventListener("change", () => applyPrefs(useApp.getState().prefs));
 
 export function isDarkTheme(): boolean {
   return document.documentElement.dataset.theme === "dark";

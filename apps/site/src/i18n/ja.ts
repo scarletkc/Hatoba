@@ -123,6 +123,10 @@ export const ja: Messages = {
     },
     size: (megabytes) => `${megabytes} MB`,
     install: "インストール方法",
+    store: "Microsoft Store",
+    storeBody:
+      "Microsoft Store からもインストールできます。その後はインストーラーの場合と同じく、Hatoba が自分で更新します。",
+    storeBadge: "Microsoft Store からダウンロード",
     packageManager: "パッケージマネージャー",
     packages: {
       winget:

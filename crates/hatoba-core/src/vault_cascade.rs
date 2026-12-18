@@ -7,7 +7,7 @@ use zeroize::Zeroize;
 use crate::error::{Error, Result};
 use crate::model::{HostAuth, Item};
 use crate::store::{ItemRow, StoreOps};
-use crate::vault::{Vault, next_updated_at, seal_item};
+use crate::vault::{Vault, next_updated_at, seal_item, validate_item_id};
 
 impl Vault {
     pub fn delete_host(&mut self, id: &str) -> Result<()> {
@@ -51,22 +51,13 @@ impl Vault {
 
     pub fn delete_group(&mut self, id: &str) -> Result<()> {
         self.live(id, Item::as_group)?;
-        let hosts = self
-            .hosts()
-            .into_iter()
-            .filter(|(_, host)| host.group_id.as_deref() == Some(id))
-            .map(|(host_id, mut host)| {
-                host.group_id = None;
-                (host_id, Item::Host(host))
-            });
-        let telnet_hosts = self
-            .telnet_hosts()
-            .into_iter()
-            .filter(|(_, host)| host.group_id.as_deref() == Some(id))
-            .map(|(host_id, mut host)| {
-                host.group_id = None;
-                (host_id, Item::TelnetHost(host))
-            });
+        let hosts = out_of_group(self.hosts(), id, |host| &mut host.group_id, Item::Host);
+        let telnet_hosts = out_of_group(
+            self.telnet_hosts(),
+            id,
+            |host| &mut host.group_id,
+            Item::TelnetHost,
+        );
         let children = self
             .groups()
             .into_iter()
@@ -93,7 +84,7 @@ impl Vault {
         self.commit_cascade(puts, &[id.to_owned()])
     }
 
-    fn live<T>(&self, id: &str, pick: impl Fn(&Item) -> Option<&T>) -> Result<()> {
+    pub(crate) fn live<T>(&self, id: &str, pick: impl Fn(&Item) -> Option<&T>) -> Result<()> {
         if !self.is_unlocked() {
             return Err(Error::Locked);
         }
@@ -103,10 +94,32 @@ impl Vault {
             .ok_or_else(|| Error::ItemNotFound(id.to_owned()))
     }
 
+    /// Writes every `(id, item)` pair in one store transaction, updating the in-memory item map
+    /// only after commit so a failure leaves the vault untouched.
+    pub fn put_batch(&mut self, puts: Vec<(String, Item)>) -> Result<()> {
+        for (id, item) in &puts {
+            validate_item_id(id, item)?;
+        }
+        if puts.is_empty() {
+            return Ok(());
+        }
+        self.commit_cascade(puts, &[])
+    }
+
     pub(crate) fn commit_cascade(
+        &mut self,
+        puts: Vec<(String, Item)>,
+        deletes: &[String],
+    ) -> Result<()> {
+        self.commit(puts, deletes, false)
+    }
+
+    /// One of `deletes` that is gone already fails the commit, unless `skip_gone`.
+    pub(crate) fn commit(
         &mut self,
         mut puts: Vec<(String, Item)>,
         deletes: &[String],
+        skip_gone: bool,
     ) -> Result<()> {
         let now = self.clock.now_ms();
         let Self {
@@ -129,10 +142,12 @@ impl Vault {
                 ))?;
             }
             for id in deletes {
-                let row = tx
-                    .item_row(id)?
-                    .filter(|r| !r.deleted)
-                    .ok_or_else(|| Error::ItemNotFound(id.clone()))?;
+                let Some(row) = tx.item_row(id)?.filter(|r| !r.deleted) else {
+                    if skip_gone {
+                        continue;
+                    }
+                    return Err(Error::ItemNotFound(id.clone()));
+                };
                 tx.upsert_item_row(&ItemRow::tombstone(
                     id.clone(),
                     row.revision,
@@ -141,7 +156,8 @@ impl Vault {
             }
             Ok(())
         })?;
-        for (id, item) in puts {
+        for (id, mut item) in puts {
+            item.strip_message_data();
             if let Some(mut old) = unlocked.items.insert(id, item) {
                 old.zeroize();
             }
@@ -153,6 +169,26 @@ impl Vault {
         }
         Ok(())
     }
+}
+
+/// The items of `list` that are in group `group`, taken out of it.
+fn out_of_group<'a, T>(
+    list: Vec<(String, T)>,
+    group: &'a str,
+    group_id: fn(&mut T) -> &mut Option<String>,
+    item: fn(T) -> Item,
+) -> impl Iterator<Item = (String, Item)> + 'a
+where
+    T: 'a,
+{
+    list.into_iter().filter_map(move |(id, mut member)| {
+        let member_group = group_id(&mut member);
+        if member_group.as_deref() != Some(group) {
+            return None;
+        }
+        *member_group = None;
+        Some((id, item(member)))
+    })
 }
 
 #[cfg(test)]

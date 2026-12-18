@@ -37,8 +37,8 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-md);
-  background: var(--accenttint);
-  color: var(--accent);
+  background: var(--fill);
+  color: var(--fg2);
   font-size: var(--icon-16);
 }
 

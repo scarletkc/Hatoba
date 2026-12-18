@@ -13,7 +13,7 @@ import { formatBytes, formatMessageTime, useT, type MessageKey } from "@/i18n";
 import { isTelnetHost, type AnyHostView, type GroupView, type HostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { OsIcon } from "@/lib/OsIcon";
-import { formatTelnetTarget } from "@/session/quickConnect";
+import { formatTarget, formatTelnetTarget } from "@/session/quickConnect";
 import { dashboardSwitch, retryHost } from "./actions";
 import {
   COLUMN_GAP,
@@ -58,6 +58,18 @@ export interface View {
   onContext(e: MouseEvent, host: AnyHostView): void;
 }
 
+/** What makes a card or a row one of the list's options. */
+function optionProps(view: View, host: AnyHostView, selected: boolean) {
+  return {
+    role: "option",
+    "aria-selected": selected,
+    "data-id": host.id,
+    onClick: (e: MouseEvent) => view.onSelect(e, host.id),
+    onDoubleClick: () => view.onConnect(host.id),
+    onContextMenu: (e: MouseEvent) => view.onContext(e, host),
+  } as const;
+}
+
 export interface ListState {
   dot: string;
   last: string;
@@ -72,7 +84,7 @@ function RetryIcon({ host, readout, t }: { host: AnyHostView; readout: HostReado
   if (!canRetry(readout)) return null;
   return (
     <span className={s.actions} onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-      <IconButton icon="arrow-clockwise" label={t("btn.retry")} onClick={() => retryHost(host.id)} />
+      <IconButton small icon="arrow-clockwise" label={t("btn.retry")} onClick={() => retryHost(host.id)} />
     </span>
   );
 }
@@ -271,22 +283,25 @@ function StaleLines({
   );
 }
 
+/** `quiet` is for a host that never has readings: no icon, so its card doesn't look like one that needs the user. */
 function CardState({
   icon,
   title,
   detail,
   tone,
   action,
+  quiet,
 }: {
-  icon: string | null;
+  icon?: string | null;
   title: string;
   detail?: string | null;
   tone: string;
   action?: ReactNode;
+  quiet?: boolean;
 }) {
   return (
     <div className={s.state}>
-      {icon ? <Icon name={icon} className={cx(s.stateIcon, s[tone])} /> : <Spinner size={16} />}
+      {quiet ? null : icon ? <Icon name={icon} className={cx(s.stateIcon, s[tone])} /> : <Spinner size={16} />}
       <div className={cx(s.stateTitle, s[tone])} title={title}>
         {title}
       </div>
@@ -329,18 +344,16 @@ export const HostCard = memo(function HostCard({
   const telnet = isTelnetHost(host);
   const read = stats && !leftOut && !telnet;
   const reading = read ? latestReading(readout) : undefined;
-  const target = telnet
-    ? `telnet ${formatTelnetTarget(host)}`
-    : `${host.username ? `${host.username}@` : ""}${host.address}:${host.port}`;
+  const target = telnet ? `telnet ${formatTelnetTarget(host)}` : formatTarget(host);
   const body = () => {
-    if (telnet) return <CardState icon="network" title={t("hosts.telnet.noStats")} tone="dim" />;
+    if (telnet) return <CardState title={t("hosts.telnet.noStats")} tone="dim" quiet />;
     if (leftOut) {
       const include = dashboardSwitch(host, view.groups);
       return (
         <CardState
-          icon="eye-slash"
           title={t("dashboard.leftOutBadge")}
           tone="dim"
+          quiet
           action={<CardLink label={t(include.key)} onClick={include.run} />}
         />
       );
@@ -363,18 +376,13 @@ export const HostCard = memo(function HostCard({
     const retry = canRetry(readout) ? (
       <CardLink label={t("btn.retry")} onClick={() => retryHost(host.id)} />
     ) : undefined;
-    return <CardState {...status} action={retry} />;
+    return <CardState {...status} action={retry} quiet={readout?.phase === "unsupported"} />;
   };
   return (
     <Card
       interactive
-      role="option"
-      aria-selected={selected}
-      data-id={host.id}
+      {...optionProps(view, host, selected)}
       className={cx(s.card, selected && s.cardSel, stats && (leftOut || telnet) && s.cardLeftOut)}
-      onClick={(e) => view.onSelect(e, host.id)}
-      onDoubleClick={() => view.onConnect(host.id)}
-      onContextMenu={(e) => view.onContext(e, host)}
     >
       <div className={s.cardHead}>
         {telnet ? (
@@ -489,8 +497,15 @@ export const StatsRow = memo(function StatsRow({
   const { t, alerts } = view;
   const telnet = isTelnetHost(host);
   const reading = leftOut || telnet ? undefined : latestReading(readout);
+  // Without readings the status, with its reason, takes the place of the values. Beside readings it is the state
+  // alone, so the column stays narrow, and the reason and the last reading's time are in its tooltip.
+  const wide = !reading && columns[0] === "status";
+  // With the status column off: empty cells for a host that never has readings, a dash for a value not read this time.
+  const never = telnet || !!leftOut || readout?.phase === "unsupported";
   const status = statusLine(t, readout, readAt);
+  const word = readout?.phase === "reading" ? t("dashboard.state.reading") : statusParts(t, readout).title;
   const cell = (c: DashboardColumn) => {
+    if (c !== "status" && never) return null;
     switch (c) {
       case "status":
         if (telnet) return <Chip>{t("hosts.telnet")}</Chip>;
@@ -498,7 +513,7 @@ export const StatsRow = memo(function StatsRow({
         return (
           <span className={s.cellStatus}>
             <span className={cx(s.statusText, s[status.tone])} title={status.full}>
-              {status.full}
+              {wide ? status.full : word}
             </span>
             <RetryIcon host={host} readout={readout} t={t} />
           </span>
@@ -525,16 +540,10 @@ export const StatsRow = memo(function StatsRow({
         );
       }
       case "network":
-        return reading && hasRates(reading) ? (
-          <span className={s.mono}>
-            <Rates reading={reading} />
-          </span>
-        ) : (
-          <NoValue />
-        );
+        return reading && hasRates(reading) ? <Rates reading={reading} /> : <NoValue />;
       case "load": {
         const load = reading && formatLoad(reading.load);
-        return load ? <span className={s.mono}>{load}</span> : <NoValue />;
+        return load ? <span>{load}</span> : <NoValue />;
       }
       case "uptime":
         return reading?.uptime_secs != null ? <span>{formatUptime(t.locale, reading.uptime_secs)}</span> : <NoValue />;
@@ -542,14 +551,9 @@ export const StatsRow = memo(function StatsRow({
   };
   return (
     <div
-      role="option"
-      aria-selected={selected}
-      data-id={host.id}
+      {...optionProps(view, host, selected)}
       className={cx(s.row, s.grid, selected && s.rowSel, (leftOut || telnet) && s.cardLeftOut, readAt && s.staleRow)}
       style={gridOf(columns)}
-      onClick={(e) => view.onSelect(e, host.id)}
-      onDoubleClick={() => view.onConnect(host.id)}
-      onContextMenu={(e) => view.onContext(e, host)}
     >
       <span className={s.rowName}>
         {telnet ? (
@@ -560,11 +564,17 @@ export const StatsRow = memo(function StatsRow({
         <span className={s.name}>{host.name}</span>
         {host.favorite && <Icon name="star" fill className={s.fav} />}
       </span>
-      {columns.map((c) => (
-        <span key={c} className={cx(s.cell, c !== "status" && s.valueCell)}>
-          {cell(c)}
+      {wide ? (
+        <span className={s.cell} style={{ gridColumn: `span ${columns.length}` }}>
+          {cell("status")}
         </span>
-      ))}
+      ) : (
+        columns.map((c) => (
+          <span key={c} className={cx(s.cell, c !== "status" && s.valueCell)}>
+            {cell(c)}
+          </span>
+        ))
+      )}
       <span className={s.action}>
         <ConnectButton
           id={host.id}

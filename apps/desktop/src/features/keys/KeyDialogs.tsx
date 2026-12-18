@@ -3,12 +3,10 @@ import {
   Button,
   Dialog,
   ErrorText,
-  FooterSpacer,
+  FormSheet,
   HintText,
   PopupSelect,
   Segmented,
-  Sheet,
-  SheetHeader,
   TextArea,
   TextField,
   toast,
@@ -96,92 +94,72 @@ export function ImportKeyDialog({ onClose, onDone }: { onClose: () => void; onDo
     }
   };
 
-  const formId = useId();
   return (
-    <Sheet
+    <FormSheet
       width={480}
-      onClose={busy ? undefined : onClose}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={formId} busy={busy}>
-            {t("keys.import.action")}
-          </Button>
-        </>
-      }
+      busy={busy}
+      title={t("keys.import.title")}
+      subtitle={t("keys.import.body")}
+      submitLabel={t("keys.import.action")}
+      className={s.form}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <SheetHeader title={t("keys.import.title")} subtitle={t("keys.import.body")} />
-      <form
-        id={formId}
-        className={s.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
+      <Field label={t("keys.field.name")} htmlFor={nameId} error={error?.field === "name" ? error.message : undefined}>
+        <TextField
+          id={nameId}
+          value={name}
+          invalid={error?.field === "name"}
+          placeholder={t("keys.field.namePlaceholder")}
+          onChange={(e) => setName(e.target.value)}
+          autoFocus
+        />
+      </Field>
+      <Field label={t("keys.import.source")} error={error?.field === "source" ? error.message : undefined}>
+        <Segmented
+          ariaLabel={t("keys.import.source")}
+          value={source}
+          onChange={setSource}
+          options={[
+            { value: "file", label: t("keys.import.file"), icon: "file" },
+            { value: "paste", label: t("keys.import.paste"), icon: "clipboard-text" },
+          ]}
+        />
+        {source === "file" ? (
+          <div className={s.filePick}>
+            <Button size="sm" icon="folder-open" onClick={() => void choose()}>
+              {t("keys.import.chooseFile")}
+            </Button>
+            <span className={file ? s.fileName : s.fileNone} title={file?.label}>
+              {file ? file.label : t("keys.import.noFile")}
+            </span>
+          </div>
+        ) : (
+          <TextArea
+            className={s.paste}
+            value={text}
+            rows={5}
+            placeholder={t("keys.import.pastePlaceholder")}
+            aria-label={t("keys.import.paste")}
+            onChange={(e) => setText(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field
+        label={t("keys.field.passphraseOpt")}
+        htmlFor={passId}
+        error={error?.field === "passphrase" ? error.message : undefined}
       >
-        <Field
-          label={t("keys.field.name")}
-          htmlFor={nameId}
-          error={error?.field === "name" ? error.message : undefined}
-        >
-          <TextField
-            id={nameId}
-            value={name}
-            invalid={error?.field === "name"}
-            placeholder={t("keys.field.namePlaceholder")}
-            onChange={(e) => setName(e.target.value)}
-            autoFocus
-          />
-        </Field>
-        <Field label={t("keys.import.source")} error={error?.field === "source" ? error.message : undefined}>
-          <Segmented
-            ariaLabel={t("keys.import.source")}
-            value={source}
-            onChange={setSource}
-            options={[
-              { value: "file", label: t("keys.import.file"), icon: "file" },
-              { value: "paste", label: t("keys.import.paste"), icon: "clipboard-text" },
-            ]}
-          />
-          {source === "file" ? (
-            <div className={s.filePick}>
-              <Button size="sm" icon="folder-open" onClick={() => void choose()}>
-                {t("keys.import.chooseFile")}
-              </Button>
-              <span className={file ? s.fileName : s.fileNone} title={file?.label}>
-                {file ? file.label : t("keys.import.noFile")}
-              </span>
-            </div>
-          ) : (
-            <TextArea
-              className={s.paste}
-              value={text}
-              rows={5}
-              placeholder={t("keys.import.pastePlaceholder")}
-              aria-label={t("keys.import.paste")}
-              onChange={(e) => setText(e.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label={t("keys.field.passphraseOpt")}
-          htmlFor={passId}
-          error={error?.field === "passphrase" ? error.message : undefined}
-        >
-          <TextField
-            id={passId}
-            ref={passRef}
-            secret
-            value={passphrase}
-            invalid={error?.field === "passphrase"}
-            onChange={(e) => setPassphrase(e.target.value)}
-          />
-        </Field>
-      </form>
-    </Sheet>
+        <TextField
+          id={passId}
+          ref={passRef}
+          secret
+          value={passphrase}
+          invalid={error?.field === "passphrase"}
+          onChange={(e) => setPassphrase(e.target.value)}
+        />
+      </Field>
+    </FormSheet>
   );
 }
 
@@ -197,7 +175,6 @@ export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; on
   const commentId = useId();
   const passId = useId();
   const confirmId = useId();
-  const formId = useId();
   const [name, setName] = useState(() => `hatoba-${formatDate(Date.now())}`);
   const [algorithm, setAlgorithm] = useState<GenerateAlgorithm>("ed25519");
   const [comment, setComment] = useState("user@hatoba");
@@ -229,84 +206,68 @@ export function GenerateKeyDialog({ onClose, onDone }: { onClose: () => void; on
   };
 
   return (
-    <Sheet
+    <FormSheet
       width={480}
-      onClose={busy ? undefined : onClose}
-      footer={
-        <>
-          <FooterSpacer />
-          <Button onClick={onClose} disabled={busy}>
-            {t("btn.cancel")}
-          </Button>
-          <Button variant="primary" type="submit" form={formId} busy={busy}>
-            {t("keys.generate.action")}
-          </Button>
-        </>
-      }
+      busy={busy}
+      title={t("keys.generate.title")}
+      submitLabel={t("keys.generate.action")}
+      className={s.form}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <SheetHeader title={t("keys.generate.title")} />
-      <form
-        id={formId}
-        className={s.form}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
+      <Field label={t("keys.field.name")} htmlFor={nameId} error={nameError}>
+        <TextField
+          id={nameId}
+          value={name}
+          invalid={!!nameError}
+          disabled={busy}
+          onChange={(e) => {
+            setName(e.target.value);
+            setNameError(null);
+          }}
+          autoFocus
+        />
+      </Field>
+      <Field label={t("keys.generate.type")} hint={t(GENERATE_HINTS[algorithm])}>
+        <Segmented
+          ariaLabel={t("keys.generate.type")}
+          value={algorithm}
+          onChange={setAlgorithm}
+          options={[
+            { value: "ed25519", label: t("keys.generate.typeEd25519") },
+            { value: "rsa", label: t("keys.generate.typeRsa") },
+            { value: "mldsa44_ed25519", label: t("keys.generate.typeMldsa44Ed25519") },
+          ]}
+        />
+      </Field>
+      <Field label={t("keys.generate.comment")} htmlFor={commentId}>
+        <TextField id={commentId} mono value={comment} disabled={busy} onChange={(e) => setComment(e.target.value)} />
+      </Field>
+      <Field label={t("keys.field.passphraseOpt")} htmlFor={passId}>
+        <TextField
+          id={passId}
+          secret
+          value={passphrase}
+          disabled={busy}
+          onChange={(e) => setPassphrase(e.target.value)}
+        />
+      </Field>
+      <Field
+        label={t("keys.generate.confirmPassphrase")}
+        htmlFor={confirmId}
+        error={mismatch ? t("keys.generate.mismatch") : undefined}
       >
-        <Field label={t("keys.field.name")} htmlFor={nameId} error={nameError}>
-          <TextField
-            id={nameId}
-            value={name}
-            invalid={!!nameError}
-            disabled={busy}
-            onChange={(e) => {
-              setName(e.target.value);
-              setNameError(null);
-            }}
-            autoFocus
-          />
-        </Field>
-        <Field label={t("keys.generate.type")} hint={t(GENERATE_HINTS[algorithm])}>
-          <Segmented
-            ariaLabel={t("keys.generate.type")}
-            value={algorithm}
-            onChange={setAlgorithm}
-            options={[
-              { value: "ed25519", label: t("keys.generate.typeEd25519") },
-              { value: "rsa", label: t("keys.generate.typeRsa") },
-              { value: "mldsa44_ed25519", label: t("keys.generate.typeMldsa44Ed25519") },
-            ]}
-          />
-        </Field>
-        <Field label={t("keys.generate.comment")} htmlFor={commentId}>
-          <TextField id={commentId} mono value={comment} disabled={busy} onChange={(e) => setComment(e.target.value)} />
-        </Field>
-        <Field label={t("keys.field.passphraseOpt")} htmlFor={passId}>
-          <TextField
-            id={passId}
-            secret
-            value={passphrase}
-            disabled={busy}
-            onChange={(e) => setPassphrase(e.target.value)}
-          />
-        </Field>
-        <Field
-          label={t("keys.generate.confirmPassphrase")}
-          htmlFor={confirmId}
-          error={mismatch ? t("keys.generate.mismatch") : undefined}
-        >
-          <TextField
-            id={confirmId}
-            secret
-            value={confirmation}
-            invalid={mismatch}
-            disabled={busy}
-            onChange={(e) => setConfirmation(e.target.value)}
-          />
-        </Field>
-        {error && <ErrorText>{error}</ErrorText>}
-      </form>
-    </Sheet>
+        <TextField
+          id={confirmId}
+          secret
+          value={confirmation}
+          invalid={mismatch}
+          disabled={busy}
+          onChange={(e) => setConfirmation(e.target.value)}
+        />
+      </Field>
+      {error && <ErrorText>{error}</ErrorText>}
+    </FormSheet>
   );
 }
 

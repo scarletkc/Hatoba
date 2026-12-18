@@ -24,7 +24,7 @@ use crate::sync::backend::{
 use crate::sync::conflict::{DEFAULT_CONFLICT_SUFFIX, Decision, Side, conflict_copy, decide};
 use crate::sync::{CancelToken, SharedVault, lock_vault};
 use crate::vault::{Vault, decode_envelope, seal_item};
-use crate::vault_sync::RefreshSummary;
+use crate::vault_sync::{RefreshSummary, SyncTouched};
 
 pub const PULL_PAGE_SIZE: u32 = 500;
 const MAX_PUSH_ATTEMPTS: u8 = 2;
@@ -194,8 +194,9 @@ pub(crate) async fn sync_round_into(
         if !v.is_unlocked() {
             return Err(Error::Locked);
         }
+        let pending = v.try_pending_count()?;
         v.record_sync_completed()?;
-        report.pending_after = v.pending_count();
+        report.pending_after = pending;
         Ok(())
     })?;
     tracing::debug!(
@@ -219,7 +220,7 @@ async fn pull_all(
     let cancel = &options.cancel;
     let mut pulled_changes = false;
     loop {
-        let since = with_vault(vault, cancel, |v| Ok(v.sync_cursor()))?;
+        let since = with_vault(vault, cancel, |v| v.sync_cursor())?;
         let page = cancel.guard(backend.pull(since, PULL_PAGE_SIZE)).await?;
         let has_more = page.has_more;
         let next = page.next_since;
@@ -267,7 +268,7 @@ pub(crate) async fn find_remote_item(
 
 #[derive(Default)]
 struct Batch {
-    touched: Vec<String>,
+    touched: Vec<SyncTouched>,
     pulled: u32,
     conflicts: u32,
     max_seq: u64,
@@ -336,9 +337,28 @@ pub(crate) fn remote_row(remote: &RemoteItem) -> ItemRow {
     }
 }
 
-fn adopt(tx: &StoreTx<'_>, remote: &RemoteItem, batch: &mut Batch) -> Result<Disposition> {
-    tx.upsert_item_row(&remote_row(remote))?;
-    batch.touched.push(remote.id.clone());
+fn touched_from(row: ItemRow, decoded: Option<Item>) -> SyncTouched {
+    match decoded {
+        Some(item) if !row.deleted => SyncTouched::Decoded {
+            id: row.id,
+            item: Box::new(item),
+        },
+        _ => SyncTouched::Row {
+            id: row.id,
+            envelope: row.envelope,
+        },
+    }
+}
+
+fn adopt(
+    tx: &StoreTx<'_>,
+    remote: &RemoteItem,
+    decoded: Option<Item>,
+    batch: &mut Batch,
+) -> Result<Disposition> {
+    let row = remote_row(remote);
+    tx.upsert_item_row(&row)?;
+    batch.touched.push(touched_from(row, decoded));
     batch.pulled += 1;
     Ok(Disposition::Adopted)
 }
@@ -358,14 +378,14 @@ fn apply_remote(
     batch: &mut Batch,
 ) -> Result<Disposition> {
     let Some(local) = tx.item_row(&remote.id)? else {
-        return adopt(tx, remote, batch);
+        return adopt(tx, remote, None, batch);
     };
 
     if !local.dirty {
         if remote.revision <= local.revision {
             return Ok(Disposition::UpToDate);
         }
-        return adopt(tx, remote, batch);
+        return adopt(tx, remote, None, batch);
     }
 
     if remote.revision <= local.revision {
@@ -380,7 +400,7 @@ fn apply_remote(
     // a deletion of a version this remote held. A tombstone still at revision 1 was uploaded as
     // one, perhaps by a device that never saw the copy, so it is left to the conflict rules.
     if remote.deleted && remote.revision > 1 && !local.deleted && tx.is_requeued(&remote.id)? {
-        return adopt(tx, remote, batch);
+        return adopt(tx, remote, None, batch);
     }
     resolve_conflict(tx, key, now, suffix, &local, remote, batch)
 }
@@ -420,7 +440,7 @@ fn resolve_conflict(
                     item_id = id,
                     "local item could not be decrypted; taking remote version"
                 );
-                return adopt(tx, remote, batch);
+                return adopt(tx, remote, remote_item, batch);
             }
         },
         None => None,
@@ -456,8 +476,9 @@ fn resolve_conflict(
 
     match decision {
         Decision::Converged => {
-            tx.upsert_item_row(&remote_row(remote))?;
-            batch.touched.push(id.to_owned());
+            let row = remote_row(remote);
+            tx.upsert_item_row(&row)?;
+            batch.touched.push(touched_from(row, remote_item));
             Ok(Disposition::Adopted)
         }
         Decision::KeepLocal { copy_remote } => {
@@ -471,7 +492,7 @@ fn resolve_conflict(
             if copy_local && let Some(loser) = &local_item {
                 save_conflict_copy(tx, key, now, suffix, loser, batch)?;
             }
-            adopt(tx, remote, batch)
+            adopt(tx, remote, remote_item, batch)
         }
     }
 }
@@ -496,7 +517,10 @@ fn save_conflict_copy(
         dirty: true,
         updated_at: copy.updated_at(),
     })?;
-    batch.touched.push(copy_id);
+    batch.touched.push(SyncTouched::Decoded {
+        id: copy_id,
+        item: Box::new(copy),
+    });
     Ok(())
 }
 
@@ -518,6 +542,25 @@ fn too_large_to_send(row: &ItemRow) -> bool {
             .is_some_and(|e| e.len() > MAX_ENVELOPE_BYTES)
 }
 
+fn split_by_bytes<'a>(rows: &[&'a ItemRow], max_bytes: usize) -> Vec<Vec<&'a ItemRow>> {
+    let mut chunks = Vec::new();
+    let mut current = Vec::new();
+    let mut bytes = 0usize;
+    for &row in rows {
+        let len = row.envelope.as_ref().map_or(0, String::len);
+        if !current.is_empty() && bytes.saturating_add(len) > max_bytes {
+            chunks.push(std::mem::take(&mut current));
+            bytes = 0;
+        }
+        current.push(row);
+        bytes = bytes.saturating_add(len);
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+    chunks
+}
+
 async fn push_all(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -525,42 +568,69 @@ async fn push_all(
     report: &mut SyncReport,
 ) -> Result<()> {
     let cancel = &options.cancel;
+    let (max_items, max_bytes) = backend.max_push_chunk();
+    let max_items = max_items.min(MAX_CHANGES_PER_PUSH);
     // How often each item has been pushed this round; bounds retries and conflict ping-pong.
     let mut attempts: HashMap<String, u8> = HashMap::new();
     loop {
-        let batch: Vec<ItemRow> = with_vault(vault, cancel, |v| {
-            Ok(v.dirty_rows()?
+        let ids: Vec<String> = with_vault(vault, cancel, |v| {
+            Ok(v.dirty_ids()?
                 .into_iter()
-                .filter(|r| attempts.get(&r.id).copied().unwrap_or(0) < MAX_PUSH_ATTEMPTS)
+                .map(|(id, _)| id)
+                .filter(|id| attempts.get(id).copied().unwrap_or(0) < MAX_PUSH_ATTEMPTS)
                 .collect())
         })?;
-        if batch.is_empty() {
+        if ids.is_empty() {
             return Ok(());
         }
-        for chunk in batch.chunks(MAX_CHANGES_PER_PUSH) {
-            for row in chunk {
-                *attempts.entry(row.id.clone()).or_default() += 1;
+        for id_chunk in ids.chunks(max_items) {
+            let chunk: Vec<ItemRow> = with_vault(vault, cancel, |v| {
+                let refs: Vec<&str> = id_chunk.iter().map(String::as_str).collect();
+                Ok(v.item_rows_by_ids(&refs)?
+                    .into_iter()
+                    .filter(|r| r.dirty)
+                    .collect())
+            })?;
+            if chunk.is_empty() {
+                continue;
             }
             // The server would refuse these, and a few of them in one request pass the Worker's
             // body limit, which fails the whole chunk.
             let (oversized, sendable): (Vec<&ItemRow>, Vec<&ItemRow>) =
                 chunk.iter().partition(|row| too_large_to_send(row));
-            let mut results: Vec<PushResult> = oversized
+            let mut oversized_results: Vec<PushResult> = oversized
                 .iter()
-                .map(|row| PushResult::Error {
-                    id: row.id.clone(),
-                    error: "too_large".into(),
+                .map(|row| {
+                    *attempts.entry(row.id.clone()).or_default() += 1;
+                    PushResult::Error {
+                        id: row.id.clone(),
+                        error: "too_large".into(),
+                    }
                 })
                 .collect();
-            if !sendable.is_empty() {
-                let changes = sendable.into_iter().map(to_change).collect();
-                results.extend(cancel.guard(backend.push(changes)).await?);
+            let sub_chunks = split_by_bytes(&sendable, max_bytes);
+            if sub_chunks.is_empty() {
+                let given_up = with_vault(vault, cancel, |v| {
+                    apply_push_results(v, &chunk, &oversized_results, options, report)
+                })?;
+                for id in given_up {
+                    attempts.insert(id, MAX_PUSH_ATTEMPTS);
+                }
+                continue;
             }
-            let given_up = with_vault(vault, cancel, |v| {
-                apply_push_results(v, chunk, &results, options, report)
-            })?;
-            for id in given_up {
-                attempts.insert(id, MAX_PUSH_ATTEMPTS);
+            for sub in sub_chunks {
+                for row in &sub {
+                    *attempts.entry(row.id.clone()).or_default() += 1;
+                }
+                let mut results = std::mem::take(&mut oversized_results);
+                let changes = sub.into_iter().map(to_change).collect();
+                results.extend(cancel.guard(backend.push(changes)).await?);
+                let given_up = with_vault(vault, cancel, |v| {
+                    apply_push_results(v, &chunk, &results, options, report)
+                })?;
+                for id in given_up {
+                    attempts.insert(id, MAX_PUSH_ATTEMPTS);
+                }
             }
         }
     }

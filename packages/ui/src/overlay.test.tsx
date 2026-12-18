@@ -1,4 +1,4 @@
-import { act, useEffect, useRef, useState, type ReactNode } from "react";
+import { act, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -46,6 +46,40 @@ describe("Modal", () => {
       </Modal>,
     );
     expect(document.activeElement?.textContent).toBe("First");
+  });
+
+  it("honors autoFocus on a control inside Modal instead of falling back to the first button", () => {
+    render(
+      <Modal>
+        <button type="button">Discard</button>
+        <button type="button" autoFocus>
+          Upload
+        </button>
+      </Modal>,
+    );
+    expect(document.activeElement?.textContent).toBe("Upload");
+  });
+
+  it("honors autoFocus in development mode too, where its effects run twice", () => {
+    const moved: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) moved.push(...r.removedNodes);
+    });
+    observer.observe(document.body, { childList: true });
+    render(
+      <StrictMode>
+        <Modal>
+          <button type="button">Discard</button>
+          <button type="button" autoFocus>
+            Upload
+          </button>
+        </Modal>
+      </StrictMode>,
+    );
+    observer.takeRecords().forEach((r) => moved.push(...r.removedNodes));
+    observer.disconnect();
+    expect(moved).toEqual([]);
+    expect(document.activeElement?.textContent).toBe("Upload");
   });
 
   it("skips the unselected tabs of a tablist", () => {
@@ -178,6 +212,155 @@ describe("Menu", () => {
     click(document.querySelector("[role=menu] > [role=menuitemradio]"));
     expect(onSelect).toHaveBeenCalledTimes(2);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  describe("submenus", () => {
+    const menus = () => [...document.querySelectorAll("[role=menu]")];
+    const row = (label: string) =>
+      [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((b) => b.textContent === label);
+    const active = () => document.getElementById(menus()[0]?.getAttribute("aria-activedescendant") ?? "")?.textContent;
+
+    function Bar({ onClose, onSelect }: { onClose: () => void; onSelect: (label: string) => void }) {
+      return (
+        <Menu
+          anchor={{ x: 0, y: 0 }}
+          onClose={onClose}
+          entries={[
+            {
+              kind: "submenu",
+              label: "File",
+              entries: [
+                { label: "Settings", onSelect: () => onSelect("Settings") },
+                { kind: "separator" },
+                { label: "Exit", onSelect: () => onSelect("Exit") },
+              ],
+            },
+            {
+              kind: "submenu",
+              label: "Edit",
+              entries: [
+                { label: "Undo", disabled: true, onSelect: () => onSelect("Undo") },
+                { label: "Copy", onSelect: () => onSelect("Copy") },
+              ],
+            },
+            { label: "About", onSelect: () => onSelect("About") },
+          ]}
+        />
+      );
+    }
+
+    it("opens with → or Enter, starts on its first enabled row, and goes back with ← and Escape", () => {
+      const onClose = vi.fn();
+      const onSelect = vi.fn();
+      render(<Bar onClose={onClose} onSelect={onSelect} />);
+      key("ArrowDown");
+      key("ArrowDown");
+      expect(active()).toBe("Edit");
+      key("ArrowRight");
+      expect(menus()).toHaveLength(2);
+      expect(row("Edit")?.getAttribute("aria-expanded")).toBe("true");
+      expect(active()).toBe("Copy");
+      key("ArrowLeft");
+      expect(menus()).toHaveLength(1);
+      expect(active()).toBe("Edit");
+      key("Enter");
+      expect(active()).toBe("Copy");
+      key("Escape");
+      expect(menus()).toHaveLength(1);
+      expect(onClose).not.toHaveBeenCalled();
+      key("Escape");
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+
+    it("runs a row of the submenu with Enter or a click, and closes the whole menu", () => {
+      const onClose = vi.fn();
+      const onSelect = vi.fn();
+      render(<Bar onClose={onClose} onSelect={onSelect} />);
+      key("ArrowDown");
+      key("ArrowRight");
+      key("ArrowDown");
+      key("Enter");
+      expect(onSelect).toHaveBeenLastCalledWith("Exit");
+      expect(onClose).toHaveBeenCalledTimes(1);
+
+      click(row("Edit"));
+      click(row("Copy"));
+      expect(onSelect).toHaveBeenLastCalledWith("Copy");
+      expect(onClose).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the menu open on a press in the submenu", () => {
+      const onClose = vi.fn();
+      render(<Bar onClose={onClose} onSelect={() => {}} />);
+      click(row("File"));
+      act(() => void menus()[1]!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+      expect(onClose).not.toHaveBeenCalled();
+      act(() => void document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    /** The pointer moving from one row to another at (x, y), as a browser reports it. */
+    const move = (from: Element | undefined, to: Element | undefined, x = 0, y = 0) =>
+      act(() => {
+        const at = { bubbles: true, clientX: x, clientY: y };
+        if (from) from.dispatchEvent(new MouseEvent("mouseout", { ...at, relatedTarget: to ?? null }));
+        else to!.dispatchEvent(new MouseEvent("mouseover", at));
+      });
+    const expanded = () => document.querySelector("[aria-expanded=true]")?.textContent;
+
+    it("opens and swaps submenus at once under the pointer", () => {
+      render(<Bar onClose={() => {}} onSelect={() => {}} />);
+      move(undefined, row("File"));
+      expect(expanded()).toBe("File");
+      move(row("File"), row("Edit"));
+      expect(expanded()).toBe("Edit");
+      expect(active()).toBe("Edit");
+      move(row("Edit"), row("About"));
+      expect(menus()).toHaveLength(1);
+    });
+
+    it("closes a submenu the pointer opened with ←, and owns its rows", () => {
+      render(<Bar onClose={() => {}} onSelect={() => {}} />);
+      move(undefined, row("File"));
+      const sub = menus()[1]!;
+      expect(menus()[0]!.getAttribute("aria-owns")).toBe(sub.id);
+      expect(row("File")!.getAttribute("aria-controls")).toBe(sub.id);
+      key("ArrowLeft");
+      expect(menus()).toHaveLength(1);
+      expect(active()).toBe("File");
+      expect(menus()[0]!.hasAttribute("aria-owns")).toBe(false);
+    });
+
+    it("keeps the submenu while the pointer heads into it, and shows what it stops on", () => {
+      vi.useFakeTimers();
+      try {
+        render(<Bar onClose={() => {}} onSelect={() => {}} />);
+        move(undefined, row("File"));
+        // Beside the menu, whose rows end at x = 200.
+        menus()[1]!.getBoundingClientRect = () => new DOMRect(200, 0, 180, 100);
+        move(row("File"), row("Edit"), 160, 30);
+        act(
+          () =>
+            void row("Edit")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 165, clientY: 32 })),
+        );
+        expect(expanded()).toBe("File");
+        expect(active()).toBe("File");
+        act(() => void vi.advanceTimersByTime(300));
+        expect(expanded()).toBe("Edit");
+
+        // Moving down instead leaves the way into the submenu, and the row under it shows at once.
+        move(row("Edit"), row("About"), 150, 40);
+        act(
+          () =>
+            void row("About")!.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 150, clientY: 60 })),
+        );
+        expect(menus()).toHaveLength(1);
+        expect(active()).toBe("About");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("goes to the last item on ↑ from nothing highlighted", () => {
@@ -630,5 +813,115 @@ describe("app lock", () => {
     });
     await expect(answer).resolves.toBe(false);
     expect(document.body.textContent).not.toContain("Delete?");
+  });
+});
+
+describe("stacked modals, confirm displacement, and menu listeners", () => {
+  it("closes only the topmost modal on Escape, and blocks Escape beneath a non-closable top modal", () => {
+    const closeBottom = vi.fn();
+    const closeTop = vi.fn();
+    function Stack({ topOpen, topClosable }: { topOpen: boolean; topClosable: boolean }) {
+      return (
+        <>
+          <Modal onClose={closeBottom}>
+            <button type="button">Bottom</button>
+          </Modal>
+          {topOpen && (
+            <Modal onClose={topClosable ? closeTop : undefined}>
+              <button type="button">Top</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    unmount = () => {
+      root.unmount();
+      host.remove();
+    };
+
+    act(() => root.render(<Stack topOpen topClosable={false} />));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeBottom).not.toHaveBeenCalled();
+
+    act(() => root.render(<Stack topOpen topClosable />));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeTop).toHaveBeenCalledTimes(1);
+    expect(closeBottom).not.toHaveBeenCalled();
+
+    act(() => root.render(<Stack topOpen={false} topClosable />));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeBottom).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps nested modal Escape order and DOM stacking across app lock and unlock", () => {
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    render(
+      <Modal onClose={closeOuter}>
+        <button type="button">Outer</button>
+        <Modal onClose={closeInner}>
+          <button type="button">Inner</button>
+        </Modal>
+      </Modal>,
+    );
+
+    const backdrops = () => [...document.body.querySelectorAll(`.${overlayStyles.backdrop}`)];
+    expect(backdrops().map((el) => el.textContent)).toEqual(["Outer", "Inner"]);
+
+    act(() => setOverlaysLocked(true));
+    expect(backdrops()).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("Outer");
+    expect(document.body.textContent).not.toContain("Inner");
+
+    act(() => setOverlaysLocked(false));
+    expect(backdrops().map((el) => el.textContent)).toEqual(["Outer", "Inner"]);
+
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeOuter).not.toHaveBeenCalled();
+  });
+
+  it("resolves a displaced pending confirm with false when a second confirm opens", async () => {
+    render(<ConfirmHost />);
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    act(() => {
+      first = confirm({ title: "First?", confirmLabel: "OK" });
+      second = confirm({ title: "Second?", confirmLabel: "OK" });
+    });
+    await expect(first).resolves.toBe(false);
+    expect(document.body.textContent).toContain("Second?");
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    await expect(second).resolves.toBe(false);
+  });
+
+  it("keeps Menu window listeners registered across highlight re-renders", () => {
+    const addSpy = vi.spyOn(window, "addEventListener");
+    Element.prototype.scrollIntoView = vi.fn();
+    try {
+      render(
+        <Menu
+          anchor={{ x: 0, y: 0 }}
+          onClose={() => {}}
+          entries={[
+            { label: "One", onSelect: () => {} },
+            { label: "Two", onSelect: () => {} },
+          ]}
+        />,
+      );
+      const before = addSpy.mock.calls.filter(([type]) => type === "keydown").length;
+      expect(before).toBe(1);
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" })));
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" })));
+      const after = addSpy.mock.calls.filter(([type]) => type === "keydown").length;
+      expect(after).toBe(before);
+    } finally {
+      addSpy.mockRestore();
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 });

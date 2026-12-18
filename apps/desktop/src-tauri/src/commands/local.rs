@@ -49,7 +49,8 @@ pub async fn local_open(
     options: LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
+    let epoch = state.page_epoch();
     let (cols, rows) = clamp_size(options.cols, options.rows);
     let size = PtySize { cols, rows };
     let version = app.package_info().version.to_string();
@@ -69,6 +70,11 @@ pub async fn local_open(
             }
         };
         state.local.insert(session_id.clone(), live.clone());
+    }
+    if let Err(err) = state.check_page_epoch(epoch) {
+        state.local.remove_if_same(&session_id, &live);
+        live.close();
+        return Err(err);
     }
     tracing::info!(shell = %live.session.shell.name, "local terminal started");
     emit_state(&app, &session_id, None, SessionState::Connected, |_| {});
@@ -123,7 +129,7 @@ fn pump(
                         break;
                     }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
-                        // The WebView went away (reload / window closed): the shell goes too.
+                        // The WebView went away (window closed): the shell goes too.
                         live.close();
                         break;
                     }
@@ -170,7 +176,7 @@ pub async fn local_write_bytes(
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
     // Like SSH sessions, local shells take no input behind the lock screen.
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     state
         .local
         .get(session_id)?

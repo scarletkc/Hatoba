@@ -16,9 +16,8 @@ import {
   Spinner,
   StatusLine,
   Switch,
+  Tooltip,
   overlayStyles,
-  useExitAnimation,
-  useOverlaysLocked,
   windowSurface,
 } from "@hatoba/ui";
 import { useApp } from "@/app/store";
@@ -26,6 +25,7 @@ import { useTabs } from "@/app/tabs";
 import { useT, type MessageKey } from "@/i18n";
 import type { McpServerState } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { usePopup } from "@/lib/popup";
 import { setMcpServerOff, setSlotScreen } from "../actions/slots";
 import { loadSkills, useSkills } from "./CommandMenu";
 import { failedServers, loadMcp, toolsMenuRows, transportLabel, useMcp, type ToolsMenuRow } from "../mcp";
@@ -48,7 +48,7 @@ export function AddButton({
   onCommand,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff" | "screen">;
   onAddFiles: () => void;
   onCommand: (skill: string | null) => void;
 }) {
@@ -77,20 +77,20 @@ export function AddButton({
 
   return (
     <>
-      <button
-        ref={ref}
-        type="button"
-        className={cx(s.button, anchor && s.buttonOpen)}
-        aria-haspopup="dialog"
-        aria-expanded={!!anchor}
-        aria-label={label}
-        title={label}
-        data-add-trigger
-        onClick={toggle}
-      >
-        <Icon name="plus" size={14} />
-        {failed && <span className={s.failedDot} />}
-      </button>
+      <Tooltip label={label}>
+        <button
+          ref={ref}
+          type="button"
+          className={cx(s.button, anchor && s.buttonOpen)}
+          aria-haspopup="dialog"
+          aria-expanded={!!anchor}
+          data-add-trigger
+          onClick={toggle}
+        >
+          <Icon name="plus" size={14} />
+          {failed && <span className={s.failedDot} />}
+        </button>
+      </Tooltip>
       {anchor && (
         <Popover
           anchor={anchor}
@@ -132,7 +132,7 @@ export function McpPopover({
   onClose,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff">;
   anchor: DOMRect;
   onClose: (restoreFocus: boolean) => void;
 }) {
@@ -153,7 +153,7 @@ function McpList({
   onManage,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff">;
   head?: ReactNode;
   onManage: () => void;
 }) {
@@ -232,12 +232,8 @@ function Popover({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: anchor.left, top: anchor.top, transformOrigin: "left bottom" });
-  const locked = useOverlaysLocked();
-  useExitAnimation(ref, !locked);
-
-  useEffect(() => {
-    if (locked) onClose(false);
-  }, [locked, onClose]);
+  // Escape closes only the menu: the panel under it has Escape keys of its own.
+  const locked = usePopup(ref, onClose, { trigger, swallowEscape: true });
 
   // Above the anchor (the input area is at the bottom of the panel), kept inside the window, and placed again
   // whenever its height changes, as when a server's state or stderr arrives.
@@ -266,30 +262,6 @@ function Popover({
     if (!el) return;
     (items(el)[0] ?? el).focus({ preventScroll: true });
   }, []);
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as Element;
-      // The button toggles the menu itself; closing here would make its click reopen it.
-      if (ref.current && !ref.current.contains(target) && !(trigger && target.closest?.(trigger))) onClose(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose(true);
-      }
-    };
-    const close = () => onClose(false);
-    window.addEventListener("mousedown", onDown, true);
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("blur", close);
-    return () => {
-      window.removeEventListener("mousedown", onDown, true);
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("blur", close);
-    };
-  }, [onClose, trigger]);
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const el = ref.current;
@@ -332,7 +304,7 @@ function MainView({
   onClose,
 }: {
   slotId: string;
-  slot: Slot;
+  slot: Pick<Slot, "mcpOff" | "screen">;
   rows: ToolsMenuRow[];
   terminal: boolean;
   onAddFiles: () => void;
@@ -452,7 +424,11 @@ function MainView({
         "plug",
         t("ai.tools"),
         <>
-          {failed && <span className={s.itemDot} title={t("ai.tools.someFailed")} />}
+          {failed && (
+            <Tooltip label={t("ai.tools.someFailed")}>
+              <span className={s.itemDot} role="img" />
+            </Tooltip>
+          )}
           {rows.length > 0 && (
             <span className={s.itemHint}>
               {used}/{rows.length}

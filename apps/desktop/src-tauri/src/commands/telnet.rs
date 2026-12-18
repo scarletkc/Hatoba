@@ -10,7 +10,11 @@ use tauri::{AppHandle, State};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
-use crate::commands::hosts::{MAX_NAME_CHARS, check_item_size, proxy_from_input, tags_from_input};
+use crate::commands::hosts::{
+    MAX_NAME_CHARS, check_group, check_item_size, check_port, checked_name_and_address, copy_name,
+    proxy_from_input, tags_from_input,
+};
+use crate::commands::proxies::{MAX_CREDENTIAL_BYTES, checked_username};
 use crate::convert::{telnet_host_view, telnet_host_views};
 use crate::dto::{LocalOpenOptions, SessionState, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
@@ -22,7 +26,6 @@ use crate::terminal::{
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-const MAX_CREDENTIAL_BYTES: usize = 255;
 
 fn find(vault: &Vault, id: &str) -> AppResult<TelnetHost> {
     vault
@@ -37,30 +40,9 @@ pub fn telnet_host_from_input(
     existing: Option<&TelnetHost>,
     vault: &Vault,
 ) -> AppResult<TelnetHost> {
-    let name = input.name.trim();
-    let address = input.address.trim();
-    if name.chars().count() > MAX_NAME_CHARS {
-        return Err(AppError::invalid("name", "name is too long"));
-    }
-    if address.is_empty() {
-        return Err(AppError::invalid("address", "address is required"));
-    }
-    if address.chars().any(char::is_whitespace) || address.len() > 255 {
-        return Err(AppError::invalid(
-            "address",
-            "address is not a valid host name or IP",
-        ));
-    }
-    if input.port == 0 {
-        return Err(AppError::invalid(
-            "port",
-            "port must be between 1 and 65535",
-        ));
-    }
-    let username = input.username.trim();
-    if username.len() > MAX_CREDENTIAL_BYTES || username.contains(char::is_control) {
-        return Err(AppError::invalid("username", "username is not valid"));
-    }
+    let (name, address) = checked_name_and_address(&input.name, &input.address)?;
+    check_port(input.port)?;
+    let username = checked_username(&input.username)?;
     // No password in the input keeps the saved one; an empty one removes it.
     let password = match (&input.password, existing) {
         (Some(new), _) => Zeroizing::new(new.clone()),
@@ -76,11 +58,7 @@ pub fn telnet_host_from_input(
             "AI notes are limited to 16 KB",
         ));
     }
-    if let Some(group) = &input.group_id
-        && vault.get(group).and_then(Item::as_group).is_none()
-    {
-        return Err(AppError::invalid("group_id", "group not found"));
-    }
+    check_group(input.group_id.as_deref(), vault)?;
     let proxy = proxy_from_input(input.proxy_mode, input.proxy_id.as_deref(), vault)?;
     Ok(TelnetHost {
         name: if name.is_empty() {
@@ -163,17 +141,7 @@ pub async fn telnet_host_duplicate(app: AppHandle, id: String) -> AppResult<Teln
                 .map(|(_, h)| h.name)
                 .chain(v.hosts().into_iter().map(|(_, h)| h.name))
                 .collect();
-            let base = format!("{}-copy", host.name);
-            host.name = (1..)
-                .map(|n| {
-                    if n == 1 {
-                        base.clone()
-                    } else {
-                        format!("{base}-{n}")
-                    }
-                })
-                .find(|n| !names.contains(n))
-                .unwrap_or(base);
+            host.name = copy_name(&host.name, &names);
             host.favorite = false;
             host.sort = v.place_new_host(Some(&id))?;
             let new_id = v.put(None, Item::TelnetHost(host))?;
@@ -214,6 +182,7 @@ pub async fn telnet_open(
     options: LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let (host, proxy) = state.with_unlocked(|v| {
         let host = find(v, &host_id)?;
         let proxy = crate::ssh::resolve_proxy(v, &host.proxy)?;
@@ -229,7 +198,7 @@ pub async fn telnet_open(
         port: host.port,
         proxy,
     };
-    open(&app, &state, target, login, &options, channel).await
+    open(&app, &state, epoch, target, login, &options, channel).await
 }
 
 /// Through this device's default proxy. The user logs in by hand.
@@ -243,6 +212,7 @@ pub async fn telnet_open_target(
     options: LocalOpenOptions,
     channel: Channel<TermFrame>,
 ) -> AppResult<String> {
+    let epoch = state.page_epoch();
     let address = address.trim();
     if address.is_empty() || port == 0 {
         return Err(AppError::invalid("address", "address is required"));
@@ -259,6 +229,7 @@ pub async fn telnet_open_target(
     open(
         &app,
         &state,
+        epoch,
         target,
         AutoLogin::new(None, None),
         &options,
@@ -277,6 +248,7 @@ struct Target<'a> {
 async fn open(
     app: &AppHandle,
     state: &AppState,
+    epoch: u64,
     target: Target<'_>,
     login: AutoLogin,
     options: &LocalOpenOptions,
@@ -302,6 +274,11 @@ async fn open(
         let (session, events) = TelnetSession::start(stream, cols, rows, negotiate, login);
         let live = Arc::new(TelnetLive::new(session, target.host_id.clone()));
         state.telnet.insert(session_id.clone(), live.clone());
+        if let Err(err) = state.check_page_epoch(epoch) {
+            state.telnet.remove_if_same(&session_id, &live);
+            live.close();
+            return Err(err);
+        }
         if let Some(host_id) = &target.host_id
             && let Err(e) = vault.set_last_connected(host_id, now_ms())
         {
@@ -345,7 +322,7 @@ fn pump(
                         break;
                     }
                     if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
-                        // The WebView went away (reload / window closed): the connection goes too.
+                        // The WebView went away (window closed): the connection goes too.
                         live.close();
                         break;
                     }
@@ -380,6 +357,8 @@ fn pump(
     });
 }
 
+// jscpd:ignore-start
+// IPC commands like local_write's: the bindings take their names and parameters from here.
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_write(
@@ -400,11 +379,11 @@ pub async fn telnet_write_bytes(
 ) -> AppResult<()> {
     write(&state, &session_id, data)
 }
+// jscpd:ignore-end
 
 fn write(state: &AppState, session_id: &str, data: Vec<u8>) -> AppResult<()> {
-    // Like SSH sessions, Telnet tabs take no input behind the lock screen. The vault's guard is
-    // held until the input is queued, so a lock cannot slip in between.
-    let _vault = state.require_unlocked()?;
+    // Like SSH sessions, Telnet tabs take no input behind the lock screen.
+    state.check_unlocked()?;
     state
         .telnet
         .get(session_id)?

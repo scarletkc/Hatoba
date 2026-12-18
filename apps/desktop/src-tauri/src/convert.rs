@@ -171,17 +171,37 @@ pub fn proxy_views(vault: &Vault) -> Vec<ProxyView> {
         .items()
         .filter_map(|(id, item)| {
             item.as_proxy().map(|proxy| {
-                let host_ids = match hosts_by_proxy.remove(id) {
-                    Some((mut ssh, telnet)) => {
-                        ssh.extend(telnet);
-                        ssh
-                    }
-                    None => Vec::new(),
-                };
-                proxy_view_with_hosts(id, proxy, host_ids)
+                proxy_view_with_hosts(id, proxy, proxy_host_ids(&mut hosts_by_proxy, id))
             })
         })
         .collect()
+}
+
+/// The SSH hosts, then the Telnet hosts, that use proxy `id`.
+fn proxy_host_ids(
+    hosts_by_proxy: &mut HashMap<&str, (Vec<String>, Vec<String>)>,
+    id: &str,
+) -> Vec<String> {
+    match hosts_by_proxy.remove(id) {
+        Some((mut ssh, telnet)) => {
+            ssh.extend(telnet);
+            ssh
+        }
+        None => Vec::new(),
+    }
+}
+
+/// Most used first, then by name.
+pub fn tag_list(counts: BTreeMap<&str, u32>) -> Vec<TagCount> {
+    let mut tags: Vec<TagCount> = counts
+        .into_iter()
+        .map(|(name, count)| TagCount {
+            name: name.to_owned(),
+            count,
+        })
+        .collect();
+    tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+    tags
 }
 
 fn proxy_view_with_hosts(id: &str, proxy: &Proxy, host_ids: Vec<String>) -> ProxyView {
@@ -488,14 +508,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
     telnet_hosts.sort_by_cached_key(|h| h.name.to_lowercase());
     groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
 
-    let mut tags: Vec<TagCount> = tag_counts
-        .into_iter()
-        .map(|(name, count)| TagCount {
-            name: name.to_owned(),
-            count,
-        })
-        .collect();
-    tags.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
+    let tags = tag_list(tag_counts);
 
     let mut keys: Vec<KeyView> = raw_keys
         .into_iter()
@@ -506,14 +519,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
     let mut proxies: Vec<ProxyView> = raw_proxies
         .into_iter()
         .map(|(id, proxy)| {
-            let host_ids = match hosts_by_proxy.remove(id) {
-                Some((mut ssh, telnet)) => {
-                    ssh.extend(telnet);
-                    ssh
-                }
-                None => Vec::new(),
-            };
-            proxy_view_with_hosts(id, proxy, host_ids)
+            proxy_view_with_hosts(id, proxy, proxy_host_ids(&mut hosts_by_proxy, id))
         })
         .collect();
     proxies.sort_by_cached_key(|p| p.name.to_lowercase());

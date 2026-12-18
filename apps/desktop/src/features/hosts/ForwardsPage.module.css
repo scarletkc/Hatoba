@@ -24,26 +24,16 @@
   border-top: 0.5px solid var(--line);
 }
 
-/* Shared by the column header and every row: name and rule · status · start on connect · actions. */
+/* Shared by the column header and every row: name and rule · status · actions. */
 .cols {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 104px 116px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 116px;
   gap: var(--space-16);
   align-items: center;
 }
 
-/* A narrow page (beside the AI panel, or in a small window) leaves the switch to the rule's dialog, then shows only the
- * status dot, whose tooltip says the rest, so the rule keeps its room. */
-@container (max-width: 640px) {
-  .cols {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 116px;
-  }
-
-  .cols > :nth-child(3) {
-    display: none;
-  }
-}
-
+/* A narrow page (beside the AI panel, or in a small window) shows only the status dot, whose tooltip says the rest, so
+ * the rule keeps its room. */
 @container (max-width: 460px) {
   .cols {
     grid-template-columns: minmax(0, 1fr) 12px 116px;
@@ -117,6 +107,7 @@
   white-space: nowrap;
   font-size: var(--text-sm);
   font-weight: 600;
+  color: var(--fg2);
 }
 
 .hostTarget {
@@ -152,7 +143,7 @@
   padding-left: 24px;
 }
 
-/* The name over the rule, or the rule alone; two lines fit a compact row. */
+/* Two lines fit a compact row. */
 .titles {
   display: flex;
   flex-direction: column;
@@ -171,16 +162,19 @@
 .rule {
   min-width: 0;
   font-family: var(--font-mono);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
+  color: var(--fg2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Under a name, the rule reads as its detail. */
-.ruleDetail {
+.kind {
   font-size: var(--text-xs);
   color: var(--fg2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .arrow {
@@ -236,11 +230,6 @@
   text-overflow: ellipsis;
 }
 
-.auto {
-  display: flex;
-  align-items: center;
-}
-
 .actions {
   display: flex;
   align-items: center;
@@ -255,7 +244,7 @@
   margin-right: 4px;
 }
 
-/* Edit and delete show on the row under the pointer, the selected one, and the one the keyboard is in. */
+/* Start, edit and delete show on the row under the pointer, the selected one, and the one the keyboard is in. */
 .reveal {
   opacity: 0;
 }

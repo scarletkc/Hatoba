@@ -18,6 +18,7 @@ export const commands = {
 	windowFloating: () => __TAURI_INVOKE<boolean>("window_floating"),
 	windowHideToTray: () => __TAURI_INVOKE<void>("window_hide_to_tray"),
 	appQuit: () => __TAURI_INVOKE<void>("app_quit"),
+	appMenuSet: (menu: AppMenuInput) => __TAURI_INVOKE<void>("app_menu_set", { menu }),
 	traySetMenu: (menu: TrayMenuInput) => __TAURI_INVOKE<void>("tray_set_menu", { menu }),
 	/**  The WebView sends one only while the window is not focused. */
 	notificationShow: (notification: NotificationInput) => __TAURI_INVOKE<void>("notification_show", { notification }),
@@ -311,6 +312,9 @@ export const commands = {
 	/**  Readable while locked: the unlock screen needs the language. */
 	prefsGet: () => __TAURI_INVOKE<LocalPrefs>("prefs_get"),
 	prefsSave: (prefs: LocalPrefs) => __TAURI_INVOKE<null>("prefs_save", { prefs }),
+	/**  Whether Hatoba is registered to launch at login with the operating system. */
+	autostartGet: () => __TAURI_INVOKE<boolean>("autostart_get"),
+	autostartSet: (enabled: boolean) => __TAURI_INVOKE<boolean>("autostart_set", { enabled }),
 	/**  The first read records when this device started waiting. */
 	starPromptGet: () => __TAURI_INVOKE<StarPrompt>("star_prompt_get"),
 	starPromptDone: () => __TAURI_INVOKE<null>("star_prompt_done"),
@@ -484,6 +488,7 @@ export const commands = {
 /** Events */
 export const events = {
 	aiMcpStatus: makeEvent<McpServerStatus>("ai://mcp-status"),
+	appMenuAction: makeEvent<AppMenuEvent>("app-menu://action"),
 	appLaunch: makeEvent<LaunchEvent>("app://launch"),
 	appNotificationClick: makeEvent<NotificationTarget>("app://notification-click"),
 	cliActivity: makeEvent<CliActivityEvent>("cli://activity"),
@@ -1174,6 +1179,36 @@ export type AppInfo = {
 	zoom: ZoomView | null,
 };
 
+export type AppMenuAction = "about" | "check_updates" | "update" | "settings" | "lock" | "new_tab" | "new_local" | "close_tab" | "close_window" | "sidebar" | "ai_panel" | "zoom_in" | "zoom_out" | "zoom_reset" | "back" | "forward" | "next_tab" | "prev_tab" | "report";
+
+export type AppMenuEntry = 
+/**  One of Hatoba's own, which the frontend carries out on an [`AppMenuEvent`]. */
+{ kind: "action"; action: AppMenuAction; label: string; enabled: boolean } | 
+/**  One that macOS carries out itself, with its own shortcut. */
+{ kind: "standard"; item: StandardMenuItem; label: string } | { kind: "separator" };
+
+/**  An item of Hatoba's own was chosen from the menu bar. */
+export type AppMenuEvent = {
+	action: AppMenuAction,
+};
+
+/**
+ *  The menu bar on macOS, in the interface's language. Windows and Linux show Hatoba's own items in
+ *  the title row's menu instead, so nothing reads it there.
+ */
+export type AppMenuInput = {
+	submenus: AppSubmenu[],
+};
+
+export type AppSubmenu = {
+	title: string,
+	/**  macOS adds its own items to these two, such as the open windows and the search field. */
+	role: AppSubmenuRole | null,
+	entries: AppMenuEntry[],
+};
+
+export type AppSubmenuRole = "window" | "help";
+
 export type Appearance = "system" | "light" | "dark";
 
 /**
@@ -1218,8 +1253,8 @@ export type AuthPrompt = {
 };
 
 /**
- *  An `ssh://auth-prompt` that is no longer waited for, because the request that asked it ended
- *  unanswered: its dialog closes.
+ *  An `ssh://auth-prompt`, `ssh://hostkey-prompt` or `ssh://auth-banner` that is no longer waited
+ *  for, because the request that asked it ended unanswered: its dialog closes.
  */
 export type AuthPromptClosed = {
 	request_id: string,
@@ -1554,7 +1589,9 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 
 /**  No editor opened the copy of a remote file. */
-"editor" | "cancelled" | "io" | "internal";
+"editor" | 
+/**  macOS System Settings (Login Items) blocked Hatoba's launch-at-login agent. */
+"login_item_blocked" | "cancelled" | "io" | "internal";
 
 /**
  *  A forward that failed to start on its host's connection, until it starts or stops: a port in
@@ -1922,6 +1959,11 @@ export type LocalPrefs = {
 	appearance: Appearance,
 	density: Density,
 	/**
+	 *  Movement and resizing in the interface stop; fades stay. `System` follows the system's
+	 *  own setting.
+	 */
+	reduce_motion: ReduceMotion,
+	/**
 	 *  The interface zoom in percent, one of [`crate::platform::window::ZOOM_STEPS`]. Kept per
 	 *  device, since the right size depends on the screen.
 	 */
@@ -1987,6 +2029,8 @@ export type LocalPrefs = {
 	local_shell: string | null,
 	/**  The app the system opens each kind of file with while `None`. */
 	sftp_editor: string | null,
+	/**  The SFTP panel's width in CSS pixels. */
+	sftp_panel_width: number,
 };
 
 export type LocalShellKind = "unix" | 
@@ -2231,6 +2275,8 @@ export type QuickTarget = {
 	username: string,
 };
 
+export type ReduceMotion = "system" | "on" | "off";
+
 /**  `edit` is `None` once editing has ended and the copy is gone. */
 export type RemoteEditEvent = {
 	edit_id: string,
@@ -2473,6 +2519,8 @@ export type SshErrorKind = "dns" | "refused" | "timeout" | "unreachable" | "auth
 "proxy" | 
 /**  The host or the device default names a proxy that was deleted. */
 "proxy_missing" | "other";
+
+export type StandardMenuItem = "services" | "hide" | "hide_others" | "show_all" | "quit" | "undo" | "redo" | "cut" | "copy" | "paste" | "select_all" | "fullscreen" | "minimize" | "maximize";
 
 /**  Device-local state of the home tab's GitHub star prompt, never synced. */
 export type StarPrompt = {

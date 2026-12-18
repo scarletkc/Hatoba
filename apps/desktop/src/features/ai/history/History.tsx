@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import {
+  ContextMenu,
   EmptyState,
   Icon,
   IconButton,
   LinkButton,
-  Menu,
   SearchField,
   StatusLine,
+  Tooltip,
   confirm,
   isImeEvent,
   useMenu,
@@ -247,7 +248,7 @@ export function History({
           })}
         </div>
       )}
-      {menu.anchor && <Menu anchor={menu.anchor} entries={menuEntries} onClose={menu.close} minWidth={168} />}
+      <ContextMenu menu={menu} entries={menuEntries} />
     </div>
   );
 }
@@ -256,16 +257,12 @@ function Activity({ id }: { id: string }) {
   const t = useT();
   const activity = useAi((st) => conversationActivity(st, id));
   if (activity === "idle") return null;
-  const label = t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning");
   return (
-    <span
-      className={cx(s.activity, activity === "waiting" ? s.activityWaiting : s.activityRunning)}
-      title={label}
-      aria-label={label}
-      role="img"
-    >
-      <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} size={12} />
-    </span>
+    <Tooltip label={t(activity === "waiting" ? "ai.tabWaiting" : "ai.tabRunning")}>
+      <span className={cx(s.activity, activity === "waiting" ? s.activityWaiting : s.activityRunning)} role="img">
+        <Icon name={activity === "waiting" ? "hand-palm" : "sparkle"} fill={activity === "waiting"} size={12} />
+      </span>
+    </Tooltip>
   );
 }
 

@@ -1,6 +1,6 @@
 # Server OS icons
 
-The host list and the session tabs show these logos for the operating system a server reports in its SSH identification string. The files are unchanged from [Simple Icons](https://simpleicons.org) 16.34.0; `OsIcon.module.css` uses them as masks and paints them with the `--os-*` colors in `src/styles/tokens.css`.
+The host, port forwarding and session lists show these logos for the operating system a server reports in its SSH identification string. The files are unchanged from [Simple Icons](https://simpleicons.org) 16.34.0; `OsIcon.module.css` uses them as masks and paints them with the `--os-*` colors in `src/styles/tokens.css`.
 
 | File | Logo | License |
 |---|---|---|

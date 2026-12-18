@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { focusOwner } from "@hatoba/ui";
 import type { Platform } from "@/lib/platform";
+import { isEcho } from "./keyEcho";
 
 export type ShortcutAction =
   | "search"
@@ -112,7 +113,7 @@ export function useShortcuts(platform: Platform, handler: (action: ShortcutActio
       if (!action) return;
       e.preventDefault();
       e.stopPropagation();
-      handler(action);
+      if (!isEcho(action, "key")) handler(action);
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);

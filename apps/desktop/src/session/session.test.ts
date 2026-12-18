@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { appError } from "@/ipc/api";
+import type { HostView } from "@/ipc/types";
 import { confirmMultilinePaste } from "./paste";
 import { schemeFor, searchColors } from "./schemes";
 import { serverListsOf } from "./history";
@@ -75,8 +77,9 @@ vi.mock("@xterm/xterm", () => ({
       this.resizeListeners.forEach((cb) => cb({ cols, rows }));
     });
     options = {};
-    buffer = { active: { viewportY: 0, cursorX: 0 } };
+    buffer = { active: { viewportY: 0, cursorX: 0, cursorY: 0, baseY: 0, getLine: () => undefined } };
     scrollToLine = vi.fn();
+    scrollToBottom = vi.fn();
   },
 }));
 vi.mock("@xterm/addon-fit", () => ({
@@ -107,12 +110,15 @@ vi.mock("@/lib/clipboard", async (importActual) => ({
 }));
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@hatoba/ui", async (importActual) => ({ ...(await importActual<typeof import("@hatoba/ui")>()), toast }));
-const writeBytes = vi.hoisted(() => vi.fn(async () => {}));
+const writeText = vi.hoisted(() => vi.fn(async (_sid: string, _data: string) => {}));
+const writeBytes = vi.hoisted(() => vi.fn(async (_sid: string, _data: number[]) => {}));
 const suggestions = vi.hoisted(() => vi.fn());
 const sshConnect = vi.hoisted(() => vi.fn(async () => "ssh-1"));
 const sshDisconnect = vi.hoisted(() => vi.fn(async () => {}));
 const sshResize = vi.hoisted(() => vi.fn(async () => {}));
-const localOpen = vi.hoisted(() => vi.fn(async () => "local-1"));
+const localOpen = vi.hoisted(() =>
+  vi.fn(async (_id: string, _size: unknown, _onFrame: (frame: Uint8Array) => void) => "local-1"),
+);
 const localClose = vi.hoisted(() => vi.fn(async () => {}));
 const localResize = vi.hoisted(() => vi.fn(async () => {}));
 const telnetOpen = vi.hoisted(() => vi.fn(async () => "telnet-1"));
@@ -121,6 +127,7 @@ const telnetResize = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
   const overrides: Record<string, unknown> = {
+    ssh_write: writeText,
     ssh_write_bytes: writeBytes,
     ssh_suggestions: suggestions,
     ssh_connect: sshConnect,
@@ -149,6 +156,8 @@ beforeEach(() => {
   resizeCallbacks.clear();
   proposedDims.current = { cols: 80, rows: 24 };
   fitPropose.mockImplementation(() => proposedDims.current);
+  writeText.mockResolvedValue(undefined);
+  writeBytes.mockResolvedValue(undefined);
   sshConnect.mockResolvedValue("ssh-1");
   localOpen.mockResolvedValue("local-1");
   telnetOpen.mockResolvedValue("telnet-1");
@@ -707,5 +716,215 @@ describe("hidden tab resize", () => {
     s.setActive(true);
     expect(fitRun).toHaveBeenCalledTimes(1);
     expect(sshResize).toHaveBeenCalledWith("ssh-1", 90, 30);
+  });
+});
+
+describe("FIFO write queue, outputDecoder reset, and option diffing", () => {
+  it("serializes writes in FIFO order, coalesces queued text, and rejects pending sendInput on disconnect", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: Array<["text", string] | ["bytes", number[]]> = [];
+    writeText.mockImplementation((_sid: string, data: string) => {
+      sent.push(["text", data]);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+    writeBytes.mockImplementation((_sid: string, data: number[]) => {
+      sent.push(["bytes", data]);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    const onBinary = vi.mocked(session.term.onBinary).mock.calls[0][0];
+    session.sessionId = "ssh-q";
+    session.status = "connected";
+
+    onData("a");
+    onData("b");
+    onData("c");
+    onBinary("\x01\x02");
+    const pendingSend = session.sendInput("d");
+
+    // Only the first write is in flight until it settles.
+    expect(sent).toEqual([["text", "a"]]);
+
+    resolvers.shift()!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual([
+      ["text", "a"],
+      ["text", "bc"],
+    ]);
+
+    resolvers.shift()!();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual([
+      ["text", "a"],
+      ["text", "bc"],
+      ["bytes", [1, 2]],
+    ]);
+
+    // Disconnect while binary write is in flight: queued sendInput rejects instead of hanging.
+    const disconnecting = session.disconnect();
+    await expect(pendingSend).rejects.toMatchObject({ detail: expect.stringContaining("not connected") });
+    resolvers.shift()!();
+    await disconnecting;
+  });
+
+  it("does not stall writes after reconnect when an old session's write never settles", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: Array<[string, string]> = [];
+    writeText.mockImplementation((sid: string, data: string) => {
+      sent.push([sid, data]);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    session.sessionId = "ssh-old";
+    session.status = "connected";
+    onData("stuck");
+    expect(sent).toEqual([["ssh-old", "stuck"]]);
+
+    // Reconnect while the old write is still hanging.
+    useVaultData.setState({ hosts: [{ id: "host" } as HostView] });
+    sshConnect.mockResolvedValueOnce("ssh-new");
+    suggestions.mockResolvedValue({ history: [], commands: [] });
+    await session.reconnect(async () => ({ password: null, passphrase: null }));
+    expect(session.sessionId).toBe("ssh-new");
+
+    onData("fresh");
+    expect(sent).toEqual([
+      ["ssh-old", "stuck"],
+      ["ssh-new", "fresh"],
+    ]);
+
+    // Settling the old hung write must not clear the new session's in-flight lock.
+    onData("queued");
+    resolvers[0]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual([
+      ["ssh-old", "stuck"],
+      ["ssh-new", "fresh"],
+    ]);
+
+    resolvers[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual([
+      ["ssh-old", "stuck"],
+      ["ssh-new", "fresh"],
+      ["ssh-new", "queued"],
+    ]);
+    resolvers[2]();
+  });
+
+  it("drops a queued sendInput when its AbortSignal aborts before the write starts", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: string[] = [];
+    writeText.mockImplementation((_sid: string, data: string) => {
+      sent.push(data);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    session.sessionId = "ssh-abort";
+    session.status = "connected";
+
+    onData("in-flight");
+    onData("user-queued");
+    const ctrl = new AbortController();
+    const abortedSend = session.sendInput("rm -rf /tmp/test\r", ctrl.signal);
+
+    ctrl.abort();
+    await expect(abortedSend).rejects.toMatchObject({ detail: expect.stringContaining("aborted") });
+
+    resolvers.shift()!();
+    await Promise.resolve();
+    await Promise.resolve();
+    resolvers.shift()?.();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sent).toEqual(["in-flight", "user-queued"]);
+  });
+
+  it("does not coalesce a standalone Escape with the next keystroke during a backlog", async () => {
+    const resolvers: (() => void)[] = [];
+    const sent: string[] = [];
+    writeText.mockImplementation((_sid: string, data: string) => {
+      sent.push(data);
+      return new Promise<void>((r) => resolvers.push(r));
+    });
+
+    const onData = vi.mocked(session.term.onData).mock.calls[0][0];
+    session.sessionId = "telnet-esc";
+    session.status = "connected";
+
+    onData("busy");
+    onData("\x1b");
+    onData("a");
+    onData("b");
+
+    while (resolvers.length > 0) {
+      resolvers.shift()!();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    expect(sent).toEqual(["busy", "\x1b", "ab"]);
+  });
+
+  it("resets outputDecoder on reconnect so truncated UTF-8 bytes do not corrupt the new session", async () => {
+    const frames: Array<(frame: Uint8Array) => void> = [];
+    localOpen.mockImplementation(async (_id, _size, onFrame: (f: Uint8Array) => void) => {
+      frames.push(onFrame);
+      return `local-${frames.length}`;
+    });
+
+    const container = document.createElement("div");
+    Object.defineProperty(container, "clientWidth", { value: 600, configurable: true });
+    document.body.appendChild(container);
+    const s = new LiveSession("utf8-reset", {
+      hostId: null,
+      target: null,
+      local: { id: "sh", name: "sh", kind: "unix" },
+    });
+    extraSessions.push(s);
+    const output: string[] = [];
+    s.onOutput((chunk) => {
+      if (typeof chunk === "string") output.push(chunk);
+    });
+
+    s.attach(container);
+    await Promise.resolve();
+    await Promise.resolve();
+    // Send leading 2 bytes of 3-byte UTF-8 character '中' (E4 B8 AD) right before disconnect.
+    frames[0](new Uint8Array([0, 0xe4, 0xb8]));
+
+    await s.reconnect(async () => ({ password: null, passphrase: null }));
+    frames[1](new Uint8Array([0, 0x41])); // 'A'
+
+    expect(output.at(-1)).toBe("A");
+    container.remove();
+  });
+
+  it("only assigns changed xterm options in applySettings so unchanged themes do not rebuild the glyph atlas", () => {
+    const writes: string[] = [];
+    const target = { ...session.term.options };
+    session.term.options = new Proxy(target, {
+      set(obj, prop, value) {
+        writes.push(String(prop));
+        (obj as Record<string | symbol, unknown>)[prop] = value;
+        return true;
+      },
+    });
+
+    // Toggling an unrelated setting (suggest_commands) writes zero xterm options.
+    useTermSettings.setState((st) => ({ settings: { ...st.settings, suggest_commands: false } }));
+    session.applySettings();
+    expect(writes).toEqual([]);
+
+    // Changing only font_size writes only fontSize, leaving theme untouched.
+    useTermSettings.setState((st) => ({ settings: { ...st.settings, font_size: st.settings.font_size + 2 } }));
+    session.applySettings();
+    expect(writes).toEqual(["fontSize"]);
   });
 });

@@ -6,13 +6,12 @@ import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { t } from "@/i18n";
-import { api, toAppError } from "@/ipc/api";
+import { api } from "@/ipc/api";
 import type { ForwardsLostEvent, ForwardView } from "@/ipc/types";
+import { writeClipboard } from "@/lib/clipboard";
 import { windowFocused } from "@/lib/native";
-import { collectCredentials } from "./connect";
 import { hostConnected, startConnectionListeners } from "./connections";
-import { askPassword, askSecret } from "./prompts";
-import { needsPassphrase, needsPassword } from "./session";
+import { collectCredentials, withHostCredentials } from "./credentials";
 
 const useRules = create<{ rules: ForwardView[] | null; loadFailed: boolean }>(() => ({
   rules: null,
@@ -109,39 +108,31 @@ export async function startForward(hostId: string, forwardId: string): Promise<n
   const connected = hostConnected(hostId);
   const creds = host ? await collectCredentials(host) : { password: null, passphrase: null };
   if (!creds) return null;
-  let { password, passphrase } = creds;
-  for (let round = 0; ; round++) {
-    try {
-      const port = await api.forward_start(hostId, forwardId, { password, passphrase });
-      if (!connected)
-        void useVaultData
-          .getState()
-          .reloadHosts()
-          .catch(() => {});
-      return port;
-    } catch (e) {
-      const err = toAppError(e);
-      if (!host || round >= 3) throw err;
-      if (needsPassword(err) && password === null && host.auth_kind === "ask") {
-        // The host's connection closed after its password was skipped.
-        password = await askPassword(host);
-        if (password === null) return null;
-        continue;
-      }
-      if (!needsPassphrase(err)) throw err;
-      // The backend has no (or a wrong) saved passphrase: ask once, use it, forget it.
-      const answer = await askSecret({
-        kind: "passphrase",
-        hostName: host.name,
-        target: `${host.username}@${host.address}:${host.port}`,
-        wrong: err.key_kind === "wrong_passphrase",
-      });
-      if (answer === null) return null;
-      passphrase = answer;
-    }
+  const result = await withHostCredentials({ host: () => host, initial: creds }, (c) =>
+    api.forward_start(hostId, forwardId, c),
+  );
+  if (!result.ok) {
+    if (result.cancelled) return null;
+    throw result.error;
   }
+  if (!connected)
+    void useVaultData
+      .getState()
+      .reloadHosts()
+      .catch(() => {});
+  return result.value;
 }
 
 export function stopForward(hostId: string, forwardId: string): Promise<void> {
   return api.forward_stop(hostId, forwardId);
+}
+
+/** Copies the address a local forward listens on, and says whether that worked. */
+export async function copyForwardAddress(address: string) {
+  try {
+    await writeClipboard(address);
+    toast(t("terminal.fwd.copied", { addr: address }), "success");
+  } catch {
+    toast(t("clipboard.unavailable"), "error");
+  }
 }

@@ -183,7 +183,7 @@ async fn enable_on_a_then_restore_on_b() {
     assert_eq!(a.pending(), 0);
     assert_eq!(server.item_count(), 3);
     assert_eq!(
-        a.v().sync_cursor(),
+        a.v().sync_cursor().unwrap(),
         0,
         "own pushes never advance the pull cursor"
     );
@@ -203,7 +203,7 @@ async fn enable_on_a_then_restore_on_b() {
     let b_session = restore(&b).await;
     assert!(!b_session.token.is_empty());
     assert!(b.v().is_unlocked());
-    assert_ne!(a.v().device_id(), b.v().device_id());
+    assert_ne!(a.v().device_id().unwrap(), b.v().device_id().unwrap());
     assert_eq!(b.name_of(&host_id).as_deref(), Some("prod-api"));
     let Item::Host(h) = b.v().get(&host_id).unwrap().clone() else {
         panic!()
@@ -212,7 +212,7 @@ async fn enable_on_a_then_restore_on_b() {
     assert!(b.v().get(&key_id).is_some());
     assert_eq!(b.pending(), 0);
     assert_eq!(a.snapshot(), b.snapshot());
-    assert_eq!(b.v().sync_cursor(), server.current_seq());
+    assert_eq!(b.v().sync_cursor().unwrap(), server.current_seq());
 
     b.v().lock();
     b.v().unlock(PW).unwrap();
@@ -446,7 +446,7 @@ async fn join_merges_another_vault_into_the_cloud() {
             s.terminal.font_size = 7;
         }
     });
-    let device_id = c.v().device_id();
+    let device_id = c.v().device_id().unwrap();
 
     let joined = join_remote_vault(&c.vault, &c.backend, PW, c.info(), &config(), |_| Ok(()))
         .await
@@ -458,7 +458,11 @@ async fn join_merges_another_vault_into_the_cloud() {
     // The PIN wrapped the old vault key, so the join turned it off.
     assert_eq!(c.v().pin_status(), crate::PinStatus::default());
     assert!(!joined.session.token.is_empty());
-    assert_eq!(c.v().device_id(), device_id, "the device keeps its id");
+    assert_eq!(
+        c.v().device_id().unwrap(),
+        device_id,
+        "the device keeps its id"
+    );
     assert_eq!(c.v().sync_config().unwrap(), Some(config()));
     assert_eq!(c.pending(), 0);
     assert_eq!(
@@ -1181,7 +1185,7 @@ async fn interrupted_first_pull_resumes_after_a_restart() {
     let offline = Arc::clone(&server);
     b.backend.on_next_pull(move || offline.set_offline(true));
     assert!(matches!(b.try_sync().await, Err(Error::Offline)));
-    let cursor = b.v().sync_cursor();
+    let cursor = b.v().sync_cursor().unwrap();
     assert!(
         cursor > 0 && cursor < server.current_seq(),
         "cursor {cursor}"
@@ -1209,7 +1213,7 @@ async fn interrupted_first_pull_resumes_after_a_restart() {
         "only the hosts after the saved cursor"
     );
     assert_eq!(a.snapshot(), b.snapshot());
-    assert_eq!(b.v().sync_cursor(), server.current_seq());
+    assert_eq!(b.v().sync_cursor().unwrap(), server.current_seq());
 }
 
 #[tokio::test]
@@ -1731,16 +1735,16 @@ async fn lost_push_response_converges_without_a_phantom_conflict() {
 #[tokio::test]
 async fn cursor_advances_only_from_pulled_sequence_numbers() {
     let (server, clock, a, b) = two_devices().await;
-    let cursor_b = b.v().sync_cursor();
+    let cursor_b = b.v().sync_cursor().unwrap();
     assert_eq!(cursor_b, server.current_seq());
 
     clock.advance(1000);
     a.put(host("n1"));
     a.put(host("n2"));
     a.sync().await;
-    assert_eq!(b.v().sync_cursor(), cursor_b);
+    assert_eq!(b.v().sync_cursor().unwrap(), cursor_b);
     assert_eq!(
-        a.v().sync_cursor(),
+        a.v().sync_cursor().unwrap(),
         cursor_b,
         "A ignores the seq numbers of its own pushes"
     );
@@ -1748,18 +1752,18 @@ async fn cursor_advances_only_from_pulled_sequence_numbers() {
     let pulls = server.pull_calls();
     let rb = b.sync().await;
     assert_eq!(rb.pulled, 2);
-    assert_eq!(b.v().sync_cursor(), server.current_seq());
+    assert_eq!(b.v().sync_cursor().unwrap(), server.current_seq());
     assert!(b.v().sync_last_at().is_some());
 
-    let cursor = b.v().sync_cursor();
+    let cursor = b.v().sync_cursor().unwrap();
     let rb = b.sync().await;
     assert_eq!((rb.pulled, rb.pushed), (0, 0));
-    assert_eq!(b.v().sync_cursor(), cursor);
+    assert_eq!(b.v().sync_cursor().unwrap(), cursor);
     assert!(server.pull_calls() > pulls);
 
     let ra = a.sync().await;
     assert_eq!(ra.pulled, 0);
-    assert_eq!(a.v().sync_cursor(), server.current_seq());
+    assert_eq!(a.v().sync_cursor().unwrap(), server.current_seq());
 }
 
 #[tokio::test]
@@ -1775,7 +1779,7 @@ async fn pagination_walks_every_page() {
     assert_eq!(b.names().len(), 7);
     assert_eq!(a.snapshot(), b.snapshot());
     assert!(server.pull_calls() - pulls_before >= 3);
-    assert_eq!(b.v().sync_cursor(), server.current_seq());
+    assert_eq!(b.v().sync_cursor().unwrap(), server.current_seq());
 }
 
 #[tokio::test]
@@ -1891,7 +1895,7 @@ async fn undecryptable_remote_items_are_skipped_not_fatal() {
         assert!(b.v().get(id).is_none());
     }
     assert!(b.v().item_row("future").unwrap().is_some());
-    assert_eq!(b.v().sync_cursor(), server.current_seq());
+    assert_eq!(b.v().sync_cursor().unwrap(), server.current_seq());
     let report = b.sync().await;
     assert_eq!((report.pulled, report.skipped), (0, 0));
 }
@@ -2028,7 +2032,11 @@ async fn device_terminal_prefs_move_in_after_the_pull_without_outdating_newer_ed
 
 fn sync_state(dev: &Dev) -> (u64, Option<i64>, u64) {
     let v = dev.v();
-    (v.sync_cursor(), v.sync_last_at(), v.pending_count())
+    (
+        v.sync_cursor().unwrap(),
+        v.sync_last_at(),
+        v.pending_count(),
+    )
 }
 
 #[tokio::test]
@@ -2361,7 +2369,7 @@ async fn device_list_shows_decrypted_names_and_revocation_signs_a_device_out() {
     let mine = listed.iter().find(|d| d.current).unwrap();
     assert_eq!(mine.name.as_deref(), Some("device-a"));
     assert_eq!(mine.platform.as_deref(), Some("test-os"));
-    assert_eq!(mine.device_id, a.v().device_id());
+    assert_eq!(mine.device_id, a.v().device_id().unwrap());
     let other = listed.iter().find(|d| !d.current).unwrap();
     assert_eq!(
         other.name.as_deref(),
@@ -2928,7 +2936,7 @@ async fn empty_pull_page_writes_only_sync_last_at_while_echoes_still_advance_cur
 
     // Empty pull page on an up-to-date device: skip meta.sync_cursor and write only sync_last_at.
     clock.advance(5_000);
-    let cursor_before = a.v().sync_cursor();
+    let cursor_before = a.v().sync_cursor().unwrap();
     let last_at_before = a.v().sync_last_at();
     let changes_before = a.v().store_total_changes();
     let empty = a.sync().await;
@@ -2936,7 +2944,7 @@ async fn empty_pull_page_writes_only_sync_last_at_while_echoes_still_advance_cur
         (empty.pulled, empty.pushed, empty.conflicts_resolved),
         (0, 0, 0)
     );
-    assert_eq!(a.v().sync_cursor(), cursor_before);
+    assert_eq!(a.v().sync_cursor().unwrap(), cursor_before);
     assert!(a.v().sync_last_at() > last_at_before);
     assert_eq!(
         a.v().store_total_changes() - changes_before,
@@ -2949,14 +2957,14 @@ async fn empty_pull_page_writes_only_sync_last_at_while_echoes_still_advance_cur
     a.put(host("echo-test"));
     let pushed = a.sync().await;
     assert_eq!((pushed.pulled, pushed.pushed), (0, 1));
-    assert!(a.v().sync_cursor() < server.current_seq());
+    assert!(a.v().sync_cursor().unwrap() < server.current_seq());
 
     clock.advance(5_000);
     let changes_before = a.v().store_total_changes();
     let echo = a.sync().await;
     assert_eq!((echo.pulled, echo.pushed), (0, 0));
     assert_eq!(
-        a.v().sync_cursor(),
+        a.v().sync_cursor().unwrap(),
         server.current_seq(),
         "own echoes must still advance sync_cursor"
     );

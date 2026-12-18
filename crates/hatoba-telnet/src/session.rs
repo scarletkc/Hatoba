@@ -24,6 +24,7 @@ const EVENT_CAPACITY: usize = 128;
 /// A server that keeps sending option offers while it reads nothing would otherwise grow them
 /// without end. The user's input does not count: a large paste waits as long as it needs.
 const OUT_LIMIT: usize = 1024 * 1024;
+const CLOSE_DRAIN: Duration = Duration::from_millis(250);
 const STALLED: &str = "The server stopped reading what Hatoba sends.";
 
 #[derive(Debug)]
@@ -153,6 +154,7 @@ async fn run<S>(
     let mut buf = vec![0u8; 16 * 1024];
     let mut pending = BytesMut::new();
     let mut flush_at: Option<Instant> = None;
+    let mut writer_done = false;
     let error = loop {
         let can_send = pending.len() >= FLUSH_BYTES || (!pending.is_empty() && flush_at.is_none());
         let wait_flush = !can_send && !pending.is_empty() && flush_at.is_some();
@@ -167,10 +169,7 @@ async fn run<S>(
                     permit.send(TelnetEvent::Data(chunk));
                     flush_at = Some(Instant::now() + FLUSH_INTERVAL);
                 }
-                Err(_) => {
-                    write_task.abort();
-                    return;
-                }
+                Err(_) => break None,
             },
             () = sleep_until(flush_at), if wait_flush => {
                 flush_at = None;
@@ -217,6 +216,7 @@ async fn run<S>(
                 Some(Command::Close) | None => break None,
             },
             written = &mut write_task => {
+                writer_done = true;
                 break match written {
                     Ok(Err(e)) => Some(e.to_string()),
                     _ => None,
@@ -224,7 +224,19 @@ async fn run<S>(
             }
         }
     };
-    write_task.abort();
+    drop(out);
+    if !writer_done {
+        if error.is_none() {
+            if tokio::time::timeout(CLOSE_DRAIN, &mut write_task)
+                .await
+                .is_err()
+            {
+                write_task.abort();
+            }
+        } else {
+            write_task.abort();
+        }
+    }
     send_pending(&mut pending, &events).await;
     let _ = events.send(TelnetEvent::Closed { error }).await;
 }
@@ -606,5 +618,37 @@ mod tests {
         drop(events);
         session.close();
         let _ = tokio::time::timeout(Duration::from_secs(2), writer).await;
+    }
+
+    #[tokio::test]
+    async fn closing_drains_input_already_queued() {
+        let (client, mut server) = duplex(4096);
+        let (session, mut events) =
+            TelnetSession::start(client, 80, 24, false, AutoLogin::new(None, None));
+        server.write_all(&[255, 251, 1, 255, 251, 3]).await.unwrap();
+        let _ = read_some(&mut server).await;
+
+        session.write(b"exit\r".to_vec()).unwrap();
+        session.close();
+
+        let mut received = Vec::new();
+        tokio::time::timeout(Duration::from_secs(2), server.read_to_end(&mut received))
+            .await
+            .expect("close should flush and shut down the writer")
+            .unwrap();
+        assert!(
+            received.ends_with(b"exit\r\n"),
+            "expected queued input before EOF, got {received:?}"
+        );
+        loop {
+            match tokio::time::timeout(Duration::from_secs(2), events.recv())
+                .await
+                .expect("expected Closed")
+            {
+                Some(TelnetEvent::Data(_)) => {}
+                Some(TelnetEvent::Closed { error: None }) => break,
+                other => panic!("unexpected event: {other:?}"),
+            }
+        }
     }
 }

@@ -5,6 +5,7 @@ import { isImeEvent } from "./ime";
 import l from "./layout.module.css";
 import { useUiStrings } from "./strings";
 import { tagColor } from "./tags";
+import { Tooltip } from "./tooltip";
 
 export { l as layoutStyles };
 
@@ -327,9 +328,11 @@ export function TagChip({ name, removeLabel, onRemove }: { name: string; removeL
     <span className={l.tagChip}>
       <span className={controlStyles.tagDot} style={{ background: tagColor(name) }} />
       {name}
-      <button type="button" aria-label={removeLabel} title={removeLabel} onClick={onRemove}>
-        <Icon name="x" />
-      </button>
+      <Tooltip label={removeLabel}>
+        <button type="button" onClick={onRemove}>
+          <Icon name="x" />
+        </button>
+      </Tooltip>
     </span>
   );
 }

@@ -2,7 +2,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import type { SearchAddon } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal } from "@xterm/xterm";
+import { Terminal, type ITerminalOptions } from "@xterm/xterm";
 import { toast } from "@hatoba/ui";
 import { hostById, telnetHostById, useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
@@ -26,26 +26,21 @@ import {
 import { readClipboard, writeClipboard } from "@/lib/clipboard";
 import { openExternal } from "@/lib/external";
 import { isMac } from "@/lib/platform";
+import { withHostCredentials, type Credentials } from "./credentials";
 import { editSessionChanged } from "./edits";
 import { SessionFinder } from "./find";
 import { dropTabHistory, historyOwner } from "./history";
 import { clearInfo, patchInfo } from "./info";
 import { osc52Text } from "./osc52";
 import { confirmMultilinePaste } from "./paste";
-import { askPassword, askSecret, cancelSessionPrompts, pushAuthBanner, stopWaiting } from "./prompts";
+import { cancelSessionPrompts, cancelTabPrompts, pushAuthBanner, stopWaiting } from "./prompts";
 import { useRecentTargets } from "./recent";
 import { SessionSuggestions, type CellBox, type Suggestion } from "./sessionSuggest";
 import { skippedNotice } from "./skipped";
-import { terminalOptions, useTermSettings } from "./theme";
+import { sameTheme, terminalOptions, useTermSettings } from "./theme";
 import { useTransfers } from "./transfers";
 
-export type { CellBox, Suggestion };
-
-/** They are passed to `ssh_connect` and dropped. */
-export interface Credentials {
-  password: string | null;
-  passphrase: string | null;
-}
+export type { CellBox, Credentials, Suggestion };
 
 const decoder = new TextDecoder();
 
@@ -155,7 +150,11 @@ export function routeStateEvent(ev: SessionStateEvent) {
   if (earlyEvents.size > 32) earlyEvents.delete(earlyEvents.keys().next().value!);
 }
 
-useTermSettings.subscribe(() => byTab.forEach((s) => s.applySettings()));
+useTermSettings.subscribe(() => {
+  if (byTab.size === 0) return;
+  const opts = terminalOptions(useTermSettings.getState().settings);
+  byTab.forEach((s) => s.applySettings(opts));
+});
 
 interface SessionIo {
   write(sid: string, data: string): Promise<void>;
@@ -185,13 +184,16 @@ const TELNET_IO: SessionIo = {
   close: (sid) => api.telnet_close(sid),
 };
 
-export function needsPassphrase(err: AppError): boolean {
-  return err.code === "key_parse" && (err.key_kind === "passphrase_required" || err.key_kind === "wrong_passphrase");
-}
-
-export function needsPassword(err: AppError): boolean {
-  return err.code === "invalid_input" && err.field === "password";
-}
+type QueuedWrite =
+  | {
+      kind: "text";
+      sid: string;
+      data: string;
+      waiters: { resolve: () => void; reject: (err: unknown) => void }[];
+      signal?: AbortSignal;
+      cleanup?: () => void;
+    }
+  | { kind: "bytes"; sid: string; data: number[] };
 
 /**
  * React only attaches/detaches the DOM (so StrictMode's double mount and tab switches never
@@ -222,7 +224,11 @@ export class LiveSession {
   private observer: ResizeObserver | null = null;
   private fitTimer: number | undefined;
   private readonly outputListeners = new Set<(output: TerminalOutput) => void>();
-  private readonly outputDecoder = new TextDecoder();
+  private outputDecoder = new TextDecoder();
+  private appliedOptions: ITerminalOptions;
+  private writeQueue: QueuedWrite[] = [];
+  private writing = false;
+  private writeGen = 0;
   private readonly suggest: SessionSuggestions;
   readonly subscribeSuggestion: (listener: () => void) => () => void;
   readonly commandHistory: () => readonly string[];
@@ -231,8 +237,9 @@ export class LiveSession {
     readonly tabId: string,
     private source: TabSource,
   ) {
+    this.appliedOptions = terminalOptions(useTermSettings.getState().settings);
     this.term = new Terminal({
-      ...terminalOptions(useTermSettings.getState().settings),
+      ...this.appliedOptions,
       allowProposedApi: true, // search decorations
       scrollOnUserInput: true,
       macOptionIsMeta: true,
@@ -248,6 +255,7 @@ export class LiveSession {
       isConnected: () => this.status === "connected",
       isOpened: () => this.opened,
       isDisposed: () => this.disposed,
+      isActive: () => this.active,
       isSsh: () => !this.local && !this.telnet,
       sessionId: () => this.sessionId,
       write: (data) => this.write(data),
@@ -356,7 +364,9 @@ export class LiveSession {
   /** Only the visible terminal pays for a WebGL context and reflows on resize. */
   setActive(active: boolean) {
     this.active = active;
-    if (this.disposed || !this.opened) return;
+    if (this.disposed) return;
+    this.suggest.onActiveChange(active);
+    if (!this.opened) return;
     if (active) {
       this.loadWebgl();
       if (this.needsFit) this.fitNow();
@@ -375,16 +385,29 @@ export class LiveSession {
     this.term.focus();
   }
 
-  applySettings() {
+  applySettings(next = terminalOptions(useTermSettings.getState().settings)) {
     if (this.disposed) return;
-    Object.assign(this.term.options, terminalOptions(useTermSettings.getState().settings));
-    this.suggest.schedule();
-    if (this.active) {
-      requestAnimationFrame(() => this.fitWhenActive());
-    } else {
-      this.needsFit = true;
+    const prev = this.appliedOptions;
+    const patch: Partial<ITerminalOptions> = {};
+    for (const key of Object.keys(next) as (keyof ITerminalOptions)[]) {
+      if (key === "theme") continue;
+      if (next[key] !== prev[key]) (patch as Record<string, unknown>)[key] = next[key];
     }
-    this.finder.redrawOnSchemeChange();
+    const themeChanged = !sameTheme(prev.theme, next.theme);
+    if (themeChanged) patch.theme = next.theme;
+    this.appliedOptions = themeChanged ? next : { ...next, theme: prev.theme };
+    if (Object.keys(patch).length > 0) Object.assign(this.term.options, patch);
+    this.suggest.schedule();
+    const layoutChanged =
+      patch.fontFamily !== undefined || patch.fontSize !== undefined || patch.lineHeight !== undefined;
+    if (layoutChanged) {
+      if (this.active) {
+        requestAnimationFrame(() => this.fitWhenActive());
+      } else {
+        this.needsFit = true;
+      }
+    }
+    if (themeChanged) this.finder.redrawOnSchemeChange();
   }
 
   private scheduleFit() {
@@ -471,100 +494,86 @@ export class LiveSession {
     patchInfo(this.tabId, { error: null, errorAt: null, reason: null, latencyMs: null, attempts: this.attempts });
     this.sessionId = null;
     this.pendingSessionId = null;
+    this.outputDecoder = new TextDecoder();
     this.suggest.resetPrompt();
     this.term.write("\x1b[?25h"); // show the cursor again (hidden while failed / disconnected)
     this.setStatus("connecting");
-    if (this.source.local) {
-      await this.startLocal(gen, this.source.local);
+    const source = this.source;
+    if (source.local) {
+      await this.startLocal(gen, source.local);
       return;
     }
-    if (this.source.telnet) {
-      await this.startTelnet(gen, this.source.telnet);
+    if (source.telnet) {
+      await this.startTelnet(gen, source.telnet);
       return;
     }
 
-    let passphrase = creds?.passphrase ?? null;
-    let password = creds?.password ?? null;
-    for (let round = 0; ; round++) {
-      const sentSize = { cols: this.term.cols, rows: this.term.rows };
-      const options = { cols: sentSize.cols, rows: sentSize.rows, password, passphrase };
-      const credits = new OutputCreditTracker();
-      const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
-      const source = this.source;
-      try {
+    let sentSize = { cols: this.term.cols, rows: this.term.rows };
+    let credits = new OutputCreditTracker();
+    const result = await withHostCredentials(
+      {
+        host: () => hostById(this.hostId),
+        initial: creds,
+        tabId: this.tabId,
+        stale: () => gen !== this.gen || this.disposed,
+      },
+      ({ password, passphrase }) => {
+        sentSize = { cols: this.term.cols, rows: this.term.rows };
+        const options = { cols: sentSize.cols, rows: sentSize.rows, password, passphrase };
+        credits = new OutputCreditTracker();
+        const currentCredits = credits;
+        const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, currentCredits);
         // A quick connection asks for its password while authenticating (an `ssh://auth-prompt`).
-        const sid =
-          source.target !== null
-            ? await api.ssh_connect_target(source.target, options, onFrame)
-            : await api.ssh_connect(source.hostId, options, onFrame);
-        if (gen !== this.gen || this.disposed) {
-          void api.ssh_disconnect(sid).catch(() => {});
-          return;
-        }
-        credits.setSession(sid);
-        this.onConnected(sid, sentSize);
-        return;
-      } catch (e) {
-        if (gen !== this.gen || this.disposed) return;
-        const err = toAppError(e);
-        const host = hostById(this.hostId);
-        if (needsPassword(err) && password === null && host?.auth_kind === "ask" && round < 3) {
-          // The host's connection closed after the tab skipped asking for its password.
-          const answer = await askPassword(host);
-          if (gen !== this.gen || this.disposed) return;
-          if (answer !== null) {
-            password = answer;
-            continue;
-          }
-        }
-        if (needsPassphrase(err) && round < 3) {
-          // The backend has no (or a wrong) saved passphrase: ask once, use it, forget it.
-          const answer = await askSecret({
-            kind: "passphrase",
-            hostName: host?.name ?? "",
-            target: host ? `${host.username}@${host.address}:${host.port}` : "",
-            wrong: err.key_kind === "wrong_passphrase",
-          });
-          if (gen !== this.gen || this.disposed) return;
-          if (answer !== null) {
-            passphrase = answer;
-            continue;
-          }
-        }
-        this.fail(err);
-        return;
-      }
-    }
-  }
-
-  private async startLocal(gen: number, shell: LocalShell) {
-    const sentSize = { cols: this.term.cols, rows: this.term.rows };
-    const credits = new OutputCreditTracker();
-    try {
-      const sid = await api.local_open(shell.id, sentSize, (frame) => this.onFrame(frame, gen, credits));
-      if (gen !== this.gen || this.disposed) {
-        void api.local_close(sid).catch(() => {});
-        return;
-      }
-      credits.setSession(sid);
-      this.onConnected(sid, sentSize);
-    } catch (e) {
+        return source.target !== null
+          ? api.ssh_connect_target(source.target, options, onFrame)
+          : api.ssh_connect(source.hostId, options, onFrame);
+      },
+    );
+    if (!result.ok) {
       if (gen !== this.gen || this.disposed) return;
-      this.fail(toAppError(e));
+      this.fail(result.error);
+      return;
     }
+    const sid = result.value;
+    if (gen !== this.gen || this.disposed) {
+      void api.ssh_disconnect(sid).catch(() => {});
+      return;
+    }
+    credits.setSession(sid);
+    this.onConnected(sid, sentSize);
   }
 
-  private async startTelnet(gen: number, telnet: TelnetSource) {
+  private startLocal(gen: number, shell: LocalShell) {
+    return this.openPlain(
+      gen,
+      (size, onFrame) => api.local_open(shell.id, size, onFrame),
+      (sid) => api.local_close(sid),
+    );
+  }
+
+  private startTelnet(gen: number, telnet: TelnetSource) {
+    return this.openPlain(
+      gen,
+      (size, onFrame) =>
+        telnet.hostId !== null
+          ? api.telnet_open(telnet.hostId, size, onFrame)
+          : api.telnet_open_target(telnet.address, telnet.port, size, onFrame),
+      (sid) => api.telnet_close(sid),
+    );
+  }
+
+  /** A local shell's or a Telnet session, which asks for nothing on the way; closed at once if the tab moved on. */
+  private async openPlain(
+    gen: number,
+    open: (size: { cols: number; rows: number }, onFrame: (frame: Uint8Array) => void) => Promise<string>,
+    close: (sid: string) => Promise<unknown>,
+  ) {
     const sentSize = { cols: this.term.cols, rows: this.term.rows };
     const credits = new OutputCreditTracker();
-    const onFrame = (frame: Uint8Array) => this.onFrame(frame, gen, credits);
     try {
-      const sid =
-        telnet.hostId !== null
-          ? await api.telnet_open(telnet.hostId, sentSize, onFrame)
-          : await api.telnet_open_target(telnet.address, telnet.port, sentSize, onFrame);
+      const sid = await open(sentSize, (frame) => this.onFrame(frame, gen, credits));
       if (gen !== this.gen || this.disposed) {
-        void api.telnet_close(sid).catch(() => {});
+        void close(sid).catch(() => {});
         return;
       }
       credits.setSession(sid);
@@ -628,6 +637,7 @@ export class LiveSession {
     if (this.status !== "connected") return;
     const sid = this.sessionId;
     this.sessionId = null;
+    this.clearPendingWrites("the session is not connected");
     if (sid) useTransfers.getState().purge(sid);
     patchInfo(this.tabId, { reason });
     this.term.write("\x1b[?25l");
@@ -746,6 +756,7 @@ export class LiveSession {
     if (!creds || this.disposed || this.isConnecting) return;
     const old = this.sessionId;
     this.gen++; // drop frames and results from the old connection
+    this.clearPendingWrites("the session is reconnecting");
     if (old) {
       this.sessionId = null;
       useTransfers.getState().purge(old);
@@ -769,11 +780,13 @@ export class LiveSession {
   async dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    // Host-key and login prompts of an attempt still in progress would outlive the tab.
+    // Host-key, login and secret prompts of an attempt still in progress would outlive the tab.
+    cancelTabPrompts(this.tabId);
     if (this.isConnecting && this.pendingSessionId) cancelSessionPrompts(this.pendingSessionId);
     this.gen++;
     const sid = this.sessionId;
     this.sessionId = null;
+    this.clearPendingWrites("the session closed");
     const closing = sid ? this.io.close(sid).catch(() => {}) : null;
     if (sid) useTransfers.getState().purge(sid);
     this.releaseSession();
@@ -789,6 +802,107 @@ export class LiveSession {
     await closing;
   }
 
+  private clearPendingWrites(reason: string) {
+    this.writeGen++;
+    this.writing = false;
+    const dropped = this.writeQueue.splice(0);
+    if (dropped.length === 0) return;
+    const err = toAppError(new Error(reason));
+    for (const item of dropped) {
+      if (item.kind === "text") {
+        item.cleanup?.();
+        item.waiters.forEach((w) => w.reject(err));
+      }
+    }
+  }
+
+  private isWritableSession(sid: string): boolean {
+    if (this.disposed) return false;
+    if (this.status === "connected" && this.sessionId === sid) return true;
+    return !!this.local && this.isConnecting && this.pendingSessionId === sid;
+  }
+
+  private enqueueText(
+    sid: string,
+    data: string,
+    waiter?: { resolve: () => void; reject: (err: unknown) => void },
+    signal?: AbortSignal,
+  ) {
+    const last = this.writeQueue[this.writeQueue.length - 1];
+    // Never merge past a trailing Escape: Telnet's line editor reads ESC+char in one chunk as Alt.
+    if (
+      this.writing &&
+      last?.kind === "text" &&
+      last.sid === sid &&
+      !signal &&
+      !last.signal &&
+      !last.data.endsWith("\x1b")
+    ) {
+      last.data += data;
+      if (waiter) last.waiters.push(waiter);
+    } else {
+      const item: Extract<QueuedWrite, { kind: "text" }> = {
+        kind: "text",
+        sid,
+        data,
+        waiters: waiter ? [waiter] : [],
+        signal,
+      };
+      if (signal) {
+        const onAbort = () => {
+          const idx = this.writeQueue.indexOf(item);
+          if (idx < 0) return;
+          this.writeQueue.splice(idx, 1);
+          item.cleanup?.();
+          const err = toAppError(new Error("aborted"));
+          item.waiters.forEach((w) => w.reject(err));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        item.cleanup = () => signal.removeEventListener("abort", onAbort);
+      }
+      this.writeQueue.push(item);
+    }
+    this.flushWrites();
+  }
+
+  private flushWrites() {
+    if (this.writing) return;
+    while (this.writeQueue.length > 0) {
+      const next = this.writeQueue.shift()!;
+      if (next.kind === "text") {
+        next.cleanup?.();
+        if (next.signal?.aborted) {
+          const err = toAppError(new Error("aborted"));
+          next.waiters.forEach((w) => w.reject(err));
+          continue;
+        }
+      }
+      if (!this.isWritableSession(next.sid)) {
+        if (next.kind === "text" && next.waiters.length > 0) {
+          const err = toAppError(new Error("the session is not connected"));
+          next.waiters.forEach((w) => w.reject(err));
+        }
+        continue;
+      }
+      this.writing = true;
+      const gen = this.writeGen;
+      const op = next.kind === "text" ? this.io.write(next.sid, next.data) : this.io.writeBytes(next.sid, next.data);
+      op.then(
+        () => {
+          if (next.kind === "text") next.waiters.forEach((w) => w.resolve());
+        },
+        (err) => {
+          if (next.kind === "text") next.waiters.forEach((w) => w.reject(err));
+        },
+      ).finally(() => {
+        if (gen !== this.writeGen) return;
+        this.writing = false;
+        this.flushWrites();
+      });
+      return;
+    }
+  }
+
   private write(data: string) {
     let sid = this.status === "connected" ? this.sessionId : null;
     // ConPTY waits for the answer to its cursor position request before it starts the shell, and xterm
@@ -797,7 +911,7 @@ export class LiveSession {
     if (!sid) return;
     // Enter at a prompt adds the command, read from the screen before the shell answers.
     this.suggest.onInput(data);
-    void this.io.write(sid, data).catch(() => {});
+    this.enqueueText(sid, data);
     this.suggest.afterInputSent(data);
   }
 
@@ -809,14 +923,17 @@ export class LiveSession {
     const sid = this.sessionId;
     if (!sid || this.status !== "connected") return;
     const bytes = Array.from({ length: data.length }, (_, i) => data.charCodeAt(i) & 0xff);
-    void this.io.writeBytes(sid, bytes).catch(() => {});
+    this.writeQueue.push({ kind: "bytes", sid, data: bytes });
+    this.flushWrites();
   }
 
-  async sendInput(data: string): Promise<void> {
+  sendInput(data: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(toAppError(new Error("aborted")));
     const sid = this.sessionId;
-    if (!sid || this.status !== "connected") throw toAppError(new Error("the session is not connected"));
+    if (!sid || this.status !== "connected")
+      return Promise.reject(toAppError(new Error("the session is not connected")));
     this.term.scrollToBottom();
-    await this.io.write(sid, data);
+    return new Promise<void>((resolve, reject) => this.enqueueText(sid, data, { resolve, reject }, signal));
   }
 
   onOutput(listener: (output: TerminalOutput) => void): () => void {

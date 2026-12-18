@@ -16,7 +16,6 @@ test-util = []
 [dependencies]
 # Shared with the rest of the workspace.
 tokio = { workspace = true }
-futures.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -109,6 +109,17 @@ struct Held {
     retry_by: Option<String>,
 }
 
+impl Inner {
+    fn unwatch(&mut self) {
+        self.watch = None;
+        for entry in self.hosts.values_mut() {
+            if let Some(reader) = entry.reader.take() {
+                reader.cancel.cancel();
+            }
+        }
+    }
+}
+
 impl HopGate {
     fn new() -> Self {
         Self {
@@ -191,12 +202,13 @@ impl Dashboard {
         if inner.watch.as_ref().is_none_or(|w| w.id != id) {
             return;
         }
-        inner.watch = None;
-        for entry in inner.hosts.values_mut() {
-            if let Some(reader) = entry.reader.take() {
-                reader.cancel.cancel();
-            }
-        }
+        inner.unwatch();
+    }
+
+    /// For a reload. The holds stay until the lock: a host that is held is not signed in to again
+    /// after a reload, which a server's fail2ban would count.
+    pub fn unwatch_all(&self) {
+        self.inner.lock_unpoisoned().unwatch();
     }
 
     pub fn wake(&self, host_id: &str) {
@@ -286,7 +298,7 @@ impl Dashboard {
             return;
         };
         if !sink(event) {
-            // The page is gone (a reload, say) without unwatching.
+            // The page is gone (its window closed, say) without unwatching.
             self.unwatch(id);
         }
     }
@@ -721,7 +733,11 @@ async fn read_host(
 ) {
     let state = state(&app);
     loop {
-        let Ok(Some(plan)) = state.with_unlocked(|v| Ok(plan(v, &host_id))) else {
+        let id = host_id.clone();
+        let Ok(Some(plan)) = state
+            .with_unlocked_blocking(move |v| Ok(plan(v, &id)))
+            .await
+        else {
             break;
         };
         let config = plan.versions.config.clone();
@@ -926,7 +942,11 @@ async fn connect_step(
         return Next::Wait(None);
     }
     let os = session.server_os().map(hatoba_ssh::ServerOs::as_str);
-    if let Err(e) = state.with_unlocked(|v| Ok(v.set_host_os(host_id, os)?)) {
+    let id = host_id.to_owned();
+    if let Err(e) = state
+        .with_unlocked_blocking(move |v| Ok(v.set_host_os(&id, os)?))
+        .await
+    {
         tracing::debug!("server OS not recorded: {}", e.detail);
     }
     Next::Read {
@@ -960,13 +980,14 @@ async fn read_step(
         }
     };
     dash.reading_with(host_id, &config);
-    dash.emit(DashboardEvent::Reading {
+    let reading = |tab| DashboardEvent::Reading {
         host_id: host.clone(),
         os: session
             .server_os()
             .map(|os| hatoba_ssh::ServerOs::as_str(os).to_owned()),
         tab,
-    });
+    };
+    dash.emit(reading(tab));
     let mut checked = tokio::time::Instant::now();
     let wait = loop {
         match events.recv().await {
@@ -978,23 +999,20 @@ async fn read_step(
                 // A tab took the connection over: it is the tab's from now on.
                 if !tab && !dash.owns(host_id) {
                     tab = true;
-                    dash.emit(DashboardEvent::Reading {
-                        host_id: host.clone(),
-                        os: session
-                            .server_os()
-                            .map(|os| hatoba_ssh::ServerOs::as_str(os).to_owned()),
-                        tab,
-                    });
+                    dash.emit(reading(tab));
                 }
                 // A connection serves the host as it was when it connected: after an edit or a
                 // sync pull, the reader connects again (a tab keeps its connection).
                 if checked.elapsed() >= CONFIG_CHECK {
                     checked = tokio::time::Instant::now();
-                    let current = state.with_unlocked(|v| {
-                        Ok(v.get(host_id)
-                            .and_then(Item::as_host)
-                            .map(|h| config_version(v, h)))
-                    });
+                    let id = host.clone();
+                    let current = state
+                        .with_unlocked_blocking(move |v| {
+                            Ok(v.get(&id)
+                                .and_then(Item::as_host)
+                                .map(|h| config_version(v, h)))
+                        })
+                        .await;
                     if !matches!(current, Ok(Some(c)) if c == config) {
                         break Some(Duration::ZERO);
                     }
@@ -1380,5 +1398,39 @@ mod tests {
         });
         futures::future::join_all(tasks).await;
         assert_eq!(most.load(std::sync::atomic::Ordering::SeqCst), MAX_SETUPS);
+    }
+
+    #[test]
+    fn unwatch_all_cancels_readers_without_clearing_holds() {
+        let dash = Dashboard::default();
+        let bastion = JumpVersion {
+            id: "bastion".to_owned(),
+            version: "v1".to_owned(),
+        };
+        dash.hold(
+            "app",
+            DashboardHold::SignInFailed,
+            None,
+            "app v".to_owned(),
+            Some(&bastion),
+        );
+        let cancel = CancellationToken::new();
+        {
+            let mut inner = dash.inner.lock_unpoisoned();
+            inner.hosts.entry("app".to_owned()).or_default().reader = Some(Reader {
+                id: 1,
+                cancel: cancel.clone(),
+                retry: Arc::new(Notify::new()),
+            });
+        }
+
+        dash.unwatch_all();
+
+        assert!(cancel.is_cancelled());
+        let inner = dash.inner.lock_unpoisoned();
+        assert!(inner.watch.is_none());
+        assert!(inner.hosts["app"].reader.is_none());
+        assert!(inner.hosts["app"].hold.is_some());
+        assert!(inner.hop_holds.contains_key("bastion"));
     }
 }

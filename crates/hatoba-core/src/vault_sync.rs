@@ -1,13 +1,15 @@
-use crate::crypto::{self, Aad, Key32, unwrap_key};
+use zeroize::Zeroizing;
+
+use crate::crypto::{self, Aad, Key32, VaultCipher, unwrap_key};
 use crate::error::{Error, Result};
 use crate::model::{Item, SETTINGS_ID};
 use crate::store::{ItemRow, KeyMeta, StoreOps, StoreTx, meta};
 use crate::sync::SyncConfig;
 use crate::sync::backend::{RemoteItem, VaultMeta};
 use crate::sync::engine::remote_row;
-use crate::vault::{Vault, decode_envelope, decode_row, seal_item};
+use crate::vault::{Vault, decode_envelope, decode_envelope_with_cipher, seal_item};
 use crate::vault_items::ItemMap;
-use crate::vault_keys::seal_vault_check;
+use crate::vault_keys::{init_vault_meta, seal_vault_check};
 use crate::vault_local::SealedLocal;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,42 +28,65 @@ pub(crate) struct RefreshSummary {
     pub touched_non_ai: bool,
 }
 
-/// Refreshes one item in `items` from `store`, updating `summary`.
-fn refresh_item(
-    store: &impl StoreOps,
-    key: &[u8; 32],
+/// One item written during a sync transaction, carried back so the post-commit refresh updates the
+/// in-memory item map without re-reading SQLite or re-decrypting items already decoded.
+pub(crate) enum SyncTouched {
+    Row {
+        id: String,
+        envelope: Option<String>,
+    },
+    Decoded {
+        id: String,
+        item: Box<Item>,
+    },
+}
+
+fn apply_touched(
+    cipher: &VaultCipher,
+    scratch: &mut Zeroizing<Vec<u8>>,
     items: &mut ItemMap,
-    id: &str,
+    touched: SyncTouched,
     summary: &mut RefreshSummary,
-) -> Result<()> {
-    match store.item_row(id)? {
-        Some(row) => match decode_row(key, &row) {
-            Ok(Some(item)) => {
+) {
+    match touched {
+        SyncTouched::Decoded { id, mut item } => {
+            item.strip_message_data();
+            let is_ai = item.is_ai_data();
+            let prev = items.insert(id, *item);
+            if !is_ai || prev.is_some_and(|p| !p.is_ai_data()) {
+                summary.touched_non_ai = true;
+            }
+        }
+        SyncTouched::Row {
+            id,
+            envelope: Some(env),
+        } => match decode_envelope_with_cipher(
+            cipher,
+            &id,
+            &env,
+            scratch,
+            Item::from_plaintext_stripped,
+        ) {
+            Ok(item) => {
                 let is_ai = item.is_ai_data();
-                let prev = items.insert(id.to_owned(), item);
+                let prev = items.insert(id, item);
                 if !is_ai || prev.is_some_and(|p| !p.is_ai_data()) {
                     summary.touched_non_ai = true;
                 }
             }
-            Ok(None) => {
-                if items.remove(id).is_some_and(|prev| !prev.is_ai_data()) {
-                    summary.touched_non_ai = true;
-                }
-            }
             Err(_) => {
-                tracing::warn!(item_id = id, "item could not be decrypted; skipping");
-                items.remove(id);
+                tracing::warn!(item_id = %id, "item could not be decrypted; skipping");
+                items.remove(&id);
                 summary.skipped += 1;
                 summary.touched_non_ai = true;
             }
         },
-        None => {
-            if items.remove(id).is_some_and(|prev| !prev.is_ai_data()) {
+        SyncTouched::Row { id, envelope: None } => {
+            if items.remove(&id).is_some_and(|prev| !prev.is_ai_data()) {
                 summary.touched_non_ai = true;
             }
         }
     }
-    Ok(())
 }
 
 pub(crate) struct SetupMaterial {
@@ -110,14 +135,30 @@ fn drop_stale_recovery_auth(tx: &impl StoreOps, recovery_vault_key: &str) -> Res
     Ok(())
 }
 
-fn write_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
+fn remote_key_meta(remote: &VaultMeta) -> KeyMeta {
     KeyMeta {
         kdf_salt: remote.kdf_salt.clone(),
         kdf_params: remote.kdf_params.clone(),
         protected_vault_key: remote.protected_vault_key.clone(),
         recovery_vault_key: remote.recovery_vault_key.clone(),
     }
-    .write(tx)
+}
+
+fn write_remote_key_meta(tx: &impl StoreOps, remote: &VaultMeta) -> Result<()> {
+    remote_key_meta(remote).write(tx)
+}
+
+/// `remote`'s key metadata, the newer of the two schema versions, and `check`, sealed with
+/// `remote`'s vault key.
+fn write_remote_vault_meta(tx: &impl StoreOps, remote: &VaultMeta, check: &str) -> Result<()> {
+    tx.set_meta(
+        meta::SCHEMA_VERSION,
+        &crate::store::SCHEMA_VERSION
+            .max(remote.schema_version)
+            .to_string(),
+    )?;
+    write_remote_key_meta(tx, remote)?;
+    tx.set_meta(meta::VAULT_CHECK, check)
 }
 
 /// Records `remote` as the one that the revisions and the pull cursor belong to from now on.
@@ -178,15 +219,9 @@ impl Vault {
         }
     }
 
-    #[must_use]
-    pub fn sync_cursor(&self) -> u64 {
-        let n = self
-            .store
-            .get_meta_i64(meta::SYNC_CURSOR)
-            .ok()
-            .flatten()
-            .unwrap_or(0);
-        u64::try_from(n).unwrap_or(0)
+    pub fn sync_cursor(&self) -> Result<u64> {
+        let n = self.store.get_meta_i64(meta::SYNC_CURSOR)?.unwrap_or(0);
+        Ok(u64::try_from(n).unwrap_or(0))
     }
 
     #[must_use]
@@ -194,9 +229,13 @@ impl Vault {
         self.store.get_meta_i64(meta::SYNC_LAST_AT).ok().flatten()
     }
 
+    pub fn try_pending_count(&self) -> Result<u64> {
+        self.store.dirty_count()
+    }
+
     #[must_use]
     pub fn pending_count(&self) -> u64 {
-        self.store.dirty_count().unwrap_or(0)
+        self.try_pending_count().unwrap_or(0)
     }
 
     pub fn local_meta(&self) -> Result<LocalMeta> {
@@ -225,7 +264,7 @@ impl Vault {
             auth_key: keys.auth_key,
             recovery_auth,
             vault_key,
-            device_id: self.device_id(),
+            device_id: self.device_id()?,
         })
     }
 
@@ -234,8 +273,17 @@ impl Vault {
         self.store.set_meta(meta::SYNC_LAST_AT, &now.to_string())
     }
 
+    #[cfg(test)]
     pub(crate) fn dirty_rows(&self) -> Result<Vec<ItemRow>> {
         self.store.dirty_rows()
+    }
+
+    pub(crate) fn dirty_ids(&self) -> Result<Vec<(String, bool)>> {
+        self.store.dirty_ids()
+    }
+
+    pub(crate) fn item_rows_by_ids(&self, ids: &[&str]) -> Result<Vec<ItemRow>> {
+        self.store.item_rows_by_ids(ids)
     }
 
     /// Whether any pending local change is an AI conversation, message part, or deletion that
@@ -318,13 +366,13 @@ impl Vault {
     }
 
     /// Runs `f` inside one store transaction with the vault key and current clock reading, then
-    /// refreshes every item id returned by `f` in the decrypted item map after commit.
+    /// updates every touched item in the decrypted item map after commit.
     ///
     /// Tombstoned or missing rows leave the map; rows that fail to decrypt are logged (id only),
     /// removed from the map and counted in the returned `skipped` count.
     pub(crate) fn sync_transaction<T>(
         &mut self,
-        f: impl FnOnce(&StoreTx<'_>, &[u8; 32], i64) -> Result<(Vec<String>, T)>,
+        f: impl FnOnce(&StoreTx<'_>, &[u8; 32], i64) -> Result<(Vec<SyncTouched>, T)>,
     ) -> Result<(RefreshSummary, T)> {
         let now = self.clock.now_ms();
         let Self {
@@ -334,8 +382,18 @@ impl Vault {
         let key = &unlocked.vault_key;
         let (touched, out) = store.transaction(|tx| f(tx, key, now))?;
         let mut summary = RefreshSummary::default();
-        for id in &touched {
-            refresh_item(store, key, &mut unlocked.items, id, &mut summary)?;
+        if !touched.is_empty() {
+            let cipher = VaultCipher::new(key);
+            let mut scratch = Zeroizing::new(Vec::new());
+            for item in touched {
+                apply_touched(
+                    &cipher,
+                    &mut scratch,
+                    &mut unlocked.items,
+                    item,
+                    &mut summary,
+                );
+            }
         }
         Ok((summary, out))
     }
@@ -370,20 +428,15 @@ impl Vault {
         config: Option<&SyncConfig>,
         cloud_settings: Option<&RemoteItem>,
     ) -> Result<()> {
-        if self.is_initialized() {
+        if self.is_initialized()? {
             return Err(Error::VaultAlreadyInitialized);
         }
         let check = seal_vault_check(&vault_key)?;
         let config = config.map(serde_json::to_string).transpose()?;
+        let key_meta = remote_key_meta(remote);
+        let schema_version = crate::store::SCHEMA_VERSION.max(remote.schema_version);
         self.store.transaction(|tx| {
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION
-                    .max(remote.schema_version)
-                    .to_string(),
-            )?;
-            write_remote_key_meta(tx, remote)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            init_vault_meta(tx, schema_version, &key_meta, &check)?;
             tx.set_meta(meta::DEVICE_ID, device_id)?;
             if let Some(config) = &config {
                 tx.set_meta(meta::SYNC_BACKEND, config)?;
@@ -501,14 +554,7 @@ impl Vault {
                 tx.mark_all_dirty_for_upload()?;
             }
             drop_stale_recovery_auth(tx, &remote.recovery_vault_key)?;
-            tx.set_meta(
-                meta::SCHEMA_VERSION,
-                &crate::store::SCHEMA_VERSION
-                    .max(remote.schema_version)
-                    .to_string(),
-            )?;
-            write_remote_key_meta(tx, remote)?;
-            tx.set_meta(meta::VAULT_CHECK, &check)?;
+            write_remote_vault_meta(tx, remote, &check)?;
             tx.delete_meta(meta::UNLOCK_FAILURES)?;
             tx.delete_meta(meta::UNLOCK_LAST_FAILURE_AT)?;
             tx.set_meta(meta::SYNC_BACKEND, &config)?;
@@ -548,10 +594,10 @@ mod tests {
         vault.set_sync_config(Some(&cfg)).unwrap();
         vault.store.set_meta(meta::SYNC_CURSOR, "42").unwrap();
         assert_eq!(vault.sync_config().unwrap(), Some(cfg));
-        assert_eq!(vault.sync_cursor(), 42);
+        assert_eq!(vault.sync_cursor().unwrap(), 42);
         vault.set_sync_config(None).unwrap();
         assert_eq!(vault.sync_config().unwrap(), None);
-        assert_eq!(vault.sync_cursor(), 0);
+        assert_eq!(vault.sync_cursor().unwrap(), 0);
     }
 
     #[test]
@@ -584,7 +630,7 @@ mod tests {
         assert!(!vault.dirty_rows().unwrap().iter().any(|r| r.id == host_id));
 
         vault.queue_all_for_upload().unwrap();
-        assert_eq!(vault.sync_cursor(), 0);
+        assert_eq!(vault.sync_cursor().unwrap(), 0);
         let queued = vault
             .dirty_rows()
             .unwrap()
@@ -625,7 +671,7 @@ mod tests {
         let (summary, seen_now) = vault
             .sync_transaction(|tx, key, now| {
                 let renamed = seal_item(key, &kept_id, &host_item("renamed"))?.to_json();
-                tx.upsert_item_row(&ItemRow::live(kept_id.clone(), renamed, 4, now))?;
+                tx.upsert_item_row(&ItemRow::live(kept_id.clone(), renamed.clone(), 4, now))?;
                 tx.upsert_item_row(&ItemRow::tombstone(gone_id.clone(), 2, now))?;
                 let msg = Item::AiMessage(AiMessage {
                     conversation_id: "c1".into(),
@@ -636,14 +682,26 @@ mod tests {
                     updated_at: now,
                 });
                 let msg_env = seal_item(key, &msg_id, &msg)?.to_json();
-                tx.upsert_item_row(&ItemRow::live(msg_id.clone(), msg_env, 1, now))?;
+                tx.upsert_item_row(&ItemRow::live(msg_id.clone(), msg_env.clone(), 1, now))?;
                 tx.upsert_item_row(&ItemRow::live(bad_id.clone(), "not-json".into(), 1, now))?;
                 Ok((
                     vec![
-                        kept_id.clone(),
-                        gone_id.clone(),
-                        msg_id.clone(),
-                        bad_id.clone(),
+                        SyncTouched::Row {
+                            id: kept_id.clone(),
+                            envelope: Some(renamed),
+                        },
+                        SyncTouched::Row {
+                            id: gone_id.clone(),
+                            envelope: None,
+                        },
+                        SyncTouched::Row {
+                            id: msg_id.clone(),
+                            envelope: Some(msg_env),
+                        },
+                        SyncTouched::Row {
+                            id: bad_id.clone(),
+                            envelope: Some("not-json".into()),
+                        },
                     ],
                     now,
                 ))
