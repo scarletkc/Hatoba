@@ -60,10 +60,12 @@ async () => {
 
 
 def fix_urls(html):
-    """Points the app's font URLs at the same files under the repo, which render.py serves."""
+    """Vite serves /src from the desktop package. The film serves the repository root."""
 
     def repl(m):
         url = m.group(2)
+        if url.startswith("/src/lib/"):
+            return f"url({m.group(1)}/apps/desktop{url}{m.group(1)})"
         k = url.find("node_modules/")
         if "Phosphor" in url and k >= 0:
             tail = url[k:].split("?")[0]
@@ -89,7 +91,7 @@ def main():
                 ctx = browser.new_context(viewport={"width": width, "height": height}, locale=label["browser"], color_scheme="dark")
                 ctx.add_init_script(PREFS)
                 pg = ctx.new_page()
-                pg.goto(args.url.rstrip("/") + "/?platform=windows" + query)
+                pg.goto(args.url.rstrip("/") + "/?platform=windows&sync=none" + query)
                 pg.get_by_text("prod-api-tokyo", exact=True).first.wait_for()
                 return pg
 
@@ -100,9 +102,9 @@ def main():
                 (out / f"{name}.html").write_text(fix_urls(pg.evaluate(SERIALIZE)), encoding="utf-8")
                 print(lang, name)
 
-            pg = page("&sync=none")
+            pg = page()
             save(pg, "hosts")
-            pg.locator('input[placeholder]').first.fill("tokyo")
+            pg.locator('[class*="_searchWrap_"] input').fill("tokyo")
             save(pg, "filtered")
             pg.get_by_text("prod-api-tokyo", exact=True).first.dblclick()
             pg.get_by_role("tab", selected=True).get_by_text("prod-api-tokyo").wait_for()
@@ -133,7 +135,7 @@ def main():
             pg.context.close()
 
             # social-film uses the same four approvals at 1400 × 660.
-            pg = page("&ai=showcase&sync=none", 1400)
+            pg = page("&ai=showcase", 1400)
             pg.get_by_text("prod-api-tokyo", exact=True).first.dblclick()
             pg.wait_for_timeout(1500)
             pg.get_by_label(re.compile("^" + re.escape(label["show_ai"]))).click()
@@ -163,10 +165,13 @@ def main():
             pg.context.close()
 
             # Resource usage: the hosts page as cards, once the first readings are in
-            pg = page("&sync=none", height=840)
+            pg = page(height=840)
             pg.get_by_role("radio", name=label["cards"]).click()
             pg.get_by_role("switch", name=label["stats"]).click()
-            pg.wait_for_timeout(4000)
+            # CPU and network rates need a second sample, which arrives separately for each host.
+            for host in ("prod-api-tokyo", "db-osaka-01"):
+                card = pg.locator('[class*="_card_"]').filter(has=pg.get_by_text(host, exact=True))
+                card.locator('[role="meter"][aria-label="CPU"][aria-valuenow]').wait_for()
             save(pg, "dash")
             pg.get_by_text(label["sync"], exact=True).first.click()
             proceed = pg.get_by_role("button", name=label["continue"])

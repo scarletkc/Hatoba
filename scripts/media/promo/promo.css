@@ -28,38 +28,11 @@
   /* The app icon's night sea */
   --night: #0d1735;
   --harbor: #24408a;
-  --sea: #22a6e8;
-  --deep: #0d4590;
   --foam: #e3eeff;
-  --ink: #0f1d3d;
-  --ink2: #4b5a7a;
-  --mist: #eef3fb;
-
-  /* The app's dark theme (packages/ui/src/styles/tokens.css, the terminal's in apps/desktop/src/styles/tokens.css) */
-  --win: #1e1e20;
-  --side: #2a2a2e;
-  --term: #17181b;
-  --fg: #f5f5f7;
-  --fg2: rgba(235, 235, 245, 0.64);
-  --fg3: rgba(235, 235, 245, 0.34);
-  --line: rgba(255, 255, 255, 0.08);
-  --fill: rgba(255, 255, 255, 0.07);
-  --fill2: rgba(255, 255, 255, 0.11);
-  --accent: #0a84ff;
-  --green: #32d74b;
-  --red: #ff5b52;
-  --orange: #ff9f0a;
-  --tag-1: oklch(0.66 0.15 30);
-  --tag-2: oklch(0.76 0.13 80);
-  --tag-3: oklch(0.6 0.13 300);
-  --tag-4: oklch(0.68 0.1 190);
-  --tag-5: oklch(0.62 0.14 255);
-  --tag-6: oklch(0.66 0.11 150);
-  --tag-7: oklch(0.66 0.01 260);
-
-  --display: "Archivo Variable", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+  --accent: #22a6e8;
+  --fg: #fff;
+  --display: "Archivo Variable", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
   --ui: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  --mono: "Cascadia Mono", "Sarasa Mono SC", Consolas, monospace;
 }
 
 html,
@@ -96,28 +69,8 @@ body {
   pointer-events: none;
 }
 
-.abs {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-
-.grow {
-  flex: 1;
-}
-
-/* ---------- light background ---------- */
-
 .bg {
-  background: linear-gradient(180deg, #f6f9fe 0%, #e9f0fb 100%);
-  overflow: hidden;
-}
-
-.blob {
-  position: absolute;
-  left: 0;
-  top: 0;
-  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 115%, #246fb0, var(--harbor) 43%, var(--night) 85%);
 }
 
 .bg-waves {
@@ -126,8 +79,8 @@ body {
   right: -112px;
   bottom: 0;
   height: 380px;
-  background: var(--harbor);
-  opacity: 0.08;
+  background: var(--foam);
+  opacity: 0.15;
   -webkit-mask:
     url("../../../apps/site/src/assets/seigaiha.svg") 0 0 / 112px 56px repeat,
     linear-gradient(180deg, transparent, #000);
@@ -135,84 +88,74 @@ body {
   mask-composite: intersect;
 }
 
-/* ---------- words ---------- */
-
-.words {
+.headline,
+.brand,
+.tagline,
+.meta {
   position: absolute;
-  left: 0;
-  width: 1920px;
+  width: 100%;
   text-align: center;
-  white-space: nowrap;
-}
-
-.words .u {
-  display: inline-block;
-  white-space: pre;
-  will-change: transform, opacity, filter;
+  font-family: var(--display);
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .headline {
-  font-family: var(--display);
-  font-size: 64px;
-  font-weight: 680;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-  line-height: 1.15;
+  top: 43px;
+  font-size: 72px;
 }
 
-.headline.night {
-  color: #fff;
-  text-shadow: 0 4px 30px rgba(5, 10, 30, 0.45);
+.intro {
+  top: 95px;
+  font-size: 88px;
 }
 
-.headline.big {
-  font-size: 80px;
+.files {
+  width: 640px;
+  left: 108px;
+  top: 428px;
+  font-size: 62px;
+  text-align: left;
+  text-wrap: balance;
 }
 
-.sub {
-  font-family: var(--display);
-  font-size: 30px;
-  font-weight: 450;
-  color: var(--ink2);
-  line-height: 1.3;
-}
-
-.sub.night {
-  color: rgba(227, 238, 255, 0.82);
-}
-
-:lang(zh-CN) .headline {
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-:lang(zh-CN) .sub {
-  letter-spacing: 0.02em;
-}
-
-/* ---------- lockup ---------- */
-
-.wordmark {
-  position: absolute;
-  font-family: "Archivo Variable", sans-serif;
-  font-size: 184px;
-  font-weight: 720;
+.files strong {
+  display: block;
+  color: #4bb8ee;
+  font-weight: 800;
+  font-size: 92px;
   letter-spacing: -0.035em;
-  line-height: 1;
-  color: var(--ink);
-  white-space: nowrap;
 }
 
-.wordmark .u {
-  display: inline-block;
-  transform-origin: 50% 90%;
+.sync {
+  top: 48px;
+  font-size: 63px;
 }
 
-.tagline {
-  font-family: var(--display);
-  font-size: 36px;
-  font-weight: 480;
-  color: var(--ink2);
+.encrypted,
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--foam);
+  gap: 16px;
+  font-size: 40px;
+  font-weight: 520;
+  letter-spacing: 0;
+}
+
+.encrypted {
+  top: 145px;
+}
+
+.encrypted i {
+  color: #4bb8ee;
+}
+
+:lang(zh-CN) .headline,
+:lang(zh-CN) .tagline {
+  letter-spacing: 0;
 }
 
 .icon-shadow {
@@ -248,271 +191,67 @@ body {
   background: rgba(10, 132, 255, 0.16);
 }
 
-/* ---------- app window ---------- */
-
 .win {
   position: absolute;
-  left: 0;
-  top: 0;
   overflow: hidden;
-  background: #1e1e20;
+  background: #1c1d21;
   box-shadow:
-    0 50px 120px rgba(15, 29, 61, 0.34),
-    0 14px 34px rgba(15, 29, 61, 0.18),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
+    0 0 0 2px rgb(227 238 255 / 0.16),
+    0 30px 80px rgb(5 12 40 / 0.45),
+    0 8px 24px rgb(5 12 40 / 0.25);
 }
 
-/* Snapshots of the real app (capture.py), one iframe per state */
 .snap {
   position: absolute;
   left: 0;
   top: 0;
   border: 0;
+  transform-origin: 0 0;
   pointer-events: none;
-}
-
-.expander {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 2;
-  background: #0d0e10;
 }
 
 .win-icon {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 3;
+  z-index: 1;
+  inset: -7.143%;
+  background: var(--night);
 }
 
 .win-icon img {
-  display: block;
   width: 100%;
   height: 100%;
 }
 
-/* ---------- sync ---------- */
-
-.device {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-
-.screen {
-  position: absolute;
-  border-radius: 26px;
-  background: var(--foam);
-  box-shadow: 0 30px 60px rgba(3, 8, 25, 0.45);
-  padding: 14px;
-}
-
-.screen-in {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  border-radius: 14px;
-  background: #16224a;
-  overflow: hidden;
-}
-
-.screen-in .strip {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 62px;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.screen-in .strip i {
-  display: block;
-  width: 30px;
-  height: 8px;
-  margin: 18px 0 0 16px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.base {
-  position: absolute;
-  border-radius: 6px 6px 22px 22px;
-  background: linear-gradient(180deg, #f3f7ff, #c6d5f0);
-  box-shadow: 0 20px 40px rgba(3, 8, 25, 0.4);
-}
-
-.stand {
-  position: absolute;
-  background: linear-gradient(180deg, #e3eeff, #b9c9e8);
-}
-
-.chip {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 300px;
-  height: 58px;
-  margin: -29px 0 0 -150px;
-  border-radius: 29px;
+.brand {
+  top: 148px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 0 20px;
-  font-size: 20px;
-  font-weight: 600;
-  color: #fff;
-  white-space: nowrap;
-  background: #2b3d73;
-  box-shadow:
-    0 0 0 1.5px rgba(227, 238, 255, 0.22) inset,
-    0 14px 30px rgba(3, 8, 25, 0.35);
-}
-
-.chip .lockbg {
-  position: absolute;
-  inset: 0;
-  border-radius: 29px;
-  background: linear-gradient(135deg, #0d4590, #22a6e8);
-}
-
-.chip .ico {
-  position: relative;
-  width: 26px;
-  height: 26px;
-  font-size: 26px;
-}
-
-.chip .ico i {
-  position: absolute;
-  left: 0;
-  top: 0;
-}
-
-.chip .txt {
-  position: relative;
-}
-
-.chip .cipher {
-  position: absolute;
-  left: 58px;
-  font-family: var(--mono);
-  font-size: 19px;
-  letter-spacing: 0.04em;
-  color: #e3eeff;
-}
-
-.cloud-label {
-  position: absolute;
-  left: 0;
-  top: 0;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 52px;
-  padding: 0 10px 0 20px;
-  border-radius: 26px;
-  background: rgba(227, 238, 255, 0.1);
-  box-shadow: 0 0 0 1.5px rgba(227, 238, 255, 0.16) inset;
-  color: #fff;
-  font-size: 21px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.cloud-label > i {
-  font-size: 26px;
-  color: #f6a04d;
-}
-
-.cloud-label b {
-  height: 34px;
-  display: grid;
-  place-items: center;
-  padding: 0 14px;
-  border-radius: 17px;
-  background: rgba(227, 238, 255, 0.12);
-  font-family: var(--mono);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--foam);
-}
-
-/* ---------- end card ---------- */
-
-.end-icon {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 290px;
-  height: 290px;
-  margin: -145px 0 0 -145px;
-  filter: drop-shadow(0 24px 50px rgba(3, 8, 25, 0.55));
-}
-
-.end-icon img {
-  width: 100%;
-  height: 100%;
-}
-
-.end-mark {
-  color: #fff;
-  font-size: 128px;
-  text-align: center;
-  width: 1920px;
-  left: 0;
-}
-
-.end-tag {
-  color: rgba(227, 238, 255, 0.85);
-  font-size: 34px;
-}
-
-.pills {
-  position: absolute;
-  left: 0;
-  width: 1920px;
-  display: flex;
   justify-content: center;
-  gap: 16px;
+  gap: 24px;
+  font-size: 184px;
+  letter-spacing: -0.035em;
+  font-weight: 800;
 }
 
-.epill {
-  height: 54px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 24px;
-  border-radius: 27px;
-  background: rgba(227, 238, 255, 0.1);
-  box-shadow: 0 0 0 1.5px rgba(227, 238, 255, 0.16) inset;
-  color: #fff;
-  font-family: var(--display);
-  font-size: 22px;
-  font-weight: 560;
-  white-space: nowrap;
+.brand img {
+  width: 252px;
+  filter: drop-shadow(0 24px 50px rgba(3, 8, 25, 0.48));
 }
 
-.epill i {
-  font-size: 26px;
+.tagline {
+  top: 448px;
+  font-weight: 550;
+  font-size: 60px;
 }
 
-.epill.url {
-  background: #fff;
-  color: var(--ink);
-  font-weight: 650;
+.meta {
+  top: 586px;
 }
 
-.epill.url i {
-  color: var(--sea);
-}
-
-/* ---------- effects ---------- */
-
-.confetti {
-  position: absolute;
-  left: 0;
-  top: 0;
+.meta span {
+  padding-left: 42px;
+  margin-left: 26px;
+  border-left: 2px solid rgb(227 238 255 / 0.35);
 }
 
 .twinkle {
