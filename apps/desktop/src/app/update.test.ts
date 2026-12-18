@@ -238,17 +238,20 @@ describe("download to install on quit", () => {
     expect(useUpdate.getState().waiting).toBe("0.2.0");
   });
 
-  it("installs after the download when the user asks during it", async () => {
-    let finish!: () => void;
-    backend.download = () => new Promise((resolve) => (finish = resolve));
+  it("waits for a running check, which may find a newer release", async () => {
+    backend.autoInstall = false;
     const useUpdate = await check();
-    void useUpdate.getState().installUpdate();
-    void useUpdate.getState().installUpdate();
+    let finish!: (v: UpdateCheck) => void;
+    backend.answer = () => new Promise((resolve) => (finish = resolve));
+    const next = useUpdate.getState().check();
+    backend.autoInstall = true;
+    await useUpdate.getState().downloadForQuit();
+    expect(backend.downloads).toBe(0);
+    finish(found("0.3.0"));
+    await next;
     await settled();
-    expect(backend.installs).toBe(0);
-    finish();
-    await settled();
-    expect(backend.installs).toBe(1);
+    expect(backend.downloads).toBe(1);
+    expect(useUpdate.getState().waiting).toBe("0.3.0");
   });
 
   it("starts once the user turns automatic installs on", async () => {
