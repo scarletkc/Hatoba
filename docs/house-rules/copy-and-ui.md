@@ -19,6 +19,9 @@ The rest is stated only here.
   have no trailing "…" (#316) although the macOS and Windows guidelines ask for one. Only progress
   text and placeholders keep it. Conveniences survive the cuts: an MCP preset only fills in fields,
   but its "create token" link stays (#116).
+- **Look up professional design systems too.** For a question of layout, emphasis or which component
+  to use, read what current ones such as Fluent, Carbon and Primer say. Where modern apps clearly do
+  otherwise, follow the apps.
 - **Design for someone opening Hatoba for the first time.** Add no "moved here" hint, migration note
   or note for existing users.
 - **Every sentence holds in every state, mode and platform.** *Counter-example: a Touch ID error told

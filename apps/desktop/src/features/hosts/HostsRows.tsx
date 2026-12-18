@@ -110,7 +110,6 @@ function RowConnect({ label, onConnect }: { label: string; onConnect: () => void
     <div className={s.action}>
       <Button
         size="xs"
-        variant="primary"
         tabIndex={-1}
         className={s.connect}
         onClick={(e) => {
