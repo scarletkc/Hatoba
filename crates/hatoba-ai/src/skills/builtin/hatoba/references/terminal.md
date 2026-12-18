@@ -58,7 +58,7 @@ Other labels: **Memory**, **Swap**, **No swap**, **Network**, **Disk**, **Readin
 - Right-click menu: Copy, Paste, Select All, Ask AI, Clear Scrollback, Find, Export Text
 - **More Actions** menu: Reconnect, Disconnect, Copy, Paste, Clear Scrollback, Select All, Find, Export Text, Ask AI, Edit Host. A quick connection (see `references/hosts-and-connecting.md`) has **Save as Host** instead of Edit Host.
 - **Ask AI** is enabled when text is selected. It opens the AI panel with the selection attached; see `references/ai-attachments.md`.
-- **Export Text** saves the session's text, the scrollback and the screen, as a plain text file (.txt or .log) at a place you choose, without colors. It works after a disconnect too, until the session is closed. Output that has left the scrollback (**Scrollback** in Settings → Terminal sets its length) is no longer there to save.
+- **Export Text** saves the session's text, the scrollback and the screen, as a plain text file at a place you choose, without colors. It works after a disconnect too, until the session is closed. Output that has left the scrollback (**Scrollback** in Settings → Terminal sets its length) is no longer there to save.
 
 ## Copy, paste, search and links
 
