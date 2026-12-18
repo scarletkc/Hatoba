@@ -78,7 +78,7 @@ describe("setPrefs", () => {
     expect(useApp.getState().prefs.host_probe).toBe(false);
   });
 
-  it("reconcilePrefs updates local state without saving and survives an in-flight rollback", async () => {
+  it("reconcilePrefs updates local state without saving, survives an in-flight rollback, and re-persists after it", async () => {
     useApp.setState({ prefs: { ...DEFAULT_PREFS, default_proxy_id: "p1", app_proxy_id: "p1" } });
 
     const saving = useApp.getState().setPrefs({ ...useApp.getState().prefs, host_probe: false });
@@ -95,7 +95,12 @@ describe("setPrefs", () => {
     expect(useApp.getState().prefs.host_probe).toBe(true);
     expect(useApp.getState().prefs.default_proxy_id).toBeNull();
     expect(useApp.getState().prefs.app_proxy_id).toBeNull();
-    expect(backend.prefsSaves).toHaveLength(1);
+    // An earlier save that succeeded may have written the deleted ids back; the failed one doesn't stop the repair.
+    await vi.waitFor(() => expect(backend.prefsSaves).toHaveLength(2));
+    expect(backend.prefsSaves[1].prefs.default_proxy_id).toBeNull();
+    expect(backend.prefsSaves[1].prefs.app_proxy_id).toBeNull();
+    expect(backend.prefsSaves[1].prefs.host_probe).toBe(true);
+    backend.prefsSaves[1].resolve();
   });
 
   it("reconcilePrefs re-persists cleared fields on disk if an in-flight save succeeds", async () => {
@@ -139,6 +144,16 @@ describe("setZoom", () => {
     applyExternalZoom({ zoom: 100, max: 150 });
     expect(useApp.getState().zoom).toEqual({ zoom: 100, max: 150 });
     expect(currentZoomTarget()).toBe(100);
+  });
+
+  it("keeps the pref at the applied zoom when saving it fails", async () => {
+    const zooming = useApp.getState().setZoom(125);
+    backend.zooms[0].resolve({ zoom: 125, max: 200 });
+    await vi.waitFor(() => expect(backend.prefsSaves).toHaveLength(1));
+    backend.prefsSaves[0].reject(new Error("disk full"));
+    await expect(zooming).rejects.toThrow("disk full");
+    expect(useApp.getState().zoom.zoom).toBe(125);
+    expect(useApp.getState().prefs.ui_zoom).toBe(125);
   });
 });
 

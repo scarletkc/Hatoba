@@ -217,12 +217,20 @@ describe("useHostProbe", () => {
     });
     expect(latest).toEqual({ h1: false });
 
-    // Turning probing off hides and drops the dots.
+    // Turning probing off hides and drops the dots, even with the page gone (Settings over a terminal tab).
+    act(() => root.unmount());
+    root = createRoot(host);
+    await act(async () => {
+      useApp.setState({ prefs: { ...useApp.getState().prefs, host_probe: false } });
+    });
+    expect(useProbeStatus.getState().online).toEqual({});
     await act(async () => {
       root.render(<Probe list={[makeHost("h1")]} enabled={false} paused={false} />);
     });
     expect(latest).toEqual({});
-    expect(useProbeStatus.getState().online).toEqual({});
+    await act(async () => {
+      useApp.setState({ prefs: { ...useApp.getState().prefs, host_probe: true } });
+    });
 
     // Locking the vault drops them too, so none from before come back after unlocking.
     hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
@@ -234,6 +242,39 @@ describe("useHostProbe", () => {
       useApp.setState({ phase: "locked" });
     });
     expect(useProbeStatus.getState().online).toEqual({});
+  });
+
+  it("shows no cached dot for a host whose address changed until it is probed again", async () => {
+    let latest: Record<string, boolean> = {};
+    function Probe({ list }: { list: HostView[] }) {
+      latest = useHostProbe(list, true);
+      return null;
+    }
+
+    const before = makeHost("h1");
+    useVaultData.setState({ hosts: [before], telnetHosts: [] });
+    hostsProbe.mockResolvedValueOnce([{ id: "h1", online: true }]);
+    await act(async () => {
+      root.render(<Probe list={[before]} />);
+    });
+    expect(latest).toEqual({ h1: true });
+
+    const moved = { ...before, address: "10.0.0.99" };
+    useVaultData.setState({ hosts: [moved], telnetHosts: [] });
+    let resolveProbe!: (v: { id: string; online: boolean }[]) => void;
+    hostsProbe.mockImplementationOnce(() => new Promise((r) => (resolveProbe = r)));
+    await act(async () => {
+      root.render(<Probe list={[moved]} />);
+    });
+    // The new address is probed at once, and the old address's result isn't shown for it meanwhile.
+    expect(hostsProbe).toHaveBeenCalledTimes(2);
+    expect(latest).toEqual({});
+
+    await act(async () => {
+      resolveProbe([{ id: "h1", online: false }]);
+    });
+    expect(latest).toEqual({ h1: false });
+    expect(Object.keys(useProbeStatus.getState().online)).toHaveLength(1);
   });
 
   it("keeps cached dots for hosts outside the active group filter and prunes only deleted vault hosts", async () => {

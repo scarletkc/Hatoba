@@ -158,17 +158,15 @@ export const useApp = create<AppState>((set, get) => ({
     if (prefsInFlight > 0) {
       reconciledPatch = { ...reconciledPatch, ...patch };
       if (committedPrefs) committedPrefs = { ...committedPrefs, ...patch };
-      // An in-flight prefs_save carried pre-deletion values and may overwrite disk after the backend
-      // cleared them; re-persist the reconciled prefs if that save succeeds, without rolling back.
-      const prev = lastPrefsSave;
+      // A prefs_save in flight carried pre-deletion values and may overwrite disk after the backend
+      // cleared them. Saves run in call order, so once the last one settles, whether it failed or not,
+      // re-persist the reconciled prefs, without rolling back.
       const mine = prefsSeq;
-      void prev.then(
-        () => {
-          if (mine !== prefsSeq) return;
-          void api.prefs_save(get().prefs).catch(() => {});
-        },
-        () => {},
-      );
+      const persist = () => {
+        if (mine !== prefsSeq) return;
+        void api.prefs_save(get().prefs).catch(() => {});
+      };
+      void lastPrefsSave.then(persist, persist);
     }
   },
   setZoom: async (percent) => {
@@ -180,7 +178,9 @@ export const useApp = create<AppState>((set, get) => ({
       pendingZoomTarget = null;
       set({ zoom });
       applyZoom(zoom.zoom);
-      if (zoom.zoom !== get().prefs.ui_zoom) await get().setPrefs({ ...get().prefs, ui_zoom: zoom.zoom });
+      // The window already shows this zoom, so a failed save keeps it rather than rolling the pref back.
+      if (zoom.zoom !== get().prefs.ui_zoom)
+        await get().setPrefs({ ...get().prefs, ui_zoom: zoom.zoom }, { rollback: false });
       return zoom;
     } catch (e) {
       if (mine === zoomSeq) pendingZoomTarget = null;
