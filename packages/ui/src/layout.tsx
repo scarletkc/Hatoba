@@ -421,10 +421,10 @@ export function Callout({
   );
 }
 
-export function StatusTile({ icon, color }: { icon: string; color: string }) {
+export function StatusTile({ icon, color, spin }: { icon: string; color: string; spin?: boolean }) {
   return (
     <div className={l.tile} style={{ background: `color-mix(in srgb, ${color} 14%, transparent)`, color }}>
-      <Icon name={icon} />
+      <Icon name={icon} spin={spin} />
     </div>
   );
 }

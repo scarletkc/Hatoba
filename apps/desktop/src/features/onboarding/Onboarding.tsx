@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, FooterSpacer, Icon } from "@hatoba/ui";
+import { Button, FooterSpacer, OptionCard, OptionCards } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { WindowChrome } from "@/app/WindowChrome";
 import { useT } from "@/i18n";
@@ -57,7 +57,7 @@ export function Onboarding() {
               </>
             }
           >
-            <div className={s.options} role="radiogroup" aria-label={t("vault.welcome.title")}>
+            <OptionCards label={t("vault.welcome.title")}>
               <OptionCard
                 selected={flow === "create"}
                 icon="lock-key"
@@ -72,7 +72,7 @@ export function Onboarding() {
                 body={t("vault.opt.restoreDesc")}
                 onSelect={() => setFlow("restore")}
               />
-            </div>
+            </OptionCards>
           </WizardCard>
         )}
         {step === "password" && (
@@ -101,36 +101,5 @@ export function Onboarding() {
         )}
       </div>
     </div>
-  );
-}
-
-function OptionCard({
-  selected,
-  icon,
-  title,
-  body,
-  onSelect,
-}: {
-  selected: boolean;
-  icon: string;
-  title: string;
-  body: string;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      className={cx(s.option, selected && s.optionOn)}
-      onClick={onSelect}
-    >
-      <span className={cx(s.radio, selected && s.radioOn)}>{selected && <span className={s.radioDot} />}</span>
-      <span className={s.optionText}>
-        <span className={s.optionTitle}>{title}</span>
-        <span className={s.optionBody}>{body}</span>
-      </span>
-      <Icon name={icon} className={s.optionIcon} />
-    </button>
   );
 }

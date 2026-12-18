@@ -109,7 +109,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
             aria-current={selected("sync") ? "page" : undefined}
             onClick={() => open("sync", { kind: "sync" })}
           >
-            <Icon name={status.icon} className={cx(st.icon, status.spin && st.spin)} color={status.color} />
+            <Icon name={status.icon} spin={status.spin} className={st.icon} color={status.color} />
             <span className={st.label}>{t("sidebar.sync")}</span>
             {current === "sync" && <AiActivity slotId="home" />}
           </button>

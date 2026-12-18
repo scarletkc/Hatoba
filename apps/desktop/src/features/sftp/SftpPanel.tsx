@@ -544,7 +544,8 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         <IconButton
           icon="arrows-clockwise"
           label={t("sftp.refresh")}
-          className={cx(s.iconBtn, refreshing && s.spin)}
+          spin={refreshing}
+          className={s.iconBtn}
           onClick={refresh}
         />
       </div>
@@ -624,11 +625,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
           <div className={s.message}>
             <ErrorText>{t("sftp.loadFailed")}</ErrorText>
             <HintText>{errorMessage(t, error)}</HintText>
-            <LinkButton
-              icon="arrows-clockwise"
-              className={cx(retrying && s.spin)}
-              onClick={() => directory.current?.retry()}
-            >
+            <LinkButton icon="arrows-clockwise" spin={retrying} onClick={() => directory.current?.retry()}>
               {t("btn.retry")}
             </LinkButton>
           </div>
