@@ -409,11 +409,11 @@ function Layout() {
       </Line>
       <Line label="FormRow" column>
         <Group>
-          <FormRow label="Name">
-            <TextField defaultValue="prod-api-tokyo" />
+          <FormRow label="Name" htmlFor="gallery-name">
+            <TextField id="gallery-name" defaultValue="prod-api-tokyo" />
           </FormRow>
-          <FormRow label="Port" error="Enter a port from 1 to 65535.">
-            <TextField invalid defaultValue="70000" />
+          <FormRow label="Port" htmlFor="gallery-port" error="Enter a port from 1 to 65535.">
+            <TextField id="gallery-port" invalid defaultValue="70000" />
           </FormRow>
         </Group>
       </Line>
@@ -600,8 +600,8 @@ function Overlays() {
       )}
       {open === "form" && (
         <FormSheet title="Rename host" submitLabel="Save" onSubmit={() => setOpen(null)} onClose={() => setOpen(null)}>
-          <FormRow label="Name">
-            <TextField defaultValue="prod-api-tokyo" />
+          <FormRow label="Rename to" htmlFor="gallery-rename">
+            <TextField id="gallery-rename" defaultValue="prod-api-tokyo" />
           </FormRow>
         </FormSheet>
       )}

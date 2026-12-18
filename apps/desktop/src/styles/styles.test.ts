@@ -50,6 +50,8 @@ const RAW_COLOR = new RegExp(
   String.raw`#[0-9a-f]{3,8}\b|(?<![\w-])(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(|(?<![\w-])(?:${NAMED_COLORS.join("|")})(?![\w-])`,
   "i",
 );
+// A file name or a string, such as url("teal.svg") or content: "Red", names no color.
+const isRawColor = (value: string) => RAW_COLOR.test(value.replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, ""));
 
 function cssFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -119,7 +121,7 @@ describe("feature stylesheets", () => {
       .filter((file) => !(where(file) in FIXED_COLORS))
       .flatMap((file) =>
         declarations(readFileSync(file, "utf8"), null)
-          .filter((d) => !MASKS.has(d.prop) && RAW_COLOR.test(d.value))
+          .filter((d) => !MASKS.has(d.prop) && isRawColor(d.value))
           .map((d) => `${where(file)}:${d.line} ${d.prop}: ${d.value.replace(/\s+/g, " ")}`),
       );
     expect(raw).toEqual([]);
@@ -128,7 +130,7 @@ describe("feature stylesheets", () => {
   it("keep fixed colors only where they are still needed", () => {
     const stale = Object.keys(FIXED_COLORS).filter((path) => {
       const file = files.find((f) => where(f) === path);
-      return !file || !declarations(readFileSync(file, "utf8"), null).some((d) => RAW_COLOR.test(d.value));
+      return !file || !declarations(readFileSync(file, "utf8"), null).some((d) => isRawColor(d.value));
     });
     expect(stale).toEqual([]);
   });
