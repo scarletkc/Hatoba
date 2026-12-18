@@ -11,6 +11,7 @@ import type {
   TagCount,
   TelnetHostView,
 } from "@/ipc/types";
+import { useApp } from "./store";
 
 /** Contains no secrets, only the DTOs the backend chooses to expose. */
 interface VaultData {
@@ -149,6 +150,14 @@ export const useVaultData = create<VaultData>((set, get) => {
       set({ loaded: false, hosts: [], telnetHosts: [], groups: [], tags: [], keys: [], proxies: [], snippets: [] });
     },
   };
+});
+
+// Like the command history, the saved commands leave memory when the vault locks; unlocking reads them again. The
+// sessions behind the lock screen still use the rest.
+useApp.subscribe((st, prev) => {
+  if (prev.phase !== "unlocked" || st.phase === "unlocked") return;
+  generation++;
+  useVaultData.setState({ snippets: [] });
 });
 
 export function hostById(id: string | null | undefined): HostView | undefined {

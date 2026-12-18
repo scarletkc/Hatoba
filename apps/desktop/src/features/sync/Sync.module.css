@@ -288,6 +288,8 @@
   border-top: 0.5px solid var(--line);
   border-left: 0.5px solid var(--line);
   overflow-wrap: anywhere;
+  /* Two versions of a command can differ in a line break alone. */
+  white-space: pre-wrap;
 }
 
 .mono {

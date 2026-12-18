@@ -239,6 +239,55 @@ describe("terminal paste", () => {
   });
 });
 
+describe("a command picked from the list", () => {
+  const LINES = "cd /srv\ngit pull";
+  const inScreen = (type: "normal" | "alternate", bracketedPasteMode: boolean) =>
+    Object.assign(session.term, {
+      modes: { bracketedPasteMode, applicationCursorKeysMode: false },
+      buffer: { active: { ...session.term.buffer.active, type } },
+    });
+
+  it("goes in without asking where the shell holds a paste", async () => {
+    inScreen("normal", true);
+    await session.acceptListed(LINES);
+    expect(confirmMultilinePaste).not.toHaveBeenCalled();
+    expect(session.term.paste).toHaveBeenCalledWith(LINES);
+  });
+
+  it.each([
+    ["the shell has no bracketed paste", "normal", false],
+    ["a full-screen program such as tmux answers for the shell", "alternate", true],
+  ] as const)("asks about several lines where %s", async (_case, type, bracketed) => {
+    inScreen(type, bracketed);
+    vi.mocked(confirmMultilinePaste).mockResolvedValueOnce(false);
+    await session.acceptListed(LINES);
+    expect(confirmMultilinePaste).toHaveBeenCalledWith(LINES);
+    expect(session.term.paste).not.toHaveBeenCalled();
+    await session.acceptListed(LINES);
+    expect(session.term.paste).toHaveBeenCalledWith(LINES);
+  });
+
+  it("stays out when the vault locks while it asks", async () => {
+    inScreen("normal", false);
+    vi.mocked(confirmMultilinePaste).mockImplementation(async () => {
+      useApp.setState({ phase: "locked" });
+      return true;
+    });
+    await session.acceptListed(LINES);
+    expect(session.term.paste).not.toHaveBeenCalled();
+  });
+
+  it("is typed at a prompt and pasted into a full-screen program when it has one line", async () => {
+    inScreen("normal", true);
+    await session.acceptListed("df -h");
+    expect(session.term.paste).not.toHaveBeenCalled();
+    inScreen("alternate", false);
+    await session.acceptListed("df -h");
+    expect(session.term.paste).toHaveBeenCalledWith("df -h");
+    expect(confirmMultilinePaste).not.toHaveBeenCalled();
+  });
+});
+
 describe("a program's clipboard request", () => {
   const osc52 = (data: string) => {
     const [id, handler] = vi.mocked(session.term.parser.registerOscHandler).mock.calls[0]!;

@@ -138,8 +138,8 @@ describe("suggestions", () => {
     expect(ids("")).toEqual(["a", "b", "c"]);
   });
 
-  it("does not suggest the rest of a command of several lines", () => {
-    expect(suggestionFor("cd", ["cd /srv\ngit pull", "cd /tmp"])).toBe(" /tmp");
+  it("does not suggest the rest of a command with a line break or a Tab", () => {
+    expect(suggestionFor("cd", ["cd /srv\ngit pull", "cd /srv\rls", "cd\t/srv", "cd /tmp"])).toBe(" /tmp");
   });
 
   it("takes the next word with the spaces before it", () => {

@@ -16,12 +16,12 @@ Other labels: **Edit**, **Delete**, **Add**, **Save**.
 
 ## Pick one in a terminal
 
-**Snippets and History** in the status bar, or Ctrl+Shift+Space (⌘⇧Space on macOS), opens a list: the keys open it at the cursor, with what you typed as its search. It shows **Snippets** first, then the **History** of commands you ran there.
+**Snippets and History** in the status bar, or Ctrl+Shift+Space (⌘⇧Space on macOS), opens a list with what you typed as its search; the keys open it at the cursor. It shows **Snippets** first, then the **History** of commands you ran there.
 
-- Typing in **Search commands** filters both, matching a snippet by its name, command or tags. ↑ and ↓ select, and Esc closes the list. With nothing to show it says "No matching commands".
-- Enter, Tab or a click puts the command in place of what you typed without running it, so you can change it first; Enter in the terminal then runs it.
-- A command of several lines goes in as a paste. A shell with bracketed paste, such as a current bash, zsh or fish, holds all the lines until you press Enter. Without it each line runs as it arrives, so Hatoba asks first, as for any paste of several lines (Settings → Terminal → **Confirm before pasting multiple lines**).
-- **Save as Snippet**, the disk button on the selected history row, opens **New Snippet** with that command.
+- Typing in **Search commands** filters both, matching a snippet by its name, command or tags, and selects the first name or command that starts with it. ↑ and ↓ select, and Esc closes the list. With nothing to show it says "No matching commands".
+- Enter, Tab or a click puts the command in place of the line you typed without running it, so you can change it first; Enter in the terminal then runs it.
+- A command of several lines goes in as a paste. A shell with bracketed paste, such as a current bash, zsh or fish, holds all the lines until you press Enter. Without it each line runs as it arrives, so Hatoba asks first, as for any paste of several lines, unless Settings → Terminal → **Confirm before pasting multiple lines** is off. It also asks in a full-screen program such as tmux, which hides whether the shell inside holds a paste.
+- **Save as Snippet**, the disk button on the selected history row or Ctrl+S (⌘S on macOS), opens **New Snippet** with that command.
 - Shift+Delete removes the selected command from the history. A snippet is deleted on its page.
 
 ## Command suggestions

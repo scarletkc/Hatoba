@@ -786,7 +786,7 @@ describe("SessionSuggestions with snippets", () => {
     expect(h.pasted).toEqual([]);
   });
 
-  it("pastes a command of several lines after clearing the typed text, so the shell runs none of them", () => {
+  it("pastes a command of several lines after clearing the typed text", () => {
     const h = createHarness();
     cleanup = h.cleanup;
     typed(h, "ab");

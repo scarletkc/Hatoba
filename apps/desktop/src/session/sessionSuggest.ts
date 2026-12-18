@@ -374,8 +374,8 @@ export class SessionSuggestions {
     const right = this.host.term.modes.applicationCursorKeysMode ? "\x1bOC" : "\x1b[C";
     const clear = this.tracker.clearKeys(this.host.term.buffer.active, right);
     // Typed, a Tab would ask the shell to complete and a line break would run the line; a shell takes both as
-    // text in a bracketed paste.
-    if (/[\t\r\n]/.test(command)) {
+    // text in a bracketed paste. An editor takes typed keys as its own commands.
+    if (/[\t\r\n]/.test(command) || this.host.term.buffer.active.type === "alternate") {
       if (clear) this.host.write(clear);
       this.host.term.paste(command);
     } else this.host.write(clear + command);

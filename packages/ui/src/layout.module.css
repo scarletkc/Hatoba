@@ -351,6 +351,7 @@
 .tagChip {
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   gap: var(--space-6);
   height: 20px;
   padding: 0 5px 0 7px;

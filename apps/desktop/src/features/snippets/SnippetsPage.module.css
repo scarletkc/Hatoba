@@ -110,13 +110,6 @@
   min-width: 0;
 }
 
-.tagText {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .more {
   flex: none;
   font-size: var(--text-sm);

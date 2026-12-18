@@ -106,8 +106,12 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const closeStats = statsMenu.close;
   useEffect(() => {
     // A popover must not outlive its tab being visible / connected, nor a menu its tab being visible: the
-    // menu would stay over the next tab and keep the keys for this one.
-    if (!active) closeMenu();
+    // menu would stay over the next tab and keep the keys for this one. The dialog would come back with the
+    // tab, but with the keys going to the terminal.
+    if (!active) {
+      closeMenu();
+      setToSave(null);
+    }
     if (!active || !connected) {
       closeForwards();
       closeStats();
@@ -398,7 +402,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         />
       )}
       <ContextMenu menu={menu} entries={menuEntries} />
-      {toSave !== null && active && unlocked && (
+      {toSave !== null && active && (
         <SnippetDialog
           snippet={null}
           command={toSave}

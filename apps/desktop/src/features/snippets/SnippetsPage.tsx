@@ -1,12 +1,12 @@
 import { useMemo, useState, type KeyboardEvent, type SyntheticEvent } from "react";
 import {
   Button,
-  Chip,
   EmptyState,
   IconButton,
   Menu,
   PageHeader,
   SearchField,
+  Tag,
   confirm,
   isImeEvent,
   layoutStyles,
@@ -169,9 +169,7 @@ export function SnippetsPage() {
               </span>
               <span className={s.tags} title={x.tags.join(", ")}>
                 {x.tags.slice(0, TAGS_SHOWN).map((tag) => (
-                  <Chip key={tag} className={s.tag}>
-                    <span className={s.tagText}>{tag}</span>
-                  </Chip>
+                  <Tag key={tag} name={tag} className={s.tag} />
                 ))}
                 {x.tags.length > TAGS_SHOWN && <span className={s.more}>+{x.tags.length - TAGS_SHOWN}</span>}
               </span>

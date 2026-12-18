@@ -72,6 +72,23 @@ describe("SuggestionList", () => {
     ]);
   });
 
+  it("selects the command that the search begins before a snippet found by its tag", () => {
+    const type = (text: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input(), text);
+        input().dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    useVaultData.setState({ snippets: [{ id: "c", name: "Release", command: "./ship.sh", tags: ["git"] }] });
+    type("git");
+    expect(options().map((o) => [o.textContent, o.getAttribute("aria-selected")])).toEqual([
+      ["Release./ship.sh", "false"],
+      ["git status", "true"],
+    ]);
+    type("rel");
+    press("Enter");
+    expect(session.acceptListed).toHaveBeenCalledWith("./ship.sh");
+  });
+
   it("fills in a snippet's command with Enter", () => {
     press("ArrowDown");
     press("Enter");
@@ -91,9 +108,17 @@ describe("SuggestionList", () => {
     const save = () => options().flatMap((o) => [...o.querySelectorAll("button")]);
     expect(save()).toEqual([]);
     press("ArrowUp");
-    expect(save().map((b) => b.getAttribute("aria-label"))).toEqual([t("terminal.suggest.save")]);
+    expect(save().map((b) => b.getAttribute("aria-label"))).toEqual([`${t("terminal.suggest.save")} (Ctrl+S)`]);
     act(() => save()[0].click());
     expect(onSave).toHaveBeenCalledWith("ls -la");
     expect(session.acceptListed).not.toHaveBeenCalled();
+  });
+
+  it("saves a command of the history with Ctrl+S, and leaves a snippet alone", () => {
+    press("s", { ctrlKey: true });
+    expect(onSave).not.toHaveBeenCalled();
+    press("ArrowUp");
+    press("s", { ctrlKey: true });
+    expect(onSave).toHaveBeenCalledWith("ls -la");
   });
 });

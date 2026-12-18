@@ -2,9 +2,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { createPortal } from "react-dom";
 import { IconButton, isImeEvent, overlayStyles, useExitAnimation, useOverlaysLocked, windowSurface } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
+import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import type { SnippetView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
+import { shortcutLabel } from "@/lib/platform";
 import type { LiveSession } from "@/session/session";
 import { onHistoryChange } from "@/session/history";
 import { listMatches, oneLine, snippetMatches } from "@/session/suggest";
@@ -78,10 +80,11 @@ export function SuggestionList({
 }) {
   const t = useT();
   const locked = useOverlaysLocked();
+  const platform = useApp((st) => st.info.platform);
   const [context] = useState(() => session.listContext());
   const [filter, setFilter] = useState(context.typed);
   const history = useSyncExternalStore(onHistoryChange, session.commandHistory);
-  const [active, setActive] = useState(0);
+  const [moved, setMoved] = useState<number | null>(null);
   const allSnippets = useVaultData((st) => st.snippets);
   const snippets = useMemo(() => snippetMatches(filter, allSnippets).slice(0, MAX_ROWS), [filter, allSnippets]);
   const commands = useMemo(() => {
@@ -91,6 +94,10 @@ export function SuggestionList({
       .slice(0, MAX_ROWS);
   }, [filter, history, allSnippets]);
   const count = snippets.length + commands.length;
+  // Until the user moves: the first row that what they typed begins, rather than a snippet found by its tag.
+  const begins = (text: string) => text.toLocaleLowerCase().startsWith(filter.toLocaleLowerCase());
+  const best = [...snippets.map((x) => begins(x.name) || begins(x.command)), ...commands.map(begins)].indexOf(true);
+  const active = moved ?? Math.max(0, best);
   const commandAt = (i: number): string | undefined => snippets[i]?.command ?? commands[i - snippets.length];
   const ref = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -138,6 +145,12 @@ export function SuggestionList({
     void session.acceptListed(command);
   };
 
+  const save = (command: string | undefined) => {
+    if (command === undefined) return;
+    onClose();
+    onSave(command);
+  };
+
   if (locked || !pos) return null;
   const listId = `suggest-${session.tabId}`;
   const rowProps = (i: number) => ({
@@ -146,7 +159,7 @@ export function SuggestionList({
     role: "option",
     "aria-selected": i === active,
     className: cx(s.row, i === active && s.active),
-    onMouseMove: () => setActive(i),
+    onMouseMove: () => setMoved(i),
   });
 
   return createPortal(
@@ -174,7 +187,7 @@ export function SuggestionList({
         aria-activedescendant={count > 0 ? `${listId}-${active}` : undefined}
         onChange={(e) => {
           setFilter(e.target.value);
-          setActive(0);
+          setMoved(null);
         }}
         onBlur={(e) => {
           // A click on another field keeps the focus there; a click on nothing that takes it returns it to the terminal.
@@ -186,20 +199,23 @@ export function SuggestionList({
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
             const step = e.key === "ArrowDown" ? 1 : -1;
-            if (count > 0) setActive((i) => (i + step + count) % count);
+            if (count > 0) setMoved((active + step + count) % count);
           } else if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
             e.preventDefault();
             pick(commandAt(active));
           } else if (e.key === "Escape") {
             e.preventDefault();
             close();
+          } else if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s") {
+            e.preventDefault();
+            save(commands[active - snippets.length]);
           } else if (e.key === "Delete" && e.shiftKey) {
             e.preventDefault();
             // Snippets are deleted on their page.
             const command = commands[active - snippets.length];
             if (command === undefined) return;
             session.removeListed(command);
-            setActive((i) => Math.max(0, Math.min(i, count - 2)));
+            setMoved(Math.max(0, Math.min(active, count - 2)));
           }
         }}
       />
@@ -234,12 +250,12 @@ export function SuggestionList({
                       icon="floppy-disk"
                       size={14}
                       label={t("terminal.suggest.save")}
+                      shortcut={shortcutLabel(platform, "Ctrl+S", "⌘S")}
                       className={s.save}
                       tabIndex={-1}
                       onClick={(e) => {
                         e.stopPropagation();
-                        onClose();
-                        onSave(command);
+                        save(command);
                       }}
                     />
                   )}

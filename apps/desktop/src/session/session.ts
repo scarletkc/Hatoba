@@ -1025,9 +1025,14 @@ export class LiveSession {
     return this.suggest.listContext();
   }
 
-  /** Without bracketed paste the shell runs each line of a snippet as it arrives, so it is asked about as a paste is. */
+  /**
+   * Without bracketed paste the shell runs each line of a snippet as it arrives, so it is asked about as a paste is.
+   * In a full-screen program the mode says nothing about the shell: tmux turns it on for itself and leaves the
+   * markers out for a shell that has no such mode.
+   */
   async acceptListed(command: string) {
-    if (!this.term.modes.bracketedPasteMode && !(await this.mayPaste(command))) return;
+    const held = this.term.modes.bracketedPasteMode && this.term.buffer.active.type !== "alternate";
+    if (!held && !(await this.mayPaste(command))) return;
     this.suggest.acceptListed(command);
   }
 

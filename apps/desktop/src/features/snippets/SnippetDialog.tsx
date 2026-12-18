@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ErrorText, FormRow, Group, TagInput, TextArea, TextField } from "@hatoba/ui";
+import { ErrorText, FormRow, FormSheet, Group, TagInput, TextArea, TextField } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { SnippetView } from "@/ipc/types";
-import { FormSheet } from "@/lib/FormSheet";
 import s from "./SnippetDialog.module.css";
 
 const NAME_MAX_CHARS = 128;
@@ -76,10 +75,11 @@ export function SnippetDialog({
 
   return (
     <FormSheet
+      width={520}
       title={snippet ? t("snippets.dialog.editTitle") : t("snippets.dialog.addTitle")}
       submitLabel={snippet ? t("btn.save") : t("snippets.dialog.add")}
       busy={busy}
-      error={errors.general}
+      className={s.form}
       onSubmit={() => void submit()}
       onClose={onClose}
     >
@@ -126,6 +126,7 @@ export function SnippetDialog({
           />
         </FormRow>
       </Group>
+      {errors.general && <ErrorText>{errors.general}</ErrorText>}
     </FormSheet>
   );
 }

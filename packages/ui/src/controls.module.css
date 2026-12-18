@@ -546,6 +546,12 @@
   flex: none;
 }
 
+.tagName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .spinner {
   display: inline-block;
   animation: spin 0.9s linear infinite;

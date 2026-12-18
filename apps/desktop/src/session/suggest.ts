@@ -109,10 +109,13 @@ export function textAfterCursor(buf: SuggestBuffer): { text: string; suggested: 
   return { text, suggested: text !== "" && suggested };
 }
 
-/** A command of several lines has no rest that fits after the cursor. */
+/**
+ * The rest is typed, not pasted, so a command with a Tab or a line break suggests nothing: the shell would
+ * complete or run it.
+ */
 export function suggestionFor(typed: string, history: readonly string[]): string | null {
   if (typed === "") return null;
-  const hit = history.find((c) => c.length > typed.length && c.startsWith(typed) && !c.includes("\n"));
+  const hit = history.find((c) => c.length > typed.length && c.startsWith(typed) && !/[\t\r\n]/.test(c));
   return hit === undefined ? null : hit.slice(typed.length);
 }
 
@@ -194,7 +197,7 @@ export class InputTracker {
       return { command: atPrompt && typed !== null && keepsCommand(typed) ? typed : null };
     }
     if (data === "\x03" || data.includes("\r") || data.includes("\n")) {
-      // Ctrl+C, or a paste of several lines, which runs what it holds.
+      // Ctrl+C, or a paste of several lines: the shell runs them, or holds them over lines this does not follow.
       this.prompt = null;
       return { command: null };
     }
