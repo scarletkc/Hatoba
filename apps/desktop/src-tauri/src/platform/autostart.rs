@@ -1,8 +1,10 @@
 //! Launch at login via the platform's own mechanism, so the OS remains the source of truth:
 //!
 //! - macOS: a LaunchAgent plist in `~/Library/LaunchAgents/<identifier>.plist`.
-//! - Windows: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, accounting for Task Manager's
-//!   `StartupApproved\Run` disable flag.
+//! - Windows: an `<identifier>` value in `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`,
+//!   accounting for Task Manager's `StartupApproved\Run` disable flag. Tauri's uninstaller deletes
+//!   the value named after the product also when an upgrade by hand runs it, so this one is named
+//!   after the identifier and `windows/installer-hooks.nsh` deletes it on an uninstall.
 //! - Linux: an XDG desktop entry in `$XDG_CONFIG_HOME/autostart/<identifier>.desktop` (using
 //!   `APPIMAGE` when running from an AppImage).
 
@@ -43,10 +45,7 @@ pub fn restore() {
     });
 }
 
-#[cfg_attr(windows, allow(dead_code))]
 const IDENTIFIER: &str = env!("HATOBA_IDENTIFIER");
-#[cfg_attr(not(windows), allow(dead_code))]
-const VALUE_NAME: &str = env!("HATOBA_MAIN_BINARY");
 
 #[cfg_attr(windows, allow(dead_code))]
 fn write_if_changed(path: &Path, contents: &str) -> std::io::Result<()> {
@@ -380,7 +379,7 @@ mod imp {
     use winreg::RegKey;
     use winreg::enums::{HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE};
 
-    use super::{VALUE_NAME, startup_approved_enabled, windows_run_command};
+    use super::{IDENTIFIER, startup_approved_enabled, windows_run_command};
     use crate::error::AppResult;
 
     const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -394,7 +393,7 @@ mod imp {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
             Err(e) => return Err(e.into()),
         };
-        let has_entry = match run.get_value::<String, _>(VALUE_NAME) {
+        let has_entry = match run.get_value::<String, _>(IDENTIFIER) {
             Ok(val) => !val.trim().is_empty(),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
             Err(e) => return Err(e.into()),
@@ -405,7 +404,7 @@ mod imp {
         let approved = hkcu
             .open_subkey_with_flags(STARTUP_APPROVED_KEY, KEY_READ)
             .ok()
-            .and_then(|key| key.get_raw_value(VALUE_NAME).ok());
+            .and_then(|key| key.get_raw_value(IDENTIFIER).ok());
         Ok(startup_approved_enabled(
             approved.as_ref().map(|v| &v.bytes[..]),
         ))
@@ -417,12 +416,12 @@ mod imp {
             let exe = std::env::current_exe()?;
             let command = windows_run_command(&exe)?;
             let (run, _) = hkcu.create_subkey(RUN_KEY)?;
-            run.set_value(VALUE_NAME, &command)?;
+            run.set_value(IDENTIFIER, &command)?;
             // Clear any prior Task Manager disable override so the entry actually runs.
-            delete_value_if_exists(&hkcu, STARTUP_APPROVED_KEY, VALUE_NAME)?;
+            delete_value_if_exists(&hkcu, STARTUP_APPROVED_KEY, IDENTIFIER)?;
         } else {
-            delete_value_if_exists(&hkcu, RUN_KEY, VALUE_NAME)?;
-            delete_value_if_exists(&hkcu, STARTUP_APPROVED_KEY, VALUE_NAME)?;
+            delete_value_if_exists(&hkcu, RUN_KEY, IDENTIFIER)?;
+            delete_value_if_exists(&hkcu, STARTUP_APPROVED_KEY, IDENTIFIER)?;
         }
         Ok(())
     }

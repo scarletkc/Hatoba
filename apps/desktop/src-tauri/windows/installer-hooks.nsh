@@ -2,16 +2,21 @@
 
 ; An uninstall takes the `hatoba` command off the user's PATH. An update keeps it.
 ; Hatoba edits the PATH itself, because NSIS strings are too short to hold a long one.
-; An uninstall also turns launch at login off, but an upgrade by hand keeps it: the new installer
-; runs the old uninstaller in place (`_?=`) without `/UPDATE`, and nothing would turn it on again,
-; while an uninstall on its own runs from a copy in the temp folder, without Hatoba beside it.
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
-    ${If} ${FileExists} "$EXEDIR\${MAINBINARYNAME}.exe"
-      ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-command'
-    ${Else}
-      ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-command --launch-at-login'
-    ${EndIf}
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --uninstall-command'
+  ${EndIf}
+!macroend
+
+; An uninstall turns launch at login off (`platform/autostart.rs`). An update keeps it, and so does
+; an upgrade by hand: its installer runs the old uninstaller in place (`_?=`), while an uninstall
+; on its own runs from a copy in the temp folder. This runs only once the uninstaller has closed
+; Hatoba, so canceling that keeps it too.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+  ${AndIf} $EXEDIR != $INSTDIR
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${BUNDLEID}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${BUNDLEID}"
   ${EndIf}
 !macroend
 
