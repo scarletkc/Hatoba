@@ -1,4 +1,5 @@
 import type { HostView, QuickTarget, TelnetHostView } from "@/ipc/types";
+import { bracketHost, hostPort } from "@/lib/address";
 
 export interface TypedTarget {
   address: string;
@@ -170,16 +171,14 @@ export function savedTelnetHostFor(hosts: TelnetHostView[], target: TelnetTarget
   return hosts.find((h) => bare(h.address) === address && h.port === target.port);
 }
 
-export function formatTelnetTarget(t: TelnetTarget): string {
-  return `${bracketHost(t.address)}:${t.port}`;
-}
+export { bracketHost };
 
-export function bracketHost(address: string): string {
-  return address.includes(":") ? `[${address}]` : address;
+export function formatTelnetTarget(t: TelnetTarget): string {
+  return hostPort(t.address, t.port);
 }
 
 export function formatTarget(t: { address: string; port: number; username: string | null }): string {
-  return `${t.username ? `${t.username}@` : ""}${bracketHost(t.address)}:${t.port}`;
+  return `${t.username ? `${t.username}@` : ""}${hostPort(t.address, t.port)}`;
 }
 
 const bare = (address: string) => address.replace(/^\[(.*)\]$/, "$1").toLowerCase();

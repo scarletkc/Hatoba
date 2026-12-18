@@ -23,7 +23,7 @@ export function ClosePrompt() {
       const { prefs, setPrefs } = useApp.getState();
       await setPrefs({ ...prefs, close_action: action }).catch(() => {});
     }
-    await (action === "tray" ? api.window_hide_to_tray() : api.app_quit());
+    await (action === "tray" ? api.window_hide_to_tray() : api.app_quit()).catch(() => {});
   };
   return (
     <Dialog

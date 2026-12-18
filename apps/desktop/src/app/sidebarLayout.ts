@@ -100,7 +100,7 @@ export function saveSidebar(patch: { sidebar_width?: number; sidebar_collapsed?:
   const app = useApp.getState();
   const next = { ...app.prefs, ...patch };
   if (next.sidebar_width === app.prefs.sidebar_width && next.sidebar_collapsed === app.prefs.sidebar_collapsed) return;
-  void app.setPrefs(next).catch(() => {});
+  void app.setPrefs(next, { rollback: false }).catch(() => {});
 }
 
 /** The title row's toggle: over the content while the window is narrow, else in its place. A peek stays. */

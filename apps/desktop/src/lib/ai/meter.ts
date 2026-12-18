@@ -34,6 +34,7 @@ export interface MeterInput {
   model: AiModelRef | null;
   contextWindow: number | null;
   pending?: string;
+  pendingChars?: number;
 }
 
 export interface MeterState {
@@ -44,7 +45,14 @@ export interface MeterState {
   warn: boolean;
 }
 
-export function contextUsage({ entries, contextStart, model, contextWindow, pending = "" }: MeterInput): MeterState {
+export function contextUsage({
+  entries,
+  contextStart,
+  model,
+  contextWindow,
+  pending = "",
+  pendingChars,
+}: MeterInput): MeterState {
   let start = 0;
   if (contextStart) {
     const at = entries.findIndex((e) => e.entry_id === contextStart);
@@ -65,7 +73,7 @@ export function contextUsage({ entries, contextStart, model, contextWindow, pend
     }
   }
   if (!hasUsage && entries.length > start) estimated = true;
-  let added = estimateTokens(pending);
+  let added = pendingChars !== undefined ? Math.ceil(pendingChars / CHARS_PER_TOKEN) : estimateTokens(pending);
   for (let i = from; i < entries.length; i++) added += estimateTokens(entryText(entries[i]));
 
   if (model) {

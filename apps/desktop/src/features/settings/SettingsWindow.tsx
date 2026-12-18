@@ -36,7 +36,6 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
   });
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const settingsRef = useRef<SettingsView | null>(null);
-  const escapeBlocked = useRef(false);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
@@ -66,21 +65,6 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
     },
   );
 
-  // Escape closes the window, but a dialog or menu opened from inside it gets the key first. The
-  // check runs while the key is travelling down (capture), before those layers close themselves.
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape")
-        escapeBlocked.current =
-          document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"]').length > 1;
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
-  const close = useCallback(() => {
-    if (!escapeBlocked.current) closeRef.current();
-  }, []);
-
   const updateTerminal = useCallback(
     (patch: Partial<TerminalSettings>) => {
       const current = settingsRef.current;
@@ -107,7 +91,7 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
   const current = TABS.find((x) => x.id === tab)!;
 
   return (
-    <Modal center onClose={close} closeOnBackdrop={false}>
+    <Modal center onClose={onClose} closeOnBackdrop={false}>
       <div role="dialog" aria-modal aria-label={t("settings.title")} className={s.window}>
         <div className={s.toolbar}>
           <div className={s.titleRow}>

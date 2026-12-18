@@ -6,7 +6,17 @@ import { pickSavePath } from "@/lib/native";
 import { hostInfo } from "../calls/hostInfo";
 import { conversationMarkdown, exportFileName } from "../history/exportMarkdown";
 import { forkModel, forkTitle } from "@/lib/ai/fork";
-import { dropDraft, getSlot, saveDraft, slotOf, updateConversation, useAi, type Slot } from "../store";
+import {
+  catalogSyncState,
+  dropDraft,
+  getSlot,
+  registerCatalogReload,
+  saveDraft,
+  slotOf,
+  updateConversation,
+  useAi,
+  type Slot,
+} from "../store";
 import { aiErrorMessage } from "./context";
 import { focusInput } from "./panel";
 import { lastChange, runners } from "./runner";
@@ -21,14 +31,33 @@ import {
   stopSlot,
 } from "./slots";
 
+let catalogReads = 0;
+
 export async function loadCatalog() {
+  const sync = catalogSyncState();
+  if (sync.saving > 0) {
+    sync.defer();
+    return;
+  }
+  sync.clearWaiting();
+  const edits = sync.edits;
+  const read = ++catalogReads;
   try {
     const [providers, settings] = await Promise.all([api.ai_providers_list(), api.ai_settings_get()]);
+    if (read !== catalogReads) return;
+    const after = catalogSyncState();
+    if (edits !== after.edits) {
+      if (after.saving > 0) after.defer();
+      else void loadCatalog();
+      return;
+    }
     useAi.setState({ catalog: { providers, settings, loaded: true } });
   } catch {
-    useAi.setState((st) => ({ catalog: { ...st.catalog, loaded: true } }));
+    if (read === catalogReads) useAi.setState((st) => ({ catalog: { ...st.catalog, loaded: true } }));
   }
 }
+
+registerCatalogReload(loadCatalog);
 
 export async function loadHistory() {
   try {

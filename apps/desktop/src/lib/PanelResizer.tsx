@@ -12,7 +12,8 @@ export function usePanelWidth(
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const save = (width: number) => {
     const app = useApp.getState();
-    if (width !== app.prefs[pref]) void app.setPrefs({ ...app.prefs, [pref]: width }).catch(() => {});
+    if (width !== app.prefs[pref])
+      void app.setPrefs({ ...app.prefs, [pref]: width }, { rollback: false }).catch(() => {});
   };
   return {
     width: dragWidth ?? clamp(saved || defaultWidth),

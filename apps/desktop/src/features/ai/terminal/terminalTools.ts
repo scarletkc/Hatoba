@@ -152,11 +152,13 @@ export async function sendInput(
   let ending: Ending | null;
   try {
     const data = text + keys.map((key) => keySequence(key, session.term.modes.applicationCursorKeysMode)).join("");
+    if (signal.aborted) return null;
     const untype = onType();
     try {
-      await session.sendInput(data);
+      await session.sendInput(data, signal);
     } catch (e) {
       untype();
+      if (signal.aborted) return null;
       return { status: "error", content: `The input could not be sent: ${toAppError(e).detail}` };
     }
     ending = await waitQuiet(session, watch, waitSeconds, signal, false);

@@ -48,6 +48,26 @@ export function ChatgptSignInDialog({
   /** The sign-in of the current attempt: StrictMode runs the effect twice, and the second run waits for
    * the same sign-in instead of opening the browser again. */
   const pending = useRef<{ attempt: number; result: Promise<AiChatgptSignIn> } | null>(null);
+  const mounted = useRef(true);
+  const waiting = useRef(false);
+  const cancelTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    mounted.current = true;
+    window.clearTimeout(cancelTimer.current);
+    cancelTimer.current = undefined;
+    return () => {
+      mounted.current = false;
+      // Deferred so StrictMode's synchronous remount clears it without cancelling the sign-in.
+      cancelTimer.current = window.setTimeout(() => {
+        cancelTimer.current = undefined;
+        if (!mounted.current && waiting.current) {
+          waiting.current = false;
+          void api.ai_chatgpt_sign_in_cancel();
+        }
+      }, 0);
+    };
+  }, []);
 
   useEffect(() => {
     // Per run: a run that ended (StrictMode's first, or the dialog closed) settles unseen, apart from a
@@ -55,12 +75,14 @@ export function ChatgptSignInDialog({
     let live = true;
     if (pending.current?.attempt !== attempt) {
       clear();
+      waiting.current = true;
       pending.current = { attempt, result: api.ai_chatgpt_sign_in(null, signInPage("ChatGPT"), setLink) };
     }
     const signIn = pending.current.result;
     void (async () => {
       try {
         const result = await signIn;
+        waiting.current = false;
         // The provider exists now, also when the dialog closed first (Cancel after the browser came back).
         done.current(result.provider);
         if (!live) return;
@@ -74,6 +96,7 @@ export function ChatgptSignInDialog({
           close.current();
         }
       } catch (e) {
+        waiting.current = false;
         if (!live) return;
         if (toAppError(e).code === "cancelled") close.current();
         else setPhase({ state: "failed", message: aiErrorMessage(tr.current, e) });
@@ -85,6 +108,7 @@ export function ChatgptSignInDialog({
   }, [attempt, clear, setLink]);
 
   const cancel = () => {
+    waiting.current = false;
     void api.ai_chatgpt_sign_in_cancel();
     onClose();
   };

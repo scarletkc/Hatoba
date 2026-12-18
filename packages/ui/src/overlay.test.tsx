@@ -1,4 +1,4 @@
-import { act, useEffect, useRef, useState, type ReactNode } from "react";
+import { act, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -46,6 +46,40 @@ describe("Modal", () => {
       </Modal>,
     );
     expect(document.activeElement?.textContent).toBe("First");
+  });
+
+  it("honors autoFocus on a control inside Modal instead of falling back to the first button", () => {
+    render(
+      <Modal>
+        <button type="button">Discard</button>
+        <button type="button" autoFocus>
+          Upload
+        </button>
+      </Modal>,
+    );
+    expect(document.activeElement?.textContent).toBe("Upload");
+  });
+
+  it("honors autoFocus in development mode too, where its effects run twice", () => {
+    const moved: Node[] = [];
+    const observer = new MutationObserver((records) => {
+      for (const r of records) moved.push(...r.removedNodes);
+    });
+    observer.observe(document.body, { childList: true });
+    render(
+      <StrictMode>
+        <Modal>
+          <button type="button">Discard</button>
+          <button type="button" autoFocus>
+            Upload
+          </button>
+        </Modal>
+      </StrictMode>,
+    );
+    observer.takeRecords().forEach((r) => moved.push(...r.removedNodes));
+    observer.disconnect();
+    expect(moved).toEqual([]);
+    expect(document.activeElement?.textContent).toBe("Upload");
   });
 
   it("skips the unselected tabs of a tablist", () => {
@@ -779,5 +813,115 @@ describe("app lock", () => {
     });
     await expect(answer).resolves.toBe(false);
     expect(document.body.textContent).not.toContain("Delete?");
+  });
+});
+
+describe("stacked modals, confirm displacement, and menu listeners", () => {
+  it("closes only the topmost modal on Escape, and blocks Escape beneath a non-closable top modal", () => {
+    const closeBottom = vi.fn();
+    const closeTop = vi.fn();
+    function Stack({ topOpen, topClosable }: { topOpen: boolean; topClosable: boolean }) {
+      return (
+        <>
+          <Modal onClose={closeBottom}>
+            <button type="button">Bottom</button>
+          </Modal>
+          {topOpen && (
+            <Modal onClose={topClosable ? closeTop : undefined}>
+              <button type="button">Top</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    unmount = () => {
+      root.unmount();
+      host.remove();
+    };
+
+    act(() => root.render(<Stack topOpen topClosable={false} />));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeBottom).not.toHaveBeenCalled();
+
+    act(() => root.render(<Stack topOpen topClosable />));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeTop).toHaveBeenCalledTimes(1);
+    expect(closeBottom).not.toHaveBeenCalled();
+
+    act(() => root.render(<Stack topOpen={false} topClosable />));
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeBottom).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps nested modal Escape order and DOM stacking across app lock and unlock", () => {
+    const closeOuter = vi.fn();
+    const closeInner = vi.fn();
+    render(
+      <Modal onClose={closeOuter}>
+        <button type="button">Outer</button>
+        <Modal onClose={closeInner}>
+          <button type="button">Inner</button>
+        </Modal>
+      </Modal>,
+    );
+
+    const backdrops = () => [...document.body.querySelectorAll(`.${overlayStyles.backdrop}`)];
+    expect(backdrops().map((el) => el.textContent)).toEqual(["Outer", "Inner"]);
+
+    act(() => setOverlaysLocked(true));
+    expect(backdrops()).toHaveLength(0);
+    expect(document.body.textContent).not.toContain("Outer");
+    expect(document.body.textContent).not.toContain("Inner");
+
+    act(() => setOverlaysLocked(false));
+    expect(backdrops().map((el) => el.textContent)).toEqual(["Outer", "Inner"]);
+
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    expect(closeInner).toHaveBeenCalledTimes(1);
+    expect(closeOuter).not.toHaveBeenCalled();
+  });
+
+  it("resolves a displaced pending confirm with false when a second confirm opens", async () => {
+    render(<ConfirmHost />);
+    let first!: Promise<boolean>;
+    let second!: Promise<boolean>;
+    act(() => {
+      first = confirm({ title: "First?", confirmLabel: "OK" });
+      second = confirm({ title: "Second?", confirmLabel: "OK" });
+    });
+    await expect(first).resolves.toBe(false);
+    expect(document.body.textContent).toContain("Second?");
+    act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    await expect(second).resolves.toBe(false);
+  });
+
+  it("keeps Menu window listeners registered across highlight re-renders", () => {
+    const addSpy = vi.spyOn(window, "addEventListener");
+    Element.prototype.scrollIntoView = vi.fn();
+    try {
+      render(
+        <Menu
+          anchor={{ x: 0, y: 0 }}
+          onClose={() => {}}
+          entries={[
+            { label: "One", onSelect: () => {} },
+            { label: "Two", onSelect: () => {} },
+          ]}
+        />,
+      );
+      const before = addSpy.mock.calls.filter(([type]) => type === "keydown").length;
+      expect(before).toBe(1);
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" })));
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" })));
+      const after = addSpy.mock.calls.filter(([type]) => type === "keydown").length;
+      expect(after).toBe(before);
+    } finally {
+      addSpy.mockRestore();
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 });

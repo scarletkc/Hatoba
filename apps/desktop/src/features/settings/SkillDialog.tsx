@@ -160,7 +160,7 @@ export function SkillDialog({
   return (
     <Sheet
       width={720}
-      onClose={busy ? undefined : () => void requestClose()}
+      onClose={saving ? undefined : () => void requestClose()}
       closeOnBackdrop={false}
       footer={
         <>

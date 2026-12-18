@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DisclosureCaret, Icon, Tooltip, controlStyles, toast } from "@hatoba/ui";
@@ -157,11 +157,15 @@ const CodeBlock = memo(function CodeBlock({
   const rendered = useMemo(() => (tokenList ? tokens(tokenList) : null), [tokenList]);
   const ref = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const copy = async () => {
     try {
       await writeClipboard(ref.current?.innerText.replace(/\n$/, "") ?? "");
       setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
     } catch {
       toast(t("clipboard.unavailable"), "error");
     }

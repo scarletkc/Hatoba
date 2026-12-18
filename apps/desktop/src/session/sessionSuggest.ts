@@ -38,6 +38,7 @@ export interface SuggestHost {
   isConnected(): boolean;
   isOpened(): boolean;
   isDisposed(): boolean;
+  isActive?(): boolean;
   isSsh(): boolean;
   sessionId(): string | null;
   write(data: string): void;
@@ -251,8 +252,22 @@ export class SessionSuggestions {
     };
   }
 
+  private isActive(): boolean {
+    return this.host.isActive ? this.host.isActive() : true;
+  }
+
+  onActiveChange(active: boolean) {
+    if (active) {
+      this.schedule();
+    } else {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
+      if (!this.acceptOnEcho) this.dropPendingEcho();
+    }
+  }
+
   schedule() {
-    if (this.host.isDisposed() || this.frame) return;
+    if (this.host.isDisposed() || !this.isActive() || this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
       this.setCurrent(this.compute());
@@ -296,6 +311,7 @@ export class SessionSuggestions {
   private compute(): Suggestion | null {
     if (
       this.host.isDisposed() ||
+      !this.isActive() ||
       !this.host.isOpened() ||
       !this.host.isConnected() ||
       this.composing ||
