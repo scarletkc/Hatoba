@@ -24,7 +24,7 @@ import { swallowClick } from "./tabDrag";
 import { useTabs } from "./tabs";
 import st from "./Sidebar.module.css";
 
-type Key = "hosts" | "forwards" | "keys" | "sync";
+type Key = "hosts" | "forwards" | "keys" | "snippets" | "sync";
 
 function pageKey(page: Page): Key {
   switch (page.kind) {
@@ -36,6 +36,8 @@ function pageKey(page: Page): Key {
       return "keys";
     case "forwards":
       return "forwards";
+    case "snippets":
+      return "snippets";
     case "sync":
       return "sync";
   }
@@ -95,6 +97,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
         {pageRow("hosts", "hard-drives", t("hosts.title"), { kind: "hosts", group: null })}
         {pageRow("forwards", "arrows-left-right", t("sidebar.forwards"), { kind: "forwards", hostId: null })}
         {pageRow("keys", "key", t("sidebar.keys"), { kind: "keys" })}
+        {pageRow("snippets", "brackets-curly", t("snippets.title"), { kind: "snippets" })}
       </div>
       <SessionList onNewTab={onNewTab} onContentBelow={setContentBelow} />
       <div className={cx(st.foot, contentBelow && st.footLifted)}>

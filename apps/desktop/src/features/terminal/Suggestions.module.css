@@ -15,7 +15,7 @@
   display: inline-block;
 }
 
-/* The list Ctrl+Shift+Space opens at the cursor, styled like the AI input's `/` menu. */
+/* The list Ctrl+Shift+Space opens at the cursor and the status bar below its button, styled like the AI input's `/` menu. */
 .list {
   position: fixed;
   z-index: 1000;
@@ -53,19 +53,55 @@
   overflow-y: auto;
 }
 
+.section {
+  padding: 6px 8px 2px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--fg2);
+}
+
 .row {
-  min-height: 28px;
-  padding: 5px 8px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 28px;
+  padding: 0 8px;
   border-radius: var(--radius-xs);
-  overflow: hidden;
-  font-family: var(--font-mono);
   font-size: var(--text-sm);
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: pre;
   cursor: default;
   /* The highlight follows ↑, ↓ and the pointer at once. */
   transition: none;
+}
+
+.name,
+.command {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.name {
+  flex: none;
+  max-width: 55%;
+}
+
+.command {
+  flex: 1;
+  font-family: var(--font-mono);
+}
+
+.dim {
+  color: var(--fg2);
+}
+
+/* Fits the row, which keeps its height when the button shows. */
+.save {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: -4px;
 }
 
 .active {

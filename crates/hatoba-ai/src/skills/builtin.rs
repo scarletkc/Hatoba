@@ -164,6 +164,10 @@ const FILES: &[(&str, &str)] = &[
         include_str!("builtin/hatoba/references/shortcuts.md"),
     ),
     (
+        "references/snippets.md",
+        include_str!("builtin/hatoba/references/snippets.md"),
+    ),
+    (
         "references/sync-worker.md",
         include_str!("builtin/hatoba/references/sync-worker.md"),
     ),

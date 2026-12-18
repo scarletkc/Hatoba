@@ -11,6 +11,7 @@ import type {
   LocalPrefs,
   ProxyView,
   SessionStateEvent,
+  SnippetView,
   TelnetHostView,
 } from "../types";
 
@@ -32,6 +33,7 @@ export interface MockState {
   keys: KeyView[];
   knownHosts: KnownHostRecord[];
   proxies: ProxyView[];
+  snippets: SnippetView[];
   prefs: LocalPrefs;
 }
 

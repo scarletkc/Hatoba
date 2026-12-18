@@ -977,17 +977,21 @@ export class LiveSession {
     const trimmed = text.replace(/[\r\n]+$/, "");
     if (!/[\r\n]/.test(trimmed)) text = trimmed;
     if (!text || this.status !== "connected") return;
+    if (!(await this.mayPaste(text))) return;
+    this.term.paste(text);
+    this.term.focus();
+  }
+
+  private async mayPaste(text: string): Promise<boolean> {
     if (/[\r\n]/.test(text) && useTermSettings.getState().settings.confirm_multiline_paste) {
       const ok = await confirmMultilinePaste(text);
       if (!ok) {
         this.term.focus();
-        return;
+        return false;
       }
     }
     // Reading the clipboard or confirming can outlast the session, or the vault being unlocked.
-    if (this.status !== "connected" || useApp.getState().phase !== "unlocked") return;
-    this.term.paste(text);
-    this.term.focus();
+    return this.status === "connected" && useApp.getState().phase === "unlocked";
   }
 
   private onPasteEvent = (e: ClipboardEvent) => {
@@ -1021,7 +1025,9 @@ export class LiveSession {
     return this.suggest.listContext();
   }
 
-  acceptListed(command: string) {
+  /** Without bracketed paste the shell runs each line of a snippet as it arrives, so it is asked about as a paste is. */
+  async acceptListed(command: string) {
+    if (!this.term.modes.bracketedPasteMode && !(await this.mayPaste(command))) return;
     this.suggest.acceptListed(command);
   }
 

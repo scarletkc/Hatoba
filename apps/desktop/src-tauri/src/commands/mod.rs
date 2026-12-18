@@ -19,6 +19,7 @@ pub mod quick;
 pub mod settings;
 pub mod sftp;
 pub mod skills;
+pub mod snippets;
 pub mod ssh;
 pub mod sync;
 pub mod telnet;

@@ -14,6 +14,7 @@ const mockApi = {
     tags: [],
     keys: [],
     proxies: [],
+    snippets: [],
   })),
   group_save: vi.fn(),
   telnet_host_save: vi.fn(),
@@ -84,6 +85,7 @@ beforeEach(() => {
     tags: [],
     keys: [],
     proxies: [],
+    snippets: [],
   });
   mockApi.telnet_host_save.mockResolvedValue(TELNET_HOST);
   mockApi.telnet_host_delete.mockResolvedValue(undefined);
@@ -132,6 +134,7 @@ describe("TelnetEditPage", () => {
       tags: [],
       keys: [],
       proxies: [],
+      snippets: [],
     });
     mount();
     act(() => button(t("sidebar.newGroup"))?.click());

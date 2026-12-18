@@ -205,6 +205,15 @@ impl Item {
     }
 
     #[must_use]
+    pub fn as_snippet(&self) -> Option<&Snippet> {
+        if let Self::Snippet(s) = self {
+            Some(s)
+        } else {
+            None
+        }
+    }
+
+    #[must_use]
     pub fn as_proxy(&self) -> Option<&Proxy> {
         if let Self::Proxy(p) = self {
             Some(p)

@@ -15,6 +15,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
         tags: [],
         keys: [],
         proxies: [],
+        snippets: [],
       })),
     groups_list: async () => [],
     tags_list: async () => [],

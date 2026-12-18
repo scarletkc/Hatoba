@@ -7,6 +7,7 @@ import {
   isPrompt,
   listMatches,
   nextWord,
+  snippetMatches,
   suggestionFor,
   textAfterCursor,
   textBeforeCursor,
@@ -121,6 +122,24 @@ describe("suggestions", () => {
   it("lists commands that start with the filter first, ignoring case", () => {
     expect(listMatches("LS", ["echo ls", "ls -la", "pwd"])).toEqual(["ls -la", "echo ls"]);
     expect(listMatches("", ["b", "a"])).toEqual(["b", "a"]);
+  });
+
+  it("finds a snippet by its name, command or tags, and lists those that start with the filter first", () => {
+    const snippet = (id: string, name: string, command: string, tags: string[] = []) => ({ id, name, command, tags });
+    const all = [
+      snippet("a", "Reload nginx", "sudo systemctl reload nginx", ["web"]),
+      snippet("b", "Disk", "df -h", ["nginx"]),
+      snippet("c", "Logs", "journalctl"),
+    ];
+    const ids = (filter: string) => snippetMatches(filter, all).map((x) => x.id);
+    expect(ids("NGINX")).toEqual(["b", "a"]);
+    expect(ids("df")).toEqual(["b"]);
+    expect(ids("web")).toEqual(["a"]);
+    expect(ids("")).toEqual(["a", "b", "c"]);
+  });
+
+  it("does not suggest the rest of a command of several lines", () => {
+    expect(suggestionFor("cd", ["cd /srv\ngit pull", "cd /tmp"])).toBe(" /tmp");
   });
 
   it("takes the next word with the spaces before it", () => {

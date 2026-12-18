@@ -6,9 +6,14 @@ import { isMac } from "@/lib/platform";
 /**
  * Selection, keys and the right-click menu of a page list, as the hosts list has them: the focus
  * stays on the list, Up and Down move the selection, also from the search box, Delete removes, and
- * typing in the list starts a search.
+ * typing in the list starts a search. `selectsFirst` is for a page that shows the selected item beside
+ * the list.
  */
-export function useListControls<T>(visible: readonly T[], idOf: (item: T) => string) {
+export function useListControls<T>(
+  visible: readonly T[],
+  idOf: (item: T) => string,
+  { selectsFirst = true }: { selectsFirst?: boolean } = {},
+) {
   const platform = useApp((st) => st.info.platform);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -16,7 +21,7 @@ export function useListControls<T>(visible: readonly T[], idOf: (item: T) => str
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const optionId = `${useId()}-row-`;
-  const selected = visible.find((x) => idOf(x) === selectedId) ?? visible[0] ?? null;
+  const selected = visible.find((x) => idOf(x) === selectedId) ?? (selectsFirst ? visible[0] : undefined) ?? null;
   const menuItem = visible.find((x) => idOf(x) === menuId);
 
   const move = (delta: number) => {

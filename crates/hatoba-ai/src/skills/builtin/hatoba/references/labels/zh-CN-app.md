@@ -21,6 +21,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Hosts | 主机 |
 | Port Forwarding | 端口转发 |
 | Keys | 密钥库 |
+| Snippets | 代码片段 |
 | Sessions | 会话 |
 | New Session | 新建会话 |
 | Connect to Host | 连接主机 |
@@ -43,6 +44,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Connection failed | 连接失败 |
 | Disconnected | 已断开 |
 | Show Resource Usage | 显示资源占用 |
+| Snippets and History | 代码片段与历史命令 |
 | Find in Terminal | 在终端中查找 |
 | SFTP | SFTP |
 | More Actions | 更多操作 |

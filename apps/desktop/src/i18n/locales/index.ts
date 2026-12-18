@@ -5,11 +5,24 @@ import dashboard from "./dashboard";
 import hosts from "./hosts";
 import keys from "./keys";
 import settings from "./settings";
+import snippets from "./snippets";
 import sync from "./sync";
 import terminal from "./terminal";
 import vault from "./vault";
 
-export const tables = [common, hosts, dashboard, terminal, keys, sync, vault, settings, ai, aiSettings] as const;
+export const tables = [
+  common,
+  hosts,
+  dashboard,
+  terminal,
+  keys,
+  snippets,
+  sync,
+  vault,
+  settings,
+  ai,
+  aiSettings,
+] as const;
 
 export type Locale = "zh-CN" | "zh-TW" | "en" | "ja";
 

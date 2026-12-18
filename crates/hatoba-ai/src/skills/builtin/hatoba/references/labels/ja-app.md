@@ -21,6 +21,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Hosts | ホスト |
 | Port Forwarding | ポート転送 |
 | Keys | 鍵 |
+| Snippets | スニペット |
 | Sessions | セッション |
 | New Session | 新しいセッション |
 | Connect to Host | ホストに接続 |
@@ -43,6 +44,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Connection failed | 接続に失敗 |
 | Disconnected | 切断済み |
 | Show Resource Usage | リソース使用状況を表示 |
+| Snippets and History | スニペットと履歴 |
 | Find in Terminal | ターミナル内を検索 |
 | SFTP | SFTP |
 | More Actions | その他の操作 |

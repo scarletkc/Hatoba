@@ -33,6 +33,7 @@ export type Page =
       draft?: HostDraft;
     }
   | { kind: "keys" }
+  | { kind: "snippets" }
   | { kind: "sync" }
   | { kind: "forwards"; hostId: string | null };
 

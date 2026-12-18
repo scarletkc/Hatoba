@@ -107,7 +107,9 @@ export default defineMessages({
 
     "terminal.paste.title": "粘贴多行内容？",
     "terminal.paste.body": "要粘贴的内容共 {n} 行。包含换行的内容在粘贴后可能立即被当作命令执行。",
-    "terminal.suggest.list": "命令建议",
+    "terminal.suggest.list": "代码片段与历史命令",
+    "terminal.suggest.history": "历史命令",
+    "terminal.suggest.save": "存为代码片段",
     "terminal.suggest.filter": "搜索命令",
     "terminal.suggest.empty": "没有匹配的命令",
     "terminal.paste.more": "… 另有 {n} 行",
@@ -335,7 +337,9 @@ export default defineMessages({
     "terminal.paste.title": "Paste multiple lines?",
     "terminal.paste.body":
       "You’re about to paste {n} lines. Text that contains line breaks may run as commands right away.",
-    "terminal.suggest.list": "Command suggestions",
+    "terminal.suggest.list": "Snippets and History",
+    "terminal.suggest.history": "History",
+    "terminal.suggest.save": "Save as Snippet",
     "terminal.suggest.filter": "Search commands",
     "terminal.suggest.empty": "No matching commands",
     "terminal.paste.more": "… {n} more lines",
@@ -572,7 +576,9 @@ export default defineMessages({
     "terminal.paste.title": "複数行を貼り付けますか？",
     "terminal.paste.body":
       "{n} 行のテキストを貼り付けようとしています。改行を含む内容は、貼り付けた直後にコマンドとして実行される場合があります。",
-    "terminal.suggest.list": "コマンドの候補",
+    "terminal.suggest.list": "スニペットと履歴",
+    "terminal.suggest.history": "履歴",
+    "terminal.suggest.save": "スニペットとして保存",
     "terminal.suggest.filter": "コマンドを検索",
     "terminal.suggest.empty": "一致するコマンドはありません",
     "terminal.paste.more": "… ほか {n} 行",
@@ -799,7 +805,9 @@ export default defineMessages({
 
     "terminal.paste.title": "貼上多行內容？",
     "terminal.paste.body": "要貼上的內容共 {n} 行。包含換行的內容在貼上後可能立即被當作命令執行。",
-    "terminal.suggest.list": "命令建議",
+    "terminal.suggest.list": "程式碼片段與歷史命令",
+    "terminal.suggest.history": "歷史命令",
+    "terminal.suggest.save": "存為程式碼片段",
     "terminal.suggest.filter": "搜尋命令",
     "terminal.suggest.empty": "沒有符合的命令",
     "terminal.paste.more": "… 另有 {n} 行",

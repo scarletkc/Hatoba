@@ -97,7 +97,7 @@
   background: transparent;
   color: var(--fg2);
   font-size: var(--text-sm);
-  min-width: 0;
+  flex: none;
 }
 
 .stats:hover {
@@ -141,32 +141,28 @@
   text-align: left;
 }
 
-@container (max-width: 760px) {
+@container (max-width: 800px) {
   .statsNet {
     display: none;
   }
 }
 
-@container (max-width: 560px) {
+@container (max-width: 580px) {
   .statsText {
     display: none;
-  }
-
-  .stats {
-    flex: none;
   }
 }
 
 /* Beside the AI panel in a small window, the bar also drops the latency and the SFTP button's label
  * (its title still names it), then the target. */
-@container (max-width: 460px) {
+@container (max-width: 500px) {
   .latency,
   .sftpLabel {
     display: none;
   }
 }
 
-@container (max-width: 360px) {
+@container (max-width: 400px) {
   .sep,
   .target,
   .via {

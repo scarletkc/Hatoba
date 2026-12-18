@@ -20,6 +20,7 @@ interface Props {
   via: string | null;
   latencyMs: number | null;
   findOpen: boolean;
+  listOpen: boolean;
   sftpOpen: boolean;
   forwards: boolean;
   forwardCount: number;
@@ -29,7 +30,9 @@ interface Props {
   stats: SessionStats | undefined;
   statsOpen: boolean;
   findHint: string;
+  listHint: string;
   onFind(): void;
+  onList(button: HTMLElement): void;
   onShowStats(): void;
   onStats(button: HTMLElement): void;
   onForwards(button: HTMLElement): void;
@@ -45,6 +48,7 @@ export function StatusBar({
   via,
   latencyMs,
   findOpen,
+  listOpen,
   sftpOpen,
   forwards,
   forwardCount,
@@ -54,7 +58,9 @@ export function StatusBar({
   stats,
   statsOpen,
   findHint,
+  listHint,
   onFind,
+  onList,
   onShowStats,
   onStats,
   onForwards,
@@ -84,6 +90,17 @@ export function StatusBar({
       ) : (
         <IconButton icon="gauge" label={t("terminal.stats.show")} disabled={!connected} onClick={onShowStats} />
       )}
+      <IconButton
+        icon="brackets-curly"
+        label={t("terminal.suggest.list")}
+        shortcut={listHint}
+        disabled={!connected}
+        active={listOpen}
+        aria-expanded={listOpen}
+        // The list closes when its search field loses the focus, and this click would then open it again.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => onList(e.currentTarget)}
+      />
       <IconButton
         icon="magnifying-glass"
         label={t("terminal.find")}

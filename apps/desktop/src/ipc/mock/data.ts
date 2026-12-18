@@ -16,6 +16,7 @@ import type {
   QuickTarget,
   ServerStatsView,
   SettingsView,
+  SnippetView,
   SyncStatus,
   TelnetHostView,
 } from "../types";
@@ -450,6 +451,27 @@ export const KNOWN_HOSTS_FILE: KnownHostRecord[] = [
 
 /** Hashed names that match no saved host, and other entries, that the mock file leaves out. */
 export const KNOWN_HOSTS_FILE_LEFT_OUT = { hashed: 3, skipped: 2 };
+
+export const SNIPPETS: SnippetView[] = [
+  {
+    id: "sn-disk",
+    name: say("Check disk usage", "查看磁盘用量", "查看磁碟用量"),
+    command: "df -h && du -sh /var/* | sort -h | tail",
+    tags: ["disk"],
+  },
+  {
+    id: "sn-nginx",
+    name: say("Reload nginx", "重新加载 nginx", "重新載入 nginx"),
+    command: "sudo nginx -t && sudo systemctl reload nginx",
+    tags: ["nginx", "web"],
+  },
+  {
+    id: "sn-deploy",
+    name: say("Deploy the API", "部署 API", "部署 API"),
+    command: "cd /srv/api\ngit pull --ff-only\ndocker compose up -d --build",
+    tags: ["docker", "deploy", "api"],
+  },
+];
 
 export const FORWARDS: ForwardView[] = [
   {

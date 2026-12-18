@@ -29,7 +29,7 @@ Other labels: **Connect to Host**, **Close Session**, **Show AI Panel**, **Hide 
 | Open a link in the output | Ctrl+click | ⌘+click |
 | Take the dimmed command suggestion | → or End | → or End |
 | Take the suggestion's next word | Ctrl+→ | ⌥→ |
-| List the commands you ran | Ctrl+Shift+Space | ⌘⇧Space |
+| List the snippets and the commands you ran | Ctrl+Shift+Space | ⌘⇧Space |
 
 In the find bar, Enter goes to the next match, Shift+Enter to the previous one, and Esc closes the bar. Right-click either copies or pastes, or opens a menu, depending on **Right-Click in Terminal** (see `references/terminal.md`).
 

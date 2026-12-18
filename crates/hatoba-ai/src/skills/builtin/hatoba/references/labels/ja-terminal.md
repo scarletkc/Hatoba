@@ -30,6 +30,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Disconnected | 切断済み |
 | via | 経由: |
 | Show Resource Usage | リソース使用状況を表示 |
+| Snippets and History | スニペットと履歴 |
 | Find in Terminal | ターミナル内を検索 |
 | Port Forwarding | ポート転送 |
 | SFTP | SFTP |
@@ -81,17 +82,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | Copy if selected, otherwise paste | 選択があればコピー、なければ貼り付け |
 | Show context menu | コンテキストメニューを表示 |
 
-### Command suggestions
-
-| en | ja |
-|---|---|
-| Command suggestions | コマンドの候補 |
-| Search commands | コマンドを検索 |
-| No matching commands | 一致するコマンドはありません |
-| Terminal | ターミナル |
-| Suggest commands | 入力中にコマンドを提案 |
-| Clear Command History | コマンド履歴を消去 |
-
 ### Terminal settings
 
 | en | ja |
@@ -130,6 +120,48 @@ The labels that these files name in English, as the interface shows them in Japa
 | Choose a Program | プログラムを選択 |
 | General | 一般 |
 | Appearance | 外観 |
+
+## `references/snippets.md`
+
+### The Snippets page
+
+| en | ja |
+|---|---|
+| Snippets | スニペット |
+| No snippets yet | スニペットがまだありません |
+| New Snippet | 新規スニペット |
+| Name | 名前 |
+| Command | コマンド |
+| Tags | タグ |
+| Search snippets | スニペットを検索 |
+| Edit Snippet | スニペットを編集 |
+| Copy Command | コマンドをコピー |
+| Edit | 編集 |
+| Delete | 削除 |
+| Add | 追加 |
+| Save | 保存 |
+
+### Pick one in a terminal
+
+| en | ja |
+|---|---|
+| Snippets and History | スニペットと履歴 |
+| Snippets | スニペット |
+| History | 履歴 |
+| Search commands | コマンドを検索 |
+| No matching commands | 一致するコマンドはありません |
+| Terminal | ターミナル |
+| Confirm before pasting multiple lines | 複数行を貼り付ける前に確認 |
+| Save as Snippet | スニペットとして保存 |
+| New Snippet | 新規スニペット |
+
+### Command suggestions
+
+| en | ja |
+|---|---|
+| Terminal | ターミナル |
+| Suggest commands | 入力中にコマンドを提案 |
+| Clear Command History | コマンド履歴を消去 |
 
 ## `references/sftp.md`
 

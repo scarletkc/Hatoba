@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use hatoba_core::model::{
-    Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, KnownHost, Proxy, SshKey,
-    TelnetHost,
+    Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, KnownHost, Proxy, Snippet,
+    SshKey, TelnetHost,
 };
 use hatoba_core::store::LocalItemState;
 use hatoba_core::vault::Vault;
@@ -12,7 +12,8 @@ use hatoba_ssh::ServerStats;
 
 use crate::dto::{
     AuthKind, GroupView, HostEnvVar, HostView, KeyView, KnownHostKeyView, KnownHostView, MountView,
-    ProxyMode, ProxyView, ServerStatsView, TagCount, TelnetHostView, WorkspaceSnapshot,
+    ProxyMode, ProxyView, ServerStatsView, SnippetView, TagCount, TelnetHostView,
+    WorkspaceSnapshot,
 };
 
 pub fn host_view(id: &str, host: &Host, vault: &Vault) -> HostView {
@@ -440,6 +441,15 @@ fn is_encrypted_openssh(pem: &str) -> bool {
     rest.get(4..4 + len).is_some_and(|cipher| cipher != b"none")
 }
 
+pub fn snippet_view(id: &str, snippet: &Snippet) -> SnippetView {
+    SnippetView {
+        id: id.to_owned(),
+        name: snippet.name.clone(),
+        command: snippet.command.clone(),
+        tags: snippet.tags.clone(),
+    }
+}
+
 /// Builds every workspace list in a single pass over `vault.items()` with one local-state query,
 /// producing the same views and sort order as the individual `*_list` commands.
 pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
@@ -452,6 +462,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
     let mut hosts_by_proxy: HashMap<&str, (Vec<String>, Vec<String>)> = HashMap::new();
     let mut raw_keys: Vec<(&str, &SshKey)> = Vec::new();
     let mut raw_proxies: Vec<(&str, &Proxy)> = Vec::new();
+    let mut snippets = Vec::new();
 
     for (id, item) in vault.items() {
         match item {
@@ -500,6 +511,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
             }
             Item::Key(k) => raw_keys.push((id, k)),
             Item::Proxy(p) => raw_proxies.push((id, p)),
+            Item::Snippet(s) => snippets.push(snippet_view(id, s)),
             _ => {}
         }
     }
@@ -523,6 +535,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
         })
         .collect();
     proxies.sort_by_cached_key(|p| p.name.to_lowercase());
+    snippets.sort_by_cached_key(|s| s.name.to_lowercase());
 
     WorkspaceSnapshot {
         hosts,
@@ -531,6 +544,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
         tags,
         keys,
         proxies,
+        snippets,
     }
 }
 
@@ -697,6 +711,14 @@ mod tests {
             )
             .unwrap();
         vault.set_last_connected(&telnet_id, 789_012).unwrap();
+        for name in ["b", "A"] {
+            let snippet = Snippet {
+                name: name.into(),
+                command: "df -h".into(),
+                ..Snippet::default()
+            };
+            vault.put(None, Item::Snippet(snippet)).unwrap();
+        }
 
         let expected_hosts: Vec<HostView> = vault
             .hosts()
@@ -779,5 +801,7 @@ mod tests {
             serde_json::to_value(&snap.proxies).unwrap(),
             serde_json::to_value(&sorted_proxies).unwrap()
         );
+        let names: Vec<&str> = snap.snippets.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["A", "b"]);
     }
 }

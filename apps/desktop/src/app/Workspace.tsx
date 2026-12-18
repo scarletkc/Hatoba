@@ -8,6 +8,7 @@ import { TelnetEditPage } from "@/features/hosts/TelnetEditPage";
 import { HostsPage } from "@/features/hosts/HostsPage";
 import { KeysPage } from "@/features/keys/KeysPage";
 import { EditDialogs } from "@/features/sftp/EditDialogs";
+import { SnippetsPage } from "@/features/snippets/SnippetsPage";
 import { SessionDialogs } from "@/features/terminal/SessionDialogs";
 import { TerminalView } from "@/features/terminal/TerminalView";
 import { useT } from "@/i18n";
@@ -203,6 +204,8 @@ function HomePage({ page }: { page: Page }) {
       );
     case "keys":
       return <KeysPage />;
+    case "snippets":
+      return <SnippetsPage />;
     case "sync":
       return <SyncHome />;
     case "forwards":

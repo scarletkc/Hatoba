@@ -1,6 +1,6 @@
 # Terminal
 
-Each SSH connection and local terminal (below) is a session with a full terminal (256 colors and truecolor, CJK wide characters and input methods, mouse support for programs such as vim and tmux). Sessions out of view keep running. There are no split panes, no session logging and no snippets.
+Each SSH connection and local terminal (below) is a session with a full terminal (256 colors and truecolor, CJK wide characters and input methods, mouse support for programs such as vim and tmux). Sessions out of view keep running. There are no split panes and no session logging.
 
 ## Local terminals
 
@@ -28,6 +28,7 @@ For switches, routers and other devices that offer Telnet. **New Host** opens th
 The bar above the terminal shows the connection state, the target `user@host:port`, "via" and the jump host's name when one is used, and the latency in ms once connected. The buttons on the right:
 
 - **Show Resource Usage** turns on the resource usage readout described below. It is enabled only when connected.
+- **Snippets and History** lists the saved snippets and the commands you ran; see `references/snippets.md`. It is enabled only when connected.
 - **Find in Terminal** opens the find bar.
 - **Port Forwarding** (a badge shows how many forwards run) opens the forwards popover; see `references/port-forwarding.md`. It shows only for a host with forwarding rules, and is enabled only when connected.
 - **SFTP** shows or hides the file panel beside the terminal; see `references/sftp.md`. It is enabled only when connected.
@@ -75,23 +76,6 @@ Plain Ctrl+letter always reaches the remote shell (Ctrl+L, Ctrl+W, Ctrl+K and so
 
 Other labels: **Previous**, **Next**, **Close Find**, **Copy if selected, otherwise paste**.
 
-## Command suggestions
-
-While you type a command at a shell prompt, in an SSH, local or Telnet session, the rest of the newest command you ran there that starts with what you typed shows dimmed after the cursor, as in fish or PowerShell.
-
-| Action | Windows / Linux | macOS |
-|---|---|---|
-| Take the dimmed command | → or End | → or End |
-| Take its next word | Ctrl+→ | ⌥→ |
-| List the commands you ran | Ctrl+Shift+Space | ⌘⇧Space |
-
-- The commands come from the history Hatoba keeps of each saved host and each local shell, on this device only, encrypted with the vault and not synced. A quick connection keeps its commands for the session only. Deleting a host deletes its history.
-- In an SSH session, when that history has no match, the suggestions also come from the server: the shell's own history (`~/.bash_history`, `~/.zsh_history` and fish's `fish_history`), and for the first word of a command, the names of the commands on its `PATH`. They are read once when the session connects and kept in memory for it, and nothing on the server changes. A word that starts with `/` or `~/` completes the name of a file or folder on the server, listed through SFTP as you type; a relative path gets no suggestion. The list shows the server's commands after Hatoba's; Shift+Delete and **Clear Command History** remove them from the session, not from the files on the server. A server that refuses, or whose identification names FreeBSD, NetBSD or Windows, leaves the session with Hatoba's own history.
-- A command is added when you press Enter at a prompt. It is read from the screen, so what the shell does not show, such as a password, is never kept, and a command that starts with a space is left out, as the shells leave it out of their own history.
-- A prompt is a line that ends with `$`, `#`, `%`, `>` or `❯`, or one that starts like the line where Enter was last pressed (such as oh-my-zsh's `➜`). Nothing shows in a full-screen program (vim, htop), while the view is scrolled up, or while an input method is composing, and nothing shows where the shell already draws its own suggestion (fish, zsh-autosuggestions, PowerShell's predictions).
-- The list (**Command suggestions**) opens at the cursor with the commands that contain what you typed, those that start with it first. Typing in **Search commands** filters it, ↑ and ↓ select, Enter, Tab or a click puts the command in place of what you typed without running it, Shift+Delete removes it from the history, and Esc closes the list. With nothing to show it says "No matching commands".
-- Settings → Terminal → **Suggest commands** turns the dimmed command off; the list still opens with its keys. **Clear Command History** deletes the history of every host and shell on this device.
-
 ## Terminal settings
 
 All of them are in Settings → Terminal and sync with the vault, except **Local Terminal Shell** and **Editor**. The page has four sections: **Text and Cursor**, with a preview under it of the font, size, cursor and color scheme, then **Colors**, **Behavior** and **SFTP**.
@@ -109,7 +93,7 @@ Other labels: **Decrease font size**, **Increase font size**.
   - There are no custom schemes and no import from other terminals.
 - **Right-Click in Terminal**: **Copy if selected, otherwise paste** (default, except on macOS) or **Show context menu** (default on macOS).
 - **Confirm before pasting multiple lines**: on by default.
-- **Suggest commands**: on by default; see "Command suggestions" above.
+- **Suggest commands**: on by default; see `references/snippets.md`.
 - **Command history** → **Clear Command History**: deletes the command history of every host and local shell on this device, after **Clear the command history?**.
 - **Scrollback**: 1,000, 5,000, 10,000 (default), or 50,000 lines.
 - **Local Terminal Shell**: the shell new local terminals run, kept on this device only; see "Local terminals" above.

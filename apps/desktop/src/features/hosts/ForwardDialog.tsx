@@ -5,12 +5,8 @@ import {
   FormRow,
   Group,
   HintText,
-  Icon,
   PopupSelect,
   Segmented,
-  Sheet,
-  SheetActions,
-  SheetHeader,
   TextField,
   WarningText,
   type SelectOption,
@@ -20,6 +16,7 @@ import { errorMessage } from "@/app/errors";
 import { useT, type MessageKey } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { ForwardKind, ForwardView } from "@/ipc/types";
+import { FormSheet } from "@/lib/FormSheet";
 import { hostOption } from "./HostEditorParts";
 import s from "./ForwardDialog.module.css";
 
@@ -65,7 +62,7 @@ export function ForwardDialog({
 }) {
   const t = useT();
   const hosts = useVaultData((st) => st.hosts);
-  const ids = { form: useId(), name: useId(), bind: useId(), bindPort: useId(), dest: useId(), destPort: useId() };
+  const ids = { name: useId(), bind: useId(), bindPort: useId(), dest: useId(), destPort: useId() };
   const bindPortRef = useRef<HTMLInputElement>(null);
   const [chosenHost, setChosenHost] = useState<string | null>(
     hostId ?? (hosts.some((h) => h.id === defaultHostId) ? defaultHostId : null),
@@ -172,167 +169,139 @@ export function ForwardDialog({
   const destError = [errors.dest_host, errors.dest_port].filter(Boolean).join(" ");
 
   return (
-    <Sheet
-      width={520}
-      onClose={busy ? undefined : onClose}
-      footer={
-        <SheetActions
-          label={forward ? t("btn.save") : t("hosts.fwd.dialog.add")}
-          busy={busy}
-          form={ids.form}
-          onCancel={onClose}
-        />
-      }
+    <FormSheet
+      title={forward ? t("hosts.fwd.dialog.editTitle") : t("hosts.fwd.dialog.addTitle")}
+      subtitle={t(KIND_TEXT[kind].subtitle)}
+      submitLabel={forward ? t("btn.save") : t("hosts.fwd.dialog.add")}
+      busy={busy}
+      error={general}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <SheetHeader
-        title={forward ? t("hosts.fwd.dialog.editTitle") : t("hosts.fwd.dialog.addTitle")}
-        subtitle={t(KIND_TEXT[kind].subtitle)}
-      />
-      {/* Keys stay inside the dialog: React events bubble through portals to the page behind it. Escape goes on to the
-          dialog's own handler, which closes it. */}
-      <form
-        id={ids.form}
-        className={s.form}
-        noValidate
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") e.stopPropagation();
-        }}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        {general && (
-          <div className={s.general} role="alert">
-            <Icon name="warning-circle" size={16} />
-            {general}
-          </div>
-        )}
-        <Group>
-          <FormRow label={t("hosts.fwd.f.name")} htmlFor={ids.name} columns={LABEL_COLUMN} error={errors.name}>
-            <TextField
-              id={ids.name}
-              value={name}
-              invalid={!!errors.name}
-              placeholder={t("hosts.fwd.f.namePlaceholder")}
-              onChange={(e) => {
-                setName(e.target.value);
-                clear("name");
+      <Group>
+        <FormRow label={t("hosts.fwd.f.name")} htmlFor={ids.name} columns={LABEL_COLUMN} error={errors.name}>
+          <TextField
+            id={ids.name}
+            value={name}
+            invalid={!!errors.name}
+            placeholder={t("hosts.fwd.f.namePlaceholder")}
+            onChange={(e) => {
+              setName(e.target.value);
+              clear("name");
+            }}
+          />
+        </FormRow>
+        {hostId === null && (
+          <FormRow label={t("hosts.fwd.f.host")} columns={LABEL_COLUMN} error={errors.host_id}>
+            <PopupSelect<string | null>
+              ariaLabel={t("hosts.fwd.f.host")}
+              icon="hard-drives"
+              value={chosenHost}
+              options={hostOptions}
+              placeholder={t("hosts.fwd.f.hostPick")}
+              minWidth={320}
+              onChange={(id) => {
+                setChosenHost(id);
+                clear("host_id");
               }}
             />
           </FormRow>
-          {hostId === null && (
-            <FormRow label={t("hosts.fwd.f.host")} columns={LABEL_COLUMN} error={errors.host_id}>
-              <PopupSelect<string | null>
-                ariaLabel={t("hosts.fwd.f.host")}
-                icon="hard-drives"
-                value={chosenHost}
-                options={hostOptions}
-                placeholder={t("hosts.fwd.f.hostPick")}
-                minWidth={320}
-                onChange={(id) => {
-                  setChosenHost(id);
-                  clear("host_id");
+        )}
+        <FormRow label={t("hosts.fwd.f.kind")} columns={LABEL_COLUMN}>
+          <Segmented<ForwardKind>
+            ariaLabel={t("hosts.fwd.f.kind")}
+            value={kind}
+            options={KINDS.map((k) => ({ value: k, label: t(KIND_TEXT[k].label) }))}
+            onChange={changeKind}
+          />
+        </FormRow>
+        <FormRow
+          label={t(remote ? "hosts.fwd.f.server" : "hosts.fwd.f.local")}
+          htmlFor={ids.bind}
+          columns={LABEL_COLUMN}
+          top
+        >
+          <div className={s.stack}>
+            <div className={s.addrRow}>
+              <TextField
+                id={ids.bind}
+                mono
+                value={bindAddress}
+                invalid={!!errors.bind_address}
+                onChange={(e) => {
+                  setBindAddress(e.target.value);
+                  clear("bind_address");
                 }}
               />
-            </FormRow>
-          )}
-          <FormRow label={t("hosts.fwd.f.kind")} columns={LABEL_COLUMN}>
-            <Segmented<ForwardKind>
-              ariaLabel={t("hosts.fwd.f.kind")}
-              value={kind}
-              options={KINDS.map((k) => ({ value: k, label: t(KIND_TEXT[k].label) }))}
-              onChange={changeKind}
-            />
-          </FormRow>
-          <FormRow
-            label={t(remote ? "hosts.fwd.f.server" : "hosts.fwd.f.local")}
-            htmlFor={ids.bind}
-            columns={LABEL_COLUMN}
-            top
-          >
+              <label className={s.portLabel} htmlFor={ids.bindPort}>
+                {t("hosts.f.port")}
+              </label>
+              <TextField
+                id={ids.bindPort}
+                ref={bindPortRef}
+                mono
+                inputMode="numeric"
+                placeholder={t("hosts.fwd.f.portHint")}
+                value={bindPort}
+                invalid={!!errors.bind_port}
+                onChange={(e) => {
+                  setBindPort(e.target.value);
+                  clear("bind_port");
+                }}
+              />
+            </div>
+            {bindError ? (
+              <ErrorText>{bindError}</ErrorText>
+            ) : exposed ? (
+              <WarningText>{t(remote ? "hosts.fwd.f.gatewayPorts" : "hosts.fwd.f.exposedWarn")}</WarningText>
+            ) : (
+              kind === "dynamic" && <HintText>{t("hosts.fwd.f.socksHint")}</HintText>
+            )}
+          </div>
+        </FormRow>
+        {hasDest && (
+          <FormRow label={t("hosts.fwd.f.dest")} htmlFor={ids.dest} columns={LABEL_COLUMN} top>
             <div className={s.stack}>
               <div className={s.addrRow}>
                 <TextField
-                  id={ids.bind}
+                  id={ids.dest}
                   mono
-                  value={bindAddress}
-                  invalid={!!errors.bind_address}
+                  value={destHost}
+                  invalid={!!errors.dest_host}
                   onChange={(e) => {
-                    setBindAddress(e.target.value);
-                    clear("bind_address");
+                    setDestHost(e.target.value);
+                    clear("dest_host");
                   }}
                 />
-                <label className={s.portLabel} htmlFor={ids.bindPort}>
+                <label className={s.portLabel} htmlFor={ids.destPort}>
                   {t("hosts.f.port")}
                 </label>
                 <TextField
-                  id={ids.bindPort}
-                  ref={bindPortRef}
+                  id={ids.destPort}
                   mono
                   inputMode="numeric"
-                  placeholder={t("hosts.fwd.f.portHint")}
-                  value={bindPort}
-                  invalid={!!errors.bind_port}
+                  value={destPort}
+                  invalid={!!errors.dest_port}
                   onChange={(e) => {
-                    setBindPort(e.target.value);
-                    clear("bind_port");
+                    setDestPort(e.target.value);
+                    clear("dest_port");
                   }}
                 />
               </div>
-              {bindError ? (
-                <ErrorText>{bindError}</ErrorText>
-              ) : exposed ? (
-                <WarningText>{t(remote ? "hosts.fwd.f.gatewayPorts" : "hosts.fwd.f.exposedWarn")}</WarningText>
+              {destError ? (
+                <ErrorText>{destError}</ErrorText>
               ) : (
-                kind === "dynamic" && <HintText>{t("hosts.fwd.f.socksHint")}</HintText>
+                <HintText>{t(remote ? "hosts.fwd.f.destHintRemote" : "hosts.fwd.f.destHint")}</HintText>
               )}
             </div>
           </FormRow>
-          {hasDest && (
-            <FormRow label={t("hosts.fwd.f.dest")} htmlFor={ids.dest} columns={LABEL_COLUMN} top>
-              <div className={s.stack}>
-                <div className={s.addrRow}>
-                  <TextField
-                    id={ids.dest}
-                    mono
-                    value={destHost}
-                    invalid={!!errors.dest_host}
-                    onChange={(e) => {
-                      setDestHost(e.target.value);
-                      clear("dest_host");
-                    }}
-                  />
-                  <label className={s.portLabel} htmlFor={ids.destPort}>
-                    {t("hosts.f.port")}
-                  </label>
-                  <TextField
-                    id={ids.destPort}
-                    mono
-                    inputMode="numeric"
-                    value={destPort}
-                    invalid={!!errors.dest_port}
-                    onChange={(e) => {
-                      setDestPort(e.target.value);
-                      clear("dest_port");
-                    }}
-                  />
-                </div>
-                {destError ? (
-                  <ErrorText>{destError}</ErrorText>
-                ) : (
-                  <HintText>{t(remote ? "hosts.fwd.f.destHintRemote" : "hosts.fwd.f.destHint")}</HintText>
-                )}
-              </div>
-            </FormRow>
-          )}
-          <FormRow label="" columns={LABEL_COLUMN}>
-            <Checkbox checked={autoStart} onChange={setAutoStart}>
-              {t("hosts.fwd.f.autoStart")}
-            </Checkbox>
-          </FormRow>
-        </Group>
-      </form>
-    </Sheet>
+        )}
+        <FormRow label="" columns={LABEL_COLUMN}>
+          <Checkbox checked={autoStart} onChange={setAutoStart}>
+            {t("hosts.fwd.f.autoStart")}
+          </Checkbox>
+        </FormRow>
+      </Group>
+    </FormSheet>
   );
 }

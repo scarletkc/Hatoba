@@ -1,3 +1,5 @@
+import type { SnippetView } from "@/ipc/types";
+
 export interface SuggestCell {
   getChars(): string;
   getWidth(): number;
@@ -107,9 +109,10 @@ export function textAfterCursor(buf: SuggestBuffer): { text: string; suggested: 
   return { text, suggested: text !== "" && suggested };
 }
 
+/** A command of several lines has no rest that fits after the cursor. */
 export function suggestionFor(typed: string, history: readonly string[]): string | null {
   if (typed === "") return null;
-  const hit = history.find((c) => c.length > typed.length && c.startsWith(typed));
+  const hit = history.find((c) => c.length > typed.length && c.startsWith(typed) && !c.includes("\n"));
   return hit === undefined ? null : hit.slice(typed.length);
 }
 
@@ -124,16 +127,30 @@ export function commandNameFor(typed: string, commands: readonly string[]): stri
   return best === null ? null : best.slice(typed.length);
 }
 
-export function listMatches(filter: string, history: readonly string[]): string[] {
+/** The items with a text that starts with the filter, then those that contain it. */
+function matches<T>(filter: string, items: readonly T[], textsOf: (item: T) => readonly string[]): T[] {
   const needle = filter.toLocaleLowerCase();
-  const starts: string[] = [];
-  const contains: string[] = [];
-  for (const c of history) {
-    const hay = c.toLocaleLowerCase();
-    if (hay.startsWith(needle)) starts.push(c);
-    else if (hay.includes(needle)) contains.push(c);
+  const starts: T[] = [];
+  const contains: T[] = [];
+  for (const item of items) {
+    const texts = textsOf(item).map((text) => text.toLocaleLowerCase());
+    if (texts.some((text) => text.startsWith(needle))) starts.push(item);
+    else if (texts.some((text) => text.includes(needle))) contains.push(item);
   }
   return [...starts, ...contains];
+}
+
+export function listMatches(filter: string, history: readonly string[]): string[] {
+  return matches(filter, history, (c) => [c]);
+}
+
+/** A command of several lines as one, with a mark where each line ends. */
+export function oneLine(command: string): string {
+  return command.replace(/\s*\n\s*/g, " ⏎ ");
+}
+
+export function snippetMatches(filter: string, snippets: readonly SnippetView[]): SnippetView[] {
+  return matches(filter, snippets, (x) => [x.name, x.command, ...x.tags]);
 }
 
 export function nextWord(rest: string): string {
