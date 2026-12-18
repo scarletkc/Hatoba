@@ -90,7 +90,7 @@ describe("AboutPane", () => {
     expect(buttons(host)).not.toContain(t("settings.about.install"));
     expect(buttons(host)).toContain(t("settings.about.copyCommand"));
     expect(buttons(host)).toContain(t("settings.about.check"));
-    expect(autoSwitch(host)).toBeNull();
+    expect(autoSwitch(host)).not.toBeNull();
     expect(installSwitch(host)).toBeNull();
   });
 
@@ -99,7 +99,7 @@ describe("AboutPane", () => {
     expect(host.textContent).toContain(t("settings.about.manager.aur"));
     expect(buttons(host)).not.toContain(t("settings.about.install"));
     expect(buttons(host)).not.toContain(t("settings.about.copyCommand"));
-    expect(autoSwitch(host)).toBeNull();
+    expect(autoSwitch(host)).not.toBeNull();
   });
 
   it("moves the update progress bar with translateX for determinate downloads and leaves indeterminate animated by CSS", () => {

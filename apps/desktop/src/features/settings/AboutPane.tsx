@@ -224,15 +224,13 @@ export function AboutPane() {
             {t("settings.about.check")}
           </Button>
         </SettingRow>
-        {!manager && (
-          <SettingRow label={t("settings.about.auto")} hint={t("settings.about.auto.hint")}>
-            <Switch
-              label={t("settings.about.auto")}
-              checked={prefs.auto_update_check}
-              onChange={(auto_update_check) => setPrefs({ auto_update_check })}
-            />
-          </SettingRow>
-        )}
+        <SettingRow label={t("settings.about.auto")} hint={t("settings.about.auto.hint")}>
+          <Switch
+            label={t("settings.about.auto")}
+            checked={prefs.auto_update_check}
+            onChange={(auto_update_check) => setPrefs({ auto_update_check })}
+          />
+        </SettingRow>
         {canInstallOnQuit && prefs.auto_update_check && (
           <SettingRow label={t("settings.about.autoInstall")} hint={t("settings.about.autoInstall.hint")}>
             <Switch

@@ -108,15 +108,6 @@ describe("update check", () => {
     expect(offered(update)).toBeNull();
   });
 
-  it("records a newer release without the dot when a package manager installed Hatoba", async () => {
-    backend.manager = "scoop";
-    const update = await load();
-    backend.answer = async () => found("0.2.0");
-    await update.useUpdate.getState().check();
-    expect(update.useUpdate.getState().result).toEqual(found("0.2.0"));
-    expect(offered(update)).toBeNull();
-  });
-
   it("joins a check that is already running", async () => {
     const { useUpdate } = await load();
     let finish!: (v: UpdateCheck) => void;
@@ -298,13 +289,17 @@ describe("startAutoCheck", () => {
     expect(useUpdate.getState().result).toBeNull();
   });
 
-  it("never checks when a package manager installed Hatoba", async () => {
+  it("tells a copy that a package manager installed about a newer release, and downloads nothing", async () => {
     backend.autoCheck = true;
+    backend.autoInstall = true;
     backend.manager = "aur";
-    const { startAutoCheck } = await load();
-    startAutoCheck();
-    await pass(48 * HOUR);
-    expect(backend.calls).toBe(0);
+    backend.canInstallOnQuit = false;
+    backend.answer = async () => found("0.2.0");
+    const update = await load();
+    update.startAutoCheck();
+    await pass(0);
+    expect(offered(update)).toEqual(found("0.2.0").update);
+    expect(backend.downloads).toBe(0);
   });
 
   it("checks after the first unlock, once however often it is asked", async () => {
