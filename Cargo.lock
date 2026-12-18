@@ -2433,7 +2433,6 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "flate2",
- "futures",
  "getrandom 0.4.3",
  "hkdf 0.13.0",
  "reqwest",

@@ -200,7 +200,7 @@ The sync engine talks to either backend through the `SyncBackend` trait.
 
 **Worker mode (recommended)**: the user deploys `workers/sync` to their own Cloudflare account, and the client calls the §6.2 API over HTTPS. The user can instead run the same code on their own machine as the self-hosted server (`workers/sync/node`, the `ghcr.io/scarletkc/hatoba-sync` image), which keeps the database in SQLite. The client talks to it as to a Worker, and the app offers no deployment or upgrade for it.
 
-**D1 direct mode**: the user enters an Account ID and an API token and picks one of the account's D1 databases, and the client runs SQL through `POST https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query`. The schema is the same as in Worker mode, without the `sessions` table, and concurrent writes are detected by running `UPDATE ... WHERE revision = ?` and checking the affected row count. Such a token usually has edit access to every D1 database in the account, which the setup says, and it is stored only in the device's credential store.
+**D1 direct mode**: the user enters an Account ID and an API token and picks one of the account's D1 databases, and the client runs SQL through `POST https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query`. The schema is the same as in Worker mode, without the `sessions` table, and concurrent writes are detected by running `UPDATE ... WHERE revision = ?` and checking whether the statement returned the row. Such a token usually has edit access to every D1 database in the account, which the setup says, and it is stored only in the device's credential store.
 
 ### 6.2 Worker API
 
@@ -313,7 +313,7 @@ Each change is one D1 batch, which D1 runs as a transaction: it first sets `meta
 
 `seq` increases monotonically across the vault but may have gaps (a conflicting attempt also uses up a seq). The client relies only on it increasing.
 
-D1 direct mode writes the same tables without the Worker, assigning `seq` inside each `INSERT` or `UPDATE` statement and catching `meta.seq` up after the push. Both modes allocate the next `seq` the same way, so devices on the two modes can share one database without two changes getting the same `seq`. A change that shares its `seq` with another one can still be missed by a device whose pull cursor already passed that number; turning sync off and on again on that device resets its cursor, and the next sync pulls every item again.
+D1 direct mode writes the same tables without the Worker, assigning `seq` inside each `INSERT` or `UPDATE` statement and catching `meta.seq` up at the end of each batch. Both modes allocate the next `seq` the same way, so devices on the two modes can share one database without two changes getting the same `seq`. A change that shares its `seq` with another one can still be missed by a device whose pull cursor already passed that number; turning sync off and on again on that device resets its cursor, and the next sync pulls every item again.
 
 #### PUT /v1/vault/password
 

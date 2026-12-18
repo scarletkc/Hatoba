@@ -22,12 +22,14 @@ fn view(id: String, m: AiMemory) -> AiMemoryView {
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_memories_list(state: State<'_, AppState>) -> AppResult<Vec<AiMemoryView>> {
-    state.with_unlocked(|v| {
-        Ok(v.ai_memories()
-            .into_iter()
-            .map(|(id, m)| view(id, m))
-            .collect())
-    })
+    state
+        .with_unlocked_blocking(|v| {
+            Ok(v.ai_memories()
+                .into_iter()
+                .map(|(id, m)| view(id, m))
+                .collect())
+        })
+        .await
 }
 
 /// Saves a memory in the scope the input names, a saved host's that exists (or the deleted host
@@ -41,40 +43,42 @@ pub async fn ai_memory_save(
     state: State<'_, AppState>,
     input: AiMemoryInput,
 ) -> AppResult<AiMemoryView> {
-    let saved = state.with_unlocked(|v| {
-        let kept = |host_id: &str| {
-            input
-                .id
-                .as_deref()
-                .and_then(|id| v.get(id))
-                .and_then(Item::as_ai_memory)
-                .is_some_and(|m| m.host_id.as_deref() == Some(host_id))
-        };
-        // A Telnet host takes host memories too.
-        let saved = |host_id: &str| {
-            v.get(host_id)
-                .is_some_and(|i| i.as_host().is_some() || i.as_telnet_host().is_some())
-        };
-        if let Some(host_id) = &input.host_id
-            && !saved(host_id)
-            && !kept(host_id)
-        {
-            return Err(AppError::not_found("host"));
-        }
-        let local = input.local.as_deref().filter(|d| !d.trim().is_empty());
-        let scope = memory::Scope::new(input.host_id.as_deref(), local);
-        let ids = match &input.id {
-            Some(id) if v.get(id).and_then(Item::as_ai_memory).is_none() => {
-                return Err(AppError::not_found("memory"));
+    let saved = state
+        .with_unlocked_blocking(move |v| {
+            let kept = |host_id: &str| {
+                input
+                    .id
+                    .as_deref()
+                    .and_then(|id| v.get(id))
+                    .and_then(Item::as_ai_memory)
+                    .is_some_and(|m| m.host_id.as_deref() == Some(host_id))
+            };
+            // A Telnet host takes host memories too.
+            let saved = |host_id: &str| {
+                v.get(host_id)
+                    .is_some_and(|i| i.as_host().is_some() || i.as_telnet_host().is_some())
+            };
+            if let Some(host_id) = &input.host_id
+                && !saved(host_id)
+                && !kept(host_id)
+            {
+                return Err(AppError::not_found("host"));
             }
-            Some(id) => memory::edited(v, id, &scope, &input.name),
-            None => Vec::new(),
-        };
-        let description = input.description.as_deref().unwrap_or_default();
-        memory::save(v, &ids, &scope, &input.name, description, &input.content)?
-            .map(|(id, m)| view(id, m))
-            .map_err(|refusal| AppError::invalid("memory", refusal.message()))
-    })?;
+            let local = input.local.as_deref().filter(|d| !d.trim().is_empty());
+            let scope = memory::Scope::new(input.host_id.as_deref(), local);
+            let ids = match &input.id {
+                Some(id) if v.get(id).and_then(Item::as_ai_memory).is_none() => {
+                    return Err(AppError::not_found("memory"));
+                }
+                Some(id) => memory::edited(v, id, &scope, &input.name),
+                None => Vec::new(),
+            };
+            let description = input.description.as_deref().unwrap_or_default();
+            memory::save(v, &ids, &scope, &input.name, description, &input.content)?
+                .map(|(id, m)| view(id, m))
+                .map_err(|refusal| AppError::invalid("memory", refusal.message()))
+        })
+        .await?;
     sync::local_change(&app);
     Ok(saved)
 }
@@ -86,12 +90,14 @@ pub async fn ai_memory_delete(
     state: State<'_, AppState>,
     id: String,
 ) -> AppResult<()> {
-    state.with_unlocked(|v| {
-        if v.get(&id).and_then(Item::as_ai_memory).is_none() {
-            return Err(AppError::not_found("memory"));
-        }
-        Ok(v.delete(&id)?)
-    })?;
+    state
+        .with_unlocked_blocking(move |v| {
+            if v.get(&id).and_then(Item::as_ai_memory).is_none() {
+                return Err(AppError::not_found("memory"));
+            }
+            Ok(v.delete(&id)?)
+        })
+        .await?;
     sync::local_change(&app);
     Ok(())
 }
@@ -99,7 +105,9 @@ pub async fn ai_memory_delete(
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_memories_delete_all(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
-    let deleted = state.with_unlocked(|v| Ok(v.ai_memories_delete_all()?))?;
+    let deleted = state
+        .with_unlocked_blocking(|v| Ok(v.ai_memories_delete_all()?))
+        .await?;
     tracing::info!(deleted, "AI memories deleted");
     sync::local_change(&app);
     Ok(())

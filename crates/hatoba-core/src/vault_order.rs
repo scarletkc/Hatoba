@@ -3,6 +3,8 @@
 //! writes only those and adding a host writes only it; where two neighbours leave no room, every
 //! host is numbered again.
 
+use std::collections::HashSet;
+
 use crate::error::{Error, Result};
 use crate::model::Item;
 use crate::vault::Vault;
@@ -92,6 +94,8 @@ fn set_place(item: &mut Item, place: i64) {
     }
 }
 
+pub type AllocatedHostPlaces = (Vec<i64>, Vec<(String, Item)>);
+
 impl Vault {
     /// Writes as few of them as it can, in one transaction. Ids that name neither are skipped, and
     /// the hosts `order` leaves out keep their places.
@@ -99,17 +103,69 @@ impl Vault {
         if !self.is_unlocked() {
             return Err(Error::Locked);
         }
-        let mut ids: Vec<String> = Vec::new();
-        let mut places = Vec::new();
+        let mut seen: HashSet<&str> = HashSet::with_capacity(order.len());
+        let mut ids: Vec<String> = Vec::with_capacity(order.len());
+        let mut places = Vec::with_capacity(order.len());
         for id in order {
             if let Some(place) = self.get(id).and_then(place_of)
-                && !ids.contains(id)
+                && seen.insert(id.as_str())
             {
                 ids.push(id.clone());
                 places.push(place);
             }
         }
         self.write_places(&ids, &places, &arrange(&places))
+    }
+
+    fn placed_hosts(&self) -> Vec<(String, i64)> {
+        let mut placed: Vec<(String, i64)> = self
+            .items()
+            .filter_map(|(id, item)| place_of(item).map(|place| (id.to_owned(), place)))
+            .filter(|(_, place)| *place > 0)
+            .collect();
+        placed.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        placed
+    }
+
+    /// Allocates `count` consecutive places at the end of the custom order (or `0` for all when
+    /// no host has a custom place yet), returning `(new_places, renumbered_existing_puts)` without
+    /// writing anything so callers can commit everything in one batch transaction.
+    pub fn allocate_host_places(&self, count: usize) -> Result<AllocatedHostPlaces> {
+        if !self.is_unlocked() {
+            return Err(Error::Locked);
+        }
+        if count == 0 {
+            return Ok((Vec::new(), Vec::new()));
+        }
+        let max_place = self
+            .items()
+            .filter_map(|(_, item)| place_of(item))
+            .filter(|&place| place > 0)
+            .max();
+        let Some(max_place) = max_place else {
+            return Ok((vec![0; count], Vec::new()));
+        };
+        let step = i128::from(PLACE_STEP);
+        if i128::from(max_place) + step * (count as i128) <= i128::from(i64::MAX) {
+            let places = (1..=count as i64)
+                .map(|k| max_place + k * PLACE_STEP)
+                .collect();
+            return Ok((places, Vec::new()));
+        }
+        let placed = self.placed_hosts();
+        let total = placed.len() + count;
+        let all = numbered(total);
+        let mut puts = Vec::new();
+        for ((id, old), &new) in placed.iter().zip(&all) {
+            if *old == new {
+                continue;
+            }
+            if let Some(mut item) = self.get(id).cloned() {
+                set_place(&mut item, new);
+                puts.push((id.clone(), item));
+            }
+        }
+        Ok((all[placed.len()..].to_vec(), puts))
     }
 
     /// Right after the host `after` or else at the end of the custom order; other hosts move along
@@ -125,15 +181,10 @@ impl Vault {
         {
             return Ok(0);
         }
-        let mut placed: Vec<(String, i64)> = self
-            .items()
-            .filter_map(|(id, item)| place_of(item).map(|place| (id.to_owned(), place)))
-            .filter(|(_, place)| *place > 0)
-            .collect();
+        let mut placed = self.placed_hosts();
         if placed.is_empty() {
             return Ok(0);
         }
-        placed.sort_by(|a, b| a.1.cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
         let at = after
             .and_then(|after| placed.iter().position(|(id, _)| id == after))
             .map_or(placed.len(), |i| i + 1);
@@ -280,5 +331,29 @@ mod tests {
         assert_eq!(vault.place_new_host(Some(&a)).unwrap(), 2 * STEP);
         assert_eq!(place(&vault, &a), STEP);
         assert_eq!(place(&vault, &b), 3 * STEP);
+    }
+
+    #[test]
+    fn allocate_host_places_batches_new_hosts_and_handles_overflow() {
+        let (mut vault, _) = vault();
+        let a = add(&mut vault, "a", 0);
+        assert_eq!(
+            vault.allocate_host_places(3).unwrap(),
+            (vec![0, 0, 0], vec![])
+        );
+
+        vault.arrange_hosts(&[a.clone(), a.clone()]).unwrap();
+        assert_eq!(place(&vault, &a), STEP);
+
+        let (places, renumbered) = vault.allocate_host_places(3).unwrap();
+        assert_eq!(places, [2 * STEP, 3 * STEP, 4 * STEP]);
+        assert!(renumbered.is_empty());
+
+        let high = add(&mut vault, "high", i64::MAX - STEP / 2);
+        let (places, renumbered) = vault.allocate_host_places(2).unwrap();
+        assert_eq!(places, [3 * STEP, 4 * STEP]);
+        assert_eq!(renumbered.len(), 1);
+        assert_eq!(renumbered[0].0, high);
+        assert_eq!(place_of(&renumbered[0].1), Some(2 * STEP));
     }
 }

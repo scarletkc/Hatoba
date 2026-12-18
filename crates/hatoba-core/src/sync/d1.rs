@@ -6,30 +6,28 @@
 //!
 //! * **Login** fetches `auth_hash` and compares it with `SHA-256(auth_key)` in constant time.
 //!   The "session" is a placeholder: the API token is the real credential.
-//! * **Push** is optimistic concurrency per item, one atomic statement each:
-//!   `INSERT … ON CONFLICT(id) DO NOTHING` for new items, `UPDATE … WHERE id = ? AND revision = ?`
-//!   otherwise; zero `meta.changes` means somebody else got there first, and the current row is
-//!   read back as a conflict.
-//! * **`seq`** is assigned *inside* the write statement as one more than the larger of
-//!   `meta.seq` and `MAX(items.seq)`. The Worker bumps `meta.seq` to the same value and writes in
-//!   one D1 batch; over the REST API two separate calls would not be atomic, and a writer that
-//!   allocated a lower number but committed later could slip behind another client's pull cursor
-//!   and be missed forever. A single statement cannot. Both backends take the larger of the two
-//!   counters because each one may lag: `meta.seq` behind a D1-direct write that has not caught it
-//!   up yet, `MAX(items.seq)` behind a seq the Worker used up on a lost race. Using only one of
-//!   them could hand out a seq that is already taken. `meta.seq` is still brought up to date at
-//!   the end of each push.
+//! * **Push** sends batches of item writes plus a trailing `meta.seq` catch-up in one D1 `/query`
+//!   batch call: `INSERT … ON CONFLICT(id) DO NOTHING RETURNING revision, seq` for new items,
+//!   `UPDATE … WHERE id = ? AND revision = ? RETURNING revision, seq` otherwise; an empty
+//!   returning row means somebody else got there first, and the missing ids are read back in one
+//!   `SELECT … WHERE id IN (…)` lookup.
+//! * **`seq`** is assigned *inside* each write statement as one more than the larger of
+//!   `meta.seq` and `MAX(items.seq)`, matching the Worker so devices on both modes share one
+//!   database safely. It is taken in the same statement as the write and never by a separate
+//!   bump, so seqs rise in commit order whether or not D1 runs a `/query` batch as one
+//!   transaction. Both backends take the larger of the two counters because each one may lag:
+//!   `meta.seq` behind a write whose catch-up has not run yet, `MAX(items.seq)` behind a seq the
+//!   Worker used up on a lost race.
 //!
 //! The Cloudflare API token usually grants edit access to *every* D1 database on the account;
 //! the UI must say so. The token is held only in memory here, until
 //! [`forget_credentials`](SyncBackend::forget_credentials) wipes it, and stored by the shell in
 //! the OS credential store.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::RwLock;
 
 use async_trait::async_trait;
-use futures::stream::{self, StreamExt};
 use reqwest::{Method, StatusCode};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -48,7 +46,14 @@ use crate::sync::cloudflare::{CfBody, CfClient, CfError, CfFailure, is_identifie
 pub use super::cloudflare::CLOUDFLARE_API_BASE;
 const FAR_FUTURE_MS: i64 = 253_402_300_799_000;
 const NO_SUCH_TABLE: &str = "d1 no such table";
-pub(super) const PUSH_CONCURRENCY: usize = 16;
+/// Hatoba's own bounds on one `/query` call, chosen to keep a request small.
+pub(super) const MAX_PUSH_BATCH_ITEMS: usize = 50;
+pub(super) const MAX_PUSH_BATCH_BYTES: usize = 512 * 1024;
+// D1 allows 100 bound parameters per statement, and the conflict lookup binds one per item of a
+// sub-batch.
+const _: () = assert!(MAX_PUSH_BATCH_ITEMS <= 100);
+const CATCH_UP_META_SEQ: &str = "UPDATE meta SET seq = (SELECT COALESCE(MAX(seq), 0) FROM items) \
+    WHERE id = 1 AND seq < (SELECT COALESCE(MAX(seq), 0) FROM items)";
 
 pub(super) const SCHEMA: [&str; 3] = [
     "CREATE TABLE IF NOT EXISTS meta (
@@ -249,6 +254,37 @@ impl D1Backend {
         })
     }
 
+    async fn query_batch(&self, batch: Vec<Value>) -> Result<Vec<Rows>> {
+        let path = format!(
+            "/accounts/{}/d1/database/{}/query",
+            self.account_id, self.database_id
+        );
+        let expected = batch.len();
+        let statements: Vec<StatementWire> = self
+            .api
+            .call(Method::POST, &path, CfBody::Json(json!({ "batch": batch })))
+            .await
+            .map_err(map_cf_failure)?;
+        if statements.len() != expected {
+            return Err(Error::Protocol(format!(
+                "expected {expected} batch results, got {}",
+                statements.len()
+            )));
+        }
+        statements
+            .into_iter()
+            .map(|stmt| {
+                if !stmt.success {
+                    return Err(Error::Server("d1 statement failed".into()));
+                }
+                Ok(Rows {
+                    rows: stmt.results,
+                    changes: stmt.meta.changes,
+                })
+            })
+            .collect()
+    }
+
     async fn query_or_empty(&self, sql: &str, params: Vec<Value>) -> Result<Rows> {
         match self.query(sql, params).await {
             Err(Error::Server(m)) if m == NO_SUCH_TABLE => Ok(Rows {
@@ -295,62 +331,84 @@ impl D1Backend {
         Ok(row)
     }
 
-    async fn push_one(&self, c: &Change) -> Result<PushResult> {
-        if c.envelope
-            .as_ref()
-            .is_some_and(|e| e.len() > MAX_ENVELOPE_BYTES)
-        {
-            return Ok(PushResult::Error {
-                id: c.id.clone(),
-                error: "too_large".into(),
-            });
+    /// `batch` never repeats an id: `push` starts a new sub-batch on a repeated one.
+    async fn push_batch(
+        &self,
+        batch: &[(usize, &Change)],
+        slots: &mut [Option<PushResult>],
+    ) -> Result<()> {
+        let mut statements = Vec::with_capacity(batch.len() + 1);
+        for &(_, c) in batch {
+            let deleted = i64::from(c.deleted);
+            let stmt = if c.base_revision == 0 {
+                json!({
+                    "sql": format!(
+                        "INSERT INTO items (id, envelope, revision, seq, deleted, updated_at) \
+                         VALUES (?, ?, 1, {NEXT_SEQ}, ?, ?) \
+                         ON CONFLICT(id) DO NOTHING RETURNING revision, seq"
+                    ),
+                    "params": [c.id, c.envelope, deleted, c.updated_at],
+                })
+            } else {
+                json!({
+                    "sql": format!(
+                        "UPDATE items SET envelope = ?, deleted = ?, revision = revision + 1, \
+                         seq = {NEXT_SEQ}, updated_at = ? WHERE id = ? AND revision = ? \
+                         RETURNING revision, seq"
+                    ),
+                    "params": [c.envelope, deleted, c.updated_at, c.id, c.base_revision],
+                })
+            };
+            statements.push(stmt);
         }
-        let deleted = i64::from(c.deleted);
-        let applied = if c.base_revision == 0 {
-            self.query(
-                &format!(
-                    "INSERT INTO items (id, envelope, revision, seq, deleted, updated_at) \
-                     VALUES (?, ?, 1, {NEXT_SEQ}, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING revision, seq"
-                ),
-                vec![json!(c.id), json!(c.envelope), json!(deleted), json!(c.updated_at)],
-            )
-            .await?
-        } else {
-            self.query(
-                &format!(
-                    "UPDATE items SET envelope = ?, deleted = ?, revision = revision + 1, seq = {NEXT_SEQ}, \
-                     updated_at = ? WHERE id = ? AND revision = ? RETURNING revision, seq"
-                ),
-                vec![json!(c.envelope), json!(deleted), json!(c.updated_at), json!(c.id), json!(c.base_revision)],
-            )
-            .await?
-        };
-        if applied.changes > 0 {
-            let row = applied
-                .first()
-                .ok_or_else(|| Error::Protocol("write returned no row".into()))?;
-            return Ok(PushResult::Ok {
-                id: c.id.clone(),
-                revision: u64_of(row, "revision")?,
-                seq: u64_of(row, "seq")?,
-            });
+        // Keep `meta.seq` (what a Worker would use) at least as high as any item in the same call.
+        statements.push(json!({ "sql": CATCH_UP_META_SEQ, "params": [] }));
+
+        let results = self.query_batch(statements).await?;
+        let mut misses: Vec<(usize, &Change)> = Vec::new();
+        for (&(orig_idx, c), rows) in batch.iter().zip(results.iter()) {
+            if let Some(row) = rows.first() {
+                slots[orig_idx] = Some(PushResult::Ok {
+                    id: c.id.clone(),
+                    revision: u64_of(row, "revision")?,
+                    seq: u64_of(row, "seq")?,
+                });
+            } else {
+                misses.push((orig_idx, c));
+            }
         }
-        let current = self
+        if misses.is_empty() {
+            return Ok(());
+        }
+
+        let placeholders = vec!["?"; misses.len()].join(", ");
+        let found = self
             .query(
-                "SELECT id, envelope, revision, seq, deleted, updated_at FROM items WHERE id = ?",
-                vec![json!(c.id)],
+                &format!(
+                    "SELECT id, envelope, revision, seq, deleted, updated_at \
+                     FROM items WHERE id IN ({placeholders})"
+                ),
+                misses.iter().map(|(_, c)| json!(c.id)).collect(),
             )
             .await?;
-        match current.first() {
-            Some(row) => Ok(PushResult::Conflict {
-                id: c.id.clone(),
-                server: item_from_row(row)?,
-            }),
-            None => Ok(PushResult::Error {
-                id: c.id.clone(),
-                error: "not_found".into(),
-            }),
+        let mut by_id: HashMap<String, RemoteItem> = HashMap::with_capacity(found.rows.len());
+        for row in &found.rows {
+            let item = item_from_row(row)?;
+            by_id.insert(item.id.clone(), item);
         }
+        for (orig_idx, c) in misses {
+            slots[orig_idx] = Some(match by_id.remove(&c.id) {
+                Some(server) => PushResult::Conflict {
+                    id: c.id.clone(),
+                    server,
+                },
+                None => PushResult::Error {
+                    id: c.id.clone(),
+                    error: "not_found".into(),
+                },
+            });
+        }
+        Ok(())
     }
 }
 
@@ -449,11 +507,6 @@ pub async fn list_databases_at(
             region: w.primary_location_hint,
         })
         .collect())
-}
-
-fn has_duplicate_ids(changes: &[Change]) -> bool {
-    let mut seen = HashSet::with_capacity(changes.len());
-    changes.iter().any(|c| !seen.insert(c.id.as_str()))
 }
 
 #[async_trait]
@@ -577,35 +630,48 @@ impl SyncBackend for D1Backend {
         if changes.is_empty() {
             return Ok(Vec::new());
         }
-        let results = if changes.len() == 1 || has_duplicate_ids(&changes) {
-            let mut out = Vec::with_capacity(changes.len());
-            for change in &changes {
-                out.push(self.push_one(change).await?);
+        let expected_len = changes.len();
+        let mut slots: Vec<Option<PushResult>> = vec![None; expected_len];
+        let mut sendable: Vec<(usize, &Change)> = Vec::with_capacity(expected_len);
+        for (idx, c) in changes.iter().enumerate() {
+            if c.envelope
+                .as_ref()
+                .is_some_and(|e| e.len() > MAX_ENVELOPE_BYTES)
+            {
+                slots[idx] = Some(PushResult::Error {
+                    id: c.id.clone(),
+                    error: "too_large".into(),
+                });
+            } else {
+                sendable.push((idx, c));
             }
-            out
-        } else {
-            let expected_len = changes.len();
-            let mut slots: Vec<Option<PushResult>> = vec![None; expected_len];
-            let mut in_flight = stream::iter(changes.into_iter().enumerate())
-                .map(|(idx, change)| async move {
-                    let res = self.push_one(&change).await?;
-                    Ok::<_, Error>((idx, res))
-                })
-                .buffer_unordered(PUSH_CONCURRENCY);
-            while let Some(item) = in_flight.next().await {
-                let (idx, res) = item?;
-                slots[idx] = Some(res);
-            }
-            let out: Vec<PushResult> = slots.into_iter().flatten().collect();
-            debug_assert_eq!(out.len(), expected_len);
-            out
-        };
-        if results.iter().any(|r| matches!(r, PushResult::Ok { .. })) {
-            // Keep `meta.seq` (what a Worker would use) at least as high as any item.
-            self.query("UPDATE meta SET seq = (SELECT COALESCE(MAX(seq), 0) FROM items) WHERE id = 1 AND seq < (SELECT COALESCE(MAX(seq), 0) FROM items)", vec![])
-                .await?;
         }
-        Ok(results)
+        let mut start = 0;
+        while start < sendable.len() {
+            let mut end = start;
+            let mut bytes = 0usize;
+            let mut seen = HashSet::new();
+            while end < sendable.len() && end - start < MAX_PUSH_BATCH_ITEMS {
+                if !seen.insert(sendable[end].1.id.as_str()) {
+                    break;
+                }
+                let len = sendable[end].1.envelope.as_ref().map_or(0, String::len);
+                if end > start && bytes.saturating_add(len) > MAX_PUSH_BATCH_BYTES {
+                    break;
+                }
+                bytes = bytes.saturating_add(len);
+                end += 1;
+            }
+            self.push_batch(&sendable[start..end], &mut slots).await?;
+            start = end;
+        }
+        let out: Vec<PushResult> = slots.into_iter().flatten().collect();
+        debug_assert_eq!(out.len(), expected_len);
+        Ok(out)
+    }
+
+    fn max_push_chunk(&self) -> (usize, usize) {
+        (MAX_PUSH_BATCH_ITEMS, MAX_PUSH_BATCH_BYTES)
     }
 
     async fn update_vault_meta(&self, update: VaultMetaUpdate) -> Result<()> {
