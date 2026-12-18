@@ -190,7 +190,7 @@ The job of a release takes the listing from the release commit. A run by hand ta
 
 When the job of a release fails, fix the cause on `main` and run the workflow by hand in `submit` mode with the release's tag, because a rerun of the job uses the release commit and cannot pick up the fix. A run writes only what still differs, commits a package again when Partner Center refused the last one, and submits a draft that an earlier run wrote and could not submit. It stops before it submits when the draft doesn't read back as written. After that stop, correct in Partner Center what the message names before the next run, which submits the draft as it finds it.
 
-The Store installs Hatoba from the file at its package URL, so that file must not change, and a version must stay in the bucket while the Store offers it. Each version takes about 300 MB. A run asks the Store's public catalog which package it offers and deletes the Store installers of older versions, except the newest of them, which a Store client that read the catalog earlier may still download. When the catalog can't be read, or names a package that is not in the bucket, the run deletes nothing and warns. A deleted version comes back with a run for its tag.
+The Store installs Hatoba from the file at its package URL, so that file must not change, and a version must stay in the bucket while the Store offers it. Each version takes about 300 MB. A run asks the Store's public catalog which package it offers and deletes the Store installers of older versions, except the newest of them, which a Store client that read the catalog earlier may still download. When the catalog can't be read, or names a package that is not in the bucket, the run deletes nothing and warns.
 
 ### Set up the Microsoft Store
 
