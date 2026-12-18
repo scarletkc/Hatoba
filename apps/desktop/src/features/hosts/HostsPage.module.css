@@ -474,7 +474,7 @@
 }
 
 .suggestItemActive {
-  background: var(--rowsel);
+  background: var(--fill);
 }
 
 .suggestLabel {
