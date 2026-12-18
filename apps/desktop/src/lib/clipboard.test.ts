@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
-import { writeClipboard } from "./clipboard";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { readClipboard, writeClipboard } from "./clipboard";
+
+const native = vi.hoisted(() => ({ enabled: false, readText: vi.fn<() => Promise<string>>() }));
+vi.mock("@/ipc/api", () => ({ isTauri: () => native.enabled }));
+vi.mock("@tauri-apps/plugin-clipboard-manager", () => ({ readText: native.readText }));
 
 describe("copying in a browser", () => {
   const refuse = () =>
@@ -35,5 +39,27 @@ describe("copying in a browser", () => {
     document.execCommand = vi.fn(() => false);
     await expect(writeClipboard("text")).rejects.toThrow();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("pasting in the app", () => {
+  afterEach(() => {
+    native.enabled = false;
+  });
+
+  it("reads a clipboard without text as empty", async () => {
+    native.enabled = true;
+    // What arboard says of an empty clipboard, and of one that holds only an image or files.
+    native.readText.mockRejectedValue(
+      "The clipboard contents were not available in the requested format or the clipboard is empty.",
+    );
+    await expect(readClipboard()).resolves.toBe("");
+  });
+
+  it("fails when another program holds the clipboard", async () => {
+    native.enabled = true;
+    const held = "The native clipboard is not accessible due to being held by another party.";
+    native.readText.mockRejectedValue(held);
+    await expect(readClipboard()).rejects.toBe(held);
   });
 });

@@ -39,10 +39,22 @@ function copyWithTextarea(text: string) {
   if (!ok) throw new Error("clipboard unavailable");
 }
 
+/**
+ * The plugin rejects with only the message of its clipboard library (arboard), so this text is all that tells a
+ * clipboard without text (empty, or an image or files) from one that can't be read.
+ */
+const NO_TEXT = "The clipboard contents were not available in the requested format";
+
+/** The clipboard's text, or "" when it holds none. */
 export async function readClipboard(): Promise<string> {
   if (isTauri()) {
     const { readText } = await import("@tauri-apps/plugin-clipboard-manager");
-    return (await readText()) ?? "";
+    try {
+      return await readText();
+    } catch (err) {
+      if (String(err).includes(NO_TEXT)) return "";
+      throw err;
+    }
   }
   return navigator.clipboard.readText();
 }
