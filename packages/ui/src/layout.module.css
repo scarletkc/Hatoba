@@ -10,8 +10,10 @@
   container-type: inline-size;
 }
 
+/* As tall as a button, so a page whose header has none, such as an empty list, keeps the header's height. */
 .pageTitle {
   font-size: var(--text-title);
+  line-height: var(--control-height);
   font-weight: 600;
   letter-spacing: -0.012em;
   white-space: nowrap;
