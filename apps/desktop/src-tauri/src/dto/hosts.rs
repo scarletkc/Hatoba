@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::SyncKind;
+use crate::error::KeyParseErrorKind;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -241,7 +242,81 @@ pub struct ImportCandidate {
 pub struct ImportResult {
     pub hosts_created: u32,
     pub keys_imported: u32,
-    pub warnings: Vec<String>,
+    pub warnings: Vec<ImportWarning>,
+}
+
+/// What an import left out of one host, or why it left out the host itself.
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+pub struct ImportWarning {
+    /// Its [`ImportCandidate::id`], because two hosts can have the same name.
+    pub id: String,
+    pub problems: Vec<ImportProblem>,
+}
+
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ImportProblem {
+    /// Not one of the files the user agreed to have read, as when it appeared after the preview.
+    KeyUnlisted {
+        path: String,
+    },
+    KeyUnreadable {
+        path: String,
+    },
+    KeyPassphrase {
+        path: String,
+    },
+    /// The host signs in with the SSH agent, which has to hold the key.
+    KeyOnSecurityKey {
+        path: String,
+    },
+    KeyRejected {
+        path: String,
+        reason: KeyParseErrorKind,
+    },
+    /// See [`ImportCandidate::kept_key`].
+    KeyKept {
+        key: String,
+    },
+    /// See [`ImportCandidate::skipped_proxy`].
+    ProxySkipped {
+        proxy: String,
+    },
+    ProxyRejected {
+        proxy: String,
+        reason: ImportProxyReason,
+    },
+    JumpMissing {
+        jump: String,
+    },
+    /// Never holds the value, which can be a secret.
+    EnvRejected {
+        name: String,
+        reason: ImportEnvReason,
+    },
+    NoteTooLong,
+    /// The host was not imported.
+    HostTooLarge,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportProxyReason {
+    Address,
+    Username,
+    UsernameColon,
+    TooLong,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ImportEnvReason {
+    Name,
+    NameTooLong,
+    Value,
+    ValueTooLong,
+    TooMany,
+    TooLarge,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]

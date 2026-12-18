@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, ErrorText, Icon, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
+import { Button, Checkbox, ErrorText, FooterSpacer, Icon, Sheet, SheetHeader, Spinner, toast } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
-import type { ImportPreview, ImportSource } from "@/ipc/types";
+import type { ImportPreview, ImportResult, ImportSource } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { pickOpenPath } from "@/lib/native";
+import { CandidateLocation } from "./CandidateLocation";
 import { ImportActions, usePicked } from "./ImportActions";
+import { ImportWarnings } from "./ImportWarnings";
 import s from "./ImportDialog.module.css";
 
 export const IMPORT_APPS = {
@@ -48,6 +50,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
   const { picked, setPicked, toggle } = usePicked();
   const [importKeys, setImportKeys] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [incomplete, setIncomplete] = useState<ImportResult | null>(null);
 
   const describe = (e: unknown) =>
     app && toAppError(e).code === "invalid_input" ? t("hosts.import.unreadable", { app }) : errorMessage(t, e);
@@ -101,11 +104,11 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
     try {
       // Only the files listed here are read, even if the sessions changed since the preview.
       const result = await api.hosts_import(source, path, [...picked], importKeys ? keyFiles : []);
-      // Closed first: once the empty host list fills, the page that opened it is replaced.
-      onClose();
+      const complete = result.warnings.length === 0;
+      if (complete) onClose();
+      else setIncomplete(result);
       await useVaultData.getState().reload();
-      toast(t("hosts.import.done", { n: result.hosts_created }), "success");
-      if (result.warnings.length > 0) toast(t("hosts.import.warnings", { n: result.warnings.length }));
+      if (complete) toast(t("hosts.import.done", { n: result.hosts_created }), "success");
     } catch (e) {
       setError(describe(e));
       setBusy(false);
@@ -117,6 +120,30 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
     if (preview?.encrypted) return t("hosts.import.encrypted", { app });
     return location ? t("hosts.import.noneAt", { app, path: location }) : t("hosts.import.noneHere", { app });
   };
+
+  if (incomplete) {
+    return (
+      // Nothing shows these again, so a click beside the sheet doesn't close it.
+      <Sheet
+        onClose={onClose}
+        closeOnBackdrop={false}
+        footer={
+          <>
+            <FooterSpacer />
+            <Button variant="primary" autoFocus onClick={onClose}>
+              {t("btn.done")}
+            </Button>
+          </>
+        }
+      >
+        <SheetHeader
+          title={t("hosts.import.done", { n: incomplete.hosts_created })}
+          subtitle={t("hosts.import.warnings")}
+        />
+        <ImportWarnings warnings={incomplete.warnings} candidates={items ?? []} app={app} />
+      </Sheet>
+    );
+  }
 
   return (
     <Sheet
@@ -165,17 +192,7 @@ export function ImportDialog({ source, onClose }: { source: ImportSource; onClos
               <Checkbox checked={picked.has(c.id)} onChange={(on) => toggle(c.id, on)}>
                 <span className={s.alias}>{c.name}</span>
               </Checkbox>
-              <span className={s.target}>
-                {c.username && <span className={s.dim}>{c.username}@</span>}
-                {c.address}
-                <span className={s.dim}>:{c.port}</span>
-              </span>
-              {c.folder && (
-                <span className={s.via} title={`${t("hosts.f.group")}: ${c.folder}`}>
-                  <Icon name="folder-simple" />
-                  <span className={s.chipText}>{c.folder}</span>
-                </span>
-              )}
+              <CandidateLocation candidate={c} />
               {c.jump && (
                 <span className={s.via} title={t("hosts.viaTitle", { name: c.jump })}>
                   <Icon name="path" />
