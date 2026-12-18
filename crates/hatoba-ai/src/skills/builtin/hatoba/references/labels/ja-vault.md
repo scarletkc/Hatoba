@@ -172,6 +172,10 @@ The labels that these files name in English, as the interface shows them in Japa
 | List Density | リストの密度 |
 | Regular | 標準 |
 | Compact | コンパクト |
+| Reduce Motion | 動きを減らす |
+| Auto | システムに合わせる |
+| On | オン |
+| Off | オフ |
 | Zoom | ズーム |
 | AI Panel | AI パネル |
 | Text Size | 文字サイズ |

@@ -1922,6 +1922,11 @@ export type LocalPrefs = {
 	appearance: Appearance,
 	density: Density,
 	/**
+	 *  Movement and resizing in the interface stop; fades stay. `System` follows the system's
+	 *  own setting.
+	 */
+	reduce_motion: ReduceMotion,
+	/**
 	 *  The interface zoom in percent, one of [`crate::platform::window::ZOOM_STEPS`]. Kept per
 	 *  device, since the right size depends on the screen.
 	 */
@@ -2232,6 +2237,8 @@ export type QuickTarget = {
 	port: number,
 	username: string,
 };
+
+export type ReduceMotion = "system" | "on" | "off";
 
 /**  `edit` is `None` once editing has ended and the copy is gone. */
 export type RemoteEditEvent = {

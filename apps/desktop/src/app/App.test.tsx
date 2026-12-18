@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { SyncStatus, VaultStatus } from "@/ipc/types";
+import type { LocalPrefs, SyncStatus, VaultStatus } from "@/ipc/types";
 
 const seen = vi.hoisted(() => ({
   workspaceImports: 0,
@@ -17,6 +17,8 @@ const seen = vi.hoisted(() => ({
   unlockMounts: 0,
   unlockUnmounts: 0,
   vault: "locked" as VaultStatus["state"],
+  prefs: {} as Partial<LocalPrefs>,
+  failReload: false,
   calls: [] as string[],
 }));
 
@@ -34,7 +36,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
             return () => {};
           }
           if (name === "app_info") return { platform: "windows", mica: false, version: "0.0.0" };
-          if (name === "prefs_get") return {};
+          if (name === "prefs_get") return seen.prefs;
           if (name === "vault_status") {
             const queued = seen.vaultQueue.shift();
             if (queued) return { state: await queued, retry_at: null };
@@ -55,7 +57,14 @@ vi.mock("@/ipc/api", async (importActual) => ({
 }));
 
 vi.mock("./data", () => ({
-  useVaultData: { getState: () => ({ reload: async () => void seen.calls.push("reload") }) },
+  useVaultData: {
+    getState: () => ({
+      reload: async () => {
+        seen.calls.push("reload");
+        if (seen.failReload) throw new Error("vault read failed");
+      },
+    }),
+  },
 }));
 
 vi.mock("@/features/unlock/UnlockScreen", async () => {
@@ -162,6 +171,8 @@ beforeEach(() => {
     unlockMounts: 0,
     unlockUnmounts: 0,
     vault: "locked",
+    prefs: {},
+    failReload: false,
     calls: [],
   });
 });
@@ -193,6 +204,20 @@ describe("the lock screen", () => {
     expect([seen.unlockMounts, seen.unlockUnmounts]).toEqual([1, 0]);
     // Nothing behind the lock screen is read until the vault opens.
     expect(seen.calls).not.toContain("reload");
+  });
+});
+
+describe("a start that fails after the prefs are read", () => {
+  it("keeps the look they ask for", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    seen.vault = "unlocked";
+    seen.prefs = { density: "compact", reduce_motion: "on" };
+    seen.failReload = true;
+    const m = await modules();
+    await m.boot();
+    expect(m.useApp.getState().phase).toBe("locked");
+    expect(document.documentElement.dataset.density).toBe("compact");
+    expect(document.documentElement.dataset.motion).toBe("reduce");
   });
 });
 

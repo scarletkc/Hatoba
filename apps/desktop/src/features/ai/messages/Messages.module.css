@@ -27,10 +27,8 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .enter {
-    animation-duration: var(--motion-fade) !important;
-  }
+:root[data-motion="reduce"] .enter {
+  animation-duration: var(--motion-fade) !important;
 }
 
 /* Entries before context_start stay visible but are not sent. */
@@ -893,17 +891,15 @@
 
 /* The shimmer and the pending dot stand in for the spinner and keep going with reduced motion, as it
    does (base.css), but only as fades: the shimmer's sweep becomes a pulse of the plain text. */
-@media (prefers-reduced-motion: reduce) {
-  .shimmer {
-    background: none;
-    color: var(--fg2);
-    animation: shimmer-fade 1.6s var(--ease-in-out) infinite !important;
-  }
+:root[data-motion="reduce"] .shimmer {
+  background: none;
+  color: var(--fg2);
+  animation: shimmer-fade 1.6s var(--ease-in-out) infinite !important;
+}
 
-  .pendingDot::before {
-    animation-duration: 1.2s !important;
-    animation-iteration-count: infinite !important;
-  }
+:root[data-motion="reduce"] .pendingDot::before {
+  animation-duration: 1.2s !important;
+  animation-iteration-count: infinite !important;
 }
 
 .banner {
