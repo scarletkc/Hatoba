@@ -21,6 +21,7 @@ pub async fn app_info(app: AppHandle) -> AppInfo {
             local_user: platform::system::default_user(),
             device_name: platform::system::device_name(),
             package_manager: update::package_manager(&app),
+            installs_on_quit: update::installs_on_quit(&app),
             zoom: platform::window::current_zoom(),
         }
     })
@@ -32,6 +33,14 @@ pub async fn app_info(app: AppHandle) -> AppInfo {
 #[specta::specta]
 pub async fn update_check(app: AppHandle, state: State<'_, AppState>) -> AppResult<UpdateCheck> {
     update::check(&app, &state.updates).await
+}
+
+/// Keeps the download until the user quits, which installs it while `auto_update_install` is on.
+/// Returns at once when the update is downloaded already.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_download(app: AppHandle, progress: Channel<UpdateProgress>) -> AppResult<()> {
+    update::download_for_quit(&app, &progress).await
 }
 
 /// Hatoba closes, which ends every SSH session, and the installer starts the new version. Refused

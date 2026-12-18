@@ -1,12 +1,14 @@
 use super::{AiPermissionMode, LocalPrefs};
 
 #[test]
-fn the_update_check_is_on_unless_turned_off() {
+fn automatic_updates_are_on_unless_turned_off() {
     let prefs = LocalPrefs::from_stored(r#"{"language":"ja","host_probe":false}"#);
-    assert!(prefs.auto_update_check);
+    assert!(prefs.auto_update_check && prefs.auto_update_install);
     assert!(!prefs.host_probe);
     let prefs = LocalPrefs::from_stored(r#"{"auto_update_check":false}"#);
     assert!(!prefs.auto_update_check);
+    let prefs = LocalPrefs::from_stored(r#"{"auto_update_install":false}"#);
+    assert!(prefs.auto_update_check && !prefs.auto_update_install);
 }
 
 #[test]

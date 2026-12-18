@@ -9,6 +9,7 @@ export const DEFAULT_PREFS: LocalPrefs = {
   ui_zoom: 100,
   host_probe: true,
   auto_update_check: true,
+  auto_update_install: true,
   ai_permission_mode: "manual",
   ai_bypass_confirmed: false,
   ai_notifications: true,

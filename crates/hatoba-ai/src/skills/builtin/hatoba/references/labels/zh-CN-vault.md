@@ -228,6 +228,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Install and Restart | 安装并重启 |
 | View on GitHub | 在 GitHub 上查看 |
 | Automatically check for updates | 自动检查更新 |
+| Automatically install updates | 自动安装更新 |
 | Checking… | 正在检查… |
 | Hatoba is up to date. | 已是最新版本。 |
 | Copy version | 复制版本号 |
@@ -242,6 +243,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Menu | 菜单 |
 | Help | 帮助 |
 | Hatoba v{version} is available. | 新版本 v{version} 可供下载。 |
+| v{version} is downloaded and installs when you quit Hatoba. | v{version} 已下载，将在退出 Hatoba 时安装。 |
 | Copy Command | 复制命令 |
 | Installed with Scoop. Update it with {command}. | 通过 Scoop 安装，请用 {command} 更新。 |
 | Installed from the AUR package hatoba-bin. Update it with your AUR helper. | 通过 AUR 的 hatoba-bin 安装，请用 AUR 助手更新。 |

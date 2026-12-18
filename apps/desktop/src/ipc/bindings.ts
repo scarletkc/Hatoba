@@ -26,6 +26,11 @@ export const commands = {
 	activityPing: () => __TAURI_INVOKE<void>("activity_ping"),
 	updateCheck: () => __TAURI_INVOKE<UpdateCheck>("update_check"),
 	/**
+	 *  Keeps the download until the user quits, which installs it while `auto_update_install` is on.
+	 *  Returns at once when the update is downloaded already.
+	 */
+	updateDownload: (progress: Channel<UpdateProgress>) => __TAURI_INVOKE<null>("update_download", { progress }),
+	/**
 	 *  Hatoba closes, which ends every SSH session, and the installer starts the new version. Refused
 	 *  when a package manager installed Hatoba.
 	 */
@@ -1175,6 +1180,11 @@ export type AppInfo = {
 	device_name: string,
 	/**  Its presence turns the in-app update off; `None` for the installers from the GitHub release. */
 	package_manager: PackageManager | null,
+	/**
+	 *  Whether an update can install when the user quits. Not a deb package, which asks for an
+	 *  administrator's password.
+	 */
+	installs_on_quit: boolean,
 	/**  The zoom already applied to the main window, so startup does not apply it a second time. */
 	zoom: ZoomView | null,
 };
@@ -1975,6 +1985,11 @@ export type LocalPrefs = {
 	 *  On by default; the request carries no identifier.
 	 */
 	auto_update_check: boolean,
+	/**
+	 *  Download the release a check finds and install it when the user quits. Counts only while
+	 *  `auto_update_check` is on.
+	 */
+	auto_update_install: boolean,
 	/**  The permission mode new conversations start in on this device. */
 	ai_permission_mode: AiPermissionMode,
 	/**  The user confirmed the first switch to bypass on this device. */

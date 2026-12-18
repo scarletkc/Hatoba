@@ -12,7 +12,7 @@ const backend = vi.hoisted(() => ({
 
 const app = vi.hoisted(() => ({
   phase: "unlocked",
-  info: { package_manager: null as PackageManager | null },
+  info: { package_manager: null as PackageManager | null, installs_on_quit: false },
   prefs: { close_action: "ask" } as Partial<LocalPrefs>,
   saved: [] as Partial<LocalPrefs>[],
   setPrefs: async (prefs: Partial<LocalPrefs>) => {

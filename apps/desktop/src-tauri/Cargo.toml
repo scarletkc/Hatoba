@@ -38,8 +38,9 @@ tauri-plugin-opener = "2.7"
 tauri-plugin-notification = "2.6"
 # Another launch hands `hatoba …` arguments to the running app.
 tauri-plugin-single-instance = "2.5"
-# Signed updates. Same TLS stack as the update check below; no v1 .zip bundles.
-tauri-plugin-updater = { version = "2.13", default-features = false, features = ["rustls-tls", "system-proxy"] }
+# Signed updates. Same TLS stack as the update check below; no v1 .zip bundles. From 2.14 on
+# `install` checks the signature itself, which a package read back from disk relies on.
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tauri-specta = { version = "=2.0.0-rc.25", features = ["derive", "typescript"] }
 specta.workspace = true
 specta-typescript.workspace = true

@@ -1,7 +1,7 @@
 import { defaultRightClick, defaultTerminalFont } from "@/lib/platform";
 import { ZOOM_STEPS, zoomStep } from "@/lib/zoom";
 import type { HatobaApi } from "../api";
-import type { PackageManager, Platform, StarPrompt } from "../types";
+import type { PackageManager, Platform, StarPrompt, UpdateProgress } from "../types";
 import * as D from "./data";
 import { applyPatch } from "./patch";
 import { delay, fail, type MockDeps } from "./shared";
@@ -16,6 +16,7 @@ type AppApi = Pick<
   | "cli_access_set"
   | "cli_activity_list"
   | "update_check"
+  | "update_download"
   | "update_install"
   | "activity_ping"
   | "settings_get"
@@ -55,6 +56,18 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     first_seen_at: q.get("star") === "due" ? Date.now() - 2 * 86_400_000 : Date.now(),
     done: false,
   };
+  const downloadUpdate = async (onProgress: (p: UpdateProgress) => void) => {
+    const total = 14_680_064;
+    for (let downloaded = 0; downloaded < total; downloaded += 524_288) {
+      if (updateDemo === "dropped" && downloaded > total * 0.4) fail("sync_offline", "GitHub could not be reached");
+      onProgress({ kind: "downloading", downloaded, total });
+      await delay(100);
+    }
+    onProgress({ kind: "downloading", downloaded: total, total });
+    if (updateDemo === "badsig") fail("update_signature", "Minisign error: the signature verification failed");
+    updateDownloaded = true;
+  };
+  let updateDownloaded = false;
   const launches = q.get("launch")?.trim() ? [q.get("launch")!.trim().split(/\s+/)] : VISITOR ? [[VISITOR_HOST]] : [];
   let cliCommand = q.get("cli") === "access" || q.get("cli") === "outdated";
   let cliAccess = cliCommand;
@@ -80,6 +93,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
       local_user: "demo",
       device_name: platform === "macos" ? "Demo-MacBook" : "DEMO-PC",
       package_manager: packageManager,
+      installs_on_quit: packageManager === null,
       zoom: null,
     }),
     launch_take: async () => {
@@ -109,15 +123,9 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
         return { current_version: version, update: D.AVAILABLE_UPDATE };
       return { current_version: version, update: null };
     },
+    update_download: downloadUpdate,
     update_install: async (onProgress) => {
-      const total = 14_680_064;
-      for (let downloaded = 0; downloaded < total; downloaded += 524_288) {
-        if (updateDemo === "dropped" && downloaded > total * 0.4) fail("sync_offline", "GitHub could not be reached");
-        onProgress({ kind: "downloading", downloaded, total });
-        await delay(100);
-      }
-      onProgress({ kind: "downloading", downloaded: total, total });
-      if (updateDemo === "badsig") fail("update_signature", "Minisign error: the signature verification failed");
+      if (!updateDownloaded) await downloadUpdate(onProgress);
       onProgress({ kind: "installing" });
       // The real app closes here, and the installer starts the new version.
       return new Promise<void>(() => {});

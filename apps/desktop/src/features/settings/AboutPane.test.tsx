@@ -6,6 +6,7 @@ import type { PackageManager } from "@/ipc/types";
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
 
+const { DEFAULT_PREFS } = await import("@/app/defaultPrefs");
 const { useApp } = await import("@/app/store");
 const { useUpdate } = await import("@/app/update");
 const { t } = await import("@/i18n");
@@ -17,11 +18,12 @@ let unmount: (() => void) | null = null;
 afterEach(() => {
   act(() => unmount?.());
   unmount = null;
-  useUpdate.setState({ install: null });
+  useUpdate.setState({ install: null, waiting: null });
+  useApp.setState({ prefs: DEFAULT_PREFS });
 });
 
-function open(manager: PackageManager | null) {
-  useApp.setState((st) => ({ info: { ...st.info, package_manager: manager } }));
+function open(manager: PackageManager | null, installs_on_quit = manager === null) {
+  useApp.setState((st) => ({ info: { ...st.info, package_manager: manager, installs_on_quit } }));
   useUpdate.setState({
     result: {
       current_version: "0.1.0",
@@ -46,6 +48,8 @@ function open(manager: PackageManager | null) {
 
 const buttons = (host: HTMLElement) => [...host.querySelectorAll("button")].map((b) => b.textContent);
 const autoSwitch = (host: HTMLElement) => host.querySelector(`[aria-label="${t("settings.about.auto")}"]`);
+const installSwitch = (host: HTMLElement) =>
+  host.querySelector<HTMLButtonElement>(`[aria-label="${t("settings.about.autoInstall")}"]`);
 
 describe("AboutPane", () => {
   it("installs a newer release itself", () => {
@@ -53,6 +57,31 @@ describe("AboutPane", () => {
     expect(host.textContent).toContain(t("settings.about.available", { version: "0.2.0" }));
     expect(buttons(host)).toContain(t("settings.about.install"));
     expect(autoSwitch(host)).not.toBeNull();
+  });
+
+  it("says that a downloaded release installs on quit, while it does", () => {
+    const host = open(null);
+    act(() => useUpdate.setState({ waiting: "0.2.0" }));
+    expect(host.textContent).toContain(t("settings.about.waiting", { version: "0.2.0" }));
+    expect(buttons(host)).toContain(t("settings.about.install.confirm"));
+    expect(buttons(host)).not.toContain(t("settings.about.install"));
+
+    act(() => useApp.setState({ prefs: { ...DEFAULT_PREFS, auto_update_install: false } }));
+    expect(host.textContent).toContain(t("settings.about.available", { version: "0.2.0" }));
+    expect(buttons(host)).toContain(t("settings.about.install"));
+  });
+
+  it("turns automatic installs off with the automatic check", () => {
+    const host = open(null);
+    expect(installSwitch(host)).toMatchObject({ ariaChecked: "true", disabled: false });
+    act(() => useApp.setState({ prefs: { ...DEFAULT_PREFS, auto_update_check: false } }));
+    expect(installSwitch(host)).toMatchObject({ ariaChecked: "false", disabled: true });
+  });
+
+  it("has no switch for automatic installs in a copy that can't install on quit", () => {
+    const host = open(null, false);
+    expect(autoSwitch(host)).not.toBeNull();
+    expect(installSwitch(host)).toBeNull();
   });
 
   it("leaves the update to Scoop, with its command to copy", () => {
@@ -63,6 +92,7 @@ describe("AboutPane", () => {
     expect(buttons(host)).toContain(t("settings.about.copyCommand"));
     expect(buttons(host)).toContain(t("settings.about.check"));
     expect(autoSwitch(host)).toBeNull();
+    expect(installSwitch(host)).toBeNull();
   });
 
   it("leaves the update to the AUR helper", () => {

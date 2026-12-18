@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
-import type { AppError, AvailableUpdate, UpdateCheck, UpdateProgress } from "@/ipc/types";
+import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { useApp } from "./store";
 
 const RECHECK_MS = 24 * 60 * 60 * 1000;
@@ -15,11 +15,24 @@ interface UpdateState {
   result: UpdateCheck | null;
   checkedAt: number | null;
   error: AppError | null;
+  /** A download for later counts too. */
   install: UpdateProgress | { kind: "starting" } | null;
   installError: AppError | null;
+  /** The version that is downloaded and installs when the user quits. */
+  waiting: string | null;
   /** A call while a check is running joins that check. */
   check(): Promise<void>;
   installUpdate(): Promise<void>;
+  /**
+   * Downloads the release a check found, unless the user installs updates by hand. Nobody asked for
+   * this download, so a failure only leaves the button to install it; the next check tries again.
+   */
+  downloadForQuit(): Promise<void>;
+}
+
+/** Whether Hatoba downloads a newer release by itself and installs it when the user quits. */
+export function installsOnQuit({ info, prefs }: { info: AppInfo; prefs: LocalPrefs }): boolean {
+  return info.installs_on_quit && prefs.auto_update_check && prefs.auto_update_install;
 }
 
 let running: Promise<void> | null = null;
@@ -31,17 +44,20 @@ export const useUpdate = create<UpdateState>((set, get) => ({
   error: null,
   install: null,
   installError: null,
+  waiting: null,
   check: () => {
     running ??= (async () => {
       set({ checking: true, error: null, installError: null });
       try {
-        set({ result: await api.update_check(), checkedAt: Date.now() });
+        // The backend may have dropped a download that this answer replaces, so it's asked again.
+        set({ result: await api.update_check(), checkedAt: Date.now(), waiting: null });
       } catch (e) {
         set({ error: toAppError(e) });
       } finally {
         set({ checking: false });
         running = null;
       }
+      if (!get().error) void get().downloadForQuit();
     })();
     return running;
   },
@@ -52,6 +68,20 @@ export const useUpdate = create<UpdateState>((set, get) => ({
       await api.update_install((install) => set({ install }));
     } catch (e) {
       set({ installError: toAppError(e) });
+    } finally {
+      set({ install: null });
+    }
+  },
+  downloadForQuit: async () => {
+    const { result, install, waiting } = get();
+    const version = result?.update?.version;
+    if (!version || version === waiting || install || !installsOnQuit(useApp.getState())) return;
+    set({ install: { kind: "starting" } });
+    try {
+      await api.update_download((install) => set({ install }));
+      set({ waiting: version });
+    } catch (e) {
+      console.warn("update not downloaded", e);
     } finally {
       set({ install: null });
     }
@@ -99,7 +129,12 @@ function autoCheck() {
 }
 
 export function useAutoUpdateCheck(unlocked: boolean) {
+  const onQuit = useApp(installsOnQuit);
   useEffect(() => {
     if (unlocked) startAutoCheck();
   }, [unlocked]);
+  // Turned on after a check found a release.
+  useEffect(() => {
+    if (unlocked && onQuit) void useUpdate.getState().downloadForQuit();
+  }, [unlocked, onQuit]);
 }
