@@ -127,6 +127,18 @@
   flex: none;
 }
 
+.menuDot {
+  display: inline-flex;
+  justify-content: center;
+  width: var(--icon-14);
+  flex: none;
+}
+
+/* A dot close to the accent color would vanish into macOS's highlight. */
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuDot > span {
+  box-shadow: 0 0 0 1px #ffffff;
+}
+
 .menuLabel {
   flex: 1;
   min-width: 0;

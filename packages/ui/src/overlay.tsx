@@ -35,6 +35,8 @@ type MenuItem = {
   kind?: "item";
   label: string;
   icon?: string;
+  /** The color of a dot before the label, such as a tag's. */
+  dot?: string;
   checked?: boolean;
   hint?: string;
   danger?: boolean;
@@ -593,6 +595,11 @@ function MenuRowView({
     >
       {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
       {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+      {e.dot && (
+        <span className={o.menuDot} aria-hidden="true">
+          <span className={controlStyles.tagDot} style={{ background: e.dot }} />
+        </span>
+      )}
       <span className={o.menuLabel}>{e.label}</span>
       {e.hint && <span className={o.menuHint}>{e.hint}</span>}
     </button>
