@@ -38,7 +38,12 @@ type MenuItem = {
   /** The color of a dot before the label, such as a tag's. */
   dot?: string;
   checked?: boolean;
+  /** What goes with the label, such as a count or why the item is disabled. Keys go in `shortcut`. */
   hint?: string;
+  /** Shows the hint in the code font, for an address, a path, an ID or the like. */
+  monoHint?: boolean;
+  /** The keys that do the same. */
+  shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
   keepOpen?: boolean;
@@ -598,7 +603,8 @@ function MenuRowView({
         </span>
       )}
       <span className={o.menuLabel}>{e.label}</span>
-      {e.hint && <span className={o.menuHint}>{e.hint}</span>}
+      {e.hint && <span className={cx(o.menuHint, e.monoHint && o.menuHintMono)}>{e.hint}</span>}
+      {e.shortcut && <kbd className={o.menuShortcut}>{e.shortcut}</kbd>}
     </button>
   );
 }
@@ -631,6 +637,8 @@ export interface SelectOption<V> {
   value: V;
   label: string;
   hint?: string;
+  /** Shows the hint in the code font, as in a menu. */
+  monoHint?: boolean;
   icon?: string;
 }
 
@@ -676,7 +684,11 @@ export function PopupSelect<V>({
         <span className={controlStyles.popupLabel} style={selected ? undefined : { color: "var(--fg2)" }}>
           {selected?.label ?? placeholder}
         </span>
-        {showHint && selected?.hint && <span className={controlStyles.popupHint}>{selected.hint}</span>}
+        {showHint && selected?.hint && (
+          <span className={cx(controlStyles.popupHint, selected.monoHint && controlStyles.popupHintMono)}>
+            {selected.hint}
+          </span>
+        )}
         <Icon name="caret-up-down" className={controlStyles.popupCaret} />
       </button>
       {menu.anchor && (
@@ -687,6 +699,7 @@ export function PopupSelect<V>({
           entries={options.map((opt) => ({
             label: opt.label,
             hint: opt.hint,
+            monoHint: opt.monoHint,
             checked: Object.is(opt.value, value),
             onSelect: () => onChange(opt.value),
           }))}

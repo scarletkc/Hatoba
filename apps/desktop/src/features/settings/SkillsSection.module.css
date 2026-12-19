@@ -132,8 +132,8 @@
 
 .counter {
   align-self: flex-end;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--fg2);
 }
 
@@ -231,8 +231,8 @@
 }
 
 .size {
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--fg2);
   white-space: nowrap;
 }

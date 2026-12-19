@@ -51,7 +51,7 @@
   display: inline-flex;
   gap: var(--space-4);
   margin-left: 6px;
-  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .added {

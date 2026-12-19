@@ -69,14 +69,14 @@ export function useLocalMenu(onNewTab: () => void) {
         : shells.map((shell) => ({
             label: shellName(shell, t),
             icon: SHELL_ICON[shell.kind],
-            hint: shell.id === first?.id ? shortcutLabel(platform, "Ctrl+Shift+`", "⌃⇧`") : undefined,
+            shortcut: shell.id === first?.id ? shortcutLabel(platform, "Ctrl+Shift+`", "⌃⇧`") : undefined,
             onSelect: () => void openLocalTerminal(shell),
           }))),
     { kind: "separator" },
     {
       label: t("tabs.hosts"),
       icon: "hard-drives",
-      hint: shortcutLabel(platform, "Ctrl+Shift+T", "⌘T"),
+      shortcut: shortcutLabel(platform, "Ctrl+Shift+T", "⌘T"),
       onSelect: onNewTab,
     },
   ];

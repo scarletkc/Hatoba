@@ -824,6 +824,7 @@ export function AccountSelect({
         value: a.id,
         label: a.name || a.id,
         hint: a.name ? a.id.slice(0, 8) : undefined,
+        monoHint: true,
       }))}
       onChange={onChange}
     />

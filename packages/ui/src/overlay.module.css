@@ -72,6 +72,7 @@
 }
 
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuHint,
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuShortcut,
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuIcon,
 :root[data-platform="macos"] .menuItemFocused .menuCaret {
   color: var(--fg-on-accent);
@@ -134,11 +135,22 @@
   text-overflow: ellipsis;
 }
 
-.menuHint {
+.menuHint,
+.menuShortcut {
+  font-family: inherit;
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--fg2);
-  font-family: var(--font-mono);
   margin-left: 12px;
+}
+
+.menuHintMono {
+  font-family: var(--font-mono);
+}
+
+/* Grays out with its label. A hint doesn't: it may say why the item is disabled. */
+.menuItem:disabled .menuShortcut {
+  color: inherit;
 }
 
 .menuSeparator {
