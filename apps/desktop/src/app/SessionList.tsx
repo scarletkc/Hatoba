@@ -216,7 +216,7 @@ export function SessionList({
                     if (e.button === 1) void closeSessionTab(tab.id);
                   }}
                 >
-                  <TabOsIcon hostId={tab.hostId} local={!!tab.local} telnet={!!tab.telnet} status={tab.status} />
+                  <TabOsIcon tab={tab} />
                   <span className={s.label}>
                     <span className={s.title}>{tab.title}</span>
                     {number !== undefined && <span className={s.number}>{number}</span>}

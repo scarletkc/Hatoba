@@ -3,6 +3,7 @@ import { useTabs, type TabSource } from "@/app/tabs";
 import {
   connectHost,
   connectTarget,
+  connectSerialHost,
   connectTelnetHost,
   connectTelnetTarget,
   openLocalTerminal,
@@ -264,15 +265,11 @@ export function openNotified({ tab, conversation_id }: NotificationTarget) {
 
 export async function connectConversation(source: TabSource | "local") {
   const before = new Set(useTabs.getState().tabs.map((x) => x.id));
-  if (source !== "local" && source.telnet) {
-    if (source.telnet.hostId !== null) connectTelnetHost(source.telnet.hostId);
-    else connectTelnetTarget(source.telnet.address, source.telnet.port);
-  } else
-    await (source === "local" || source.local
-      ? openLocalTerminal()
-      : source.hostId !== null
-        ? connectHost(source.hostId)
-        : connectTarget(source.target));
+  if (source === "local" || source.local) await openLocalTerminal();
+  else if (source.serial) await connectSerialHost(source.serial.hostId);
+  else if (!source.telnet) await (source.hostId !== null ? connectHost(source.hostId) : connectTarget(source.target));
+  else if (source.telnet.hostId !== null) connectTelnetHost(source.telnet.hostId);
+  else connectTelnetTarget(source.telnet.address, source.telnet.port);
   const tab = useTabs.getState().tabs.find((x) => !before.has(x.id));
   if (tab) moveSlot(HOME_SLOT, tab.id);
 }

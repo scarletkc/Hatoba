@@ -20,6 +20,7 @@ import { FakeShell } from "./shell";
 import { createSnippetsMock } from "./snippets";
 import { createSshMock } from "./ssh";
 import { createSyncMock } from "./sync";
+import { createSerialMock } from "./serial";
 import { createTelnetMock } from "./telnet";
 import { createVaultMock } from "./vault";
 import { passedLocale, VISITOR, visitorPlatform } from "./visitor";
@@ -103,6 +104,7 @@ export function createMockApi(): HatobaApi {
   const state: MockState = {
     hosts: demo === "empty" ? [] : D.HOSTS.map((h) => ({ ...h })),
     telnetHosts: demo === "empty" || VISITOR ? [] : D.TELNET_HOSTS.map((h) => ({ ...h })),
+    serialHosts: demo === "empty" || VISITOR ? [] : D.SERIAL_HOSTS.map((h) => ({ ...h })),
     groups: demo === "empty" ? [] : D.GROUPS.map((g) => ({ ...g })),
     keys: demo === "empty" ? [] : D.KEYS.map((k) => ({ ...k })),
     knownHosts: demo === "empty" ? [] : D.KNOWN_HOSTS.map((k) => ({ ...k })),
@@ -200,6 +202,7 @@ export function createMockApi(): HatobaApi {
   const deps: MockDeps = { state, emit, needUnlocked, id, touch, placeNewHost, storePrefs };
   const keysProxiesApi = createKeysProxiesMock(deps);
   const telnetApi = createTelnetMock(deps);
+  const serialApi = createSerialMock(deps);
 
   const aiSettings = createAiSettingsMock();
   const aiExtensions = createAiExtensionsMock((event, payload) => emit(event, payload), {
@@ -234,19 +237,21 @@ export function createMockApi(): HatobaApi {
     ...keysProxiesApi,
     ...createSnippetsMock(deps),
     ...telnetApi,
+    ...serialApi,
     ...appApi,
     ...hostsApi,
     workspace_snapshot: async () => {
-      const [hosts, telnet_hosts, groups, tags, keys, proxies] = await Promise.all([
+      const [hosts, telnet_hosts, serial_hosts, groups, tags, keys, proxies] = await Promise.all([
         hostsApi.hosts_list(),
         telnetApi.telnet_hosts_list(),
+        serialApi.serial_hosts_list(),
         hostsApi.groups_list(),
         hostsApi.tags_list(),
         keysProxiesApi.keys_list(),
         keysProxiesApi.proxies_list(),
       ]);
       const snippets = [...state.snippets].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
-      return { hosts, telnet_hosts, groups, tags, keys, proxies, snippets };
+      return { hosts, telnet_hosts, serial_hosts, groups, tags, keys, proxies, snippets };
     },
     ...dashboard,
     ...sshApi,

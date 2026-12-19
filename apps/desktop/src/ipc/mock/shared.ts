@@ -10,6 +10,7 @@ import type {
   KnownHostKeyView,
   LocalPrefs,
   ProxyView,
+  SerialHostView,
   SessionStateEvent,
   SnippetView,
   TelnetHostView,
@@ -29,6 +30,7 @@ export type MockEmit = <K extends keyof EventMap>(event: K, payload: EventMap[K]
 export interface MockState {
   hosts: HostView[];
   telnetHosts: TelnetHostView[];
+  serialHosts: SerialHostView[];
   groups: GroupView[];
   keys: KeyView[];
   knownHosts: KnownHostRecord[];
@@ -53,16 +55,29 @@ export function fail(code: AppError["code"], detail: string = code, extra: Parti
 
 export const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+export function checkNotes(aiNotes: string) {
+  if (byteCount(aiNotes) > HOST_NOTES_MAX_BYTES)
+    fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
+}
+
 /** What a save refuses for an SSH host and a Telnet host alike. */
 export function checkHostInput(
   state: MockState,
   input: Pick<HostInput, "address" | "ai_notes" | "proxy_mode" | "proxy_id">,
 ) {
   if (!input.address.trim()) fail("invalid_input", "address is required", { field: "address" });
-  if (byteCount(input.ai_notes) > HOST_NOTES_MAX_BYTES)
-    fail("invalid_input", "AI notes are limited to 16 KB", { field: "ai_notes" });
+  checkNotes(input.ai_notes);
   if (input.proxy_mode === "proxy" && !state.proxies.some((p) => p.id === input.proxy_id))
     fail("invalid_input", "proxy not found", { field: "proxy_id" });
+}
+
+export const allHosts = (state: MockState) => [...state.hosts, ...state.telnetHosts, ...state.serialHosts];
+
+/** Changes hosts of any kind. */
+export function editHosts(state: MockState, edit: <T extends HostView | TelnetHostView | SerialHostView>(h: T) => T) {
+  state.hosts = state.hosts.map(edit);
+  state.telnetHosts = state.telnetHosts.map(edit);
+  state.serialHosts = state.serialHosts.map(edit);
 }
 
 export type SessionStates = (state: SessionStateEvent["state"], extra?: Partial<SessionStateEvent>) => void;

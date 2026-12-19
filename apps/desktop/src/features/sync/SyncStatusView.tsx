@@ -277,6 +277,12 @@ function ServerGuideLink() {
   return <LinkButton onClick={() => void openExternal(SELF_HOST_UPDATE_URL)}>{t("sync.up.guide")}</LinkButton>;
 }
 
+const EDIT_PAGE: Partial<Record<TooLargeItem["item_type"], "host-edit" | "telnet-edit" | "serial-edit">> = {
+  host: "host-edit",
+  telnet_host: "telnet-edit",
+  serial_host: "serial-edit",
+};
+
 function TooLargeNotice({ item }: { item: TooLargeItem }) {
   const t = useT();
   const navigate = useApp((st) => st.navigate);
@@ -284,8 +290,8 @@ function TooLargeNotice({ item }: { item: TooLargeItem }) {
 
   let text: string;
   let action: ReactNode = null;
-  if (item.item_type === "host" || item.item_type === "telnet_host") {
-    const kind = item.item_type === "host" ? "host-edit" : "telnet-edit";
+  const kind = EDIT_PAGE[item.item_type];
+  if (kind) {
     text = t("sync.tooLarge.host", { name: item.item_name });
     action = (
       <LinkButton onClick={() => navigate({ kind, hostId: item.item_id, groupId: null, back: null })}>

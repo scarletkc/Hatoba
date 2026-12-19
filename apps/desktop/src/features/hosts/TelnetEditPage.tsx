@@ -1,12 +1,13 @@
 import { useMemo } from "react";
 import { FormRow, Group, HintText, LinkButton, Section, TextField, WarningText } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
-import { useApp } from "@/app/store";
 import type { HostDraft } from "@/lib/hostDraft";
 import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { TelnetHostInput, TelnetHostView } from "@/ipc/types";
 import {
+  BasicSection,
+  DeleteHostFooter,
   GroupAndTagRows,
   HostEditorFrame,
   HostNotFound,
@@ -15,9 +16,8 @@ import {
   PasswordRow,
   ProxyPicker,
 } from "./HostEditorParts";
-import { ProtocolRow } from "./ProtocolRow";
 import {
-  handleHostSaveError,
+  saveHostForm,
   hostDraft,
   proxyDeleted,
   sharedHostForm,
@@ -62,13 +62,12 @@ export function TelnetEditPage({
   draft?: HostDraft;
 }) {
   const t = useT();
-  const navigate = useApp((st) => st.navigate);
   const telnetHosts = useVaultData((st) => st.telnetHosts);
   const proxies = useVaultData((st) => st.proxies);
 
   const host = useMemo(() => telnetHosts.find((h) => h.id === hostId), [telnetHosts, hostId]);
   const editor = useHostEditor<Form, FieldKey>(back, () => initialForm(host, groupId, draft));
-  const { form, errors, setErrors, patch, saving, persist, goBack } = editor;
+  const { form, errors, patch, goBack } = editor;
   const showSaved = !!host?.has_password && !form.replacing && !form.forget;
 
   const validate = (): Errors => {
@@ -94,21 +93,14 @@ export function TelnetEditPage({
     ai_notes: form.aiNotes,
   });
 
-  const showErrors = (e: Errors) => {
-    setErrors(e);
-    const first = (["name", "address", "port", "username", "password", "aiNotes"] as const).find((k) => e[k]);
-    if (first) document.getElementById(`telnet-${first}`)?.focus();
-  };
-
-  const save = async () => {
-    if (saving) return;
-    const e = validate();
-    if (Object.values(e).some(Boolean)) return showErrors(e);
-    await persist(
-      () => api.telnet_host_save(toInput()),
-      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors),
-    );
-  };
+  const save = () =>
+    saveHostForm(t, editor, {
+      idPrefix: "telnet",
+      fields: ["name", "address", "port", "username", "password", "aiNotes"],
+      backendFields: BACKEND_FIELDS,
+      validate,
+      save: () => api.telnet_host_save(toInput()),
+    });
 
   const remove = useDeleteHost(host, (id) => api.telnet_host_delete(id), goBack);
 
@@ -116,23 +108,17 @@ export function TelnetEditPage({
 
   if (hostId && !host) return <HostNotFound onBack={goBack} />;
 
-  const toSsh = () =>
-    navigate({
-      kind: "host-edit",
-      hostId: null,
-      groupId: form.groupId,
-      back,
-      draft: hostDraft(form, "23", form.password),
-    });
-
   return (
     <HostEditorFrame editor={editor} onKeyDown={onKeyDown} onSave={() => void save()}>
-      <Section title={t("hosts.edit.sec.basic")}>
-        <Group>
-          {!hostId && <ProtocolRow value="telnet" onChange={(p) => p === "ssh" && toSsh()} />}
-          <NameAndAddressRows idPrefix="telnet" form={form} errors={errors} patch={patch} />
-        </Group>
-      </Section>
+      <BasicSection
+        value="telnet"
+        hostId={hostId}
+        groupId={form.groupId}
+        back={back}
+        draft={() => hostDraft(form, "23", form.password, draft)}
+      >
+        <NameAndAddressRows idPrefix="telnet" form={form} errors={errors} patch={patch} />
+      </BasicSection>
 
       <Section title={t("hosts.edit.sec.login")}>
         <Group>
@@ -178,14 +164,7 @@ export function TelnetEditPage({
 
       <NoteSections idPrefix="telnet" form={form} error={errors.aiNotes} patch={patch} />
 
-      {host && (
-        <div className={s.footer}>
-          <div className={s.spacer} />
-          <LinkButton tone="danger" onClick={() => void remove()}>
-            {t("hosts.delete")}
-          </LinkButton>
-        </div>
-      )}
+      {host && <DeleteHostFooter onDelete={() => void remove()} />}
     </HostEditorFrame>
   );
 }

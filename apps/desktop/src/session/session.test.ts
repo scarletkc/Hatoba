@@ -124,6 +124,9 @@ const localResize = vi.hoisted(() => vi.fn(async () => {}));
 const telnetOpen = vi.hoisted(() => vi.fn(async () => "telnet-1"));
 const telnetClose = vi.hoisted(() => vi.fn(async () => {}));
 const telnetResize = vi.hoisted(() => vi.fn(async () => {}));
+const serialOpen = vi.hoisted(() => vi.fn(async () => "serial-1"));
+const serialClose = vi.hoisted(() => vi.fn(async () => {}));
+const serialSendBreak = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
   const overrides: Record<string, unknown> = {
@@ -139,6 +142,9 @@ vi.mock("@/ipc/api", async (importActual) => {
     telnet_open: telnetOpen,
     telnet_close: telnetClose,
     telnet_resize: telnetResize,
+    serial_open: serialOpen,
+    serial_close: serialClose,
+    serial_send_break: serialSendBreak,
   };
   return {
     ...actual,
@@ -161,6 +167,7 @@ beforeEach(() => {
   sshConnect.mockResolvedValue("ssh-1");
   localOpen.mockResolvedValue("local-1");
   telnetOpen.mockResolvedValue("telnet-1");
+  serialOpen.mockResolvedValue("serial-1");
   vi.mocked(confirmMultilinePaste).mockResolvedValue(true);
   useApp.setState({ phase: "unlocked" });
   useTermSettings.setState((s) => ({
@@ -621,6 +628,22 @@ describe("hidden tab resize", () => {
     expect(fitRun).toHaveBeenCalledTimes(1);
     expect(sshResize).toHaveBeenCalledTimes(1);
     expect(sshResize).toHaveBeenCalledWith("ssh-1", 72, 28);
+  });
+
+  it("sends a serial tab no size, and Break only while it is open", async () => {
+    const s = await openAttached("serial-break", { hostId: null, target: null, serial: { hostId: "s1" } });
+    expect(serialOpen).toHaveBeenCalledWith("s1", expect.any(Function));
+    proposedDims.current = { cols: 90, rows: 30 };
+    resizeCallbacks.get(container)?.();
+    vi.advanceTimersByTime(200);
+    expect(fitRun).toHaveBeenCalled();
+    expect(sshResize).not.toHaveBeenCalled();
+
+    await s.sendBreak();
+    expect(serialSendBreak).toHaveBeenCalledWith("serial-1");
+    await s.disconnect();
+    await s.sendBreak();
+    expect(serialSendBreak).toHaveBeenCalledTimes(1);
   });
 
   it("sends no resize on hidden local and telnet tabs until re-activated", async () => {

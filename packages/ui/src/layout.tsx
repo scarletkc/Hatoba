@@ -145,16 +145,15 @@ export function FormRow({
       <label className={l.formLabel} htmlFor={htmlFor}>
         {label}
       </label>
-      {error ? (
-        <div>
-          {children}
+      {/* One wrapper with and without an error: another element would mount the field again, which takes its focus. */}
+      <div className={cx(!error && l.formFieldOnly)}>
+        {children}
+        {error && (
           <div className={l.formError} role="alert">
             {error}
           </div>
-        </div>
-      ) : (
-        children
-      )}
+        )}
+      </div>
     </div>
   );
 }

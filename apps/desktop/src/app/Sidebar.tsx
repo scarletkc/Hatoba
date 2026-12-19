@@ -31,6 +31,7 @@ function pageKey(page: Page): Key {
     case "hosts":
     case "host-edit":
     case "telnet-edit":
+    case "serial-edit":
       return "hosts";
     case "keys":
       return "keys";

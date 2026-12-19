@@ -1,5 +1,5 @@
 import { toast } from "@hatoba/ui";
-import { useVaultData } from "@/app/data";
+import { listHosts } from "@/app/data";
 import { useApp } from "@/app/store";
 import { tabHostId, useTabs } from "@/app/tabs";
 import { t } from "@/i18n";
@@ -67,8 +67,7 @@ export function selectionHost(tabId: string): string {
   if (!tab) return "";
   if (tab.local) return localName(useApp.getState().info.device_name);
   const id = tabHostId(tab);
-  const { hosts, telnetHosts } = useVaultData.getState();
-  return [...hosts, ...telnetHosts].find((h) => h.id === id)?.name ?? tab.title;
+  return listHosts().find((h) => h.id === id)?.name ?? tab.title;
 }
 
 export function selectionAttachment(slotId: string): SelectionAttachment | null {

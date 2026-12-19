@@ -1820,7 +1820,10 @@ export type HostView = {
 	group_id: string | null,
 	tags: string[],
 	favorite: boolean,
-	/**  Shared by the hosts of every kind: lower comes first, and 0 (no place yet) after every place. */
+	/**
+	 *  Shared by the hosts of every kind: lower comes first, and 0 (no place yet) after every
+	 *  place.
+	 */
 	sort: number,
 	jump_host_id: string | null,
 	/**  With a jump host, the jump host's choice applies instead. */

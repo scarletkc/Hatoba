@@ -51,6 +51,7 @@ export default defineMessages({
     "terminal.stats.failed": "资源占用读取已停止：{error}",
 
     "terminal.menu.reconnect": "重新连接",
+    "terminal.menu.sendBreak": "发送 Break",
     "terminal.menu.disconnect": "断开连接",
     "terminal.menu.copy": "复制",
     "terminal.menu.paste": "粘贴",
@@ -93,6 +94,8 @@ export default defineMessages({
     "terminal.local.exitedReason": "{shell} 已退出（{reason}）",
     "terminal.local.restart": "重新启动",
     "terminal.local.restarting": "正在重新启动",
+    "terminal.serial.title": "为“{name}”选择串口",
+    "terminal.serial.body": "本机会记住它，下次直接连接。",
     "terminal.telnet.refused": "{host}:{port} 拒绝了连接，设备可能没有开启 Telnet，或端口不对。",
     "terminal.shell.pwsh": "PowerShell",
     "terminal.shell.powershell": "Windows PowerShell",
@@ -280,6 +283,7 @@ export default defineMessages({
     "terminal.stats.failed": "Resource usage stopped: {error}",
 
     "terminal.menu.reconnect": "Reconnect",
+    "terminal.menu.sendBreak": "Send Break",
     "terminal.menu.disconnect": "Disconnect",
     "terminal.menu.copy": "Copy",
     "terminal.menu.paste": "Paste",
@@ -323,6 +327,8 @@ export default defineMessages({
     "terminal.local.exitedReason": "{shell} exited ({reason})",
     "terminal.local.restart": "Restart",
     "terminal.local.restarting": "Restarting",
+    "terminal.serial.title": "Choose a Port for {name}",
+    "terminal.serial.body": "This device remembers it and connects right away next time.",
     "terminal.telnet.refused":
       "{host}:{port} refused the connection. Telnet may be off on the device, or the port is wrong.",
     "terminal.shell.pwsh": "PowerShell",
@@ -522,6 +528,7 @@ export default defineMessages({
     "terminal.stats.failed": "リソース使用状況の読み取りが止まりました: {error}",
 
     "terminal.menu.reconnect": "再接続",
+    "terminal.menu.sendBreak": "Break を送信",
     "terminal.menu.disconnect": "切断",
     "terminal.menu.copy": "コピー",
     "terminal.menu.paste": "貼り付け",
@@ -564,6 +571,8 @@ export default defineMessages({
     "terminal.local.exitedReason": "{shell} が終了しました（{reason}）",
     "terminal.local.restart": "再起動",
     "terminal.local.restarting": "再起動中",
+    "terminal.serial.title": "「{name}」のポートを選択",
+    "terminal.serial.body": "このデバイスに保存され、次回からはすぐに接続します。",
     "terminal.telnet.refused":
       "{host}:{port} に接続を拒否されました。デバイスで Telnet が有効になっていないか、ポートが違う可能性があります。",
     "terminal.shell.pwsh": "PowerShell",
@@ -755,6 +764,7 @@ export default defineMessages({
     "terminal.stats.failed": "資源使用量讀取已停止：{error}",
 
     "terminal.menu.reconnect": "重新連線",
+    "terminal.menu.sendBreak": "傳送 Break",
     "terminal.menu.disconnect": "中斷連線",
     "terminal.menu.copy": "複製",
     "terminal.menu.paste": "貼上",
@@ -797,6 +807,8 @@ export default defineMessages({
     "terminal.local.exitedReason": "{shell} 已結束（{reason}）",
     "terminal.local.restart": "重新啟動",
     "terminal.local.restarting": "正在重新啟動",
+    "terminal.serial.title": "為「{name}」選擇序列埠",
+    "terminal.serial.body": "本機會記住它，下次直接連線。",
     "terminal.telnet.refused": "{host}:{port} 拒絕了連線，裝置可能沒有開啟 Telnet，或連接埠不對。",
     "terminal.shell.pwsh": "PowerShell",
     "terminal.shell.powershell": "Windows PowerShell",

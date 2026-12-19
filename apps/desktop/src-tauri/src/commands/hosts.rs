@@ -272,6 +272,19 @@ pub async fn hosts_arrange(app: AppHandle, order: Vec<String>) -> AppResult<()> 
     .await
 }
 
+/// Runs a change to the vault off the main thread, then has it synced.
+pub(crate) async fn change_vault<R: Send + 'static>(
+    app: AppHandle,
+    change: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
+) -> AppResult<R> {
+    blocking(move || {
+        let done = crate::state::state(&app).with_unlocked(change)?;
+        sync::local_change(&app);
+        Ok(done)
+    })
+    .await
+}
+
 /// With sync on, refuses a host too large to sync: the Worker and D1 would reject its envelope on
 /// every sync (§6.2). Long notes or environment variables are what make a host this large.
 pub(crate) fn check_item_size(vault: &Vault, item: &Item) -> AppResult<()> {

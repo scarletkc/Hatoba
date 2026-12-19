@@ -10,10 +10,10 @@ import {
 import { Button, Card, Chip, Icon, IconButton, LinkButton, Spinner, Tag } from "@hatoba/ui";
 import { formatLoad, formatPercent, formatRate, formatUptime, type StatsReading } from "@/features/terminal/stats";
 import { formatBytes, formatMessageTime, useT, type MessageKey } from "@/i18n";
-import { isTelnetHost, type AnyHostView, type GroupView, type HostView } from "@/ipc/types";
+import { isSerialHost, isSshHost, type AnyHostView, type GroupView, type HostView } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { OsIcon } from "@/lib/OsIcon";
-import { formatTarget, formatTelnetTarget } from "@/session/quickConnect";
+import { HostIcon } from "@/lib/OsIcon";
+import { formatHost } from "@/session/serial";
 import { dashboardSwitch, retryHost } from "./actions";
 import {
   COLUMN_GAP,
@@ -340,12 +340,15 @@ export const HostCard = memo(function HostCard({
   view,
 }: ItemProps & ListState) {
   const { t, alerts, stats } = view;
-  const telnet = isTelnetHost(host);
-  const read = stats && !leftOut && !telnet;
+  // Only an SSH host can be read.
+  const ssh = isSshHost(host);
+  const read = stats && !leftOut && ssh;
   const reading = read ? latestReading(readout) : undefined;
-  const target = telnet ? `telnet ${formatTelnetTarget(host)}` : formatTarget(host);
   const body = () => {
-    if (telnet) return <CardState title={t("hosts.telnet.noStats")} tone="dim" quiet />;
+    if (!ssh) {
+      const none = isSerialHost(host) ? "hosts.serial.noStats" : "hosts.telnet.noStats";
+      return <CardState title={t(none)} tone="dim" quiet />;
+    }
     if (leftOut) {
       const include = dashboardSwitch(host, view.groups);
       return (
@@ -381,19 +384,19 @@ export const HostCard = memo(function HostCard({
     <Card
       interactive
       {...optionProps(view, host, selected)}
-      className={cx(s.card, selected && s.cardSel, stats && (leftOut || telnet) && s.cardLeftOut)}
+      className={cx(s.card, selected && s.cardSel, stats && (leftOut || !ssh) && s.cardLeftOut)}
     >
       <div className={s.cardHead}>
-        {telnet ? (
-          <OsIcon os={null} icon="network" badge={stats ? statusColor(undefined, true) : dot} />
-        ) : (
-          <OsIcon os={(stats && readout?.os) || host.os} badge={stats ? statusColor(readout, !!leftOut) : dot} />
-        )}
+        <HostIcon
+          host={host}
+          os={stats ? readout?.os : null}
+          badge={stats ? statusColor(readout, !!leftOut || !ssh) : dot}
+        />
         <span className={s.name}>{host.name}</span>
         {host.favorite && <Icon name="star" fill className={s.fav} />}
         <ConnectButton id={host.id} view={view} shown={read && readout?.phase === "held"} className={s.connect} />
       </div>
-      <div className={s.target}>{target}</div>
+      <div className={s.target}>{formatHost(host)}</div>
       {view.tagRow && (
         <div className={s.tags} title={host.tags.join(", ") || undefined}>
           {host.tags.map((tag) => (
@@ -494,20 +497,20 @@ export const StatsRow = memo(function StatsRow({
   view,
 }: ItemProps & { columns: DashboardColumn[] }) {
   const { t, alerts } = view;
-  const telnet = isTelnetHost(host);
-  const reading = leftOut || telnet ? undefined : latestReading(readout);
+  const ssh = isSshHost(host);
+  const reading = leftOut || !ssh ? undefined : latestReading(readout);
   // Without readings the status, with its reason, takes the place of the values. Beside readings it is the state
   // alone, so the column stays narrow, and the reason and the last reading's time are in its tooltip.
   const wide = !reading && columns[0] === "status";
   // With the status column off: empty cells for a host that never has readings, a dash for a value not read this time.
-  const never = telnet || !!leftOut || readout?.phase === "unsupported";
+  const never = !ssh || !!leftOut || readout?.phase === "unsupported";
   const status = statusLine(t, readout, readAt);
   const word = readout?.phase === "reading" ? t("dashboard.state.reading") : statusParts(t, readout).title;
   const cell = (c: DashboardColumn) => {
     if (c !== "status" && never) return null;
     switch (c) {
       case "status":
-        if (telnet) return <Chip>{t("hosts.telnet")}</Chip>;
+        if (!ssh) return <Chip>{t(isSerialHost(host) ? "hosts.serial" : "hosts.telnet")}</Chip>;
         if (leftOut) return <Chip>{t("dashboard.leftOutBadge")}</Chip>;
         return (
           <span className={s.cellStatus}>
@@ -551,15 +554,11 @@ export const StatsRow = memo(function StatsRow({
   return (
     <div
       {...optionProps(view, host, selected)}
-      className={cx(s.row, s.grid, selected && s.rowSel, (leftOut || telnet) && s.cardLeftOut, readAt && s.staleRow)}
+      className={cx(s.row, s.grid, selected && s.rowSel, (leftOut || !ssh) && s.cardLeftOut, readAt && s.staleRow)}
       style={gridOf(columns)}
     >
       <span className={s.rowName}>
-        {telnet ? (
-          <OsIcon os={null} icon="network" badge={statusColor(undefined, true)} />
-        ) : (
-          <OsIcon os={readout?.os ?? host.os} badge={statusColor(readout, !!leftOut)} />
-        )}
+        <HostIcon host={host} os={readout?.os} badge={statusColor(readout, !!leftOut || !ssh)} />
         <span className={s.name}>{host.name}</span>
         {host.favorite && <Icon name="star" fill className={s.fav} />}
       </span>
@@ -578,7 +577,7 @@ export const StatsRow = memo(function StatsRow({
         <ConnectButton
           id={host.id}
           view={view}
-          shown={!leftOut && !telnet && readout?.phase === "held"}
+          shown={!leftOut && ssh && readout?.phase === "held"}
           className={s.connect}
         />
       </span>

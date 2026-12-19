@@ -1,20 +1,22 @@
+import { hostApi } from "@/features/hosts/hostApi";
 import { launchAction } from "@/features/hosts/launchAction";
 import { useHostsUi } from "@/features/hosts/ui";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
-import { connectHost, connectTarget, connectTelnetHost, connectTelnetTarget } from "@/session/connect";
-import { useVaultData } from "./data";
+import { connectTarget, connectTelnetTarget } from "@/session/connect";
+import { listHosts, useVaultData } from "./data";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
 
 function runLaunch(args: string[]) {
-  const { hosts, telnetHosts } = useVaultData.getState();
-  const action = launchAction(args, hosts, telnetHosts);
+  const { hosts, telnetHosts, serialHosts } = useVaultData.getState();
+  const action = launchAction(args, hosts, telnetHosts, serialHosts);
   switch (action?.kind) {
-    case "host":
-      if (telnetHosts.some((h) => h.id === action.hostId)) connectTelnetHost(action.hostId);
-      else void connectHost(action.hostId);
+    case "host": {
+      const host = listHosts().find((h) => h.id === action.hostId);
+      if (host) void hostApi(host).connect();
       break;
+    }
     case "target":
       void connectTarget(action.target);
       break;

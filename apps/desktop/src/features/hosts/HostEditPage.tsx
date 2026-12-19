@@ -25,6 +25,7 @@ import type { AuthKind, HostInput, HostView, QuickTarget } from "@/ipc/types";
 import { cx } from "@/lib/cx";
 import { ENV_FOCUS_ID, EnvVarsSection } from "./EnvVarsSection";
 import {
+  BasicSection,
   GroupAndTagRows,
   HostEditorFrame,
   HostNotFound,
@@ -34,7 +35,6 @@ import {
   ProxyPicker,
   hostOption,
 } from "./HostEditorParts";
-import { ProtocolRow } from "./ProtocolRow";
 import {
   handleHostSaveError,
   hostDraft,
@@ -256,41 +256,30 @@ export function HostEditPage({
 
   return (
     <HostEditorFrame editor={editor} onKeyDown={onKeyDown} onSave={() => void save()}>
-      <Section title={t("hosts.edit.sec.basic")}>
-        <Group>
-          {!hostId && (
-            <ProtocolRow
-              value="ssh"
-              onChange={(p) =>
-                p === "telnet" &&
-                navigate({
-                  kind: "telnet-edit",
-                  hostId: null,
-                  groupId: form.groupId,
-                  back,
-                  draft: hostDraft(form, "22", form.authKind === "password" ? form.password : ""),
-                })
-              }
+      <BasicSection
+        value="ssh"
+        hostId={hostId}
+        groupId={form.groupId}
+        back={back}
+        draft={() => hostDraft(form, "22", form.authKind === "password" ? form.password : "", draft)}
+      >
+        <NameAndAddressRows idPrefix="host" form={form} errors={errors} patch={patch} />
+        <FormRow label={t("hosts.f.user")} htmlFor="host-username" error={errors.username}>
+          <div>
+            <TextField
+              id="host-username"
+              mono
+              value={form.username}
+              invalid={!!errors.username}
+              onBlur={() => setUserTouched(true)}
+              onChange={(e) => patch({ username: e.target.value }, "username")}
             />
-          )}
-          <NameAndAddressRows idPrefix="host" form={form} errors={errors} patch={patch} />
-          <FormRow label={t("hosts.f.user")} htmlFor="host-username" error={errors.username}>
-            <div>
-              <TextField
-                id="host-username"
-                mono
-                value={form.username}
-                invalid={!!errors.username}
-                onBlur={() => setUserTouched(true)}
-                onChange={(e) => patch({ username: e.target.value }, "username")}
-              />
-              {userTouched && !form.username.trim() && !errors.username && (
-                <WarningText className={s.warn}>{t("hosts.f.userWarn")}</WarningText>
-              )}
-            </div>
-          </FormRow>
-        </Group>
-      </Section>
+            {userTouched && !form.username.trim() && !errors.username && (
+              <WarningText className={s.warn}>{t("hosts.f.userWarn")}</WarningText>
+            )}
+          </div>
+        </FormRow>
+      </BasicSection>
 
       <Section title={t("hosts.edit.sec.auth")}>
         <Group>

@@ -62,7 +62,8 @@ pub struct HostView {
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// Shared by the hosts of every kind: lower comes first, and 0 (no place yet) after every place.
+    /// Shared by the hosts of every kind: lower comes first, and 0 (no place yet) after every
+    /// place.
     pub sort: i64,
     pub jump_host_id: Option<String>,
     /// With a jump host, the jump host's choice applies instead.

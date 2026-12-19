@@ -1,8 +1,9 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from "react";
 import {
   Button,
   EmptyState,
   FormRow,
+  Group,
   HintText,
   Icon,
   IconButton,
@@ -24,10 +25,11 @@ import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
 import { cx } from "@/lib/cx";
 import { formatTarget } from "@/session/quickConnect";
 import { GroupDialog } from "./GroupDialog";
-import { proxyDeleted, type HostEditor, type SharedHostForm } from "./useHostEditor";
+import { ProtocolRow } from "./ProtocolRow";
+import { proxyDeleted, type CommonHostForm, type HostEditor, type SharedHostForm } from "./useHostEditor";
 import s from "./HostEditPage.module.css";
 
-type Patch<Field extends string> = (p: Partial<SharedHostForm>, field?: Field) => void;
+type Patch<Field extends string, Form = SharedHostForm> = (p: Partial<Form>, field?: Field) => void;
 
 /** A saved SSH host in a host picker. */
 export const hostOption = (h: HostView): SelectOption<string> => ({
@@ -58,7 +60,7 @@ export function HostEditorFrame({
   onSave,
   children,
 }: {
-  editor: Pick<HostEditor<SharedHostForm, never>, "form" | "patch" | "saving" | "goBack">;
+  editor: Pick<HostEditor<CommonHostForm, never>, "form" | "patch" | "saving" | "goBack">;
   onKeyDown: (e: KeyboardEvent) => void;
   onSave: () => void;
   children: ReactNode;
@@ -96,6 +98,52 @@ export function HostEditorFrame({
   );
 }
 
+/** The first section, which starts with the protocol while the host is new. */
+export function BasicSection({
+  hostId,
+  children,
+  ...protocol
+}: { hostId: string | null; children: ReactNode } & ComponentProps<typeof ProtocolRow>) {
+  const t = useT();
+  return (
+    <Section title={t("hosts.edit.sec.basic")}>
+      <Group>
+        {!hostId && <ProtocolRow {...protocol} />}
+        {children}
+      </Group>
+    </Section>
+  );
+}
+
+/** `placeholder` is the name the host gets if this stays empty. */
+export function NameRow({
+  id,
+  form,
+  error,
+  placeholder,
+  patch,
+}: {
+  id: string;
+  form: CommonHostForm;
+  error: string | undefined;
+  placeholder: string;
+  patch: Patch<"name", CommonHostForm>;
+}) {
+  const t = useT();
+  return (
+    <FormRow label={t("hosts.f.name")} htmlFor={id} error={error}>
+      <TextField
+        id={id}
+        autoFocus
+        value={form.name}
+        invalid={!!error}
+        placeholder={placeholder || t("hosts.f.namePlaceholder")}
+        onChange={(e) => patch({ name: e.target.value }, "name")}
+      />
+    </FormRow>
+  );
+}
+
 /** The name, address and port rows. Field ids start with `idPrefix`, which focusing a problem relies on. */
 export function NameAndAddressRows({
   idPrefix,
@@ -111,16 +159,13 @@ export function NameAndAddressRows({
   const t = useT();
   return (
     <>
-      <FormRow label={t("hosts.f.name")} htmlFor={`${idPrefix}-name`} error={errors.name}>
-        <TextField
-          id={`${idPrefix}-name`}
-          autoFocus
-          value={form.name}
-          invalid={!!errors.name}
-          placeholder={form.address.trim() || t("hosts.f.namePlaceholder")}
-          onChange={(e) => patch({ name: e.target.value }, "name")}
-        />
-      </FormRow>
+      <NameRow
+        id={`${idPrefix}-name`}
+        form={form}
+        error={errors.name}
+        placeholder={form.address.trim()}
+        patch={patch}
+      />
       <FormRow
         label={t("hosts.f.address")}
         htmlFor={`${idPrefix}-address`}
@@ -217,7 +262,7 @@ export function PasswordRow({
   );
 }
 
-export function GroupAndTagRows({ form, patch }: { form: SharedHostForm; patch: Patch<never> }) {
+export function GroupAndTagRows({ form, patch }: { form: CommonHostForm; patch: Patch<never, CommonHostForm> }) {
   const t = useT();
   const groups = useVaultData((st) => st.groups);
   const tagList = useVaultData((st) => st.tags);
@@ -313,6 +358,19 @@ export function ProxyPicker({
   );
 }
 
+/** The end of a saved host's editor. */
+export function DeleteHostFooter({ onDelete }: { onDelete: () => void }) {
+  const t = useT();
+  return (
+    <div className={s.footer}>
+      <div className={s.spacer} />
+      <LinkButton tone="danger" onClick={onDelete}>
+        {t("hosts.delete")}
+      </LinkButton>
+    </div>
+  );
+}
+
 /** The note and AI notes sections. The AI notes field's id starts with `idPrefix`, which focusing a problem relies on. */
 export function NoteSections({
   idPrefix,
@@ -321,9 +379,9 @@ export function NoteSections({
   patch,
 }: {
   idPrefix: string;
-  form: SharedHostForm;
+  form: CommonHostForm;
   error: string | undefined;
-  patch: Patch<"aiNotes">;
+  patch: Patch<"aiNotes", CommonHostForm>;
 }) {
   const t = useT();
   return (

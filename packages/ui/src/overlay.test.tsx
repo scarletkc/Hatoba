@@ -2,6 +2,7 @@ import { act, StrictMode, useEffect, useRef, useState, type ReactNode } from "re
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ComboField,
   confirm,
   ConfirmHost,
   Dialog,
@@ -967,6 +968,47 @@ describe("stacked modals, confirm displacement, and menu listeners", () => {
     expect(document.body.textContent).toContain("Second?");
     act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     await expect(second).resolves.toBe(false);
+  });
+
+  it("fills a ComboField from its menu, reads the options when it opens, and says when there are none", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const onChange = vi.fn();
+    let ports: string[] = [];
+    function Field() {
+      const [options, setOptions] = useState<string[]>([]);
+      return (
+        <ComboField
+          value="COM3"
+          onChange={onChange}
+          listLabel="Choose Port"
+          emptyLabel="No ports"
+          options={options.map((value) => ({ value, label: value }))}
+          onOpen={async () => setOptions(ports)}
+        />
+      );
+    }
+    const items = () => [...document.querySelectorAll<HTMLButtonElement>("[role=menu] button")];
+    const press = () =>
+      act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Choose Port"]')!.click());
+    try {
+      render(<Field />);
+      await press();
+      expect(items().map((b) => b.textContent)).toEqual(["No ports"]);
+      expect(items()[0].disabled).toBe(true);
+      act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+
+      ports = ["COM3", "COM5"];
+      await act(async () => {
+        document
+          .querySelector("input")!
+          .dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+      });
+      expect(items().map((b) => b.textContent)).toEqual(["COM3", "COM5"]);
+      act(() => items()[1].click());
+      expect(onChange).toHaveBeenCalledExactlyOnceWith("COM5");
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it("keeps Menu window listeners registered across highlight re-renders", () => {

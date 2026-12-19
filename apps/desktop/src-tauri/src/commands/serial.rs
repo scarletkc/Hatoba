@@ -5,8 +5,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 
 use crate::commands::hosts::{
-    MAX_NAME_CHARS, all_names, check_ai_notes, check_group, check_item_size, copy_name,
-    tags_from_input,
+    MAX_NAME_CHARS, all_names, change_vault, check_ai_notes, check_group, check_item_size,
+    copy_name, tags_from_input,
 };
 use crate::convert::{serial_host_view, serial_host_views};
 use crate::device::{self, DeviceEvent};
@@ -14,8 +14,7 @@ use crate::dto::{
     SerialFlowControl, SerialHostInput, SerialHostView, SerialParity, SerialPortView,
 };
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::state::{AppState, blocking};
-use crate::sync;
+use crate::state::AppState;
 use crate::terminal::TermFrame;
 
 const MAX_PORT_CHARS: usize = 255;
@@ -113,25 +112,18 @@ pub async fn serial_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<Seri
 #[tauri::command]
 #[specta::specta]
 pub async fn serial_host_save(app: AppHandle, input: SerialHostInput) -> AppResult<SerialHostView> {
-    blocking(move || {
-        let view = crate::state::state(&app).with_unlocked(|v| {
-            let existing = match &input.id {
-                Some(id) => Some(find(v, id)?),
-                None => None,
-            };
-            let port = checked_serial_port(input.serial_port.as_deref())?;
-            let mut host = serial_host_from_input(&input, existing.as_ref(), v)?;
-            if existing.is_none() {
-                host.sort = v.place_new_host(None)?;
-            }
-            let item = Item::SerialHost(host);
-            check_item_size(v, &item)?;
-            let id = v.put(input.id.as_deref(), item)?;
-            v.set_serial_port(&id, port)?;
-            Ok(serial_host_view(&id, &find(v, &id)?, v))
-        })?;
-        sync::local_change(&app);
-        Ok(view)
+    change_vault(app, move |v| {
+        let existing = input.id.as_deref().map(|id| find(v, id)).transpose()?;
+        let port = checked_serial_port(input.serial_port.as_deref())?;
+        let mut host = serial_host_from_input(&input, existing.as_ref(), v)?;
+        if existing.is_none() {
+            host.sort = v.place_new_host(None)?;
+        }
+        let item = Item::SerialHost(host);
+        check_item_size(v, &item)?;
+        let id = v.put(input.id.as_deref(), item)?;
+        v.set_serial_port(&id, port)?;
+        Ok(serial_host_view(&id, &find(v, &id)?, v))
     })
     .await
 }
@@ -156,30 +148,21 @@ pub async fn serial_host_set_port(
 #[tauri::command]
 #[specta::specta]
 pub async fn serial_host_delete(app: AppHandle, id: String) -> AppResult<()> {
-    blocking(move || {
-        crate::state::state(&app).with_unlocked(|v| Ok(v.delete_serial_host(&id)?))?;
-        sync::local_change(&app);
-        Ok(())
-    })
-    .await
+    change_vault(app, move |v| Ok(v.delete_serial_host(&id)?)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn serial_host_duplicate(app: AppHandle, id: String) -> AppResult<SerialHostView> {
-    blocking(move || {
-        let view = crate::state::state(&app).with_unlocked(|v| {
-            let mut host = find(v, &id)?;
-            host.name = copy_name(&host.name, &all_names(v));
-            host.favorite = false;
-            host.sort = v.place_new_host(Some(&id))?;
-            let port = v.local_state(&id).serial_port;
-            let new_id = v.put(None, Item::SerialHost(host))?;
-            v.set_serial_port(&new_id, port.as_deref())?;
-            Ok(serial_host_view(&new_id, &find(v, &new_id)?, v))
-        })?;
-        sync::local_change(&app);
-        Ok(view)
+    change_vault(app, move |v| {
+        let mut host = find(v, &id)?;
+        let port = v.local_state(&id).serial_port;
+        host.name = copy_name(&host.name, &all_names(v));
+        host.favorite = false;
+        host.sort = v.place_new_host(Some(&id))?;
+        let new_id = v.put(None, Item::SerialHost(host))?;
+        v.set_serial_port(&new_id, port.as_deref())?;
+        Ok(serial_host_view(&new_id, &find(v, &new_id)?, v))
     })
     .await
 }

@@ -8,8 +8,8 @@ use tauri::{AppHandle, State};
 use zeroize::Zeroizing;
 
 use crate::commands::hosts::{
-    MAX_NAME_CHARS, all_names, check_ai_notes, check_group, check_item_size, check_port,
-    checked_name_and_address, copy_name, proxy_from_input, tags_from_input,
+    MAX_NAME_CHARS, all_names, change_vault, check_ai_notes, check_group, check_item_size,
+    check_port, checked_name_and_address, copy_name, proxy_from_input, tags_from_input,
 };
 use crate::commands::proxies::{MAX_CREDENTIAL_BYTES, checked_username};
 use crate::convert::{telnet_host_view, telnet_host_views};
@@ -17,7 +17,6 @@ use crate::device::{self, DeviceEvent};
 use crate::dto::{LocalOpenOptions, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
 use crate::state::{AppState, blocking};
-use crate::sync;
 use crate::terminal::{TermFrame, clamp_size};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -86,23 +85,16 @@ pub async fn telnet_hosts_list(state: State<'_, AppState>) -> AppResult<Vec<Teln
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_host_save(app: AppHandle, input: TelnetHostInput) -> AppResult<TelnetHostView> {
-    blocking(move || {
-        let view = crate::state::state(&app).with_unlocked(|v| {
-            let existing = match &input.id {
-                Some(id) => Some(find(v, id)?),
-                None => None,
-            };
-            let mut host = telnet_host_from_input(&input, existing.as_ref(), v)?;
-            if existing.is_none() {
-                host.sort = v.place_new_host(None)?;
-            }
-            let item = Item::TelnetHost(host);
-            check_item_size(v, &item)?;
-            let id = v.put(input.id.as_deref(), item)?;
-            Ok(telnet_host_view(&id, &find(v, &id)?, v))
-        })?;
-        sync::local_change(&app);
-        Ok(view)
+    change_vault(app, move |v| {
+        let existing = input.id.as_deref().map(|id| find(v, id)).transpose()?;
+        let mut host = telnet_host_from_input(&input, existing.as_ref(), v)?;
+        if existing.is_none() {
+            host.sort = v.place_new_host(None)?;
+        }
+        let item = Item::TelnetHost(host);
+        check_item_size(v, &item)?;
+        let id = v.put(input.id.as_deref(), item)?;
+        Ok(telnet_host_view(&id, &find(v, &id)?, v))
     })
     .await
 }
@@ -110,29 +102,19 @@ pub async fn telnet_host_save(app: AppHandle, input: TelnetHostInput) -> AppResu
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_host_delete(app: AppHandle, id: String) -> AppResult<()> {
-    blocking(move || {
-        crate::state::state(&app).with_unlocked(|v| Ok(v.delete_telnet_host(&id)?))?;
-        sync::local_change(&app);
-        // Its open tabs stay connected, as an SSH host's do.
-        Ok(())
-    })
-    .await
+    change_vault(app, move |v| Ok(v.delete_telnet_host(&id)?)).await
 }
 
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_host_duplicate(app: AppHandle, id: String) -> AppResult<TelnetHostView> {
-    blocking(move || {
-        let view = crate::state::state(&app).with_unlocked(|v| {
-            let mut host = find(v, &id)?;
-            host.name = copy_name(&host.name, &all_names(v));
-            host.favorite = false;
-            host.sort = v.place_new_host(Some(&id))?;
-            let new_id = v.put(None, Item::TelnetHost(host))?;
-            Ok(telnet_host_view(&new_id, &find(v, &new_id)?, v))
-        })?;
-        sync::local_change(&app);
-        Ok(view)
+    change_vault(app, move |v| {
+        let mut host = find(v, &id)?;
+        host.name = copy_name(&host.name, &all_names(v));
+        host.favorite = false;
+        host.sort = v.place_new_host(Some(&id))?;
+        let new_id = v.put(None, Item::TelnetHost(host))?;
+        Ok(telnet_host_view(&new_id, &find(v, &new_id)?, v))
     })
     .await
 }

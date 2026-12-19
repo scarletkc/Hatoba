@@ -14,6 +14,7 @@ export const LOCAL_TARGET = "local";
 
 export function hostRefOf(source: TabSource): HostRef {
   if (source.local) return { host_id: null, target: LOCAL_TARGET };
+  if (source.serial) return { host_id: source.serial.hostId, target: null };
   if (source.telnet)
     return source.telnet.hostId !== null
       ? { host_id: source.telnet.hostId, target: null }

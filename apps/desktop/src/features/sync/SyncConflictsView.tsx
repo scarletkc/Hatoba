@@ -5,12 +5,14 @@ import { errorMessage } from "@/app/errors";
 import { formatRelative, useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { ConflictView } from "@/ipc/types";
+import { SERIAL_ICON, TELNET_ICON } from "@/lib/OsIcon";
 import { refreshSyncStatus, type T } from "./syncUtils";
 import s from "./Sync.module.css";
 
 const TYPE_ICON: Record<ConflictView["item_type"], string> = {
   host: "hard-drives",
-  telnet_host: "network",
+  telnet_host: TELNET_ICON,
+  serial_host: SERIAL_ICON,
   key: "key",
   group: "folder-simple",
   known_host: "fingerprint",
@@ -40,6 +42,9 @@ const MONO_FIELDS = new Set([
   "env",
   "command",
 ]);
+
+/** A serial host's settings whose values the editor names too. */
+const CHOICE_FIELDS: Record<string, string> = { parity: "hosts.f.parity", flow_control: "hosts.f.flowControl" };
 
 const BOOL_FIELDS = new Set(["pinned", "enabled", "always_ask"]);
 
@@ -93,6 +98,7 @@ function ConflictCard({
       return { text: label === key ? v : label, dim: false };
     }
     if (BOOL_FIELDS.has(field) && (v === "true" || v === "false")) return { text: t(`sync.value.${v}`), dim: false };
+    if (v && CHOICE_FIELDS[field]) return { text: t(`${CHOICE_FIELDS[field]}.${v}` as MessageKey), dim: false };
     // A host's jump host: "host:" and its name, or "deleted".
     if (field === "jump_host" && v?.startsWith("host:")) return { text: v.slice("host:".length), dim: false };
     if (field === "jump_host" && v === "deleted") return { text: t("sync.value.jump_host.deleted"), dim: false };
