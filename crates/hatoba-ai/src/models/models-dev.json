@@ -1340,8 +1340,7 @@
           "context": 8192,
           "output": 16384
         },
-        "reasoning": true,
-        "reasoning_options": []
+        "reasoning": false
       },
       "gemini-3.1-pro-preview": {
         "limit": {
@@ -1591,6 +1590,25 @@
           }
         ]
       },
+      "gemini-helium": {
+        "limit": {
+          "context": 1048576,
+          "output": 65536
+        },
+        "reasoning": true,
+        "reasoning_options": [
+          {
+            "type": "effort",
+            "values": [
+              "minimal",
+              "low",
+              "medium",
+              "high",
+              "xhigh"
+            ]
+          }
+        ]
+      },
       "gemini-omni-flash-preview": {
         "limit": {
           "context": 131072,
@@ -1777,7 +1795,7 @@
       "mistral-5-flash": {
         "limit": {
           "context": 1048576,
-          "output": 262144
+          "output": 256000
         },
         "reasoning": true,
         "reasoning_options": [
@@ -1794,7 +1812,7 @@
       "mistral-5-nano": {
         "limit": {
           "context": 1048576,
-          "output": 262144
+          "output": 256000
         },
         "reasoning": true,
         "reasoning_options": [
