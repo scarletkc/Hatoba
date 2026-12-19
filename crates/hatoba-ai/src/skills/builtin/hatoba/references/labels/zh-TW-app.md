@@ -8,7 +8,6 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| Update | 更新 |
 | Menu | 選單 |
 | File | 檔案 |
 | Edit | 編輯 |

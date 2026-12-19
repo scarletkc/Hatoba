@@ -239,7 +239,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | Source Code | 原始碼 |
 | MIT License | MIT 授權條款 |
 | Report a Problem | 回報問題 |
-| Update | 更新 |
 | Enjoying Hatoba? | 喜歡 Hatoba 嗎？ |
 | Star | 點 Star |
 | Update to v{version} | 更新至 v{version} |

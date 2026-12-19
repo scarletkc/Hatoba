@@ -25,7 +25,6 @@ export const AREAS: Area[] = [
     files: {
       "SKILL.md": {
         "Window layout": [
-          "titlebar.update",
           "appMenu.button",
           "appMenu.file",
           "appMenu.edit",
@@ -831,7 +830,6 @@ export const AREAS: Area[] = [
           "settings.about.source",
           "settings.about.license",
           "settings.about.report",
-          "titlebar.update",
           "sidebar.star.title",
           "sidebar.star.star",
           "tray.update",

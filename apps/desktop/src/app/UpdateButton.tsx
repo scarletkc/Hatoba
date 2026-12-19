@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Tooltip } from "@hatoba/ui";
+import { Icon, Tooltip } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { offerInstall, useOfferedUpdate, useUpdateBusy } from "./update";
 import s from "./TitleBar.module.css";
@@ -19,9 +19,9 @@ export function UpdateButton() {
   const label = t("tray.update", { version });
   return (
     <Tooltip label={label}>
-      <Button size="xs" className={s.updateButton} aria-label={label} onClick={() => void offerInstall()}>
-        {t("titlebar.update")}
-      </Button>
+      <button type="button" className={s.updateButton} aria-label={label} onClick={() => void offerInstall()}>
+        <Icon name="download-simple" size={16} />
+      </button>
     </Tooltip>
   );
 }

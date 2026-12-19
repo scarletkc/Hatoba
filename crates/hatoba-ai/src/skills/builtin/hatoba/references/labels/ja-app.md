@@ -8,7 +8,6 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| Update | アップデート |
 | Menu | メニュー |
 | File | ファイル |
 | Edit | 編集 |

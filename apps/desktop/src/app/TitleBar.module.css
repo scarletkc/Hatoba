@@ -68,8 +68,24 @@
   color: var(--fg3);
 }
 
+/* In the accent, since it shows only when there is something new to install. */
 .updateButton {
+  width: 30px;
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   margin-right: var(--space-8);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accenttint);
+  color: var(--accent);
+}
+
+.updateButton:hover {
+  background: var(--accent);
+  color: var(--fg-on-accent);
 }
 
 /* The AI panel toggle. */

@@ -34,7 +34,6 @@ describe("title row Update button", () => {
   it("shows only while a newer release is out", () => {
     expect(button()).toBeNull();
     set({ result: found("0.2.0") });
-    expect(button()?.textContent).toBe("Update");
     expect(button()?.getAttribute("aria-label")).toBe("Update to v0.2.0");
     set({ result: { current_version: "0.2.0", update: null } });
     expect(button()).toBeNull();
