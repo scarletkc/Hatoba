@@ -177,7 +177,12 @@ export function D1Step({
             value={form.databaseId}
             disabled={!verified || form.databases.length === 0}
             placeholder={verified ? t("sync.database.choose") : t("sync.database.pending")}
-            options={form.databases.map((d) => ({ value: d.id, label: d.name, hint: d.region ?? undefined }))}
+            options={form.databases.map((d) => ({
+              value: d.id,
+              label: d.name,
+              hint: d.region ?? undefined,
+              monoHint: true,
+            }))}
             onChange={(id) => void pickDatabase(id)}
           />
         </Field>

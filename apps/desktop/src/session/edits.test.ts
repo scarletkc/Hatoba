@@ -2,22 +2,32 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RemoteEditView } from "@/ipc/types";
 
 const backend = vi.hoisted(() => ({
-  stopped: [] as [string, boolean][],
+  /** The copies that hold a save the server does not have. */
+  changed: new Set<string>(),
   uploads: true,
+  uploaded: [] as string[],
+  stopped: [] as [string, boolean][],
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
-    sftp_edit_changed: async () => false,
+    sftp_edit_changed: async (id: string) => backend.changed.has(id),
+    sftp_edit_upload: async (id: string) => {
+      if (!backend.uploads) throw new Error("Permission denied");
+      backend.uploaded.push(id);
+      backend.changed.delete(id);
+    },
     sftp_edit_stop: async (id: string, upload: boolean) => {
       backend.stopped.push([id, upload]);
-      return !upload || backend.uploads;
+      if (upload && backend.changed.has(id) && !backend.uploads) return false;
+      backend.changed.delete(id);
+      return true;
     },
   },
 }));
 
-const { endAllEdits, useEdits, useUnsentAsk } = await import("./edits");
+const { endAllEdits, settleUnsent, useEdits, useUnsentAsk } = await import("./edits");
 
 const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView => ({
   edit_id,
@@ -31,49 +41,98 @@ const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView =
 
 beforeEach(() => {
   useEdits.setState({ items: {}, deferred: {} });
-  Object.assign(backend, { stopped: [], uploads: true });
+  Object.assign(backend, { changed: new Set(), uploads: true, uploaded: [], stopped: [] });
 });
 
 describe("closing Hatoba while files are edited", () => {
-  const editing = (...edits: RemoteEditView[]) =>
+  /** Their states stay as given, as when the events about them come late. */
+  const editing = (...edits: RemoteEditView[]) => {
     useEdits.setState({ items: Object.fromEntries(edits.map((e) => [e.edit_id, e])) });
+    for (const e of edits) if (e.state !== "saved") backend.changed.add(e.edit_id);
+  };
   const asked = () => vi.waitUntil(() => useUnsentAsk.getState().pending);
 
   it("asks nothing when every save is on the server", async () => {
-    expect(await endAllEdits("update")).toBe(true);
+    expect(await settleUnsent("update")).toBe(true);
     editing(edit("e1", "saved"));
-    expect(await endAllEdits("update")).toBe(true);
+    expect(await settleUnsent("update")).toBe(true);
     expect(useUnsentAsk.getState().pending).toBeNull();
-    expect(backend.stopped).toEqual([["e1", true]]);
   });
 
-  it("asks about a save that did not upload, and ends no editing when that is cancelled", async () => {
+  it("asks about the saves that did not upload, which Cancel leaves as they are", async () => {
     editing(edit("e1", "saved"), edit("e2", "failed"));
-    const ended = endAllEdits("update");
+    const settled = settleUnsent("update");
     const ask = await asked();
     expect(ask).toMatchObject({ closing: "update", canUpload: false, edits: [{ edit_id: "e2" }] });
     ask!.resolve(null);
-    expect(await ended).toBe(false);
-    expect(backend.stopped).toEqual([]);
+    expect(await settled).toBe(false);
+    expect(backend).toMatchObject({ uploaded: [], stopped: [] });
+  });
+
+  it("uploads them and ends no editing, since the update can still fail", async () => {
+    editing(edit("e1", "saved"), edit("e2", "failed"));
+    const settled = settleUnsent("update");
+    (await asked())!.resolve("upload");
+    expect(await settled).toBe(true);
+    expect(backend).toMatchObject({ uploaded: ["e2"], stopped: [] });
   });
 
   it("discards only the saves it asked about", async () => {
     editing(edit("e1", "saved"), edit("e2", "conflict"));
-    const ended = endAllEdits("update");
+    const settled = settleUnsent("update");
     (await asked())!.resolve("discard");
-    expect(await ended).toBe(true);
-    expect(backend.stopped).toEqual([
-      ["e1", true],
-      ["e2", false],
-    ]);
+    expect(await settled).toBe(true);
+    expect(backend).toMatchObject({ uploaded: [], stopped: [["e2", false]] });
   });
 
-  it("keeps Hatoba open while a save can't upload", async () => {
+  it("asks again about a file saved while it asked", async () => {
+    editing(edit("e1", "saved"), edit("e2", "failed"));
+    const settled = settleUnsent("update");
+    const first = await asked();
+    backend.changed.add("e1");
+    first!.resolve("upload");
+    const second = await asked();
+    expect(second!.edits.map((e) => e.edit_id)).toEqual(["e1"]);
+    second!.resolve("discard");
+    expect(await settled).toBe(true);
+    expect(backend).toMatchObject({ uploaded: ["e2"], stopped: [["e1", false]] });
+  });
+
+  it("does not upload again what a running upload sent meanwhile", async () => {
+    editing(edit("e1", "uploading"));
+    const settled = settleUnsent("update");
+    const ask = await asked();
+    backend.changed.delete("e1");
+    ask!.resolve("upload");
+    expect(await settled).toBe(true);
+    expect(backend.uploaded).toEqual([]);
+  });
+
+  it("keeps Hatoba open, and the files edited, while a save can't upload", async () => {
     backend.uploads = false;
     editing(edit("e1", "failed"));
-    const ended = endAllEdits("update");
-    (await asked())!.resolve("upload");
-    expect(await ended).toBe(false);
+    for (const close of [() => settleUnsent("update"), endAllEdits]) {
+      const closing = close();
+      (await asked())!.resolve("upload");
+      expect(await closing).toBe(false);
+    }
+    expect(backend.stopped).toEqual([]);
+  });
+
+  it("ends every edit for quitting, once the saves are settled", async () => {
+    editing(edit("e1", "saved"), edit("e2", "failed"));
+    const ended = endAllEdits();
+    const ask = await asked();
+    expect(ask!.closing).toBe("quit");
+    ask!.resolve("upload");
+    expect(await ended).toBe(true);
+    expect(backend).toMatchObject({
+      uploaded: ["e2"],
+      stopped: [
+        ["e1", true],
+        ["e2", true],
+      ],
+    });
   });
 });
 

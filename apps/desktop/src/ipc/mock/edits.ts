@@ -1,6 +1,7 @@
-import type { HatobaApi } from "../api";
+import { appError, type HatobaApi } from "../api";
 import type { EventMap, RemoteEditState, RemoteEditView } from "../types";
 import type { StartTransfer } from "./sftp";
+import { delay } from "./shared";
 
 type Emit = <K extends keyof EventMap>(event: K, payload: EventMap[K]) => void;
 
@@ -41,18 +42,29 @@ export function createEditsMock(
     emit("sftp://edit", { edit_id: id, edit: null });
   };
 
-  const upload = (id: string, overwrite: boolean) => {
+  const upload = async (id: string, overwrite: boolean) => {
     const edit = edits.get(id);
-    const sid = edit && sessions.get(edit.tab_id);
-    if (!edit || !sid) return;
+    if (!edit) throw appError("not_found", "edit not found");
+    const sid = sessions.get(edit.tab_id);
+    if (!sid) {
+      set(id, "pending");
+      throw appError("ssh", "the tab is not connected", { ssh_kind: "disconnected" });
+    }
     set(id, "uploading");
-    setTimeout(() => {
-      if (!edits.has(id)) return;
-      if (!overwrite && demo === "conflict") return set(id, "conflict");
-      if (demo === "fail") return set(id, "failed", `create ${edit.remote_path}.3f9a1c2e.part: Permission denied`);
-      startTransfer(sid, edit.remote_path, edit.name, 2_400, false);
-      setTimeout(() => set(id, "saved"), 300);
-    }, 400);
+    await delay(400);
+    if (!edits.has(id)) return;
+    if (!overwrite && demo === "conflict") {
+      set(id, "conflict");
+      throw appError("sftp", "the file changed on the server");
+    }
+    if (demo === "fail") {
+      const error = `create ${edit.remote_path}.3f9a1c2e.part: Permission denied`;
+      set(id, "failed", error);
+      throw appError("sftp", error);
+    }
+    startTransfer(sid, edit.remote_path, edit.name, 2_400, false);
+    await delay(300);
+    set(id, "saved");
   };
 
   return {
@@ -72,10 +84,10 @@ export function createEditsMock(
         held: false,
       };
       startTransfer(sessionId, null, name, 2_400, false);
-      await new Promise((r) => setTimeout(r, 300));
+      await delay(300);
       edits.set(id, edit);
       emit("sftp://edit", { edit_id: id, edit });
-      setTimeout(() => upload(id, false), 3500);
+      setTimeout(() => void upload(id, false).catch(() => {}), 3500);
       return edit;
     },
     sftp_edit_reopen: async () => {},
@@ -83,14 +95,17 @@ export function createEditsMock(
       if (sessionId) sessions.set(tabId, sessionId);
       else sessions.delete(tabId);
     },
-    sftp_edit_upload: async (id, overwrite) => upload(id, overwrite),
+    sftp_edit_upload: upload,
     sftp_edit_discard: async (id) => set(id, "saved"),
     sftp_edit_stop: async (id, doUpload) => {
       const edit = edits.get(id);
       if (!edit) return true;
       if (doUpload && edit.state !== "saved") {
-        upload(id, false);
-        if (demo === "conflict" || demo === "fail") return false;
+        const sent = await upload(id, false).then(
+          () => true,
+          () => false,
+        );
+        if (!sent) return false;
       }
       end(id);
       return true;

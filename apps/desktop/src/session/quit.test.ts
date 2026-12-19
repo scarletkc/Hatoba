@@ -1,15 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RemoteEditView } from "@/ipc/types";
 
-const backend = vi.hoisted(() => ({ uploads: true, stopped: [] as string[], quits: 0 }));
+const backend = vi.hoisted(() => ({
+  /** Whether the copy holds a save the server does not have. */
+  changed: false,
+  stopped: [] as string[],
+  quits: 0,
+}));
 
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
-    sftp_edit_changed: async () => false,
+    sftp_edit_changed: async () => backend.changed,
+    sftp_edit_upload: async () => {
+      throw new Error("Permission denied");
+    },
     sftp_edit_stop: async (id: string) => {
+      backend.changed = false;
       backend.stopped.push(id);
-      return backend.uploads;
+      return true;
     },
     app_quit_confirmed: async () => void backend.quits++,
   },
@@ -36,11 +45,16 @@ const aboutWork = () => useQuitAsk.getState().pending;
 const aboutFiles = () => useUnsentAsk.getState().pending;
 const settled = () => new Promise((resolve) => setTimeout(resolve));
 
+function editingUnsent() {
+  useEdits.setState({ items: { e1: UNSENT } });
+  backend.changed = true;
+}
+
 beforeEach(() => {
   stopAsking();
   useApp.setState({ phase: "unlocked" });
   useEdits.setState({ items: {}, deferred: {} });
-  Object.assign(backend, { uploads: true, stopped: [], quits: 0 });
+  Object.assign(backend, { changed: false, stopped: [], quits: 0 });
 });
 
 describe("quitting", () => {
@@ -54,7 +68,7 @@ describe("quitting", () => {
   });
 
   it("asks about the assistant's work, then about the files, and quits after both answers", async () => {
-    useEdits.setState({ items: { e1: UNSENT } });
+    editingUnsent();
     quitHeld(["c1", "c2"]);
     await settled();
     expect(aboutWork()).toEqual({ tray: false, conversations: ["c1", "c2"] });
@@ -71,7 +85,7 @@ describe("quitting", () => {
   });
 
   it("keeps Hatoba open and the files in editing while the assistant's work is asked about", async () => {
-    useEdits.setState({ items: { e1: UNSENT } });
+    editingUnsent();
     quitHeld(["c1"]);
     stopAsking();
     await settled();
@@ -79,9 +93,8 @@ describe("quitting", () => {
   });
 
   it("stays open when the question about the files is cancelled or a save can't upload", async () => {
-    backend.uploads = false;
+    editingUnsent();
     for (const choice of [null, "upload"] as const) {
-      useEdits.setState({ items: { e1: UNSENT } });
       const quitting = quitAnyway();
       (await vi.waitUntil(aboutFiles)).resolve(choice);
       await quitting;

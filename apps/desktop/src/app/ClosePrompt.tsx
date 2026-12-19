@@ -14,11 +14,7 @@ export function ClosePrompt() {
   const ask = useQuitAsk((st) => st.pending);
   useBackendEvent("window://close-prompt", ({ conversations }) => askTrayOrQuit(conversations));
   if (!ask) return null;
-  return ask.tray ? (
-    <TrayDialog conversations={ask.conversations} />
-  ) : (
-    <QuitDialog conversations={ask.conversations} />
-  );
+  return ask.tray ? <TrayDialog conversations={ask.conversations} /> : <QuitDialog conversations={ask.conversations} />;
 }
 
 function TrayDialog({ conversations }: { conversations: string[] }) {

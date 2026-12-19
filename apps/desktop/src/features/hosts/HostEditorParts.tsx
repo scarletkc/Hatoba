@@ -34,6 +34,7 @@ export const hostOption = (h: HostView): SelectOption<string> => ({
   value: h.id,
   label: h.name,
   hint: formatTarget(h),
+  monoHint: true,
 });
 
 export function HostNotFound({ onBack }: { onBack: () => void }) {
@@ -283,7 +284,7 @@ export function ProxyPicker({
   const options: SelectOption<string>[] = [
     { value: "device_default", label: t("hosts.f.proxyDefault"), hint: defaultHint },
     { value: "direct", label: t("hosts.f.proxyDirect") },
-    ...proxies.map((p) => ({ value: `proxy:${p.id}`, label: p.name, hint: proxySummary(p) })),
+    ...proxies.map((p) => ({ value: `proxy:${p.id}`, label: p.name, hint: proxySummary(p), monoHint: true })),
     ...(proxyDeleted(proxies, form) ? [{ value, label: t("hosts.f.proxyDeleted") }] : []),
   ];
   const choose = (v: string) =>

@@ -26,7 +26,7 @@ export function ContextMenuHost({ platform }: { platform: Platform }) {
           entries = [
             {
               label: t("edit.copy"),
-              hint: shortcutLabel(platform, "Ctrl+C", "⌘C"),
+              shortcut: shortcutLabel(platform, "Ctrl+C", "⌘C"),
               onSelect: () => void writeClipboard(text).catch(() => toast(t("clipboard.unavailable"), "error")),
             },
           ];

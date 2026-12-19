@@ -43,10 +43,10 @@ export function quitHeld(conversations: string[]) {
 }
 
 /**
- * Quits whatever the assistant is doing. Saves that did not upload are asked about only now, since the
- * answer ends the editing.
+ * Quits whatever the assistant is doing. Saves that did not upload are asked about last, since that
+ * answer already uploads or discards them.
  */
 export async function quitAnyway() {
   stopAsking();
-  if (await endAllEdits("quit")) await api.app_quit_confirmed();
+  if (await endAllEdits()) await api.app_quit_confirmed();
 }

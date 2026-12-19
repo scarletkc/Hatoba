@@ -60,6 +60,10 @@ a color swatch or a row of a list.
 an empty list. Once a list has rows, they are what people came for, so the New or Add button above
 them and the buttons on the rows are plain.
 
+The code font is for what people type or copy as it stands: commands, addresses, paths, IDs, key
+types. Words, names, counts, sizes and the app's own shortcuts are in the UI font, and only a tooltip
+puts its shortcut in a box.
+
 ## Layout
 
 Space things apart with `gap` and the `--space-*` steps, round corners with the `--radius-*` step for

@@ -13,7 +13,7 @@ Hatoba is a desktop SSH client (Tauri 2, Rust and React). It keeps hosts, SSH ke
 
 ## Window layout
 
-- Title row (top, across the window). From the left, after macOS's window buttons: **Menu** (≡; Windows and Linux), **Hide Sidebar** (**Show Sidebar** while it is hidden), **Back** and **Forward** through the pages and sessions viewed, and the name of the current session. At the right: a blue down arrow once an update is found, the AI button (sparkle), and on Windows and Linux their own minimize, maximize and close buttons. **Menu** has **File**, **Edit**, **View**, **Go** and **Help** (on macOS, the menu bar); see `references/shortcuts.md`.
+- Title row (top, across the window). From the left, after macOS's window buttons: **Menu** (≡; Windows and Linux), **Hide Sidebar** (**Show Sidebar** while it is hidden), **Back** and **Forward** through the pages and sessions viewed, and the name of the current session. At the right: a blue down arrow once an update is ready, the AI button (sparkle), and on Windows and Linux their own minimize, maximize and close buttons. **Menu** has **File**, **Edit**, **View**, **Go** and **Help** (on macOS, the menu bar); see `references/shortcuts.md`.
 - Sidebar (left, below the title row). The pages **Hosts** (which also shows resource usage), **Port Forwarding**, **Keys** and **Snippets**; then the open sessions under **Sessions**, whose + (**New Session**) lists this computer's shells and **Connect to Host**. An SSH session has a status dot (orange connecting, green connected, red failed, grey disconnected), and a host can be open in several; a local terminal shows a terminal icon. × (**Close Session**) or a middle click closes one; drag to reorder. At the bottom: **Cloud Sync**, whose icon shows the sync status, **Lock** and **Settings** (gear). Drag its right edge to resize it (double-click resets) or far left to hide it. A narrow window hides it. While hidden, pointing at **Show Sidebar** previews it over the content, and a click opens it.
 - Pages. Each fills the panel beside the sidebar, as a session does; the host editor and other pages open there too. A card at the lower right may report an update or ask for a GitHub star.
 - Session. A status bar sits above the terminal: connection state, `user@host:port`, the jump host ("via"), latency in ms, and the buttons **Show Resource Usage** (or the resource usage readout once it is on), **Snippets and History**, **Find in Terminal**, **Port Forwarding** (for a host with rules), **SFTP** and **More Actions**. The SFTP file panel opens to the right of the terminal.
@@ -97,7 +97,7 @@ Hatoba is open source: https://github.com/scarletkc/Hatoba (README, docs, releas
 - https://api.github.com/repos/scarletkc/Hatoba/releases/latest (JSON)
 - https://raw.githubusercontent.com/scarletkc/Hatoba/main/README.md
 
-The `main` branch can be ahead of the latest release and of the user's version, so say where a statement comes from. Compare the latest release with {{HATOBA_VERSION}}. If a newer release exists, point to **Check for Updates** in Settings → About, or to the blue down arrow in the title row once it is found; see `references/settings.md`.
+The `main` branch can be ahead of the latest release and of the user's version, so say where a statement comes from. Compare the latest release with {{HATOBA_VERSION}}. If a newer release exists, point to **Check for Updates** in Settings → About, or to the blue down arrow in the title row if it shows; see `references/settings.md`.
 
 ## Not in Hatoba (current version)
 

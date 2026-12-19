@@ -278,8 +278,8 @@ function Choices() {
           onChange={setPick}
           icon="key"
           options={[
-            { value: "ed25519", label: "deploy-ed25519", hint: "ED25519" },
-            { value: "rsa", label: "bastion-rsa", hint: "RSA 4096" },
+            { value: "ed25519", label: "deploy-ed25519", hint: "ED25519", monoHint: true },
+            { value: "rsa", label: "bastion-rsa", hint: "RSA 4096", monoHint: true },
           ]}
         />
         <PopupSelect value="a" onChange={() => {}} disabled options={[{ value: "a", label: "Disabled" }]} />
@@ -326,7 +326,7 @@ function Indicators() {
         <IconButton icon="arrows-clockwise" label="Refresh" spin />
       </Line>
       <Line label="Badge · Tag">
-        <Badge>ED25519</Badge>
+        <Badge>Default</Badge>
         <Tag name="production" />
         <Tag name="staging" />
       </Line>
@@ -525,9 +525,11 @@ function Overlays() {
             onClose={menu.close}
             entries={[
               { kind: "header", label: "Host" },
-              { label: "Connect", icon: "terminal-window", hint: "Enter", onSelect: () => {} },
+              { label: "Connect", icon: "terminal-window", shortcut: "Enter", onSelect: () => {} },
               { label: "Favorite", icon: "star", checked: true, onSelect: () => {} },
-              { label: "Unavailable", icon: "prohibit", disabled: true, onSelect: () => {} },
+              { label: "Import", icon: "download-simple", hint: "~/.ssh/config", monoHint: true, onSelect: () => {} },
+              { label: "Unavailable", icon: "prohibit", shortcut: "Ctrl+U", disabled: true, onSelect: () => {} },
+              { label: "Auto", icon: "lightning", hint: "Needs a judge", disabled: true, onSelect: () => {} },
               { kind: "separator" },
               { label: "Delete…", icon: "trash", danger: true, onSelect: () => {} },
             ]}
