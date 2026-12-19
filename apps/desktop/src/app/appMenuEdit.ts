@@ -14,7 +14,7 @@ export function appEditEntries(target: Element | null, t: (key: MessageKey) => s
   const key = (k: string) => shortcutLabel(platform, `Ctrl+${k}`, `⌘${k}`);
   const redoKey = platform === "windows" ? "Ctrl+Y" : shortcutLabel(platform, "Ctrl+Shift+Z", "⇧⌘Z");
   const denied = () => toast(t("clipboard.unavailable"), "error");
-  const off = (label: string, hint?: string): MenuRow => ({ label, hint, disabled: true, onSelect: () => {} });
+  const off = (label: string, shortcut?: string): MenuRow => ({ label, shortcut, disabled: true, onSelect: () => {} });
   // In the terminal Ctrl+Z and the rest go to the remote shell, so its rows show no keys.
   const history = (field: TextField | null, keys = true): MenuRow[] => {
     const editable = field !== null && !field.readOnly && !field.disabled;
@@ -25,8 +25,13 @@ export function appEditEntries(target: Element | null, t: (key: MessageKey) => s
     // The page keeps one history for all its fields, as Ctrl+Z does.
     const can = (command: "undo" | "redo") => editable && document.queryCommandEnabled(command);
     return [
-      { label: t("appMenu.undo"), hint: keys ? key("Z") : undefined, disabled: !can("undo"), onSelect: run("undo") },
-      { label: t("appMenu.redo"), hint: keys ? redoKey : undefined, disabled: !can("redo"), onSelect: run("redo") },
+      {
+        label: t("appMenu.undo"),
+        shortcut: keys ? key("Z") : undefined,
+        disabled: !can("undo"),
+        onSelect: run("undo"),
+      },
+      { label: t("appMenu.redo"), shortcut: keys ? redoKey : undefined, disabled: !can("redo"), onSelect: run("redo") },
       { kind: "separator" },
     ];
   };
@@ -42,13 +47,13 @@ export function appEditEntries(target: Element | null, t: (key: MessageKey) => s
       off(t("edit.cut")),
       {
         label: t("edit.copy"),
-        hint: termKey("C"),
+        shortcut: termKey("C"),
         disabled: !session.term.hasSelection(),
         onSelect: () => void session.copySelection(true).then(() => session.focus()),
       },
       {
         label: t("edit.paste"),
-        hint: termKey("V"),
+        shortcut: termKey("V"),
         disabled: !connected,
         onSelect: () => void session.pasteFromClipboard(),
       },
@@ -72,7 +77,7 @@ export function appEditEntries(target: Element | null, t: (key: MessageKey) => s
     off(t("edit.cut"), key("X")),
     {
       label: t("edit.copy"),
-      hint: key("C"),
+      shortcut: key("C"),
       disabled: !text.trim(),
       onSelect: () => void writeClipboard(text).catch(denied),
     },

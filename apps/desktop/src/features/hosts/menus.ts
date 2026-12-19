@@ -41,7 +41,7 @@ export function buildHostStatsEntries(host: AnyHostView, ctx: HostMenuContext): 
           {
             label: ctx.t("hosts.menu.details"),
             icon: "chart-line",
-            hint: ctx.t("hosts.menu.detailsKey"),
+            shortcut: ctx.t("hosts.menu.detailsKey"),
             onSelect: () => ctx.onDetails(host.id),
           },
         ]

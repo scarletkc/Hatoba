@@ -38,7 +38,10 @@ type MenuItem = {
   /** The color of a dot before the label, such as a tag's. */
   dot?: string;
   checked?: boolean;
+  /** A value that goes with the label, such as a path or an address. Keys go in `shortcut`. */
   hint?: string;
+  /** The keys that do the same. */
+  shortcut?: string;
   danger?: boolean;
   disabled?: boolean;
   keepOpen?: boolean;
@@ -602,6 +605,7 @@ function MenuRowView({
       )}
       <span className={o.menuLabel}>{e.label}</span>
       {e.hint && <span className={o.menuHint}>{e.hint}</span>}
+      {e.shortcut && <kbd className={o.menuShortcut}>{e.shortcut}</kbd>}
     </button>
   );
 }

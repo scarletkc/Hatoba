@@ -524,9 +524,10 @@ function Overlays() {
             onClose={menu.close}
             entries={[
               { kind: "header", label: "Host" },
-              { label: "Connect", icon: "terminal-window", hint: "Enter", onSelect: () => {} },
+              { label: "Connect", icon: "terminal-window", shortcut: "Enter", onSelect: () => {} },
               { label: "Favorite", icon: "star", checked: true, onSelect: () => {} },
-              { label: "Unavailable", icon: "prohibit", disabled: true, onSelect: () => {} },
+              { label: "Import", icon: "download-simple", hint: "~/.ssh/config", onSelect: () => {} },
+              { label: "Unavailable", icon: "prohibit", shortcut: "Ctrl+U", disabled: true, onSelect: () => {} },
               { kind: "separator" },
               { label: "Delete…", icon: "trash", danger: true, onSelect: () => {} },
             ]}
