@@ -846,8 +846,6 @@ export function Modal({
       const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
-      // A dialog that took this one's place already has the focus on its default.
-      if (modalPortals.some(({ el }) => el.contains(document.activeElement))) return;
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
     };

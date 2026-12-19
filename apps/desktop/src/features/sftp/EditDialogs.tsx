@@ -123,7 +123,7 @@ function UnsentDialog({
             <>
               <FooterSpacer />
               {/* Without a focus of its own, the dialog would start on Discard. */}
-              <Button autoFocus={!canUpload} onClick={() => onChoose(null)}>
+              <Button variant={canUpload ? "default" : "primary"} autoFocus={!canUpload} onClick={() => onChoose(null)}>
                 {t("btn.cancel")}
               </Button>
             </>

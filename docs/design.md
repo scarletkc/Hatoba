@@ -58,7 +58,8 @@ a color swatch or a row of a list.
 
 `primary` marks the one thing a screen is for, such as confirming a dialog or adding the first item to
 an empty list. Once a list has rows, they are what people came for, so the New or Add button above
-them and the buttons on the rows are plain.
+them and the buttons on the rows are plain. In a question that starts on Cancel, so that Enter loses
+nothing, Cancel is the `primary`.
 
 The code font is for what people type or copy as it stands: commands, addresses, paths, IDs, key
 types. Words, names, counts, sizes and the app's own shortcuts are in the UI font, and only a tooltip
