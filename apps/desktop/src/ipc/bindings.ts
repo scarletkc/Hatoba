@@ -18,6 +18,8 @@ export const commands = {
 	windowFloating: () => __TAURI_INVOKE<boolean>("window_floating"),
 	windowHideToTray: () => __TAURI_INVOKE<void>("window_hide_to_tray"),
 	appQuit: () => __TAURI_INVOKE<void>("app_quit"),
+	/**  The user has answered what a `QuitEvent` asks about. */
+	appQuitConfirmed: () => __TAURI_INVOKE<void>("app_quit_confirmed"),
 	appMenuSet: (menu: AppMenuInput) => __TAURI_INVOKE<void>("app_menu_set", { menu }),
 	traySetMenu: (menu: TrayMenuInput) => __TAURI_INVOKE<void>("tray_set_menu", { menu }),
 	/**  The WebView sends one only while the window is not focused. */
@@ -271,7 +273,6 @@ export const commands = {
 	/**  Whether an edited file's copy holds a save the server does not have, also one not noticed yet. */
 	sftpEditChanged: (editId: string) => __TAURI_INVOKE<boolean>("sftp_edit_changed", { editId }),
 	sftpEditList: () => __TAURI_INVOKE<RemoteEditView[]>("sftp_edit_list"),
-	sftpEditQuit: () => __TAURI_INVOKE<void>("sftp_edit_quit"),
 	syncStatus: () => __TAURI_INVOKE<SyncStatus>("sync_status"),
 	syncTest: (config: SyncConfigInput) => __TAURI_INVOKE<SyncTestResult>("sync_test", { config }),
 	syncConfigure: (config: SyncConfigInput, password: string) => __TAURI_INVOKE<null>("sync_configure", { config, password }),
@@ -520,9 +521,9 @@ export const events = {
 	appMenuAction: makeEvent<AppMenuEvent>("app-menu://action"),
 	appLaunch: makeEvent<LaunchEvent>("app://launch"),
 	appNotificationClick: makeEvent<NotificationTarget>("app://notification-click"),
+	appQuit: makeEvent<QuitEvent>("app://quit"),
 	cliActivity: makeEvent<CliActivityEvent>("cli://activity"),
 	sftpEdit: makeEvent<RemoteEditEvent>("sftp://edit"),
-	sftpQuit: makeEvent<RemoteEditQuitEvent>("sftp://quit"),
 	sshAuthBanner: makeEvent<AuthBanner>("ssh://auth-banner"),
 	sshAuthPrompt: makeEvent<AuthPrompt>("ssh://auth-prompt"),
 	sshAuthPromptClosed: makeEvent<AuthPromptClosed>("ssh://auth-prompt-closed"),
@@ -1381,7 +1382,10 @@ export type CliCommandView = {
 export type CloseAction = "ask" | "tray" | "quit";
 
 /**  The close button asks whether to hide the window to the tray or quit. */
-export type ClosePromptEvent = null;
+export type ClosePromptEvent = {
+	/**  The conversations with unfinished work, which quitting would interrupt. */
+	conversations: string[],
+};
 
 export type CloudflareAccount = {
 	id: string,
@@ -2344,6 +2348,15 @@ export type QuickTarget = {
 	username: string,
 };
 
+/**
+ *  Hatoba was asked to quit and stays open: the WebView asks about the assistant's unfinished work
+ *  and about edited files whose saves did not upload, then quits with `app_quit_confirmed`.
+ */
+export type QuitEvent = {
+	/**  The conversations with unfinished work. Empty when only edited files keep Hatoba open. */
+	conversations: string[],
+};
+
 export type ReduceMotion = "system" | "on" | "off";
 
 /**  `edit` is `None` once editing has ended and the copy is gone. */
@@ -2351,12 +2364,6 @@ export type RemoteEditEvent = {
 	edit_id: string,
 	edit: RemoteEditView | null,
 };
-
-/**
- *  Hatoba is quitting with files being edited: the WebView asks about saves that did not upload,
- *  then quits with `sftp_edit_quit`.
- */
-export type RemoteEditQuitEvent = null;
 
 export type RemoteEditState = 
 /**  The server has the copy's content. */

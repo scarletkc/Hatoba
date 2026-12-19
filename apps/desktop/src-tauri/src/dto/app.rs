@@ -49,7 +49,19 @@ pub struct WindowChromeEvent {
 /// The close button asks whether to hide the window to the tray or quit.
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "window://close-prompt")]
-pub struct ClosePromptEvent;
+pub struct ClosePromptEvent {
+    /// The conversations with unfinished work, which quitting would interrupt.
+    pub conversations: Vec<String>,
+}
+
+/// Hatoba was asked to quit and stays open: the WebView asks about the assistant's unfinished work
+/// and about edited files whose saves did not upload, then quits with `app_quit_confirmed`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Type, tauri_specta::Event)]
+#[tauri_specta(event_name = "app://quit")]
+pub struct QuitEvent {
+    /// The conversations with unfinished work. Empty when only edited files keep Hatoba open.
+    pub conversations: Vec<String>,
+}
 
 #[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
 #[tauri_specta(event_name = "tray://update")]

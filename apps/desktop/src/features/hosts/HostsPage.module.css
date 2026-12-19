@@ -150,7 +150,8 @@
   font-size: var(--text-sm);
 }
 
-.toggle:hover {
+.toggle:hover,
+.toggle[aria-expanded="true"] {
   background: var(--fill2);
 }
 
@@ -164,7 +165,8 @@
   color: var(--accent);
 }
 
-.toggleOn:hover {
+.toggleOn:hover,
+.toggleOn[aria-expanded="true"] {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 

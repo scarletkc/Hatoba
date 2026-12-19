@@ -580,13 +580,6 @@ pub fn sftp_edit_list(state: State<'_, AppState>) -> Vec<RemoteEditView> {
     state.edits.list()
 }
 
-#[tauri::command]
-#[specta::specta]
-pub fn sftp_edit_quit(app: AppHandle, state: State<'_, AppState>) {
-    state.edits.allow_quit();
-    app.exit(0);
-}
-
 fn editor(vault: &hatoba_core::vault::Vault) -> Option<String> {
     crate::prefs::read(vault).ok()?.sftp_editor
 }

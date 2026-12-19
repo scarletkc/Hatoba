@@ -324,6 +324,12 @@ export function conversationActivity(st: Pick<AiState, "slots">, conversationId:
   return "idle";
 }
 
+/** Unset for a new conversation until its first message is stored, and for one that nothing here has loaded. */
+export function conversationTitle(st: Pick<AiState, "slots" | "history">, conversationId: string): string | undefined {
+  const slot = Object.values(st.slots).find((s) => s.conversationId === conversationId);
+  return (slot?.conversation ?? st.history?.find((c) => c.id === conversationId))?.title;
+}
+
 /** A turn or a compaction finishes where it started. */
 export function offersHomeConversation(slot: Slot | undefined, home: Slot | undefined): boolean {
   if (slot && (slot.conversationId || slot.entries.length > 0 || slot.turn || slot.compacting)) return false;

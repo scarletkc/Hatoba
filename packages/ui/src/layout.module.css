@@ -398,6 +398,11 @@
   line-height: 1.5;
 }
 
+.calloutText {
+  flex: 1;
+  min-width: 0;
+}
+
 .calloutTitle {
   font-weight: 600;
 }
