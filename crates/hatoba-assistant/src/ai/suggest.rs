@@ -101,7 +101,9 @@ impl AiManager {
 /// cache the conversation's requests wrote; the instruction asks for text only. The model
 /// writes as the user here, so the label in capitals sets this request apart from the
 /// conversation's. The instruction stands where the user's next message would, so it says who
-/// sends it and where the reply goes, as a side question's does. A model asked to reply with
+/// sends it and where the reply goes, as a side question's does. Models differ in how long they
+/// think about it, and a lower thinking level would miss the cache, so it asks in words for a
+/// quick answer. A model asked to reply with
 /// nothing may write a note instead, such as "(No suggestion)", in any language: empty tags
 /// are something to write, and whatever is outside the tags is dropped.
 pub(super) const SUGGEST_INSTRUCTION: &str = "[SUGGESTION MODE: write what the user would type \
@@ -113,7 +115,8 @@ pub(super) const SUGGEST_INSTRUCTION: &str = "[SUGGESTION MODE: write what the u
      Write the message the user is most likely to send you next in this conversation, as they \
      would type it: in their language, tone and wording, in one short line. Base it on what they \
      asked for and on your last reply, such as the next step of their task, their answer to a \
-     question you asked, or the option they would pick.\n\n\
+     question you asked, or the option they would pick. It is a simple guess, so make it \
+     quickly, without long reasoning.\n\n\
      Reply with the message alone between <suggestion> and </suggestion>, without quotes. If \
      you can't tell what they would send, reply with <suggestion></suggestion>.";
 
