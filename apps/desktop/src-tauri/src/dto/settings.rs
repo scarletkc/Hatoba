@@ -138,6 +138,9 @@ pub struct LocalPrefs {
     /// A system notification when a conversation finishes a turn or waits for approval
     /// while the window is not focused.
     pub ai_notifications: bool,
+    /// After a reply, the conversation's model suggests the user's next message in the empty
+    /// input box. Off by default: each suggestion is one more request to the provider.
+    pub ai_prompt_suggestions: bool,
     pub ai_panel_open: bool,
     /// The AI panel's width in CSS pixels.
     pub ai_panel_width: u32,
@@ -195,6 +198,7 @@ impl Default for LocalPrefs {
             ai_permission_mode: AiPermissionMode::Manual,
             ai_bypass_confirmed: false,
             ai_notifications: true,
+            ai_prompt_suggestions: false,
             ai_panel_open: false,
             ai_panel_width: 380,
             sidebar_width: 200,

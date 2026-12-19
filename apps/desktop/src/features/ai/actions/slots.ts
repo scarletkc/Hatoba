@@ -35,12 +35,14 @@ import { focusInput, toggleAiPanel } from "./panel";
 import { giveBackQueued } from "./queued";
 import { lastChange, noteChange, rooms, runners } from "./runner";
 import { stopSideQuestion } from "./sideQuestions";
+import { dismissSuggestion } from "./suggestions";
 
 let backgroundSeq = 0;
 
 function release(slotId: string) {
   noteChange(slotId);
   stopSideQuestion(slotId);
+  dismissSuggestion(slotId);
   if (slotWorking(slotId)) {
     toBackground(slotId);
   } else {
@@ -105,6 +107,7 @@ export function stopSlot(slotId: string) {
   if (runner) runner.abandon();
   else if (remoteRunning && conversationId) void api.ai_stop(conversationId).catch(() => {});
   stopSideQuestion(slotId);
+  dismissSuggestion(slotId);
   giveBackQueued(slotId);
 }
 
@@ -344,6 +347,7 @@ export function resetForLock() {
           remoteRunning: false,
           compacting: false,
           side: null,
+          suggestion: null,
           loading: !!s.conversationId,
         },
       ]),

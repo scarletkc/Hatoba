@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Badge,
   Button,
   Group,
   HintText,
@@ -792,6 +793,21 @@ function DeviceSection({ judge }: { judge: boolean | null }) {
               { value: "bypass", label: t("aiSettings.mode.bypass") },
             ]}
             onChange={(mode) => void chooseMode(mode)}
+          />
+        </SettingRow>
+        <SettingRow
+          label={
+            <span className={s.labelLine}>
+              {t("aiSettings.suggest")}
+              <Badge>{t("aiSettings.experimental")}</Badge>
+            </span>
+          }
+          hint={t("aiSettings.suggest.hint")}
+        >
+          <Switch
+            label={t("aiSettings.suggest")}
+            checked={prefs.ai_prompt_suggestions}
+            onChange={(ai_prompt_suggestions) => setPrefs({ ai_prompt_suggestions })}
           />
         </SettingRow>
         <SavedApprovals />
