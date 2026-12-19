@@ -28,7 +28,6 @@
 
 .size {
   margin-left: auto;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--fg2);
   font-variant-numeric: tabular-nums;

@@ -596,7 +596,6 @@ const ModelPicker = memo(function ModelPicker({
         list.push({
           label: m.name || m.id,
           hint: m.context_window ? formatTokens(m.context_window) : undefined,
-          monoHint: true,
           checked,
           onSelect: () => setSlotModel(slotId, ref),
         });

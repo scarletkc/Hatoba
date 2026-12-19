@@ -36,7 +36,6 @@
   gap: var(--space-6);
   margin-left: auto;
   padding-top: 1px;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }

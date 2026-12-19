@@ -182,8 +182,8 @@
   flex: none;
   min-width: 36px;
   text-align: right;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   color: var(--fg2);
 }
 
