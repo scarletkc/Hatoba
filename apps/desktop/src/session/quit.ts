@@ -52,10 +52,10 @@ export async function quitAnyway() {
 }
 
 /**
- * Before an update installs, which closes Hatoba too. False calls the update off, also while the user is
- * asked about quitting: that is what they asked for last.
+ * Before an update installs, which closes Hatoba too. False calls the update off, also while a question
+ * names the assistant's work, which installing would interrupt before the user answers.
  */
 export async function settleForUpdate(): Promise<boolean> {
-  const quitting = () => useQuitAsk.getState().pending?.tray === false;
-  return !quitting() && (await settleUnsent("update")) && !quitting();
+  const asking = () => !!useQuitAsk.getState().pending?.conversations.length;
+  return !asking() && (await settleUnsent("update")) && !asking();
 }

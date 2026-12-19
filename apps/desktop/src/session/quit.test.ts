@@ -117,15 +117,18 @@ describe("quitting", () => {
 });
 
 describe("an update that is ready to install", () => {
-  it("is called off while the user is asked about quitting, with no question of its own on top", async () => {
+  it.each([
+    ["quitting", quitHeld],
+    ["the close button", askTrayOrQuit],
+  ])("is called off while the question of %s names unfinished work, with none of its own on top", async (_, ask) => {
     editingUnsent();
-    quitHeld(["c1"]);
+    ask(["c1"]);
     expect(await settleForUpdate()).toBe(false);
-    expect(aboutWork()).toEqual({ tray: false, conversations: ["c1"] });
+    expect(aboutWork()?.conversations).toEqual(["c1"]);
     expect(aboutFiles()).toBeNull();
   });
 
-  it("is called off when that question opens while its files are settled", async () => {
+  it("is called off when such a question opens while its files are settled", async () => {
     editingUnsent();
     const updating = settleForUpdate();
     (await vi.waitUntil(aboutFiles)).resolve("discard");
@@ -133,8 +136,8 @@ describe("an update that is ready to install", () => {
     expect(await updating).toBe(false);
   });
 
-  it("goes on behind the close button's question, which may only be to hide the window", async () => {
-    askTrayOrQuit(["c1"]);
+  it("goes on behind the close button's question when nothing is unfinished", async () => {
+    askTrayOrQuit([]);
     expect(await settleForUpdate()).toBe(true);
   });
 });
