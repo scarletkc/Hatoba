@@ -311,36 +311,32 @@
   font-weight: 500;
 }
 
-.mode:hover {
-  background: var(--fill);
-}
-
-/* Its menu is open. */
+.mode:hover,
 .mode[aria-expanded="true"] {
   background: var(--fill);
   color: var(--fg);
 }
 
-.modeBypass,
-.modeBypass:hover {
+.modeBypass {
   background: color-mix(in srgb, var(--orange) 15%, transparent);
   color: var(--orange);
 }
 
+.modeBypass:hover,
 .modeBypass[aria-expanded="true"] {
   background: color-mix(in srgb, var(--orange) 24%, transparent);
   color: var(--orange);
 }
 
 /* Auto, tinted apart from bypass's orange. */
-.modeAuto,
-.modeAuto:hover {
+.modeAuto {
   background: var(--accenttint);
   color: var(--accent);
 }
 
+.modeAuto:hover,
 .modeAuto[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--accenttint));
   color: var(--accent);
 }
 
@@ -360,7 +356,7 @@
 
 .side:hover:not(:disabled) {
   background: var(--fill);
-  color: var(--accent);
+  color: var(--fg);
 }
 
 .side:disabled {
