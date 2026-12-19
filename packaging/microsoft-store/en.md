@@ -6,7 +6,7 @@ Open-source SSH client with an AI assistant beside every terminal, an SFTP file 
 
 ## Description
 
-Hatoba keeps your servers, SSH keys, and terminal sessions in one window. Connect over SSH or Telnet, manage files over SFTP beside the terminal, forward ports, and see the CPU, memory, and disk usage of all your Linux servers without installing anything on them.
+Hatoba keeps your servers, SSH keys, and terminal sessions in one window. Connect over SSH, Telnet, or a serial port, manage files over SFTP beside the terminal, forward ports, and see the CPU, memory, and disk usage of all your Linux servers without installing anything on them.
 
 When something goes wrong, describe it to the AI assistant in the panel next to your terminal. It reads the screen, runs commands, and reads and edits files on the host to find the cause and fix it. You choose what it may do without asking: approve each command, edit it before it runs, or let Auto mode approve the safe ones. Every file it edits shows a diff that you can revert. The assistant’s replies come from generative AI models. To report an inappropriate reply, choose Report a Problem in Settings → About.
 
@@ -21,7 +21,7 @@ Hatoba is free and open source under the MIT license. Its interface is in Englis
 3. A diff you can revert for every file the assistant edits
 4. Skills and MCP servers for the assistant
 5. Models through OpenAI-compatible and Anthropic APIs, including local ones, or a ChatGPT plan
-6. SSH and Telnet hosts with groups, tags, favorites, and fuzzy search
+6. SSH, Telnet, and serial hosts with groups, tags, favorites, and fuzzy search
 7. Import hosts from ~/.ssh/config and other SSH clients
 8. Jump hosts through ProxyJump, and SOCKS5 or HTTP proxies
 9. CPU, memory, disk, and network usage of all your Linux servers, with nothing to install on them
