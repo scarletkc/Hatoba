@@ -12,6 +12,7 @@ const { UpdateDialog, confirmInstall } = await import("./UpdateDialog");
 const { useTabs } = await import("./tabs");
 const { ConfirmHost } = await import("@hatoba/ui");
 const { blankSlot, useAi } = await import("@/features/ai/store");
+const { newSideQuestion } = await import("@/features/ai/side");
 const { newTurn } = await import("@/features/ai/turn");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -101,12 +102,18 @@ describe("UpdateDialog", () => {
     useAi.setState({ slots: { home: blankSlot() } });
     expect(await confirmInstall("0.2.0")).toBe(true);
 
-    useAi.setState({ slots: { home: { ...blankSlot(), turn: newTurn() } } });
-    let answer: Promise<boolean>;
-    act(() => void (answer = confirmInstall("0.2.0")));
-    expect(dialog()?.textContent).toContain("The AI assistant hasn’t finished and will stop.");
-    act(() => button("Cancel")!.click());
-    expect(await answer!).toBe(false);
+    const side = newSideQuestion(1, "c1", "why?", "why?");
+    for (const working of [{ turn: newTurn() }, { compacting: true }, { side }]) {
+      useAi.setState({ slots: { home: { ...blankSlot(), ...working } } });
+      let answer: Promise<boolean>;
+      act(() => void (answer = confirmInstall("0.2.0")));
+      expect(dialog()?.textContent).toContain("The AI assistant hasn’t finished and will stop.");
+      act(() => button("Cancel")!.click());
+      expect(await answer!).toBe(false);
+    }
+
+    useAi.setState({ slots: { home: { ...blankSlot(), side: { ...side, phase: "done" } } } });
+    expect(await confirmInstall("0.2.0")).toBe(true);
   });
 
   it("keeps the focus when another try starts", () => {
