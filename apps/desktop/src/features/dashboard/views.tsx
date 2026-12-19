@@ -463,6 +463,7 @@ export function StatsHead({
           small
           icon="columns"
           label={t("dashboard.columns")}
+          active={columnsOpen}
           aria-haspopup="menu"
           aria-expanded={columnsOpen}
           onClick={(e) => onColumns(e.currentTarget)}

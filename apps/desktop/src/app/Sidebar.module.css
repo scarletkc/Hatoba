@@ -101,7 +101,7 @@
   flex: none;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-4);
   padding: 6px 10px 8px 8px;
   border-top: 0.5px solid transparent;
   transition: border-color var(--motion-fade) var(--ease-out);
@@ -111,18 +111,14 @@
   border-top-color: var(--frame-line, var(--line2));
 }
 
-/* Little padding at its right: at the narrowest width its label has little room before Lock. */
+/* Little padding at its right: full-width Japanese, as on macOS and Linux, just fits before Lock at the
+   narrowest width. */
 .sync {
   flex: 1;
   height: 28px;
-  padding-right: 4px;
+  padding-right: 2px;
   color: var(--fg);
   font-size: var(--text-md);
-}
-
-.appButtons {
-  flex: none;
-  display: flex;
 }
 
 /* Over the content panel's edge, with the AI panel's look. */
