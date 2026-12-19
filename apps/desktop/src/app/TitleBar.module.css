@@ -43,6 +43,11 @@
   background: var(--fill);
 }
 
+/* Only a menu's button: the sidebar's toggle carries aria-expanded too, and shows no state. */
+.navButton[aria-haspopup="menu"][aria-expanded="true"] {
+  background: var(--fill2);
+}
+
 .navButton:disabled {
   opacity: 0.35;
 }
