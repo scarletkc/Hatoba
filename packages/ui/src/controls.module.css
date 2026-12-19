@@ -487,12 +487,15 @@
 .popupHint {
   flex: 0 4 auto;
   min-width: 0;
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--fg2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.popupHintMono {
+  font-family: var(--font-mono);
 }
 
 /* A disclosure's caret turns as it opens (DisclosureCaret), and what it shows drops into place. */
@@ -582,7 +585,6 @@
   padding: 0 6px;
   border-radius: var(--radius-xs);
   background: var(--fill);
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
   color: var(--fg2);
   white-space: nowrap;

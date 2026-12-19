@@ -145,7 +145,12 @@ export function buildNewMenuEntries(t: Translator, onNewHost: () => void, onNewG
 
 export function buildImportMenuEntries(t: Translator, onImport: (source: ImportSource) => void): MenuEntry[] {
   return [
-    { label: t("hosts.import.sshConfig"), hint: "~/.ssh/config", onSelect: () => onImport("ssh_config") },
+    {
+      label: t("hosts.import.sshConfig"),
+      hint: "~/.ssh/config",
+      monoHint: true,
+      onSelect: () => onImport("ssh_config"),
+    },
     { kind: "separator" },
     ...Object.entries(IMPORT_APPS).map(([source, app]) => ({
       label: app,
