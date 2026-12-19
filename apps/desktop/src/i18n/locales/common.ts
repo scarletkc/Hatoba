@@ -742,7 +742,7 @@ export default defineMessages({
     "tray.open": "開啟 Hatoba",
     "tray.lock": "鎖定",
     "tray.quit": "結束 Hatoba",
-    "tray.update": "更新到 v{version}",
+    "tray.update": "更新至 v{version}",
     "titlebar.update": "更新",
 
     "appMenu.button": "選單",

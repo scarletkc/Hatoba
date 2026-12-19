@@ -4,7 +4,7 @@ import { translate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { useApp } from "./store";
-import { offerInstall, useOfferedUpdate, useUpdate } from "./update";
+import { offerInstall, useOfferedUpdate } from "./update";
 
 export function ClosePrompt() {
   const t = useT();
@@ -54,7 +54,6 @@ export function useTrayMenu() {
   const locale = useT().locale;
   const unlocked = useApp((st) => st.phase === "unlocked");
   const version = useOfferedUpdate()?.version ?? null;
-  const installing = useUpdate((st) => st.install !== null);
   useEffect(() => {
     const label = (key: "tray.open" | "tray.lock" | "tray.quit") => translate(locale, key);
     api
@@ -64,7 +63,7 @@ export function useTrayMenu() {
         quit: label("tray.quit"),
         can_lock: unlocked,
         update: version && translate(locale, "tray.update", { version }),
-        can_update: unlocked && !installing,
+        can_update: unlocked,
         forwards: translate(locale, "terminal.fwd"),
         copy_address: translate(locale, "hosts.menu.copyAddress"),
         stop_forward: translate(locale, "terminal.fwd.stop"),
@@ -72,8 +71,8 @@ export function useTrayMenu() {
         socks_proxy: translate(locale, "terminal.fwd.socks"),
       })
       .catch(() => {});
-  }, [locale, unlocked, version, installing]);
+  }, [locale, unlocked, version]);
 
   // The backend has already brought the window back.
-  useBackendEvent("tray://update", offerInstall);
+  useBackendEvent("tray://update", () => void offerInstall());
 }

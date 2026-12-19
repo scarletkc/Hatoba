@@ -46,17 +46,15 @@ describe("title row Update button", () => {
     set({ install: { kind: "downloading", downloaded: 1, total: 2 } });
     expect(button()).toBeNull();
     set({ install: null });
-    expect(button()?.disabled).toBe(false);
+    expect(button()).not.toBeNull();
   });
 
-  it("stays, disabled, while the release is checked for again or installs", () => {
+  it("stays while the release is checked for again", () => {
     set({ result: found("0.2.0") });
     set({ checking: true });
-    expect(button()?.disabled).toBe(true);
-    set({ checking: false, install: { kind: "installing" } });
-    expect(button()?.disabled).toBe(true);
-    set({ install: null });
-    expect(button()?.disabled).toBe(false);
+    expect(button()).not.toBeNull();
+    set({ checking: false, install: { kind: "starting" } });
+    expect(button()).not.toBeNull();
   });
 
   it("waits again for the download of an even newer release", () => {
@@ -67,9 +65,8 @@ describe("title row Update button", () => {
     expect(button()?.getAttribute("aria-label")).toBe("Update to v0.3.0");
   });
 
-  it("opens About, which shows how the install goes", () => {
+  it("opens About for a copy that a package manager updates", () => {
     const { info, phase } = useApp.getState();
-    // A package manager's copy, for which About is all there is to open.
     useApp.setState({ phase: "unlocked", settingsOpen: false, info: { ...info, package_manager: "scoop" } });
     set({ result: found("0.2.0") });
     act(() => button()!.click());

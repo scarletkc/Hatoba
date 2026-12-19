@@ -16,6 +16,7 @@ const backend = vi.hoisted(() => ({
   canInstallOnQuit: true,
   manager: null as PackageManager | null,
   settingsOpen: false,
+  confirms: true,
   confirmed: [] as string[],
 }));
 
@@ -37,8 +38,11 @@ vi.mock("@/ipc/api", async (importActual) => ({
   },
 }));
 
-vi.mock("@/features/settings/AboutPane", () => ({
-  confirmInstall: async (_: unknown, update: AvailableUpdate) => void backend.confirmed.push(update.version),
+vi.mock("./UpdateDialog", () => ({
+  confirmInstall: async (version: string) => {
+    backend.confirmed.push(version);
+    return backend.confirms;
+  },
 }));
 
 vi.mock("./store", () => {
@@ -100,11 +104,12 @@ beforeEach(() => {
   backend.canInstallOnQuit = true;
   backend.manager = null;
   backend.settingsOpen = false;
+  backend.confirms = true;
   backend.confirmed = [];
 });
 
 describe("update check", () => {
-  it("records a newer release, which lights the Settings button's dot", async () => {
+  it("records a newer release, which the title row offers", async () => {
     const update = await load();
     backend.answer = async () => found("0.2.0");
     await update.useUpdate.getState().check();
@@ -112,7 +117,7 @@ describe("update check", () => {
     expect(offered(update)).toEqual(found("0.2.0").update);
   });
 
-  it("does not light the dot when no release is newer", async () => {
+  it("offers nothing when no release is newer", async () => {
     const update = await load();
     await update.useUpdate.getState().check();
     expect(update.useUpdate.getState().result).toEqual(found(null));
@@ -149,50 +154,134 @@ describe("update check", () => {
   });
 });
 
+/** Lets the steps of an install that wait for each other run. */
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
 describe("update install", () => {
-  it("follows the download until the app closes for the installer", async () => {
-    const { useUpdate } = await load();
+  async function checked(version = "0.2.0") {
+    const update = await load();
+    backend.answer = async () => found(version);
+    await update.useUpdate.getState().check();
+    return update;
+  }
+
+  it("downloads first, then installs until the app closes for the installer", async () => {
+    const { useUpdate, offerInstall } = await checked();
     let report!: (p: UpdateProgress) => void;
-    backend.install = (onProgress) => {
+    let finish!: () => void;
+    backend.download = (onProgress) => {
       report = onProgress;
-      return new Promise(() => {});
+      return new Promise((resolve) => (finish = resolve));
     };
-    void useUpdate.getState().installUpdate();
-    expect(useUpdate.getState().install).toEqual({ kind: "starting" });
+    void offerInstall();
+    await settled();
+    expect(backend.confirmed).toEqual(["0.2.0"]);
+    expect(useUpdate.getState()).toMatchObject({
+      asked: { version: "0.2.0", error: null },
+      install: { kind: "starting" },
+    });
     report({ kind: "downloading", downloaded: 1024, total: 4096 });
     expect(useUpdate.getState().install).toEqual({ kind: "downloading", downloaded: 1024, total: 4096 });
-    report({ kind: "installing" });
+    expect(backend.installs).toBe(0);
+    finish();
+    await settled();
     expect(useUpdate.getState().install).toEqual({ kind: "installing" });
 
-    void useUpdate.getState().installUpdate();
+    // From the tray, which the dialog doesn't cover.
+    await offerInstall();
+    expect(backend.confirmed).toHaveLength(1);
     expect(backend.installs).toBe(1);
   });
 
-  it("records why an install failed and allows another try", async () => {
-    const { useUpdate } = await load();
-    backend.install = () => Promise.reject(badSignature);
-    await useUpdate.getState().installUpdate();
-    expect(useUpdate.getState()).toMatchObject({ install: null, installError: badSignature });
-
-    backend.install = () => Promise.reject(offline);
-    await useUpdate.getState().installUpdate();
-    expect(useUpdate.getState().installError).toEqual(offline);
-    expect(backend.installs).toBe(2);
+  it("does nothing unless the user confirms", async () => {
+    const { useUpdate, offerInstall } = await checked();
+    backend.confirms = false;
+    await offerInstall();
+    expect(backend.downloads).toBe(0);
+    expect(useUpdate.getState().asked).toBeNull();
   });
 
-  it("clears the install error when the next check starts", async () => {
-    const { useUpdate } = await load();
-    backend.install = () => Promise.reject(offline);
-    await useUpdate.getState().installUpdate();
-    const next = useUpdate.getState().check();
-    expect(useUpdate.getState().installError).toBeNull();
-    await next;
+  it("leaves a package manager's copy to About", async () => {
+    const { offerInstall } = await checked();
+    backend.manager = "scoop";
+    await offerInstall();
+    expect(backend.settingsOpen).toBe(true);
+    expect(backend.confirmed).toEqual([]);
+  });
+
+  it("says why an install failed, through later checks, and tries again", async () => {
+    const { useUpdate } = await checked();
+    backend.download = () => Promise.reject(offline);
+    await useUpdate.getState().installUpdate("0.2.0");
+    expect(useUpdate.getState()).toMatchObject({ install: null, asked: { version: "0.2.0", error: offline } });
+    await useUpdate.getState().check();
+    expect(useUpdate.getState().asked?.error).toEqual(offline);
+
+    backend.download = async () => {};
+    backend.install = () => Promise.reject(badSignature);
+    await useUpdate.getState().installUpdate("0.2.0");
+    expect(useUpdate.getState()).toMatchObject({ install: null, asked: { version: "0.2.0", error: badSignature } });
+    expect(backend.installs).toBe(1);
+    useUpdate.getState().cancelInstall();
+    expect(useUpdate.getState().asked).toBeNull();
+  });
+
+  it("installs nothing once it is canceled, and the next try joins the download", async () => {
+    const { useUpdate } = await checked();
+    let finish!: () => void;
+    backend.download = () => new Promise((resolve) => (finish = resolve));
+    const first = useUpdate.getState().installUpdate("0.2.0");
+    await settled();
+    useUpdate.getState().cancelInstall();
+    expect(useUpdate.getState()).toMatchObject({ asked: null, install: { kind: "starting" } });
+
+    void useUpdate.getState().installUpdate("0.2.0");
+    await settled();
+    expect(backend.downloads).toBe(1);
+    finish();
+    await first;
+    await settled();
+    expect(backend.installs).toBe(1);
+
+    const other = await checked();
+    const canceled = other.useUpdate.getState().installUpdate("0.2.0");
+    await settled();
+    other.useUpdate.getState().cancelInstall();
+    finish();
+    await canceled;
+    await settled();
+    expect(backend.installs).toBe(1);
+  });
+
+  it("can't be canceled once the backend installs, even while that downloads again", async () => {
+    const { useUpdate } = await checked();
+    backend.install = (onProgress) => {
+      onProgress({ kind: "downloading", downloaded: 0, total: 4096 });
+      return new Promise(() => {});
+    };
+    void useUpdate.getState().installUpdate("0.2.0");
+    await settled();
+    expect(useUpdate.getState().install?.kind).toBe("downloading");
+    useUpdate.getState().cancelInstall();
+    expect(useUpdate.getState().asked).toMatchObject({ version: "0.2.0", handedOver: true });
+  });
+
+  it("joins the download in the background", async () => {
+    backend.autoCheck = true;
+    backend.autoInstall = true;
+    let finish!: () => void;
+    backend.download = () => new Promise((resolve) => (finish = resolve));
+    const { useUpdate } = await checked();
+    void useUpdate.getState().installUpdate("0.2.0");
+    await settled();
+    finish();
+    await settled();
+    expect(backend.downloads).toBe(1);
+    expect(backend.installs).toBe(1);
   });
 });
 
 describe("download to install on quit", () => {
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
-
   async function check(version: string | null = "0.2.0") {
     const { useUpdate } = await load();
     backend.answer = async () => found(version);
@@ -241,7 +330,7 @@ describe("download to install on quit", () => {
     vi.spyOn(console, "warn").mockImplementationOnce(() => {});
     backend.download = () => Promise.reject(offline);
     const useUpdate = await check();
-    expect(useUpdate.getState()).toMatchObject({ install: null, installError: null, error: null, waiting: null });
+    expect(useUpdate.getState()).toMatchObject({ install: null, asked: null, error: null, waiting: null });
 
     backend.download = async () => {};
     await useUpdate.getState().check();
@@ -285,64 +374,48 @@ describe("download to install on quit", () => {
   });
 });
 
-describe("install again after an install on quit failed", () => {
-  const settled = () => new Promise((resolve) => setTimeout(resolve));
-
-  it("installs what a check has found", async () => {
-    const { useUpdate, retryInstall } = await load();
-    backend.answer = async () => found("0.2.0");
-    await useUpdate.getState().check();
-    await retryInstall();
-    await settled();
-    expect(backend.settingsOpen).toBe(true);
-    expect(backend.confirmed).toEqual(["0.2.0"]);
-    expect(backend.calls).toBe(1);
-  });
-
-  it("waits for the first check and the download that follows it", async () => {
-    backend.autoCheck = true;
-    backend.autoInstall = true;
-    const { useUpdate, retryInstall } = await load();
+describe("install again after an install failed while Hatoba was closed", () => {
+  it("waits for the first check and installs what it finds", async () => {
+    const { useUpdate, offerInstall } = await load();
     let answer!: (v: UpdateCheck) => void;
     backend.answer = () => new Promise((resolve) => (answer = resolve));
-    let finish!: () => void;
-    backend.download = () => new Promise((resolve) => (finish = resolve));
     void useUpdate.getState().check();
-    const retry = retryInstall();
-    answer(found("0.2.0"));
+    void offerInstall("0.2.0");
     await settled();
-    expect(backend.downloads).toBe(1);
-    expect(backend.confirmed).toEqual([]);
-    finish();
-    await retry;
+    expect(useUpdate.getState().asked).toEqual({ version: "0.2.0", error: null });
+    answer(found("0.3.0"));
     await settled();
-    expect(useUpdate.getState().install).toBeNull();
-    expect(backend.confirmed).toEqual(["0.2.0"]);
+    expect(useUpdate.getState().asked).toMatchObject({ version: "0.3.0", error: null });
     expect(backend.calls).toBe(1);
+    expect(backend.installs).toBe(1);
   });
 
-  it.each([
-    ["the check fails", () => Promise.reject(offline)],
-    ["nothing is newer any more", async () => found(null)],
-  ])("leaves it to About when %s", async (_, answer) => {
-    const { retryInstall } = await load();
-    backend.answer = answer;
-    await retryInstall();
-    await settled();
+  it("says that the check failed", async () => {
+    const { useUpdate, offerInstall } = await load();
+    backend.answer = () => Promise.reject(offline);
+    await offerInstall("0.2.0");
+    expect(useUpdate.getState().asked).toEqual({ version: "0.2.0", error: offline });
+    expect(backend.installs).toBe(0);
+  });
+
+  it("leaves it to About when nothing is newer any more", async () => {
+    const { useUpdate, offerInstall } = await load();
+    await offerInstall("0.2.0");
+    expect(useUpdate.getState().asked).toBeNull();
     expect(backend.settingsOpen).toBe(true);
-    expect(backend.confirmed).toEqual([]);
+    expect(backend.downloads).toBe(0);
   });
 
-  it("installs nothing once Settings is closed", async () => {
-    const { retryInstall } = await load();
+  it("stops once it is canceled", async () => {
+    const { useUpdate, offerInstall } = await load();
     let answer!: (v: UpdateCheck) => void;
     backend.answer = () => new Promise((resolve) => (answer = resolve));
-    const retry = retryInstall();
-    backend.settingsOpen = false;
+    const retry = offerInstall("0.2.0");
+    await settled();
+    useUpdate.getState().cancelInstall();
     answer(found("0.2.0"));
     await retry;
-    await settled();
-    expect(backend.confirmed).toEqual([]);
+    expect(backend.downloads).toBe(0);
   });
 });
 
@@ -442,8 +515,10 @@ describe("startAutoCheck", () => {
     const { startAutoCheck, useUpdate } = await load();
     startAutoCheck();
     await pass(0);
-    void useUpdate.getState().installUpdate();
+    backend.answer = async () => found("0.2.0");
+    await useUpdate.getState().check();
+    void useUpdate.getState().installUpdate("0.2.0");
     await pass(48 * HOUR);
-    expect(backend.calls).toBe(1);
+    expect(backend.calls).toBe(2);
   });
 });

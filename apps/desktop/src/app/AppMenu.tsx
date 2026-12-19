@@ -83,7 +83,7 @@ export function AppMenuButton() {
       label: t("appMenu.help"),
       entries: [
         offered
-          ? item("update", t("tray.update", { version: offered.version }), undefined, busy)
+          ? item("update", t("tray.update", { version: offered.version }))
           : item("check_updates", t("settings.about.check"), undefined, busy),
         item("report", t("settings.about.report")),
         SEPARATOR,

@@ -102,27 +102,11 @@ describe("AboutPane", () => {
     expect(autoSwitch(host)).not.toBeNull();
   });
 
-  it("moves the update progress bar with translateX for determinate downloads and leaves indeterminate animated by CSS", () => {
+  it("says that a download runs, whose progress the update dialog shows once asked for", () => {
     const host = open(null);
-
-    act(() => useUpdate.setState({ install: { kind: "starting" } }));
-    let bar = host.querySelector<HTMLElement>('[role="progressbar"]');
-    let fill = bar?.firstElementChild as HTMLElement | null;
-    expect(bar?.getAttribute("aria-valuenow")).toBeNull();
-    expect(fill?.style.transform).toBe("");
-    expect(fill?.style.width).toBe("");
-
     act(() => useUpdate.setState({ install: { kind: "downloading", downloaded: 40, total: 100 } }));
-    bar = host.querySelector<HTMLElement>('[role="progressbar"]');
-    fill = bar?.firstElementChild as HTMLElement | null;
-    expect(bar?.getAttribute("aria-valuenow")).toBe("40");
-    expect(fill?.style.transform).toBe("translateX(-60%)");
-    expect(fill?.style.width).toBe("");
-
-    act(() => useUpdate.setState({ install: { kind: "installing" } }));
-    bar = host.querySelector<HTMLElement>('[role="progressbar"]');
-    fill = bar?.firstElementChild as HTMLElement | null;
-    expect(bar?.getAttribute("aria-valuenow")).toBe("100");
-    expect(fill?.style.transform).toBe("translateX(0%)");
+    expect(host.textContent).toContain(t("settings.about.downloadStarting"));
+    expect(host.querySelector('[role="progressbar"]')).toBeNull();
+    expect(buttons(host)).toContain(t("settings.about.install"));
   });
 });

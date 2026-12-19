@@ -226,6 +226,9 @@ The labels that these files name in English, as the interface shows them in Simp
 | Check for Updates | 检查更新 |
 | Download and Install | 下载并安装 |
 | Install and Restart | 安装并重启 |
+| Updating to v{version} | 正在更新到 v{version} |
+| Cancel | 取消 |
+| Retry | 重试 |
 | View on GitHub | 在 GitHub 上查看 |
 | Automatically check for updates | 自动检查更新 |
 | Automatically install updates | 自动安装更新 |
@@ -307,8 +310,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | Couldn’t check for updates. Try again later. | 检查更新失败，请稍后再试。 |
 | Couldn’t install the update. Try again later. | 无法安装更新，请稍后再试。 |
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | 下载的更新没有 Hatoba 的有效签名，已拒绝安装。 |
+| Couldn’t update to v{version} | 未能更新到 v{version} |
 | Check for Updates | 检查更新 |
-| Download and Install | 下载并安装 |
+| Install and Restart | 安装并重启 |
+| Retry | 重试 |
 | View on GitHub | 在 GitHub 上查看 |
 
 ### Still not solved

@@ -226,6 +226,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Check for Updates | 檢查更新 |
 | Download and Install | 下載並安裝 |
 | Install and Restart | 安裝並重新啟動 |
+| Updating to v{version} | 正在更新至 v{version} |
+| Cancel | 取消 |
+| Retry | 重試 |
 | View on GitHub | 在 GitHub 上檢視 |
 | Automatically check for updates | 自動檢查更新 |
 | Automatically install updates | 自動安裝更新 |
@@ -239,7 +242,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Update | 更新 |
 | Enjoying Hatoba? | 喜歡 Hatoba 嗎？ |
 | Star | 點 Star |
-| Update to v{version} | 更新到 v{version} |
+| Update to v{version} | 更新至 v{version} |
 | Menu | 選單 |
 | Help | 輔助說明 |
 | Hatoba v{version} is available. | 新版本 v{version} 可供下載。 |
@@ -307,8 +310,10 @@ The labels that these files name in English, as the interface shows them in Trad
 | Couldn’t check for updates. Try again later. | 檢查更新失敗，請稍後再試。 |
 | Couldn’t install the update. Try again later. | 無法安裝更新，請稍後再試。 |
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | 下載的更新沒有 Hatoba 的有效簽章，已拒絕安裝。 |
+| Couldn’t update to v{version} | 未能更新至 v{version} |
 | Check for Updates | 檢查更新 |
-| Download and Install | 下載並安裝 |
+| Install and Restart | 安裝並重新啟動 |
+| Retry | 重試 |
 | View on GitHub | 在 GitHub 上檢視 |
 
 ### Still not solved

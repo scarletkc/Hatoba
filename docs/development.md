@@ -153,7 +153,7 @@ The tests in `apps/desktop/src-tauri/src/update.rs` run the updater against a mo
 
 5. Open **Hatoba Update Test** and create a vault. It finds the newer version and downloads it, and **Settings → About** says that the version installs when you quit. Then test either way to install it:
    - Quit from the tray menu. No window shows, and the next launch is the newer version.
-   - Choose **Install and Restart**. Hatoba closes, the installer shows its progress, and the new version opens.
+   - Choose **Install and Restart**. Hatoba closes, the installer runs without a window, and the new version opens.
 6. Uninstall **Hatoba Update Test** in the Windows settings, delete `%LOCALAPPDATA%\app.hatoba.updatetest`, and delete the throwaway key.
 
 On Linux, build with `--bundles deb,appimage` and copy the packages out of `target/release/bundle/deb` and `target/release/bundle/appimage`. Install the older deb package or run the older AppImage, then pass the newer package of the same kind to `serve-update.mjs`, which serves it under the key that kind of build looks for in `latest.json`. The deb package doesn't install on quit: choose **Download and Install** in **Settings → About**. Afterwards, remove the deb package with `sudo apt remove hatoba-update-test`, and delete `~/.local/share/app.hatoba.updatetest`, `~/.cache/app.hatoba.updatetest`, and the throwaway key.

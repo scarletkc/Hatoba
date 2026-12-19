@@ -55,9 +55,7 @@ describe("menuBar", () => {
     const found = actions({ ...UNLOCKED, update: "0.9.0" });
     expect(found.map((e) => e.action)).not.toContain("check_updates");
     expect(found.find((e) => e.action === "update")).toMatchObject({ label: "Update to v0.9.0", enabled: true });
-    expect(actions({ ...UNLOCKED, update: "0.9.0", busy: true }).find((e) => e.action === "update")?.enabled).toBe(
-      false,
-    );
+    expect(actions({ ...UNLOCKED, busy: true }).find((e) => e.action === "check_updates")?.enabled).toBe(false);
   });
 
   it("leaves on while locked only what works there", () => {

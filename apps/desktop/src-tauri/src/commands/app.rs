@@ -36,12 +36,13 @@ pub async fn update_check(app: AppHandle, state: State<'_, AppState>) -> AppResu
     update::check(&app, &state.updates).await
 }
 
-/// Keeps the download until the user quits, which installs it while `auto_update_install` is on.
-/// Returns at once when the update is downloaded already.
+/// Keeps the download for `update_install`, and for when the user quits, which installs it while
+/// `auto_update_install` is on. Returns at once when the update is downloaded already. Refused when
+/// a package manager installed Hatoba.
 #[tauri::command]
 #[specta::specta]
 pub async fn update_download(app: AppHandle, progress: Channel<UpdateProgress>) -> AppResult<()> {
-    update::download_for_quit(&app, &progress).await
+    update::download_ahead(&app, &progress).await
 }
 
 /// Hatoba closes, which ends every SSH session, and the installer starts the new version. Refused
@@ -60,8 +61,8 @@ pub async fn update_take_upgrade(app: AppHandle) -> AppResult<Option<UpgradeNoti
     update::take_upgrade(&app).await
 }
 
-/// The version that was to install when the user quit, while an older one still runs. Once per try:
-/// later calls get `None` until a quit tries again.
+/// The version that was to install after Hatoba last closed, while an older one still runs. Once
+/// per try: later calls get `None` until Hatoba tries again.
 #[tauri::command]
 #[specta::specta]
 pub async fn update_take_failed(app: AppHandle) -> AppResult<Option<String>> {

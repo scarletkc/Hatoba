@@ -355,7 +355,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Previous Session | 上一個工作階段 |
 | Help | 輔助說明 |
 | Check for Updates | 檢查更新 |
-| Update to v{version} | 更新到 v{version} |
+| Update to v{version} | 更新至 v{version} |
 | Report a Problem | 回報問題 |
 | About Hatoba | 關於 Hatoba |
 | Window | 視窗 |

@@ -226,6 +226,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Check for Updates | アップデートを確認 |
 | Download and Install | ダウンロードしてインストール |
 | Install and Restart | インストールして再起動 |
+| Updating to v{version} | v{version} にアップデートしています |
+| Cancel | キャンセル |
+| Retry | 再試行 |
 | View on GitHub | GitHub で見る |
 | Automatically check for updates | アップデートを自動で確認 |
 | Automatically install updates | アップデートを自動でインストール |
@@ -307,8 +310,10 @@ The labels that these files name in English, as the interface shows them in Japa
 | Couldn’t check for updates. Try again later. | アップデートを確認できませんでした。しばらくしてからもう一度お試しください。 |
 | Couldn’t install the update. Try again later. | アップデートをインストールできませんでした。しばらくしてからもう一度お試しください。 |
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | ダウンロードしたアップデートに Hatoba の有効な署名がないため、インストールしませんでした。 |
+| Couldn’t update to v{version} | v{version} にアップデートできませんでした |
 | Check for Updates | アップデートを確認 |
-| Download and Install | ダウンロードしてインストール |
+| Install and Restart | インストールして再起動 |
+| Retry | 再試行 |
 | View on GitHub | GitHub で見る |
 
 ### Still not solved

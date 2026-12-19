@@ -71,7 +71,7 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
           SEPARATOR,
           action("settings", t("sidebar.settings")),
           st.update
-            ? action("update", t("tray.update", { version: st.update }), st.unlocked && !st.busy)
+            ? action("update", t("tray.update", { version: st.update }), st.unlocked)
             : action("check_updates", t("settings.about.check"), st.unlocked && !st.busy),
           action("lock", t("sidebar.lock")),
           SEPARATOR,

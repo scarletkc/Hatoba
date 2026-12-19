@@ -27,7 +27,7 @@ export function runAppMenuAction(action: AppMenuAction) {
       void useUpdate.getState().check();
       break;
     case "update":
-      offerInstall();
+      void offerInstall();
       break;
   }
 }

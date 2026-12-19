@@ -12,15 +12,14 @@ export function UpdateButton() {
   const t = useT();
   const version = useOfferedUpdate()?.version ?? null;
   const busy = useUpdateBusy();
-  // Not before the download in the background is through. Once here, it stays while the daily check
-  // runs or the update installs.
+  // Not before the download in the background is through. Once here, it stays while the daily check runs.
   const [ready, setReady] = useState<string | null>(null);
   if (version !== null && !busy && ready !== version) setReady(version);
   if (version === null || ready !== version) return null;
   const label = t("tray.update", { version });
   return (
     <Tooltip label={label}>
-      <Button size="xs" className={s.updateButton} aria-label={label} disabled={busy} onClick={offerInstall}>
+      <Button size="xs" className={s.updateButton} aria-label={label} onClick={() => void offerInstall()}>
         {t("titlebar.update")}
       </Button>
     </Tooltip>

@@ -5,7 +5,7 @@ import type { UpgradeNotice } from "@/ipc/types";
 interface UpgradeNoticeState {
   /** Undefined until the backend has answered. */
   notice: UpgradeNotice | null | undefined;
-  /** The version that was to install on quit but didn't. Undefined until the backend has answered. */
+  /** The version that was to install but didn't. Undefined until the backend has answered. */
   failed: string | null | undefined;
   /** The backend gives each answer once, so ask only where the cards can show. */
   load(): Promise<void>;

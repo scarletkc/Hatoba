@@ -1,10 +1,10 @@
 import { Button } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { CornerCard } from "./CornerCard";
-import { retryInstall } from "./update";
+import { offerInstall } from "./update";
 import { useUpgradeNotice } from "./upgrade";
 
-/** Says that an install on quit failed, which nothing else can: Hatoba was closed when it did. */
+/** Says that an install failed, which nothing else can: Hatoba was closed when it did. */
 export function UpdateFailedCard({ version }: { version: string }) {
   const t = useT();
   const { closeFailed } = useUpgradeNotice.getState();
@@ -20,7 +20,7 @@ export function UpdateFailedCard({ version }: { version: string }) {
           variant="primary"
           onClick={() => {
             closeFailed();
-            void retryInstall();
+            void offerInstall(version);
           }}
         >
           {t("settings.about.install.confirm")}

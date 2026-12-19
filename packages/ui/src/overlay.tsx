@@ -995,6 +995,7 @@ export function Dialog({
   onClose,
   children,
   width,
+  closeOnBackdrop,
   whileLocked,
 }: {
   title: string;
@@ -1005,11 +1006,12 @@ export function Dialog({
   onClose?: () => void;
   children?: ReactNode;
   width?: number;
+  closeOnBackdrop?: boolean;
   /** Also shows over the lock screen: only for a dialog that shows nothing the lock protects. */
   whileLocked?: boolean;
 }) {
   return (
-    <Modal onClose={onClose} center whileLocked={whileLocked}>
+    <Modal onClose={onClose} center closeOnBackdrop={closeOnBackdrop} whileLocked={whileLocked}>
       <div role="alertdialog" aria-modal className={o.dialog} style={width ? { width } : undefined}>
         <div className={o.dialogHead}>
           {icon && <Icon name={icon} size={20} color={iconColor ?? "var(--accent)"} />}

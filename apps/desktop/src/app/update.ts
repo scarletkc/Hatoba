@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { useApp } from "./store";
@@ -9,6 +8,8 @@ const RECHECK_MS = 24 * 60 * 60 * 1000;
 /** How often the automatic check looks at the clock, so a failed check is tried again this soon. */
 const TICK_MS = 60 * 60 * 1000;
 
+export type Install = UpdateProgress | { kind: "starting" };
+
 interface UpdateState {
   checking: boolean;
   /** The last check that succeeded. A later failure keeps it, so the title row's Update button stays. */
@@ -16,13 +17,20 @@ interface UpdateState {
   checkedAt: number | null;
   error: AppError | null;
   /** A download for later counts too. */
-  install: UpdateProgress | { kind: "starting" } | null;
-  installError: AppError | null;
+  install: Install | null;
+  /**
+   * The install the user started. The update dialog shows it until they cancel it or close its error.
+   * Once `handedOver`, the backend installs it whatever happens here, even when it has to download it again.
+   */
+  asked: { version: string; error: AppError | null; handedOver?: boolean } | null;
   /** The version that is downloaded and installs when the user quits. */
   waiting: string | null;
   /** A call while a check is running joins that check. */
   check(): Promise<void>;
-  installUpdate(): Promise<void>;
+  /** Installs the newest release. `version` is what the dialog names until a check has found it. */
+  installUpdate(version: string): Promise<void>;
+  /** A download goes on, for the next try. */
+  cancelInstall(): void;
   /**
    * Downloads the release a check found, unless the user installs updates by hand. Nobody asked for
    * this download, so a failure only leaves the button to install it; the next check tries again.
@@ -37,6 +45,23 @@ export function installsOnQuit({ info, prefs }: { info: AppInfo; prefs: LocalPre
 
 let running: Promise<void> | null = null;
 let downloading: Promise<void> | null = null;
+/** Counts what the user starts and cancels, so an install that was called off stops before the installer. */
+let attempts = 0;
+
+/** A call while a download runs joins it. */
+function download(version: string): Promise<void> {
+  downloading ??= (async () => {
+    useUpdate.setState({ install: { kind: "starting" } });
+    try {
+      await api.update_download((install) => useUpdate.setState({ install }));
+      useUpdate.setState({ waiting: version });
+    } finally {
+      useUpdate.setState({ install: null });
+      downloading = null;
+    }
+  })();
+  return downloading;
+}
 
 export const useUpdate = create<UpdateState>((set, get) => ({
   checking: false,
@@ -44,11 +69,11 @@ export const useUpdate = create<UpdateState>((set, get) => ({
   checkedAt: null,
   error: null,
   install: null,
-  installError: null,
+  asked: null,
   waiting: null,
   check: () => {
     running ??= (async () => {
-      set({ checking: true, error: null, installError: null });
+      set({ checking: true, error: null });
       try {
         // The backend may have dropped a download that this answer replaces, so it's asked again.
         set({ result: await api.update_check(), checkedAt: Date.now(), waiting: null });
@@ -58,72 +83,81 @@ export const useUpdate = create<UpdateState>((set, get) => ({
         set({ checking: false });
         running = null;
       }
-      if (!get().error) downloading = get().downloadForQuit();
+      if (!get().error) void get().downloadForQuit();
     })();
     return running;
   },
-  installUpdate: async () => {
-    if (get().install || get().checking) return;
-    set({ install: { kind: "starting" }, installError: null });
+  installUpdate: async (version) => {
+    const { asked, checking, result } = get();
+    if (asked && !asked.error) return;
+    const attempt = ++attempts;
+    const calledOff = () => attempt !== attempts;
+    set({ asked: { version, error: null } });
     try {
-      await api.update_install((install) => set({ install }));
+      // Soon after a launch the first check may still run, or have failed.
+      if (checking || !result?.update) await get().check();
+      if (calledOff()) return;
+      const update = get().result?.update;
+      if (!update) {
+        const { error } = get();
+        if (error) throw error;
+        // The release was withdrawn.
+        set({ asked: null });
+        return useApp.getState().openSettings(true, "about");
+      }
+      version = update.version;
+      set({ asked: { version, error: null } });
+      await download(version);
+      if (calledOff()) return;
+      set({ asked: { version, error: null, handedOver: true }, install: { kind: "installing" } });
+      try {
+        await api.update_install((install) => set({ install }));
+      } finally {
+        set({ install: null });
+      }
+      set({ asked: null });
     } catch (e) {
-      set({ installError: toAppError(e) });
-    } finally {
-      set({ install: null });
+      if (calledOff()) console.warn("update not downloaded", e);
+      else set({ asked: { version, error: toAppError(e) } });
     }
+  },
+  cancelInstall: () => {
+    if (get().asked?.handedOver) return;
+    attempts++;
+    set({ asked: null });
   },
   downloadForQuit: async () => {
     const { result, checking, install, waiting } = get();
     const version = result?.update?.version;
     // A check that is running may find a newer release, and downloads what it finds.
     if (!version || version === waiting || checking || install || !installsOnQuit(useApp.getState())) return;
-    set({ install: { kind: "starting" } });
-    try {
-      await api.update_download((install) => set({ install }));
-      set({ waiting: version });
-    } catch (e) {
-      console.warn("update not downloaded", e);
-    } finally {
-      set({ install: null });
-    }
+    await download(version).catch((e: unknown) => console.warn("update not downloaded", e));
   },
 }));
 
 /**
- * Settings → About, and there the confirmation to install the release that a check found. For a copy
- * that a package manager installed, About says how to update it.
+ * Installs the release a check found, or tries `version` again after its install failed, once the user
+ * confirms what that ends. For a copy that a package manager installed, About says how to update it.
  */
-export function offerInstall() {
+export async function offerInstall(version = useUpdate.getState().result?.update?.version) {
   const app = useApp.getState();
-  const update = useUpdate.getState().result?.update;
-  if (app.phase !== "unlocked" || !update) return;
-  app.openSettings(true, "about");
-  if (app.info.package_manager) return;
-  void import("@/features/settings/AboutPane")
-    .then(({ confirmInstall }) => confirmInstall(t, update))
-    .catch((e: unknown) => console.error("update confirmation failed", e));
-}
-
-/**
- * Installs after an install on quit failed: as `offerInstall`, but soon after a launch, when the first
- * check may still run or have failed. About shows how the check and the download go. Closing Settings
- * meanwhile calls the install off.
- */
-export async function retryInstall() {
-  useApp.getState().openSettings(true, "about");
-  const { result, checking, check } = useUpdate.getState();
-  if (checking || !result?.update) await check();
-  // An install does nothing while a download for later runs.
-  await downloading;
-  if (useApp.getState().settingsOpen) offerInstall();
+  if (app.phase !== "unlocked" || !version) return;
+  if (app.info.package_manager) return app.openSettings(true, "about");
+  // The tray and the macOS menu bar are in reach while the dialog is open.
+  if (useUpdate.getState().asked) return;
+  try {
+    const { confirmInstall } = await import("./UpdateDialog");
+    if (await confirmInstall(version)) await useUpdate.getState().installUpdate(version);
+  } catch (e) {
+    console.error("update confirmation failed", e);
+  }
 }
 
 export function useOfferedUpdate(): AvailableUpdate | null {
   return useUpdate((s) => s.result?.update ?? null);
 }
 
-/** `installUpdate` does nothing meanwhile. */
+/** A check or a download runs. */
 export function useUpdateBusy(): boolean {
   return useUpdate((s) => s.install !== null || s.checking);
 }
