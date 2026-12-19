@@ -89,6 +89,11 @@ function QuitDialog({ conversations }: { conversations: string[] }) {
 function Conversations({ ids, plain }: { ids: string[]; plain?: boolean }) {
   const t = useT();
   const titles = useAi(useShallow((st) => ids.map((id) => conversationTitle(st, id))));
+  const untitled = titles.some((title) => !title);
+  // Only History knows a conversation whose turn started before the page reloaded.
+  useEffect(() => {
+    if (untitled) void import("@/features/ai/actions/conversations").then((ai) => ai.loadHistory());
+  }, [untitled]);
   return <DialogList plain={plain} items={ids.map((id, i) => ({ id, name: titles[i] || t("ai.untitled") }))} />;
 }
 

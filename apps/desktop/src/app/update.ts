@@ -151,7 +151,7 @@ export async function offerInstall(version = useUpdate.getState().result?.update
   if (app.info.package_manager) return app.openSettings(true, "about");
   // The tray and the macOS menu bar are in reach while the dialog is open.
   if (useUpdate.getState().asked) return;
-  // Also while Hatoba asks about quitting. The user now wants to update instead.
+  // Also while Hatoba asks about quitting, or about hiding the window. The user now wants to update instead.
   stopAsking();
   try {
     const { confirmInstall } = await import("./UpdateDialog");

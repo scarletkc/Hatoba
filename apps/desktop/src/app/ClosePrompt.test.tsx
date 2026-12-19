@@ -8,6 +8,7 @@ const backend = vi.hoisted(() => ({
   trayUpdate: null as (() => void) | null,
   calls: [] as string[],
   menus: [] as TrayMenuInput[],
+  conversations: [] as AiConversationView[],
 }));
 
 const app = vi.hoisted(() => ({
@@ -21,7 +22,7 @@ const app = vi.hoisted(() => ({
   },
   openSettings: (open: boolean, tab?: string) => void backend.calls.push(`settings:${open}:${tab}`),
 }));
-const watchers = vi.hoisted(() => new Set<(st: typeof app) => void>());
+const watchers = vi.hoisted(() => new Set<(st: typeof app, before: typeof app) => void>());
 
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
@@ -43,13 +44,14 @@ vi.mock("@/ipc/api", async (importActual) => ({
     app_quit: async () => void backend.calls.push("quit"),
     app_quit_confirmed: async () => void backend.calls.push("quit confirmed"),
     tray_set_menu: async (menu: TrayMenuInput) => void backend.menus.push(menu),
+    ai_conversations_list: async () => backend.conversations,
   },
 }));
 
 vi.mock("./store", () => ({
   useApp: Object.assign((select: (st: typeof app) => unknown) => select(app), {
     getState: () => app,
-    subscribe: (watcher: (st: typeof app) => void) => watchers.add(watcher),
+    subscribe: (watcher: (st: typeof app, before: typeof app) => void) => watchers.add(watcher),
   }),
 }));
 
@@ -141,11 +143,15 @@ describe("ClosePrompt", () => {
 describe("while the assistant works", () => {
   const TITLE = "Fix the nginx 502";
 
-  beforeEach(() => useAi.setState({ history: [{ id: "c1", title: TITLE } as AiConversationView] }));
+  beforeEach(() => {
+    backend.conversations = [{ id: "c1", title: TITLE } as AiConversationView];
+    useAi.setState({ history: backend.conversations });
+  });
 
   async function lock() {
+    const before = { ...app };
     app.phase = "locked";
-    await act(async () => watchers.forEach((watcher) => watcher(app)));
+    await act(async () => watchers.forEach((watcher) => watcher(app, before)));
   }
 
   it("names the conversations in the close button's question, and quits without a second one", async () => {
@@ -155,6 +161,15 @@ describe("while the assistant works", () => {
     expect([...dialog()!.querySelectorAll("li")].map((li) => li.textContent)).toEqual([TITLE, "Untitled conversation"]);
     await click(button("Quit Hatoba"));
     expect(backend.calls).toEqual(["quit confirmed"]);
+  });
+
+  it("names a conversation whose turn started before the page reloaded", async () => {
+    useAi.setState({ history: null });
+    // Loads with the workspace, which can outlast the wait on a busy machine.
+    await import("@/features/ai/actions/conversations");
+    await render(<ClosePrompt />);
+    await act(async () => quitHeld(["c1"]));
+    await vi.waitFor(() => expect(dialog()?.textContent).toContain(TITLE));
   });
 
   it("asks before quitting, with Cancel as the default", async () => {
@@ -253,7 +268,10 @@ describe("useTrayMenu", () => {
     await vi.waitFor(() => expect(backend.calls).toEqual(["download", "install"]));
   });
 
-  it("takes the place of the question about quitting", async () => {
+  it.each([
+    ["about quitting", () => quitHeld(["c1"])],
+    ["of the close button", () => backend.prompt!({ conversations: [] })],
+  ])("takes the place of the question %s", async (_, open) => {
     useUpdate.setState({ result: found("0.2.0") });
     await render(
       <>
@@ -261,7 +279,7 @@ describe("useTrayMenu", () => {
         <Menu />
       </>,
     );
-    await act(async () => quitHeld(["c1"]));
+    await act(async () => open());
     expect(dialog()).not.toBeNull();
     await act(async () => backend.trayUpdate!());
     expect(dialog()).toBeNull();
