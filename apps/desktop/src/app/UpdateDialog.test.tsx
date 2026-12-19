@@ -8,9 +8,11 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 
 const { setLocale } = await import("@/i18n");
 const { useUpdate } = await import("./update");
-const { UpdateDialog } = await import("./UpdateDialog");
+const { UpdateDialog, confirmInstall } = await import("./UpdateDialog");
 const { useTabs } = await import("./tabs");
 const { ConfirmHost } = await import("@hatoba/ui");
+const { blankSlot, useAi } = await import("@/features/ai/store");
+const { newTurn } = await import("@/features/ai/turn");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,6 +33,7 @@ beforeEach(() => {
   setLocale("en");
   useUpdate.setState({ asked: null, install: null });
   useTabs.setState({ tabs: [] });
+  useAi.setState({ slots: {} });
   const root = createRoot(document.createElement("div"));
   unmount = () => act(() => root.unmount());
   act(() =>
@@ -92,6 +95,18 @@ describe("UpdateDialog", () => {
     expect(installUpdate).not.toHaveBeenCalled();
     await act(async () => button("Install and Restart")!.click());
     expect(installUpdate).toHaveBeenCalledWith("0.2.0");
+  });
+
+  it("asks before an install that would cut off the assistant, without any session", async () => {
+    useAi.setState({ slots: { home: blankSlot() } });
+    expect(await confirmInstall("0.2.0")).toBe(true);
+
+    useAi.setState({ slots: { home: { ...blankSlot(), turn: newTurn() } } });
+    let answer: Promise<boolean>;
+    act(() => void (answer = confirmInstall("0.2.0")));
+    expect(dialog()?.textContent).toContain("The AI assistant hasn’t finished and will stop.");
+    act(() => button("Cancel")!.click());
+    expect(await answer!).toBe(false);
   });
 
   it("keeps the focus when another try starts", () => {

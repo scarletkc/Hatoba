@@ -48,6 +48,11 @@ describe("title row Update button", () => {
     expect(button()).not.toBeNull();
   });
 
+  it("says that a click restarts Hatoba once the release is downloaded", () => {
+    set({ result: found("0.2.0"), waiting: "0.2.0" });
+    expect(button()?.getAttribute("aria-label")).toBe("Restart and Update to v0.2.0");
+  });
+
   it("stays while the release is checked for again", () => {
     set({ result: found("0.2.0") });
     set({ checking: true });

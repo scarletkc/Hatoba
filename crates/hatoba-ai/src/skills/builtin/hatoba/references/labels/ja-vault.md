@@ -242,6 +242,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Enjoying Hatoba? | Hatoba は気に入りましたか？ |
 | Star | スターを付ける |
 | Update to v{version} | v{version} にアップデート |
+| Restart and Update to v{version} | 再起動して v{version} にアップデート |
 | Menu | メニュー |
 | Help | ヘルプ |
 | Hatoba v{version} is available. | 新しいバージョン v{version} があります。 |

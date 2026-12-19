@@ -296,6 +296,11 @@ export function slotActivity(slot: Slot | undefined): Activity {
   return slot.turn || slot.remoteRunning ? "running" : "idle";
 }
 
+/** Whether closing Hatoba would cut off a turn, one that waits for an approval too, or a compaction. */
+export function assistantUnfinished(): boolean {
+  return Object.values(useAi.getState().slots).some((s) => s.compacting || slotActivity(s) !== "idle");
+}
+
 export function tabActivity(st: Pick<AiState, "slots" | "background">, tabId: string): Activity {
   const left = Object.keys(st.background).filter((id) => st.background[id] === tabId);
   const all = [tabId, ...left].map((id) => slotActivity(st.slots[id]));

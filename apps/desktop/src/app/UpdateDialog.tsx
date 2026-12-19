@@ -1,4 +1,5 @@
 import { Button, Dialog, StatusLine, WordBreaks, confirm, overlayStyles } from "@hatoba/ui";
+import { assistantUnfinished } from "@/features/ai/store";
 import { formatBytes, t, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError } from "@/ipc/types";
 import { cx } from "@/lib/cx";
@@ -14,7 +15,8 @@ export function confirmInstall(version: string): Promise<boolean> {
   const transfers = useTransfers
     .getState()
     .items.filter((item) => item.state === "running" || item.state === "waiting").length;
-  if (sessions === 0 && transfers === 0) return Promise.resolve(true);
+  const assistant = assistantUnfinished();
+  if (sessions === 0 && transfers === 0 && !assistant) return Promise.resolve(true);
   return confirm({
     title: t("settings.about.install.title", { version }),
     body: (
@@ -27,6 +29,11 @@ export function confirmInstall(version: string): Promise<boolean> {
         {transfers > 0 && (
           <span className={cx(s.consequence, overlayStyles.dialogText)}>
             <WordBreaks>{t("settings.about.install.transfers", { n: transfers })}</WordBreaks>
+          </span>
+        )}
+        {assistant && (
+          <span className={cx(s.consequence, overlayStyles.dialogText)}>
+            <WordBreaks>{t("settings.about.install.assistant")}</WordBreaks>
           </span>
         )}
       </>

@@ -79,13 +79,12 @@
   margin-right: var(--space-8);
   border: 0;
   border-radius: var(--radius-sm);
-  background: var(--accenttint);
+  background: transparent;
   color: var(--accent);
 }
 
 .updateButton:hover {
-  background: var(--accent);
-  color: var(--fg-on-accent);
+  background: var(--accenttint);
 }
 
 /* The AI panel toggle. */

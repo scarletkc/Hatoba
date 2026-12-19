@@ -833,6 +833,7 @@ export const AREAS: Area[] = [
           "sidebar.star.title",
           "sidebar.star.star",
           "tray.update",
+          "titlebar.updateRestart",
           "appMenu.button",
           "appMenu.help",
           "settings.about.available",
