@@ -214,7 +214,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | The search failed. | 検索に失敗しました。 |
 | Stop | 停止 |
 | Retry | 再試行 |
-| Compact | 圧縮 |
+| Compact Conversation | 会話を圧縮 |
 | Auth Header | 認証ヘッダー |
 | Replace | 置き換え |
 | Fetch Models | モデル一覧を取得 |

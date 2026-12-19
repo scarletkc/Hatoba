@@ -166,6 +166,15 @@ describe("Modal", () => {
     expect(focused()).toBe("Page");
   });
 
+  it("gives the focus back to the page through a dialog above it, also when it closes as the app locks", () => {
+    const { set, focused } = openTwo();
+    act(() => setOverlaysLocked(true));
+    set({ lower: false, upper: true });
+    act(() => setOverlaysLocked(false));
+    set({ lower: false, upper: false });
+    expect(focused()).toBe("Page");
+  });
+
   it("keeps the focus from the page while it is open, also after the lock screen hid it", () => {
     const { set, focused } = openTwo();
     act(() => setOverlaysLocked(true));

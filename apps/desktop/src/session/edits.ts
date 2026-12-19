@@ -213,9 +213,9 @@ export async function settleUnsent(closing: Closing): Promise<boolean> {
     // The state shown for an answered one may lag behind its upload, so only its copy counts.
     const changed = await Promise.all(edits.map((e) => (unsent(e) && !answered.has(e.edit_id)) || isChanged(e)));
     const waiting = edits.filter((_, i) => changed[i]);
-    if (waiting.length === 0) return true;
-    // Both questions read the same, and quitting, which the user asked for last, ends the update as well.
+    // Quitting, which the user asked for last, ends the update as well.
     if (closing === "update" && useUnsentAsk.getState().pending?.closing === "quit") return false;
+    if (waiting.length === 0) return true;
     // Upload sends what it can; a copy whose tab is disconnected keeps Hatoba open, and closing it
     // again asks about that one alone.
     const canUpload = waiting.some((e) => isConnected(e.tab_id));

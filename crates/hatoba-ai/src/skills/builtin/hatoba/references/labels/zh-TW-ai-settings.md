@@ -214,7 +214,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | The search failed. | 搜尋失敗。 |
 | Stop | 停止 |
 | Retry | 重試 |
-| Compact | 壓縮 |
+| Compact Conversation | 壓縮對話 |
 | Auth Header | 驗證標頭 |
 | Replace | 取代 |
 | Fetch Models | 取得模型清單 |
