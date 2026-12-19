@@ -369,9 +369,7 @@ function Layout() {
         <div className={g.framed}>
           <PageHeader title="All Hosts" count="11 hosts">
             <Button>Import</Button>
-            <Button variant="primary" icon="plus">
-              New Host
-            </Button>
+            <Button icon="plus">New Host</Button>
           </PageHeader>
         </div>
       </Line>
