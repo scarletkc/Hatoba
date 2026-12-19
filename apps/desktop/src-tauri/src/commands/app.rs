@@ -1,3 +1,5 @@
+use std::sync::atomic::Ordering;
+
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -101,6 +103,14 @@ pub fn window_hide_to_tray(app: AppHandle) {
 #[tauri::command]
 #[specta::specta]
 pub fn app_quit(app: AppHandle) {
+    app.exit(0);
+}
+
+/// The user has answered what a `QuitEvent` asks about.
+#[tauri::command]
+#[specta::specta]
+pub fn app_quit_confirmed(app: AppHandle, state: State<'_, AppState>) {
+    state.quit_confirmed.store(true, Ordering::Relaxed);
     app.exit(0);
 }
 

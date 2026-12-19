@@ -1,0 +1,129 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { RemoteEditView } from "@/ipc/types";
+
+const backend = vi.hoisted(() => ({ uploads: true, stopped: [] as string[], quits: 0 }));
+
+vi.mock("@/ipc/api", async (importActual) => ({
+  ...(await importActual<typeof import("@/ipc/api")>()),
+  api: {
+    sftp_edit_changed: async () => false,
+    sftp_edit_stop: async (id: string) => {
+      backend.stopped.push(id);
+      return backend.uploads;
+    },
+    app_quit_confirmed: async () => void backend.quits++,
+  },
+}));
+
+// The app store follows the system theme from its first import; jsdom has no matchMedia.
+vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+
+const { useApp } = await import("@/app/store");
+const { askUnsent, useEdits, useUnsentAsk } = await import("./edits");
+const { askTrayOrQuit, quitAnyway, quitHeld, stopAsking, useQuitAsk } = await import("./quit");
+
+const UNSENT: RemoteEditView = {
+  edit_id: "e1",
+  tab_id: "tab-1",
+  name: "nginx.conf",
+  remote_path: "/etc/nginx/nginx.conf",
+  state: "failed",
+  error: null,
+  held: false,
+};
+
+const aboutWork = () => useQuitAsk.getState().pending;
+const aboutFiles = () => useUnsentAsk.getState().pending;
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+beforeEach(() => {
+  stopAsking();
+  useApp.setState({ phase: "unlocked" });
+  useEdits.setState({ items: {}, deferred: {} });
+  Object.assign(backend, { uploads: true, stopped: [], quits: 0 });
+});
+
+describe("quitting", () => {
+  it("goes through when nothing would be lost", async () => {
+    useEdits.setState({ items: { e1: { ...UNSENT, state: "saved" } } });
+    quitHeld([]);
+    await vi.waitUntil(() => backend.quits === 1);
+    expect(backend.stopped).toEqual(["e1"]);
+    expect(aboutWork()).toBeNull();
+    expect(aboutFiles()).toBeNull();
+  });
+
+  it("asks about the assistant's work, then about the files, and quits after both answers", async () => {
+    useEdits.setState({ items: { e1: UNSENT } });
+    quitHeld(["c1", "c2"]);
+    await settled();
+    expect(aboutWork()).toEqual({ tray: false, conversations: ["c1", "c2"] });
+    expect(aboutFiles()).toBeNull();
+
+    const quitting = quitAnyway();
+    expect(aboutWork()).toBeNull();
+    const files = await vi.waitUntil(aboutFiles);
+    expect(files.closing).toBe("quit");
+    expect(backend.quits).toBe(0);
+    files.resolve("discard");
+    await quitting;
+    expect(backend.quits).toBe(1);
+  });
+
+  it("keeps Hatoba open and the files in editing while the assistant's work is asked about", async () => {
+    useEdits.setState({ items: { e1: UNSENT } });
+    quitHeld(["c1"]);
+    stopAsking();
+    await settled();
+    expect(backend).toMatchObject({ stopped: [], quits: 0 });
+  });
+
+  it("stays open when the question about the files is cancelled or a save can't upload", async () => {
+    backend.uploads = false;
+    for (const choice of [null, "upload"] as const) {
+      useEdits.setState({ items: { e1: UNSENT } });
+      const quitting = quitAnyway();
+      (await vi.waitUntil(aboutFiles)).resolve(choice);
+      await quitting;
+    }
+    expect(backend.quits).toBe(0);
+  });
+
+  it("shows one question at a time, the newest", async () => {
+    const closingTab = askUnsent([UNSENT], true);
+    quitHeld(["c1"]);
+    expect(await closingTab).toBeNull();
+    expect(aboutFiles()).toBeNull();
+
+    askTrayOrQuit(["c1"]);
+    expect(aboutWork()).toEqual({ tray: true, conversations: ["c1"] });
+    quitHeld([]);
+    expect(aboutWork()).toBeNull();
+    await vi.waitUntil(() => backend.quits === 1);
+  });
+});
+
+describe("the lock, which stops the assistant", () => {
+  it("takes back the question about its work without quitting", async () => {
+    quitHeld(["c1"]);
+    useApp.setState({ phase: "locked" });
+    expect(aboutWork()).toBeNull();
+    await settled();
+    expect(backend.quits).toBe(0);
+  });
+
+  it("leaves the close button's question without the conversations", () => {
+    askTrayOrQuit(["c1"]);
+    useApp.setState({ phase: "locked" });
+    expect(aboutWork()).toEqual({ tray: true, conversations: [] });
+  });
+
+  it("keeps a request that was on its way from naming a conversation", async () => {
+    useApp.setState({ phase: "locked" });
+    askTrayOrQuit(["c1"]);
+    expect(aboutWork()).toEqual({ tray: true, conversations: [] });
+    quitHeld(["c1"]);
+    expect(aboutWork()).toBeNull();
+    await vi.waitUntil(() => backend.quits === 1);
+  });
+});

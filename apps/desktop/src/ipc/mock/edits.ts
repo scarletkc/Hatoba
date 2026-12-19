@@ -23,8 +23,7 @@ export function createEditsMock(
   | "sftp_edit_stop"
   | "sftp_edit_changed"
   | "sftp_edit_list"
-  | "sftp_edit_quit"
-> & { unlock(): void } {
+> & { unlock(): void; editing(): boolean } {
   const edits = new Map<string, RemoteEditView>();
   const sessions = new Map<string, string>();
   let seq = 0;
@@ -98,9 +97,7 @@ export function createEditsMock(
     },
     sftp_edit_changed: async (id) => (edits.get(id)?.state ?? "saved") !== "saved",
     sftp_edit_list: async () => [...edits.values()],
-    sftp_edit_quit: async () => {
-      for (const id of [...edits.keys()]) end(id);
-    },
+    editing: () => edits.size > 0,
     unlock: () => {
       if (demo !== "held") return;
       for (const edit of [...edits.values()]) set(edit.edit_id, "pending", null, true);

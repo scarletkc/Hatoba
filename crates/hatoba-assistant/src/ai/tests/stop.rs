@@ -527,6 +527,32 @@ async fn locking_stops_every_turn() {
 }
 
 #[tokio::test]
+async fn unfinished_work_is_a_turn_a_compaction_or_a_side_question() {
+    let f = Fixture::new(vec![
+        answer("Hi."),
+        calls(&[("call_1", "run_command", json!({"command": "uptime"}))]),
+    ])
+    .await;
+    f.exchange(None, "hello", f.context()).await;
+    assert!(f.manager.unfinished().is_empty());
+
+    let (started, sink) = f.send(None, "uptime?").await;
+    sink.done_with(AiFinish::ToolCalls).await;
+    let _side = f.manager.start_side("side", 1);
+    let _compaction = f.manager.start_compaction("compaction");
+    let _revert = f.manager.start_op("revert");
+    let _request = f.manager.background_op();
+    let awaits_approval = started.conversation.id.as_str();
+    assert_eq!(
+        f.manager.unfinished(),
+        [awaits_approval, "compaction", "side"]
+    );
+
+    f.manager.stop_all(&mut lock(&f.vault));
+    assert!(f.manager.unfinished().is_empty());
+}
+
+#[tokio::test]
 async fn sending_while_a_turn_runs_stops_it_first() {
     let f = Fixture::new(vec![
         answer("slow").set_delay(Duration::from_secs(30)),

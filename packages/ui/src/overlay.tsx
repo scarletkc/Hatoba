@@ -826,6 +826,8 @@ export function Modal({
       const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
+      // A dialog that took this one's place already has the focus on its default.
+      if (modalPortals.some(({ el }) => el.contains(document.activeElement))) return;
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
     };
@@ -1037,6 +1039,26 @@ export function Dialog({
         <div className={o.dialogActions}>{actions}</div>
       </div>
     </Modal>
+  );
+}
+
+/** The names a dialog is about, such as files or conversations, below its text. */
+export function DialogList({
+  items,
+  plain,
+}: {
+  items: { id: string; name: string; tooltip?: string }[];
+  /** Without a box of its own, inside a `Callout`. */
+  plain?: boolean;
+}) {
+  return (
+    <ul className={cx(o.dialogList, plain && o.dialogListPlain)}>
+      {items.map(({ id, name, tooltip }) => (
+        <li key={id} className={o.dialogListItem} title={tooltip ?? name}>
+          {name}
+        </li>
+      ))}
+    </ul>
   );
 }
 

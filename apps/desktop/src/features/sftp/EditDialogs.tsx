@@ -1,4 +1,4 @@
-import { Button, Dialog, FooterSpacer } from "@hatoba/ui";
+import { Button, Dialog, DialogList, FooterSpacer } from "@hatoba/ui";
 import { useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { RemoteEditView } from "@/ipc/types";
@@ -11,7 +11,6 @@ import {
   type Closing,
   type UnsentChoice,
 } from "@/session/edits";
-import s from "./EditDialogs.module.css";
 
 /**
  * Behind the lock screen only quitting asks, naming no file or host, and its saves can only be
@@ -128,13 +127,7 @@ function UnsentDialog({
       }
     >
       {!one && !locked && (
-        <ul className={s.files}>
-          {edits.map((e) => (
-            <li key={e.edit_id} className={s.file} title={e.remote_path}>
-              {e.name}
-            </li>
-          ))}
-        </ul>
+        <DialogList items={edits.map((e) => ({ id: e.edit_id, name: e.name, tooltip: e.remote_path }))} />
       )}
     </Dialog>
   );

@@ -418,6 +418,32 @@
   overflow-wrap: anywhere;
 }
 
+.dialogList {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  list-style: none;
+  max-height: 140px;
+  overflow-y: auto;
+  border-radius: var(--radius-sm);
+  background: var(--fill2);
+  color: var(--fg);
+  font-size: var(--text-sm);
+}
+
+.dialogListPlain {
+  margin-top: 6px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.dialogListItem {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.6;
+}
+
 .dialogActions {
   display: flex;
   align-items: center;

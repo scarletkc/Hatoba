@@ -189,10 +189,6 @@ export async function settleHeld(edits: RemoteEditView[], choice: UnsentChoice) 
   );
 }
 
-export async function quitEditing() {
-  if (await endAllEdits("quit")) await api.sftp_edit_quit();
-}
-
 /**
  * Closing Hatoba deletes the copies. False keeps it open: the question was cancelled, or a save could not
  * upload. Behind the lock screen, where only quitting asks, saves can only be discarded.

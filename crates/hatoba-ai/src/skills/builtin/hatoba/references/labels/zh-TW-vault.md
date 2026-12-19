@@ -154,6 +154,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | Ask every time | 每次詢問 |
 | Minimize to tray | 最小化到系統匣 |
 | Quit Hatoba | 結束 Hatoba |
+| The AI assistant hasn’t finished | AI 助理還有未完成的工作 |
+| Quit Anyway | 仍要結束 |
 | Notify when the AI assistant finishes or needs approval | AI 助理完成或需要確認時通知 |
 | Use the hatoba command in terminals | 在終端機中使用 hatoba 命令 |
 | Let other programs use saved hosts | 允許其他程式使用已儲存的主機 |

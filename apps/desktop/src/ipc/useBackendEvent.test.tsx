@@ -139,7 +139,7 @@ describe("useBackendEvent", () => {
       sub.resolve(unlisten);
       await Promise.resolve();
     });
-    emit!(null);
+    emit!({ conversations: [] });
 
     expect(onSubscribed).not.toHaveBeenCalled();
     expect(onUnsubscribed).not.toHaveBeenCalled();

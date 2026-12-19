@@ -1,39 +1,49 @@
 import { useEffect, useState } from "react";
-import { Button, Checkbox, Dialog } from "@hatoba/ui";
+import { useShallow } from "zustand/react/shallow";
+import { Button, Callout, Checkbox, Dialog, DialogList } from "@hatoba/ui";
+import { conversationTitle, useAi } from "@/features/ai/store";
 import { translate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
+import { askTrayOrQuit, quitAnyway, stopAsking, useQuitAsk } from "@/session/quit";
 import { useApp } from "./store";
 import { offerInstall, useOfferedUpdate } from "./update";
 
+/** Before Hatoba closes: the close button's choice, and whether to quit while the AI assistant works. */
 export function ClosePrompt() {
+  const ask = useQuitAsk((st) => st.pending);
+  useBackendEvent("window://close-prompt", ({ conversations }) => askTrayOrQuit(conversations));
+  if (!ask) return null;
+  return ask.tray ? (
+    <TrayDialog conversations={ask.conversations} />
+  ) : (
+    <QuitDialog conversations={ask.conversations} />
+  );
+}
+
+function TrayDialog({ conversations }: { conversations: string[] }) {
   const t = useT();
-  const [open, setOpen] = useState(false);
   const [remember, setRemember] = useState(false);
-
-  useBackendEvent("window://close-prompt", () => {
-    setRemember(false);
-    setOpen(true);
-  });
-
-  if (!open) return null;
+  const n = conversations.length;
   const choose = async (action: "tray" | "quit") => {
-    setOpen(false);
+    stopAsking();
     if (remember) {
       const { prefs, setPrefs } = useApp.getState();
       await setPrefs({ ...prefs, close_action: action }).catch(() => {});
     }
-    await (action === "tray" ? api.window_hide_to_tray() : api.app_quit()).catch(() => {});
+    // Already told what quitting interrupts, the user is not asked about it a second time.
+    const quit = n > 0 ? quitAnyway : api.app_quit;
+    await (action === "tray" ? api.window_hide_to_tray() : quit()).catch(() => {});
   };
   return (
     <Dialog
       title={t("close.title")}
       body={t("close.body")}
       whileLocked
-      onClose={() => setOpen(false)}
+      onClose={stopAsking}
       actions={
         <>
-          <Button onClick={() => setOpen(false)}>{t("btn.cancel")}</Button>
+          <Button onClick={stopAsking}>{t("btn.cancel")}</Button>
           <Button onClick={() => void choose("quit")}>{t("close.quit")}</Button>
           <Button variant="primary" autoFocus onClick={() => void choose("tray")}>
             {t("close.tray")}
@@ -41,6 +51,14 @@ export function ClosePrompt() {
         </>
       }
     >
+      {n > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <Callout icon="sparkle" title={t("quit.title")}>
+            {t("quit.body", { n })}
+            <Conversations ids={conversations} plain />
+          </Callout>
+        </div>
+      )}
       <div style={{ marginTop: 14 }}>
         <Checkbox checked={remember} onChange={setRemember}>
           {t("close.remember")}
@@ -48,6 +66,34 @@ export function ClosePrompt() {
       </div>
     </Dialog>
   );
+}
+
+function QuitDialog({ conversations }: { conversations: string[] }) {
+  const t = useT();
+  return (
+    <Dialog
+      icon="sparkle"
+      title={t("quit.title")}
+      body={t("quit.body", { n: conversations.length })}
+      onClose={stopAsking}
+      actions={
+        <>
+          <Button variant="primary" autoFocus onClick={stopAsking}>
+            {t("btn.cancel")}
+          </Button>
+          <Button onClick={() => void quitAnyway().catch(() => {})}>{t("quit.confirm")}</Button>
+        </>
+      }
+    >
+      <Conversations ids={conversations} />
+    </Dialog>
+  );
+}
+
+function Conversations({ ids, plain }: { ids: string[]; plain?: boolean }) {
+  const t = useT();
+  const titles = useAi(useShallow((st) => ids.map((id) => conversationTitle(st, id))));
+  return <DialogList plain={plain} items={ids.map((id, i) => ({ id, name: titles[i] || t("ai.untitled") }))} />;
 }
 
 export function useTrayMenu() {

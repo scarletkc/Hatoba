@@ -4,7 +4,6 @@ import type { RemoteEditView } from "@/ipc/types";
 const backend = vi.hoisted(() => ({
   stopped: [] as [string, boolean][],
   uploads: true,
-  quits: 0,
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -15,11 +14,10 @@ vi.mock("@/ipc/api", async (importActual) => ({
       backend.stopped.push([id, upload]);
       return !upload || backend.uploads;
     },
-    sftp_edit_quit: async () => void backend.quits++,
   },
 }));
 
-const { endAllEdits, quitEditing, useEdits, useUnsentAsk } = await import("./edits");
+const { endAllEdits, useEdits, useUnsentAsk } = await import("./edits");
 
 const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView => ({
   edit_id,
@@ -33,7 +31,7 @@ const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView =
 
 beforeEach(() => {
   useEdits.setState({ items: {}, deferred: {} });
-  Object.assign(backend, { stopped: [], uploads: true, quits: 0 });
+  Object.assign(backend, { stopped: [], uploads: true });
 });
 
 describe("closing Hatoba while files are edited", () => {
@@ -73,21 +71,9 @@ describe("closing Hatoba while files are edited", () => {
   it("keeps Hatoba open while a save can't upload", async () => {
     backend.uploads = false;
     editing(edit("e1", "failed"));
-    for (const close of [() => endAllEdits("update"), quitEditing]) {
-      const closing = close();
-      (await asked())!.resolve("upload");
-      expect(await closing).toBeFalsy();
-    }
-    expect(backend.quits).toBe(0);
-  });
-
-  it("quits once every edit has ended", async () => {
-    editing(edit("e1", "failed"));
-    const quitting = quitEditing();
-    expect((await asked())!.closing).toBe("quit");
-    useUnsentAsk.getState().pending!.resolve("upload");
-    await quitting;
-    expect(backend.quits).toBe(1);
+    const ended = endAllEdits("update");
+    (await asked())!.resolve("upload");
+    expect(await ended).toBe(false);
   });
 });
 

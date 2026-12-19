@@ -45,7 +45,7 @@ a color swatch or a row of a list.
 | A list of things | `ListRow`, with `EmptyState` when there are none |
 | A task that needs a form | `FormSheet`, or `Sheet` with `SheetHeader` and `SheetActions` |
 | A question before a step that can't be undone | `confirm()` |
-| A dialog with its own actions | `Dialog` |
+| A dialog with its own actions | `Dialog`, with a `DialogList` of the things it is about |
 | Progress or the result of a step on the screen | `StatusLine` |
 | A short hint, warning or error under a control | `HintText`, `WarningText`, `ErrorText` |
 | A short note about an action that has no place on screen to show it, such as a failed copy | `toast()` |

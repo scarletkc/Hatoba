@@ -154,6 +154,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Ask every time | 每次询问 |
 | Minimize to tray | 最小化到托盘 |
 | Quit Hatoba | 退出 Hatoba |
+| The AI assistant hasn’t finished | AI 助手还有未完成的任务 |
+| Quit Anyway | 仍要退出 |
 | Notify when the AI assistant finishes or needs approval | AI 助手完成或需要确认时通知 |
 | Use the hatoba command in terminals | 在终端中使用 hatoba 命令 |
 | Let other programs use saved hosts | 允许其他程序使用已保存的主机 |
