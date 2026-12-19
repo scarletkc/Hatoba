@@ -60,6 +60,14 @@ pub async fn update_take_upgrade(app: AppHandle) -> AppResult<Option<UpgradeNoti
     update::take_upgrade(&app).await
 }
 
+/// The version that was to install when the user quit, while an older one still runs. Once per try:
+/// later calls get `None` until a quit tries again.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_take_failed(app: AppHandle) -> AppResult<Option<String>> {
+    update::take_failed(&app).await
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn window_snap_overlay() {

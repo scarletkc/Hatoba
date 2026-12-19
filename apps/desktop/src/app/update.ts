@@ -36,6 +36,7 @@ export function installsOnQuit({ info, prefs }: { info: AppInfo; prefs: LocalPre
 }
 
 let running: Promise<void> | null = null;
+let downloading: Promise<void> | null = null;
 
 export const useUpdate = create<UpdateState>((set, get) => ({
   checking: false,
@@ -57,7 +58,7 @@ export const useUpdate = create<UpdateState>((set, get) => ({
         set({ checking: false });
         running = null;
       }
-      if (!get().error) void get().downloadForQuit();
+      if (!get().error) downloading = get().downloadForQuit();
     })();
     return running;
   },
@@ -102,6 +103,20 @@ export function offerInstall() {
   void import("@/features/settings/AboutPane")
     .then(({ confirmInstall }) => confirmInstall(t, update))
     .catch((e: unknown) => console.error("update confirmation failed", e));
+}
+
+/**
+ * Installs after an install on quit failed: as `offerInstall`, but soon after a launch, when the first
+ * check may still run or have failed. About shows how the check and the download go. Closing Settings
+ * meanwhile calls the install off.
+ */
+export async function retryInstall() {
+  useApp.getState().openSettings(true, "about");
+  const { result, checking, check } = useUpdate.getState();
+  if (checking || !result?.update) await check();
+  // An install does nothing while a download for later runs.
+  await downloading;
+  if (useApp.getState().settingsOpen) offerInstall();
 }
 
 export function useOfferedUpdate(): AvailableUpdate | null {

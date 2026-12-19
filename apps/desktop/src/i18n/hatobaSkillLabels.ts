@@ -837,6 +837,7 @@ export const AREAS: Area[] = [
           "settings.about.waiting",
           "settings.about.upgraded",
           "settings.about.upgradedNotes",
+          "settings.about.upgradeFailed",
           "settings.about.copyCommand",
           "settings.about.manager.scoop",
           "settings.about.manager.aur",

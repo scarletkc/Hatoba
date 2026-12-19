@@ -201,6 +201,7 @@ export default defineMessages({
     "settings.about.sponsor": "赞助",
     "settings.about.upgraded": "Hatoba 已更新到 v{version}",
     "settings.about.upgradedNotes": "更新内容",
+    "settings.about.upgradeFailed": "未能更新到 v{version}",
 
     "settings.tab.proxies": "代理",
     "settings.proxy.default": "这台设备的默认代理",
@@ -450,6 +451,7 @@ export default defineMessages({
     "settings.about.sponsor": "Sponsor",
     "settings.about.upgraded": "Hatoba updated to v{version}",
     "settings.about.upgradedNotes": "What’s New",
+    "settings.about.upgradeFailed": "Couldn’t update to v{version}",
 
     "settings.tab.proxies": "Proxies",
     "settings.proxy.default": "Default Proxy on This Device",
@@ -704,6 +706,7 @@ export default defineMessages({
     "settings.about.sponsor": "スポンサー",
     "settings.about.upgraded": "v{version} にアップデートしました",
     "settings.about.upgradedNotes": "変更内容",
+    "settings.about.upgradeFailed": "v{version} にアップデートできませんでした",
 
     "settings.tab.proxies": "プロキシ",
     "settings.proxy.default": "このデバイスの既定のプロキシ",
@@ -947,6 +950,7 @@ export default defineMessages({
     "settings.about.sponsor": "贊助",
     "settings.about.upgraded": "Hatoba 已更新至 v{version}",
     "settings.about.upgradedNotes": "更新內容",
+    "settings.about.upgradeFailed": "未能更新至 v{version}",
 
     "settings.tab.proxies": "代理",
     "settings.proxy.default": "這台裝置的預設代理",

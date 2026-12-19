@@ -31,7 +31,8 @@ import { version as appVersion } from "../../../package.json";
  *   ?state=onboarding | locked | empty      ?sync=none | syncing | offline | conflict | auth |
  *     too_large
  *   ?platform=windows | macos | linux       ?update=available | badsig | dropped | offline |
- *     error | upgraded (the first launch after an upgrade)
+ *     error | upgraded (the first launch after an upgrade) | failed (the one after an install on
+ *     quit that failed)
  *   ?manager=scoop | aur | other            (the package manager that installed Hatoba)
  *   ?deploy=fail | waiting | vault | foreign | nosub | accounts | permission | nobundle |
  *     signinwait | signinfail | nobrowser | expired | expiredrun
@@ -49,7 +50,7 @@ import { version as appVersion } from "../../../package.json";
  * Connecting to staging-web-02 always fails with a timeout; with `?ssh`, every host fails with
  * that SSH error kind (`?ssh=fail` or another value: a timeout), so the error card shows.
  * Without `?update`, the update check finds no release, as GitHub does before the first one.
- * `available`, `badsig` and `dropped` find v0.2.0. Installing it downloads for a few seconds
+ * `available`, `badsig`, `dropped` and `failed` find v0.2.0. Installing it downloads for a few seconds
  * and then stays at "installing", where the real app closes; `badsig` fails the signature
  * check and `dropped` loses the connection partway through the download. With `?manager`, the
  * About page leaves updates to that package manager. The in-app deployment accepts any API

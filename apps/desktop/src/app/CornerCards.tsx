@@ -1,14 +1,15 @@
 import { useEffect } from "react";
 import { useT } from "@/i18n";
 import { StarPrompt } from "./StarPrompt";
+import { UpdateFailedCard } from "./UpdateFailedCard";
 import { UpgradeCard } from "./UpgradeCard";
 import { useUpgradeNotice } from "./upgrade";
 import s from "./CornerCard.module.css";
 
-/** The cards share one corner, so one shows at a time: the star prompt waits for the upgrade's. */
+/** The cards share one corner, so one shows at a time, the one that asks for something first. */
 export function CornerCards() {
   const t = useT();
-  const notice = useUpgradeNotice((st) => st.notice);
+  const { notice, failed } = useUpgradeNotice();
   useEffect(() => {
     void useUpgradeNotice.getState().load();
   }, []);
@@ -17,11 +18,14 @@ export function CornerCards() {
     <>
       {/* A screen reader announces only what changes in a status that is already there, so it is here before the card. */}
       <span className={s.announced} role="status">
-        {notice && t("settings.about.upgraded", { version: notice.version })}
+        {failed
+          ? t("settings.about.upgradeFailed", { version: failed })
+          : notice && t("settings.about.upgraded", { version: notice.version })}
       </span>
-      {notice && <UpgradeCard notice={notice} />}
+      {failed && <UpdateFailedCard version={failed} />}
+      {!failed && notice && <UpgradeCard notice={notice} />}
       {/* Not before the answer: the star prompt could show for a moment and then give way. */}
-      {notice === null && <StarPrompt />}
+      {failed === null && notice === null && <StarPrompt />}
     </>
   );
 }

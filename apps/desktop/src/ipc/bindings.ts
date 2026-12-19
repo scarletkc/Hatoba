@@ -45,6 +45,11 @@ export const commands = {
 	release_url: string,
 } | null>("update_take_upgrade"),
 	/**
+	 *  The version that was to install when the user quit, while an older one still runs. Once per try:
+	 *  later calls get `None` until a quit tries again.
+	 */
+	updateTakeFailed: () => __TAURI_INVOKE<string | null>("update_take_failed"),
+	/**
 	 *  Each is taken once, and only while the vault is unlocked: a launch during a lock waits for the
 	 *  unlock.
 	 */

@@ -246,6 +246,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | v{version} installs when you quit Hatoba. | v{version} 将在退出 Hatoba 时安装。 |
 | Hatoba updated to v{version} | Hatoba 已更新到 v{version} |
 | What’s New | 更新内容 |
+| Couldn’t update to v{version} | 未能更新到 v{version} |
 | Copy Command | 复制命令 |
 | Installed with Scoop. Update it with {command}. | 通过 Scoop 安装，请用 {command} 更新。 |
 | Installed from the AUR package hatoba-bin. Update it with your AUR helper. | 通过 AUR 的 hatoba-bin 安装，请用 AUR 助手更新。 |

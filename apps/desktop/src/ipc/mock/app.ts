@@ -19,6 +19,7 @@ type AppApi = Pick<
   | "update_download"
   | "update_install"
   | "update_take_upgrade"
+  | "update_take_failed"
   | "activity_ping"
   | "settings_get"
   | "settings_save"
@@ -58,6 +59,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     done: false,
   };
   let upgradeTaken = false;
+  let failedTaken = false;
   const downloadUpdate = async (onProgress: (p: UpdateProgress) => void) => {
     const total = 14_680_064;
     for (let downloaded = 0; downloaded < total; downloaded += 524_288) {
@@ -121,7 +123,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
       await delay(800);
       if (updateDemo === "offline") fail("sync_offline", "GitHub could not be reached");
       if (updateDemo === "error") fail("internal", "the update endpoint answered HTTP 403");
-      if (updateDemo === "available" || updateDemo === "badsig" || updateDemo === "dropped")
+      if (updateDemo === "available" || updateDemo === "failed" || updateDemo === "badsig" || updateDemo === "dropped")
         return { current_version: version, update: D.AVAILABLE_UPDATE };
       return { current_version: version, update: null };
     },
@@ -136,6 +138,11 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
       if (updateDemo !== "upgraded" || upgradeTaken) return null;
       upgradeTaken = true;
       return { version, release_url: `https://github.com/scarletkc/Hatoba/releases/tag/v${version}` };
+    },
+    update_take_failed: async () => {
+      if (updateDemo !== "failed" || failedTaken) return null;
+      failedTaken = true;
+      return D.AVAILABLE_UPDATE.version;
     },
     activity_ping: async () => {},
 
