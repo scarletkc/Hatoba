@@ -98,14 +98,17 @@ impl AiManager {
 }
 
 /// The request offers the conversation's tools, so that the provider reads its prefix from the
-/// cache the conversation's requests wrote; the instruction asks for text only.
+/// cache the conversation's requests wrote; the instruction asks for text only. A model asked
+/// to reply with nothing may write a note instead, such as "(No suggestion)", in any language:
+/// empty tags are something to write, and whatever is outside the tags is dropped.
 pub(super) const SUGGEST_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Write the message the user is most likely to send you next in this conversation, as they \
      would type it: in their language, tone and wording, in one short line. Base it on what they \
      asked for and on your last reply, such as the next step of their task, their answer to a \
      question you asked, or the option they would pick. Write it as the user speaking to you, \
-     not as yourself. If you can't tell what they would send, reply with nothing. Reply with the \
-     message alone, without quotes or comments.";
+     not as yourself.\n\n\
+     Reply with the message alone between <suggestion> and </suggestion>, without quotes. If \
+     you can't tell what they would send, reply with <suggestion></suggestion>.";
 
 const SUGGESTION: &str = "suggestion";
 
@@ -124,7 +127,10 @@ fn ends_with_reply(entries: &[Arc<AiEntry>]) -> bool {
     )
 }
 
-pub(super) fn suggestion(text: &str) -> Option<String> {
+/// The text between the tags; a reply without them holds none.
+pub(super) fn suggestion(reply: &str) -> Option<String> {
+    let (_, rest) = reply.split_once("<suggestion>")?;
+    let (text, _) = rest.split_once("</suggestion>")?;
     let text = unquoted(text.trim()).trim();
     if text.is_empty() || text.contains('\n') || text.chars().count() > MAX_SUGGESTION_CHARS {
         return None;

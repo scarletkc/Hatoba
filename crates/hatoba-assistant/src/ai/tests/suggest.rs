@@ -30,7 +30,7 @@ impl Fixture {
 async fn a_suggestion_is_the_next_request_with_the_instruction_and_stores_nothing() {
     let f = Fixture::new(vec![
         answer("Uptime is 3 days."),
-        answer("“and the load?”"),
+        answer("<suggestion>“and the load?”</suggestion>"),
         calls(&[("x1", "run_command", json!({"command": "uptime"}))]),
     ])
     .await;
@@ -70,7 +70,7 @@ async fn an_anthropic_suggestion_keeps_the_prefix_and_asks_for_less_output() {
         .respond_with(Script(Mutex::new(
             vec![
                 anthropic_answer("Uptime is 3 days."),
-                anthropic_answer("and the load?"),
+                anthropic_answer("<suggestion>and the load?</suggestion>"),
             ]
             .into(),
         )))
@@ -170,22 +170,32 @@ async fn a_suggestion_stops_for_a_newer_one_a_stop_and_the_lock() {
 }
 
 #[test]
-fn a_suggestion_is_one_line_without_the_quotes_around_it() {
+fn a_suggestion_is_one_line_between_the_tags_without_the_quotes_around_it() {
+    let tagged = |text: &str| suggestion(&format!("<suggestion>{text}</suggestion>"));
     assert_eq!(
-        suggestion("  restart nginx \n").as_deref(),
+        tagged("  restart nginx \n").as_deref(),
         Some("restart nginx")
     );
     assert_eq!(
-        suggestion("\"restart nginx\"").as_deref(),
+        tagged("\"restart nginx\"").as_deref(),
         Some("restart nginx")
     );
-    assert_eq!(suggestion("「那就重启吧」").as_deref(), Some("那就重启吧"));
+    assert_eq!(tagged("「那就重启吧」").as_deref(), Some("那就重启吧"));
     assert_eq!(
-        suggestion("\"a\" or \"b\"?").as_deref(),
+        tagged("\"a\" or \"b\"?").as_deref(),
         Some("\"a\" or \"b\"?")
     );
-    assert_eq!(suggestion(""), None);
-    assert_eq!(suggestion("\"\""), None);
-    assert_eq!(suggestion("Sure.\nRestart it."), None);
-    assert_eq!(suggestion(&"a".repeat(201)), None);
+    assert_eq!(tagged(""), None);
+    assert_eq!(tagged("\"\""), None);
+    assert_eq!(tagged("Sure.\nRestart it."), None);
+    assert_eq!(tagged(&"a".repeat(201)), None);
+
+    assert_eq!(
+        suggestion("They would say: <suggestion>restart it</suggestion> probably.").as_deref(),
+        Some("restart it")
+    );
+    // A note instead of a suggestion.
+    assert_eq!(suggestion("(No suggestion)"), None);
+    assert_eq!(suggestion("restart nginx"), None);
+    assert_eq!(suggestion("<suggestion>restart nginx"), None);
 }
