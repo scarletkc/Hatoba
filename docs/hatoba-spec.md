@@ -30,7 +30,7 @@ Individual developers, indie developers, and operators who manage several VPSs.
 
 - Team sharing and multi-user vaults, and a sync service hosted by Hatoba.
 - Mobile apps for now; principle 4 in §3.2 keeps room for them.
-- Protocols other than SSH and Telnet: RDP, VNC, and FTP are not planned, and [#60](https://github.com/scarletkc/Hatoba/issues/60) tracks Serial and Mosh.
+- Protocols other than SSH, Telnet, and serial: RDP, VNC, and FTP are not planned, and [#60](https://github.com/scarletkc/Hatoba/issues/60) tracks Mosh.
 - SSH agent forwarding and X11 forwarding. Quick connect accepts `-A`, `-X`, and `-Y` and connects without forwarding, as `ssh` does when forwarding is not possible.
 - OAuth sign-in for MCP servers: the templates offer only services that accept a static token.
 - Telemetry and usage statistics (§11).
@@ -52,7 +52,7 @@ Individual developers, indie developers, and operators who manage several VPSs.
 
 ### 3.1 Overview
 
-The Rust backend holds every secret and does all decryption; the WebView renders what Rust sends it. What leaves the device is ciphertext to the user's own Cloudflare account (through the Worker, or through the D1 REST API in direct mode), SSH and Telnet traffic to the user's servers, and the AI assistant's requests to the model and search providers and MCP servers the user configured.
+The Rust backend holds every secret and does all decryption; the WebView renders what Rust sends it. What leaves the device is ciphertext to the user's own Cloudflare account (through the Worker, or through the D1 REST API in direct mode), SSH and Telnet traffic to the user's servers, what a serial session sends to its device, and the AI assistant's requests to the model and search providers and MCP servers the user configured.
 
 `hatoba-core` (crypto, vault, data model, local store, sync engine), `hatoba-ai` (model providers, web tools, MCP client), and `hatoba-assistant` (the assistant's runtime) do not depend on Tauri, and `hatoba-ai` does not depend on `hatoba-ssh` either.
 
@@ -107,7 +107,7 @@ each item → AES-256-GCM(vault_key)
 
 - After unlock, vault_key and decrypted items live only in Rust memory, and they are cleared with zeroize on lock.
 - The vault locks after a time without keyboard or mouse input anywhere on the system, when the system sleeps (on by default), and on demand. Windows and macOS report the system's idle time; on Linux only input in Hatoba's window counts. Both settings are per device.
-- By default, established SSH sessions, Telnet sessions, and local shells stay connected while locked, and the UI is covered: dialogs are hidden, pending confirmations are cancelled, and sessions take no input, no keystrokes, no SFTP commands, no resource usage readings, and no file drops, until unlocked. A device-local setting disconnects them on lock instead.
+- By default, established SSH, Telnet, and serial sessions and local shells stay connected while locked, and the UI is covered: dialogs are hidden, pending confirmations are cancelled, and sessions take no input, no keystrokes, no SFTP commands, no resource usage readings, and no file drops, until unlocked. A device-local setting disconnects them on lock instead.
 - Logs never contain passwords, private keys, the vault key, session tokens, terminal content, AI provider API keys, MCP server environment and header values, MCP server stderr, or AI conversation content (messages, tool inputs, and tool results). Each SSH connection attempt is logged at the info level with its host, port, user name, and kind of authentication, and a failure with its error code and kind but not the error's text, so that a reported connection problem can be traced.
 - Tauri hardening: CSP `default-src 'self'`, no remote content, least-privilege capabilities, devtools disabled in release builds, and no shell plugin.
 - Local unlock failures add a delay: none for the first 3, then doubling each time up to 1 minute. The failure count survives a restart, and Argon2id does not run during the delay.
@@ -159,10 +159,10 @@ The columns the server stores are defined by the migrations in §5.3, where item
 - The `type` field names the item type.
 - Reading tolerates unknown and missing fields, so different app versions can read each other's data. A field added later is optional, has a default when it is missing, and is left out while it holds that default.
 - Each item carries `updated_at`, milliseconds since the epoch, which conflict resolution compares (§6.4).
-- Something an older version must not misread gets a type of its own rather than a new variant of an existing one: Telnet hosts are `telnet_host` items, not a protocol on `host`, so a version without Telnet skips them instead of reading them as SSH hosts.
+- Something an older version must not misread gets a type of its own rather than a new variant of an existing one: Telnet and serial hosts are `telnet_host` and `serial_host` items, not protocols on `host`, so a version that lacks these types skips them instead of reading them as SSH hosts.
 - A value an older version does not know in a field that has no fallback, such as a key's `algorithm`, makes the whole item unreadable to that version. It skips the item and keeps the row, as it does for an item type it lacks.
 - An item's envelope must stay under the Worker's 64 KB limit (§6.2). Items that can grow past it are split (AI conversation entries, §13.7) or limited where the user edits them.
-- Device-local data such as the last connection time and the window size is **not synced**. Otherwise every connection would cause a write and a potential conflict.
+- Device-local data such as the last connection time, the window size, and the port of a serial host is **not synced**. Otherwise every connection would cause a write and a potential conflict.
 
 `terminal.right_click` and `terminal.confirm_multiline_paste` in the settings item were device-local in earlier versions. Each device moves its own values once into those fields while they are still absent: right after unlock with sync off, and with sync on only after the first successful sync round, so the move changes the latest settings the server had and does not outdate edits other devices had uploaded (§6.4).
 
@@ -468,7 +468,7 @@ An upgrade runs the same deployment, with a sign-in or an API token: it requires
 - Ctrl+wheel over a terminal changes its font size, also while a program reads the mouse, as in Windows Terminal; nothing else zooms on the wheel, since a stray Ctrl+wheel or touchpad pinch would resize the whole window. The interface zoom is kept per device, because the right size depends on the screen.
 - Resource usage is read by a script sent on the stdin of `sh -s` over the session's own connection, so nothing is installed on the server and the login shell only has to start `sh`. It runs only while the readout is shown and the vault is unlocked, and a server whose identification string names another system is not asked.
 - Command suggestions read the command from the screen when Enter goes to the shell, not from the keys, so nothing the shell does not echo, such as a password, is kept. A command that starts with a space is left out, as `HISTCONTROL=ignorespace` leaves it out of the shell's history, and a line that ends with a word such as Password, Token, Secret, or Key before `>` is no prompt. The history is kept per device, sealed, and not synced (§5.2). The server's own history is read once per session, and removing a command removes it from Hatoba's copy, never from the server's files. Where the shell draws its own suggestion, as fish, zsh-autosuggestions, and PSReadLine do, Hatoba draws none.
-- Shell integration reads the marks of OSC 133 and VS Code's OSC 633 and the directory of OSC 7 when a shell sends them. Hatoba types nothing into an SSH or Telnet shell and changes no startup file on a server to get them. The local shells it starts load its integration script after the user's own startup files, as VS Code does.
+- Shell integration reads the marks of OSC 133 and VS Code's OSC 633 and the directory of OSC 7 when a shell sends them. Hatoba types nothing into an SSH, Telnet, or serial shell and changes no startup file on a server to get them. The local shells it starts load its integration script after the user's own startup files, as VS Code does.
 
 ### 7.3 SFTP
 
@@ -497,6 +497,13 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 - On port 23 the client opens the option negotiation, as PuTTY does; on another port it waits for the server, as the `telnet` command does, so a service such as SMTP gets no Telnet commands. An option is answered only when its state changes, so negotiation never loops (RFC 854).
 - The saved user name and password are typed only at a matching prompt that ends the output, each once. Typing stops once the password is typed, after the user's own Enter, two minutes after connecting, or on lock, so a later `su`, `enable`, or `sudo` never gets the password. A prompt that comes back after a wrong password is left to the user.
 - The AI assistant has only `read_terminal` and `send_input` in a Telnet session, as Telnet has no exec channel or file access.
+
+### 7.7 Serial
+
+- Serial hosts are items of their own (§5.1). Their line settings sync, and the port stays on the device, because the same adapter is `COM3` on one computer and `/dev/ttyUSB0` on another. A device without a port for a host asks for one at the first connection, and keeps it.
+- A port is opened for Hatoba alone, so a second session, or another program, does not take part of the output. Opening turns DTR and RTS on, as terminal programs do, since many devices send nothing until they see DTR.
+- A break lasts 400 ms, as PuTTY's does: longer than one character at any usual rate, which a device would otherwise read it as.
+- The AI assistant has only `read_terminal` and `send_input`, as in a Telnet session.
 
 ---
 
@@ -573,7 +580,7 @@ tauri-specta generates the events into the same file. Event names are grouped by
 ### 10.3 Terminal data flow
 
 - Each session has its own Tauri `Channel`, and output bytes take the raw binary path of Tauri 2 channels (an `ArrayBuffer` in the WebView). Serializing them as JSON arrays would ruin throughput.
-- When a session falls behind its output, the local terminal and Telnet stop reading until it catches up, and lose nothing. An SSH shell keeps reading, so that a stalled session does not hold up the other channels of its connection: within a bounded buffer it keeps the output next in line and the newest output, drops what comes between them, and marks the gap, with its size, in the terminal and in the output the assistant reads.
+- When a session falls behind its output, the local terminal and Telnet stop reading until it catches up, and lose nothing. A serial session stops reading too, but only flow control stops its device, so without it what the system cannot buffer is lost. An SSH shell keeps reading, so that a stalled session does not hold up the other channels of its connection: within a bounded buffer it keeps the output next in line and the newest output, drops what comes between them, and marks the gap, with its size, in the terminal and in the output the assistant reads.
 
 ---
 

@@ -23,6 +23,18 @@ For switches, routers and other devices that offer Telnet. **New Host** opens th
 - Quick connect reads `telnet host [port]` and `telnet://host[:port]`: the session connects through this device's default proxy and the user logs in by hand. A saved Telnet host at that address and port connects instead.
 - A Telnet session's status bar shows `telnet address:port`, with no resource usage, port forwarding or SFTP, and its row a network icon. A refused connection usually means Telnet is off on the device or the port is wrong.
 
+## Serial hosts
+
+For the console port of a switch, router or board, through a USB serial adapter or the computer's own serial port. Choose **Serial** as the **Protocol** of a new host. It has a name, a port, the **Serial Settings**, group, tags, note and AI notes; the device asks for any login itself, and the user types it.
+
+- **Serial Port** is `COM3` on Windows, `/dev/cu.usbserial-0001` on macOS or `/dev/ttyUSB0` on Linux, for example. **Choose Port** lists the ports the computer has now; any other can be typed. The port stays on this device, while the rest of the host syncs: another device asks for its own port at the first connection and remembers it.
+- **Serial Settings**: **Baud Rate** (9600 unless changed; **Common Rates** lists the usual ones, and any other can be typed), **Data Bits**, **Parity**, **Stop Bits** and **Flow Control**. They have to match the device's, and most use 8, **None**, 1 and **None** (8N1). Garbled text usually means another baud rate.
+- An empty screen after connecting is normal, as many devices print nothing until a key is pressed: press Enter.
+- **Send Break** in **More Actions** sends the break signal, which some devices take as a request for their boot loader or password recovery.
+- A port is open in one session or program at a time. The connection-failed card says when it is in use, missing or not allowed, and its **Choose Port** picks another one. On Linux the user has to be in the port's group, usually `dialout` or `uucp`, and to sign in to the system again after joining it.
+- Unplugging the adapter disconnects the session; plug it in again and use **Reconnect**.
+- The status bar shows the port and settings, as `COM3 · 9600 8N1`, with no resource usage, port forwarding or SFTP, and the row has a USB icon. Quick connect has no form for a serial port.
+
 ## The status bar
 
 The bar above the terminal shows the connection state, the target `user@host:port`, "via" and the jump host's name when one is used, and the latency in ms once connected. The buttons on the right:

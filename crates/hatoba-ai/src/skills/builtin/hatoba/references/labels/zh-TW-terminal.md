@@ -20,6 +20,26 @@ The labels that these files name in English, as the interface shows them in Trad
 | Restart | 重新啟動 |
 | Local Terminal Shell | 本機終端機的 shell |
 
+### Serial hosts
+
+| en | zh-TW |
+|---|---|
+| Serial | 序列埠 |
+| Protocol | 協定 |
+| Serial Port | 序列埠 |
+| Choose Port | 選擇序列埠 |
+| Serial Settings | 序列埠設定 |
+| Baud Rate | 鮑率 |
+| Common Rates | 常用鮑率 |
+| Data Bits | 資料位元 |
+| Parity | 同位元 |
+| None | 無 |
+| Stop Bits | 停止位元 |
+| Flow Control | 流量控制 |
+| Send Break | 傳送 Break |
+| More Actions | 更多動作 |
+| Reconnect | 重新連線 |
+
 ### The status bar
 
 | en | zh-TW |

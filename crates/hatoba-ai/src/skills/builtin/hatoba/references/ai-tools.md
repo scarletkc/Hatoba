@@ -28,9 +28,9 @@ Results longer than 30,000 characters keep the first 7,500 and the last 22,500 (
 
 In a local terminal (a shell of this computer, see `references/terminal.md`), the assistant has the same tools, permission modes and approvals as in an SSH session, and they act on this computer. Approval cards and the panel say **This Computer** and the shell, and **Always allow** there covers this computer's local terminals. In a WSL distribution's session, commands and the file and search tools act inside the distribution, on its Linux paths. In PowerShell, Command Prompt and Git Bash they act on Windows, with Windows paths (`C:/Users/name/file.txt`; `~` is the home folder), and `run_command` runs the command in that shell without its profile; Command Prompt takes one line. A stop or a timeout ends the command and everything it started. Moving a conversation between a host and a local terminal is noted like a move between hosts.
 
-## In a Telnet session
+## In a Telnet or serial session
 
-A Telnet device has no exec channel and no files Hatoba can reach, so in a Telnet session its terminal tools are only **Read terminal** and **Type in terminal**: it reads the screen and types into the device's own command line, with the same approvals as elsewhere. Commands, file and search tools are not offered; web search, reading pages, skills and memory work as in any session. A saved Telnet host's AI notes and host memories work as an SSH host's.
+A device on Telnet or a serial port has no exec channel and no files Hatoba can reach, so there the terminal tools are only **Read terminal** and **Type in terminal**: it reads the screen and types into the device's own command line, with the same approvals as elsewhere. Commands, file and search tools are not offered; web search, reading pages, skills and memory work as in any session. The AI notes and host memories of a saved Telnet or serial host work as an SSH host's.
 
 ## Permission mode
 

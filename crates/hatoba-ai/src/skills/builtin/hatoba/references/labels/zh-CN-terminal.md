@@ -20,6 +20,26 @@ The labels that these files name in English, as the interface shows them in Simp
 | Restart | 重新启动 |
 | Local Terminal Shell | 本地终端的 shell |
 
+### Serial hosts
+
+| en | zh-CN |
+|---|---|
+| Serial | 串口 |
+| Protocol | 协议 |
+| Serial Port | 串口 |
+| Choose Port | 选择串口 |
+| Serial Settings | 串口参数 |
+| Baud Rate | 波特率 |
+| Common Rates | 常用波特率 |
+| Data Bits | 数据位 |
+| Parity | 校验位 |
+| None | 无 |
+| Stop Bits | 停止位 |
+| Flow Control | 流控 |
+| Send Break | 发送 Break |
+| More Actions | 更多操作 |
+| Reconnect | 重新连接 |
+
 ### The status bar
 
 | en | zh-CN |
