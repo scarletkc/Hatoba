@@ -75,7 +75,7 @@
 
 /* In the accent, since it shows only when there is something new to install. */
 .updateButton {
-  width: 30px;
+  width: 28px;
   height: 28px;
   flex: none;
   display: flex;
@@ -95,7 +95,7 @@
 /* The AI panel toggle. */
 .aiButton {
   position: relative;
-  width: 30px;
+  width: 28px;
   height: 28px;
   flex: none;
   display: flex;
@@ -125,7 +125,7 @@
 .aiDot {
   position: absolute;
   top: 5px;
-  right: 6px;
+  right: 5px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
