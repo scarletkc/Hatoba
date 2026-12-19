@@ -118,7 +118,8 @@ describe("Modal", () => {
     expect(document.activeElement?.textContent).toBe("Cancel");
   });
 
-  it("gives the focus back to the page as it closes, but not from a dialog above it that stays", () => {
+  /** The page opens a lower modal, which opens an upper one. */
+  function openTwo() {
     let set: (open: { lower: boolean; upper: boolean }) => void = () => {};
     function App() {
       const [open, setOpen] = useState({ lower: false, upper: false });
@@ -142,20 +143,35 @@ describe("Modal", () => {
       );
     }
     render(<App />);
-    const focused = () => document.activeElement?.textContent;
-    const open = () => {
-      document.getElementById("page")!.focus();
-      set({ lower: true, upper: false });
-      set({ lower: true, upper: true });
-      expect(focused()).toBe("Upper");
-    };
-    open();
+    // Without a focus, the active element is the body, whose text is the page's.
+    const focused = () => document.activeElement?.closest("button")?.textContent;
+    document.getElementById("page")!.focus();
+    set({ lower: true, upper: false });
+    set({ lower: true, upper: true });
+    expect(focused()).toBe("Upper");
+    return { set, focused };
+  }
+
+  it("leaves the focus with a dialog above it, which then gives it back to the page", () => {
+    const { set, focused } = openTwo();
     set({ lower: false, upper: true });
     expect(focused()).toBe("Upper");
     set({ lower: false, upper: false });
-    open();
+    expect(focused()).toBe("Page");
+  });
+
+  it("gives the focus back to the page as it closes together with a dialog above it", () => {
+    const { set, focused } = openTwo();
     set({ lower: false, upper: false });
     expect(focused()).toBe("Page");
+  });
+
+  it("keeps the focus from the page while it is open, also after the lock screen hid it", () => {
+    const { set, focused } = openTwo();
+    act(() => setOverlaysLocked(true));
+    act(() => setOverlaysLocked(false));
+    set({ lower: true, upper: false });
+    expect(focused()).not.toBe("Page");
   });
 
   it("goes around at its ends when Tab leaves it, and to its start when the focus comes from behind it", () => {

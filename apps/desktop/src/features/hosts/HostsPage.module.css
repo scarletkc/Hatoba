@@ -151,7 +151,7 @@
 }
 
 .toggle:hover,
-.toggle[aria-expanded="true"]:not(.toggleOn) {
+.toggle[aria-expanded="true"] {
   background: var(--fill2);
 }
 
@@ -160,12 +160,12 @@
   color: var(--fg2);
 }
 
-.toggleOn,
-.toggleOn:hover {
+.toggleOn {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--accent);
 }
 
+.toggleOn:hover,
 .toggleOn[aria-expanded="true"] {
   background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
