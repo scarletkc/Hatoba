@@ -130,7 +130,6 @@ export default defineMessages({
     "ai.meter.detail": "已用 {used} / {total} tokens",
     "ai.meter.detailUnknown": "已用 {used} tokens，上下文窗口未知",
     "ai.meter.estimated": "≈ 表示估算值",
-    "ai.compact": "压缩",
     "ai.compact.menu": "压缩对话",
 
     "ai.reasoning": "思考过程",
@@ -635,7 +634,6 @@ export default defineMessages({
     "ai.meter.detail": "{used} of {total} tokens used",
     "ai.meter.detailUnknown": "{used} tokens used (context window unknown)",
     "ai.meter.estimated": "≈ marks an estimate",
-    "ai.compact": "Compact",
     "ai.compact.menu": "Compact Conversation",
 
     "ai.reasoning": "Reasoning",
@@ -1161,7 +1159,6 @@ export default defineMessages({
     "ai.meter.detail": "{total} トークン中 {used} を使用",
     "ai.meter.detailUnknown": "{used} トークンを使用（コンテキストウィンドウ不明）",
     "ai.meter.estimated": "≈ は推定値です",
-    "ai.compact": "圧縮",
     "ai.compact.menu": "会話を圧縮",
 
     "ai.reasoning": "思考過程",
@@ -1682,7 +1679,6 @@ export default defineMessages({
     "ai.meter.detail": "已用 {used} / {total} tokens",
     "ai.meter.detailUnknown": "已用 {used} tokens，上下文視窗未知",
     "ai.meter.estimated": "≈ 表示估算值",
-    "ai.compact": "壓縮",
     "ai.compact.menu": "壓縮對話",
 
     "ai.reasoning": "思考過程",

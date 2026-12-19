@@ -10,7 +10,7 @@ export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-function entryText(e: AiEntryView): string {
+export function entryText(e: AiEntryView): string {
   switch (e.role) {
     case "user":
     case "summary":

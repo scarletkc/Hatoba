@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import type { AiEntryView } from "@/ipc/types";
+import { noteBlock } from "./attachments";
+import { MIN_COMPACT_TOKENS, worthCompacting } from "./compaction";
+
+const user = (id: string, text: string): AiEntryView => ({ role: "user", entry_id: id, created_at: 0, text });
+const summary = (id: string, text: string): AiEntryView => ({ role: "summary", entry_id: id, created_at: 0, text });
+const tool = (id: string, content: string): AiEntryView => ({
+  role: "tool",
+  entry_id: id,
+  created_at: 0,
+  tool_call_id: "c",
+  status: "ok",
+  content,
+  auto: null,
+});
+const assistant = (id: string, input_tokens: number): AiEntryView => ({
+  role: "assistant",
+  entry_id: id,
+  created_at: 0,
+  provider_id: "p",
+  model_id: "m1",
+  text: "ok",
+  reasoning: null,
+  tool_calls: [],
+  finish: "stop",
+  usage: { input_tokens, output_tokens: 10, estimated: false },
+});
+const enough = "x".repeat(MIN_COMPACT_TOKENS * 4);
+
+describe("whether compacting is worth it", () => {
+  it("needs enough messages, however much the system prompt and tools take", () => {
+    const short = [user("1", "hi"), assistant("2", 20_000)];
+    expect(worthCompacting(short, null, false)).toBe(false);
+    expect(worthCompacting([...short, tool("3", enough)], null, false)).toBe(true);
+  });
+
+  it("leaves out the memories and the MCP tools, which come back after a compaction", () => {
+    const notes =
+      `${noteBlock({ kind: "memory", entries: 1, body: enough })}\n\n` +
+      `${noteBlock({ kind: "mcp_tools", servers: 1, tools: 9, body: enough })}\n\n`;
+    expect(worthCompacting([user("1", `${notes}hi`)], null, false)).toBe(false);
+    expect(worthCompacting([user("1", `${notes}${enough}`)], null, false)).toBe(true);
+  });
+
+  it("counts only what follows the last summary", () => {
+    const compacted = [user("1", enough), summary("2", enough)];
+    expect(worthCompacting(compacted, "2", false)).toBe(false);
+    expect(worthCompacting(compacted, "2", true)).toBe(false);
+    expect(worthCompacting([...compacted, user("3", enough)], "2", false)).toBe(true);
+  });
+
+  it("is always worth it near the limit, unless there is nothing to compact", () => {
+    expect(worthCompacting([user("1", "hi")], null, true)).toBe(true);
+    expect(worthCompacting([], null, true)).toBe(false);
+  });
+});

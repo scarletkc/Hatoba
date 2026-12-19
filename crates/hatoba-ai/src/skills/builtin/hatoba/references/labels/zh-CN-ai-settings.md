@@ -214,7 +214,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | The search failed. | 搜索失败。 |
 | Stop | 停止 |
 | Retry | 重试 |
-| Compact | 压缩 |
+| Compact Conversation | 压缩对话 |
 | Auth Header | 认证头 |
 | Replace | 替换 |
 | Fetch Models | 获取模型列表 |
