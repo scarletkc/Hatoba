@@ -1,29 +1,24 @@
-use std::collections::HashSet;
-use std::sync::Arc;
 use std::time::Duration;
 
-use hatoba_core::model::{Item, MAX_HOST_AI_NOTES_BYTES, TELNET_PORT, TelnetHost};
+use hatoba_core::model::{Item, TELNET_PORT, TelnetHost};
 use hatoba_core::vault::Vault;
 use hatoba_telnet::{AutoLogin, TelnetEvent, TelnetSession};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
-use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
 use crate::commands::hosts::{
-    MAX_NAME_CHARS, check_group, check_item_size, check_port, checked_name_and_address, copy_name,
-    proxy_from_input, tags_from_input,
+    MAX_NAME_CHARS, all_names, check_ai_notes, check_group, check_item_size, check_port,
+    checked_name_and_address, copy_name, proxy_from_input, tags_from_input,
 };
 use crate::commands::proxies::{MAX_CREDENTIAL_BYTES, checked_username};
 use crate::convert::{telnet_host_view, telnet_host_views};
-use crate::dto::{LocalOpenOptions, SessionState, TelnetHostInput, TelnetHostView};
+use crate::device::{self, DeviceEvent};
+use crate::dto::{LocalOpenOptions, TelnetHostInput, TelnetHostView};
 use crate::error::{AppError, AppResult, SshErrorKind};
-use crate::state::{AppState, blocking, now_ms};
+use crate::state::{AppState, blocking};
 use crate::sync;
-use crate::telnet::TelnetLive;
-use crate::terminal::{
-    FRAME_CLOSED, FRAME_DATA, FRAME_ERROR, FRAME_SESSION, TermFrame, clamp_size, emit_state,
-};
+use crate::terminal::{TermFrame, clamp_size};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -52,12 +47,7 @@ pub fn telnet_host_from_input(
     if password.len() > MAX_CREDENTIAL_BYTES || password.contains(char::is_control) {
         return Err(AppError::invalid("password", "password is not valid"));
     }
-    if input.ai_notes.len() > MAX_HOST_AI_NOTES_BYTES {
-        return Err(AppError::invalid(
-            "ai_notes",
-            "AI notes are limited to 16 KB",
-        ));
-    }
+    check_ai_notes(&input.ai_notes)?;
     check_group(input.group_id.as_deref(), vault)?;
     let proxy = proxy_from_input(input.proxy_mode, input.proxy_id.as_deref(), vault)?;
     Ok(TelnetHost {
@@ -135,13 +125,7 @@ pub async fn telnet_host_duplicate(app: AppHandle, id: String) -> AppResult<Teln
     blocking(move || {
         let view = crate::state::state(&app).with_unlocked(|v| {
             let mut host = find(v, &id)?;
-            let names: HashSet<String> = v
-                .telnet_hosts()
-                .into_iter()
-                .map(|(_, h)| h.name)
-                .chain(v.hosts().into_iter().map(|(_, h)| h.name))
-                .collect();
-            host.name = copy_name(&host.name, &names);
+            host.name = copy_name(&host.name, &all_names(v));
             host.favorite = false;
             host.sort = v.place_new_host(Some(&id))?;
             let new_id = v.put(None, Item::TelnetHost(host))?;
@@ -263,98 +247,28 @@ async fn open(
     .await
     .map_err(AppError::from)?;
     let (cols, rows) = clamp_size(options.cols, options.rows);
-    let session_id = uuid::Uuid::now_v7().to_string();
-    let (live, events) = {
-        // The vault may have locked while dialing. Under its guard, a lock either comes before this
-        // check, and nothing starts or types a saved password, or after the session is registered,
-        // which it then counts among the sessions it may close.
-        let mut vault = state.require_unlocked()?;
-        // As the `telnet` command does, only the Telnet port opens the option negotiation.
-        let negotiate = target.port == TELNET_PORT;
-        let (session, events) = TelnetSession::start(stream, cols, rows, negotiate, login);
-        let live = Arc::new(TelnetLive::new(session, target.host_id.clone()));
-        state.telnet.insert(session_id.clone(), live.clone());
-        if let Err(err) = state.check_page_epoch(epoch) {
-            state.telnet.remove_if_same(&session_id, &live);
-            live.close();
-            return Err(err);
-        }
-        if let Some(host_id) = &target.host_id
-            && let Err(e) = vault.set_last_connected(host_id, now_ms())
-        {
-            tracing::debug!("last-connected time not recorded: {e}");
-        }
-        (live, events)
-    };
+    // As the `telnet` command does, only the Telnet port opens the option negotiation.
+    let negotiate = target.port == TELNET_PORT;
+    let session_id = device::run(app, state, epoch, target.host_id, channel, || {
+        TelnetSession::start(stream, cols, rows, negotiate, login)
+    })?;
     tracing::info!("telnet connected");
-    let _ = channel.send(TermFrame::new(FRAME_SESSION, session_id.as_bytes()));
-    emit_state(
-        app,
-        &session_id,
-        target.host_id.as_deref(),
-        SessionState::Connected,
-        |_| {},
-    );
-    pump(app.clone(), session_id.clone(), live, events, channel);
     Ok(session_id)
 }
 
-fn pump(
-    app: AppHandle,
-    session_id: String,
-    live: Arc<TelnetLive>,
-    mut events: mpsc::Receiver<TelnetEvent>,
-    channel: Channel<TermFrame>,
-) {
-    tauri::async_runtime::spawn(async move {
-        while let Some(event) = events.recv().await {
-            match event {
-                TelnetEvent::Data(bytes) => {
-                    if !live.credits.acquire(bytes.len()).await {
-                        let _ = channel.send(TermFrame::new(FRAME_CLOSED, b""));
-                        emit_state(
-                            &app,
-                            &session_id,
-                            live.host_id.as_deref(),
-                            SessionState::Disconnected,
-                            |_| {},
-                        );
-                        break;
-                    }
-                    if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_err() {
-                        // The WebView went away (window closed): the connection goes too.
-                        live.close();
-                        break;
-                    }
-                }
-                TelnetEvent::Closed { error } => {
-                    // A connection Hatoba closed, on lock or quit, ended without an error.
-                    let error = error.filter(|_| !live.is_closed());
-                    // Why it ended shows in the terminal, as for SSH tabs.
-                    let _ = match &error {
-                        Some(message) => {
-                            channel.send(TermFrame::new(FRAME_ERROR, message.as_bytes()))
-                        }
-                        None => channel.send(TermFrame::new(FRAME_CLOSED, b"")),
-                    };
-                    emit_state(
-                        &app,
-                        &session_id,
-                        live.host_id.as_deref(),
-                        SessionState::Disconnected,
-                        |e| {
-                            e.error = error.map(|m| AppError::ssh(SshErrorKind::Disconnected, m));
-                        },
-                    );
-                    break;
-                }
-            }
+impl From<TelnetEvent> for DeviceEvent {
+    fn from(event: TelnetEvent) -> Self {
+        match event {
+            TelnetEvent::Data(bytes) => Self::Data(bytes),
+            // Why it ended shows in the terminal, as for SSH tabs.
+            TelnetEvent::Closed { error } => Self::Closed {
+                error: error
+                    .clone()
+                    .map(|m| AppError::ssh(SshErrorKind::Disconnected, m)),
+                shown: error,
+            },
         }
-        crate::state::state(&app)
-            .telnet
-            .remove_if_same(&session_id, &live);
-        live.close();
-    });
+    }
 }
 
 // jscpd:ignore-start
@@ -409,9 +323,7 @@ pub async fn telnet_resize(
 #[tauri::command]
 #[specta::specta]
 pub async fn telnet_close(state: State<'_, AppState>, session_id: String) -> AppResult<()> {
-    if let Some(live) = state.telnet.take(&session_id) {
-        live.close();
-    }
+    state.telnet.close(&session_id);
     Ok(())
 }
 

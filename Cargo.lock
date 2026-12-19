@@ -2471,6 +2471,7 @@ dependencies = [
  "hatoba-core",
  "hatoba-ipc",
  "hatoba-local",
+ "hatoba-serial",
  "hatoba-ssh",
  "hatoba-telnet",
  "keyring",

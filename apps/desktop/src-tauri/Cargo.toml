@@ -27,6 +27,7 @@ hatoba-cli.workspace = true
 hatoba-core.workspace = true
 hatoba-ipc.workspace = true
 hatoba-local.workspace = true
+hatoba-serial.workspace = true
 hatoba-telnet.workspace = true
 hatoba-ssh.workspace = true
 # The system tray on Windows and Linux.

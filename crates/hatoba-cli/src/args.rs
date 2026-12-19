@@ -21,7 +21,7 @@ Usage:
   hatoba telnet <address> [<port>]              Open a Telnet terminal in Hatoba
 
 <host> is the name or id of a saved SSH host, as hatoba hosts --json lists
-them; <name> is the name of a saved SSH or Telnet host. Any other first word
+them; <name> is the name of a saved host of any kind. Any other first word
 also opens Hatoba, except that these fail with a hint: a word one letter off
 a command, such as exce, a word for what a command does, such as list or run,
 and an option that starts with --. A name of several words that starts with

@@ -56,9 +56,9 @@ pub(crate) fn find_host(vault: &Vault, wanted: &str) -> Result<(String, Host), S
         .collect();
     match named.len() {
         1 => Ok(named.remove(0)),
-        0 => Err(match telnet_name(vault, wanted, &key) {
-            Some(name) => format!(
-                "{wanted} is a Telnet host, and exec, cp and memory work only on SSH hosts. Run \
+        0 => Err(match device_host(vault, wanted, &key) {
+            Some((kind, name)) => format!(
+                "{wanted} is a {kind} host, and exec, cp and memory work only on SSH hosts. Run \
                  hatoba {name} to open it in Hatoba."
             ),
             None => {
@@ -76,13 +76,20 @@ pub(crate) fn find_host(vault: &Vault, wanted: &str) -> Result<(String, Host), S
     }
 }
 
-fn telnet_name(vault: &Vault, wanted: &str, key: &str) -> Option<String> {
-    if let Some(host) = vault.get(wanted).and_then(Item::as_telnet_host) {
-        return Some(host.name.trim().to_owned());
-    }
-    vault
-        .telnet_hosts()
-        .into_iter()
-        .map(|(_, h)| h.name.trim().to_owned())
-        .find(|name| name.to_lowercase() == key)
+/// The kind and name of the host `wanted` names when it is not an SSH host.
+fn device_host(vault: &Vault, wanted: &str, key: &str) -> Option<(&'static str, String)> {
+    let found = |item: &Item| {
+        let kind = match item {
+            Item::TelnetHost(_) => "Telnet",
+            Item::SerialHost(_) => "serial",
+            _ => return None,
+        };
+        Some((kind, item.display_name().trim().to_owned()))
+    };
+    vault.get(wanted).and_then(found).or_else(|| {
+        vault
+            .items()
+            .filter_map(|(_, item)| found(item))
+            .find(|(_, name)| name.to_lowercase() == key)
+    })
 }

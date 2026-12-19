@@ -281,6 +281,15 @@ impl Vault {
         self.collect(Item::as_serial_host)
     }
 
+    /// The id and name of each host, of any kind.
+    #[must_use]
+    pub fn host_names(&self) -> Vec<(String, String)> {
+        self.items()
+            .filter(|(_, item)| item.is_any_host())
+            .map(|(id, item)| (id.to_owned(), item.display_name()))
+            .collect()
+    }
+
     #[must_use]
     pub fn keys(&self) -> Vec<(String, SshKey)> {
         self.collect(Item::as_key)

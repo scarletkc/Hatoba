@@ -24,7 +24,7 @@ fn check_owner(owner: &str) -> AppResult<()> {
     }
 }
 
-/// `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id (`LocalShellView.id`).
+/// `owner` is the host's id, or `local:` and the shell's id (`LocalShellView.id`).
 #[tauri::command]
 #[specta::specta]
 pub async fn command_history_list(

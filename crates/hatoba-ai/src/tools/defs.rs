@@ -30,7 +30,8 @@ pub enum ToolPlace {
     Ssh,
     Local,
     LocalWindows,
-    Telnet,
+    /// A Telnet or serial session: a device's command line and nothing else.
+    Device,
 }
 
 impl ToolPlace {
@@ -109,7 +110,7 @@ fn read_terminal_tool() -> ToolDef {
 
 fn run_command_tool(place: ToolPlace) -> ToolDef {
     let (runs, apart, shared) = match place {
-        ToolPlace::Ssh | ToolPlace::Telnet => (
+        ToolPlace::Ssh | ToolPlace::Device => (
             "Run a shell command on a new exec channel of the host's SSH connection",
             "The channel has no PTY",
             "working directory, environment variables or sudo session",
@@ -169,9 +170,9 @@ fn run_command_tool(place: ToolPlace) -> ToolDef {
     )
 }
 
-/// On a Telnet tab the text goes to a device's command line, which has no shell state to describe.
-fn send_input_tool(telnet: bool) -> ToolDef {
-    let (into, goes_to) = if telnet {
+/// On a device's session the text goes to its command line, which has no shell state to describe.
+fn send_input_tool(device: bool) -> ToolDef {
+    let (into, goes_to) = if device {
         (
             "the terminal",
             "The text goes to the device's command line, as the user's typing does, and can \
@@ -333,7 +334,7 @@ fn write_file_tool(place: ToolPlace) -> ToolDef {
 
 fn grep_tool(place: ToolPlace) -> ToolDef {
     let (searched, translated, needs_rg, skipped, sudo) = match place {
-        ToolPlace::Ssh | ToolPlace::Telnet => (
+        ToolPlace::Ssh | ToolPlace::Device => (
             "on the session's host for lines that match a regular expression, on a separate exec \
              channel: with rg where the host has it, and with find and grep -E otherwise",
             "; for grep -E, Hatoba translates it",
@@ -430,7 +431,7 @@ fn grep_tool(place: ToolPlace) -> ToolDef {
                 "multiline": {
                     "type": "boolean",
                     "description": match place {
-                        ToolPlace::Ssh | ToolPlace::Telnet => "Let a match span lines, with . matching line \
+                        ToolPlace::Ssh | ToolPlace::Device => "Let a match span lines, with . matching line \
                                            breaks (default false). Needs rg on the host.",
                         ToolPlace::Local => "Let a match span lines, with . matching line \
                                              breaks (default false). Needs rg on this \
@@ -457,7 +458,7 @@ fn grep_tool(place: ToolPlace) -> ToolDef {
 
 fn glob_tool(place: ToolPlace) -> ToolDef {
     let (found, absolute, skipped, sudo) = match place {
-        ToolPlace::Ssh | ToolPlace::Telnet => (
+        ToolPlace::Ssh | ToolPlace::Device => (
             "on the session's host by a glob pattern, with find on a separate exec channel",
             "one that starts with / matches absolute paths whatever `path` is, such as \
              /etc/nginx/**/*.conf",
@@ -715,8 +716,8 @@ fn call_mcp_tool() -> ToolDef {
 pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
     let mut tools = Vec::new();
     let place = set.place;
-    if set.terminal && place == ToolPlace::Telnet {
-        // A Telnet device has no exec channel and no files to reach: only its screen.
+    if set.terminal && place == ToolPlace::Device {
+        // A device has no exec channel and no files to reach: only its screen.
         tools.push(read_terminal_tool());
         tools.push(send_input_tool(true));
     } else if set.terminal {
@@ -819,7 +820,7 @@ mod tests {
         );
         assert_eq!(
             names(&ToolSet {
-                place: ToolPlace::Telnet,
+                place: ToolPlace::Device,
                 ..ALL
             }),
             [

@@ -2,7 +2,7 @@ use hatoba_ipc::mirror_enum;
 
 use super::{
     CursorChoice, DeployStep, DeployStepStatus, DeployWorkerAction, ForwardKind, GenerateAlgorithm,
-    KeyAlgorithm, ProxyKind, RightClick, ThemeChoice,
+    KeyAlgorithm, ProxyKind, RightClick, SerialFlowControl, SerialParity, ThemeChoice,
 };
 
 mirror_enum!(
@@ -20,6 +20,30 @@ mirror_enum!(
     ProxyKind => hatoba_ssh::ProxyKind:
     Socks5,
     Http,
+);
+mirror_enum!(
+    SerialParity <=> hatoba_core::model::SerialParity:
+    None,
+    Odd,
+    Even,
+);
+mirror_enum!(
+    SerialParity => hatoba_serial::Parity:
+    None,
+    Odd,
+    Even,
+);
+mirror_enum!(
+    SerialFlowControl <=> hatoba_core::model::SerialFlowControl:
+    None,
+    Hardware,
+    Software,
+);
+mirror_enum!(
+    SerialFlowControl => hatoba_serial::FlowControl:
+    None,
+    Hardware,
+    Software,
 );
 mirror_enum!(
     KeyAlgorithm <=> hatoba_core::model::KeyAlgorithm:

@@ -9,6 +9,8 @@ use hatoba_assistant::ai::AiManager;
 use hatoba_assistant::dropped::DroppedPaths;
 use hatoba_assistant::mcp::McpManager;
 use hatoba_core::vault::{Clock, SystemClock, Vault};
+use hatoba_serial::SerialSession;
+use hatoba_telnet::TelnetSession;
 use tauri::{AppHandle, Manager};
 
 use crate::app_proxy::AppProxy;
@@ -16,6 +18,7 @@ use crate::cli_access::CliAccess;
 use crate::connection::Connections;
 use crate::dashboard::Dashboard;
 use crate::deploy::Deployments;
+use crate::device::DeviceManager;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::local::LocalManager;
 use crate::lock::LockPolicy;
@@ -23,7 +26,6 @@ use crate::platform::secrets::KeyringStore;
 use crate::remote_edit::RemoteEdits;
 use crate::ssh::SshManager;
 use crate::sync::SyncController;
-use crate::telnet::TelnetManager;
 use crate::update::Updates;
 
 pub use hatoba_core::sync::SharedVault;
@@ -34,7 +36,8 @@ pub struct AppState {
     pub ssh: SshManager,
     pub connections: Connections,
     pub local: LocalManager,
-    pub telnet: TelnetManager,
+    pub telnet: DeviceManager<TelnetSession>,
+    pub serial: DeviceManager<SerialSession>,
     pub dashboard: Dashboard,
     pub sync: SyncController,
     pub deploy: Deployments,
@@ -71,7 +74,8 @@ impl AppState {
             ssh: SshManager::default(),
             connections: Connections::default(),
             local: LocalManager::default(),
-            telnet: TelnetManager::default(),
+            telnet: DeviceManager::default(),
+            serial: DeviceManager::default(),
             dashboard: Dashboard::default(),
             sync: SyncController::default(),
             deploy: Deployments::default(),
@@ -89,6 +93,11 @@ impl AppState {
             page_epoch: AtomicU64::new(0),
             last_activity: Mutex::new(Instant::now()),
         }
+    }
+
+    pub fn close_device_tabs(&self) {
+        self.telnet.close_all();
+        self.serial.close_all();
     }
 
     /// Locks the vault mutex. Poisoning only happens after a panic while holding it; the vault's

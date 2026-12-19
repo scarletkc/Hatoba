@@ -162,7 +162,7 @@ mod tests {
             ToolPlace::Ssh,
             ToolPlace::Local,
             ToolPlace::LocalWindows,
-            ToolPlace::Telnet,
+            ToolPlace::Device,
         ] {
             let defs = builtin_tools(&ToolSet {
                 terminal: true,

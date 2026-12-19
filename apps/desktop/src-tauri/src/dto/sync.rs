@@ -158,6 +158,7 @@ pub struct ConflictField {
 pub enum ItemType {
     Host,
     TelnetHost,
+    SerialHost,
     Group,
     Key,
     KnownHost,
