@@ -116,4 +116,12 @@ describe("the suggested next message in the input box", () => {
     expect(getSlot(TAB).suggestion).toBeNull();
     expect(ipc.stop).toHaveBeenCalledWith(conv.id);
   });
+
+  it("goes once a long paste becomes an attachment, and Tab moves on", () => {
+    act(() => patchSlot(TAB, { extras: [{ id: "x1", attachment: { kind: "paste", text: "a long log", lines: 30 } }] }));
+    expect(getSlot(TAB).suggestion).toBeNull();
+    expect(box.placeholder).not.toBe("and the load?");
+    press("Tab");
+    expect(getSlot(TAB).draft).toBe("");
+  });
 });

@@ -63,6 +63,59 @@ async fn a_suggestion_is_the_next_request_with_the_instruction_and_stores_nothin
 }
 
 #[tokio::test]
+async fn an_anthropic_suggestion_keeps_the_prefix_and_asks_for_less_output() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/v1/messages"))
+        .respond_with(Script(Mutex::new(
+            vec![
+                anthropic_answer("Uptime is 3 days."),
+                anthropic_answer("and the load?"),
+            ]
+            .into(),
+        )))
+        .mount(&server)
+        .await;
+    let base_url = server.uri();
+    let f = Fixture::with_base_url(Some(server), base_url);
+    {
+        let mut v = lock(&f.vault);
+        let mut provider = v
+            .get(&f.provider_id)
+            .and_then(Item::as_ai_provider)
+            .cloned()
+            .unwrap();
+        provider.protocol = AiProtocol::Anthropic;
+        provider.models[0].context_window = Some(200_000);
+        provider.models[0].max_output_tokens = Some(64_000);
+        v.put(Some(&f.provider_id), Item::AiProvider(provider))
+            .unwrap();
+    }
+    let (conv, _) = f.exchange(None, "uptime?", f.context()).await;
+    assert_eq!(
+        f.suggest(&conv).await.unwrap().as_deref(),
+        Some("and the load?")
+    );
+
+    let requests = f.requests().await;
+    let (turn, suggestion) = (&requests[0], &requests[1]);
+    assert_eq!(turn["max_tokens"], 64_000);
+    assert_eq!(suggestion["max_tokens"], 16_000);
+    let rest = |body: &Value| {
+        let mut body = without_messages(body);
+        body.as_object_mut().unwrap().remove("max_tokens");
+        body
+    };
+    assert_eq!(rest(suggestion), rest(turn));
+    let (before, after) = messages(suggestion).split_at(messages(turn).len());
+    assert_eq!(before, &messages(turn)[..]);
+    assert_eq!(
+        after[1],
+        json!({"role": "user", "content": [{"type": "text", "text": SUGGEST_INSTRUCTION}]})
+    );
+}
+
+#[tokio::test]
 async fn no_suggestion_follows_a_reply_that_did_not_finish() {
     let f = Fixture::new(vec![answer("Uptime is 3 days.")]).await;
     let (conv, _) = f.exchange(None, "uptime?", f.context()).await;

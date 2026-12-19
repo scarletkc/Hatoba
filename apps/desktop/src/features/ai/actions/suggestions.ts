@@ -1,13 +1,25 @@
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
-import { getSlot, inBackground, patchSlot, slotOf, type Slot } from "../store";
+import { getSlot, inBackground, patchSlot, slotOf, useAi, type Slot } from "../store";
 import { turnContext } from "./context";
 
 let suggestionSeq = 0;
 
-/** A suggestion stands for the next message, so it waits for an idle conversation and an empty box. */
+/** Text or an attachment in the input area: the user started the next message. */
+export function startedMessage(slot: Slot): boolean {
+  return !!slot.draft || slot.extras.length > 0;
+}
+
+/** A suggestion stands for the next message, so it waits for an idle conversation and an empty input area. */
 function canSuggest(slot: Slot): boolean {
-  return !!slot.conversationId && !slot.turn && !slot.remoteRunning && !slot.compacting && !slot.queued && !slot.draft;
+  return (
+    !!slot.conversationId &&
+    !slot.turn &&
+    !slot.remoteRunning &&
+    !slot.compacting &&
+    !slot.queued &&
+    !startedMessage(slot)
+  );
 }
 
 export function shownSuggestion(slot: Slot): string | null {
@@ -46,6 +58,10 @@ export function dismissSuggestion(slotId: string) {
   if (!s) return;
   if (s.text === null) void api.ai_suggest_stop(s.conversationId).catch(() => {});
   patchSlot(slotId, { suggestion: null });
+}
+
+export function dismissAllSuggestions() {
+  for (const slotId of Object.keys(useAi.getState().slots)) dismissSuggestion(slotId);
 }
 
 /** Returns the text for the input box, once. */

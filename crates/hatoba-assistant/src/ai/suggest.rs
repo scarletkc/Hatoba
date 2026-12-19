@@ -4,6 +4,7 @@ use hatoba_ai::chat::{StreamEvent, stream_chat};
 use hatoba_ai::entry::{AiEntry, EntryBody, Finish};
 use hatoba_core::sync::SharedVault;
 
+use super::compact::compact_output_tokens;
 use super::request::turn_server_id;
 use super::side::log_side_request_usage;
 use super::view::error_kind;
@@ -49,6 +50,10 @@ impl AiManager {
         if !ends_with_reply(&request.entries) {
             return Ok(None);
         }
+        // The reply grew the context since the turn's last request, and Anthropic refuses a
+        // request whose input and `max_tokens` pass the window. One line needs less than a
+        // summary.
+        request.model.max_output_tokens = Some(compact_output_tokens(&request.model));
         request
             .entries
             .push(Arc::new(AiEntry::user(now_ms(), SUGGEST_INSTRUCTION)));

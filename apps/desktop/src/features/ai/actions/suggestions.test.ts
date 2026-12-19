@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiConversationView, AiEntryView, AiProviderView, AiTurnContext } from "@/ipc/types";
+import type { PasteAttachment } from "@/lib/ai/attachments";
 import { newTurn } from "../turn";
 
 const ipc = vi.hoisted(() => ({
@@ -15,7 +16,8 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 
 const { useApp } = await import("@/app/store");
 const { DEFAULT_PREFS } = await import("@/app/defaultPrefs");
-const { dismissSuggestion, shownSuggestion, suggestNext, takeSuggestion } = await import("./suggestions");
+const { dismissAllSuggestions, dismissSuggestion, shownSuggestion, suggestNext, takeSuggestion } =
+  await import("./suggestions");
 const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("../store");
 
 const view: AiConversationView = {
@@ -32,6 +34,7 @@ const view: AiConversationView = {
   updated_at: 0,
   last_activity: 0,
 };
+const paste: PasteAttachment = { kind: "paste", text: "a long log", lines: 30 };
 const entries: AiEntryView[] = [{ role: "user", entry_id: "e1", created_at: 0, text: "uptime?" }];
 const provider: AiProviderView = {
   id: "p1",
@@ -118,13 +121,37 @@ describe("the suggested next message", () => {
     expect(shown()).toBe("and the load?");
   });
 
-  it("is dropped when it arrives after the box got text", async () => {
-    const request = pending();
+  it("is dropped when it arrives after the input area got text or an attachment", async () => {
+    let request = pending();
     suggestNext(HOME_SLOT);
     patchSlot(HOME_SLOT, { draft: "what about" });
     request.resolve("and the load?");
     await flush();
     expect(getSlot(HOME_SLOT).suggestion).toBeNull();
+
+    patchSlot(HOME_SLOT, { draft: "" });
+    request = pending();
+    suggestNext(HOME_SLOT);
+    patchSlot(HOME_SLOT, { extras: [{ id: "x1", attachment: paste }] });
+    request.resolve("and the load?");
+    await flush();
+    expect(getSlot(HOME_SLOT).suggestion).toBeNull();
+    suggestNext(HOME_SLOT);
+    expect(ipc.suggest).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes away everywhere, shown or on its way, when the setting is turned off", async () => {
+    await suggested("and the load?");
+    useAi.setState((st) => ({
+      slots: {
+        ...st.slots,
+        "tab-1": { ...st.slots[HOME_SLOT], suggestion: { id: 99, conversationId: "c2", text: null } },
+      },
+    }));
+    dismissAllSuggestions();
+    expect(getSlot(HOME_SLOT).suggestion).toBeNull();
+    expect(getSlot("tab-1").suggestion).toBeNull();
+    expect(ipc.stop).toHaveBeenCalledExactlyOnceWith("c2");
   });
 
   it("goes into the box once", async () => {

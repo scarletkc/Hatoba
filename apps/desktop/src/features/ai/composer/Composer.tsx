@@ -23,7 +23,7 @@ import { addPaste, attachFiles, pendingAttachments, removeExtra } from "../actio
 import { discardQueued, editQueued, queueMessage, removeQueuedAttachment } from "../actions/queued";
 import { askSideQuestion } from "../actions/sideQuestions";
 import { newConversation, setSlotEffort, setSlotMode, setSlotModel } from "../actions/slots";
-import { dismissSuggestion, shownSuggestion, takeSuggestion } from "../actions/suggestions";
+import { dismissSuggestion, shownSuggestion, startedMessage, takeSuggestion } from "../actions/suggestions";
 import { compactConversation, sendMessage, stopTurn } from "../actions/turns";
 import { attachCommand } from "./commandActions";
 import { useCommandMenu } from "./CommandMenu";
@@ -118,7 +118,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         mcpOff: cur?.mcpOff ?? EMPTY_STRINGS,
         screen: cur?.screen ?? null,
         suggestion: cur ? shownSuggestion(cur) : null,
-        suggesting: !!cur?.suggestion,
+        dropsSuggestion: !!cur?.suggestion && startedMessage(cur),
         hasTurn: !!cur?.turn,
         pendingChars: liveChars > 0 ? Math.ceil(liveChars / LIVE_CHAR_STEP) * LIVE_CHAR_STEP : 0,
       };
@@ -145,10 +145,10 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     el.scrollTop = el.scrollHeight;
   }, [focusTick]);
 
-  // Whatever fills the box, typing or a paste, discards the suggestion.
+  // Text or an attachment, typed, pasted or dropped, discards the suggestion.
   useEffect(() => {
-    if (slot.draft && slot.suggesting) dismissSuggestion(slotId);
-  }, [slot.draft, slot.suggesting, slotId]);
+    if (slot.dropsSuggestion) dismissSuggestion(slotId);
+  }, [slot.dropsSuggestion, slotId]);
 
   // Grow with the text up to a few lines, also when Text Size changes them.
   const textSize = useAi((st) => st.catalog.settings?.text_size);

@@ -4,6 +4,7 @@ import { useTabs } from "@/app/tabs";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
 import { loadCatalog, refreshAfterSync } from "./actions/conversations";
 import { detachSlot, isReloadingSlot, openNotified, reloadAll, reloadSlot, resetForLock } from "./actions/slots";
+import { dismissAllSuggestions } from "./actions/suggestions";
 import { applyMcpStatus, loadMcp, resetMcp, useMcp } from "./mcp";
 import { useAi } from "./store";
 
@@ -68,6 +69,15 @@ export function useAiLifecycle() {
         if (!prev.settingsOpen || st.settingsOpen || st.phase !== "unlocked") return;
         void loadCatalog();
         void loadMcp();
+      }),
+    [],
+  );
+
+  // Turning suggestions off takes away the ones shown or on their way.
+  useEffect(
+    () =>
+      useApp.subscribe((st, prev) => {
+        if (prev.prefs.ai_prompt_suggestions && !st.prefs.ai_prompt_suggestions) dismissAllSuggestions();
       }),
     [],
   );
