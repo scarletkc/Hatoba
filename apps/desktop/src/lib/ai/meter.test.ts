@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiEntryView, AiUsage } from "@/ipc/types";
-import { contextUsage, estimateTokens, formatTokens, messageFit } from "./meter";
+import { contextUsage, estimateTokens, formatTokens, messageFit, MIN_COMPACT_TOKENS, worthCompacting } from "./meter";
 
 const user = (id: string, text: string): AiEntryView => ({ role: "user", entry_id: id, created_at: 0, text });
 const tool = (id: string, content: string): AiEntryView => ({
@@ -114,6 +114,28 @@ describe("token helpers", () => {
     expect(formatTokens(128_400)).toBe("128k");
     expect(formatTokens(1_000_000)).toBe("1M");
     expect(formatTokens(1_250_000)).toBe("1.3M");
+  });
+});
+
+describe("whether compacting is worth it", () => {
+  const enough = "x".repeat(MIN_COMPACT_TOKENS * 4);
+
+  it("needs enough messages, however much the system prompt and tools take", () => {
+    const short = [user("1", "hi"), assistant("2", { input_tokens: 20_000, output_tokens: 10, estimated: false })];
+    expect(worthCompacting(short, null, false)).toBe(false);
+    expect(worthCompacting([...short, tool("3", enough)], null, false)).toBe(true);
+  });
+
+  it("counts only what follows the last summary", () => {
+    const compacted = [user("1", enough), summary("2", enough)];
+    expect(worthCompacting(compacted, "2", false)).toBe(false);
+    expect(worthCompacting(compacted, "2", true)).toBe(false);
+    expect(worthCompacting([...compacted, user("3", enough)], "2", false)).toBe(true);
+  });
+
+  it("is always worth it near the limit, unless there is nothing to compact", () => {
+    expect(worthCompacting([user("1", "hi")], null, true)).toBe(true);
+    expect(worthCompacting([], null, true)).toBe(false);
   });
 });
 

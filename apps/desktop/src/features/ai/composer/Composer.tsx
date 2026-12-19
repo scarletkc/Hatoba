@@ -36,6 +36,7 @@ import {
   estimateTokens,
   formatTokens,
   messageFit,
+  worthCompacting,
   type MeterState,
 } from "@/lib/ai/meter";
 import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
@@ -177,7 +178,12 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   }, [meter, pending, slot.draft, queued]);
   const blocked = fit.level === "over";
 
-  const canCompact = !!slot.conversationId && !slot.hasTurn && !slot.compacting && slot.entries.length > 0;
+  const contextStart = slot.conversation?.context_start ?? null;
+  const enoughToCompact = useMemo(
+    () => worthCompacting(slot.entries, contextStart, meter.warn),
+    [slot.entries, contextStart, meter.warn],
+  );
+  const canCompact = !!slot.conversationId && !busy && !slot.compacting && enoughToCompact;
   const canSend = (!!slot.draft.trim() || !!queued) && !!model && !blocked;
   // While a turn runs, Rust asks with the turn's model, not the one picked here that the fit is measured
   // against, so the provider's own limit decides.
