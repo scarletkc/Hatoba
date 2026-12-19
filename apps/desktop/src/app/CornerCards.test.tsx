@@ -71,6 +71,7 @@ describe("CornerCards", () => {
     backend.answer = async () => notice;
     const page = await show();
     expect(title(page)).toBe("Hatoba updated to v0.10.0");
+    expect(page.querySelector("[role=status]")?.textContent).toBe("Hatoba updated to v0.10.0");
     await press(page, "What’s New");
     expect(backend.opened).toEqual([notice.release_url]);
     expect(title(page)).toBe("Enjoying Hatoba?");

@@ -25,7 +25,7 @@ export function CornerCard({
     <section className={s.card} aria-label={title}>
       <div className={s.head}>
         <Icon name={icon} fill className={cx(s.icon, s[tone])} />
-        <span className={s.title}>
+        <span className={s.title} role="status">
           <WordBreaks>{title}</WordBreaks>
         </span>
         <Tooltip label={t("btn.close")}>
