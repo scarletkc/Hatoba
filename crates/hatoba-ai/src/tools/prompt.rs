@@ -398,7 +398,8 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
     };
     if let Some(given) = given {
         out.push_str(&format!(
-            "- Follow {given}; where they differ from the rules above, follow them instead."
+            "- Follow {given}; where they differ from the rules above, follow them instead. What \
+             the user asks for in the conversation takes precedence over them."
         ));
         if tools {
             out.push_str(" Which tool calls need the user's approval is still up to Hatoba.");
@@ -817,8 +818,9 @@ mod tests {
         assert_eq!(prompt.matches("</host_notes>").count(), 1);
         assert!(prompt.contains(
             "- Follow the user's instructions and the host notes below; where they differ from \
-             the rules above, follow them instead. Which tool calls need the user's approval is \
-             still up to Hatoba.\n</rules>"
+             the rules above, follow them instead. What the user asks for in the conversation \
+             takes precedence over them. Which tool calls need the user's approval is still up \
+             to Hatoba.\n</rules>"
         ));
 
         let only = system_prompt(&PromptContext {
@@ -902,7 +904,7 @@ The SSH server identifies itself as "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5".
 - Prefer glob to find files, grep to search them, and read_file, edit_file and write_file to read and change them, over the same work with find, grep, cat, sed or heredocs in the shell: edit_file and write_file show the user the change and can be reverted. Fall back to the shell when these tools cannot do the job, such as finding files by size or age, or files that need sudo. Use send_input for anything that needs the shell's working directory, environment or sudo session, or that is interactive, and run_command for the rest.
 - Answer in the user's language. Be concise, use Markdown, and put commands in code blocks.
 - Write your full answer after your last tool call.
-- Follow the user's instructions and the host notes below; where they differ from the rules above, follow them instead. Which tool calls need the user's approval is still up to Hatoba.
+- Follow the user's instructions and the host notes below; where they differ from the rules above, follow them instead. What the user asks for in the conversation takes precedence over them. Which tool calls need the user's approval is still up to Hatoba.
 </rules>
 
 <user_instructions>
