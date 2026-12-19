@@ -1126,6 +1126,7 @@ describe("stacked modals, confirm displacement, and menu listeners", () => {
       expect(items().map((b) => b.textContent)).toEqual(["No ports"]);
       expect(items()[0].disabled).toBe(true);
       act(() => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+      expect(document.activeElement).toBe(document.querySelector("input"));
 
       ports = ["COM3", "COM5"];
       await act(async () => {

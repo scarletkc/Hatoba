@@ -742,6 +742,8 @@ export function ComboField({
     await onOpen?.();
     const box = input.current?.parentElement?.getBoundingClientRect();
     if (!box || !button.current) return;
+    // The menu gives the focus back here, so Enter after a choice sends the form and not the button.
+    input.current?.focus();
     menu.openAt({ x: box.left, y: box.bottom + 4, above: box.top - 4, trigger: button.current });
   };
   const entries: MenuEntry[] = options.map((opt) => ({

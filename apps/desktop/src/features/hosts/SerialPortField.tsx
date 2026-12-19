@@ -18,7 +18,7 @@ export function SerialPortField(
     <ComboField
       {...props}
       mono
-      placeholder={EXAMPLE[platform] ?? "/dev/ttyUSB0"}
+      placeholder={t("hosts.f.serialPortPlaceholder", { port: EXAMPLE[platform] ?? "/dev/ttyUSB0" })}
       listLabel={t("hosts.serial.choosePort")}
       emptyLabel={t("hosts.f.serialNoPorts")}
       options={ports.map((p) => ({

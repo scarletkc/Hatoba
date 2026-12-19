@@ -158,7 +158,7 @@ export default defineMessages({
     "err.ssh": "SSH 连接出错。",
     "err.serial": "串口出错，适配器可能不支持这些参数。",
     "err.serial_not_found": "找不到这个串口。检查适配器是否已插好，或选择其他串口。",
-    "err.serial_busy": "这个串口正在被其他程序或标签页使用。",
+    "err.serial_busy": "这个串口正在被其他程序或会话使用。",
     "err.serial_denied":
       "没有权限打开这个串口。在 Linux 上，把你的用户加入该串口所属的组（通常是 dialout 或 uucp），然后重新登录系统。",
     "err.serial_gone": "串口适配器已断开。",
@@ -389,7 +389,7 @@ export default defineMessages({
     "err.ssh": "SSH connection error.",
     "err.serial": "The serial port reported an error. The adapter may not support these settings.",
     "err.serial_not_found": "This port isn’t available. Check that the adapter is plugged in, or choose another port.",
-    "err.serial_busy": "Another program or tab is using this port.",
+    "err.serial_busy": "Another program or session is using this port.",
     "err.serial_denied":
       "You don’t have permission to open this port. On Linux, add your user to the port’s group, usually dialout or uucp, then sign in to the system again.",
     "err.serial_gone": "The serial adapter was disconnected.",
@@ -632,7 +632,7 @@ export default defineMessages({
     "err.serial": "シリアルポートでエラーが発生しました。アダプターがこの設定に対応していない可能性があります。",
     "err.serial_not_found":
       "このポートが見つかりません。アダプターが接続されているか確認するか、別のポートを選択してください。",
-    "err.serial_busy": "このポートは、ほかのアプリかタブが使用中です。",
+    "err.serial_busy": "このポートは、ほかのアプリかセッションが使用中です。",
     "err.serial_denied":
       "このポートを開く権限がありません。Linux では、ポートのグループ（通常は dialout か uucp）にユーザーを追加してから、システムにログインし直してください。",
     "err.serial_gone": "シリアルアダプターが取り外されました。",
@@ -875,7 +875,7 @@ export default defineMessages({
     "err.ssh": "SSH 連線錯誤。",
     "err.serial": "序列埠發生錯誤，轉接器可能不支援這些設定。",
     "err.serial_not_found": "找不到這個序列埠。檢查轉接器是否已插好，或選擇其他序列埠。",
-    "err.serial_busy": "這個序列埠正由其他程式或分頁使用。",
+    "err.serial_busy": "這個序列埠正由其他程式或工作階段使用。",
     "err.serial_denied":
       "沒有權限開啟這個序列埠。在 Linux 上，將你的使用者加入該序列埠所屬的群組（通常是 dialout 或 uucp），然後重新登入系統。",
     "err.serial_gone": "序列埠轉接器已中斷連線。",
