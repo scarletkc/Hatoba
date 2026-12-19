@@ -21,6 +21,10 @@
   isolation: isolate;
 }
 
+.track:focus-visible {
+  outline: none;
+}
+
 .fill {
   display: block;
   width: 100%;

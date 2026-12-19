@@ -1,7 +1,7 @@
 import { Button, Card, Group, LinkButton, StatusLine, Switch, toast, type StatusTone } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { useApp } from "@/app/store";
-import { installsOnQuit, offerInstall, useUpdate } from "@/app/update";
+import { installsOnQuit, offerInstall, useUpdate, type Install } from "@/app/update";
 import { Markdown } from "@/features/ai/messages/Markdown";
 import { formatDate, useT, type MessageKey, type Params } from "@/i18n";
 import type { AppError, AvailableUpdate, PackageManager } from "@/ipc/types";
@@ -27,14 +27,14 @@ function updateStatus(
   {
     checking,
     error,
-    downloading,
+    install,
     found,
     waits,
     checked,
   }: {
     checking: boolean;
     error: AppError | null;
-    downloading: boolean;
+    install: Install | null;
     found: AvailableUpdate | null;
     waits: boolean;
     checked: boolean;
@@ -42,7 +42,8 @@ function updateStatus(
 ): Status | null {
   const busy = (text: string): Status => ({ tone: "progress", text });
   const failed = (text: string): Status => ({ tone: "error", text });
-  if (downloading) return busy(t("settings.about.downloadStarting"));
+  if (install)
+    return busy(t(install.kind === "installing" ? "settings.about.installing" : "settings.about.downloadStarting"));
   if (checking) return busy(t("settings.about.checking"));
   if (error) return failed(t(error.code === "sync_offline" ? "settings.about.offline" : "settings.about.failed"));
   if (found)
@@ -70,7 +71,7 @@ export function AboutPane() {
   const [prefs, setPrefs] = usePrefs();
   const { checking, result, error, install, waiting, check } = useUpdate();
   const update = !checking && !error ? (result?.update ?? null) : null;
-  const waits = onQuit && update !== null && update.version === waiting;
+  const downloaded = update !== null && update.version === waiting;
 
   const copy = async (text: string) => {
     try {
@@ -81,13 +82,12 @@ export function AboutPane() {
     }
   };
 
-  const downloading = install !== null;
   const status = updateStatus(t, {
     checking,
     error,
-    downloading,
+    install,
     found: update,
-    waits,
+    waits: downloaded && onQuit,
     checked: result !== null,
   });
 
@@ -124,7 +124,7 @@ export function AboutPane() {
         >
           {update && !manager && (
             <Button variant="primary" onClick={() => void offerInstall()}>
-              {t(waits ? "settings.about.install.confirm" : "settings.about.install")}
+              {t(downloaded ? "settings.about.install.confirm" : "settings.about.install")}
             </Button>
           )}
           {update && manager === "scoop" && (
@@ -132,7 +132,7 @@ export function AboutPane() {
               {t("settings.about.copyCommand")}
             </Button>
           )}
-          <Button disabled={checking || downloading} onClick={() => void check()}>
+          <Button disabled={checking || install !== null} onClick={() => void check()}>
             {t("settings.about.check")}
           </Button>
         </SettingRow>

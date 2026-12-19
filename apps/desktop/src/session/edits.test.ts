@@ -121,6 +121,16 @@ describe("closing Hatoba while files are edited", () => {
     expect(backend).toMatchObject({ stopped: [], quits: 0 });
   });
 
+  it("calls an update off while the user is asked about quitting", async () => {
+    editing(edit("e1", "failed"));
+    const quitting = quitEditing();
+    const ask = await asked();
+    expect(await settleUnsent("update")).toBe(false);
+    expect(useUnsentAsk.getState().pending).toBe(ask);
+    ask!.resolve(null);
+    await quitting;
+  });
+
   it("quits once every edit has ended", async () => {
     editing(edit("e1", "saved"), edit("e2", "failed"));
     const quitting = quitEditing();

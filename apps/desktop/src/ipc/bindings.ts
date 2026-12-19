@@ -2799,10 +2799,7 @@ export type TrayMenuInput = {
 	lock: string,
 	quit: string,
 	can_lock: boolean,
-	/**
-	 *  **Update to vX.Y.Z** while a check has found a newer release; without it the menu has no
-	 *  such item.
-	 */
+	/**  Installs the newer release that a check found; without a label the menu has no such item. */
 	update: string | null,
 	can_update: boolean,
 	forwards: string,

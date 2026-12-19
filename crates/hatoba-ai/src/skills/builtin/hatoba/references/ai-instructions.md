@@ -37,6 +37,6 @@ The assistant keeps short notes for later conversations, as Claude Code's auto m
 
 ## How the assistant uses them
 
-The assistant follows custom instructions and host notes, and where they differ from Hatoba's default rules (answering in your language, briefly, in Markdown, and so on), they win. They cannot change approvals: in manual mode, a call that asks still waits for you, whatever the text says. They are instructions, so write only what you mean the model to do, and leave out passwords, keys and tokens, since the text goes to the model provider.
+The assistant follows custom instructions and host notes, and where they differ from Hatoba's default rules (answering in your language, briefly, in Markdown, and so on), they win. What you ask for in a conversation takes precedence over both, but only in that conversation: to change them for good, edit them. They cannot change approvals: in manual mode, a call that asks still waits for you, whatever the text says. They are instructions, so write only what you mean the model to do, and leave out passwords, keys and tokens, since the text goes to the model provider.
 
 If the assistant seems to ignore them, check that the text was saved (reopen Settings → AI or the host), that the conversation is on the host whose notes you edited, and whether the model is small or the instructions are long or contradict each other.

@@ -846,6 +846,8 @@ export function Modal({
       const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
+      // A dialog that opened over this one and stays keeps the focus.
+      if (modalPortals.some((above) => above.seq > seq && above.el.contains(document.activeElement))) return;
       // Development mode also runs this while the dialog stays open, to run the effect twice.
       if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
     };
