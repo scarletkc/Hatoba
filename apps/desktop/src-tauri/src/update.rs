@@ -174,7 +174,9 @@ async fn check_with<R: Runtime>(
     Ok(check)
 }
 
-pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
+/// The update a check found, for a download or an install. Only one of them runs at a time, until
+/// the guard drops.
+fn claim<'a>(app: &AppHandle, updates: &'a Updates) -> AppResult<(Update, Busy<'a>)> {
     if package_manager(app).is_some() {
         // The installer would put a second copy beside the package manager's, or overwrite its
         // files.
@@ -182,9 +184,12 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
             "a package manager installed Hatoba and updates it",
         ));
     }
+    Ok((updates.to_install()?, Busy::start(&updates.busy)?))
+}
+
+pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
     let state = app.state::<AppState>();
-    let update = state.updates.to_install()?;
-    let _busy = Busy::start(&state.updates.busy)?;
+    let (update, _busy) = claim(app, &state.updates)?;
     let bytes = match waiting_package(waiting_dir(app)?, update.clone()).await? {
         Some(bytes) => bytes,
         None => {
@@ -254,14 +259,8 @@ fn writable(path: &Path) -> bool {
 
 /// Downloads the update a check found and keeps it, to install it when the user asks or quits.
 pub async fn download_ahead(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
-    if package_manager(app).is_some() {
-        return Err(AppError::internal(
-            "a package manager installed Hatoba and updates it",
-        ));
-    }
     let state = app.state::<AppState>();
-    let update = state.updates.to_install()?;
-    let _busy = Busy::start(&state.updates.busy)?;
+    let (update, _busy) = claim(app, &state.updates)?;
     let dir = waiting_dir(app)?;
     if waiting_package(dir.clone(), update.clone())
         .await?
