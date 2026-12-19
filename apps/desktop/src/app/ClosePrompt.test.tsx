@@ -253,6 +253,20 @@ describe("useTrayMenu", () => {
     await vi.waitFor(() => expect(backend.calls).toEqual(["download", "install"]));
   });
 
+  it("takes the place of the question about quitting", async () => {
+    useUpdate.setState({ result: found("0.2.0") });
+    await render(
+      <>
+        <ClosePrompt />
+        <Menu />
+      </>,
+    );
+    await act(async () => quitHeld(["c1"]));
+    expect(dialog()).not.toBeNull();
+    await act(async () => backend.trayUpdate!());
+    expect(dialog()).toBeNull();
+  });
+
   it("only opens Settings → About when a package manager installed Hatoba", async () => {
     app.info.package_manager = "scoop";
     useUpdate.setState({ result: found("0.2.0") });

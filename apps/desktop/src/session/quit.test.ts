@@ -29,7 +29,7 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 
 const { useApp } = await import("@/app/store");
 const { askUnsent, useEdits, useUnsentAsk } = await import("./edits");
-const { askTrayOrQuit, quitAnyway, quitHeld, stopAsking, useQuitAsk } = await import("./quit");
+const { askTrayOrQuit, quitAnyway, quitHeld, settleForUpdate, stopAsking, useQuitAsk } = await import("./quit");
 
 const UNSENT: RemoteEditView = {
   edit_id: "e1",
@@ -113,6 +113,29 @@ describe("quitting", () => {
     quitHeld([]);
     expect(aboutWork()).toBeNull();
     await vi.waitUntil(() => backend.quits === 1);
+  });
+});
+
+describe("an update that is ready to install", () => {
+  it("is called off while the user is asked about quitting, with no question of its own on top", async () => {
+    editingUnsent();
+    quitHeld(["c1"]);
+    expect(await settleForUpdate()).toBe(false);
+    expect(aboutWork()).toEqual({ tray: false, conversations: ["c1"] });
+    expect(aboutFiles()).toBeNull();
+  });
+
+  it("is called off when that question opens while its files are settled", async () => {
+    editingUnsent();
+    const updating = settleForUpdate();
+    (await vi.waitUntil(aboutFiles)).resolve("discard");
+    quitHeld(["c1"]);
+    expect(await updating).toBe(false);
+  });
+
+  it("goes on behind the close button's question, which may only be to hide the window", async () => {
+    askTrayOrQuit(["c1"]);
+    expect(await settleForUpdate()).toBe(true);
   });
 });
 

@@ -46,7 +46,7 @@ vi.mock("./UpdateDialog", () => ({
   },
 }));
 
-vi.mock("@/session/edits", () => ({ settleUnsent: async () => backend.unsentSettled }));
+vi.mock("@/session/quit", () => ({ settleForUpdate: async () => backend.unsentSettled, stopAsking() {} }));
 
 vi.mock("./store", () => {
   const state = () => ({

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
-import { endAllEdits, useUnsentAsk } from "./edits";
+import { endAllEdits, settleUnsent, useUnsentAsk } from "./edits";
 
 interface QuitAsk {
   /** The window's close button asks, which can minimize to the tray instead. */
@@ -49,4 +49,13 @@ export function quitHeld(conversations: string[]) {
 export async function quitAnyway() {
   stopAsking();
   if (await endAllEdits()) await api.app_quit_confirmed();
+}
+
+/**
+ * Before an update installs, which closes Hatoba too. False calls the update off, also while the user is
+ * asked about quitting: that is what they asked for last.
+ */
+export async function settleForUpdate(): Promise<boolean> {
+  const quitting = () => useQuitAsk.getState().pending?.tray === false;
+  return !quitting() && (await settleUnsent("update")) && !quitting();
 }
