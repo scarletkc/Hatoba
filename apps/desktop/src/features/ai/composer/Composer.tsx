@@ -674,8 +674,7 @@ function ModeButton({ slotId, mode }: { slotId: string; mode: AiPermissionMode }
         title: t("ai.bypass.title"),
         body: t("ai.bypass.body"),
         confirmLabel: t("ai.bypass.confirm"),
-        danger: true,
-        icon: "lightning",
+        icon: MODE_ICON.bypass,
         iconColor: "var(--orange)",
       });
       if (!ok) return;
