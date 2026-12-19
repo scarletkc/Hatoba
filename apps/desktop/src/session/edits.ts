@@ -205,7 +205,7 @@ async function uploadSave(edit: RemoteEditView): Promise<boolean> {
  * update can still be cancelled or fail, and the editors stay open. Behind the lock screen, where only
  * quitting asks, saves can only be discarded.
  */
-export async function settleUnsent(closing: Closing): Promise<boolean> {
+export async function settleUnsent(closing: Closing, calledOff = () => false): Promise<boolean> {
   const answered = new Set<string>();
   // Again after each answer: a file may have been saved meanwhile, even behind the lock screen.
   for (;;) {
@@ -215,6 +215,8 @@ export async function settleUnsent(closing: Closing): Promise<boolean> {
     const waiting = edits.filter((_, i) => changed[i]);
     // Quitting, which the user asked for last, ends the update as well.
     if (closing === "update" && useUnsentAsk.getState().pending?.closing === "quit") return false;
+    // Only now: reading the copies waits for an upload that is under way.
+    if (calledOff()) return false;
     if (waiting.length === 0) return true;
     // Upload sends what it can; a copy whose tab is disconnected keeps Hatoba open, and closing it
     // again asks about that one alone.

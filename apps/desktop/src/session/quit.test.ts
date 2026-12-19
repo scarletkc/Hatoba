@@ -128,6 +128,15 @@ describe("an update that is ready to install", () => {
     expect(aboutFiles()).toBeNull();
   });
 
+  it("is called off when such a question opens while the copies are read, before it asks about them", async () => {
+    editingUnsent();
+    const updating = settleForUpdate();
+    quitHeld(["c1"]);
+    expect(await updating).toBe(false);
+    expect(aboutFiles()).toBeNull();
+    expect(backend.stopped).toEqual([]);
+  });
+
   it("is called off when such a question opens while its files are settled", async () => {
     editingUnsent();
     const updating = settleForUpdate();
