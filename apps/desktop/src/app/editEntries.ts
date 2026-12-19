@@ -32,7 +32,7 @@ export function fieldEntries(field: TextField, t: (key: MessageKey) => string, p
   return [
     {
       label: t("edit.cut"),
-      hint: key("X"),
+      shortcut: key("X"),
       disabled: !selected || !editable || secret,
       onSelect: () =>
         void writeClipboard(selected).then(() => {
@@ -42,20 +42,20 @@ export function fieldEntries(field: TextField, t: (key: MessageKey) => string, p
     },
     {
       label: t("edit.copy"),
-      hint: key("C"),
+      shortcut: key("C"),
       disabled: !selected || secret,
       onSelect: () => void writeClipboard(selected).catch(denied),
     },
     {
       label: t("edit.paste"),
-      hint: key("V"),
+      shortcut: key("V"),
       disabled: !editable,
       onSelect: () => void paste(field, restore).catch(denied),
     },
     { kind: "separator" },
     {
       label: t("edit.selectAll"),
-      hint: key("A"),
+      shortcut: key("A"),
       disabled: !field.value,
       onSelect: () => {
         field.focus();

@@ -238,6 +238,7 @@ export function HostEditPage({
     value: k.id,
     label: k.name,
     hint: keyTypeLabel(k),
+    monoHint: true,
   }));
   const jumpOptions: SelectOption<string | null>[] = useMemo(
     () => [{ value: null, label: t("hosts.f.none") }, ...hosts.filter((h) => h.id !== hostId).map(hostOption)],

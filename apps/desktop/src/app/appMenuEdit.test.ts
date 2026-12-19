@@ -45,7 +45,7 @@ const t = (key: string) => key;
 const rows = (target: Element | null) => appEditEntries(target, t, "windows");
 const states = (entries: MenuRow[]) =>
   entries.flatMap((e) =>
-    "onSelect" in e ? [`${e.label}${e.hint ? ` ${e.hint}` : ""}${e.disabled ? " (off)" : ""}`] : [],
+    "onSelect" in e ? [`${e.label}${e.shortcut ? ` ${e.shortcut}` : ""}${e.disabled ? " (off)" : ""}`] : [],
   );
 const run = (entries: MenuRow[], label: string) => {
   const item = entries.find((e) => "onSelect" in e && e.label === label);

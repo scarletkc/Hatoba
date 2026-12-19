@@ -32,9 +32,9 @@ export function AppMenuButton() {
   const menu = useMenu();
   // Read as the menu opens, from what had the focus: the menu takes it while open.
   const [edit, setEdit] = useState<MenuRow[]>([]);
-  const item = (action: AppMenuAction, label: string, hint?: string, disabled?: boolean): MenuRow => ({
+  const item = (action: AppMenuAction, label: string, shortcut?: string, disabled?: boolean): MenuRow => ({
     label,
-    hint,
+    shortcut,
     disabled,
     onSelect: () => runAppMenuAction(action),
   });
