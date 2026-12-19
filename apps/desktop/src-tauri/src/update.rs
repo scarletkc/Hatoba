@@ -49,6 +49,10 @@ const WAITING_PACKAGE: &str = "package";
 /// upgrade can say so. It is no secret, and a fresh install writes it before its vault exists, so
 /// the vault doesn't hold it.
 const SEEN_VERSION: &str = "seen-version";
+/// The version whose install on quit was started last, beside the seen version. Once an installer
+/// runs, Hatoba has exited and can't learn how it ended, so the next launch compares this with its
+/// own version. The folder of the waiting update can't hold it: a check may empty that first.
+const INSTALLING_VERSION: &str = "installing-version";
 
 #[derive(Default)]
 pub struct Updates {
@@ -191,10 +195,7 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
     };
     let _ = progress.send(UpdateProgress::Installing);
     tracing::info!("installing Hatoba {}", update.version);
-    let data_dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| AppError::internal(e.to_string()))?;
+    let data_dir = data_dir(app)?;
     crate::launch::mark_restart(&data_dir, true);
     let installed = tauri::async_runtime::spawn_blocking(move || update.install(bytes))
         .await
@@ -312,6 +313,7 @@ fn install_waiting(app: &AppHandle, dir: &Path) -> AppResult<()> {
         forget(dir);
         return Ok(());
     };
+    note_install(&data_dir(app)?, &update.version);
     let bytes = std::fs::read(dir.join(WAITING_PACKAGE))?;
     tracing::info!("installing Hatoba {} on quit", update.version);
     // Unpacking takes a moment, in which a window would only hang.
@@ -336,6 +338,12 @@ fn waiting_dir<R: Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
     app.path()
         .app_cache_dir()
         .map(|dir| dir.join(WAITING_DIR))
+        .map_err(|e| AppError::internal(e.to_string()))
+}
+
+fn data_dir<R: Runtime>(app: &AppHandle<R>) -> AppResult<PathBuf> {
+    app.path()
+        .app_local_data_dir()
         .map_err(|e| AppError::internal(e.to_string()))
 }
 
@@ -377,10 +385,7 @@ pub fn note_fresh_install(data_dir: &Path, current: &str) {
 }
 
 pub async fn take_upgrade<R: Runtime>(app: &AppHandle<R>) -> AppResult<Option<UpgradeNotice>> {
-    let data_dir = app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| AppError::internal(e.to_string()))?;
+    let data_dir = data_dir(app)?;
     let current = app.package_info().version.to_string();
     blocking(move || {
         Ok(
@@ -410,6 +415,29 @@ fn take_upgrade_in(dir: &Path, current: &str) -> Option<String> {
         return None;
     }
     Some(current.to_owned())
+}
+
+pub async fn take_failed<R: Runtime>(app: &AppHandle<R>) -> AppResult<Option<String>> {
+    let data_dir = data_dir(app)?;
+    let current = app.package_info().version.to_string();
+    blocking(move || Ok(take_failed_in(&data_dir, &current))).await
+}
+
+fn note_install(dir: &Path, version: &str) {
+    if let Err(e) = std::fs::write(dir.join(INSTALLING_VERSION), version) {
+        tracing::warn!("the version to install was not recorded: {e}");
+    }
+}
+
+/// The version that was to install on quit, when `current` is still older. The record goes either
+/// way, and the next try writes it again.
+fn take_failed_in(dir: &Path, current: &str) -> Option<String> {
+    let record = dir.join(INSTALLING_VERSION);
+    let target = std::fs::read_to_string(&record).ok()?;
+    if let Err(e) = std::fs::remove_file(&record) {
+        tracing::warn!("the version that was to install was not cleared: {e}");
+    }
+    (Version::parse(&target)? > Version::parse(current)?).then_some(target)
 }
 
 pub fn package_manager<R: Runtime>(app: &AppHandle<R>) -> Option<PackageManager> {
@@ -1213,5 +1241,28 @@ mod tests {
             take_upgrade_in(temp.path(), "0.10.1").as_deref(),
             Some("0.10.1")
         );
+    }
+
+    #[test]
+    fn reports_an_install_on_quit_that_left_an_older_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let take = |target: &str, current: &str| {
+            note_install(dir, target);
+            take_failed_in(dir, current)
+        };
+
+        assert_eq!(take_failed_in(dir, "0.9.1"), None);
+        assert_eq!(take("0.10.0", "0.9.1").as_deref(), Some("0.10.0"));
+        // Once per try.
+        assert_eq!(take_failed_in(dir, "0.9.1"), None);
+        assert_eq!(take("0.10.0", "0.9.1").as_deref(), Some("0.10.0"));
+        assert_eq!(take("0.10.0", "0.10.0-rc.1").as_deref(), Some("0.10.0"));
+
+        assert_eq!(take("0.10.0", "0.10.0"), None);
+        // Cleared by the version that was installed, so a later downgrade is no failure.
+        assert_eq!(take_failed_in(dir, "0.9.1"), None);
+        assert_eq!(take("0.10.0", "0.11.0"), None);
+        assert_eq!(take("", "0.9.1"), None);
     }
 }

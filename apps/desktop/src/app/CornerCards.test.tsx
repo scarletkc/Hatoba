@@ -6,6 +6,8 @@ import type { HostView, UpgradeNotice } from "@/ipc/types";
 const backend = vi.hoisted(() => ({
   asked: 0,
   answer: null as (() => Promise<UpgradeNotice | null>) | null,
+  failed: null as (() => Promise<string | null>) | null,
+  retries: 0,
   opened: [] as string[],
 }));
 
@@ -16,6 +18,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
       backend.asked++;
       return backend.answer!();
     },
+    update_take_failed: () => backend.failed!(),
     star_prompt_get: async () => ({ first_seen_at: Date.now() - 2 * 24 * 60 * 60 * 1000, done: false }),
     star_prompt_done: async () => {},
   },
@@ -24,6 +27,8 @@ vi.mock("@/ipc/api", async (importActual) => ({
 vi.mock("@/lib/external", () => ({
   openExternal: async (url: string) => void backend.opened.push(url),
 }));
+
+vi.mock("./update", () => ({ retryInstall: async () => void backend.retries++ }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,6 +63,8 @@ beforeEach(async () => {
   vi.resetModules();
   (await import("@/i18n")).setLocale("en");
   backend.asked = 0;
+  backend.failed = async () => null;
+  backend.retries = 0;
   backend.opened = [];
 });
 
@@ -107,6 +114,35 @@ describe("CornerCards", () => {
     await act(async () => answer(notice));
     expect(page.querySelector("[role=status]")).toBe(status);
     expect(status.textContent).toBe("Hatoba updated to v0.10.0");
+  });
+
+  it("offers the install that failed on quit, before what the last upgrade brought", async () => {
+    backend.answer = async () => notice;
+    backend.failed = async () => "0.11.0";
+    const page = await show();
+    expect(title(page)).toBe("Couldn’t update to v0.11.0");
+    expect(page.querySelector("[role=status]")!.textContent).toBe("Couldn’t update to v0.11.0");
+    expect(page.querySelectorAll("section")).toHaveLength(1);
+    await press(page, "Install and Restart");
+    expect(backend.retries).toBe(1);
+    expect(title(page)).toBe("Hatoba updated to v0.10.0");
+  });
+
+  it("closes the failure without installing", async () => {
+    backend.answer = async () => null;
+    backend.failed = async () => "0.11.0";
+    const page = await show();
+    await press(page, "Close");
+    expect(backend.retries).toBe(0);
+    expect(title(page)).toBe("Enjoying Hatoba?");
+  });
+
+  it("shows the failure when the other answer fails", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    backend.answer = () => Promise.reject(new Error("disk"));
+    backend.failed = async () => "0.11.0";
+    expect(title(await show())).toBe("Couldn’t update to v0.11.0");
+    warn.mockRestore();
   });
 
   it("shows the star prompt when the backend fails", async () => {

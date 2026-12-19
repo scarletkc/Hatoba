@@ -68,6 +68,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app::update_download,
             app::update_install,
             app::update_take_upgrade,
+            app::update_take_failed,
             cli::launch_take,
             cli::cli_command_get,
             cli::cli_command_set,
