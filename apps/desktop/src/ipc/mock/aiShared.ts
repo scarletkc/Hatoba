@@ -38,6 +38,8 @@ export type AiApi = Pick<
   | "ai_compact"
   | "ai_side_question"
   | "ai_side_stop"
+  | "ai_suggest_message"
+  | "ai_suggest_stop"
   | "ai_search"
   | "ai_edit_resend"
   | "ai_read_dropped_files"

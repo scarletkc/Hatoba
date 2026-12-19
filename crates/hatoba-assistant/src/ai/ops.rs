@@ -49,7 +49,8 @@ impl AiManager {
                     OpKind::Side {
                         conversation_id, ..
                     } => Some(conversation_id.clone()),
-                    OpKind::Other | OpKind::Command => None,
+                    // Nothing the user asked for is lost with a suggestion.
+                    OpKind::Other | OpKind::Command | OpKind::Suggestion { .. } => None,
                 }),
         );
         ids.sort_unstable();
@@ -320,9 +321,33 @@ impl AiManager {
         }
     }
 
+    /// Side questions and the suggestion both.
     pub(super) fn stop_sides(&self, conversation_id: &str) {
         for op in guard(&self.0.ops).values() {
-            if op.side_of(conversation_id).is_some() {
+            if op.side_of(conversation_id).is_some() || op.suggests_for(conversation_id) {
+                op.cancel.cancel();
+            }
+        }
+    }
+
+    /// Stops the suggestion on its way before it, so only the newest goes on. Stops of the
+    /// turn and side questions leave it alone.
+    pub(super) fn start_suggestion(&self, conversation_id: &str) -> OpGuard<'_> {
+        let mut ops = guard(&self.0.ops);
+        for op in ops.values() {
+            if op.suggests_for(conversation_id) {
+                op.cancel.cancel();
+            }
+        }
+        let kind = OpKind::Suggestion {
+            conversation_id: conversation_id.to_owned(),
+        };
+        self.insert_op(&mut ops, None, None, kind, CancellationToken::new())
+    }
+
+    pub fn suggestion_stop(&self, conversation_id: &str) {
+        for op in guard(&self.0.ops).values() {
+            if op.suggests_for(conversation_id) {
                 op.cancel.cancel();
             }
         }
@@ -661,6 +686,7 @@ impl AiManager {
         guard(&self.0.restore_bases).clear();
         guard(&self.0.pending_verdicts).clear();
         guard(&self.0.no_raw_through).clear();
+        guard(&self.0.answered_by).clear();
         hatoba_ai::web::clear_fetch_cache();
     }
 

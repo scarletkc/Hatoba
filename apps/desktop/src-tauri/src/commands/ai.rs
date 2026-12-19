@@ -1207,6 +1207,36 @@ pub async fn ai_side_stop(
     Ok(())
 }
 
+/// The message the user might send next, after the reply `reply_id`, asked with the context of
+/// the turn that wrote it; `null` when there is none. Nothing is stored.
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_suggest_message(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    conversation_id: String,
+    reply_id: String,
+    context: AiTurnContext,
+) -> AppResult<Option<String>> {
+    state
+        .ai
+        .suggest_message(
+            &state.vault,
+            &AppEnv(app),
+            &conversation_id,
+            &reply_id,
+            &context,
+        )
+        .await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn ai_suggest_stop(state: State<'_, AppState>, conversation_id: String) -> AppResult<()> {
+    state.ai.suggestion_stop(&conversation_id);
+    Ok(())
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_search(state: State<'_, AppState>, query: String) -> AppResult<Vec<AiSearchHit>> {

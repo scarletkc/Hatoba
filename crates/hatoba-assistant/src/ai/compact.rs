@@ -12,9 +12,9 @@ use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
 use super::entries::{Entries, append, cancel_open_calls, find_conversation};
-use super::notes::{mcp_deferred, noted_permission};
+use super::notes::noted_permission;
 use super::places::conversation_memory_place;
-use super::request::{next_request, resolve_model, turn_server_id};
+use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
 use super::view::{entry_view, error_kind, error_text};
 use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
@@ -313,30 +313,11 @@ impl AiManager {
         instruction: &str,
         defers: bool,
     ) -> AppResult<SideRequest> {
-        let conversation = find_conversation(v, conversation_id)?;
-        let (list, deferred, raw_from, last_entry_id) =
-            self.turn_entries(v, conversation_id, turn, |entries| {
-                let from = entries.context_from(conversation.context_start.as_deref());
-                let deferred = defers || mcp_deferred(&entries.list);
-                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
-                let last_entry_id = entries.ids.last().cloned();
-                let list = entries.list[from..].to_vec();
-                Ok((list, deferred, raw_from, last_entry_id))
-            })?;
-        if !compactable(&list) {
+        let next =
+            self.context_request(v, conversation_id, turn, context, server_id, offer, defers)?;
+        if !compactable(&next.entries) {
             return Err(AppError::invalid("conversation_id", "nothing to compact"));
         }
-        let next = next_request(
-            v,
-            context,
-            server_id,
-            offer,
-            list,
-            deferred,
-            raw_from,
-            last_entry_id,
-        )
-        .map_err(|message| AppError::invalid("model_id", message))?;
         Ok(SideRequest::compact(v, context, next, instruction))
     }
 

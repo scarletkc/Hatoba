@@ -81,6 +81,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
   const ctx = createAiShared(deps);
   const {
     flags,
+    say,
     sayZh,
     convs,
     turns,
@@ -100,6 +101,8 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     openCall,
   } = ctx;
 
+  const suggesting = new Map<string, number>();
+  let suggestSeq = 0;
   const { sideAnswer, plan } = createAiModel(ctx);
   const files = createAiFiles(ctx);
   const {
@@ -399,6 +402,22 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     ai_side_stop: async (id, question) => {
       const side = sides.get(id);
       if (side?.question === question) side.stop();
+    },
+    ai_suggest_message: async (id, replyId) => {
+      const c = need(id);
+      // Like Rust: a newer suggestion of the conversation stops the one before it.
+      const mine = ++suggestSeq;
+      suggesting.set(id, mine);
+      await delay(1200);
+      if (suggesting.get(id) !== mine) fail("cancelled", "the suggestion was stopped");
+      suggesting.delete(id);
+      const last = c.entries[c.entries.length - 1];
+      if (last?.entry_id !== replyId || last.role !== "assistant" || last.tool_calls.length > 0 || !last.text.trim())
+        return null;
+      return say("Check the memory usage too", "顺便看看内存占用", "メモリの使用量も見て", "順便看看記憶體用量");
+    },
+    ai_suggest_stop: async (id) => {
+      suggesting.delete(id);
     },
     ai_search: async (query) => {
       await delay(200);

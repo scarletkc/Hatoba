@@ -45,6 +45,17 @@ export interface Slot {
   screen: boolean | null;
   reveal: string | null;
   side: SideQuestion | null;
+  /** Kept only in memory. */
+  suggestion: Suggestion | null;
+}
+
+/** The message the model suggests the user sends next; `text` is null while the request runs. */
+export interface Suggestion {
+  id: number;
+  conversationId: string;
+  /** The reply it follows. A later entry, such as one a sync brings, outdates it. */
+  reply: string;
+  text: string | null;
 }
 
 export interface PendingAttachment {
@@ -156,6 +167,7 @@ export function blankSlot(mode: AiPermissionMode = defaultMode(), draft = "", ex
     screen: null,
     reveal: null,
     side: null,
+    suggestion: null,
   };
 }
 

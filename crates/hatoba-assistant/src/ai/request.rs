@@ -26,6 +26,7 @@ use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
 use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
 };
+use crate::error::{AppError, AppResult};
 use crate::mcp::Offer;
 
 impl AiManager {
@@ -80,7 +81,7 @@ impl AiManager {
         if nothing_to_send(&context) {
             return Err(Halt::Idle);
         }
-        next_request(
+        let request = next_request(
             v,
             &turn.context,
             turn.server_id.as_deref(),
@@ -90,12 +91,54 @@ impl AiManager {
             raw_from,
             last_entry_id,
         )
-        .map_err(Halt::Failed)
+        .map_err(Halt::Failed)?;
+        self.note_answered_by(v, conversation_id, &turn.context.provider_id);
+        Ok(request)
+    }
+
+    /// The conversation's next request without its message, for a request that adds its own
+    /// last one. `defers`: that message defers the MCP tools, which the stored entries do not
+    /// say yet. `turn`: the turn whose entries to read, if any.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the pieces of a next request, read under one vault lock"
+    )]
+    pub(super) fn context_request(
+        &self,
+        v: &Vault,
+        conversation_id: &str,
+        turn: Option<&Turn>,
+        context: &AiTurnContext,
+        server_id: Option<&str>,
+        offer: &Offer,
+        defers: bool,
+    ) -> AppResult<Request> {
+        let conversation = find_conversation(v, conversation_id)?;
+        let (list, deferred, raw_from, last_entry_id) =
+            self.turn_entries(v, conversation_id, turn, |entries| {
+                let from = entries.context_from(conversation.context_start.as_deref());
+                let deferred = defers || mcp_deferred(&entries.list);
+                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let last_entry_id = entries.ids.last().cloned();
+                let list = entries.list[from..].to_vec();
+                Ok((list, deferred, raw_from, last_entry_id))
+            })?;
+        next_request(
+            v,
+            context,
+            server_id,
+            offer,
+            list,
+            deferred,
+            raw_from,
+            last_entry_id,
+        )
+        .map_err(|message| AppError::invalid("model_id", message))
     }
 }
 
-/// Every request of a turn, every Compact request and every side question's is built here,
-/// so the last two have their turn's prefix. The error is a sentence for the panel.
+/// Every request of a turn, every Compact request, side question's and suggestion's is built
+/// here, so the last three have their turn's prefix. The error is a sentence for the panel.
 #[expect(
     clippy::too_many_arguments,
     reason = "assembles the turn's next Request from pre-resolved context parts"

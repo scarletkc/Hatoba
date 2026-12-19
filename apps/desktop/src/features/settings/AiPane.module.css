@@ -25,6 +25,14 @@
   padding: 0 4px;
 }
 
+/* A setting's label with a badge after it */
+.labelLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
 /* Lets the hover of the first and last row follow the group's rounded corners. */
 .clip {
   overflow: hidden;

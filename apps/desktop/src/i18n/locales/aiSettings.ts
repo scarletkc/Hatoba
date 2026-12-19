@@ -246,6 +246,10 @@ export default defineMessages({
     "aiSettings.mode.manual": "手动批准",
     "aiSettings.mode.auto": "自动批准",
     "aiSettings.mode.bypass": "绕过批准",
+    "aiSettings.suggest": "预测下一条消息",
+    "aiSettings.suggest.hint":
+      "助手回复后，对话的模型会预测你的下一条消息，用灰字显示在空的输入框里。按 Tab 填入。每次预测都会向模型多发一个请求，会增加费用或额度消耗，因此默认关闭。",
+    "aiSettings.experimental": "实验性",
     "aiSettings.allowances": "已保存的批准",
     "aiSettings.allowances.empty": "在批准卡片上选择“总是允许”后，会显示在这里。",
     "aiSettings.allowances.command": "以“{prefix}”开头的命令",
@@ -733,6 +737,10 @@ export default defineMessages({
     "aiSettings.mode.manual": "Manual approval",
     "aiSettings.mode.auto": "Auto",
     "aiSettings.mode.bypass": "Bypass",
+    "aiSettings.suggest": "Suggest next message",
+    "aiSettings.suggest.hint":
+      "After a reply, the conversation’s model suggests your next message, shown in gray in the empty input box. Press Tab to use it. Each suggestion is one more request to the model and adds to your costs or usage, so it’s off by default.",
+    "aiSettings.experimental": "Experimental",
     "aiSettings.allowances": "Saved Approvals",
     "aiSettings.allowances.empty": "Always Allow on an approval card adds one here.",
     "aiSettings.allowances.command": "Commands starting with “{prefix}”",
@@ -1235,6 +1243,10 @@ export default defineMessages({
     "aiSettings.mode.manual": "手動承認",
     "aiSettings.mode.auto": "自動承認",
     "aiSettings.mode.bypass": "承認をバイパス",
+    "aiSettings.suggest": "次のメッセージを予測",
+    "aiSettings.suggest.hint":
+      "返信のあと、会話のモデルが次のメッセージを予測し、空の入力欄に薄い文字で表示します。Tab で入力されます。予測のたびにモデルへのリクエストが 1 回増え、料金や使用量が増えるため、既定ではオフです。",
+    "aiSettings.experimental": "試験運用",
     "aiSettings.allowances": "保存済みの許可",
     "aiSettings.allowances.empty": "承認カードで「常に許可」を選ぶと、ここに表示されます。",
     "aiSettings.allowances.command": "「{prefix}」で始まるコマンド",
@@ -1720,6 +1732,10 @@ export default defineMessages({
     "aiSettings.mode.manual": "手動核准",
     "aiSettings.mode.auto": "自動核准",
     "aiSettings.mode.bypass": "繞過核准",
+    "aiSettings.suggest": "預測下一則訊息",
+    "aiSettings.suggest.hint":
+      "助理回覆後，對話的模型會預測你的下一則訊息，以灰字顯示在空白的輸入框裡。按 Tab 填入。每次預測都會向模型多送出一個請求，會增加費用或額度消耗，因此預設關閉。",
+    "aiSettings.experimental": "實驗性",
     "aiSettings.allowances": "已儲存的核准",
     "aiSettings.allowances.empty": "在核准卡片上選擇「一律允許」後，會顯示在這裡。",
     "aiSettings.allowances.command": "以「{prefix}」開頭的命令",

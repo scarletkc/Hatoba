@@ -135,6 +135,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Auto | 自动批准 |
 | Bypass | 绕过批准 |
 | Turn On Bypass | 开启绕过模式 |
+| Suggest next message | 预测下一条消息 |
+| Experimental | 实验性 |
 | Saved Approvals | 已保存的批准 |
 | Remove | 移除 |
 

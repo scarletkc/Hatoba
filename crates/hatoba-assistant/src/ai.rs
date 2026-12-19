@@ -109,6 +109,10 @@ struct Inner {
     /// compaction, conversation delete, and vault lock; an edit lowers it to the newest entry
     /// it keeps.
     no_raw_through: Mutex<HashMap<String, String>>,
+    /// The provider and the version of its record that each conversation's last turn request
+    /// went out with: a suggestion goes only there. Cleared on conversation delete and vault
+    /// lock.
+    answered_by: Mutex<HashMap<String, (String, i64)>>,
     chatgpt_sign_in: Mutex<Option<CancellationToken>>,
 }
 
@@ -155,6 +159,10 @@ enum OpKind {
         conversation_id: String,
         question_id: u32,
     },
+    /// Like a side question's, its op belongs to no conversation.
+    Suggestion {
+        conversation_id: String,
+    },
 }
 
 impl Op {
@@ -166,6 +174,10 @@ impl Op {
             } if of == conversation_id => Some(*question_id),
             _ => None,
         }
+    }
+
+    fn suggests_for(&self, conversation_id: &str) -> bool {
+        matches!(&self.kind, OpKind::Suggestion { conversation_id: of } if of == conversation_id)
     }
 }
 
@@ -519,6 +531,7 @@ mod request;
 mod search;
 mod side;
 mod skills;
+mod suggest;
 #[cfg(test)]
 mod tests;
 mod turn;

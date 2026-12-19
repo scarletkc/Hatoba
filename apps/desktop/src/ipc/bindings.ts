@@ -449,6 +449,12 @@ export const commands = {
 	aiSideQuestion: (input: AiSideQuestionInput, channel: Channel<AiSideEvent>) => __TAURI_INVOKE<AiSideAnswer>("ai_side_question", { input, channel }),
 	/**  Its turn goes on, and so does a newer side question. */
 	aiSideStop: (conversationId: string, questionId: number) => __TAURI_INVOKE<null>("ai_side_stop", { conversationId, questionId }),
+	/**
+	 *  The message the user might send next, after the reply `reply_id`, asked with the context of
+	 *  the turn that wrote it; `null` when there is none. Nothing is stored.
+	 */
+	aiSuggestMessage: (conversationId: string, replyId: string, context: AiTurnContext) => __TAURI_INVOKE<string | null>("ai_suggest_message", { conversationId, replyId, context }),
+	aiSuggestStop: (conversationId: string) => __TAURI_INVOKE<null>("ai_suggest_stop", { conversationId }),
 	aiSearch: (query: string) => __TAURI_INVOKE<AiSearchHit[]>("ai_search", { query }),
 	aiEditResend: (conversationId: string, entryId: string, text: string, context: AiTurnContext, channel: Channel<AiTurnEvent>) => __TAURI_INVOKE<AiSendStarted>("ai_edit_resend", { conversationId, entryId, text, context, channel }),
 	/**
@@ -2074,6 +2080,11 @@ export type LocalPrefs = {
 	 *  while the window is not focused.
 	 */
 	ai_notifications: boolean,
+	/**
+	 *  After a reply, the conversation's model suggests the user's next message in the empty
+	 *  input box. Off by default: each suggestion is one more request to the provider.
+	 */
+	ai_prompt_suggestions: boolean,
 	ai_panel_open: boolean,
 	/**  The AI panel's width in CSS pixels. */
 	ai_panel_width: number,

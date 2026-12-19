@@ -1,7 +1,14 @@
 import { toast } from "@hatoba/ui";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
-import type { AiConversationView, AiEntryView, AiFileChange, AiFileRevert, AiTurnEndReason } from "@/ipc/types";
+import type {
+  AiConversationView,
+  AiEntryView,
+  AiFileChange,
+  AiFileRevert,
+  AiTurnContext,
+  AiTurnEndReason,
+} from "@/ipc/types";
 import { composeMessage, notedPermission, parseMessage } from "@/lib/ai/attachments";
 import { askEditedFiles } from "../calls/EditFiles";
 import { menuSources, useMcp } from "../mcp";
@@ -38,6 +45,7 @@ import { revertChange, reverting, revertSession } from "./reverts";
 import { noteChange, runners, TurnRunner } from "./runner";
 import { discardSideQuestion } from "./sideQuestions";
 import { clearBackground, reloadSlot, remoteStops, slotBusy } from "./slots";
+import { dismissSuggestion, suggestNext } from "./suggestions";
 
 function withContext(s: Slot, view: AiConversationView): AiConversationView {
   return {
@@ -56,7 +64,7 @@ function rememberChoices(slotId: string, convId: string) {
 }
 
 /** A stopped turn's cancelled results may only be in the store, and history order changed. */
-async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser: boolean) {
+async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser: boolean, context: AiTurnContext) {
   if (useAi.getState().history) void loadHistory();
   const convId = getSlot(slotId).conversationId;
   if (reason === "stopped") await reloadSlot(slotId);
@@ -67,6 +75,7 @@ async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser:
   if (reason !== "stopped" && !continues) void notifyAi(target, reason === "error" ? "failed" : "done");
   if (sendsQueued(reason, stoppedByUser)) void sendQueued(target);
   else giveBackQueued(target);
+  if (reason === "completed" && !continues) suggestNext(target, context);
 }
 
 async function sendQueued(slotId: string) {
@@ -102,13 +111,14 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
   }
   if (!joinFits(slotId, typed, queued)) return false;
   discardSideQuestion(slotId);
+  dismissSuggestion(slotId);
   runners.get(slotId)?.dispose();
 
   const taken = typed ? takeInput(slotId, typed, queued) : null;
   const message = queued && taken ? joinMessages(queued, taken) : (taken ?? queued!);
   const text = messageText(message);
   const convId = slot.conversationId;
-  const runner = new TurnRunner(slotId, convId, context.permission_mode, afterTurn);
+  const runner = new TurnRunner(slotId, convId, context, afterTurn);
   runners.set(slotId, runner);
   const local: AiEntryView = { role: "user", entry_id: LOCAL_ENTRY, created_at: Date.now(), text };
   patchSlot(slotId, (s) => ({
@@ -186,9 +196,10 @@ export async function retryTurn(slotId: string) {
     return;
   }
   discardSideQuestion(slotId);
+  dismissSuggestion(slotId);
   // A retry stores no message, so no note tells the model of a switch since (§13.5): it works in the
   // mode its messages named, or in manual approval when they named none.
-  const runner = new TurnRunner(slotId, id, notedPermission(slot.entries) ?? "manual", afterTurn);
+  const runner = new TurnRunner(slotId, id, context, afterTurn, notedPermission(slot.entries) ?? "manual");
   runners.set(slotId, runner);
   patchSlot(slotId, { turn: newTurn(), outcome: null, effortIgnored: false });
   try {
@@ -253,8 +264,9 @@ export async function editAndResend(slotId: string, entryId: string, raw: string
     return false;
   }
   discardSideQuestion(slotId);
+  dismissSuggestion(slotId);
 
-  const runner = new TurnRunner(slotId, id, context.permission_mode, afterTurn);
+  const runner = new TurnRunner(slotId, id, context, afterTurn);
   runners.set(slotId, runner);
   // Rust keeps the notes of the message it replaces, so its dividers stay while it is sent; the screen and the
   // permission mode it works out again (§13.5).
