@@ -15,6 +15,7 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
 import { startForwardListeners } from "@/session/forwards";
+import { CornerCards } from "./CornerCards";
 import { useLaunches } from "./launch";
 import { canGoBack, canGoForward, useHistory } from "./history";
 import { LoadFailed } from "./LoadFailed";
@@ -23,7 +24,6 @@ import { runCommand } from "./commands";
 import { useShortcuts } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
 import { useSidebarAutoFold, useSidebarMode, useSidebarWidth } from "./sidebarLayout";
-import { StarPrompt } from "./StarPrompt";
 import { useApp, type Page } from "./store";
 import { useTabs } from "./tabs";
 import { TitleBar } from "./TitleBar";
@@ -146,7 +146,7 @@ function Main() {
           {tabs.map((tab) => (
             <TerminalView key={tab.id} tab={tab} active={active === tab.id} />
           ))}
-          {showPage && <StarPrompt />}
+          {showPage && <CornerCards />}
         </div>
         {aiOpen && AiPanel && <AiPanel slotId={active} animate={!restoredAiOpen} />}
       </div>

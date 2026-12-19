@@ -1,12 +1,12 @@
 import { useEffect } from "react";
-import { Button, Icon, Tooltip } from "@hatoba/ui";
+import { Button } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, bugReportUrl } from "@/lib/github";
+import { CornerCard } from "./CornerCard";
 import { useHasConnected, useStarPrompt, useStarPromptDue } from "./star";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
-import s from "./StarPrompt.module.css";
 
 export function StarPrompt() {
   const t = useT();
@@ -24,25 +24,22 @@ export function StarPrompt() {
     void openExternal(url);
   };
   return (
-    <section className={s.star} aria-label={t("sidebar.star.title")}>
-      <div className={s.head}>
-        <Icon name="star" fill className={s.icon} />
-        <span className={s.title}>{t("sidebar.star.title")}</span>
-        <Tooltip label={t("btn.close")}>
-          <button type="button" className={s.close} onClick={finish}>
-            <Icon name="x" />
-          </button>
-        </Tooltip>
-      </div>
-      <p className={s.body}>{t("sidebar.star.body")}</p>
-      <div className={s.actions}>
-        <Button size="sm" variant="primary" onClick={() => open(REPO_URL)}>
-          {t("sidebar.star.star")}
-        </Button>
-        <Button size="sm" onClick={() => open(bugReportUrl(info))}>
-          {t("sidebar.star.report")}
-        </Button>
-      </div>
-    </section>
+    <CornerCard
+      icon="star"
+      tone="orange"
+      title={t("sidebar.star.title")}
+      body={t("sidebar.star.body")}
+      onClose={finish}
+      actions={
+        <>
+          <Button size="sm" variant="primary" onClick={() => open(REPO_URL)}>
+            {t("sidebar.star.star")}
+          </Button>
+          <Button size="sm" onClick={() => open(bugReportUrl(info))}>
+            {t("sidebar.star.report")}
+          </Button>
+        </>
+      }
+    />
   );
 }

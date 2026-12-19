@@ -5,7 +5,6 @@ export interface UiStrings {
   hide: string;
   removeTag: (name: string) => string;
   cancel: string;
-  close: string;
 }
 
 const ENGLISH: UiStrings = {
@@ -13,7 +12,6 @@ const ENGLISH: UiStrings = {
   hide: "Hide",
   removeTag: (name) => `Remove tag ${name}`,
   cancel: "Cancel",
-  close: "Close",
 };
 
 const UiStringsContext = createContext<UiStrings>(ENGLISH);

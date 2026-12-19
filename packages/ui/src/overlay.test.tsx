@@ -10,8 +10,6 @@ import {
   Modal,
   overlayStyles,
   setOverlaysLocked,
-  toast,
-  ToastHost,
   useMenu,
   type MenuEntry,
 } from "./overlay";
@@ -995,44 +993,5 @@ describe("stacked modals, confirm displacement, and menu listeners", () => {
       addSpy.mockRestore();
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
-  });
-});
-
-describe("toast", () => {
-  beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
-
-  const shown = () => [...document.querySelectorAll(`.${overlayStyles.toast}:not([data-closing])`)];
-
-  it("goes by itself, and a toast with a link waits while the pointer is on it", () => {
-    render(<ToastHost />);
-    const onClick = vi.fn();
-    act(() => void toast("Copied"));
-    act(() => void toast("Hatoba updated to v1.0.0", "success", { action: { label: "What’s New", onClick } }));
-    expect(shown()).toHaveLength(2);
-    expect(document.activeElement).toBe(document.body);
-
-    act(() => void vi.advanceTimersByTime(3000));
-    expect(shown().map((t) => t.textContent)).toEqual(["Hatoba updated to v1.0.0What’s New"]);
-
-    const [updated] = shown();
-    act(() => void updated.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
-    act(() => void vi.advanceTimersByTime(20_000));
-    expect(shown()).toHaveLength(1);
-    act(() => void updated.dispatchEvent(new PointerEvent("pointerout", { bubbles: true })));
-    act(() => void vi.advanceTimersByTime(4000));
-    expect(shown()).toHaveLength(1);
-    act(() => void vi.advanceTimersByTime(1500));
-    expect(shown()).toHaveLength(0);
-  });
-
-  it("runs its action and closes", () => {
-    render(<ToastHost />);
-    const onClick = vi.fn();
-    act(() => void toast("Hatoba updated to v1.0.0", "success", { action: { label: "What’s New", onClick } }));
-    const link = [...shown()[0].querySelectorAll("button")].find((b) => b.textContent === "What’s New");
-    act(() => void link?.click());
-    expect(onClick).toHaveBeenCalledOnce();
-    expect(shown()).toHaveLength(0);
   });
 });

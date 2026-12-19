@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { Button, Icon, IconButton, LinkButton, controlStyles } from "./controls";
+import { Button, Icon, controlStyles } from "./controls";
 import { cx } from "./cx";
 import { useExitAnimation, useLockStore, useOverlaysLocked, windowSurface } from "./layer";
 import { WordBreaks } from "./layout";
@@ -1075,45 +1075,19 @@ export function ConfirmHost() {
   );
 }
 
-/** One link a toast offers, such as to the notes of the release that just installed. */
-export interface ToastAction {
-  label: string;
-  /** The toast closes after it. */
-  onClick: () => void;
-  icon?: string;
-}
-
 interface Toast {
   id: number;
   text: string;
   tone: "info" | "success" | "error";
-  ms: number;
-  action?: ToastAction;
 }
 
 const useToastStore = create<{ toasts: Toast[] }>(() => ({ toasts: [] }));
 let toastSeq = 0;
 
-/** Long enough to read a toast and reach its link. */
-const ACTION_TOAST_MS = 8000;
-
-/**
- * A toast with an action can be clicked and closed, and waits while the pointer or focus is on it. It
- * never takes focus, so typing in the terminal goes on.
- */
-export function toast(
-  text: string,
-  tone: Toast["tone"] = "info",
-  options: number | { ms?: number; action?: ToastAction } = {},
-) {
+export function toast(text: string, tone: Toast["tone"] = "info", ms = 2600) {
   const id = ++toastSeq;
-  const { ms, action } = typeof options === "number" ? { ms: options, action: undefined } : options;
-  const shown = ms ?? (action ? ACTION_TOAST_MS : 2600);
-  useToastStore.setState((st) => ({ toasts: [...st.toasts, { id, text, tone, ms: shown, action }] }));
-}
-
-function dismissToast(id: number) {
-  useToastStore.setState((st) => ({ toasts: st.toasts.filter((x) => x.id !== id) }));
+  useToastStore.setState((st) => ({ toasts: [...st.toasts, { id, text, tone }] }));
+  setTimeout(() => useToastStore.setState((st) => ({ toasts: st.toasts.filter((x) => x.id !== id) })), ms);
 }
 
 export function ToastHost() {
@@ -1130,61 +1104,15 @@ export function ToastHost() {
 
 function ToastItem({ toast: x }: { toast: Toast }) {
   const ref = useRef<HTMLDivElement>(null);
-  const strings = useUiStrings();
-  const [held, setHeld] = useState({ pointer: false, focus: false });
-  const paused = held.pointer || held.focus;
-  // What is left of its time, kept across pauses.
-  const left = useRef(x.ms);
   useExitAnimation(ref);
-  useEffect(() => {
-    if (paused) return;
-    const started = Date.now();
-    const timer = setTimeout(() => dismissToast(x.id), left.current);
-    return () => {
-      clearTimeout(timer);
-      left.current = Math.max(left.current - (Date.now() - started), 0);
-    };
-  }, [paused, x.id]);
-  const action = x.action;
   return (
-    <div
-      ref={ref}
-      className={cx(
-        o.toast,
-        x.tone === "error" && o.toastError,
-        x.tone === "success" && o.toastSuccess,
-        action && o.toastActionable,
-      )}
-      onPointerEnter={action && (() => setHeld((h) => ({ ...h, pointer: true })))}
-      onPointerLeave={action && (() => setHeld((h) => ({ ...h, pointer: false })))}
-      onFocus={action && (() => setHeld((h) => ({ ...h, focus: true })))}
-      onBlur={
-        action &&
-        ((e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld((h) => ({ ...h, focus: false }));
-        })
-      }
-    >
+    <div ref={ref} className={cx(o.toast, x.tone === "error" && o.toastError, x.tone === "success" && o.toastSuccess)}>
       <Icon
         name={x.tone === "error" ? "warning-circle" : x.tone === "success" ? "check-circle" : "info"}
         fill={x.tone !== "info"}
         size={16}
       />
       {x.text}
-      {action && (
-        <>
-          <LinkButton
-            icon={action.icon}
-            onClick={() => {
-              action.onClick();
-              dismissToast(x.id);
-            }}
-          >
-            {action.label}
-          </LinkButton>
-          <IconButton icon="x" label={strings.close} small onClick={() => dismissToast(x.id)} />
-        </>
-      )}
     </div>
   );
 }

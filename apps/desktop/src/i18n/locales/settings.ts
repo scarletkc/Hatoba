@@ -702,7 +702,7 @@ export default defineMessages({
     "settings.about.license": "MIT ライセンス",
     "settings.about.report": "問題を報告",
     "settings.about.sponsor": "スポンサー",
-    "settings.about.upgraded": "Hatoba を v{version} にアップデートしました",
+    "settings.about.upgraded": "v{version} にアップデートしました",
     "settings.about.upgradedNotes": "変更内容",
 
     "settings.tab.proxies": "プロキシ",

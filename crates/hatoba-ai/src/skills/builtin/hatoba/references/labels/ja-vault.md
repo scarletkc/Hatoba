@@ -244,7 +244,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Help | ヘルプ |
 | Hatoba v{version} is available. | 新しいバージョン v{version} があります。 |
 | v{version} installs when you quit Hatoba. | v{version} は Hatoba の終了時にインストールされます。 |
-| Hatoba updated to v{version} | Hatoba を v{version} にアップデートしました |
+| Hatoba updated to v{version} | v{version} にアップデートしました |
 | What’s New | 変更内容 |
 | Copy Command | コマンドをコピー |
 | Installed with Scoop. Update it with {command}. | Scoop でインストールされています。{command} でアップデートしてください。 |

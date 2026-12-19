@@ -1,9 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { toast } from "@hatoba/ui";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
-import { openExternal } from "@/lib/external";
 import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { useApp } from "./store";
 
@@ -131,36 +129,10 @@ function autoCheck() {
   if (checkedAt === null || Date.now() - checkedAt >= RECHECK_MS) void useUpdate.getState().check();
 }
 
-let announced = false;
-
-/**
- * The first unlock after an upgrade says which version runs, with a link to its release notes, so an
- * update that installed on quit doesn't go unnoticed. The backend answers once per version.
- */
-export function announceUpgrade() {
-  if (announced) return;
-  announced = true;
-  api
-    .update_take_upgrade()
-    .then((upgrade) => {
-      if (!upgrade) return;
-      toast(t("settings.about.upgraded", { version: upgrade.version }), "success", {
-        action: {
-          label: t("settings.about.upgradedNotes"),
-          icon: "arrow-up-right",
-          onClick: () => void openExternal(upgrade.release_url),
-        },
-      });
-    })
-    .catch((e: unknown) => console.warn("upgrade not announced", e));
-}
-
 export function useAutoUpdateCheck(unlocked: boolean) {
   const onQuit = useApp(installsOnQuit);
   useEffect(() => {
-    if (!unlocked) return;
-    startAutoCheck();
-    announceUpgrade();
+    if (unlocked) startAutoCheck();
   }, [unlocked]);
   // Turned on after a check found a release.
   useEffect(() => {

@@ -584,15 +584,6 @@ function Overlays() {
         <Button onClick={() => toast("Copied localhost:15432")}>Info</Button>
         <Button onClick={() => toast("Forward started", "success")}>Success</Button>
         <Button onClick={() => toast("Couldn't reach the server", "error")}>Error</Button>
-        <Button
-          onClick={() =>
-            toast("Hatoba updated to v0.10.0", "success", {
-              action: { label: "What’s New", icon: "arrow-up-right", onClick: () => {} },
-            })
-          }
-        >
-          With a link
-        </Button>
       </Line>
       {open === "sheet" && (
         <Sheet

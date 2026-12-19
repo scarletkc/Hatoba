@@ -470,12 +470,6 @@
   animation: toastIn var(--motion-base) var(--ease-out);
 }
 
-/* A toast with a link takes clicks, and leaves room for its close button. */
-.toastActionable {
-  pointer-events: auto;
-  padding-right: var(--space-6);
-}
-
 .toast[data-closing] {
   animation: toastOut var(--motion-fade) var(--ease-in) forwards;
 }
