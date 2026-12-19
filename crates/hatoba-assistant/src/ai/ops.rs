@@ -49,7 +49,8 @@ impl AiManager {
                     OpKind::Side {
                         conversation_id, ..
                     } => Some(conversation_id.clone()),
-                    OpKind::Other | OpKind::Command => None,
+                    // Nothing the user asked for is lost with a suggestion.
+                    OpKind::Other | OpKind::Command | OpKind::Suggestion { .. } => None,
                 }),
         );
         ids.sort_unstable();

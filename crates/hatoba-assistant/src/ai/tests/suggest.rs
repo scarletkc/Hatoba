@@ -151,6 +151,8 @@ async fn a_suggestion_stops_for_a_newer_one_a_stop_and_the_lock() {
 
     let first = f.spawn_suggest(&conv);
     f.wait_for_requests(2).await;
+    // Quitting loses nothing the user asked for.
+    assert!(f.manager.unfinished().is_empty());
     let second = f.spawn_suggest(&conv);
     stopped(tokio::time::timeout(within, first).await.unwrap().unwrap());
     f.wait_for_requests(3).await;
