@@ -6,14 +6,11 @@ export const WARN_RATIO = 0.8;
 
 export const AUTO_COMPACT_RATIO = 0.9;
 
-/** Below this, the summary would be about as long as the messages it replaces. */
-export const MIN_COMPACT_TOKENS = 2000;
-
 export function estimateTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-function entryText(e: AiEntryView): string {
+export function entryText(e: AiEntryView): string {
   switch (e.role) {
     case "user":
     case "summary":
@@ -29,18 +26,6 @@ export function contextEntries(entries: AiEntryView[], contextStart: string | nu
   if (!contextStart) return entries;
   const i = entries.findIndex((e) => e.entry_id === contextStart);
   return i < 0 ? entries : entries.slice(i);
-}
-
-/**
- * Counts the messages since the last summary, not the reported usage: that includes the system
- * prompt and the tool definitions, which compaction cannot shrink.
- */
-export function worthCompacting(entries: AiEntryView[], contextStart: string | null, warn: boolean): boolean {
-  let tokens = 0;
-  for (const e of contextEntries(entries, contextStart)) {
-    if (e.role !== "summary") tokens += estimateTokens(entryText(e));
-  }
-  return warn ? tokens > 0 : tokens >= MIN_COMPACT_TOKENS;
 }
 
 export interface MeterInput {

@@ -29,6 +29,7 @@ import { useCommandMenu } from "./CommandMenu";
 import { commandDraft, findBuiltin, leadingCommand, type BuiltinCommand } from "./commands";
 import { ComposerAttachments, QueuedAttachments, usePendingAttachments, useTerminalSelection } from "./AttachmentChips";
 import { composeMessage, isLongPaste } from "@/lib/ai/attachments";
+import { worthCompacting } from "@/lib/ai/compaction";
 import { chosenEffort, effectiveEffort, effortKey, modelEfforts, type EffortPick } from "@/lib/ai/effort";
 import {
   AUTO_COMPACT_RATIO,
@@ -36,7 +37,6 @@ import {
   estimateTokens,
   formatTokens,
   messageFit,
-  worthCompacting,
   type MeterState,
 } from "@/lib/ai/meter";
 import { failedServers, loadMcp, toolsMenuRows, useMcp } from "../mcp";
