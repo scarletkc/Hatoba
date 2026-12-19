@@ -790,6 +790,13 @@ export function Modal({
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useExitAnimation(ref, !locked);
+  // The control autoFocus chose. The lock screen, which can appear with the modal, takes the focus for
+  // its password field before the effect below runs.
+  const chosen = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    if (ref.current?.contains(focused)) chosen.current = focused as HTMLElement;
+  }, [locked]);
   useLayoutEffect(() => {
     mountModalPortal(seqRef.current!, portalEl);
     return () => {
@@ -826,7 +833,7 @@ export function Modal({
           .map((sel) => `${sel}:not([tabindex="-1"])`)
           .join(", "),
       );
-      first?.focus();
+      (chosen.current?.isConnected ? chosen.current : first)?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;

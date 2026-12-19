@@ -27,7 +27,17 @@ export function EditDialogs({ locked }: { locked: boolean }) {
   const held = Object.values(items).filter((e) => e.held);
   const conflict = Object.values(items).find((e) => e.state === "conflict" && !e.held && !deferred[e.edit_id]);
   if (ask)
-    return <UnsentDialog edits={ask.edits} canUpload={ask.canUpload} closing={ask.closing} onChoose={ask.resolve} />;
+    return (
+      <UnsentDialog
+        // Without a key, React keeps the dialog that was open: an update's question would stay below the
+        // update's dialog, and locking would move the focus to Discard.
+        key={ask.closing ?? "stop"}
+        edits={ask.edits}
+        canUpload={ask.canUpload}
+        closing={ask.closing}
+        onChoose={ask.resolve}
+      />
+    );
   if (held.length > 0)
     return <UnsentDialog edits={held} canUpload held onChoose={(c) => c && void settleHeld(held, c)} />;
   if (conflict) return <ConflictDialog key={conflict.edit_id} edit={conflict} />;
