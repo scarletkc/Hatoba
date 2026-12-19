@@ -15,13 +15,12 @@ export function NewHostSplitButton({ onNewHost, onNewGroup }: { onNewHost: () =>
   const buttonRef = useRef<HTMLButtonElement>(null);
   return (
     <span className={s.split}>
-      <Button variant="primary" icon="plus" onClick={onNewHost}>
+      <Button icon="plus" onClick={onNewHost}>
         {t("hosts.newHost")}
       </Button>
       <Tooltip label={t("hosts.newMenu")}>
         <Button
           ref={buttonRef}
-          variant="primary"
           icon="caret-down"
           className={s.splitCaret}
           aria-haspopup="menu"

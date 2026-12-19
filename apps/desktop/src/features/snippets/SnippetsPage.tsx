@@ -84,8 +84,14 @@ export function SnippetsPage() {
     } else listKeys(e);
   };
 
+  const empty = loaded && snippets.length === 0;
   const addButton = (
-    <Button variant="primary" icon="plus" disabled={!loaded} onClick={() => setDialog({ snippet: null })}>
+    <Button
+      variant={empty ? "primary" : undefined}
+      icon="plus"
+      disabled={!loaded}
+      onClick={() => setDialog({ snippet: null })}
+    >
       {t("snippets.add")}
     </Button>
   );
@@ -103,7 +109,7 @@ export function SnippetsPage() {
     />
   );
 
-  if (loaded && snippets.length === 0) {
+  if (empty) {
     return (
       <div className={s.page}>
         <PageHeader title={t("snippets.title")} count={t("snippets.count", { n: 0 })} />

@@ -188,18 +188,19 @@ function useKeysView(): PageView {
     </>
   );
 
+  const empty = keys.length === 0;
   const importButton = (
     <Button icon="download-simple" onClick={() => setDialog({ kind: "import" })}>
       {t("keys.import")}
     </Button>
   );
   const generateButton = (
-    <Button variant="primary" icon="plus" onClick={() => setDialog({ kind: "generate" })}>
+    <Button variant={empty ? "primary" : undefined} icon="plus" onClick={() => setDialog({ kind: "generate" })}>
       {t("keys.generate")}
     </Button>
   );
 
-  if (keys.length === 0) {
+  if (empty) {
     return {
       count: t("keys.count", { n: 0 }),
       body: (

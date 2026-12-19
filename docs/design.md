@@ -56,6 +56,10 @@ a color swatch or a row of a list.
 | Waiting | `Spinner`, or the `spin` prop on an icon that stands for the work, such as a refresh |
 | An icon | `Icon`, with a Phosphor name |
 
+`primary` marks the one thing a screen is for, such as confirming a dialog or adding the first item to
+an empty list. Once a list has rows, they are what people came for, so the New or Add button above
+them and the buttons on the rows are plain.
+
 ## Layout
 
 Space things apart with `gap` and the `--space-*` steps, round corners with the `--radius-*` step for
