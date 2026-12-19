@@ -10,8 +10,8 @@ A failed request ends the turn with a banner in the panel ("The request failed",
 |---|---|---|
 | 401, 403 | The API key is wrong, expired or lacks access to the model; for the Anthropic protocol, the wrong **Auth Header** | Edit the provider: **Replace** the key; try the other **Auth Header** |
 | 404 | The **Base URL** is wrong (a missing `/v1` for Chat Completions or Responses) or the model ID does not exist | Fix the base URL; check the model ID with **Fetch Models** |
-| 400 | The provider rejected the request: the model does not support tool calls or a parameter, or the conversation is too long | Choose a model that supports tools; **Compact** the conversation; check **Max Output** |
-| 413, "context length" | The conversation is over the model's context window | **Compact**, or start a **New Conversation**; set the right **Context** value for the model |
+| 400 | The provider rejected the request: the model does not support tool calls or a parameter, or the conversation is too long | Choose a model that supports tools; use **Compact Conversation**; check **Max Output** |
+| 413, "context length" | The conversation is over the model's context window | Use **Compact Conversation**, or start a **New Conversation**; set the right **Context** value for the model |
 | 429 | Rate limit or quota used up | Wait, or switch model or provider |
 | 5xx | The provider has a problem | **Retry** later |
 

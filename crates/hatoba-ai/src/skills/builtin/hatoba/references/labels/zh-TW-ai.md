@@ -26,7 +26,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | History | 歷史對話 |
 | Model | 模型 |
 | Thinking Level | 思考程度 |
-| Compact | 壓縮 |
+| Compact Conversation | 壓縮對話 |
 | Send | 傳送 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止並傳送排隊的訊息 |
@@ -195,7 +195,6 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Context usage | 上下文用量 |
-| Compact | 壓縮 |
 | Compact Conversation | 壓縮對話 |
 | Everything above is outside the context | 以上內容不在上下文中 |
 | Context | 上下文視窗 |

@@ -29,6 +29,7 @@ import { useCommandMenu } from "./CommandMenu";
 import { commandDraft, findBuiltin, leadingCommand, type BuiltinCommand } from "./commands";
 import { ComposerAttachments, QueuedAttachments, usePendingAttachments, useTerminalSelection } from "./AttachmentChips";
 import { composeMessage, isLongPaste } from "@/lib/ai/attachments";
+import { worthCompacting } from "@/lib/ai/compaction";
 import { chosenEffort, effectiveEffort, effortKey, modelEfforts, type EffortPick } from "@/lib/ai/effort";
 import {
   AUTO_COMPACT_RATIO,
@@ -177,7 +178,12 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   }, [meter, pending, slot.draft, queued]);
   const blocked = fit.level === "over";
 
-  const canCompact = !!slot.conversationId && !slot.hasTurn && !slot.compacting && slot.entries.length > 0;
+  const contextStart = slot.conversation?.context_start ?? null;
+  const enoughToCompact = useMemo(
+    () => worthCompacting(slot.entries, contextStart, meter.warn),
+    [slot.entries, contextStart, meter.warn],
+  );
+  const canCompact = !!slot.conversationId && !busy && !slot.compacting && enoughToCompact;
   const canSend = (!!slot.draft.trim() || !!queued) && !!model && !blocked;
   // While a turn runs, Rust asks with the turn's model, not the one picked here that the fit is measured
   // against, so the provider's own limit decides.
@@ -819,11 +825,6 @@ const ContextMeter = memo(function ContextMeter({
 
   return (
     <>
-      {m.warn && canCompact && (
-        <LinkButton className={s.compact} onClick={() => void compactConversation(slotId)}>
-          {t("ai.compact")}
-        </LinkButton>
-      )}
       <Tooltip label={title}>
         <button
           ref={ref}

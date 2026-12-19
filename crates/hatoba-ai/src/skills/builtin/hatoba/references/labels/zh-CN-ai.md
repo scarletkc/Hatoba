@@ -26,7 +26,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | History | 历史对话 |
 | Model | 模型 |
 | Thinking Level | 思考程度 |
-| Compact | 压缩 |
+| Compact Conversation | 压缩对话 |
 | Send | 发送 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止并发送排队的消息 |
@@ -195,7 +195,6 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Context usage | 上下文用量 |
-| Compact | 压缩 |
 | Compact Conversation | 压缩对话 |
 | Everything above is outside the context | 以上内容不在上下文中 |
 | Context | 上下文窗口 |
