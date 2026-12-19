@@ -94,24 +94,30 @@ export async function discardEdit(edit: RemoteEditView) {
 }
 
 export type UnsentChoice = "upload" | "discard";
+/** What Hatoba closes for. */
+export type Closing = "quit" | "update";
 
 interface UnsentAsk {
   edits: RemoteEditView[];
   canUpload: boolean;
-  quit: boolean;
+  closing: Closing | null;
   resolve(choice: UnsentChoice | null): void;
 }
 
 export const useUnsentAsk = create<{ pending: UnsentAsk | null }>(() => ({ pending: null }));
 
-export function askUnsent(edits: RemoteEditView[], canUpload: boolean, quit = false): Promise<UnsentChoice | null> {
+export function askUnsent(
+  edits: RemoteEditView[],
+  canUpload: boolean,
+  closing: Closing | null = null,
+): Promise<UnsentChoice | null> {
   useUnsentAsk.getState().pending?.resolve(null);
   return new Promise((resolve) =>
     useUnsentAsk.setState({
       pending: {
         edits,
         canUpload,
-        quit,
+        closing,
         resolve: (choice) => {
           useUnsentAsk.setState({ pending: null });
           resolve(choice);
@@ -132,6 +138,12 @@ export async function stopEditing(edit: RemoteEditView, connected: boolean) {
   // Still uploading means a conflict or a failure that the edit now shows.
   if (!ended && upload && connected && useEdits.getState().items[edit.edit_id]?.state === "failed")
     toast(t("sftp.edit.notUploaded", { n: 1 }), "error");
+}
+
+function allEnded(ended: boolean[]): boolean {
+  const left = ended.filter((done) => !done).length;
+  if (left > 0) toast(t("sftp.edit.notUploaded", { n: left }), "error");
+  return left === 0;
 }
 
 /**
@@ -157,10 +169,7 @@ export async function endTabEdits(tabId: string, connected: boolean): Promise<bo
   const ended = await Promise.all(
     edits.map((e, i) => api.sftp_edit_stop(e.edit_id, changed[i] ? upload : connected).catch(() => false)),
   );
-  const left = ended.filter((done) => !done).length;
-  if (left === 0) return true;
-  toast(t("sftp.edit.notUploaded", { n: left }), "error");
-  return false;
+  return allEnded(ended);
 }
 
 /**
@@ -180,8 +189,15 @@ export async function settleHeld(edits: RemoteEditView[], choice: UnsentChoice) 
   );
 }
 
-/** Behind the lock screen they can only be discarded. */
 export async function quitEditing() {
+  if (await endAllEdits("quit")) await api.sftp_edit_quit();
+}
+
+/**
+ * Closing Hatoba deletes the copies. False keeps it open: the question was cancelled, or a save could not
+ * upload. Behind the lock screen, where only quitting asks, saves can only be discarded.
+ */
+export async function endAllEdits(closing: Closing): Promise<boolean> {
   const edits = Object.values(useEdits.getState().items);
   const changed = await Promise.all(edits.map((e) => unsent(e) || api.sftp_edit_changed(e.edit_id).catch(() => true)));
   const waiting = edits.filter((_, i) => changed[i]);
@@ -192,9 +208,9 @@ export async function quitEditing() {
     const choice = await askUnsent(
       waiting,
       waiting.some((e) => isConnected(e.tab_id)),
-      true,
+      closing,
     );
-    if (!choice) return;
+    if (!choice) return false;
     upload = choice === "upload";
   }
   // The answer is for the listed copies; another saved while it was asked uploads like any save, or
@@ -205,10 +221,5 @@ export async function quitEditing() {
       api.sftp_edit_stop(e.edit_id, listed.has(e.edit_id) ? upload : true).catch(() => false),
     ),
   );
-  const left = ended.filter((done) => !done).length;
-  if (left > 0) {
-    toast(t("sftp.edit.notUploaded", { n: left }), "error");
-    return;
-  }
-  await api.sftp_edit_quit();
+  return allEnded(ended);
 }

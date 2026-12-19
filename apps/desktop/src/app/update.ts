@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
+import { endAllEdits } from "@/session/edits";
 import { useApp } from "./store";
 
 const RECHECK_MS = 24 * 60 * 60 * 1000;
@@ -109,6 +110,10 @@ export const useUpdate = create<UpdateState>((set, get) => ({
       set({ asked: { version, error: null } });
       await download(version);
       if (calledOff()) return;
+      // Only now, since it ends the editing, which goes on while the release downloads.
+      const ended = await endAllEdits("update");
+      if (calledOff()) return;
+      if (!ended) return set({ asked: null });
       set({ asked: { version, error: null, handedOver: true }, install: { kind: "installing" } });
       try {
         await api.update_install((install) => set({ install }));

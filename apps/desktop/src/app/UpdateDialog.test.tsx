@@ -94,7 +94,7 @@ describe("UpdateDialog", () => {
     act(() => useTabs.setState({ tabs: [tab] }));
     await act(async () => button("Retry")!.click());
     expect(installUpdate).not.toHaveBeenCalled();
-    await act(async () => button("Install and Restart")!.click());
+    await act(async () => button("Restart and Update")!.click());
     expect(installUpdate).toHaveBeenCalledWith("0.2.0");
   });
 

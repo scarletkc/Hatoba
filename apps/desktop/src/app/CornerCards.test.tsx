@@ -123,7 +123,7 @@ describe("CornerCards", () => {
     expect(title(page)).toBe("Couldn’t update to v0.11.0");
     expect(page.querySelector("[role=status]")!.textContent).toBe("Couldn’t update to v0.11.0");
     expect(page.querySelectorAll("section")).toHaveLength(1);
-    await press(page, "Install and Restart");
+    await press(page, "Restart and Update");
     expect(backend.retries).toEqual(["0.11.0"]);
     expect(title(page)).toBe("Hatoba updated to v0.10.0");
   });

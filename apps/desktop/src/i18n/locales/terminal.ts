@@ -221,6 +221,7 @@ export default defineMessages({
     "sftp.edit.unsent.offline": "最近一次保存还没有上传到 {host}，而这个会话已断开连接。重新连接后才能上传。",
     "sftp.edit.unsent.locked": "最近一次保存还没有上传。Hatoba 锁定期间不会上传。",
     "sftp.edit.unsent.quit": "最近一次保存还没有上传。上传或放弃修改后，Hatoba 会退出。",
+    "sftp.edit.unsent.update": "最近一次保存还没有上传。上传或放弃修改后，Hatoba 会重启并更新。",
     "sftp.edit.unsent.quitLockedTitle": "放弃修改并退出？",
     "sftp.edit.unsent.quitLocked": "有 {n} 个正在编辑的文件，最近一次保存还没有上传。要上传，需要先解锁 Hatoba。",
     "sftp.edit.upload": "上传",
@@ -463,6 +464,10 @@ export default defineMessages({
     "sftp.edit.unsent.locked_one": "Its last save hasn’t uploaded yet. Nothing uploads while Hatoba is locked.",
     "sftp.edit.unsent.quit": "Their last saves haven’t uploaded yet. Hatoba quits once they’re uploaded or discarded.",
     "sftp.edit.unsent.quit_one": "Its last save hasn’t uploaded yet. Hatoba quits once it’s uploaded or discarded.",
+    "sftp.edit.unsent.update":
+      "Their last saves haven’t uploaded yet. Hatoba restarts and updates once they’re uploaded or discarded.",
+    "sftp.edit.unsent.update_one":
+      "Its last save hasn’t uploaded yet. Hatoba restarts and updates once it’s uploaded or discarded.",
     "sftp.edit.unsent.quitLockedTitle": "Discard changes and quit?",
     "sftp.edit.unsent.quitLocked":
       "{n} files being edited have saves that haven’t uploaded. Uploading them needs Hatoba unlocked.",
@@ -699,6 +704,8 @@ export default defineMessages({
       "最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。",
     "sftp.edit.unsent.quit":
       "最後の保存はまだアップロードされていません。アップロードするか破棄すると、Hatoba は終了します。",
+    "sftp.edit.unsent.update":
+      "最後の保存はまだアップロードされていません。アップロードするか破棄すると、Hatoba は再起動してアップデートします。",
     "sftp.edit.unsent.quitLockedTitle": "変更を破棄して終了しますか？",
     "sftp.edit.unsent.quitLocked":
       "編集中の {n} 個のファイルに、まだアップロードされていない保存があります。アップロードするには Hatoba のロックを解除してください。",
@@ -925,6 +932,7 @@ export default defineMessages({
     "sftp.edit.unsent.offline": "最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線。重新連線後才能上傳。",
     "sftp.edit.unsent.locked": "最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。",
     "sftp.edit.unsent.quit": "最近一次儲存還沒有上傳。上傳或放棄修改後，Hatoba 會結束。",
+    "sftp.edit.unsent.update": "最近一次儲存還沒有上傳。上傳或放棄修改後，Hatoba 會重新啟動並更新。",
     "sftp.edit.unsent.quitLockedTitle": "放棄修改並結束？",
     "sftp.edit.unsent.quitLocked": "有 {n} 個正在編輯的檔案，最近一次儲存還沒有上傳。要上傳，需要先解鎖 Hatoba。",
     "sftp.edit.upload": "上傳",

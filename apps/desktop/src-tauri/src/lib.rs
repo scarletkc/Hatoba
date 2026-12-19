@@ -459,7 +459,7 @@ pub fn run() {
         .expect("error while building Hatoba")
         .run(|app, event| match event {
             // Saves of edited files that did not upload are asked about first. An update's restart
-            // cannot wait.
+            // cannot wait, so the frontend asks before it starts the install.
             tauri::RunEvent::ExitRequested { api, code, .. }
                 if code != Some(tauri::RESTART_EXIT_CODE)
                     && app

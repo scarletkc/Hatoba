@@ -225,7 +225,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Software Update | 軟體更新 |
 | Check for Updates | 檢查更新 |
 | Download and Install | 下載並安裝 |
-| Install and Restart | 安裝並重新啟動 |
+| Restart and Update | 重新啟動並更新 |
 | Updating to v{version} | 正在更新至 v{version} |
 | Cancel | 取消 |
 | Retry | 重試 |
@@ -312,7 +312,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | 下載的更新沒有 Hatoba 的有效簽章，已拒絕安裝。 |
 | Couldn’t update to v{version} | 未能更新至 v{version} |
 | Check for Updates | 檢查更新 |
-| Install and Restart | 安裝並重新啟動 |
+| Restart and Update | 重新啟動並更新 |
 | Retry | 重試 |
 | View on GitHub | 在 GitHub 上檢視 |
 

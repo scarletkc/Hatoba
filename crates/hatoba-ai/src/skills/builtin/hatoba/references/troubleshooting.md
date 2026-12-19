@@ -68,7 +68,7 @@ These show in Settings → About after **Check for Updates**, or in the dialog "
 - "Can’t reach GitHub." means GitHub did not answer at all: no network, a DNS or firewall problem, or a download that received nothing for 30 seconds. Check the connection, then press **Retry** in the dialog, or **Check for Updates** again; a download starts over.
 - "Couldn’t check for updates." means GitHub answered with an error. Try again later.
 - "Couldn’t install the update." means the download or the installer failed for another reason, and the current version keeps running. Press **Retry**. If it keeps failing, open https://github.com/scarletkc/Hatoba/releases/latest, download the installer for the platform and run it, and report the problem with the logs.
-- "Couldn’t update to vX", on a card in a page's lower right corner, means the update didn't install after Hatoba closed for it, so the old version still runs. Press **Install and Restart** on the card. If that fails too, do as for "Couldn’t install the update."
+- "Couldn’t update to vX", on a card in a page's lower right corner, means the update didn't install after Hatoba closed for it, so the old version still runs. Press **Restart and Update** on the card. If that fails too, do as for "Couldn’t install the update."
 - The signature message means the downloaded file did not match the signature of Hatoba's release key, so nothing was installed. Do not install that version by hand from its release page, which may hold the same rejected file. Report it with **Report a Problem**, keep the current version, and wait for a correctly signed update.
 
 ## Still not solved

@@ -225,7 +225,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Software Update | ソフトウェアアップデート |
 | Check for Updates | アップデートを確認 |
 | Download and Install | ダウンロードしてインストール |
-| Install and Restart | インストールして再起動 |
+| Restart and Update | 再起動してアップデート |
 | Updating to v{version} | v{version} にアップデートしています |
 | Cancel | キャンセル |
 | Retry | 再試行 |
@@ -312,7 +312,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | ダウンロードしたアップデートに Hatoba の有効な署名がないため、インストールしませんでした。 |
 | Couldn’t update to v{version} | v{version} にアップデートできませんでした |
 | Check for Updates | アップデートを確認 |
-| Install and Restart | インストールして再起動 |
+| Restart and Update | 再起動してアップデート |
 | Retry | 再試行 |
 | View on GitHub | GitHub で見る |
 

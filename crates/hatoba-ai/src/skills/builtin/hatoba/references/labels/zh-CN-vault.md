@@ -225,7 +225,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Software Update | 软件更新 |
 | Check for Updates | 检查更新 |
 | Download and Install | 下载并安装 |
-| Install and Restart | 安装并重启 |
+| Restart and Update | 重启并更新 |
 | Updating to v{version} | 正在更新到 v{version} |
 | Cancel | 取消 |
 | Retry | 重试 |
@@ -312,7 +312,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | 下载的更新没有 Hatoba 的有效签名，已拒绝安装。 |
 | Couldn’t update to v{version} | 未能更新到 v{version} |
 | Check for Updates | 检查更新 |
-| Install and Restart | 安装并重启 |
+| Restart and Update | 重启并更新 |
 | Retry | 重试 |
 | View on GitHub | 在 GitHub 上查看 |
 
