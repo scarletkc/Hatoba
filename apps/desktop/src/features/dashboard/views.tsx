@@ -120,7 +120,6 @@ function ConnectButton({ id, view, shown, className }: { id: string; view: View;
   return (
     <Button
       size="xs"
-      variant="primary"
       tabIndex={-1}
       className={cx(className, shown && s.connectShown)}
       onClick={(e) => {
