@@ -61,7 +61,9 @@ import { version as appVersion } from "../../../package.json";
  * the PATH, as on Linux before the next sign-in. With `?platform=macos`, the page draws the
  * traffic lights where the native window has them. With `?star=due`, the star prompt's day has
  * passed, so it shows after the first connection. With `?close=prompt`, the window's close
- * button asks whether to minimize to the tray, once the window listens for it. With `?pin`, a
+ * button asks whether to minimize to the tray, once the window listens for it; with `?ai=running`
+ * too, it names the conversation that quitting would interrupt. Exit in the app menu asks about
+ * such conversations and about edited files, and then does nothing. With `?pin`, a
  * PIN is set: `on` works until the app restarts, `persist` after one too. The mock's PIN is
  * 1234 until another is set; five wrong ones in a row turn it off until an unlock with the
  * master password. `?worker` shows a Worker update notice (§6.7, Upgrades): `available` on a
@@ -132,7 +134,7 @@ export function createMockApi(): HatobaApi {
   const id = (p: string) => `${p}-${Date.now().toString(36)}-${(++seq).toString(36)}`;
 
   const { startTransfer, ...sftpApi } = createSftpMock({ emit, id });
-  const { unlock: unlockEdits, ...edits } = createEditsMock(emit, startTransfer, q.get("edit"));
+  const { unlock: unlockEdits, editing, ...edits } = createEditsMock(emit, startTransfer, q.get("edit"));
 
   const {
     kind: syncKind,
@@ -210,28 +212,29 @@ export function createMockApi(): HatobaApi {
     builtinEnabled: async () => (await aiSettings.ai_settings_get()).builtin_skill_enabled,
   });
   const { memory_tool, ...aiMemory } = createAiMemoryMock();
+  const { unfinished, ...aiApi } = createAiMock({
+    providers: aiSettings.ai_providers_list,
+    settings: aiSettings.ai_settings_get,
+    hosts: async () => state.hosts,
+    sessionServer: (sid) => {
+      const shell = shells.get(sid);
+      return shell?.host ? formatTarget(shell.host) : shell ? "local" : null;
+    },
+    mcp: {
+      servers: aiExtensions.mcp_servers_list,
+      status: aiExtensions.mcp_server_status,
+      start: aiExtensions.mcp_server_start,
+      toolInfo: aiExtensions.mcp_tool_info,
+    },
+    memory: memory_tool,
+  });
   // Loaded only for the demo: it reaches into the app's stores, which the mock's tests leave out.
   if (VISITOR) void import("./visitorStart").then((m) => m.startVisitor());
   return {
     ...aiSettings,
     ...aiExtensions,
     ...aiMemory,
-    ...createAiMock({
-      providers: aiSettings.ai_providers_list,
-      settings: aiSettings.ai_settings_get,
-      hosts: async () => state.hosts,
-      sessionServer: (sid) => {
-        const shell = shells.get(sid);
-        return shell?.host ? formatTarget(shell.host) : shell ? "local" : null;
-      },
-      mcp: {
-        servers: aiExtensions.mcp_servers_list,
-        status: aiExtensions.mcp_server_status,
-        start: aiExtensions.mcp_server_start,
-        toolInfo: aiExtensions.mcp_tool_info,
-      },
-      memory: memory_tool,
-    }),
+    ...aiApi,
     ...vaultApi,
     ...syncApi,
     ...keysProxiesApi,
@@ -239,6 +242,11 @@ export function createMockApi(): HatobaApi {
     ...telnetApi,
     ...serialApi,
     ...appApi,
+    app_quit: async () => {
+      const conversations = unfinished();
+      if (editing() || conversations.length > 0) emit("app://quit", { conversations });
+    },
+    app_quit_confirmed: async () => {},
     ...hostsApi,
     workspace_snapshot: async () => {
       const [hosts, telnet_hosts, serial_hosts, groups, tags, keys, proxies] = await Promise.all([
@@ -266,7 +274,7 @@ export function createMockApi(): HatobaApi {
       set.add(h);
       if (event === "window://close-prompt" && closeDemo) {
         closeDemo = false;
-        setTimeout(() => emit("window://close-prompt", null), 500);
+        setTimeout(() => emit("window://close-prompt", { conversations: unfinished() }), 500);
       }
       return () => set.delete(h);
     },

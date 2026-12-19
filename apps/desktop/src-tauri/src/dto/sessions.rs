@@ -355,12 +355,6 @@ pub struct RemoteEditEvent {
     pub edit: Option<RemoteEditView>,
 }
 
-/// Hatoba is quitting with files being edited: the WebView asks about saves that did not upload,
-/// then quits with `sftp_edit_quit`.
-#[derive(Debug, Clone, Serialize, Type, tauri_specta::Event)]
-#[tauri_specta(event_name = "sftp://quit")]
-pub struct RemoteEditQuitEvent;
-
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ForwardKind {

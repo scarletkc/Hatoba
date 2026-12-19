@@ -19,6 +19,7 @@ mod logging;
 mod notification;
 mod platform;
 mod prefs;
+mod quit;
 mod remote_edit;
 mod sign_in_page;
 mod ssh;
@@ -59,6 +60,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app::window_floating,
             app::window_hide_to_tray,
             app::app_quit,
+            app::app_quit_confirmed,
             app::app_menu_set,
             app::tray_set_menu,
             app::notification_show,
@@ -196,7 +198,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             sftp::sftp_edit_stop,
             sftp::sftp_edit_changed,
             sftp::sftp_edit_list,
-            sftp::sftp_edit_quit,
             sync_cmd::sync_status,
             sync_cmd::sync_test,
             sync_cmd::sync_configure,
@@ -323,7 +324,6 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             dto::SessionStateEvent,
             dto::TransferProgressEvent,
             dto::RemoteEditEvent,
-            dto::RemoteEditQuitEvent,
             dto::ConnectionsEvent,
             dto::ForwardsLostEvent,
             dto::McpStatusEvent,
@@ -332,6 +332,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             dto::LaunchEvent,
             dto::CliActivityEvent,
             dto::ClosePromptEvent,
+            dto::QuitEvent,
             dto::NotificationTarget,
             dto::TrayUpdateEvent,
             dto::AppMenuEvent,
@@ -469,20 +470,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Hatoba")
         .run(|app, event| match event {
-            // Saves of edited files that did not upload are asked about first. An update's restart
-            // cannot wait, so the frontend asks before it starts the install.
-            tauri::RunEvent::ExitRequested { api, code, .. }
-                if code != Some(tauri::RESTART_EXIT_CODE)
-                    && app
-                        .try_state::<state::AppState>()
-                        .is_some_and(|state| state.edits.holds_quit()) =>
-            {
-                api.prevent_exit();
-                platform::window::reopen_main(app);
-                let _ = tauri_specta::Event::emit(&dto::RemoteEditQuitEvent, app);
-            }
-            tauri::RunEvent::ExitRequested { code, .. } => {
-                if let Some(state) = app.try_state::<state::AppState>() {
+            tauri::RunEvent::ExitRequested { api, code, .. } => {
+                // An update's restart cannot wait, so the frontend asks before it starts the
+                // install.
+                if code != Some(tauri::RESTART_EXIT_CODE) && quit::asks(app) {
+                    api.prevent_exit();
+                } else if let Some(state) = app.try_state::<state::AppState>() {
                     state.updates.exit_requested(code);
                 }
             }

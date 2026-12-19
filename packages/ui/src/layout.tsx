@@ -412,7 +412,7 @@ export function Callout({
   return (
     <div className={l.callout}>
       <Icon name={icon} size={16} color={iconColor ?? "var(--fg2)"} style={{ marginTop: 1 }} />
-      <div>
+      <div className={l.calloutText}>
         {title && <div className={l.calloutTitle}>{title}</div>}
         {children && <div className={l.calloutBody}>{children}</div>}
       </div>

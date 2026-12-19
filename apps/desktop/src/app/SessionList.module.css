@@ -46,9 +46,13 @@
   font-size: var(--icon-16);
 }
 
-.add:hover,
-.add[aria-expanded="true"] {
+.add:hover {
   background: var(--fill);
+  color: var(--fg);
+}
+
+.add[aria-expanded="true"] {
+  background: var(--fill2);
   color: var(--fg);
 }
 
@@ -190,9 +194,13 @@
   color: var(--fg3);
 }
 
-.empty:hover,
-.empty[aria-expanded="true"] {
+.empty:hover {
   background: var(--fill);
+  color: var(--fg2);
+}
+
+.empty[aria-expanded="true"] {
+  background: var(--fill2);
   color: var(--fg2);
 }
 

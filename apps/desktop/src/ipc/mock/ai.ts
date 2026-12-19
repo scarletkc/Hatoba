@@ -77,7 +77,7 @@ export type { AiMockDeps };
  * `install`, `curl`, redirection and the like unless the message names what the call works on.
  * Nothing here is secure; it never runs inside the Tauri app.
  */
-export function createAiMock(deps: AiMockDeps): AiApi {
+export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[] } {
   const ctx = createAiShared(deps);
   const {
     flags,
@@ -124,6 +124,10 @@ export function createAiMock(deps: AiMockDeps): AiApi {
   return {
     ...judgeApi,
     ...files.api,
+    unfinished: () => {
+      const remote = [...convs.values()].filter((c) => c.runningUntil > Date.now()).map((c) => c.view.id);
+      return [...new Set([...turns.keys(), ...compacting, ...sides.keys(), ...remote])].sort();
+    },
     ai_conversations_list: async () => {
       await delay(150);
       return [...convs.values()].map(view);

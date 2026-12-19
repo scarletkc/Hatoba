@@ -48,6 +48,8 @@ pub struct AppState {
     pub updates: Updates,
     pub app_proxy: AppProxy,
     pub edits: RemoteEdits,
+    /// The user agreed to what quitting ends, so the exit goes through without asking again.
+    pub quit_confirmed: AtomicBool,
     pub mica: bool,
     pub lock_policy: LockPolicy,
     unlocked: Arc<AtomicBool>,
@@ -86,6 +88,7 @@ impl AppState {
             updates: Updates::default(),
             app_proxy: AppProxy::default(),
             edits: RemoteEdits::default(),
+            quit_confirmed: AtomicBool::new(false),
             mica,
             lock_policy: LockPolicy::default(),
             unlocked,

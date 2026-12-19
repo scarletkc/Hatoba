@@ -775,6 +775,8 @@ export const AREAS: Area[] = [
           "settings.closeAction.ask",
           "settings.closeAction.tray",
           "settings.closeAction.quit",
+          "quit.title",
+          "quit.confirm",
           "settings.aiNotifications",
           "settings.cli",
           "settings.cliAccess",

@@ -154,6 +154,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Ask every time | 毎回確認する |
 | Minimize to tray | トレイに最小化 |
 | Quit Hatoba | Hatoba を終了 |
+| The AI assistant hasn’t finished | AI アシスタントの処理がまだ終わっていません |
+| Quit Anyway | このまま終了 |
 | Notify when the AI assistant finishes or needs approval | AI アシスタントの完了や確認待ちを通知 |
 | Use the hatoba command in terminals | ターミナルで hatoba コマンドを使う |
 | Let other programs use saved hosts | 他のプログラムに保存済みのホストを使わせる |

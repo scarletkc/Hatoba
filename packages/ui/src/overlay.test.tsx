@@ -61,6 +61,29 @@ describe("Modal", () => {
     expect(document.activeElement?.textContent).toBe("Upload");
   });
 
+  it("starts on the default of a dialog that takes another's place", () => {
+    let swap = () => {};
+    function Page() {
+      const [second, setSecond] = useState(false);
+      swap = () => setSecond(true);
+      return (
+        <Modal key={second ? "second" : "first"}>
+          <button type="button">Discard</button>
+          <button type="button" autoFocus>
+            {second ? "Second" : "First"}
+          </button>
+        </Modal>
+      );
+    }
+    const opener = document.createElement("button");
+    document.body.append(opener);
+    opener.focus();
+    render(<Page />);
+    act(() => swap());
+    expect(document.activeElement?.textContent).toBe("Second");
+    opener.remove();
+  });
+
   it("honors autoFocus in development mode too, where its effects run twice", () => {
     const moved: Node[] = [];
     const observer = new MutationObserver((records) => {

@@ -21,10 +21,10 @@ mod imp {
 
     use crate::dto::{
         CloseAction, ClosePromptEvent, ForwardKind, HostConnectionView, LockReason,
-        RemoteEditQuitEvent, RunningForwardView, TrayMenuInput, TrayUpdateEvent,
+        RunningForwardView, TrayMenuInput, TrayUpdateEvent,
     };
     use crate::state::{AppState, MutexExt};
-    use crate::{lock, platform};
+    use crate::{lock, platform, quit};
 
     /// Sharp at the tray's size: 16 px at 100% on Windows; Linux panels scale the larger one.
     #[cfg(windows)]
@@ -368,12 +368,8 @@ mod imp {
         let app = window.app_handle();
         let action = close_action();
         if action == CloseAction::Quit || !tray_shown(app) {
-            // The window stays to ask about saves of edited files that did not upload.
-            if app.state::<AppState>().edits.holds_quit() {
+            if quit::asks(app) {
                 api.prevent_close();
-                // A minimized window, closed from the taskbar, shows the question.
-                platform::window::reopen_main(app);
-                let _ = RemoteEditQuitEvent.emit(app);
             }
             return;
         }
@@ -383,7 +379,8 @@ mod imp {
         } else {
             // A minimized window, closed from the taskbar, shows the question.
             platform::window::reopen_main(app);
-            let _ = ClosePromptEvent.emit(app);
+            let conversations = app.state::<AppState>().ai.unfinished();
+            let _ = ClosePromptEvent { conversations }.emit(app);
         }
     }
 

@@ -7,7 +7,6 @@ const backend = vi.hoisted(() => ({
   uploads: true,
   uploaded: [] as string[],
   stopped: [] as [string, boolean][],
-  quits: 0,
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -25,11 +24,10 @@ vi.mock("@/ipc/api", async (importActual) => ({
       backend.changed.delete(id);
       return true;
     },
-    sftp_edit_quit: async () => void backend.quits++,
   },
 }));
 
-const { quitEditing, settleUnsent, useEdits, useUnsentAsk } = await import("./edits");
+const { endAllEdits, settleUnsent, useEdits, useUnsentAsk } = await import("./edits");
 
 const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView => ({
   edit_id,
@@ -43,7 +41,7 @@ const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView =
 
 beforeEach(() => {
   useEdits.setState({ items: {}, deferred: {} });
-  Object.assign(backend, { changed: new Set(), uploads: true, uploaded: [], stopped: [], quits: 0 });
+  Object.assign(backend, { changed: new Set(), uploads: true, uploaded: [], stopped: [] });
 });
 
 describe("closing Hatoba while files are edited", () => {
@@ -113,17 +111,17 @@ describe("closing Hatoba while files are edited", () => {
   it("keeps Hatoba open, and the files edited, while a save can't upload", async () => {
     backend.uploads = false;
     editing(edit("e1", "failed"));
-    for (const close of [() => settleUnsent("update"), quitEditing]) {
+    for (const close of [() => settleUnsent("update"), endAllEdits]) {
       const closing = close();
       (await asked())!.resolve("upload");
-      expect(await closing).toBeFalsy();
+      expect(await closing).toBe(false);
     }
-    expect(backend).toMatchObject({ stopped: [], quits: 0 });
+    expect(backend.stopped).toEqual([]);
   });
 
   it("calls an update off while the user is asked about quitting", async () => {
     editing(edit("e1", "failed"));
-    const quitting = quitEditing();
+    const quitting = endAllEdits();
     const ask = await asked();
     expect(await settleUnsent("update")).toBe(false);
     // Also once the save that the question is about has uploaded.
@@ -135,20 +133,19 @@ describe("closing Hatoba while files are edited", () => {
     await quitting;
   });
 
-  it("quits once every edit has ended", async () => {
+  it("ends every edit for quitting, once the saves are settled", async () => {
     editing(edit("e1", "saved"), edit("e2", "failed"));
-    const quitting = quitEditing();
+    const ended = endAllEdits();
     const ask = await asked();
     expect(ask!.closing).toBe("quit");
     ask!.resolve("upload");
-    await quitting;
+    expect(await ended).toBe(true);
     expect(backend).toMatchObject({
       uploaded: ["e2"],
       stopped: [
         ["e1", true],
         ["e2", true],
       ],
-      quits: 1,
     });
   });
 });

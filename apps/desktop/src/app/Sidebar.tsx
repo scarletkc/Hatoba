@@ -115,9 +115,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
             {current === "sync" && <AiActivity slotId="home" />}
           </button>
         </Tooltip>
-        <div className={st.appButtons}>
-          <AppButtons />
-        </div>
+        <AppButtons />
       </div>
       {mode === "inline" && (
         <div

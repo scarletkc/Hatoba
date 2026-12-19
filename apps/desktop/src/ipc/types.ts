@@ -19,8 +19,8 @@ import type {
   LaunchEvent,
   McpServerStatus,
   NotificationTarget,
+  QuitEvent,
   RemoteEditEvent,
-  RemoteEditQuitEvent,
   SerialHostView,
   SessionStateEvent,
   SyncStatus,
@@ -81,8 +81,6 @@ export interface EventMap {
   "ssh://state": SessionStateEvent;
   "transfer://progress": TransferProgressEvent;
   "sftp://edit": RemoteEditEvent;
-  /** Hatoba is quitting with files being edited, and waits for `sftp_edit_quit`. */
-  "sftp://quit": RemoteEditQuitEvent;
   "ssh://connections": ConnectionsEvent;
   "ssh://forwards-lost": ForwardsLostEvent;
   "ai://mcp-status": McpServerStatus;
@@ -91,6 +89,8 @@ export interface EventMap {
   /** Another launch handed its command line to this window; `launch_take` returns it. */
   "app://launch": LaunchEvent;
   "window://close-prompt": ClosePromptEvent;
+  /** Hatoba was asked to quit, and waits for `app_quit_confirmed`. */
+  "app://quit": QuitEvent;
   "app://notification-click": NotificationTarget;
   "tray://update": TrayUpdateEvent;
   "app-menu://action": AppMenuEvent;

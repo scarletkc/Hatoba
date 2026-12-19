@@ -1158,6 +1158,26 @@ export function Dialog({
   );
 }
 
+/** The names a dialog is about, such as files or conversations, below its text. */
+export function DialogList({
+  items,
+  plain,
+}: {
+  items: { id: string; name: string; tooltip?: string }[];
+  /** Without a box of its own, inside a `Callout`. */
+  plain?: boolean;
+}) {
+  return (
+    <ul className={cx(o.dialogList, plain && o.dialogListPlain)}>
+      {items.map(({ id, name, tooltip }) => (
+        <li key={id} className={o.dialogListItem} title={tooltip ?? name}>
+          {name}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const useConfirmStore = create<{
   pending: (ConfirmOptions & { resolve: (ok: boolean) => void }) | null;
 }>(() => ({ pending: null }));

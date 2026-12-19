@@ -10,6 +10,7 @@ import {
   ComboField,
   ConfirmHost,
   Dialog,
+  DialogList,
   DisclosureCaret,
   EmptyState,
   ErrorText,
@@ -573,7 +574,7 @@ function Overlays() {
           ]}
         />
       </Line>
-      <Line label="Sheet · FormSheet · Dialog · confirm">
+      <Line label="Sheet · FormSheet · Dialog · DialogList · confirm">
         <Button onClick={() => setOpen("sheet")}>Open sheet</Button>
         <Button onClick={() => setOpen("form")}>Open form sheet</Button>
         <Button onClick={() => setOpen("dialog")}>Open dialog</Button>
@@ -628,19 +629,26 @@ function Overlays() {
       )}
       {open === "dialog" && (
         <Dialog
-          title="Verify your password"
-          body="Enter the vault password to show the recovery code."
-          icon="lock"
+          title="Upload the changes to 2 files?"
+          body="The latest saves aren’t on the server yet."
+          icon="cloud-arrow-up"
           onClose={() => setOpen(null)}
           actions={
             <>
               <Button onClick={() => setOpen(null)}>Cancel</Button>
               <Button variant="primary" onClick={() => setOpen(null)}>
-                Verify
+                Upload
               </Button>
             </>
           }
-        />
+        >
+          <DialogList
+            items={[
+              { id: "1", name: "nginx.conf", tooltip: "/etc/nginx/nginx.conf" },
+              { id: "2", name: "sshd_config", tooltip: "/etc/ssh/sshd_config" },
+            ]}
+          />
+        </Dialog>
       )}
     </Block>
   );
