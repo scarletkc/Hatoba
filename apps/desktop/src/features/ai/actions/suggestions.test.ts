@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AiConversationView, AiEntryView, AiProviderView, AiTurnContext } from "@/ipc/types";
+import type { AiConversationDetail, AiConversationView, AiEntryView, AiProviderView, AiTurnContext } from "@/ipc/types";
 import type { PasteAttachment } from "@/lib/ai/attachments";
 import { newTurn } from "../turn";
 
 const ipc = vi.hoisted(() => ({
   suggest: vi.fn<(conversationId: string, replyId: string, context: AiTurnContext) => Promise<string | null>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
+  get: vi.fn<(conversationId: string) => Promise<AiConversationDetail>>(),
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
-  api: { ai_suggest_message: ipc.suggest, ai_suggest_stop: ipc.stop },
+  api: { ai_suggest_message: ipc.suggest, ai_suggest_stop: ipc.stop, ai_conversation_get: ipc.get },
 }));
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -24,6 +25,7 @@ const {
   takeSuggestion,
 } = await import("./suggestions");
 const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("../store");
+const { reloadSlot } = await import("./slots");
 
 const view: AiConversationView = {
   id: "c1",
@@ -182,6 +184,21 @@ describe("the suggested next message", () => {
     patchSlot(HOME_SLOT, { entries: entries.slice(0, 1) });
     suggestNext(HOME_SLOT);
     expect(ipc.suggest).toHaveBeenCalledTimes(2);
+  });
+
+  it("goes with its request once a sync brings an entry after its reply, with no input box mounted", async () => {
+    pending();
+    suggestNext(HOME_SLOT);
+    const synced = { role: "user", entry_id: "e3", created_at: 0, text: "and disk?" } as const;
+    ipc.get.mockResolvedValueOnce({
+      conversation: view,
+      entries: [...entries, synced],
+      file_changes: [],
+      running: false,
+    });
+    await reloadSlot(HOME_SLOT);
+    expect(getSlot(HOME_SLOT).suggestion).toBeNull();
+    expect(ipc.stop).toHaveBeenCalledWith("c1");
   });
 
   it("shows only while the conversation is idle and the box empty", async () => {

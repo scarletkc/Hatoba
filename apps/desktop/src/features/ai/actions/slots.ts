@@ -36,7 +36,7 @@ import { focusInput, toggleAiPanel } from "./panel";
 import { giveBackQueued } from "./queued";
 import { lastChange, noteChange, rooms, runners } from "./runner";
 import { stopSideQuestion } from "./sideQuestions";
-import { dismissSuggestion } from "./suggestions";
+import { dismissSuggestion, suggestionOutdated } from "./suggestions";
 
 let backgroundSeq = 0;
 
@@ -165,6 +165,8 @@ export async function reloadSlot(slotId: string) {
       loadFailed: false,
       remoteRunning: detail.running && !runners.has(slotId),
     }));
+    // Also while the panel is closed, with no input box to drop it.
+    if (suggestionOutdated(getSlot(slotId))) dismissSuggestion(slotId);
     if (remoteEnded) giveBackQueued(slotId);
   } catch (e) {
     if (reloadSeq.get(slotId) !== mine || getSlot(slotId).conversationId !== id) return;
