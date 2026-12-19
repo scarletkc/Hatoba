@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
+import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
 import { settleUnsent } from "@/session/edits";
@@ -162,6 +163,14 @@ export function useOfferedUpdate(): AvailableUpdate | null {
   return useUpdate((s) => s.result?.update ?? null);
 }
 
+/** What the title row and the menus call the offered update: once it is downloaded, only the restart is left. */
+export function useUpdateLabel(): string | null {
+  const t = useT();
+  const version = useOfferedUpdate()?.version;
+  const downloaded = useUpdate((s) => s.waiting === version);
+  return version ? t(downloaded ? "tray.updateRestart" : "tray.update", { version }) : null;
+}
+
 /** A check or a download runs. */
 export function useUpdateBusy(): boolean {
   return useUpdate((s) => s.install !== null || s.checking);
@@ -183,8 +192,9 @@ export function startAutoCheck() {
 
 function autoCheck() {
   if (!useApp.getState().prefs.auto_update_check) return;
-  const { checkedAt, install } = useUpdate.getState();
-  if (install) return;
+  const { checkedAt, install, asked } = useUpdate.getState();
+  // A newer release would replace the one that the user is installing, which can be waiting for an answer.
+  if (install || (asked && !asked.error)) return;
   if (checkedAt === null || Date.now() - checkedAt >= RECHECK_MS) void useUpdate.getState().check();
 }
 

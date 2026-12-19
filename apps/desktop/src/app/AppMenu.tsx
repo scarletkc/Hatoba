@@ -9,7 +9,7 @@ import { runAppMenuAction } from "./menuActions";
 import { useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
-import { useOfferedUpdate, useUpdateBusy } from "./update";
+import { useUpdateBusy, useUpdateLabel } from "./update";
 import s from "./TitleBar.module.css";
 
 const SEPARATOR: MenuRow = { kind: "separator" };
@@ -26,7 +26,7 @@ export function AppMenuButton() {
   const onHome = useTabs((st) => st.active === "home");
   const back = useHistory(canGoBack);
   const forward = useHistory(canGoForward);
-  const offered = useOfferedUpdate();
+  const update = useUpdateLabel();
   const busy = useUpdateBusy();
   const menu = useMenu();
   // Read as the menu opens, from what had the focus: the menu takes it while open.
@@ -82,9 +82,7 @@ export function AppMenuButton() {
       kind: "submenu",
       label: t("appMenu.help"),
       entries: [
-        offered
-          ? item("update", t("tray.update", { version: offered.version }))
-          : item("check_updates", t("settings.about.check"), undefined, busy),
+        update ? item("update", update) : item("check_updates", t("settings.about.check"), undefined, busy),
         item("report", t("settings.about.report")),
         SEPARATOR,
         item("about", t("appMenu.about")),

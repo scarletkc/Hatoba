@@ -18,7 +18,7 @@ const backend = vi.hoisted(() => ({
   settingsOpen: false,
   confirms: true,
   confirmed: [] as string[],
-  unsentSettled: true,
+  unsentSettled: true as boolean | Promise<boolean>,
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -532,6 +532,33 @@ describe("startAutoCheck", () => {
     await useUpdate.getState().check();
     void useUpdate.getState().installUpdate("0.2.0");
     await pass(48 * HOUR);
+    expect(backend.calls).toBe(2);
+  });
+
+  it("does not check while an update waits for an answer about edited files", async () => {
+    backend.autoCheck = true;
+    backend.answer = async () => found("0.2.0");
+    const { startAutoCheck, useUpdate } = await load();
+    startAutoCheck();
+    await pass(0);
+    let answer!: (settled: boolean) => void;
+    backend.unsentSettled = new Promise((resolve) => (answer = resolve));
+    const updating = useUpdate.getState().installUpdate("0.2.0");
+    await pass(48 * HOUR);
+    expect(backend.calls).toBe(1);
+    answer(false);
+    await updating;
+    await pass(HOUR);
+    expect(backend.calls).toBe(2);
+  });
+
+  it("goes on checking while the dialog of a failed install stays open", async () => {
+    backend.autoCheck = true;
+    const { startAutoCheck, useUpdate } = await load();
+    startAutoCheck();
+    await pass(0);
+    useUpdate.setState({ asked: { version: "0.2.0", error: offline } });
+    await pass(24 * HOUR);
     expect(backend.calls).toBe(2);
   });
 });

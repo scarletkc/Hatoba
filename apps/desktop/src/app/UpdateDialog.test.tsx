@@ -87,6 +87,13 @@ describe("UpdateDialog", () => {
     expect(useUpdate.getState().asked).toBeNull();
   });
 
+  it("starts on Close when the signature was refused, which another try rarely changes", () => {
+    set({ asked });
+    set({ asked: { version: "0.2.0", error: appError("update_signature", "") } });
+    expect(document.activeElement).toBe(button("Close"));
+    expect(button("Retry")).toBeDefined();
+  });
+
   it("asks before another try that would end a session", async () => {
     const installUpdate = vi.fn(async () => {});
     set({ asked: { version: "0.2.0", error: appError("sync_offline", "") }, installUpdate });
@@ -116,10 +123,17 @@ describe("UpdateDialog", () => {
     expect(await confirmInstall("0.2.0")).toBe(true);
   });
 
-  it("keeps the focus when another try starts", () => {
+  it("starts on its progress, so that pressing Enter twice does not cancel the update", () => {
+    const onProgress = () => document.activeElement?.getAttribute("role") === "progressbar";
+    set({ asked });
+    expect(onProgress()).toBe(true);
+    // Another try turns the dialog of the failed one into this one.
     set({ asked: { version: "0.2.0", error: appError("sync_offline", "") } });
     expect(document.activeElement).toBe(button("Retry"));
     set({ asked });
+    expect(onProgress()).toBe(true);
+    act(() => button("Cancel")!.focus());
+    set({ install: { kind: "downloading", downloaded: 1, total: 2 } });
     expect(document.activeElement).toBe(button("Cancel"));
   });
 });

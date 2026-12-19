@@ -62,7 +62,7 @@ beforeEach(() => {
   app.phase = "unlocked";
   app.info.package_manager = null;
   app.saved = [];
-  useUpdate.setState({ result: null, install: null, asked: null, checking: false });
+  useUpdate.setState({ result: null, install: null, asked: null, checking: false, waiting: null });
 });
 afterEach(() => {
   act(() => unmount?.());
@@ -168,6 +168,8 @@ describe("useTrayMenu", () => {
     await render(<Menu />);
     await act(async () => useUpdate.setState({ result: found("0.2.0") }));
     expect(backend.menus.at(-1)).toMatchObject({ update: "Update to v0.2.0", can_update: true });
+    await act(async () => useUpdate.setState({ waiting: "0.2.0" }));
+    expect(backend.menus.at(-1)).toMatchObject({ update: "Restart and Update to v0.2.0" });
     await act(async () => useUpdate.setState({ result: { current_version: "0.2.0", update: null } }));
     expect(backend.menus.at(-1)).toMatchObject({ update: null });
   });

@@ -64,6 +64,9 @@ function downloadPercent(install: Install | null): number | null {
   return Math.max(0, Math.min(100, Math.round((install.downloaded / install.total) * 100)));
 }
 
+/** Not an inline ref, which would run on every render and take the focus back from Cancel. */
+const focus = (el: HTMLElement | null) => el?.focus();
+
 /** How the install that the user started goes, up to the moment Hatoba closes for the installer. */
 export function UpdateDialog() {
   const t = useT();
@@ -76,7 +79,9 @@ export function UpdateDialog() {
   const retry = async () => {
     if (await confirmInstall(version)) await installUpdate(version);
   };
-  if (error)
+  if (error) {
+    // The release itself is wrong then, and the installed version stays the safe choice.
+    const refused = error.code === "update_signature";
     return (
       <Dialog
         title={t("settings.about.upgradeFailed", { version })}
@@ -86,14 +91,18 @@ export function UpdateDialog() {
         onClose={cancelInstall}
         actions={
           <>
-            <Button onClick={cancelInstall}>{t("btn.close")}</Button>
-            <Button variant="primary" autoFocus onClick={() => void retry()}>
+            {/* Without the key, React turns the Cancel button of the try into this one and autoFocus does nothing. */}
+            <Button key="close" variant={refused ? "primary" : "default"} autoFocus={refused} onClick={cancelInstall}>
+              {t("btn.close")}
+            </Button>
+            <Button variant={refused ? "default" : "primary"} autoFocus={!refused} onClick={() => void retry()}>
               {t("btn.retry")}
             </Button>
           </>
         }
       />
     );
+  }
   const percent = downloadPercent(install);
   const title = t("settings.about.updating", { version });
   return (
@@ -104,8 +113,7 @@ export function UpdateDialog() {
       closeOnBackdrop={false}
       onClose={handedOver ? undefined : cancelInstall}
       actions={
-        // Without the key, React turns the Close button of a failed try into this one and autoFocus does nothing.
-        <Button key="cancel" autoFocus disabled={handedOver} onClick={cancelInstall}>
+        <Button disabled={handedOver} onClick={cancelInstall}>
           {t("btn.cancel")}
         </Button>
       }
@@ -115,6 +123,9 @@ export function UpdateDialog() {
           {progressText(t, install)}
         </StatusLine>
         <span
+          // Where the focus starts: on Cancel, a second press of Enter in the question before would call it off.
+          ref={focus}
+          tabIndex={-1}
           className={s.track}
           role="progressbar"
           aria-label={title}

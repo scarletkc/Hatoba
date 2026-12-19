@@ -8,7 +8,7 @@ import { isEcho } from "./keyEcho";
 import type { ShortcutAction, ZoomAction } from "./shortcuts";
 import { useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
-import { useOfferedUpdate, useUpdateBusy } from "./update";
+import { useUpdateBusy, useUpdateLabel } from "./update";
 
 /** The menu items that do what a shortcut does. */
 export const COMMANDS: Partial<Record<AppMenuAction, ShortcutAction>> = {
@@ -37,7 +37,7 @@ export interface MenuBarState {
   onHome: boolean;
   back: boolean;
   forward: boolean;
-  /** The version a check found, which the update item installs. */
+  /** The label of the item that installs the newer release a check found. */
   update: string | null;
   busy: boolean;
   sidebarShown: boolean;
@@ -71,7 +71,7 @@ export function menuBar(locale: Locale, st: MenuBarState): AppMenuInput {
           SEPARATOR,
           action("settings", t("sidebar.settings")),
           st.update
-            ? action("update", t("tray.update", { version: st.update }), st.unlocked)
+            ? action("update", st.update, st.unlocked)
             : action("check_updates", t("settings.about.check"), st.unlocked && !st.busy),
           action("lock", t("sidebar.lock")),
           SEPARATOR,
@@ -162,7 +162,7 @@ export function useMenuBar() {
   const locale = useT().locale;
   const platform = useApp((st) => st.info.platform);
   const unlocked = useApp((st) => st.phase === "unlocked");
-  const update = useOfferedUpdate()?.version ?? null;
+  const update = useUpdateLabel();
   const busy = useUpdateBusy();
   const sidebarShown = useSidebarShown();
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
