@@ -1,4 +1,13 @@
-import type { ProxyMode, SerialHostView } from "@/ipc/types";
+import type { AuthKind, ProxyMode, SerialHostView } from "@/ipc/types";
+import type { EnvRow } from "./envVars";
+
+/** What only an SSH host's editor has fields for. */
+export interface SshDraft {
+  authKind: AuthKind;
+  keyId: string | null;
+  jumpHostId: string | null;
+  env: EnvRow[];
+}
 
 /** What only a serial host's editor has fields for. */
 export interface SerialDraft {
@@ -28,5 +37,6 @@ export interface HostDraft {
   password?: string;
   proxyMode?: ProxyMode;
   proxyId?: string | null;
+  ssh?: SshDraft;
   serial?: SerialDraft;
 }

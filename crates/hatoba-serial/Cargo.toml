@@ -17,6 +17,9 @@ bytes.workspace = true
 # features are off, so Linux needs no libudev.
 tokio-serial = { version = "5.5", default-features = false }
 
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Devices_Communication"] }
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util", "rt-multi-thread", "macros"] }
 

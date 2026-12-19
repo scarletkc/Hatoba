@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SerialHostView } from "@/ipc/types";
+import type { HostDraft } from "@/lib/hostDraft";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -184,5 +185,21 @@ describe("SerialEditPage", () => {
 
     await clickText("SSH");
     expect(input("host-address").value).toBe("10.0.0.1");
+  });
+
+  it("brings back what only SSH has a field for after a switch there and back", async () => {
+    mount(null);
+    const ssh = { authKind: "key", keyId: "k-1", jumpHostId: "h-1", env: [{ uid: 1, name: "LANG", value: "C" }] };
+    const draft = { name: "web", tags: [], note: "", aiNotes: "", favorite: false, ssh } as HostDraft;
+    act(() => useApp.setState({ page: { kind: "host-edit", hostId: null, groupId: null, back: null, draft } }));
+    await clickText(t("hosts.auth.agent"));
+
+    await clickText(t("hosts.serial"));
+    expect(useApp.getState().page.kind).toBe("serial-edit");
+    await clickText("SSH");
+    expect(useApp.getState().page).toMatchObject({ kind: "host-edit", draft: { ssh: { ...ssh, authKind: "agent" } } });
+    const method = [...document.querySelectorAll("[role=radio]")].find((b) => b.textContent === t("hosts.auth.agent"));
+    expect(method?.getAttribute("aria-checked")).toBe("true");
+    expect([...document.querySelectorAll("input")].map((i) => i.value)).toContain("LANG");
   });
 });

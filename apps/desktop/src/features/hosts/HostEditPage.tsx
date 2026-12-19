@@ -87,10 +87,10 @@ function initialForm(
       port: String(prefill?.port ?? 22),
       username: prefill?.username,
     }),
-    authKind: host?.auth_kind ?? "password",
-    keyId: host?.key_id ?? null,
-    jumpHostId: host?.jump_host_id ?? null,
-    env: envRows(host?.env ?? []),
+    authKind: host?.auth_kind ?? draft?.ssh?.authKind ?? "password",
+    keyId: host?.key_id ?? draft?.ssh?.keyId ?? null,
+    jumpHostId: host?.jump_host_id ?? draft?.ssh?.jumpHostId ?? null,
+    env: host ? envRows(host.env) : (draft?.ssh?.env ?? []),
   };
 }
 
@@ -254,15 +254,17 @@ export function HostEditPage({
     { value: "agent" as const, label: t("hosts.auth.agent"), icon: "identification-badge" },
   ];
 
+  const toDraft = (): HostDraft => {
+    const { authKind, keyId, jumpHostId, env } = form;
+    return {
+      ...hostDraft(form, "22", authKind === "password" ? form.password : "", draft),
+      ssh: { authKind, keyId, jumpHostId, env },
+    };
+  };
+
   return (
     <HostEditorFrame editor={editor} onKeyDown={onKeyDown} onSave={() => void save()}>
-      <BasicSection
-        value="ssh"
-        hostId={hostId}
-        groupId={form.groupId}
-        back={back}
-        draft={() => hostDraft(form, "22", form.authKind === "password" ? form.password : "", draft)}
-      >
+      <BasicSection value="ssh" hostId={hostId} groupId={form.groupId} back={back} draft={toDraft}>
         <NameAndAddressRows idPrefix="host" form={form} errors={errors} patch={patch} />
         <FormRow label={t("hosts.f.user")} htmlFor="host-username" error={errors.username}>
           <div>

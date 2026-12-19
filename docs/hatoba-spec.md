@@ -501,7 +501,7 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 ### 7.7 Serial
 
 - Serial hosts are items of their own (§5.1). Their line settings sync, and the port stays on the device, because the same adapter is `COM3` on one computer and `/dev/ttyUSB0` on another. A device without a port for a host asks for one at the first connection, and keeps it.
-- A port is opened for Hatoba alone, so a second session, or another program, does not take part of the output. Opening turns DTR and RTS on, as terminal programs do, since many devices send nothing until they see DTR.
+- A port is opened for Hatoba alone, so neither a second session nor another program opened later takes part of the output. On Linux and macOS, a program that already has the port open is noticed only when it locked the port. Opening turns DTR and RTS on, as terminal programs do, since many devices send nothing until they see DTR.
 - A break lasts 400 ms, as PuTTY's does: longer than one character at any usual rate, which a device would otherwise read it as.
 - The AI assistant has only `read_terminal` and `send_input`, as in a Telnet session.
 

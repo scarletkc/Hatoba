@@ -31,7 +31,7 @@ For the console port of a switch, router or board, through a USB serial adapter 
 - **Serial Settings**: **Baud Rate** (9600 unless changed; **Common Rates** lists the usual ones, and any other can be typed), **Data Bits**, **Parity**, **Stop Bits** and **Flow Control**. They have to match the device's, and most use 8, **None**, 1 and **None** (8N1). Garbled text usually means another baud rate.
 - An empty screen after connecting is normal, as many devices print nothing until a key is pressed: press Enter.
 - **Send Break** in **More Actions** sends the break signal, which some devices take as a request for their boot loader or password recovery.
-- A port is open in one session or program at a time. The connection-failed card says when it is in use, missing or not allowed, and its **Choose Port** picks another one. On Linux the user has to be in the port's group, usually `dialout` or `uucp`, and to sign in to the system again after joining it.
+- A port is open in one session or program at a time. On Linux and macOS, a program that opened it earlier without locking it goes unnoticed and takes part of the output, so close it when output is missing. The connection-failed card says when it is in use, missing or not allowed, and its **Choose Port** picks another one. On Linux the user has to be in the port's group, usually `dialout` or `uucp`, and to sign in to the system again after joining it.
 - Unplugging the adapter disconnects the session; plug it in again and use **Reconnect**.
 - The status bar shows the port and settings, as `COM3 · 9600 8N1`, with no resource usage, port forwarding or SFTP, and the row has a USB icon. Quick connect has no form for a serial port.
 

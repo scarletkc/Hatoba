@@ -124,19 +124,84 @@ fn open_blocking(path: &str, settings: PortSettings) -> Result<SerialPort, Seria
         .stop_bits(stop_bits)
         .flow_control(settings.flow_control);
     let mut port = SerialStream::open(&builder).map_err(|e| classify(&e, path))?;
+    let has_rts_cts = settings.flow_control == FlowControl::Hardware;
+    // Before DTR goes on, as applying the settings turns it off.
+    #[cfg(windows)]
+    if has_rts_cts && let Err(e) = rts::let_driver_drive(&port) {
+        tracing::debug!("RTS stays on: {e}");
+    }
     // On Windows the crate opens the port a second time, so these are set on the open one. A
     // pseudo-terminal has no such lines.
-    for set in [
-        port.write_data_terminal_ready(true),
-        port.write_request_to_send(true),
-    ] {
-        if let Err(e) = set {
-            tracing::debug!("serial control line not set: {e}");
-        }
+    if let Err(e) = port.write_data_terminal_ready(true) {
+        tracing::debug!("DTR not set: {e}");
+    }
+    // With RTS/CTS the system drives RTS.
+    if !has_rts_cts && let Err(e) = port.write_request_to_send(true) {
+        tracing::debug!("RTS not set: {e}");
     }
     // The input is not cleared: on Windows that also aborts the read the stream has begun, which
     // the session would take for an unplugged port.
     Ok(port)
+}
+
+/// For RTS/CTS the crate only keeps RTS on, so a device would go on sending while nothing reads.
+/// The driver has to turn it off when its buffer fills, as PuTTY sets it too.
+#[cfg(windows)]
+mod rts {
+    use std::os::windows::io::AsRawHandle;
+
+    use windows::Win32::Devices::Communication::{DCB, GetCommState, SetCommState};
+    use windows::Win32::Foundation::HANDLE;
+
+    use super::SerialPort;
+
+    /// `fRtsControl` and its `RTS_CONTROL_HANDSHAKE`, which the bindings leave in one bit field.
+    const CONTROL: u32 = 0b11 << 12;
+    const HANDSHAKE: u32 = 0b10 << 12;
+
+    pub fn let_driver_drive(port: &SerialPort) -> windows::core::Result<()> {
+        let handle = HANDLE(port.as_raw_handle());
+        let mut dcb = DCB {
+            DCBlength: size_of::<DCB>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `port` keeps the handle open during the calls, and `dcb` has the length it says.
+        unsafe {
+            GetCommState(handle, &mut dcb)?;
+            dcb._bitfield = with_handshake(dcb._bitfield);
+            SetCommState(handle, &dcb)
+        }
+    }
+
+    fn with_handshake(bits: u32) -> u32 {
+        bits & !CONTROL | HANDSHAKE
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows::Win32::Devices::Communication::BuildCommDCBW;
+        use windows::core::{PCWSTR, w};
+
+        use super::*;
+
+        fn bits(settings: PCWSTR) -> u32 {
+            let mut dcb = DCB::default();
+            // SAFETY: `settings` ends with a null, and `dcb` is valid for the call.
+            unsafe { BuildCommDCBW(settings, &mut dcb) }.unwrap();
+            dcb._bitfield
+        }
+
+        #[test]
+        fn handshake_changes_only_rts() {
+            // Windows parses no `rts=hs`, so on (1) and off (0) show where handshake (2) goes.
+            let off = bits(w!(
+                "baud=9600 parity=n data=8 stop=1 octs=on dtr=on rts=off"
+            ));
+            let on = bits(w!("baud=9600 parity=n data=8 stop=1 octs=on dtr=on rts=on"));
+            assert_ne!(on, off);
+            assert_eq!(with_handshake(on), off + 2 * (on - off));
+        }
+    }
 }
 
 fn classify(error: &tokio_serial::Error, path: &str) -> SerialError {
