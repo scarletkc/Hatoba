@@ -71,7 +71,6 @@ describe("CornerCards", () => {
     backend.answer = async () => notice;
     const page = await show();
     expect(title(page)).toBe("Hatoba updated to v0.10.0");
-    expect(page.querySelector("[role=status]")?.textContent).toBe("Hatoba updated to v0.10.0");
     await press(page, "What’s New");
     expect(backend.opened).toEqual([notice.release_url]);
     expect(title(page)).toBe("Enjoying Hatoba?");
@@ -97,6 +96,17 @@ describe("CornerCards", () => {
     expect(title(page)).toBeNull();
     await act(async () => answer(null));
     expect(title(page)).toBe("Enjoying Hatoba?");
+  });
+
+  it("announces the upgrade in a status that was there before", async () => {
+    let answer: (notice: UpgradeNotice | null) => void = () => {};
+    backend.answer = () => new Promise((resolve) => (answer = resolve));
+    const page = await show();
+    const status = page.querySelector("[role=status]")!;
+    expect(status.textContent).toBe("");
+    await act(async () => answer(notice));
+    expect(page.querySelector("[role=status]")).toBe(status);
+    expect(status.textContent).toBe("Hatoba updated to v0.10.0");
   });
 
   it("shows the star prompt when the backend fails", async () => {

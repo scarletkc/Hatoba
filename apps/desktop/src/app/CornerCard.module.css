@@ -79,6 +79,16 @@
   flex: 1 1 auto;
 }
 
+/* For screen readers only. */
+.announced {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 :root[data-motion="reduce"] .card {
   animation-duration: var(--motion-fade) !important;
 }
