@@ -118,6 +118,10 @@
   display: inline-flex;
 }
 
+.reveal:hover:not(:disabled) {
+  color: var(--fg);
+}
+
 .reveal:disabled {
   color: var(--fg3);
 }
