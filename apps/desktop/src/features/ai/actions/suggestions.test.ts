@@ -35,7 +35,19 @@ const view: AiConversationView = {
   last_activity: 0,
 };
 const paste: PasteAttachment = { kind: "paste", text: "a long log", lines: 30 };
-const entries: AiEntryView[] = [{ role: "user", entry_id: "e1", created_at: 0, text: "uptime?" }];
+const reply = (entry_id: string, model_id = "m1"): AiEntryView => ({
+  role: "assistant",
+  entry_id,
+  created_at: 0,
+  provider_id: "p1",
+  model_id,
+  text: "Up 3 days.",
+  reasoning: null,
+  tool_calls: [],
+  finish: "stop",
+  usage: null,
+});
+const entries: AiEntryView[] = [{ role: "user", entry_id: "e1", created_at: 0, text: "uptime?" }, reply("e2")];
 const provider: AiProviderView = {
   id: "p1",
   name: "Mock",
@@ -47,6 +59,14 @@ const provider: AiProviderView = {
     {
       id: "m1",
       name: "Model 1",
+      context_window: null,
+      max_output_tokens: null,
+      efforts: null,
+      adaptive_thinking: null,
+    },
+    {
+      id: "m2",
+      name: "Model 2",
       context_window: null,
       max_output_tokens: null,
       efforts: null,
@@ -111,6 +131,45 @@ describe("the suggested next message", () => {
     expect(shown()).toBe("and the load?");
   });
 
+  it("asks the model that wrote the reply, at its level, whatever the composer picked since", () => {
+    patchSlot(HOME_SLOT, {
+      model: { provider_id: "p1", model_id: "m2" },
+      effort: "high",
+      conversation: { ...view, effort: "low" },
+    });
+    pending();
+    suggestNext(HOME_SLOT);
+    expect(ipc.suggest).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ provider_id: "p1", model_id: "m1", effort: "low" }),
+    );
+  });
+
+  it("follows only the reply it was asked after, not one a sync brings", async () => {
+    await suggested("and the load?");
+    const synced = [
+      ...entries,
+      { role: "user", entry_id: "e3", created_at: 0, text: "and disk?" } as const,
+      reply("e4"),
+    ];
+    patchSlot(HOME_SLOT, { entries: synced });
+    expect(shown()).toBeNull();
+    expect(takeSuggestion(HOME_SLOT)).toBeNull();
+
+    const request = pending();
+    suggestNext(HOME_SLOT);
+    patchSlot(HOME_SLOT, {
+      entries: [...synced, { role: "user", entry_id: "e5", created_at: 0, text: "ok" }, reply("e6")],
+    });
+    request.resolve("and the load?");
+    await flush();
+    expect(getSlot(HOME_SLOT).suggestion).toBeNull();
+
+    patchSlot(HOME_SLOT, { entries: entries.slice(0, 1) });
+    suggestNext(HOME_SLOT);
+    expect(ipc.suggest).toHaveBeenCalledTimes(2);
+  });
+
   it("shows only while the conversation is idle and the box empty", async () => {
     await suggested("and the load?");
     patchSlot(HOME_SLOT, { turn: newTurn() });
@@ -145,7 +204,7 @@ describe("the suggested next message", () => {
     useAi.setState((st) => ({
       slots: {
         ...st.slots,
-        "tab-1": { ...st.slots[HOME_SLOT], suggestion: { id: 99, conversationId: "c2", text: null } },
+        "tab-1": { ...st.slots[HOME_SLOT], suggestion: { id: 99, conversationId: "c2", reply: "e9", text: null } },
       },
     }));
     dismissAllSuggestions();

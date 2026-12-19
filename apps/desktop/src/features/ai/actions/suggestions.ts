@@ -1,6 +1,6 @@
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
-import { getSlot, inBackground, patchSlot, slotOf, useAi, type Slot } from "../store";
+import { getSlot, inBackground, patchSlot, slotOf, useAi, type Slot, type Suggestion } from "../store";
 import { turnContext } from "./context";
 
 let suggestionSeq = 0;
@@ -22,9 +22,13 @@ function canSuggest(slot: Slot): boolean {
   );
 }
 
+function follows(slot: Slot, s: Suggestion): boolean {
+  return s.conversationId === slot.conversationId && s.reply === slot.entries.at(-1)?.entry_id && canSuggest(slot);
+}
+
 export function shownSuggestion(slot: Slot): string | null {
   const s = slot.suggestion;
-  return s?.text && s.conversationId === slot.conversationId && canSuggest(slot) ? s.text : null;
+  return s?.text && follows(slot, s) ? s.text : null;
 }
 
 /** After a reply, on a device that turned suggestions on. A conversation in a tab's background gets none. */
@@ -32,13 +36,22 @@ export function suggestNext(slotId: string) {
   if (!useApp.getState().prefs.ai_prompt_suggestions || inBackground(slotId)) return;
   const slot = getSlot(slotId);
   const convId = slot.conversationId;
+  const reply = slot.entries.at(-1);
   const context = turnContext(slotId);
-  if (!convId || !context || !canSuggest(slot)) return;
+  if (!convId || reply?.role !== "assistant" || !context || !canSuggest(slot)) return;
   // Rust stops one still on its way.
   const id = ++suggestionSeq;
-  patchSlot(slotId, { suggestion: { id, conversationId: convId, text: null } });
-  // Rust adds no notes to the request, so it needs no screen.
-  api.ai_suggest_message(convId, { ...context, screen: null }).then(
+  patchSlot(slotId, { suggestion: { id, conversationId: convId, reply: reply.entry_id, text: null } });
+  // The reply's model and level, whatever the composer picked since: the request sends the
+  // conversation only where it went, and reads the cache there. Rust adds no notes, so no screen.
+  const asked = {
+    ...context,
+    provider_id: reply.provider_id,
+    model_id: reply.model_id,
+    effort: slot.conversation?.effort ?? null,
+    screen: null,
+  };
+  api.ai_suggest_message(convId, asked).then(
     (text) => settle(convId, id, text),
     () => settle(convId, id, null),
   );
@@ -48,7 +61,7 @@ function settle(convId: string, id: number, text: string | null) {
   const target = slotOf(convId);
   if (!target) return;
   patchSlot(target, (s) =>
-    s.suggestion?.id !== id ? {} : { suggestion: text && canSuggest(s) ? { ...s.suggestion, text } : null },
+    s.suggestion?.id !== id ? {} : { suggestion: text && follows(s, s.suggestion) ? { ...s.suggestion, text } : null },
   );
 }
 

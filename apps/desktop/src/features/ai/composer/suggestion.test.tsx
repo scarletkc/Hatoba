@@ -68,8 +68,22 @@ beforeEach(() => {
         ...blankSlot("manual"),
         conversationId: conv.id,
         conversation: conv,
-        entries: [{ role: "user", entry_id: "e1", created_at: 0, text: "uptime?" }],
-        suggestion: { id: 1, conversationId: conv.id, text: "and the load?" },
+        entries: [
+          { role: "user", entry_id: "e1", created_at: 0, text: "uptime?" },
+          {
+            role: "assistant",
+            entry_id: "e2",
+            created_at: 0,
+            provider_id: "p1",
+            model_id: "m1",
+            text: "Up 3 days.",
+            reasoning: null,
+            tool_calls: [],
+            finish: "stop",
+            usage: null,
+          },
+        ],
+        suggestion: { id: 1, conversationId: conv.id, reply: "e2", text: "and the load?" },
       },
     },
     background: {},
@@ -111,7 +125,7 @@ describe("the suggested next message in the input box", () => {
     expect(getSlot(TAB).suggestion).toBeNull();
     expect(ipc.stop).not.toHaveBeenCalled();
 
-    act(() => patchSlot(TAB, { draft: "", suggestion: { id: 2, conversationId: conv.id, text: null } }));
+    act(() => patchSlot(TAB, { draft: "", suggestion: { id: 2, conversationId: conv.id, reply: "e2", text: null } }));
     act(() => patchSlot(TAB, { draft: "w" }));
     expect(getSlot(TAB).suggestion).toBeNull();
     expect(ipc.stop).toHaveBeenCalledWith(conv.id);

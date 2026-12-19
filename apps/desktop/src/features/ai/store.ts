@@ -53,6 +53,8 @@ export interface Slot {
 export interface Suggestion {
   id: number;
   conversationId: string;
+  /** The reply it follows. A later entry, such as one a sync brings, outdates it. */
+  reply: string;
   text: string | null;
 }
 
