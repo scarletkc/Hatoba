@@ -26,7 +26,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | History | 履歴 |
 | Model | モデル |
 | Thinking Level | 思考レベル |
-| Compact | 圧縮 |
+| Compact Conversation | 会話を圧縮 |
 | Send | 送信 |
 | Stop | 停止 |
 | Stop and Send the Queued Message | 停止して待機中のメッセージを送信 |
@@ -195,7 +195,6 @@ The labels that these files name in English, as the interface shows them in Japa
 | en | ja |
 |---|---|
 | Context usage | コンテキストの使用量 |
-| Compact | 圧縮 |
 | Compact Conversation | 会話を圧縮 |
 | Everything above is outside the context | ここより上はコンテキストに含まれません |
 | Context | コンテキスト |

@@ -245,6 +245,10 @@
   display: inline-flex;
 }
 
+.fieldAdornmentButton:hover {
+  color: var(--fg);
+}
+
 .textarea {
   width: 100%;
   min-height: 64px;

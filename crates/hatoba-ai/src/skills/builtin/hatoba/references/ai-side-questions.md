@@ -1,6 +1,6 @@
 # AI side questions
 
-A side question asks the assistant about the conversation without stopping it: a running turn, its tools and its approval card carry on untouched. It also works when nothing is running, but not while the conversation is being compacted, by **Compact** or automatically. The conversation needs at least one message sent first.
+A side question asks the assistant about the conversation without stopping it: a running turn, its tools and its approval card carry on untouched. It also works when nothing is running, but not while the conversation is being compacted, by **Compact Conversation** or automatically. The conversation needs at least one message sent first.
 
 ## Asking one
 

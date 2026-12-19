@@ -60,7 +60,7 @@ What goes with a message is covered in `references/ai-attachments.md`: the termi
 
 ## Model, thinking level, context and compaction
 
-The **Model** picker (with its **Thinking Level** row), the context meter, **Compact**, automatic compaction and the reasoning display are in `references/ai-models.md`. Provider and model setup is in `references/ai-settings.md`.
+The **Model** picker (with its **Thinking Level** row), the context meter, **Compact Conversation**, automatic compaction and the reasoning display are in `references/ai-models.md`. Provider and model setup is in `references/ai-settings.md`.
 
 ## History, edit and fork
 

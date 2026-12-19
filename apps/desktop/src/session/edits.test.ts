@@ -124,6 +124,10 @@ describe("closing Hatoba while files are edited", () => {
     const quitting = endAllEdits();
     const ask = await asked();
     expect(await settleUnsent("update")).toBe(false);
+    // Also once the save that the question is about has uploaded.
+    backend.changed.clear();
+    useEdits.setState({ items: { e1: edit("e1", "saved") } });
+    expect(await settleUnsent("update")).toBe(false);
     expect(useUnsentAsk.getState().pending).toBe(ask);
     ask!.resolve(null);
     await quitting;
