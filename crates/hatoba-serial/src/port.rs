@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 use tokio_serial::{
-    ClearBuffer, DataBits, ErrorKind, FlowControl, Parity, SerialPort as _, SerialPortType,
-    SerialStream, StopBits,
+    DataBits, ErrorKind, FlowControl, Parity, SerialPort as _, SerialPortType, SerialStream,
+    StopBits,
 };
 
 use crate::error::SerialError;
@@ -134,12 +134,18 @@ fn open_blocking(path: &str, settings: PortSettings) -> Result<SerialPort, Seria
             tracing::debug!("serial control line not set: {e}");
         }
     }
-    let _ = port.clear(ClearBuffer::Input);
+    // The input is not cleared: on Windows that also aborts the read the stream has begun, which
+    // the session would take for an unplugged port.
     Ok(port)
 }
 
 fn classify(error: &tokio_serial::Error, path: &str) -> SerialError {
-    let listed = || list_blocking().iter().any(|p| p.path == path);
+    // Only asked on Windows, which opens `com3` as `COM3`.
+    let listed = || {
+        list_blocking()
+            .iter()
+            .any(|p| p.path.eq_ignore_ascii_case(path))
+    };
     kind_of(error.kind(), cfg!(windows), listed)
         .unwrap_or_else(|| SerialError::Unusable(error.to_string()))
 }
