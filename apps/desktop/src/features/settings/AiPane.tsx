@@ -23,7 +23,7 @@ import { useAllHosts } from "@/app/data";
 import { LOCAL_TARGET, removeAllowance, savedAllowances, useAllowances } from "@/features/ai/rules/allowances";
 import { answersText, verdictText } from "@/features/ai/rules/autoText";
 import { InstructionsField } from "@/features/ai/InstructionsField";
-import { toolLabel } from "@/features/ai/tools";
+import { MODE_ICON, toolLabel } from "@/features/ai/tools";
 import { EFFORTS, effortKey } from "@/lib/ai/effort";
 import { byteCount, INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
 import { judgeChosen } from "@/lib/ai/models";
@@ -760,7 +760,8 @@ function DeviceSection({ judge }: { judge: boolean | null }) {
         title: t("aiSettings.bypass.title"),
         body: t("ai.bypass.body"),
         confirmLabel: t("aiSettings.bypass.confirm"),
-        danger: true,
+        icon: MODE_ICON.bypass,
+        iconColor: "var(--orange)",
       });
       if (!ok) return;
       return setPrefs({ ai_permission_mode: "bypass", ai_bypass_confirmed: true });
