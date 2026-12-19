@@ -55,6 +55,9 @@ export const unsent = (e: RemoteEditView) => e.state !== "saved";
 
 const isConnected = (tabId: string) => useTabs.getState().tabs.find((x) => x.id === tabId)?.status === "connected";
 
+/** Whether the copy holds a save the server does not have, also one not noticed yet. */
+const isChanged = (e: RemoteEditView) => api.sftp_edit_changed(e.edit_id).catch(() => true);
+
 export function editSessionChanged(tabId: string, sessionId: string) {
   const items = useEdits.getState().items;
   if (Object.values(items).some((e) => e.tab_id === tabId))
@@ -140,8 +143,8 @@ export async function stopEditing(edit: RemoteEditView, connected: boolean) {
     toast(t("sftp.edit.notUploaded", { n: 1 }), "error");
 }
 
-function allEnded(ended: boolean[]): boolean {
-  const left = ended.filter((done) => !done).length;
+function allDone(done: boolean[]): boolean {
+  const left = done.filter((ok) => !ok).length;
   if (left > 0) toast(t("sftp.edit.notUploaded", { n: left }), "error");
   return left === 0;
 }
@@ -155,9 +158,7 @@ export async function endTabEdits(tabId: string, connected: boolean): Promise<bo
   if (edits.length === 0) return true;
   // Connected, a save not noticed yet uploads as editing stops; disconnected, it would be lost, so the
   // copies are asked about it first.
-  const changed = connected
-    ? edits.map(unsent)
-    : await Promise.all(edits.map((e) => unsent(e) || api.sftp_edit_changed(e.edit_id).catch(() => true)));
+  const changed = connected ? edits.map(unsent) : await Promise.all(edits.map((e) => unsent(e) || isChanged(e)));
   const waiting = edits.filter((_, i) => changed[i]);
   let upload = connected;
   if (waiting.length > 0) {
@@ -169,7 +170,7 @@ export async function endTabEdits(tabId: string, connected: boolean): Promise<bo
   const ended = await Promise.all(
     edits.map((e, i) => api.sftp_edit_stop(e.edit_id, changed[i] ? upload : connected).catch(() => false)),
   );
-  return allEnded(ended);
+  return allDone(ended);
 }
 
 /**
@@ -189,37 +190,49 @@ export async function settleHeld(edits: RemoteEditView[], choice: UnsentChoice) 
   );
 }
 
-export async function quitEditing() {
-  if (await endAllEdits("quit")) await api.sftp_edit_quit();
+async function uploadSave(edit: RemoteEditView): Promise<boolean> {
+  // An upload that was already running may have sent it.
+  if (!(await isChanged(edit))) return true;
+  return api.sftp_edit_upload(edit.edit_id, false).then(
+    () => true,
+    () => false,
+  );
 }
 
 /**
- * Closing Hatoba deletes the copies. False keeps it open: the question was cancelled, or a save could not
- * upload. Behind the lock screen, where only quitting asks, saves can only be discarded.
+ * Asks about the saves that closing Hatoba would lose, since it deletes the copies. False keeps it open:
+ * the question was cancelled, or a save could not upload. Only what is discarded stops being edited: an
+ * update can still be cancelled or fail, and the editors stay open. Behind the lock screen, where only
+ * quitting asks, saves can only be discarded.
  */
-export async function endAllEdits(closing: Closing): Promise<boolean> {
-  const edits = Object.values(useEdits.getState().items);
-  const changed = await Promise.all(edits.map((e) => unsent(e) || api.sftp_edit_changed(e.edit_id).catch(() => true)));
-  const waiting = edits.filter((_, i) => changed[i]);
-  let upload = false;
-  if (waiting.length > 0) {
-    // Upload sends what it can; a copy whose tab is disconnected keeps Hatoba open, and quitting
-    // again asks about it alone.
-    const choice = await askUnsent(
-      waiting,
-      waiting.some((e) => isConnected(e.tab_id)),
-      closing,
-    );
+export async function settleUnsent(closing: Closing): Promise<boolean> {
+  const answered = new Set<string>();
+  // Again after each answer: a file may have been saved meanwhile, even behind the lock screen.
+  for (;;) {
+    const edits = Object.values(useEdits.getState().items);
+    // The state shown for an answered one may lag behind its upload, so only its copy counts.
+    const changed = await Promise.all(edits.map((e) => (unsent(e) && !answered.has(e.edit_id)) || isChanged(e)));
+    const waiting = edits.filter((_, i) => changed[i]);
+    if (waiting.length === 0) return true;
+    // Upload sends what it can; a copy whose tab is disconnected keeps Hatoba open, and closing it
+    // again asks about that one alone.
+    const canUpload = waiting.some((e) => isConnected(e.tab_id));
+    const choice = await askUnsent(waiting, canUpload, closing);
     if (!choice) return false;
-    upload = choice === "upload";
+    const done = await Promise.all(
+      waiting.map((e) =>
+        choice === "upload" ? uploadSave(e) : api.sftp_edit_stop(e.edit_id, false).catch(() => false),
+      ),
+    );
+    if (!allDone(done)) return false;
+    for (const e of waiting) answered.add(e.edit_id);
   }
-  // The answer is for the listed copies; another saved while it was asked uploads like any save, or
-  // keeps Hatoba open when it cannot.
-  const listed = new Set(waiting.map((e) => e.edit_id));
+}
+
+export async function quitEditing() {
+  if (!(await settleUnsent("quit"))) return;
   const ended = await Promise.all(
-    Object.values(useEdits.getState().items).map((e) =>
-      api.sftp_edit_stop(e.edit_id, listed.has(e.edit_id) ? upload : true).catch(() => false),
-    ),
+    Object.values(useEdits.getState().items).map((e) => api.sftp_edit_stop(e.edit_id, true).catch(() => false)),
   );
-  return allEnded(ended);
+  if (allDone(ended)) await api.sftp_edit_quit();
 }

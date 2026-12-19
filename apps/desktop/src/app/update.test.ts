@@ -18,7 +18,7 @@ const backend = vi.hoisted(() => ({
   settingsOpen: false,
   confirms: true,
   confirmed: [] as string[],
-  editsEnd: true,
+  unsentSettled: true,
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -46,7 +46,7 @@ vi.mock("./UpdateDialog", () => ({
   },
 }));
 
-vi.mock("@/session/edits", () => ({ endAllEdits: async () => backend.editsEnd }));
+vi.mock("@/session/edits", () => ({ settleUnsent: async () => backend.unsentSettled }));
 
 vi.mock("./store", () => {
   const state = () => ({
@@ -109,7 +109,7 @@ beforeEach(() => {
   backend.settingsOpen = false;
   backend.confirms = true;
   backend.confirmed = [];
-  backend.editsEnd = true;
+  backend.unsentSettled = true;
 });
 
 describe("update check", () => {
@@ -207,7 +207,7 @@ describe("update install", () => {
 
   it("calls the install off while an edited file's save would be lost, and keeps the download", async () => {
     const { useUpdate, offerInstall } = await checked();
-    backend.editsEnd = false;
+    backend.unsentSettled = false;
     await offerInstall();
     expect(backend.downloads).toBe(1);
     expect(backend.installs).toBe(0);
