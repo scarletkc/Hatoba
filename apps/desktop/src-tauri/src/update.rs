@@ -46,8 +46,8 @@ const WAITING_DIR: &str = "update";
 const WAITING_MANIFEST: &str = "latest.json";
 const WAITING_PACKAGE: &str = "package";
 /// The newest version that has run, in the app's data folder, so the first launch after an
-/// upgrade can say so. It is no secret and is needed before the vault unlocks, so the vault doesn't
-/// hold it.
+/// upgrade can say so. It is no secret, and a fresh install writes it before its vault exists, so
+/// the vault doesn't hold it.
 const SEEN_VERSION: &str = "seen-version";
 
 #[derive(Default)]
