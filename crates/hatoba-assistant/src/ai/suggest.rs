@@ -2,27 +2,31 @@ use std::sync::Arc;
 
 use hatoba_ai::chat::{StreamEvent, stream_chat};
 use hatoba_ai::entry::{AiEntry, EntryBody, Finish};
+use hatoba_core::Vault;
 use hatoba_core::sync::SharedVault;
 
 use super::compact::compact_output_tokens;
 use super::request::turn_server_id;
 use super::side::log_side_request_usage;
 use super::view::error_kind;
-use super::{AiEnv, AiManager, unlocked};
+use super::{AiEnv, AiManager, guard, unlocked};
 use crate::dto::AiTurnContext;
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::now_ms;
 
 impl AiManager {
-    /// The message the user might send next, written by the conversation's model after its
-    /// reply: `None` when the conversation does not end with a finished reply, or the model wrote
-    /// nothing usable. Stores nothing. A newer suggestion of the conversation,
+    /// The message the user might send next after `reply_id`, the reply the user saw, asked
+    /// with the context of the turn that wrote it: `None` when the conversation does not end
+    /// with that reply finished, as when a sync brought entries after it, when its provider was
+    /// saved after the turn's last request, or when the model wrote nothing usable. Stores
+    /// nothing. A newer suggestion of the conversation,
     /// [`Self::suggestion_stop`], deleting the conversation and the lock stop it.
     pub async fn suggest_message(
         &self,
         vault: &SharedVault,
         env: &dyn AiEnv,
         conversation_id: &str,
+        reply_id: &str,
         context: &AiTurnContext,
     ) -> AppResult<Option<String>> {
         let server_id = turn_server_id(env, context);
@@ -45,11 +49,17 @@ impl AiManager {
                 &offer,
                 false,
             )?;
+            // Without a Send, the conversation goes only where it went, and only with what the
+            // user saw: a provider saved since, say with a new base URL, or entries after the
+            // reply, such as a sync brings, keep it here.
+            if !self.answered_by_now(&v, conversation_id, &context.provider_id)
+                || request.last_entry_id.as_deref() != Some(reply_id)
+                || !ends_with_reply(&request.entries)
+            {
+                return Ok(None);
+            }
             (op, request)
         };
-        if !ends_with_reply(&request.entries) {
-            return Ok(None);
-        }
         // The reply grew the context since the turn's last request, and Anthropic refuses a
         // request whose input and `max_tokens` pass the window. One line needs less than a
         // summary.
@@ -95,6 +105,24 @@ impl AiManager {
         }
         Ok(suggestion(&response.text))
     }
+
+    pub(super) fn note_answered_by(&self, v: &Vault, conversation_id: &str, provider_id: &str) {
+        let mut map = guard(&self.0.answered_by);
+        match provider_version(v, provider_id) {
+            Some(version) => map.insert(conversation_id.to_owned(), version),
+            None => map.remove(conversation_id),
+        };
+    }
+
+    fn answered_by_now(&self, v: &Vault, conversation_id: &str, provider_id: &str) -> bool {
+        let now = provider_version(v, provider_id);
+        now.is_some() && guard(&self.0.answered_by).get(conversation_id) == now.as_ref()
+    }
+}
+
+fn provider_version(v: &Vault, provider_id: &str) -> Option<(String, i64)> {
+    v.get(provider_id)
+        .map(|item| (provider_id.to_owned(), item.updated_at()))
 }
 
 /// The request offers the conversation's tools, so that the provider reads its prefix from the

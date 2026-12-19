@@ -4,7 +4,7 @@ import type { PasteAttachment } from "@/lib/ai/attachments";
 import { newTurn } from "../turn";
 
 const ipc = vi.hoisted(() => ({
-  suggest: vi.fn<(conversationId: string, context: AiTurnContext) => Promise<string | null>>(),
+  suggest: vi.fn<(conversationId: string, replyId: string, context: AiTurnContext) => Promise<string | null>>(),
   stop: vi.fn<(conversationId: string) => Promise<void>>(),
 }));
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -16,8 +16,13 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 
 const { useApp } = await import("@/app/store");
 const { DEFAULT_PREFS } = await import("@/app/defaultPrefs");
-const { dismissAllSuggestions, dismissSuggestion, shownSuggestion, suggestNext, takeSuggestion } =
-  await import("./suggestions");
+const {
+  dismissAllSuggestions,
+  dismissSuggestion,
+  shownSuggestion,
+  suggestNext: suggestAfter,
+  takeSuggestion,
+} = await import("./suggestions");
 const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("../store");
 
 const view: AiConversationView = {
@@ -77,6 +82,22 @@ const provider: AiProviderView = {
   updated_at: 0,
 };
 
+/** What the turn's requests went out with. */
+const sent: AiTurnContext = {
+  provider_id: "p1",
+  model_id: "m1",
+  effort: "low",
+  host_id: null,
+  target: null,
+  local: null,
+  tab: false,
+  session_id: null,
+  disabled_mcp_servers: [],
+  permission_mode: "manual",
+  screen: { text: "$ uptime", alternate: false },
+};
+const suggestNext = (slotId: string) => suggestAfter(slotId, sent);
+
 async function suggested(text: string) {
   const request = pending();
   suggestNext(HOME_SLOT);
@@ -124,25 +145,18 @@ describe("the suggested next message", () => {
     useApp.setState({ prefs: { ...DEFAULT_PREFS, ai_prompt_suggestions: true } });
     const request = pending();
     suggestNext(HOME_SLOT);
-    expect(ipc.suggest).toHaveBeenCalledWith("c1", expect.objectContaining({ model_id: "m1", screen: null }));
+    expect(ipc.suggest).toHaveBeenCalledWith("c1", "e2", { ...sent, screen: null });
     expect(shown()).toBeNull();
     request.resolve("and the load?");
     await flush();
     expect(shown()).toBe("and the load?");
   });
 
-  it("asks the model that wrote the reply, at its level, whatever the composer picked since", () => {
-    patchSlot(HOME_SLOT, {
-      model: { provider_id: "p1", model_id: "m2" },
-      effort: "high",
-      conversation: { ...view, effort: "low" },
-    });
+  it("goes out with what the turn sent, whatever the composer picked since", () => {
+    patchSlot(HOME_SLOT, { model: { provider_id: "p1", model_id: "m2" }, effort: "high" });
     pending();
     suggestNext(HOME_SLOT);
-    expect(ipc.suggest).toHaveBeenCalledWith(
-      "c1",
-      expect.objectContaining({ provider_id: "p1", model_id: "m1", effort: "low" }),
-    );
+    expect(ipc.suggest).toHaveBeenCalledWith("c1", "e2", expect.objectContaining({ model_id: "m1", effort: "low" }));
   });
 
   it("follows only the reply it was asked after, not one a sync brings", async () => {

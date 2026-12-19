@@ -23,7 +23,7 @@ import { addPaste, attachFiles, pendingAttachments, removeExtra } from "../actio
 import { discardQueued, editQueued, queueMessage, removeQueuedAttachment } from "../actions/queued";
 import { askSideQuestion } from "../actions/sideQuestions";
 import { newConversation, setSlotEffort, setSlotMode, setSlotModel } from "../actions/slots";
-import { dismissSuggestion, shownSuggestion, startedMessage, takeSuggestion } from "../actions/suggestions";
+import { dismissSuggestion, shownSuggestion, suggestionOutdated, takeSuggestion } from "../actions/suggestions";
 import { compactConversation, sendMessage, stopTurn } from "../actions/turns";
 import { attachCommand } from "./commandActions";
 import { useCommandMenu } from "./CommandMenu";
@@ -118,7 +118,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         mcpOff: cur?.mcpOff ?? EMPTY_STRINGS,
         screen: cur?.screen ?? null,
         suggestion: cur ? shownSuggestion(cur) : null,
-        dropsSuggestion: !!cur?.suggestion && startedMessage(cur),
+        dropsSuggestion: cur ? suggestionOutdated(cur) : false,
         hasTurn: !!cur?.turn,
         pendingChars: liveChars > 0 ? Math.ceil(liveChars / LIVE_CHAR_STEP) * LIVE_CHAR_STEP : 0,
       };
@@ -145,7 +145,8 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     el.scrollTop = el.scrollHeight;
   }, [focusTick]);
 
-  // Text or an attachment, typed, pasted or dropped, discards the suggestion.
+  // Text or an attachment, typed, pasted or dropped, discards the suggestion, and so does an entry after its
+  // reply, such as one a sync brings.
   useEffect(() => {
     if (slot.dropsSuggestion) dismissSuggestion(slotId);
   }, [slot.dropsSuggestion, slotId]);

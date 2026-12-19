@@ -686,6 +686,7 @@ impl AiManager {
         guard(&self.0.restore_bases).clear();
         guard(&self.0.pending_verdicts).clear();
         guard(&self.0.no_raw_through).clear();
+        guard(&self.0.answered_by).clear();
         hatoba_ai::web::clear_fetch_cache();
     }
 

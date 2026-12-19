@@ -403,7 +403,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       const side = sides.get(id);
       if (side?.question === question) side.stop();
     },
-    ai_suggest_message: async (id) => {
+    ai_suggest_message: async (id, replyId) => {
       const c = need(id);
       // Like Rust: a newer suggestion of the conversation stops the one before it.
       const mine = ++suggestSeq;
@@ -412,7 +412,8 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       if (suggesting.get(id) !== mine) fail("cancelled", "the suggestion was stopped");
       suggesting.delete(id);
       const last = c.entries[c.entries.length - 1];
-      if (!last || last.role !== "assistant" || last.tool_calls.length > 0 || !last.text.trim()) return null;
+      if (last?.entry_id !== replyId || last.role !== "assistant" || last.tool_calls.length > 0 || !last.text.trim())
+        return null;
       return say("Check the memory usage too", "顺便看看内存占用", "メモリの使用量も見て", "順便看看記憶體用量");
     },
     ai_suggest_stop: async (id) => {

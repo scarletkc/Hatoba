@@ -6,6 +6,7 @@ import type {
   AiPermissionMode,
   AiToolCall,
   AiToolResultInput,
+  AiTurnContext,
   AiTurnEndReason,
   AiTurnEvent,
   McpToolInfo,
@@ -137,13 +138,20 @@ function roomOf(tab: string): CallRoom {
   return room;
 }
 
-type TurnEnd = (slotId: string, reason: AiTurnEndReason, stoppedByUser: boolean) => Promise<void>;
+type TurnEnd = (
+  slotId: string,
+  reason: AiTurnEndReason,
+  stoppedByUser: boolean,
+  context: AiTurnContext,
+) => Promise<void>;
 
 export class TurnRunner {
   /** Moves with the conversation (Connect to host), and into the background of its tab and back. */
   slotId: string;
   /** The only tab whose terminal its tools may use, also from the background. */
   readonly tab: string;
+  /** What its requests went out with, whatever the slot picks or moves to meanwhile. */
+  private readonly context: AiTurnContext;
   /** A switch to bypass waits for the next message. */
   private readonly mode: AiPermissionMode;
   private readonly onEnd: TurnEnd;
@@ -163,12 +171,19 @@ export class TurnRunner {
   private readonly ready: Promise<string | null>;
   private resolveReady!: (id: string | null) => void;
 
-  constructor(slotId: string, convId: string | null, mode: AiPermissionMode, onEnd: TurnEnd) {
+  constructor(
+    slotId: string,
+    convId: string | null,
+    context: AiTurnContext,
+    onEnd: TurnEnd,
+    mode: AiPermissionMode = context.permission_mode,
+  ) {
     this.slotId = slotId;
     this.tab = tabOf(slotId);
     this.room = roomOf(this.tab);
     noteChange(slotId);
     this.convId = convId;
+    this.context = context;
     this.mode = mode;
     this.onEnd = onEnd;
     this.ready = new Promise((resolve) => (this.resolveReady = resolve));
@@ -298,7 +313,7 @@ export class TurnRunner {
     this.ended = true;
     this.release();
     if (runners.get(this.slotId) === this) runners.delete(this.slotId);
-    void this.onEnd(this.slotId, reason, this.stopping);
+    void this.onEnd(this.slotId, reason, this.stopping, this.context);
   }
 
   private setCall(call: CallInfo) {

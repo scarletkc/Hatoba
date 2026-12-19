@@ -131,6 +131,14 @@ describe("the suggested next message in the input box", () => {
     expect(ipc.stop).toHaveBeenCalledWith(conv.id);
   });
 
+  it("goes once an entry comes after its reply, and stops a request on its way", () => {
+    act(() => patchSlot(TAB, { suggestion: { id: 3, conversationId: conv.id, reply: "e2", text: null } }));
+    const synced = { role: "user", entry_id: "e3", created_at: 0, text: "and disk?" } as const;
+    act(() => patchSlot(TAB, (s) => ({ entries: [...s.entries, synced] })));
+    expect(getSlot(TAB).suggestion).toBeNull();
+    expect(ipc.stop).toHaveBeenCalledWith(conv.id);
+  });
+
   it("goes once a long paste becomes an attachment, and Tab moves on", () => {
     act(() => patchSlot(TAB, { extras: [{ id: "x1", attachment: { kind: "paste", text: "a long log", lines: 30 } }] }));
     expect(getSlot(TAB).suggestion).toBeNull();

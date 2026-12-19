@@ -1,12 +1,26 @@
 use super::*;
 
 impl Fixture {
+    fn last_entry_id(&self, conversation_id: &str) -> String {
+        entry_id(self.detail(conversation_id).entries.last().unwrap()).to_owned()
+    }
+
     async fn suggest(&self, conversation_id: &str) -> AppResult<Option<String>> {
+        let reply = self.last_entry_id(conversation_id);
+        self.suggest_after(conversation_id, &reply).await
+    }
+
+    async fn suggest_after(
+        &self,
+        conversation_id: &str,
+        reply_id: &str,
+    ) -> AppResult<Option<String>> {
         self.manager
             .suggest_message(
                 &self.vault,
                 self.env.as_ref(),
                 conversation_id,
+                reply_id,
                 &self.context(),
             )
             .await
@@ -18,9 +32,10 @@ impl Fixture {
     ) -> tokio::task::JoinHandle<AppResult<Option<String>>> {
         let (manager, vault, env) = (self.manager.clone(), self.vault.clone(), self.env.clone());
         let (conversation_id, context) = (conversation_id.to_owned(), self.context());
+        let reply = self.last_entry_id(&conversation_id);
         tokio::spawn(async move {
             manager
-                .suggest_message(&vault, env.as_ref(), &conversation_id, &context)
+                .suggest_message(&vault, env.as_ref(), &conversation_id, &reply, &context)
                 .await
         })
     }
@@ -113,6 +128,38 @@ async fn an_anthropic_suggestion_keeps_the_prefix_and_asks_for_less_output() {
         after[1],
         json!({"role": "user", "content": [{"type": "text", "text": SUGGEST_INSTRUCTION}]})
     );
+}
+
+#[tokio::test]
+async fn no_suggestion_follows_a_reply_that_entries_came_after() {
+    let f = Fixture::new(vec![answer("Uptime is 3 days."), answer("Load is 0.1.")]).await;
+    let (conv, _) = f.exchange(None, "uptime?", f.context()).await;
+    let seen = f.last_entry_id(&conv);
+    // As a sync can bring them while the request is on its way.
+    f.exchange(Some(&conv), "and the load?", f.context()).await;
+
+    assert_eq!(f.suggest_after(&conv, &seen).await.unwrap(), None);
+    assert_eq!(f.requests().await.len(), 2);
+}
+
+#[tokio::test]
+async fn no_suggestion_goes_to_a_provider_saved_since_the_reply() {
+    let f = Fixture::new(vec![answer("Uptime is 3 days.")]).await;
+    let (conv, _) = f.exchange(None, "uptime?", f.context()).await;
+    {
+        let mut v = lock(&f.vault);
+        let mut provider = v
+            .get(&f.provider_id)
+            .and_then(Item::as_ai_provider)
+            .cloned()
+            .unwrap();
+        provider.base_url = "http://127.0.0.1:9/v1".into();
+        v.put(Some(&f.provider_id), Item::AiProvider(provider))
+            .unwrap();
+    }
+
+    assert_eq!(f.suggest(&conv).await.unwrap(), None);
+    assert_eq!(f.requests().await.len(), 1);
 }
 
 #[tokio::test]

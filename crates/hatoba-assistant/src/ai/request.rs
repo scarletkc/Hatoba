@@ -81,7 +81,7 @@ impl AiManager {
         if nothing_to_send(&context) {
             return Err(Halt::Idle);
         }
-        next_request(
+        let request = next_request(
             v,
             &turn.context,
             turn.server_id.as_deref(),
@@ -91,7 +91,9 @@ impl AiManager {
             raw_from,
             last_entry_id,
         )
-        .map_err(Halt::Failed)
+        .map_err(Halt::Failed)?;
+        self.note_answered_by(v, conversation_id, &turn.context.provider_id);
+        Ok(request)
     }
 
     /// The conversation's next request without its message, for a request that adds its own
