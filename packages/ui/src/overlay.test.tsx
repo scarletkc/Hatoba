@@ -141,6 +141,46 @@ describe("Modal", () => {
     expect(document.activeElement?.textContent).toBe("Cancel");
   });
 
+  it("gives the focus back to the page as it closes, but not from a dialog above it that stays", () => {
+    let set: (open: { lower: boolean; upper: boolean }) => void = () => {};
+    function App() {
+      const [open, setOpen] = useState({ lower: false, upper: false });
+      set = (next) => act(() => setOpen(next));
+      return (
+        <>
+          <button type="button" id="page">
+            Page
+          </button>
+          {open.lower && (
+            <Modal>
+              <button type="button">Lower</button>
+            </Modal>
+          )}
+          {open.upper && (
+            <Modal>
+              <button type="button">Upper</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+    render(<App />);
+    const focused = () => document.activeElement?.textContent;
+    const open = () => {
+      document.getElementById("page")!.focus();
+      set({ lower: true, upper: false });
+      set({ lower: true, upper: true });
+      expect(focused()).toBe("Upper");
+    };
+    open();
+    set({ lower: false, upper: true });
+    expect(focused()).toBe("Upper");
+    set({ lower: false, upper: false });
+    open();
+    set({ lower: false, upper: false });
+    expect(focused()).toBe("Page");
+  });
+
   it("goes around at its ends when Tab leaves it, and to its start when the focus comes from behind it", () => {
     render(
       <>

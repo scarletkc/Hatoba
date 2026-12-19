@@ -52,7 +52,7 @@ describe("menuBar", () => {
 
   it("offers the release a check found in place of the check", () => {
     expect(actions(UNLOCKED).map((e) => e.action)).toContain("check_updates");
-    const found = actions({ ...UNLOCKED, update: "0.9.0" });
+    const found = actions({ ...UNLOCKED, update: "Update to v0.9.0" });
     expect(found.map((e) => e.action)).not.toContain("check_updates");
     expect(found.find((e) => e.action === "update")).toMatchObject({ label: "Update to v0.9.0", enabled: true });
     expect(actions({ ...UNLOCKED, busy: true }).find((e) => e.action === "check_updates")?.enabled).toBe(false);

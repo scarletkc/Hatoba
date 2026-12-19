@@ -247,7 +247,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Restart and Update to v{version} | 重启并更新到 v{version} |
 | Menu | 菜单 |
 | Help | 帮助 |
-| Hatoba v{version} is available. | 新版本 v{version} 可供下载。 |
+| Hatoba v{version} is available. | 新版本 v{version} 已发布。 |
 | v{version} installs when you quit Hatoba. | v{version} 将在退出 Hatoba 时安装。 |
 | Hatoba updated to v{version} | Hatoba 已更新到 v{version} |
 | What’s New | 更新内容 |

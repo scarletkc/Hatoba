@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Icon, Tooltip } from "@hatoba/ui";
-import { useT } from "@/i18n";
-import { offerInstall, useOfferedUpdate, useUpdate, useUpdateBusy } from "./update";
+import { offerInstall, useOfferedUpdate, useUpdateBusy, useUpdateLabel } from "./update";
 import s from "./TitleBar.module.css";
 
 /**
@@ -9,15 +8,13 @@ import s from "./TitleBar.module.css";
  * sidebar show it too. It can't be dismissed, as in VS Code and Tabby.
  */
 export function UpdateButton() {
-  const t = useT();
   const version = useOfferedUpdate()?.version ?? null;
+  const label = useUpdateLabel();
   const busy = useUpdateBusy();
-  const downloaded = useUpdate((st) => st.waiting === version);
   // Not before the download in the background is through. Once here, it stays while the daily check runs.
   const [ready, setReady] = useState<string | null>(null);
   if (version !== null && !busy && ready !== version) setReady(version);
-  if (version === null || ready !== version) return null;
-  const label = t(downloaded ? "titlebar.updateRestart" : "tray.update", { version });
+  if (label === null || ready !== version) return null;
   return (
     <Tooltip label={label}>
       <button type="button" className={s.updateButton} aria-label={label} onClick={() => void offerInstall()}>

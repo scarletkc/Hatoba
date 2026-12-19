@@ -67,7 +67,7 @@ describe("AboutPane", () => {
 
     act(() => useApp.setState({ prefs: { ...DEFAULT_PREFS, auto_update_install: false } }));
     expect(host.textContent).toContain(t("settings.about.available", { version: "0.2.0" }));
-    expect(buttons(host)).toContain(t("settings.about.install"));
+    expect(buttons(host)).toContain(t("settings.about.install.confirm"));
   });
 
   it("has the switch for automatic installs only while it checks automatically", () => {
@@ -108,5 +108,7 @@ describe("AboutPane", () => {
     expect(host.textContent).toContain(t("settings.about.downloadStarting"));
     expect(host.querySelector('[role="progressbar"]')).toBeNull();
     expect(buttons(host)).toContain(t("settings.about.install"));
+    act(() => useUpdate.setState({ install: { kind: "installing" } }));
+    expect(host.textContent).toContain(t("settings.about.installing"));
   });
 });
