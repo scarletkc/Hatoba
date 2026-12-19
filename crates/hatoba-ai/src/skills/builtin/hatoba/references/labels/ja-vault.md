@@ -236,7 +236,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Source Code | ソースコード |
 | MIT License | MIT ライセンス |
 | Report a Problem | 問題を報告 |
-| Settings (update available) | 設定（アップデートあり） |
+| Update | アップデート |
 | Enjoying Hatoba? | Hatoba は気に入りましたか？ |
 | Star | スターを付ける |
 | Update to v{version} | v{version} にアップデート |

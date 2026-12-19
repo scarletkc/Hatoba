@@ -27,7 +27,6 @@
 }
 
 .navButton {
-  position: relative;
   width: 28px;
   height: 28px;
   flex: none;
@@ -46,18 +45,6 @@
 
 .navButton:disabled {
   opacity: 0.35;
-}
-
-/* A newer release was found; the menu's update item installs it. */
-.updateDot {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 1.5px var(--side);
 }
 
 /* The whole height, so that the window drags from anywhere beside the title text too. */
@@ -79,6 +66,10 @@
 .number {
   font-weight: 400;
   color: var(--fg3);
+}
+
+.updateButton {
+  margin-right: var(--space-8);
 }
 
 /* The AI panel toggle. */

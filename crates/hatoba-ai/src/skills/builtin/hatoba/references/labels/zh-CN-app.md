@@ -8,6 +8,7 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
+| Update | 更新 |
 | Menu | 菜单 |
 | File | 文件 |
 | Edit | 编辑 |

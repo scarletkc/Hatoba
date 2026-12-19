@@ -92,18 +92,6 @@
   flex: none;
 }
 
-.menuBadge {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex: none;
-}
-
-:root[data-platform="macos"] .menuItemFocused .menuBadge {
-  background: var(--fg-on-accent);
-}
-
 .menuItemDanger {
   color: var(--red);
 }

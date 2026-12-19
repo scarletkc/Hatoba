@@ -60,8 +60,6 @@ export type MenuSubmenu = {
   kind: "submenu";
   label: string;
   icon?: string;
-  /** A dot that points to something new inside, as the button that opens the menu may have. */
-  badge?: boolean;
   entries: MenuRow[];
 };
 
@@ -537,7 +535,6 @@ export function Menu({
                 {hasCheck && <span className={o.menuCheck} />}
                 {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
                 <span className={o.menuLabel}>{e.label}</span>
-                {e.badge && <span className={o.menuBadge} />}
                 <Icon name="caret-right" className={o.menuCaret} />
               </button>
             );

@@ -11,7 +11,7 @@ const TICK_MS = 60 * 60 * 1000;
 
 interface UpdateState {
   checking: boolean;
-  /** The last check that succeeded. A later failure keeps it, so the Settings button's dot stays. */
+  /** The last check that succeeded. A later failure keeps it, so the title row's Update button stays. */
   result: UpdateCheck | null;
   checkedAt: number | null;
   error: AppError | null;
@@ -121,6 +121,11 @@ export async function retryInstall() {
 
 export function useOfferedUpdate(): AvailableUpdate | null {
   return useUpdate((s) => s.result?.update ?? null);
+}
+
+/** `installUpdate` does nothing meanwhile. */
+export function useUpdateBusy(): boolean {
+  return useUpdate((s) => s.install !== null || s.checking);
 }
 
 let started = false;

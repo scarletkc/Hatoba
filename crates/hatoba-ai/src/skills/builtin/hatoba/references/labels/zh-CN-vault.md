@@ -236,7 +236,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Source Code | 源代码 |
 | MIT License | MIT 许可证 |
 | Report a Problem | 反馈问题 |
-| Settings (update available) | 设置（有新版本） |
+| Update | 更新 |
 | Enjoying Hatoba? | 喜欢 Hatoba 吗？ |
 | Star | 点 Star |
 | Update to v{version} | 更新到 v{version} |

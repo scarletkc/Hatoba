@@ -9,6 +9,7 @@ import { openOrder, sameTitleNumbers } from "./SessionList";
 import { leavePeek, peekFromToggle, toggleSidebar, useSidebarMode, useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
 import { useTabs } from "./tabs";
+import { UpdateButton } from "./UpdateButton";
 import { WindowControls } from "./WindowChrome";
 import s from "./TitleBar.module.css";
 
@@ -65,6 +66,7 @@ export function TitleBar() {
         </Tooltip>
       </div>
       <ViewTitle />
+      <UpdateButton />
       <AiPanelButton className={s.aiButton} activeClassName={s.aiButtonOn} dotClassName={s.aiDot} />
       <WindowControls />
     </div>

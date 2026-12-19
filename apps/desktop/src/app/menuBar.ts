@@ -8,7 +8,7 @@ import { isEcho } from "./keyEcho";
 import type { ShortcutAction, ZoomAction } from "./shortcuts";
 import { useSidebarShown } from "./sidebarLayout";
 import { useApp } from "./store";
-import { useOfferedUpdate, useUpdate } from "./update";
+import { useOfferedUpdate, useUpdateBusy } from "./update";
 
 /** The menu items that do what a shortcut does. */
 export const COMMANDS: Partial<Record<AppMenuAction, ShortcutAction>> = {
@@ -163,8 +163,7 @@ export function useMenuBar() {
   const platform = useApp((st) => st.info.platform);
   const unlocked = useApp((st) => st.phase === "unlocked");
   const update = useOfferedUpdate()?.version ?? null;
-  // installUpdate does nothing while a check runs.
-  const busy = useUpdate((st) => st.install !== null || st.checking);
+  const busy = useUpdateBusy();
   const sidebarShown = useSidebarShown();
   const aiOpen = useApp((st) => st.prefs.ai_panel_open);
   const { onHome, back, forward } = useMenuBarPlace();
