@@ -713,9 +713,10 @@ export function PopupSelect<V>({
 let modalSeq = 0;
 /** Visible modal sequence numbers sorted ascending; the last entry is the topmost modal for Escape. */
 const modalStack: number[] = [];
-/** What gets the focus back when a modal closes. A modal that closes below it can change it. */
+/** What gets the focus back when a modal closes, and the portal container of the modal it is in. */
 interface Opener {
   el: HTMLElement | null;
+  modal: HTMLDivElement | undefined;
 }
 /** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
 const modalPortals: { seq: number; el: HTMLDivElement; opener: Opener }[] = [];
@@ -785,7 +786,10 @@ export function Modal({
   const [portalEl] = useState(() => document.createElement("div"));
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
-  const [opener] = useState<Opener>(() => ({ el: focusOwner(document.activeElement) as HTMLElement | null }));
+  const [opener] = useState<Opener>(() => {
+    const el = focusOwner(document.activeElement) as HTMLElement | null;
+    return { el, modal: modalPortals.find((modal) => modal.el.contains(el))?.el };
+  });
   // Connect before commit so React's autoFocus on portal children targets a connected element.
   mountModalPortal(seqRef.current, portalEl, opener);
   const locked = useOverlaysLocked() && !whileLocked;
@@ -806,6 +810,8 @@ export function Modal({
     return () => {
       const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
       if (idx >= 0) modalPortals.splice(idx, 1);
+      // A dialog opened from this one gives the focus back to what opened this one.
+      for (const { opener: next } of modalPortals) if (next.modal === portalEl) Object.assign(next, opener);
       // Defer removal by a microtask so useExitAnimation can clone into a connected parent first.
       queueMicrotask(() => {
         if (modalPortals.some((entry) => entry.el === portalEl)) return;
@@ -850,14 +856,10 @@ export function Modal({
       const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
-      // Development mode also runs this while the dialog stays open, to run the effect twice, and the lock
-      // screen only hides the dialog.
-      if (node?.isConnected || (!whileLocked && useLockStore.getState().locked)) return;
-      const above = modalPortals.filter((modal) => modal.seq > seq);
-      // A dialog opened from this one can't give the focus back to it any more.
-      for (const modal of above) if (node?.contains(modal.opener.el)) modal.opener.el = opener.el;
-      // A dialog above that stays keeps the focus.
-      if (!above.some((modal) => modal.el.contains(document.activeElement))) opener.el?.focus?.();
+      // A dialog that opened over this one and stays keeps the focus.
+      if (modalPortals.some((above) => above.seq > seq && above.el.contains(document.activeElement))) return;
+      // Development mode also runs this while the dialog stays open, to run the effect twice.
+      if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener.el?.focus?.();
     };
   }, [opener, locked, whileLocked]);
   // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
