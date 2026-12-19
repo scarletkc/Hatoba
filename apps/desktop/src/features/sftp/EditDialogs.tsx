@@ -96,7 +96,7 @@ function UnsentDialog({
     : held
       ? t("sftp.edit.unsent.locked", { n })
       : closing && canUpload
-        ? t(`sftp.edit.unsent.${closing}`, { n })
+        ? t("sftp.edit.unsent.closing", { n })
         : canUpload
           ? t("sftp.edit.unsent.body", { n, host })
           : t("sftp.edit.unsent.offline", { n, host });
@@ -113,7 +113,10 @@ function UnsentDialog({
           {!held && (
             <>
               <FooterSpacer />
-              <Button onClick={() => onChoose(null)}>{t("btn.cancel")}</Button>
+              {/* Without a focus of its own, the dialog would start on Discard. */}
+              <Button autoFocus={!canUpload} onClick={() => onChoose(null)}>
+                {t("btn.cancel")}
+              </Button>
             </>
           )}
           {canUpload && (
