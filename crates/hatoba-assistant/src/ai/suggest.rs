@@ -170,7 +170,8 @@ pub(super) fn suggestion(reply: &str) -> Option<String> {
     let (_, rest) = reply.split_once("<suggestion>")?;
     let (text, _) = rest.split_once("</suggestion>")?;
     let text = unquoted(text.trim()).trim();
-    if text.is_empty() || text.contains('\n') || text.chars().count() > MAX_SUGGESTION_CHARS {
+    let line_break = ['\n', '\r', '\u{85}', '\u{2028}', '\u{2029}'];
+    if text.is_empty() || text.contains(line_break) || text.chars().count() > MAX_SUGGESTION_CHARS {
         return None;
     }
     Some(text.to_owned())

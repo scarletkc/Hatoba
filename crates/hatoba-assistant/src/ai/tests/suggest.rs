@@ -235,6 +235,9 @@ fn a_suggestion_is_one_line_between_the_tags_without_the_quotes_around_it() {
     assert_eq!(tagged(""), None);
     assert_eq!(tagged("\"\""), None);
     assert_eq!(tagged("Sure.\nRestart it."), None);
+    for line_break in ["\r", "\u{85}", "\u{2028}", "\u{2029}"] {
+        assert_eq!(tagged(&format!("Sure.{line_break}Restart it.")), None);
+    }
     assert_eq!(tagged(&"a".repeat(201)), None);
 
     assert_eq!(
