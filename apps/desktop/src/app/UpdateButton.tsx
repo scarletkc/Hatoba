@@ -21,7 +21,7 @@ export function UpdateButton() {
   return (
     <Tooltip label={label}>
       <button type="button" className={s.updateButton} aria-label={label} onClick={() => void offerInstall()}>
-        <Icon name="arrow-circle-up" size={18} />
+        <Icon name="arrow-circle-down" size={18} />
       </button>
     </Tooltip>
   );

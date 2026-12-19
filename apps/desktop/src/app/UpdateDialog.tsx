@@ -39,7 +39,7 @@ export function confirmInstall(version: string): Promise<boolean> {
       </>
     ),
     confirmLabel: t("settings.about.install.confirm"),
-    icon: "arrow-circle-up",
+    icon: "arrow-circle-down",
   });
 }
 
@@ -100,7 +100,7 @@ export function UpdateDialog() {
     <Dialog
       title={title}
       body={t("settings.about.updating.body")}
-      icon="arrow-circle-up"
+      icon="arrow-circle-down"
       closeOnBackdrop={false}
       onClose={handedOver ? undefined : cancelInstall}
       actions={
