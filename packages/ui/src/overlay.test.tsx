@@ -1,4 +1,4 @@
-import { act, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
+import { act, Fragment, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -80,6 +80,42 @@ describe("Modal", () => {
     observer.disconnect();
     expect(moved).toEqual([]);
     expect(document.activeElement?.textContent).toBe("Upload");
+  });
+
+  it.each([
+    ["", Fragment],
+    [" in development mode", StrictMode],
+  ])("honors autoFocus when the lock screen, which appears with it, takes the focus%s", (_, Mode) => {
+    function LockScreen() {
+      const field = useRef<HTMLInputElement>(null);
+      useEffect(() => field.current?.focus(), []);
+      return <input ref={field} />;
+    }
+    let lock = () => {};
+    function App() {
+      const [locked, setLocked] = useState(false);
+      lock = () => setLocked(true);
+      return (
+        <>
+          {locked && <LockScreen />}
+          {locked && (
+            <Modal whileLocked>
+              <button type="button">Discard</button>
+              <button type="button" autoFocus>
+                Cancel
+              </button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+    render(
+      <Mode>
+        <App />
+      </Mode>,
+    );
+    act(lock);
+    expect(document.activeElement?.textContent).toBe("Cancel");
   });
 
   it("goes around at its ends when Tab leaves it, and to its start when the focus comes from behind it", () => {
