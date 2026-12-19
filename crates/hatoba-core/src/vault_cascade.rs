@@ -39,6 +39,15 @@ impl Vault {
 
     pub fn delete_telnet_host(&mut self, id: &str) -> Result<()> {
         self.live(id, Item::as_telnet_host)?;
+        self.delete_with_memories(id)
+    }
+
+    pub fn delete_serial_host(&mut self, id: &str) -> Result<()> {
+        self.live(id, Item::as_serial_host)?;
+        self.delete_with_memories(id)
+    }
+
+    fn delete_with_memories(&mut self, id: &str) -> Result<()> {
         let mut deletes: Vec<String> = self
             .ai_memories()
             .into_iter()
@@ -58,6 +67,12 @@ impl Vault {
             |host| &mut host.group_id,
             Item::TelnetHost,
         );
+        let serial_hosts = out_of_group(
+            self.serial_hosts(),
+            id,
+            |host| &mut host.group_id,
+            Item::SerialHost,
+        );
         let children = self
             .groups()
             .into_iter()
@@ -66,7 +81,11 @@ impl Vault {
                 child.parent_id = None;
                 (child_id, Item::Group(child))
             });
-        let puts = hosts.chain(telnet_hosts).chain(children).collect();
+        let puts = hosts
+            .chain(telnet_hosts)
+            .chain(serial_hosts)
+            .chain(children)
+            .collect();
         self.commit_cascade(puts, &[id.to_owned()])
     }
 
@@ -197,7 +216,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::model::{AiMemory, Group, PortForward, TelnetHost};
+    use crate::model::{AiMemory, Group, PortForward, SerialHost, TelnetHost};
     use crate::test_support::{
         TEST_PASSWORD as PW, host_item_with as host, key_item, unlocked_vault_at,
     };
@@ -406,7 +425,7 @@ mod tests {
     }
 
     #[test]
-    fn deleting_a_group_moves_its_telnet_hosts_to_the_top() {
+    fn deleting_a_group_moves_its_telnet_and_serial_hosts_to_the_top() {
         let (mut v, _clock) = vault();
         let gone = v.put(None, group("switches", None)).unwrap();
         let switch = v
@@ -420,9 +439,47 @@ mod tests {
                 }),
             )
             .unwrap();
+        let console = v
+            .put(
+                None,
+                Item::SerialHost(SerialHost {
+                    group_id: Some(gone.clone()),
+                    ..SerialHost::default()
+                }),
+            )
+            .unwrap();
         v.delete_group(&gone).unwrap();
         let moved = v.get(&switch).and_then(Item::as_telnet_host).unwrap();
         assert_eq!(moved.group_id, None);
+        let moved = v.get(&console).and_then(Item::as_serial_host).unwrap();
+        assert_eq!(moved.group_id, None);
+    }
+
+    #[test]
+    fn deleting_a_serial_host_deletes_its_memories_and_its_port() {
+        let (mut v, _clock) = vault();
+        let console = v
+            .put(None, Item::SerialHost(SerialHost::default()))
+            .unwrap();
+        v.set_serial_port(&console, Some("COM3")).unwrap();
+        assert_eq!(v.local_state(&console).serial_port.as_deref(), Some("COM3"));
+        let memory = v
+            .put(
+                None,
+                Item::AiMemory(AiMemory {
+                    name: "boot".into(),
+                    host_id: Some(console.clone()),
+                    ..AiMemory::default()
+                }),
+            )
+            .unwrap();
+        assert!(matches!(
+            v.delete_telnet_host(&console),
+            Err(Error::ItemNotFound(_))
+        ));
+        v.delete_serial_host(&console).unwrap();
+        assert!(v.get(&console).is_none() && v.get(&memory).is_none());
+        assert_eq!(v.local_state(&console).serial_port, None);
     }
 
     #[test]

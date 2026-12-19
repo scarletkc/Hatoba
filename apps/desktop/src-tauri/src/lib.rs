@@ -8,6 +8,7 @@ mod connection;
 mod convert;
 mod dashboard;
 mod deploy;
+mod device;
 mod dto;
 mod host_chain;
 mod import;
@@ -25,7 +26,6 @@ mod ssh;
 mod ssh_agent;
 mod state;
 mod sync;
-mod telnet;
 mod terminal;
 mod tray;
 mod update;
@@ -33,8 +33,8 @@ mod update;
 use commands::{
     ai as ai_cmd, allowances, app, cli, dashboard as dashboard_cmd, deploy as deploy_cmd, forwards,
     history, hosts, import as import_cmd, keys, local as local_cmd, mcp as mcp_cmd,
-    memory as memory_cmd, proxies, quick, settings, sftp, skills, snippets, ssh as ssh_cmd,
-    sync as sync_cmd, telnet as telnet_cmd, terminal as terminal_cmd, vault,
+    memory as memory_cmd, proxies, quick, serial as serial_cmd, settings, sftp, skills, snippets,
+    ssh as ssh_cmd, sync as sync_cmd, telnet as telnet_cmd, terminal as terminal_cmd, vault,
 };
 // `crate::error`: `AppError`, which every command returns, is in a crate the assistant's shares.
 use hatoba_ipc::error;
@@ -158,6 +158,17 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             telnet_cmd::telnet_write_bytes,
             telnet_cmd::telnet_resize,
             telnet_cmd::telnet_close,
+            serial_cmd::serial_ports,
+            serial_cmd::serial_hosts_list,
+            serial_cmd::serial_host_save,
+            serial_cmd::serial_host_set_port,
+            serial_cmd::serial_host_delete,
+            serial_cmd::serial_host_duplicate,
+            serial_cmd::serial_open,
+            serial_cmd::serial_write,
+            serial_cmd::serial_write_bytes,
+            serial_cmd::serial_send_break,
+            serial_cmd::serial_close,
             terminal_cmd::terminal_ack,
             ssh_cmd::hostkey_respond,
             ssh_cmd::auth_prompt_respond,
@@ -474,9 +485,7 @@ pub fn run() {
                     for (_, live) in state.local.take_all() {
                         live.close();
                     }
-                    for live in state.telnet.take_all() {
-                        live.close();
-                    }
+                    state.close_device_tabs();
                     state.edits.shutdown();
                 }
                 update::install_on_quit(app);

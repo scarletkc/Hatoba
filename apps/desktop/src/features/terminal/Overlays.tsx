@@ -86,21 +86,24 @@ export function ErrorCard({
   );
 }
 
-export function TelnetErrorCard({
+/** The device behind a Telnet or serial tab could not be reached. */
+export function DeviceErrorCard({
   name,
-  target,
+  telnetTarget,
   error,
   onRetry,
   onEdit,
+  onChoosePort,
 }: {
   name: string;
-  target: { address: string; port: number } | null;
+  telnetTarget: { address: string; port: number } | null;
   error: AppError | null;
   onRetry(): void;
   onEdit: (() => void) | null;
+  onChoosePort: (() => void) | null;
 }) {
   const t = useT();
-  const where = { host: target?.address, port: target?.port, timeoutSec: 15 };
+  const where = { host: telnetTarget?.address, port: telnetTarget?.port, timeoutSec: 15 };
   const body = !error
     ? ""
     : error.ssh_kind === "refused"
@@ -111,15 +114,11 @@ export function TelnetErrorCard({
       <div className={s.cardBody}>{body}</div>
       <div className={s.cardActions}>
         <div className={s.grow} />
-        {onEdit && (
-          <button type="button" className={s.darkButton} onClick={onEdit}>
-            {t("terminal.err.editHost")}
-          </button>
-        )}
-        <button type="button" className={s.primaryButton} onClick={onRetry}>
-          <Icon name="arrow-clockwise" size={13} />
+        {onEdit && <Button onClick={onEdit}>{t("terminal.err.editHost")}</Button>}
+        {onChoosePort && <Button onClick={onChoosePort}>{t("hosts.serial.choosePort")}</Button>}
+        <Button variant="primary" icon="arrow-clockwise" onClick={onRetry}>
           {t("btn.retry")}
-        </button>
+        </Button>
       </div>
     </FailureCard>
   );

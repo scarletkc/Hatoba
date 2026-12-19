@@ -333,7 +333,7 @@ function EmptyConversation({ tab, host }: { tab: SessionTab | undefined; host: A
           ? t("ai.empty.title", { host: tab.local ? t("terminal.local.thisComputer") : (host?.name ?? tab.title) })
           : t("ai.empty.homeTitle")
       }
-      body={tab ? t("ai.empty.body") : t("ai.empty.homeBody")}
+      body={t(!tab ? "ai.empty.homeBody" : tab.telnet || tab.serial ? "ai.empty.deviceBody" : "ai.empty.body")}
     />
   );
 }

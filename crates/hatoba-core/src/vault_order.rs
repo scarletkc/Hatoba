@@ -1,4 +1,4 @@
-//! Each host and Telnet host has a place, its `sort`: the order goes by place, and the hosts
+//! Each host, of any kind, has a place, its `sort`: the order goes by place, and the hosts
 //! without one (0) come after the others. Places leave room between them, so moving some hosts
 //! writes only those and adding a host writes only it; where two neighbours leave no room, every
 //! host is numbered again.
@@ -82,6 +82,7 @@ fn place_of(item: &Item) -> Option<i64> {
     match item {
         Item::Host(host) => Some(host.sort),
         Item::TelnetHost(host) => Some(host.sort),
+        Item::SerialHost(host) => Some(host.sort),
         _ => None,
     }
 }
@@ -90,6 +91,7 @@ fn set_place(item: &mut Item, place: i64) {
     match item {
         Item::Host(host) => host.sort = place,
         Item::TelnetHost(host) => host.sort = place,
+        Item::SerialHost(host) => host.sort = place,
         _ => {}
     }
 }
@@ -97,7 +99,7 @@ fn set_place(item: &mut Item, place: i64) {
 pub type AllocatedHostPlaces = (Vec<i64>, Vec<(String, Item)>);
 
 impl Vault {
-    /// Writes as few of them as it can, in one transaction. Ids that name neither are skipped, and
+    /// Writes as few of them as it can, in one transaction. Ids that name no host are skipped, and
     /// the hosts `order` leaves out keep their places.
     pub fn arrange_hosts(&mut self, order: &[String]) -> Result<()> {
         if !self.is_unlocked() {

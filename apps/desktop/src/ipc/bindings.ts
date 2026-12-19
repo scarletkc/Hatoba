@@ -113,9 +113,9 @@ export const commands = {
 	hostDuplicate: (id: string) => __TAURI_INVOKE<HostView>("host_duplicate", { id }),
 	/**  Writes only the hosts whose places change; ids that name no host are skipped. */
 	hostsArrange: (order: string[]) => __TAURI_INVOKE<null>("hosts_arrange", { order }),
-	/**  Favorites or unfavorites SSH and Telnet hosts alike. */
+	/**  Favorites or unfavorites hosts of any kind. */
 	hostsSetFavorite: (ids: string[], favorite: boolean) => __TAURI_INVOKE<null>("hosts_set_favorite", { ids, favorite }),
-	/**  Deletes SSH and Telnet hosts alike, and stops the forwards of the SSH hosts it deleted. */
+	/**  Deletes hosts of any kind, and stops the forwards of the SSH hosts it deleted. */
 	hostsDelete: (ids: string[]) => __TAURI_INVOKE<null>("hosts_delete", { ids }),
 	hostSetShowStats: (id: string, on: boolean) => __TAURI_INVOKE<null>("host_set_show_stats", { id, on }),
 	dashboardSetShown: (id: string, shown: boolean) => __TAURI_INVOKE<null>("dashboard_set_shown", { id, shown }),
@@ -224,6 +224,20 @@ export const commands = {
 	telnetWriteBytes: (sessionId: string, data: number[]) => __TAURI_INVOKE<null>("telnet_write_bytes", { sessionId, data }),
 	telnetResize: (sessionId: string, cols: number, rows: number) => __TAURI_INVOKE<null>("telnet_resize", { sessionId, cols, rows }),
 	telnetClose: (sessionId: string) => __TAURI_INVOKE<null>("telnet_close", { sessionId }),
+	/**  The ports this computer has now. */
+	serialPorts: () => __TAURI_INVOKE<SerialPortView[]>("serial_ports"),
+	serialHostsList: () => __TAURI_INVOKE<SerialHostView[]>("serial_hosts_list"),
+	serialHostSave: (input: SerialHostInput) => __TAURI_INVOKE<SerialHostView>("serial_host_save", { input }),
+	/**  Changes only what this device keeps of the host, so nothing syncs. */
+	serialHostSetPort: (id: string, serialPort: string | null) => __TAURI_INVOKE<SerialHostView>("serial_host_set_port", { id, serialPort }),
+	serialHostDelete: (id: string) => __TAURI_INVOKE<null>("serial_host_delete", { id }),
+	serialHostDuplicate: (id: string) => __TAURI_INVOKE<SerialHostView>("serial_host_duplicate", { id }),
+	serialOpen: (hostId: string, channel: Channel<TermFrame>) => __TAURI_INVOKE<string>("serial_open", { hostId, channel }),
+	serialWrite: (sessionId: string, data: string) => __TAURI_INVOKE<null>("serial_write", { sessionId, data }),
+	/**  Writes bytes as they are, for xterm's binary mouse reports (see `ssh_write_bytes`). */
+	serialWriteBytes: (sessionId: string, data: number[]) => __TAURI_INVOKE<null>("serial_write_bytes", { sessionId, data }),
+	serialSendBreak: (sessionId: string) => __TAURI_INVOKE<null>("serial_send_break", { sessionId }),
+	serialClose: (sessionId: string) => __TAURI_INVOKE<null>("serial_close", { sessionId }),
 	terminalAck: (sessionId: string, bytes: number) => __TAURI_INVOKE<void>("terminal_ack", { sessionId, bytes }),
 	hostkeyRespond: (requestId: string, accept: boolean) => __TAURI_INVOKE<void>("hostkey_respond", { requestId, accept }),
 	authPromptRespond: (requestId: string, answers: string[] | null) => __TAURI_INVOKE<void>("auth_prompt_respond", { requestId, answers }),
@@ -342,7 +356,7 @@ export const commands = {
 	/**  The first read records when this device started waiting. */
 	starPromptGet: () => __TAURI_INVOKE<StarPrompt>("star_prompt_get"),
 	starPromptDone: () => __TAURI_INVOKE<null>("star_prompt_done"),
-	/**  `owner` is the host's id (SSH or Telnet), or `local:` and the shell's id (`LocalShellView.id`). */
+	/**  `owner` is the host's id, or `local:` and the shell's id (`LocalShellView.id`). */
 	commandHistoryList: (owner: string) => __TAURI_INVOKE<string[]>("command_history_list", { owner }),
 	/**
 	 *  A command already there moves up, and past 1,000 commands the oldest goes. Nothing is kept for a
@@ -655,6 +669,9 @@ export type AiConversationView = {
 	/**  The newest entry or conversation change, for sorting history. */
 	last_activity: number,
 };
+
+/**  How the tab reaches a device that has no shell for the tools to run in. */
+export type AiDeviceLink = "telnet" | "serial";
 
 /**  Lowest first. Where one is optional, `None` is Default. */
 export type AiEffort = "low" | "medium" | "high" | "xhigh" | "max";
@@ -1106,10 +1123,10 @@ export type AiTurnContext = {
 	/**  A connected terminal tab is attached; `false` offers no terminal tools. */
 	tab: boolean,
 	/**
-	 *  `host_id` names a Telnet host, and the tab is its Telnet session: the terminal tools are
-	 *  only `read_terminal` and `send_input`.
+	 *  Set on a Telnet or serial tab: the terminal tools are only `read_terminal` and
+	 *  `send_input`.
 	 */
-	telnet?: boolean,
+	device?: AiDeviceLink | null,
 	/**
 	 *  The tab's SSH session while it is connected, whose server's identification string the
 	 *  system prompt states.
@@ -1590,7 +1607,15 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
  *  The saved biometric unlock no longer opens on this device (fingerprints changed, the
  *  record is damaged or came from another Mac). `vault_unlock_biometric` removes it.
  */
-"biometric_stale" | "not_found" | "invalid_input" | "key_parse" | "ssh" | "sftp" | "sync" | "sync_auth" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
+"biometric_stale" | "not_found" | "invalid_input" | "key_parse" | "ssh" | "sftp" | "serial_not_found" | 
+/**  Another program, or another tab, has the serial port open. */
+"serial_busy" | 
+/**  This user may not open the serial port. */
+"serial_denied" | 
+/**  The serial port went away during a session. */
+"serial_gone" | 
+/**  Any other serial port failure, such as a setting the adapter does not take. */
+"serial" | "sync" | "sync_auth" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
 /**  Another sync setup (flow A or C, §6.6) is still running. */
 "sync_setup_busy" | 
 /**  Sync is already set up on this device, so it cannot join a cloud vault (flow C). */
@@ -1800,7 +1825,10 @@ export type HostView = {
 	group_id: string | null,
 	tags: string[],
 	favorite: boolean,
-	/**  Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place. */
+	/**
+	 *  Shared by the hosts of every kind: lower comes first, and 0 (no place yet) after every
+	 *  place.
+	 */
 	sort: number,
 	jump_host_id: string | null,
 	/**  With a jump host, the jump host's choice applies instead. */
@@ -1911,7 +1939,7 @@ export type ImportWarning = {
 	problems: ImportProblem[],
 };
 
-export type ItemType = "host" | "telnet_host" | "group" | "key" | "known_host" | "forward" | "snippet" | "proxy" | "ai_provider" | "search_provider" | "ai_conversation" | "ai_message" | "skill" | "skill_file" | "mcp_server" | "ai_memory" | "settings";
+export type ItemType = "host" | "telnet_host" | "serial_host" | "group" | "key" | "known_host" | "forward" | "snippet" | "proxy" | "ai_provider" | "search_provider" | "ai_conversation" | "ai_message" | "skill" | "skill_file" | "mcp_server" | "ai_memory" | "settings";
 
 export type KeyAlgorithm = "ed25519" | "ecdsa" | "rsa" | "mldsa44_ed25519" | "mldsa87_p384";
 
@@ -2423,6 +2451,64 @@ export type SearchProviderView = {
 	base_url: string | null,
 	has_api_key: boolean,
 	updated_at: number,
+};
+
+export type SerialFlowControl = "none" | 
+/**  RTS/CTS. */
+"hardware" | 
+/**  XON/XOFF. */
+"software";
+
+export type SerialHostInput = {
+	id: string | null,
+	/**  Empty to name the host after its port. */
+	name: string,
+	baud_rate: number,
+	data_bits: number,
+	parity: SerialParity,
+	stop_bits: number,
+	flow_control: SerialFlowControl,
+	/**  Kept on this device only. */
+	serial_port: string | null,
+	group_id: string | null,
+	tags: string[],
+	favorite: boolean,
+	note: string,
+	/**  At most 16 KB of UTF-8. */
+	ai_notes: string,
+};
+
+export type SerialHostView = {
+	id: string,
+	name: string,
+	baud_rate: number,
+	data_bits: number,
+	parity: SerialParity,
+	stop_bits: number,
+	flow_control: SerialFlowControl,
+	/**
+	 *  The port it is on at this device, such as `COM3`, or `None` until one is chosen here.
+	 *  Device-local, like `last_connected_at`.
+	 */
+	serial_port: string | null,
+	group_id: string | null,
+	tags: string[],
+	favorite: boolean,
+	/**  The place in the hosts page's custom order, as for SSH hosts. */
+	sort: number,
+	note: string,
+	ai_notes: string,
+	updated_at: number,
+	/**  Device-local, as for SSH hosts. */
+	last_connected_at: number | null,
+};
+
+export type SerialParity = "none" | "odd" | "even";
+
+export type SerialPortView = {
+	path: string,
+	/**  What the adapter calls itself, for a USB port. */
+	name: string | null,
 };
 
 /**  Sizes are in bytes and rates in bytes per second; what the server did not report is `None`. */
@@ -2946,6 +3032,7 @@ export type WorkerUpdateKind =
 export type WorkspaceSnapshot = {
 	hosts: HostView[],
 	telnet_hosts: TelnetHostView[],
+	serial_hosts: SerialHostView[],
 	groups: GroupView[],
 	tags: TagCount[],
 	keys: KeyView[],

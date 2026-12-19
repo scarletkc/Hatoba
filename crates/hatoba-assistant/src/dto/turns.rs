@@ -247,10 +247,10 @@ pub struct AiTurnContext {
     pub local: Option<AiLocalTab>,
     /// A connected terminal tab is attached; `false` offers no terminal tools.
     pub tab: bool,
-    /// `host_id` names a Telnet host, and the tab is its Telnet session: the terminal tools are
-    /// only `read_terminal` and `send_input`.
+    /// Set on a Telnet or serial tab: the terminal tools are only `read_terminal` and
+    /// `send_input`.
     #[serde(default)]
-    pub telnet: bool,
+    pub device: Option<AiDeviceLink>,
     /// The tab's SSH session while it is connected, whose server's identification string the
     /// system prompt states.
     pub session_id: Option<String>,
@@ -263,6 +263,23 @@ pub struct AiTurnContext {
     /// connected and **Send Terminal Screen** is on for the conversation. Only a stored message
     /// (and an idle side question) shows it, in a `terminal_state` note.
     pub screen: Option<AiScreen>,
+}
+
+/// How the tab reaches a device that has no shell for the tools to run in.
+#[derive(Debug, Clone, Copy, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AiDeviceLink {
+    Telnet,
+    Serial,
+}
+
+impl From<AiDeviceLink> for hatoba_ai::tools::DeviceLink {
+    fn from(link: AiDeviceLink) -> Self {
+        match link {
+            AiDeviceLink::Telnet => Self::Telnet,
+            AiDeviceLink::Serial => Self::Serial,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Type, PartialEq, Eq)]

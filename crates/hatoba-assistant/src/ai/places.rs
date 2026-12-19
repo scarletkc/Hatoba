@@ -191,6 +191,11 @@ pub(super) fn saved_host<'a>(v: &'a Vault, host_id: &str) -> Option<SavedHost<'a
             username: &h.username,
             ai_notes: &h.ai_notes,
         }),
+        Item::SerialHost(h) => Some(SavedHost {
+            name: &h.name,
+            username: "",
+            ai_notes: &h.ai_notes,
+        }),
         Item::TelnetHost(h) => Some(SavedHost {
             name: &h.name,
             username: &h.username,

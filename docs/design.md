@@ -37,6 +37,7 @@ a color swatch or a row of a list.
 | A quiet command inside text or a row | `LinkButton` |
 | One choice from a few, all visible | `Segmented` |
 | One choice from many | `PopupSelect` |
+| A typed value with usual ones to pick from | `ComboField` |
 | One choice from a few that each need a sentence, such as the first step of a setup | `OptionCards` of `OptionCard`s |
 | On or off | `Switch` for a setting that applies at once, `Checkbox` for a choice a form submits |
 | Actions on a row or a view | `Menu` and `useMenu`, or `ContextMenu` on right-click |

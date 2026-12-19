@@ -33,6 +33,7 @@ export default defineMessages({
 
     "ai.empty.title": "询问关于 {host} 的问题",
     "ai.empty.body": "助手可以读取屏幕、运行命令、在 shell 中输入，也能搜索和阅读网页。",
+    "ai.empty.deviceBody": "助手可以读取屏幕、在终端里输入，也能搜索和阅读网页。",
     "ai.empty.homeTitle": "和 AI 助手聊聊",
     "ai.empty.homeBody": "打开一台主机后，它还能在终端里帮你操作。",
     "ai.noProvider.title": "添加模型服务商",
@@ -533,6 +534,7 @@ export default defineMessages({
     "ai.empty.title": "Ask about {host}",
     "ai.empty.body":
       "The assistant can read the screen, run commands, type into the shell, and search and read the web.",
+    "ai.empty.deviceBody": "The assistant can read the screen, type into the terminal, and search and read the web.",
     "ai.empty.homeTitle": "Chat with the assistant",
     "ai.empty.homeBody": "Open a host to let it work in a terminal too.",
     "ai.noProvider.title": "Add a model provider",
@@ -1062,6 +1064,7 @@ export default defineMessages({
     "ai.empty.title": "{host} について質問する",
     "ai.empty.body":
       "アシスタントは画面を読み取り、コマンドを実行し、シェルに入力できます。Web の検索や閲覧もできます。",
+    "ai.empty.deviceBody": "アシスタントは画面を読み取り、ターミナルに入力できます。Web の検索や閲覧もできます。",
     "ai.empty.homeTitle": "アシスタントと話す",
     "ai.empty.homeBody": "ホストを開くと、ターミナルでも作業できるようになります。",
     "ai.noProvider.title": "モデルのプロバイダーを追加",
@@ -1582,6 +1585,7 @@ export default defineMessages({
 
     "ai.empty.title": "詢問關於 {host} 的問題",
     "ai.empty.body": "助理可以讀取螢幕、執行命令、在 shell 中輸入，也能搜尋和閱讀網頁。",
+    "ai.empty.deviceBody": "助理可以讀取螢幕、在終端機裡輸入，也能搜尋和閱讀網頁。",
     "ai.empty.homeTitle": "和 AI 助理聊聊",
     "ai.empty.homeBody": "開啟一台主機後，它還能在終端機裡幫你操作。",
     "ai.noProvider.title": "新增模型供應商",

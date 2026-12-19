@@ -2,9 +2,9 @@ import { memo, type MouseEvent } from "react";
 import { Button, Icon, IconButton, Tag } from "@hatoba/ui";
 import type { TabStatus } from "@/app/tabs";
 import { useT } from "@/i18n";
-import { isTelnetHost, type AnyHostView, type QuickTarget } from "@/ipc/types";
+import { isSerialHost, isSshHost, type AnyHostView, type QuickTarget } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { OsIcon } from "@/lib/OsIcon";
+import { HostIcon } from "@/lib/OsIcon";
 import {
   bracketHost,
   formatTarget,
@@ -13,6 +13,7 @@ import {
   type TelnetTarget,
   type TypedTarget,
 } from "@/session/quickConnect";
+import { formatLineSettings } from "@/session/serial";
 import s from "./HostsPage.module.css";
 
 export const TYPED_ROW = "quick:typed";
@@ -72,19 +73,27 @@ export const HostRow = memo(function HostRow({
       onContextMenu={(e) => onContext(e, host)}
     >
       <div className={s.nameCell}>
-        {isTelnetHost(host) ? <OsIcon os={null} icon="network" badge={dot} /> : <OsIcon os={host.os} badge={dot} />}
+        <HostIcon host={host} badge={dot} />
         <span className={s.name}>{host.name}</span>
         {host.favorite && <Icon name="star" fill className={s.fav} />}
       </div>
       <div className={s.addrCell}>
-        {isTelnetHost(host) ? (
-          <TelnetText target={host} />
-        ) : (
+        {isSshHost(host) ? (
           <span className={s.addr}>
             {host.username && <span className={s.dim}>{host.username}@</span>}
             {host.address}
             <span className={s.dim}>:{host.port}</span>
           </span>
+        ) : isSerialHost(host) ? (
+          <span className={s.addr}>
+            {host.serial_port}
+            <span className={s.dim}>
+              {host.serial_port && " · "}
+              {formatLineSettings(host)}
+            </span>
+          </span>
+        ) : (
+          <TelnetText target={host} />
         )}
         {jumpName && (
           <span className={s.via} title={viaTitle}>

@@ -1,6 +1,6 @@
-import type { TabSource } from "@/app/tabs";
+import { tabHostId, type TabSource } from "@/app/tabs";
 import type { MessageKey, Params } from "@/i18n";
-import { isTelnetHost, type AiConversationView, type AnyHostView, type HostView, type QuickTarget } from "@/ipc/types";
+import { isSerialHost, isSshHost, type AiConversationView, type AnyHostView, type QuickTarget } from "@/ipc/types";
 import { formatTarget, sameTarget, savedHostFor } from "@/session/quickConnect";
 
 type Tr = (key: MessageKey, params?: Params) => string;
@@ -59,25 +59,24 @@ export function placeName(t: Tr, place: ConversationPlace, device = ""): string 
   }
 }
 
+function hostSource(host: AnyHostView): TabSource {
+  if (isSshHost(host)) return { hostId: host.id, target: null };
+  const source = { hostId: host.id };
+  return isSerialHost(host)
+    ? { hostId: null, target: null, serial: source }
+    : { hostId: null, target: null, telnet: source };
+}
+
 export function connectionFor(
   c: Recorded,
   hosts: AnyHostView[],
   device = "",
 ): { name: string; source: TabSource | "local" } | null {
   const place = conversationPlace(c, hosts);
-  if (place.kind === "host")
-    return {
-      name: place.host.name,
-      source: isTelnetHost(place.host)
-        ? { hostId: null, target: null, telnet: { hostId: place.host.id } }
-        : { hostId: place.host.id, target: null },
-    };
+  if (place.kind === "host") return { name: place.host.name, source: hostSource(place.host) };
   if (place.kind === "local") return place.device === device ? { name: localName(device), source: "local" } : null;
   if (place.kind !== "target") return null;
-  const saved = savedHostFor(
-    hosts.filter((h): h is HostView => !isTelnetHost(h)),
-    place.target,
-  );
+  const saved = savedHostFor(hosts.filter(isSshHost), place.target);
   return saved
     ? { name: saved.name, source: { hostId: saved.id, target: null } }
     : { name: formatTarget(place.target), source: { hostId: null, target: place.target } };
@@ -89,6 +88,7 @@ export function moves(c: Recorded, tab: TabSource, device = ""): boolean {
   // A saved Telnet host is a host; a Telnet quick connection is no place, so the conversation
   // stays.
   if (tab.telnet) return tab.telnet.hostId !== null && c.host_id !== tab.telnet.hostId;
+  if (tab.serial) return c.host_id !== tab.serial.hostId;
   return tab.hostId !== null
     ? c.host_id !== tab.hostId
     : c.host_id !== null || !c.quick_target || !sameTarget(c.quick_target, tab.target);
@@ -110,13 +110,12 @@ export function movedFrom(
 ): { from: string; to: string } | null {
   if (!moves(c, tab, device)) return null;
   const old = hosts.find((h) => h.id === c.host_id);
-  const nextId = tab.hostId ?? tab.telnet?.hostId ?? null;
+  const nextId = tabHostId(tab);
   const next = hosts.find((h) => h.id === nextId);
   let from: string | null;
-  if (c.host_id)
-    from = tab.target && old && !isTelnetHost(old) && sameTarget(old, tab.target) ? null : (old?.name ?? "");
+  if (c.host_id) from = tab.target && old && isSshHost(old) && sameTarget(old, tab.target) ? null : (old?.name ?? "");
   else if (c.quick_target)
-    from = next && !isTelnetHost(next) && sameTarget(next, c.quick_target) ? null : formatTarget(c.quick_target);
+    from = next && isSshHost(next) && sameTarget(next, c.quick_target) ? null : formatTarget(c.quick_target);
   else from = c.local ? localName(c.local) : (c.origin ?? null);
   const to = tab.local
     ? localName(device)

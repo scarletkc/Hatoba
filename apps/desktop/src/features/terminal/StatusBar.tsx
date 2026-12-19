@@ -14,7 +14,8 @@ const DOT: Record<TabStatus, string> = {
 
 interface Props {
   local: boolean;
-  telnet: boolean;
+  /** Only an SSH session has resource usage and SFTP. */
+  ssh: boolean;
   status: TabStatus;
   target: string | null;
   via: string | null;
@@ -42,7 +43,7 @@ interface Props {
 
 export function StatusBar({
   local,
-  telnet,
+  ssh,
   status,
   target,
   via,
@@ -85,7 +86,7 @@ export function StatusBar({
       )}
       {connected && latencyMs != null && <span className={s.latency}>{latencyMs} ms</span>}
       <div className={s.spacer} />
-      {local || telnet ? null : statsOn && connected ? (
+      {!ssh ? null : statsOn && connected ? (
         <StatsReadout stats={stats} open={statsOpen} onClick={onStats} />
       ) : (
         <IconButton icon="gauge" label={t("terminal.stats.show")} disabled={!connected} onClick={onShowStats} />
@@ -135,7 +136,7 @@ export function StatusBar({
           </button>
         </Tooltip>
       )}
-      {!local && !telnet && (
+      {ssh && (
         <Tooltip label={t("terminal.sftpToggle")}>
           <button
             type="button"

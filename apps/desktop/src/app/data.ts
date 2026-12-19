@@ -7,6 +7,7 @@ import type {
   HostView,
   KeyView,
   ProxyView,
+  SerialHostView,
   SnippetView,
   TagCount,
   TelnetHostView,
@@ -19,6 +20,7 @@ interface VaultData {
   hosts: HostView[];
   /** Listed with the SSH hosts but kept apart from what only SSH hosts have. */
   telnetHosts: TelnetHostView[];
+  serialHosts: SerialHostView[];
   groups: GroupView[];
   tags: TagCount[];
   keys: KeyView[];
@@ -92,6 +94,7 @@ export const useVaultData = create<VaultData>((set, get) => {
       const {
         hosts,
         telnet_hosts: telnetHosts,
+        serial_hosts: serialHosts,
         groups,
         tags,
         keys,
@@ -105,6 +108,7 @@ export const useVaultData = create<VaultData>((set, get) => {
         loaded: true,
         hosts: reuse(prev.hosts, hosts),
         telnetHosts: reuse(prev.telnetHosts, telnetHosts),
+        serialHosts: reuse(prev.serialHosts, serialHosts),
         groups: reuse(
           prev.groups,
           [...groups].sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)),
@@ -121,6 +125,7 @@ export const useVaultData = create<VaultData>((set, get) => {
     loaded: false,
     hosts: [],
     telnetHosts: [],
+    serialHosts: [],
     groups: [],
     tags: [],
     keys: [],
@@ -139,15 +144,33 @@ export const useVaultData = create<VaultData>((set, get) => {
     },
     reloadHosts: async () => {
       const started = generation;
-      const [hosts, telnetHosts] = await Promise.all([api.hosts_list(), api.telnet_hosts_list()]);
+      const [hosts, telnetHosts, serialHosts] = await Promise.all([
+        api.hosts_list(),
+        api.telnet_hosts_list(),
+        api.serial_hosts_list(),
+      ]);
       if (started !== generation) return;
       const prev = get();
-      set({ hosts: reuse(prev.hosts, hosts), telnetHosts: reuse(prev.telnetHosts, telnetHosts) });
+      set({
+        hosts: reuse(prev.hosts, hosts),
+        telnetHosts: reuse(prev.telnetHosts, telnetHosts),
+        serialHosts: reuse(prev.serialHosts, serialHosts),
+      });
     },
     clear: () => {
       generation++;
       again = false;
-      set({ loaded: false, hosts: [], telnetHosts: [], groups: [], tags: [], keys: [], proxies: [], snippets: [] });
+      set({
+        loaded: false,
+        hosts: [],
+        telnetHosts: [],
+        serialHosts: [],
+        groups: [],
+        tags: [],
+        keys: [],
+        proxies: [],
+        snippets: [],
+      });
     },
   };
 });
@@ -168,8 +191,20 @@ export function telnetHostById(id: string | null | undefined): TelnetHostView | 
   return id ? useVaultData.getState().telnetHosts.find((h) => h.id === id) : undefined;
 }
 
+export function serialHostById(id: string | null | undefined): SerialHostView | undefined {
+  return id ? useVaultData.getState().serialHosts.find((h) => h.id === id) : undefined;
+}
+
+type HostLists = Pick<VaultData, "hosts" | "telnetHosts" | "serialHosts">;
+
+/** The saved hosts of every kind. */
+export function listHosts(st: HostLists = useVaultData.getState()): AnyHostView[] {
+  return [...st.hosts, ...st.telnetHosts, ...st.serialHosts];
+}
+
 export function useAllHosts(): AnyHostView[] {
   const hosts = useVaultData((st) => st.hosts);
   const telnetHosts = useVaultData((st) => st.telnetHosts);
-  return useMemo(() => [...hosts, ...telnetHosts], [hosts, telnetHosts]);
+  const serialHosts = useVaultData((st) => st.serialHosts);
+  return useMemo(() => listHosts({ hosts, telnetHosts, serialHosts }), [hosts, telnetHosts, serialHosts]);
 }

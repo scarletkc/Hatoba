@@ -12,38 +12,47 @@ import { useHostsUi } from "./ui";
 
 type Tr = ReturnType<typeof useT>;
 
-/** The fields the SSH and Telnet host editors share. */
-export interface SharedHostForm {
+/** The fields every host editor has. */
+export interface CommonHostForm {
   name: string;
+  groupId: string | null;
+  tags: string[];
+  note: string;
+  aiNotes: string;
+  favorite: boolean;
+}
+
+/** The fields the SSH and Telnet host editors share. */
+export interface SharedHostForm extends CommonHostForm {
   address: string;
   port: string;
   username: string;
   /** The saved password is never loaded. */
   password: string;
   replacing: boolean;
-  groupId: string | null;
-  tags: string[];
   proxyMode: ProxyMode;
   proxyId: string | null;
-  note: string;
-  aiNotes: string;
-  favorite: boolean;
 }
 
-type SavedHostFields = Pick<
-  TelnetHostView,
-  | "name"
-  | "address"
-  | "port"
-  | "username"
-  | "group_id"
-  | "tags"
-  | "proxy_mode"
-  | "proxy_id"
-  | "note"
-  | "ai_notes"
-  | "favorite"
->;
+type CommonHostFields = Pick<TelnetHostView, "name" | "group_id" | "tags" | "note" | "ai_notes" | "favorite">;
+type SavedHostFields = CommonHostFields &
+  Pick<TelnetHostView, "address" | "port" | "username" | "proxy_mode" | "proxy_id">;
+
+export function commonHostForm(
+  host: CommonHostFields | undefined,
+  groupId: string | null,
+  draft: HostDraft | undefined,
+  fallbackName = "",
+): CommonHostForm {
+  return {
+    name: host?.name ?? draft?.name ?? fallbackName,
+    groupId: host ? host.group_id : groupId,
+    tags: host?.tags ?? draft?.tags ?? [],
+    note: host?.note ?? draft?.note ?? "",
+    aiNotes: host?.ai_notes ?? draft?.aiNotes ?? "",
+    favorite: host?.favorite ?? draft?.favorite ?? false,
+  };
+}
 
 /**
  * A saved host's fields, else a draft's carried over from the other protocol, else a new host's: `fallback` holds what
@@ -56,36 +65,39 @@ export function sharedHostForm(
   fallback: { address?: string; port: string; username?: string },
 ): SharedHostForm {
   return {
-    name: host?.name ?? draft?.name ?? fallback.address ?? "",
+    ...commonHostForm(host, groupId, draft, fallback.address),
     address: host?.address ?? draft?.address ?? fallback.address ?? "",
     port: host ? String(host.port) : (draft?.port ?? fallback.port),
     username: host?.username ?? draft?.username ?? fallback.username ?? "",
     password: draft?.password ?? "",
     replacing: false,
-    groupId: host ? host.group_id : groupId,
-    tags: host?.tags ?? draft?.tags ?? [],
     proxyMode: host?.proxy_mode ?? draft?.proxyMode ?? "device_default",
     proxyId: host?.proxy_id ?? draft?.proxyId ?? null,
-    note: host?.note ?? draft?.note ?? "",
-    aiNotes: host?.ai_notes ?? draft?.aiNotes ?? "",
-    favorite: host?.favorite ?? draft?.favorite ?? false,
   };
 }
 
-/** What the other protocol's editor starts from. A port left at this protocol's default gets the other one's. */
-export function hostDraft(form: SharedHostForm, defaultPort: string, password: string): HostDraft {
+export function commonDraft({ name, tags, note, aiNotes, favorite }: CommonHostForm, from?: HostDraft): HostDraft {
+  return { ...from, name, tags, note, aiNotes, favorite };
+}
+
+/**
+ * What another protocol's editor starts from. A port left at this protocol's default gets that one's. `from` is the
+ * draft this form itself started from.
+ */
+export function hostDraft(
+  form: SharedHostForm,
+  defaultPort: string,
+  password: string,
+  from: HostDraft | undefined,
+): HostDraft {
   return {
-    name: form.name,
+    ...commonDraft(form, from),
     address: form.address,
     port: form.port.trim() === defaultPort ? undefined : form.port,
     username: form.username,
     password,
-    tags: form.tags,
     proxyMode: form.proxyMode,
     proxyId: form.proxyId,
-    note: form.note,
-    aiNotes: form.aiNotes,
-    favorite: form.favorite,
   };
 }
 
@@ -101,10 +113,15 @@ export function validateHostFields(
   if (!form.address.trim()) e.address = t("hosts.err.addressRequired");
   const n = Number(form.port);
   if (!/^\d+$/.test(form.port.trim()) || n < 1 || n > 65535) e.port = t("hosts.err.portInvalid");
-  // The field says so itself; this only keeps the form from saving.
-  if (byteCount(form.aiNotes) > HOST_NOTES_MAX_BYTES)
-    e.aiNotes = t("ai.instructions.tooLong", { max: HOST_NOTES_MAX_BYTES.toLocaleString(t.locale) });
+  e.aiNotes = aiNotesProblem(t, form.aiNotes);
   return e;
+}
+
+/** The field says so itself; this only keeps the form from saving. */
+export function aiNotesProblem(t: Tr, aiNotes: string): string | undefined {
+  return byteCount(aiNotes) > HOST_NOTES_MAX_BYTES
+    ? t("ai.instructions.tooLong", { max: HOST_NOTES_MAX_BYTES.toLocaleString(t.locale) })
+    : undefined;
 }
 
 export interface HostEditor<Form, Field extends string> {
@@ -119,7 +136,7 @@ export interface HostEditor<Form, Field extends string> {
   goBack: () => void;
 }
 
-/** The state the SSH and Telnet host editors share. `back` is the group the hosts page goes back to. */
+/** The state the host editors share. `back` is the group the hosts page goes back to. */
 export function useHostEditor<Form, Field extends string>(
   back: string | null,
   initial: () => Form,
@@ -160,6 +177,36 @@ export function handleHostSaveError<Field extends string>(
   if (field) showErrors({ [field]: errorMessage(t, err) } as Partial<Record<Field, string>>);
   else if (ae.code === "invalid_input" && ae.field === "host") toast(t("hosts.err.tooLarge"), "error");
   else toast(errorMessage(t, err, errorParams), "error");
+}
+
+/** Saves the form, or gives the focus to its first field with a problem, whoever found it. */
+export async function saveHostForm<Form, Field extends string>(
+  t: Tr,
+  { saving, setErrors, persist }: HostEditor<Form, Field>,
+  {
+    idPrefix,
+    fields,
+    backendFields,
+    validate,
+    save,
+  }: {
+    idPrefix: string;
+    /** In the order the page shows them. */
+    fields: readonly Field[];
+    backendFields: Record<string, Field>;
+    validate: () => Partial<Record<Field, string>>;
+    save: () => Promise<{ id: string }>;
+  },
+) {
+  if (saving) return;
+  const showErrors = (e: Partial<Record<Field, string>>) => {
+    setErrors(e);
+    const first = fields.find((k) => e[k]);
+    if (first) document.getElementById(`${idPrefix}-${first}`)?.focus();
+  };
+  const problems = validate();
+  if (Object.values(problems).some(Boolean)) return showErrors(problems);
+  await persist(save, (err) => handleHostSaveError(t, err, backendFields, showErrors));
 }
 
 /** Ctrl+S saves and Esc leaves an unchanged form; returns the page's handler for Enter, which saves from a field. */

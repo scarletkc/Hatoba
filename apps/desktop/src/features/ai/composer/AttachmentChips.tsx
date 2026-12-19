@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Chip, DisclosureCaret, Icon, Tooltip, controlStyles } from "@hatoba/ui";
-import { useVaultData } from "@/app/data";
+import { listHosts, useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { tabHostId, useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
@@ -78,7 +78,7 @@ export function useTerminalSelection(slotId: string) {
 function useTabHostName(slotId: string): string {
   const tab = useTabs((st) => st.tabs.find((x) => x.id === slotId));
   const hostId = tab ? tabHostId(tab) : null;
-  const name = useVaultData((st) => [...st.hosts, ...st.telnetHosts].find((h) => h.id === hostId)?.name);
+  const name = useVaultData((st) => listHosts(st).find((h) => h.id === hostId)?.name);
   const device = useApp((st) => st.info.device_name);
   if (tab?.local) return localName(device);
   return name ?? tab?.title ?? "";

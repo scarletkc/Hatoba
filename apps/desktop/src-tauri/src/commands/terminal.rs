@@ -13,5 +13,7 @@ pub async fn terminal_ack(app: AppHandle, session_id: String, bytes: u32) {
         live.credits.release(bytes);
     } else if let Some(live) = state.telnet.find(&session_id) {
         live.credits.release(bytes);
+    } else if let Some(live) = state.serial.find(&session_id) {
+        live.credits.release(bytes);
     }
 }

@@ -86,13 +86,7 @@ impl AiManager {
                     "The conversation can be forked once its turn or compaction has ended.",
                 ));
             }
-            let hosts: Vec<(String, String)> = v
-                .hosts()
-                .into_iter()
-                .map(|(id, h)| (id, h.name))
-                .chain(v.telnet_hosts().into_iter().map(|(id, h)| (id, h.name)))
-                .collect();
-            (original, v.ai_entries(conversation_id)?, hosts)
+            (original, v.ai_entries(conversation_id)?, v.host_names())
         };
         // The stored JSON is copied as it is, raw messages included; the decoded entries decide
         // what is copied. Unreadable entries are left out, as from every request.
