@@ -116,11 +116,14 @@ export function useCommandMenu({
   const triggerKey = trigger ? `${trigger.sign}${trigger.start}` : null;
   const open = !!trigger && dismissed !== triggerKey;
 
-  // A Telnet device has no files to list.
-  const telnet = useTabs((st) => !!st.tabs.find((x) => x.id === slotId)?.telnet);
+  // A device on Telnet or a serial port has no files to list.
+  const device = useTabs((st) => {
+    const tab = st.tabs.find((x) => x.id === slotId);
+    return !!tab && (!!tab.telnet || !!tab.serial);
+  });
   const session = useTabs((st) => {
     const tab = st.tabs.find((x) => x.id === slotId);
-    return tab?.status === "connected" && !tab.telnet ? (tab.sessionId ?? null) : null;
+    return tab?.status === "connected" && !tab.telnet && !tab.serial ? (tab.sessionId ?? null) : null;
   });
   const skills = useSkills((st) => st.skills);
   const servers = useMcp((st) => st.servers);
@@ -280,7 +283,7 @@ export function useCommandMenu({
       list.push({
         key: "none",
         icon: "info",
-        label: session || telnet ? t("ai.mention.none") : t("ai.mention.noTerminal"),
+        label: session || device ? t("ai.mention.none") : t("ai.mention.noTerminal"),
       });
     return list;
     // The pick closures read the draft through `replace` at pick time.
@@ -293,7 +296,7 @@ export function useCommandMenu({
     skills,
     sources,
     session,
-    telnet,
+    device,
     listings,
     dirKey,
     draft,

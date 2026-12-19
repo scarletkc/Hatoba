@@ -4,6 +4,7 @@ import { EditFilesHost } from "@/features/ai/calls/EditFiles";
 import { useAiLifecycle } from "@/features/ai/lifecycle";
 import { ForwardsPage } from "@/features/hosts/ForwardsPage";
 import { HostEditPage } from "@/features/hosts/HostEditPage";
+import { SerialEditPage } from "@/features/hosts/SerialEditPage";
 import { TelnetEditPage } from "@/features/hosts/TelnetEditPage";
 import { HostsPage } from "@/features/hosts/HostsPage";
 import { KeysPage } from "@/features/keys/KeysPage";
@@ -198,6 +199,16 @@ function HomePage({ page }: { page: Page }) {
       return (
         <TelnetEditPage
           key={page.hostId ?? `new-telnet${page.draft ? ":draft" : ""}`}
+          hostId={page.hostId}
+          groupId={page.groupId}
+          back={page.back}
+          draft={page.draft}
+        />
+      );
+    case "serial-edit":
+      return (
+        <SerialEditPage
+          key={page.hostId ?? `new-serial${page.draft ? ":draft" : ""}`}
           hostId={page.hostId}
           groupId={page.groupId}
           back={page.back}

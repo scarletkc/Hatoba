@@ -2,7 +2,7 @@ import { useEffect, useReducer } from "react";
 import { create } from "zustand";
 import { api } from "@/ipc/api";
 import type { StarPrompt } from "@/ipc/types";
-import { useVaultData } from "./data";
+import { listHosts, useVaultData } from "./data";
 import { useTabs } from "./tabs";
 
 export const STAR_PROMPT_DELAY_MS = 24 * 60 * 60 * 1000;
@@ -39,10 +39,7 @@ export const useStarPrompt = create<StarPromptState>((set, get) => ({
  */
 export function useHasConnected(): boolean {
   const thisLaunch = useTabs((st) => st.connectedOnce);
-  const recorded = useVaultData(
-    (st) =>
-      st.hosts.some((h) => h.last_connected_at !== null) || st.telnetHosts.some((h) => h.last_connected_at !== null),
-  );
+  const recorded = useVaultData((st) => listHosts(st).some((h) => h.last_connected_at !== null));
   return thisLaunch || recorded;
 }
 

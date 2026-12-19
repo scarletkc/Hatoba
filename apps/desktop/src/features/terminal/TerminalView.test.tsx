@@ -59,7 +59,7 @@ vi.mock("./Overlays", () => ({
   DisconnectedBanner: () => null,
   ErrorCard: () => null,
   LocalErrorCard: () => null,
-  TelnetErrorCard: () => null,
+  DeviceErrorCard: () => null,
 }));
 vi.mock("./stats", () => ({
   startStats,

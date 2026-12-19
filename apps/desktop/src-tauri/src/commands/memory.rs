@@ -53,11 +53,7 @@ pub async fn ai_memory_save(
                     .and_then(Item::as_ai_memory)
                     .is_some_and(|m| m.host_id.as_deref() == Some(host_id))
             };
-            // A Telnet host takes host memories too.
-            let saved = |host_id: &str| {
-                v.get(host_id)
-                    .is_some_and(|i| i.as_host().is_some() || i.as_telnet_host().is_some())
-            };
+            let saved = |host_id: &str| v.get(host_id).is_some_and(Item::is_any_host);
             if let Some(host_id) = &input.host_id
                 && !saved(host_id)
                 && !kept(host_id)

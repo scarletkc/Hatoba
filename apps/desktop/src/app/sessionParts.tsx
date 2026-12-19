@@ -3,14 +3,14 @@ import { Icon, Tooltip, useMenu, type MenuEntry } from "@hatoba/ui";
 import { tabActivity, useAi } from "@/features/ai/store";
 import { useT } from "@/i18n";
 import type { LocalShellKind, LocalShellView } from "@/ipc/types";
-import { OsIcon } from "@/lib/OsIcon";
+import { OsIcon, SERIAL_ICON, TELNET_ICON } from "@/lib/OsIcon";
 import { shortcutLabel } from "@/lib/platform";
 import { cx } from "@/lib/cx";
 import { openLocalTerminal } from "@/session/connect";
 import { loadLocalShells, preferredShell, shellName } from "@/session/localShells";
 import { useVaultData } from "./data";
 import { useApp } from "./store";
-import type { TabStatus } from "./tabs";
+import type { SessionTab, TabStatus } from "./tabs";
 import s from "./sessionParts.module.css";
 
 const STATUS_DOT: Record<TabStatus, string> = {
@@ -20,21 +20,11 @@ const STATUS_DOT: Record<TabStatus, string> = {
   disconnected: "var(--fg3)",
 };
 
-export function TabOsIcon({
-  hostId,
-  local,
-  telnet,
-  status,
-}: {
-  hostId: string | null;
-  local: boolean;
-  telnet: boolean;
-  status: TabStatus;
-}) {
+export function TabOsIcon({ tab }: { tab: SessionTab }) {
+  const { hostId } = tab;
   const os = useVaultData((st) => (hostId ? (st.hosts.find((h) => h.id === hostId)?.os ?? null) : null));
-  return (
-    <OsIcon os={os} badge={STATUS_DOT[status]} icon={local ? "terminal-window" : telnet ? "network" : undefined} />
-  );
+  const icon = tab.local ? "terminal-window" : tab.telnet ? TELNET_ICON : tab.serial ? SERIAL_ICON : undefined;
+  return <OsIcon os={os} badge={STATUS_DOT[tab.status]} icon={icon} />;
 }
 
 const SHELL_ICON: Record<LocalShellKind, string> = {

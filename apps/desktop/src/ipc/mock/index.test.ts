@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { commands } from "../bindings";
-import type { EventMap, SignInLink, SignInPageInput } from "../types";
+import type { EventMap, SerialHostInput, SignInLink, SignInPageInput } from "../types";
 import { createMockApi } from "./index";
 
 const SIGN_IN_PAGE: SignInPageInput = {
@@ -134,6 +134,48 @@ describe("createMockApi", () => {
     await mock.telnet_host_delete(copy.id);
     await mock.telnet_host_delete(created.id);
     expect((await mock.telnet_hosts_list()).some((h) => h.id === created.id)).toBe(false);
+    unlisten();
+  });
+
+  it("handles serial host CRUD, and refuses a port that is in use or not there", async () => {
+    const mock = createMockApi();
+    const events: EventMap["ssh://state"][] = [];
+    const unlisten = await mock.listen("ssh://state", (e) => events.push(e));
+    const input: SerialHostInput = {
+      id: null,
+      name: "",
+      baud_rate: 9600,
+      data_bits: 8,
+      parity: "none",
+      stop_bits: 1,
+      flow_control: "none",
+      serial_port: null,
+      group_id: null,
+      tags: [],
+      favorite: false,
+      note: "",
+      ai_notes: "",
+    };
+    await expect(mock.serial_host_save(input)).rejects.toMatchObject({ code: "invalid_input", field: "name" });
+    const created = await mock.serial_host_save({ ...input, serial_port: "COM5" });
+    expect(created.name).toBe("COM5");
+
+    const frames: Uint8Array[] = [];
+    const sid = await mock.serial_open(created.id, (f) => frames.push(f));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(events.some((e) => e.session_id === sid && e.state === "connected")).toBe(true);
+    expect(frames.length).toBeGreaterThan(0);
+    await mock.serial_send_break(sid);
+
+    const copy = await mock.serial_host_duplicate(created.id);
+    await expect(mock.serial_open(copy.id, () => {})).rejects.toMatchObject({ code: "serial_busy" });
+    await mock.serial_close(sid);
+    await mock.serial_close(await mock.serial_open(copy.id, () => {}));
+    await mock.serial_host_set_port(copy.id, "COM9");
+    await expect(mock.serial_open(copy.id, () => {})).rejects.toMatchObject({ code: "serial_not_found" });
+
+    await mock.hosts_delete([created.id, copy.id]);
+    expect((await mock.serial_hosts_list()).some((h) => h.id === created.id || h.id === copy.id)).toBe(false);
     unlisten();
   });
 

@@ -14,6 +14,7 @@ const FRAME_COMMANDS: Record<FrameCommand, true> = {
   local_open: true,
   telnet_open: true,
   telnet_open_target: true,
+  serial_open: true,
 };
 
 const snakeCase = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);

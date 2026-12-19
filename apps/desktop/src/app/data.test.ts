@@ -11,6 +11,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
       new Promise<HostView[]>((resolve) => backend.pending.push(resolve)).then((hosts) => ({
         hosts,
         telnet_hosts: [],
+        serial_hosts: [],
         groups: [],
         tags: [],
         keys: [],
@@ -22,6 +23,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
     keys_list: async () => [],
     proxies_list: async () => [],
     telnet_hosts_list: async () => [],
+    serial_hosts_list: async () => [],
   },
 }));
 

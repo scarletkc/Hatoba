@@ -2,8 +2,8 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t, type Locale } from "@/i18n";
-import type { HostKeyPrompt } from "@/ipc/types";
-import { pushHostKeyPrompt, usePrompts } from "@/session/prompts";
+import type { HostKeyPrompt, SerialHostView } from "@/ipc/types";
+import { askSerialPort, pushHostKeyPrompt, usePrompts } from "@/session/prompts";
 import { SessionDialogs } from "./SessionDialogs";
 
 vi.mock("@/session/listeners", () => ({ startSessionListeners: () => () => {} }));
@@ -30,6 +30,11 @@ function show(prompt: Partial<HostKeyPrompt>, locale: Locale = "en") {
     known_key_type: null,
     ...prompt,
   });
+  render();
+  return document.querySelector<HTMLElement>("[role=alertdialog]")!;
+}
+
+function render() {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
@@ -38,7 +43,6 @@ function show(prompt: Partial<HostKeyPrompt>, locale: Locale = "en") {
     root.unmount();
     host.remove();
   };
-  return document.querySelector<HTMLElement>("[role=alertdialog]")!;
 }
 
 describe("host key dialogs", () => {
@@ -72,5 +76,40 @@ describe("host key dialogs", () => {
     expect(dialog.textContent).toContain(t("terminal.hostkey.changedTitle"));
     expect(dialog.textContent).toContain("SHA256:trusted-demo-key");
     expect(document.activeElement?.textContent).toBe(t("terminal.hostkey.abort"));
+  });
+});
+
+describe("the serial port dialog", () => {
+  const ask = (serial_port: string | null) => {
+    setLocale("en");
+    const answer = askSerialPort({ id: "s-1", name: "console", serial_port } as SerialHostView);
+    render();
+    const dialog = document.querySelector<HTMLFormElement>("form[role=dialog]")!;
+    return { answer, dialog, connect: dialog.querySelector<HTMLButtonElement>("button[type=submit]")! };
+  };
+  const type = (input: HTMLInputElement, value: string) =>
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+  it("connects only with a port, and answers with it trimmed", async () => {
+    const { answer, dialog, connect } = ask(null);
+    expect(dialog.textContent).toContain(t("terminal.serial.title", { name: "console" }));
+    const input = dialog.querySelector("input")!;
+    expect(document.activeElement).toBe(input);
+    type(input, "  ");
+    expect(connect.disabled).toBe(true);
+    type(input, " /dev/ttyUSB1 ");
+    act(() => connect.click());
+    await expect(answer).resolves.toBe("/dev/ttyUSB1");
+    expect(usePrompts.getState().items).toEqual([]);
+  });
+
+  it("starts from the port it has, and answers nothing on Cancel", async () => {
+    const { answer, dialog } = ask("COM3");
+    expect(dialog.querySelector("input")!.value).toBe("COM3");
+    act(() => dialog.querySelector<HTMLButtonElement>("button:not([aria-haspopup]):not([type=submit])")!.click());
+    await expect(answer).resolves.toBeNull();
   });
 });

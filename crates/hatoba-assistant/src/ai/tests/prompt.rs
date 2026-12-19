@@ -143,3 +143,37 @@ fn the_mode_last_noted_reads_back_auto_too() {
     let old = vec![AiEntry::user(0, "first"), AiEntry::summary(1, "SUMMARY")];
     assert_eq!(crate::ai::notes::noted_permission(&old), None);
 }
+
+#[tokio::test]
+async fn a_serial_tab_gets_its_hosts_notes_and_only_the_tools_of_a_device() {
+    let f = Fixture::new(vec![answer("One.")]).await;
+    let host = lock(&f.vault)
+        .put(
+            None,
+            Item::SerialHost(hatoba_core::model::SerialHost {
+                name: "rack-console".into(),
+                ai_notes: "Cisco IOS.".into(),
+                ..Default::default()
+            }),
+        )
+        .unwrap();
+    let context = AiTurnContext {
+        host_id: Some(host),
+        device: Some(crate::dto::AiDeviceLink::Serial),
+        ..f.context()
+    };
+    f.exchange(None, "status?", context).await;
+    let request = &f.requests().await[0];
+    let system = system_of(request);
+    assert!(
+        system.contains("over a serial port to the host \"rack-console\""),
+        "{system}"
+    );
+    assert!(
+        system.contains("<host_notes host=\"rack-console\">\nCisco IOS."),
+        "{system}"
+    );
+    let tools = request["tools"].to_string();
+    assert!(tools.contains("send_input") && tools.contains("read_terminal"));
+    assert!(!tools.contains("run_command") && !tools.contains("read_file"));
+}

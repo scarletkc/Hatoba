@@ -3,8 +3,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use hatoba_core::model::{
-    Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, KnownHost, Proxy, Snippet,
-    SshKey, TelnetHost,
+    Group, Host, HostAuth, HostProxy, Item, KeyAlgorithm as CoreAlg, KnownHost, Proxy, SerialHost,
+    Snippet, SshKey, TelnetHost,
 };
 use hatoba_core::store::LocalItemState;
 use hatoba_core::vault::Vault;
@@ -12,7 +12,7 @@ use hatoba_ssh::ServerStats;
 
 use crate::dto::{
     AuthKind, GroupView, HostEnvVar, HostView, KeyView, KnownHostKeyView, KnownHostView, MountView,
-    ProxyMode, ProxyView, ServerStatsView, SnippetView, TagCount, TelnetHostView,
+    ProxyMode, ProxyView, SerialHostView, ServerStatsView, SnippetView, TagCount, TelnetHostView,
     WorkspaceSnapshot,
 };
 
@@ -124,6 +124,46 @@ fn telnet_host_view_with_local(
         ai_notes: host.ai_notes.clone(),
         updated_at: host.updated_at,
         last_connected_at,
+    }
+}
+
+pub fn serial_host_view(id: &str, host: &SerialHost, vault: &Vault) -> SerialHostView {
+    serial_host_view_with_local(id, host, Some(&vault.local_state(id)))
+}
+
+pub fn serial_host_views(vault: &Vault) -> Vec<SerialHostView> {
+    let local = vault.all_local_state();
+    vault
+        .items()
+        .filter_map(|(id, item)| {
+            item.as_serial_host()
+                .map(|host| serial_host_view_with_local(id, host, local.get(id)))
+        })
+        .collect()
+}
+
+fn serial_host_view_with_local(
+    id: &str,
+    host: &SerialHost,
+    local: Option<&LocalItemState>,
+) -> SerialHostView {
+    SerialHostView {
+        id: id.to_owned(),
+        name: host.name.clone(),
+        baud_rate: host.baud_rate,
+        data_bits: host.data_bits,
+        parity: host.parity.into(),
+        stop_bits: host.stop_bits,
+        flow_control: host.flow_control.into(),
+        serial_port: local.and_then(|s| s.serial_port.clone()),
+        group_id: host.group_id.clone(),
+        tags: host.tags.clone(),
+        favorite: host.favorite,
+        sort: host.sort,
+        note: host.note.clone(),
+        ai_notes: host.ai_notes.clone(),
+        updated_at: host.updated_at,
+        last_connected_at: local.and_then(|s| s.last_connected_at),
     }
 }
 
@@ -456,6 +496,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
     let local = vault.all_local_state();
     let mut hosts = Vec::new();
     let mut telnet_hosts = Vec::new();
+    let mut serial_hosts = Vec::new();
     let mut groups = Vec::new();
     let mut tag_counts: BTreeMap<&str, u32> = BTreeMap::new();
     let mut used_by_key: HashMap<&str, Vec<String>> = HashMap::new();
@@ -502,6 +543,12 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
                         .push(id.to_owned());
                 }
             }
+            Item::SerialHost(h) => {
+                serial_hosts.push(serial_host_view_with_local(id, h, local.get(id)));
+                for tag in &h.tags {
+                    *tag_counts.entry(tag.as_str()).or_default() += 1;
+                }
+            }
             Item::Group(g) => {
                 groups.push(group_view_with_local(
                     id,
@@ -518,6 +565,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
 
     hosts.sort_by_cached_key(|h| h.name.to_lowercase());
     telnet_hosts.sort_by_cached_key(|h| h.name.to_lowercase());
+    serial_hosts.sort_by_cached_key(|h| h.name.to_lowercase());
     groups.sort_by(|a, b| a.sort.cmp(&b.sort).then_with(|| a.name.cmp(&b.name)));
 
     let tags = tag_list(tag_counts);
@@ -540,6 +588,7 @@ pub fn workspace_snapshot(vault: &Vault) -> WorkspaceSnapshot {
     WorkspaceSnapshot {
         hosts,
         telnet_hosts,
+        serial_hosts,
         groups,
         tags,
         keys,
@@ -711,6 +760,18 @@ mod tests {
             )
             .unwrap();
         vault.set_last_connected(&telnet_id, 789_012).unwrap();
+
+        let serial_id = vault
+            .put(
+                None,
+                Item::SerialHost(SerialHost {
+                    name: "c1".into(),
+                    tags: vec!["lab".into()],
+                    ..SerialHost::default()
+                }),
+            )
+            .unwrap();
+        vault.set_serial_port(&serial_id, Some("COM3")).unwrap();
         for name in ["b", "A"] {
             let snippet = Snippet {
                 name: name.into(),
@@ -789,6 +850,12 @@ mod tests {
             serde_json::to_value(&snap.telnet_hosts).unwrap(),
             serde_json::to_value(&sorted_telnet).unwrap()
         );
+        assert_eq!(
+            serde_json::to_value(&snap.serial_hosts).unwrap(),
+            serde_json::to_value(serial_host_views(&vault)).unwrap()
+        );
+        assert_eq!(snap.serial_hosts[0].serial_port.as_deref(), Some("COM3"));
+        assert_eq!(snap.tags[0].name, "lab");
         assert_eq!(
             serde_json::to_value(&snap.groups).unwrap(),
             serde_json::to_value(&sorted_groups).unwrap()

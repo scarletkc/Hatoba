@@ -14,6 +14,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
 const {
   askPassword,
   askSecret,
+  askSerialPort,
   cancelSessionPrompts,
   cancelTabPrompts,
   closeAuthPrompt,
@@ -135,6 +136,14 @@ describe("cancelTabPrompts", () => {
 
     cancelTabPrompts("tab-2");
     await expect(p2).resolves.toBeNull();
+    expect(usePrompts.getState().items).toEqual([]);
+  });
+
+  it("cancels the question which port a serial host is on", async () => {
+    usePrompts.setState({ items: [] });
+    const port = askSerialPort({ name: "console" } as Parameters<typeof askSerialPort>[0], "tab-1");
+    cancelTabPrompts("tab-1");
+    await expect(port).resolves.toBeNull();
     expect(usePrompts.getState().items).toEqual([]);
   });
 });

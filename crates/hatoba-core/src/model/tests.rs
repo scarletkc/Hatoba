@@ -287,10 +287,35 @@ fn telnet_hosts_keep_their_password_out_of_debug_and_empty_fields_out_of_json() 
 }
 
 #[test]
+fn serial_hosts_write_only_unusual_line_settings_and_name_no_port() {
+    let value = serde_json::to_value(Item::SerialHost(SerialHost::default())).unwrap();
+    assert_eq!(value["baud_rate"], 9600);
+    for usual in [
+        "data_bits",
+        "parity",
+        "stop_bits",
+        "flow_control",
+        "sort",
+        "ai_notes",
+        "port",
+        "serial_port",
+    ] {
+        assert!(value.get(usual).is_none(), "{usual}");
+    }
+    let read = Item::from_plaintext(br#"{"type":"serial_host","name":"r1"}"#).unwrap();
+    let read = read.as_serial_host().unwrap();
+    assert_eq!(
+        (read.baud_rate, read.data_bits, read.stop_bits),
+        (9600, 8, 1)
+    );
+}
+
+#[test]
 fn every_type_tag_round_trips() {
     let items = [
         (Item::Host(Host::default()), "host"),
         (Item::TelnetHost(TelnetHost::default()), "telnet_host"),
+        (Item::SerialHost(SerialHost::default()), "serial_host"),
         (Item::Group(Group::default()), "group"),
         (Item::Key(SshKey::default()), "key"),
         (Item::KnownHost(KnownHost::default()), "known_host"),
@@ -1315,6 +1340,7 @@ fn hand_written_as_str_matches_serde_name_for_every_variant() {
     for v in [
         Item::Host(Host::default()),
         Item::TelnetHost(TelnetHost::default()),
+        Item::SerialHost(SerialHost::default()),
         Item::Group(Group::default()),
         Item::Key(SshKey::default()),
         Item::KnownHost(KnownHost::default()),
@@ -1334,6 +1360,7 @@ fn hand_written_as_str_matches_serde_name_for_every_variant() {
         match &v {
             Item::Host(_)
             | Item::TelnetHost(_)
+            | Item::SerialHost(_)
             | Item::Group(_)
             | Item::Key(_)
             | Item::KnownHost(_)
@@ -1351,6 +1378,20 @@ fn hand_written_as_str_matches_serde_name_for_every_variant() {
             | Item::Settings(_) => {}
         }
         assert_eq!(serde_json::to_value(&v).unwrap()["type"], v.kind_str());
+    }
+}
+
+#[test]
+fn serial_line_settings_are_stored_by_name() {
+    for v in [SerialParity::None, SerialParity::Odd, SerialParity::Even] {
+        assert_eq!(serde_json::to_value(v).unwrap(), v.as_str());
+    }
+    for v in [
+        SerialFlowControl::None,
+        SerialFlowControl::Hardware,
+        SerialFlowControl::Software,
+    ] {
+        assert_eq!(serde_json::to_value(v).unwrap(), v.as_str());
     }
 }
 
@@ -1450,6 +1491,25 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
                 note: "Core rack".into(),
                 ai_notes: "Cisco IOS".into(),
                 updated_at: 1_700_000_000_004,
+            }),
+        ),
+        (
+            "serial_host.json",
+            include_str!("../../tests/fixtures/items/serial_host.json"),
+            Item::SerialHost(SerialHost {
+                name: "rack-switch-console".into(),
+                baud_rate: 115_200,
+                data_bits: 7,
+                parity: SerialParity::Even,
+                stop_bits: 2,
+                flow_control: SerialFlowControl::Hardware,
+                group_id: Some("grp-1".into()),
+                tags: vec!["network".into()],
+                favorite: true,
+                sort: 3000,
+                note: "Blue console cable".into(),
+                ai_notes: "Cisco IOS".into(),
+                updated_at: 1_700_000_000_005,
             }),
         ),
         (
@@ -2023,11 +2083,12 @@ fn golden_json_fixtures_cover_every_item_and_nested_enum() {
             | Item::AiMessage(_)
             | Item::Skill(_)
             | Item::SkillFile(_)
-            | Item::AiMemory(_) => {}
+            | Item::AiMemory(_)
+            | Item::SerialHost(_) => {}
         }
     }
 
-    assert_eq!(seen_items.len(), 17);
+    assert_eq!(seen_items.len(), 18);
     assert_eq!(seen_auth.len(), 4);
     assert_eq!(seen_proxy_choice.len(), 3);
     assert_eq!(seen_proxy_kind.len(), 2);

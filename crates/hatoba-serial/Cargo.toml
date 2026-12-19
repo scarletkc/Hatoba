@@ -1,0 +1,27 @@
+[package]
+name = "hatoba-serial"
+description = "Serial terminal tabs for Hatoba: this computer's serial ports, and the session on one of them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+tokio.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+bytes.workspace = true
+# Opens a port for this program alone, and lists the ports with their USB names. Its default
+# features are off, so Linux needs no libudev.
+tokio-serial = { version = "5.5", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Devices_Communication"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util", "rt-multi-thread", "macros"] }
+
+[lints]
+workspace = true

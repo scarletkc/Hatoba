@@ -1,13 +1,16 @@
 import { create } from "zustand";
 import { api } from "@/ipc/api";
-import type {
-  AppInfo,
-  LocalPrefs,
-  QuickTarget,
-  SyncStatus,
-  VaultLockedEvent,
-  VaultStatus,
-  ZoomView,
+import {
+  isSerialHost,
+  isSshHost,
+  type AnyHostView,
+  type AppInfo,
+  type LocalPrefs,
+  type QuickTarget,
+  type SyncStatus,
+  type VaultLockedEvent,
+  type VaultStatus,
+  type ZoomView,
 } from "@/ipc/types";
 import { detectLocale, setLocale, type Locale } from "@/i18n";
 import type { HostDraft } from "@/lib/hostDraft";
@@ -15,27 +18,27 @@ import { setWindowTheme } from "@/lib/native";
 import { applyZoom } from "@/lib/zoom";
 import { DEFAULT_PREFS } from "./defaultPrefs";
 
+interface EditedHost {
+  hostId: string | null;
+  groupId: string | null;
+  back: string | null;
+  draft?: HostDraft;
+}
+
 export type Page =
   | { kind: "hosts"; group: string | null }
-  | {
-      kind: "host-edit";
-      hostId: string | null;
-      groupId: string | null;
-      back: string | null;
-      prefill?: QuickTarget;
-      draft?: HostDraft;
-    }
-  | {
-      kind: "telnet-edit";
-      hostId: string | null;
-      groupId: string | null;
-      back: string | null;
-      draft?: HostDraft;
-    }
+  | ({ kind: "host-edit"; prefill?: QuickTarget } & EditedHost)
+  | ({ kind: "telnet-edit" } & EditedHost)
+  | ({ kind: "serial-edit" } & EditedHost)
   | { kind: "keys" }
   | { kind: "snippets" }
   | { kind: "sync" }
   | { kind: "forwards"; hostId: string | null };
+
+/** The page that edits a host of its kind. */
+export function hostEditPage(host: AnyHostView): "host-edit" | "telnet-edit" | "serial-edit" {
+  return isSshHost(host) ? "host-edit" : isSerialHost(host) ? "serial-edit" : "telnet-edit";
+}
 
 export type Phase = "boot" | "onboarding" | "locked" | "unlocked";
 

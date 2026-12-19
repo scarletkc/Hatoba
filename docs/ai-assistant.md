@@ -247,5 +247,5 @@ The assistant keeps notes for later conversations, as Claude Code's auto memory 
 A model can suggest the rest of a command at a shell prompt, as Copilot and Cursor complete code in an editor, after the history, the snippets, and the server's history found nothing.
 
 - The model is `Settings.ai.suggest_model` (synced), none at first.
-- Each request is one of its own, outside every conversation, with no tools and the lowest thinking level the model offers. It carries the line as typed, the session's kind (SSH, Telnet, or local with its shell), the server's OS and the shell's directory when known, the session's recent commands, and the last lines of the screen, unless a full-screen program runs. Those lines can hold secrets typed or printed there, which §4.4 covers.
+- Each request is one of its own, outside every conversation, with no tools and the lowest thinking level the model offers. It carries the line as typed, the session's kind (SSH, Telnet, serial, or local with its shell), the server's OS and the shell's directory when known, the session's recent commands, and the last lines of the screen, unless a full-screen program runs. Those lines can hold secrets typed or printed there, which §4.4 covers.
 - After an authentication or quota error, no request is sent for a while, or until the model, its provider, or its ChatGPT sign-in changes.

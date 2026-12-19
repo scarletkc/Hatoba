@@ -1,5 +1,5 @@
-import type { TabSource } from "@/app/tabs";
-import { useVaultData } from "@/app/data";
+import { tabHostId, type TabSource } from "@/app/tabs";
+import { listHosts, useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { api } from "@/ipc/api";
 import { withCommand } from "./suggest";
@@ -20,7 +20,7 @@ export interface ServerLists {
 
 export function historyOwner(tabId: string, source: TabSource): HistoryOwner {
   if (source.local) return { key: `local:${source.local.id}`, saved: true };
-  const hostId = source.hostId ?? source.telnet?.hostId ?? null;
+  const hostId = tabHostId(source);
   return hostId !== null ? { key: hostId, saved: true } : { key: `tab:${tabId}`, saved: false };
 }
 
@@ -156,7 +156,7 @@ useApp.subscribe((st, prev) => {
 
 // A deleted host's history goes with it, also while one of its tabs stays open.
 useVaultData.subscribe((st, prev) => {
-  if (st.hosts === prev.hosts && st.telnetHosts === prev.telnetHosts) return;
-  const kept = new Set([...st.hosts, ...st.telnetHosts].map((h) => h.id));
-  for (const host of [...prev.hosts, ...prev.telnetHosts]) if (!kept.has(host.id)) forgetOwner(host.id);
+  if (st.hosts === prev.hosts && st.telnetHosts === prev.telnetHosts && st.serialHosts === prev.serialHosts) return;
+  const kept = new Set(listHosts(st).map((h) => h.id));
+  for (const host of listHosts(prev)) if (!kept.has(host.id)) forgetOwner(host.id);
 });

@@ -56,8 +56,8 @@ pub struct Host {
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// Place in the custom order of the hosts page, which Telnet hosts share: lower comes first. 0
-    /// until the host is placed, and then absent.
+    /// Place in the custom order of the hosts page, which Telnet and serial hosts share: lower
+    /// comes first. 0 until the host is placed, and then absent.
     #[serde(skip_serializing_if = "is_zero")]
     pub sort: i64,
     pub jump_host_id: Option<String>,
@@ -262,5 +262,114 @@ impl fmt::Debug for TelnetHost {
             .field("ai_notes", &self.ai_notes)
             .field("updated_at", &self.updated_at)
             .finish()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(rename_all = "snake_case")]
+pub enum SerialParity {
+    #[default]
+    None,
+    Odd,
+    Even,
+}
+
+impl SerialParity {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Odd => "odd",
+            Self::Even => "even",
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(rename_all = "snake_case")]
+pub enum SerialFlowControl {
+    #[default]
+    None,
+    /// RTS/CTS.
+    Hardware,
+    /// XON/XOFF.
+    Software,
+}
+
+impl SerialFlowControl {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Hardware => "hardware",
+            Self::Software => "software",
+        }
+    }
+
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+pub const SERIAL_BAUD_RATE: u32 = 9600;
+pub const SERIAL_DATA_BITS: u8 = 8;
+pub const SERIAL_STOP_BITS: u8 = 1;
+
+/// A device on a serial port, an item type of its own for the reason [`TelnetHost`] is one. The
+/// port is not here: the same adapter has another name on another computer, so each device keeps
+/// its own (`serial_port` in [`LocalItemState`](crate::store::LocalItemState)).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Zeroize)]
+#[serde(default)]
+pub struct SerialHost {
+    pub name: String,
+    pub baud_rate: u32,
+    #[serde(skip_serializing_if = "is_usual_data_bits")]
+    pub data_bits: u8,
+    #[serde(skip_serializing_if = "SerialParity::is_default")]
+    pub parity: SerialParity,
+    #[serde(skip_serializing_if = "is_usual_stop_bits")]
+    pub stop_bits: u8,
+    #[serde(skip_serializing_if = "SerialFlowControl::is_default")]
+    pub flow_control: SerialFlowControl,
+    pub group_id: Option<String>,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub sort: i64,
+    pub note: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ai_notes: String,
+    pub updated_at: i64,
+}
+
+fn is_usual_data_bits(n: &u8) -> bool {
+    *n == SERIAL_DATA_BITS
+}
+
+fn is_usual_stop_bits(n: &u8) -> bool {
+    *n == SERIAL_STOP_BITS
+}
+
+impl Default for SerialHost {
+    fn default() -> Self {
+        Self {
+            name: String::new(),
+            baud_rate: SERIAL_BAUD_RATE,
+            data_bits: SERIAL_DATA_BITS,
+            parity: SerialParity::None,
+            stop_bits: SERIAL_STOP_BITS,
+            flow_control: SerialFlowControl::None,
+            group_id: None,
+            tags: Vec::new(),
+            favorite: false,
+            sort: 0,
+            note: String::new(),
+            ai_notes: String::new(),
+            updated_at: 0,
+        }
     }
 }

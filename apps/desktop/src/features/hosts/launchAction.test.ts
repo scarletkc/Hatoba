@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { HostView, TelnetHostView } from "@/ipc/types";
+import type { HostView, SerialHostView, TelnetHostView } from "@/ipc/types";
 import { launchAction } from "./launchAction";
 
 const host = (id: string, name: string, address: string, port = 22, username = "root") =>
@@ -11,7 +11,8 @@ const hosts = [
   host("twin-b", "Twin", "10.0.0.8"),
 ];
 const telnetHosts = [{ id: "core", name: "Core Switch", address: "10.0.0.2", port: 23 }] as TelnetHostView[];
-const launch = (args: string[]) => launchAction(args, hosts, telnetHosts);
+const serialHosts = [{ id: "console", name: "Router Console", baud_rate: 9600 }] as SerialHostView[];
+const launch = (args: string[]) => launchAction(args, hosts, telnetHosts, serialHosts);
 const target = (address: string, port: number, username: string | null) => ({
   kind: "target",
   target: { address, port, username },
@@ -29,12 +30,13 @@ describe("launchAction", () => {
     expect(launch(["PROD WEB"])).toEqual({ kind: "host", hostId: "prod" });
     expect(launch(["db"])).toEqual({ kind: "host", hostId: "db" });
     expect(launch(["core", "switch"])).toEqual({ kind: "host", hostId: "core" });
+    expect(launch(["router", "console"])).toEqual({ kind: "host", hostId: "console" });
   });
 
   it("searches a name that several hosts have", () => {
     expect(launch(["twin"])).toEqual({ kind: "search", text: "twin" });
     const dbConsole = [{ id: "db-console", name: "DB", address: "10.0.0.9", port: 23 }] as TelnetHostView[];
-    expect(launchAction(["db"], hosts, dbConsole)).toEqual({ kind: "search", text: "db" });
+    expect(launchAction(["db"], hosts, dbConsole, [])).toEqual({ kind: "search", text: "db" });
   });
 
   it("reads ssh arguments, with or without the word", () => {

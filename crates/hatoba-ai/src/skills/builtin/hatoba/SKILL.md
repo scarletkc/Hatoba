@@ -34,7 +34,7 @@ Read the file that matches the question with `read_skill`, giving the path shown
 | `references/command-line.md` | The `hatoba` command: opening hosts from a terminal, and letting coding agents and scripts use the saved SSH hosts with `hatoba hosts`, `hatoba exec` and `hatoba cp`, and the assistant's memories of those hosts with `hatoba memory` |
 | `references/resource-usage.md` | Resource usage on the hosts page: every host's status, CPU, memory, disk and network as a list or cards, sorting, thresholds, how hosts are read, hosts that need a password or failed to sign in, leaving hosts out |
 | `references/keys-vault-and-lock.md` | The master password, recovery code, locking and auto-lock, Windows Hello and Touch ID, the PIN, the encrypted backup, and the Keys page (import, generate, deploy, known hosts) |
-| `references/terminal.md` | Sessions: local terminals, Telnet hosts, status bar, copy and paste, search, links, context menus, and the Terminal settings |
+| `references/terminal.md` | Sessions: local terminals, Telnet and serial hosts, status bar, copy and paste, search, links, context menus, and the Terminal settings |
 | `references/snippets.md` | Snippets, command history, shell prompt suggestions |
 | `references/sftp.md` | The SFTP file panel: browsing, upload, download, rename, delete, transfers |
 | `references/port-forwarding.md` | Port forwarding (local, remote and SOCKS): creating rules, auto-start, starting and stopping them |
@@ -101,4 +101,4 @@ The `main` branch can be ahead of the latest release and of the user's version, 
 
 ## Not in Hatoba (current version)
 
-Split panes in a terminal, session logs, uploading or downloading whole folders over SFTP, `ProxyCommand`, SOCKS4 and HTTPS proxies, Pageant, viewing or exporting a private key, a plaintext export, importing an encrypted backup file from the app, team sharing, a mobile app, a sync service run by Hatoba, and protocols other than SSH and Telnet (serial, RDP, VNC).
+Split panes, session logs, uploading or downloading whole folders over SFTP, `ProxyCommand`, SOCKS4 and HTTPS proxies, Pageant, viewing or exporting a private key, a plaintext export, importing an encrypted backup file from the app, team sharing, a mobile app, a sync service run by Hatoba, and protocols other than SSH, Telnet and serial (Mosh, RDP, VNC).

@@ -169,7 +169,7 @@
 }
 
 /* A wrapped segmented control (controls.module.css) fills each of its rows. */
-.formRow > [role="radiogroup"] > [role="radio"] {
+.formRow > div > [role="radiogroup"] > [role="radio"] {
   flex-grow: 1;
 }
 
@@ -201,6 +201,10 @@
   .formLabel:empty {
     display: none;
   }
+}
+
+.formFieldOnly {
+  display: contents;
 }
 
 .formError {

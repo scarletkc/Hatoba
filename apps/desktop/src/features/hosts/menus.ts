@@ -4,7 +4,14 @@ import { DASHBOARD_COLUMNS, shownOnDashboard, type DashboardColumn } from "@/fea
 import type { HostReadout } from "@/features/dashboard/readings";
 import { canRetry } from "@/features/dashboard/views";
 import type { MessageKey, t as translateFn } from "@/i18n";
-import { isTelnetHost, type AnyHostView, type GroupView, type ImportSource, type TagCount } from "@/ipc/types";
+import {
+  isSerialHost,
+  isSshHost,
+  type AnyHostView,
+  type GroupView,
+  type ImportSource,
+  type TagCount,
+} from "@/ipc/types";
 import { IMPORT_APPS } from "./ImportDialog";
 import { LIST_SORTS, STATS_SORTS, isListSort, type HostSort } from "./ui";
 
@@ -30,7 +37,7 @@ export interface HostMenuContext {
 }
 
 export function buildHostStatsEntries(host: AnyHostView, ctx: HostMenuContext): MenuEntry[] {
-  if (!ctx.stats || isTelnetHost(host)) return [];
+  if (!ctx.stats || !isSshHost(host)) return [];
   const r = ctx.readouts[host.id];
   const included = shownOnDashboard(host, ctx.groupMap);
   const toggle = dashboardSwitch(host, ctx.groupMap);
@@ -64,8 +71,10 @@ export function buildHostMenuEntries(host: AnyHostView, ctx: HostMenuContext): M
       icon: "star",
       onSelect: () => ctx.onFavorite([host], !host.favorite),
     },
-    { label: t("hosts.menu.copyAddress"), icon: "clipboard-text", onSelect: () => ctx.onCopyAddress(host) },
-    ...(host.has_password
+    ...(isSerialHost(host)
+      ? []
+      : [{ label: t("hosts.menu.copyAddress"), icon: "clipboard-text", onSelect: () => ctx.onCopyAddress(host) }]),
+    ...(!isSerialHost(host) && host.has_password
       ? [{ label: t("hosts.menu.copyPassword"), icon: "password", onSelect: () => ctx.onCopyPassword(host) }]
       : []),
     ...buildHostStatsEntries(host, ctx),

@@ -1,6 +1,6 @@
 use hatoba_ai::tools::{
-    LocalPrompt, MemoryEntry, PermissionMode, PromptContext, PromptModel, PromptTools, ToolPlace,
-    ToolSet, builtin_tools, deferred_mcp_tools, file_revert_block, host_change_block,
+    DeviceLink, LocalPrompt, MemoryEntry, PermissionMode, PromptContext, PromptModel, PromptTools,
+    ToolPlace, ToolSet, builtin_tools, deferred_mcp_tools, file_revert_block, host_change_block,
     interrupted_block, memory_block, model_change_block, permission_mode_block, shell_change_block,
     system_prompt, terminal_change_block, terminal_state_block,
 };
@@ -30,7 +30,7 @@ fn builtin_tools_snapshots() {
         ToolPlace::Ssh,
         ToolPlace::Local,
         ToolPlace::LocalWindows,
-        ToolPlace::Telnet,
+        ToolPlace::Device,
     ] {
         assert_eq!(
             builtin_tools(&ToolSet {
@@ -52,7 +52,7 @@ fn builtin_tools_snapshots() {
         ("ssh", ToolPlace::Ssh),
         ("local", ToolPlace::Local),
         ("local_windows", ToolPlace::LocalWindows),
-        ("telnet", ToolPlace::Telnet),
+        ("device", ToolPlace::Device),
     ];
     for (label, place) in places {
         let terminal_only = ToolSet {
@@ -91,7 +91,7 @@ fn base_prompt_context<'a>(skills: &'a [(String, String)]) -> PromptContext<'a> 
         host_user: Some("ops"),
         server_id: Some("SSH-2.0-OpenSSH_9.6p1"),
         local: None,
-        telnet: false,
+        device: None,
         date: "2026-10-09",
         instructions: "Answer in English.",
         host_notes: "PostgreSQL 16 primary.",
@@ -137,13 +137,13 @@ fn system_prompt_snapshots() {
         let prompt = system_prompt(&PromptContext { tools, ..base });
         assert_snapshot!(format!("system_prompt_{label}"), prompt);
         for memory in [false, true] {
-            for telnet in [false, true] {
+            for device in [None, Some(DeviceLink::Telnet), Some(DeviceLink::Serial)] {
                 for local in [None, Some(local_unix), Some(local_windows)] {
                     assert_eq!(
                         system_prompt(&PromptContext {
                             tools,
                             memory,
-                            telnet,
+                            device,
                             local,
                             ..base
                         }),
@@ -166,7 +166,7 @@ fn system_prompt_snapshots() {
                 tools: PromptTools::NoTerminal,
                 memory,
                 local: Some(local_unix),
-                telnet: true,
+                device: Some(DeviceLink::Serial),
                 ..base
             }),
             no_term
@@ -179,13 +179,21 @@ fn system_prompt_snapshots() {
         });
         assert_snapshot!(format!("system_prompt_terminal_ssh_{mem_label}"), ssh);
 
-        let telnet = system_prompt(&PromptContext {
-            tools: PromptTools::Terminal,
-            telnet: true,
-            memory,
-            ..base
-        });
-        assert_snapshot!(format!("system_prompt_terminal_telnet_{mem_label}"), telnet);
+        for (link_label, link) in [
+            ("telnet", DeviceLink::Telnet),
+            ("serial", DeviceLink::Serial),
+        ] {
+            let p = system_prompt(&PromptContext {
+                tools: PromptTools::Terminal,
+                device: Some(link),
+                memory,
+                ..base
+            });
+            assert_snapshot!(
+                format!("system_prompt_terminal_{link_label}_{mem_label}"),
+                p
+            );
+        }
 
         for (local_label, local) in [
             ("local_unix", local_unix),

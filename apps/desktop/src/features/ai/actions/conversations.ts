@@ -1,5 +1,5 @@
 import { toast } from "@hatoba/ui";
-import { useVaultData } from "@/app/data";
+import { listHosts } from "@/app/data";
 import { getLocale, t } from "@/i18n";
 import { api } from "@/ipc/api";
 import { safeFileName } from "@/lib/fileName";
@@ -144,8 +144,7 @@ export async function exportConversation(id: string) {
   try {
     const detail = await api.ai_conversation_get(id);
     const conversation = detail.conversation;
-    const { hosts, telnetHosts } = useVaultData.getState();
-    const host = [...hosts, ...telnetHosts].find((h) => h.id === conversation.host_id);
+    const host = listHosts().find((h) => h.id === conversation.host_id);
     const when = new Intl.DateTimeFormat(getLocale(), { dateStyle: "medium", timeStyle: "short" });
     const text = conversationMarkdown(
       {

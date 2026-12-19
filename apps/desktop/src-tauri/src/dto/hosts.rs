@@ -62,7 +62,8 @@ pub struct HostView {
     pub group_id: Option<String>,
     pub tags: Vec<String>,
     pub favorite: bool,
-    /// Shared with Telnet hosts: lower comes first, and 0 (no place yet) after every place.
+    /// Shared by the hosts of every kind: lower comes first, and 0 (no place yet) after every
+    /// place.
     pub sort: i64,
     pub jump_host_id: Option<String>,
     /// With a jump host, the jump host's choice applies instead.
@@ -161,6 +162,75 @@ pub struct TelnetHostInput {
     pub note: String,
     /// At most 16 KB of UTF-8.
     pub ai_notes: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SerialParity {
+    None,
+    Odd,
+    Even,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum SerialFlowControl {
+    None,
+    /// RTS/CTS.
+    Hardware,
+    /// XON/XOFF.
+    Software,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct SerialHostView {
+    pub id: String,
+    pub name: String,
+    pub baud_rate: u32,
+    pub data_bits: u8,
+    pub parity: SerialParity,
+    pub stop_bits: u8,
+    pub flow_control: SerialFlowControl,
+    /// The port it is on at this device, such as `COM3`, or `None` until one is chosen here.
+    /// Device-local, like `last_connected_at`.
+    pub serial_port: Option<String>,
+    pub group_id: Option<String>,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    /// The place in the hosts page's custom order, as for SSH hosts.
+    pub sort: i64,
+    pub note: String,
+    pub ai_notes: String,
+    pub updated_at: i64,
+    /// Device-local, as for SSH hosts.
+    pub last_connected_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Deserialize, Type)]
+pub struct SerialHostInput {
+    pub id: Option<String>,
+    /// Empty to name the host after its port.
+    pub name: String,
+    pub baud_rate: u32,
+    pub data_bits: u8,
+    pub parity: SerialParity,
+    pub stop_bits: u8,
+    pub flow_control: SerialFlowControl,
+    /// Kept on this device only.
+    pub serial_port: Option<String>,
+    pub group_id: Option<String>,
+    pub tags: Vec<String>,
+    pub favorite: bool,
+    pub note: String,
+    /// At most 16 KB of UTF-8.
+    pub ai_notes: String,
+}
+
+#[derive(Debug, Clone, Serialize, Type)]
+pub struct SerialPortView {
+    pub path: String,
+    /// What the adapter calls itself, for a USB port.
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Type)]
@@ -493,6 +563,7 @@ pub struct SnippetInput {
 pub struct WorkspaceSnapshot {
     pub hosts: Vec<HostView>,
     pub telnet_hosts: Vec<TelnetHostView>,
+    pub serial_hosts: Vec<SerialHostView>,
     pub groups: Vec<GroupView>,
     pub tags: Vec<TagCount>,
     pub keys: Vec<KeyView>,
