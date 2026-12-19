@@ -23,6 +23,7 @@ import { addPaste, attachFiles, pendingAttachments, removeExtra } from "../actio
 import { discardQueued, editQueued, queueMessage, removeQueuedAttachment } from "../actions/queued";
 import { askSideQuestion } from "../actions/sideQuestions";
 import { newConversation, setSlotEffort, setSlotMode, setSlotModel } from "../actions/slots";
+import { dismissSuggestion, shownSuggestion, takeSuggestion } from "../actions/suggestions";
 import { compactConversation, sendMessage, stopTurn } from "../actions/turns";
 import { attachCommand } from "./commandActions";
 import { useCommandMenu } from "./CommandMenu";
@@ -116,6 +117,8 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         remoteRunning: cur?.remoteRunning ?? false,
         mcpOff: cur?.mcpOff ?? EMPTY_STRINGS,
         screen: cur?.screen ?? null,
+        suggestion: cur ? shownSuggestion(cur) : null,
+        suggesting: !!cur?.suggestion,
         hasTurn: !!cur?.turn,
         pendingChars: liveChars > 0 ? Math.ceil(liveChars / LIVE_CHAR_STEP) * LIVE_CHAR_STEP : 0,
       };
@@ -141,6 +144,11 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     else el.setSelectionRange(el.value.length, el.value.length);
     el.scrollTop = el.scrollHeight;
   }, [focusTick]);
+
+  // Whatever fills the box, typing or a paste, discards the suggestion.
+  useEffect(() => {
+    if (slot.draft && slot.suggesting) dismissSuggestion(slotId);
+  }, [slot.draft, slot.suggesting, slotId]);
 
   // Grow with the text up to a few lines, also when Text Size changes them.
   const textSize = useAi((st) => st.catalog.settings?.text_size);
@@ -360,6 +368,13 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
       void submit("now");
       return;
     }
+    if ((e.key === "Tab" || e.key === "ArrowRight") && slot.suggestion && noModifier(e)) {
+      if (isImeEvent(e)) return;
+      e.preventDefault();
+      const text = takeSuggestion(slotId);
+      if (text) setDraft(text, text.length, true);
+      return;
+    }
     if (e.key === "ArrowUp" && queued && !slot.draft && noModifier(e)) {
       if (isImeEvent(e)) return;
       e.preventDefault();
@@ -424,11 +439,12 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
           rows={1}
           value={slot.draft}
           placeholder={
-            busy && slot.conversationId
+            slot.suggestion ??
+            (busy && slot.conversationId
               ? t("ai.input.placeholderBusy", { send: sendKey, side: sideKey })
               : tools
                 ? t("ai.input.placeholder")
-                : t("ai.input.placeholderChat")
+                : t("ai.input.placeholderChat"))
           }
           aria-label={t("ai.input.label")}
           spellCheck={false}

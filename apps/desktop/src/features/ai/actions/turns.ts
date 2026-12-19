@@ -38,6 +38,7 @@ import { revertChange, reverting, revertSession } from "./reverts";
 import { noteChange, runners, TurnRunner } from "./runner";
 import { discardSideQuestion } from "./sideQuestions";
 import { clearBackground, reloadSlot, remoteStops, slotBusy } from "./slots";
+import { dismissSuggestion, suggestNext } from "./suggestions";
 
 function withContext(s: Slot, view: AiConversationView): AiConversationView {
   return {
@@ -67,6 +68,7 @@ async function afterTurn(slotId: string, reason: AiTurnEndReason, stoppedByUser:
   if (reason !== "stopped" && !continues) void notifyAi(target, reason === "error" ? "failed" : "done");
   if (sendsQueued(reason, stoppedByUser)) void sendQueued(target);
   else giveBackQueued(target);
+  if (reason === "completed" && !continues) suggestNext(target);
 }
 
 async function sendQueued(slotId: string) {
@@ -102,6 +104,7 @@ export async function sendMessage(slotId: string, raw: string): Promise<boolean>
   }
   if (!joinFits(slotId, typed, queued)) return false;
   discardSideQuestion(slotId);
+  dismissSuggestion(slotId);
   runners.get(slotId)?.dispose();
 
   const taken = typed ? takeInput(slotId, typed, queued) : null;
@@ -186,6 +189,7 @@ export async function retryTurn(slotId: string) {
     return;
   }
   discardSideQuestion(slotId);
+  dismissSuggestion(slotId);
   // A retry stores no message, so no note tells the model of a switch since (§13.5): it works in the
   // mode its messages named, or in manual approval when they named none.
   const runner = new TurnRunner(slotId, id, notedPermission(slot.entries) ?? "manual", afterTurn);
@@ -253,6 +257,7 @@ export async function editAndResend(slotId: string, entryId: string, raw: string
     return false;
   }
   discardSideQuestion(slotId);
+  dismissSuggestion(slotId);
 
   const runner = new TurnRunner(slotId, id, context.permission_mode, afterTurn);
   runners.set(slotId, runner);

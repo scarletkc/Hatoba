@@ -290,9 +290,33 @@ impl AiManager {
         }
     }
 
+    /// Side questions and the suggestion both.
     pub(super) fn stop_sides(&self, conversation_id: &str) {
         for op in guard(&self.0.ops).values() {
-            if op.side_of(conversation_id).is_some() {
+            if op.side_of(conversation_id).is_some() || op.suggests_for(conversation_id) {
+                op.cancel.cancel();
+            }
+        }
+    }
+
+    /// Stops the suggestion on its way before it, so only the newest goes on. Stops of the
+    /// turn and side questions leave it alone.
+    pub(super) fn start_suggestion(&self, conversation_id: &str) -> OpGuard<'_> {
+        let mut ops = guard(&self.0.ops);
+        for op in ops.values() {
+            if op.suggests_for(conversation_id) {
+                op.cancel.cancel();
+            }
+        }
+        let kind = OpKind::Suggestion {
+            conversation_id: conversation_id.to_owned(),
+        };
+        self.insert_op(&mut ops, None, None, kind, CancellationToken::new())
+    }
+
+    pub fn suggestion_stop(&self, conversation_id: &str) {
+        for op in guard(&self.0.ops).values() {
+            if op.suggests_for(conversation_id) {
                 op.cancel.cancel();
             }
         }

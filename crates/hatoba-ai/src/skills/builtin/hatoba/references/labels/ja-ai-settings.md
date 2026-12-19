@@ -135,6 +135,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Auto | 自動承認 |
 | Bypass | 承認をバイパス |
 | Turn On Bypass | バイパスをオンにする |
+| Suggest next message | 次のメッセージを予測 |
+| Experimental | 試験運用 |
 | Saved Approvals | 保存済みの許可 |
 | Remove | 削除 |
 

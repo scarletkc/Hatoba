@@ -155,6 +155,10 @@ enum OpKind {
         conversation_id: String,
         question_id: u32,
     },
+    /// Like a side question's, its op belongs to no conversation.
+    Suggestion {
+        conversation_id: String,
+    },
 }
 
 impl Op {
@@ -166,6 +170,10 @@ impl Op {
             } if of == conversation_id => Some(*question_id),
             _ => None,
         }
+    }
+
+    fn suggests_for(&self, conversation_id: &str) -> bool {
+        matches!(&self.kind, OpKind::Suggestion { conversation_id: of } if of == conversation_id)
     }
 }
 
@@ -519,6 +527,7 @@ mod request;
 mod search;
 mod side;
 mod skills;
+mod suggest;
 #[cfg(test)]
 mod tests;
 mod turn;

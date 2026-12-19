@@ -1,0 +1,140 @@
+use std::sync::Arc;
+
+use hatoba_ai::chat::{StreamEvent, stream_chat};
+use hatoba_ai::entry::{AiEntry, EntryBody, Finish};
+use hatoba_core::sync::SharedVault;
+
+use super::request::turn_server_id;
+use super::side::log_side_request_usage;
+use super::view::error_kind;
+use super::{AiEnv, AiManager, unlocked};
+use crate::dto::AiTurnContext;
+use crate::error::{AppError, AppResult, ErrorCode};
+use crate::now_ms;
+
+impl AiManager {
+    /// The message the user might send next, written by the conversation's model after its
+    /// reply: `None` when the conversation does not end with a finished reply, or the model wrote
+    /// nothing usable. Stores nothing. A newer suggestion of the conversation,
+    /// [`Self::suggestion_stop`], deleting the conversation and the lock stop it.
+    pub async fn suggest_message(
+        &self,
+        vault: &SharedVault,
+        env: &dyn AiEnv,
+        conversation_id: &str,
+        context: &AiTurnContext,
+    ) -> AppResult<Option<String>> {
+        let server_id = turn_server_id(env, context);
+        let (op, mut request) = {
+            let v = unlocked(vault)?;
+            let op = self.start_suggestion(conversation_id);
+            if self.is_compacting(conversation_id) {
+                return Ok(None);
+            }
+            // The MCP tools that the next message's request offers, of the servers that run now;
+            // none starts for a suggestion.
+            let offer = self.0.mcp.running_offer(&v, context);
+            let turn = self.running(conversation_id);
+            let request = self.context_request(
+                &v,
+                conversation_id,
+                turn.as_deref(),
+                context,
+                server_id.as_deref(),
+                &offer,
+                false,
+            )?;
+            (op, request)
+        };
+        if !ends_with_reply(&request.entries) {
+            return Ok(None);
+        }
+        request
+            .entries
+            .push(Arc::new(AiEntry::user(now_ms(), SUGGEST_INSTRUCTION)));
+        let cancel = op.token().clone();
+        let stopped = || AppError::new(ErrorCode::Cancelled, "the suggestion was stopped");
+        let last_entry_id = request.last_entry_id.clone();
+        let mut forward = |event: StreamEvent| {
+            if matches!(event, StreamEvent::RawIgnored) {
+                self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
+            }
+        };
+        let response = match stream_chat(
+            &self.http(),
+            &request.provider,
+            &request.chat(),
+            &cancel,
+            &mut forward,
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(_) if cancel.is_cancelled() => return Err(stopped()),
+            Err(e) => {
+                tracing::warn!(
+                    conversation_id,
+                    kind = error_kind(&e),
+                    status = ?e.status(),
+                    "AI suggestion failed"
+                );
+                return Err(e.into());
+            }
+        };
+        if cancel.is_cancelled() {
+            return Err(stopped());
+        }
+        log_side_request_usage(conversation_id, SUGGESTION, false, response.usage);
+        if !response.tool_calls.is_empty() || response.finish != Finish::Stop {
+            return Ok(None);
+        }
+        Ok(suggestion(&response.text))
+    }
+}
+
+/// The request offers the conversation's tools, so that the provider reads its prefix from the
+/// cache the conversation's requests wrote; the instruction asks for text only.
+pub(super) const SUGGEST_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
+     Write the message the user is most likely to send you next in this conversation, as they \
+     would type it: in their language, tone and wording, in one short line. Base it on what they \
+     asked for and on your last reply, such as the next step of their task, their answer to a \
+     question you asked, or the option they would pick. Write it as the user speaking to you, \
+     not as yourself. If you can't tell what they would send, reply with nothing. Reply with the \
+     message alone, without quotes or comments.";
+
+const SUGGESTION: &str = "suggestion";
+
+/// The input box shows one line of it, and a message that long is no quick guess.
+const MAX_SUGGESTION_CHARS: usize = 200;
+
+/// A reply the user saw to its end, which the user's next message answers.
+fn ends_with_reply(entries: &[Arc<AiEntry>]) -> bool {
+    matches!(
+        entries.last().map(|e| &e.body),
+        Some(EntryBody::Assistant(a))
+            if a.tool_calls.is_empty()
+                && !a.interrupted
+                && a.finish == Finish::Stop
+                && !a.text.trim().is_empty()
+    )
+}
+
+pub(super) fn suggestion(text: &str) -> Option<String> {
+    let text = unquoted(text.trim()).trim();
+    if text.is_empty() || text.contains('\n') || text.chars().count() > MAX_SUGGESTION_CHARS {
+        return None;
+    }
+    Some(text.to_owned())
+}
+
+/// A message wrapped whole in one pair of quotes, which the input box should not get.
+fn unquoted(text: &str) -> &str {
+    for (open, close) in [('"', '"'), ('“', '”'), ('「', '」'), ('『', '』')] {
+        if let Some(inner) = text.strip_prefix(open).and_then(|t| t.strip_suffix(close))
+            && !inner.contains([open, close])
+        {
+            return inner;
+        }
+    }
+    text
+}

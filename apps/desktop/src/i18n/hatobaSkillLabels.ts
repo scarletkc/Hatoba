@@ -1475,6 +1475,8 @@ export const AREAS: Area[] = [
           "ai.mode.auto",
           "ai.mode.bypass",
           "aiSettings.bypass.confirm",
+          "aiSettings.suggest",
+          "aiSettings.experimental",
           "aiSettings.allowances",
           "btn.remove",
         ],
