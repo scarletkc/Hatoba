@@ -9,6 +9,8 @@ vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, remo
 const { setLocale } = await import("@/i18n");
 const { useUpdate } = await import("./update");
 const { UpdateDialog } = await import("./UpdateDialog");
+const { useTabs } = await import("./tabs");
+const { ConfirmHost } = await import("@hatoba/ui");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,9 +30,17 @@ let unmount: () => void;
 beforeEach(() => {
   setLocale("en");
   useUpdate.setState({ asked: null, install: null });
+  useTabs.setState({ tabs: [] });
   const root = createRoot(document.createElement("div"));
   unmount = () => act(() => root.unmount());
-  act(() => root.render(<UpdateDialog />));
+  act(() =>
+    root.render(
+      <>
+        <UpdateDialog />
+        <ConfirmHost />
+      </>,
+    ),
+  );
 });
 afterEach(() => unmount());
 
@@ -62,14 +72,32 @@ describe("UpdateDialog", () => {
     expect(useUpdate.getState().asked).toBeNull();
   });
 
-  it("says why an install failed, with another try", () => {
+  it("says why an install failed, with another try", async () => {
     const installUpdate = vi.fn(async () => {});
     set({ asked: { version: "0.2.0", error: appError("sync_offline", "") }, installUpdate });
     expect(dialog()?.textContent).toContain("Couldn’t update to v0.2.0");
     expect(dialog()?.textContent).toContain("Can’t reach GitHub.");
-    act(() => button("Retry")!.click());
+    await act(async () => button("Retry")!.click());
     expect(installUpdate).toHaveBeenCalledWith("0.2.0");
     act(() => button("Close")!.click());
     expect(useUpdate.getState().asked).toBeNull();
+  });
+
+  it("asks before another try that would end a session", async () => {
+    const installUpdate = vi.fn(async () => {});
+    set({ asked: { version: "0.2.0", error: appError("sync_offline", "") }, installUpdate });
+    const tab = { id: "t1", status: "connected" } as ReturnType<typeof useTabs.getState>["tabs"][number];
+    act(() => useTabs.setState({ tabs: [tab] }));
+    await act(async () => button("Retry")!.click());
+    expect(installUpdate).not.toHaveBeenCalled();
+    await act(async () => button("Install and Restart")!.click());
+    expect(installUpdate).toHaveBeenCalledWith("0.2.0");
+  });
+
+  it("keeps the focus when another try starts", () => {
+    set({ asked: { version: "0.2.0", error: appError("sync_offline", "") } });
+    expect(document.activeElement).toBe(button("Retry"));
+    set({ asked });
+    expect(document.activeElement).toBe(button("Cancel"));
   });
 });

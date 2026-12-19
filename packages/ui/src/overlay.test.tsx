@@ -171,6 +171,12 @@ describe("Modal", () => {
 });
 
 describe("Dialog", () => {
+  it("is named by its title", () => {
+    render(<Dialog title="Delete 2 items?" actions={null} />);
+    const id = document.querySelector("[role='alertdialog']")!.getAttribute("aria-labelledby")!;
+    expect(document.getElementById(id)?.textContent).toBe("Delete 2 items?");
+  });
+
   it("offers a line break only between CJK words, and keeps the text whole", () => {
     const title = "永久删除所选项目？";
     const body = "这些项目及所选文件夹中的所有内容会从服务器上永久删除，无法撤销。";

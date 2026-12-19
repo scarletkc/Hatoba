@@ -65,6 +65,10 @@ export function UpdateDialog() {
   if (!asked) return null;
   const { version, error, handedOver } = asked;
   const { installUpdate, cancelInstall } = useUpdate.getState();
+  // A session may have connected during the try that failed.
+  const retry = async () => {
+    if (await confirmInstall(version)) await installUpdate(version);
+  };
   if (error)
     return (
       <Dialog
@@ -76,7 +80,7 @@ export function UpdateDialog() {
         actions={
           <>
             <Button onClick={cancelInstall}>{t("btn.close")}</Button>
-            <Button variant="primary" autoFocus onClick={() => void installUpdate(version)}>
+            <Button variant="primary" autoFocus onClick={() => void retry()}>
               {t("btn.retry")}
             </Button>
           </>
@@ -84,15 +88,17 @@ export function UpdateDialog() {
       />
     );
   const percent = downloadPercent(install);
+  const title = t("settings.about.updating", { version });
   return (
     <Dialog
-      title={t("settings.about.updating", { version })}
+      title={title}
       body={t("settings.about.updating.body")}
       icon="arrow-circle-up"
       closeOnBackdrop={false}
       onClose={handedOver ? undefined : cancelInstall}
       actions={
-        <Button disabled={handedOver} onClick={cancelInstall}>
+        // Without the key, React turns the Close button of a failed try into this one and autoFocus does nothing.
+        <Button key="cancel" autoFocus disabled={handedOver} onClick={cancelInstall}>
           {t("btn.cancel")}
         </Button>
       }
@@ -104,6 +110,7 @@ export function UpdateDialog() {
         <span
           className={s.track}
           role="progressbar"
+          aria-label={title}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent ?? undefined}

@@ -1010,12 +1010,19 @@ export function Dialog({
   /** Also shows over the lock screen: only for a dialog that shows nothing the lock protects. */
   whileLocked?: boolean;
 }) {
+  const titleId = useId();
   return (
     <Modal onClose={onClose} center closeOnBackdrop={closeOnBackdrop} whileLocked={whileLocked}>
-      <div role="alertdialog" aria-modal className={o.dialog} style={width ? { width } : undefined}>
+      <div
+        role="alertdialog"
+        aria-modal
+        aria-labelledby={titleId}
+        className={o.dialog}
+        style={width ? { width } : undefined}
+      >
         <div className={o.dialogHead}>
           {icon && <Icon name={icon} size={20} color={iconColor ?? "var(--accent)"} />}
-          <div className={cx(o.dialogTitle, o.dialogText)}>
+          <div id={titleId} className={cx(o.dialogTitle, o.dialogText)}>
             <WordBreaks>{title}</WordBreaks>
           </div>
         </div>
