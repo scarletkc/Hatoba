@@ -826,11 +826,6 @@ const ContextMeter = memo(function ContextMeter({
 
   return (
     <>
-      {m.warn && canCompact && (
-        <LinkButton className={s.compact} onClick={() => void compactConversation(slotId)}>
-          {t("ai.compact")}
-        </LinkButton>
-      )}
       <Tooltip label={title}>
         <button
           ref={ref}

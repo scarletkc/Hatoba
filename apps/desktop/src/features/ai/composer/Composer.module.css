@@ -257,12 +257,6 @@
   stroke: var(--red);
 }
 
-.compact {
-  flex: none;
-  font-size: var(--text-xs);
-  color: var(--orange);
-}
-
 .send {
   width: 26px;
   height: 26px;
