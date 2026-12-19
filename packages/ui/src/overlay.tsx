@@ -67,8 +67,6 @@ export type MenuSubmenu = {
   kind: "submenu";
   label: string;
   icon?: string;
-  /** A dot that points to something new inside, as the button that opens the menu may have. */
-  badge?: boolean;
   entries: MenuRow[];
 };
 
@@ -544,7 +542,6 @@ export function Menu({
                 {hasCheck && <span className={o.menuCheck} />}
                 {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
                 <span className={o.menuLabel}>{e.label}</span>
-                {e.badge && <span className={o.menuBadge} />}
                 <Icon name="caret-right" className={o.menuCaret} />
               </button>
             );
@@ -802,10 +799,15 @@ export function ComboField({
 let modalSeq = 0;
 /** Visible modal sequence numbers sorted ascending; the last entry is the topmost modal for Escape. */
 const modalStack: number[] = [];
+/** What gets the focus back when a modal closes, and the portal container of the modal it is in. */
+interface Opener {
+  el: HTMLElement | null;
+  modal: HTMLDivElement | undefined;
+}
 /** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
-const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
+const modalPortals: { seq: number; el: HTMLDivElement; opener: Opener }[] = [];
 
-function mountModalPortal(seq: number, el: HTMLDivElement) {
+function mountModalPortal(seq: number, el: HTMLDivElement, opener: Opener) {
   const existing = modalPortals.findIndex((entry) => entry.el === el);
   if (existing >= 0) {
     if (el.isConnected) return;
@@ -813,7 +815,7 @@ function mountModalPortal(seq: number, el: HTMLDivElement) {
   }
   const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
   const above = insertAt < 0 ? null : modalPortals[insertAt].el;
-  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el });
+  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el, opener });
   // Development mode runs the layout effect again on a container still in its place: moving it would
   // take the focus from the control autoFocus gave it to.
   if (!el.isConnected) document.body.insertBefore(el, above);
@@ -868,22 +870,34 @@ export function Modal({
   const seqRef = useRef<number | null>(null);
   seqRef.current ??= ++modalSeq;
   const [portalEl] = useState(() => document.createElement("div"));
-  // Connect before commit so React's autoFocus on portal children targets a connected element.
-  mountModalPortal(seqRef.current, portalEl);
-  const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
-  const [opener] = useState(() => focusOwner(document.activeElement) as HTMLElement | null);
+  const [opener] = useState<Opener>(() => {
+    const el = focusOwner(document.activeElement) as HTMLElement | null;
+    return { el, modal: modalPortals.find((modal) => modal.el.contains(el))?.el };
+  });
+  // Connect before commit so React's autoFocus on portal children targets a connected element.
+  mountModalPortal(seqRef.current, portalEl, opener);
+  const locked = useOverlaysLocked() && !whileLocked;
   // Callers often pass a new function on every render. Reading it through a ref keeps the effect
   // from running again and pulling focus back to the first control.
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useExitAnimation(ref, !locked);
+  // The control autoFocus chose. The lock screen, which can appear with the modal, takes the focus for
+  // its password field before the effect below runs.
+  const chosen = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    mountModalPortal(seqRef.current!, portalEl);
+    const focused = document.activeElement;
+    if (ref.current?.contains(focused)) chosen.current = focused as HTMLElement;
+  }, [locked]);
+  useLayoutEffect(() => {
+    mountModalPortal(seqRef.current!, portalEl, opener);
     return () => {
       const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
       if (idx >= 0) modalPortals.splice(idx, 1);
+      // A dialog opened from this one gives the focus back to what opened this one.
+      for (const { opener: next } of modalPortals) if (next.modal === portalEl) Object.assign(next, opener);
       // Defer removal by a microtask so useExitAnimation can clone into a connected parent first.
       queueMicrotask(() => {
         if (modalPortals.some((entry) => entry.el === portalEl)) return;
@@ -900,7 +914,7 @@ export function Modal({
         observer.observe(portalEl, { childList: true });
       });
     };
-  }, [portalEl]);
+  }, [portalEl, opener]);
   useEffect(() => {
     if (locked) return;
     const seq = seqRef.current!;
@@ -915,7 +929,7 @@ export function Modal({
           .map((sel) => `${sel}:not([tabindex="-1"])`)
           .join(", "),
       );
-      first?.focus();
+      (chosen.current?.isConnected ? chosen.current : first)?.focus();
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -928,8 +942,10 @@ export function Modal({
       const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
+      // A dialog that opened over this one and stays keeps the focus.
+      if (modalPortals.some((above) => above.seq > seq && above.el.contains(document.activeElement))) return;
       // Development mode also runs this while the dialog stays open, to run the effect twice.
-      if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
+      if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener.el?.focus?.();
     };
   }, [opener, locked, whileLocked]);
   // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
@@ -1097,6 +1113,7 @@ export function Dialog({
   onClose,
   children,
   width,
+  closeOnBackdrop,
   whileLocked,
 }: {
   title: string;
@@ -1107,15 +1124,23 @@ export function Dialog({
   onClose?: () => void;
   children?: ReactNode;
   width?: number;
+  closeOnBackdrop?: boolean;
   /** Also shows over the lock screen: only for a dialog that shows nothing the lock protects. */
   whileLocked?: boolean;
 }) {
+  const titleId = useId();
   return (
-    <Modal onClose={onClose} center whileLocked={whileLocked}>
-      <div role="alertdialog" aria-modal className={o.dialog} style={width ? { width } : undefined}>
+    <Modal onClose={onClose} center closeOnBackdrop={closeOnBackdrop} whileLocked={whileLocked}>
+      <div
+        role="alertdialog"
+        aria-modal
+        aria-labelledby={titleId}
+        className={o.dialog}
+        style={width ? { width } : undefined}
+      >
         <div className={o.dialogHead}>
           {icon && <Icon name={icon} size={20} color={iconColor ?? "var(--accent)"} />}
-          <div className={cx(o.dialogTitle, o.dialogText)}>
+          <div id={titleId} className={cx(o.dialogTitle, o.dialogText)}>
             <WordBreaks>{title}</WordBreaks>
           </div>
         </div>

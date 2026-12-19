@@ -258,9 +258,9 @@ The labels that these files name in English, as the interface shows them in Japa
 | Upload the changes to “{name}”? | 「{name}」の変更をアップロードしますか？ |
 | Upload | アップロード |
 | Discard Changes | 変更を破棄 |
-| Their last saves haven’t uploaded to {host} yet. | 最後の保存が {host} にまだアップロードされていません。 |
-| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. | 最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。 |
-| Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. | 最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。 |
+| Their last saves haven’t uploaded to {host} yet. Discarding also deletes the temporary local copies, so the changes are lost. | 最後の保存が {host} にまだアップロードされていません。破棄すると、ローカルの一時コピーも削除され、変更は失われます。 |
+| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. Discarding also deletes the temporary local copies, so the changes are lost. | 最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。破棄すると、ローカルの一時コピーも削除され、変更は失われます。 |
+| Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either. | 最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。破棄した変更は、ローカルにも残りません。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 「{name}」をエディターで開けませんでした。設定 → ターミナルでエディターを選べます。 |
 | {n} files didn’t upload. | {n} 個のファイルがアップロードされませんでした。 |
 

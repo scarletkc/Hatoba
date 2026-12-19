@@ -26,8 +26,9 @@ export const commands = {
 	activityPing: () => __TAURI_INVOKE<void>("activity_ping"),
 	updateCheck: () => __TAURI_INVOKE<UpdateCheck>("update_check"),
 	/**
-	 *  Keeps the download until the user quits, which installs it while `auto_update_install` is on.
-	 *  Returns at once when the update is downloaded already.
+	 *  Keeps the download for `update_install`, and for when the user quits, which installs it while
+	 *  `auto_update_install` is on. Returns at once when the update is downloaded already. Refused when
+	 *  a package manager installed Hatoba.
 	 */
 	updateDownload: (progress: Channel<UpdateProgress>) => __TAURI_INVOKE<null>("update_download", { progress }),
 	/**
@@ -45,8 +46,8 @@ export const commands = {
 	release_url: string,
 } | null>("update_take_upgrade"),
 	/**
-	 *  The version that was to install when the user quit, while an older one still runs. Once per try:
-	 *  later calls get `None` until a quit tries again.
+	 *  The version that was to install after Hatoba last closed, while an older one still runs. Once
+	 *  per try: later calls get `None` until Hatoba tries again.
 	 */
 	updateTakeFailed: () => __TAURI_INVOKE<string | null>("update_take_failed"),
 	/**
@@ -2884,10 +2885,7 @@ export type TrayMenuInput = {
 	lock: string,
 	quit: string,
 	can_lock: boolean,
-	/**
-	 *  **Update to vX.Y.Z** while a check has found a newer release; without it the menu has no
-	 *  such item.
-	 */
+	/**  Installs the newer release that a check found; without a label the menu has no such item. */
 	update: string | null,
 	can_update: boolean,
 	forwards: string,

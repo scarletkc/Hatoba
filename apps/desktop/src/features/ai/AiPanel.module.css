@@ -42,7 +42,7 @@
 
 .headerIcon {
   flex: none;
-  color: var(--accent);
+  color: var(--fg2);
   margin-right: 6px;
 }
 

@@ -29,6 +29,7 @@ import { useApp, type Page } from "./store";
 import { useTabs } from "./tabs";
 import { TitleBar } from "./TitleBar";
 import { useAutoUpdateCheck } from "./update";
+import { UpdateDialog } from "./UpdateDialog";
 import s from "./App.module.css";
 
 // Opened on demand, and loaded when the workspace is idle so that the first open rarely waits.
@@ -105,6 +106,7 @@ export function WorkspaceDialogs() {
       )}
       {!locked && <SessionDialogs />}
       <EditDialogs locked={locked} />
+      <UpdateDialog />
       <EditFilesHost />
     </>
   );

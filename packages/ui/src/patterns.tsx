@@ -53,7 +53,7 @@ const STATUS_ICON: Record<StatusTone, string | null> = {
   success: "check-circle",
   error: "warning-circle",
   warning: "warning",
-  update: "arrow-circle-up",
+  update: "arrow-circle-down",
   progress: null,
   neutral: null,
 };

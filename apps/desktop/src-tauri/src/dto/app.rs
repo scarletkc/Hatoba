@@ -157,8 +157,7 @@ pub struct TrayMenuInput {
     pub lock: String,
     pub quit: String,
     pub can_lock: bool,
-    /// **Update to vX.Y.Z** while a check has found a newer release; without it the menu has no
-    /// such item.
+    /// Installs the newer release that a check found; without a label the menu has no such item.
     pub update: Option<String>,
     pub can_update: bool,
     pub forwards: String,

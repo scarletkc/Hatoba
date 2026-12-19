@@ -60,7 +60,9 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
   };
   let upgradeTaken = false;
   let failedTaken = false;
+  let updateDownloaded = false;
   const downloadUpdate = async (onProgress: (p: UpdateProgress) => void) => {
+    if (updateDownloaded) return;
     const total = 14_680_064;
     for (let downloaded = 0; downloaded < total; downloaded += 524_288) {
       if (updateDemo === "dropped" && downloaded > total * 0.4) fail("sync_offline", "GitHub could not be reached");
@@ -71,7 +73,6 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     if (updateDemo === "badsig") fail("update_signature", "Minisign error: the signature verification failed");
     updateDownloaded = true;
   };
-  let updateDownloaded = false;
   const launches = q.get("launch")?.trim() ? [q.get("launch")!.trim().split(/\s+/)] : VISITOR ? [[VISITOR_HOST]] : [];
   let cliCommand = q.get("cli") === "access" || q.get("cli") === "outdated";
   let cliAccess = cliCommand;
@@ -129,7 +130,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     },
     update_download: downloadUpdate,
     update_install: async (onProgress) => {
-      if (!updateDownloaded) await downloadUpdate(onProgress);
+      await downloadUpdate(onProgress);
       onProgress({ kind: "installing" });
       // The real app closes here, and the installer starts the new version.
       return new Promise<void>(() => {});

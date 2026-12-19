@@ -1,28 +1,13 @@
-import {
-  Button,
-  Card,
-  Group,
-  LinkButton,
-  StatusLine,
-  Switch,
-  WordBreaks,
-  confirm,
-  overlayStyles,
-  toast,
-  type StatusTone,
-} from "@hatoba/ui";
+import { Button, Card, Group, LinkButton, StatusLine, Switch, toast, type StatusTone } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { useApp } from "@/app/store";
-import { useTabs } from "@/app/tabs";
-import { installsOnQuit, useUpdate } from "@/app/update";
+import { installsOnQuit, offerInstall, useUpdate, type Install } from "@/app/update";
 import { Markdown } from "@/features/ai/messages/Markdown";
-import { formatBytes, formatDate, useT, type MessageKey, type Params } from "@/i18n";
-import type { AppError, AvailableUpdate, PackageManager, UpdateProgress } from "@/ipc/types";
+import { formatDate, useT, type MessageKey, type Params } from "@/i18n";
+import type { AppError, AvailableUpdate, PackageManager } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
-import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
 import { REPO_URL, WEBSITE_URL, bugReportUrl } from "@/lib/github";
-import { useTransfers } from "@/session/transfers";
 import { Pane, SettingRow, usePrefs } from "./shared";
 import shared from "./shared.module.css";
 import s from "./AboutPane.module.css";
@@ -32,25 +17,9 @@ const SPONSOR_URL = "https://github.com/sponsors/scarletkc";
 const SCOOP_UPDATE = "scoop update hatoba";
 
 type T = (key: MessageKey, params?: Params) => string;
-type Install = UpdateProgress | { kind: "starting" };
 interface Status {
   tone: StatusTone;
   text: string;
-}
-
-function installText(t: T, install: Install): string {
-  if (install.kind === "installing") return t("settings.about.installing");
-  if (install.kind === "starting") return t("settings.about.downloadStarting");
-  const done = formatBytes(install.downloaded);
-  return install.total
-    ? t("settings.about.downloading", { done, total: formatBytes(install.total) })
-    : t("settings.about.downloadingSize", { done });
-}
-
-function installErrorKey(error: AppError): MessageKey {
-  if (error.code === "sync_offline") return "settings.about.offline";
-  if (error.code === "update_signature") return "err.update_signature";
-  return "settings.about.installFailed";
 }
 
 function updateStatus(
@@ -59,7 +28,6 @@ function updateStatus(
     checking,
     error,
     install,
-    installError,
     found,
     waits,
     checked,
@@ -67,7 +35,6 @@ function updateStatus(
     checking: boolean;
     error: AppError | null;
     install: Install | null;
-    installError: AppError | null;
     found: AvailableUpdate | null;
     waits: boolean;
     checked: boolean;
@@ -75,10 +42,10 @@ function updateStatus(
 ): Status | null {
   const busy = (text: string): Status => ({ tone: "progress", text });
   const failed = (text: string): Status => ({ tone: "error", text });
-  if (install) return busy(installText(t, install));
+  if (install)
+    return busy(t(install.kind === "installing" ? "settings.about.installing" : "settings.about.downloadStarting"));
   if (checking) return busy(t("settings.about.checking"));
   if (error) return failed(t(error.code === "sync_offline" ? "settings.about.offline" : "settings.about.failed"));
-  if (installError) return failed(t(installErrorKey(installError)));
   if (found)
     return {
       tone: "update",
@@ -94,42 +61,6 @@ function managerText(t: T, manager: PackageManager): string {
   return t("settings.about.manager.other");
 }
 
-function downloadPercent(install: Install): number | null {
-  if (install.kind === "installing") return 100;
-  if (install.kind !== "downloading" || !install.total) return null;
-  return Math.max(0, Math.min(100, Math.round((install.downloaded / install.total) * 100)));
-}
-
-export async function confirmInstall(t: T, target: AvailableUpdate) {
-  // One line per count, so that each picks its own plural form.
-  const sessions = useTabs.getState().tabs.filter((tab) => tab.status === "connected").length;
-  const transfers = useTransfers
-    .getState()
-    .items.filter((item) => item.state === "running" || item.state === "waiting").length;
-  const ok =
-    (sessions === 0 && transfers === 0) ||
-    (await confirm({
-      title: t("settings.about.install.title", { version: target.version }),
-      body: (
-        <>
-          {sessions > 0 && (
-            <span className={cx(s.consequence, overlayStyles.dialogText)}>
-              <WordBreaks>{t("settings.about.install.sessions", { n: sessions })}</WordBreaks>
-            </span>
-          )}
-          {transfers > 0 && (
-            <span className={cx(s.consequence, overlayStyles.dialogText)}>
-              <WordBreaks>{t("settings.about.install.transfers", { n: transfers })}</WordBreaks>
-            </span>
-          )}
-        </>
-      ),
-      confirmLabel: t("settings.about.install.confirm"),
-      icon: "arrow-circle-up",
-    }));
-  if (ok) await useUpdate.getState().installUpdate();
-}
-
 export function AboutPane() {
   const t = useT();
   const version = useApp((st) => st.info.version);
@@ -138,9 +69,9 @@ export function AboutPane() {
   const canInstallOnQuit = useApp((st) => st.info.installs_on_quit);
   const onQuit = useApp(installsOnQuit);
   const [prefs, setPrefs] = usePrefs();
-  const { checking, result, error, install, installError, waiting, check } = useUpdate();
+  const { checking, result, error, install, waiting, check } = useUpdate();
   const update = !checking && !error ? (result?.update ?? null) : null;
-  const waits = onQuit && update !== null && update.version === waiting;
+  const downloaded = update !== null && update.version === waiting;
 
   const copy = async (text: string) => {
     try {
@@ -151,17 +82,14 @@ export function AboutPane() {
     }
   };
 
-  const spinning = checking || install !== null;
   const status = updateStatus(t, {
     checking,
     error,
     install,
-    installError,
     found: update,
-    waits,
+    waits: downloaded && onQuit,
     checked: result !== null,
   });
-  const percent = install && downloadPercent(install);
 
   return (
     <Pane>
@@ -186,23 +114,7 @@ export function AboutPane() {
               <span className={shared.hintLines}>
                 {status && (
                   <span role="status">
-                    <StatusLine tone={status.tone} className={s.status}>
-                      {status.text}
-                    </StatusLine>
-                  </span>
-                )}
-                {install && (
-                  <span
-                    className={s.track}
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={percent ?? undefined}
-                  >
-                    <span
-                      className={percent === null ? `${s.fill} ${s.fillUnknown}` : s.fill}
-                      style={percent === null ? undefined : { transform: `translateX(${percent - 100}%)` }}
-                    />
+                    <StatusLine tone={status.tone}>{status.text}</StatusLine>
                   </span>
                 )}
                 {manager && <span>{managerText(t, manager)}</span>}
@@ -211,8 +123,8 @@ export function AboutPane() {
           }
         >
           {update && !manager && (
-            <Button variant="primary" disabled={install !== null} onClick={() => void confirmInstall(t, update)}>
-              {t(waits ? "settings.about.install.confirm" : "settings.about.install")}
+            <Button variant="primary" onClick={() => void offerInstall()}>
+              {t(downloaded ? "settings.about.install.confirm" : "settings.about.install")}
             </Button>
           )}
           {update && manager === "scoop" && (
@@ -220,7 +132,7 @@ export function AboutPane() {
               {t("settings.about.copyCommand")}
             </Button>
           )}
-          <Button disabled={spinning} onClick={() => void check()}>
+          <Button disabled={checking || install !== null} onClick={() => void check()}>
             {t("settings.about.check")}
           </Button>
         </SettingRow>

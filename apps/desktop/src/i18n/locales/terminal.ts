@@ -220,12 +220,14 @@ export default defineMessages({
     "sftp.edit.discardMine": "放弃我的修改",
     "sftp.edit.unsent.titleOne": "上传对“{name}”的修改？",
     "sftp.edit.unsent.title": "上传对 {n} 个文件的修改？",
-    "sftp.edit.unsent.body": "最近一次保存还没有上传到 {host}。",
-    "sftp.edit.unsent.offline": "最近一次保存还没有上传到 {host}，而这个会话已断开连接。重新连接后才能上传。",
-    "sftp.edit.unsent.locked": "最近一次保存还没有上传。Hatoba 锁定期间不会上传。",
-    "sftp.edit.unsent.quit": "最近一次保存还没有上传。上传或放弃修改后，Hatoba 会退出。",
+    "sftp.edit.unsent.body": "最近一次保存还没有上传到 {host}。放弃修改后，本地的临时副本也会删除，这些修改会丢失。",
+    "sftp.edit.unsent.offline":
+      "最近一次保存还没有上传到 {host}，而这个会话已断开连接，重新连接后才能上传。放弃修改后，本地的临时副本也会删除，这些修改会丢失。",
+    "sftp.edit.unsent.locked": "最近一次保存还没有上传。Hatoba 锁定期间不会上传。放弃修改后，本地也不会保留。",
+    "sftp.edit.unsent.closing": "最近一次保存还没有上传。放弃修改后，本地的临时副本也会删除，这些修改会丢失。",
     "sftp.edit.unsent.quitLockedTitle": "放弃修改并退出？",
-    "sftp.edit.unsent.quitLocked": "有 {n} 个正在编辑的文件，最近一次保存还没有上传。要上传，需要先解锁 Hatoba。",
+    "sftp.edit.unsent.quitLocked":
+      "有 {n} 个正在编辑的文件，最近一次保存还没有上传。要上传，需要先解锁 Hatoba。放弃修改后，本地的临时副本也会删除，这些修改会丢失。",
     "sftp.edit.upload": "上传",
     "sftp.edit.discard": "放弃修改",
   },
@@ -459,21 +461,27 @@ export default defineMessages({
     "sftp.edit.discardMine": "Discard My Changes",
     "sftp.edit.unsent.titleOne": "Upload the changes to “{name}”?",
     "sftp.edit.unsent.title": "Upload the changes to {n} files?",
-    "sftp.edit.unsent.body": "Their last saves haven’t uploaded to {host} yet.",
-    "sftp.edit.unsent.body_one": "Its last save hasn’t uploaded to {host} yet.",
+    "sftp.edit.unsent.body":
+      "Their last saves haven’t uploaded to {host} yet. Discarding also deletes the temporary local copies, so the changes are lost.",
+    "sftp.edit.unsent.body_one":
+      "Its last save hasn’t uploaded to {host} yet. Discarding also deletes the temporary local copy, so the changes are lost.",
     "sftp.edit.unsent.offline":
-      "Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them.",
+      "Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. Discarding also deletes the temporary local copies, so the changes are lost.",
     "sftp.edit.unsent.offline_one":
-      "Its last save hasn’t uploaded to {host}, and the session isn’t connected. Reconnect to upload it.",
-    "sftp.edit.unsent.locked": "Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked.",
-    "sftp.edit.unsent.locked_one": "Its last save hasn’t uploaded yet. Nothing uploads while Hatoba is locked.",
-    "sftp.edit.unsent.quit": "Their last saves haven’t uploaded yet. Hatoba quits once they’re uploaded or discarded.",
-    "sftp.edit.unsent.quit_one": "Its last save hasn’t uploaded yet. Hatoba quits once it’s uploaded or discarded.",
+      "Its last save hasn’t uploaded to {host}, and the session isn’t connected. Reconnect to upload it. Discarding also deletes the temporary local copy, so the changes are lost.",
+    "sftp.edit.unsent.locked":
+      "Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either.",
+    "sftp.edit.unsent.locked_one":
+      "Its last save hasn’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either.",
+    "sftp.edit.unsent.closing":
+      "Their last saves haven’t uploaded yet. Discarding also deletes the temporary local copies, so the changes are lost.",
+    "sftp.edit.unsent.closing_one":
+      "Its last save hasn’t uploaded yet. Discarding also deletes the temporary local copy, so the changes are lost.",
     "sftp.edit.unsent.quitLockedTitle": "Discard changes and quit?",
     "sftp.edit.unsent.quitLocked":
-      "{n} files being edited have saves that haven’t uploaded. Uploading them needs Hatoba unlocked.",
+      "{n} files being edited have saves that haven’t uploaded. Uploading them needs Hatoba unlocked. Discarding also deletes the temporary local copies, so the changes are lost.",
     "sftp.edit.unsent.quitLocked_one":
-      "A file being edited has a save that hasn’t uploaded. Uploading it needs Hatoba unlocked.",
+      "A file being edited has a save that hasn’t uploaded. Uploading it needs Hatoba unlocked. Discarding also deletes the temporary local copy, so the changes are lost.",
     "sftp.edit.upload": "Upload",
     "sftp.edit.discard": "Discard Changes",
   },
@@ -701,16 +709,17 @@ export default defineMessages({
     "sftp.edit.discardMine": "自分の変更を破棄",
     "sftp.edit.unsent.titleOne": "「{name}」の変更をアップロードしますか？",
     "sftp.edit.unsent.title": "{n} 個のファイルの変更をアップロードしますか？",
-    "sftp.edit.unsent.body": "最後の保存が {host} にまだアップロードされていません。",
+    "sftp.edit.unsent.body":
+      "最後の保存が {host} にまだアップロードされていません。破棄すると、ローカルの一時コピーも削除され、変更は失われます。",
     "sftp.edit.unsent.offline":
-      "最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。",
+      "最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。破棄すると、ローカルの一時コピーも削除され、変更は失われます。",
     "sftp.edit.unsent.locked":
-      "最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。",
-    "sftp.edit.unsent.quit":
-      "最後の保存はまだアップロードされていません。アップロードするか破棄すると、Hatoba は終了します。",
+      "最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。破棄した変更は、ローカルにも残りません。",
+    "sftp.edit.unsent.closing":
+      "最後の保存はまだアップロードされていません。破棄すると、ローカルの一時コピーも削除され、変更は失われます。",
     "sftp.edit.unsent.quitLockedTitle": "変更を破棄して終了しますか？",
     "sftp.edit.unsent.quitLocked":
-      "編集中の {n} 個のファイルに、まだアップロードされていない保存があります。アップロードするには Hatoba のロックを解除してください。",
+      "編集中の {n} 個のファイルに、まだアップロードされていない保存があります。アップロードするには Hatoba のロックを解除してください。破棄すると、ローカルの一時コピーも削除され、変更は失われます。",
     "sftp.edit.upload": "アップロード",
     "sftp.edit.discard": "変更を破棄",
   },
@@ -933,12 +942,14 @@ export default defineMessages({
     "sftp.edit.discardMine": "放棄我的修改",
     "sftp.edit.unsent.titleOne": "上傳對「{name}」的修改？",
     "sftp.edit.unsent.title": "上傳對 {n} 個檔案的修改？",
-    "sftp.edit.unsent.body": "最近一次儲存還沒有上傳到 {host}。",
-    "sftp.edit.unsent.offline": "最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線。重新連線後才能上傳。",
-    "sftp.edit.unsent.locked": "最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。",
-    "sftp.edit.unsent.quit": "最近一次儲存還沒有上傳。上傳或放棄修改後，Hatoba 會結束。",
+    "sftp.edit.unsent.body": "最近一次儲存還沒有上傳到 {host}。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。",
+    "sftp.edit.unsent.offline":
+      "最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線，重新連線後才能上傳。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。",
+    "sftp.edit.unsent.locked": "最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。放棄修改後，本機也不會保留。",
+    "sftp.edit.unsent.closing": "最近一次儲存還沒有上傳。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。",
     "sftp.edit.unsent.quitLockedTitle": "放棄修改並結束？",
-    "sftp.edit.unsent.quitLocked": "有 {n} 個正在編輯的檔案，最近一次儲存還沒有上傳。要上傳，需要先解鎖 Hatoba。",
+    "sftp.edit.unsent.quitLocked":
+      "有 {n} 個正在編輯的檔案，最近一次儲存還沒有上傳。要上傳，需要先解鎖 Hatoba。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。",
     "sftp.edit.upload": "上傳",
     "sftp.edit.discard": "放棄修改",
   },
