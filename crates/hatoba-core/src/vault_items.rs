@@ -124,7 +124,7 @@ impl ItemMap {
 
     fn index_add(&mut self, id: &str, item: &Item) {
         match item {
-            Item::Host(_) | Item::TelnetHost(_) => self.host_count += 1,
+            Item::Host(_) | Item::TelnetHost(_) | Item::SerialHost(_) => self.host_count += 1,
             Item::Key(_) => self.key_count += 1,
             Item::Group(_) => self.group_count += 1,
             Item::AiMessage(m) => {
@@ -139,7 +139,7 @@ impl ItemMap {
 
     fn index_remove(&mut self, id: &str, item: &Item) {
         match item {
-            Item::Host(_) | Item::TelnetHost(_) => {
+            Item::Host(_) | Item::TelnetHost(_) | Item::SerialHost(_) => {
                 self.host_count = self.host_count.saturating_sub(1);
             }
             Item::Key(_) => self.key_count = self.key_count.saturating_sub(1),

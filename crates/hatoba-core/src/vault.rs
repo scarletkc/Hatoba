@@ -15,8 +15,8 @@ use zeroize::{Zeroize, Zeroizing};
 use crate::crypto::{self, Aad, Key32, seal};
 use crate::error::{Error, Result};
 use crate::model::{
-    Group, Host, Item, KnownHost, PortForward, Proxy, RightClick, SETTINGS_ID, Settings, SshKey,
-    TelnetHost,
+    Group, Host, Item, KnownHost, PortForward, Proxy, RightClick, SETTINGS_ID, SerialHost,
+    Settings, SshKey, TelnetHost,
 };
 use crate::store::{ItemRow, Store, StoreOps};
 use crate::vault_items::ItemMap;
@@ -193,7 +193,7 @@ impl Vault {
             .flat_map(|u| u.items.iter().map(|(id, item)| (id.as_str(), item)))
     }
 
-    /// Counts of `(hosts + telnet hosts, keys, groups)` while unlocked, in O(1).
+    /// Counts of `(hosts of every kind, keys, groups)` while unlocked, in O(1).
     #[must_use]
     pub fn item_counts(&self) -> Option<(usize, usize, usize)> {
         self.unlocked.as_ref().map(|u| u.items.counts())
@@ -274,6 +274,11 @@ impl Vault {
     #[must_use]
     pub fn telnet_hosts(&self) -> Vec<(String, TelnetHost)> {
         self.collect(Item::as_telnet_host)
+    }
+
+    #[must_use]
+    pub fn serial_hosts(&self) -> Vec<(String, SerialHost)> {
+        self.collect(Item::as_serial_host)
     }
 
     #[must_use]

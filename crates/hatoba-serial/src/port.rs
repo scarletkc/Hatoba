@@ -146,11 +146,7 @@ fn classify(error: &tokio_serial::Error, path: &str) -> SerialError {
 
 /// Windows refuses a port in use as it refuses a missing permission, and its first attempt
 /// reports a missing port the same way too, so there the list of ports tells them apart.
-fn kind_of(
-    kind: ErrorKind,
-    windows: bool,
-    listed: impl FnOnce() -> bool,
-) -> Option<SerialError> {
+fn kind_of(kind: ErrorKind, windows: bool, listed: impl FnOnce() -> bool) -> Option<SerialError> {
     use std::io::ErrorKind as Io;
     match kind {
         ErrorKind::Io(Io::NotFound) => Some(SerialError::NotFound),
@@ -200,7 +196,10 @@ mod tests {
             without_path("USB-SERIAL CH340 (COM3)", "COM3"),
             "USB-SERIAL CH340"
         );
-        assert_eq!(without_path("FT232R USB UART", "/dev/ttyUSB0"), "FT232R USB UART");
+        assert_eq!(
+            without_path("FT232R USB UART", "/dev/ttyUSB0"),
+            "FT232R USB UART"
+        );
         assert!(is_dial_in("/dev/tty.usbserial-1420"));
         assert!(!is_dial_in("/dev/cu.usbserial-1420"));
         assert!(!is_dial_in("/dev/ttyUSB0"));

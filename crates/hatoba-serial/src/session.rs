@@ -418,11 +418,8 @@ mod tests {
     async fn the_port_closes_while_the_terminal_is_behind() {
         let mut rig = rig(64 * 1024, true);
         let mut sent = 0;
-        while let Ok(written) = tokio::time::timeout(
-            Duration::from_millis(50),
-            rig.device.write(&[b'a'; 1024]),
-        )
-        .await
+        while let Ok(written) =
+            tokio::time::timeout(Duration::from_millis(50), rig.device.write(&[b'a'; 1024])).await
         {
             sent += written.unwrap();
         }
