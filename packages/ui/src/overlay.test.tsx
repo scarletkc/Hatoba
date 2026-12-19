@@ -1,4 +1,4 @@
-import { act, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
+import { act, Fragment, StrictMode, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -80,6 +80,107 @@ describe("Modal", () => {
     observer.disconnect();
     expect(moved).toEqual([]);
     expect(document.activeElement?.textContent).toBe("Upload");
+  });
+
+  it.each([
+    ["", Fragment],
+    [" in development mode", StrictMode],
+  ])("honors autoFocus when the lock screen, which appears with it, takes the focus%s", (_, Mode) => {
+    function LockScreen() {
+      const field = useRef<HTMLInputElement>(null);
+      useEffect(() => field.current?.focus(), []);
+      return <input ref={field} />;
+    }
+    let lock = () => {};
+    function App() {
+      const [locked, setLocked] = useState(false);
+      lock = () => setLocked(true);
+      return (
+        <>
+          {locked && <LockScreen />}
+          {locked && (
+            <Modal whileLocked>
+              <button type="button">Discard</button>
+              <button type="button" autoFocus>
+                Cancel
+              </button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+    render(
+      <Mode>
+        <App />
+      </Mode>,
+    );
+    act(lock);
+    expect(document.activeElement?.textContent).toBe("Cancel");
+  });
+
+  /** The page opens a lower modal, which opens an upper one. */
+  function openTwo() {
+    let set: (open: { lower: boolean; upper: boolean }) => void = () => {};
+    function App() {
+      const [open, setOpen] = useState({ lower: false, upper: false });
+      set = (next) => act(() => setOpen(next));
+      return (
+        <>
+          <button type="button" id="page">
+            Page
+          </button>
+          {open.lower && (
+            <Modal>
+              <button type="button">Lower</button>
+            </Modal>
+          )}
+          {open.upper && (
+            <Modal>
+              <button type="button">Upper</button>
+            </Modal>
+          )}
+        </>
+      );
+    }
+    render(<App />);
+    // Without a focus, the active element is the body, whose text is the page's.
+    const focused = () => document.activeElement?.closest("button")?.textContent;
+    document.getElementById("page")!.focus();
+    set({ lower: true, upper: false });
+    set({ lower: true, upper: true });
+    expect(focused()).toBe("Upper");
+    return { set, focused };
+  }
+
+  it("leaves the focus with a dialog above it, which then gives it back to the page", () => {
+    const { set, focused } = openTwo();
+    set({ lower: false, upper: true });
+    expect(focused()).toBe("Upper");
+    set({ lower: false, upper: false });
+    expect(focused()).toBe("Page");
+  });
+
+  it("gives the focus back to the page as it closes together with a dialog above it", () => {
+    const { set, focused } = openTwo();
+    set({ lower: false, upper: false });
+    expect(focused()).toBe("Page");
+  });
+
+  it("gives the focus back to the page through a dialog above it, also when it closes as the app locks", () => {
+    const { set, focused } = openTwo();
+    act(() => setOverlaysLocked(true));
+    set({ lower: false, upper: true });
+    act(() => setOverlaysLocked(false));
+    set({ lower: false, upper: false });
+    expect(focused()).toBe("Page");
+  });
+
+  it("keeps the focus from the page while it is open, also after the lock screen hid it", () => {
+    const { set, focused } = openTwo();
+    act(() => setOverlaysLocked(true));
+    act(() => setOverlaysLocked(false));
+    set({ lower: true, upper: false });
+    expect(focused()).not.toBe("Page");
   });
 
   it("goes around at its ends when Tab leaves it, and to its start when the focus comes from behind it", () => {
@@ -171,6 +272,12 @@ describe("Modal", () => {
 });
 
 describe("Dialog", () => {
+  it("is named by its title", () => {
+    render(<Dialog title="Delete 2 items?" actions={null} />);
+    const id = document.querySelector("[role='alertdialog']")!.getAttribute("aria-labelledby")!;
+    expect(document.getElementById(id)?.textContent).toBe("Delete 2 items?");
+  });
+
   it("offers a line break only between CJK words, and keeps the text whole", () => {
     const title = "永久删除所选项目？";
     const body = "这些项目及所选文件夹中的所有内容会从服务器上永久删除，无法撤销。";

@@ -49,9 +49,10 @@ const WAITING_PACKAGE: &str = "package";
 /// upgrade can say so. It is no secret, and a fresh install writes it before its vault exists, so
 /// the vault doesn't hold it.
 const SEEN_VERSION: &str = "seen-version";
-/// The version whose install on quit was started last, beside the seen version. Once an installer
-/// runs, Hatoba has exited and can't learn how it ended, so the next launch compares this with its
-/// own version. The folder of the waiting update can't hold it: a check may empty that first.
+/// The version whose install was started last, beside the seen version. Once an installer runs,
+/// Hatoba has exited and can't learn how it ended, and the installer shows no window that could
+/// say so. The next launch compares this with its own version. The folder of the waiting update
+/// can't hold it: a check may empty that first.
 const INSTALLING_VERSION: &str = "installing-version";
 
 #[derive(Default)]
@@ -173,7 +174,9 @@ async fn check_with<R: Runtime>(
     Ok(check)
 }
 
-pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
+/// The update a check found, for a download or an install. Only one of them runs at a time, until
+/// the guard drops.
+fn claim<'a>(app: &AppHandle, updates: &'a Updates) -> AppResult<(Update, Busy<'a>)> {
     if package_manager(app).is_some() {
         // The installer would put a second copy beside the package manager's, or overwrite its
         // files.
@@ -181,9 +184,12 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
             "a package manager installed Hatoba and updates it",
         ));
     }
+    Ok((updates.to_install()?, Busy::start(&updates.busy)?))
+}
+
+pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
     let state = app.state::<AppState>();
-    let update = state.updates.to_install()?;
-    let _busy = Busy::start(&state.updates.busy)?;
+    let (update, _busy) = claim(app, &state.updates)?;
     let bytes = match waiting_package(waiting_dir(app)?, update.clone()).await? {
         Some(bytes) => bytes,
         None => {
@@ -196,12 +202,15 @@ pub async fn install(app: &AppHandle, progress: &Channel<UpdateProgress>) -> App
     let _ = progress.send(UpdateProgress::Installing);
     tracing::info!("installing Hatoba {}", update.version);
     let data_dir = data_dir(app)?;
+    note_install(&data_dir, &update.version);
     crate::launch::mark_restart(&data_dir, true);
     let installed = tauri::async_runtime::spawn_blocking(move || update.install(bytes))
         .await
         .map_err(|e| AppError::internal(format!("the installer task failed: {e}")))
         .and_then(|done| done.map_err(classify));
     if installed.is_err() {
+        // The window is still open and says so.
+        forget_install(&data_dir);
         crate::launch::mark_restart(&data_dir, false);
     }
     installed?;
@@ -248,17 +257,10 @@ fn writable(path: &Path) -> bool {
     unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
 }
 
-/// Downloads the update a check found, to install it when the user quits.
-pub async fn download_for_quit(
-    app: &AppHandle,
-    progress: &Channel<UpdateProgress>,
-) -> AppResult<()> {
-    if !installs_on_quit(app) {
-        return Err(AppError::internal("this copy can't install on quit"));
-    }
+/// Downloads the update a check found and keeps it, to install it when the user asks or quits.
+pub async fn download_ahead(app: &AppHandle, progress: &Channel<UpdateProgress>) -> AppResult<()> {
     let state = app.state::<AppState>();
-    let update = state.updates.to_install()?;
-    let _busy = Busy::start(&state.updates.busy)?;
+    let (update, _busy) = claim(app, &state.updates)?;
     let dir = waiting_dir(app)?;
     if waiting_package(dir.clone(), update.clone())
         .await?
@@ -328,8 +330,6 @@ fn quit_updater<R: Runtime>(app: &AppHandle<R>) -> AppResult<Updater> {
     app.updater_builder()
         .on_before_exit(move || handle.cleanup_before_exit())
         .restart_after_install(false)
-        // The install mode in tauri.conf.json shows the installer's progress.
-        .installer_arg("/S")
         .build()
         .map_err(classify)
 }
@@ -429,14 +429,17 @@ fn note_install(dir: &Path, version: &str) {
     }
 }
 
-/// The version that was to install on quit, when `current` is still older. The record goes either
-/// way, and the next try writes it again.
-fn take_failed_in(dir: &Path, current: &str) -> Option<String> {
-    let record = dir.join(INSTALLING_VERSION);
-    let target = std::fs::read_to_string(&record).ok()?;
-    if let Err(e) = std::fs::remove_file(&record) {
+fn forget_install(dir: &Path) {
+    if let Err(e) = std::fs::remove_file(dir.join(INSTALLING_VERSION)) {
         tracing::warn!("the version that was to install was not cleared: {e}");
     }
+}
+
+/// The version that was to install, when `current` is still older. The record goes either way, and
+/// the next try writes it again.
+fn take_failed_in(dir: &Path, current: &str) -> Option<String> {
+    let target = std::fs::read_to_string(dir.join(INSTALLING_VERSION)).ok()?;
+    forget_install(dir);
     (Version::parse(&target)? > Version::parse(current)?).then_some(target)
 }
 
@@ -708,7 +711,7 @@ mod tests {
                 "endpoints": [endpoint],
                 "requireSignedVersion": true,
                 "dangerousInsecureTransportProtocol": true,
-                "windows": { "installMode": "passive" },
+                "windows": { "installMode": "quiet" },
             }),
         );
         tauri::test::mock_builder()
@@ -1244,7 +1247,7 @@ mod tests {
     }
 
     #[test]
-    fn reports_an_install_on_quit_that_left_an_older_version() {
+    fn reports_an_install_that_left_an_older_version() {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         let take = |target: &str, current: &str| {
@@ -1264,5 +1267,10 @@ mod tests {
         assert_eq!(take_failed_in(dir, "0.9.1"), None);
         assert_eq!(take("0.10.0", "0.11.0"), None);
         assert_eq!(take("", "0.9.1"), None);
+
+        // Failed while Hatoba was still open, which said so.
+        note_install(dir, "0.10.0");
+        forget_install(dir);
+        assert_eq!(take_failed_in(dir, "0.9.1"), None);
     }
 }

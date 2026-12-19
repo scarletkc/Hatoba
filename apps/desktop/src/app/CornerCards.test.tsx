@@ -7,7 +7,7 @@ const backend = vi.hoisted(() => ({
   asked: 0,
   answer: null as (() => Promise<UpgradeNotice | null>) | null,
   failed: null as (() => Promise<string | null>) | null,
-  retries: 0,
+  retries: [] as string[],
   opened: [] as string[],
 }));
 
@@ -28,7 +28,7 @@ vi.mock("@/lib/external", () => ({
   openExternal: async (url: string) => void backend.opened.push(url),
 }));
 
-vi.mock("./update", () => ({ retryInstall: async () => void backend.retries++ }));
+vi.mock("./update", () => ({ offerInstall: async (version: string) => void backend.retries.push(version) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -64,7 +64,7 @@ beforeEach(async () => {
   (await import("@/i18n")).setLocale("en");
   backend.asked = 0;
   backend.failed = async () => null;
-  backend.retries = 0;
+  backend.retries = [];
   backend.opened = [];
 });
 
@@ -123,8 +123,8 @@ describe("CornerCards", () => {
     expect(title(page)).toBe("Couldn’t update to v0.11.0");
     expect(page.querySelector("[role=status]")!.textContent).toBe("Couldn’t update to v0.11.0");
     expect(page.querySelectorAll("section")).toHaveLength(1);
-    await press(page, "Install and Restart");
-    expect(backend.retries).toBe(1);
+    await press(page, "Restart and Update");
+    expect(backend.retries).toEqual(["0.11.0"]);
     expect(title(page)).toBe("Hatoba updated to v0.10.0");
   });
 
@@ -133,7 +133,7 @@ describe("CornerCards", () => {
     backend.failed = async () => "0.11.0";
     const page = await show();
     await press(page, "Close");
-    expect(backend.retries).toBe(0);
+    expect(backend.retries).toEqual([]);
     expect(title(page)).toBe("Enjoying Hatoba?");
   });
 

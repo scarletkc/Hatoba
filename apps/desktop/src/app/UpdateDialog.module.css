@@ -1,0 +1,62 @@
+.progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: 14px;
+}
+
+/* The download's numbers keep their width as they count. */
+.status {
+  font-variant-numeric: tabular-nums;
+}
+
+.track {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-mark);
+  background: var(--fill2);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.track:focus-visible {
+  outline: none;
+}
+
+.fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-mark);
+  background: var(--accent);
+  transition: transform var(--motion-base) var(--ease-out);
+}
+
+/* The size is not known yet: a 30%-wide segment slides across the track (333.333% of its own width = 100% of track). */
+.fillUnknown {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30%;
+  transition: none;
+  animation: slide 1.2s ease-in-out infinite;
+}
+
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(333.333%);
+  }
+}
+
+.consequence {
+  display: block;
+}
+
+.consequence + .consequence {
+  margin-top: 6px;
+}

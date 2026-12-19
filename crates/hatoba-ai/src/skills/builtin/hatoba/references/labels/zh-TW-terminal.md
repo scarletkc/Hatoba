@@ -238,9 +238,9 @@ The labels that these files name in English, as the interface shows them in Trad
 | Upload the changes to “{name}”? | 上傳對「{name}」的修改？ |
 | Upload | 上傳 |
 | Discard Changes | 放棄修改 |
-| Their last saves haven’t uploaded to {host} yet. | 最近一次儲存還沒有上傳到 {host}。 |
-| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. | 最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線。重新連線後才能上傳。 |
-| Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. | 最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。 |
+| Their last saves haven’t uploaded to {host} yet. Discarding also deletes the temporary local copies, so the changes are lost. | 最近一次儲存還沒有上傳到 {host}。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。 |
+| Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. Discarding also deletes the temporary local copies, so the changes are lost. | 最近一次儲存還沒有上傳到 {host}，而這個工作階段已中斷連線，重新連線後才能上傳。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。 |
+| Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either. | 最近一次儲存還沒有上傳。Hatoba 鎖定期間不會上傳。放棄修改後，本機也不會保留。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 無法在編輯器中開啟「{name}」。可以在設定 → 終端機中選擇編輯器。 |
 | {n} files didn’t upload. | {n} 個檔案沒有上傳。 |
 

@@ -81,7 +81,7 @@ describe("GeneralPane skill row", () => {
     await until(() => host.textContent?.includes("npx skills add scarletkc/Hatoba --skill hatoba-cli -g"));
     expect(host.textContent).not.toContain("npx skills update hatoba-cli -g");
     expect(host.textContent).not.toContain(t("settings.cliAccess.skill.outdated"));
-    expect(host.querySelector(".ph-arrow-circle-up")).toBeNull();
+    expect(host.querySelector(".ph-arrow-circle-down")).toBeNull();
     const copyButton = Array.from(host.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === t("settings.about.copyCommand"),
     );
@@ -103,7 +103,7 @@ describe("GeneralPane skill row", () => {
     expect(host.textContent).toContain(t("settings.cliAccess.skill.outdated"));
     expect(host.textContent).toContain("npx skills update hatoba-cli -g");
     expect(host.textContent).not.toContain("npx skills add scarletkc/Hatoba --skill hatoba-cli -g");
-    expect(host.querySelector(".ph-arrow-circle-up")).not.toBeNull();
+    expect(host.querySelector(".ph-arrow-circle-down")).not.toBeNull();
 
     const copyButton = Array.from(host.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === t("settings.about.copyCommand"),

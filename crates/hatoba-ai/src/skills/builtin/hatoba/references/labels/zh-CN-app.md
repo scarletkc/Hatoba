@@ -355,6 +355,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Help | 帮助 |
 | Check for Updates | 检查更新 |
 | Update to v{version} | 更新到 v{version} |
+| Restart and Update to v{version} | 重启并更新到 v{version} |
 | Report a Problem | 反馈问题 |
 | About Hatoba | 关于 Hatoba |
 | Window | 窗口 |

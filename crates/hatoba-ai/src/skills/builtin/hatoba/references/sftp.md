@@ -56,15 +56,15 @@ Other messages:
 - **How the file is written**: through a temporary `.part` file next to it that replaces it when complete, so a dropped connection never leaves a half-written file. The new file keeps the owner, group and permissions the file has on the server, so a script keeps its execute bit and a file a service reads through its group stays readable; a `chmod` made on the server while editing stays too. When the `.part` file cannot be made that way (the folder isn't writable, or the file belongs to another user and the login user isn't root), the save is written into the file itself, which keeps its owner and permissions; a connection dropped during that write leaves the file partly written until the next upload, which writes it again. Editing a symlink writes the file it points to, so the link stays a link. A file the login user cannot write shows the server's error (such as "Permission denied"); to edit it, use `sudo` with an editor in the terminal.
 - **While the session is disconnected**, saves wait and upload once it reconnects, as does a save whose upload failed while the connection was dropping.
 - **Locking Hatoba pauses editing**: nothing uploads while it is locked, and the editor keeps the file open. After the unlock, a file whose last save did not upload, such as one saved behind the lock screen, asks "Upload the changes to “name”?": **Upload**, or **Discard Changes**, which downloads the server's file into the copy again (or stops editing while the session is disconnected). Editing goes on either way.
-- **Editing ends** with **Stop Editing**, closing the session, or quitting Hatoba, and the copy is deleted then. A file whose last save did not upload asks first: **Upload** or **Discard Changes**, or **Cancel** to keep editing. Quitting while Hatoba is locked asks "Discard changes and quit?" without naming the files, since uploading needs the unlock. On macOS, Quit in the Dock icon's menu and logging out don't ask, so the save is lost. Copies left behind by a crash are deleted at the next start.
+- **Editing ends** with **Stop Editing**, closing the session, quitting Hatoba or installing an update, and the copy is deleted then. A file whose last save did not upload asks first: **Upload**, **Discard Changes** (the save is lost, since the copy goes too), or **Cancel** to keep editing. Quitting while Hatoba is locked asks "Discard changes and quit?" without naming the files, since uploading needs the unlock. Logging out of the computer or shutting it down doesn't ask, and neither does Quit in the Dock icon's menu on macOS, so the save is lost. Copies left behind by a crash are deleted at the next start.
 
 Other labels: **Edit**, **Editing**, **Upload**, **Discard Changes**.
 
 Other messages:
 
-- "Its last save hasn’t uploaded to … yet."
-- "Its last save hasn’t uploaded to …, and the session isn’t connected. Reconnect to upload it."
-- "Its last save hadn’t uploaded when Hatoba locked."
+- "Its last save hasn’t uploaded to … yet. Discarding also deletes the temporary local copy, so the changes are lost."
+- "Its last save hasn’t uploaded to …, and the session isn’t connected. Reconnect to upload it. Discarding also deletes the temporary local copy, so the changes are lost."
+- "Its last save hasn’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either." (after the unlock)
 - "Couldn’t open “name” in an editor. You can choose one in Settings → Terminal." (no editor started: check the program chosen in Settings, or choose one)
 - "The file didn’t upload." / "… files didn’t upload." (closing the session or stopping the edit found an upload that failed; the session stays open)
 

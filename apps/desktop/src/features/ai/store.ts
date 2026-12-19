@@ -11,7 +11,7 @@ import type {
 } from "@/ipc/types";
 import type { Attachment, DiagnosticsAttachment, SelectionAttachment, SelectionState } from "@/lib/ai/attachments";
 import type { EffortPick } from "@/lib/ai/effort";
-import type { SideQuestion } from "./side";
+import { sideRunning, type SideQuestion } from "./side";
 import { approvalOf, type TurnOutcome, type TurnState } from "./turn";
 
 export const HOME_SLOT = "home";
@@ -294,6 +294,13 @@ export function slotActivity(slot: Slot | undefined): Activity {
   if (!slot) return "idle";
   if (approvalOf(slot.turn)) return "waiting";
   return slot.turn || slot.remoteRunning ? "running" : "idle";
+}
+
+/** Whether closing Hatoba would cut off a turn, one that waits for an approval too, a compaction or a side question. */
+export function assistantUnfinished(): boolean {
+  return Object.values(useAi.getState().slots).some(
+    (s) => s.compacting || sideRunning(s.side) || slotActivity(s) !== "idle",
+  );
 }
 
 export function tabActivity(st: Pick<AiState, "slots" | "background">, tabId: string): Activity {

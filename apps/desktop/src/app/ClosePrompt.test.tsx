@@ -33,6 +33,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
         if (event === "tray://update") backend.trayUpdate = null;
       };
     },
+    update_download: async () => void backend.calls.push("download"),
     update_install: () => {
       backend.calls.push("install");
       return new Promise(() => {});
@@ -61,7 +62,7 @@ beforeEach(() => {
   app.phase = "unlocked";
   app.info.package_manager = null;
   app.saved = [];
-  useUpdate.setState({ result: null, install: null, checking: false });
+  useUpdate.setState({ result: null, install: null, asked: null, checking: false, waiting: null });
 });
 afterEach(() => {
   act(() => unmount?.());
@@ -163,24 +164,23 @@ describe("useTrayMenu", () => {
     ]);
   });
 
-  it("offers a newer release, except while it installs", async () => {
+  it("offers a newer release", async () => {
     await render(<Menu />);
     await act(async () => useUpdate.setState({ result: found("0.2.0") }));
     expect(backend.menus.at(-1)).toMatchObject({ update: "Update to v0.2.0", can_update: true });
-    await act(async () => useUpdate.setState({ install: { kind: "installing" } }));
-    expect(backend.menus.at(-1)).toMatchObject({ update: "Update to v0.2.0", can_update: false });
-    await act(async () => useUpdate.setState({ result: found("0.2.0"), install: null }));
+    await act(async () => useUpdate.setState({ waiting: "0.2.0" }));
+    expect(backend.menus.at(-1)).toMatchObject({ update: "Restart and Update to v0.2.0" });
     await act(async () => useUpdate.setState({ result: { current_version: "0.2.0", update: null } }));
     expect(backend.menus.at(-1)).toMatchObject({ update: null });
   });
 
-  it("opens Settings → About and installs when the update item is clicked", async () => {
+  it("installs when the update item is clicked", async () => {
     useUpdate.setState({ result: found("0.2.0") });
     await render(<Menu />);
     await act(async () => backend.trayUpdate!());
-    // The confirmation's code loads with the settings window, which can outlast the wait on a busy machine.
-    await import("@/features/settings/AboutPane");
-    await vi.waitFor(() => expect(backend.calls).toEqual(["settings:true:about", "install"]));
+    // The confirmation's code loads with the workspace, which can outlast the wait on a busy machine.
+    await import("./UpdateDialog");
+    await vi.waitFor(() => expect(backend.calls).toEqual(["download", "install"]));
   });
 
   it("only opens Settings → About when a package manager installed Hatoba", async () => {
@@ -189,8 +189,6 @@ describe("useTrayMenu", () => {
     await render(<Menu />);
     expect(backend.menus.at(-1)).toMatchObject({ update: "Update to v0.2.0", can_update: true });
     await act(async () => backend.trayUpdate!());
-    await import("@/features/settings/AboutPane");
-    await act(async () => {});
     expect(backend.calls).toEqual(["settings:true:about"]);
   });
 

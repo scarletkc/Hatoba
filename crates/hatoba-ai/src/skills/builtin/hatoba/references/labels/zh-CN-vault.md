@@ -225,7 +225,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | Software Update | 软件更新 |
 | Check for Updates | 检查更新 |
 | Download and Install | 下载并安装 |
-| Install and Restart | 安装并重启 |
+| Restart and Update | 重启并更新 |
+| Updating to v{version} | 正在更新到 v{version} |
+| Cancel | 取消 |
+| Retry | 重试 |
 | View on GitHub | 在 GitHub 上查看 |
 | Automatically check for updates | 自动检查更新 |
 | Automatically install updates | 自动安装更新 |
@@ -236,13 +239,13 @@ The labels that these files name in English, as the interface shows them in Simp
 | Source Code | 源代码 |
 | MIT License | MIT 许可证 |
 | Report a Problem | 反馈问题 |
-| Settings (update available) | 设置（有新版本） |
 | Enjoying Hatoba? | 喜欢 Hatoba 吗？ |
 | Star | 点 Star |
 | Update to v{version} | 更新到 v{version} |
+| Restart and Update to v{version} | 重启并更新到 v{version} |
 | Menu | 菜单 |
 | Help | 帮助 |
-| Hatoba v{version} is available. | 新版本 v{version} 可供下载。 |
+| Hatoba v{version} is available. | 新版本 v{version} 已发布。 |
 | v{version} installs when you quit Hatoba. | v{version} 将在退出 Hatoba 时安装。 |
 | Hatoba updated to v{version} | Hatoba 已更新到 v{version} |
 | What’s New | 更新内容 |
@@ -307,8 +310,10 @@ The labels that these files name in English, as the interface shows them in Simp
 | Couldn’t check for updates. Try again later. | 检查更新失败，请稍后再试。 |
 | Couldn’t install the update. Try again later. | 无法安装更新，请稍后再试。 |
 | The downloaded update isn’t signed by Hatoba, so it wasn’t installed. | 下载的更新没有 Hatoba 的有效签名，已拒绝安装。 |
+| Couldn’t update to v{version} | 未能更新到 v{version} |
 | Check for Updates | 检查更新 |
-| Download and Install | 下载并安装 |
+| Restart and Update | 重启并更新 |
+| Retry | 重试 |
 | View on GitHub | 在 GitHub 上查看 |
 
 ### Still not solved

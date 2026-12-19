@@ -2,7 +2,15 @@ import { Button, Dialog, FooterSpacer } from "@hatoba/ui";
 import { useTabs } from "@/app/tabs";
 import { useT } from "@/i18n";
 import type { RemoteEditView } from "@/ipc/types";
-import { discardEdit, settleHeld, uploadEdit, useEdits, useUnsentAsk, type UnsentChoice } from "@/session/edits";
+import {
+  discardEdit,
+  settleHeld,
+  uploadEdit,
+  useEdits,
+  useUnsentAsk,
+  type Closing,
+  type UnsentChoice,
+} from "@/session/edits";
 import s from "./EditDialogs.module.css";
 
 /**
@@ -14,10 +22,23 @@ export function EditDialogs({ locked }: { locked: boolean }) {
   const deferred = useEdits((st) => st.deferred);
   const ask = useUnsentAsk((st) => st.pending);
   if (locked)
-    return ask?.quit ? <UnsentDialog edits={ask.edits} canUpload={false} quit locked onChoose={ask.resolve} /> : null;
+    return ask?.closing === "quit" ? (
+      <UnsentDialog edits={ask.edits} canUpload={false} closing="quit" locked onChoose={ask.resolve} />
+    ) : null;
   const held = Object.values(items).filter((e) => e.held);
   const conflict = Object.values(items).find((e) => e.state === "conflict" && !e.held && !deferred[e.edit_id]);
-  if (ask) return <UnsentDialog edits={ask.edits} canUpload={ask.canUpload} quit={ask.quit} onChoose={ask.resolve} />;
+  if (ask)
+    return (
+      <UnsentDialog
+        // Without a key, React keeps the dialog that was open: an update's question would stay below the
+        // update's dialog, and locking would move the focus to Discard.
+        key={ask.closing ?? "stop"}
+        edits={ask.edits}
+        canUpload={ask.canUpload}
+        closing={ask.closing}
+        onChoose={ask.resolve}
+      />
+    );
   if (held.length > 0)
     return <UnsentDialog edits={held} canUpload held onChoose={(c) => c && void settleHeld(held, c)} />;
   if (conflict) return <ConflictDialog key={conflict.edit_id} edit={conflict} />;
@@ -52,21 +73,21 @@ function ConflictDialog({ edit }: { edit: RemoteEditView }) {
 }
 
 /**
- * Stopping, closing a tab and quitting can be cancelled; the copies found after the unlock wait for an
- * answer.
+ * Stopping, closing a tab, quitting and updating can be cancelled; the copies found after the unlock wait
+ * for an answer.
  */
 function UnsentDialog({
   edits,
   canUpload,
   held,
-  quit,
+  closing,
   locked,
   onChoose,
 }: {
   edits: RemoteEditView[];
   canUpload: boolean;
   held?: boolean;
-  quit?: boolean;
+  closing?: Closing | null;
   /** Over the lock screen, which hides the files' names. */
   locked?: boolean;
   onChoose(choice: UnsentChoice | null): void;
@@ -84,8 +105,8 @@ function UnsentDialog({
     ? t("sftp.edit.unsent.quitLocked", { n })
     : held
       ? t("sftp.edit.unsent.locked", { n })
-      : quit && canUpload
-        ? t("sftp.edit.unsent.quit", { n })
+      : closing && canUpload
+        ? t("sftp.edit.unsent.closing", { n })
         : canUpload
           ? t("sftp.edit.unsent.body", { n, host })
           : t("sftp.edit.unsent.offline", { n, host });
@@ -102,7 +123,10 @@ function UnsentDialog({
           {!held && (
             <>
               <FooterSpacer />
-              <Button onClick={() => onChoose(null)}>{t("btn.cancel")}</Button>
+              {/* Without a focus of its own, the dialog would start on Discard. */}
+              <Button autoFocus={!canUpload} onClick={() => onChoose(null)}>
+                {t("btn.cancel")}
+              </Button>
             </>
           )}
           {canUpload && (
