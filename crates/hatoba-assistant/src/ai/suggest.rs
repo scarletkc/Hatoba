@@ -98,10 +98,15 @@ impl AiManager {
 }
 
 /// The request offers the conversation's tools, so that the provider reads its prefix from the
-/// cache the conversation's requests wrote; the instruction asks for text only. A model asked
-/// to reply with nothing may write a note instead, such as "(No suggestion)", in any language:
-/// empty tags are something to write, and whatever is outside the tags is dropped.
+/// cache the conversation's requests wrote; the instruction asks for text only. It stands
+/// where the user's next message would, so it says who sends it and where the reply goes, as a
+/// side question's does. A model asked to reply with nothing may write a note instead, such as
+/// "(No suggestion)", in any language: empty tags are something to write, and whatever is
+/// outside the tags is dropped.
 pub(super) const SUGGEST_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
+     Hatoba sends this message, not the user. Your reply is not shown in the conversation: \
+     Hatoba puts it in the user's empty input box as a suggestion for their next message, which \
+     they can send, change or ignore.\n\n\
      Write the message the user is most likely to send you next in this conversation, as they \
      would type it: in their language, tone and wording, in one short line. Base it on what they \
      asked for and on your last reply, such as the next step of their task, their answer to a \
