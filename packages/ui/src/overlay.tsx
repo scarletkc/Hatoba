@@ -713,10 +713,14 @@ export function PopupSelect<V>({
 let modalSeq = 0;
 /** Visible modal sequence numbers sorted ascending; the last entry is the topmost modal for Escape. */
 const modalStack: number[] = [];
+/** What gets the focus back when a modal closes. A modal that closes below it can change it. */
+interface Opener {
+  el: HTMLElement | null;
+}
 /** Mounted modal portal containers sorted ascending by `seq`, preserving DOM stacking across lock/unlock. */
-const modalPortals: { seq: number; el: HTMLDivElement }[] = [];
+const modalPortals: { seq: number; el: HTMLDivElement; opener: Opener }[] = [];
 
-function mountModalPortal(seq: number, el: HTMLDivElement) {
+function mountModalPortal(seq: number, el: HTMLDivElement, opener: Opener) {
   const existing = modalPortals.findIndex((entry) => entry.el === el);
   if (existing >= 0) {
     if (el.isConnected) return;
@@ -724,7 +728,7 @@ function mountModalPortal(seq: number, el: HTMLDivElement) {
   }
   const insertAt = modalPortals.findIndex((entry) => entry.seq > seq);
   const above = insertAt < 0 ? null : modalPortals[insertAt].el;
-  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el });
+  modalPortals.splice(insertAt < 0 ? modalPortals.length : insertAt, 0, { seq, el, opener });
   // Development mode runs the layout effect again on a container still in its place: moving it would
   // take the focus from the control autoFocus gave it to.
   if (!el.isConnected) document.body.insertBefore(el, above);
@@ -779,12 +783,12 @@ export function Modal({
   const seqRef = useRef<number | null>(null);
   seqRef.current ??= ++modalSeq;
   const [portalEl] = useState(() => document.createElement("div"));
-  // Connect before commit so React's autoFocus on portal children targets a connected element.
-  mountModalPortal(seqRef.current, portalEl);
-  const locked = useOverlaysLocked() && !whileLocked;
   // Captured while rendering: before the effect runs, React has already focused a control with
   // autoFocus inside the dialog.
-  const [opener] = useState(() => focusOwner(document.activeElement) as HTMLElement | null);
+  const [opener] = useState<Opener>(() => ({ el: focusOwner(document.activeElement) as HTMLElement | null }));
+  // Connect before commit so React's autoFocus on portal children targets a connected element.
+  mountModalPortal(seqRef.current, portalEl, opener);
+  const locked = useOverlaysLocked() && !whileLocked;
   // Callers often pass a new function on every render. Reading it through a ref keeps the effect
   // from running again and pulling focus back to the first control.
   const closeRef = useRef(onClose);
@@ -798,7 +802,7 @@ export function Modal({
     if (ref.current?.contains(focused)) chosen.current = focused as HTMLElement;
   }, [locked]);
   useLayoutEffect(() => {
-    mountModalPortal(seqRef.current!, portalEl);
+    mountModalPortal(seqRef.current!, portalEl, opener);
     return () => {
       const idx = modalPortals.findIndex((entry) => entry.el === portalEl);
       if (idx >= 0) modalPortals.splice(idx, 1);
@@ -818,7 +822,7 @@ export function Modal({
         observer.observe(portalEl, { childList: true });
       });
     };
-  }, [portalEl]);
+  }, [portalEl, opener]);
   useEffect(() => {
     if (locked) return;
     const seq = seqRef.current!;
@@ -846,10 +850,14 @@ export function Modal({
       const idx = modalStack.indexOf(seq);
       if (idx >= 0) modalStack.splice(idx, 1);
       window.removeEventListener("keydown", onKey);
-      // A dialog that opened over this one and stays keeps the focus.
-      if (modalPortals.some((above) => above.seq > seq && above.el.contains(document.activeElement))) return;
-      // Development mode also runs this while the dialog stays open, to run the effect twice.
-      if (!node?.isConnected && (whileLocked || !useLockStore.getState().locked)) opener?.focus?.();
+      // Development mode also runs this while the dialog stays open, to run the effect twice, and the lock
+      // screen only hides the dialog.
+      if (node?.isConnected || (!whileLocked && useLockStore.getState().locked)) return;
+      const above = modalPortals.filter((modal) => modal.seq > seq);
+      // A dialog opened from this one can't give the focus back to it any more.
+      for (const modal of above) if (node?.contains(modal.opener.el)) modal.opener.el = opener.el;
+      // A dialog above that stays keeps the focus.
+      if (!above.some((modal) => modal.el.contains(document.activeElement))) opener.el?.focus?.();
     };
   }, [opener, locked, whileLocked]);
   // Kept mounted, so the dialog comes back as it was after unlocking with the same stacking order.
