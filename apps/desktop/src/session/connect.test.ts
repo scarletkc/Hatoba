@@ -3,7 +3,7 @@ import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { appError } from "@/ipc/api";
-import { FRAME_SESSION, type HostView, type TelnetHostView } from "@/ipc/types";
+import { FRAME_SESSION, type HostView, type SerialHostView, type TelnetHostView } from "@/ipc/types";
 
 vi.hoisted(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -72,12 +72,14 @@ vi.mock("@hatoba/ui", async (importActual) => ({
 
 const askPassword = vi.hoisted(() => vi.fn());
 const askSecret = vi.hoisted(() => vi.fn());
+const askSerialPort = vi.hoisted(() => vi.fn());
 const cancelSessionPrompts = vi.hoisted(() => vi.fn());
 const cancelTabPrompts = vi.hoisted(() => vi.fn());
 vi.mock("./prompts", async (importActual) => ({
   ...(await importActual<typeof import("./prompts")>()),
   askPassword,
   askSecret,
+  askSerialPort,
   cancelSessionPrompts,
   cancelTabPrompts,
 }));
@@ -90,11 +92,15 @@ const mockedApi = vi.hoisted(() => ({
   telnet_open: vi.fn(),
   telnet_open_target: vi.fn(),
   telnet_close: vi.fn(async () => {}),
+  serial_open: vi.fn(),
+  serial_close: vi.fn(async () => {}),
+  serial_host_set_port: vi.fn(),
   local_open: vi.fn(),
   local_close: vi.fn(async () => {}),
   terminal_ack: vi.fn(async () => {}),
   hosts_list: vi.fn<() => Promise<HostView[]>>(async () => []),
   telnet_hosts_list: vi.fn<() => Promise<TelnetHostView[]>>(async () => []),
+  serial_hosts_list: vi.fn<() => Promise<SerialHostView[]>>(async () => []),
   recent_targets_list: vi.fn(async () => []),
   command_history_get: vi.fn(async () => []),
   listen: vi.fn(async () => () => {}),
@@ -111,7 +117,7 @@ vi.mock("@/ipc/api", async (importActual) => {
   };
 });
 
-import { reconnectSession } from "./connect";
+import { connectSerialHost, reconnectOnOtherPort, reconnectSession } from "./connect";
 import { getInfo } from "./info";
 import { ensureSession, getSession, LiveSession, routeStateEvent } from "./session";
 import { useTransfers } from "./transfers";
@@ -211,16 +217,18 @@ describe("LiveSession connect and reconnect", () => {
     mockedApi.ssh_disconnect.mockResolvedValue(undefined);
     mockedApi.ssh_suggestions.mockResolvedValue(null);
     mockedApi.telnet_close.mockResolvedValue(undefined);
+    mockedApi.serial_close.mockResolvedValue(undefined);
     mockedApi.local_close.mockResolvedValue(undefined);
     mockedApi.terminal_ack.mockResolvedValue(undefined);
     mockedApi.hosts_list.mockResolvedValue([defaultHost]);
     mockedApi.telnet_hosts_list.mockResolvedValue([defaultTelnet]);
+    mockedApi.serial_hosts_list.mockResolvedValue([]);
     mockedApi.recent_targets_list.mockResolvedValue([]);
     mockedApi.command_history_get.mockResolvedValue([]);
     mockedApi.listen.mockResolvedValue(() => {});
     useApp.setState({ phase: "unlocked" });
     useTabs.setState({ tabs: [], active: "home" });
-    useVaultData.setState({ hosts: [defaultHost], telnetHosts: [defaultTelnet] });
+    useVaultData.setState({ hosts: [defaultHost], telnetHosts: [defaultTelnet], serialHosts: [] });
     useTransfers.setState({ items: [] });
     container = document.createElement("div");
     document.body.appendChild(container);
@@ -493,6 +501,74 @@ describe("LiveSession connect and reconnect", () => {
     await s.reconnect(async () => ({ password: null, passphrase: null }));
     expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
     expect(mockedApi.ssh_connect).toHaveBeenCalledTimes(2);
+  });
+
+  describe("a serial host", () => {
+    const console1 = (serial_port: string | null) => ({ id: "s1", name: "Console", serial_port }) as SerialHostView;
+    /** What the vault holds: the port chosen is there at the next read. */
+    const saved = (port: string | null) => {
+      useVaultData.setState({ serialHosts: [console1(port)] });
+      mockedApi.serial_host_set_port.mockImplementation(async (_id: string, next: string | null) => {
+        mockedApi.serial_hosts_list.mockResolvedValue([console1(next)]);
+        return console1(next);
+      });
+    };
+    const openTab = () => useTabs.getState().tabs.at(-1);
+
+    it("connects at once on the port this device keeps for it", async () => {
+      saved("COM3");
+      await connectSerialHost("s1");
+      expect(askSerialPort).not.toHaveBeenCalled();
+      expect(openTab()).toMatchObject({ title: "Console", serial: { hostId: "s1" } });
+    });
+
+    it("asks for the port the first time, keeps it, and opens nothing when that is cancelled", async () => {
+      saved(null);
+      askSerialPort.mockResolvedValueOnce(null);
+      await connectSerialHost("s1");
+      expect(openTab()).toBeUndefined();
+      expect(mockedApi.serial_host_set_port).not.toHaveBeenCalled();
+
+      askSerialPort.mockResolvedValueOnce("COM5");
+      await connectSerialHost("s1");
+      expect(mockedApi.serial_host_set_port).toHaveBeenCalledWith("s1", "COM5");
+      expect(useVaultData.getState().serialHosts[0].serial_port).toBe("COM5");
+      expect(openTab()).toMatchObject({ serial: { hostId: "s1" } });
+    });
+
+    it("reconnects on another port once one is chosen", async () => {
+      saved("COM3");
+      await connectSerialHost("s1");
+      const s = track(ensureSession(openTab()!.id)!);
+      mockedApi.serial_open.mockRejectedValueOnce(appError("serial_busy", "COM3: access denied"));
+      s.attach(container);
+      await flush();
+      expect(s.status).toBe("failed");
+      expect(getInfo(s.tabId).error?.code).toBe("serial_busy");
+
+      askSerialPort.mockResolvedValueOnce(null);
+      await reconnectOnOtherPort(s.tabId);
+      expect(mockedApi.serial_open).toHaveBeenCalledTimes(1);
+
+      askSerialPort.mockResolvedValueOnce("COM5");
+      mockedApi.serial_open.mockResolvedValueOnce("serial-2");
+      await reconnectOnOtherPort(s.tabId);
+      expect(mockedApi.serial_host_set_port).toHaveBeenCalledWith("s1", "COM5");
+      expect(s.status).toBe("connected");
+    });
+
+    it("does not reconnect a host that was deleted", async () => {
+      saved("COM3");
+      await connectSerialHost("s1");
+      const s = track(ensureSession(openTab()!.id)!);
+      mockedApi.serial_open.mockResolvedValueOnce("serial-1");
+      s.attach(container);
+      await flush();
+      useVaultData.setState({ serialHosts: [] });
+      await reconnectSession(s.tabId);
+      expect(toast).toHaveBeenCalledWith(expect.any(String), "error");
+      expect(mockedApi.serial_open).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("reconnectSession adopts a saved host created from a quick-connect target", async () => {

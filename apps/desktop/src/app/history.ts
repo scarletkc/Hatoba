@@ -17,7 +17,7 @@ const LIMIT = 50;
 
 export function entryOf(page: Page, active: string): Entry | null {
   if (active !== "home") return { kind: "session", id: active };
-  if (page.kind === "host-edit" || page.kind === "telnet-edit") return null;
+  if (page.kind === "host-edit" || page.kind === "telnet-edit" || page.kind === "serial-edit") return null;
   return { kind: "page", page };
 }
 

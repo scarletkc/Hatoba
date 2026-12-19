@@ -391,6 +391,7 @@ pub(crate) fn item_type(item: Option<&Item>) -> ItemType {
     match item {
         Some(Item::Host(_)) | None => ItemType::Host,
         Some(Item::TelnetHost(_)) => ItemType::TelnetHost,
+        Some(Item::SerialHost(_)) => ItemType::SerialHost,
         Some(Item::Group(_)) => ItemType::Group,
         Some(Item::Key(_)) => ItemType::Key,
         Some(Item::KnownHost(_)) => ItemType::KnownHost,
@@ -451,6 +452,17 @@ fn summary(item: &Item, hosts: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static
             ]);
             rows
         }
+        Item::SerialHost(h) => vec![
+            ("name", h.name.clone()),
+            ("baud_rate", h.baud_rate.to_string()),
+            ("data_bits", h.data_bits.to_string()),
+            ("parity", h.parity.as_str().to_owned()),
+            ("stop_bits", h.stop_bits.to_string()),
+            ("flow_control", h.flow_control.as_str().to_owned()),
+            ("tags", h.tags.join(", ")),
+            ("note", h.note.clone()),
+            ("ai_notes", h.ai_notes.clone()),
+        ],
         Item::Group(g) => vec![("name", g.name.clone())],
         Item::Key(k) => vec![
             ("name", k.name.clone()),
@@ -628,11 +640,9 @@ pub async fn sync_conflicts(state: State<'_, AppState>) -> AppResult<Vec<Conflic
     state
         .with_unlocked_blocking(|v| {
             let names: std::collections::HashMap<String, String> = v
-                .hosts()
+                .host_names()
                 .into_iter()
-                .map(|(id, h)| (id, h.name))
                 .chain(v.proxies().into_iter().map(|(id, p)| (id, p.name)))
-                .chain(v.telnet_hosts().into_iter().map(|(id, h)| (id, h.name)))
                 .collect();
             let lookup = |id: &str| names.get(id).cloned();
             Ok(v.conflicts(true)?

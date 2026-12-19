@@ -73,6 +73,8 @@ const IN_CALL_ORDER = {
   command_history_add: true,
   host_save: true,
   telnet_host_save: true,
+  serial_host_save: true,
+  serial_host_set_port: true,
   group_save: true,
   forward_save: true,
   proxy_save: true,

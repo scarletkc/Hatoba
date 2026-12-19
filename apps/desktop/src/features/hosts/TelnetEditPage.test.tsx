@@ -10,6 +10,7 @@ const mockApi = {
   workspace_snapshot: vi.fn(async () => ({
     hosts: [],
     telnet_hosts: [] as TelnetHostView[],
+    serial_hosts: [],
     groups: [] as GroupView[],
     tags: [],
     keys: [],
@@ -81,6 +82,7 @@ beforeEach(() => {
   mockApi.workspace_snapshot.mockResolvedValue({
     hosts: [],
     telnet_hosts: [TELNET_HOST],
+    serial_hosts: [],
     groups: [],
     tags: [],
     keys: [],
@@ -130,6 +132,7 @@ describe("TelnetEditPage", () => {
     mockApi.workspace_snapshot.mockResolvedValue({
       hosts: [],
       telnet_hosts: [TELNET_HOST],
+      serial_hosts: [],
       groups: [group],
       tags: [],
       keys: [],

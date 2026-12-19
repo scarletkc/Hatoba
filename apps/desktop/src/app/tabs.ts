@@ -11,14 +11,23 @@ export interface LocalShell {
 
 export type TelnetSource = { hostId: string } | { hostId: null; address: string; port: number };
 
-export type TabSource =
-  | { hostId: string; target: null; local?: undefined; telnet?: undefined }
-  | { hostId: null; target: QuickTarget; local?: undefined; telnet?: undefined }
-  | { hostId: null; target: null; local: LocalShell; telnet?: undefined }
-  | { hostId: null; target: null; local?: undefined; telnet: TelnetSource };
+/** The port is not here: the host has it, as this device's own setting. */
+export type SerialSource = { hostId: string };
 
+export type TabSource =
+  | { hostId: string; target: null; local?: undefined; telnet?: undefined; serial?: undefined }
+  | { hostId: null; target: QuickTarget; local?: undefined; telnet?: undefined; serial?: undefined }
+  | { hostId: null; target: null; local: LocalShell; telnet?: undefined; serial?: undefined }
+  | { hostId: null; target: null; local?: undefined; telnet: TelnetSource; serial?: undefined }
+  | { hostId: null; target: null; local?: undefined; telnet?: undefined; serial: SerialSource };
+
+/** The saved host behind a tab, of any kind; `hostId` alone is an SSH host's. */
 export function tabHostId(tab: TabSource): string | null {
-  return tab.hostId ?? tab.telnet?.hostId ?? null;
+  return tab.hostId ?? tab.telnet?.hostId ?? tab.serial?.hostId ?? null;
+}
+
+export function isSshTab(tab: TabSource): boolean {
+  return !tab.local && !tab.telnet && !tab.serial;
 }
 
 export type SessionTab = TabSource & {
@@ -74,7 +83,9 @@ export const useTabs = create<TabsState>((set, get) => ({
     }),
   adoptHost: (id, hostId, title) =>
     set((s) => ({
-      tabs: s.tabs.map((t) => (t.id === id && !t.local && !t.telnet ? { ...t, hostId, target: null, title } : t)),
+      tabs: s.tabs.map((t) =>
+        t.id === id && !t.local && !t.telnet && !t.serial ? { ...t, hostId, target: null, title } : t,
+      ),
     })),
   update: (id, patch) =>
     set((s) => {

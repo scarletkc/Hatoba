@@ -245,7 +245,8 @@
   display: inline-flex;
 }
 
-.fieldAdornmentButton:hover {
+.fieldAdornmentButton:hover,
+.fieldAdornmentButton[aria-expanded="true"] {
   color: var(--fg);
 }
 

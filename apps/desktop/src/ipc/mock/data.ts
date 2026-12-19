@@ -14,6 +14,7 @@ import type {
   KeyView,
   ProxyView,
   QuickTarget,
+  SerialHostView,
   ServerStatsView,
   SettingsView,
   SnippetView,
@@ -191,6 +192,46 @@ export const HOSTS: HostView[] = [
     auth_kind: "password",
     has_password: true,
   }),
+];
+
+export const SERIAL_HOSTS: SerialHostView[] = [
+  {
+    id: "s-edge-rt",
+    name: "edge-router-console",
+    baud_rate: 9600,
+    data_bits: 8,
+    parity: "none",
+    stop_bits: 1,
+    flow_control: "none",
+    serial_port: "COM3",
+    group_id: "g-infra",
+    tags: ["network"],
+    favorite: false,
+    sort: 0,
+    note: "",
+    ai_notes: "",
+    updated_at: ago(5 * DAY),
+    last_connected_at: ago(5 * DAY),
+  },
+  {
+    // Synced from another device, so this one has no port for it yet.
+    id: "s-devboard",
+    name: "esp32-devboard",
+    baud_rate: 115200,
+    data_bits: 8,
+    parity: "none",
+    stop_bits: 1,
+    flow_control: "none",
+    serial_port: null,
+    group_id: null,
+    tags: [],
+    favorite: false,
+    sort: 0,
+    note: "",
+    ai_notes: "",
+    updated_at: ago(8 * DAY),
+    last_connected_at: null,
+  },
 ];
 
 export const TELNET_HOSTS: TelnetHostView[] = [

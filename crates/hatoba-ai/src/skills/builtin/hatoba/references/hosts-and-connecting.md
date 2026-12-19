@@ -2,12 +2,12 @@
 
 ## The hosts page
 
-**Hosts** in the sidebar opens it. A host is one saved SSH or Telnet destination, in at most one group (groups have one level), with any number of free-text tags.
+**Hosts** in the sidebar opens it. A host is one saved SSH, Telnet or serial destination, in at most one group (one level), with free-text tags.
 
 - The header has a search box (fuzzy match on name, address, username and tags; Ctrl+Shift+K or ⌘⇧K), **Import**, and **New Host**, with **New Group** under the arrow beside it (also in the host editor).
 - Under it: **Favorites**, **Tags** (hosts with every tag picked; × removes a tag), the sort order, **Resource Usage** (`references/resource-usage.md`) and **List** or **Cards**, which this device keeps.
 - Group buttons above the hosts open a group; **Hosts** before its name goes back. Its **…** (or a right-click on its button) has **Rename Group** and **Delete Group**, which keeps the hosts.
-- A row or card shows the name, `user@address:port` (`telnet address:port` for Telnet), tags, and the last connection; a row also the jump host. The dot is green when the host is connected or answers a TCP probe, grey otherwise; **Failed** (red): the last attempt this launch failed.
+- A row or card shows the name, `user@address:port` (`telnet address:port` for Telnet, port and settings for serial), tags, and the last connection; a row also the jump host. The dot is green when connected or answering a TCP probe, else grey; **Failed** (red): the last attempt this launch failed.
 - To connect: double-click, select and press Enter, or click **Connect**. Arrow keys move the selection; typing searches. A host can be open in several sessions. Right-click for its menu.
 - Ctrl+click (⌘-click on macOS), Shift+click or a box dragged from beside the hosts selects several; a click beside the rows selects none. The right-click menu of several has **Connect** (a session each), **Add to Favorites** or **Remove from Favorites**, and **Delete**, for all of them.
 - Dragging hosts, or Alt+↑/↓ (⌥↑/↓), moves them and sorts the page by **Custom**, which syncs.
@@ -57,7 +57,7 @@ Other labels: **Select All**, **Select None**.
 
 ## The host editor
 
-**New Host**, **Edit** in the row menu, or **Edit Host** (a session's **More Actions**, or the connection-failed card) opens the editor. **Save** (or Ctrl+S, or Enter in a text field) saves, **Cancel** or the back arrow leaves, and Esc leaves an untouched form. The star in the header toggles the favorite. The address is required (it is the default name), and the port must be 1 to 65535. A Telnet host's editor: `references/terminal.md`.
+**New Host**, **Edit** in the row menu, or **Edit Host** (a session's **More Actions**, or the connection-failed card) opens the editor. **Save** (or Ctrl+S, or Enter in a text field) saves, **Cancel** or the back arrow leaves, and Esc leaves an untouched form. The star in the header toggles the favorite. The address is required (it is the default name), and the port must be 1 to 65535. Telnet and serial hosts: `references/terminal.md`.
 
 Other labels: **Username**, **Organization & Network**.
 

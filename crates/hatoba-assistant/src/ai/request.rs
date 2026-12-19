@@ -253,7 +253,7 @@ pub(super) fn prompt(
             .or(local_user.as_deref()),
         server_id,
         local: local_prompt,
-        telnet: context.telnet,
+        device: context.device.map(Into::into),
         date: &date,
         instructions: bytes_prefix(
             &settings.ai.custom_instructions,
@@ -290,8 +290,8 @@ fn local_tab(context: &AiTurnContext) -> Option<&AiLocalTab> {
 }
 
 fn tool_place(context: &AiTurnContext) -> ToolPlace {
-    if context.telnet {
-        return ToolPlace::Telnet;
+    if context.device.is_some() {
+        return ToolPlace::Device;
     }
     match local_tab(context).and_then(|l| l.kind) {
         None => ToolPlace::Ssh,

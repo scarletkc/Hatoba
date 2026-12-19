@@ -165,6 +165,13 @@
   align-items: flex-start;
 }
 
+/* A field as wide as its row, with a hint under it. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
 .jump > .keyRow {
   align-self: stretch;
 }

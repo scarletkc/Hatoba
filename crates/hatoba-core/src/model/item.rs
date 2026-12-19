@@ -3,7 +3,8 @@ use zeroize::{Zeroize, Zeroizing};
 
 use super::{
     AiConversation, AiMemory, AiMessage, AiProvider, Group, Host, KnownHost, McpServer,
-    PortForward, Proxy, SearchProvider, Settings, Skill, SkillFile, Snippet, SshKey, TelnetHost,
+    PortForward, Proxy, SearchProvider, SerialHost, Settings, Skill, SkillFile, Snippet, SshKey,
+    TelnetHost,
 };
 use crate::error::{Error, Result};
 
@@ -23,6 +24,7 @@ pub const MAX_ITEM_PLAINTEXT_BYTES: usize = 40 * 1024;
 pub enum Item {
     Host(Host),
     TelnetHost(TelnetHost),
+    SerialHost(SerialHost),
     Group(Group),
     Key(SshKey),
     KnownHost(KnownHost),
@@ -46,6 +48,7 @@ impl Item {
         match self {
             Self::Host(_) => "host",
             Self::TelnetHost(_) => "telnet_host",
+            Self::SerialHost(_) => "serial_host",
             Self::Group(_) => "group",
             Self::Key(_) => "key",
             Self::KnownHost(_) => "known_host",
@@ -69,6 +72,7 @@ impl Item {
         match self {
             Self::Host(i) => i.updated_at,
             Self::TelnetHost(i) => i.updated_at,
+            Self::SerialHost(i) => i.updated_at,
             Self::Group(i) => i.updated_at,
             Self::Key(i) => i.updated_at,
             Self::KnownHost(i) => i.updated_at,
@@ -91,6 +95,7 @@ impl Item {
         match self {
             Self::Host(i) => i.updated_at = at,
             Self::TelnetHost(i) => i.updated_at = at,
+            Self::SerialHost(i) => i.updated_at = at,
             Self::Group(i) => i.updated_at = at,
             Self::Key(i) => i.updated_at = at,
             Self::KnownHost(i) => i.updated_at = at,
@@ -115,6 +120,7 @@ impl Item {
         match self {
             Self::Host(i) => i.name.clone(),
             Self::TelnetHost(i) => i.name.clone(),
+            Self::SerialHost(i) => i.name.clone(),
             Self::Group(i) => i.name.clone(),
             Self::Key(i) => i.name.clone(),
             Self::KnownHost(i) => format!("{}:{}", i.host, i.port),
@@ -166,6 +172,24 @@ impl Item {
         } else {
             None
         }
+    }
+
+    #[must_use]
+    pub fn as_serial_host(&self) -> Option<&SerialHost> {
+        if let Self::SerialHost(h) = self {
+            Some(h)
+        } else {
+            None
+        }
+    }
+
+    /// Whether this is an entry of the hosts page: an SSH, a Telnet or a serial host.
+    #[must_use]
+    pub fn is_any_host(&self) -> bool {
+        matches!(
+            self,
+            Self::Host(_) | Self::TelnetHost(_) | Self::SerialHost(_)
+        )
     }
 
     #[must_use]
@@ -309,6 +333,7 @@ impl Item {
         match &mut copy {
             Self::Host(i) => i.name.push_str(suffix),
             Self::TelnetHost(i) => i.name.push_str(suffix),
+            Self::SerialHost(i) => i.name.push_str(suffix),
             Self::Group(i) => i.name.push_str(suffix),
             Self::Key(i) => i.name.push_str(suffix),
             Self::Snippet(i) => i.name.push_str(suffix),
@@ -376,6 +401,7 @@ impl Item {
             let parsed = match kind {
                 "host" => serde_json::from_slice(bytes).map(Self::Host),
                 "telnet_host" => serde_json::from_slice(bytes).map(Self::TelnetHost),
+                "serial_host" => serde_json::from_slice(bytes).map(Self::SerialHost),
                 "group" => serde_json::from_slice(bytes).map(Self::Group),
                 "key" => serde_json::from_slice(bytes).map(Self::Key),
                 "known_host" => serde_json::from_slice(bytes).map(Self::KnownHost),

@@ -1,0 +1,16 @@
+{
+  "type": "serial_host",
+  "name": "rack-switch-console",
+  "baud_rate": 115200,
+  "data_bits": 7,
+  "parity": "even",
+  "stop_bits": 2,
+  "flow_control": "hardware",
+  "group_id": "grp-1",
+  "tags": ["network"],
+  "favorite": true,
+  "sort": 3000,
+  "note": "Blue console cable",
+  "ai_notes": "Cisco IOS",
+  "updated_at": 1700000000005
+}

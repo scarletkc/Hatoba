@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, ErrorText, Icon, Modal, Spinner, TextField } from "@hatoba/ui";
+import { SerialPortField } from "@/features/hosts/SerialPortField";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
+import { SERIAL_ICON } from "@/lib/OsIcon";
 import { firstLink, messageParts } from "@/session/banner";
 import { startSessionListeners } from "@/session/listeners";
 import {
@@ -10,6 +12,7 @@ import {
   answerBanner,
   answerHostKey,
   answerSecret,
+  answerSerialPort,
   answerUsername,
   usePrompts,
   type PromptItem,
@@ -36,6 +39,8 @@ export function SessionDialogs() {
       return <SecretDialog key={item.key} item={item} />;
     case "username":
       return <UsernameDialog key={item.key} item={item} />;
+    case "serial-port":
+      return <SerialPortDialog key={item.key} item={item} />;
   }
 }
 
@@ -325,6 +330,35 @@ function UsernameDialog({ item }: { item: PromptItem & { kind: "username" } }) {
           />
         </div>
         <SubmitActions label={t("terminal.connect")} disabled={!name || /\s/.test(name)} onCancel={cancel} />
+      </form>
+    </Modal>
+  );
+}
+
+/** Asks which port a serial host is on here. The host keeps the answer for this device. */
+function SerialPortDialog({ item }: { item: PromptItem & { kind: "serial-port" } }) {
+  const t = useT();
+  const [value, setValue] = useState(item.host.serial_port ?? "");
+  const port = value.trim();
+  const cancel = useCallback(() => answerSerialPort(item, null), [item]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (port) answerSerialPort(item, port);
+  };
+  return (
+    <Modal center onClose={cancel} closeOnBackdrop={false}>
+      <form role="dialog" aria-modal aria-labelledby="serial-title" className={s.card} onSubmit={submit}>
+        <div className={s.head}>
+          <Icon name={SERIAL_ICON} size={20} color="var(--accent)" />
+          <div id="serial-title" className={s.title}>
+            {t("terminal.serial.title", { name: item.host.name })}
+          </div>
+        </div>
+        <div className={s.body}>{t("terminal.serial.body")}</div>
+        <div className={s.fields}>
+          <SerialPortField autoFocus aria-label={t("hosts.f.serialPort")} value={value} onChange={setValue} />
+        </div>
+        <SubmitActions label={t("terminal.connect")} disabled={!port} onCancel={cancel} />
       </form>
     </Modal>
   );

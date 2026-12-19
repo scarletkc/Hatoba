@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostView, ProxyView } from "@/ipc/types";
+import type { AnyHostView, HostView, ProxyView, SerialHostView } from "@/ipc/types";
 
 const hostsProbe = vi.hoisted(() => vi.fn());
 const prefsSave = vi.hoisted(() => vi.fn());
@@ -107,6 +107,25 @@ describe("useHostProbe", () => {
     });
     expect(hostsProbe).toHaveBeenCalledTimes(3);
     expect(latest["h-000"]).toBe(false);
+  });
+
+  it("leaves serial hosts out of the probe", async () => {
+    function Probe({ list }: { list: AnyHostView[] }) {
+      useHostProbe(list, true);
+      return null;
+    }
+    const serial = { id: "s-1", name: "console", baud_rate: 9600, serial_port: "COM3" } as SerialHostView;
+    hostsProbe.mockResolvedValue([]);
+
+    await act(async () => {
+      root.render(<Probe list={[serial]} />);
+    });
+    expect(hostsProbe).not.toHaveBeenCalled();
+
+    await act(async () => {
+      root.render(<Probe list={[serial, makeHost("h1")]} />);
+    });
+    expect(hostsProbe.mock.calls).toEqual([[["h1"]]]);
   });
 
   it("does not probe when disabled, paused, empty, or hidden and resumes on visibilitychange", async () => {

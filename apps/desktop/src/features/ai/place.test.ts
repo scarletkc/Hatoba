@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TabSource } from "@/app/tabs";
 import { translate, type MessageKey, type Params } from "@/i18n";
-import type { HostView, QuickTarget, TelnetHostView } from "@/ipc/types";
+import type { HostView, QuickTarget, SerialHostView, TelnetHostView } from "@/ipc/types";
 import { connectionFor, conversationPlace, movedFrom, moves, placeLabel, placeName } from "@/lib/ai/place";
 import { serverLabel } from "./calls/revertText";
 
@@ -119,6 +119,18 @@ describe("Telnet tabs", () => {
 
   it("are what Connect to opens for a conversation on a Telnet host", () => {
     expect(connectionFor(onHost("t-sw"), all)).toEqual({ name: "core-sw", source: telnetTab("t-sw") });
+  });
+});
+
+describe("Serial tabs", () => {
+  const serialHost = { id: "s-con", name: "console", baud_rate: 9600, serial_port: "COM3" } as SerialHostView;
+  const all = [...hosts, serialHost];
+  const serialTab: TabSource = { hostId: null, target: null, serial: { hostId: "s-con" } };
+
+  it("move a conversation to their saved host, and are what Connect to opens for it", () => {
+    expect(movedFrom(onHost("h-prod"), serialTab, all)).toEqual({ from: "prod-db", to: "console" });
+    expect(moves(onHost("s-con"), serialTab)).toBe(false);
+    expect(connectionFor(onHost("s-con"), all)).toEqual({ name: "console", source: serialTab });
   });
 });
 

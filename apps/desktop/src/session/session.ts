@@ -4,11 +4,19 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITerminalOptions } from "@xterm/xterm";
 import { toast } from "@hatoba/ui";
-import { hostById, telnetHostById, useVaultData } from "@/app/data";
+import { hostById, serialHostById, telnetHostById, useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { isAppShortcut } from "@/app/shortcuts";
 import { useApp } from "@/app/store";
-import { useTabs, type LocalShell, type TabSource, type TabStatus, type TelnetSource } from "@/app/tabs";
+import {
+  isSshTab,
+  useTabs,
+  type LocalShell,
+  type SerialSource,
+  type TabSource,
+  type TabStatus,
+  type TelnetSource,
+} from "@/app/tabs";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import {
@@ -108,9 +116,11 @@ export function ensureSession(tabId: string): LiveSession | null {
     ? { hostId: null, target: null, local: tab.local }
     : tab.telnet
       ? { hostId: null, target: null, telnet: tab.telnet }
-      : tab.target !== null
-        ? { hostId: null, target: tab.target }
-        : { hostId: tab.hostId, target: null };
+      : tab.serial
+        ? { hostId: null, target: null, serial: tab.serial }
+        : tab.target !== null
+          ? { hostId: null, target: tab.target }
+          : { hostId: tab.hostId, target: null };
   const session = new LiveSession(tabId, source);
   byTab.set(tabId, session);
   return session;
@@ -182,6 +192,14 @@ const TELNET_IO: SessionIo = {
   writeBytes: (sid, data) => api.telnet_write_bytes(sid, data),
   resize: (sid, cols, rows) => api.telnet_resize(sid, cols, rows),
   close: (sid) => api.telnet_close(sid),
+};
+
+const SERIAL_IO: SessionIo = {
+  write: (sid, data) => api.serial_write(sid, data),
+  writeBytes: (sid, data) => api.serial_write_bytes(sid, data),
+  // A serial line has no way to tell the device the window's size.
+  resize: async () => {},
+  close: (sid) => api.serial_close(sid),
 };
 
 type QueuedWrite =
@@ -256,7 +274,7 @@ export class LiveSession {
       isOpened: () => this.opened,
       isDisposed: () => this.disposed,
       isActive: () => this.active,
-      isSsh: () => !this.local && !this.telnet,
+      isSsh: () => isSshTab(this.source),
       sessionId: () => this.sessionId,
       write: (data) => this.write(data),
     });
@@ -312,8 +330,13 @@ export class LiveSession {
     return this.source.telnet ?? null;
   }
 
+  get serial(): SerialSource | null {
+    return this.source.serial ?? null;
+  }
+
   private get io(): SessionIo {
-    return this.source.local ? LOCAL_IO : this.source.telnet ? TELNET_IO : SSH_IO;
+    const { local, telnet, serial } = this.source;
+    return local ? LOCAL_IO : telnet ? TELNET_IO : serial ? SERIAL_IO : SSH_IO;
   }
 
   /** A quick connection whose target is now a saved host connects as that host from here on. */
@@ -507,6 +530,10 @@ export class LiveSession {
       await this.startTelnet(gen, source.telnet);
       return;
     }
+    if (source.serial) {
+      await this.startSerial(gen, source.serial);
+      return;
+    }
 
     let sentSize = { cols: this.term.cols, rows: this.term.rows };
     let credits = new OutputCreditTracker();
@@ -562,7 +589,15 @@ export class LiveSession {
     );
   }
 
-  /** A local shell's or a Telnet session, which asks for nothing on the way; closed at once if the tab moved on. */
+  private startSerial(gen: number, serial: SerialSource) {
+    return this.openPlain(
+      gen,
+      (_size, onFrame) => api.serial_open(serial.hostId, onFrame),
+      (sid) => api.serial_close(sid),
+    );
+  }
+
+  /** A session of any kind but SSH, which asks for nothing on the way; closed at once if the tab moved on. */
   private async openPlain(
     gen: number,
     open: (size: { cols: number; rows: number }, onFrame: (frame: Uint8Array) => void) => Promise<string>,
@@ -619,12 +654,15 @@ export class LiveSession {
     this.term.write(`${atLineStart ? "" : "\r\n"}${text.replaceAll("\n", "\r\n")}\r\n`);
   }
 
+  private get programName(): string {
+    const { local, telnet, serial } = this.source;
+    return local ? local.name : telnet ? "telnet" : serial ? "serial" : "ssh";
+  }
+
   private fail(err: AppError) {
     patchInfo(this.tabId, { error: err, errorAt: Date.now() });
     const atLineStart = this.term.buffer.active.cursorX === 0;
-    this.term.write(
-      `${atLineStart ? "" : "\r\n"}${this.local?.name ?? (this.telnet ? "telnet" : "ssh")}: ${err.detail}\r\n\x1b[?25l`,
-    );
+    this.term.write(`${atLineStart ? "" : "\r\n"}${this.programName}: ${err.detail}\r\n\x1b[?25l`);
     this.setStatus("failed");
   }
 
@@ -745,9 +783,11 @@ export class LiveSession {
   /** Always user-initiated, never an automatic loop. */
   async reconnect(collect: () => Promise<Credentials | null>) {
     if (this.disposed || this.isConnecting) return;
-    const missing = this.telnet
-      ? this.telnet.hostId !== null && !telnetHostById(this.telnet.hostId)
-      : !this.local && !this.target && !hostById(this.hostId);
+    const { hostId, telnet, serial } = this.source;
+    const missing =
+      (hostId !== null && !hostById(hostId)) ||
+      (!!telnet && telnet.hostId !== null && !telnetHostById(telnet.hostId)) ||
+      (!!serial && !serialHostById(serial.hostId));
     if (missing) {
       toast(t("terminal.hostMissing"), "error");
       return;
@@ -767,6 +807,17 @@ export class LiveSession {
     const line = t(this.local ? "terminal.local.restarting" : "terminal.reconnecting");
     this.term.write(`${atLineStart ? "" : "\r\n"}\x1b[90m── ${line} ──\x1b[0m\r\n`);
     await this.connect(creds);
+  }
+
+  /** The signal some devices take as a request for their boot loader or password recovery. */
+  async sendBreak() {
+    const sid = this.sessionId;
+    if (!this.serial || !sid) return;
+    try {
+      await api.serial_send_break(sid);
+    } catch (e) {
+      toast(errorMessage(t, e), "error");
+    }
   }
 
   async disconnect() {

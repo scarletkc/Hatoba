@@ -28,6 +28,15 @@ pub enum ErrorCode {
     KeyParse,
     Ssh,
     Sftp,
+    SerialNotFound,
+    /// Another program, or another tab, has the serial port open.
+    SerialBusy,
+    /// This user may not open the serial port.
+    SerialDenied,
+    /// The serial port went away during a session.
+    SerialGone,
+    /// Any other serial port failure, such as a setting the adapter does not take.
+    Serial,
     Sync,
     SyncAuth,
     SyncOffline,

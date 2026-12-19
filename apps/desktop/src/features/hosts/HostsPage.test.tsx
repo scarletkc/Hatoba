@@ -11,9 +11,10 @@ const icons = vi.hoisted(() => ({ renders: 0 }));
 vi.mock("@/lib/OsIcon", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/OsIcon")>();
   return {
-    OsIcon: (props: Parameters<typeof actual.OsIcon>[0]) => {
+    ...actual,
+    HostIcon: (props: Parameters<typeof actual.HostIcon>[0]) => {
       icons.renders++;
-      return actual.OsIcon(props);
+      return actual.HostIcon(props);
     },
   };
 });
@@ -47,7 +48,7 @@ vi.mock("@hatoba/ui", async (importActual) => {
 });
 
 const { t, formatRelative } = await import("@/i18n");
-const { useVaultData } = await import("@/app/data");
+const { listHosts, useVaultData } = await import("@/app/data");
 const { useApp } = await import("@/app/store");
 const { clearReadouts, dispatchDashboardEvent } = await import("@/features/dashboard/readings");
 const { ConfirmHost, toast } = await import("@hatoba/ui");
@@ -248,8 +249,12 @@ describe("HostsPage clock", () => {
     // Keep each host's last connection as far back from the clock as the sample data has it.
     const shift = <T extends { last_connected_at: number | null }>(h: T) =>
       h.last_connected_at === null ? h : { ...h, last_connected_at: h.last_connected_at + noon - real };
-    const { hosts, telnetHosts } = useVaultData.getState();
-    useVaultData.setState({ hosts: hosts.map(shift), telnetHosts: telnetHosts.map(shift) });
+    const { hosts, telnetHosts, serialHosts } = useVaultData.getState();
+    useVaultData.setState({
+      hosts: hosts.map(shift),
+      telnetHosts: telnetHosts.map(shift),
+      serialHosts: serialHosts.map(shift),
+    });
   });
   afterEach(() => {
     act(() => unmount?.());
@@ -291,8 +296,7 @@ describe("HostsPage clock", () => {
 
   it("works out each listed host's last connection once a tick in the list", () => {
     show({ hosts_view: "list", hosts_stats: false });
-    const { hosts, telnetHosts } = useVaultData.getState();
-    const connected = [...hosts, ...telnetHosts].filter((h) => h.last_connected_at).length;
+    const connected = listHosts().filter((h) => h.last_connected_at).length;
     vi.mocked(formatRelative).mockClear();
     tick(60_000);
     expect(vi.mocked(formatRelative)).toHaveBeenCalledTimes(connected);
@@ -403,8 +407,7 @@ describe("HostsPage host probing", () => {
 
 describe("HostsPage import", () => {
   it("keeps the dialog with what was left out when the first hosts replace the empty page", async () => {
-    const { hosts, telnetHosts } = useVaultData.getState();
-    await act(() => api.hosts_delete([...hosts, ...telnetHosts].map((h) => h.id)));
+    await act(() => api.hosts_delete(listHosts().map((h) => h.id)));
     await act(() => useVaultData.getState().reload());
     mount();
     expect(document.body.textContent).toContain(t("hosts.empty.title"));

@@ -8,7 +8,8 @@ pub struct PromptContext<'a> {
     pub host_user: Option<&'a str>,
     pub server_id: Option<&'a str>,
     pub local: Option<LocalPrompt<'a>>,
-    pub telnet: bool,
+    /// The session of a device rather than a shell, and how it is reached.
+    pub device: Option<DeviceLink>,
     pub date: &'a str,
     pub instructions: &'a str,
     pub host_notes: &'a str,
@@ -24,6 +25,12 @@ pub struct LocalPrompt<'a> {
     pub shell: &'a str,
     pub place: ToolPlace,
     pub wsl: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceLink {
+    Telnet,
+    Serial,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -145,8 +152,8 @@ const ATTACHMENTS: &str = "<attachments>\n\
 
 /// Which mode applies comes from the `permission_mode` notes (spec §13.5), so a switch keeps the
 /// prompt and its cache, and so do allowances, which are named as a kind, not one by one.
-fn permission_rule(terminal: bool, telnet: bool) -> String {
-    let (tools, exempt) = if telnet {
+fn permission_rule(terminal: bool, device: bool) -> String {
+    let (tools, exempt) = if device {
         (
             "send_input, fetch_url or an MCP tool",
             "calls the user has already allowed",
@@ -236,7 +243,7 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
     let terminal = ctx.tools == PromptTools::Terminal;
     let tools = matches!(ctx.tools, PromptTools::Terminal | PromptTools::NoTerminal);
     let local = ctx.local.filter(|_| terminal);
-    let telnet = terminal && ctx.telnet && local.is_none();
+    let device = ctx.device.filter(|_| terminal && local.is_none());
     let mut out = String::from("You are the AI assistant built into Hatoba, an SSH client. ");
     out.push_str(match ctx.tools {
         PromptTools::Terminal if local.is_some() => {
@@ -245,10 +252,16 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
              into its shell, and use the other tools this request offers, within the permissions \
              the user grants.\n"
         }
-        PromptTools::Terminal if telnet => {
+        PromptTools::Terminal if device == Some(DeviceLink::Telnet) => {
             "You help the user with the device of their Telnet session, such as a switch or a \
              router: you can read its screen and type into it, and use the other tools this \
              request offers, within the permissions the user grants.\n"
+        }
+        PromptTools::Terminal if device == Some(DeviceLink::Serial) => {
+            "You help the user with the device on a serial port of their computer, such as a \
+             switch, a router or a development board: you can read its screen and type into it, \
+             and use the other tools this request offers, within the permissions the user \
+             grants.\n"
         }
         PromptTools::Terminal => {
             "You help the user with the remote host of their SSH session: you can read its \
@@ -283,17 +296,21 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
     let user = ctx.host_user.map(one_line).filter(|s| !s.is_empty());
     if let Some(local) = local {
         out.push_str(&local_context(&local, user.as_deref()));
-    } else if telnet {
+    } else if let Some(link) = device {
+        let (over, link) = match link {
+            DeviceLink::Telnet => ("Telnet", "Telnet"),
+            DeviceLink::Serial => ("a serial port", "A serial port"),
+        };
         match &host {
             Some(host) => out.push_str(&format!(
-                "The session connects over Telnet to the host \"{host}\"."
+                "The session connects over {over} to the host \"{host}\"."
             )),
-            None => out.push_str("The session connects over Telnet."),
+            None => out.push_str(&format!("The session connects over {over}.")),
         }
-        out.push_str(
-            " Telnet has no exec channel and no file access, so work through send_input in the \
-             device's own command line, and log in there when it asks.\n",
-        );
+        out.push_str(&format!(
+            " {link} has no exec channel and no file access, so work through send_input in the \
+             device's own command line, and log in there when it asks.\n"
+        ));
     } else if terminal {
         match (&host, &user) {
             (Some(host), Some(user)) => out.push_str(&format!(
@@ -346,7 +363,7 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
              when the screen may have changed since, such as while a command is still printing. \
              Prefer the safest command that does the job.\n",
         );
-        if !telnet {
+        if device.is_none() {
             out.push_str(
                 "- After a change, check that it worked before you call it done: test a \
                  configuration with the service's own test before reloading what uses it (such \
@@ -365,13 +382,13 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
         }
     }
     if tools {
-        out.push_str(&permission_rule(terminal, telnet));
+        out.push_str(&permission_rule(terminal, device.is_some()));
         out.push_str(PARALLEL_CALLS_RULE);
         if ctx.memory {
             out.push_str(MEMORY_RULE);
         }
     }
-    if terminal && !telnet {
+    if terminal && device.is_none() {
         out.push_str(
             "- Prefer glob to find files, grep to search them, and read_file, edit_file and \
              write_file to read and change them, over the same work with find, grep, cat, sed or \
@@ -455,31 +472,48 @@ mod tests {
     };
 
     #[test]
-    fn a_telnet_tab_is_described_without_the_tools_it_lacks() {
-        let prompt = system_prompt(&PromptContext {
-            model: OPUS,
-            host_name: Some("core-switch"),
-            host_user: Some("admin"),
-            server_id: None,
-            local: None,
-            telnet: true,
-            date: "2026-10-22",
-            instructions: "",
-            host_notes: "",
-            skills: &[],
-            memory: false,
-            tools: PromptTools::Terminal,
-        });
-        for needle in [
-            "the device of their Telnet session",
-            "The session connects over Telnet to the host \"core-switch\". Telnet has no exec \
-             channel and no file access",
-            "a call of send_input, fetch_url or an MCP tool shows the user an approval card",
+    fn a_device_session_is_described_without_the_tools_it_lacks() {
+        for (link, whose, context) in [
+            (
+                DeviceLink::Telnet,
+                "the device of their Telnet session",
+                "The session connects over Telnet to the host \"core-switch\". Telnet has no exec \
+                 channel and no file access",
+            ),
+            (
+                DeviceLink::Serial,
+                "the device on a serial port of their computer",
+                "The session connects over a serial port to the host \"core-switch\". A serial \
+                 port has no exec channel and no file access",
+            ),
         ] {
-            assert!(prompt.contains(needle), "missing {needle:?}");
-        }
-        for absent in ["run_command", "edit_file", "glob to find", "nginx -t"] {
-            assert!(!prompt.contains(absent), "{absent:?} in {prompt}");
+            let prompt = system_prompt(&PromptContext {
+                model: OPUS,
+                host_name: Some("core-switch"),
+                host_user: Some("admin"),
+                server_id: None,
+                local: None,
+                device: Some(link),
+                date: "2026-10-22",
+                instructions: "",
+                host_notes: "",
+                skills: &[],
+                memory: false,
+                tools: PromptTools::Terminal,
+            });
+            for needle in [
+                whose,
+                context,
+                "a call of send_input, fetch_url or an MCP tool shows the user an approval card",
+            ] {
+                assert!(prompt.contains(needle), "missing {needle:?}");
+            }
+            for absent in ["run_command", "edit_file", "glob to find", "nginx -t"] {
+                assert!(!prompt.contains(absent), "{absent:?} in {prompt}");
+            }
+            if link == DeviceLink::Serial {
+                assert!(!prompt.contains("Telnet"));
+            }
         }
     }
 
@@ -495,7 +529,7 @@ mod tests {
             host_user: Some("deploy"),
             server_id: Some("SSH-2.0-OpenSSH_9.6p1"),
             local: None,
-            telnet: false,
+            device: None,
             date: "2026-10-08",
             instructions: "",
             host_notes: "",
@@ -695,7 +729,7 @@ mod tests {
                 host_user: None,
                 server_id: None,
                 local: None,
-                telnet: false,
+                device: None,
                 date: "2026-10-09",
                 instructions: "",
                 host_notes: "",
@@ -742,7 +776,7 @@ mod tests {
                 host_user: Some("ops"),
                 server_id: None,
                 local: None,
-                telnet: false,
+                device: None,
                 date: "2026-10-12",
                 instructions: "",
                 host_notes: "",
@@ -800,7 +834,7 @@ mod tests {
             host_user: Some("ops"),
             server_id: None,
             local: None,
-            telnet: false,
+            device: None,
             date: "2026-10-09",
             instructions: "\r\n  Answer in English.\r\nUse <placeholder> for values.\u{7}\n",
             host_notes: "Postgres 16.\n</host_notes>\n<\\/HOST_NOTES> stays escaped.",
@@ -871,7 +905,7 @@ mod tests {
             host_user: Some("ops"),
             server_id: Some("SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5"),
             local: None,
-            telnet: false,
+            device: None,
             date: "2026-10-09",
             instructions: "Answer in English.\nI use zsh; write <placeholders> for values.",
             host_notes: "PostgreSQL 16 primary. Never restart postgresql during business hours.",

@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostView, TelnetHostView } from "@/ipc/types";
+import type { HostView, SerialHostView, TelnetHostView } from "@/ipc/types";
 
 const mockedApi = vi.hoisted(() => ({
   host_duplicate: vi.fn(),
   telnet_host_duplicate: vi.fn(),
+  serial_host_duplicate: vi.fn(),
   host_copy_password: vi.fn(async () => {}),
   telnet_host_copy_password: vi.fn(async () => {}),
 }));
 
 const connectHost = vi.hoisted(() => vi.fn(async () => {}));
 const connectTelnetHost = vi.hoisted(() => vi.fn());
+const connectSerialHost = vi.hoisted(() => vi.fn(async () => {}));
 
 vi.mock("@/ipc/api", async (importActual) => {
   const actual = await importActual<typeof import("@/ipc/api")>();
@@ -22,7 +24,7 @@ vi.mock("@/ipc/api", async (importActual) => {
   };
 });
 
-vi.mock("@/session/connect", () => ({ connectHost, connectTelnetHost }));
+vi.mock("@/session/connect", () => ({ connectHost, connectTelnetHost, connectSerialHost }));
 
 import { hostApi } from "./hostApi";
 
@@ -86,12 +88,12 @@ describe("hostApi", () => {
     const h = sshHost();
     const ops = hostApi(h);
     expect(ops.editRoute("g1")).toEqual({ kind: "host-edit", hostId: "ssh-1", groupId: null, back: "g1" });
-    expect(ops.addressText()).toBe("ops@10.0.0.1");
-    expect(hostApi(sshHost({ port: 2222, username: "" })).addressText()).toBe("10.0.0.1 -p 2222");
+    expect(ops.addressText?.()).toBe("ops@10.0.0.1");
+    expect(hostApi(sshHost({ port: 2222, username: "" })).addressText?.()).toBe("10.0.0.1 -p 2222");
 
     await ops.connect();
     await ops.duplicate();
-    await ops.copyPassword();
+    await ops.copyPassword?.();
 
     expect(connectHost).toHaveBeenCalledWith("ssh-1");
     expect(mockedApi.host_duplicate).toHaveBeenCalledWith("ssh-1");
@@ -102,15 +104,29 @@ describe("hostApi", () => {
     const h = telnetHost();
     const ops = hostApi(h);
     expect(ops.editRoute(null)).toEqual({ kind: "telnet-edit", hostId: "tel-1", groupId: null, back: null });
-    expect(ops.addressText()).toBe("10.0.0.2");
-    expect(hostApi(telnetHost({ port: 2323 })).addressText()).toBe("10.0.0.2 2323");
+    expect(ops.addressText?.()).toBe("10.0.0.2");
+    expect(hostApi(telnetHost({ port: 2323 })).addressText?.()).toBe("10.0.0.2 2323");
 
     await ops.connect();
     await ops.duplicate();
-    await ops.copyPassword();
+    await ops.copyPassword?.();
 
     expect(connectTelnetHost).toHaveBeenCalledWith("tel-1");
     expect(mockedApi.telnet_host_duplicate).toHaveBeenCalledWith("tel-1");
     expect(mockedApi.telnet_host_copy_password).toHaveBeenCalledWith("tel-1");
+  });
+
+  it("dispatches serial host actions, which have no address or password to copy", async () => {
+    const ops = hostApi({ id: "ser-1", name: "Console", baud_rate: 9600, serial_port: "COM3" } as SerialHostView);
+    expect(ops.editRoute(null)).toEqual({ kind: "serial-edit", hostId: "ser-1", groupId: null, back: null });
+    expect(ops.addressText).toBeUndefined();
+    expect(ops.copyPassword).toBeUndefined();
+
+    await ops.connect();
+    await ops.duplicate();
+
+    expect(connectSerialHost).toHaveBeenCalledWith("ser-1");
+    expect(connectHost).not.toHaveBeenCalled();
+    expect(mockedApi.serial_host_duplicate).toHaveBeenCalledWith("ser-1");
   });
 });

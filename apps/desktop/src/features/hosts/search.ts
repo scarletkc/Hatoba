@@ -1,4 +1,4 @@
-import type { HostLike } from "./order";
+import { addressOf, type HostLike } from "./order";
 
 export interface HostIndexEntry<T extends HostLike = HostLike> {
   host: T;
@@ -14,10 +14,13 @@ export function buildHostIndex<T extends HostLike>(hosts: T[]): HostIndexEntry<T
   return hosts.map((host) => ({
     host,
     name: host.name.toLowerCase(),
-    address: host.address.toLowerCase(),
-    user: host.username.toLowerCase(),
+    address: addressOf(host).toLowerCase(),
+    user: (host.username ?? "").toLowerCase(),
     tags: host.tags.map((t) => t.toLowerCase()),
-    full: `${host.username}@${host.address}:${host.port}`.toLowerCase(),
+    full: (host.address === undefined
+      ? addressOf(host)
+      : `${host.username}@${host.address}:${host.port}`
+    ).toLowerCase(),
   }));
 }
 

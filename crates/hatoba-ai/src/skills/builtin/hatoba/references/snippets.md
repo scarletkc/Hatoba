@@ -1,6 +1,6 @@
 # Snippets and command history
 
-A snippet is a saved command with a name. Snippets belong to the vault: they sync like hosts and work in every SSH, local and Telnet session. Hatoba also keeps the commands you ran, on this device only.
+A snippet is a saved command with a name. Snippets belong to the vault: they sync like hosts and work in every session: SSH, local, Telnet and serial. Hatoba also keeps the commands you ran, on this device only.
 
 ## The Snippets page
 
@@ -26,7 +26,7 @@ Other labels: **Edit**, **Delete**, **Add**, **Save**.
 
 ## Command suggestions
 
-While you type a command at a shell prompt, in an SSH, local or Telnet session, the rest of the newest command you ran there that starts with what you typed shows dimmed after the cursor, as in fish or PowerShell.
+While you type a command at a shell prompt, in any session, the rest of the newest command you ran there that starts with what you typed shows dimmed after the cursor, as in fish or PowerShell.
 
 | Action | Windows / Linux | macOS |
 |---|---|---|

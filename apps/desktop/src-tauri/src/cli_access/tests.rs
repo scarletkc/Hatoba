@@ -1,7 +1,7 @@
 use hatoba_assistant::ai::memory;
 use hatoba_cli::protocol::AuthKind;
 use hatoba_core::KdfParams;
-use hatoba_core::model::{Group, Host, HostProxy, KeyAlgorithm, SshKey, TelnetHost};
+use hatoba_core::model::{Group, Host, HostProxy, KeyAlgorithm, SerialHost, SshKey, TelnetHost};
 use hatoba_core::vault::Vault;
 use zeroize::Zeroizing;
 
@@ -56,7 +56,7 @@ fn hosts_are_found_by_id_or_by_name() {
 }
 
 #[test]
-fn a_telnet_host_is_left_out_and_named_as_one() {
+fn a_telnet_or_serial_host_is_left_out_and_named_as_one() {
     let mut v = vault();
     let switch = v
         .put(
@@ -76,6 +76,17 @@ fn a_telnet_host_is_left_out_and_named_as_one() {
             "{error}"
         );
     }
+    v.put(
+        None,
+        Item::SerialHost(SerialHost {
+            name: "Rack Console".to_owned(),
+            ..SerialHost::default()
+        }),
+    )
+    .unwrap();
+    assert!(host_list(&v).is_empty());
+    let error = find_host(&v, "rack console").unwrap_err();
+    assert!(error.contains("is a serial host"), "{error}");
     let ssh = v
         .put(None, Item::Host(host("core switch", HostAuth::Agent)))
         .unwrap();

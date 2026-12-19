@@ -1,4 +1,4 @@
-//! Each saved host, SSH or Telnet, and each local shell keeps a history of its own, named by its
+//! Each saved host, of any kind, and each local shell keeps a history of its own, named by its
 //! owner: the host's item id, or [`LOCAL_SHELL_OWNER_PREFIX`] and the shell's id. A history is one
 //! row of the device-local `command_history` table: a JSON array of its commands, newest first,
 //! sealed under the vault key with an AAD that names the owner, because a command can hold a
@@ -67,7 +67,7 @@ impl Vault {
             return Err(Error::Locked);
         }
         let saved = owner.starts_with(LOCAL_SHELL_OWNER_PREFIX)
-            || matches!(self.get(owner), Some(Item::Host(_) | Item::TelnetHost(_)));
+            || self.get(owner).is_some_and(Item::is_any_host);
         if !saved || !keeps(command) {
             return Ok(false);
         }

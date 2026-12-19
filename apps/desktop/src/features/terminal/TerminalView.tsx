@@ -4,7 +4,7 @@ import { ContextMenu, toast, useMenu, type MenuEntry } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
-import type { SessionTab } from "@/app/tabs";
+import { isSshTab, type SessionTab } from "@/app/tabs";
 import { useTerminalWheelZoom } from "@/app/zoomKeys";
 import { askAi as askAiAbout, askAiAboutConnection } from "@/features/ai/actions";
 import { SftpPanel } from "@/features/sftp/SftpPanel";
@@ -13,17 +13,18 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { shortcutLabel } from "@/lib/platform";
 import { cx } from "@/lib/cx";
-import { editSessionHost, reconnectSession, saveTargetAsHost } from "@/session/connect";
+import { editSessionHost, reconnectOnOtherPort, reconnectSession, saveTargetAsHost } from "@/session/connect";
 import { useHostConnection } from "@/session/connections";
 import { openForwards, useHostForwardRules } from "@/session/forwards";
 import { patchInfo, useSessionInfo } from "@/session/info";
 import { shellName } from "@/session/localShells";
 import { formatTarget, formatTelnetTarget, savedHostFor } from "@/session/quickConnect";
+import { formatSerialTarget } from "@/session/serial";
 import { ensureSession, type LiveSession } from "@/session/session";
 import { useTermSettings, useTerminalChrome } from "@/session/theme";
 import { ForwardsPopover } from "./ForwardsPopover";
 import { FindBar } from "./FindBar";
-import { ConnectingOverlay, DisconnectedBanner, ErrorCard, LocalErrorCard, TelnetErrorCard } from "./Overlays";
+import { ConnectingOverlay, DeviceErrorCard, DisconnectedBanner, ErrorCard, LocalErrorCard } from "./Overlays";
 import { exportTerminalText } from "./exportText";
 import { clearStats, startStats, stopStats, useSessionStats } from "./stats";
 import { StatsPopover } from "./StatsPopover";
@@ -50,6 +51,9 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
   const telnetHost = useVaultData((st) =>
     telnet?.hostId ? st.telnetHosts.find((h) => h.id === telnet.hostId) : undefined,
   );
+  const serial = tab.serial ?? null;
+  const serialHost = useVaultData((st) => (serial ? st.serialHosts.find((h) => h.id === serial.hostId) : undefined));
+  const deviceHost = telnetHost ?? serialHost;
   const chrome = useTerminalChrome();
 
   const containerRef = useRef<HTMLDivElement>(null);
@@ -152,11 +156,15 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     ? `${t("terminal.local.thisComputer")} · ${shellName(local, t)}`
     : telnet
       ? telnetTarget && `telnet ${formatTelnetTarget(telnetTarget)}`
-      : host
-        ? formatTarget(host)
-        : tab.target
-          ? formatTarget(tab.target)
-          : null;
+      : serial
+        ? serialHost
+          ? formatSerialTarget(serialHost)
+          : null
+        : host
+          ? formatTarget(host)
+          : tab.target
+            ? formatTarget(tab.target)
+            : null;
   const quickTarget = tab.target;
 
   const buildMenu = (context: boolean): MenuEntry[] => {
@@ -224,10 +232,23 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
       disabled: !connected,
       onSelect: () => void session.disconnect(),
     };
-    if (telnet) {
+    if (telnet || serial) {
       return [
         reconnect(t("terminal.menu.reconnect")),
         disconnect,
+        ...(serial
+          ? [
+              {
+                label: t("terminal.menu.sendBreak"),
+                icon: "lightning",
+                disabled: !connected,
+                onSelect: () => {
+                  session.focus();
+                  void session.sendBreak();
+                },
+              },
+            ]
+          : []),
         { kind: "separator" },
         copy,
         paste,
@@ -241,8 +262,8 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
         {
           label: t("terminal.menu.editHost"),
           icon: "pencil-simple",
-          disabled: !telnetHost,
-          onSelect: () => editSessionHost(telnetHost?.id ?? null),
+          disabled: !deviceHost,
+          onSelect: () => editSessionHost(deviceHost?.id ?? null),
         },
       ];
     }
@@ -301,7 +322,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
     <div className={cx(s.root, !active && s.hidden)} inert={!active}>
       <StatusBar
         local={!!local}
-        telnet={!!telnet}
+        ssh={isSshTab(tab)}
         status={tab.status}
         target={target}
         via={jumpName}
@@ -347,21 +368,22 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
           )}
           {findOpen && <FindBar session={session} onClose={closeFind} />}
           {tab.status === "connecting" && (
-            <ConnectingOverlay name={host?.name ?? telnetHost?.name ?? tab.title} local={!!local} />
+            <ConnectingOverlay name={host?.name ?? deviceHost?.name ?? tab.title} local={!!local} />
           )}
           {tab.status === "failed" && local && (
             <LocalErrorCard name={tab.title} error={info.error} onRetry={() => void reconnectSession(tab.id)} />
           )}
-          {tab.status === "failed" && telnet && (
-            <TelnetErrorCard
-              name={telnetHost?.name ?? tab.title}
-              target={telnetTarget}
+          {tab.status === "failed" && (telnet || serial) && (
+            <DeviceErrorCard
+              name={deviceHost?.name ?? tab.title}
+              telnetTarget={telnetTarget}
               error={info.error}
               onRetry={() => void reconnectSession(tab.id)}
-              onEdit={telnetHost ? () => editSessionHost(telnetHost.id) : null}
+              onEdit={deviceHost ? () => editSessionHost(deviceHost.id) : null}
+              onChoosePort={serialHost ? () => void reconnectOnOtherPort(tab.id) : null}
             />
           )}
-          {tab.status === "failed" && !local && !telnet && (
+          {tab.status === "failed" && isSshTab(tab) && (
             <ErrorCard
               name={host?.name ?? tab.title}
               host={host}
@@ -382,7 +404,7 @@ function TerminalBody({ tab, active, session }: { tab: SessionTab; active: boole
             />
           )}
         </div>
-        {info.sftpOpen && connected && tab.sessionId && !local && !telnet && (
+        {info.sftpOpen && connected && tab.sessionId && isSshTab(tab) && (
           <SftpPanel
             key={tab.sessionId}
             tabId={tab.id}

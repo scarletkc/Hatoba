@@ -962,7 +962,7 @@ mod tests {
         let (mut vault, _clock, _code) = created();
         let id = new_id();
         let key = &vault.unlocked.as_ref().unwrap().vault_key;
-        let plain = br#"{"type":"serial_host","name":"x"}"#;
+        let plain = br#"{"type":"some_future_type","name":"x"}"#;
         let envelope = seal(key, &Aad::item(&id), plain).unwrap().to_json();
         vault
             .store

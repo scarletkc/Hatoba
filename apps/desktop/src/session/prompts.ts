@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { api } from "@/ipc/api";
-import type { AuthBanner, AuthPrompt, AuthPromptClosed, HostKeyPrompt, HostView } from "@/ipc/types";
+import type { AuthBanner, AuthPrompt, AuthPromptClosed, HostKeyPrompt, HostView, SerialHostView } from "@/ipc/types";
 import { formatTarget } from "./quickConnect";
 
 /**
@@ -28,7 +28,14 @@ export type PromptItem =
       tabId?: string;
       requestId?: string;
     }
-  | { key: string; kind: "username"; target: string; resolve: (value: string | null) => void };
+  | { key: string; kind: "username"; target: string; resolve: (value: string | null) => void }
+  | {
+      key: string;
+      kind: "serial-port";
+      host: SerialHostView;
+      resolve: (port: string | null) => void;
+      tabId?: string;
+    };
 
 interface PromptState {
   items: PromptItem[];
@@ -105,6 +112,7 @@ export function cancelSessionPrompts(sessionId: string) {
 export function cancelTabPrompts(tabId: string) {
   for (const item of usePrompts.getState().items) {
     if (item.kind === "secret" && item.tabId === tabId) answerSecret(item, null);
+    else if (item.kind === "serial-port" && item.tabId === tabId) answerSerialPort(item, null);
   }
 }
 
@@ -141,6 +149,10 @@ export function askUsername(target: string): Promise<string | null> {
   return new Promise((resolve) => push({ kind: "username", target, resolve }));
 }
 
+export function askSerialPort(host: SerialHostView, tabId?: string): Promise<string | null> {
+  return new Promise((resolve) => push({ kind: "serial-port", host, resolve, ...(tabId ? { tabId } : {}) }));
+}
+
 /** Anything but an explicit accept rejects the key. */
 export function answerHostKey(item: PromptItem & { kind: "hostkey" }, accept: boolean) {
   remove(item.key);
@@ -166,6 +178,11 @@ export function stopWaiting(requestId: string) {
 export function answerUsername(item: PromptItem & { kind: "username" }, value: string | null) {
   remove(item.key);
   item.resolve(value);
+}
+
+export function answerSerialPort(item: PromptItem & { kind: "serial-port" }, port: string | null) {
+  remove(item.key);
+  item.resolve(port);
 }
 
 export function answerSecret(item: PromptItem & { kind: "secret" }, value: string | null) {

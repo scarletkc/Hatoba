@@ -11,12 +11,14 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
-import { Button, Icon, controlStyles } from "./controls";
+import { Button, Icon, TextField, controlStyles, type TextFieldProps } from "./controls";
 import { cx } from "./cx";
+import { isImeEvent } from "./ime";
 import { useExitAnimation, useLockStore, useOverlaysLocked, windowSurface } from "./layer";
 import { WordBreaks } from "./layout";
 import o from "./overlay.module.css";
 import { useUiStrings } from "./strings";
+import { Tooltip } from "./tooltip";
 
 export { o as overlayStyles };
 export { useExitAnimation, useOverlaysLocked, windowSurface };
@@ -703,6 +705,92 @@ export function PopupSelect<V>({
             checked: Object.is(opt.value, value),
             onSelect: () => onChange(opt.value),
           }))}
+        />
+      )}
+    </>
+  );
+}
+
+export interface ComboFieldProps extends Omit<TextFieldProps, "value" | "onChange" | "trailing" | "secret"> {
+  value: string;
+  options: SelectOption<string>[];
+  onChange: (value: string) => void;
+  /** Names the button that lists the options. */
+  listLabel: string;
+  /** What the menu says when there are no options. */
+  emptyLabel?: string;
+  /** Runs before the menu opens, to read options that change. */
+  onOpen?: () => Promise<void>;
+}
+
+/** A field to type in, whose button lists the usual values. */
+export function ComboField({
+  value,
+  options,
+  onChange,
+  listLabel,
+  emptyLabel,
+  onOpen,
+  disabled,
+  ...field
+}: ComboFieldProps) {
+  const menu = useMenu();
+  const input = useRef<HTMLInputElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const toggle = async () => {
+    if (menu.anchor) return menu.close();
+    await onOpen?.();
+    const box = input.current?.parentElement?.getBoundingClientRect();
+    if (!box || !button.current) return;
+    // The menu gives the focus back here, so Enter after a choice sends the form and not the button.
+    input.current?.focus();
+    menu.openAt({ x: box.left, y: box.bottom + 4, above: box.top - 4, trigger: button.current });
+  };
+  const entries: MenuEntry[] = options.map((opt) => ({
+    label: opt.label,
+    hint: opt.hint,
+    monoHint: opt.monoHint,
+    checked: opt.value === value.trim(),
+    onSelect: () => onChange(opt.value),
+  }));
+  return (
+    <>
+      <TextField
+        {...field}
+        ref={input}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowDown" || isImeEvent(e)) return;
+          e.preventDefault();
+          void toggle();
+        }}
+        trailing={
+          <Tooltip label={listLabel}>
+            <button
+              ref={button}
+              type="button"
+              aria-label={listLabel}
+              aria-haspopup="menu"
+              aria-expanded={!!menu.anchor}
+              disabled={disabled}
+              className={controlStyles.fieldAdornmentButton}
+              onClick={() => void toggle()}
+            >
+              <Icon name="caret-down" />
+            </button>
+          </Tooltip>
+        }
+      />
+      {menu.anchor && (
+        <Menu
+          anchor={menu.anchor}
+          onClose={menu.close}
+          minWidth={input.current?.parentElement?.offsetWidth}
+          entries={
+            entries.length > 0 || !emptyLabel ? entries : [{ label: emptyLabel, disabled: true, onSelect: () => {} }]
+          }
         />
       )}
     </>

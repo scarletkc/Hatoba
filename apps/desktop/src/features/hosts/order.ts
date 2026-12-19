@@ -1,10 +1,11 @@
-import type { HostView } from "@/ipc/types";
+import type { HostView, SerialHostView } from "@/ipc/types";
 import type { ListSort } from "./ui";
 
-export type HostLike = Pick<
-  HostView,
-  "name" | "address" | "port" | "username" | "tags" | "favorite" | "group_id" | "last_connected_at" | "sort"
->;
+/** A serial host has a port on this device where the others have an address. */
+export type HostLike = Pick<HostView, "name" | "tags" | "favorite" | "group_id" | "last_connected_at" | "sort"> &
+  Partial<Pick<HostView, "address" | "port" | "username"> & Pick<SerialHostView, "serial_port">>;
+
+export const addressOf = (host: HostLike) => host.address ?? host.serial_port ?? "";
 
 export interface HostFilter {
   group: string | null;
@@ -31,7 +32,7 @@ export function sortHosts<T extends HostLike>(hosts: T[], sort: ListSort, locale
     case "name":
       return out.sort(byName);
     case "address":
-      return out.sort((a, b) => collator.compare(a.address, b.address) || byName(a, b));
+      return out.sort((a, b) => collator.compare(addressOf(a), addressOf(b)) || byName(a, b));
     case "custom": {
       const place = (h: T) => (h.sort > 0 ? h.sort : Infinity);
       return out.sort((a, b) => place(a) - place(b) || byName(a, b));

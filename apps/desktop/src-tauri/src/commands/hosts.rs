@@ -100,6 +100,20 @@ pub(crate) fn check_group(group_id: Option<&str>, vault: &Vault) -> AppResult<()
     Ok(())
 }
 
+pub(crate) fn check_ai_notes(notes: &str) -> AppResult<()> {
+    if notes.len() > MAX_HOST_AI_NOTES_BYTES {
+        return Err(AppError::invalid(
+            "ai_notes",
+            "AI notes are limited to 16 KB",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn all_names(vault: &Vault) -> HashSet<String> {
+    vault.host_names().into_iter().map(|(_, n)| n).collect()
+}
+
 /// `name-copy`, or else the first of `name-copy-2`, `name-copy-3` and on that `names` lacks.
 pub(crate) fn copy_name(name: &str, names: &HashSet<String>) -> String {
     let base = format!("{name}-copy");
@@ -122,12 +136,7 @@ pub fn host_from_input(
 ) -> AppResult<Host> {
     let (name, address) = checked_name_and_address(&input.name, &input.address)?;
     check_port(input.port)?;
-    if input.ai_notes.len() > MAX_HOST_AI_NOTES_BYTES {
-        return Err(AppError::invalid(
-            "ai_notes",
-            "AI notes are limited to 16 KB",
-        ));
-    }
+    check_ai_notes(&input.ai_notes)?;
     let env: Vec<EnvVar> = input
         .env
         .iter()
@@ -263,6 +272,19 @@ pub async fn hosts_arrange(app: AppHandle, order: Vec<String>) -> AppResult<()> 
     .await
 }
 
+/// Runs a change to the vault off the main thread, then has it synced.
+pub(crate) async fn change_vault<R: Send + 'static>(
+    app: AppHandle,
+    change: impl FnOnce(&mut Vault) -> AppResult<R> + Send + 'static,
+) -> AppResult<R> {
+    blocking(move || {
+        let done = crate::state::state(&app).with_unlocked(change)?;
+        sync::local_change(&app);
+        Ok(done)
+    })
+    .await
+}
+
 /// With sync on, refuses a host too large to sync: the Worker and D1 would reject its envelope on
 /// every sync (§6.2). Long notes or environment variables are what make a host this large.
 pub(crate) fn check_item_size(vault: &Vault, item: &Item) -> AppResult<()> {
@@ -334,7 +356,7 @@ impl Batch {
     }
 }
 
-/// Runs `write` on each SSH or Telnet host, which returns whether it changed the vault.
+/// Runs `write` on each host, of any kind, which returns whether it changed the vault.
 fn each_host(
     v: &mut Vault,
     ids: &[String],
@@ -343,7 +365,7 @@ fn each_host(
     let mut batch = Batch::default();
     for id in ids {
         let result = match v.get(id).cloned() {
-            Some(item @ (Item::Host(_) | Item::TelnetHost(_))) => write(v, id, item),
+            Some(item) if item.is_any_host() => write(v, id, item),
             _ => Err(AppError::not_found("host")),
         };
         match result {
@@ -367,6 +389,10 @@ fn set_favorites(v: &mut Vault, ids: &[String], favorite: bool) -> Batch {
                 host.favorite = favorite;
                 Item::TelnetHost(host)
             }
+            Item::SerialHost(mut host) if host.favorite != favorite => {
+                host.favorite = favorite;
+                Item::SerialHost(host)
+            }
             _ => return Ok(false),
         };
         v.put(Some(id), item)?;
@@ -378,19 +404,23 @@ fn set_favorites(v: &mut Vault, ids: &[String], favorite: bool) -> Batch {
 fn delete_hosts(v: &mut Vault, ids: &[String]) -> (Batch, Vec<String>) {
     let mut ssh = Vec::new();
     let batch = each_host(v, ids, |v, id, item| {
-        if let Item::Host(_) = item {
-            // Hosts that jumped through this one now connect directly; its forwards go with it.
-            v.delete_host(id)?;
-            ssh.push(id.to_owned());
-        } else {
-            v.delete_telnet_host(id)?;
+        match item {
+            Item::Host(_) => {
+                // Hosts that jumped through this one now connect directly; its forwards go with
+                // it.
+                v.delete_host(id)?;
+                ssh.push(id.to_owned());
+            }
+            Item::TelnetHost(_) => v.delete_telnet_host(id)?,
+            Item::SerialHost(_) => v.delete_serial_host(id)?,
+            _ => return Ok(false),
         }
         Ok(true)
     });
     (batch, ssh)
 }
 
-/// Favorites or unfavorites SSH and Telnet hosts alike.
+/// Favorites or unfavorites hosts of any kind.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_set_favorite(app: AppHandle, ids: Vec<String>, favorite: bool) -> AppResult<()> {
@@ -402,7 +432,7 @@ pub async fn hosts_set_favorite(app: AppHandle, ids: Vec<String>, favorite: bool
     .await
 }
 
-/// Deletes SSH and Telnet hosts alike, and stops the forwards of the SSH hosts it deleted.
+/// Deletes hosts of any kind, and stops the forwards of the SSH hosts it deleted.
 #[tauri::command]
 #[specta::specta]
 pub async fn hosts_delete(app: AppHandle, ids: Vec<String>) -> AppResult<()> {
@@ -534,6 +564,7 @@ pub async fn tags_list(state: State<'_, AppState>) -> AppResult<Vec<TagCount>> {
                 let tags = match item {
                     Item::Host(h) => h.tags.as_slice(),
                     Item::TelnetHost(h) => h.tags.as_slice(),
+                    Item::SerialHost(h) => h.tags.as_slice(),
                     _ => continue,
                 };
                 for tag in tags {
@@ -841,20 +872,37 @@ mod tests {
         v.put(None, Item::TelnetHost(host)).unwrap()
     }
 
+    fn serial(v: &mut Vault) -> String {
+        let host = hatoba_core::model::SerialHost {
+            name: "console".into(),
+            ..Default::default()
+        };
+        v.put(None, Item::SerialHost(host)).unwrap()
+    }
+
     fn favorite(v: &Vault, id: &str) -> bool {
         match v.get(id).unwrap() {
             Item::Host(h) => h.favorite,
             Item::TelnetHost(h) => h.favorite,
+            Item::SerialHost(h) => h.favorite,
             _ => unreachable!(),
         }
     }
 
     #[test]
-    fn a_batch_favorite_writes_both_kinds_and_keeps_what_it_wrote_past_a_failure() {
+    fn a_batch_favorite_writes_every_kind_and_keeps_what_it_wrote_past_a_failure() {
         let mut v = vault();
         let (a, b, t) = (ssh(&mut v, false), ssh(&mut v, true), telnet(&mut v, false));
         let group = v.put(None, Item::Group(Group::default())).unwrap();
-        let ids = [a.clone(), group, "gone".into(), b.clone(), t.clone()];
+        let s = serial(&mut v);
+        let ids = [
+            a.clone(),
+            group,
+            "gone".into(),
+            b.clone(),
+            t.clone(),
+            s.clone(),
+        ];
 
         let batch = set_favorites(&mut v, &ids, true);
         assert!(batch.changed);
@@ -862,22 +910,23 @@ mod tests {
             batch.failed.unwrap().code,
             crate::error::ErrorCode::NotFound
         );
-        assert!(favorite(&v, &a) && favorite(&v, &b) && favorite(&v, &t));
+        assert!([&a, &b, &t, &s].iter().all(|id| favorite(&v, id)));
 
         // Nothing to change: no notification.
-        let again = set_favorites(&mut v, &[a, b, t], true);
+        let again = set_favorites(&mut v, &[a, b, t, s], true);
         assert!(!again.changed && again.failed.is_none());
     }
 
     #[test]
-    fn a_batch_delete_removes_both_kinds_and_keeps_what_it_removed_past_a_failure() {
+    fn a_batch_delete_removes_every_kind_and_keeps_what_it_removed_past_a_failure() {
         let mut v = vault();
         let (a, t, kept) = (
             ssh(&mut v, false),
             telnet(&mut v, false),
             ssh(&mut v, false),
         );
-        let ids = [a.clone(), "gone".into(), t.clone()];
+        let s = serial(&mut v);
+        let ids = [a.clone(), "gone".into(), t.clone(), s.clone()];
 
         let (batch, ssh_deleted) = delete_hosts(&mut v, &ids);
         assert!(batch.changed);
@@ -886,7 +935,8 @@ mod tests {
             crate::error::ErrorCode::NotFound
         );
         assert_eq!(ssh_deleted, std::slice::from_ref(&a));
-        assert!(v.get(&a).is_none() && v.get(&t).is_none() && v.get(&kept).is_some());
+        assert!([&a, &t, &s].iter().all(|id| v.get(id).is_none()));
+        assert!(v.get(&kept).is_some());
 
         let (none, ssh_deleted) = delete_hosts(&mut v, &["gone".into()]);
         assert!(!none.changed && none.failed.is_some() && ssh_deleted.is_empty());

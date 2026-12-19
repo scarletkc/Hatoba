@@ -7,6 +7,7 @@ import {
   ContextMenu,
   Checkbox,
   Chip,
+  ComboField,
   ConfirmHost,
   Dialog,
   DialogList,
@@ -239,6 +240,7 @@ function Choices() {
   const [on, setOn] = useState(true);
   const [checked, setChecked] = useState(true);
   const [pick, setPick] = useState("ed25519");
+  const [rate, setRate] = useState("9600");
   const [size, setSize] = useState(13);
   const [option, setOption] = useState("deploy");
   return (
@@ -283,6 +285,25 @@ function Choices() {
           ]}
         />
         <PopupSelect value="a" onChange={() => {}} disabled options={[{ value: "a", label: "Disabled" }]} />
+      </Line>
+      <Line label="ComboField">
+        <ComboField
+          value={rate}
+          onChange={setRate}
+          aria-label="Baud Rate"
+          listLabel="Common Rates"
+          options={["9600", "115200"].map((value) => ({ value, label: value }))}
+        />
+        <ComboField
+          mono
+          value=""
+          onChange={() => {}}
+          aria-label="Serial Port"
+          placeholder="COM3"
+          listLabel="Choose Port"
+          emptyLabel="No serial ports found"
+          options={[]}
+        />
       </Line>
       <Line label="OptionCards" column>
         <OptionCards label="Sync method">

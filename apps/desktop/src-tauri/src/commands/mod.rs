@@ -16,6 +16,7 @@ pub mod mcp;
 pub mod memory;
 pub mod proxies;
 pub mod quick;
+pub mod serial;
 pub mod settings;
 pub mod sftp;
 pub mod skills;

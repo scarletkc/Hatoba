@@ -20,6 +20,26 @@ The labels that these files name in English, as the interface shows them in Japa
 | Restart | 再起動 |
 | Local Terminal Shell | ローカル ターミナルのシェル |
 
+### Serial hosts
+
+| en | ja |
+|---|---|
+| Serial | シリアル |
+| Protocol | プロトコル |
+| Serial Port | シリアルポート |
+| Choose Port | ポートを選択 |
+| Serial Settings | シリアル設定 |
+| Baud Rate | ボーレート |
+| Common Rates | よく使うボーレート |
+| Data Bits | データビット |
+| Parity | パリティ |
+| None | なし |
+| Stop Bits | ストップビット |
+| Flow Control | フロー制御 |
+| Send Break | Break を送信 |
+| More Actions | その他の操作 |
+| Reconnect | 再接続 |
+
 ### The status bar
 
 | en | ja |

@@ -94,9 +94,7 @@ fn teardown_state_for_reload(app_state: &AppState) -> TakenSessions {
     let edited = app_state.edits.sessions();
     let ssh = app_state.ssh.take_all_except(&edited);
     let local = app_state.local.take_all();
-    for live in app_state.telnet.take_all() {
-        live.close();
-    }
+    app_state.close_device_tabs();
     TakenSessions { ssh, local, edited }
 }
 
@@ -146,7 +144,7 @@ pub async fn lock_vault(app: &AppHandle, reason: LockReason) {
         }
         vault.lock();
         // Under the same guard, a Telnet tab kept open types no saved login behind the lock screen.
-        // A tab that connects later fails, as `telnet_open` checks the vault where it registers the
+        // A tab that connects later fails, as `device::run` checks the vault where it registers the
         // session.
         state.telnet.stop_logins();
         was
@@ -175,10 +173,8 @@ pub async fn lock_vault(app: &AppHandle, reason: LockReason) {
             // The hosts' connections, which close once the tabs on them did.
             let connections = state.connections.take_all();
             let locals = state.local.take_all();
-            // Telnet tabs have no tool writes of the assistant to wait for.
-            for live in state.telnet.take_all() {
-                live.close();
-            }
+            // A device's tabs have no tool writes of the assistant to wait for.
+            state.close_device_tabs();
             close_taken_sessions(&state, sessions, locals).await;
             futures::future::join_all(connections.iter().map(|c| c.close())).await;
             crate::connection::changed(app);

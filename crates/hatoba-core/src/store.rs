@@ -194,6 +194,7 @@ const LOCAL_COLUMNS: &[(&str, &str, &str)] = &[
     ("local_state", "os", "TEXT"),
     ("local_state", "show_stats", "INTEGER"),
     ("local_state", "dashboard_off", "INTEGER"),
+    ("local_state", "serial_port", "TEXT"),
     ("items", "requeued", "INTEGER"),
 ];
 
@@ -268,6 +269,8 @@ pub struct LocalItemState {
     pub os: Option<String>,
     pub show_stats: bool,
     pub dashboard_off: bool,
+    /// The port this device opens for a serial host, such as `COM3`.
+    pub serial_port: Option<String>,
 }
 
 impl LocalItemState {
@@ -695,7 +698,7 @@ pub trait StoreOps {
         Ok(self
             .conn()
             .query_row(
-                "SELECT last_connected_at, os, show_stats, dashboard_off \
+                "SELECT last_connected_at, os, show_stats, dashboard_off, serial_port \
                  FROM local_state WHERE item_id = ?1",
                 [item_id],
                 |r| {
@@ -704,6 +707,7 @@ pub trait StoreOps {
                         os: r.get(1)?,
                         show_stats: r.get::<_, Option<i64>>(2)?.is_some_and(|v| v != 0),
                         dashboard_off: r.get::<_, Option<i64>>(3)?.is_some_and(|v| v != 0),
+                        serial_port: r.get(4)?,
                     })
                 },
             )
@@ -713,7 +717,8 @@ pub trait StoreOps {
 
     fn all_local_state(&self) -> Result<HashMap<String, LocalItemState>> {
         let mut stmt = self.conn().prepare_cached(
-            "SELECT item_id, last_connected_at, os, show_stats, dashboard_off FROM local_state",
+            "SELECT item_id, last_connected_at, os, show_stats, dashboard_off, serial_port \
+             FROM local_state",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok((
@@ -723,6 +728,7 @@ pub trait StoreOps {
                     os: r.get(2)?,
                     show_stats: r.get::<_, Option<i64>>(3)?.is_some_and(|v| v != 0),
                     dashboard_off: r.get::<_, Option<i64>>(4)?.is_some_and(|v| v != 0),
+                    serial_port: r.get(5)?,
                 },
             ))
         })?;
@@ -816,6 +822,15 @@ pub trait StoreOps {
             "INSERT INTO local_state (item_id, dashboard_off) VALUES (?1, ?2) \
              ON CONFLICT(item_id) DO UPDATE SET dashboard_off = excluded.dashboard_off",
             params![item_id, i64::from(off)],
+        )?;
+        Ok(())
+    }
+
+    fn set_serial_port(&self, item_id: &str, port: Option<&str>) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO local_state (item_id, serial_port) VALUES (?1, ?2) \
+             ON CONFLICT(item_id) DO UPDATE SET serial_port = excluded.serial_port",
+            params![item_id, port],
         )?;
         Ok(())
     }
@@ -1673,6 +1688,7 @@ mod tests {
         store.set_host_os("h1", Some("ubuntu")).unwrap();
         store.set_host_show_stats("h1", true).unwrap();
         store.set_dashboard_off("h1", true).unwrap();
+        store.set_serial_port("h1", Some("COM3")).unwrap();
         store.set_last_connected("h2", 200).unwrap();
 
         assert_eq!(
@@ -1682,6 +1698,7 @@ mod tests {
                 os: Some("ubuntu".into()),
                 show_stats: true,
                 dashboard_off: true,
+                serial_port: Some("COM3".into()),
             }
         );
         assert_eq!(

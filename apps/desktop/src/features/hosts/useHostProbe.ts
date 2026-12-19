@@ -3,7 +3,15 @@ import { create } from "zustand";
 import { useVaultData } from "@/app/data";
 import { prefsSaved, useApp } from "@/app/store";
 import { api } from "@/ipc/api";
-import { type AnyHostView, type HostView, isTelnetHost, type ProxyMode, type ProxyView } from "@/ipc/types";
+import {
+  isSerialHost,
+  isSshHost,
+  type AnyHostView,
+  type HostView,
+  type ListedTelnetHost,
+  type ProxyMode,
+  type ProxyView,
+} from "@/ipc/types";
 
 export const PROBE_INTERVAL_MS = 60_000;
 /** The list is ordered, so the top comes first. */
@@ -20,7 +28,11 @@ export const useProbeStatus = create<{ online: Record<string, boolean> }>(() => 
 /** The backend stops walking a jump chain this deep. */
 const MAX_JUMP_DEPTH = 8;
 
-type Route = (h: AnyHostView) => string;
+/** A serial host has nothing to probe: its port opens for one program at a time. */
+type NetworkHostView = HostView | ListedTelnetHost;
+const isNetworkHost = (h: AnyHostView): h is NetworkHostView => !isSerialHost(h);
+
+type Route = (h: NetworkHostView) => string;
 
 /**
  * The proxy a probe of each host goes through, as the backend picks it: the first hop's, with any
@@ -36,8 +48,8 @@ function routes(sshHosts: readonly HostView[], proxies: readonly ProxyView[], de
     return proxy ? `${proxy.id}@${proxy.updated_at}` : "missing";
   };
   return (h) => {
-    if (isTelnetHost(h)) return proxyOf(h.proxy_mode, h.proxy_id);
-    let hop: HostView = h;
+    if (!isSshHost(h)) return proxyOf(h.proxy_mode, h.proxy_id);
+    let hop = h;
     const seen = new Set<string>();
     for (let next = h.jump_host_id; next !== null && !seen.has(next) && seen.size < MAX_JUMP_DEPTH;) {
       seen.add(next);
@@ -56,7 +68,7 @@ function currentRoutes(): Route {
 }
 
 /** A host's id with what its probe reaches: a result for another address, port or route isn't its own. */
-function probeTarget(h: AnyHostView, route: Route): string {
+function probeTarget(h: NetworkHostView, route: Route): string {
   return [h.id, h.address, h.port, route(h)].join("\n");
 }
 
@@ -84,6 +96,7 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, pa
   const probeKey = useMemo(
     () =>
       hosts
+        .filter(isNetworkHost)
         .slice(0, PROBE_LIMIT)
         .map((h) => probeTarget(h, route))
         .sort()
@@ -168,7 +181,7 @@ export function useHostProbe(hosts: readonly AnyHostView[], enabled: boolean, pa
   return useMemo(() => {
     if (!enabled || online === NONE) return NONE;
     const shown: Record<string, boolean> = {};
-    for (const list of [sshHosts, telnetHosts, hosts]) {
+    for (const list of [sshHosts, telnetHosts, hosts.filter(isNetworkHost)]) {
       for (const h of list) {
         const up = online[probeTarget(h, route)];
         if (up !== undefined) shown[h.id] = up;

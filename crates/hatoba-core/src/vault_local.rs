@@ -96,6 +96,10 @@ impl Vault {
         self.store.host_show_stats(host_id).unwrap_or(false)
     }
 
+    pub fn set_serial_port(&mut self, host_id: &str, port: Option<&str>) -> Result<()> {
+        self.store.set_serial_port(host_id, port)
+    }
+
     pub fn set_dashboard_shown(&mut self, item_id: &str, shown: bool) -> Result<()> {
         self.store.set_dashboard_off(item_id, !shown)
     }
