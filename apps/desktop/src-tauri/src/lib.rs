@@ -67,6 +67,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             app::update_check,
             app::update_download,
             app::update_install,
+            app::update_take_upgrade,
             cli::launch_take,
             cli::cli_command_get,
             cli::cli_command_set,
@@ -364,7 +365,11 @@ pub fn run() {
                 app.manage(guard);
             }
 
-            let vault = hatoba_core::vault::Vault::open(&data_dir.join("vault.db"))?;
+            let vault_path = data_dir.join("vault.db");
+            if !vault_path.exists() {
+                update::note_fresh_install(&data_dir, &app.package_info().version.to_string());
+            }
+            let vault = hatoba_core::vault::Vault::open(&vault_path)?;
             let (window, mica) = platform::window::create_main_window(&handle)?;
             app.manage(state::AppState::new(vault, mica));
             // Copies of edited files that a crash left behind go.

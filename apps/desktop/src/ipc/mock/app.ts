@@ -18,6 +18,7 @@ type AppApi = Pick<
   | "update_check"
   | "update_download"
   | "update_install"
+  | "update_take_upgrade"
   | "activity_ping"
   | "settings_get"
   | "settings_save"
@@ -56,6 +57,7 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
     first_seen_at: q.get("star") === "due" ? Date.now() - 2 * 86_400_000 : Date.now(),
     done: false,
   };
+  let upgradeTaken = false;
   const downloadUpdate = async (onProgress: (p: UpdateProgress) => void) => {
     const total = 14_680_064;
     for (let downloaded = 0; downloaded < total; downloaded += 524_288) {
@@ -129,6 +131,11 @@ export function createAppMock(ctx: AppMockDeps): AppApi {
       onProgress({ kind: "installing" });
       // The real app closes here, and the installer starts the new version.
       return new Promise<void>(() => {});
+    },
+    update_take_upgrade: async () => {
+      if (updateDemo !== "upgraded" || upgradeTaken) return null;
+      upgradeTaken = true;
+      return { version, release_url: `https://github.com/scarletkc/Hatoba/releases/tag/v${version}` };
     },
     activity_ping: async () => {},
 

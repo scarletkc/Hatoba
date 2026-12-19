@@ -199,6 +199,8 @@ export default defineMessages({
     "settings.about.license": "MIT 许可证",
     "settings.about.report": "反馈问题",
     "settings.about.sponsor": "赞助",
+    "settings.about.upgraded": "Hatoba 已更新到 v{version}",
+    "settings.about.upgradedNotes": "更新内容",
 
     "settings.tab.proxies": "代理",
     "settings.proxy.default": "这台设备的默认代理",
@@ -446,6 +448,8 @@ export default defineMessages({
     "settings.about.license": "MIT License",
     "settings.about.report": "Report a Problem",
     "settings.about.sponsor": "Sponsor",
+    "settings.about.upgraded": "Hatoba updated to v{version}",
+    "settings.about.upgradedNotes": "What’s New",
 
     "settings.tab.proxies": "Proxies",
     "settings.proxy.default": "Default Proxy on This Device",
@@ -698,6 +702,8 @@ export default defineMessages({
     "settings.about.license": "MIT ライセンス",
     "settings.about.report": "問題を報告",
     "settings.about.sponsor": "スポンサー",
+    "settings.about.upgraded": "v{version} にアップデートしました",
+    "settings.about.upgradedNotes": "変更内容",
 
     "settings.tab.proxies": "プロキシ",
     "settings.proxy.default": "このデバイスの既定のプロキシ",
@@ -939,6 +945,8 @@ export default defineMessages({
     "settings.about.license": "MIT 授權條款",
     "settings.about.report": "回報問題",
     "settings.about.sponsor": "贊助",
+    "settings.about.upgraded": "Hatoba 已更新至 v{version}",
+    "settings.about.upgradedNotes": "更新內容",
 
     "settings.tab.proxies": "代理",
     "settings.proxy.default": "這台裝置的預設代理",

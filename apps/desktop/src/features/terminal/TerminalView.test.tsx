@@ -79,7 +79,7 @@ vi.mock("@/features/keys/KeysPage", () => ({ KeysPage: () => <div data-part="key
 vi.mock("@/features/snippets/SnippetsPage", () => ({ SnippetsPage: () => <div data-part="snippets" /> }));
 vi.mock("@/app/Sidebar", () => ({ Sidebar: () => <nav data-part="sidebar" /> }));
 vi.mock("@/app/TitleBar", () => ({ TitleBar: () => <header data-part="titlebar" /> }));
-vi.mock("@/app/StarPrompt", () => ({ StarPrompt: () => null }));
+vi.mock("@/app/CornerCards", () => ({ CornerCards: () => null }));
 vi.mock("@/app/launch", () => ({ useLaunches: () => {} }));
 vi.mock("@/app/update", () => ({ useAutoUpdateCheck: () => {} }));
 vi.mock("@/session/forwards", () => ({

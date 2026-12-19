@@ -1,5 +1,5 @@
-/* The star prompt: a card in the home page's lower right corner, like a notification that stays. */
-.star {
+/* In the home page's lower right corner, like a notification that stays. */
+.card {
   position: absolute;
   right: 20px;
   bottom: 20px;
@@ -11,10 +11,12 @@
   background: var(--sheet);
   box-shadow: var(--shadow-popover);
   font-size: var(--text-sm);
-  animation: starIn var(--motion-base) var(--ease-out);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  animation: cardIn var(--motion-base) var(--ease-out);
 }
 
-@keyframes starIn {
+@keyframes cardIn {
   from {
     opacity: 0;
     transform: translateY(var(--motion-rise));
@@ -29,7 +31,14 @@
 
 .icon {
   font-size: var(--icon-16);
+}
+
+.orange {
   color: var(--orange);
+}
+
+.green {
+  color: var(--green);
 }
 
 .title {
@@ -55,7 +64,7 @@
 }
 
 .body {
-  margin: 6px 0 12px;
+  margin: 6px 0 0;
   color: var(--fg2);
   line-height: 1.45;
 }
@@ -63,12 +72,23 @@
 .actions {
   display: flex;
   gap: var(--space-6);
+  margin-top: 12px;
 }
 
 .actions > * {
   flex: 1 1 auto;
 }
 
-:root[data-motion="reduce"] .star {
+/* For screen readers only. */
+.announced {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:root[data-motion="reduce"] .card {
   animation-duration: var(--motion-fade) !important;
 }

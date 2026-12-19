@@ -2,7 +2,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use crate::dto::{
-    AppInfo, AppMenuInput, NotificationInput, TrayMenuInput, UpdateCheck, UpdateProgress, ZoomView,
+    AppInfo, AppMenuInput, NotificationInput, TrayMenuInput, UpdateCheck, UpdateProgress,
+    UpgradeNotice, ZoomView,
 };
 use crate::error::{AppError, AppResult};
 use crate::platform;
@@ -49,6 +50,14 @@ pub async fn update_download(app: AppHandle, progress: Channel<UpdateProgress>) 
 #[specta::specta]
 pub async fn update_install(app: AppHandle, progress: Channel<UpdateProgress>) -> AppResult<()> {
     update::install(&app, &progress).await
+}
+
+/// The version this launch upgraded to, once: later calls, and later launches of the same version,
+/// get `None`. A fresh install or a downgrade gets `None` too.
+#[tauri::command]
+#[specta::specta]
+pub async fn update_take_upgrade(app: AppHandle) -> AppResult<Option<UpgradeNotice>> {
+    update::take_upgrade(&app).await
 }
 
 #[tauri::command]

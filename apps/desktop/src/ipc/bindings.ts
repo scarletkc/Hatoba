@@ -36,6 +36,15 @@ export const commands = {
 	 */
 	updateInstall: (progress: Channel<UpdateProgress>) => __TAURI_INVOKE<null>("update_install", { progress }),
 	/**
+	 *  The version this launch upgraded to, once: later calls, and later launches of the same version,
+	 *  get `None`. A fresh install or a downgrade gets `None` too.
+	 */
+	updateTakeUpgrade: () => __TAURI_INVOKE<{
+	version: string,
+	/**  The GitHub release of `version`, even when a newer one is out. */
+	release_url: string,
+} | null>("update_take_upgrade"),
+	/**
 	 *  Each is taken once, and only while the vault is unlocked: a launch during a lock waits for the
 	 *  unlock.
 	 */
@@ -2826,6 +2835,13 @@ export type UpgradeDefaults = {
 	 *  button, whose next push from the user's repository replaces the upgrade.
 	 */
 	deployed_by_app: boolean,
+};
+
+/**  The version this launch upgraded to, the first time it runs. */
+export type UpgradeNotice = {
+	version: string,
+	/**  The GitHub release of `version`, even when a newer one is out. */
+	release_url: string,
 };
 
 /**  What step 2 of an upgrade found, shown before anything is written. */

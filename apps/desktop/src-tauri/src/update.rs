@@ -20,7 +20,7 @@ use tauri::utils::config::BundleType;
 use tauri::{AppHandle, Manager, Runtime, Url};
 use tauri_plugin_updater::{Error as UpdaterError, Update, Updater, UpdaterExt};
 
-use crate::dto::{AvailableUpdate, PackageManager, UpdateCheck, UpdateProgress};
+use crate::dto::{AvailableUpdate, PackageManager, UpdateCheck, UpdateProgress, UpgradeNotice};
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::{AppState, MutexExt, blocking};
 
@@ -45,6 +45,10 @@ const WAITING_DIR: &str = "update";
 /// The release's `latest.json`.
 const WAITING_MANIFEST: &str = "latest.json";
 const WAITING_PACKAGE: &str = "package";
+/// The newest version that has run, in the app's data folder, so the first launch after an
+/// upgrade can say so. It is no secret, and a fresh install writes it before its vault exists, so
+/// the vault doesn't hold it.
+const SEEN_VERSION: &str = "seen-version";
 
 #[derive(Default)]
 pub struct Updates {
@@ -365,6 +369,47 @@ async fn waiting_package(dir: PathBuf, update: Update) -> AppResult<Option<Vec<u
         Ok(package.filter(|bytes| update.verify(bytes).is_ok()))
     })
     .await
+}
+
+/// Before the vault is first created: a fresh install has nothing to announce, now or later.
+pub fn note_fresh_install(data_dir: &Path, current: &str) {
+    let _ = take_upgrade_in(data_dir, current);
+}
+
+pub async fn take_upgrade<R: Runtime>(app: &AppHandle<R>) -> AppResult<Option<UpgradeNotice>> {
+    let data_dir = app
+        .path()
+        .app_local_data_dir()
+        .map_err(|e| AppError::internal(e.to_string()))?;
+    let current = app.package_info().version.to_string();
+    blocking(move || {
+        Ok(
+            take_upgrade_in(&data_dir, &current).map(|version| UpgradeNotice {
+                release_url: format!("{RELEASE_PAGE}{version}"),
+                version,
+            }),
+        )
+    })
+    .await
+}
+
+/// Raises the seen version to `current`, and returns `current` when that was an upgrade. An install
+/// from before the seen version was kept has none, and counts as an upgrade: a fresh one wrote it.
+/// It never goes down, so a downgrade and the upgrade back announce nothing.
+fn take_upgrade_in(dir: &Path, current: &str) -> Option<String> {
+    let running = Version::parse(current)?;
+    let seen = std::fs::read_to_string(dir.join(SEEN_VERSION))
+        .ok()
+        .and_then(|text| Version::parse(text.trim()));
+    if seen.is_some_and(|seen| seen >= running) {
+        return None;
+    }
+    if let Err(e) = std::fs::write(dir.join(SEEN_VERSION), current) {
+        // Announcing it on every launch would be worse than not at all.
+        tracing::warn!("the running version was not recorded: {e}");
+        return None;
+    }
+    Some(current.to_owned())
 }
 
 pub fn package_manager<R: Runtime>(app: &AppHandle<R>) -> Option<PackageManager> {
@@ -1138,5 +1183,35 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::Internal);
+    }
+
+    #[test]
+    fn announces_each_upgraded_version_once() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
+        let take = |version: &str| take_upgrade_in(dir, version);
+
+        // An install from before the seen version was kept.
+        assert_eq!(take("0.9.1").as_deref(), Some("0.9.1"));
+        assert_eq!(take("0.9.1"), None);
+        // Several versions skipped: one notice, for the one that runs.
+        assert_eq!(take("0.12.0").as_deref(), Some("0.12.0"));
+        assert_eq!(take("0.12.0"), None);
+        // A downgrade, and the upgrade back to what was announced.
+        assert_eq!(take("0.11.0"), None);
+        assert_eq!(take("0.12.0"), None);
+        assert_eq!(take("0.13.0-beta.1").as_deref(), Some("0.13.0-beta.1"));
+        assert_eq!(take("0.13.0").as_deref(), Some("0.13.0"));
+    }
+
+    #[test]
+    fn a_fresh_install_announces_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        note_fresh_install(temp.path(), "0.10.0");
+        assert_eq!(take_upgrade_in(temp.path(), "0.10.0"), None);
+        assert_eq!(
+            take_upgrade_in(temp.path(), "0.10.1").as_deref(),
+            Some("0.10.1")
+        );
     }
 }

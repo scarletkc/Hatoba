@@ -31,7 +31,7 @@ import { version as appVersion } from "../../../package.json";
  *   ?state=onboarding | locked | empty      ?sync=none | syncing | offline | conflict | auth |
  *     too_large
  *   ?platform=windows | macos | linux       ?update=available | badsig | dropped | offline |
- *     error
+ *     error | upgraded (the first launch after an upgrade)
  *   ?manager=scoop | aur | other            (the package manager that installed Hatoba)
  *   ?deploy=fail | waiting | vault | foreign | nosub | accounts | permission | nobundle |
  *     signinwait | signinfail | nobrowser | expired | expiredrun
