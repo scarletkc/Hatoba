@@ -132,11 +132,16 @@ def main():
         pg.wait_for_timeout(5000)  # the answer finishes streaming
         shot(pg, "ai-assistant")
 
-        # Resource usage: the hosts page as cards with every host's readings, once the first are in
+        # Resource usage: the hosts page as cards with every host's readings. A CPU reading needs a
+        # second sample, which arrives separately for each host, and the bars then glide to it.
         pg = page()
         pg.get_by_role("radio", name=label["cards"]).click()
         pg.get_by_role("switch", name=label["stats"]).click()
-        pg.wait_for_timeout(4000)
+        pg.wait_for_function("""() => {
+            const cpu = [...document.querySelectorAll('[role="meter"][aria-label="CPU"]')];
+            return cpu.length > 0 && cpu.every((m) => m.hasAttribute("aria-valuenow"))
+                && !document.getAnimations().some((a) => a instanceof CSSTransition);
+        }""")
         shot(pg, "dashboard")
 
         # Sync: the in-app deployment, finished
