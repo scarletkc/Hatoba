@@ -3,7 +3,7 @@ import { create } from "zustand";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AppError, AppInfo, AvailableUpdate, LocalPrefs, UpdateCheck, UpdateProgress } from "@/ipc/types";
-import { settleUnsent } from "@/session/edits";
+import { settleForUpdate, stopAsking } from "@/session/quit";
 import { useApp } from "./store";
 
 const RECHECK_MS = 24 * 60 * 60 * 1000;
@@ -112,7 +112,7 @@ export const useUpdate = create<UpdateState>((set, get) => ({
       await download(version);
       if (calledOff()) return;
       // Only now, since files are still edited while the release downloads.
-      const settled = await settleUnsent("update");
+      const settled = await settleForUpdate();
       if (calledOff()) return;
       if (!settled) return set({ asked: null });
       set({ asked: { version, error: null, handedOver: true }, install: { kind: "installing" } });
@@ -151,6 +151,8 @@ export async function offerInstall(version = useUpdate.getState().result?.update
   if (app.info.package_manager) return app.openSettings(true, "about");
   // The tray and the macOS menu bar are in reach while the dialog is open.
   if (useUpdate.getState().asked) return;
+  // Also while Hatoba asks about quitting, or about hiding the window. The user now wants to update instead.
+  stopAsking();
   try {
     const { confirmInstall } = await import("./UpdateDialog");
     if (await confirmInstall(version)) await useUpdate.getState().installUpdate(version);

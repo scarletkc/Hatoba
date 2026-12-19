@@ -27,6 +27,36 @@ impl AiManager {
             || guard(&self.0.stopping).contains_key(conversation_id)
     }
 
+    fn running_conversations(&self) -> Vec<String> {
+        let mut ids: Vec<String> = guard(&self.0.turns).keys().cloned().collect();
+        ids.extend(guard(&self.0.stopping).keys().cloned());
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
+    /// The conversations whose work would be lost if the app ended now: a turn, also one that
+    /// waits for an approval, a compaction or a side question. Never waits for the vault's mutex.
+    pub fn unfinished(&self) -> Vec<String> {
+        let mut ids = self.running_conversations();
+        ids.extend(
+            guard(&self.0.ops)
+                .values()
+                // Stopped, but its guard has yet to drop.
+                .filter(|op| !op.cancel.is_cancelled())
+                .filter_map(|op| match &op.kind {
+                    OpKind::Compact => op.conversation_id.clone(),
+                    OpKind::Side {
+                        conversation_id, ..
+                    } => Some(conversation_id.clone()),
+                    OpKind::Other | OpKind::Command => None,
+                }),
+        );
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    }
+
     pub(super) fn running(&self, conversation_id: &str) -> Option<Arc<Turn>> {
         guard(&self.0.turns).get(conversation_id).cloned()
     }
@@ -618,12 +648,8 @@ impl AiManager {
     /// included, so the assistant never acts behind the lock screen. Called with the vault guard,
     /// before `Vault::lock`.
     pub fn stop_all(&self, v: &mut Vault) {
-        let mut running: Vec<String> = guard(&self.0.turns).keys().cloned().collect();
-        running.extend(guard(&self.0.stopping).keys().cloned());
-        running.sort_unstable();
-        running.dedup();
-        for conversation_id in &running {
-            self.stop_locked(v, conversation_id);
+        for conversation_id in self.running_conversations() {
+            self.stop_locked(v, &conversation_id);
         }
         for op in guard(&self.0.ops).values() {
             op.cancel.cancel();

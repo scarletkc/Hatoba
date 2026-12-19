@@ -35,7 +35,6 @@ struct Inner {
     root: Option<PathBuf>,
     edits: HashMap<String, Arc<Edit>>,
     sessions: HashMap<String, String>,
-    quit: bool,
 }
 
 struct Edit {
@@ -129,15 +128,6 @@ impl RemoteEdits {
         for edit in self.inner.lock_unpoisoned().edits.values() {
             let _ = edit.commands.send(Command::Unlock);
         }
-    }
-
-    pub fn holds_quit(&self) -> bool {
-        let inner = self.inner.lock_unpoisoned();
-        !inner.quit && !inner.edits.is_empty()
-    }
-
-    pub fn allow_quit(&self) {
-        self.inner.lock_unpoisoned().quit = true;
     }
 
     fn get(&self, edit_id: &str) -> AppResult<Arc<Edit>> {

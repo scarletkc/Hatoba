@@ -147,7 +147,7 @@ pub fn on_event(app: &AppHandle, event: MenuEvent) {
         return;
     }
     // The predefined item sends `terminate:`, as the Dock's Quit and a log-off do. Tauri gets no
-    // `ExitRequested` from that, which is where saves that did not upload are asked about.
+    // `ExitRequested` from that, which is where Hatoba asks about what quitting would lose.
     if action == AppMenuAction::Quit {
         app.exit(0);
         return;

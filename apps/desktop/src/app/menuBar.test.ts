@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import type { AppMenuEntry } from "@/ipc/types";
 
 // Only the builder is under test, not the hook that reads the app's state.
-vi.mock("./store", () => ({ useApp: Object.assign(() => null, { getState: () => ({}) }) }));
+vi.mock("./store", () => ({
+  useApp: Object.assign(() => null, { getState: () => ({}), subscribe: () => () => {} }),
+}));
 vi.mock("./sidebarLayout", () => ({ useSidebarShown: () => true }));
 
 import { menuBar, type MenuBarState } from "./menuBar";
