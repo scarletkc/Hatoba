@@ -82,7 +82,7 @@ export function Tooltip({
 }: {
   label: string;
   shortcut?: string;
-  /** Shows nothing for now, as on the sidebar toggle while the sidebar peeks out from under it. */
+  /** Shows nothing, as on maximize on Windows, where the Snap Layouts flyout opens instead. */
   disabled?: boolean;
   /** Also shows over the lock screen: only for a control on it. */
   whileLocked?: boolean;

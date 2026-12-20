@@ -14,6 +14,7 @@ const {
   peekFromToggle,
   sidebarFits,
   sidebarMode,
+  sidebarShown,
   toggleSidebar,
   useSidebar,
   widestFitting,
@@ -71,6 +72,7 @@ describe("sidebarFits", () => {
 
 describe("peeking from the toggle", () => {
   const mode = () => sidebarMode(useApp.getState().prefs.sidebar_collapsed, useSidebar.getState());
+  const shown = () => sidebarShown(useApp.getState().prefs.sidebar_collapsed, useSidebar.getState());
   const collapse = (sidebar_collapsed: boolean) =>
     useApp.setState({ prefs: { ...useApp.getState().prefs, sidebar_collapsed } });
 
@@ -142,5 +144,26 @@ describe("peeking from the toggle", () => {
     leavePeek();
     vi.advanceTimersByTime(1000);
     expect(useSidebar.getState()).toMatchObject({ overlay: true, peek: false });
+  });
+
+  it("counts a peek over a wide window as hidden, even once a press keeps it, since the toggle shows it then", () => {
+    peekFromToggle();
+    vi.advanceTimersByTime(150);
+    expect(shown()).toBe(false);
+    keepPeek();
+    expect(shown()).toBe(false);
+    toggleSidebar();
+    expect(shown()).toBe(true);
+  });
+
+  it("counts a kept peek over a narrow window as shown, since the toggle hides it then", () => {
+    useSidebar.setState({ narrow: true });
+    peekFromToggle();
+    vi.advanceTimersByTime(150);
+    expect(shown()).toBe(false);
+    keepPeek();
+    expect(shown()).toBe(true);
+    toggleSidebar();
+    expect(shown()).toBe(false);
   });
 });

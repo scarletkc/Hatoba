@@ -207,9 +207,9 @@ describe("Tooltip", () => {
     expect(tooltip()?.textContent).toBe("Back");
   });
 
-  it("goes and waits while disabled, as on the sidebar toggle while the sidebar peeks out", () => {
+  it("goes and waits while disabled", () => {
     const toggle = (disabled: boolean) => (
-      <Tooltip label="Show Sidebar" shortcut="Ctrl+Shift+S" disabled={disabled}>
+      <Tooltip label="Maximize" disabled={disabled}>
         <button type="button" data-name="toggle">
           S
         </button>
