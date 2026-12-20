@@ -83,11 +83,18 @@ export function useSidebarMode(): SidebarMode {
   return useSidebar((st) => sidebarMode(collapsed, st));
 }
 
-/** A peek is only a preview: the toggle still shows the sidebar for good. */
+/**
+ * Shown for good, so the toggle hides it. A peek, even one a press kept, is only a preview over a wide
+ * window: the toggle puts the sidebar in its place.
+ */
+export function sidebarShown(collapsed: boolean, st: SidebarState): boolean {
+  if (sidebarMode(collapsed, st) === "hidden") return false;
+  return st.narrow ? st.overlay : !collapsed;
+}
+
 export function useSidebarShown(): boolean {
-  const mode = useSidebarMode();
-  const peek = useSidebar((st) => st.peek);
-  return mode !== "hidden" && !peek;
+  const collapsed = useApp((st) => st.prefs.sidebar_collapsed);
+  return useSidebar((st) => sidebarShown(collapsed, st));
 }
 
 export function useSidebarWidth(): number {
