@@ -34,11 +34,10 @@ export function TitleBar() {
       <div className={s.nav} data-tauri-drag-region>
         {/* macOS has the menu bar. */}
         {platform !== "macos" && <AppMenuButton />}
-        {/* Not over the sidebar, which peeks out from under the toggle while it is hidden. */}
+        {/* Also over a peek, as in the Claude app: it says that a press keeps the sidebar shown. */}
         <Tooltip
           label={t(shown ? "sidebar.hide" : "sidebar.show")}
           shortcut={shortcutLabel(platform, "Ctrl+Shift+S", "⌃⌘S")}
-          disabled={sidebar !== "inline"}
         >
           <button
             type="button"
