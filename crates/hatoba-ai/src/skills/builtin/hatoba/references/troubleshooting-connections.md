@@ -81,6 +81,16 @@ Set it in the host editor: **Organization & Network** → **Jump Host**, then pi
 - To isolate a problem, connect to the jump host alone, then use **Test Connection** on the final host.
 - Not supported: `ProxyCommand`. Use a jump host, a proxy (below), or a system VPN or tunnel. Importing an SSH config keeps `ProxyJump` only when its first hop names a host that exists in Hatoba; otherwise the dialog lists it as left out after the import.
 
+### Google Cloud IAP
+
+If OpenSSH reaches a VM through a `gcloud` `ProxyCommand`, Hatoba skips that command on import. Start the tunnel in a local terminal and leave it running. Replace `INSTANCE`, `PROJECT` and `ZONE` with your values.
+
+```sh
+gcloud compute start-iap-tunnel INSTANCE 22 --project=PROJECT --zone=ZONE --local-host-port=127.0.0.1:2222
+```
+
+In Hatoba, connect to `127.0.0.1` on port `2222` with **No proxy** and the VM’s SSH username and credentials. Verify the fingerprint against the VM’s host key. Use a different local port for each VM so their saved host keys stay separate.
+
 ## Proxies
 
 The choices are in `references/hosts-and-connecting.md`. Only the first hop (the host, or its outermost jump host) goes through the proxy, and the proxy resolves the server's name. `refused`, `unreachable` or `timeout` with the Detail `the proxy could not connect to …` happened on the proxy's side. **Device default** follows each device's own choice. Through a proxy, the status bar's latency is an SSH keepalive round trip. To isolate a problem, set **Proxy** to **No proxy** and use **Test Connection** when the server is reachable directly.
