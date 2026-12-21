@@ -94,7 +94,7 @@
   --fill2: rgba(0, 0, 0, 0.08);
   --group: rgba(0, 0, 0, 0.025);
   --sel: rgba(0, 0, 0, 0.075);
-  --accent: #007aff;
+  --accent: #1a84d2;
   --rowsel: color-mix(in srgb, var(--accent) 10%, transparent);
   --accenttint: color-mix(in srgb, var(--accent) 12%, transparent);
   --field: #ffffff;
@@ -164,7 +164,7 @@
   --fill2: rgba(255, 255, 255, 0.11);
   --group: rgba(255, 255, 255, 0.035);
   --sel: rgba(255, 255, 255, 0.13);
-  --accent: #0a84ff;
+  --accent: #1c8ad9;
   --rowsel: color-mix(in srgb, var(--accent) 24%, transparent);
   --accenttint: color-mix(in srgb, var(--accent) 20%, transparent);
   --field: rgba(255, 255, 255, 0.055);
