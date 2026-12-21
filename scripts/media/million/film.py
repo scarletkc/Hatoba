@@ -130,6 +130,8 @@ class Count(Take):
             FIRST_STEP + STEP * step + STEP / 10 * (unit - 1) + self.RIPPLE[step] * reach / extent
         )
         self.height, self.fall = self.HEIGHT[step], self.FALL[step]
+        # Waiting under the floor, apart: a ray through a pile of them would have to test every one.
+        self.store = self.places * 3 + [-150, -150, -400]
         self.tint = shade(self.places)
         self.studio.aim_sun(-0.75, -0.25, 0.85)
         self.studio.set(haze_near=350, haze_far=2200)
@@ -170,7 +172,7 @@ class Count(Take):
         z1, _ = self.height_at(t + 1 / FPS)
         x = self.places + 0.0
         x[:, 2] += z0
-        x[~shown] = HIDDEN
+        x[~shown] = self.store[~shown]
         v = np.zeros_like(x)
         v[:, 2] = np.where(shown, z1 - z0, 0)
         up = drop_height(t)
@@ -884,7 +886,7 @@ TAKES = dict(
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("takes", nargs="*", default=list(TAKES))
-    parser.add_argument("--frame", nargs="+", default=["wide", "tall"], choices=SIZES)
+    parser.add_argument("--frame", nargs="+", default=["wide"], choices=SIZES)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--samples", type=int, default=36)
     parser.add_argument("--bake", action="store_true", help="simulate again before rendering")
@@ -924,14 +926,15 @@ def main():
                         sheets[shape].append(cv2.imread(str(shot)))
                         continue
                     if shape not in pipes:
-                        pipes[shape] = encoder(OUT / f"{name}-{shape}.mkv", w, h)
+                        pipes[shape] = encoder(OUT / f"{name}-{shape}.part.mkv", w, h)
                     pipes[shape].stdin.write(cv2.imread(str(shot)).tobytes())
                 if n % 30 == 0:
                     print(f"{name} {n}/{len(frames)} {time.time() - began:.0f}s", flush=True)
-        for pipe in pipes.values():
+        for shape, pipe in pipes.items():
             pipe.stdin.close()
             if pipe.wait():
                 sys.exit("ffmpeg failed")
+            (OUT / f"{name}-{shape}.part.mkv").replace(OUT / f"{name}-{shape}.mkv")
         for shape, sheet in sheets.items():
             if sheet:
                 across = {"wide": 3, "tall": 6}[shape]
