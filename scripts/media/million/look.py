@@ -123,7 +123,7 @@ class Studio:
         world.use_nodes = True
         nodes = Nodes(world.node_tree)
         seen = nodes.add("ShaderNodeLightPath")
-        color = nodes.mix(self._knob(nodes, "night", 0.0), linear("#fff8ec"), linear("#3f62b0"))
+        color = nodes.mix(self._knob(nodes, "night", 0.0), linear("#fff8ec"), linear("#5f7fc4"))
         dome = nodes.add("ShaderNodeBackground", {0: color, 1: self._knob(nodes, "dome", 0.75)})
         back = nodes.add("ShaderNodeBackground", {0: self._backdrop(nodes), 1: 1.0})
         nodes.add(
@@ -153,7 +153,7 @@ class Studio:
 
         def paper(nodes):
             night = self._knob(nodes, "night", 0.0)
-            color = nodes.mix(night, linear("#e6ddca"), linear("#24408a"))
+            color = nodes.mix(night, linear("#dcd7cc"), linear("#24408a"))
             return nodes.add(
                 "ShaderNodeBsdfPrincipled", {"Base Color": color, "Roughness": 0.6, "Specular IOR Level": 0.25}
             )
@@ -287,8 +287,8 @@ class Studio:
                     "Base Color": linear("#e9edf5"),
                     "Roughness": 0.35,
                     "Specular IOR Level": 0.5,
-                    "Emission Color": linear("#eef4ff"),
-                    "Emission Strength": nodes.math("MULTIPLY", self._knob(nodes, "night", 0.0), 0.55),
+                    "Emission Color": linear("#f6f8ff"),
+                    "Emission Strength": nodes.math("MULTIPLY", self._knob(nodes, "night", 0.0), 0.7),
                 },
             )
 

@@ -492,11 +492,11 @@ class Swell(Baked):
         u = (t - self.start) / (self.end - self.start)
         # From high above, where the ball is hard to find, down to its side.
         dive = ease(u / 0.5)
-        distance = np.exp(np.log(78 if not tall else 92) * (1 - dive) + np.log(13) * dive)
+        distance = np.exp(np.log(78 if not tall else 92) * (1 - dive) + np.log(11) * dive)
         heading = 205 + 45 * u + 25 * dive
-        height = 78 * (1 - dive) + 13 * dive
+        height = 78 * (1 - dive) + 7 * dive
         eye = orbit(self.here, distance, heading, height)
-        self.studio.set(haze_near=45 + 60 * (1 - dive), haze_far=150 + 170 * (1 - dive))
+        self.studio.set(haze_near=60 + 45 * (1 - dive), haze_far=210 + 110 * (1 - dive))
         aim = self.here + np.array([14, 9, 0]) * (1 - dive) + np.array([0, 0, 1.2]) * dive
         self.studio.look(eye, aim, 24, focus=self.here if dive > 0.9 else None, fstop=4)
 
@@ -529,10 +529,9 @@ class Sea(Baked):
         if cls.last is None:
             x[:, 0] = (x[:, 0] - left) % long + left
         else:
-            # What the lip throws forward stays in front until it lands.
+            # What the lip throws forward stays in front.
             x[:, 0] = cls.last + (x[:, 0] - cls.last + long / 2) % long - long / 2
             x[:, 0] += long * (x[:, 0] < left)
-            x[:, 0] -= long * ((x[:, 0] > left + long) & (x[:, 2] < 44))
         cls.last = x[:, 0].copy()
         return x
 
@@ -575,9 +574,9 @@ class Great(Sea):
 
     @classmethod
     def clock(cls, t):
-        # Slower and slower, down to a stop.
+        # At speed until the very end, so that the stop is felt.
         u = min((t - cls.start) / (cls.end - cls.start), 1)
-        return 0.3 + 1.0 * (u + 0.35 * u * (1 - u))
+        return 0.3 + 1.0 * (u + 0.12 * u * (1 - u))
 
     def light(self):
         super().light()
@@ -616,7 +615,7 @@ class Great(Sea):
 class Frozen(Great):
     """Nothing moves but the camera."""
 
-    start, end = FREEZE, 47.4
+    start, end = FREEZE, 46.8
 
     @classmethod
     def path(cls):
@@ -632,20 +631,36 @@ class Frozen(Great):
         x, foam = self.read(len(self.data) - 1)
         self.spot = self.show(x, np.zeros_like(x), foam, self.tint, self.one)
 
+    def clear_way(self, way):
+        """The direction closest to `way` that looks at the ball past its neighbours."""
+        if not hasattr(self, "near"):
+            x, _ = self.read(len(self.data) - 1)
+            away = x - x[self.one]
+            size = np.linalg.norm(away, axis=1)
+            self.near = away[(size < 7) & (size > 0.1)]
+        rng = np.random.default_rng(1)
+        ways = way + rng.normal(size=(4000, 3)) * 0.35
+        ways /= np.linalg.norm(ways, axis=1)[:, None]
+        # How far each neighbour in front is from the line of sight.
+        along = -(self.near @ ways.T)
+        aside = np.sqrt(np.maximum((self.near**2).sum(1)[:, None] - along**2, 0))
+        cover = np.where((along > 0) & (along < 7), np.clip(1.05 - aside, 0, 1), 0).sum(0)
+        return ways[np.argmin(cover + 0.5 * (1 - ways @ way))]
+
     def camera(self, t, tall):
         eye, aim, lens = self.pose(tall)
         ball = getattr(self, "spot", eye)
         to_pier = np.array([*PIERS[tall], 70.0]) - ball
         to_pier /= np.linalg.norm(to_pier)
-        close = ball - to_pier * (7.5 if tall else 6) + [0.6, 0, -0.5]
+        close = ball - self.clear_way(to_pier) * (7.5 if tall else 6)
         path = keys(
             (0.0, *eye, *aim, lens),
             (2.4, *(eye * 0.97 + aim * 0.03), *aim, lens),
-            (5.2, *(close * 0.75 + eye * 0.25 + [10, -6, -8]), *(ball * 0.8 + aim * 0.2), 24),
-            (8.4, *close, *(ball + to_pier * 3), 30),
+            (5.0, *(close * 0.75 + eye * 0.25 + [10, -6, -8]), *(ball * 0.8 + aim * 0.2), 24),
+            (7.8, *close, *(ball + self.clear_way(to_pier) * 3), 30),
         )
         p = path(t - self.start)
-        near = (t - self.start - 4.4) / 2.6
+        near = (t - self.start - 4.2) / 2.4
         focus = ball if near > 0 else None
         self.studio.look(p[:3], p[3:6], p[6], focus=focus, fstop=22 - 19 * ease(near))
 
@@ -653,7 +668,7 @@ class Frozen(Great):
 class Calm(Great):
     """Time starts again, gently, and the wave lies down."""
 
-    start, end = 47.4, 50.4
+    start, end = 46.8, 50.4
     LEAD = 1.3
 
     @classmethod
@@ -673,7 +688,7 @@ class Calm(Great):
         if t > cls.start:
             import warp as wp
 
-            sim.gravity, sim.calm, sim.flip = wp.vec3(0.0, 0.0, -75.0), 0.984, 0.85
+            sim.gravity, sim.calm, sim.flip = wp.vec3(0.0, 0.0, -75.0), 0.983, 0.85
             sim.fade = 0.9
 
     @classmethod
@@ -688,9 +703,13 @@ class Calm(Great):
         return int(np.argmin(((x - spot) ** 2).sum(1)))
 
     def camera(self, t, tall):
-        u = ease((t - self.start) / (self.end - self.start))
+        # In over the sea as it goes flat, until only the pier stands above it.
+        u = ease((t - self.start - 1.0) / 2.6)
         eye, aim, lens = self.pose(tall)
-        self.studio.look(eye + [10 * u, -6 * u, 22 * u], aim + [30 * u, 14 * u, -22 * u], lens)
+        pier = np.array([*PIERS[tall], 0.0])
+        last = np.array([pier[0] - 42 if not tall else pier[0] + 6, 5.0, 53.0])
+        far = np.array([pier[0] - 60 if not tall else pier[0], 330, 74.0])
+        self.studio.look(eye * (1 - u) + last * u, aim * (1 - u) + far * u, lens * (1 + 0.25 * u))
 
 
 # --- the pier ---------------------------------------------------------------------------------
@@ -705,7 +724,7 @@ class Pier(Baked):
     DEEP = 108.0
     LO, SIZE = (-ICON / 2, 0.0, 0.0), (ICON, DEEP, 80.0)
     H = (0.0, 30.0)
-    LAND = 51.6
+    LAND = 51.3
     # Time, distance to the aim, height and heading in degrees, frame width there, and the aim.
     PATHS = [
         [
@@ -713,14 +732,14 @@ class Pier(Baked):
             (52.0, 15, 13, -87, 15, 0, 30, 83.4),
             (54.7, 175, 44, -101, 150, 0, 52, 52),
             (55.3, 200, 43, -100, 160, 0, 52, 52),
-            (58.2, 1430, 0, -90, 569, 0, 30, 80),
+            (58.2, 1430, 0, -90, 569, 0, 30, 54),
         ],
         [
             (50.4, 13, 11, -84, 8, 0, 30, 83.6),
             (52.0, 15, 13, -87, 9, 0, 30, 83.4),
             (54.7, 230, 50, -101, 118, 0, 56, 50),
             (55.3, 250, 49, -100, 124, 0, 56, 50),
-            (58.2, 1430, 0, -90, 273, 0, 30, 80),
+            (58.2, 1430, 0, -90, 273, 0, 30, 60),
         ],
     ]
 
@@ -797,8 +816,8 @@ class Pier(Baked):
         night = ease((t - 52.4) / 2.6)
         far = self.path_at(t, False)[1]
         self.studio.set(night=night, dome=0.75 + 0.45 * night, haze_near=far + 45, haze_far=far + 230)
-        self.studio.sun.data.energy = 3.0 - 0.6 * night
-        self.studio.sun.data.color = np.array([1, 0.95, 0.88]) * (1 - night) + np.array([0.75, 0.86, 1]) * night
+        self.studio.sun.data.energy = 2.6 - 0.2 * night
+        self.studio.sun.data.color = np.array([1, 0.95, 0.88]) * (1 - night) + np.array([0.93, 0.97, 1]) * night
 
     def path_at(self, t, tall):
         """Eye, distance, aim and lens."""
@@ -867,8 +886,9 @@ def main():
     parser.add_argument("takes", nargs="*", default=list(TAKES))
     parser.add_argument("--frame", nargs="+", default=["wide", "tall"], choices=SIZES)
     parser.add_argument("--scale", type=float, default=1.0)
-    parser.add_argument("--samples", type=int, default=64)
+    parser.add_argument("--samples", type=int, default=36)
     parser.add_argument("--bake", action="store_true", help="simulate again before rendering")
+    parser.add_argument("--between", nargs=2, type=float, help="only this stretch of the film, in seconds")
     parser.add_argument("--stills", type=int, help="save this many evenly spaced frames as one sheet")
     args = parser.parse_args()
     from look import Studio
@@ -877,6 +897,8 @@ def main():
     for name in args.takes:
         kind = TAKES[name]
         first, last = round(kind.start * FPS), round(kind.end * FPS)
+        if args.between:
+            first, last = (int(np.clip(round(t * FPS), first, last)) for t in args.between)
         frames = range(first, last)
         if args.stills:
             frames = np.linspace(first, last - 1, args.stills).round().astype(int)
@@ -922,7 +944,7 @@ def main():
 def encoder(path, w, h):
     """Near-lossless, so that the final encode starts from clean frames."""
     command = ["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}"]
-    command += ["-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "8"]
+    command += ["-r", str(FPS), "-i", "-", "-c:v", "libx264", "-preset", "superfast", "-crf", "8"]
     command += ["-pix_fmt", "yuv444p", str(path)]
     return subprocess.Popen(command, stdin=subprocess.PIPE)
 
