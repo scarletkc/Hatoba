@@ -15,7 +15,7 @@ PAPER_HIGH = "#d3c7af"
 PAPER_LOW = "#ece3d0"
 INK = ["#06183a", "#0d2c5c", "#174a86", "#3d7fb4"]
 FOAM = "#fffaf0"
-ORANGE = "#f25c00"
+ORANGE = "#fb7600"
 
 
 class Nodes:
@@ -193,6 +193,13 @@ class Studio:
                 shade = nodes.add("ShaderNodeAttribute", out=2, attribute_name="tint")
                 froth = nodes.add("ShaderNodeAttribute", out=2, attribute_name="foam")
                 ink = nodes.ramp(shade, [(i / 3, linear(c)) for i, c in enumerate(INK)])
+                # By night the sea takes the colours of the icon's water.
+                spot = nodes.add("ShaderNodeNewGeometry")
+                height = nodes.add("ShaderNodeSeparateXYZ", {0: spot}, 2)
+                height = nodes.math("DIVIDE", height, 53.0, clamp=True)
+                lit = nodes.ramp(height, [(0.0, linear("#1c62bd")), (1.0, linear("#3cc3ff"))])
+                dim = nodes.ramp(height, [(0.0, linear("#0b3a80")), (1.0, linear("#1479bd"))])
+                ink = nodes.mix(self._knob(nodes, "night", 0.0), ink, nodes.mix(shade, dim, lit))
                 # Straight from ink to white would pass through grey.
                 pale = nodes.mix(nodes.math("MULTIPLY", froth, 2.2, clamp=True), ink, linear("#86b3d4"))
                 color = nodes.mix(
@@ -265,18 +272,24 @@ class Studio:
 
         bar_top, bar_low = 500 + inset, 588 - inset
         outline(
-            [(288 + inset, 1000)]
+            [(288 + inset, 960)]
             + arch(288, 392)
             + [(392 - inset, bar_top), (632 + inset, bar_top)]
             + arch(632, 736)
-            + [(736 - inset, 1000), (632 + inset, 1000), (632 + inset, bar_low)]
-            + [(392 - inset, bar_low), (392 - inset, 1000)]
+            + [(736 - inset, 960), (632 + inset, 960), (632 + inset, bar_low)]
+            + [(392 - inset, bar_low), (392 - inset, 960)]
         )
 
         def porcelain(nodes):
             return nodes.add(
                 "ShaderNodeBsdfPrincipled",
-                {"Base Color": linear("#f7f8fb"), "Roughness": 0.35, "Specular IOR Level": 0.5},
+                {
+                    "Base Color": linear("#e9edf5"),
+                    "Roughness": 0.35,
+                    "Specular IOR Level": 0.5,
+                    "Emission Color": linear("#eef4ff"),
+                    "Emission Strength": nodes.math("MULTIPLY", self._knob(nodes, "night", 0.0), 0.55),
+                },
             )
 
         curve.materials.append(self._material("porcelain", porcelain))

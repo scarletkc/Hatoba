@@ -202,7 +202,7 @@ class Lift(Take):
         self.tint = shade(self.places)
         self.shake = np.random.default_rng(5).normal(size=(MILLION, 3)).astype("f")
         self.studio.aim_sun(-0.75, -0.25, 0.85)
-        self.studio.set(haze_near=350, haze_far=2200)
+        self.studio.set(haze_near=60, haze_far=800)
 
     def lift(self, t):
         return HOVER * ease((t - self.start - 0.5) / 2.3)
@@ -297,7 +297,7 @@ class Baked(Take):
 
     def light(self):
         self.studio.aim_sun(-0.75, -0.25, 0.85)
-        self.studio.set(haze_near=350, haze_far=2200)
+        self.studio.set(haze_near=120, haze_far=1100)
 
     def read(self, f):
         raw = np.asarray(self.data[int(np.clip(f, 0, len(self.data) - 1))])
@@ -353,7 +353,7 @@ class Baked(Take):
                 front[iy, ix] = np.maximum(old, here)
         shown = np.flatnonzero(front[py.astype(int), px.astype(int)] == np.arange(len(ahead)))
         middle = 1 - np.hypot(px[shown] / w - 0.5, py[shown] / h - 0.5) * 0.9
-        return ahead[shown], middle * np.clip(size[shown] / 6, 0.2, 1)
+        return ahead[shown], middle * np.clip(size[shown] / 16, 0.1, 1)
 
     def track(self, smooth=14):
         """The orange ball's path, without its jitter."""
@@ -484,6 +484,8 @@ class Swell(Baked):
         # The sea repeats, so keep the ball in the middle of it.
         x[:, :2] = (x[:, :2] - here[:2] + 100) % 200 - 100 + here[:2]
         self.here = here
+        # The camera goes along with the ball, so only blur what moves past it.
+        v = v - (self.course[min(round((t - self.start) * FPS) + 1, len(self.course) - 1)] - here)
         self.show(x, v, foam, self.tint, self.one)
 
     def camera(self, t, tall):
@@ -494,6 +496,7 @@ class Swell(Baked):
         heading = 205 + 45 * u + 25 * dive
         height = 78 * (1 - dive) + 13 * dive
         eye = orbit(self.here, distance, heading, height)
+        self.studio.set(haze_near=45 + 60 * (1 - dive), haze_far=150 + 170 * (1 - dive))
         aim = self.here + np.array([14, 9, 0]) * (1 - dive) + np.array([0, 0, 1.2]) * dive
         self.studio.look(eye, aim, 24, focus=self.here if dive > 0.9 else None, fstop=4)
 
@@ -504,14 +507,16 @@ class Sea(Baked):
     wave = dict()
     HEIGHT = 200.0
     LO = (-90.0, 0.0, 0.0)
-    SIZE = (waves.LENGTH, waves.WIDTH, HEIGHT)
-    AHEAD = 20.0
+    # The lip reaches out over the next stretch of sea.
+    SIZE = (waves.LENGTH + 150, waves.WIDTH, HEIGHT)
+    last = None
 
     @classmethod
     def begin(cls):
         from solver import Balls
 
-        cls.breaker = b = waves.Breaker(**cls.wave)
+        cls.breaker, cls.last = waves.Breaker(**cls.wave), None
+        b = cls.breaker
         size = (waves.LENGTH, waves.WIDTH, 200)
         sim = Balls(b.x, b.v, (0, 0, 0), size, wrap=(1, 1), gravity=waves.GRAVITY, flip=0.99)
         sim.contacts, sim.fast, sim.fade = 3, 68, 1.2
@@ -519,13 +524,22 @@ class Sea(Baked):
 
     @classmethod
     def view(cls, x, now):
+        long, left = waves.LENGTH, cls.LO[0]
         x = cls.breaker.ride(x, now)
-        x[:, 0] = (x[:, 0] - cls.LO[0]) % waves.LENGTH + cls.LO[0]
+        if cls.last is None:
+            x[:, 0] = (x[:, 0] - left) % long + left
+        else:
+            # What the lip throws forward stays in front until it lands.
+            x[:, 0] = cls.last + (x[:, 0] - cls.last + long / 2) % long - long / 2
+            x[:, 0] += long * (x[:, 0] < left)
+            x[:, 0] -= long * ((x[:, 0] > left + long) & (x[:, 2] < 44))
+        cls.last = x[:, 0].copy()
         return x
 
     def light(self):
         self.studio.aim_sun(0.75, -0.35, 0.6)
-        self.studio.set(haze_near=150, haze_far=420)
+        self.studio.set(haze_near=170, haze_far=640)
+        self.studio.floor.location.z = -500
 
 
 class Barrel(Sea):
@@ -536,18 +550,22 @@ class Barrel(Sea):
 
     @classmethod
     def clock(cls, t):
-        return 1.2 + (t - cls.start) * 0.17
+        return 1.15 + (t - cls.start) * 0.21
 
     def light(self):
-        self.studio.aim_sun(0.8, 0.1, 0.35)
-        self.studio.set(haze_near=60, haze_far=190)
+        super().light()
+        self.studio.aim_sun(0.85, 0.35, 0.22)
+        self.studio.set(haze_near=60, haze_far=190, dome=1.5)
 
     def camera(self, t, tall):
         u = (t - self.start) / (self.end - self.start)
-        self.studio.look((74 - 3 * u, 1 + 34 * u, 37), (71, 110, 39), 13, roll=0.12 - 0.3 * u)
+        y = 1 + 58 * (0.55 * u + 0.45 * u * u)
+        self.studio.look((76 - 4 * u, y, 37 - u), (71, y + 75, 39), 13, roll=0.14 - 0.36 * u)
 
 
 FREEZE = 39.0
+# Where the pier stands in the distance, in the wide film and the tall one.
+PIERS = [(132.0, 330.0), (76.0, 330.0)]
 
 
 class Great(Sea):
@@ -558,18 +576,289 @@ class Great(Sea):
     @classmethod
     def clock(cls, t):
         # Slower and slower, down to a stop.
-        u = (t - cls.start) / (cls.end - cls.start)
+        u = min((t - cls.start) / (cls.end - cls.start), 1)
         return 0.3 + 1.0 * (u + 0.35 * u * (1 - u))
+
+    def light(self):
+        super().light()
+        self.pier = self.studio.pier(0.62)
+
+    def choose(self):
+        """A ball that rides up the face and ends at the tip of the lip."""
+        x, _ = self.read(len(self.data) - 1)
+        self.camera(self.end, False)
+        seen, near = self.visible(x, 1138, 640)
+        spot = x[seen]
+        lip = spot[:, 0] - 0.5 * np.abs(spot[:, 1] - 22) + 0.25 * spot[:, 2]
+        best = seen[np.argsort(-lip)[:400]]
+        score = np.zeros(MILLION, "f")
+        for t in np.linspace(self.start, self.end - 1 / FPS, 12):
+            self.camera(t, False)
+            seen, _ = self.visible(self.read(round((t - self.start) * FPS))[0], 1138, 640)
+            score[seen] += 1
+        return int(best[score[best].argmax()])
+
+    def pose(self, tall):
+        """Where the camera ends: eye, aim and lens."""
+        self.pier.location = (*PIERS[tall], 0)
+        if tall:
+            return np.array([104, -92, 36.0]), np.array([66, 60, 64.0]), 21
+        return np.array([84, -80, 37.0]), np.array([22, 60, 60.0]), 27
 
     def camera(self, t, tall):
         u = ease((t - self.start) / (self.end - self.start))
-        eye = np.array([96, -20, 24]) * (1 - u) + np.array([88, -92, 34]) * u
-        aim = np.array([20, 40, 50]) * (1 - u) + np.array([24, 60, 56]) * u
-        self.studio.look(eye, aim, 25)
+        eye, aim, lens = self.pose(tall)
+        eye = np.array([104, 6, 33]) * (1 - u) + eye * u
+        aim = np.array([20, 62, 52]) * (1 - u) + aim * u
+        self.studio.look(eye, aim, lens * (0.8 + 0.2 * u))
+
+
+class Frozen(Great):
+    """Nothing moves but the camera."""
+
+    start, end = FREEZE, 47.4
+
+    @classmethod
+    def path(cls):
+        return Great.path()
+
+    @classmethod
+    def bake(cls):
+        pass
+
+    def frame(self, t):
+        if hasattr(self, "spot"):
+            return
+        x, foam = self.read(len(self.data) - 1)
+        self.spot = self.show(x, np.zeros_like(x), foam, self.tint, self.one)
+
+    def camera(self, t, tall):
+        eye, aim, lens = self.pose(tall)
+        ball = getattr(self, "spot", eye)
+        to_pier = np.array([*PIERS[tall], 70.0]) - ball
+        to_pier /= np.linalg.norm(to_pier)
+        close = ball - to_pier * (7.5 if tall else 6) + [0.6, 0, -0.5]
+        path = keys(
+            (0.0, *eye, *aim, lens),
+            (2.4, *(eye * 0.97 + aim * 0.03), *aim, lens),
+            (5.2, *(close * 0.75 + eye * 0.25 + [10, -6, -8]), *(ball * 0.8 + aim * 0.2), 24),
+            (8.4, *close, *(ball + to_pier * 3), 30),
+        )
+        p = path(t - self.start)
+        near = (t - self.start - 4.4) / 2.6
+        focus = ball if near > 0 else None
+        self.studio.look(p[:3], p[3:6], p[6], focus=focus, fstop=22 - 19 * ease(near))
+
+
+class Calm(Great):
+    """Time starts again, gently, and the wave lies down."""
+
+    start, end = 47.4, 50.4
+    LEAD = 1.3
+
+    @classmethod
+    def bake(cls):
+        Baked.bake.__func__(cls)
+
+    @classmethod
+    def path(cls):
+        return Baked.path.__func__(cls)
+
+    @classmethod
+    def clock(cls, t):
+        return cls.LEAD + (t - cls.start) * 1.0
+
+    @classmethod
+    def change(cls, sim, t):
+        if t > cls.start:
+            import warp as wp
+
+            sim.gravity, sim.calm, sim.flip = wp.vec3(0.0, 0.0, -75.0), 0.984, 0.85
+            sim.fade = 0.9
+
+    @classmethod
+    def view(cls, x, now):
+        # The wave's frame stops with it.
+        return super().view(x, cls.LEAD)
+
+    def choose(self):
+        x, _ = self.read(0)
+        before = np.load(Great.path(), mmap_mode="r")[-1, int(np.load(Great.path().with_suffix(".one.npy"))), :3]
+        spot = before * (np.array(self.SIZE) / 65535) + self.LO
+        return int(np.argmin(((x - spot) ** 2).sum(1)))
+
+    def camera(self, t, tall):
+        u = ease((t - self.start) / (self.end - self.start))
+        eye, aim, lens = self.pose(tall)
+        self.studio.look(eye + [10 * u, -6 * u, 22 * u], aim + [30 * u, 14 * u, -22 * u], lens)
+
+
+# --- the pier ---------------------------------------------------------------------------------
+
+ICON = 160.0
+
+
+class Pier(Baked):
+    """The ball comes down on the pier, and the sea falls into line around it."""
+
+    start, end = 50.4, 58.8
+    DEEP = 108.0
+    LO, SIZE = (-ICON / 2, 0.0, 0.0), (ICON, DEEP, 80.0)
+    H = (0.0, 30.0)
+    LAND = 51.6
+    # Time, distance to the aim, height and heading in degrees, frame width there, and the aim.
+    PATHS = [
+        [
+            (50.4, 13, 11, -84, 13, 0, 30, 83.6),
+            (52.0, 15, 13, -87, 15, 0, 30, 83.4),
+            (54.7, 175, 44, -101, 150, 0, 52, 52),
+            (55.3, 200, 43, -100, 160, 0, 52, 52),
+            (58.2, 1430, 0, -90, 569, 0, 30, 80),
+        ],
+        [
+            (50.4, 13, 11, -84, 8, 0, 30, 83.6),
+            (52.0, 15, 13, -87, 9, 0, 30, 83.4),
+            (54.7, 230, 50, -101, 118, 0, 56, 50),
+            (55.3, 250, 49, -100, 124, 0, 56, 50),
+            (58.2, 1430, 0, -90, 273, 0, 30, 80),
+        ],
+    ]
+
+    @classmethod
+    def count(cls):
+        return 1
+
+    @classmethod
+    def begin(cls):
+        from solver import Balls
+
+        x = waves.lattice(ICON, cls.DEEP, 60)
+        x = x[np.argsort(x[:, 2], kind="stable")[:MILLION]] + [cls.LO[0], 0, 0]
+        rng = np.random.default_rng(9)
+        x += rng.uniform(-0.45, 0.45, x.shape)
+        sim = Balls(x, np.zeros_like(x), cls.LO, cls.SIZE, wrap=(1, 1), gravity=40, flip=0.9)
+        sim.calm = 0.97
+        for _ in range(240):
+            sim.step(1 / 120)
+        return sim, rng.random(MILLION)
+
+    def light(self):
+        self.studio.aim_sun(-0.55, -0.65, 0.75)
+        thing = self.studio.pier(1.0)
+        thing.location = (*self.H, 0)
+        self.studio.floor.location.z = -500
+        self.rest = self.spread(self.read(0)[0])
+        self.level = 47.5
+        x, y, z = self.rest.T
+        self.scales = seigaiha(x, y + self.level - z)
+        self.reach = np.hypot(x - self.H[0], y - self.H[1]) + 0.6 * (self.level - z)
+
+    def spread(self, block):
+        """Lay the million out as a wide sea that is only deep where the icon shows its depth."""
+        block[:, 2] += 47.5 - np.percentile(block[:, 2], 99)
+        tiles = [block + [ICON * i, self.DEEP * j, 0] for i in (-1, 0, 1) for j in (0, 1, 2)]
+        x = np.concatenate(tiles)
+        deep = (np.abs(x[:, 0]) < ICON / 2 + 4) & (x[:, 1] < 14)
+        x = x[deep | (x[:, 2] > 36.5)]
+        deep = (np.abs(x[:, 0]) < ICON / 2 + 4) & (x[:, 1] < 14)
+        far = np.where(deep, 0, np.maximum(np.abs(x[:, 0]) * 1.05, x[:, 1]))
+        return x[np.argpartition(far, MILLION)[:MILLION]].astype("f")
+
+    def choose(self):
+        return 0
+
+    def height(self, t):
+        # The first shot's bounces again, for the same ball.
+        return drop_height(t - self.LAND + BOUNCES[0][0])
+
+    def swell(self, x, t):
+        """The icon's waterline: two waves across, high at the edges and in the middle."""
+        roll = 1.6 * (1 - ease((t - 52) / 4))
+        line = 3.2 * np.cos(2 * np.pi * x[:, 0] / (ICON / 2))
+        return line + roll * np.sin(2 * np.pi * (x[:, 0] / ICON * 3 + t * 0.35) + x[:, 1] * 0.09)
+
+    def frame(self, t):
+        x = self.rest.copy()
+        lift = self.swell(x, t)
+        v = np.zeros_like(x)
+        v[:, 2] = (self.swell(x, t + 1 / FPS) - lift) * x[:, 2] / self.level
+        x[:, 2] *= 1 + lift / self.level
+        # Rings of order spread from where the ball landed.
+        front = (t - self.LAND) * 20 + 14 * max(t - 53.2, 0) ** 2
+        done = ease((front - self.reach) / 14)
+        ring = np.exp(-(((front - self.reach) / 5) ** 2)) * (t > self.LAND)
+        tint = (0.1 + 0.45 * self.tint) * (1 - done) + (0.12 + 0.76 * self.scales + 0.1 * self.tint) * done
+        x[:, 2] += 1.3 * ring * x[:, 2] / self.level
+        top = (960 - 500) / 5.6 + 0.5
+        up = max(self.height(t), 0) if t > self.LAND - 0.7 else 40
+        rise = self.height(t + 1 / FPS) - up
+        spot = np.array([0, self.H[1], top + up])
+        self.show(x, v, ring * 0.75, np.clip(tint, 0, 1), spot, [0, 0, rise if abs(rise) < 1 else 0])
+        night = ease((t - 52.4) / 2.6)
+        far = self.path_at(t, False)[1]
+        self.studio.set(night=night, dome=0.75 + 0.45 * night, haze_near=far + 45, haze_far=far + 230)
+        self.studio.sun.data.energy = 3.0 - 0.6 * night
+        self.studio.sun.data.color = np.array([1, 0.95, 0.88]) * (1 - night) + np.array([0.75, 0.86, 1]) * night
+
+    def path_at(self, t, tall):
+        """Eye, distance, aim and lens."""
+        rows = np.array(self.PATHS[tall], float)
+        rows[:, [1, 4]] = np.log(rows[:, [1, 4]])
+        far, height, heading, width, *aim = keys(*rows)(t)
+        far, width = np.exp(far), np.exp(width)
+        shape = 9 / 16 if tall else 16 / 9
+        return orbit(aim, far, heading, height), far, np.array(aim), 24 * far * shape / width
+
+    def camera(self, t, tall):
+        eye, _, aim, lens = self.path_at(t, tall)
+        self.studio.look(eye, aim, lens)
+
+    @classmethod
+    def corners(cls, t, tall, points):
+        """Where points of the icon's face fall in the frame, from 0 to 1. For the compositor."""
+        eye, far, aim, lens = cls.path_at(cls, t, tall)
+        ahead = (aim - eye) / np.linalg.norm(aim - eye)
+        right = np.cross(ahead, [0, 0, 1])
+        right /= np.linalg.norm(right)
+        up = np.cross(right, ahead)
+        away = np.asarray(points, float) - eye
+        depth = away @ ahead
+        shape = 9 / 16 if tall else 16 / 9
+        x = away @ right / depth * lens / 24 / shape + 0.5
+        return np.stack([x, 0.5 - away @ up / depth * lens / 24], -1)
+
+
+def seigaiha(x, y, width=40.0):
+    """The blue sea waves pattern: rows of overlapping fans, 0 to 1."""
+    row = width / 4
+    out = np.zeros(len(x), "f")
+    empty = np.ones(len(x), bool)
+    first = np.floor(y / row)
+    # Each row of fans covers the one behind it.
+    for k in range(-1, 3):
+        level = first - 1 + k
+        cy = level * row
+        shift = np.where(level % 2 == 0, 0, width / 2)
+        cx = np.round((x - shift) / width) * width + shift
+        r = np.hypot(x - cx, y - cy) / (width / 2)
+        here = empty & (r <= 1) & (y >= cy)
+        out[here] = (0.5 + 0.5 * np.cos(2 * np.pi * r * 3.5))[here]
+        empty &= ~here
+    return out
 
 
 TAKES = dict(
-    count=Count, lift=Lift, fall=Fall, bloom=Bloom, chase=Chase, swell=Swell, barrel=Barrel, great=Great
+    count=Count,
+    lift=Lift,
+    fall=Fall,
+    bloom=Bloom,
+    chase=Chase,
+    swell=Swell,
+    barrel=Barrel,
+    great=Great,
+    frozen=Frozen,
+    calm=Calm,
+    pier=Pier,
 )
 
 
