@@ -40,6 +40,18 @@ def orbit(target, distance, heading, height):
     return np.asarray(target, float) + distance * way
 
 
+def shown(balls, eye, ball):
+    """How much of a ball can be seen past the others, from 0 to 1."""
+    way = eye - ball
+    far = np.linalg.norm(way)
+    way = way / far
+    rest = balls - ball
+    along = rest @ way
+    aside = np.sqrt(np.maximum((rest**2).sum(1) - along**2, 0))
+    front = (along > 0.2) & (along < far)
+    return float(1 - np.clip(1 - aside[front], 0, 1).sum().clip(0, 1))
+
+
 class Take:
     """One shot, from `start` to `end` in the film."""
 
@@ -471,17 +483,37 @@ class Swell(Baked):
             best = np.maximum(best, top[np.clip(column, 0, 9999)] - x[:, 2] + foam)
             heights.append(x[:, 2])
         travel = np.ptp(heights, axis=0)
-        return int(np.argmin(best - 0.06 * travel))
+        likely = np.argpartition(best - 0.06 * travel, 240)[:240]
+        # Of those, the one that the camera beside it loses least.
+        paths = {one: self.follow(one) for one in likely}
+        seen = np.zeros(len(likely))
+        for t in np.linspace(25, self.end - 0.05, 16):
+            f = round((t - self.start) * FPS)
+            x, _ = self.read(f)
+            for n, one in enumerate(likely):
+                self.here = paths[one][f]
+                near = x[:, :2] - self.here[:2]
+                near -= np.round(near / 200) * 200
+                close = np.flatnonzero(np.abs(near).max(1) < 14)
+                around = np.column_stack([near[close], x[close, 2] - self.here[2]])
+                self.camera(t, False)
+                eye = np.array(self.studio.camera.location) - self.here
+                seen[n] += shown(around, eye, around[close == one][0])
+        return int(likely[seen.argmax()])
+
+    def follow(self, one):
+        """A ball's smoothed path, across the sides where the sea repeats."""
+        from scipy.ndimage import gaussian_filter1d
+
+        raw = np.asarray(self.data[:, one, :3]) * (np.array(self.SIZE) / 65535)
+        jumps = np.diff(raw[:, :2], axis=0)
+        raw[1:, :2] -= np.cumsum(np.round(jumps / 200.0) * 200.0, axis=0)
+        return gaussian_filter1d(raw, 16, axis=0, mode="nearest")
 
     def frame(self, t):
         x, v, foam = self.state(t)
         if not hasattr(self, "course"):
-            raw = np.asarray(self.data[:, self.one, :3]) * (np.array(self.SIZE) / 65535)
-            jumps = np.diff(raw[:, :2], axis=0)
-            raw[1:, :2] -= np.cumsum(np.round(jumps / 200.0) * 200.0, axis=0)
-            from scipy.ndimage import gaussian_filter1d
-
-            self.course = gaussian_filter1d(raw, 16, axis=0, mode="nearest")
+            self.course = self.follow(self.one)
         here = self.course[round((t - self.start) * FPS)]
         # The sea repeats, so keep the ball in the middle of it.
         x[:, :2] = (x[:, :2] - here[:2] + 100) % 200 - 100 + here[:2]
@@ -591,13 +623,15 @@ class Great(Sea):
         seen, near = self.visible(x, 1138, 640)
         spot = x[seen]
         lip = spot[:, 0] - 0.5 * np.abs(spot[:, 1] - 22) + 0.25 * spot[:, 2]
-        best = seen[np.argsort(-lip)[:400]]
+        best = seen[np.argsort(-lip)[:60]]
         score = np.zeros(MILLION, "f")
         for t in np.linspace(self.start, self.end - 1 / FPS, 12):
             self.camera(t, False)
             seen, _ = self.visible(self.read(round((t - self.start) * FPS))[0], 1138, 640)
             score[seen] += 1
-        return int(best[score[best].argmax()])
+        # Nothing beyond it, so that the camera finds it against the sky.
+        beyond = [((x - x[b] - [1.2, 0, 0]) ** 2).sum(1) < 1.4**2 for b in best]
+        return int(best[(score[best] - 3 * np.sum(beyond, axis=1)).argmax()])
 
     def pose(self, tall):
         """Where the camera ends: eye, aim and lens."""
@@ -889,6 +923,8 @@ def main():
     parser.add_argument("--frame", nargs="+", default=["wide"], choices=SIZES)
     parser.add_argument("--scale", type=float, default=1.0)
     parser.add_argument("--samples", type=int, default=36)
+    # Some rented machines have the ray tracing part of OptiX but not the weights of its denoiser.
+    parser.add_argument("--denoiser", default="OPTIX", choices=["OPTIX", "OPENIMAGEDENOISE"])
     parser.add_argument("--bake", action="store_true", help="simulate again before rendering")
     parser.add_argument("--between", nargs=2, type=float, help="only this stretch of the film, in seconds")
     parser.add_argument("--stills", type=int, help="save this many evenly spaced frames as one sheet")
@@ -908,7 +944,7 @@ def main():
             kind.path().with_suffix(".one.npy").unlink(missing_ok=True)
             kind.bake()
             print(f"{name} baked", flush=True)
-        studio = Studio(*SIZES["wide"], args.samples)
+        studio = Studio(*SIZES["wide"], args.samples, args.denoiser)
         take = kind(studio)
         sheets, pipes = {s: [] for s in args.frame}, {}
         began = time.time()

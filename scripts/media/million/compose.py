@@ -63,11 +63,11 @@ def face(name, source, characters, **axes):
 
 
 class Type:
-    def __init__(self, lang):
+    def __init__(self, lang, fonts):
         words = WORDS[lang]
         said = "".join(part for key in ("keep", "blink", "see") for part, _ in words[key])
         ascii_ = "".join(map(chr, range(32, 127))) + "’"
-        latin, fonts = archivo(), Path("C:/Windows/Fonts")
+        latin = archivo()
         self.wide = face("wide", latin, ascii_, wght=800, wdth=118)
         if lang == "zh":
             sans = fonts / "NotoSansSC-VF.ttf"
@@ -141,8 +141,8 @@ def tally(t):
 
 
 class Film:
-    def __init__(self, lang):
-        self.words, self.type = WORDS[lang], Type(lang)
+    def __init__(self, lang, fonts):
+        self.words, self.type = WORDS[lang], Type(lang, fonts)
         icon = Image.open(ROOT / "apps/desktop/src-tauri/icons/icon.icns").convert("RGBA").resize((1024, 1024))
         self.icon = skia.Image.fromarray(np.array(icon), skia.ColorType.kRGBA_8888_ColorType)
         rng = np.random.default_rng(4)
@@ -283,14 +283,15 @@ def shots(first=0.0):
         begin = max(first, take.start)
         command = ["ffmpeg", "-v", "error", "-ss", f"{begin - take.start:.4f}", "-i", str(OUT / f"{name}-wide.mkv")]
         pipe = subprocess.Popen([*command, "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
-        for n in range(round(begin * FPS), round(take.end * FPS)):
-            raw = pipe.stdout.read(size)
-            if len(raw) < size:
-                raise SystemExit(f"{name}-wide.mkv is short: render it again.")
-            frame = np.frombuffer(raw, "u1").reshape(H, W, 4)
-            yield n / FPS, frame.copy()
-        pipe.stdout.close()
-        pipe.wait()
+        try:
+            for n in range(round(begin * FPS), round(take.end * FPS)):
+                raw = pipe.stdout.read(size)
+                if len(raw) < size:
+                    raise SystemExit(f"{name}-wide.mkv is short: render it again.")
+                frame = np.frombuffer(raw, "u1").reshape(H, W, 4)
+                yield n / FPS, frame.copy()
+        finally:
+            pipe.kill()
     for n in range(round(max(Pier.end, first) * FPS), round(END * FPS)):
         yield n / FPS, frame.copy() if frame is not None else np.full((H, W, 4), 255, "u1")
 
@@ -309,8 +310,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lang", nargs="+", default=["zh", "en"], choices=WORDS)
     parser.add_argument("--stills", nargs="+", type=float, help="save only the frames at these times")
+    parser.add_argument("--fonts", type=Path, default="C:/Windows/Fonts", help="where Noto's variable fonts are")
     args = parser.parse_args()
-    films = {lang: Film(lang) for lang in args.lang}
+    films = {lang: Film(lang, args.fonts) for lang in args.lang}
     if args.stills:
         for t in args.stills:
             when, frame = next(shots(t))

@@ -385,7 +385,7 @@ def lift(dry, wet, low):
     shake = 1 + 0.35 * np.sin(2 * np.pi * 11.3 * t)
     f = 33 + 13 * (t / span)
     sub = np.tanh(np.sin(2 * np.pi * np.cumsum(f) / RATE) * 2.6) * shake * swell
-    low.add(sub, 10.8, 0.42)
+    low.add(sub, 10.8, 0.26)
     groan = noise(span, 2, 0.8)
     low.add(band(groan, 50, 420) * (swell * shake)[:, None], 10.8, 0.11)
     # Clusters that climb with it.
@@ -394,7 +394,7 @@ def lift(dry, wet, low):
         bent = 5 * np.clip((t - 0.4) / 2.6, 0, 1) ** 1.5
         at = np.cumsum(2 ** (bent / 12)) / 2 ** (5 / 12)
         x = np.stack([np.interp(at, np.arange(len(t)), x[:, c]) for c in (0, 1)], -1)
-        wet.add(sweep(x, 200 + 2400 * swell) * swell[:, None], 10.8, 0.045)
+        wet.add(sweep(x, 200 + 2400 * swell) * swell[:, None], 10.8, 0.07)
     # A few stray balls drop off.
     density = curve((10.8, 0), (10.9, 900), (11.6, 1500), (12.8, 160), (13.6, 12), (14.0, 0))
     dry.x += hail(density, 0.2) * 0.03
@@ -464,8 +464,9 @@ def sea(dry, wet, low):
         long = beats * BEAT
         inside, great = 3 <= n <= 4, n >= 5
         power = 0.55 + 0.05 * n
-        low.add(strings(note(bass), long + 0.15, 0.04, 0.2, 900), at, 0.2 * power)
-        low.add(horn(note(bass), long + 0.05, 0.05, 0.2, 0.4 + 0.12 * n), at, 0.2 * power * (0.35 if inside else 1))
+        weight = 0.2 if n >= 3 else 0.12
+        low.add(strings(note(bass), long + 0.15, 0.04, 0.2, 900), at, weight * power)
+        low.add(horn(note(bass), long + 0.05, 0.05, 0.2, 0.4 + 0.12 * n), at, weight * power * (0.35 if inside else 1))
         for s in above:
             if inside:
                 wet.add(choir(note(s), long + 0.7, 0.35, 0.8), at, 0.15)
@@ -489,6 +490,8 @@ def sea(dry, wet, low):
             else:
                 wet.add(stab(note(s - 12), 0.22, 2600 + 220 * n), when, 0.2 * accent * power * 1.3)
                 wet.add(stab(note(s), 0.2, 3000 + 220 * n), when, 0.13 * accent * power * 1.3)
+                if n in (1, 2):
+                    wet.add(stab(note(s + 12), 0.18, 4200), when, 0.05 * n * accent, 0.5 * (-1) ** k)
         at += long
     # Taiko: a pattern of eight sixteenths, with more players as the wave grows.
     total = round((stop - begin) / BEAT * 4)

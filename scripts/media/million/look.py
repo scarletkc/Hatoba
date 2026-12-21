@@ -53,7 +53,7 @@ class Nodes:
 
 
 class Studio:
-    def __init__(self, width, height, samples=64):
+    def __init__(self, width, height, samples=64, denoiser="OPTIX"):
         for kind in (bpy.data.objects, bpy.data.materials, bpy.data.worlds):
             for thing in list(kind):
                 kind.remove(thing)
@@ -78,7 +78,8 @@ class Studio:
         cycles.use_adaptive_sampling = True
         cycles.adaptive_threshold = 0.015
         cycles.use_denoising = True
-        cycles.denoiser = "OPTIX"
+        cycles.denoiser = denoiser
+        cycles.denoising_use_gpu = True
         cycles.max_bounces = 5
         cycles.diffuse_bounces = 3
         cycles.glossy_bounces = 3
