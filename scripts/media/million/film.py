@@ -606,6 +606,13 @@ class Great(Sea):
 
     start, end = 33.0, FREEZE
 
+    def read(self, f):
+        """The sea repeats, so what the camera leaves behind on the left goes to the right."""
+        x, foam = super().read(f)
+        turned = ease(f / (len(self.data) - 1)) if type(self) is Great else 1
+        x[:, 0] += waves.LENGTH * (x[:, 0] < -90 + 13 * turned)
+        return x, foam
+
     @classmethod
     def clock(cls, t):
         # At speed until the very end, so that the stop is felt.
@@ -638,14 +645,14 @@ class Great(Sea):
         self.pier.location = (*PIERS[tall], 0)
         if tall:
             return np.array([104, -92, 36.0]), np.array([66, 60, 64.0]), 21
-        return np.array([84, -80, 37.0]), np.array([22, 60, 60.0]), 27
+        return np.array([84, -80, 37.0]), np.array([30, 60, 60.0]), 26.5
 
     def camera(self, t, tall):
         u = ease((t - self.start) / (self.end - self.start))
         eye, aim, lens = self.pose(tall)
         eye = np.array([104, 6, 33]) * (1 - u) + eye * u
-        aim = np.array([20, 62, 52]) * (1 - u) + aim * u
-        self.studio.look(eye, aim, lens * (0.8 + 0.2 * u))
+        aim = np.array([36, 64, 52]) * (1 - u) + aim * u
+        self.studio.look(eye, aim, lens)
 
 
 class Frozen(Great):

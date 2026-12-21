@@ -257,8 +257,8 @@ class Film:
             canvas.drawCircle(*map(float, here), size / 2, paint(0xFFFFFFFF, ease((t - 57.2) / 0.5), Shader=ball))
         name = window(t, 58.4, 99, 0.45)
         line(canvas, [("Hatoba", INK)], font(self.type.wide, H * 0.105), H * 0.79, name)
-        small = font(self.type.small, H * 0.0275)
-        line(canvas, [(self.words["end"], INK)], small, H * 0.862, 0.78 * window(t, 59.2, 99, 0.5))
+        small = font(self.type.small, H * 0.031)
+        line(canvas, [(self.words["end"], INK)], small, H * 0.866, 0.82 * window(t, 59.2, 99, 0.5))
 
     @staticmethod
     def hop(t):
