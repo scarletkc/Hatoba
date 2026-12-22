@@ -72,6 +72,22 @@ python3 scripts/media/night-crossing/render_3d.py
 
 The stills and both MP4s go to `scripts/media/night-crossing/out/` and stay out of Git. Use `hatoba-night-crossing-3d.mp4` for the full-size film and `hatoba-night-crossing-3d-small.mp4` for sharing. After a full render, use `--assemble` to update the soundtrack and exports without rendering the scene again.
 
+### A Million
+
+In this 62-second film, one orange ball becomes a million. They fall, flood and rise into a great wave that stops at the pier of Hatoba's icon. It never says what Hatoba does.
+
+A fluid solver for the GPU moves the balls (`solver.py`, in NVIDIA Warp), Blender's Cycles renders them through its Python package, and `score.py` synthesizes the music and sounds. It needs Python 3.13, an NVIDIA RTX card with 8 GB of memory, 15 GB of disk space for the simulations, and FFmpeg with libx264. On an RTX PRO 6000 the shots take about half an hour. Run `pnpm install` at the repository root for the Archivo font. The captions also use Noto Sans SC and Noto Serif JP, which Windows 11 has. Elsewhere, put `NotoSansSC-VF.ttf` and `NotoSerifJP-VF.ttf` in a folder and pass it with `--fonts`.
+
+```sh
+python -m pip install -r scripts/media/million/requirements.txt
+python scripts/media/million/film.py great --stills 6 --scale 0.4   # a sheet of stills from one shot
+python scripts/media/million/film.py                                # simulate and render every shot
+python scripts/media/million/score.py                               # after film.py: the surf follows the simulated sea
+python scripts/media/million/compose.py                             # Chinese and English, 1440p and 1080p
+```
+
+Name shots after `film.py` to render only those, and add `--bake` to simulate them again. `frozen` and `calm` continue `great` with the same orange ball, so render those three together. Each simulation comes out a little different on another card, so look at its stills before a full render. If Blender can't start the OptiX denoiser, which happens on some rented Linux machines, add `--denoiser OPENIMAGEDENOISE`. `compose.py --stills 1 9.6 41.5 60` saves finished frames at those seconds. All outputs go to `scripts/media/million/out/` and stay out of Git.
+
 ### Social preview
 
 The repository's social preview, the image that links to the repository show, is `docs/media/social-preview.png`: the website's wordmark, tagline, and sea beside the `ai-assistant` screenshot, laid out in `scripts/media/social-preview/index.html`. After either changes, `python scripts/media/social-preview/render.py` writes it again without `pnpm dev`, and it goes to GitHub by hand, under **Social preview** in the repository's general settings.
