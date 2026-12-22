@@ -279,6 +279,7 @@ class Baked(Take):
     @classmethod
     def bake(cls):
         cls.path().parent.mkdir(parents=True, exist_ok=True)
+        cls.path().with_suffix(".one.npy").unlink(missing_ok=True)
         sim, tint = cls.begin()
         # Position in 65536ths of the box, and foam in the last column.
         out = np.lib.format.open_memmap(cls.path(), "w+", np.uint16, (cls.count(), MILLION, 4))
@@ -300,6 +301,7 @@ class Baked(Take):
             noise.append([np.linalg.norm(v, axis=1).mean(), foam.mean(), (foam > 0.4).sum()])
         out.flush()
         np.save(cls.path().with_suffix(".noise.npy"), np.array(noise))
+        print(f"{cls.__name__.lower()} baked", flush=True)
 
     def setup(self):
         self.data = np.load(self.path(), mmap_mode="r")
@@ -666,7 +668,7 @@ class Frozen(Great):
 
     @classmethod
     def bake(cls):
-        pass
+        """Nothing to simulate: this is where the great wave stopped, with the same orange ball."""
 
     def frame(self, t):
         if hasattr(self, "spot"):
@@ -948,9 +950,7 @@ def main():
         if args.stills:
             frames = np.linspace(first, last - 1, args.stills).round().astype(int)
         if issubclass(kind, Baked) and (args.bake or not kind.path().exists()):
-            kind.path().with_suffix(".one.npy").unlink(missing_ok=True)
             kind.bake()
-            print(f"{name} baked", flush=True)
         studio = Studio(*SIZES["wide"], args.samples, args.denoiser)
         take = kind(studio)
         sheets, pipes = {s: [] for s in args.frame}, {}

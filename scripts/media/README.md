@@ -86,7 +86,7 @@ python scripts/media/million/score.py                               # after film
 python scripts/media/million/compose.py                             # Chinese and English, 1440p and 1080p
 ```
 
-Name shots after `film.py` to render only those, and add `--bake` to simulate them again. Each simulation comes out a little different on another card, so look at its stills before a full render. If Blender can't start the OptiX denoiser, which happens on some rented Linux machines, add `--denoiser OPENIMAGEDENOISE`. `compose.py --stills 1 9.6 41.5 60` saves finished frames at those seconds. All outputs go to `scripts/media/million/out/` and stay out of Git.
+Name shots after `film.py` to render only those, and add `--bake` to simulate them again. `frozen` and `calm` continue `great` with the same orange ball, so render those three together. Each simulation comes out a little different on another card, so look at its stills before a full render. If Blender can't start the OptiX denoiser, which happens on some rented Linux machines, add `--denoiser OPENIMAGEDENOISE`. `compose.py --stills 1 9.6 41.5 60` saves finished frames at those seconds. All outputs go to `scripts/media/million/out/` and stay out of Git.
 
 ### Social preview
 
