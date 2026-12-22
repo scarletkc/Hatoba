@@ -737,7 +737,7 @@ def compose():
     # The lift ends in a hush, so the echo of the count has to be gone by then.
     hush = curve((0, 1), (13.5, 1), (14.0, 0.6), (14.97, 0.45), (15.0, 1), (END, 1))
     # The flood goes over the camera, and it all sounds as if under water.
-    under = curve((21.95, 18000), (22.35, 420), (22.75, 260), (22.8, 18000))
+    under = curve((22.12, 18000), (22.4, 420), (22.75, 260), (22.8, 18000))
     here = slice(int(21.5 * RATE), int(22.8 * RATE))
     before *= hush[:, None]
     before[here] = sweep(before[here], under[here]) * curve((22.7, 1), (22.8, 0.1))[here, None]
