@@ -177,6 +177,14 @@ fn serve() -> ! {
                     reply(&id, text("notified"));
                 }
                 "pid" => reply(&id, text(std::process::id().to_string())),
+                // With `answer`, the session closes while no call is waiting.
+                "crash" => {
+                    if message["params"]["arguments"]["answer"] == true {
+                        reply(&id, text("crashing"));
+                    }
+                    let _ = writeln!(std::io::stderr(), "out of memory");
+                    std::process::exit(1);
+                }
                 "env" => {
                     let ok = std::env::var("MOCK_TOKEN").as_deref() == Ok(ENV_SECRET);
                     reply(&id, text(if ok { "secret arrived" } else { "no secret" }));
@@ -604,6 +612,126 @@ fn offer_tool(mcp: &McpManager, name: &str) -> OfferedTool {
     mcp.current_tools()
         .find(name)
         .unwrap_or_else(|| panic!("no tool {name}"))
+}
+
+/// A tool that the mock server "files" has and does not list.
+fn unlisted_tool(server_id: &str, name: &str) -> OfferedTool {
+    OfferedTool {
+        name: format!("mcp__files__{name}"),
+        server_id: server_id.into(),
+        server_name: "files".into(),
+        tool: hatoba_ai::mcp::McpTool {
+            name: name.into(),
+            description: String::new(),
+            input_schema: json!({"type": "object"}),
+            annotations: hatoba_ai::mcp::ToolAnnotations::default(),
+        },
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_exits_while_idle_fails_at_once() {
+    let vault = vault();
+    let (mcp, events) = manager();
+    let files = put_server(&vault, stdio_server("files"));
+    set_enabled(&vault, &files, true);
+    let cancel = CancellationToken::new();
+    assert_eq!(
+        mcp.offer(&vault, &context(&[]), &cancel).await.tools.len(),
+        5
+    );
+    let device = DeviceState::load(&vault.lock().unwrap());
+    eventually("the prompts to be listed", || {
+        !mcp.status(&device, &files).prompts.is_empty()
+    })
+    .await;
+    let crash = unlisted_tool(&files, "crash");
+    let answer = args(json!({"answer": true}));
+    let (status, _) = mcp.call(&vault, &crash, answer, &cancel).await;
+    assert_eq!(status, ToolStatus::Ok);
+
+    // Nothing asks the manager for the server from here on.
+    eventually("the server to fail", || {
+        events.states(&files).last() == Some(&McpServerState::Failed)
+    })
+    .await;
+    let failed = events.all().pop().unwrap();
+    assert_eq!(
+        failed.error.as_deref(),
+        Some(hatoba_ai::mcp::McpError::Closed.to_string().as_str())
+    );
+    assert!(failed.tools.is_empty());
+    assert!(
+        failed.stderr.iter().any(|l| l == "out of memory"),
+        "{:?}",
+        failed.stderr
+    );
+    let server = mcp.existing(&files).unwrap();
+    assert!(super::guard(&server.state).conn.is_none());
+
+    // As when a request finds it closed: it stays failed until the user starts it.
+    let offer = mcp.offer(&vault, &context(&[]), &cancel).await;
+    assert!(offer.tools.is_empty());
+    assert_eq!(events.states(&files).last(), Some(&McpServerState::Failed));
+    let config = super::transport_config(&stdio_server("files").transport);
+    let status = mcp.start_now(&vault, &files, "files", config).await;
+    assert_eq!(status.state, McpServerState::Running);
+    mcp.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_exits_during_a_call_shows_its_last_stderr() {
+    let vault = vault();
+    let (mcp, events) = manager();
+    let files = put_server(&vault, stdio_server("files"));
+    set_enabled(&vault, &files, true);
+    let cancel = CancellationToken::new();
+    mcp.offer(&vault, &context(&[]), &cancel).await;
+    let crash = unlisted_tool(&files, "crash");
+    let (status, content) = mcp.call(&vault, &crash, Map::new(), &cancel).await;
+    assert_eq!(status, ToolStatus::Error);
+    assert!(
+        content.contains("stopped before the call finished"),
+        "{content}"
+    );
+    eventually("the failure with its stderr", || {
+        events.all().last().is_some_and(|s| {
+            s.state == McpServerState::Failed && s.stderr.iter().any(|l| l == "out of memory")
+        })
+    })
+    .await;
+    mcp.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_that_a_stop_or_a_restart_closed_fails_nothing() {
+    let vault = vault();
+    let (mcp, events) = manager();
+    let files = put_server(&vault, stdio_server("files"));
+    set_enabled(&vault, &files, true);
+    let config = || super::transport_config(&stdio_server("files").transport);
+    let session = || {
+        let server = mcp.existing(&files).unwrap();
+        let s = super::guard(&server.state);
+        (s.generation, s.conn.as_ref().unwrap().ended())
+    };
+
+    mcp.start_now(&vault, &files, "files", config()).await;
+    let (first, ended) = session();
+    mcp.start_now(&vault, &files, "files", config()).await;
+    ended.await;
+    mcp.lost(&vault, &files, first);
+    let (second, ended) = session();
+    // A lock empties the servers map, so the next start is of a server with no history.
+    mcp.stop_all(&vault).await;
+    ended.await;
+    mcp.start_now(&vault, &files, "files", config()).await;
+    mcp.lost(&vault, &files, second);
+    assert_ne!(session().0, first);
+
+    mcp.stop(&vault, &files).await;
+    assert_eq!(events.states(&files).last(), Some(&McpServerState::Stopped));
+    assert!(!events.states(&files).contains(&McpServerState::Failed));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1038,17 +1166,7 @@ async fn the_menus_start_servers_and_fetch_their_prompts_and_resources() {
     assert_eq!(mcp.status(&device(), &off).state, McpServerState::Stopped);
 
     let cancel = CancellationToken::new();
-    let notify = OfferedTool {
-        name: "mcp__files__notify_lists".into(),
-        server_id: files.clone(),
-        server_name: "files".into(),
-        tool: hatoba_ai::mcp::McpTool {
-            name: "notify_lists".into(),
-            description: String::new(),
-            input_schema: json!({"type": "object"}),
-            annotations: hatoba_ai::mcp::ToolAnnotations::default(),
-        },
-    };
+    let notify = unlisted_tool(&files, "notify_lists");
     let (status, _) = mcp.call(&vault, &notify, args(json!({})), &cancel).await;
     assert_eq!(status, ToolStatus::Ok);
     mcp.warm(&vault, Vec::new());
