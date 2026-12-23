@@ -24,6 +24,10 @@ pub struct BackupFile {
     pub kdf_params: String,
     pub protected_vault_key: String,
     pub recovery_vault_key: String,
+    /// Uploaded when sync is set up. Missing from the files of older versions, and from a vault
+    /// whose recovery code was made on another device.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recovery_auth_sealed: Option<String>,
     pub items: Vec<BackupItem>,
 }
 
@@ -45,6 +49,7 @@ pub(crate) fn export(store: &Store, path: &Path, now_ms: i64) -> Result<()> {
         kdf_params: keys.kdf_params,
         protected_vault_key: keys.protected_vault_key,
         recovery_vault_key: keys.recovery_vault_key,
+        recovery_auth_sealed: store.get_meta(meta::RECOVERY_AUTH_SEALED)?,
         items: store
             .item_rows()?
             .into_iter()
@@ -131,9 +136,17 @@ impl Vault {
             protected_vault_key: file.protected_vault_key,
             recovery_vault_key: file.recovery_vault_key,
         };
+        // Without it only sync setup is blocked, and a new recovery code replaces it, so one that
+        // does not open is dropped instead of failing the import.
+        let recovery_auth_sealed = file
+            .recovery_auth_sealed
+            .filter(|sealed| unwrap_key(&vault_key, &Aad::RECOVERY_AUTH, sealed).is_ok());
         let check = seal_vault_check(&vault_key)?;
         self.store.transaction(|tx| {
             init_vault_meta(tx, crate::store::SCHEMA_VERSION, &key_meta, &check)?;
+            if let Some(sealed) = &recovery_auth_sealed {
+                tx.insert_meta(meta::RECOVERY_AUTH_SEALED, sealed)?;
+            }
             tx.set_meta(meta::DEVICE_ID, &new_id())?;
             for item in &file.items {
                 tx.upsert_item_row(&ItemRow {
@@ -224,6 +237,7 @@ mod tests {
             "kdf_params",
             "protected_vault_key",
             "recovery_vault_key",
+            "recovery_auth_sealed",
             "items",
         ] {
             assert!(json.get(key).is_some(), "missing {key}");

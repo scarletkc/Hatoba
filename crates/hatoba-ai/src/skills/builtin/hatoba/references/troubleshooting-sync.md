@@ -24,6 +24,7 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 - "Can’t reach the sync service. Check your network."
 - "This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page."
 - "Incorrect Setup Token. Check it and try again."
+- "This vault needs a new recovery code before it can sync. Choose “Generate New Code” in Settings → Security, then try again."
 - "The cloud already holds a vault. Go back and connect again to join it."
 - "The cloud has no vault yet. Turn on Cloud Sync on a device that has your data first."
 - "Another Cloud Sync setup is still running. Try again when it finishes."
@@ -37,6 +38,7 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 - "The cloud already holds a vault…" appears when the Worker, server or database got a vault after step 2 checked it (for example another device set it up at the same moment). Go back to step 2 and connect again: it then offers to join that vault (`references/sync.md`, "Join a cloud vault").
 - "The cloud has no vault yet…" appears when restoring from a Worker, server or database that was never set up. Set sync up first on the device that has the data.
 - "This device is signed out of Cloud Sync…" appears when changing the master password or creating a new recovery code after another device changed either one. Nothing changed here. Sign in on the Cloud Sync page, then make the change again if it is still needed.
+- "This vault needs a new recovery code…" appears when turning sync on from a device that does not hold the recovery secret, for example because the vault's recovery code was made on another device. The new code replaces the old one, so save it.
 - "Another Cloud Sync setup is still running…" appears when a setup or join started earlier has not finished, for example one left running in the background by closing the wizard. Only one runs at a time. Wait for it; the status page then shows the result.
 - "Cloud Sync is already on for this device…" appears when joining a cloud vault while this device already syncs, for example because an earlier setup finished in the meantime. To move the device to another cloud vault, use **Disconnect** on the status page first, then join.
 - "Incorrect master password." during setup or restore: enter the master password of the vault that was uploaded, not a new one. If it changed on another device, use the new one. When joining a cloud vault, it is the cloud vault's master password, not this device's.

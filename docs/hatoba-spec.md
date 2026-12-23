@@ -514,7 +514,7 @@ A local terminal session runs a shell of this computer next to the SSH sessions,
 ### 8.1 Vault
 
 - The recovery code is shown once, and setup continues only after the user confirms it is saved.
-- An encrypted backup is a single file in the envelope format (§4.2). A plaintext export, and viewing a private key, ask for the master password again.
+- An encrypted backup is a single file in the envelope format (§4.2). It includes `recovery_auth`, encrypted with the vault key, because setting up sync uploads it (§6.2); a vault restored from a file without it needs a new recovery code first. A plaintext export, and viewing a private key, ask for the master password again.
 
 ### 8.2 Hosts
 

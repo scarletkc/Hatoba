@@ -1625,7 +1625,12 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  This device is no longer signed in to sync; the master password signs it in again. */
 "sync_auth" | 
 /**  The sync server did not accept the Setup Token. */
-"setup_token" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
+"setup_token" | 
+/**
+ *  This device does not hold the recovery secret that sync setup uploads; a new recovery code
+ *  makes one.
+ */
+"recovery_material_missing" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
 /**  Another sync setup (flow A or C, §6.6) is still running. */
 "sync_setup_busy" | 
 /**  Sync is already set up on this device, so it cannot join a cloud vault (flow C). */

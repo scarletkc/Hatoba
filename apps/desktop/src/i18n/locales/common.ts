@@ -166,6 +166,8 @@ export default defineMessages({
     "err.sync": "同步失败。",
     "err.sync_auth": "这台设备的云同步已登出，请到云同步页面重新登录。",
     "err.setup_token": "Setup Token 不正确，请检查后重试。",
+    "err.recovery_material_missing":
+      "需要先换一个新的恢复码才能同步。请在“设置 → 安全”中选择“生成新的恢复码”，然后重试。",
     "err.sync_offline": "无法连接到同步服务，请检查网络。",
     "err.remote_initialized": "云端已经有一个保险库。返回上一步重新连接，即可加入它。",
     "err.remote_not_initialized": "云端还没有保险库。请先在已有数据的设备上开启云同步。",
@@ -398,6 +400,8 @@ export default defineMessages({
     "err.sync": "Sync failed.",
     "err.sync_auth": "This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page.",
     "err.setup_token": "Incorrect Setup Token. Check it and try again.",
+    "err.recovery_material_missing":
+      "This vault needs a new recovery code before it can sync. Choose “Generate New Code” in Settings → Security, then try again.",
     "err.sync_offline": "Can’t reach the sync service. Check your network.",
     "err.remote_initialized": "The cloud already holds a vault. Go back and connect again to join it.",
     "err.remote_not_initialized":
@@ -643,6 +647,8 @@ export default defineMessages({
     "err.sync_auth":
       "このデバイスはクラウド同期からログアウトしています。「クラウド同期」のページで再ログインしてください。",
     "err.setup_token": "Setup Token が正しくありません。確認してもう一度お試しください。",
+    "err.recovery_material_missing":
+      "同期するには、先に新しいリカバリーコードが必要です。「設定 → セキュリティ」で「新しいコードを生成」を選んでから、もう一度お試しください。",
     "err.sync_offline": "同期サービスに接続できません。ネットワークを確認してください。",
     "err.remote_initialized":
       "クラウドにはすでに保管庫があります。前の手順に戻ってもう一度接続すると、その保管庫に参加できます。",
@@ -887,6 +893,8 @@ export default defineMessages({
     "err.sync": "同步失敗。",
     "err.sync_auth": "這台裝置的雲端同步已登出，請到雲端同步頁面重新登入。",
     "err.setup_token": "Setup Token 不正確，請檢查後重試。",
+    "err.recovery_material_missing":
+      "需要先換一個新的復原碼才能同步。請在「設定 → 安全性」中選擇「產生新的復原碼」，然後重試。",
     "err.sync_offline": "無法連線到同步服務，請檢查網路。",
     "err.remote_initialized": "雲端已經有一個保險庫。返回上一步重新連線，即可加入它。",
     "err.remote_not_initialized": "雲端還沒有保險庫。請先在已有資料的裝置上開啟雲端同步。",

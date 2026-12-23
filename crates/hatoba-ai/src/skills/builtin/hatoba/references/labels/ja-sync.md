@@ -242,6 +242,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Can’t reach the sync service. Check your network. | 同期サービスに接続できません。ネットワークを確認してください。 |
 | This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page. | このデバイスはクラウド同期からログアウトしています。「クラウド同期」のページで再ログインしてください。 |
 | Incorrect Setup Token. Check it and try again. | Setup Token が正しくありません。確認してもう一度お試しください。 |
+| This vault needs a new recovery code before it can sync. Choose “Generate New Code” in Settings → Security, then try again. | 同期するには、先に新しいリカバリーコードが必要です。「設定 → セキュリティ」で「新しいコードを生成」を選んでから、もう一度お試しください。 |
 | The cloud already holds a vault. Go back and connect again to join it. | クラウドにはすでに保管庫があります。前の手順に戻ってもう一度接続すると、その保管庫に参加できます。 |
 | The cloud has no vault yet. Turn on Cloud Sync on a device that has your data first. | クラウドにまだ保管庫がありません。先にデータのあるデバイスでクラウド同期をオンにしてください。 |
 | Another Cloud Sync setup is still running. Try again when it finishes. | 別のクラウド同期の設定がまだ進行中です。完了してからもう一度お試しください。 |

@@ -242,6 +242,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Can’t reach the sync service. Check your network. | 无法连接到同步服务，请检查网络。 |
 | This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page. | 这台设备的云同步已登出，请到云同步页面重新登录。 |
 | Incorrect Setup Token. Check it and try again. | Setup Token 不正确，请检查后重试。 |
+| This vault needs a new recovery code before it can sync. Choose “Generate New Code” in Settings → Security, then try again. | 需要先换一个新的恢复码才能同步。请在“设置 → 安全”中选择“生成新的恢复码”，然后重试。 |
 | The cloud already holds a vault. Go back and connect again to join it. | 云端已经有一个保险库。返回上一步重新连接，即可加入它。 |
 | The cloud has no vault yet. Turn on Cloud Sync on a device that has your data first. | 云端还没有保险库。请先在已有数据的设备上开启云同步。 |
 | Another Cloud Sync setup is still running. Try again when it finishes. | 另一项云同步设置还在进行，请等它完成后再试。 |

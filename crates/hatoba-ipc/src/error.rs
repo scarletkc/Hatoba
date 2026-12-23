@@ -42,6 +42,9 @@ pub enum ErrorCode {
     SyncAuth,
     /// The sync server did not accept the Setup Token.
     SetupToken,
+    /// This device does not hold the recovery secret that sync setup uploads; a new recovery code
+    /// makes one.
+    RecoveryMaterialMissing,
     SyncOffline,
     RemoteInitialized,
     RemoteNotInitialized,
@@ -258,6 +261,7 @@ impl From<hatoba_core::Error> for AppError {
             E::Offline | E::RateLimited { .. } => Self::new(ErrorCode::SyncOffline, detail),
             E::Unauthorized => Self::new(ErrorCode::SyncAuth, detail),
             E::InvalidSetupToken => Self::new(ErrorCode::SetupToken, detail),
+            E::RecoveryMaterialMissing => Self::new(ErrorCode::RecoveryMaterialMissing, detail),
             E::D1Permission => Self {
                 permission: Some(CloudflarePermission::D1),
                 ..Self::new(ErrorCode::CloudflarePermission, detail)
@@ -373,14 +377,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_an_ended_sign_in_asks_to_sign_in_again() {
+    fn sync_errors_say_what_to_do() {
         use hatoba_core::Error as E;
         let code = |e: E| AppError::from(e).code;
         assert_eq!(code(E::Unauthorized), ErrorCode::SyncAuth);
         assert_eq!(code(E::InvalidSetupToken), ErrorCode::SetupToken);
         assert_eq!(code(E::CloudflareToken), ErrorCode::CloudflareToken);
-        let missing = AppError::from(E::D1Permission);
-        assert_eq!(missing.code, ErrorCode::CloudflarePermission);
-        assert_eq!(missing.permission, Some(CloudflarePermission::D1));
+        let no_secret = code(E::RecoveryMaterialMissing);
+        assert_eq!(no_secret, ErrorCode::RecoveryMaterialMissing);
+        let refused = AppError::from(E::D1Permission);
+        assert_eq!(refused.code, ErrorCode::CloudflarePermission);
+        assert_eq!(refused.permission, Some(CloudflarePermission::D1));
     }
 }
