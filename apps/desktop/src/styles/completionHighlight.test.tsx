@@ -20,7 +20,7 @@ import type { LiveSession } from "@/session/session";
 vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
-    // A skill's row has an icon, a name, a description and a badge.
+    // A skill's row has an icon, a name, a description and a badge. A built-in command's can have arguments.
     ai_skill_commands: async () => [{ name: "deploy", description: "Ship a release" }],
     mcp_servers_list: async () => [],
     mcp_warm: async () => {},
@@ -120,8 +120,8 @@ function AiInput({ draft }: { draft: string }) {
   );
 }
 
-async function openCommandMenu() {
-  await render(<AiInput draft="/deploy" />);
+async function openCommandMenu(draft: string) {
+  await render(<AiInput draft={draft} />);
   const input = document.querySelector("textarea")!;
   await act(async () => {
     input.setSelectionRange(input.value.length, input.value.length);
@@ -157,7 +157,8 @@ const openRecents = () =>
   );
 
 describe.each([
-  { list: "the / menu", open: openCommandMenu, parts: 4 },
+  { list: "the / menu's skills", open: () => openCommandMenu("/deploy"), parts: 4 },
+  { list: "the / menu's commands", open: () => openCommandMenu("/btw"), parts: 4 },
   { list: "the terminal's snippets", open: () => openSuggestions("df"), parts: 2 },
   { list: "the terminal's history", open: () => openSuggestions("git"), parts: 2 },
   { list: "the recent quick connections", open: openRecents, parts: 5 },
