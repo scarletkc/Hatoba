@@ -28,6 +28,7 @@ pub use device::{
 use offer::MAX_FETCH_BYTES;
 use offer::{
     FETCH_TIMEOUT, ToolList, Wanted, fits_message, list_extras, prompt_view, resource_view,
+    tool_list,
 };
 pub use offer::{Offer, OfferedTool, tool_view};
 use std::collections::HashMap;
@@ -573,7 +574,7 @@ impl McpManager {
                     .await
                 {
                     Ok(conn) => match conn.list_tools().await {
-                        Ok(tools) => Ok((conn, ToolList::from(tools))),
+                        Ok(tools) => Ok((conn, tool_list(tools))),
                         Err(e) => {
                             conn.shutdown().await;
                             Err(e)
@@ -644,7 +645,7 @@ impl McpManager {
         conn: &McpConnection,
         generation: u64,
     ) {
-        let result = conn.list_tools().await.map(ToolList::from);
+        let result = conn.list_tools().await.map(tool_list);
         let dead = {
             let mut s = guard(&server.state);
             if s.generation != generation {

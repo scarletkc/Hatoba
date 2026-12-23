@@ -371,11 +371,11 @@ pub(crate) fn summary_text(stored: &str) -> String {
     let (mcp_tools, rest) = split_counted_note(rest, LIST_TAG, &["servers", "tools"]);
     let (skills, summary) = split_counted_note(rest, SKILLS_TAG, &["count"]);
     format!(
-        "{}{memory}{mcp_tools}{skills}This conversation continues from a summary of its earlier part, which the \
-         assistant wrote to replace it:\n\n<summary>\n{}\n</summary>\n\nThe system prompt and the \
-         tools of this request are current: where the summary says otherwise about them, they \
-         win. Carry on from the summary without mentioning it: answer what follows it, or go on \
-         with the task in progress.",
+        "{}{memory}{mcp_tools}{skills}This conversation continues from a summary of its earlier \
+         part, which the assistant wrote to replace it:\n\n<summary>\n{}\n</summary>\n\nThe \
+         system prompt and the tools of this request are current: where the summary says otherwise \
+         about them, they win. Carry on from the summary without mentioning it: answer what \
+         follows it, or go on with the task in progress.",
         mode.map(permission_mode_block).unwrap_or_default(),
         escape_closing_tag(summary.trim(), "summary")
     )

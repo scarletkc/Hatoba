@@ -15,8 +15,8 @@ import s from "./Messages.module.css";
  * Copy takes what was typed, without the attachments. The notes Hatoba stored before a message are dividers
  * above it, not part of the bubble; an edit shows them while it is sent, and Rust works them out again for
  * the new message. The conversation's `first` message shows no permission mode divider: its note only tells
- * the model the mode the conversation started in, which is no switch. Nor does a message that opens a context
- * (`opensContext`), the first one or the one after a summary, show the lists of MCP tools and skills it starts with.
+ * the model the mode the conversation started in, which is no switch. Nor does a message show a list that its
+ * context starts with (`startsMcpTools`, `startsSkills`).
  */
 export const UserMessage = memo(function UserMessage({
   entryId,
@@ -24,7 +24,8 @@ export const UserMessage = memo(function UserMessage({
   at,
   pending,
   first,
-  opensContext,
+  startsMcpTools,
+  startsSkills,
   onResend,
   onFork,
   untracked,
@@ -34,7 +35,8 @@ export const UserMessage = memo(function UserMessage({
   at: number;
   pending: boolean;
   first: boolean;
-  opensContext: boolean;
+  startsMcpTools: boolean;
+  startsSkills: boolean;
   onResend?: (entryId: string, text: string) => Promise<boolean>;
   onFork?: (entryId: string) => void;
   untracked: (entryId: string) => number;
@@ -49,7 +51,8 @@ export const UserMessage = memo(function UserMessage({
         note.kind !== "terminal_state" &&
         note.kind !== "memory" &&
         !(first && note.kind === "permission_mode") &&
-        !(opensContext && (note.kind === "mcp_tools" || note.kind === "skills")),
+        !(startsMcpTools && note.kind === "mcp_tools") &&
+        !(startsSkills && note.kind === "skills"),
     )
     .map((note, i) => <NoteDivider key={i} note={note} />);
   const screen = parts.notes.find((note) => note.kind === "terminal_state");

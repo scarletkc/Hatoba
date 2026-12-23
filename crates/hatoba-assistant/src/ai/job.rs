@@ -223,12 +223,13 @@ impl Job {
 
 pub type ResolvedCall = (OfferedTool, Map<String, Value>);
 
-/// `Some(Err(refusal))` is the call's result when it cannot run, so it neither asks nor
-/// runs: arguments that cannot be read, a name the conversation has no tool of, a deleted
-/// server, or arguments that do not match the tool's input schema. The approval card
-/// (`mcp_proxy_info`), the judge (`judge_state`), and the run (`ai_tool_run`) all resolve
-/// here. No request offers an MCP tool under its own name, but a model may still call one by
-/// it, as the calls of a conversation from Hatoba 0.9.2 and earlier do.
+/// `Some(Err(refusal))` is the call's result when it cannot run: arguments that cannot be read,
+/// a name the conversation has no tool of, a deleted server, or arguments that do not match the
+/// tool's input schema. The judge (`judge_state`) and the run (`ai_tool_run`) resolve every call
+/// here, and the approval card (`mcp_proxy_info`) a `call_mcp_tool` call, which is then refused
+/// without asking. No request offers an MCP tool under its own name, but a model may still call
+/// one by it, as the calls of a conversation from Hatoba 0.9.2 and earlier do; the card of such a
+/// call only looks up its tool (`mcp_tool_info`), so it asks first and is refused when it runs.
 pub fn resolve_call(
     v: &Vault,
     mcp: &McpManager,

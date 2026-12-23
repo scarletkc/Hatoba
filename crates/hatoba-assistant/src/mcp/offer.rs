@@ -18,6 +18,13 @@ pub(super) const MAX_FETCH_BYTES: usize = 512 * 1024;
 /// Shared, so an offer costs no copy of a server's tools.
 pub(super) type ToolList = Arc<[McpTool]>;
 
+/// By name, so a server that lists the same tools in another order changes neither the
+/// `mcp_tools` note nor which of two alike names gets a suffix.
+pub(super) fn tool_list(mut tools: Vec<McpTool>) -> ToolList {
+    tools.sort_by(|a, b| a.name.cmp(&b.name));
+    tools.into()
+}
+
 #[derive(Clone, Debug)]
 pub struct OfferedTool {
     pub name: String,

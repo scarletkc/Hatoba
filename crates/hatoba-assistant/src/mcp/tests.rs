@@ -15,9 +15,10 @@ use wiremock::matchers::path;
 use wiremock::{Mock, MockServer, Request, ResponseTemplate};
 use zeroize::Zeroizing;
 
-use super::{DeviceState, McpEvents, McpManager, OfferedTool};
+use super::{DeviceState, McpEvents, McpManager, Offer, OfferedTool, tool_list};
 use crate::dto::{AiPermissionMode, AiTurnContext, McpServerState, McpServerStatus};
 use hatoba_ai::entry::ToolStatus;
+use hatoba_ai::mcp::McpTool;
 
 const MOCK_ENV: &str = "HATOBA_DESKTOP_MCP_MOCK";
 const ENTRY_TEST: &str = "mcp::tests::mock_stdio_server";
@@ -534,10 +535,10 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
         [
             "mcp__Alpha_Web__lookup",
             "mcp__files__echo",
+            "mcp__files__env",
             "mcp__files__fail",
             "mcp__files__notify",
-            "mcp__files__pid",
-            "mcp__files__env"
+            "mcp__files__pid"
         ]
     );
     assert_eq!(
@@ -652,6 +653,28 @@ async fn a_server_that_cannot_start_offers_nothing_and_its_calls_fail() {
     assert!(content.contains("is not running"), "{content}");
 }
 
+#[test]
+fn the_order_a_server_lists_its_tools_in_changes_no_name() {
+    let offered = |tools: [&str; 3]| -> Vec<(String, String)> {
+        let tools = tools
+            .map(|name| McpTool {
+                name: name.into(),
+                description: String::new(),
+                input_schema: json!({}),
+                annotations: Default::default(),
+            })
+            .to_vec();
+        Offer::new(&[("id".into(), "s".into(), tool_list(tools))])
+            .tools
+            .iter()
+            .map(|t| (t.name.clone(), t.tool().name.clone()))
+            .collect()
+    };
+    let one = offered(["b", "a.x", "a_x"]);
+    assert_eq!(one, offered(["a_x", "b", "a.x"]));
+    assert_eq!(one[1], ("mcp__s__a_x_2".to_owned(), "a_x".to_owned()));
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_changed_tool_list_is_listed_again_before_the_next_request() {
     let vault = vault();
@@ -674,7 +697,7 @@ async fn a_changed_tool_list_is_listed_again_before_the_next_request() {
 
     let offer = mcp.offer(&vault, &context(&[]), &cancel).await;
     assert_eq!(offer.tools.len(), 6);
-    assert_eq!(offer.tools[5].name, "mcp__files__added");
+    assert_eq!(offer.tools[0].name, "mcp__files__added");
     let last = events.all().pop().unwrap();
     assert_eq!(last.state, McpServerState::Running);
     assert_eq!(last.tools.len(), 6);

@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use super::entries::{Entries, append, cancel_open_calls, find_conversation};
 use super::notes::{list_notes, noted_permission};
 use super::places::conversation_memory_place;
-use super::request::{resolve_model, turn_server_id};
+use super::request::{nothing_to_send, resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
 use super::view::{entry_view, error_kind, error_text};
 use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
@@ -39,7 +39,7 @@ impl AiManager {
         if stored {
             env.changed();
         }
-        let op = prepared?;
+        let (op, unanswered) = prepared?;
         let server_id = turn_server_id(env, context);
         let compact = {
             let v = unlocked(vault)?;
@@ -76,6 +76,12 @@ impl AiManager {
                 "the model returned no summary",
             ));
         };
+        // A retry can still ask for the answer, and goes on from the summary alone.
+        let offer = if unanswered {
+            Some(self.0.mcp.offer(vault, context, &op.cancel).await)
+        } else {
+            None
+        };
         let view = {
             let mut v = unlocked(vault)?;
             if op.cancel.is_cancelled() {
@@ -84,7 +90,14 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            let view = self.store_summary(&mut v, conversation_id, None, "", &summary)?;
+            let view = self.store_summary(
+                &mut v,
+                conversation_id,
+                None,
+                context,
+                offer.as_ref(),
+                &summary,
+            )?;
             // The summary no longer holds the files the model read or prior stale raw blocks.
             self.0.seen.forget(conversation_id);
             self.forget_no_raw(conversation_id);
@@ -96,13 +109,14 @@ impl AiManager {
         Ok(view)
     }
 
+    /// Also says whether the context still awaits an answer, which a retry then asks for.
     fn prepare_compact(
         &self,
         vault: &SharedVault,
         conversation_id: &str,
         context: &AiTurnContext,
         stored: &mut bool,
-    ) -> AppResult<OpGuard<'_>> {
+    ) -> AppResult<(OpGuard<'_>, bool)> {
         let mut v = unlocked(vault)?;
         let conversation = find_conversation(&v, conversation_id)?;
         if self.is_running(conversation_id) {
@@ -122,7 +136,8 @@ impl AiManager {
         }
         resolve_model(&v, &context.provider_id, &context.model_id)
             .map_err(|message| AppError::invalid("model_id", message))?;
-        Ok(self.start_compaction(conversation_id))
+        let unanswered = !nothing_to_send(&entries.list[from..]);
+        Ok((self.start_compaction(conversation_id), unanswered))
     }
 
     /// An answer that calls tools or has no text is dropped (none of its calls runs or is
@@ -264,14 +279,15 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            let listed = offer.map_or_else(String::new, |offer| {
-                list_notes(&v, &turn.context, &[], offer)
-            });
-            match self.store_summary(&mut v, conversation_id, Some(turn), &listed, &summary) {
+            match self.store_summary(
+                &mut v,
+                conversation_id,
+                Some(turn),
+                &turn.context,
+                offer,
+                &summary,
+            ) {
                 Ok(view) => {
-                    if let Some(offer) = offer {
-                        self.0.mcp.record_offer(conversation_id, Arc::clone(offer));
-                    }
                     self.0.seen.forget(conversation_id);
                     self.forget_no_raw(conversation_id);
                     turn.emit(AiTurnEvent::Entry { entry: view });
@@ -311,14 +327,16 @@ impl AiManager {
     /// note of the mode the model was told of, which the request puts before the summary's
     /// block: the mode stays that one, also for the rest of a turn compacted between tool
     /// calls. A conversation whose messages never named one gets no note, and its next message
-    /// names the mode. The `memory` note follows it, with the memories as they are now, then
-    /// `listed`, the lists a turn that goes on from the summary alone needs.
+    /// names the mode. The `memory` note follows it, with the memories as they are now, then,
+    /// with an `offer`, the lists of its MCP tools and of the skills, which a turn that goes on
+    /// from the summary alone needs.
     fn store_summary(
         &self,
         v: &mut Vault,
         conversation_id: &str,
         turn: Option<&Turn>,
-        listed: &str,
+        context: &AiTurnContext,
+        offer: Option<&Arc<Offer>>,
         summary: &str,
     ) -> AppResult<AiEntryView> {
         let mut conversation = find_conversation(v, conversation_id)?;
@@ -326,6 +344,7 @@ impl AiManager {
             Ok(noted_permission(&entries.list))
         })?;
         let place = conversation_memory_place(v, &conversation);
+        let listed = offer.map_or_else(String::new, |offer| list_notes(v, context, &[], offer));
         let text = format!(
             "{}{}{listed}{summary}",
             noted.map(tools::permission_mode_block).unwrap_or_default(),
@@ -344,6 +363,9 @@ impl AiManager {
         }
         conversation.context_start = Some(entry_id);
         v.put(Some(conversation_id), Item::AiConversation(conversation))?;
+        if let Some(offer) = offer {
+            self.0.mcp.record_offer(conversation_id, Arc::clone(offer));
+        }
         Ok(view)
     }
 }
@@ -351,8 +373,9 @@ impl AiManager {
 /// The request offers the conversation's tools, so it first asks for text only. The summary
 /// leaves out what the assistant can use: every request offers its tools and states the rest
 /// in its system prompt or in a note after the summary, and a summary written by the fallback
-/// without tools would otherwise tell the requests after it that there are none. It leaves out the memories too: the summary is stored with
-/// them as they are then, and a copy in the summary would outlive an edit of one.
+/// without tools would otherwise tell the requests after it that there are none. It leaves out
+/// the memories too: the summary is stored with them as they are then, and a copy in the summary
+/// would outlive an edit of one.
 pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Summarize the conversation so far so that the summary can replace it as the context of the \
      rest of this conversation. Keep everything later work needs: the user's goals and requests, \
@@ -360,22 +383,22 @@ pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not cal
      settings that were changed, decisions made, and open problems and next steps. Leave out what \
      no longer matters, and leave out what the assistant can use, such as its tools, skills and \
      terminal connection: the assistant is told that anew, and it can change between requests. \
-     The memories in a <memory> note are stored with the summary as they are \
-     then, so leave out what the note says. Write the summary in the user's language and reply \
-     with the summary only.";
+     The memories in a <memory> note are stored with the summary as they are then, so leave out \
+     what the note says. Write the summary in the user's language and reply with the summary only.";
 
 /// The turn goes on from the summary alone after this one, so it asks for the task in
 /// progress and its next step as well.
-pub(super) const COMPACT_MID_TURN_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
+pub(super) const COMPACT_MID_TURN_INSTRUCTION: &str = "Respond with text only. Do not call any \
+     tools.\n\n\
      The context is nearly full in the middle of a task. Summarize the conversation so far so \
      that the summary can replace it and the task can go on from it. Keep the user's goals and \
      requests, the hosts and systems involved, the task in progress and the step it has reached, \
      what the latest tool results showed, the commands that were run and their outcomes, files \
      and settings that were changed, decisions made, and the next step. Leave out what no longer \
      matters, and leave out what the assistant can use, such as its tools, skills and terminal \
-     connection: the assistant is told that anew, and it can change between requests. The memories in a <memory> note are stored with the summary as they are then, so \
-     leave out what the note says. Write the summary in the user's language and reply with the \
-     summary only.";
+     connection: the assistant is told that anew, and it can change between requests. The \
+     memories in a <memory> note are stored with the summary as they are then, so leave out what \
+     the note says. Write the summary in the user's language and reply with the summary only.";
 
 const COMPACT_MAX_TOKENS: u64 = 16_000;
 

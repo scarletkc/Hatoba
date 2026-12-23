@@ -27,6 +27,7 @@ import { AssistantMessage, LiveMessage } from "./AssistantMessage";
 import { useFollowBottom } from "./followBottom";
 import { replies as findReplies } from "./replies";
 import { SideBubble } from "./SideBubble";
+import { startingLists } from "./startingLists";
 import { SummaryBlock } from "./SummaryBlock";
 import { TurnStatus } from "./TurnStatus";
 import { UserMessage } from "./UserMessage";
@@ -134,18 +135,7 @@ export const MessageList = memo(function MessageList({
   }, [entries]);
   const replies = useMemo(() => findReplies(entries), [entries]);
   const firstUser = useMemo(() => entries.find((e) => e.role === "user")?.entry_id, [entries]);
-  const opening = useMemo(() => {
-    const ids = new Set<string>();
-    let open = true;
-    for (const e of entries) {
-      if (e.role === "summary") open = true;
-      else if (e.role === "user") {
-        if (open) ids.add(e.entry_id);
-        open = false;
-      }
-    }
-    return ids;
-  }, [entries]);
+  const starting = useMemo(() => startingLists(entries), [entries]);
   const changes = useMemo(
     () => new Map(fileChanges.map((c) => [`${c.response_id}:${c.tool_call_id}`, c])),
     [fileChanges],
@@ -241,7 +231,8 @@ export const MessageList = memo(function MessageList({
                 at={entry.created_at}
                 pending={pending}
                 first={entry.entry_id === firstUser}
-                opensContext={opening.has(entry.entry_id)}
+                startsMcpTools={starting.mcp_tools.has(entry.entry_id)}
+                startsSkills={starting.skills.has(entry.entry_id)}
                 onResend={canEdit && !pending ? handleResend : undefined}
                 onFork={canFork && forkable.has(entry.entry_id) ? handleFork : undefined}
                 untracked={untrackedFor}

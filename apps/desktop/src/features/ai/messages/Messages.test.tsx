@@ -122,6 +122,19 @@ describe("the lists of MCP tools and skills", () => {
     expect(render(slot([sent("u1", 5), reply("stop"), summary, sent("u2", 6)]))).not.toContain("Listed");
   });
 
+  it("shows the one that changed after a summary that starts with it", () => {
+    const list = noteBlock({ kind: "mcp_tools", servers: 1, tools: 5, body: "- files" });
+    const text = render(slot([sent("u1", 5), { ...summary, text: `${list}\n\nWe looked.` }, sent("u2", 6)]));
+    expect(text).toContain("Listed 6 MCP tools");
+    expect(text).not.toContain("skills");
+  });
+
+  it("shows one after a summary that the turn went on from without any", () => {
+    const text = render(slot([sent("u1", 0), summary, reply("stop"), sent("u2", 6)]));
+    expect(text).toContain("Listed 6 MCP tools");
+    expect(text).toContain("Listed 6 skills");
+  });
+
   it("shows one on a later message, when they changed", () => {
     const text = render(slot([sent("u1", 5), reply("stop"), sent("u2", 6)]));
     expect(text).toContain("Listed 6 MCP tools");

@@ -2,15 +2,15 @@ use std::borrow::Borrow;
 use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, EntryBody};
-use hatoba_ai::mcp::deferred;
+use hatoba_ai::mcp::{MCP_PREFIX, deferred};
 use hatoba_ai::tools::{self, PermissionMode};
 use hatoba_core::model::{AiConversation, Item};
 use hatoba_core::{SnapshotState, Vault};
 
 use super::blocks::{
-    FILE_REVERT, HOST_CHANGE, INTERRUPTED, MCP_TOOLS, MEMORY, MODEL_CHANGE, PERMISSION_MODE,
-    SHELL_CHANGE, SKILLS, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text, has_note, leading_block,
-    leading_blocks, note_attr, note_block,
+    FILE_REVERT, HOST_CHANGE, INTERRUPTED, MCP_CHANGE, MCP_TOOLS, MEMORY, MODEL_CHANGE,
+    PERMISSION_MODE, SHELL_CHANGE, SKILLS, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text,
+    has_note, leading_block, leading_blocks, note_attr, note_block,
 };
 use super::entries::Entries;
 use super::places::{
@@ -44,11 +44,13 @@ pub(super) fn skills_note(v: &Vault, entries: &[Arc<AiEntry>]) -> String {
         entries,
         SKILLS,
         tools::skills_block(listed),
-        &tools::skills_block([]),
+        Some(&tools::skills_block([])),
     )
 }
 
 /// The list of the MCP tools, unless `entries`, the entries of the context, show it already.
+/// Entries that Hatoba 0.7.3 to 0.9.2 stored can show MCP tools without a list, so then even an
+/// empty one says something new.
 pub(super) fn mcp_note(
     v: &Vault,
     context: &AiTurnContext,
@@ -59,17 +61,26 @@ pub(super) fn mcp_note(
         return String::new();
     };
     let budget = deferred::list_budget(model.context_window);
+    let none = deferred::list_block(&[], budget);
     unless_shown(
         entries,
         MCP_TOOLS,
         deferred::list_block(&offer.listed(), budget),
-        &deferred::list_block(&[], budget),
+        (!shows_direct_tools(entries)).then_some(&none),
     )
+}
+
+fn shows_direct_tools(entries: &[Arc<AiEntry>]) -> bool {
+    entries.iter().any(|e| match &e.body {
+        EntryBody::User { text, .. } => has_note(text, MCP_CHANGE),
+        EntryBody::Assistant(a) => a.tool_calls.iter().any(|c| c.name.starts_with(MCP_PREFIX)),
+        EntryBody::Tool { .. } | EntryBody::Summary { .. } => false,
+    })
 }
 
 /// The newest note of a kind is the one that counts. No note counts as `none`, the note of an
 /// empty list, so a conversation that never had anything to list is told nothing.
-fn unless_shown(entries: &[Arc<AiEntry>], tag: &str, note: String, none: &str) -> String {
+fn unless_shown(entries: &[Arc<AiEntry>], tag: &str, note: String, none: Option<&str>) -> String {
     let shown = entries
         .iter()
         .rev()
@@ -77,8 +88,8 @@ fn unless_shown(entries: &[Arc<AiEntry>], tag: &str, note: String, none: &str) -
             EntryBody::User { text, .. } | EntryBody::Summary { text } => note_block(text, tag),
             EntryBody::Assistant(_) | EntryBody::Tool { .. } => None,
         })
-        .unwrap_or(none);
-    if note.trim_end() == shown.trim_end() {
+        .or(none);
+    if shown.is_some_and(|shown| shown.trim_end() == note.trim_end()) {
         String::new()
     } else {
         note

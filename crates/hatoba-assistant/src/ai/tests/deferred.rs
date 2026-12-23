@@ -340,6 +340,27 @@ async fn a_conversation_that_called_mcp_tools_by_their_names_goes_on_with_the_fi
     f.mcp.shutdown().await;
 }
 
+#[tokio::test]
+async fn a_conversation_that_shows_mcp_tools_without_a_list_is_told_when_there_are_none() {
+    let f = Fixture::new(vec![answer("None."), answer("Still none.")]).await;
+    let conv = direct_conversation(&f);
+    let entries = f.entries(&conv);
+    let note = |entries: &[AiEntry]| {
+        let entries: Vec<_> = entries.iter().cloned().map(Arc::new).collect();
+        let context = f.context();
+        crate::ai::notes::mcp_note(&lock(&f.vault), &context, &entries, &Default::default())
+    };
+    assert_eq!(note(&entries[..1]), "");
+    assert!(note(&entries[1..2]).starts_with(&listed(0, 0)), "a call");
+    assert_eq!(note(&entries[2..4]), "");
+    assert!(note(&entries[4..5]).starts_with(&listed(0, 0)), "a change");
+    f.exchange(Some(&conv), "any tools?", f.context()).await;
+    f.exchange(Some(&conv), "still?", f.context()).await;
+    let texts = user_texts(&f, &conv);
+    assert!(texts[2].starts_with(&listed(0, 0)), "{}", texts[2]);
+    assert_eq!(texts[3], "still?");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
     let f = Fixture::new(vec![
@@ -378,8 +399,8 @@ async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
     );
     assert!(first.contains("- big (40 tools): mcp__big__tool_00, mcp__big__tool_01,"));
     assert!(first.contains(
-        "- files (5 tools): mcp__files__echo, mcp__files__fail, mcp__files__notify, \
-         mcp__files__pid, mcp__files__env\n</mcp_tools>\n\nuse the tools"
+        "- files (5 tools): mcp__files__echo, mcp__files__env, mcp__files__fail, \
+         mcp__files__notify, mcp__files__pid\n</mcp_tools>\n\nuse the tools"
     ));
 
     sink.tool_calls_done(1).await;
@@ -470,7 +491,8 @@ async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
         "{}",
         texts[1]
     );
-    assert!(texts[1].contains("mcp__files__env, mcp__files__added\n</mcp_tools>\n\nagain"));
+    assert!(texts[1].contains("- files (6 tools): mcp__files__added, mcp__files__echo,"));
+    assert!(texts[1].ends_with("mcp__files__pid\n</mcp_tools>\n\nagain"));
     assert_eq!(texts[2], "and again");
 
     let requests = f.requests().await;
@@ -805,6 +827,50 @@ async fn a_turn_that_goes_on_from_a_summary_finds_the_list_there() {
     let sink = f.retry(&conv, f.context()).unwrap();
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     assert!(summary(1).contains(&listed(1, 5)), "{}", summary(1));
+    f.mcp.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_retry_after_a_compact_finds_the_lists_in_the_summary() {
+    let f = Fixture::new(vec![
+        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        answer("SUMMARY: a question."),
+        calls_of(&[call_proxy("c1", "mcp__files__echo", json!({"text": "hi"}))]),
+        answer("Done."),
+        answer("Again."),
+    ])
+    .await;
+    f.set_context_window(WINDOW);
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let files = put_server(&f.vault, stdio_server("files"));
+    set_enabled(&f.vault, &files, true);
+    let (conv, reason) = f.exchange(None, "hello", f.context()).await;
+    assert_eq!(reason, AiTurnEndReason::Error);
+    // As when the server has yet to start: the lists still have its tools.
+    f.mcp.stop_all(&f.vault).await;
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .await
+        .unwrap();
+
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.tool_calls_done(1).await;
+    let c1 = f.run(&conv, "c1", None, None).await.unwrap();
+    assert_eq!(view_content(&c1), ("c1", AiToolStatus::Ok, "hi"));
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    f.exchange(Some(&conv), "again", f.context()).await;
+
+    let texts = user_texts(&f, &conv);
+    let lists = texts[0].strip_suffix("hello").unwrap();
+    assert!(lists.starts_with(&manual(&listed(1, 5))), "{lists}");
+    assert!(lists.contains("- nginx: Debug nginx"), "{lists}");
+    let retried = user_messages(&f.requests().await[2]).remove(0);
+    assert!(
+        retried.starts_with(&format!("{lists}This conversation continues")),
+        "{retried}"
+    );
+    assert_eq!(texts[1], "again");
     f.mcp.shutdown().await;
 }
 

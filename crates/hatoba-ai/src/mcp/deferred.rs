@@ -1,7 +1,7 @@
 //! Requests offer [`SEARCH_TOOLS`](crate::tools::SEARCH_TOOLS) and
-//! [`CALL_MCP_TOOL`](crate::tools::CALL_MCP_TOOL) in place of the MCP tools' own definitions, so the
-//! tool definitions and the system prompt never change with the servers and the provider's prompt
-//! cache keeps serving them.
+//! [`CALL_MCP_TOOL`](crate::tools::CALL_MCP_TOOL) in place of the MCP tools' own definitions, so
+//! the tool definitions and the system prompt never change with the servers and the provider's
+//! prompt cache keeps serving them.
 //!
 //! Everything here is deterministic: the same tools and query give the same text.
 
