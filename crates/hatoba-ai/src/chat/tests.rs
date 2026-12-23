@@ -588,7 +588,6 @@ async fn anthropic_streams_thinking_text_and_tool_use() {
     let tools = builtin_tools(&ToolSet {
         terminal: true,
         web_search: true,
-        read_skill: false,
         ..ToolSet::default()
     });
     let entries = vec![AiEntry::user(1, "Is the disk full?")];
@@ -1253,7 +1252,6 @@ fn request_bodies_are_deterministic() {
     let tools = builtin_tools(&ToolSet {
         terminal: true,
         web_search: true,
-        read_skill: true,
         ..ToolSet::default()
     });
     let req = request(&model, &entries, &tools);
@@ -1404,14 +1402,14 @@ fn a_summary_starts_with_the_memories_stored_before_it() {
         );
     }
     let listed = "<mcp_tools servers=\"1\" tools=\"1\">\n- web (1 tool): mcp__web__lookup\n\
-                  </mcp_tools>\n\n";
+                  </mcp_tools>\n\n<skills count=\"1\">\n- nginx: Nginx checks.\n</skills>\n\n";
     let text = request::summary_text(&format!("{listed}We cleaned /tmp."));
     assert!(
         text.starts_with(&format!("{listed}This conversation")),
         "{text}"
     );
     assert!(text.contains("<summary>\nWe cleaned /tmp.\n</summary>"));
-    let odd = listed.replace("tools=\"1\"", "tools=\"x\"");
+    let odd = listed.replace("=\"1\"", "=\"x\"");
     let text = request::summary_text(&format!("{odd}We cleaned /tmp."));
     assert!(text.starts_with("This conversation"), "{text}");
     let text = request::summary_text("<memory>\nx\n</memory>\n\nWe cleaned /tmp.");

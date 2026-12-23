@@ -12,7 +12,7 @@ use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
 use super::entries::{Entries, append, cancel_open_calls, find_conversation};
-use super::notes::{mcp_note, noted_permission};
+use super::notes::{list_notes, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
@@ -220,7 +220,8 @@ impl AiManager {
 
     /// The conversation counts as compacting until the summary is stored, which refuses a side
     /// question. `offer`: the MCP tools of a turn that goes on from the summary alone, which
-    /// lists them then; `None` before a message, which lists them itself.
+    /// then starts with the lists of them and of the skills; `None` before a message, which has
+    /// the lists itself.
     pub(super) async fn auto_compact(
         &self,
         vault: &SharedVault,
@@ -263,8 +264,9 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            let listed =
-                offer.map_or_else(String::new, |offer| mcp_note(&v, &turn.context, &[], offer));
+            let listed = offer.map_or_else(String::new, |offer| {
+                list_notes(&v, &turn.context, &[], offer)
+            });
             match self.store_summary(&mut v, conversation_id, Some(turn), &listed, &summary) {
                 Ok(view) => {
                     if let Some(offer) = offer {

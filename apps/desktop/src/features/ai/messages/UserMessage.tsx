@@ -16,7 +16,7 @@ import s from "./Messages.module.css";
  * above it, not part of the bubble; an edit shows them while it is sent, and Rust works them out again for
  * the new message. The conversation's `first` message shows no permission mode divider: its note only tells
  * the model the mode the conversation started in, which is no switch. Nor does a message that opens a context
- * (`opensContext`), the first one or the one after a summary, show the list of MCP tools it starts with.
+ * (`opensContext`), the first one or the one after a summary, show the lists of MCP tools and skills it starts with.
  */
 export const UserMessage = memo(function UserMessage({
   entryId,
@@ -49,7 +49,7 @@ export const UserMessage = memo(function UserMessage({
         note.kind !== "terminal_state" &&
         note.kind !== "memory" &&
         !(first && note.kind === "permission_mode") &&
-        !(opensContext && note.kind === "mcp_tools"),
+        !(opensContext && (note.kind === "mcp_tools" || note.kind === "skills")),
     )
     .map((note, i) => <NoteDivider key={i} note={note} />);
   const screen = parts.notes.find((note) => note.kind === "terminal_state");
@@ -104,6 +104,7 @@ const NOTE_ICONS = {
   file_revert: "arrow-counter-clockwise",
   terminal_state: "terminal-window",
   mcp_tools: "plug",
+  skills: "book-open-text",
   memory: "brain",
 } as const;
 

@@ -277,6 +277,7 @@ async fn stopping_ends_the_wait_of_results_for_earlier_calls() {
         ("call_3", "read_terminal", json!({})),
     ])])
     .await;
+    f.set_builtin_skill(true);
     let (started, sink) = f.send(None, "look around").await;
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
@@ -472,6 +473,7 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
         answer("All done."),
     ])
     .await;
+    f.set_builtin_skill(true);
     f.add_skill(
         "nginx",
         "Debug nginx",
@@ -503,8 +505,6 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
             "call_mcp_tool"
         ]
     );
-    let system = messages(&requests[0])[0]["content"].as_str().unwrap();
-    assert!(system.contains("nginx: Debug nginx"), "{system}");
 
     // No live session, so the command does not run; the edit is still reported.
     let edited = r#"{"command":"ls /"}"#;
@@ -581,6 +581,7 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
         answer("Done."),
     ])
     .await;
+    f.set_builtin_skill(true);
     let search = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/search"))
@@ -636,8 +637,6 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
     );
     let system = messages(&requests[0])[0]["content"].as_str().unwrap();
     assert!(system.contains("No terminal is attached"), "{system}");
-    assert!(system.contains("- nginx: Debug nginx"), "{system}");
-    assert!(system.contains("- hatoba: "), "{system}");
     assert!(!system.contains("run_command"), "{system}");
 
     let c1 = f.run(&conv, "c1", None, None).await.unwrap();

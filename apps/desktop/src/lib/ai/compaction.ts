@@ -6,15 +6,16 @@ import { contextEntries, entryText, estimateTokens } from "./meter";
 export const MIN_COMPACT_TOKENS = 2000;
 
 /**
- * Without the notes that come back after a compaction: the memories with the summary, the list of MCP
- * tools with the next message.
+ * Without the notes that come back after a compaction: the memories with the summary, the lists of MCP
+ * tools and skills with the next message.
  */
 function shrinkableTokens(e: AiEntryView): number {
   if (e.role === "summary") return 0;
   let tokens = estimateTokens(entryText(e));
   if (e.role !== "user") return tokens;
   for (const note of parseMessage(e.text).notes) {
-    if (note.kind === "memory" || note.kind === "mcp_tools") tokens -= estimateTokens(note.body);
+    if (note.kind === "memory" || note.kind === "mcp_tools" || note.kind === "skills")
+      tokens -= estimateTokens(note.body);
   }
   return tokens;
 }

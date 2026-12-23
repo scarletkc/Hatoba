@@ -50,6 +50,7 @@ export interface AiMockDeps {
   settings: HatobaApi["ai_settings_get"];
   hosts?: () => Promise<HostView[]>;
   sessionServer?: (sessionId: string) => string | null;
+  skills?: HatobaApi["ai_skill_commands"];
   mcp?: {
     servers: HatobaApi["mcp_servers_list"];
     status: HatobaApi["mcp_server_status"];

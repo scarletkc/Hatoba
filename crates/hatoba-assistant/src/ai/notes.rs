@@ -9,7 +9,7 @@ use hatoba_core::{SnapshotState, Vault};
 
 use super::blocks::{
     FILE_REVERT, HOST_CHANGE, INTERRUPTED, MCP_TOOLS, MEMORY, MODEL_CHANGE, PERMISSION_MODE,
-    SHELL_CHANGE, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text, has_note, leading_block,
+    SHELL_CHANGE, SKILLS, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text, has_note, leading_block,
     leading_blocks, note_attr, note_block,
 };
 use super::entries::Entries;
@@ -18,9 +18,35 @@ use super::places::{
     place_name, tab_local, tab_shell, tab_target,
 };
 use super::request::resolve_model;
+use super::skills::skill_commands;
 use super::{files, memory};
 use crate::dto::AiTurnContext;
 use crate::mcp::Offer;
+
+/// The lists of what the model can use that `entries`, the entries of the context, do not show:
+/// [`mcp_note`] and [`skills_note`], which a message has after the other notes.
+pub(super) fn list_notes(
+    v: &Vault,
+    context: &AiTurnContext,
+    entries: &[Arc<AiEntry>],
+    offer: &Offer,
+) -> String {
+    mcp_note(v, context, entries, offer) + &skills_note(v, entries)
+}
+
+/// The list of the enabled skills, unless `entries`, the entries of the context, show it already.
+pub(super) fn skills_note(v: &Vault, entries: &[Arc<AiEntry>]) -> String {
+    let skills = skill_commands(v);
+    let listed = skills
+        .iter()
+        .map(|s| (s.name.as_str(), s.description.as_str()));
+    unless_shown(
+        entries,
+        SKILLS,
+        tools::skills_block(listed),
+        &tools::skills_block([]),
+    )
+}
 
 /// The list of the MCP tools, unless `entries`, the entries of the context, show it already.
 pub(super) fn mcp_note(

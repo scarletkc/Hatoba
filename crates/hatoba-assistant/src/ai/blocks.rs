@@ -13,6 +13,7 @@ pub(super) const MCP_TOOLS: &str = deferred::LIST_TAG;
 pub(super) const MCP_CHANGE: &str = "mcp_change";
 pub(super) const TERMINAL_STATE: &str = tools::TERMINAL_STATE_TAG;
 pub(super) const MEMORY: &str = tools::MEMORY_TAG;
+pub(super) const SKILLS: &str = tools::SKILLS_TAG;
 
 pub(super) struct AttachmentKind {
     pub(super) tag: &'static str,
@@ -97,6 +98,10 @@ const ATTACHMENTS: &[AttachmentKind] = &[
         matches!(attrs, [("servers", servers), ("tools", tools)]
                 if is_count(servers) && is_count(tools))
     }),
+    AttachmentKind::note(
+        SKILLS,
+        |attrs| matches!(attrs, [("count", count)] if is_count(count)),
+    ),
     AttachmentKind::note(MCP_CHANGE, |attrs| {
         matches!(attrs, [("available", available), ("unavailable", unavailable)]
                 if is_count(available) && is_count(unavailable))

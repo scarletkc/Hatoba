@@ -19,7 +19,6 @@ pub const MAX_MEMORY_DESCRIPTION_CHARS: usize = 200;
 pub struct ToolSet {
     pub terminal: bool,
     pub web_search: bool,
-    pub read_skill: bool,
     pub memory: bool,
     pub place: ToolPlace,
 }
@@ -566,9 +565,8 @@ fn fetch_url_tool() -> ToolDef {
 fn read_skill_tool() -> ToolDef {
     tool(
         READ_SKILL,
-        "Read one of the skills listed in the system prompt: the body of its SKILL.md, or \
-         the file at `path` inside the skill (such as references/setup.md). It runs without \
-         asking."
+        "Read an enabled skill: the body of its SKILL.md, or the file at `path` inside the \
+         skill (such as references/setup.md). It runs without asking."
             .to_owned(),
         json!({
             "type": "object",
@@ -713,9 +711,9 @@ fn call_mcp_tool() -> ToolDef {
 }
 
 /// Schemas use only `type`, `properties`, `required`, `description` and `enum`, which every
-/// provider accepts; limits are stated in the descriptions and enforced when the tool runs. The
-/// last two stand for the MCP tools whatever servers are on, none included, so turning one on or
-/// off never changes the definitions.
+/// provider accepts; limits are stated in the descriptions and enforced when the tool runs.
+/// `read_skill` and the last two, which stand for the MCP tools, are there whatever skills and
+/// servers are on, none included, so turning one on or off never changes the definitions.
 #[must_use]
 pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
     let mut tools = Vec::new();
@@ -738,9 +736,7 @@ pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
         tools.push(web_search_tool());
     }
     tools.push(fetch_url_tool());
-    if set.read_skill {
-        tools.push(read_skill_tool());
-    }
+    tools.push(read_skill_tool());
     if set.memory {
         tools.push(memory_tool());
     }
@@ -759,7 +755,6 @@ mod tests {
     const ALL: ToolSet = ToolSet {
         terminal: true,
         web_search: true,
-        read_skill: true,
         memory: true,
         place: ToolPlace::Ssh,
     };
@@ -790,7 +785,7 @@ mod tests {
         );
         assert_eq!(
             names(&ToolSet::default()),
-            [FETCH_URL, SEARCH_TOOLS, CALL_MCP_TOOL]
+            [FETCH_URL, READ_SKILL, SEARCH_TOOLS, CALL_MCP_TOOL]
         );
         assert_eq!(
             names(&ToolSet {
@@ -807,6 +802,7 @@ mod tests {
                 GREP,
                 GLOB,
                 FETCH_URL,
+                READ_SKILL,
                 SEARCH_TOOLS,
                 CALL_MCP_TOOL
             ]

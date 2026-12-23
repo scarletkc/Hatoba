@@ -167,7 +167,6 @@ mod tests {
             let defs = builtin_tools(&ToolSet {
                 terminal: true,
                 web_search: true,
-                read_skill: true,
                 memory: true,
                 place,
             });

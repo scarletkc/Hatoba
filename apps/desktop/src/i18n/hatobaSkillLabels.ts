@@ -1459,6 +1459,8 @@ export const AREAS: Area[] = [
         "Terminal Screen": ["aiSettings.screen.row"],
         Skills: [
           "ai.tool.read_skill",
+          "ai.note.skills",
+          "ai.note.skillsNone",
           "aiSettings.skills.add",
           "aiSettings.skills.import",
           "aiSettings.skills.import.folder",

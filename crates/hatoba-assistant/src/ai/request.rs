@@ -5,7 +5,6 @@ use hatoba_ai::chat::ToolDef;
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
-use hatoba_ai::skills::{BUILTIN_NAME, builtin_description};
 use hatoba_ai::tools::{
     self, LocalPrompt, PromptContext, PromptModel, PromptTools, ToolPlace, ToolSet,
 };
@@ -20,7 +19,6 @@ use zeroize::Zeroizing;
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
 use super::places::{local_name, quick_label, saved_host};
-use super::skills::enabled_skills;
 use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
 use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
@@ -185,13 +183,6 @@ pub(super) fn prompt(
         .and_then(|p| p.models.iter().find(|m| m.id == context.model_id))
         .map_or("", |m| m.name.as_str());
     let settings = v.settings();
-    let mut skills: Vec<(String, String)> = enabled_skills(v)
-        .into_iter()
-        .map(|(_, s)| (s.name, s.description))
-        .collect();
-    if settings.ai.builtin_skill_enabled {
-        skills.push((BUILTIN_NAME.to_owned(), builtin_description()));
-    }
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let offered = match (fallback, context.tab) {
         (Some(plain), _) => plain,
@@ -223,7 +214,6 @@ pub(super) fn prompt(
             MAX_CUSTOM_INSTRUCTIONS_BYTES,
         ),
         host_notes: host.map_or("", |h| bytes_prefix(h.ai_notes, MAX_HOST_AI_NOTES_BYTES)),
-        skills: &skills,
         memory: settings.ai.memory,
         tools: offered,
     });
@@ -239,7 +229,6 @@ pub(super) fn builtin_tools(v: &Vault, context: &AiTurnContext) -> Vec<ToolDef> 
     tools::builtin_tools(&ToolSet {
         terminal: context.tab,
         web_search: web_search_for(v, &context.provider_id, &context.model_id).is_some(),
-        read_skill: !enabled_skills(v).is_empty() || v.settings().ai.builtin_skill_enabled,
         memory: memory::on(v),
         place: tool_place(context),
     })

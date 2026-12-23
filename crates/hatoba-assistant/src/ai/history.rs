@@ -3,7 +3,9 @@ use std::borrow::Cow;
 use hatoba_ai::entry::EntryBody;
 use hatoba_core::sync::SharedVault;
 
-use super::blocks::{MCP_CHANGE, MCP_TOOLS, MEMORY, PERMISSION_MODE, TERMINAL_STATE, note_block};
+use super::blocks::{
+    MCP_CHANGE, MCP_TOOLS, MEMORY, PERMISSION_MODE, SKILLS, TERMINAL_STATE, note_block,
+};
 use super::entries::Entries;
 use super::unlocked;
 use crate::dto::AiSearchHit;
@@ -68,6 +70,7 @@ fn searched(text: &str) -> Cow<'_, str> {
         TERMINAL_STATE,
         MCP_TOOLS,
         MCP_CHANGE,
+        SKILLS,
     ] {
         if let Some(block) = note_block(&text, tag) {
             text = Cow::Owned(text.replacen(block, "", 1));

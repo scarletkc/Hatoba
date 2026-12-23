@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use super::blocks::leading_blocks;
 use super::compact::compact_output_tokens;
 use super::entries::find_conversation;
-use super::notes::{mcp_note, next_message_notes};
+use super::notes::{mcp_note, next_message_notes, skills_note};
 use super::request::{next_request, prompt, turn_server_id};
 use super::view::error_kind;
 use super::{AiEnv, AiManager, Request, unlocked};
@@ -208,6 +208,7 @@ impl AiManager {
                             });
                         next_message_notes(v, conversation_id, &conversation, entries, context)
                             + &listed
+                            + &skills_note(v, &entries.list[from..])
                     }
                     SideTiming::DuringTurn { .. } => String::new(),
                 };

@@ -130,6 +130,38 @@ describe("the list of deferred MCP tools", () => {
   });
 });
 
+describe("the list of skills", () => {
+  // `skills_block` in crates/hatoba-ai/src/tools/notes.rs.
+  const body =
+    "The skills you can read with read_skill from this message on. This list replaces any earlier one.\n- hatoba: How Hatoba works.\n- nginx: Nginx checks.";
+  const stored = `<skills count="2">\n${body}\n</skills>\n\nhello`;
+
+  it("is a note before the message, after the others, read back with its count", () => {
+    const parts = parseMessage(stored);
+    expect(parts).toEqual({ notes: [{ kind: "skills", count: 2, body }], attachments: [], typed: "hello" });
+    const list = { kind: "mcp_tools", servers: 0, tools: 0, body: "None." } as const;
+    const text = composeMessage(
+      "hello",
+      [{ kind: "skill", name: "nginx", text: "Run nginx -t." }],
+      [...parts.notes, list],
+    );
+    expect(
+      text.endsWith(`${stored.slice(0, -"hello".length)}<skill name="nginx">\nRun nginx -t.\n</skill>\n\nhello`),
+    ).toBe(true);
+    expect(parseMessage(text).notes.map((n) => n.kind)).toEqual(["mcp_tools", "skills"]);
+    expect(parseMessage(stored.replace('"2"', '"x"')).notes).toEqual([]);
+  });
+
+  it("says how many skills it lists", () => {
+    const note = (count: number) => ({ kind: "skills", count, body: "" }) as const;
+    expect(noteLabel(tr("en"), note(2))).toBe("Listed 2 skills");
+    expect(noteLabel(tr("en"), note(1))).toBe("Listed 1 skill");
+    expect(noteLabel(tr("en"), note(0))).toBe("No skills available");
+    expect(noteLabel(tr("zh-CN"), note(2))).toBe("列出了 2 个技能");
+    expect(noteLabel(tr("ja"), note(2))).toBe("スキルを 2 個一覧にしました");
+  });
+});
+
 describe("the note of MCP servers that came or went, from older versions", () => {
   // As Hatoba 0.7.3 to 0.9.2 stored it.
   const stored =

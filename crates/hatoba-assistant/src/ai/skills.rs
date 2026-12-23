@@ -11,7 +11,7 @@ const SKILL_MD: &str = "SKILL.md";
 
 /// One named like the built-in skill (from a build before the name was reserved) is left
 /// out: the name means the built-in skill.
-pub(super) fn enabled_skills(v: &Vault) -> Vec<(String, hatoba_core::model::Skill)> {
+fn enabled_skills(v: &Vault) -> Vec<(String, hatoba_core::model::Skill)> {
     v.skills()
         .into_iter()
         .filter(|(_, s)| s.enabled && s.name != BUILTIN_NAME)
@@ -78,7 +78,7 @@ fn enabled_skill_files(v: &Vault, name: &str, version: &str) -> Option<Vec<(Stri
 }
 
 /// Every enabled skill, and the built-in one while it is switched on, sorted by name, as the
-/// system prompt lists them.
+/// `skills` note lists them.
 pub fn skill_commands(v: &Vault) -> Vec<AiSkillCommand> {
     let mut commands: Vec<AiSkillCommand> = enabled_skills(v)
         .into_iter()

@@ -269,7 +269,7 @@ expression: builtin_tools(&all)
   },
   {
     "name": "read_skill",
-    "description": "Read one of the skills listed in the system prompt: the body of its SKILL.md, or the file at `path` inside the skill (such as references/setup.md). It runs without asking.",
+    "description": "Read an enabled skill: the body of its SKILL.md, or the file at `path` inside the skill (such as references/setup.md). It runs without asking.",
     "input_schema": {
       "properties": {
         "name": {

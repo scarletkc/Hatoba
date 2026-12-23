@@ -14,7 +14,7 @@
  *
  * Before them, Rust stores the notes Hatoba writes itself (`interrupted`, `host_change`,
  * `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`,
- * `file_revert`, `terminal_state`, `mcp_tools`); the panel shows the terminal's
+ * `file_revert`, `terminal_state`, `mcp_tools`, `skills`); the panel shows the terminal's
  * screen as a collapsed block, hides the memories, and shows the others as dividers. The block
  * format and its escaping are specified once, in docs/ai-assistant.md §13.3 ("Attachment
  * blocks"); Rust's `title_of` (crates/hatoba-assistant/src/ai/entries.rs) reads the same
@@ -257,8 +257,8 @@ export function blockTitle(a: Attachment): string {
  * `from` of a host change is empty when the earlier host no longer exists; a model is named as
  * `Name (id)`, or by its ID alone. A revert's `path` is the file's path as the call resolved
  * it, and `body` its text for the model; the screen counts its lines, and `alternate` says a
- * full-screen program showed it; the MCP tool list counts its servers and tools, and `body`
- * lists them.
+ * full-screen program showed it; the MCP tool list counts its servers and tools, the skill list
+ * its skills, and `body` lists them.
  */
 export type Note =
   | { kind: "interrupted" }
@@ -268,7 +268,8 @@ export type Note =
   | { kind: "memory"; entries: number; host?: string; body: string }
   | { kind: "file_revert"; path: string; toolCallId: string; body: string }
   | { kind: "terminal_state"; host: string; alternate: boolean; lines: number; body: string }
-  | { kind: "mcp_tools"; servers: number; tools: number; body: string };
+  | { kind: "mcp_tools"; servers: number; tools: number; body: string }
+  | { kind: "skills"; count: number; body: string };
 
 const NOTE_ORDER = [
   "interrupted",
@@ -281,6 +282,7 @@ const NOTE_ORDER = [
   "file_revert",
   "terminal_state",
   "mcp_tools",
+  "skills",
 ] as const satisfies readonly Note["kind"][];
 
 const attr = (s: string) =>
@@ -393,9 +395,9 @@ const INTERRUPTED_BODY =
 /**
  * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,
  * `shell_change_block`, `model_change_block`, `permission_mode_block`, `memory_block`,
- * `file_revert_block`, `terminal_state_block` and `deferred::list_block` in crates/hatoba-ai).
- * The panel never sends one; Rust adds them when it stores a message, and the mock does the
- * same.
+ * `file_revert_block`, `terminal_state_block`, `deferred::list_block` and `skills_block` in
+ * crates/hatoba-ai). The panel never sends one; Rust adds them when it stores a message, and
+ * the mock does the same.
  */
 export function noteBlock(n: Note): string {
   if (n.kind === "mcp_tools")
@@ -407,6 +409,7 @@ export function noteBlock(n: Note): string {
       ],
       n.body,
     );
+  if (n.kind === "skills") return writeBlock(n.kind, [["count", String(n.count)]], n.body);
   if (n.kind === "memory")
     return writeBlock(
       n.kind,
@@ -519,7 +522,7 @@ export interface MessageParts {
 }
 
 const OPEN =
-  /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
+  /^<(interrupted|host_change|terminal_change|shell_change|model_change|permission_mode|memory|file_revert|terminal_state|mcp_tools|mcp_change|skills|terminal_selection|connection_diagnostics|pasted_text|file|host_file|host_directory|mcp_resource|skill|mcp_prompt)((?: [a-z_]+="[^"]*")*)>\n/;
 const DIGITS = /^\d+$/;
 
 /** `note` is null for a note that only older versions wrote, which nothing shows. */
@@ -569,6 +572,10 @@ function blockOf(tag: string, attrs: [string, string][], body: string): Block | 
     case "mcp_tools":
       return names === "servers,tools" && DIGITS.test(value(0)) && DIGITS.test(value(1))
         ? { kind: "note", note: { kind: tag, servers: Number(value(0)), tools: Number(value(1)), body } }
+        : null;
+    case "skills":
+      return names === "count" && DIGITS.test(value(0))
+        ? { kind: "note", note: { kind: tag, count: Number(value(0)), body } }
         : null;
     case "mcp_change":
       return names === "available,unavailable" && DIGITS.test(value(0)) && DIGITS.test(value(1))
@@ -700,7 +707,7 @@ export function splitPermissionNote(text: string): { mode: AiPermissionMode | nu
       break;
     }
   }
-  for (const kind of ["memory", "mcp_tools"]) {
+  for (const kind of ["memory", "mcp_tools", "skills"]) {
     const first = leadingBlock(rest);
     if (first?.block.kind === "note" && first.block.note?.kind === kind) rest = first.rest;
   }

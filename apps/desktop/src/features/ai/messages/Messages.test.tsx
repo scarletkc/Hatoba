@@ -109,23 +109,24 @@ ${text}`
   });
 });
 
-describe("the list of MCP tools", () => {
+describe("the lists of MCP tools and skills", () => {
   const sent = (id: string, tools: number): AiEntryView => ({
     role: "user",
     entry_id: id,
     created_at: 0,
-    text: `${noteBlock({ kind: "mcp_tools", servers: 1, tools, body: "- files" })}\n\nhello`,
+    text: `${noteBlock({ kind: "mcp_tools", servers: 1, tools, body: "- files" })}\n\n${noteBlock({ kind: "skills", count: tools, body: "- nginx" })}\n\nhello`,
   });
   const summary: AiEntryView = { role: "summary", entry_id: "s1", created_at: 0, text: "We looked." };
 
   it("shows no divider where it is what the context starts with", () => {
-    expect(render(slot([sent("u1", 5), reply("stop"), summary, sent("u2", 6)]))).not.toContain("MCP tools");
+    expect(render(slot([sent("u1", 5), reply("stop"), summary, sent("u2", 6)]))).not.toContain("Listed");
   });
 
-  it("shows one on a later message, whose tools changed", () => {
+  it("shows one on a later message, when they changed", () => {
     const text = render(slot([sent("u1", 5), reply("stop"), sent("u2", 6)]));
     expect(text).toContain("Listed 6 MCP tools");
-    expect(text).not.toContain("Listed 5 MCP tools");
+    expect(text).toContain("Listed 6 skills");
+    expect(text).not.toContain("Listed 5");
   });
 });
 

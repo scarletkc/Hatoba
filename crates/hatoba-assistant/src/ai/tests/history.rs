@@ -5,7 +5,8 @@ fn search_finds_titles_and_message_text_once_per_conversation() {
     use hatoba_ai::tools::{PermissionMode, permission_mode_block, terminal_state_block};
 
     const MCP_LIST: &str = "<mcp_tools servers=\"1\" tools=\"1\">\n- web (1 tool): \
-         mcp__web__listed-needle\n</mcp_tools>\n\n";
+         mcp__web__listed-needle\n</mcp_tools>\n\n<skills count=\"1\">\n- nginx: \
+         listed-needle\n</skills>\n\n";
     let vault: SharedVault = {
         let mut vault = Vault::open_in_memory().unwrap();
         vault

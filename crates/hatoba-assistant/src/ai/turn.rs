@@ -15,7 +15,7 @@ use super::compact::{
     COMPACT_MID_TURN_INSTRUCTION, CompactFailure, compaction_before, compaction_due,
 };
 use super::entries::{CachedEntries, Entries, append, find_conversation, title_of};
-use super::notes::{mcp_note, notes_before, pending_reverts, with_place_memories};
+use super::notes::{list_notes, notes_before, pending_reverts, with_place_memories};
 use super::places::{
     Place, conversation_memory_place, conversation_place_name, entry_place, host_target,
     memory_place, moved_from, moves_to, names_server, place_name, tab_local, tab_shell, tab_target,
@@ -446,7 +446,7 @@ impl AiManager {
             .entries
             .context_from(conversation.context_start.as_deref());
         let entries = &cached.entries.list[from..];
-        let listed = mcp_note(&v, &opened.turn.context, entries, offer);
+        let listed = list_notes(&v, &opened.turn.context, entries, offer);
         let compact = compaction_before(
             &v,
             &opened.turn.context,
@@ -537,9 +537,9 @@ impl AiManager {
                 (conversation, cached, None)
             }
         };
-        // The list of MCP tools, when the context does not show it, read after a compaction,
-        // whose summary leaves it out. Also the memories of where the message is, which a summary
-        // of where the conversation was can leave out too.
+        // The lists of MCP tools and skills, when the context does not show them, read after a
+        // compaction, whose summary leaves them out. Also the memories of where the message is,
+        // which a summary of where the conversation was can leave out too.
         let (listed, notes) = {
             let place = match &moved_to {
                 Some(to) => memory_place(
@@ -555,7 +555,7 @@ impl AiManager {
                 let from = cached
                     .entries
                     .context_from(conversation.context_start.as_deref());
-                mcp_note(v, &turn.context, &cached.entries.list[from..], offer)
+                list_notes(v, &turn.context, &cached.entries.list[from..], offer)
             });
             // Names resolve through the tools the model was told of, which this message lists (or
             // an earlier one, unchanged), until a search finds others; the turn's requests change

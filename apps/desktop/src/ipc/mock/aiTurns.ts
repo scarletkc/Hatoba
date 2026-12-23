@@ -319,7 +319,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     recorded: Recorded | null,
   ): Promise<AiEntryView> {
     const go = await compactBefore(c, turn, notes + typed);
-    const text = notes + (await mcpNote(c, context)) + typed;
+    const text = notes + (await mcpNote(c, context)) + (await skillsNote(c)) + typed;
     if (!go || turn.ended) {
       if (turns.get(c.view.id) === turn) turns.delete(c.view.id);
       fail("cancelled", "the message was stopped before it was sent");
@@ -435,11 +435,28 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       tools === 0
         ? none
         : `The MCP tools you can call with call_mcp_tool from this message on, by server. This list replaces any earlier one. search_tools returns a tool's description and input schema, and finds the tools of a server that is listed by count only.\n${lines.join("\n")}`;
+    return unlessShown(c, { kind: "mcp_tools", servers: lines.length, tools, body }, none);
+  }
+
+  /** Like Rust's `skills_note`. */
+  async function skillsNote(c: Conv): Promise<string> {
+    const list = (await deps.skills?.()) ?? [];
+    const none = "No skills are available from this message on.";
+    const lines = list.map((x) => `\n- ${x.name}: ${x.description}`);
+    const body =
+      list.length === 0
+        ? none
+        : `The skills you can read with read_skill from this message on. This list replaces any earlier one.${lines.join("")}`;
+    return unlessShown(c, { kind: "skills", count: list.length, body }, none);
+  }
+
+  /** Like Rust's `unless_shown`. */
+  function unlessShown(c: Conv, note: Extract<Note, { kind: "mcp_tools" | "skills" }>, none: string): string {
     const shown = contextOf(c)
       .flatMap((e) => (e.role === "user" ? parseMessage(e.text).notes : []))
-      .findLast((n) => n.kind === "mcp_tools");
-    if (body === (shown?.kind === "mcp_tools" ? shown.body : none)) return "";
-    return `${noteBlock({ kind: "mcp_tools", servers: lines.length, tools, body })}\n\n`;
+      .findLast((n) => n.kind === note.kind);
+    if (note.body === (shown && "body" in shown ? shown.body : none)) return "";
+    return `${noteBlock(note)}\n\n`;
   }
 
   /** Like Rust's `tab_shell`. */

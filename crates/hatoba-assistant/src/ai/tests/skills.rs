@@ -1,4 +1,111 @@
 use super::*;
+use hatoba_ai::tools::skills_block;
+
+fn listed(skills: &[(&str, &str)]) -> String {
+    skills_block(skills.iter().copied())
+}
+
+fn hatoba() -> String {
+    hatoba_ai::skills::builtin_description()
+}
+
+#[tokio::test]
+async fn the_skills_are_listed_in_messages_and_the_prompt_and_tools_stay_as_they_were() {
+    let f = Fixture::new((0..6).map(|i| answer(&format!("Answer {i}."))).collect()).await;
+    let (conv, _) = f.exchange(None, "none yet", f.context()).await;
+    f.set_builtin_skill(true);
+    f.add_skill(
+        "nginx",
+        "Debug nginx",
+        &[("SKILL.md", "Run nginx -t first.")],
+    );
+    f.exchange(Some(&conv), "two now", f.context()).await;
+    f.exchange(Some(&conv), "same", f.context()).await;
+    f.set_builtin_skill(false);
+    let (side, _) = f.side(&conv, "which skills?", None).await;
+    side.unwrap();
+    f.exchange(Some(&conv), "one left", f.context()).await;
+    let nginx = lock(&f.vault).skills().remove(0).0;
+    crate::skills::set_skill_enabled(&mut lock(&f.vault), &nginx, false).unwrap();
+    f.exchange(Some(&conv), "none left", f.context()).await;
+
+    let description = hatoba();
+    let both = listed(&[("hatoba", &description), ("nginx", "Debug nginx")]);
+    let one = listed(&[("nginx", "Debug nginx")]);
+    let texts = [
+        manual("none yet"),
+        format!("{both}two now"),
+        "same".to_owned(),
+        format!("{one}one left"),
+        format!("{}none left", listed(&[])),
+    ];
+    assert_eq!(f.user_texts(&conv), texts);
+
+    let requests = f.requests().await;
+    let system = system_of(&requests[0]);
+    assert!(system.contains("the newest <skills> note"), "{system}");
+    for request in &requests {
+        assert_eq!(system_of(request), system);
+        assert_eq!(request["tools"], requests[0]["tools"]);
+        assert!(tool_names(request).contains(&"read_skill".to_owned()));
+    }
+    assert_eq!(user_messages(requests.last().unwrap()), texts);
+    let side = user_messages(&requests[3]).pop().unwrap();
+    assert!(side.starts_with(&one), "{side}");
+}
+
+#[tokio::test]
+async fn a_first_message_lists_the_skills_and_so_does_the_one_after_a_compaction() {
+    let f = Fixture::new(vec![answer("One."), answer("SUMMARY."), answer("Two.")]).await;
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let (conv, _) = f.exchange(None, "hello", f.context()).await;
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .await
+        .unwrap();
+    f.exchange(Some(&conv), "again", f.context()).await;
+    let list = listed(&[("nginx", "Debug nginx")]);
+    assert_eq!(
+        f.user_texts(&conv),
+        [manual(&format!("{list}hello")), format!("{list}again")]
+    );
+    assert!(
+        f.entries(&conv)
+            .iter()
+            .any(|e| matches!(&e.body, EntryBody::Summary { text } if *text == manual("SUMMARY.")))
+    );
+}
+
+#[tokio::test]
+async fn a_turn_that_goes_on_from_a_summary_finds_the_skills_there() {
+    let f = Fixture::new(vec![
+        calls(&[("c1", "read_terminal", json!({}))]),
+        answer("SUMMARY: the screen."),
+        answer("Done."),
+        answer("Again."),
+    ])
+    .await;
+    // The screen comes to 7,500 tokens.
+    f.set_context_window(8_000);
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let (started, sink) = f.send(None, "look").await;
+    let conv = started.conversation.id;
+    sink.done_with(AiFinish::ToolCalls).await;
+    f.result(&conv, "c1", AiToolStatus::Ok, &"z".repeat(30_000), None)
+        .await
+        .unwrap();
+    sink.ended().await;
+    f.idle(&conv).await;
+    f.exchange(Some(&conv), "again", f.context()).await;
+
+    let list = listed(&[("nginx", "Debug nginx")]);
+    let next = user_messages(&f.requests().await[2]).remove(0);
+    assert!(
+        next.starts_with(&manual(&format!("{list}This conversation continues"))),
+        "{next}"
+    );
+    assert_eq!(f.user_texts(&conv)[1], "again");
+}
 
 #[test]
 fn skills_saved_in_settings_are_listed_and_read_by_read_skill() {
@@ -6,6 +113,7 @@ fn skills_saved_in_settings_are_listed_and_read_by_read_skill() {
     use hatoba_ai::tools::ReadSkillArgs;
 
     let f = Fixture::with_base_url(None, "http://127.0.0.1:9/v1".into());
+    f.set_builtin_skill(true);
     let mut v = lock(&f.vault);
     let skill = |name: &str, enabled: bool| SkillInput {
         id: None,
@@ -20,11 +128,6 @@ fn skills_saved_in_settings_are_listed_and_read_by_read_skill() {
     };
     crate::skills::save_skill(&mut v, &skill("nginx", true)).unwrap();
     crate::skills::save_skill(&mut v, &skill("apache", false)).unwrap();
-
-    let (system, tools) = crate::ai::request::prompt(&v, &f.context(), None, None);
-    assert!(system.contains("nginx: About nginx"), "{system}");
-    assert!(!system.contains("apache"), "{system}");
-    assert!(tools.iter().any(|t| t.name == "read_skill"));
 
     let read = |v: &Vault, name: &str, path: Option<&str>| match crate::ai::skills::read_skill(
         v,
@@ -58,15 +161,11 @@ fn skills_saved_in_settings_are_listed_and_read_by_read_skill() {
     )
     .unwrap();
     let builtin = hatoba_ai::skills::builtin_skill(VERSION);
-    let (system, _) = crate::ai::request::prompt(&v, &f.context(), None, None);
-    assert!(
-        system.contains(&format!(
-            "- hatoba: {}\n- nginx: About nginx\n",
-            builtin.description
-        )),
-        "{system}"
+    let note = |v: &Vault| crate::ai::notes::skills_note(v, &[]);
+    assert_eq!(
+        note(&v),
+        listed(&[("hatoba", &builtin.description), ("nginx", "About nginx")])
     );
-    assert!(!system.contains("Legacy notes"), "{system}");
     let (status, body) = read(&v, "hatoba", None);
     assert_eq!(
         (status, body.as_str()),
@@ -85,28 +184,17 @@ fn skills_saved_in_settings_are_listed_and_read_by_read_skill() {
     let mut settings = v.settings();
     settings.ai.builtin_skill_enabled = false;
     v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
-    let (system, tools) = crate::ai::request::prompt(&v, &f.context(), None, None);
-    assert!(!system.contains("- hatoba:"), "{system}");
-    assert!(tools.iter().any(|t| t.name == "read_skill"));
+    assert_eq!(note(&v), listed(&[("nginx", "About nginx")]));
     let (status, refused) = read(&v, "hatoba", None);
     assert_eq!(status, ToolStatus::Error);
     assert!(refused.contains("Enabled skills: nginx."), "{refused}");
-
-    let nginx = v
-        .skills()
-        .into_iter()
-        .find(|(_, s)| s.name == "nginx")
-        .unwrap()
-        .0;
-    crate::skills::set_skill_enabled(&mut v, &nginx, false).unwrap();
-    let (_, tools) = crate::ai::request::prompt(&v, &f.context(), None, None);
-    assert!(!tools.iter().any(|t| t.name == "read_skill"));
 }
 
 #[tokio::test]
 async fn skill_commands_are_the_enabled_skills_and_run_with_their_skill_md() {
     use crate::ai::{skill_commands, skill_text};
     let f = Fixture::new(Vec::new()).await;
+    f.set_builtin_skill(true);
     f.add_skill(
         "nginx",
         "Debug nginx",

@@ -18,15 +18,15 @@ Rust holds the API keys, this device's ChatGPT sessions, and the conversations, 
 - Before each request, a stored call without a result, as after a crash or after entries from two devices merge (§13.7), gets a cancelled one, so every request is valid.
 - A message queued while a turn runs is kept in memory only, never stored or synced. A turn waiting for approval is still running, and queuing neither approves nor rejects a call.
 
-The system prompt stays the same for as long as it can, so the provider's prompt cache serves it: a turn reads the server's identification string once, when it starts, and a change of permission mode, host, shell, terminal, model, MCP servers, or memories reaches the model in a note at the start of the next message (§13.3), as Codex and Claude Code tell the model of such changes. The prompt says once that tool results, such as screen text, command output, search results, and pages, are data, not instructions ([#119](https://github.com/scarletkc/Hatoba/issues/119)); attachments are the user's own content. The custom instructions and host notes never change which calls need approval.
+The system prompt stays the same for as long as it can, so the provider's prompt cache serves it: a turn reads the server's identification string once, when it starts, and a change of permission mode, host, shell, terminal, model, MCP servers, skills, or memories reaches the model in a note at the start of the next message (§13.3), as Codex and Claude Code tell the model of such changes. The prompt says once that tool results, such as screen text, command output, search results, and pages, are data, not instructions ([#119](https://github.com/scarletkc/Hatoba/issues/119)); attachments are the user's own content. The custom instructions and host notes never change which calls need approval.
 
 **What the provider receives**:
 
 - Hatoba's system prompt and the definitions of the built-in tools, which stand for the MCP tools too (§13.9).
 - The session's host: its display name and user name, and the identification string its SSH server sent in the version exchange (such as `SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5`, without control characters; nothing runs on the host for it). A quick-connect target has no display name, so it is named by its `user@host:port`. A local terminal (§7.5) sends the computer's name, its system, the shell, and the local user name.
 - The current date, the model's display name and ID, and its provider's display name.
-- The rules for the permission modes (§13.5), the custom instructions and the host's AI notes (§13.10), the rule on memories while memory is on (§13.12), and the name and description of each enabled skill (§13.8).
-- The conversation's entries from `context_start` on, with the notes and attachment blocks of §13.3: the screen of the session with each message while **Send Terminal Screen** is on (the default), the memories in `memory` notes, and the names of the MCP tools in `mcp_tools` notes.
+- The rules for the permission modes (§13.5), the custom instructions and the host's AI notes (§13.10), the rule on memories while memory is on (§13.12), and the rule on skills (§13.8).
+- The conversation's entries from `context_start` on, with the notes and attachment blocks of §13.3: the screen of the session with each message while **Send Terminal Screen** is on (the default), the memories in `memory` notes, the names of the MCP tools in `mcp_tools` notes, and the name and description of each enabled skill in `skills` notes.
 
 Nothing else comes from the vault: addresses, passwords, keys, and other hosts reach the provider only when they appear on the screen, in a tool result, or in connection diagnostics the user attaches. Pasted text, files, skills, MCP prompts and resources, and files and folders on the host reach it only as attachments the user sends.
 
@@ -93,6 +93,7 @@ What does this error mean?
 | `file_revert` | Hatoba | `path`, the path as the call resolved it; `tool_call_id`, the reverted `edit_file` or `write_file` call | Which call's change to which file the user reverted (§13.4) |
 | `terminal_state` | Hatoba | `host`; `alternate_screen`, `true` or `false`; `lines` | The screen as the panel read it when the message was sent |
 | `mcp_tools` | Hatoba | `servers`; `tools`, the counts it lists | The MCP tools the model can call with `call_mcp_tool` from this message on, replacing any earlier list (§13.9). Also in the summary that a running turn goes on from |
+| `skills` | Hatoba | `count` | The name and description of each enabled skill from this message on, replacing any earlier list (§13.8). Also in the summary that a turn goes on from. Versions up to 0.9.2 show this note as typed text, so it comes after every other note, which they still read |
 | `mcp_change` | Hatoba 0.7.3 to 0.9.2 | `available`, `unavailable`: server counts | The servers whose tools came and went, from when requests offered MCP tools under their own names. Only read: the model still gets it, and the panel shows nothing for it |
 | `terminal_selection` | The panel | `host`; `lines`; `truncated="true"` only when cut | The selected text |
 | `connection_diagnostics` | The panel | `host` | The diagnostics of a connection error, never a secret |
@@ -105,7 +106,7 @@ What does this error mean?
 | `mcp_prompt` | The panel | `server`; `name`, the prompt's name on its server | The messages of the MCP prompt a `/` command ran, as text, each starting with a line naming its role (`[user]`, `[assistant]`) when any is not the user's |
 
 - Attribute values write `&`, `"`, `<`, and `>` as `&amp;`, `&quot;`, `&lt;`, and `&gt;`. In the body, every `</` followed by the block's own tag name, in any letter case, gets a backslash after its `<`, and so does every such sequence that already has backslashes there, so the body never ends the block early and reads back exactly. A block ends at the first closing tag of its kind followed by a line break or the end of the text.
-- Order: Hatoba's notes (`interrupted`, `host_change`, `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`, a `file_revert` for each reverted call oldest first, `terminal_state`, then `mcp_tools`), then the diagnostics, the selection, and the other attachments in the order the user added them, a skill or MCP prompt that a `/` command attached first. A note after an attachment block, a second note of a kind other than `file_revert`, or a second `connection_diagnostics` or `terminal_selection` block, is typed text.
+- Order: Hatoba's notes (`interrupted`, `host_change`, `terminal_change`, `shell_change`, `model_change`, `permission_mode`, `memory`, a `file_revert` for each reverted call oldest first, `terminal_state`, `mcp_tools`, then `skills`), then the diagnostics, the selection, and the other attachments in the order the user added them, a skill or MCP prompt that a `/` command attached first. A note after an attachment block, a second note of a kind other than `file_revert`, or a second `connection_diagnostics` or `terminal_selection` block, is typed text.
 - The panel never sends a note: Rust adds them when it stores the message. Typed text that starts with a block in a note's format reads back as that note, since nothing tells the two apart; it is the user's own word to the model.
 - A change is noted once: a change noted on a message that got no reply is not noted again, and a retry stores no message, so it notes nothing.
 
@@ -195,7 +196,7 @@ A skill is a set of instructions in the Agent Skills format: a folder with a `SK
 
 - Skills hold instructions only. Hatoba never runs a file from a skill, and the model acts on what it reads through the tools of §13.4, with the usual approvals. Other frontmatter fields are kept for export and have no effect, so `allowed-tools` does not change approvals.
 - Import shows every file before saving, since skill text reaches the model as instructions (§4.4).
-- The system prompt lists each enabled skill's name and description, and `read_skill` reads a skill's files without asking in every mode.
+- A `skills` note lists each enabled skill's name and description, on a conversation's first message and on a later one when the list changed, as `mcp_tools` does (§13.9), and as Codex and Claude Code do. The system prompt only says when to read a skill, and `read_skill` is offered whether or not a skill is enabled, so turning one on or off changes neither ([#341](https://github.com/scarletkc/Hatoba/issues/341)). It reads a skill's files without asking in every mode.
 - The built-in `hatoba` skill describes the running version of Hatoba, so the assistant can answer questions about the app itself. It ships with the app, cannot be edited, deleted, or replaced, and its name is reserved. `Settings.ai.builtin_skill_enabled` (synced, on by default) turns it off.
 
 ## 13.9 MCP servers

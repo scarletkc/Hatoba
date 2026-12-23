@@ -418,7 +418,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       // panel doesn't show.
       const withoutNotes = (text: string) =>
         parseMessage(text)
-          .notes.filter((n) => ["terminal_state", "permission_mode", "mcp_tools"].includes(n.kind))
+          .notes.filter((n) => ["terminal_state", "permission_mode", "mcp_tools", "skills"].includes(n.kind))
           .reduce((t, n) => t.replace(`${noteBlock(n)}\n\n`, ""), text);
       const textOf = (e: AiEntryView) =>
         e.role === "user"
