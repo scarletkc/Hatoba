@@ -22,6 +22,7 @@ import {
   layoutStyles,
   toast,
   useMenu,
+  type MenuAnchor,
   type MenuEntry,
 } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
@@ -32,6 +33,7 @@ import { api } from "@/ipc/api";
 import type { ForwardInput, ForwardView, HostView, RunningForwardView } from "@/ipc/types";
 import { forwardDest, forwardLabel, forwardRule, hostPort } from "@/lib/address";
 import { cx } from "@/lib/cx";
+import { openItemMenuByKey } from "@/lib/itemMenuKey";
 import { focusListOnPress } from "@/lib/listPointer";
 import { OsIcon } from "@/lib/OsIcon";
 import { isMac } from "@/lib/platform";
@@ -215,8 +217,15 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
     );
   };
 
+  const openMenu = (id: string, at: MenuAnchor) => {
+    setSelectedId(id);
+    setCtxId(id);
+    rowMenu.openAt(at);
+  };
+
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target !== listRef.current) return;
+    if (openItemMenuByKey(e, listRef.current, selected && selected.id, openMenu)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       move(e.key === "ArrowDown" ? 1 : -1);
@@ -234,9 +243,7 @@ export function ForwardsPage({ hostId }: { hostId: string | null }) {
 
   const onContext = (e: MouseEvent, f: ForwardView) => {
     e.preventDefault();
-    setSelectedId(f.id);
-    setCtxId(f.id);
-    rowMenu.openAt({ x: e.clientX, y: e.clientY });
+    openMenu(f.id, { x: e.clientX, y: e.clientY });
   };
   const ctxForward = order.find((f) => f.id === ctxId);
 
