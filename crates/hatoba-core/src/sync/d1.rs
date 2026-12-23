@@ -6,8 +6,8 @@
 //!
 //! * **Login** fetches `auth_hash` and compares it with `SHA-256(auth_key)` in constant time.
 //!   The "session" is a placeholder: the API token is the real credential.
-//! * **Password and recovery changes** cannot revoke anybody, so an `UPDATE` applies only while
-//!   the hash its caller proved is still stored, and each round compares the metadata instead
+//! * **Password and recovery changes** cannot revoke a direct device, so an `UPDATE` applies only
+//!   while the hash its caller proved is still stored, and each round compares the metadata instead
 //!   ([`revokes_sessions`](SyncBackend::revokes_sessions)).
 //! * **Push** sends batches of item writes plus a trailing `meta.seq` catch-up in one D1 `/query`
 //!   batch call: `INSERT … ON CONFLICT(id) DO NOTHING RETURNING revision, seq` for new items,
@@ -297,6 +297,11 @@ impl D1Backend {
             }),
             other => other,
         }
+    }
+
+    async fn has_worker_sessions(&self) -> Result<bool> {
+        let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sessions'";
+        Ok(self.query(sql, vec![]).await?.first().is_some())
     }
 
     fn dummy_session(&self) -> Session {
@@ -699,17 +704,27 @@ impl SyncBackend for D1Backend {
         };
         sql.push_str(&format!(" WHERE id = 1 AND {column} = ? RETURNING id"));
         params.push(json!(auth_hash(credential)));
-        let batch = vec![
+        let mut batch = vec![
             json!({ "sql": "SELECT id FROM meta WHERE id = 1", "params": [] }),
             json!({ "sql": sql, "params": params }),
         ];
+        // A Worker can serve the same database, and goes by its sessions: one that outlived the
+        // change would let its device replace the password again with the old one. The key in the
+        // condition is there only if the update applied.
+        if self.has_worker_sessions().await? {
+            batch.push(json!({
+                "sql": "DELETE FROM sessions WHERE EXISTS \
+                        (SELECT 1 FROM meta WHERE id = 1 AND protected_vault_key = ?)",
+                "params": [update.protected_vault_key],
+            }));
+        }
         let results = match self.query_batch(batch).await {
             Err(Error::Server(m)) if m == NO_SUCH_TABLE => return Err(Error::RemoteNotInitialized),
             other => other?,
         };
         match results.as_slice() {
-            [_, written] if written.first().is_some() => Ok(()),
-            [present, _] if present.first().is_some() => Err(outdated),
+            [_, written, ..] if written.first().is_some() => Ok(()),
+            [present, ..] if present.first().is_some() => Err(outdated),
             _ => Err(Error::RemoteNotInitialized),
         }
     }

@@ -387,7 +387,7 @@ pub async fn change_password_remote(
     let (change, auth_key) =
         blocking(move || lock_vault(&shared)?.stage_password_change(&cur, &next)).await?;
     let update = meta_update(&change, MetaProof::Password(auth_key));
-    match backend.update_vault_meta(update).await {
+    match replace_remote_keys(backend, update).await {
         Err(Error::Unauthorized) if !backend.revokes_sessions() => {
             adopt_if_changed_to(vault, backend, new).await
         }
@@ -396,8 +396,33 @@ pub async fn change_password_remote(
     }
 }
 
+/// The answer can get lost after the change went through. Reported as failed, a password change
+/// would sign this device out of its own vault, and nobody would ever see a new recovery code that
+/// already replaced the old one. So when no clear answer comes, the remote says which it was: each
+/// change wraps a key anew, so it holds these wrappers only if this one went through.
+async fn replace_remote_keys(backend: &dyn SyncBackend, update: VaultMetaUpdate) -> Result<()> {
+    let password_key = update.protected_vault_key.clone();
+    let recovery_key = update
+        .recovery
+        .as_ref()
+        .map(|r| r.recovery_vault_key.clone());
+    let error = match backend.update_vault_meta(update).await {
+        Err(e @ (Error::Offline | Error::Server(_) | Error::Protocol(_))) => e,
+        answered => return answered,
+    };
+    match backend.fetch_vault().await {
+        Ok(remote)
+            if remote.protected_vault_key == password_key
+                && recovery_key.is_none_or(|key| remote.recovery_vault_key == key) =>
+        {
+            Ok(())
+        }
+        _ => Err(error),
+    }
+}
+
 /// The remote no longer has the password this device proved. If it already has `new`, an earlier
-/// attempt went through and only its response was lost, or the user made the same change on
+/// attempt went through without this device learning of it, or the user made the same change on
 /// another device: the change is done, and this device takes it over.
 async fn adopt_if_changed_to(
     vault: &SharedVault,
@@ -437,19 +462,18 @@ pub async fn rotate_recovery_remote(
         Ok((staged, guard.local_meta()?))
     })
     .await?;
-    backend
-        .update_vault_meta(VaultMetaUpdate {
-            proof: MetaProof::Password(staged.auth_key.clone()),
-            kdf_salt: meta.kdf_salt,
-            kdf_params: meta.kdf_params,
-            auth_key: staged.auth_key.clone(),
-            protected_vault_key: meta.protected_vault_key,
-            recovery: Some(RecoveryUpdate {
-                recovery_vault_key: staged.change.recovery_vault_key_json.clone(),
-                recovery_auth: staged.change.recovery_auth.clone(),
-            }),
-        })
-        .await?;
+    let update = VaultMetaUpdate {
+        proof: MetaProof::Password(staged.auth_key.clone()),
+        kdf_salt: meta.kdf_salt,
+        kdf_params: meta.kdf_params,
+        auth_key: staged.auth_key.clone(),
+        protected_vault_key: meta.protected_vault_key,
+        recovery: Some(RecoveryUpdate {
+            recovery_vault_key: staged.change.recovery_vault_key_json.clone(),
+            recovery_auth: staged.change.recovery_auth.clone(),
+        }),
+    };
+    replace_remote_keys(backend, update).await?;
     with_vault(vault, |v| v.commit_recovery_rotation(&staged))?;
     Ok(staged.code)
 }
@@ -498,7 +522,7 @@ pub async fn recover_remote(
     let (vk, pw) = (vault_key.clone(), Zeroizing::new(new_password.to_owned()));
     let change = blocking(move || Vault::derive_password_change(&vk, &pw, &params)).await?;
     let update = meta_update(&change, MetaProof::Recovery(recovery_auth.clone()));
-    backend.update_vault_meta(update).await?;
+    replace_remote_keys(backend, update).await?;
 
     with_vault(vault, |v| {
         if existing {

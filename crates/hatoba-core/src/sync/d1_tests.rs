@@ -34,8 +34,13 @@ struct FakeD1 {
     requests: AtomicUsize,
     /// When set, fails that 1-based HTTP request with HTTP 429.
     fail_request_at: AtomicUsize,
+    /// Answers the next change of the password or recovery metadata with HTTP 502 without running
+    /// it.
+    drop_next_key_request: AtomicBool,
     /// Runs the next change of the password or recovery metadata, then answers with HTTP 502.
     lose_next_key_response: AtomicBool,
+    /// With `lose_next_key_response`, also fails the request after it, which reads the result back.
+    lose_read_back: AtomicBool,
     /// Holds back the answer to a change of the password or recovery metadata that already ran.
     delay_key_responses: AtomicBool,
     /// Holds back the `meta.seq` catch-up at the end of each batch, as if it had not run yet.
@@ -49,7 +54,9 @@ impl FakeD1 {
             statements: Mutex::new(Vec::new()),
             requests: AtomicUsize::new(0),
             fail_request_at: AtomicUsize::new(0),
+            drop_next_key_request: AtomicBool::new(false),
             lose_next_key_response: AtomicBool::new(false),
+            lose_read_back: AtomicBool::new(false),
             delay_key_responses: AtomicBool::new(false),
             hold_meta_catch_up: AtomicBool::new(false),
         })
@@ -240,12 +247,20 @@ impl Respond for Responder {
         if auth != format!("Bearer {TOKEN}") {
             return cf_error(401, 10001, "Unable to authenticate request");
         }
+        let changes_keys = String::from_utf8_lossy(&request.body).contains(KEY_UPDATE);
+        if changes_keys && self.0.drop_next_key_request.swap(false, Ordering::SeqCst) {
+            return cf_error(502, 0, "bad gateway");
+        }
         let (status, json_body) = self.0.execute_query(&request.body);
         let response = ResponseTemplate::new(status).set_body_json(json_body);
-        if !String::from_utf8_lossy(&request.body).contains(KEY_UPDATE) {
+        if !changes_keys {
             return response;
         }
         if self.0.lose_next_key_response.swap(false, Ordering::SeqCst) {
+            if self.0.lose_read_back.swap(false, Ordering::SeqCst) {
+                let next = self.0.requests.load(Ordering::SeqCst) + 1;
+                self.0.fail_request_at.store(next, Ordering::SeqCst);
+            }
             return cf_error(502, 0, "bad gateway");
         }
         if self.0.delay_key_responses.load(Ordering::SeqCst) {
@@ -1260,18 +1275,61 @@ async fn recovering_signs_the_other_devices_out() {
 }
 
 #[tokio::test]
-async fn a_change_whose_response_was_lost_can_be_repeated() {
+async fn a_change_whose_response_was_lost_still_takes_effect_here() {
     let (server, fake) = start().await;
     let ((a, a_backend), _, _) = two_devices(&server).await;
 
     fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    let code = rotate_recovery_remote(&a, &a_backend, PW).await.unwrap();
+    round(&a, &a_backend).await.unwrap();
+
+    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    change_password_remote(&a, &a_backend, PW, "second")
+        .await
+        .unwrap();
+    assert!(opens_with(&a, "second"));
+    round(&a, &a_backend).await.unwrap();
+
+    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    recover_remote(&a, &a_backend, &code.to_string(), "third", info("a"))
+        .await
+        .unwrap();
+    assert!(opens_with(&a, "third"));
+    round(&a, &a_backend).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_change_that_never_reached_the_remote_changes_nothing_here() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), _, old_code) = two_devices(&server).await;
+    fake.drop_next_key_request.store(true, Ordering::SeqCst);
+    let changed = change_password_remote(&a, &a_backend, PW, "new-password").await;
+    assert!(matches!(changed, Err(Error::Server(_))));
+    fake.drop_next_key_request.store(true, Ordering::SeqCst);
+    let rotated = rotate_recovery_remote(&a, &a_backend, PW).await;
+    assert!(matches!(rotated, Err(Error::Server(_))));
+    assert!(opens_with(&a, PW));
+    round(&a, &a_backend).await.unwrap();
+    a.lock().unwrap().recover(&old_code, "x").unwrap();
+}
+
+#[tokio::test]
+async fn a_change_that_nobody_could_confirm_can_be_repeated() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), _, _) = two_devices(&server).await;
+    let lose_both = || {
+        fake.lose_next_key_response.store(true, Ordering::SeqCst);
+        fake.lose_read_back.store(true, Ordering::SeqCst);
+    };
+
+    lose_both();
     rotate_recovery_remote(&a, &a_backend, PW)
         .await
         .unwrap_err();
     let code = rotate_recovery_remote(&a, &a_backend, PW).await.unwrap();
     round(&a, &a_backend).await.unwrap();
 
-    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    lose_both();
     change_password_remote(&a, &a_backend, PW, "second")
         .await
         .unwrap_err();
@@ -1291,7 +1349,7 @@ async fn a_change_whose_response_was_lost_can_be_repeated() {
     );
 
     // Not repeated, as when the app quit before the answer came.
-    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    lose_both();
     change_password_remote(&a, &a_backend, "second", "fourth")
         .await
         .unwrap_err();
@@ -1302,6 +1360,40 @@ async fn a_change_whose_response_was_lost_can_be_repeated() {
     sign_in(&a, &a_backend, "fourth", info("a")).await.unwrap();
     round(&a, &a_backend).await.unwrap();
     a.lock().unwrap().recover(&code.to_string(), "x").unwrap();
+}
+
+#[tokio::test]
+async fn a_change_ends_the_sessions_of_a_worker_on_the_same_database() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), (b, b_backend), _) = two_devices(&server).await;
+    let signed_in_through_the_worker = || {
+        fake.db
+            .lock()
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT);
+                 INSERT INTO sessions VALUES ('worker-device');",
+            )
+            .unwrap();
+    };
+    let sessions = || fake.scalar("SELECT COUNT(*) FROM sessions").unwrap();
+
+    signed_in_through_the_worker();
+    change_password_remote(&a, &a_backend, PW, "new-password")
+        .await
+        .unwrap();
+    assert_eq!(sessions(), "0");
+
+    signed_in_through_the_worker();
+    change_password_remote(&b, &b_backend, PW, "stale-password")
+        .await
+        .unwrap_err();
+    assert_eq!(sessions(), "1", "a refused change signs nobody out");
+
+    rotate_recovery_remote(&a, &a_backend, "new-password")
+        .await
+        .unwrap();
+    assert_eq!(sessions(), "0");
 }
 
 #[tokio::test]
