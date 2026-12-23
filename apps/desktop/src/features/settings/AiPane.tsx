@@ -54,7 +54,7 @@ import {
   type ModelChoice,
 } from "./aiLogic";
 import { aiErrorMessage } from "./aiShared";
-import { ChatgptSignInDialog, chatgptRowKey } from "./ChatgptSignIn";
+import { ChatgptSignInDialog, ContinueWithChatgptButton, chatgptRowKey } from "./ChatgptSignIn";
 import { useFreshReads } from "./freshReads";
 import { McpSection } from "./McpSection";
 import { MemorySection } from "./MemorySection";
@@ -173,9 +173,7 @@ export function AiPane() {
           <span className={layoutStyles.sectionTitle}>{t("aiSettings.providers")}</span>
           {loaded && providers.length > 0 && (
             <span className={s.headActions}>
-              <Button size="sm" onClick={() => setSigningIn(true)}>
-                {t("aiSettings.chatgpt.continue")}
-              </Button>
+              <ContinueWithChatgptButton size="sm" onClick={() => setSigningIn(true)} />
               <TemplateButton size="sm" onPick={addFromTemplate} />
               <Button size="sm" icon="plus" onClick={() => setDialog({ provider: null })}>
                 {t("aiSettings.providers.add")}
@@ -204,7 +202,7 @@ export function AiPane() {
                 {t("aiSettings.providers.add")}
               </Button>
               <TemplateButton onPick={addFromTemplate} />
-              <Button onClick={() => setSigningIn(true)}>{t("aiSettings.chatgpt.continue")}</Button>
+              <ContinueWithChatgptButton onClick={() => setSigningIn(true)} />
             </EmptyBlock>
           )}
           {providers.map((p) => (
