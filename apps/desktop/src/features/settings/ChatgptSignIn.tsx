@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Dialog, Icon, Spinner, WordBreaks, overlayStyles, toast } from "@hatoba/ui";
+import { Button, Dialog, Icon, Spinner, WordBreaks, overlayStyles, toast, type ButtonProps } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { AiChatgptSignIn, AiChatgptStatus, AiProviderView } from "@/ipc/types";
@@ -21,6 +21,17 @@ export function chatgptRowKey(status: AiChatgptStatus) {
     case "plan_disabled":
       return "aiSettings.chatgpt.row.plan_disabled" as const;
   }
+}
+
+export function ContinueWithChatgptButton(props: Omit<ButtonProps, "icon" | "children">) {
+  const t = useT();
+  return (
+    <Button {...props}>
+      {/* Not the `icon` prop: its outlined, gray icon blurs this logo at 14px. */}
+      <Icon name="open-ai-logo" fill size={14} />
+      {t("aiSettings.chatgpt.continue")}
+    </Button>
+  );
 }
 
 type Phase =
