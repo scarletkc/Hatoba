@@ -69,6 +69,10 @@ export function SearchSection({
   const [test, setTest] = useState<TestState>(IDLE);
   /** Bumped when the form changes, so the answer to an older test is dropped. */
   const generation = useRef(0);
+  const dropTest = () => {
+    generation.current++;
+    setTest(IDLE);
+  };
 
   const needsUrl = kind ? searchNeedsUrl(kind) : false;
   const hasSavedKey = !!saved?.has_api_key;
@@ -79,8 +83,7 @@ export function SearchSection({
     setBaseUrl(found?.base_url ?? "");
     setKey(KEEP);
     setError(null);
-    setTest(IDLE);
-    generation.current++;
+    dropTest();
     draftFor.current = undefined;
   };
 
@@ -113,8 +116,7 @@ export function SearchSection({
     if (patch.baseUrl !== undefined) setBaseUrl(patch.baseUrl);
     if (patch.key !== undefined) setKey(patch.key);
     setError(null);
-    setTest(IDLE);
-    generation.current++;
+    dropTest();
     if (draftFor.current === undefined) draftFor.current = saved?.id ?? null;
   };
 
@@ -168,7 +170,7 @@ export function SearchSection({
       onSaved(view);
       setKey(KEEP);
       setBaseUrl(view.base_url ?? "");
-      setTest(IDLE);
+      dropTest();
       draftFor.current = undefined;
     } catch (err) {
       setError(aiErrorMessage(t, err));
