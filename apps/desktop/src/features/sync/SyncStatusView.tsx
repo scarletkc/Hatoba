@@ -52,6 +52,13 @@ function present(t: T, st: SyncStatus) {
     };
   if (st.state === "auth_failed")
     return { icon: "lock-key", color: "var(--orange)", title: t("sync.footer.auth"), sub: t("sync.auth.sub") };
+  if (st.state === "token_refused")
+    return {
+      icon: "cloud-warning",
+      color: "var(--orange)",
+      title: t("sync.footer.token"),
+      sub: t("sync.token.sub"),
+    };
   if (st.state === "error")
     return {
       icon: "cloud-warning",

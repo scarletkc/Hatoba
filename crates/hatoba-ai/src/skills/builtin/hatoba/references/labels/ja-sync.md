@@ -15,6 +15,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Will retry automatically | 自動的に再試行します |
 | Signed out | 認証切れ |
 | Enter your master password again | マスターパスワードを再入力してください |
+| API token refused | API トークンを使えません |
 | Sync error | 同期エラー |
 | Worker update required | Worker の更新が必要 |
 | Server update required | サーバーの更新が必要 |
@@ -221,6 +222,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Will retry automatically | 自動的に再試行します |
 | Signed out | 認証切れ |
 | Enter your master password again | マスターパスワードを再入力してください |
+| API token refused | API トークンを使えません |
 | Sync error | 同期エラー |
 | Worker update required | Worker の更新が必要 |
 | Server update required | サーバーの更新が必要 |

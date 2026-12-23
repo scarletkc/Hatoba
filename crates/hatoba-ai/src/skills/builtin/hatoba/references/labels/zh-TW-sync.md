@@ -15,6 +15,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Will retry automatically | 將自動重試 |
 | Signed out | 驗證失效 |
 | Enter your master password again | 請重新輸入主密碼 |
+| API token refused | API 權杖無法使用 |
 | Sync error | 同步錯誤 |
 | Worker update required | 需要更新 Worker |
 | Server update required | 需要更新伺服器 |
@@ -221,6 +222,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Will retry automatically | 將自動重試 |
 | Signed out | 驗證失效 |
 | Enter your master password again | 請重新輸入主密碼 |
+| API token refused | API 權杖無法使用 |
 | Sync error | 同步錯誤 |
 | Worker update required | 需要更新 Worker |
 | Server update required | 需要更新伺服器 |

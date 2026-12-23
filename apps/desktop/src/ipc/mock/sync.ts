@@ -132,6 +132,7 @@ export function createSyncMock(ctx: {
     if (syncDemo === "syncing") return { ...s, state: "syncing", pending: 3 };
     if (syncDemo === "offline") return { ...s, state: "offline", pending: 3 };
     if (syncDemo === "auth") return { ...s, state: "auth_failed" };
+    if (syncDemo === "token") return { ...s, state: "token_refused" };
     if (syncDemo === "conflict") return { ...s, conflicts: D.CONFLICTS.length };
     if (syncDemo === "too_large") {
       const host = D.HOSTS[0];

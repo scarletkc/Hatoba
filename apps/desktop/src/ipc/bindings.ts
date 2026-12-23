@@ -2751,7 +2751,12 @@ export type SyncCounts = {
 
 export type SyncKind = "none" | "worker" | "d1";
 
-export type SyncState = "off" | "idle" | "syncing" | "offline" | "auth_failed" | "error" | 
+export type SyncState = "off" | "idle" | "syncing" | "offline" | "auth_failed" | 
+/**
+ *  Direct D1 mode: Cloudflare refuses the API token, or it lacks the D1 permission. The master
+ *  password cannot help.
+ */
+"token_refused" | "error" | 
 /**  The Worker's version stops sync until it or the app is updated; `worker.update` says which. */
 "paused";
 

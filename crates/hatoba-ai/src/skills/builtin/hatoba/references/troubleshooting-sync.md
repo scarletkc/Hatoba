@@ -12,6 +12,7 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 |---|---|---|
 | Offline | The Worker, the self-hosted server or Cloudflare can't be reached | Check the network and the Worker or server URL (**Endpoint** on the status page). For a self-hosted server, check that it runs and that its HTTPS reverse proxy answers. A network that needs a proxy needs it in **Proxy for Hatoba** (Settings → Proxies). It retries by itself; **Sync Now** retries at once |
 | Signed out | The session expired or was revoked (another device pressed **Remove** on this one, or changed the master password or the recovery code) | Enter the master password under **Sign In Again** on the status page; if it was changed, the new one |
+| API token refused | Direct D1 mode: Cloudflare refuses the API token, or it lacks "Account · D1 · Edit" | Fix the token in Cloudflare, then **Sync Now**. To use another token, disconnect Cloud Sync and set it up again with the new one; the data stays on the device and in the database |
 | Sync error | A sync round failed; the page shows the message | Read the message below; it retries automatically |
 | Worker update required | The Worker is too old for this Hatoba | **Update Worker**; see `references/sync-worker.md` |
 | Server update required | The self-hosted server is too old for this Hatoba | Update it by the **Upgrade steps** in the self-hosting guide; see `references/sync-worker.md` |
@@ -78,7 +79,7 @@ These come from **Deploy a Worker from Hatoba** and from direct D1 mode:
 - Sign-in didn't finish: Cloudflare reported an error, or nothing came back from the browser within 15 minutes. Choose **Sign In to Cloudflare** again. Refusing the request in the browser only returns to the start.
 - Sign-in expired: a sign-in ends after about an hour. **Sign in again** next to the message continues the same deployment.
 - The Cloudflare user can't change Workers or D1: the user who signed in has no such right in the chosen account, as a member with a read-only role. Choose another account on the review page, or sign in as a user who can edit Workers and D1 in it.
-- Token rejected: the token is incomplete, expired, disabled, or an account-owned token without the **Account ID**. Create a new one with **Create a token in Cloudflare**; the link fills in both permissions. If direct D1 mode was already syncing with the token, **Disconnect** and set it up again with the new one.
+- Token rejected: the token is incomplete, expired, disabled, or an account-owned token without the **Account ID**. Create a new one with **Create a token in Cloudflare**; the link fills in both permissions. If direct D1 mode was already syncing with the token, see "API token refused" above.
 - Missing permission: the message names the dashboard permission, "Account · Workers Scripts · Edit" or "Account · D1 · Edit" (direct D1 mode needs only D1). Edit the token in Cloudflare (**Edit token in Cloudflare**), add it, and retry.
 - Cloudflare error (code N): Cloudflare returned an error; the code is shown. Wait and **Retry**; check Cloudflare's status page if it persists.
 - The workers.dev subdomain: choose one when the account has none; if it is taken, choose another. A new subdomain can take a few minutes to answer; the page waits with **Check again**.
