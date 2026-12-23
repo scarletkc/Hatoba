@@ -34,6 +34,8 @@ const { askTrayOrQuit, quitAnyway, quitHeld, settleForUpdate, stopAsking, useQui
 const UNSENT: RemoteEditView = {
   edit_id: "e1",
   tab_id: "tab-1",
+  host: "web-01",
+  session: "tab",
   name: "nginx.conf",
   remote_path: "/etc/nginx/nginx.conf",
   state: "failed",

@@ -228,6 +228,10 @@ export default defineMessages({
     "sftp.edit.unsent.quitLockedTitle": "放弃修改并退出？",
     "sftp.edit.unsent.quitLocked":
       "有 {n} 个正在编辑的文件，最近一次保存还没有上传。要上传，需要先解锁 Hatoba。放弃修改后，本地的临时副本也会删除，这些修改会丢失。",
+    "sftp.edit.unsent.lostTitleOne": "无法上传对“{name}”的修改",
+    "sftp.edit.unsent.lostTitle": "无法上传对 {n} 个文件的修改",
+    "sftp.edit.unsent.lost":
+      "{host} 的会话已结束。要保留修改，可以在编辑器中打开文件，另存到别处。放弃修改后，本地的临时副本会删除，这些修改会丢失。",
     "sftp.edit.upload": "上传",
     "sftp.edit.discard": "放弃修改",
   },
@@ -482,6 +486,12 @@ export default defineMessages({
       "{n} files being edited have saves that haven’t uploaded. Uploading them needs Hatoba unlocked. Discarding also deletes the temporary local copies, so the changes are lost.",
     "sftp.edit.unsent.quitLocked_one":
       "A file being edited has a save that hasn’t uploaded. Uploading it needs Hatoba unlocked. Discarding also deletes the temporary local copy, so the changes are lost.",
+    "sftp.edit.unsent.lostTitleOne": "Can’t upload the changes to “{name}”",
+    "sftp.edit.unsent.lostTitle": "Can’t upload the changes to {n} files",
+    "sftp.edit.unsent.lost":
+      "The session with {host} has ended. To keep the changes, open the files in the editor and save them somewhere else. Discarding deletes the temporary local copies, so the changes are lost.",
+    "sftp.edit.unsent.lost_one":
+      "The session with {host} has ended. To keep the changes, open the file in the editor and save it somewhere else. Discarding deletes the temporary local copy, so the changes are lost.",
     "sftp.edit.upload": "Upload",
     "sftp.edit.discard": "Discard Changes",
   },
@@ -720,6 +730,10 @@ export default defineMessages({
     "sftp.edit.unsent.quitLockedTitle": "変更を破棄して終了しますか？",
     "sftp.edit.unsent.quitLocked":
       "編集中の {n} 個のファイルに、まだアップロードされていない保存があります。アップロードするには Hatoba のロックを解除してください。破棄すると、ローカルの一時コピーも削除され、変更は失われます。",
+    "sftp.edit.unsent.lostTitleOne": "「{name}」の変更をアップロードできません",
+    "sftp.edit.unsent.lostTitle": "{n} 個のファイルの変更をアップロードできません",
+    "sftp.edit.unsent.lost":
+      "{host} とのセッションは終了しました。変更を残すには、エディターで開いて別の場所に保存してください。破棄すると、ローカルの一時コピーは削除され、変更は失われます。",
     "sftp.edit.upload": "アップロード",
     "sftp.edit.discard": "変更を破棄",
   },
@@ -950,6 +964,10 @@ export default defineMessages({
     "sftp.edit.unsent.quitLockedTitle": "放棄修改並結束？",
     "sftp.edit.unsent.quitLocked":
       "有 {n} 個正在編輯的檔案，最近一次儲存還沒有上傳。要上傳，需要先解鎖 Hatoba。放棄修改後，本機的暫存副本也會刪除，這些修改會遺失。",
+    "sftp.edit.unsent.lostTitleOne": "無法上傳對「{name}」的修改",
+    "sftp.edit.unsent.lostTitle": "無法上傳對 {n} 個檔案的修改",
+    "sftp.edit.unsent.lost":
+      "{host} 的工作階段已結束。要保留修改，可以在編輯器中開啟檔案，另存到別處。放棄修改後，本機的暫存副本會刪除，這些修改會遺失。",
     "sftp.edit.upload": "上傳",
     "sftp.edit.discard": "放棄修改",
   },

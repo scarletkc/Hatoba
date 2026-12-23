@@ -522,6 +522,8 @@ export const AREAS: Area[] = [
           "sftp.edit.unsent.body",
           "sftp.edit.unsent.offline",
           "sftp.edit.unsent.locked",
+          "sftp.edit.unsent.lostTitleOne",
+          "sftp.edit.unsent.lost",
           "sftp.edit.noEditor",
           "sftp.edit.notUploaded",
         ],

@@ -19,6 +19,7 @@ const seen = vi.hoisted(() => ({
   vault: "locked" as VaultStatus["state"],
   prefs: {} as Partial<LocalPrefs>,
   failReload: false,
+  edits: [] as unknown[],
   calls: [] as string[],
 }));
 
@@ -50,6 +51,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
             return seen.syncStatus;
           }
           if (name === "window_floating") return false;
+          if (name === "sftp_edit_list") return seen.edits;
           return null;
         },
     },
@@ -173,6 +175,7 @@ beforeEach(() => {
     vault: "locked",
     prefs: {},
     failReload: false,
+    edits: [],
     calls: [],
   });
 });
@@ -183,6 +186,16 @@ afterEach(() => {
 });
 
 describe("the lock screen", () => {
+  // Quitting waits for the question about them, which the workspace shows.
+  it("loads the workspace's code when a reload left files in editing", async () => {
+    seen.edits = [{}];
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    await vi.waitUntil(() => m.part("workspace"));
+    expect(m.part("unlock")).toBeTruthy();
+  });
+
   it("shows without the workspace's code", async () => {
     const m = await modules();
     await m.boot();

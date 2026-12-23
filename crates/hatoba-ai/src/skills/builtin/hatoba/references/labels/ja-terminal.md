@@ -261,6 +261,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | Their last saves haven’t uploaded to {host} yet. Discarding also deletes the temporary local copies, so the changes are lost. | 最後の保存が {host} にまだアップロードされていません。破棄すると、ローカルの一時コピーも削除され、変更は失われます。 |
 | Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. Discarding also deletes the temporary local copies, so the changes are lost. | 最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。破棄すると、ローカルの一時コピーも削除され、変更は失われます。 |
 | Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either. | 最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。破棄した変更は、ローカルにも残りません。 |
+| Can’t upload the changes to “{name}” | 「{name}」の変更をアップロードできません |
+| The session with {host} has ended. To keep the changes, open the files in the editor and save them somewhere else. Discarding deletes the temporary local copies, so the changes are lost. | {host} とのセッションは終了しました。変更を残すには、エディターで開いて別の場所に保存してください。破棄すると、ローカルの一時コピーは削除され、変更は失われます。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 「{name}」をエディターで開けませんでした。設定 → ターミナルでエディターを選べます。 |
 | {n} files didn’t upload. | {n} 個のファイルがアップロードされませんでした。 |
 

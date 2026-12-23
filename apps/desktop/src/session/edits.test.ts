@@ -7,6 +7,7 @@ const backend = vi.hoisted(() => ({
   uploads: true,
   uploaded: [] as string[],
   stopped: [] as [string, boolean][],
+  downloaded: [] as string[],
 }));
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -24,14 +25,22 @@ vi.mock("@/ipc/api", async (importActual) => ({
       backend.changed.delete(id);
       return true;
     },
+    sftp_edit_discard: async (id: string) => void backend.downloaded.push(id),
   },
 }));
 
-const { endAllEdits, settleUnsent, useEdits, useUnsentAsk } = await import("./edits");
+const { endAllEdits, leftUnsent, settleSaves, settleUnsent, tabEdits, useEdits, useUnsentAsk } =
+  await import("./edits");
 
-const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView => ({
+const edit = (
+  edit_id: string,
+  state: RemoteEditView["state"],
+  session: RemoteEditView["session"] = "tab",
+): RemoteEditView => ({
   edit_id,
   tab_id: "tab-1",
+  host: "web-01",
+  session,
   name: edit_id,
   remote_path: `/etc/${edit_id}`,
   state,
@@ -41,7 +50,7 @@ const edit = (edit_id: string, state: RemoteEditView["state"]): RemoteEditView =
 
 beforeEach(() => {
   useEdits.setState({ items: {}, deferred: {} });
-  Object.assign(backend, { changed: new Set(), uploads: true, uploaded: [], stopped: [] });
+  Object.assign(backend, { changed: new Set(), uploads: true, uploaded: [], stopped: [], downloaded: [] });
 });
 
 describe("closing Hatoba while files are edited", () => {
@@ -147,6 +156,84 @@ describe("closing Hatoba while files are edited", () => {
         ["e2", true],
       ],
     });
+  });
+});
+
+describe("the files that a reload left in editing", () => {
+  const left = () => leftUnsent(useEdits.getState()).map((e) => e.edit_id);
+  const changes = (e: RemoteEditView) => useEdits.getState().handle({ edit_id: e.edit_id, edit: e });
+
+  it("are asked about once their upload has failed or waits", () => {
+    changes(edit("saved", "saved", "kept"));
+    changes(edit("uploading", "uploading", "kept"));
+    changes(edit("of an open tab", "failed"));
+    // Each of these has a question of its own.
+    changes(edit("conflict", "conflict", "kept"));
+    changes({ ...edit("held", "pending", "kept"), held: true });
+    expect(left()).toEqual([]);
+
+    changes(edit("uploading", "failed", "kept"));
+    changes(edit("waiting", "pending", "kept"));
+    expect(left()).toEqual(["uploading", "waiting"]);
+  });
+
+  it("are asked about in every state once the session has closed too", () => {
+    changes(edit("conflict", "conflict", "lost"));
+    changes(edit("failed", "failed", "lost"));
+    changes({ ...edit("held", "saved", "lost"), held: true });
+    expect(left()).toEqual(["conflict", "failed", "held"]);
+  });
+
+  it("are asked about one tab at a time, whose host the question names", () => {
+    changes(edit("e1", "failed", "kept"));
+    changes({ ...edit("e2", "failed", "lost"), tab_id: "tab-2", host: "db-01" });
+    changes(edit("e3", "failed", "kept"));
+    expect(left()).toEqual(["e1", "e3"]);
+    changes(edit("e1", "uploading", "kept"));
+    changes(edit("e3", "uploading", "kept"));
+    expect(left()).toEqual(["e2"]);
+  });
+
+  it("are not asked about again after Cancel until a save fails again", () => {
+    changes(edit("e1", "failed", "kept"));
+    useEdits.getState().defer("e1", true);
+    changes(edit("e1", "failed", "lost"));
+    expect(left()).toEqual([]);
+    changes(edit("e1", "uploading", "kept"));
+    changes(edit("e1", "failed", "kept"));
+    expect(left()).toEqual(["e1"]);
+  });
+
+  it("end on Discard, without the server's file, which no tab goes on editing", async () => {
+    await settleSaves([edit("e1", "failed", "kept"), edit("e2", "conflict", "lost")], "discard");
+    expect(backend).toMatchObject({
+      downloaded: [],
+      stopped: [
+        ["e1", false],
+        ["e2", false],
+      ],
+    });
+  });
+
+  it.each([
+    ["kept", true],
+    ["lost", false],
+  ] as const)("offer to upload when Hatoba closes while their session is %s: %s", async (session, canUpload) => {
+    changes(edit("e1", "failed", session));
+    const closing = settleUnsent("quit");
+    const ask = await vi.waitUntil(() => useUnsentAsk.getState().pending);
+    expect(ask).toMatchObject({ canUpload, edits: [{ edit_id: "e1" }] });
+    ask!.resolve(null);
+    expect(await closing).toBe(false);
+  });
+
+  it("are listed with a new session's own on the same host", () => {
+    const own = { ...edit("e1", "saved"), tab_id: "tab-2" };
+    const other = { ...edit("e2", "failed", "kept"), host: "db-01" };
+    const items = { e1: own, e2: other, e3: edit("e3", "failed", "kept"), e4: edit("e4", "failed") };
+    expect(tabEdits(items, "tab-2", "web-01").map((e) => e.edit_id)).toEqual(["e1", "e3"]);
+    // Closing that session ends only its own.
+    expect(tabEdits(items, "tab-2").map((e) => e.edit_id)).toEqual(["e1"]);
   });
 });
 

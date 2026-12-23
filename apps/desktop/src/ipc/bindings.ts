@@ -272,7 +272,7 @@ export const commands = {
 	sftpRemove: (sessionId: string, path: string, isDir: boolean) => __TAURI_INVOKE<null>("sftp_remove", { sessionId, path, isDir }),
 	sftpMkdir: (sessionId: string, path: string) => __TAURI_INVOKE<null>("sftp_mkdir", { sessionId, path }),
 	transferCancel: (transferId: string) => __TAURI_INVOKE<void>("transfer_cancel", { transferId }),
-	sftpEditOpen: (tabId: string, sessionId: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, path }),
+	sftpEditOpen: (tabId: string, sessionId: string, host: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, host, path }),
 	sftpEditReopen: (editId: string) => __TAURI_INVOKE<null>("sftp_edit_reopen", { editId }),
 	/**  The session the tab is connected with, or `None`; saves that waited for it upload. */
 	sftpEditSession: (tabId: string, sessionId: string | null) => __TAURI_INVOKE<void>("sftp_edit_session", { tabId, sessionId }),
@@ -2393,6 +2393,18 @@ export type RemoteEditEvent = {
 	edit: RemoteEditView | null,
 };
 
+/**  What an edit uploads through. */
+export type RemoteEditSession = 
+/**  The session of its tab, which can connect again. */
+"tab" | 
+/**
+ *  A reload of the window closed its tab. The tab's session stays open for the answer about
+ *  the save, which also ends the edit.
+ */
+"kept" | 
+/**  As `Kept`, but the session has closed since, and nothing opens it again. */
+"lost";
+
 export type RemoteEditState = 
 /**  The server has the copy's content. */
 "saved" | 
@@ -2407,6 +2419,9 @@ export type RemoteEditView = {
 	edit_id: string,
 	/**  The terminal tab it was opened from, whose connection it uploads over. */
 	tab_id: string,
+	/**  The host as the tab named it, which outlives the tab. */
+	host: string,
+	session: RemoteEditSession,
 	/**  The name it was opened as, which the copy keeps. */
 	name: string,
 	/**  The file written back: the path opened, or a symlink's target. */

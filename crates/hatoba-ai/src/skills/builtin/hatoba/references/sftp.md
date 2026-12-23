@@ -57,6 +57,7 @@ Other messages:
 - **While the session is disconnected**, saves wait and upload once it reconnects, as does a save whose upload failed while the connection was dropping.
 - **Locking Hatoba pauses editing**: nothing uploads while it is locked, and the editor keeps the file open. After the unlock, a file whose last save did not upload, such as one saved behind the lock screen, asks "Upload the changes to “name”?": **Upload**, or **Discard Changes**, which downloads the server's file into the copy again (or stops editing while the session is disconnected). Editing goes on either way.
 - **Editing ends** with **Stop Editing**, closing the session, quitting Hatoba or installing an update, and the copy is deleted then. A file whose last save did not upload asks first: **Upload**, **Discard Changes** (the save is lost, since the copy goes too), or **Cancel** to keep editing. Quitting while Hatoba is locked asks "Discard changes and quit?" without naming the files, since uploading needs the unlock. Logging out of the computer or shutting it down doesn't ask, and neither does Quit in the Dock icon's menu on macOS, so the save is lost. Copies left behind by a crash are deleted at the next start.
+- **When Hatoba's window reloads**, its sessions close, and editing ends once each file's last save has uploaded. A save that can't upload, or that waited for an answer, is asked about in the reloaded window, and its session stays open in the background until then. **Cancel** puts the question off: the file is under **Editing** in a new session with the same host, and quitting asks again. When that session has ended too, the question is "Can’t upload the changes to “name”", with **Open in Editor** to save the file somewhere else before **Discard Changes**.
 
 Other labels: **Edit**, **Editing**, **Upload**, **Discard Changes**.
 
@@ -65,6 +66,7 @@ Other messages:
 - "Its last save hasn’t uploaded to … yet. Discarding also deletes the temporary local copy, so the changes are lost."
 - "Its last save hasn’t uploaded to …, and the session isn’t connected. Reconnect to upload it. Discarding also deletes the temporary local copy, so the changes are lost."
 - "Its last save hasn’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either." (after the unlock)
+- "The session with … has ended. To keep the changes, open the file in the editor and save it somewhere else. Discarding deletes the temporary local copy, so the changes are lost." (after the window reloaded)
 - "Couldn’t open “name” in an editor. You can choose one in Settings → Terminal." (no editor started: check the program chosen in Settings, or choose one)
 - "The file didn’t upload." / "… files didn’t upload." (closing the session or stopping the edit found an upload that failed; the session stays open)
 

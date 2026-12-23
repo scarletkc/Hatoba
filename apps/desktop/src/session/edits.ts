@@ -1,14 +1,14 @@
 import { create } from "zustand";
 import { toast } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
-import { useTabs } from "@/app/tabs";
+import { useTabs, type SessionTab } from "@/app/tabs";
 import { t } from "@/i18n";
 import { api, toAppError } from "@/ipc/api";
 import type { RemoteEditEvent, RemoteEditView } from "@/ipc/types";
 
 interface EditsState {
   items: Record<string, RemoteEditView>;
-  /** Conflicts whose question the user put off; one asks again once it is resolved and comes back. */
+  /** Edits whose question the user put off; each asks again once its state changes and comes back. */
   deferred: Record<string, true>;
   handle(event: RemoteEditEvent): void;
   load(list: RemoteEditView[], skip?: ReadonlySet<string>): void;
@@ -22,8 +22,7 @@ export const useEdits = create<EditsState>((set) => ({
     set((s) => {
       const { [edit_id]: _gone, ...items } = s.items;
       const { [edit_id]: _put, ...deferred } = s.deferred;
-      // A conflict that was resolved asks again the next time.
-      const keep = edit?.state === "conflict" && s.deferred[edit_id];
+      const keep = edit && edit.state === s.items[edit_id]?.state && s.deferred[edit_id];
       return { items: edit ? { ...items, [edit_id]: edit } : items, deferred: keep ? s.deferred : deferred };
     }),
   load: (list, skip) =>
@@ -45,15 +44,34 @@ export const useEdits = create<EditsState>((set) => ({
     }),
 }));
 
-export function tabEdits(items: Record<string, RemoteEditView>, tabId: string): RemoteEditView[] {
+/** With `host`, also the edits left since a reload of tabs on the host of that name. */
+export function tabEdits(items: Record<string, RemoteEditView>, tabId: string, host?: string): RemoteEditView[] {
   return Object.values(items)
-    .filter((e) => e.tab_id === tabId)
+    .filter((e) => e.tab_id === tabId || (e.session !== "tab" && e.host === host))
     .sort((a, b) => a.edit_id.localeCompare(b.edit_id));
 }
 
 export const unsent = (e: RemoteEditView) => e.state !== "saved";
 
-const isConnected = (tabId: string) => useTabs.getState().tabs.find((x) => x.id === tabId)?.status === "connected";
+/**
+ * The edits of one tab that a reload closed, whose saves wait for an answer: no tab shows them. A conflict
+ * and a save held at an unlock have their own questions, which offer to upload, so here they wait only when
+ * the session has closed too.
+ */
+export function leftUnsent({ items, deferred }: Pick<EditsState, "items" | "deferred">): RemoteEditView[] {
+  const waiting = Object.values(items).filter(
+    (e) =>
+      !deferred[e.edit_id] &&
+      (e.session === "lost"
+        ? e.held || (unsent(e) && e.state !== "uploading")
+        : e.session === "kept" && !e.held && (e.state === "failed" || e.state === "pending")),
+  );
+  return waiting.filter((e) => e.tab_id === waiting[0].tab_id);
+}
+
+/** Whether an upload can go out now: over the tab's connection, or the session kept since a reload. */
+export const canUpload = (e: RemoteEditView, tabs: SessionTab[] = useTabs.getState().tabs) =>
+  e.session === "tab" ? tabs.find((x) => x.id === e.tab_id)?.status === "connected" : e.session === "kept";
 
 /** Whether the copy holds a save the server does not have, also one not noticed yet. */
 const isChanged = (e: RemoteEditView) => api.sftp_edit_changed(e.edit_id).catch(() => true);
@@ -68,9 +86,9 @@ function failMessage(e: unknown, name: string): string {
   return toAppError(e).code === "editor" ? t("sftp.edit.noEditor", { name }) : errorMessage(t, e);
 }
 
-export async function editFile(tabId: string, sessionId: string, path: string, name: string) {
+export async function editFile(tabId: string, sessionId: string, host: string, path: string, name: string) {
   try {
-    await api.sftp_edit_open(tabId, sessionId, path);
+    await api.sftp_edit_open(tabId, sessionId, host, path);
   } catch (e) {
     toast(failMessage(e, name), "error");
   }
@@ -88,7 +106,7 @@ export async function uploadEdit(edit: RemoteEditView, overwrite: boolean) {
   await api.sftp_edit_upload(edit.edit_id, overwrite).catch(() => {});
 }
 
-export async function discardEdit(edit: RemoteEditView) {
+async function discardEdit(edit: RemoteEditView) {
   try {
     await api.sftp_edit_discard(edit.edit_id);
   } catch (e) {
@@ -176,14 +194,15 @@ export async function endTabEdits(tabId: string, connected: boolean): Promise<bo
 /**
  * After the unlock: copies whose last save did not upload, which may have been made behind the lock
  * screen. Editing goes on either way; Discard downloads the server's file into the copy again, or ends
- * editing while the tab is disconnected.
+ * editing while the tab is disconnected. After a reload: copies whose tab is gone, whose editing the
+ * answer ends.
  */
-export async function settleHeld(edits: RemoteEditView[], choice: UnsentChoice) {
+export async function settleSaves(edits: RemoteEditView[], choice: UnsentChoice) {
   await Promise.all(
     edits.map((e) =>
       choice === "upload"
         ? uploadEdit(e, false)
-        : isConnected(e.tab_id)
+        : e.session === "tab" && canUpload(e)
           ? discardEdit(e)
           : api.sftp_edit_stop(e.edit_id, false).catch(() => false),
     ),
@@ -220,8 +239,11 @@ export async function settleUnsent(closing: Closing, calledOff = () => false): P
     if (waiting.length === 0) return true;
     // Upload sends what it can; a copy whose tab is disconnected keeps Hatoba open, and closing it
     // again asks about that one alone.
-    const canUpload = waiting.some((e) => isConnected(e.tab_id));
-    const choice = await askUnsent(waiting, canUpload, closing);
+    const choice = await askUnsent(
+      waiting,
+      waiting.some((e) => canUpload(e)),
+      closing,
+    );
     if (!choice) return false;
     const done = await Promise.all(
       waiting.map((e) =>

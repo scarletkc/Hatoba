@@ -2,7 +2,7 @@ use std::io::{self, ErrorKind};
 use std::path::{Component, Path, PathBuf};
 
 use hatoba_ssh::{SftpClient, SshError, SshErrorKind, TransferProgress};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Runtime, State};
 use tauri_specta::Event;
 use tokio_util::sync::CancellationToken;
 
@@ -145,8 +145,8 @@ pub async fn sftp_mkdir(
     Ok(client(&state, &session_id).await?.mkdir(&path).await?)
 }
 
-pub(crate) struct Transfer {
-    app: AppHandle,
+pub(crate) struct Transfer<R: Runtime> {
+    app: AppHandle<R>,
     id: String,
     session_id: String,
     direction: TransferDirection,
@@ -161,9 +161,9 @@ const NO_PROGRESS: TransferProgress = TransferProgress {
     bytes_per_sec: 0,
 };
 
-impl Transfer {
+impl<R: Runtime> Transfer<R> {
     fn begin(
-        app: AppHandle,
+        app: AppHandle<R>,
         session_id: String,
         direction: TransferDirection,
         remote_path: String,
@@ -266,8 +266,8 @@ fn spawn_transfer(
 }
 
 /// For a transfer that `run` makes with an [`SftpClient::alongside`] client, which starts at once.
-pub(crate) async fn run_transfer(
-    app: AppHandle,
+pub(crate) async fn run_transfer<R: Runtime>(
+    app: AppHandle<R>,
     session_id: String,
     direction: TransferDirection,
     remote_path: String,
@@ -515,10 +515,16 @@ pub async fn sftp_edit_open(
     state: State<'_, AppState>,
     tab_id: String,
     session_id: String,
+    host: String,
     path: String,
 ) -> AppResult<RemoteEditView> {
     let editor = state.with_unlocked(|v| Ok(editor(v)))?;
-    remote_edit::open(&app, tab_id, session_id, path, editor).await
+    let tab = remote_edit::Tab {
+        id: tab_id,
+        session_id,
+        host,
+    };
+    remote_edit::open(&app, tab, path, editor).await
 }
 
 #[tauri::command]

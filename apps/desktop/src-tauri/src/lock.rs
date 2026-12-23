@@ -1,13 +1,13 @@
-use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 use tauri_specta::Event;
 
 use crate::dto::{LockReason, VaultLockedEvent};
 use crate::local::LocalLive;
+use crate::remote_edit::KeptSession;
 use crate::ssh::LiveSession;
 use crate::state::{AppState, state};
 use crate::{prefs, sync};
@@ -81,48 +81,67 @@ async fn close_taken_sessions(
 struct TakenSessions {
     ssh: Vec<(String, Arc<LiveSession>)>,
     local: Vec<(String, Arc<LocalLive>)>,
-    /// Left in the registry for the edits that upload through them.
-    edited: HashSet<String>,
+    /// Left in the registry, where the edits that upload through them find them.
+    kept: Vec<KeptSession>,
 }
 
 fn teardown_state_for_reload(app_state: &AppState) -> TakenSessions {
     app_state.bump_page_epoch();
     app_state.dashboard.unwatch_all();
     app_state.ssh.cancel_prompts();
-    // An edit uploads through the session of its tab, found by id, so those sessions close only
-    // once their edits have ended.
-    let edited = app_state.edits.sessions();
-    let ssh = app_state.ssh.take_all_except(&edited);
+    let kept = app_state.edits.reload();
+    let ssh = app_state
+        .ssh
+        .take_all_except(&app_state.edits.kept_sessions());
     let local = app_state.local.take_all();
     app_state.close_device_tabs();
-    TakenSessions { ssh, local, edited }
+    TakenSessions { ssh, local, kept }
 }
 
 /// The reloaded page knows none of the terminal sessions' ids, and sending to the old page's
 /// channels does not fail, so nothing else would close those sessions. Forwards and the hosts'
 /// shared connections stay: the new page lists them again.
 pub fn teardown_for_reload(app: &AppHandle) {
+    close_for_reload(app, crate::connection::changed);
+}
+
+fn close_for_reload<R: Runtime>(
+    app: &AppHandle<R>,
+    changed: impl Fn(&AppHandle<R>) + Clone + Send + 'static,
+) {
     let Some(app_state) = app.try_state::<AppState>() else {
         return;
     };
-    let TakenSessions { ssh, local, edited } = teardown_state_for_reload(&app_state);
-    if ssh.is_empty() && local.is_empty() && app_state.edits.is_empty() {
-        return;
+    let TakenSessions { ssh, local, kept } = teardown_state_for_reload(&app_state);
+    if !ssh.is_empty() || !local.is_empty() {
+        let (app, changed) = (app.clone(), changed.clone());
+        tauri::async_runtime::spawn(async move {
+            close_taken_sessions(&state(&app), ssh, local).await;
+            changed(&app);
+        });
     }
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let state = state(&app);
-        let edits = async {
-            let needed = state.edits.end_for_reload().await;
-            let sessions = edited
-                .difference(&needed)
-                .filter_map(|id| state.ssh.take(id).map(|live| (id.clone(), live)))
-                .collect();
-            close_taken_sessions(&state, sessions, Vec::new()).await;
+    for KeptSession { id, unneeded } in kept {
+        let Some(live) = app_state.ssh.find(&id) else {
+            continue;
         };
-        futures::join!(close_taken_sessions(&state, ssh, local), edits);
-        crate::connection::changed(&app);
-    });
+        let connection = live.session.clone();
+        let (app, changed) = (app.clone(), changed.clone());
+        tauri::async_runtime::spawn(async move {
+            // Its terminal's output may wait for a page that is gone, which hides a lost connection
+            // from the task that otherwise reports it.
+            tokio::select! {
+                _ = unneeded => {}
+                _ = connection.closed() => {}
+            }
+            let state = state(&app);
+            let Some(live) = state.ssh.take(&id) else {
+                return;
+            };
+            state.edits.session_closed(&id);
+            close_taken_sessions(&state, vec![(id, live)], Vec::new()).await;
+            changed(&app);
+        });
+    }
 }
 
 /// Live SSH sessions stay connected but masked unless the user chose otherwise. Every AI turn and
@@ -205,6 +224,9 @@ pub fn spawn_watchers(app: AppHandle) {
         }
     });
 }
+
+#[cfg(all(test, target_os = "linux"))]
+mod reload_tests;
 
 #[cfg(test)]
 mod tests {

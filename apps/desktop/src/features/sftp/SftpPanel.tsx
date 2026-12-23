@@ -430,7 +430,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
               {
                 label: t("sftp.menu.edit"),
                 icon: "note-pencil",
-                onSelect: () => void editFile(tabId, sessionId, entry.path, entry.name),
+                onSelect: () => void editFile(tabId, sessionId, hostName, entry.path, entry.name),
               },
             ]),
         { label: t("sftp.menu.rename"), icon: "pencil-simple", onSelect: () => setRenaming(entry.path) },
@@ -633,7 +633,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         {!loading && !error && entries.length === 0 && !creating && <div className={s.message}>{t("sftp.empty")}</div>}
       </div>
 
-      <EditList tabId={tabId} />
+      <EditList tabId={tabId} host={hostName} />
       <TransferList sessionId={sessionId} />
 
       {dragging && (

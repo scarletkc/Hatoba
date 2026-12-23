@@ -16,6 +16,7 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
 import { startForwardListeners } from "@/session/forwards";
+import { startSessionListeners } from "@/session/listeners";
 import { CornerCards } from "./CornerCards";
 import { useLaunches } from "./launch";
 import { canGoBack, canGoForward, useHistory } from "./history";
@@ -93,6 +94,8 @@ export function WorkspaceDialogs() {
   const settingsOpen = useApp((st) => st.settingsOpen);
   const settingsWindow = useLazyModule(settings, !locked && settingsOpen);
   const SettingsWindow = settingsWindow.module?.SettingsWindow;
+  // Also behind the lock screen, where quitting asks about the files that a reload left in editing.
+  useEffect(() => startSessionListeners(), []);
   // Closed again, so that the next open tries the code once more.
   useEffect(() => {
     if (!settingsWindow.failed) return;

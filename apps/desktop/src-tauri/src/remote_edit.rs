@@ -11,13 +11,15 @@ use std::time::{Duration, SystemTime};
 
 use hatoba_ssh::{RemoteStat, SftpClient};
 use sha2::{Digest, Sha256};
-use tauri::AppHandle;
+use tauri::{AppHandle, Runtime};
 use tauri_specta::Event;
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, MissedTickBehavior};
 
 use crate::commands::sftp::{client, run_transfer};
-use crate::dto::{RemoteEditEvent, RemoteEditState, RemoteEditView, TransferDirection};
+use crate::dto::{
+    RemoteEditEvent, RemoteEditSession, RemoteEditState, RemoteEditView, TransferDirection,
+};
 use crate::error::{AppError, AppResult, ErrorCode, SshErrorKind};
 use crate::state::{MutexExt, state as app_state};
 
@@ -35,6 +37,28 @@ struct Inner {
     root: Option<PathBuf>,
     edits: HashMap<String, Arc<Edit>>,
     sessions: HashMap<String, String>,
+    /// The sessions of the tabs that a reload closed while an edit still needed them, by tab.
+    kept: HashMap<String, Kept>,
+}
+
+struct Kept {
+    session_id: String,
+    /// Dropped with the last edit of the tab, which ends the wait of whoever closes the session.
+    _needed: oneshot::Sender<()>,
+}
+
+/// A session that a reload keeps open for the edits that upload through it.
+pub struct KeptSession {
+    pub id: String,
+    /// Resolves, with an error, once no edit needs the session.
+    pub unneeded: oneshot::Receiver<()>,
+}
+
+/// The connected tab a file is opened from.
+pub struct Tab {
+    pub id: String,
+    pub session_id: String,
+    pub host: String,
 }
 
 struct Edit {
@@ -70,6 +94,11 @@ enum Command {
     },
     Lock,
     Unlock,
+    /// The window reloaded, which closed the tab. Editing ends as with `Stop`, except that a save
+    /// waiting for the answer asked after an unlock goes on waiting.
+    Reload,
+    /// The session kept for the edit since a reload closed on its own.
+    SessionClosed,
 }
 
 impl Edit {
@@ -176,44 +205,58 @@ impl RemoteEdits {
         self.inner.lock_unpoisoned().edits.is_empty()
     }
 
-    /// The sessions that the edits upload through.
-    pub fn sessions(&self) -> HashSet<String> {
-        self.sessions_except(&HashSet::new())
-    }
-
-    /// `ended` names edits whose workers may not have removed them yet.
-    fn sessions_except(&self, ended: &HashSet<&str>) -> HashSet<String> {
-        let inner = self.inner.lock_unpoisoned();
-        inner
-            .edits
-            .values()
-            .filter(|e| !ended.contains(e.id.as_str()))
-            .filter_map(|e| inner.sessions.get(&e.tab_id).cloned())
-            .collect()
-    }
-
-    /// An edit whose save waits for the answer asked after the unlock is not among them: stopping
-    /// it would upload that save.
-    fn ending_at_reload(&self) -> Vec<Arc<Edit>> {
-        let inner = self.inner.lock_unpoisoned();
-        let ending = inner.edits.values().filter(|e| !e.view().held);
-        ending.cloned().collect()
-    }
-
     /// A reload closes every tab, so each edit uploads its save and ends as it does when its tab
-    /// closes. Returns the sessions of the edits that go on: the reloaded page asks again about a
-    /// conflict or a save that waits for an answer, and that answer uploads through them.
-    pub async fn end_for_reload(&self) -> HashSet<String> {
-        let ending = self.ending_at_reload();
-        let stopped =
-            futures::future::join_all(ending.iter().map(|e| self.stop(&e.id, true))).await;
-        let ended = ending
-            .iter()
-            .zip(&stopped)
-            .filter(|(_, stopped)| matches!(stopped, Ok(true)))
-            .map(|(e, _)| e.id.as_str())
-            .collect();
-        self.sessions_except(&ended)
+    /// closes. One that cannot goes on: the reloaded page asks about it, and the answer uploads
+    /// through the session returned here.
+    pub fn reload(&self) -> Vec<KeptSession> {
+        let mut inner = self.inner.lock_unpoisoned();
+        let Inner {
+            edits,
+            sessions,
+            kept,
+            ..
+        } = &mut *inner;
+        let mut newly = Vec::new();
+        for (tab_id, session_id) in sessions.drain() {
+            if edits.values().any(|e| e.tab_id == tab_id) {
+                let (needed, unneeded) = oneshot::channel();
+                newly.push(KeptSession {
+                    id: session_id.clone(),
+                    unneeded,
+                });
+                kept.insert(
+                    tab_id,
+                    Kept {
+                        session_id,
+                        _needed: needed,
+                    },
+                );
+            }
+        }
+        for edit in edits.values() {
+            let _ = edit.commands.send(Command::Reload);
+        }
+        newly
+    }
+
+    /// Those of earlier reloads too.
+    pub fn kept_sessions(&self) -> HashSet<String> {
+        let inner = self.inner.lock_unpoisoned();
+        inner.kept.values().map(|k| k.session_id.clone()).collect()
+    }
+
+    /// Tells the edits it was kept for, whose question then no longer offers to upload.
+    pub fn session_closed(&self, session_id: &str) {
+        let inner = self.inner.lock_unpoisoned();
+        for edit in inner.edits.values() {
+            if inner
+                .kept
+                .get(&edit.tab_id)
+                .is_some_and(|k| k.session_id == session_id)
+            {
+                let _ = edit.commands.send(Command::SessionClosed);
+            }
+        }
     }
 
     /// Whether the copy holds a save the server does not have, also one the worker has not
@@ -230,7 +273,9 @@ impl RemoteEdits {
     }
 
     fn session_of(&self, tab_id: &str) -> Option<String> {
-        self.inner.lock_unpoisoned().sessions.get(tab_id).cloned()
+        let inner = self.inner.lock_unpoisoned();
+        let kept = inner.kept.get(tab_id).map(|k| &k.session_id);
+        kept.or_else(|| inner.sessions.get(tab_id)).cloned()
     }
 
     fn find(&self, tab_id: &str, remote: &str) -> Option<Arc<Edit>> {
@@ -250,26 +295,59 @@ impl RemoteEdits {
             .ok_or_else(|| AppError::internal("the folder for edited files is not set"))
     }
 
+    /// Returns the edit that holds the file: opened twice at once, the one that finished first.
+    fn add(
+        &self,
+        edit: Arc<Edit>,
+        session_id: String,
+        page_open: impl FnOnce() -> AppResult<()>,
+    ) -> AppResult<Arc<Edit>> {
+        let mut inner = self.inner.lock_unpoisoned();
+        // Under the lock that `reload` takes once the page is gone, so an edit it does not see is
+        // refused here instead of belonging to a tab that no page shows.
+        page_open()?;
+        // Ending the tab's other edits during the download forgot its session.
+        inner
+            .sessions
+            .entry(edit.tab_id.clone())
+            .or_insert(session_id);
+        let opened = inner
+            .edits
+            .values()
+            .find(|e| e.tab_id == edit.tab_id && e.remote == edit.remote)
+            .cloned();
+        Ok(opened.unwrap_or_else(|| {
+            inner.edits.insert(edit.id.clone(), edit.clone());
+            edit
+        }))
+    }
+
     fn remove(&self, edit: &Edit) {
         let mut inner = self.inner.lock_unpoisoned();
         inner.edits.remove(&edit.id);
         if !inner.edits.values().any(|e| e.tab_id == edit.tab_id) {
             inner.sessions.remove(&edit.tab_id);
+            inner.kept.remove(&edit.tab_id);
         }
     }
 }
 
 /// Opens `path` of the tab's session in the editor, downloading it first unless the tab already
 /// edits it. A symlink is resolved, so the file it points to is written back.
-pub async fn open(
-    app: &AppHandle,
-    tab_id: String,
-    session_id: String,
+pub async fn open<R: Runtime>(
+    app: &AppHandle<R>,
+    tab: Tab,
     path: String,
     editor: Option<String>,
 ) -> AppResult<RemoteEditView> {
     let state = app_state(app);
+    let epoch = state.page_epoch();
     let edits = &state.edits;
+    let Tab {
+        id: tab_id,
+        session_id,
+        host,
+    } = tab;
     let sftp = client(&state, &session_id).await?;
     edits.set_session(&tab_id, Some(session_id.clone()));
     let remote = sftp.resolve(&path).await?;
@@ -339,6 +417,8 @@ pub async fn open(
     let view = RemoteEditView {
         edit_id: id.clone(),
         tab_id: tab_id.clone(),
+        host,
+        session: RemoteEditSession::Tab,
         name,
         remote_path: remote.clone(),
         state: RemoteEditState::Saved,
@@ -346,7 +426,7 @@ pub async fn open(
         held: false,
     };
     let edit = Arc::new(Edit {
-        id: id.clone(),
+        id,
         tab_id,
         remote,
         opened: path,
@@ -355,26 +435,10 @@ pub async fn open(
         commands,
         view: Mutex::new(view.clone()),
     });
-    let opened = {
-        let mut inner = edits.inner.lock_unpoisoned();
-        // Ending the tab's other edits during the download forgot its session.
-        inner
-            .sessions
-            .entry(edit.tab_id.clone())
-            .or_insert(session_id);
-        // Opened twice at once: the edit that finished first is the one.
-        let opened = inner
-            .edits
-            .values()
-            .find(|e| e.tab_id == edit.tab_id && e.remote == edit.remote)
-            .cloned();
-        if opened.is_none() {
-            inner.edits.insert(id, edit.clone());
-        }
-        opened
-    };
-    if let Some(opened) = opened {
+    let opened = edits.add(edit.clone(), session_id, || state.check_page_epoch(epoch));
+    if !matches!(&opened, Ok(opened) if Arc::ptr_eq(opened, &edit)) {
         let _ = tokio::fs::remove_dir_all(&edit.dir).await;
+        let opened = opened?;
         open_editor(opened.copy.clone(), editor).await?;
         return Ok(opened.view());
     }
@@ -388,6 +452,7 @@ pub async fn open(
         state: RemoteEditState::Saved,
         error: None,
         finishing: false,
+        left: false,
         locked: false,
         held: false,
         partial: false,
@@ -483,8 +548,8 @@ enum Flow {
     End,
 }
 
-struct Worker {
-    app: AppHandle,
+struct Worker<R: Runtime> {
+    app: AppHandle<R>,
     edit: Arc<Edit>,
     stat: RemoteStat,
     synced: [u8; 32],
@@ -492,7 +557,10 @@ struct Worker {
     changed_at: Option<Instant>,
     state: RemoteEditState,
     error: Option<String>,
+    /// Editing ends once the server has the last save.
     finishing: bool,
+    /// A reload closed the tab.
+    left: bool,
     locked: bool,
     held: bool,
     /// A failed upload left the server's file partly written in place: the next one writes it
@@ -500,7 +568,7 @@ struct Worker {
     partial: bool,
 }
 
-impl Worker {
+impl<R: Runtime> Worker<R> {
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>) {
         self.publish();
         let mut tick = tokio::time::interval(POLL);
@@ -569,17 +637,9 @@ impl Worker {
                 upload: true,
                 reply,
             } => {
-                self.finishing = true;
                 self.held = false;
-                // A copy that cannot be read now (an editor replacing it) is kept, as changed.
-                let flow = match self.changed().await {
-                    Some(false) => Flow::End,
-                    _ => self.upload(false).await.0,
-                };
+                let flow = self.finish().await;
                 let _ = reply.send(matches!(flow, Flow::End));
-                if matches!(flow, Flow::Go) {
-                    self.publish();
-                }
                 flow
             }
             Command::Changed { reply } => {
@@ -592,15 +652,44 @@ impl Worker {
             }
             Command::Unlock => {
                 self.locked = false;
+                if self.changed().await == Some(false) {
+                    return self.settled();
+                }
                 // Also a save made while locked, which nothing checked: the user may not have
                 // made it.
-                if self.changed().await != Some(false) {
-                    self.held = true;
-                    self.publish();
-                }
+                self.held = true;
+                self.publish();
+                Flow::Go
+            }
+            Command::Reload => {
+                self.left = true;
+                self.finish().await
+            }
+            Command::SessionClosed => {
+                self.publish();
                 Flow::Go
             }
         }
+    }
+
+    async fn finish(&mut self) -> Flow {
+        self.finishing = true;
+        // A copy that cannot be read now (an editor replacing it) is kept, as changed.
+        let flow = match self.changed().await {
+            Some(false) => Flow::End,
+            // Held, its save waits for the answer; locked, the unlock's command asks first.
+            _ if self.held || self.locked => Flow::Go,
+            _ => self.upload(false).await.0,
+        };
+        if matches!(flow, Flow::Go) {
+            self.publish();
+        }
+        flow
+    }
+
+    /// What follows when the server has the copy's content without an upload.
+    fn settled(&self) -> Flow {
+        if self.finishing { Flow::End } else { Flow::Go }
     }
 
     async fn poll(&mut self) -> Flow {
@@ -626,7 +715,7 @@ impl Worker {
                 ) {
                     self.set(RemoteEditState::Saved, None);
                 }
-                Flow::Go
+                self.settled()
             }
             None => Flow::Go,
         }
@@ -833,12 +922,24 @@ impl Worker {
         self.publish();
     }
 
+    fn session(&self) -> RemoteEditSession {
+        if !self.left {
+            return RemoteEditSession::Tab;
+        }
+        match app_state(&self.app).edits.session_of(&self.edit.tab_id) {
+            Some(id) if !self.disconnected(&id) => RemoteEditSession::Kept,
+            _ => RemoteEditSession::Lost,
+        }
+    }
+
     fn publish(&self) {
+        let session = self.session();
         let view = {
             let mut view = self.edit.view.lock_unpoisoned();
             view.state = self.state;
             view.error = self.error.clone();
             view.held = self.held;
+            view.session = session;
             view.clone()
         };
         let _ = RemoteEditEvent {
@@ -874,6 +975,8 @@ mod tests {
             view: Mutex::new(RemoteEditView {
                 edit_id: id.to_owned(),
                 tab_id: tab_id.to_owned(),
+                host: "web-01".to_owned(),
+                session: RemoteEditSession::Tab,
                 name: id.to_owned(),
                 remote_path: format!("/srv/{id}"),
                 state: RemoteEditState::Saved,
@@ -883,48 +986,53 @@ mod tests {
         })
     }
 
-    fn open_edits() -> RemoteEdits {
+    #[test]
+    fn a_file_that_finishes_opening_after_the_reload_is_not_edited() {
         let edits = RemoteEdits::default();
-        {
-            let mut inner = edits.inner.lock_unpoisoned();
-            for (id, tab) in [("e1", "t1"), ("e2", "t1"), ("e3", "t3"), ("held", "t4")] {
-                inner.edits.insert(id.to_owned(), edit(id, tab));
-            }
-            inner.edits["held"].view.lock_unpoisoned().held = true;
-            for (tab, session) in [("t1", "s1"), ("t2", "s2"), ("t4", "s4")] {
-                inner.sessions.insert(tab.to_owned(), session.to_owned());
-            }
+        let gone = || Err(AppError::new(ErrorCode::Cancelled, "window reloaded"));
+        assert!(edits.add(edit("e1", "t1"), "s1".into(), gone).is_err());
+        assert!(edits.is_empty() && edits.reload().is_empty());
+    }
+
+    #[test]
+    fn a_file_opened_twice_at_once_is_edited_once() {
+        let edits = RemoteEdits::default();
+        let first = edit("e1", "t1");
+        let mut again = edit("e2", "t1");
+        Arc::get_mut(&mut again).unwrap().remote = first.remote.clone();
+        for opened in [first.clone(), again] {
+            let held = edits.add(opened, "s1".into(), || Ok(())).unwrap();
+            assert!(Arc::ptr_eq(&held, &first));
         }
-        edits
-    }
-
-    fn sessions(ids: &[&str]) -> HashSet<String> {
-        ids.iter().map(|&id| id.to_owned()).collect()
+        assert_eq!(edits.list().len(), 1);
     }
 
     #[test]
-    fn a_reload_does_not_end_an_edit_whose_save_waits_for_an_answer() {
-        let mut ending: Vec<String> = open_edits()
-            .ending_at_reload()
-            .iter()
-            .map(|e| e.id.clone())
-            .collect();
-        ending.sort();
-        assert_eq!(ending, ["e1", "e2", "e3"]);
-    }
+    fn a_reload_keeps_the_sessions_of_tabs_with_edits_until_the_last_one_ends() {
+        let edits = RemoteEdits::default();
+        for (id, tab, session) in [("e1", "t1", "s1"), ("e2", "t1", "s1"), ("e3", "t2", "s2")] {
+            edits.add(edit(id, tab), session.into(), || Ok(())).unwrap();
+        }
+        edits.set_session("without edits", Some("s3".into()));
 
-    #[test]
-    fn a_session_is_needed_until_every_edit_of_its_tab_has_ended() {
-        let edits = open_edits();
-        assert_eq!(edits.sessions(), sessions(&["s1", "s4"]));
+        let mut kept = edits.reload();
+        kept.sort_by(|a, b| a.id.cmp(&b.id));
+        assert_eq!(kept.len(), 2);
         assert_eq!(
-            edits.sessions_except(&HashSet::from(["e1"])),
-            sessions(&["s1", "s4"])
+            edits.kept_sessions(),
+            HashSet::from(["s1".into(), "s2".into()])
         );
-        assert_eq!(
-            edits.sessions_except(&HashSet::from(["e1", "e2", "e3"])),
-            sessions(&["s4"])
-        );
+        // The first reload already waits for them.
+        assert!(edits.reload().is_empty());
+
+        let needed = |kept: &mut KeptSession| {
+            kept.unneeded.try_recv() == Err(oneshot::error::TryRecvError::Empty)
+        };
+        edits.remove(&edit("e1", "t1"));
+        assert!(needed(&mut kept[0]) && needed(&mut kept[1]));
+        edits.remove(&edit("e2", "t1"));
+        assert!(!needed(&mut kept[0]) && needed(&mut kept[1]));
+        assert_eq!(edits.kept_sessions(), HashSet::from(["s2".into()]));
     }
 
     #[test]

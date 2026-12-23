@@ -261,6 +261,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | Their last saves haven’t uploaded to {host} yet. Discarding also deletes the temporary local copies, so the changes are lost. | 最近一次保存还没有上传到 {host}。放弃修改后，本地的临时副本也会删除，这些修改会丢失。 |
 | Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. Discarding also deletes the temporary local copies, so the changes are lost. | 最近一次保存还没有上传到 {host}，而这个会话已断开连接，重新连接后才能上传。放弃修改后，本地的临时副本也会删除，这些修改会丢失。 |
 | Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either. | 最近一次保存还没有上传。Hatoba 锁定期间不会上传。放弃修改后，本地也不会保留。 |
+| Can’t upload the changes to “{name}” | 无法上传对“{name}”的修改 |
+| The session with {host} has ended. To keep the changes, open the files in the editor and save them somewhere else. Discarding deletes the temporary local copies, so the changes are lost. | {host} 的会话已结束。要保留修改，可以在编辑器中打开文件，另存到别处。放弃修改后，本地的临时副本会删除，这些修改会丢失。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 无法在编辑器中打开“{name}”。可以在设置 → 终端中选择编辑器。 |
 | {n} files didn’t upload. | {n} 个文件没有上传。 |
 
