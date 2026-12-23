@@ -1,7 +1,8 @@
 //! Plain text from HTML without a DOM: search snippets, and the fallback for pages whose nesting
 //! is too deep to convert to Markdown safely. Linear time, no recursion.
 
-const SKIPPED: &[&str] = &["script", "style", "noscript", "template", "svg", "head"];
+/// With all that a `<head>` shows, but not the `<head>` itself: a page may leave out its end tag.
+const SKIPPED: &[&str] = &["script", "style", "noscript", "template", "svg", "title"];
 const BLOCKS: &[&str] = &[
     "address",
     "article",
@@ -180,5 +181,9 @@ mod tests {
         assert_eq!(document_text(html), "Title\nOne bold &more\na\nb\n1 < 2");
         assert_eq!(plain_text("Use <strong>x</strong>\n now"), "Use x now");
         assert_eq!(document_text("<div><script>never closed"), "");
+        assert_eq!(
+            document_text("<head><title>T</title><body><header>Top</header>Text"),
+            "Top\nText"
+        );
     }
 }

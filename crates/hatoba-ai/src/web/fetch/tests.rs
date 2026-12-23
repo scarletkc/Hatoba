@@ -919,7 +919,7 @@ fn tables_become_markdown() {
     assert_eq!(
         convert_html(html, &url, true).markdown,
         "Ports\n\n| Service | Port | Note |\n| --- | --- | --- |\n| ssh | 22 | a\\|b   two |\n\
-         | http | 80 |\n| other | in |\n\nno\n\nheader"
+         | http | 80 |\n| other |  | in |\n\nno\n\nheader"
     );
 }
 
@@ -941,6 +941,36 @@ fn a_table_that_names_its_rows_keeps_every_cell() {
         ),
         "| Memory | Disk |\n| --- | --- |\n| GB | TB |\n| 16 | 2 |"
     );
+}
+
+#[test]
+fn the_cells_next_to_merged_ones_keep_their_columns() {
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = |html: &str| convert_html(html, &url, true).markdown;
+    assert_eq!(
+        markdown(
+            "<table><thead><tr><th rowspan=2>OS<th colspan=2>Port<th rowspan=2>Note\
+             <tr><th>in<th>out</thead>\
+             <tr><td rowspan=2>Linux<td>22<td>80<td rowspan=2>both\
+             <tr><td>2222<td>8080<tr><td>macOS<td>22<td>443<td>new</table>"
+        ),
+        "| OS | Port |  | Note |\n| --- | --- | --- | --- |\n|  | in | out |\n\
+         | Linux | 22 | 80 | both |\n|  | 2222 | 8080 |\n| macOS | 22 | 443 | new |"
+    );
+    assert_eq!(
+        markdown("<table><tr><th>a<th>b<tr><td rowspan=0>1<td>2<tr><td>3<tr><td>4</table>"),
+        "| a | b |\n| --- | --- |\n| 1 | 2 |\n|  | 3 |\n|  | 4 |"
+    );
+}
+
+#[test]
+fn merged_cells_do_not_multiply() {
+    let wide = "<td rowspan=0 colspan=99999>x".repeat(1_000);
+    let html = format!("<table><tr><th>a<tr>{wide}{}", "<tr><td>y".repeat(5_000));
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = convert_html(&html, &url, true).markdown;
+    assert!(markdown.contains("| y |"));
+    assert!(markdown.len() < 2_000_000, "{}", markdown.len());
 }
 
 #[test]
