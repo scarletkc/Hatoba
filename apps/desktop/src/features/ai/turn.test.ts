@@ -87,7 +87,14 @@ describe("reduceTurnEvent", () => {
     expect(s.turn?.live?.thinking).toBe(false);
     expect(s.turn?.retry).toMatchObject(retry);
     expect(s.turn?.retry?.until).toBeGreaterThan(Date.now());
-    expect(run([{ kind: "request_started" }], s).turn?.retry).toBeNull();
+    const arrived: AiTurnEvent[] = [
+      { kind: "request_started" },
+      { kind: "thinking" },
+      { kind: "text", delta: "The" },
+      { kind: "entry", entry: assistant },
+      { kind: "done", finish: "tool_calls" },
+    ];
+    for (const ev of arrived) expect(run([ev], s).turn?.retry, ev.kind).toBeNull();
   });
 
   it("drops the part of a reply that a retry asks for again", () => {

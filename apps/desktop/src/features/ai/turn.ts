@@ -121,7 +121,10 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
       return { ...s, turn: { ...turn, live: turn.live && emptyLive(), retry: retryWait(ev.retry) } };
     case "thinking":
       if (!turn) return s;
-      return { ...s, turn: { ...turn, phase: "streaming", live: { ...(turn.live ?? emptyLive()), thinking: true } } };
+      return {
+        ...s,
+        turn: { ...turn, phase: "streaming", live: { ...(turn.live ?? emptyLive()), thinking: true }, retry: null },
+      };
     case "text":
     case "reasoning":
     case "tool_call":
@@ -139,17 +142,20 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
                   ...live,
                   usage: { input_tokens: ev.input_tokens, output_tokens: ev.output_tokens, estimated: ev.estimated },
                 };
-      return { ...s, turn: { ...turn, phase: "streaming", live: next } };
+      return { ...s, turn: { ...turn, phase: "streaming", live: next, retry: null } };
     }
     case "entry": {
-      const entries = upsertEntry(s.entries, ev.entry);
-      if (ev.entry.role === "summary") return { ...s, entries, contextStart: ev.entry.entry_id };
-      if (!turn || ev.entry.role !== "assistant") return { ...s, entries };
-      return { ...s, entries, turn: { ...turn, live: null } };
+      const next = { ...s, entries: upsertEntry(s.entries, ev.entry), turn: turn && { ...turn, retry: null } };
+      if (ev.entry.role === "summary") return { ...next, contextStart: ev.entry.entry_id };
+      if (!next.turn || ev.entry.role !== "assistant") return next;
+      return { ...next, turn: { ...next.turn, live: null } };
     }
     case "done":
       if (!turn) return s;
-      return { ...s, turn: { ...turn, live: null, phase: ev.finish === "tool_calls" ? "tools" : turn.phase } };
+      return {
+        ...s,
+        turn: { ...turn, live: null, retry: null, phase: ev.finish === "tool_calls" ? "tools" : turn.phase },
+      };
     case "removed":
       return { ...s, entries: entriesBefore(s.entries, ev.entry_id) };
     case "effort_ignored":

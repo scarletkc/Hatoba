@@ -51,8 +51,9 @@ pub enum Output {
 }
 
 /// The client and the provider a request goes to, asked for before each attempt: a wait can be
-/// long, and its cause a setting the user corrects meanwhile.
-pub type Route<'a> = dyn Fn() -> (reqwest::Client, ProviderConfig) + Send + Sync + 'a;
+/// long, and its cause a setting the user corrects meanwhile. An error ends the request.
+pub type Route<'a> =
+    dyn Fn() -> Result<(reqwest::Client, ProviderConfig), AiError> + Send + Sync + 'a;
 
 /// [`stream_chat`](super::stream_chat) that sends a request that failed for a passing reason
 /// again, after a [`StreamEvent::Retrying`] and the wait it names. `cancel` ends the wait at once.
@@ -74,7 +75,12 @@ pub async fn stream_chat_retrying<E: Borrow<AiEntry>>(
             };
             on_event(event);
         };
-        let (http, provider) = route();
+        let (http, provider) = match route() {
+            Ok(to) => to,
+            // The lock, which stops every request, hides the provider too.
+            Err(_) if cancel.is_cancelled() => return Err(AiError::Cancelled.into()),
+            Err(error) => return Err(error.into()),
+        };
         let failure = match stream_once(&http, &provider, req, 0, cancel, &mut forward).await {
             Ok(entry) => return Ok(entry),
             Err(failure) => failure,

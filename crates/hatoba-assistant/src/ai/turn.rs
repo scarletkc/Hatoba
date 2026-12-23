@@ -809,6 +809,10 @@ impl AiManager {
             let wants_results = finish == Finish::ToolCalls && !response.tool_calls.is_empty();
             // Neither text nor calls, such as a reply of reasoning only: no answer.
             let empty = response.text.trim().is_empty() && response.tool_calls.is_empty();
+            // The part a retry asked for again stays: no answer is nothing to put in its place.
+            if empty && turn.shows_cut_off() {
+                return AiTurnEndReason::Empty;
+            }
             let response = AssistantEntry {
                 mcp_servers,
                 ..response

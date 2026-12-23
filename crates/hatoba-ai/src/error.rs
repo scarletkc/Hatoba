@@ -33,6 +33,10 @@ pub enum AiError {
     UnsupportedContentType(String),
     #[error("{0}")]
     SignIn(String),
+    /// A request made for a provider or a model that the settings no longer have, or have with
+    /// another protocol.
+    #[error("{0}")]
+    Outdated(String),
     #[error("cancelled")]
     Cancelled,
 }

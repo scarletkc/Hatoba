@@ -27,6 +27,30 @@ fn broken_off(text: &str) -> ResponseTemplate {
     raw_sse(format!("data: {}\n\n", text_delta(text)))
 }
 
+/// Makes the turn read what its conversation's entries gained since, which is nothing.
+fn change_elsewhere(f: &Fixture) {
+    let mut v = lock(&f.vault);
+    let other = Item::AiConversation(AiConversation::default());
+    let other = v.put(None, other).unwrap();
+    append(&mut v, &other, &AiEntry::user(1, "hi")).unwrap();
+}
+
+/// A conversation whose only reply broke off.
+fn cut_off_conversation(f: &Fixture) -> String {
+    let mut v = lock(&f.vault);
+    let conv = v
+        .put(None, Item::AiConversation(AiConversation::default()))
+        .unwrap();
+    append(&mut v, &conv, &AiEntry::user(1, "check the disk")).unwrap();
+    let cut_off = AssistantEntry {
+        text: "The disk is 4".into(),
+        interrupted: true,
+        ..AssistantEntry::default()
+    };
+    append(&mut v, &conv, &AiEntry::assistant(2, cut_off)).unwrap();
+    conv
+}
+
 impl Sink {
     async fn retrying(&self) {
         let retrying = AiTurnEvent::Retrying {
@@ -176,13 +200,7 @@ async fn a_retry_that_gets_nothing_keeps_the_part_that_was_there() {
 
     let sink = f.retry(&conv, f.context()).unwrap();
     sink.retrying().await;
-    // A change elsewhere has the turn read the conversation's new entries, which are none.
-    {
-        let mut v = lock(&f.vault);
-        let other = AiConversation::default();
-        let other = v.put(None, Item::AiConversation(other)).unwrap();
-        append(&mut v, &other, &AiEntry::user(1, "hi")).unwrap();
-    }
+    change_elsewhere(&f);
     let (answered, _) = f.side(&conv, "why?", None).await;
     assert_eq!(answered.unwrap().text, "Side.");
     f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
@@ -230,23 +248,81 @@ async fn a_retry_that_gets_nothing_keeps_the_part_that_was_there() {
 }
 
 #[tokio::test]
+async fn a_retry_that_brings_no_answer_keeps_the_part_that_was_there() {
+    for finish in ["stop", "length"] {
+        let f = Fixture::new(vec![
+            sse(&[
+                json!({"choices": [{"index": 0, "delta": {"reasoning_content": "Hm"}}]}),
+                json!({"choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}),
+                json!({"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 5}}),
+            ]),
+            answer("The disk is 40% full."),
+        ])
+        .await;
+        let conv = cut_off_conversation(&f);
+        let kept = f.stored(&conv);
+        let sink = f.retry(&conv, f.context()).unwrap();
+        assert_eq!(sink.ended().await, AiTurnEndReason::Empty);
+        f.idle(&conv).await;
+        assert_eq!(
+            kinds(&sink.events()),
+            ["request_started", "reasoning", "usage", "turn_ended"]
+        );
+        assert_eq!(f.stored(&conv), kept);
+
+        let sink = f.retry(&conv, f.context()).unwrap();
+        assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+        let entries = f.entries(&conv);
+        assert_eq!(entries.len(), 2);
+        assert!(
+            matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "The disk is 40% full.")
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_change_before_the_first_request_of_a_retry_does_not_bring_the_part_back() {
+    let f = Fixture::new(vec![answer("The disk is 40% full.")]).await;
+    let conv = cut_off_conversation(&f);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    // The turn's task has not run yet.
+    change_elsewhere(&f);
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    let requests = f.requests().await;
+    assert_eq!(requests.len(), 1);
+    assert!(!requests[0].to_string().contains("The disk is 4"));
+}
+
+#[tokio::test]
+async fn the_panel_gets_the_part_back_when_another_device_went_on_after_it() {
+    let (base_url, _) = stalling_server(&[text_delta("It is 40")]).await;
+    let f = Fixture::with_base_url(None, base_url);
+    let conv = cut_off_conversation(&f);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    streamed(&sink, "It is 40").await;
+    append(&mut lock(&f.vault), &conv, &AiEntry::user(3, "in percent")).unwrap();
+    f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
+    assert_eq!(
+        kinds(&sink.events()),
+        [
+            "request_started",
+            "removed",
+            "text",
+            "entry",
+            "entry",
+            "entry",
+            "turn_ended"
+        ]
+    );
+    assert_eq!(sink.entries()[..], f.detail(&conv).entries[1..]);
+}
+
+#[tokio::test]
 async fn a_message_sent_during_a_retry_finds_only_the_newer_part() {
     let (base_url, bodies) = stalling_server(&[text_delta("It is 40")]).await;
     let f = Fixture::with_base_url(None, base_url);
-    let conv = {
-        let mut v = lock(&f.vault);
-        let conv = v
-            .put(None, Item::AiConversation(AiConversation::default()))
-            .unwrap();
-        append(&mut v, &conv, &AiEntry::user(1, "check the disk")).unwrap();
-        let cut_off = AssistantEntry {
-            text: "The disk is 4".into(),
-            interrupted: true,
-            ..AssistantEntry::default()
-        };
-        append(&mut v, &conv, &AiEntry::assistant(2, cut_off)).unwrap();
-        conv
-    };
+    let conv = cut_off_conversation(&f);
     let sink = f.retry(&conv, f.context()).unwrap();
     streamed(&sink, "It is 40").await;
     let (_, sink) = f.send(Some(&conv), "in percent").await;
@@ -309,6 +385,36 @@ async fn a_wait_for_a_connection_ends_with_a_corrected_base_url() {
     f.set_provider(|p| p.base_url = right);
     skip(Duration::from_secs(2)).await;
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+}
+
+#[tokio::test]
+async fn a_wait_ends_once_the_provider_can_no_longer_take_the_request() {
+    type Change = fn(&Fixture);
+    let changes: [(Change, &str); 3] = [
+        (
+            |f| lock(&f.vault).delete(&f.provider_id).unwrap(),
+            "The model's provider no longer exists. Choose another model.",
+        ),
+        (
+            |f| f.set_provider(|p| p.models[0].id = "m2".into()),
+            "The model \"m1\" is not in its provider's model list. Choose another model.",
+        ),
+        (
+            |f| f.set_provider(|p| p.protocol = AiProtocol::Anthropic),
+            "The provider's protocol was changed before the request went through. Try again.",
+        ),
+    ];
+    for (change, message) in changes {
+        let f = Fixture::new(vec![overloaded(), answer("Too late.")]).await;
+        let (started, sink) = f.send(None, "hi").await;
+        sink.retrying().await;
+        change(&f);
+        skip(Duration::from_secs(120)).await;
+        assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+        assert_eq!(sink.errors(), [(None, message.to_owned())]);
+        assert_eq!(f.entries(&started.conversation.id).len(), 1);
+        assert_eq!(f.requests().await.len(), 1);
+    }
 }
 
 #[tokio::test]

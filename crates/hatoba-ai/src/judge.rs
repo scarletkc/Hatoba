@@ -719,7 +719,10 @@ impl JudgeFailure {
             | AiError::Setup(_)
             | AiError::InvalidUrl(_)
             | AiError::Blocked(_) => Self::Unreachable,
-            AiError::Http { .. } | AiError::Config(_) | AiError::SignIn(_) => Self::Refused,
+            AiError::Http { .. }
+            | AiError::Config(_)
+            | AiError::SignIn(_)
+            | AiError::Outdated(_) => Self::Refused,
             AiError::Protocol(_) | AiError::UnsupportedContentType(_) => Self::Malformed,
         }
     }

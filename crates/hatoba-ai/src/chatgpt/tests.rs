@@ -1081,7 +1081,7 @@ async fn a_caller_that_retries_on_its_own_hears_of_a_503_at_once() {
         raw_from: 0,
     };
     let result = stream_chat_retrying(
-        &|| (http_client(), setup.provider()),
+        &|| Ok((http_client(), setup.provider())),
         &request,
         Output::Shown,
         &cancel,

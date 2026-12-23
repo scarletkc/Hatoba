@@ -73,7 +73,7 @@ async fn run_through(
 ) -> Ran {
     let (model, entries) = (ModelSpec::new("m"), [AiEntry::user(1, "hi")]);
     let req = request(&model, &entries, &[]);
-    let route = || (http.clone(), provider.clone());
+    let route = || Ok((http.clone(), provider.clone()));
     let cancel = CancellationToken::new();
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mut events = Vec::new();
@@ -225,7 +225,7 @@ async fn a_stalled_stream_is_sent_again_twice() {
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     let route = || {
         let provider = crate::test_support::provider(Protocol::ChatCompletions, &*base_url, KEY);
-        (http_client(), provider)
+        Ok((http_client(), provider))
     };
     let (model, entries) = (ModelSpec::new("m"), [AiEntry::user(1, "hi")]);
     let req = request(&model, &entries, &[]);
@@ -272,7 +272,7 @@ async fn each_attempt_goes_where_the_settings_say_by_then() {
             // Nothing listens there.
             provider.base_url = "http://127.0.0.1:1".into();
         }
-        (http_client(), provider)
+        Ok((http_client(), provider))
     };
     let (model, entries) = (ModelSpec::new("m"), [AiEntry::user(1, "hi")]);
     let mut waits = Vec::new();
@@ -451,7 +451,7 @@ async fn a_cancel_ends_the_wait_at_once() {
     let stop = cancel.clone();
     let started = Instant::now();
     let result = stream_chat_retrying(
-        &|| (http_client(), provider(&server, Protocol::ChatCompletions)),
+        &|| Ok((http_client(), provider(&server, Protocol::ChatCompletions))),
         &request(&model, &entries, &[]),
         Output::Shown,
         &cancel,

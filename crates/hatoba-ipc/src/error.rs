@@ -341,6 +341,7 @@ impl From<hatoba_ai::AiError> for AppError {
             },
             E::Config(message)
             | E::SignIn(message)
+            | E::Outdated(message)
             | E::Network(message)
             | E::Connect(message)
             | E::Setup(message)

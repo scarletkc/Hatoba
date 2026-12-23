@@ -336,10 +336,18 @@ impl Turn {
         }
     }
 
+    fn shows_cut_off(&self) -> bool {
+        guard(&self.cut_off).as_ref().is_some_and(|c| c.shown)
+    }
+
     /// Deletes the reply that broke off, just before the turn stores what takes its place, and
-    /// returns its id. When another device went on with the conversation meanwhile, it stays.
+    /// returns its id. When another device went on with the conversation meanwhile, it stays, and
+    /// a panel that no longer shows it gets it back with what followed.
     fn replace_cut_off(&self, v: &mut Vault, conversation_id: &str) -> AppResult<Option<String>> {
-        let Some(entry_id) = guard(&self.cut_off).as_ref().map(|c| c.entry_id.clone()) else {
+        let kept = guard(&self.cut_off)
+            .as_ref()
+            .map(|c| (c.entry_id.clone(), c.shown));
+        let Some((entry_id, shown)) = kept else {
             return Ok(None);
         };
         let stored = entries::Entries::load_from(v, conversation_id, &entry_id)?;
@@ -347,6 +355,10 @@ impl Turn {
         if last {
             v.ai_delete_entries_from(conversation_id, &entry_id)?;
             self.hide_cut_off();
+        } else if !shown {
+            for entry in stored.views() {
+                self.emit(AiTurnEvent::Entry { entry });
+            }
         }
         *guard(&self.cut_off) = None;
         Ok(last.then_some(entry_id))
