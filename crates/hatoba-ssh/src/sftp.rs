@@ -909,11 +909,21 @@ async fn replace_in_steps(
     if sftp.rename(part, remote).await.is_ok() {
         return Ok(());
     }
-    if !sftp.try_exists(remote).await.unwrap_or(false) {
-        return sftp
-            .rename(part, remote)
-            .await
-            .map_err(|e| map_err("finalize upload", remote, e));
+    // The entry itself, as a rename replaces a symlink rather than what it points to.
+    match sftp.symlink_metadata(remote).await {
+        Ok(meta) if meta.permissions.unwrap_or(0) & S_IFMT == S_IFDIR => {
+            return Err(SshError::new(
+                SshErrorKind::Sftp,
+                format!("upload {remote}: is a directory"),
+            ));
+        }
+        Ok(_) => {}
+        Err(_) => {
+            return sftp
+                .rename(part, remote)
+                .await
+                .map_err(|e| map_err("finalize upload", remote, e));
+        }
     }
     // A unique name, so a backup left by a concurrent upload never blocks this one.
     let backup = format!("{remote}.{}.hatoba-old", part_token());
@@ -2592,7 +2602,7 @@ mod tests {
             Ok(ok_status(id))
         }
 
-        async fn stat(
+        async fn lstat(
             &mut self,
             id: u32,
             path: String,

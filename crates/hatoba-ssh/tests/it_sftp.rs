@@ -425,6 +425,26 @@ async fn replaces_a_file(server: &SshdServer, sftp: &SftpClient) {
 }
 
 #[tokio::test]
+async fn an_upload_never_replaces_a_folder() {
+    let server = server!();
+    let (_s, sftp) = sftp_for(&server).await;
+    let area = server.area("folder");
+    let logs = area.join("logs");
+    fs::create_dir(&logs).unwrap();
+    fs::write(logs.join("today"), "kept").unwrap();
+    let src = server.area("local").join("logs");
+    fs::write(&src, "a file").unwrap();
+
+    let err = sftp
+        .upload(&src, s(&logs), |_| {}, CancellationToken::new())
+        .await
+        .unwrap_err();
+    assert!(err.message.contains("is a directory"), "{err}");
+    assert_eq!(fs::read_to_string(logs.join("today")).unwrap(), "kept");
+    assert_eq!(names_in(&area), ["logs"]);
+}
+
+#[tokio::test]
 async fn upload_cancel_removes_partial_remote_file() {
     let server = server!();
     let (_s, sftp) = sftp_for(&server).await;
