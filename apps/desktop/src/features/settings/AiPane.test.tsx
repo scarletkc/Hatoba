@@ -287,4 +287,42 @@ describe("AiPane", () => {
     expect(document.body.textContent).toContain(t("aiSettings.mode.hintNoJudge"));
     expect(test()?.disabled).toBe(true);
   });
+
+  // Last, since it deletes the sample providers.
+  it("asks for a provider whose models can chat when the only models judge", async () => {
+    await act(async () => {
+      for (const p of await api.ai_providers_list()) await api.ai_provider_delete(p.id);
+    });
+    render();
+    await until(() => byLabel(t("aiSettings.default.row")));
+    const text = () => document.body.textContent ?? "";
+    const count = (hint: string) => text().split(hint).length - 1;
+    expect(count(t("aiSettings.default.empty"))).toBe(2);
+    expect(text()).not.toContain(t("aiSettings.default.noChatModel"));
+
+    await act(() =>
+      api.ai_provider_save({
+        id: null,
+        name: "TypeSafe",
+        protocol: "system_one",
+        base_url: "https://api.typesafe.ai/v1",
+        api_key: "key",
+        auth_header: "x-api-key",
+        models: [
+          {
+            id: "jev-latest",
+            name: "Jev",
+            context_window: null,
+            max_output_tokens: null,
+            efforts: [],
+            adaptive_thinking: null,
+          },
+        ],
+      }),
+    );
+    act(() => useApp.getState().refreshSynced());
+    await until(() => text().includes(t("aiSettings.default.noChatModel")));
+    expect(text()).toContain(t("aiSettings.judge.rowHint"));
+    expect(text()).not.toContain(t("aiSettings.default.empty"));
+  });
 });

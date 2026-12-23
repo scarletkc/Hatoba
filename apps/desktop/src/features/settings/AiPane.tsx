@@ -221,10 +221,7 @@ export function AiPane() {
           <section className={layoutStyles.section}>
             <div className={layoutStyles.sectionTitle}>{t("aiSettings.default")}</div>
             <Group>
-              <SettingRow
-                label={t("aiSettings.default.row")}
-                hint={modelChoices(providers).length === 0 ? t("aiSettings.default.empty") : undefined}
-              >
+              <SettingRow label={t("aiSettings.default.row")} hint={defaultModelHint(t, providers)}>
                 <ModelSelect
                   choices={modelChoices(providers)}
                   value={data.settings.default_model}
@@ -600,6 +597,12 @@ function JudgeSection({
       <HintText className={s.sectionHint}>{t("aiSettings.judge.hint")}</HintText>
     </section>
   );
+}
+
+function defaultModelHint(t: ReturnType<typeof useT>, providers: AiProviderView[]): string | undefined {
+  if (modelChoices(providers).length > 0) return undefined;
+  // System One models only judge, so a provider can have models and none to start a conversation with.
+  return t(judgeChoices(providers).length > 0 ? "aiSettings.default.noChatModel" : "aiSettings.default.empty");
 }
 
 /**
