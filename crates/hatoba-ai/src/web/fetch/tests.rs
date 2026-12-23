@@ -527,6 +527,40 @@ fn html_that_multiplies_when_parsed_falls_back_to_text() {
 }
 
 #[test]
+fn html_with_many_lines_in_hundreds_of_lists_or_quotes_falls_back_to_text() {
+    let url = Url::parse("https://example.test/").unwrap();
+    for html in [
+        format!("{}{}", "<ul><li>".repeat(300), "a<br>".repeat(1_000)),
+        format!("{}<pre>{}", "<blockquote>".repeat(600), "a\n".repeat(2_000)),
+    ] {
+        assert_eq!(
+            convert_html(&html, &url, true).markdown,
+            document_text(&html)
+        );
+    }
+}
+
+#[test]
+fn nested_lists_and_quotes_become_markdown() {
+    let html = "<ul><li>one<ul><li>two<blockquote>said<blockquote>before</blockquote>\
+                </blockquote></li></ul></li></ul>";
+    let url = Url::parse("https://example.test/").unwrap();
+    assert_eq!(
+        convert_html(html, &url, true).markdown,
+        "*   one\n    *   two\n\n        > said\n        >\n        > > before"
+    );
+
+    let comment = "<li><div><b><a href='/u/1'>Name</a></b></div>\n<div><p>A comment of ordinary \
+                   length, with a sentence or two.</p></div>\n<ul>";
+    let thread = format!("{}{}", comment.repeat(10), "</ul></li>".repeat(10));
+    let page = format!(
+        "<ul>{}</ul>",
+        thread.repeat(MAX_DOWNLOAD_BYTES / thread.len())
+    );
+    assert!(dom_size(&parse_html(&page).unwrap()).is_convertible());
+}
+
+#[test]
 fn a_page_at_the_download_limit_becomes_markdown() {
     let paragraph = "<p>One <b>bold</b> word</p>";
     let html = paragraph.repeat(MAX_DOWNLOAD_BYTES / paragraph.len());
@@ -638,7 +672,8 @@ fn content_types_and_charsets_parse() {
 #[test]
 fn dom_size_is_measured_without_recursion() {
     let tree = parse_html("<html><body><div><p>x</p></div></body></html>").unwrap();
-    assert_eq!(dom_size(&tree), (6, 5));
+    let size = dom_size(&tree);
+    assert_eq!((size.depth, size.elements), (6, 5));
 }
 
 #[test]
