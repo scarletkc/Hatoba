@@ -1,36 +1,17 @@
-import { useEffect, useState } from "react";
 import { Button, HintText, Icon, LinkButton, StatusDot } from "@hatoba/ui";
 import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
+import { useHostProbe } from "@/features/hosts/useHostProbe";
 import { formatDate, formatRelative, useT } from "@/i18n";
-import { api } from "@/ipc/api";
 import type { HostView, KeyView } from "@/ipc/types";
 import { keyAlgoName } from "./keyUtils";
 import s from "./KeysPage.module.css";
 
-function useProbe(hosts: HostView[]): Record<string, boolean> {
-  const enabled = useApp((st) => st.prefs.host_probe);
-  const [state, setState] = useState<Record<string, boolean>>({});
-  const ids = hosts.map((h) => h.id).join(",");
-  useEffect(() => {
-    setState({});
-    if (!enabled || !ids) return;
-    let live = true;
-    api
-      .hosts_probe(ids.split(","))
-      .then((results) => live && setState(Object.fromEntries(results.map((r) => [r.id, r.online]))))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [enabled, ids]);
-  return state;
-}
-
 /** The hosts that use a key or check a known host's key, each opening its editor. */
 export function UsedHosts({ hosts, empty }: { hosts: HostView[]; empty: string }) {
   const t = useT();
-  const probe = useProbe(hosts);
+  const hostProbe = useApp((st) => st.prefs.host_probe);
+  const probe = useHostProbe(hosts, hostProbe);
   const editHost = (hostId: string) =>
     useApp.getState().navigate({ kind: "host-edit", hostId, groupId: null, back: null });
   return (
@@ -49,7 +30,7 @@ export function UsedHosts({ hosts, empty }: { hosts: HostView[]; empty: string }
             aria-label={t("keys.detail.editHost", { name: h.name })}
             onClick={() => editHost(h.id)}
           >
-            <StatusDot size={6} color={h.id in probe ? (probe[h.id] ? "var(--green)" : "var(--red)") : "var(--fg3)"} />
+            <StatusDot size={6} color={probe[h.id] ? "var(--green)" : "var(--fg3)"} />
             <span className={s.hostName}>{h.name}</span>
           </button>
         ))
