@@ -106,6 +106,12 @@ an AUR helper such as yay:
 yay -S hatoba-bin
 ```
 
+On HarmonyOS PCs and tablets, there is
+[OH-Hatoba](https://github.com/TennousuAthena/OH-Hatoba/blob/ohos/main/README.ohos.md),
+a community port that
+[TennousuAthena](https://github.com/TennousuAthena) maintains in a separate
+repository.
+
 If something doesn't work,
 [open an issue](https://github.com/scarletkc/Hatoba/issues). To build Hatoba
 yourself, follow the [development guide](docs/development.md#build).
