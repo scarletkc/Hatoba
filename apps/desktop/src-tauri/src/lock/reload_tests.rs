@@ -365,19 +365,23 @@ async fn an_upload_running_across_the_reload_is_not_shown_as_the_tabs() {
 #[tokio::test]
 async fn an_upload_that_stops_partway_leaves_the_copy_as_the_only_whole_one() {
     let Some(page) = Setup::new() else { return };
-    // Refused the owner of the new file, a save is written into the file itself; emptying that
-    // first is refused too.
+    // Refused a new file beside it or, as root, the owner for that one, a save is written into the
+    // file itself; emptying that first is refused too.
     let config = page.on_server("sshd_config");
     let refuses = config.replace("internal-sftp", "internal-sftp -P fsetstat");
     fs::write(page.remote("sshd_config"), refuses).unwrap();
     page.connect("tab-1").await;
-    let edit = page.edit("tab-1", "nginx.conf").await;
+    let folder = page.remote("etc");
+    fs::create_dir(&folder).unwrap();
+    let edit = page.edit("tab-1", "etc/nginx.conf").await;
     assert!(!page.view(&edit).unwrap().partial);
-    std::os::unix::fs::chown(page.remote("nginx.conf"), Some(1), Some(1)).unwrap();
+    let _ = std::os::unix::fs::chown(page.remote("etc/nginx.conf"), Some(1), Some(1));
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o555)).unwrap();
 
     page.save(&edit, "mine");
     page.until_shown(&edit, |e| e.state == RemoteEditState::Failed)
         .await;
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
 
     assert!(page.view(&edit).unwrap().partial);
     assert!(page.state().edits.discard(&edit).await.is_err());
