@@ -373,6 +373,57 @@ async fn upload_replaces_existing_files_atomically() {
     assert_eq!(fs::read_to_string(&dst).unwrap(), "second, longer version");
 }
 
+/// `internal-sftp` without the `banned` requests, which it then does not offer either.
+async fn sftp_without(banned: &str) -> Option<(SshdServer, SftpClient)> {
+    let command = format!("ForceCommand internal-sftp -P {banned}\n");
+    let server = SshdServer::start_configured(HostKeyType::Ed25519, &command)?;
+    let (_, sftp) = sftp_for(&server).await;
+    Some((server, sftp))
+}
+
+#[tokio::test]
+async fn an_upload_replaces_a_file_in_one_step() {
+    // Moving the old file away, or deleting it, would need one of these.
+    let Some((server, sftp)) = sftp_without("rename,remove").await else {
+        return;
+    };
+    replaces_a_file(&server, &sftp).await;
+}
+
+#[tokio::test]
+async fn an_upload_replaces_a_file_on_a_server_without_posix_rename() {
+    let Some((server, sftp)) = sftp_without("posix-rename").await else {
+        return;
+    };
+    replaces_a_file(&server, &sftp).await;
+}
+
+async fn replaces_a_file(server: &SshdServer, sftp: &SftpClient) {
+    let area = server.area("replace");
+    let remote = area.join("doc.txt");
+    fs::write(&remote, "old").unwrap();
+    let src = server.area("local").join("src");
+    fs::write(&src, "uploaded").unwrap();
+    sftp.upload(&src, s(&remote), |_| {}, CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(fs::read_to_string(&remote).unwrap(), "uploaded");
+
+    let old = sftp.stat(s(&remote)).await.unwrap();
+    sftp.write_back(
+        b"edited".to_vec(),
+        s(&remote),
+        old,
+        &AtomicBool::new(false),
+        |_| {},
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(fs::read_to_string(&remote).unwrap(), "edited");
+    assert_eq!(names_in(&area), ["doc.txt"], "no .part or backup files");
+}
+
 #[tokio::test]
 async fn upload_cancel_removes_partial_remote_file() {
     let server = server!();

@@ -110,10 +110,11 @@ fn sftp_config() -> SftpConfig {
     }
 }
 
-/// russh-sftp starts a request's timeout when it queues the request, not when it sends it, so the
-/// last request of a full window fails unless the whole window crosses the link within the
-/// timeout. While a transfer runs, the timeout grows with the larger of its windows, so the
-/// slowest link a transfer works on is no faster than it was with [`OLD_WINDOW`].
+/// russh-sftp starts a request's timeout when the SSH channel takes the request, and the channel
+/// takes a whole window before any of it is sent. So the last request of a full window fails unless
+/// the whole window crosses the link within the timeout. While a transfer runs, the timeout grows
+/// with the larger of its windows, so the slowest link a transfer works on is no faster than it was
+/// with [`OLD_WINDOW`].
 fn transfer_timeout_secs(config: &SftpConfig) -> u64 {
     let writes = config.max_concurrent_writes as u64 * u64::from(config.max_write_packet_len);
     // Reads ask for up to `max_packet_len` each.
@@ -699,7 +700,7 @@ impl SftpClient {
         result: Result<(), SshError>,
     ) -> Result<(), SshError> {
         match result {
-            Ok(()) => self.replace(part, remote).await,
+            Ok(()) => replace_on(&self.sftp, part, remote, |op, p, e| self.err(op, p, e)).await,
             Err(e) => {
                 let _ = self.sftp.remove_file(part).await;
                 Err(e)
@@ -783,47 +784,6 @@ impl SftpClient {
         tracker.bytes = sent;
         tracker.finish(progress);
         Ok(())
-    }
-
-    /// Moves the finished `.part` file over `remote`, keeping the old file
-    /// until the new one is in place (SFTP v3 rename does not overwrite).
-    async fn replace(&self, part: &str, remote: &str) -> Result<(), SshError> {
-        if self.sftp.rename(part, remote).await.is_ok() {
-            return Ok(());
-        }
-        // A unique name, so a backup left by a concurrent upload never blocks this one.
-        let backup = format!("{remote}.{}.hatoba-old", part_token());
-        let exists = self.sftp.try_exists(remote).await.unwrap_or(false);
-        let result = if exists {
-            match self.sftp.rename(remote, backup.as_str()).await {
-                Ok(()) => match self.sftp.rename(part, remote).await {
-                    Ok(()) => {
-                        let _ = self.sftp.remove_file(backup.as_str()).await;
-                        Ok(())
-                    }
-                    Err(e) => {
-                        // Put the old file back. If another upload has already
-                        // replaced it, the backup is stale and is removed.
-                        if self.sftp.rename(backup.as_str(), remote).await.is_err()
-                            && self.sftp.try_exists(remote).await.unwrap_or(false)
-                        {
-                            let _ = self.sftp.remove_file(backup.as_str()).await;
-                        }
-                        Err(self.err("finalize upload", remote, e))
-                    }
-                },
-                Err(e) => Err(self.err("replace", remote, e)),
-            }
-        } else {
-            self.sftp
-                .rename(part, remote)
-                .await
-                .map_err(|e| self.err("finalize upload", remote, e))
-        };
-        if result.is_err() {
-            let _ = self.sftp.remove_file(part).await;
-        }
-        result
     }
 
     fn io_to_sftp(&self, op: &str, path: &str, e: std::io::Error) -> SshError {
@@ -913,6 +873,68 @@ async fn write_chunks(
         // With the window full, `write` returns only once the oldest write is acknowledged.
         let acknowledged = sent.saturating_sub(WRITE_WINDOW);
         tracker.advance(acknowledged.saturating_sub(tracker.bytes()), progress);
+    }
+}
+
+/// Moves the finished `.part` file over `remote`: in one step on a server that can, as OpenSSH's
+/// does, and otherwise by moving the old file away first.
+async fn replace_on(
+    sftp: &SftpSession,
+    part: &str,
+    remote: &str,
+    map_err: impl Fn(&str, &str, SftpError) -> SshError,
+) -> Result<(), SshError> {
+    let result = match sftp.posix_rename(part, remote).await {
+        Ok(true) => return Ok(()),
+        Ok(false) | Err(SftpError::Status(_)) => {
+            replace_in_steps(sftp, part, remote, &map_err).await
+        }
+        // No answer came. If the connection is going, the old file would be moved away and never
+        // come back.
+        Err(e) => Err(map_err("finalize upload", remote, e)),
+    };
+    if result.is_err() {
+        let _ = sftp.remove_file(part).await;
+    }
+    result
+}
+
+/// Keeps the old file until the new one is in place (SFTP v3 rename does not overwrite).
+async fn replace_in_steps(
+    sftp: &SftpSession,
+    part: &str,
+    remote: &str,
+    map_err: impl Fn(&str, &str, SftpError) -> SshError,
+) -> Result<(), SshError> {
+    if sftp.rename(part, remote).await.is_ok() {
+        return Ok(());
+    }
+    if !sftp.try_exists(remote).await.unwrap_or(false) {
+        return sftp
+            .rename(part, remote)
+            .await
+            .map_err(|e| map_err("finalize upload", remote, e));
+    }
+    // A unique name, so a backup left by a concurrent upload never blocks this one.
+    let backup = format!("{remote}.{}.hatoba-old", part_token());
+    sftp.rename(remote, backup.as_str())
+        .await
+        .map_err(|e| map_err("replace", remote, e))?;
+    match sftp.rename(part, remote).await {
+        Ok(()) => {
+            let _ = sftp.remove_file(backup.as_str()).await;
+            Ok(())
+        }
+        Err(e) => {
+            // Put the old file back. If another upload has already replaced it, the backup is stale
+            // and is removed.
+            if sftp.rename(backup.as_str(), remote).await.is_err()
+                && sftp.try_exists(remote).await.unwrap_or(false)
+            {
+                let _ = sftp.remove_file(backup.as_str()).await;
+            }
+            Err(map_err("finalize upload", remote, e))
+        }
     }
 }
 
@@ -1367,6 +1389,8 @@ fn permissions_string(mode: u32) -> String {
 
 #[cfg(test)]
 mod tests {
+    use russh_sftp::protocol::SftpHandle;
+
     use super::*;
 
     #[test]
@@ -1460,14 +1484,14 @@ mod tests {
         ) -> Result<russh_sftp::protocol::Handle, Self::Error> {
             Ok(russh_sftp::protocol::Handle {
                 id,
-                handle: "h001".to_owned(),
+                handle: "h001".into(),
             })
         }
 
         async fn write(
             &mut self,
             id: u32,
-            _handle: String,
+            _handle: SftpHandle,
             offset: u64,
             data: Vec<u8>,
         ) -> Result<russh_sftp::protocol::Status, Self::Error> {
@@ -1488,7 +1512,7 @@ mod tests {
         async fn close(
             &mut self,
             id: u32,
-            _handle: String,
+            _handle: SftpHandle,
         ) -> Result<russh_sftp::protocol::Status, Self::Error> {
             Ok(ok_status(id))
         }
@@ -1558,7 +1582,7 @@ mod tests {
 
     struct MockFsServer {
         state: Arc<std::sync::Mutex<MockFsState>>,
-        handles: std::collections::HashMap<String, Option<Vec<(String, MockNode)>>>,
+        handles: std::collections::HashMap<SftpHandle, Option<Vec<(String, MockNode)>>>,
         next_handle: u64,
         remove_gate: Option<(
             Arc<std::sync::atomic::AtomicUsize>,
@@ -1638,7 +1662,7 @@ mod tests {
             let children = st.children_of(&path);
             st.open_handles += 1;
             st.peak_open_handles = st.peak_open_handles.max(st.open_handles);
-            let handle = format!("d{}", self.next_handle);
+            let handle = SftpHandle::from(format!("d{}", self.next_handle));
             self.next_handle += 1;
             self.handles.insert(handle.clone(), Some(children));
             Ok(russh_sftp::protocol::Handle { id, handle })
@@ -1647,7 +1671,7 @@ mod tests {
         async fn readdir(
             &mut self,
             id: u32,
-            handle: String,
+            handle: SftpHandle,
         ) -> Result<russh_sftp::protocol::Name, Self::Error> {
             let slot = self.handles.get_mut(&handle).ok_or(StatusCode::Failure)?;
             let Some(children) = slot.take() else {
@@ -1669,7 +1693,7 @@ mod tests {
         async fn close(
             &mut self,
             id: u32,
-            handle: String,
+            handle: SftpHandle,
         ) -> Result<russh_sftp::protocol::Status, Self::Error> {
             if self.handles.remove(&handle).is_some() {
                 let mut st = self.state.lock().unwrap();
@@ -1740,7 +1764,7 @@ mod tests {
         mtime: u32,
         stat_seen: Arc<std::sync::atomic::AtomicBool>,
         release_replies: tokio::sync::watch::Sender<bool>,
-        handles: std::collections::HashMap<String, bool>,
+        handles: std::collections::HashMap<SftpHandle, bool>,
     }
 
     impl russh_sftp::server::Handler for ListServer {
@@ -1795,17 +1819,17 @@ mod tests {
             if self.fail_opendir || path != "/dir" {
                 return Err(StatusCode::NoSuchFile);
             }
-            self.handles.insert("d1".to_owned(), false);
+            self.handles.insert("d1".into(), false);
             Ok(russh_sftp::protocol::Handle {
                 id,
-                handle: "d1".to_owned(),
+                handle: "d1".into(),
             })
         }
 
         async fn readdir(
             &mut self,
             id: u32,
-            handle: String,
+            handle: SftpHandle,
         ) -> Result<russh_sftp::protocol::Name, Self::Error> {
             let done = self.handles.get_mut(&handle).ok_or(StatusCode::Failure)?;
             if *done {
@@ -1840,7 +1864,7 @@ mod tests {
         async fn close(
             &mut self,
             id: u32,
-            handle: String,
+            handle: SftpHandle,
         ) -> Result<russh_sftp::protocol::Status, Self::Error> {
             self.handles.remove(&handle);
             Ok(ok_status(id))
@@ -2457,11 +2481,177 @@ mod tests {
         assert!(err.message.contains("list /dir"), "{err}");
     }
 
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum PosixRename {
+        Missing,
+        Works,
+        Refused,
+        /// Answered after the request has timed out.
+        Late,
+    }
+
+    /// Renames as SFTP v3 does, never over an existing file.
+    #[derive(Clone)]
+    struct RenameServer {
+        posix_rename: PosixRename,
+        files: Arc<std::sync::Mutex<std::collections::BTreeMap<String, &'static str>>>,
+        requests: Arc<std::sync::Mutex<Vec<&'static str>>>,
+    }
+
+    impl RenameServer {
+        fn new(posix_rename: PosixRename) -> Self {
+            let files = [("/doc", "old"), ("/doc.part", "new")];
+            Self {
+                posix_rename,
+                files: Arc::new(std::sync::Mutex::new(
+                    files.map(|(name, text)| (name.to_owned(), text)).into(),
+                )),
+                requests: Arc::default(),
+            }
+        }
+
+        /// Puts `/doc.part` over `/doc` and returns what the server has then.
+        async fn replace(&self) -> (Result<(), SshError>, Vec<(String, &'static str)>) {
+            let (client, server) = tokio::io::duplex(64 * 1024);
+            russh_sftp::server::run(server, self.clone()).await;
+            let sftp = SftpSession::new(client).await.unwrap();
+            let result = replace_on(&sftp, "/doc.part", "/doc", map_sftp_err).await;
+            let files = self.files.lock().unwrap();
+            (
+                result,
+                files.iter().map(|(n, text)| (n.clone(), *text)).collect(),
+            )
+        }
+
+        fn requests(&self) -> Vec<&'static str> {
+            self.requests.lock().unwrap().clone()
+        }
+
+        fn note(&self, request: &'static str) {
+            self.requests.lock().unwrap().push(request);
+        }
+    }
+
+    impl russh_sftp::server::Handler for RenameServer {
+        type Error = StatusCode;
+
+        fn unimplemented(&self) -> Self::Error {
+            StatusCode::OpUnsupported
+        }
+
+        async fn init(
+            &mut self,
+            _version: u32,
+            _extensions: std::collections::HashMap<String, String>,
+        ) -> Result<russh_sftp::protocol::Version, Self::Error> {
+            let mut version = russh_sftp::protocol::Version::new();
+            if self.posix_rename != PosixRename::Missing {
+                version.extensions.insert(
+                    russh_sftp::extensions::POSIX_RENAME.to_owned(),
+                    "1".to_owned(),
+                );
+            }
+            Ok(version)
+        }
+
+        async fn extended(
+            &mut self,
+            id: u32,
+            request: String,
+            data: Vec<u8>,
+        ) -> Result<russh_sftp::protocol::Packet, Self::Error> {
+            assert_eq!(request, russh_sftp::extensions::POSIX_RENAME);
+            self.note("posix-rename");
+            match self.posix_rename {
+                PosixRename::Missing => unreachable!("the server does not offer it"),
+                PosixRename::Refused => return Err(StatusCode::Failure),
+                PosixRename::Late => tokio::time::sleep(Duration::from_secs(15)).await,
+                PosixRename::Works => {}
+            }
+            let paths: russh_sftp::extensions::PosixRenameExtension =
+                russh_sftp::de::from_bytes(&mut data.into()).unwrap();
+            let mut files = self.files.lock().unwrap();
+            let moved = files.remove(&paths.oldpath).ok_or(StatusCode::NoSuchFile)?;
+            files.insert(paths.newpath, moved);
+            Ok(russh_sftp::protocol::Packet::Status(ok_status(id)))
+        }
+
+        async fn rename(
+            &mut self,
+            id: u32,
+            oldpath: String,
+            newpath: String,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            self.note("rename");
+            let mut files = self.files.lock().unwrap();
+            if files.contains_key(&newpath) {
+                return Err(StatusCode::Failure);
+            }
+            let moved = files.remove(&oldpath).ok_or(StatusCode::NoSuchFile)?;
+            files.insert(newpath, moved);
+            Ok(ok_status(id))
+        }
+
+        async fn stat(
+            &mut self,
+            id: u32,
+            path: String,
+        ) -> Result<russh_sftp::protocol::Attrs, Self::Error> {
+            let files = self.files.lock().unwrap();
+            files.get(&path).ok_or(StatusCode::NoSuchFile)?;
+            Ok(russh_sftp::protocol::Attrs {
+                id,
+                attrs: attrs_for(S_IFREG | 0o644),
+            })
+        }
+
+        async fn remove(
+            &mut self,
+            id: u32,
+            filename: String,
+        ) -> Result<russh_sftp::protocol::Status, Self::Error> {
+            let mut files = self.files.lock().unwrap();
+            files.remove(&filename).ok_or(StatusCode::NoSuchFile)?;
+            Ok(ok_status(id))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_is_replaced_in_one_step_where_the_server_can() {
+        let server = RenameServer::new(PosixRename::Works);
+        let (result, files) = server.replace().await;
+        result.unwrap();
+        assert_eq!(files, [("/doc".to_owned(), "new")]);
+        assert_eq!(server.requests(), ["posix-rename"]);
+    }
+
+    #[tokio::test]
+    async fn a_file_is_replaced_in_steps_without_posix_rename_or_when_it_is_refused() {
+        for posix_rename in [PosixRename::Missing, PosixRename::Refused] {
+            let server = RenameServer::new(posix_rename);
+            let (result, files) = server.replace().await;
+            result.unwrap();
+            assert_eq!(files, [("/doc".to_owned(), "new")]);
+            // Refused over the old file, then the old file moves away and the new one into place.
+            assert!(server.requests().ends_with(&["rename"; 3]));
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_file_is_moved_away_while_a_posix_rename_has_no_answer() {
+        let server = RenameServer::new(PosixRename::Late);
+        let (result, files) = server.replace().await;
+        let err = result.unwrap_err();
+        assert!(err.message.contains("timed out"), "{err}");
+        assert_eq!(files, [("/doc".to_owned(), "new")]);
+        assert_eq!(server.requests(), ["posix-rename"]);
+    }
+
     /// Carries client-to-server bytes at `bytes_per_sec` and replies at full speed, like a slow
-    /// uplink. The small buffers keep the queued writes on the client, where russh-sftp's request
-    /// timeout already runs.
+    /// uplink. The client's side takes a whole window at once, as an SSH channel does, and
+    /// russh-sftp's request timeout runs from then on.
     fn limited_pipe(bytes_per_sec: u64) -> (tokio::io::DuplexStream, tokio::io::DuplexStream) {
-        let (client, client_peer) = tokio::io::duplex(16 * 1024);
+        let (client, client_peer) = tokio::io::duplex(WRITE_WINDOW as usize);
         let (server, server_peer) = tokio::io::duplex(16 * 1024);
         let (mut c_rd, mut c_wr) = tokio::io::split(client_peer);
         let (mut s_rd, mut s_wr) = tokio::io::split(server_peer);
@@ -2498,7 +2688,7 @@ mod tests {
     struct UploadServer {
         files: Arc<std::sync::Mutex<std::collections::HashMap<String, Vec<u8>>>>,
         events: Arc<std::sync::Mutex<Vec<(&'static str, String)>>>,
-        handles: std::collections::HashMap<String, String>,
+        handles: std::collections::HashMap<SftpHandle, String>,
     }
 
     impl UploadServer {
@@ -2550,7 +2740,7 @@ mod tests {
             _pflags: OpenFlags,
             _attrs: russh_sftp::protocol::FileAttributes,
         ) -> Result<russh_sftp::protocol::Handle, Self::Error> {
-            let handle = format!("h{id:03}");
+            let handle = SftpHandle::from(format!("h{id:03}"));
             self.events.lock().unwrap().push(("open", filename.clone()));
             self.files
                 .lock()
@@ -2563,7 +2753,7 @@ mod tests {
         async fn write(
             &mut self,
             id: u32,
-            handle: String,
+            handle: SftpHandle,
             offset: u64,
             data: Vec<u8>,
         ) -> Result<russh_sftp::protocol::Status, Self::Error> {
@@ -2582,7 +2772,7 @@ mod tests {
         async fn close(
             &mut self,
             id: u32,
-            handle: String,
+            handle: SftpHandle,
         ) -> Result<russh_sftp::protocol::Status, Self::Error> {
             let name = self.handles.remove(&handle).ok_or(StatusCode::Failure)?;
             self.events.lock().unwrap().push(("close", name));
@@ -2935,7 +3125,7 @@ mod tests {
             async fn readdir(
                 &mut self,
                 id: u32,
-                _handle: String,
+                _handle: SftpHandle,
             ) -> Result<russh_sftp::protocol::Name, Self::Error> {
                 if self.read {
                     return Err(StatusCode::Eof);
@@ -2977,7 +3167,7 @@ mod tests {
             async fn close(
                 &mut self,
                 id: u32,
-                _handle: String,
+                _handle: SftpHandle,
             ) -> Result<russh_sftp::protocol::Status, Self::Error> {
                 Ok(ok_status(id))
             }
