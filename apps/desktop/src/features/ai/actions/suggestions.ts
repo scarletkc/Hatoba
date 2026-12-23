@@ -27,10 +27,13 @@ function current(slot: Slot, s: Suggestion): boolean {
   return s.conversationId === slot.conversationId && s.reply === slot.entries.at(-1)?.entry_id;
 }
 
-/** The user started the next message, or the conversation went on: the suggestion and its request go. */
+/**
+ * The conversation went on, or the user started the next message while the request still runs. One that
+ * arrived stays under what the user types, so it shows again once the input area is empty.
+ */
 export function suggestionOutdated(slot: Slot): boolean {
   const s = slot.suggestion;
-  return !!s && (startedMessage(slot) || !current(slot, s));
+  return !!s && (!current(slot, s) || (s.text === null && startedMessage(slot)));
 }
 
 export function shownSuggestion(slot: Slot): string | null {
@@ -70,7 +73,7 @@ function settle(convId: string, id: number, text: string | null) {
   );
 }
 
-/** Typing, a message or another conversation in the slot discards it, and stops its request. */
+/** Also stops a request still on its way. */
 export function dismissSuggestion(slotId: string) {
   const s = getSlot(slotId).suggestion;
   if (!s) return;
@@ -80,11 +83,4 @@ export function dismissSuggestion(slotId: string) {
 
 export function dismissAllSuggestions() {
   for (const slotId of Object.keys(useAi.getState().slots)) dismissSuggestion(slotId);
-}
-
-/** Returns the text for the input box, once. */
-export function takeSuggestion(slotId: string): string | null {
-  const text = shownSuggestion(getSlot(slotId));
-  if (text) patchSlot(slotId, { suggestion: null });
-  return text;
 }

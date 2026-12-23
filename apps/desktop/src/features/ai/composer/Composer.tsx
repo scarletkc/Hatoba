@@ -23,7 +23,7 @@ import { addPaste, attachFiles, pendingAttachments, removeExtra } from "../actio
 import { discardQueued, editQueued, queueMessage, removeQueuedAttachment } from "../actions/queued";
 import { askSideQuestion } from "../actions/sideQuestions";
 import { newConversation, setSlotEffort, setSlotMode, setSlotModel } from "../actions/slots";
-import { dismissSuggestion, shownSuggestion, suggestionOutdated, takeSuggestion } from "../actions/suggestions";
+import { dismissSuggestion, shownSuggestion, suggestionOutdated } from "../actions/suggestions";
 import { compactConversation, sendMessage, stopTurn } from "../actions/turns";
 import { attachCommand } from "./commandActions";
 import { useCommandMenu } from "./CommandMenu";
@@ -145,8 +145,6 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     el.scrollTop = el.scrollHeight;
   }, [focusTick]);
 
-  // Text or an attachment, typed, pasted or dropped, discards the suggestion, and so does an entry after its
-  // reply, such as one a sync brings.
   useEffect(() => {
     if (slot.dropsSuggestion) dismissSuggestion(slotId);
   }, [slot.dropsSuggestion, slotId]);
@@ -372,8 +370,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
     if ((e.key === "Tab" || e.key === "ArrowRight") && slot.suggestion && noModifier(e)) {
       if (isImeEvent(e)) return;
       e.preventDefault();
-      const text = takeSuggestion(slotId);
-      if (text) setDraft(text, text.length, true);
+      setDraft(slot.suggestion, slot.suggestion.length, true);
       return;
     }
     if (e.key === "ArrowUp" && queued && !slot.draft && noModifier(e)) {
