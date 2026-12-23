@@ -1,6 +1,6 @@
-//! Tables as htmd writes them, less its padding. htmd pads every cell to the widest one of its
-//! column, so one long cell would grow with every row, and the spaces would take up what the model
-//! gets of a page.
+//! Tables as htmd writes them, less its padding, and with every cell. htmd pads each to the widest
+//! one of its column, so one long cell would grow with every row, and the spaces would take up what
+//! the model gets of a page. It also drops the `<th>` that names a row, or the values next to it.
 
 use htmd::Element;
 use htmd::element_handler::{Context, HandlerResult, Handlers};
@@ -14,27 +14,17 @@ pub(super) fn table(handlers: &dyn Handlers, element: &Element) -> Option<Handle
     let children = element.node.children();
     let (mut header, mut rows) = (None, Vec::new());
     for part in children.iter() {
-        let head = part.tag_name() == Some("thead");
-        if head {
-            header = Some(vec![]);
-        }
         for row in part.children().iter().filter(|n| is(n, "tr")) {
-            let mut row_cells = vec![];
-            if head || (header.is_none() && rows.is_empty()) {
-                row_cells = cells(handlers, &row, "th");
+            let row_cells = cells(handlers, &row);
+            if row_cells.is_empty() {
+                continue;
             }
-            let named = !row_cells.is_empty();
-            if !named {
-                row_cells = cells(handlers, &row, "td");
-            }
-            if head || named {
+            // A Markdown table has one header row, and it comes first.
+            let first = header.is_none() && rows.is_empty();
+            if first && (is(&part, "thead") || names_columns(&row)) {
                 header = Some(row_cells);
-            } else if !row_cells.is_empty() {
+            } else {
                 rows.push(row_cells);
-            }
-            // A Markdown table has one header row.
-            if head {
-                break;
             }
         }
     }
@@ -64,18 +54,26 @@ fn is(node: &Node, tag: &str) -> bool {
     node.tag_name() == Some(tag)
 }
 
-fn cells(handlers: &dyn Handlers, row: &Node, tag: &str) -> Vec<String> {
+fn is_cell(node: &Node) -> bool {
+    is(node, "td") || is(node, "th")
+}
+
+/// Not the first cell: that can be an empty corner `<td>` above the row names, or itself name a row
+/// whose values follow.
+fn names_columns(row: &Node) -> bool {
+    let children = row.children();
+    let last = children.iter().rfind(is_cell);
+    last.is_some_and(|n| is(&n, "th"))
+}
+
+fn cells(handlers: &dyn Handlers, row: &Node) -> Vec<String> {
     let write = |cell: Node| {
         let text = handlers.handle(&cell, Context::BLOCK)?.content;
         let text = text.trim_ascii().replace('\n', " ").replace('\r', "");
         Some(text.replace('|', "\\|"))
     };
     let children = row.children();
-    children
-        .iter()
-        .filter(|n| is(n, tag))
-        .filter_map(write)
-        .collect()
+    children.iter().filter(is_cell).filter_map(write).collect()
 }
 
 fn has_header(node: &Node) -> bool {
@@ -85,5 +83,5 @@ fn has_header(node: &Node) -> bool {
 }
 
 fn is_in_cell(node: &Node) -> bool {
-    std::iter::successors(node.parent(), Node::parent).any(|n| is(&n, "td") || is(&n, "th"))
+    std::iter::successors(node.parent(), Node::parent).any(|n| is_cell(&n))
 }

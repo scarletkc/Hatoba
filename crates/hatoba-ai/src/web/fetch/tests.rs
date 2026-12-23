@@ -924,6 +924,26 @@ fn tables_become_markdown() {
 }
 
 #[test]
+fn a_table_that_names_its_rows_keeps_every_cell() {
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = |html: &str| convert_html(html, &url, true).markdown;
+    assert_eq!(
+        markdown("<table><tr><th>Port<td>22<tr><th>User<td>root</table>"),
+        "|  |  |\n| --- | --- |\n| Port | 22 |\n| User | root |"
+    );
+    assert_eq!(
+        markdown("<table><tr><td><th>Mon<th>Tue<tr><th>Open<td>9<td>10</table>"),
+        "|  | Mon | Tue |\n| --- | --- | --- |\n| Open | 9 | 10 |"
+    );
+    assert_eq!(
+        markdown(
+            "<table><thead><tr><th>Memory<th>Disk<tr><th>GB<th>TB</thead><tr><td>16<td>2</table>"
+        ),
+        "| Memory | Disk |\n| --- | --- |\n| GB | TB |\n| 16 | 2 |"
+    );
+}
+
+#[test]
 fn a_long_cell_does_not_widen_every_row() {
     let html = format!(
         "<table><tr><th>{}{}",
