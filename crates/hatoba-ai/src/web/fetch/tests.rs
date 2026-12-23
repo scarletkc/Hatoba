@@ -516,6 +516,25 @@ async fn html_that_takes_too_long_to_convert_falls_back_to_text() {
     assert_eq!(converted.part, PagePart::Whole);
 }
 
+/// Every paragraph reopens each `<b>` before it, which makes a million of them.
+#[test]
+fn html_that_multiplies_when_parsed_falls_back_to_text() {
+    let html: String = (0..1_500).map(|i| format!("<p><b id={i}>x")).collect();
+    let url = Url::parse("https://example.test/").unwrap();
+    let converted = convert_html(&html, &url, true);
+    assert_eq!(converted.markdown, document_text(&html));
+    assert_eq!(converted.part, PagePart::Whole);
+}
+
+#[test]
+fn a_page_at_the_download_limit_becomes_markdown() {
+    let paragraph = "<p>One <b>bold</b> word</p>";
+    let html = paragraph.repeat(MAX_DOWNLOAD_BYTES / paragraph.len());
+    let url = Url::parse("https://example.test/").unwrap();
+    let converted = convert_html(&html, &url, false);
+    assert!(converted.markdown.starts_with("One **bold** word\n\nOne"));
+}
+
 #[tokio::test]
 async fn deeply_nested_html_falls_back_to_text() {
     let server = MockServer::start().await;
@@ -618,7 +637,7 @@ fn content_types_and_charsets_parse() {
 
 #[test]
 fn dom_size_is_measured_without_recursion() {
-    let tree = parse_html("<html><body><div><p>x</p></div></body></html>");
+    let tree = parse_html("<html><body><div><p>x</p></div></body></html>").unwrap();
     assert_eq!(dom_size(&tree), (6, 5));
 }
 
@@ -872,7 +891,9 @@ fn links_keep_their_urls_as_the_page_has_them() {
 <p># not a heading</p>
 <p><img src="https://x.example/i(1).png?a=1&amp;b=2" alt="An [alt] text" title="Img title">
 <img src="https://x.example/i 2.png" alt="spaced"> <img src="data:image/png;base64,AAAA" alt="inline"></p>"##;
-    let markdown = markdown_converter().convert(parse_html(html)).unwrap();
+    let markdown = markdown_converter()
+        .convert(parse_html(html).unwrap())
+        .unwrap();
     assert_eq!(
         markdown,
         r##"## Install [\#](#install)

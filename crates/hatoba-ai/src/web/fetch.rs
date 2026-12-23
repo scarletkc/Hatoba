@@ -11,6 +11,7 @@
 //! which may well be local, and resolve unchecked.
 
 mod extract;
+mod parse;
 
 use std::collections::{HashSet, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
@@ -18,7 +19,7 @@ use std::rc::Rc;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use markup5ever_rcdom::{Node, NodeData};
+use markup5ever_rcdom::{Node, NodeData, RcDom};
 use reqwest::StatusCode;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, LOCATION};
 use serde::{Deserialize, Serialize};
@@ -658,41 +659,31 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
     })
 }
 
-fn parse_html(html: &str) -> Rc<Node> {
-    use html5ever::tendril::TendrilSink;
-    use html5ever::tree_builder::TreeBuilderOpts;
-    use html5ever::{ParseOpts, parse_document};
-
-    let opts = ParseOpts {
-        tree_builder: TreeBuilderOpts {
-            scripting_enabled: true,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    parse_document(markup5ever_rcdom::RcDom::default(), opts)
-        .one(html)
-        .document
+fn parse_html(html: &str) -> Option<Rc<Node>> {
+    parse::parse::<RcDom>(html, true).map(|dom| dom.document)
 }
 
 fn convert_html(html: &str, url: &Url, full_page: bool) -> Converted {
+    let as_text = |title| Converted {
+        markdown: document_text(html),
+        title,
+        part: PagePart::Whole,
+    };
     let converter = markdown_converter();
-    let tree = parse_html(html);
+    let Some(tree) = parse_html(html) else {
+        return as_text(None);
+    };
     let title = page_title(&tree);
     let (depth, elements) = dom_size(&tree);
     if depth > MAX_DOM_DEPTH {
-        return Converted {
-            markdown: document_text(html),
-            title,
-            part: PagePart::Whole,
-        };
+        return as_text(title);
     }
     let base = base_url(&tree, url);
     let main = (!full_page && elements <= extract::MAX_ELEMENTS)
         .then(|| extract::main_content(html, url.as_str()))
         .flatten()
         .and_then(|main| {
-            let main = parse_html(&main);
+            let main = parse_html(&main)?;
             absolute_links(&main, &base);
             converter.convert(&main).ok()
         })

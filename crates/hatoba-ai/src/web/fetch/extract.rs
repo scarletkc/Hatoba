@@ -13,6 +13,8 @@ use std::collections::HashSet;
 use dom_query::{Document, NodeId, NodeRef};
 use dom_smoothie::{Config, Readability};
 
+use super::parse::parse;
+
 pub(super) const MAX_ELEMENTS: usize = 50_000;
 const MARK: &str = "data-hatoba-node";
 /// Class and id parts of navigation-like blocks (Readability's own list, less the words that
@@ -48,7 +50,7 @@ const CONTENT_NAMES: &[&str] = &["article", "body", "column", "content", "main",
 /// The HTML of the main content of `html`, the page at `url`; `None` when the page does not read
 /// as one text (listings, search results, client-rendered shells) or Readability finds none.
 pub(super) fn main_content(html: &str, url: &str) -> Option<String> {
-    let page = Document::from(html);
+    let page = parse_page(html)?;
     let chosen = readability_choice(url, &page)?;
     let keep: HashSet<NodeId> = with_ancestors(chosen.iter().copied())
         .union(&with_ancestors(page.select("pre").nodes().iter().copied()))
@@ -70,6 +72,11 @@ pub(super) fn main_content(html: &str, url: &str) -> Option<String> {
     (!out.is_empty()).then_some(out)
 }
 
+/// With the content of `<noscript>`, where Readability looks for images.
+fn parse_page(html: &str) -> Option<Document> {
+    parse::<Document>(html, false)
+}
+
 fn readability_choice<'a>(url: &str, page: &'a Document) -> Option<Vec<NodeRef<'a>>> {
     // Readability mutates its document, so clone the parsed arena instead of reparsing HTML;
     // node positions match `page` identically.
@@ -88,7 +95,7 @@ fn readability_choice<'a>(url: &str, page: &'a Document) -> Option<Vec<NodeRef<'
     let article = readability.parse().ok()?;
     let elements = page.select("*").nodes().to_vec();
     Some(
-        Document::from(article.content.as_ref())
+        parse_page(&article.content)?
             .select(&format!("[{MARK}]"))
             .nodes()
             .iter()
@@ -358,6 +365,27 @@ mod tests {
             main_content("<html><body><div id=\"app\"></div></body></html>", URL),
             None
         );
+    }
+
+    /// The first parse of the page sees the content of `<noscript>` as one text.
+    #[test]
+    fn noscript_content_that_multiplies_is_not_parsed() {
+        let html: String = (0..1_500).map(|i| format!("<p><b id={i}>x")).collect();
+        assert!(parse_page(&format!("<body><noscript>{html}")).is_none());
+    }
+
+    /// Readability puts a `<b>` that holds paragraphs into a `<p>`, which the first of them ends
+    /// when its result is parsed: from there on, every paragraph reopens each `<b>`.
+    #[test]
+    fn a_page_whose_readability_result_multiplies_has_none() {
+        let open: String = (0..400).map(|i| format!("<b id={i}>")).collect();
+        let html = format!(
+            "<html><body><article><div>{open}{}{}{}</div></article></body></html>",
+            paragraphs("size"),
+            "<p>x</p>".repeat(2_500),
+            "</b>".repeat(400)
+        );
+        assert_eq!(main_content(&html, URL), None);
     }
 
     #[test]
