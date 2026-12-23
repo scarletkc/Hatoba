@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, ErrorText, Icon, Modal, Spinner, TextField } from "@hatoba/ui";
 import { SerialPortField } from "@/features/hosts/SerialPortField";
 import { useT } from "@/i18n";
@@ -7,6 +7,7 @@ import { cx } from "@/lib/cx";
 import { openExternal } from "@/lib/external";
 import { SERIAL_ICON } from "@/lib/OsIcon";
 import { firstLink, messageParts } from "@/session/banner";
+import { startSessionListeners } from "@/session/listeners";
 import {
   answerAuth,
   answerBanner,
@@ -21,6 +22,8 @@ import s from "./SessionDialogs.module.css";
 
 export function SessionDialogs() {
   const item = usePrompts((st) => st.items[0]);
+  // Backend events are wired once, after boot, and stay wired while the vault is locked.
+  useEffect(() => startSessionListeners(), []);
   if (!item) return null;
   switch (item.kind) {
     case "hostkey":

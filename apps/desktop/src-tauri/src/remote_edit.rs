@@ -58,6 +58,7 @@ pub struct KeptSession {
 pub struct Tab {
     pub id: String,
     pub session_id: String,
+    pub host_id: String,
     pub host: String,
 }
 
@@ -234,6 +235,13 @@ impl RemoteEdits {
             }
         }
         for edit in edits.values() {
+            // Before the command, which waits for an upload that is running: the reloaded page
+            // lists the edits first, and shows none as a tab's.
+            let mut view = edit.view.lock_unpoisoned();
+            if view.session == RemoteEditSession::Tab {
+                view.session = RemoteEditSession::Kept;
+            }
+            drop(view);
             let _ = edit.commands.send(Command::Reload);
         }
         newly
@@ -346,6 +354,7 @@ pub async fn open<R: Runtime>(
     let Tab {
         id: tab_id,
         session_id,
+        host_id,
         host,
     } = tab;
     let sftp = client(&state, &session_id).await?;
@@ -417,6 +426,7 @@ pub async fn open<R: Runtime>(
     let view = RemoteEditView {
         edit_id: id.clone(),
         tab_id: tab_id.clone(),
+        host_id,
         host,
         session: RemoteEditSession::Tab,
         name,
@@ -424,6 +434,7 @@ pub async fn open<R: Runtime>(
         state: RemoteEditState::Saved,
         error: None,
         held: false,
+        partial: false,
     };
     let edit = Arc::new(Edit {
         id,
@@ -452,7 +463,6 @@ pub async fn open<R: Runtime>(
         state: RemoteEditState::Saved,
         error: None,
         finishing: false,
-        left: false,
         locked: false,
         held: false,
         partial: false,
@@ -559,8 +569,6 @@ struct Worker<R: Runtime> {
     error: Option<String>,
     /// Editing ends once the server has the last save.
     finishing: bool,
-    /// A reload closed the tab.
-    left: bool,
     locked: bool,
     held: bool,
     /// A failed upload left the server's file partly written in place: the next one writes it
@@ -661,10 +669,7 @@ impl<R: Runtime> Worker<R> {
                 self.publish();
                 Flow::Go
             }
-            Command::Reload => {
-                self.left = true;
-                self.finish().await
-            }
+            Command::Reload => self.finish().await,
             Command::SessionClosed => {
                 self.publish();
                 Flow::Go
@@ -922,10 +927,8 @@ impl<R: Runtime> Worker<R> {
         self.publish();
     }
 
-    fn session(&self) -> RemoteEditSession {
-        if !self.left {
-            return RemoteEditSession::Tab;
-        }
+    /// The session once a reload has closed the tab.
+    fn session_left(&self) -> RemoteEditSession {
         match app_state(&self.app).edits.session_of(&self.edit.tab_id) {
             Some(id) if !self.disconnected(&id) => RemoteEditSession::Kept,
             _ => RemoteEditSession::Lost,
@@ -933,13 +936,17 @@ impl<R: Runtime> Worker<R> {
     }
 
     fn publish(&self) {
-        let session = self.session();
+        let left = self.session_left();
         let view = {
             let mut view = self.edit.view.lock_unpoisoned();
             view.state = self.state;
             view.error = self.error.clone();
             view.held = self.held;
-            view.session = session;
+            view.partial = self.partial;
+            // `reload` marks the view, whatever this worker is busy with.
+            if view.session != RemoteEditSession::Tab {
+                view.session = left;
+            }
             view.clone()
         };
         let _ = RemoteEditEvent {
@@ -975,6 +982,7 @@ mod tests {
             view: Mutex::new(RemoteEditView {
                 edit_id: id.to_owned(),
                 tab_id: tab_id.to_owned(),
+                host_id: "h1".to_owned(),
                 host: "web-01".to_owned(),
                 session: RemoteEditSession::Tab,
                 name: id.to_owned(),
@@ -982,6 +990,7 @@ mod tests {
                 state: RemoteEditState::Saved,
                 error: None,
                 held: false,
+                partial: false,
             }),
         })
     }

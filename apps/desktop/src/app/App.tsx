@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { ConfirmHost, ToastHost, setOverlaysLocked } from "@hatoba/ui";
 import { clearReadouts } from "@/features/dashboard/readings";
+import { EditDialogs } from "@/features/sftp/EditDialogs";
 import { UnlockScreen } from "@/features/unlock/UnlockScreen";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
@@ -41,6 +42,8 @@ export function App() {
   if (phase === "boot") return null;
   const overlays = (
     <>
+      {/* Not with the workspace: quitting waits for its question, whether or not that code has loaded. */}
+      <EditDialogs locked={phase !== "unlocked"} />
       <ConfirmHost />
       <ClosePrompt />
       <ToastHost />

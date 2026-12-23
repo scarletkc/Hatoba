@@ -8,7 +8,6 @@ import { SerialEditPage } from "@/features/hosts/SerialEditPage";
 import { TelnetEditPage } from "@/features/hosts/TelnetEditPage";
 import { HostsPage } from "@/features/hosts/HostsPage";
 import { KeysPage } from "@/features/keys/KeysPage";
-import { EditDialogs } from "@/features/sftp/EditDialogs";
 import { SnippetsPage } from "@/features/snippets/SnippetsPage";
 import { SessionDialogs } from "@/features/terminal/SessionDialogs";
 import { TerminalView } from "@/features/terminal/TerminalView";
@@ -16,7 +15,6 @@ import { useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { lazyModule, useLazyModule, type LazyModule } from "@/lib/lazyModule";
 import { startForwardListeners } from "@/session/forwards";
-import { startSessionListeners } from "@/session/listeners";
 import { CornerCards } from "./CornerCards";
 import { useLaunches } from "./launch";
 import { canGoBack, canGoForward, useHistory } from "./history";
@@ -94,8 +92,6 @@ export function WorkspaceDialogs() {
   const settingsOpen = useApp((st) => st.settingsOpen);
   const settingsWindow = useLazyModule(settings, !locked && settingsOpen);
   const SettingsWindow = settingsWindow.module?.SettingsWindow;
-  // Also behind the lock screen, where quitting asks about the files that a reload left in editing.
-  useEffect(() => startSessionListeners(), []);
   // Closed again, so that the next open tries the code once more.
   useEffect(() => {
     if (!settingsWindow.failed) return;
@@ -108,7 +104,6 @@ export function WorkspaceDialogs() {
         <SettingsWindow onClose={() => useApp.getState().openSettings(false)} />
       )}
       {!locked && <SessionDialogs />}
-      <EditDialogs locked={locked} />
       <UpdateDialog />
       <EditFilesHost />
     </>

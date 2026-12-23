@@ -99,6 +99,7 @@ impl Setup {
         let from = Tab {
             id: tab.to_owned(),
             session_id: session_id(tab),
+            host_id: "h1".to_owned(),
             host: "web-01".to_owned(),
         };
         let path = self.remote(name).to_str().unwrap().to_owned();
@@ -337,4 +338,49 @@ async fn an_edit_says_when_the_session_kept_for_it_has_closed() {
     assert_eq!(fs::read_to_string(&copy).unwrap(), "mine");
     assert!(page.state().edits.stop(&edit, false).await.unwrap());
     until(|| page.state().edits.is_empty() && !copy.exists()).await;
+}
+
+#[tokio::test]
+async fn an_upload_running_across_the_reload_is_not_shown_as_the_tabs() {
+    let Some(page) = Setup::new() else { return };
+    let live = page.connect("tab-1").await;
+    let edit = page.edit("tab-1", "nginx.conf").await;
+    let mine = "mine\n".repeat(4 << 20);
+    page.save(&edit, &mine);
+    page.until_shown(&edit, |e| e.state == RemoteEditState::Uploading)
+        .await;
+
+    page.reload();
+    let mut shown = 0;
+    while let Some(view) = page.view(&edit) {
+        assert_eq!(view.session, RemoteEditSession::Kept);
+        shown += 1;
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    assert!(shown > 0);
+    assert!(page.on_server("nginx.conf") == mine);
+    page.until_closed("tab-1", &live, 1).await;
+}
+
+#[tokio::test]
+async fn an_upload_that_stops_partway_leaves_the_copy_as_the_only_whole_one() {
+    let Some(page) = Setup::new() else { return };
+    // Refused the owner of the new file, a save is written into the file itself; emptying that
+    // first is refused too.
+    let config = page.on_server("sshd_config");
+    let refuses = config.replace("internal-sftp", "internal-sftp -P fsetstat");
+    fs::write(page.remote("sshd_config"), refuses).unwrap();
+    page.connect("tab-1").await;
+    let edit = page.edit("tab-1", "nginx.conf").await;
+    assert!(!page.view(&edit).unwrap().partial);
+    std::os::unix::fs::chown(page.remote("nginx.conf"), Some(1), Some(1)).unwrap();
+
+    page.save(&edit, "mine");
+    page.until_shown(&edit, |e| e.state == RemoteEditState::Failed)
+        .await;
+
+    assert!(page.view(&edit).unwrap().partial);
+    assert!(page.state().edits.discard(&edit).await.is_err());
+    let copy = page.state().edits.reopen_path(&edit).unwrap();
+    assert_eq!(fs::read_to_string(copy).unwrap(), "mine");
 }

@@ -272,7 +272,7 @@ export const commands = {
 	sftpRemove: (sessionId: string, path: string, isDir: boolean) => __TAURI_INVOKE<null>("sftp_remove", { sessionId, path, isDir }),
 	sftpMkdir: (sessionId: string, path: string) => __TAURI_INVOKE<null>("sftp_mkdir", { sessionId, path }),
 	transferCancel: (transferId: string) => __TAURI_INVOKE<void>("transfer_cancel", { transferId }),
-	sftpEditOpen: (tabId: string, sessionId: string, host: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, host, path }),
+	sftpEditOpen: (tabId: string, sessionId: string, hostId: string, host: string, path: string) => __TAURI_INVOKE<RemoteEditView>("sftp_edit_open", { tabId, sessionId, hostId, host, path }),
 	sftpEditReopen: (editId: string) => __TAURI_INVOKE<null>("sftp_edit_reopen", { editId }),
 	/**  The session the tab is connected with, or `None`; saves that waited for it upload. */
 	sftpEditSession: (tabId: string, sessionId: string | null) => __TAURI_INVOKE<void>("sftp_edit_session", { tabId, sessionId }),
@@ -2428,6 +2428,11 @@ export type RemoteEditView = {
 	edit_id: string,
 	/**  The terminal tab it was opened from, whose connection it uploads over. */
 	tab_id: string,
+	/**
+	 *  The saved host's id, or `user@address:port` for a quick connection. A new tab with the same
+	 *  one lists the files that a reload left.
+	 */
+	host_id: string,
 	/**  The host as the tab named it, which outlives the tab. */
 	host: string,
 	session: RemoteEditSession,
@@ -2442,6 +2447,8 @@ export type RemoteEditView = {
 	 *  the user uploads or discards it.
 	 */
 	held: boolean,
+	/**  An upload that failed left the server's file incomplete, so the copy is the only whole one. */
+	partial: boolean,
 };
 
 export type RightClick = "copy_paste" | "menu";

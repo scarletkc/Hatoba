@@ -515,6 +515,7 @@ pub async fn sftp_edit_open(
     state: State<'_, AppState>,
     tab_id: String,
     session_id: String,
+    host_id: String,
     host: String,
     path: String,
 ) -> AppResult<RemoteEditView> {
@@ -522,6 +523,7 @@ pub async fn sftp_edit_open(
     let tab = remote_edit::Tab {
         id: tab_id,
         session_id,
+        host_id,
         host,
     };
     remote_edit::open(&app, tab, path, editor).await

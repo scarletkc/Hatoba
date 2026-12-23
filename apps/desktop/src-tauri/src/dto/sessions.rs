@@ -349,6 +349,9 @@ pub struct RemoteEditView {
     pub edit_id: String,
     /// The terminal tab it was opened from, whose connection it uploads over.
     pub tab_id: String,
+    /// The saved host's id, or `user@address:port` for a quick connection. A new tab with the same
+    /// one lists the files that a reload left.
+    pub host_id: String,
     /// The host as the tab named it, which outlives the tab.
     pub host: String,
     pub session: RemoteEditSession,
@@ -361,6 +364,8 @@ pub struct RemoteEditView {
     /// The vault locked before the last save uploaded: editing ended, and the copy waits until
     /// the user uploads or discards it.
     pub held: bool,
+    /// An upload that failed left the server's file incomplete, so the copy is the only whole one.
+    pub partial: bool,
 }
 
 /// `edit` is `None` once editing has ended and the copy is gone.

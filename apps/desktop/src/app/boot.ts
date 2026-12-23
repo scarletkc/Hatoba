@@ -59,14 +59,7 @@ export async function boot() {
       // A failure shows in its place, with a retry.
       await onboarding.load().catch(() => {});
       useApp.setState({ phase: "onboarding" });
-    } else {
-      useApp.setState({ phase: "locked" });
-      // Files that a reload left in editing hold back quitting, and only the workspace asks about them.
-      void api
-        .sftp_edit_list()
-        .then((edits) => edits.length > 0 && workspace.preload())
-        .catch(() => {});
-    }
+    } else useApp.setState({ phase: "locked" });
   } catch (e) {
     console.error("boot failed", e);
     // The store has the prefs read before the failure, or the defaults when their own read failed.

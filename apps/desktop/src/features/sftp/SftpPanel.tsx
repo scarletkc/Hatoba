@@ -117,12 +117,14 @@ interface Props {
   /** Its edited files outlive a reconnect. */
   tabId: string;
   sessionId: string;
+  /** The saved host's id, or a quick connection's `user@address:port`. */
+  hostId: string;
   hostName: string;
   /** Only the visible tab's panel reacts to native file drops, and only while unlocked. */
   active: boolean;
 }
 
-export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
+export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props) {
   const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
   const directory = useRef<ReturnType<typeof browseDirectory> | null>(null);
@@ -430,7 +432,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
               {
                 label: t("sftp.menu.edit"),
                 icon: "note-pencil",
-                onSelect: () => void editFile(tabId, sessionId, hostName, entry.path, entry.name),
+                onSelect: () => void editFile({ id: tabId, sessionId, hostId, host: hostName }, entry.path, entry.name),
               },
             ]),
         { label: t("sftp.menu.rename"), icon: "pencil-simple", onSelect: () => setRenaming(entry.path) },
@@ -633,7 +635,7 @@ export function SftpPanel({ tabId, sessionId, hostName, active }: Props) {
         {!loading && !error && entries.length === 0 && !creating && <div className={s.message}>{t("sftp.empty")}</div>}
       </div>
 
-      <EditList tabId={tabId} host={hostName} />
+      <EditList tabId={tabId} hostId={hostId} />
       <TransferList sessionId={sessionId} />
 
       {dragging && (

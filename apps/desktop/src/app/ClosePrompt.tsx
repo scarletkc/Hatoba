@@ -5,7 +5,7 @@ import { conversationTitle, useAi } from "@/features/ai/store";
 import { translate, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
-import { askTrayOrQuit, quitAnyway, stopAsking, useQuitAsk } from "@/session/quit";
+import { askTrayOrQuit, quitAnyway, quitHeld, stopAsking, useQuitAsk } from "@/session/quit";
 import { useApp } from "./store";
 import { offerInstall, useUpdateLabel } from "./update";
 
@@ -13,6 +13,7 @@ import { offerInstall, useUpdateLabel } from "./update";
 export function ClosePrompt() {
   const ask = useQuitAsk((st) => st.pending);
   useBackendEvent("window://close-prompt", ({ conversations }) => askTrayOrQuit(conversations));
+  useBackendEvent("app://quit", ({ conversations }) => quitHeld(conversations));
   if (!ask) return null;
   return ask.tray ? <TrayDialog conversations={ask.conversations} /> : <QuitDialog conversations={ask.conversations} />;
 }

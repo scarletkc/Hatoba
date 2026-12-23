@@ -6,10 +6,10 @@ import { cx } from "@/lib/cx";
 import { canUpload, reopenEdit, stopEditing, tabEdits, uploadEdit, useEdits } from "@/session/edits";
 import s from "./EditList.module.css";
 
-export function EditList({ tabId, host }: { tabId: string; host: string }) {
+export function EditList({ tabId, hostId }: { tabId: string; hostId: string }) {
   const t = useT();
   const items = useEdits((st) => st.items);
-  const edits = tabEdits(items, tabId, host);
+  const edits = tabEdits(items, tabId, hostId);
   if (edits.length === 0) return null;
   return (
     <div className={s.section}>
