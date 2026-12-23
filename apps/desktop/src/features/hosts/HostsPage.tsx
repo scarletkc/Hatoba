@@ -71,7 +71,7 @@ import {
   buildTagsMenuEntries,
 } from "./menus";
 import { applyFilter, moveHosts, orderHosts } from "./order";
-import { buildHostIndex, searchHosts } from "./search";
+import { buildHostIndex, searchHosts, targetForms } from "./search";
 import { isListSort, useHostsUi, type HostSort, type ListSort } from "./ui";
 import { useHostProbe } from "./useHostProbe";
 import { useHostsKeyboard } from "./useHostsKeyboard";
@@ -191,7 +191,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     const q = searchText.trim().toLowerCase();
     if (q)
       for (const r of unsavedRecents)
-        if (!(parsed?.ok && sameTarget(r, parsed.target)) && formatTarget(r).toLowerCase().includes(q))
+        if (!(parsed?.ok && sameTarget(r, parsed.target)) && targetForms(r).some((form) => form.includes(q)))
           rows.push({ id: `quick:recent:${formatTarget(r)}`, target: r, recent: r });
     return rows;
   }, [telnetTyped, parsed, exact, unsavedRecents, searchText]);

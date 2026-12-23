@@ -190,6 +190,8 @@ export function HostEditPage({
     };
   };
 
+  const target = { host: form.address.trim(), port: Number(form.port) };
+
   const showErrors = (e: Errors) => {
     setErrors(e);
     setUserTouched(true);
@@ -207,7 +209,7 @@ export function HostEditPage({
     if (Object.values(e).some(Boolean) || envBlocked) return showErrors(e);
     await persist(
       () => api.host_save(toInput()),
-      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors, { host: form.address, port: Number(form.port) }),
+      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors, target),
     );
   };
 
@@ -225,16 +227,10 @@ export function HostEditPage({
         const base = r.host_key_verified ? t("hosts.test.ok") : t("hosts.test.okUnverified");
         show({ state: "ok", text: r.latency_ms !== null ? `${base} · ${r.latency_ms} ms` : base });
       } else {
-        show({
-          state: "error",
-          text: errorMessage(t, r.error ?? appError("ssh", ""), {
-            host: form.address,
-            port: Number(form.port),
-          }),
-        });
+        show({ state: "error", text: errorMessage(t, r.error ?? appError("ssh", ""), target) });
       }
     } catch (err) {
-      show({ state: "error", text: errorMessage(t, err, { host: form.address, port: Number(form.port) }) });
+      show({ state: "error", text: errorMessage(t, err, target) });
     }
   };
 
