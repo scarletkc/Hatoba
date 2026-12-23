@@ -209,6 +209,34 @@ describe("the context menu keys", () => {
     expect(menuItems()).toEqual([expect.arrayContaining([t("sftp.menu.refresh")])]);
   });
 
+  it("open no second menu when a row is clicked before the key is released", async () => {
+    await lists["the SFTP file list"]();
+    act(() => list().focus());
+    key("keydown", { key: "ArrowDown" });
+    key("keydown", { key: "ContextMenu" });
+    escape();
+    const [row] = selected();
+    act(
+      () => void row.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })),
+    );
+    if (key("keyup", { key: "ContextMenu" })) contextMenu(document.activeElement!);
+    expect(menus()).toEqual([]);
+    expect(native).not.toHaveBeenCalled();
+    expect(selected()).toHaveLength(1);
+  });
+
+  it("open the search field's menu after a list's", async () => {
+    await lists["the hosts list"]();
+    act(() => list().focus());
+    key("keydown", { key: "ArrowDown" });
+    presses["the Menu key on Windows"]();
+    await settle();
+    escape();
+    act(() => document.querySelector("input")!.focus());
+    presses["the Menu key on Windows"]();
+    expect(menuItems()).toEqual([expect.arrayContaining([`${t("edit.paste")}Ctrl+V`])]);
+  });
+
   it("open the text field's menu while a file is renamed, and leave the name open", async () => {
     await lists["the SFTP file list"]();
     act(() => list().focus());

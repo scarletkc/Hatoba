@@ -44,16 +44,20 @@ function swallowContextMenu(key: string) {
   const done = () => {
     window.removeEventListener("contextmenu", swallow, true);
     window.removeEventListener("keyup", released, true);
-    window.removeEventListener("pointerdown", done, true);
+    window.removeEventListener("pointerdown", pressed, true);
     window.removeEventListener("blur", done);
   };
   // The event follows the release.
   const released = (e: globalThis.KeyboardEvent) => {
     if (e.key === key) setTimeout(done);
   };
+  // A right-click opens a menu of its own; a left click with the key still held leaves its event to come.
+  const pressed = (e: PointerEvent) => {
+    if (e.button !== 0 || e.ctrlKey || e.pointerType !== "mouse") done();
+  };
   window.addEventListener("contextmenu", swallow, true);
   window.addEventListener("keyup", released, true);
-  // The release was missed, in another window.
-  window.addEventListener("pointerdown", done, true);
+  window.addEventListener("pointerdown", pressed, true);
+  // The release goes to another window.
   window.addEventListener("blur", done);
 }
