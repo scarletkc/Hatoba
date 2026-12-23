@@ -3,5 +3,5 @@ source: crates/hatoba-ai/tests/tools_snapshots.rs
 expression: interrupted_block()
 ---
 <interrupted>
-The user stopped your previous reply before it was finished. It ends where it was cut off; anything you were still writing, tool calls included, was not kept.
+Your previous reply was cut off before it was finished: the user stopped it, or its connection failed. Anything you were still writing, tool calls included, was not kept.
 </interrupted>

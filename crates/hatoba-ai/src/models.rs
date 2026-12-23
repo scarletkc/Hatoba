@@ -234,7 +234,7 @@ async fn list_models_inner(
             .send(cancel, |headers| http.get(url.clone()).headers(headers))
             .await?;
         if !response.status().is_success() {
-            return Err(provider.error(response, cancel).await);
+            return Err(provider.failure(response, cancel).await.error);
         }
         net::read_json(response, cancel).await
     };
@@ -373,7 +373,7 @@ pub(crate) fn classify(err: &AiError, with_model: bool) -> TestOutcome {
     let failure = match err {
         AiError::InvalidUrl(_) => TestFailure::InvalidUrl,
         AiError::Config(_) | AiError::SignIn(_) => TestFailure::Auth,
-        AiError::Network(_) => TestFailure::Network,
+        AiError::Network(_) | AiError::Connect(_) | AiError::Setup(_) => TestFailure::Network,
         AiError::Http {
             status: 401 | 403, ..
         } => TestFailure::Auth,

@@ -34,6 +34,7 @@ import {
   LOCAL_ENTRY,
   newTurn,
   placeUserEntry,
+  retryWait,
   upsertEntry,
 } from "../turn";
 import { extraId } from "./attach";
@@ -351,6 +352,8 @@ export async function stopTurn(slotId: string) {
     }
     const target = slotOf(id);
     if (target) await sendQueued(target);
+  } else if (slot.compacting && id) {
+    await api.ai_stop(id).catch(() => {});
   }
 }
 
@@ -363,10 +366,13 @@ export async function compactConversation(slotId: string, instructions: string |
     toast(t("ai.err.noModel"), "error");
     return false;
   }
-  patchSlot(slotId, { compacting: true });
+  patchSlot(slotId, { compacting: true, compactRetry: null });
   noteChange(slotId);
   try {
-    const entry = await api.ai_compact(id, context, instructions);
+    const entry = await api.ai_compact(id, context, instructions, (retry) => {
+      const target = slotOf(id);
+      if (target && getSlot(target).compacting) patchSlot(target, { compactRetry: retryWait(retry) });
+    });
     // The slot that shows the conversation now: it may have moved meanwhile (Connect to host).
     const target = slotOf(id);
     if (!target) return true;
@@ -380,7 +386,7 @@ export async function compactConversation(slotId: string, instructions: string |
   } catch (e) {
     const target = slotOf(id);
     if (target) patchSlot(target, { compacting: false });
-    toast(aiErrorMessage(e), "error");
+    if (toAppError(e).code !== "cancelled") toast(aiErrorMessage(e), "error");
     return false;
   }
 }

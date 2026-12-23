@@ -80,6 +80,7 @@ export const MessageList = memo(function MessageList({
     reverting,
     loading,
     compacting,
+    compactRetry,
     turn,
     outcome,
     remoteRunning,
@@ -98,6 +99,7 @@ export const MessageList = memo(function MessageList({
         reverting: slot?.reverting ?? false,
         loading: slot?.loading ?? false,
         compacting: slot?.compacting ?? false,
+        compactRetry: slot?.compactRetry ?? null,
         turn: slot?.turn ?? null,
         outcome: slot?.outcome ?? null,
         remoteRunning: slot?.remoteRunning ?? false,
@@ -290,7 +292,9 @@ export const MessageList = memo(function MessageList({
           </Fragment>
         );
       })}
-      {turn && (turn.live || pending) && <LiveMessage slotId={slotId} live={turn.live} pending={pending} host={host} />}
+      {turn && (turn.live || pending) && (
+        <LiveMessage slotId={slotId} live={turn.live} pending={pending} retry={turn.retry} host={host} />
+      )}
       <TurnStatus
         slotId={slotId}
         conversationId={conversationId}
@@ -298,6 +302,7 @@ export const MessageList = memo(function MessageList({
         outcome={outcome}
         remoteRunning={remoteRunning}
         compacting={compacting}
+        compactRetry={compactRetry}
       />
       {effortIgnored && (
         <div role="status">

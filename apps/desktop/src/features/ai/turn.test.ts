@@ -74,14 +74,29 @@ describe("reduceTurnEvent", () => {
     expect(run([{ kind: "request_started" }], s).turn?.live?.thinking).toBe(false);
   });
 
+  it("starts the reply over when its request goes again, until something of it comes", () => {
+    const retry = { cause: "provider", status: 529, wait_ms: 8000, attempt: 2, attempts: 10 } as const;
+    const s = run([{ kind: "request_started" }, { kind: "thinking" }, { kind: "retrying", retry }]);
+    expect(s.turn?.live?.thinking).toBe(false);
+    expect(s.turn?.retry).toMatchObject(retry);
+    expect(s.turn?.retry?.until).toBeGreaterThan(Date.now());
+    expect(run([{ kind: "request_started" }], s).turn?.retry).toBeNull();
+  });
+
+  it("drops the part of a reply that a retry asks for again", () => {
+    const user: AiEntryView = { role: "user", entry_id: "e1", created_at: 0, text: "df?" };
+    const s = run([{ kind: "removed", entry_id: "e2" }], { ...start, entries: [user, assistant] });
+    expect(s.entries).toEqual([user]);
+  });
+
   it("ends with the reason and keeps the provider error for Retry", () => {
     const s = run([
       { kind: "request_started" },
-      { kind: "error", status: 529, message: "Overloaded" },
+      { kind: "error", status: 529, message: "Overloaded", cause: "provider" },
       { kind: "turn_ended", reason: "error" },
     ]);
     expect(s.turn).toBeNull();
-    expect(s.outcome).toEqual({ reason: "error", status: 529, message: "Overloaded" });
+    expect(s.outcome).toEqual({ reason: "error", status: 529, message: "Overloaded", cause: "provider" });
 
     expect(run([{ kind: "turn_ended", reason: "length" }]).outcome).toEqual({ reason: "length" });
     expect(run([{ kind: "turn_ended", reason: "completed" }]).outcome).toBeNull();

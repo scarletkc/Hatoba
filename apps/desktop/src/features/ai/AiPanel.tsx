@@ -96,7 +96,7 @@ export function AiPanel({ slotId, animate = true }: { slotId: string; animate?: 
     if (sideRunning(cur.side)) {
       e.preventDefault();
       stopSideQuestion(slotId);
-    } else if (cur.turn || cur.remoteRunning) {
+    } else if (cur.turn || cur.remoteRunning || cur.compacting) {
       e.preventDefault();
       void stopTurn(slotId);
     }

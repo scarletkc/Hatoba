@@ -280,7 +280,7 @@ describe("leaving a conversation while its turn runs", () => {
     sent[0].emit({ kind: "text", delta: "Checking the upstream" });
     expect(nginxSlot().turn?.live?.text).toBe("Checking the upstream");
     expect(tabActivity(useAi.getState(), TAB)).toBe("running");
-    sent[0].emit({ kind: "error", status: 529, message: "overloaded" });
+    sent[0].emit({ kind: "error", status: 529, message: "overloaded", cause: "provider" });
     sent[0].emit({ kind: "turn_ended", reason: "error" });
     await flush();
     expect(tabActivity(useAi.getState(), TAB)).toBe("idle");
@@ -290,7 +290,7 @@ describe("leaving a conversation while its turn runs", () => {
     await openConversation(OTHER, nginx.id);
     expect(held()).toBe(OTHER);
     expect(useTabs.getState().active).toBe(OTHER);
-    expect(getSlot(OTHER).outcome).toEqual({ reason: "error", status: 529, message: "overloaded" });
+    expect(getSlot(OTHER).outcome).toEqual({ reason: "error", status: 529, message: "overloaded", cause: "provider" });
     expect(useAi.getState().background).toEqual({});
   });
 
@@ -752,7 +752,7 @@ describe("system notifications", () => {
     useAi.setState({ slots: { home: { ...blankSlot("manual"), conversationId: nginx.id, conversation: nginx } } });
     const sent = turns();
     await sendMessage("home", "why 502?");
-    sent[0].emit({ kind: "error", status: 529, message: "overloaded" });
+    sent[0].emit({ kind: "error", status: 529, message: "overloaded", cause: "provider" });
     sent[0].emit({ kind: "turn_ended", reason: "error" });
     await until(() => ipc.notify.mock.calls.length === 1);
     expect(ipc.notify).toHaveBeenCalledWith({

@@ -1,0 +1,330 @@
+use hatoba_ai::test_support::{skip, sse as raw_sse, sse_events};
+use tokio::sync::mpsc;
+
+use super::*;
+use crate::dto::AiRetry;
+use crate::error::AiErrorCause;
+
+fn overloaded() -> ResponseTemplate {
+    ResponseTemplate::new(529)
+        .insert_header("retry-after", "120")
+        .set_body_json(json!({"error": {"message": "Overloaded"}}))
+}
+
+const OVERLOADED: AiRetry = AiRetry {
+    cause: AiErrorCause::Provider,
+    status: Some(529),
+    wait_ms: 120_000,
+    attempt: Some(2),
+    attempts: 10,
+};
+
+/// Streams `text` and breaks off.
+fn broken_off(text: &str) -> ResponseTemplate {
+    raw_sse(format!("data: {}\n\n", text_delta(text)))
+}
+
+impl Sink {
+    async fn retrying(&self) {
+        let retrying = AiTurnEvent::Retrying { retry: OVERLOADED };
+        self.until("retrying", |e| e.contains(&retrying)).await;
+    }
+}
+
+#[tokio::test]
+async fn an_overloaded_provider_is_asked_again_within_the_turn() {
+    let f = Fixture::new(vec![overloaded(), answer("Hello.")]).await;
+    let (started, sink) = f.send(None, "hi").await;
+    let conv = started.conversation.id;
+    sink.retrying().await;
+    assert_eq!(f.manager.unfinished(), [conv.as_str()]);
+    assert_eq!(f.requests().await.len(), 1);
+    skip(Duration::from_secs(120)).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    assert_eq!(
+        kinds(&sink.events()),
+        [
+            "opened",
+            "request_started",
+            "retrying",
+            "text",
+            "usage",
+            "entry",
+            "done",
+            "turn_ended"
+        ]
+    );
+    let entries = f.entries(&conv);
+    assert_eq!(entries.len(), 2);
+    assert!(matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "Hello."));
+}
+
+#[tokio::test]
+async fn a_stop_or_the_lock_ends_the_wait_and_stores_nothing() {
+    for lock_vault in [false, true] {
+        let f = Fixture::new(vec![overloaded(), answer("Too late.")]).await;
+        let (started, sink) = f.send(None, "hi").await;
+        let conv = started.conversation.id;
+        sink.retrying().await;
+        let before = Instant::now();
+        if lock_vault {
+            let mut v = lock(&f.vault);
+            f.manager.stop_all(&mut v);
+            v.lock();
+        } else {
+            f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
+        }
+        assert_eq!(sink.ended().await, AiTurnEndReason::Stopped);
+        assert!(before.elapsed() < Duration::from_secs(60));
+        assert!(!f.manager.is_running(&conv));
+        assert!(sink.errors().is_empty() && sink.entries().is_empty());
+        if lock_vault {
+            lock(&f.vault).unlock(PW).unwrap();
+        }
+        assert_eq!(f.entries(&conv).len(), 1);
+        assert_eq!(f.requests().await.len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn a_reply_that_breaks_off_is_kept_until_a_retry_asks_for_it_again() {
+    let f = Fixture::new(vec![
+        broken_off("The disk is 4"),
+        answer("The disk is 40% full."),
+    ])
+    .await;
+    let (started, sink) = f.send(None, "check the disk").await;
+    let conv = started.conversation.id;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+    assert_eq!(
+        kinds(&sink.events()),
+        [
+            "opened",
+            "request_started",
+            "text",
+            "entry",
+            "error",
+            "turn_ended"
+        ]
+    );
+    assert!(matches!(
+        &sink.events()[4],
+        AiTurnEvent::Error {
+            status: None,
+            cause: AiErrorCause::Network,
+            ..
+        }
+    ));
+    let entries = f.entries(&conv);
+    assert_eq!(entries.len(), 2);
+    assert!(
+        matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "The disk is 4" && a.interrupted)
+    );
+    let (entry_id, _) = f.stored(&conv).remove(1);
+
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    f.idle(&conv).await;
+    assert_eq!(sink.events()[0], AiTurnEvent::Removed { entry_id });
+    let entries = f.entries(&conv);
+    assert_eq!(entries.len(), 2);
+    assert!(
+        matches!(&entries[1].body, EntryBody::Assistant(a) if a.text == "The disk is 40% full.")
+    );
+    let requests = f.requests().await;
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0], requests[1]);
+}
+
+#[tokio::test]
+async fn reasoning_alone_that_breaks_off_is_neither_asked_for_again_nor_stored() {
+    let reasoning = json!({"choices": [{"index": 0, "delta": {"reasoning_content": "Hm"}}]});
+    let f = Fixture::new(vec![raw_sse(format!("data: {reasoning}\n\n"))]).await;
+    let (started, sink) = f.send(None, "hi").await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&started.conversation.id).await;
+    assert_eq!(
+        kinds(&sink.events()),
+        [
+            "opened",
+            "request_started",
+            "reasoning",
+            "error",
+            "turn_ended"
+        ]
+    );
+    assert_eq!(f.entries(&started.conversation.id).len(), 1);
+    assert_eq!(f.requests().await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_whole_call_of_a_reply_that_breaks_off_does_not_run() {
+    let f = Fixture::new(Vec::new()).await;
+    f.set_provider(|p| p.protocol = AiProtocol::Anthropic);
+    let block = json!({"type": "content_block_start", "index": 0, "content_block":
+        {"type": "tool_use", "id": "toolu_1", "name": "run_command", "input": {}}});
+    let input = json!({"type": "content_block_delta", "index": 0, "delta":
+        {"type": "input_json_delta", "partial_json": "{\"command\":\"reboot\"}"}});
+    Mock::given(path("/v1/v1/messages"))
+        .respond_with(sse_events(&[
+            ("content_block_start", block),
+            ("content_block_delta", input),
+            ("content_block_stop", json!({"type": "content_block_stop", "index": 0})),
+            ("error", json!({"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}})),
+        ]))
+        .mount(f.server.as_ref().unwrap())
+        .await;
+    let (started, sink) = f.send(None, "hi").await;
+    let conv = started.conversation.id;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    f.idle(&conv).await;
+    // Without a `done`, the panel starts no call.
+    assert_eq!(
+        kinds(&sink.events()),
+        [
+            "opened",
+            "request_started",
+            "tool_call",
+            "entry",
+            "entry",
+            "error",
+            "turn_ended"
+        ]
+    );
+    assert_eq!(sink.errors(), [(Some(529), "Overloaded".to_owned())]);
+    let entries = f.entries(&conv);
+    assert!(matches!(&entries[1].body, EntryBody::Assistant(a) if a.interrupted));
+    assert!(matches!(
+        &entries[2].body,
+        EntryBody::Tool { tool_call_id, status: ToolStatus::Cancelled, .. } if tool_call_id == "toolu_1"
+    ));
+    let late = f
+        .result(&conv, "toolu_1", AiToolStatus::Ok, "rebooted", None)
+        .await;
+    assert!(late.is_err());
+}
+
+/// `request`, which goes through `waits` before it ends.
+async fn through<T>(request: impl Future<Output = T>, waits: impl Future<Output = ()>) -> T {
+    tokio::pin!(request);
+    tokio::select! {
+        biased;
+        _ = &mut request => panic!("the request ended without its waits"),
+        () = waits => {}
+    }
+    request.await
+}
+
+#[tokio::test]
+async fn a_compact_request_is_sent_again() {
+    // A summary shows only once it is whole, so one that breaks off is asked for again too.
+    let f = Fixture::new(vec![
+        answer("One."),
+        overloaded(),
+        broken_off("SUM").insert_header("retry-after", "0"),
+        answer("SUMMARY"),
+    ])
+    .await;
+    let (conv, _) = f.exchange(None, "one", f.context()).await;
+    let (tx, mut retries) = mpsc::unbounded_channel();
+    let on_retry = move |retry: AiRetry| tx.send(retry).unwrap();
+    let context = f.context();
+    let compact = f
+        .manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &context, None, &on_retry);
+    let waits = async {
+        assert_eq!(retries.recv().await, Some(OVERLOADED));
+        skip(Duration::from_secs(120)).await;
+        let second = retries.recv().await.unwrap();
+        assert_eq!(
+            (second.cause, second.attempt),
+            (AiErrorCause::Network, Some(3))
+        );
+        skip(Duration::from_secs(2)).await;
+    };
+    let summary = through(compact, waits).await;
+    assert!(
+        matches!(summary.unwrap(), AiEntryView::Summary { text, .. } if text.ends_with("SUMMARY"))
+    );
+    assert_eq!(f.requests().await.len(), 4);
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_wait_of_a_compaction() {
+    let f = Fixture::new(vec![answer("One."), overloaded()]).await;
+    let (conv, _) = f.exchange(None, "one", f.context()).await;
+    let (tx, mut retries) = mpsc::unbounded_channel();
+    let on_retry = move |retry: AiRetry| tx.send(retry).unwrap();
+    let context = f.context();
+    let compact = f
+        .manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &context, None, &on_retry);
+    let stop = async {
+        retries.recv().await.unwrap();
+        f.manager.stop(&f.vault, f.env.as_ref(), &conv).await;
+    };
+    let stopped = through(compact, stop).await;
+    assert_eq!(stopped.unwrap_err().code, ErrorCode::Cancelled);
+    assert_eq!(f.entries(&conv).len(), 2);
+}
+
+#[tokio::test]
+async fn a_side_question_is_sent_again() {
+    let f = Fixture::new(vec![answer("One."), overloaded(), answer("Side.")]).await;
+    let (conv, _) = f.exchange(None, "one", f.context()).await;
+    let (tx, mut retries) = mpsc::unbounded_channel();
+    let on_event = move |event: AiSideEvent| {
+        if let AiSideEvent::Retrying { retry } = event {
+            tx.send(retry).unwrap();
+        }
+    };
+    let input = side_input(&f, &conv, 1, "why?", None);
+    let question = f
+        .manager
+        .side_question(&f.vault, f.env.as_ref(), input, &on_event);
+    let wait = async {
+        assert_eq!(retries.recv().await, Some(OVERLOADED));
+        skip(Duration::from_secs(120)).await;
+    };
+    let answer = through(question, wait).await.unwrap();
+    assert_eq!(answer.text, "Side.");
+}
+
+#[tokio::test]
+async fn a_failed_side_question_says_why_and_a_suggestion_is_not_sent_again() {
+    let quota = ResponseTemplate::new(429)
+        .set_body_json(json!({"error": {"message": "No", "code": "insufficient_quota"}}));
+    let f = Fixture::new(vec![answer("One."), quota, overloaded()]).await;
+    let (conv, _) = f.exchange(None, "one", f.context()).await;
+    let (failed, events) = f.side(&conv, "why?", None).await;
+    let failed = failed.unwrap_err();
+    assert_eq!(failed.ai_cause, Some(AiErrorCause::Quota));
+    assert!(events.is_empty());
+    let (reply, _) = f.stored(&conv).remove(1);
+    let suggested = f
+        .manager
+        .suggest_message(&f.vault, f.env.as_ref(), &conv, &reply, &f.context())
+        .await;
+    assert_eq!(suggested.unwrap_err().http_status, Some(529));
+    assert_eq!(f.requests().await.len(), 3);
+}
+
+#[tokio::test]
+async fn an_automatic_compaction_shows_its_waits_in_the_turn() {
+    let f = Fixture::new(vec![
+        refused(),
+        overloaded(),
+        answer("SUMMARY"),
+        answer("Done."),
+    ])
+    .await;
+    let (conv, _) = f.exchange(None, &"disk ".repeat(740), f.context()).await;
+    f.set_context_window(1_000);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    sink.retrying().await;
+    skip(Duration::from_secs(120)).await;
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    assert_eq!(f.requests().await.len(), 4);
+}

@@ -59,7 +59,11 @@ export type { AiMockDeps };
  *              one with tool calls in every state, and one on a host with no context window
  *   running    history as above, and the newest conversation has a turn "running in Rust" (started
  *              by an earlier page) for 20 s; open it from History to see it, or Stop it
- *   error      the first request fails with HTTP 529 and the provider's message; Retry succeeds
+ *   error      the first request fails with HTTP 529 and the provider's message; Retry succeeds.
+ *              Also error-access, error-model, error-context, error-quota, error-network
+ *   retry      the first request of a turn, a compaction or a side question is overloaded and goes
+ *              again after 8 s
+ *   offline    the same with no connection, which comes back at the fifth attempt
  *   refused    every response is declined by the model
  *   length     every response is cut off at the output limit
  *   autocompact every turn of a conversation that has an answer compacts it first
@@ -94,6 +98,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     sides,
     newId,
     fail,
+    failures,
     delay,
     need,
     view,
@@ -324,13 +329,18 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       const c = convs.get(id);
       if (c?.runningUntil) c.runningUntil = 0;
       stopTurn(id);
+      compacting.delete(id);
     },
-    ai_compact: async (id) => {
+    ai_compact: async (id, _context, _instructions, onRetry) => {
       const c = need(id);
       if (turns.has(id)) fail("invalid_input", "a turn is running");
       compacting.add(id);
-      await delay(1500);
-      compacting.delete(id);
+      for (const retry of failures()) {
+        onRetry(retry);
+        for (let left = retry.wait_ms; left > 0 && compacting.has(id); left -= 100) await delay(100);
+      }
+      if (compacting.has(id)) await delay(1500);
+      if (!compacting.delete(id)) fail("cancelled", "compaction was stopped");
       // The summary no longer holds the files the model read.
       files.forgetSeen(id);
       const entry: AiEntryView = {
@@ -378,6 +388,10 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
         if (compacting.has(id))
           fail("invalid_input", "the conversation is being compacted", { field: "conversation_id" });
         await checkModel(input.context);
+        for (const retry of failures()) {
+          onEvent({ kind: "retrying", retry });
+          if (!(await pause(retry.wait_ms))) gone();
+        }
         if (!(await pause(500))) gone();
         for (const piece of chunks(
           sayZh(

@@ -134,6 +134,39 @@ pub enum KeyParseErrorKind {
     Invalid,
 }
 
+/// Why a request to a model provider failed, as far as its answer tells for certain.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AiErrorCause {
+    /// The API key or the ChatGPT sign-in was refused.
+    Access,
+    UnknownModel,
+    ContextTooLong,
+    /// The account's quota, credit or plan limit is used up.
+    Quota,
+    RateLimit,
+    /// The provider failed or is overloaded.
+    Provider,
+    Network,
+    Other,
+}
+
+impl From<hatoba_ai::chat::Cause> for AiErrorCause {
+    fn from(cause: hatoba_ai::chat::Cause) -> Self {
+        use hatoba_ai::chat::Cause as C;
+        match cause {
+            C::Access => Self::Access,
+            C::UnknownModel => Self::UnknownModel,
+            C::ContextTooLong => Self::ContextTooLong,
+            C::Quota => Self::Quota,
+            C::RateLimit => Self::RateLimit,
+            C::Provider => Self::Provider,
+            C::Network => Self::Network,
+            C::Other => Self::Other,
+        }
+    }
+}
+
 /// Every command rejects with this shape. `detail` is technical English text, safe to show.
 #[derive(Debug, Clone, Serialize, Type, thiserror::Error)]
 #[error("{code:?}: {detail}")]
@@ -155,6 +188,8 @@ pub struct AppError {
     pub cf_code: Option<u32>,
     /// `ai`: the HTTP status the provider answered with.
     pub http_status: Option<u16>,
+    /// `ai`: why the request for a summary or a side question failed.
+    pub ai_cause: Option<AiErrorCause>,
     /// `wrong_pin`: wrong PINs still allowed; at 0 only the master password unlocks.
     pub attempts_left: Option<u32>,
 }
@@ -173,6 +208,7 @@ impl AppError {
             permission: None,
             cf_code: None,
             http_status: None,
+            ai_cause: None,
             attempts_left: None,
         }
     }
@@ -306,9 +342,20 @@ impl From<hatoba_ai::AiError> for AppError {
             E::Config(message)
             | E::SignIn(message)
             | E::Network(message)
+            | E::Connect(message)
+            | E::Setup(message)
             | E::Protocol(message)
             | E::Blocked(message)
             | E::UnsupportedContentType(message) => Self::new(ErrorCode::Ai, message),
+        }
+    }
+}
+
+impl From<hatoba_ai::chat::ChatError> for AppError {
+    fn from(e: hatoba_ai::chat::ChatError) -> Self {
+        Self {
+            ai_cause: Some(e.cause.into()),
+            ..e.error.into()
         }
     }
 }

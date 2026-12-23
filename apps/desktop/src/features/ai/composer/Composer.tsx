@@ -503,7 +503,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
               </button>
             </Tooltip>
           )}
-          {busy ? (
+          {busy || slot.compacting ? (
             <Tooltip label={queued ? t("ai.stopAndSend") : t("ai.stop")} shortcut="Esc">
               <button
                 type="button"
@@ -637,6 +637,13 @@ const ModelPicker = memo(function ModelPicker({
       if (ref.current && entries.length > 0) menu.openBelow(ref.current, true);
     };
   }, [openRef, entries, menu]);
+
+  const wanted = useAi((st) => st.modelMenu === slotId);
+  useEffect(() => {
+    if (!wanted) return;
+    useAi.setState({ modelMenu: null });
+    openRef.current?.();
+  }, [wanted, openRef]);
 
   const modelName = current ? current.model.name || current.model.id : null;
   const name = modelName ?? value?.model_id ?? t("ai.model.none");

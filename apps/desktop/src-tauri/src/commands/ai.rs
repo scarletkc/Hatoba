@@ -25,11 +25,11 @@ use zeroize::Zeroizing;
 use crate::dto::{
     AiAutoVerdict, AiChatgptSignIn, AiChatgptView, AiConversationDetail, AiConversationView,
     AiEffort, AiEntryView, AiFileChange, AiFilePreview, AiFileRevert, AiHostFile, AiHostListing,
-    AiJudgeSampleOutcome, AiModel, AiModelRef, AiProviderInput, AiProviderView, AiSearchHit,
-    AiSendInput, AiSendStarted, AiSettingsPatch, AiSettingsView, AiSideAnswer, AiSideEvent,
-    AiSideQuestionInput, AiSkillCommand, AiTestFailure, AiTestResult, AiToolResultInput, AiToolRun,
-    AiTurnContext, AiTurnEvent, DroppedFile, SearchKind, SearchProviderInput, SearchProviderView,
-    SignInLink, SignInPageInput,
+    AiJudgeSampleOutcome, AiModel, AiModelRef, AiProviderInput, AiProviderView, AiRetry,
+    AiSearchHit, AiSendInput, AiSendStarted, AiSettingsPatch, AiSettingsView, AiSideAnswer,
+    AiSideEvent, AiSideQuestionInput, AiSkillCommand, AiTestFailure, AiTestResult,
+    AiToolResultInput, AiToolRun, AiTurnContext, AiTurnEvent, DroppedFile, SearchKind,
+    SearchProviderInput, SearchProviderView, SignInLink, SignInPageInput,
 };
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, blocking, state};
@@ -152,7 +152,7 @@ fn search_test_failure(e: &AiError) -> AiTestResult {
         | AiError::Http {
             status: 401 | 403, ..
         } => AiTestFailure::Auth,
-        AiError::Network(_) => AiTestFailure::Network,
+        AiError::Network(_) | AiError::Connect(_) | AiError::Setup(_) => AiTestFailure::Network,
         _ => AiTestFailure::Other,
     };
     AiTestResult {
@@ -1103,7 +1103,8 @@ pub async fn ai_stop(
     Ok(())
 }
 
-/// `instructions`: what `/compact <instructions>` asks of the summary.
+/// `instructions`: what `/compact <instructions>` asks of the summary. `channel` hears of each
+/// time its request goes again.
 #[tauri::command]
 #[specta::specta]
 pub async fn ai_compact(
@@ -1112,7 +1113,12 @@ pub async fn ai_compact(
     conversation_id: String,
     context: AiTurnContext,
     instructions: Option<String>,
+    channel: Channel<AiRetry>,
 ) -> AppResult<AiEntryView> {
+    // The page may be gone; nothing then shows the wait.
+    let on_retry = move |retry: AiRetry| {
+        let _ = channel.send(retry);
+    };
     state
         .ai
         .compact(
@@ -1121,6 +1127,7 @@ pub async fn ai_compact(
             &conversation_id,
             &context,
             instructions.as_deref(),
+            &on_retry,
         )
         .await
 }

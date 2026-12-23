@@ -87,9 +87,9 @@ pub fn model_label(id: &str, name: &str) -> String {
 #[must_use]
 pub fn interrupted_block() -> String {
     format!(
-        "<{INTERRUPTED_TAG}>\nThe user stopped your previous reply before it was finished. It \
-         ends where it was cut off; anything you were still writing, tool calls included, was not \
-         kept.\n</{INTERRUPTED_TAG}>\n\n"
+        "<{INTERRUPTED_TAG}>\nYour previous reply was cut off before it was finished: the user \
+         stopped it, or its connection failed. Anything you were still writing, tool calls \
+         included, was not kept.\n</{INTERRUPTED_TAG}>\n\n"
     )
 }
 
@@ -532,9 +532,9 @@ mod tests {
         );
         assert_eq!(
             interrupted_block(),
-            "<interrupted>\nThe user stopped your previous reply before it was finished. It ends \
-             where it was cut off; anything you were still writing, tool calls included, was not \
-             kept.\n</interrupted>\n\n"
+            "<interrupted>\nYour previous reply was cut off before it was finished: the user \
+             stopped it, or its connection failed. Anything you were still writing, tool calls \
+             included, was not kept.\n</interrupted>\n\n"
         );
         assert_eq!(
             terminal_change_block(true),

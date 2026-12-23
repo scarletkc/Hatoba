@@ -1,7 +1,9 @@
 import type {
   AiAutoVerdict,
   AiEntryView,
+  AiErrorCause,
   AiFileChange,
+  AiRetry,
   AiToolCall,
   AiTurnEvent,
   AiUsage,
@@ -28,15 +30,30 @@ export interface CallInfo {
   auto?: AutoAsk | null;
 }
 
+/** A failed request goes again at `until`, by this computer's clock. */
+export interface RetryWait extends AiRetry {
+  until: number;
+}
+
+export function retryWait(retry: AiRetry): RetryWait {
+  return { ...retry, until: Date.now() + retry.wait_ms };
+}
+
+export interface RequestError {
+  status: number | null;
+  message: string;
+  cause: AiErrorCause;
+}
+
 export interface TurnState {
   phase: "starting" | "waiting" | "streaming" | "tools";
   live: LiveResponse | null;
+  retry: RetryWait | null;
   calls: CallInfo[];
-  error: { status: number | null; message: string } | null;
+  error: RequestError | null;
 }
 
-export type TurnOutcome =
-  { reason: "stopped" | "length" | "refused" | "empty" } | { reason: "error"; status: number | null; message: string };
+export type TurnOutcome = { reason: "stopped" | "length" | "refused" | "empty" } | ({ reason: "error" } & RequestError);
 
 export interface TurnSnapshot {
   entries: AiEntryView[];
@@ -47,7 +64,7 @@ export interface TurnSnapshot {
 }
 
 export function newTurn(): TurnState {
-  return { phase: "starting", live: null, calls: [], error: null };
+  return { phase: "starting", live: null, retry: null, calls: [], error: null };
 }
 
 export function withCall(calls: readonly CallInfo[], call: CallInfo): CallInfo[] {
@@ -97,8 +114,11 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
       return {
         ...s,
         outcome: null,
-        turn: { ...(turn ?? newTurn()), phase: "waiting", live: emptyLive(), error: null },
+        turn: { ...(turn ?? newTurn()), phase: "waiting", live: emptyLive(), retry: null, error: null },
       };
+    case "retrying":
+      if (!turn) return s;
+      return { ...s, turn: { ...turn, live: turn.live && emptyLive(), retry: retryWait(ev.retry) } };
     case "thinking":
       if (!turn) return s;
       return { ...s, turn: { ...turn, phase: "streaming", live: { ...(turn.live ?? emptyLive()), thinking: true } } };
@@ -130,13 +150,16 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
     case "done":
       if (!turn) return s;
       return { ...s, turn: { ...turn, live: null, phase: ev.finish === "tool_calls" ? "tools" : turn.phase } };
+    case "removed":
+      return { ...s, entries: entriesBefore(s.entries, ev.entry_id) };
     case "effort_ignored":
       return { ...s, effortIgnored: true };
     case "tool_ran":
       return s;
-    case "error":
-      if (!turn) return { ...s, outcome: { reason: "error", status: ev.status, message: ev.message } };
-      return { ...s, turn: { ...turn, error: { status: ev.status, message: ev.message } } };
+    case "error": {
+      const error: RequestError = { status: ev.status, message: ev.message, cause: ev.cause };
+      return turn ? { ...s, turn: { ...turn, error } } : { ...s, outcome: { reason: "error", ...error } };
+    }
     case "turn_ended": {
       let outcome: TurnOutcome | null;
       switch (ev.reason) {
@@ -148,7 +171,7 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
             ? { reason: "error", ...turn.error }
             : s.outcome?.reason === "error"
               ? s.outcome
-              : { reason: "error", status: null, message: "" };
+              : { reason: "error", status: null, message: "", cause: "other" };
           break;
         default:
           outcome = { reason: ev.reason };

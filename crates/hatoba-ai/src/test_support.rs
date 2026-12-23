@@ -134,3 +134,11 @@ pub async fn stalling_server(events: &[Value]) -> (String, Arc<Mutex<Vec<Value>>
     });
     (format!("http://{addr}/v1"), bodies)
 }
+
+/// Lets `wait` pass at once for every timer that runs, on a current-thread runtime. The clock
+/// stands still only meanwhile, since a paused one would time out requests that are under way.
+pub async fn skip(wait: std::time::Duration) {
+    tokio::time::pause();
+    tokio::time::advance(wait + std::time::Duration::from_millis(1)).await;
+    tokio::time::resume();
+}

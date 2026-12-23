@@ -153,7 +153,7 @@ describe("Markdown export", () => {
       { t, time },
     );
     expect(out).toContain(
-      "*Previous reply stopped*\n\n*Moved to prod-db (was on staging-web)*\n\n*Terminal now available*\n\n*Switched to Claude Opus 5.5 (claude-opus-5-5) (was Claude Sonnet 5.5 (claude-sonnet-5-5))*\n\n## You\n\n**Pasted text · 1 line**",
+      "*Previous reply cut off*\n\n*Moved to prod-db (was on staging-web)*\n\n*Terminal now available*\n\n*Switched to Claude Opus 5.5 (claude-opus-5-5) (was Claude Sonnet 5.5 (claude-sonnet-5-5))*\n\n## You\n\n**Pasted text · 1 line**",
     );
     expect(out).toContain("```\n\nAnd now?");
   });

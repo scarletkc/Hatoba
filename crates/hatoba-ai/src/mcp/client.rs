@@ -724,10 +724,7 @@ fn describe(err: &(dyn std::error::Error + Send + Sync + 'static), token: bool) 
 }
 
 fn network_message(err: &reqwest::Error) -> String {
-    match network_error(err) {
-        AiError::Network(message) => message,
-        other => other.to_string(),
-    }
+    network_error(err).detail()
 }
 
 /// `token`: the configuration sends an `Authorization` header, so a 401, with a challenge or

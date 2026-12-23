@@ -213,6 +213,22 @@ The labels that these files name in English, as the interface shows them in Trad
 | The model declined to respond. | 模型拒絕了這次請求。 |
 | The model ended its reply without an answer. | 模型結束了回覆，但沒有給出回答。 |
 | The request failed | 請求失敗 |
+| The provider refused the API key or sign-in | 供應商拒絕了 API 金鑰或登入 |
+| The provider doesn’t offer this model | 供應商沒有這個模型 |
+| The conversation no longer fits the model’s context window | 對話太長，超出了模型的上下文視窗 |
+| The account’s quota is used up | 帳戶的額度已用完 |
+| The provider’s rate limit was reached | 請求過於頻繁，已達供應商的速率限制 |
+| The provider is having trouble | 供應商暫時發生問題 |
+| The connection to the provider failed | 與供應商的連線失敗 |
+| Choose Model | 選擇模型 |
+| Open Settings → AI | 開啟設定 → AI |
+| Overloaded | 服務過載 |
+| Provider error | 供應商發生錯誤 |
+| Rate limited | 請求過於頻繁 |
+| Connection lost | 連線中斷 |
+| Can’t reach the provider | 無法連線到供應商 |
+| retrying in {s} s | {s} 秒後重試 |
+| attempt {n}/{total} | 第 {n}/{total} 次嘗試 |
 | The model gave no answer. | 模型沒有給出回答。 |
 | Add a model in Settings → AI first. | 請先在設定 → AI 中新增模型。 |
 | This conversation can’t be opened. | 無法開啟這個對話。 |

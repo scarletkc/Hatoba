@@ -78,7 +78,7 @@ pub fn timeout_for(protocol: Protocol) -> Duration {
 
 fn is_transient(err: &AiError) -> bool {
     match err {
-        AiError::Network(_) => true,
+        AiError::Network(_) | AiError::Connect(_) | AiError::Setup(_) => true,
         AiError::Http { status, .. } => *status == 429 || (500..600).contains(status),
         _ => false,
     }
@@ -714,7 +714,11 @@ impl JudgeFailure {
     pub fn of(err: &AiError) -> Self {
         match err {
             AiError::Cancelled => Self::Cancelled,
-            AiError::Network(_) | AiError::InvalidUrl(_) | AiError::Blocked(_) => Self::Unreachable,
+            AiError::Network(_)
+            | AiError::Connect(_)
+            | AiError::Setup(_)
+            | AiError::InvalidUrl(_)
+            | AiError::Blocked(_) => Self::Unreachable,
             AiError::Http { .. } | AiError::Config(_) | AiError::SignIn(_) => Self::Refused,
             AiError::Protocol(_) | AiError::UnsupportedContentType(_) => Self::Malformed,
         }

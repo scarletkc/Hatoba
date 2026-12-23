@@ -523,7 +523,7 @@ async fn no_turn_starts_while_a_revert_runs() {
     );
     let compact = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap_err();
     assert!(

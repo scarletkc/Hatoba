@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
-use hatoba_ai::AiError;
-use hatoba_ai::chat::{StreamEvent, stream_chat};
+use hatoba_ai::chat::{ChatError, Output, StreamEvent, stream_chat_retrying};
 use hatoba_ai::entry::{
     AiEntry, AssistantEntry, EntryBody, ToolStatus, Usage, fix_up_missing_results,
 };
@@ -15,7 +14,7 @@ use super::compact::compact_output_tokens;
 use super::entries::find_conversation;
 use super::notes::{mcp_change_note, mcp_deferred, next_message_notes};
 use super::request::{next_request, prompt, turn_server_id};
-use super::view::error_kind;
+use super::view::{error_kind, retry_view};
 use super::{AiEnv, AiManager, Request, unlocked};
 use crate::dto::{AiSideAnswer, AiSideEvent, AiSideQuestionInput, AiTurnContext};
 use crate::error::{AppError, AppResult, ErrorCode};
@@ -90,8 +89,8 @@ impl AiManager {
             Err(e) => {
                 tracing::warn!(
                     conversation_id = %conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
+                    kind = error_kind(&e.error),
+                    status = ?e.error.status(),
                     "AI side question failed"
                 );
                 return Err(e.into());
@@ -129,7 +128,7 @@ impl AiManager {
         request: SideRequest,
         cancel: &CancellationToken,
         on_event: &(dyn Fn(AiSideEvent) + Send + Sync),
-    ) -> Result<AssistantEntry, AiError> {
+    ) -> Result<AssistantEntry, ChatError> {
         let SideRequest {
             mut request,
             plain_system,
@@ -154,12 +153,16 @@ impl AiManager {
                 raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
                 self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
             }
+            StreamEvent::Retrying(next) => send(AiSideEvent::Retrying {
+                retry: retry_view(&next),
+            }),
             _ => {}
         };
-        let response = stream_chat(
+        let response = stream_chat_retrying(
             &http,
             &request.provider,
             &request.chat(),
+            Output::Shown,
             cancel,
             &mut forward,
         )
@@ -175,10 +178,11 @@ impl AiManager {
         );
         send(AiSideEvent::Restarted);
         without_tools(&mut request, plain_system, &raw_ignored);
-        let response = stream_chat(
+        let response = stream_chat_retrying(
             &http,
             &request.provider,
             &request.chat(),
+            Output::Shown,
             cancel,
             &mut forward,
         )

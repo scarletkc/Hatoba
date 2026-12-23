@@ -443,8 +443,11 @@ export const commands = {
 	/**  Null while the tab is not connected. */
 	aiSessionServer: (sessionId: string | null) => __TAURI_INVOKE<string | null>("ai_session_server", { sessionId }),
 	aiStop: (conversationId: string) => __TAURI_INVOKE<null>("ai_stop", { conversationId }),
-	/**  `instructions`: what `/compact <instructions>` asks of the summary. */
-	aiCompact: (conversationId: string, context: AiTurnContext, instructions: string | null) => __TAURI_INVOKE<AiEntryView>("ai_compact", { conversationId, context, instructions }),
+	/**
+	 *  `instructions`: what `/compact <instructions>` asks of the summary. `channel` hears of each
+	 *  time its request goes again.
+	 */
+	aiCompact: (conversationId: string, context: AiTurnContext, instructions: string | null, channel: Channel<AiRetry>) => __TAURI_INVOKE<AiEntryView>("ai_compact", { conversationId, context, instructions, channel }),
 	/**  Nothing is stored. */
 	aiSideQuestion: (input: AiSideQuestionInput, channel: Channel<AiSideEvent>) => __TAURI_INVOKE<AiSideAnswer>("ai_side_question", { input, channel }),
 	/**  Its turn goes on, and so does a newer side question. */
@@ -686,6 +689,15 @@ export type AiEffort = "low" | "medium" | "high" | "xhigh" | "max";
 export type AiEntryView = { role: "user"; entry_id: string; created_at: number; text: string } | { role: "assistant"; entry_id: string; created_at: number; provider_id: string; model_id: string; text: string; reasoning: string | null; tool_calls: AiToolCall[]; finish: AiFinish; usage: AiUsage | null } | { role: "tool"; entry_id: string; created_at: number; tool_call_id: string; status: AiToolStatus; content: string; 
 /**  What the judge of Auto mode decided about the call, when Auto decided it. */
 auto: AiAutoVerdict | null } | { role: "summary"; entry_id: string; created_at: number; text: string };
+
+/**  Why a request to a model provider failed, as far as its answer tells for certain. */
+export type AiErrorCause = 
+/**  The API key or the ChatGPT sign-in was refused. */
+"access" | "unknown_model" | "context_too_long" | 
+/**  The account's quota, credit or plan limit is used up. */
+"quota" | "rate_limit" | 
+/**  The provider failed or is overloaded. */
+"provider" | "network" | "other";
 
 /**
  *  A change an `edit_file` or `write_file` call made, kept on this device so the user can revert
@@ -929,6 +941,19 @@ export type AiProviderView = {
 	updated_at: number,
 };
 
+/**  A request to the provider failed for a passing reason and goes again after `wait_ms`. */
+export type AiRetry = {
+	cause: AiErrorCause,
+	status: number | null,
+	wait_ms: number,
+	/**
+	 *  Which attempt of `attempts` comes next; `None` while there is no connection to the
+	 *  provider, which is tried until there is one.
+	 */
+	attempt: number | null,
+	attempts: number,
+};
+
 /**  Why a revert did not happen, for the panel to say in the user's language. */
 export type AiRevertFailure = "disconnected" | 
 /**  The tab is connected to another server than the one the call wrote on; `detail` names it. */
@@ -1034,7 +1059,7 @@ export type AiSideAnswer = {
 	finish: AiFinish,
 };
 
-export type AiSideEvent = { kind: "reasoning"; delta: string } | { kind: "text"; delta: string } | 
+export type AiSideEvent = { kind: "reasoning"; delta: string } | { kind: "text"; delta: string } | { kind: "retrying"; retry: AiRetry } | 
 /**
  *  The answer called tools, so it was dropped and the question went again without tools:
  *  what streamed before is discarded.
@@ -1163,11 +1188,18 @@ export type AiTurnEvent =
  *  stored under with its message. Sent before the message waits for the MCP servers, so a
  *  stop can name the turn before `ai_send` returns.
  */
-{ kind: "opened"; conversation_id: string } | { kind: "request_started" } | { kind: "text"; delta: string } | { kind: "reasoning"; delta: string } | 
+{ kind: "opened"; conversation_id: string } | { kind: "request_started" } | 
+/**  Of a request of the turn, or of the compaction before it. Nothing of a response came yet. */
+{ kind: "retrying"; retry: AiRetry } | { kind: "text"; delta: string } | { kind: "reasoning"; delta: string } | 
 /**  The model started thinking, also when no reasoning text comes with it. */
 { kind: "thinking" } | { kind: "tool_call"; id: string; name: string; arguments: string } | { kind: "usage"; input_tokens: number; output_tokens: number; estimated: boolean } | 
 /**  An entry was stored: the assistant response, a tool result, or a cancelled result. */
 { kind: "entry"; entry: AiEntryView } | 
+/**
+ *  A retry deleted this entry and those after it: the part of a reply that broke off, which
+ *  it asks for again.
+ */
+{ kind: "removed"; entry_id: string } | 
 /**  With `tool_calls`, Rust waits for every call's result. */
 { kind: "done"; finish: AiFinish } | 
 /**
@@ -1175,7 +1207,7 @@ export type AiTurnEvent =
  *  its result is stored once every earlier call of the response has one. The panel counts
  *  the channel as free from now on.
  */
-{ kind: "tool_ran"; tool_call_id: string } | { kind: "error"; status: number | null; message: string } | 
+{ kind: "tool_ran"; tool_call_id: string } | { kind: "error"; status: number | null; message: string; cause: AiErrorCause } | 
 /**
  *  The provider refused the thinking level, so the request was sent again without it and
  *  the model answers at its default depth.
@@ -1209,6 +1241,8 @@ export type AppError = {
 	cf_code: number | null,
 	/**  `ai`: the HTTP status the provider answered with. */
 	http_status: number | null,
+	/**  `ai`: why the request for a summary or a side question failed. */
+	ai_cause: AiErrorCause | null,
 	/**  `wrong_pin`: wrong PINs still allowed; at 0 only the master password unlocks. */
 	attempts_left: number | null,
 };

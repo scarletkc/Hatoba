@@ -1,8 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use hatoba_ai::AiError;
-use hatoba_ai::chat::{StreamEvent, ToolDef, stream_chat};
+use hatoba_ai::chat::{ChatError, Output, StreamEvent, ToolDef, stream_chat_retrying};
 use hatoba_ai::entry::{AiEntry, AssistantEntry, EntryBody};
 use hatoba_ai::provider::ModelSpec;
 use hatoba_ai::tools::{self, escape_closing_tag};
@@ -16,10 +15,10 @@ use super::notes::noted_permission;
 use super::places::conversation_memory_place;
 use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
-use super::view::{entry_view, error_kind, error_text};
+use super::view::{entry_view, error_kind, error_text, retry_view};
 use super::{AiEnv, AiManager, OpGuard, Request, Turn, lock, memory, unlocked};
-use crate::dto::{AiEntryView, AiTurnContext, AiTurnEvent};
-use crate::error::{AppError, AppResult, ErrorCode};
+use crate::dto::{AiEntryView, AiRetry, AiTurnContext, AiTurnEvent};
+use crate::error::{AiErrorCause, AppError, AppResult, ErrorCode};
 use crate::mcp::Offer;
 use crate::now_ms;
 
@@ -33,6 +32,7 @@ impl AiManager {
         conversation_id: &str,
         context: &AiTurnContext,
         instructions: Option<&str>,
+        on_retry: &(dyn Fn(AiRetry) + Send + Sync),
     ) -> AppResult<AiEntryView> {
         let mut stored = false;
         let prepared = self.prepare_compact(vault, conversation_id, context, &mut stored);
@@ -62,13 +62,16 @@ impl AiManager {
                 false,
             )?
         };
-        let summary = match self.summarize(conversation_id, compact, &op.cancel).await {
+        let summary = match self
+            .summarize(conversation_id, compact, &op.cancel, on_retry)
+            .await
+        {
             Ok(summary) => summary,
             Err(e) => {
                 tracing::warn!(
                     conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
+                    kind = error_kind(&e.error),
+                    status = ?e.error.status(),
                     "AI compaction failed"
                 );
                 return Err(e.into());
@@ -138,7 +141,8 @@ impl AiManager {
         conversation_id: &str,
         compact: SideRequest,
         cancel: &CancellationToken,
-    ) -> Result<Option<String>, AiError> {
+        on_retry: &(dyn Fn(AiRetry) + Send + Sync),
+    ) -> Result<Option<String>, ChatError> {
         let SideRequest {
             mut request,
             plain_system,
@@ -146,18 +150,21 @@ impl AiManager {
         let http = self.http();
         let last_entry_id = request.last_entry_id.clone();
         let raw_ignored = std::sync::atomic::AtomicBool::new(false);
-        let mut note_raw = |event: StreamEvent| {
-            if matches!(event, StreamEvent::RawIgnored) {
+        let mut on_event = |event: StreamEvent| match event {
+            StreamEvent::RawIgnored => {
                 raw_ignored.store(true, std::sync::atomic::Ordering::Relaxed);
                 self.note_raw_ignored(conversation_id, last_entry_id.as_deref());
             }
+            StreamEvent::Retrying(next) => on_retry(retry_view(&next)),
+            _ => {}
         };
-        let response = stream_chat(
+        let response = stream_chat_retrying(
             &http,
             &request.provider,
             &request.chat(),
+            Output::Hidden,
             cancel,
-            &mut note_raw,
+            &mut on_event,
         )
         .await?;
         log_side_request_usage(conversation_id, COMPACT, false, response.usage);
@@ -170,12 +177,13 @@ impl AiManager {
             "AI compaction answered without a summary; asking again without tools"
         );
         without_tools(&mut request, plain_system, &raw_ignored);
-        let response = stream_chat(
+        let response = stream_chat_retrying(
             &http,
             &request.provider,
             &request.chat(),
+            Output::Hidden,
             cancel,
-            &mut note_raw,
+            &mut on_event,
         )
         .await?;
         log_side_request_usage(conversation_id, COMPACT, true, response.usage);
@@ -227,6 +235,7 @@ impl AiManager {
             .map_err(|e| CompactFailure::Failed {
                 status: None,
                 message: e.detail,
+                cause: AiErrorCause::Other,
             })?
         };
         self.auto_compact(vault, env, conversation_id, turn, compact)
@@ -245,20 +254,24 @@ impl AiManager {
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         tracing::info!(conversation_id, "AI context nearly full; compacting");
-        let summary = match self.summarize(conversation_id, compact, &turn.cancel).await {
+        let on_retry = |retry| turn.emit(AiTurnEvent::Retrying { retry });
+        let summary = match self
+            .summarize(conversation_id, compact, &turn.cancel, &on_retry)
+            .await
+        {
             Ok(summary) => summary,
             Err(_) if turn.cancel.is_cancelled() => return Err(CompactFailure::Stopped),
-            Err(AiError::Cancelled) => return Err(CompactFailure::Stopped),
             Err(e) => {
                 tracing::warn!(
                     conversation_id,
-                    kind = error_kind(&e),
-                    status = ?e.status(),
+                    kind = error_kind(&e.error),
+                    status = ?e.error.status(),
                     "AI automatic compaction failed"
                 );
                 return Err(CompactFailure::Failed {
-                    status: e.status(),
-                    message: error_text(&e),
+                    status: e.error.status(),
+                    message: error_text(&e.error),
+                    cause: e.cause.into(),
                 });
             }
         };
@@ -269,6 +282,7 @@ impl AiManager {
                 message: "The context is nearly full, and the model returned no summary \
                           when asked to compact it."
                     .into(),
+                cause: AiErrorCause::Other,
             });
         };
         {
@@ -287,6 +301,7 @@ impl AiManager {
                     return Err(CompactFailure::Failed {
                         status: None,
                         message: e.detail,
+                        cause: AiErrorCause::Other,
                     });
                 }
             }
@@ -407,6 +422,7 @@ pub(super) enum CompactFailure {
     Failed {
         status: Option<u16>,
         message: String,
+        cause: AiErrorCause,
     },
 }
 

@@ -345,6 +345,7 @@ export function resetForLock() {
           effortIgnored: false,
           remoteRunning: false,
           compacting: false,
+          compactRetry: null,
           side: null,
           suggestion: null,
           loading: !!s.conversationId,

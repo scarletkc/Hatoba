@@ -107,7 +107,7 @@ async fn a_summary_carries_the_permission_mode_past_a_compaction() {
     let (conv, _) = f.exchange(None, "first question", bypass.clone()).await;
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &bypass, None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &bypass, None, &|_| {})
         .await
         .unwrap();
     let note = permission_mode_block(PermissionMode::Bypass);

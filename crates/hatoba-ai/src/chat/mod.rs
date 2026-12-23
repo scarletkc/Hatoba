@@ -30,13 +30,17 @@
 //!   back with their own names and that `namespace`, which a rebuilt call sends back too. A 401
 //!   refreshes the session once and sends the request again.
 //! - A System One provider cannot chat: [`stream_chat`] refuses it with [`AiError::Config`].
+//! - [`stream_chat_retrying`] sends a request that failed for a passing reason again, on top of all
+//!   of these (see `retry`).
 //!
 //! No adapter logs a request, a response or the key.
 
 mod anthropic;
+mod cause;
 mod openai;
 mod request;
 mod responses;
+mod retry;
 mod sse;
 
 #[cfg(test)]
@@ -45,7 +49,7 @@ mod tests;
 #[cfg(test)]
 pub(crate) mod tests_support {
     pub(crate) fn responses_error(value: &serde_json::Value) -> crate::error::AiError {
-        super::responses::error_of(value)
+        super::responses::error_of(value).error
     }
 }
 
@@ -59,6 +63,9 @@ use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
+pub use self::cause::{Cause, ChatError};
+pub use self::retry::{MAX_ATTEMPTS, Output, Retrying, stream_chat_retrying};
+
 use self::anthropic::AnthropicAdapter;
 use self::openai::ChatCompletionsAdapter;
 use self::responses::{ResponsesAdapter, ResponsesStream, attach_request_id, chatgpt_request_id};
@@ -66,7 +73,9 @@ use self::sse::{SseEvent, SseParser};
 use crate::entry::{AiEntry, AssistantEntry, Finish, ToolCall, Usage};
 use crate::error::AiError;
 use crate::net;
-use crate::provider::{Effort, ModelSpec, Protocol, ProviderConfig, validate_base_url};
+use crate::provider::{
+    CHATGPT_503_RETRIES, Effort, ModelSpec, Protocol, ProviderConfig, validate_base_url,
+};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ToolDef {
@@ -124,6 +133,8 @@ pub enum StreamEvent {
     EffortIgnored,
     /// The request only succeeded after dropping replayed `raw` blocks for this conversation.
     RawIgnored,
+    /// The request failed and goes again after a wait ([`stream_chat_retrying`]).
+    Retrying(Retrying),
 }
 
 #[derive(Debug, PartialEq)]
@@ -146,9 +157,9 @@ pub(crate) trait Assembler: Sized {
         name: Option<&str>,
         data: &str,
         emit: &mut Emit<'_>,
-    ) -> Result<(), AiError>;
+    ) -> Result<(), ChatError>;
     /// A whole JSON response from a server that ignored `stream: true`.
-    fn on_json(&mut self, body: serde_json::Value, emit: &mut Emit<'_>) -> Result<(), AiError>;
+    fn on_json(&mut self, body: serde_json::Value, emit: &mut Emit<'_>) -> Result<(), ChatError>;
     /// `[DONE]`, `message_stop` or `response.completed`; the rest of the stream is ignored.
     fn is_done(&self) -> bool;
     /// A stop reason came, so a stream that ends without its last event still holds the whole
@@ -159,7 +170,7 @@ pub(crate) trait Assembler: Sized {
     /// The response, once it is known to be whole.
     fn assemble(self, emit: &mut Emit<'_>) -> Result<Assembled, AiError>;
 
-    fn on_event(&mut self, event: &SseEvent, emit: &mut Emit<'_>) -> Result<(), AiError> {
+    fn on_event(&mut self, event: &SseEvent, emit: &mut Emit<'_>) -> Result<(), ChatError> {
         let data = event.data.trim();
         if data.is_empty() {
             return Ok(());
@@ -240,10 +251,10 @@ pub(super) trait ProtocolAdapter {
     fn finish_stream(
         &self,
         _built: &request::Built,
-        result: Result<Assembled, AiError>,
+        result: Result<Assembled, ChatError>,
         _request_id: Option<String>,
         _on_event: &mut Emit<'_>,
-    ) -> Result<Assembled, AiError> {
+    ) -> Result<Assembled, ChatError> {
         result
     }
 }
@@ -252,18 +263,18 @@ async fn run_adapter<P: ProtocolAdapter, E: Borrow<AiEntry>>(
     mut adapter: P,
     http: &reqwest::Client,
     provider: &ProviderConfig,
-    base: &url::Url,
     req: &ChatRequest<'_, E>,
+    resends: u32,
     cancel: &CancellationToken,
     on_event: &mut Emit<'_>,
-) -> Result<AssistantEntry, AiError> {
-    let url = net::endpoint(base, P::PATH);
+) -> Result<AssistantEntry, ChatError> {
+    let url = net::endpoint(&validate_base_url(&provider.base_url)?, P::PATH);
     loop {
         let built = adapter.build(provider, req);
-        let response = post(http, provider, &url, &built, cancel).await?;
+        let response = post(http, provider, &url, &built, resends, cancel).await?;
         if !response.status().is_success() {
-            let err = provider.error(response, cancel).await;
-            if adapter.retry(&built, &err, on_event) {
+            let err = provider.failure(response, cancel).await;
+            if adapter.retry(&built, &err.error, on_event) {
                 continue;
             }
             return Err(err);
@@ -284,18 +295,28 @@ pub async fn stream_chat<E: Borrow<AiEntry>>(
     cancel: &CancellationToken,
     on_event: &mut Emit<'_>,
 ) -> Result<AssistantEntry, AiError> {
-    if provider.protocol == Protocol::SystemOne {
-        return Err(AiError::Config(CANNOT_CHAT.into()));
-    }
-    let base = validate_base_url(&provider.base_url)?;
+    stream_once(http, provider, req, CHATGPT_503_RETRIES, cancel, on_event)
+        .await
+        .map_err(|failure| failure.error)
+}
+
+/// `resends`: as for [`ProviderConfig::send_with`].
+async fn stream_once<E: Borrow<AiEntry>>(
+    http: &reqwest::Client,
+    provider: &ProviderConfig,
+    req: &ChatRequest<'_, E>,
+    resends: u32,
+    cancel: &CancellationToken,
+    on_event: &mut Emit<'_>,
+) -> Result<AssistantEntry, ChatError> {
     match provider.protocol {
         Protocol::ChatCompletions => {
             run_adapter(
                 ChatCompletionsAdapter::new(provider, req),
                 http,
                 provider,
-                &base,
                 req,
+                resends,
                 cancel,
                 on_event,
             )
@@ -306,8 +327,8 @@ pub async fn stream_chat<E: Borrow<AiEntry>>(
                 AnthropicAdapter::new(provider, req),
                 http,
                 provider,
-                &base,
                 req,
+                resends,
                 cancel,
                 on_event,
             )
@@ -318,14 +339,14 @@ pub async fn stream_chat<E: Borrow<AiEntry>>(
                 ResponsesAdapter::new(provider, req),
                 http,
                 provider,
-                &base,
                 req,
+                resends,
                 cancel,
                 on_event,
             )
             .await
         }
-        Protocol::SystemOne => Err(AiError::Config(CANNOT_CHAT.into())),
+        Protocol::SystemOne => Err(AiError::Config(CANNOT_CHAT.into()).into()),
     }
 }
 
@@ -437,6 +458,7 @@ async fn post(
     provider: &ProviderConfig,
     url: &url::Url,
     built: &request::Built,
+    resends: u32,
     cancel: &CancellationToken,
 ) -> Result<reqwest::Response, AiError> {
     let body = built
@@ -444,7 +466,7 @@ async fn post(
         .clone()
         .ok_or_else(|| AiError::Protocol("the request could not be encoded".into()))?;
     provider
-        .send(cancel, |mut headers| {
+        .send_with(resends, cancel, |mut headers| {
             if let Some(beta) = built.beta {
                 headers.insert(
                     HeaderName::from_static("anthropic-beta"),
@@ -482,7 +504,7 @@ pub(crate) async fn post_json(
         })
         .await?;
     if !response.status().is_success() {
-        return Err(provider.error(response, cancel).await);
+        return Err(provider.failure(response, cancel).await.error);
     }
     Ok(response)
 }
@@ -519,7 +541,9 @@ pub(crate) async fn responses_body(
     if !stream {
         return net::read_json(response, cancel).await;
     }
-    let assembled = consume_responses(provider, response, cancel, &mut |_| {}).await?;
+    let assembled = consume_responses(provider, response, cancel, &mut |_| {})
+        .await
+        .map_err(|failure| failure.error)?;
     let mut whole = serde_json::json!({
         "status": if assembled.finish == Finish::Length { "incomplete" } else { "completed" },
         "output": assembled.raw,
@@ -540,7 +564,7 @@ async fn consume_responses(
     response: reqwest::Response,
     cancel: &CancellationToken,
     on_event: &mut Emit<'_>,
-) -> Result<Assembled, AiError> {
+) -> Result<Assembled, ChatError> {
     let request_id = chatgpt_request_id(provider, response.headers());
     let result = consume(response, ResponsesStream::new(), cancel, on_event).await;
     attach_request_id(result, request_id)
@@ -551,7 +575,7 @@ async fn consume<A: Assembler>(
     mut assembler: A,
     cancel: &CancellationToken,
     on_event: &mut Emit<'_>,
-) -> Result<Assembled, AiError> {
+) -> Result<Assembled, ChatError> {
     let content_type = response
         .headers()
         .get(CONTENT_TYPE)
@@ -561,7 +585,7 @@ async fn consume<A: Assembler>(
     if content_type.starts_with("application/json") {
         let body = net::read_json(response, cancel).await?;
         assembler.on_json(body, on_event)?;
-        return assembler.finish(on_event);
+        return Ok(assembler.finish(on_event)?);
     }
     let mut parser = SseParser::new();
     let mut events = Vec::new();
@@ -569,7 +593,7 @@ async fn consume<A: Assembler>(
     while !assembler.is_done() {
         let next = tokio::select! {
             biased;
-            () = cancel.cancelled() => return Err(AiError::Cancelled),
+            () = cancel.cancelled() => return Err(AiError::Cancelled.into()),
             next = stream.next() => next,
         };
         let ended = match next {
@@ -577,7 +601,7 @@ async fn consume<A: Assembler>(
                 parser.push(&chunk, &mut events)?;
                 false
             }
-            Some(Err(err)) => return Err(net::network_error(&err)),
+            Some(Err(err)) => return Err(net::network_error(&err).into()),
             None => {
                 parser.finish(&mut events)?;
                 true
@@ -594,7 +618,7 @@ async fn consume<A: Assembler>(
         }
     }
     drop(stream);
-    assembler.finish(on_event)
+    Ok(assembler.finish(on_event)?)
 }
 
 fn estimate_tokens(chars: usize) -> u64 {

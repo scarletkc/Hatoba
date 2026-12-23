@@ -12,7 +12,7 @@ import type {
 import type { Attachment, DiagnosticsAttachment, SelectionAttachment, SelectionState } from "@/lib/ai/attachments";
 import type { EffortPick } from "@/lib/ai/effort";
 import { sideRunning, type SideQuestion } from "./side";
-import { approvalOf, type TurnOutcome, type TurnState } from "./turn";
+import { approvalOf, type RetryWait, type TurnOutcome, type TurnState } from "./turn";
 
 export const HOME_SLOT = "home";
 
@@ -29,6 +29,8 @@ export interface Slot {
   loading: boolean;
   loadFailed: boolean;
   compacting: boolean;
+  /** Of the running compaction, whose request goes again. */
+  compactRetry: RetryWait | null;
   model: AiModelRef | null;
   effort: EffortPick;
   effortIgnored: boolean;
@@ -116,6 +118,8 @@ interface AiState {
   history: AiConversationView[] | null;
   historyFailed: boolean;
   forking: string[];
+  /** The slot whose model menu was asked for from outside the input area, which clears it. */
+  modelMenu: string | null;
   focusTick: number;
   focusSelectAll: boolean;
 }
@@ -135,6 +139,7 @@ export const useAi = create<AiState>(() => ({
   history: null,
   historyFailed: false,
   forking: [],
+  modelMenu: null,
   focusTick: 0,
   focusSelectAll: false,
 }));
@@ -153,6 +158,7 @@ export function blankSlot(mode: AiPermissionMode = defaultMode(), draft = "", ex
     loading: false,
     loadFailed: false,
     compacting: false,
+    compactRetry: null,
     model: null,
     effort: null,
     effortIgnored: false,

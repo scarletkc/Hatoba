@@ -406,7 +406,7 @@ function mcpChangeServers(body: string): { available: string[]; unavailable: str
 }
 
 const INTERRUPTED_BODY =
-  "The user stopped your previous reply before it was finished. It ends where it was cut off; anything you were still writing, tool calls included, was not kept.";
+  "Your previous reply was cut off before it was finished: the user stopped it, or its connection failed. Anything you were still writing, tool calls included, was not kept.";
 
 /**
  * As Rust writes it (`interrupted_block`, `host_change_block`, `terminal_change_block`,

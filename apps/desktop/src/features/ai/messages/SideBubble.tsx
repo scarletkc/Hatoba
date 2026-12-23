@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Button, Chip, Icon, IconButton, StatusLine } from "@hatoba/ui";
+import { Chip, Icon, IconButton, StatusLine } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { dismissSideQuestion, retrySideQuestion, stopSideQuestion } from "../actions/sideQuestions";
@@ -9,7 +9,8 @@ import { sideRunning, type SideQuestion } from "../side";
 import { EmptyReply, PendingLine } from "./AssistantMessage";
 import { Markdown } from "./Markdown";
 import { CopyButton } from "./MessageActions";
-import { Banner } from "./TurnStatus";
+import { RetryLine } from "./RetryLine";
+import { Banner, ErrorBanner } from "./TurnStatus";
 import s from "./Messages.module.css";
 
 export function SideBubble({ slotId, q }: { slotId: string; q: SideQuestion }) {
@@ -49,7 +50,9 @@ export function SideBubble({ slotId, q }: { slotId: string; q: SideQuestion }) {
       <div className={cx(s.sideQuestion, "selectable")}>{q.question}</div>
       {q.answer && <Markdown text={q.answer} streaming={q.phase === "streaming"} />}
       {(q.phase === "waiting" || q.phase === "thinking") && (
-        <PendingLine label={q.phase === "thinking" ? "ai.reasoning.active" : "ai.status.waiting"} />
+        <RetryLine retry={q.retry}>
+          <PendingLine label={q.phase === "thinking" ? "ai.reasoning.active" : "ai.status.waiting"} />
+        </RetryLine>
       )}
       {q.phase === "stopped" && <StatusLine icon="stop-circle">{t("ai.outcome.stopped")}</StatusLine>}
       {q.phase === "done" && q.finish === "length" && (
@@ -59,18 +62,8 @@ export function SideBubble({ slotId, q }: { slotId: string; q: SideQuestion }) {
         <Banner icon="prohibit" tone="warn" text={t("ai.outcome.refused")} />
       )}
       {q.phase === "done" && !q.answer.trim() && q.finish !== "refused" && <EmptyReply />}
-      {q.phase === "error" && (
-        <Banner
-          icon="warning-circle"
-          tone="error"
-          text={t("ai.outcome.error")}
-          detail={q.error ?? undefined}
-          action={
-            <Button size="sm" icon="arrows-clockwise" onClick={() => retrySideQuestion(slotId)}>
-              {t("btn.retry")}
-            </Button>
-          }
-        />
+      {q.phase === "error" && q.error && (
+        <ErrorBanner slotId={slotId} error={q.error} onRetry={() => retrySideQuestion(slotId)} />
       )}
     </div>
   );

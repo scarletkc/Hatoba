@@ -16,7 +16,7 @@ async fn compaction_moves_the_context_start_to_the_summary() {
 
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     assert!(!f.manager.0.seen.knows(&conv));
@@ -76,7 +76,7 @@ async fn a_compact_request_is_the_next_request_with_the_instruction_after_it() {
     f.idle(&conv).await;
 
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &context, None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &context, None, &|_| {})
         .await
         .unwrap();
     let requests = f.requests().await;
@@ -137,7 +137,7 @@ async fn an_anthropic_compact_request_keeps_the_prefix_and_asks_for_less_output(
         .await;
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     assert!(matches!(summary, AiEntryView::Summary { .. }));
@@ -226,7 +226,7 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
 
     let err = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::Ai);
@@ -236,7 +236,7 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
 
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     let AiEntryView::Summary { text, .. } = &summary else {
@@ -297,7 +297,7 @@ async fn compaction_is_refused_while_a_turn_runs() {
     sink.done_with(AiFinish::ToolCalls).await;
     let err = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidInput);
@@ -491,7 +491,7 @@ async fn a_retry_compacts_a_context_that_would_fill_the_window_and_only_once() {
         ResponseTemplate::new(400)
             .set_body_json(json!({"error": {"message": "prompt is too long"}})),
         answer("SUMMARY: the user asked about the disk."),
-        ResponseTemplate::new(503).set_body_json(json!({"error": {"message": "overloaded"}})),
+        refused(),
         answer("Recovered."),
     ])
     .await;

@@ -543,7 +543,7 @@ async fn a_name_keeps_its_tool_when_a_server_goes_mid_turn() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_retry_after_the_lock_resolves_names_through_the_conversation_tools() {
     let f = Fixture::new(vec![
-        ResponseTemplate::new(500).set_body_json(json!({"error": {"message": "overloaded"}})),
+        refused(),
         calls_of(&[call_proxy("c1", "mcp__twin__act", json!({}))]),
         answer("Done."),
     ])
@@ -646,7 +646,7 @@ async fn a_compaction_lists_the_tools_again_and_keeps_the_prefix() {
     let (_files, _big, _mock) = servers(&f).await;
     let (conv, _) = f.exchange(None, "hello", f.context()).await;
     f.manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
         .await
         .unwrap();
     let (side, _) = f.side(&conv, "what did I ask?", None).await;

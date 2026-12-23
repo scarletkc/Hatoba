@@ -1,9 +1,14 @@
 import { memo, type ReactNode } from "react";
 import { Button, Icon, StatusLine } from "@hatoba/ui";
-import { useT } from "@/i18n";
+import { useApp } from "@/app/store";
+import { useT, type MessageKey } from "@/i18n";
+import type { AiErrorCause } from "@/ipc/types";
 import { cx } from "@/lib/cx";
-import { retryTurn } from "../actions/turns";
-import type { TurnOutcome, TurnState } from "../turn";
+import { slotModel } from "../actions/context";
+import { compactConversation, retryTurn } from "../actions/turns";
+import { useAi } from "../store";
+import type { RequestError, RetryWait, TurnOutcome, TurnState } from "../turn";
+import { RetryLine } from "./RetryLine";
 import s from "./Messages.module.css";
 
 export const TurnStatus = memo(function TurnStatus({
@@ -13,6 +18,7 @@ export const TurnStatus = memo(function TurnStatus({
   outcome,
   remoteRunning,
   compacting,
+  compactRetry,
 }: {
   slotId: string;
   conversationId: string | null;
@@ -20,19 +26,21 @@ export const TurnStatus = memo(function TurnStatus({
   outcome: TurnOutcome | null;
   remoteRunning: boolean;
   compacting: boolean;
+  compactRetry: RetryWait | null;
 }) {
   const t = useT();
 
   if (remoteRunning) return <StatusLine tone="progress">{t("ai.status.remote")}</StatusLine>;
   // A running turn shows itself: its reply, what that reply waits for (`usePendingLine`), and its calls.
   if (turn) return null;
-  if (compacting) return <StatusLine tone="progress">{t("ai.status.compacting")}</StatusLine>;
+  if (compacting)
+    return (
+      <RetryLine retry={compactRetry}>
+        <StatusLine tone="progress">{t("ai.status.compacting")}</StatusLine>
+      </RetryLine>
+    );
   if (!outcome) return null;
-  const retry = conversationId ? (
-    <Button size="sm" icon="arrows-clockwise" onClick={() => void retryTurn(slotId)}>
-      {t("btn.retry")}
-    </Button>
-  ) : null;
+  const retry = conversationId ? () => void retryTurn(slotId) : undefined;
   switch (outcome.reason) {
     case "stopped":
       return <StatusLine icon="stop-circle">{t("ai.outcome.stopped")}</StatusLine>;
@@ -41,41 +49,99 @@ export const TurnStatus = memo(function TurnStatus({
     case "refused":
       return <Banner icon="prohibit" tone="warn" text={t("ai.outcome.refused")} />;
     case "empty":
-      return <Banner icon="chat-circle-slash" tone="warn" text={t("ai.outcome.empty")} action={retry} />;
+      return <Banner icon="chat-circle-slash" tone="warn" text={t("ai.outcome.empty")} onRetry={retry} />;
     case "error":
-      return (
-        <Banner
-          icon="warning-circle"
-          tone="error"
-          text={outcome.status ? t("ai.outcome.errorStatus", { status: outcome.status }) : t("ai.outcome.error")}
-          detail={outcome.message}
-          action={retry}
-        />
-      );
+      return <ErrorBanner slotId={slotId} error={outcome} onRetry={retry} />;
   }
 });
+
+const CAUSE_TEXT: Partial<Record<AiErrorCause, MessageKey>> = {
+  access: "ai.outcome.cause.access",
+  unknown_model: "ai.outcome.cause.unknownModel",
+  context_too_long: "ai.outcome.cause.contextTooLong",
+  quota: "ai.outcome.cause.quota",
+  rate_limit: "ai.outcome.cause.rateLimit",
+  provider: "ai.outcome.cause.provider",
+  network: "ai.outcome.cause.network",
+};
+
+/** Says why the request failed and offers what helps against it, next to Retry. */
+export function ErrorBanner({
+  slotId,
+  error: { status, message, cause },
+  onRetry,
+}: {
+  slotId: string;
+  error: RequestError;
+  onRetry?: () => void;
+}) {
+  const t = useT();
+  const known = CAUSE_TEXT[cause];
+  const text = !known
+    ? status
+      ? t("ai.outcome.errorStatus", { status })
+      : t("ai.outcome.error")
+    : status
+      ? t("ai.outcome.withStatus", { text: t(known), status })
+      : t(known);
+  return (
+    <Banner icon="warning-circle" tone="error" text={text} detail={message} onRetry={onRetry}>
+      {cause === "access" && (
+        <Button size="sm" icon="gear-six" onClick={() => openProviderSettings(slotId)}>
+          {t("ai.noProvider.open")}
+        </Button>
+      )}
+      {(cause === "unknown_model" || cause === "rate_limit" || cause === "provider") && (
+        <Button size="sm" icon="cube" onClick={() => useAi.setState({ modelMenu: slotId })}>
+          {t("ai.outcome.chooseModel")}
+        </Button>
+      )}
+      {cause === "context_too_long" && (
+        <Button size="sm" icon="arrows-in-line-vertical" onClick={() => void compactConversation(slotId)}>
+          {t("ai.compact.menu")}
+        </Button>
+      )}
+    </Banner>
+  );
+}
+
+function openProviderSettings(slotId: string) {
+  const provider = slotModel(slotId)?.provider_id;
+  useApp.getState().openSettings(true, "ai", provider ? { provider } : undefined);
+}
 
 export function Banner({
   icon,
   tone,
   text,
   detail,
-  action,
+  onRetry,
+  children,
 }: {
   icon: string;
   tone: "warn" | "error";
   text: string;
   detail?: string;
-  action?: ReactNode;
+  onRetry?: () => void;
+  /** The buttons before Retry. */
+  children?: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className={cx(s.banner, tone === "error" ? s.bannerError : s.bannerWarn)} role="status">
       <Icon name={icon} size={16} className={s.bannerIcon} />
       <div className={s.bannerMain}>
         <div>{text}</div>
         {detail && <div className={cx(s.bannerDetail, "selectable")}>{detail}</div>}
+        {onRetry && (
+          <div className={s.bannerActions}>
+            {children}
+            <Button size="sm" icon="arrows-clockwise" onClick={onRetry}>
+              {t("btn.retry")}
+            </Button>
+          </div>
+        )}
       </div>
-      {action}
     </div>
   );
 }

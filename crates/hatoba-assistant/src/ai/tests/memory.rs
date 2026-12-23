@@ -67,7 +67,7 @@ async fn memories_start_the_first_message_and_each_summary() {
 
     let summary = f
         .manager
-        .compact(&f.vault, f.env.as_ref(), &conv, &on_web, None)
+        .compact(&f.vault, f.env.as_ref(), &conv, &on_web, None, &|_| {})
         .await
         .unwrap();
     let AiEntryView::Summary { text, .. } = &summary else {
