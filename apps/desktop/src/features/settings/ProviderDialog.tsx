@@ -67,7 +67,7 @@ import {
   testFailed,
   type TestState,
 } from "./aiShared";
-import { CHATGPT_USAGE_URL } from "./ChatgptSignIn";
+import { CHATGPT_USAGE_URL, ContinueWithChatgptButton } from "./ChatgptSignIn";
 import type { ProviderTemplate } from "./providerTemplates";
 import s from "./ProviderDialog.module.css";
 
@@ -624,9 +624,12 @@ function ChatgptAccount({
       ) : (
         <span className={s.accountActions}>
           {/* Signed in too: a refusal from the route can say to sign in again. */}
-          <Button size="sm" variant={signedIn ? undefined : "primary"} disabled={!!busy} onClick={onSignIn}>
-            {t("aiSettings.chatgpt.continue")}
-          </Button>
+          <ContinueWithChatgptButton
+            size="sm"
+            variant={signedIn ? undefined : "primary"}
+            disabled={!!busy}
+            onClick={onSignIn}
+          />
           {account.status !== "signed_out" && account.status !== "ended" && (
             <Button size="sm" busy={busy === "sign_out"} disabled={!!busy} onClick={onSignOut}>
               {t("aiSettings.chatgpt.signOut")}
