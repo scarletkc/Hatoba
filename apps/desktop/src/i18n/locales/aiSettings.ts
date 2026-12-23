@@ -123,6 +123,8 @@ export default defineMessages({
     "aiSettings.test.fail.network": "连不上服务器。请检查基础 URL 和网络。",
     "aiSettings.test.fail.unknown_model": "服务商不认识模型 {model}。请检查模型 ID。",
     "aiSettings.test.fail.invalid_url": "基础 URL 不可用。请检查它，并去掉其中的用户名或密码。",
+    "aiSettings.test.fail.no_model_list":
+      "没有可测试的模型。Workers AI 不提供模型列表，请先添加 @cf/cloudflare/clef 或 @cf/cloudflare/clef-flash。",
     "aiSettings.test.fail.other": "服务商返回了错误。",
 
     "aiSettings.default": "默认模型",
@@ -616,6 +618,8 @@ export default defineMessages({
     "aiSettings.test.fail.network": "Couldn’t reach the server. Check the base URL and your network.",
     "aiSettings.test.fail.unknown_model": "The provider doesn’t know the model {model}. Check the model ID.",
     "aiSettings.test.fail.invalid_url": "The base URL can’t be used. Check it, and leave out any username or password.",
+    "aiSettings.test.fail.no_model_list":
+      "There’s no model to test with, and Workers AI has no model list. Add @cf/cloudflare/clef or @cf/cloudflare/clef-flash first.",
     "aiSettings.test.fail.other": "The provider returned an error.",
 
     "aiSettings.default": "Default Model",
@@ -1125,6 +1129,8 @@ export default defineMessages({
     "aiSettings.test.fail.unknown_model": "プロバイダーがモデル {model} を認識しません。モデル ID を確認してください。",
     "aiSettings.test.fail.invalid_url":
       "ベース URL は使えません。URL を確認し、ユーザー名やパスワードを含めないでください。",
+    "aiSettings.test.fail.no_model_list":
+      "テストするモデルがありません。Workers AI にはモデル一覧がないため、先に @cf/cloudflare/clef または @cf/cloudflare/clef-flash を追加してください。",
     "aiSettings.test.fail.other": "プロバイダーがエラーを返しました。",
 
     "aiSettings.default": "既定のモデル",
@@ -1624,6 +1630,8 @@ export default defineMessages({
     "aiSettings.test.fail.network": "連不上伺服器。請檢查基礎 URL 和網路。",
     "aiSettings.test.fail.unknown_model": "供應商不認識模型 {model}。請檢查模型 ID。",
     "aiSettings.test.fail.invalid_url": "基礎 URL 不可用。請檢查它，並去掉其中的使用者名稱或密碼。",
+    "aiSettings.test.fail.no_model_list":
+      "沒有可測試的模型。Workers AI 不提供模型清單，請先新增 @cf/cloudflare/clef 或 @cf/cloudflare/clef-flash。",
     "aiSettings.test.fail.other": "供應商傳回了錯誤。",
 
     "aiSettings.default": "預設模型",

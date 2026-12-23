@@ -657,6 +657,48 @@ async fn system_one_lists_typesafe_and_openai_shaped_models() {
 }
 
 #[tokio::test]
+async fn workers_ai_is_not_asked_for_a_model_list_it_does_not_have() {
+    let server = MockServer::start().await;
+    // What `…/ai/run/models` does: it runs a model named `models`.
+    Mock::given(wiremock::matchers::any())
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "errors": [{"code": 7000, "message": "No route for that URI"}], "success": false
+        })))
+        .mount(&server)
+        .await;
+    let http = http_client();
+    let cancel = CancellationToken::new();
+    for path in ["/ai/run", "/ai/run/", "/ai/run/@cf/cloudflare/clef-flash"] {
+        let p = system_one(format!(
+            "{}/client/v4/accounts/0123abcd{path}",
+            server.uri()
+        ));
+        assert_eq!(
+            list_models(&http, &p, &cancel).await,
+            Err(AiError::NoModelList)
+        );
+        assert_eq!(
+            test_connection(&http, &p, Some(" "), &cancel).await,
+            TestOutcome {
+                ok: false,
+                failure: Some(TestFailure::NoModelList),
+                status: None,
+                message: None,
+            }
+        );
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+
+    let p = system_one(format!(
+        "{}/client/v4/accounts/0123abcd/ai/run",
+        server.uri()
+    ));
+    let outcome = test_connection(&http, &p, Some("@cf/cloudflare/clef"), &cancel).await;
+    assert_eq!(outcome.failure, Some(TestFailure::Other), "{outcome:?}");
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
 async fn system_one_test_connection_sends_one_decision() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))

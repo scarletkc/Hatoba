@@ -195,7 +195,8 @@ fn chatgpt_model(item: &Value) -> Option<ModelInfo> {
 /// Fetches the provider's model list: `GET {base}/models` (`data[]`) for Chat Completions and
 /// Responses, `GET {base}/v1/models` for Anthropic, following `has_more`/`last_id` pages with
 /// `after_id`, or `GET {base}/models` (TypeSafe's `models[].name`, or `data[].id`) for System One,
-/// next to the `/systemone` endpoint when the base URL names it. A ChatGPT provider gets its
+/// next to the `/systemone` endpoint when the base URL names it. Workers AI has no list for
+/// System One, so there it is [`AiError::NoModelList`]. A ChatGPT provider gets its
 /// account's list, of which the entries shown in pickers are kept. Duplicate ids are dropped; the
 /// provider's order is kept.
 ///
@@ -296,6 +297,9 @@ async fn list_models_inner(
                 }
             }
         }
+        Protocol::SystemOne if decision::workers_ai_run(&base).is_some() => {
+            return Err(AiError::NoModelList);
+        }
         Protocol::SystemOne => {
             let body = get(net::endpoint(&decision::system_one_base(&base), "/models")).await?;
             let items = body
@@ -319,6 +323,8 @@ pub enum TestFailure {
     Network,
     UnknownModel,
     InvalidUrl,
+    /// There is no model list to test with, so the test needs a model.
+    NoModelList,
     Other,
 }
 
@@ -345,7 +351,8 @@ impl TestOutcome {
             ok: false,
             failure: Some(failure),
             status: err.status(),
-            message: Some(err.detail()),
+            // A list that does not exist is no answer of the provider's, so there is none to quote.
+            message: (failure != TestFailure::NoModelList).then(|| err.detail()),
         }
     }
 }
@@ -374,6 +381,7 @@ pub(crate) fn classify(err: &AiError, with_model: bool) -> TestOutcome {
         AiError::InvalidUrl(_) => TestFailure::InvalidUrl,
         AiError::Config(_) | AiError::SignIn(_) => TestFailure::Auth,
         AiError::Network(_) => TestFailure::Network,
+        AiError::NoModelList => TestFailure::NoModelList,
         AiError::Http {
             status: 401 | 403, ..
         } => TestFailure::Auth,

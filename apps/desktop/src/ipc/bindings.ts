@@ -1062,7 +1062,9 @@ export type AiSkillCommand = {
 	description: string,
 };
 
-export type AiTestFailure = "auth" | "network" | "unknown_model" | "invalid_url" | "other";
+export type AiTestFailure = "auth" | "network" | "unknown_model" | "invalid_url" | 
+/**  There is no model list to test with, so the test needs a model. */
+"no_model_list" | "other";
 
 export type AiTestResult = {
 	ok: boolean,
@@ -1649,6 +1651,8 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
  *  message.
  */
 "ai" | 
+/**  Asked for a Workers AI provider's models, which Workers AI does not list for System One. */
+"ai_no_model_list" | 
 /**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 
 /**  No editor opened the copy of a remote file. */

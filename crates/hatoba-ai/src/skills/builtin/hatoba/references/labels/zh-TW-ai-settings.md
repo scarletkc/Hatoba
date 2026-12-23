@@ -252,6 +252,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | The provider rejected the API key. Check the key, and for the Anthropic protocol the auth header. | 供應商拒絕了 API 金鑰。請檢查金鑰，Anthropic 協定還要檢查驗證標頭。 |
 | Couldn’t reach the server. Check the base URL and your network. | 連不上伺服器。請檢查基礎 URL 和網路。 |
 | The base URL can’t be used. Check it, and leave out any username or password. | 基礎 URL 不可用。請檢查它，並去掉其中的使用者名稱或密碼。 |
+| There’s no model to test with, and Workers AI has no model list. Add @cf/cloudflare/clef or @cf/cloudflare/clef-flash first. | 沒有可測試的模型。Workers AI 不提供模型清單，請先新增 @cf/cloudflare/clef 或 @cf/cloudflare/clef-flash。 |
+| Workers AI doesn’t list these models. Their IDs are @cf/cloudflare/clef and @cf/cloudflare/clef-flash. | Workers AI 不提供這類模型的清單。模型 ID 是 @cf/cloudflare/clef 和 @cf/cloudflare/clef-flash。 |
 | The provider returned an error. | 供應商傳回了錯誤。 |
 | Enter a full address that starts with https:// or http://. | 請輸入以 https:// 或 http:// 開頭的完整網址。 |
 | The base URL can’t contain a username or password. | 基礎 URL 不能包含使用者名稱或密碼。 |

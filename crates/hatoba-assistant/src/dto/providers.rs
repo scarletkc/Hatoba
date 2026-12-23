@@ -138,6 +138,8 @@ pub enum AiTestFailure {
     Network,
     UnknownModel,
     InvalidUrl,
+    /// There is no model list to test with, so the test needs a model.
+    NoModelList,
     Other,
 }
 

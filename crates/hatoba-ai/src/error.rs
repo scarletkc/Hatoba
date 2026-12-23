@@ -25,6 +25,10 @@ pub enum AiError {
     UnsupportedContentType(String),
     #[error("{0}")]
     SignIn(String),
+    /// Nothing was sent: Workers AI has no list next to its System One models, and takes a request
+    /// for one as a call to a model named `models`.
+    #[error("Workers AI has no model list")]
+    NoModelList,
     #[error("cancelled")]
     Cancelled,
 }

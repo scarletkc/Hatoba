@@ -66,6 +66,18 @@ async function until(done: () => boolean) {
 }
 
 describe("ProviderDialog", () => {
+  it("names the models to type for Workers AI, which has no model list to fetch or test with", async () => {
+    render(null);
+    const url = document.querySelector<HTMLInputElement>('input[placeholder="https://api.openai.com/v1"]')!;
+    type(url, "https://api.cloudflare.com/client/v4/accounts/abc123/ai/run");
+    act(() => button(t("aiSettings.models.fetch"))?.click());
+    await until(() => shown(t("aiSettings.models.fetchFailed")));
+    expect(shown(t("err.ai_no_model_list"))).toBe(true);
+    act(() => button(t("aiSettings.test"))?.click());
+    await until(() => shown(t("aiSettings.test.fail.no_model_list")));
+    expect(shown(t("aiSettings.test.fail.no_model_list"))).toBe(true);
+  });
+
   it("preselects System One from the base URL until a protocol is chosen", () => {
     render(null);
     const url = document.querySelector<HTMLInputElement>('input[placeholder="https://api.openai.com/v1"]')!;
