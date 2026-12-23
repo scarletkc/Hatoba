@@ -22,6 +22,7 @@ use crate::platform::DeviceInfo;
 use crate::test_support::{unlocked_vault_on, vault_on};
 use crate::vault::ManualClock;
 
+const WORKER_MIGRATION: &str = include_str!("../../../../workers/sync/migrations/0001_init.sql");
 const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 const DATABASE: &str = "11111111-2222-3333-4444-555555555555";
 const TOKEN: &str = "cf-api-token-for-tests";
@@ -1366,18 +1367,20 @@ async fn a_change_that_nobody_could_confirm_can_be_repeated() {
 async fn a_change_ends_the_sessions_of_a_worker_on_the_same_database() {
     let (server, fake) = start().await;
     let ((a, a_backend), (b, b_backend), _) = two_devices(&server).await;
+    let run = |sql: &str| fake.db.lock().unwrap().execute_batch(sql).unwrap();
     let signed_in_through_the_worker = || {
-        fake.db
-            .lock()
-            .unwrap()
-            .execute_batch(
-                "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT);
-                 INSERT INTO sessions VALUES ('worker-device');",
-            )
-            .unwrap();
+        run(
+            "INSERT INTO sessions (token_hash, device_id, device_name, created_at, last_seen, \
+             expires_at) VALUES ('hash', 'device', 'name', 1, 1, 1)",
+        );
     };
     let sessions = || fake.scalar("SELECT COUNT(*) FROM sessions").unwrap();
 
+    let (_, table) = WORKER_MIGRATION
+        .split_once("CREATE TABLE sessions")
+        .unwrap();
+    let (columns, _) = table.split_once(");").unwrap();
+    run(&format!("CREATE TABLE sessions{columns});"));
     signed_in_through_the_worker();
     change_password_remote(&a, &a_backend, PW, "new-password")
         .await
@@ -1394,6 +1397,27 @@ async fn a_change_ends_the_sessions_of_a_worker_on_the_same_database() {
         .await
         .unwrap();
     assert_eq!(sessions(), "0");
+}
+
+#[tokio::test]
+async fn a_change_leaves_the_sessions_of_another_app_alone() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), _, _) = two_devices(&server).await;
+    fake.db
+        .lock()
+        .unwrap()
+        .execute_batch(
+            "CREATE TABLE sessions (id TEXT, sessionToken TEXT, userId TEXT, expires DATETIME);
+             INSERT INTO sessions (id) VALUES ('someone');",
+        )
+        .unwrap();
+
+    change_password_remote(&a, &a_backend, PW, "new-password")
+        .await
+        .unwrap();
+
+    let left = fake.scalar("SELECT COUNT(*) FROM sessions").unwrap();
+    assert_eq!(left, "1");
 }
 
 #[tokio::test]
@@ -1507,9 +1531,6 @@ async fn direct_mode_push_conflict_triggers_the_engine_retry_path() {
 
 #[test]
 fn schema_matches_worker_migration_meta_and_items() {
-    const WORKER_MIGRATION: &str =
-        include_str!("../../../../workers/sync/migrations/0001_init.sql");
-
     fn normalize_ddl(sql: &str) -> String {
         let no_comments: String = sql
             .lines()

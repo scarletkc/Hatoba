@@ -299,8 +299,11 @@ impl D1Backend {
         }
     }
 
+    /// The user picks the database, so another app may keep its own `sessions` in it.
     async fn has_worker_sessions(&self) -> Result<bool> {
-        let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sessions'";
+        let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sessions' \
+                   AND sql LIKE '%token_hash%' AND sql LIKE '%device_id%' \
+                   AND sql LIKE '%device_name%'";
         Ok(self.query(sql, vec![]).await?.first().is_some())
     }
 
