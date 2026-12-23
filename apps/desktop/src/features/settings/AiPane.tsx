@@ -27,7 +27,7 @@ import { InstructionsField } from "@/features/ai/InstructionsField";
 import { MODE_ICON, toolLabel } from "@/features/ai/tools";
 import { EFFORTS, effortKey } from "@/lib/ai/effort";
 import { byteCount, INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
-import { judgeChosen } from "@/lib/ai/models";
+import { chats, judgeChosen } from "@/lib/ai/models";
 import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type {
@@ -601,8 +601,9 @@ function JudgeSection({
 
 function defaultModelHint(t: ReturnType<typeof useT>, providers: AiProviderView[]): string | undefined {
   if (modelChoices(providers).length > 0) return undefined;
-  // System One models only judge, so a provider can have models and none to start a conversation with.
-  return t(judgeChoices(providers).length > 0 ? "aiSettings.default.noChatModel" : "aiSettings.default.empty");
+  // System One models only judge: a provider of them is not enough, however many models it has.
+  const onlyJudges = providers.length > 0 && !providers.some(chats);
+  return t(onlyJudges ? "aiSettings.default.noChatModel" : "aiSettings.default.empty");
 }
 
 /**

@@ -2,11 +2,17 @@ import { useEffect } from "react";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { useBackendEvent } from "@/ipc/useBackendEvent";
-import { loadCatalog, refreshAfterSync } from "./actions/conversations";
+import { dropHistoryReads, loadCatalog, refreshAfterSync } from "./actions/conversations";
 import { detachSlot, isReloadingSlot, openNotified, reloadAll, reloadSlot, resetForLock } from "./actions/slots";
 import { dismissAllSuggestions } from "./actions/suggestions";
 import { applyMcpStatus, loadMcp, resetMcp, useMcp } from "./mcp";
 import { useAi } from "./store";
+
+function dropVaultData() {
+  dropHistoryReads();
+  resetForLock();
+  resetMcp();
+}
 
 /**
  * Mounted once in the workspace, which stays mounted behind the lock screen, so it also runs while
@@ -21,16 +27,12 @@ export function useAiLifecycle() {
       reloadAll();
       void loadMcp();
     } else if (phase === "locked") {
-      resetForLock();
-      resetMcp();
+      dropVaultData();
     }
   }, [phase]);
 
   // Locking stops every turn in Rust; reset what was in flight here.
-  useBackendEvent("vault://locked", () => {
-    resetForLock();
-    resetMcp();
-  });
+  useBackendEvent("vault://locked", dropVaultData);
   // A pull may bring entries, titles and providers from other devices. A round that brings
   // nothing new sends no change, so it reads nothing again. Scope `ai` covers only conversations,
   // messages and memories, so providers, settings and MCP servers do not need a reload.

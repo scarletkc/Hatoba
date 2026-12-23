@@ -295,7 +295,7 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
-| It failed to start or to answer. | 起動できなかったか、応答がありませんでした。 |
+| It didn’t start, didn’t answer, or stopped by itself. | 起動できなかったか、応答がなかったか、途中で終了しました。 |
 | Failed | 失敗 |
 | Last lines of stderr | stderr の最後の行 |
 | Enter the command. | コマンドを入力してください。 |

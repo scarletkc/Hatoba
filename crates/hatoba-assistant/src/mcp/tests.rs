@@ -177,11 +177,9 @@ fn serve() -> ! {
                     reply(&id, text("notified"));
                 }
                 "pid" => reply(&id, text(std::process::id().to_string())),
-                // With `answer`, the session closes while no call is waiting.
+                // Answers first, so that the session closes while no call is waiting.
                 "crash" => {
-                    if message["params"]["arguments"]["answer"] == true {
-                        reply(&id, text("crashing"));
-                    }
+                    reply(&id, text("crashing"));
                     let _ = writeln!(std::io::stderr(), "out of memory");
                     std::process::exit(1);
                 }
@@ -646,8 +644,7 @@ async fn a_server_that_exits_while_idle_fails_at_once() {
     })
     .await;
     let crash = unlisted_tool(&files, "crash");
-    let answer = args(json!({"answer": true}));
-    let (status, _) = mcp.call(&vault, &crash, answer, &cancel).await;
+    let (status, _) = mcp.call(&vault, &crash, Map::new(), &cancel).await;
     assert_eq!(status, ToolStatus::Ok);
 
     // Nothing asks the manager for the server from here on.
@@ -680,27 +677,31 @@ async fn a_server_that_exits_while_idle_fails_at_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_server_that_exits_during_a_call_shows_its_last_stderr() {
+async fn a_failure_that_a_call_found_shows_the_stderr_read_after_it() {
     let vault = vault();
     let (mcp, events) = manager();
     let files = put_server(&vault, stdio_server("files"));
-    set_enabled(&vault, &files, true);
-    let cancel = CancellationToken::new();
-    mcp.offer(&vault, &context(&[]), &cancel).await;
-    let crash = unlisted_tool(&files, "crash");
-    let (status, content) = mcp.call(&vault, &crash, Map::new(), &cancel).await;
-    assert_eq!(status, ToolStatus::Error);
-    assert!(
-        content.contains("stopped before the call finished"),
-        "{content}"
-    );
-    eventually("the failure with its stderr", || {
-        events.all().last().is_some_and(|s| {
-            s.state == McpServerState::Failed && s.stderr.iter().any(|l| l == "out of memory")
-        })
-    })
-    .await;
-    mcp.shutdown().await;
+    let config = super::transport_config(&stdio_server("files").transport);
+    mcp.start_now(&vault, &files, "files", config).await;
+    let server = mcp.existing(&files).unwrap();
+    // Out of sight until the call has found the session closed, as lines still in the pipe are.
+    let (generation, unread) = {
+        let mut s = super::guard(&server.state);
+        (s.generation, std::mem::take(&mut s.stderr))
+    };
+    eventually("the server's stderr", || !unread.lines().is_empty()).await;
+    mcp.lost(&vault, &files, generation);
+    let failed = || {
+        let mut all = events.all();
+        all.retain(|s| s.state == McpServerState::Failed);
+        all
+    };
+    assert!(failed()[0].stderr.is_empty());
+
+    super::guard(&server.state).stderr = unread;
+    let manager = Arc::downgrade(&mcp.0);
+    super::fail_once_closed(manager, vault.clone(), files, generation, async {}).await;
+    assert!(failed().iter().any(|s| !s.stderr.is_empty()));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

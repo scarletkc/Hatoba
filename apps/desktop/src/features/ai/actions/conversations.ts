@@ -72,6 +72,12 @@ export function loadHistory(): Promise<void> {
   return latestHistoryRead;
 }
 
+/** Locking drops the reads under way: their titles are what the vault holds. */
+export function dropHistoryReads() {
+  historyReads++;
+  latestHistoryRead = Promise.resolve();
+}
+
 async function readHistory(read: number): Promise<void> {
   const edits = historyEdits;
   try {

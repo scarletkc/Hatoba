@@ -324,5 +324,21 @@ describe("AiPane", () => {
     await until(() => text().includes(t("aiSettings.default.noChatModel")));
     expect(text()).toContain(t("aiSettings.judge.rowHint"));
     expect(text()).not.toContain(t("aiSettings.default.empty"));
+
+    // This one can chat, so what it lacks is a model.
+    await act(() =>
+      api.ai_provider_save({
+        id: null,
+        name: "OpenAI",
+        protocol: "responses",
+        base_url: "https://api.openai.com/v1",
+        api_key: "key",
+        auth_header: "x-api-key",
+        models: [],
+      }),
+    );
+    act(() => useApp.getState().refreshSynced());
+    await until(() => text().includes(t("aiSettings.default.empty")));
+    expect(text()).not.toContain(t("aiSettings.default.noChatModel"));
   });
 });

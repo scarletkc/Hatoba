@@ -295,7 +295,7 @@ The labels that these files name in English, as the interface shows them in Simp
 
 | en | zh-CN |
 |---|---|
-| It failed to start or to answer. | 启动失败，或没有回应。 |
+| It didn’t start, didn’t answer, or stopped by itself. | 启动失败、没有回应，或已自行停止。 |
 | Failed | 失败 |
 | Last lines of stderr | stderr 的最后几行 |
 | Enter the command. | 请输入命令。 |

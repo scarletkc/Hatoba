@@ -96,7 +96,7 @@ Other labels: **This skill can’t be imported**, **Skipped Files**.
 
 ## MCP servers
 
-- "It failed to start or to answer."
+- "It didn’t start, didn’t answer, or stopped by itself."
 - "Enter the command."
 - "The URL can’t contain a username or password."
 - "This looks like a whole command line. Put only the program here, and each argument on its own row."

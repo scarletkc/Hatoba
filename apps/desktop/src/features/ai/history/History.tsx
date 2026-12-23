@@ -79,6 +79,7 @@ export function History({
   const t = useT();
   const history = useAi((st) => st.history);
   const failed = useAi((st) => st.historyFailed);
+  const unlocked = useApp((st) => st.phase === "unlocked");
   const hosts = useAllHosts();
   const [renaming, setRenaming] = useState<string | null>(null);
   /** The More button of the row being renamed. */
@@ -91,9 +92,10 @@ export function History({
   const [search, retrySearch] = useSearch(query);
   const searching = query.trim() !== "";
 
+  // Again after an unlock: locking dropped the list, and the panel stays open behind the lock screen.
   useEffect(() => {
-    void loadHistory();
-  }, []);
+    if (unlocked) void loadHistory();
+  }, [unlocked]);
 
   const open = (c: AiConversationView) => {
     void openConversation(slotId, c.id);

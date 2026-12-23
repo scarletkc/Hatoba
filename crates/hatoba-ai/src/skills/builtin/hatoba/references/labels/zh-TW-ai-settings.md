@@ -295,7 +295,7 @@ The labels that these files name in English, as the interface shows them in Trad
 
 | en | zh-TW |
 |---|---|
-| It failed to start or to answer. | 啟動失敗，或沒有回應。 |
+| It didn’t start, didn’t answer, or stopped by itself. | 啟動失敗、沒有回應，或已自行停止。 |
 | Failed | 失敗 |
 | Last lines of stderr | stderr 的最後幾行 |
 | Enter the command. | 請輸入命令。 |
