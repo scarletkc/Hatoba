@@ -908,6 +908,35 @@ fn links_resolve_against_the_base_element() {
 }
 
 #[test]
+fn tables_become_markdown() {
+    let html = "<table><caption>Ports</caption>\
+                <thead><tr><th>Service</th><th>Port</th><th>Note</th></tr></thead>\
+                <tr><td>ssh</td><td>22</td><td>a|b<br>two</td></tr>\
+                <tr><td>http</td><td>80</td></tr>\
+                <tr><td colspan=2>other</td><td><table><tr><th>in</th></tr></table></td></tr>\
+                </table><table><tr><td>no</td><td>header</td></tr></table>";
+    let url = Url::parse("https://example.test/").unwrap();
+    assert_eq!(
+        convert_html(html, &url, true).markdown,
+        "Ports\n\n| Service | Port | Note |\n| --- | --- | --- |\n| ssh | 22 | a\\|b   two |\n\
+         | http | 80 |\n| other | in |\n\nno\n\nheader"
+    );
+}
+
+#[test]
+fn a_long_cell_does_not_widen_every_row() {
+    let html = format!(
+        "<table><tr><th>{}{}",
+        "w".repeat(20_000),
+        "<tr><td>y".repeat(2_000)
+    );
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = convert_html(&html, &url, true).markdown;
+    assert!(markdown.starts_with("| www"));
+    assert!(markdown.len() < html.len());
+}
+
+#[test]
 fn links_stay_relative_once_a_long_base_has_made_them_too_long() {
     let base = format!("https://example.test/{}/", "b".repeat(32_000));
     let html = format!(
@@ -955,8 +984,8 @@ Nested [**bold** and `code`](https://x.example/n), padded [Edit this page](https
 
 [Card Description](https://x.example/card)
 
-| Key  | Value                                    |
-| ---- | ---------------------------------------- |
+| Key | Value |
+| --- | --- |
 | a\|b | [cell link](https://x.example/t?a=1&b=2) |
 
 Edit \~/.bashrc, press Ctrl\+C, mail \<me@x.example> or use \*k\* and snake\_case.

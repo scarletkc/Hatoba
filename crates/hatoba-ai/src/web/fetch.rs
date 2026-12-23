@@ -12,6 +12,7 @@
 
 mod extract;
 mod parse;
+mod table;
 
 use std::collections::{HashSet, VecDeque};
 use std::net::{IpAddr, Ipv4Addr};
@@ -731,6 +732,7 @@ fn markdown_converter() -> htmd::HtmlToMarkdown {
         .add_handler(vec!["pre"], |_: &dyn Handlers, element: &htmd::Element| {
             Some(code_block(element.node).into())
         })
+        .add_handler(vec!["table"], table::table)
         .build()
 }
 
