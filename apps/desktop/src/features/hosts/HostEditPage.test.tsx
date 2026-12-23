@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { HostView } from "@/ipc/types";
+import type { HostView, TestResult } from "@/ipc/types";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -19,6 +19,7 @@ const mockApi = {
   })),
   host_save: vi.fn(),
   host_delete: vi.fn(),
+  ssh_test: vi.fn(),
 };
 
 vi.mock("@/ipc/api", async (importActual) => ({
@@ -198,5 +199,53 @@ describe("HostEditPage", () => {
       button(t("btn.save"))!.click();
     });
     expect(document.body.textContent).toContain(t("err.io"));
+  });
+
+  describe("while a connection test runs", () => {
+    /** Tests the connection and returns how the server answers. */
+    function startTest() {
+      let resolve!: (result: TestResult) => void;
+      mockApi.ssh_test.mockReturnValueOnce(new Promise<TestResult>((r) => (resolve = r)));
+      act(() => button(t("hosts.test"))!.click());
+      return (latency_ms: number) =>
+        act(async () => resolve({ ok: true, latency_ms, host_key_verified: true, error: null }));
+    }
+    const status = () => document.querySelector("[class*=testResult]")?.textContent ?? null;
+
+    it("drops the answer to connection settings changed since, and can test the new ones at once", async () => {
+      mount();
+      const answerFirst = startTest();
+      expect(status()).toBe(t("hosts.test.running"));
+
+      setInput("host-address", "10.0.0.2");
+      expect(status()).toBeNull();
+      expect(button(t("hosts.test"))!.disabled).toBe(false);
+      await answerFirst(11);
+      expect(status()).toBeNull();
+
+      const answerSecond = startTest();
+      expect(mockApi.ssh_test).toHaveBeenLastCalledWith(expect.objectContaining({ address: "10.0.0.2" }));
+      await answerSecond(22);
+      expect(status()).toContain("22 ms");
+    });
+
+    it("doesn't take a slow test of the old settings for the one that runs", async () => {
+      mount();
+      const answerFirst = startTest();
+      setInput("host-port", "2222");
+      const answerSecond = startTest();
+      await answerFirst(11);
+      expect(status()).toBe(t("hosts.test.running"));
+      await answerSecond(22);
+      expect(status()).toContain("22 ms");
+    });
+
+    it("keeps the answer when a field the test doesn't use changed", async () => {
+      mount();
+      const answer = startTest();
+      setInput("host-name", "renamed");
+      await answer(11);
+      expect(status()).toContain("11 ms");
+    });
   });
 });
