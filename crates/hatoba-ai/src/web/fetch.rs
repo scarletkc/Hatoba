@@ -42,6 +42,9 @@ const MAX_DOM_DEPTH: usize = 2_000;
 /// Characters of indentation a conversion may copy, which takes it 3 s at most. The highest of 275
 /// real HTML files had 1.5 million; 5 MB of comments nested 20 deep have 450 million.
 const MAX_INDENTATION: usize = 500_000_000;
+/// The absolute URLs of one page's links and images together. Each repeats the page's base URL,
+/// which can be megabytes long; 5 MB of nothing but short links stay below this at 100 bytes each.
+const MAX_LINK_BYTES: usize = 50_000_000;
 const MIN_MAIN_CHARS: usize = 500;
 const MAX_TITLE_CHARS: usize = 300;
 /// Stack of the thread that converts HTML (the converter recurses once per nesting level).
@@ -963,7 +966,9 @@ fn base_url(root: &Node, url: &Url) -> Url {
         .unwrap_or_else(|| url.clone())
 }
 
+/// Those past [`MAX_LINK_BYTES`] stay as the page has them.
 fn absolute_links(root: &Rc<Node>, base: &Url) {
+    let mut left = MAX_LINK_BYTES;
     let mut stack = vec![Rc::clone(root)];
     while let Some(node) = stack.pop() {
         if let NodeData::Element { name, attrs, .. } = &node.data {
@@ -978,11 +983,15 @@ fn absolute_links(root: &Rc<Node>, base: &Url) {
                 .filter(|a| !key.is_empty() && &*a.name.local == key)
             {
                 if let Ok(absolute) = base.join(attr.value.trim()) {
+                    let Some(rest) = left.checked_sub(absolute.as_str().len()) else {
+                        return;
+                    };
+                    left = rest;
                     attr.value = absolute.as_str().into();
                 }
             }
         }
-        stack.extend(node.children.borrow().iter().cloned());
+        stack.extend(node.children.borrow().iter().rev().cloned());
     }
 }
 

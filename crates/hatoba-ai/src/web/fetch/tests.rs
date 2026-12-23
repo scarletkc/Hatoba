@@ -907,6 +907,20 @@ fn links_resolve_against_the_base_element() {
     assert_eq!(converted.title, None);
 }
 
+#[test]
+fn links_stay_relative_once_a_long_base_has_made_them_too_long() {
+    let base = format!("https://example.test/{}/", "b".repeat(32_000));
+    let html = format!(
+        "<html><head><base href='{base}'></head><body>{}",
+        "<a href=x>y</a> ".repeat(2_000)
+    );
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = convert_html(&html, &url, true).markdown;
+    assert!(markdown.starts_with(&format!("[y]({base}x) [y]({base}x)")));
+    assert!(markdown.ends_with("[y](x) [y](x)"));
+    assert!(markdown.len() < MAX_LINK_BYTES + html.len());
+}
+
 /// Pins what htmd writes for links, tables and escapes, so an upgrade shows its changes here.
 #[test]
 fn links_keep_their_urls_as_the_page_has_them() {
