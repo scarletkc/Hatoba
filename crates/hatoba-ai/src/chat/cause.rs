@@ -48,6 +48,25 @@ impl From<AiError> for ChatError {
     }
 }
 
+/// The status an error event of a stream names, as a number or as text.
+pub(super) fn status_in(error: &Value) -> Option<u16> {
+    ["status", "code"]
+        .iter()
+        .filter_map(|key| {
+            let value = error.get(key)?;
+            match value.as_str() {
+                Some(text) => text.parse().ok(),
+                None => value.as_u64().and_then(|n| u16::try_from(n).ok()),
+            }
+        })
+        .find(|status| (400..600).contains(status))
+}
+
+/// OpenAI's type for a request it can't take as it is.
+pub(super) fn is_invalid_request(error: &Value) -> bool {
+    error.get("type").and_then(Value::as_str) == Some("invalid_request_error")
+}
+
 impl ChatError {
     /// An error event of a stream, whose `body` is the event's data.
     pub(super) fn in_stream(status: u16, message: String, body: &Value) -> Self {
@@ -80,12 +99,14 @@ const CONTEXT_CODES: [&str; 3] = [
     "request_too_large",
     "exceed_context_size_error",
 ];
-const CONTEXT_MESSAGES: [&str; 5] = [
+const CONTEXT_MESSAGES: [&str; 6] = [
     "prompt is too long",
     "exceed context limit",
     "maximum context length",
     "exceeds the maximum number of tokens allowed",
     "exceeds the context window",
+    // OpenAI and Groq, of a request over the limit per minute on its own, which no wait helps.
+    "request too large for",
 ];
 const MODEL_MESSAGES: [&str; 2] = ["model not exist", "not a valid model id"];
 
@@ -169,6 +190,11 @@ mod tests {
                 429,
                 json!({"error": {"message": "Rate limit reached for gpt-5 in organization org-x on tokens per min (TPM): Limit 30000, Used 29000, Requested 4000.", "type": "tokens", "param": null, "code": "rate_limit_exceeded"}}),
                 Cause::RateLimit,
+            ),
+            (
+                429,
+                json!({"error": {"message": "Request too large for gpt-4o in organization org-x on tokens per min (TPM): Limit 30000, Requested 45123. The input or output tokens must be reduced in order to run successfully.", "type": "tokens", "param": null, "code": "rate_limit_exceeded"}}),
+                Cause::ContextTooLong,
             ),
             (
                 404,

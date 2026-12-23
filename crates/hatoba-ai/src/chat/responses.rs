@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use reqwest::header::HeaderMap;
 use serde_json::{Map, Value, json};
 
+use super::cause::{is_invalid_request, status_in};
 use super::openai::synthetic_call_id;
 use super::request;
 use super::{
@@ -73,12 +74,10 @@ pub(crate) fn error_of(error: &Value) -> ChatError {
         .get("error")
         .filter(|e| e.is_object())
         .unwrap_or(error);
-    let status = ["status", "code"]
-        .iter()
-        .find_map(|k| error.get(*k).and_then(Value::as_u64))
-        .filter(|s| (400..600).contains(s))
-        .and_then(|s| u16::try_from(s).ok())
-        .unwrap_or_else(|| status_of(str_at(error, "code")));
+    let status = status_in(error).unwrap_or_else(|| match status_of(str_at(error, "code")) {
+        500 if is_invalid_request(error) => 400,
+        status => status,
+    });
     let message = crate::chatgpt::explain(
         str_at(error, "code"),
         error.get("param").and_then(Value::as_str),
@@ -632,6 +631,22 @@ mod tests {
         );
         assert_eq!(
             err(json!({"type": "error", "error": {"code": "invalid_prompt", "message": "No"}})),
+            AiError::Http {
+                status: 400,
+                message: "No".into()
+            }
+        );
+        assert_eq!(
+            err(json!({"type": "invalid_request_error", "code": "400", "message": "No"})),
+            AiError::Http {
+                status: 400,
+                message: "No".into()
+            }
+        );
+        assert_eq!(
+            err(
+                json!({"type": "invalid_request_error", "code": "unsupported_value", "message": "No"})
+            ),
             AiError::Http {
                 status: 400,
                 message: "No".into()

@@ -114,7 +114,8 @@ pub enum AiEntryView {
 pub struct AiConversationDetail {
     pub conversation: AiConversationView,
     pub entries: Vec<AiEntryView>,
-    /// A turn of this conversation is running (its events go to the channel that started it).
+    /// A turn or a compaction of this conversation is running (its events go to the channel that
+    /// started it).
     pub running: bool,
     /// The changes of its `edit_file` and `write_file` calls that this device can revert, or
     /// has reverted.
@@ -355,10 +356,12 @@ pub enum AiTurnEndReason {
 }
 
 /// A request to the provider failed for a passing reason and goes again after `wait_ms`.
-#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Type, PartialEq, Eq)]
 pub struct AiRetry {
     pub cause: AiErrorCause,
     pub status: Option<u16>,
+    /// The provider's own message, or how the connection failed.
+    pub message: String,
     pub wait_ms: u32,
     /// Which attempt of `attempts` comes next; `None` while there is no connection to the
     /// provider, which is tried until there is one.
@@ -402,8 +405,8 @@ pub enum AiTurnEvent {
     Entry {
         entry: AiEntryView,
     },
-    /// A retry deleted this entry and those after it: the part of a reply that broke off, which
-    /// it asks for again.
+    /// The reply a retry asked for takes the place of this entry and those after it: the part of
+    /// the reply that broke off.
     Removed {
         entry_id: String,
     },

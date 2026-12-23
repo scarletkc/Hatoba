@@ -81,7 +81,7 @@ impl AiManager {
         };
         let cancel = side.token().clone();
         let response = match self
-            .side_answer(&conversation_id, request, &cancel, on_event)
+            .side_answer(vault, &conversation_id, request, &cancel, on_event)
             .await
         {
             Ok(response) => response,
@@ -124,6 +124,7 @@ impl AiManager {
     /// system prompt that says so. Returns the last answer.
     async fn side_answer(
         &self,
+        vault: &SharedVault,
         conversation_id: &str,
         request: SideRequest,
         cancel: &CancellationToken,
@@ -133,7 +134,6 @@ impl AiManager {
             mut request,
             plain_system,
         } = request;
-        let http = self.http();
         // Nothing reaches the panel once the side question is stopped.
         let send = |event: AiSideEvent| {
             if !cancel.is_cancelled() {
@@ -159,10 +159,9 @@ impl AiManager {
             _ => {}
         };
         let response = stream_chat_retrying(
-            &http,
-            &request.provider,
+            &|| self.route(vault, &request),
             &request.chat(),
-            Output::Shown,
+            Output::WithoutReasoning,
             cancel,
             &mut forward,
         )
@@ -179,10 +178,9 @@ impl AiManager {
         send(AiSideEvent::Restarted);
         without_tools(&mut request, plain_system, &raw_ignored);
         let response = stream_chat_retrying(
-            &http,
-            &request.provider,
+            &|| self.route(vault, &request),
             &request.chat(),
-            Output::Shown,
+            Output::WithoutReasoning,
             cancel,
             &mut forward,
         )

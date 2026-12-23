@@ -1,5 +1,5 @@
 use hatoba_ai::AiError;
-use hatoba_ai::chat::{MAX_ATTEMPTS, Retrying, StreamEvent};
+use hatoba_ai::chat::{Retrying, StreamEvent};
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_core::Vault;
 use hatoba_core::model::AiConversation;
@@ -117,10 +117,11 @@ pub(super) fn stream_event(event: StreamEvent) -> Option<AiTurnEvent> {
 pub(super) fn retry_view(next: &Retrying) -> AiRetry {
     AiRetry {
         cause: next.cause.into(),
-        status: next.status,
+        status: next.error.status(),
+        message: next.error.detail(),
         wait_ms: u32::try_from(next.wait.as_millis()).unwrap_or(u32::MAX),
         attempt: next.attempt,
-        attempts: MAX_ATTEMPTS,
+        attempts: next.attempts,
     }
 }
 

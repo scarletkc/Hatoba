@@ -64,7 +64,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 pub use self::cause::{Cause, ChatError};
-pub use self::retry::{MAX_ATTEMPTS, Output, Retrying, stream_chat_retrying};
+pub use self::retry::{Output, Retrying, Route, stream_chat_retrying};
 
 use self::anthropic::AnthropicAdapter;
 use self::openai::ChatCompletionsAdapter;

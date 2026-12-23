@@ -101,12 +101,12 @@ function dropBackground(id: string) {
   });
 }
 
-/** Also stops a turn an earlier page started. */
+/** Also stops a compaction, and what an earlier page started. */
 export function stopSlot(slotId: string) {
   const runner = runners.get(slotId);
-  const { remoteRunning, conversationId } = getSlot(slotId);
+  const { remoteRunning, compacting, conversationId } = getSlot(slotId);
   if (runner) runner.abandon();
-  else if (remoteRunning && conversationId) void api.ai_stop(conversationId).catch(() => {});
+  else if ((remoteRunning || compacting) && conversationId) void api.ai_stop(conversationId).catch(() => {});
   stopSideQuestion(slotId);
   dismissSuggestion(slotId);
   giveBackQueued(slotId);
@@ -154,7 +154,7 @@ export async function reloadSlot(slotId: string) {
   try {
     const detail = await api.ai_conversation_get(id);
     if (reloadSeq.get(slotId) !== mine || getSlot(slotId).conversationId !== id) return;
-    // A turn an earlier page started ended on its own, and nothing tells how, so its queued message goes back.
+    // What an earlier page started ended on its own, and nothing tells how, so its queued message goes back.
     // A poll that sees the end of one the user is stopping leaves it to the stop, which sends it.
     const remoteEnded = getSlot(slotId).remoteRunning && !detail.running && !remoteStops.has(id);
     patchSlot(slotId, (s) => ({
@@ -163,7 +163,7 @@ export async function reloadSlot(slotId: string) {
       fileChanges: reuseByKey(s.fileChanges, detail.file_changes, (c) => `${c.response_id}:${c.tool_call_id}`),
       loading: false,
       loadFailed: false,
-      remoteRunning: detail.running && !runners.has(slotId),
+      remoteRunning: detail.running && !runners.has(slotId) && !s.compacting,
     }));
     // Also while the panel is closed, with no input box to drop it.
     if (suggestionOutdated(getSlot(slotId))) dismissSuggestion(slotId);

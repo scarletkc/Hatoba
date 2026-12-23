@@ -44,7 +44,14 @@ const provider: AiProviderView = {
   chatgpt: null,
   updated_at: 0,
 };
-const overloaded: AiRetry = { cause: "provider", status: 529, wait_ms: 11_000, attempt: 2, attempts: 10 };
+const overloaded: AiRetry = {
+  cause: "provider",
+  status: 529,
+  message: "Overloaded, try later",
+  wait_ms: 11_000,
+  attempt: 2,
+  attempts: 10,
+};
 const catalog = useAi.getState().catalog;
 
 let unmount: (() => void) | null = null;
@@ -99,6 +106,8 @@ describe("a request that goes again", () => {
     const whole = "Overloaded (HTTP 529) · retrying in 11 s · attempt 2/10";
     expect(shown(host)).toBe(whole);
     expect(host.textContent).not.toContain("Waiting for the model…");
+    // The banner says it once the attempts run out.
+    expect(host.textContent).not.toContain("Overloaded, try later");
     act(() => void vi.advanceTimersByTime(3000));
     // As many characters, all digits as wide: the line never changes size.
     expect(shown(host)).toBe("Overloaded (HTTP 529) · retrying in \u20078 s · attempt 2/10");
@@ -108,11 +117,13 @@ describe("a request that goes again", () => {
     expect(host.textContent).not.toContain("retrying");
   });
 
-  it("shows no attempt while there is no connection", () => {
-    const retry: AiRetry = { cause: "network", status: null, wait_ms: 60_000, attempt: null, attempts: 10 };
+  it("shows no attempt while there is no connection, but what keeps it from connecting", () => {
+    const message = "could not connect to the server: <b>Connection refused</b>";
+    const retry: AiRetry = { cause: "network", status: null, message, wait_ms: 60_000, attempt: null, attempts: 10 };
     const side = reduceSideEvent(newSideQuestion(1, "c1", "why?", "why?"), { kind: "retrying", retry });
     const host = mount({ side });
     expect(shown(host)).toBe("Can’t reach the provider · retrying in 60 s");
+    expect(host.textContent).toContain(message);
   });
 
   it("shows for a compaction, which Stop ends without an error", async () => {

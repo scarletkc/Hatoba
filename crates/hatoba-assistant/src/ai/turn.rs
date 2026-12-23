@@ -29,7 +29,8 @@ use super::request::{nothing_to_send, turn_server_id};
 use super::side::SideRequest;
 use super::view::{conversation_view, entry_view, error_kind, error_text, stream_event};
 use super::{
-    AiEnv, AiManager, EventSink, Halt, Request, Streamed, Turn, TurnTask, guard, lock, unlocked,
+    AiEnv, AiManager, CutOff, EventSink, Halt, Request, Streamed, Turn, TurnTask, guard, lock,
+    unlocked,
 };
 use crate::dto::{
     AiEntryView, AiSendInput, AiSendStarted, AiTurnContext, AiTurnEndReason, AiTurnEvent,
@@ -626,7 +627,7 @@ impl AiManager {
 
     /// A conversation that ends with the model's answer has nothing to retry: the request would
     /// end with an assistant message, which newer models reject as a prefill. A reply that was
-    /// cut off is deleted and asked for again, for the same reason.
+    /// cut off is left out of the request for the same reason, and what comes takes its place.
     ///
     /// The turn first compacts a context that would pass 90% of the model's context window, as
     /// [`Self::send`] does before a new message (retrying with a model whose window is smaller,
@@ -685,10 +686,8 @@ impl AiManager {
                 "nothing to retry: the conversation ends with the model's answer",
             ));
         }
-        if let Some(entry_id) = &cut_off {
-            v.ai_delete_entries_from(conversation_id, entry_id)?;
+        if cut_off.is_some() {
             self.keep_no_raw_within(conversation_id, entries.ids.last().map(String::as_str));
-            *stored = true;
         }
         // A retry at another level is the one the conversation used last, as for a new message.
         let effort = context.effort.map(Into::into);
@@ -706,9 +705,10 @@ impl AiManager {
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
         }
-        if let Some(entry_id) = cut_off {
-            turn.emit(AiTurnEvent::Removed { entry_id });
-        }
+        *guard(&turn.cut_off) = cut_off.map(|entry_id| CutOff {
+            entry_id,
+            shown: true,
+        });
         Ok((turn, compact))
     }
 
@@ -887,7 +887,6 @@ impl AiManager {
         mcp_servers: Option<Vec<String>>,
     ) -> Result<AssistantEntry, AiTurnEndReason> {
         turn.emit(AiTurnEvent::RequestStarted);
-        let http = self.http();
         *guard(&turn.streamed) = Some(Streamed {
             provider_id: request.provider_id.clone(),
             model_id: request.model.id.clone(),
@@ -904,6 +903,9 @@ impl AiManager {
                         StreamEvent::ToolCall(call) => streamed.tool_calls.push(call.clone()),
                         _ => {}
                     }
+                    if !streamed.is_blank() {
+                        turn.hide_cut_off();
+                    }
                 }
                 if matches!(event, StreamEvent::RawIgnored) {
                     self.note_raw_ignored(conversation_id, request.last_entry_id.as_deref());
@@ -913,8 +915,7 @@ impl AiManager {
                 }
             };
             stream_chat_retrying(
-                &http,
-                &request.provider,
+                &|| self.route(vault, request),
                 &request.chat(),
                 Output::Shown,
                 &turn.cancel,
@@ -968,6 +969,7 @@ impl AiManager {
             let Some(response) = streamed.and_then(|s| s.into_entry(turn.context.tab)) else {
                 return Ok(());
             };
+            turn.replace_cut_off(&mut v, conversation_id)?;
             let mut cached = turn.synced_entries(&v, conversation_id)?;
             let entry = AiEntry::assistant(now_ms(), response);
             let entry_id = append(&mut v, conversation_id, &entry)?;
@@ -1017,6 +1019,7 @@ impl AiManager {
             // Stored whole now, so a stop no longer stores the part that streamed.
             guard(&turn.streamed).take();
             let entry = Arc::new(AiEntry::assistant(now_ms(), response));
+            turn.replace_cut_off(&mut v, conversation_id)?;
             let before = v.ai_entries_stamp();
             let entry_id = append(&mut v, conversation_id, &entry)?;
             let after = v.ai_entries_stamp();

@@ -639,7 +639,10 @@ export type AiChatgptView = {
 export type AiConversationDetail = {
 	conversation: AiConversationView,
 	entries: AiEntryView[],
-	/**  A turn of this conversation is running (its events go to the channel that started it). */
+	/**
+	 *  A turn or a compaction of this conversation is running (its events go to the channel that
+	 *  started it).
+	 */
 	running: boolean,
 	/**
 	 *  The changes of its `edit_file` and `write_file` calls that this device can revert, or
@@ -945,6 +948,8 @@ export type AiProviderView = {
 export type AiRetry = {
 	cause: AiErrorCause,
 	status: number | null,
+	/**  The provider's own message, or how the connection failed. */
+	message: string,
 	wait_ms: number,
 	/**
 	 *  Which attempt of `attempts` comes next; `None` while there is no connection to the
@@ -1196,8 +1201,8 @@ export type AiTurnEvent =
 /**  An entry was stored: the assistant response, a tool result, or a cancelled result. */
 { kind: "entry"; entry: AiEntryView } | 
 /**
- *  A retry deleted this entry and those after it: the part of a reply that broke off, which
- *  it asks for again.
+ *  The reply a retry asked for takes the place of this entry and those after it: the part of
+ *  the reply that broke off.
  */
 { kind: "removed"; entry_id: string } | 
 /**  With `tool_calls`, Rust waits for every call's result. */

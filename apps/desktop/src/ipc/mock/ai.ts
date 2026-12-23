@@ -147,7 +147,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       return {
         conversation: view(c),
         entries: c.entries.map((e) => ({ ...e })),
-        running: turns.has(id) || c.runningUntil > Date.now(),
+        running: turns.has(id) || compacting.has(id) || c.runningUntil > Date.now(),
         file_changes: files.fileChangesOf(id),
       };
     },

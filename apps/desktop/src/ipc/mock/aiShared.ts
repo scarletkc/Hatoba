@@ -189,11 +189,13 @@ export function createAiShared(deps: AiMockDeps) {
   const failures = (): AiRetry[] => {
     if (failed) return [];
     failed = true;
-    if (flags.has("retry")) return [{ cause: "provider", status: 529, wait_ms: 8000, attempt: 2, attempts: 10 }];
+    if (flags.has("retry"))
+      return [{ cause: "provider", status: 529, message: "Overloaded", wait_ms: 8000, attempt: 2, attempts: 10 }];
     if (flags.has("offline"))
       return [1, 2, 4, 8].map((s) => ({
         cause: "network",
         status: null,
+        message: "could not connect to the server: failed to lookup address information: Name or service not known",
         wait_ms: s * 1000,
         attempt: null,
         attempts: 10,

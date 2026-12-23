@@ -6,6 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
+use super::cause::{is_invalid_request, status_in};
 use super::request;
 use super::{
     Assembled, Assembler, ChatError, ChatRequest, Emit, ProtocolAdapter, RefusalKey, RefusalMemory,
@@ -105,15 +106,11 @@ fn merge_tool_calls(target: &mut Map<String, Value>, calls: &[Value]) {
 }
 
 fn stream_error(error: &Value) -> ChatError {
-    let status = ["code", "status"]
-        .iter()
-        .find_map(|k| error.get(*k).and_then(Value::as_u64))
-        .filter(|s| (400..600).contains(s))
-        .unwrap_or(500);
+    let status = status_in(error).unwrap_or(if is_invalid_request(error) { 400 } else { 500 });
     let message = message_of(&json!({ "error": error }))
         .or_else(|| error.as_str().map(str::to_owned))
         .unwrap_or_else(|| "the provider reported an error".into());
-    ChatError::in_stream(u16::try_from(status).unwrap_or(500), message, error)
+    ChatError::in_stream(status, message, error)
 }
 
 fn first_u64(object: &Value, keys: &[&str]) -> Option<u64> {
@@ -415,6 +412,24 @@ mod tests {
         assert_eq!(
             feed(None, r#"{"error":{"message":"bad","code":"server_error"}}"#),
             http(500, "bad")
+        );
+        assert_eq!(
+            feed(
+                None,
+                r#"{"error":{"message":"no","type":"invalid_request_error","code":"400"}}"#
+            ),
+            http(400, "no")
+        );
+        assert_eq!(
+            feed(
+                None,
+                r#"{"error":{"message":"no","type":"invalid_request_error","code":null}}"#
+            ),
+            http(400, "no")
+        );
+        assert_eq!(
+            feed(None, r#"{"error":{"message":"busy","code":"503"}}"#),
+            http(503, "busy")
         );
         assert_eq!(
             feed(

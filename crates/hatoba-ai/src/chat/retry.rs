@@ -11,10 +11,15 @@ use super::cause::{Cause, ChatError};
 use super::{ChatRequest, Emit, StreamEvent, stream_once};
 use crate::entry::{AiEntry, AssistantEntry};
 use crate::error::AiError;
+use crate::net;
 use crate::provider::ProviderConfig;
 
 /// How often a request is sent in all, about four minutes of waiting without a `retry-after`.
-pub const MAX_ATTEMPTS: u32 = 10;
+const MAX_ATTEMPTS: u32 = 10;
+
+/// How often one is sent again after a stall, which takes five minutes to notice and may be
+/// billed each time.
+const MAX_STALL_RETRIES: u32 = 2;
 
 const FIRST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
@@ -27,26 +32,32 @@ const LONGEST_RETRY_AFTER: Duration = Duration::from_secs(5 * 60);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Retrying {
     pub cause: Cause,
-    pub status: Option<u16>,
+    pub error: AiError,
     pub wait: Duration,
-    /// Which of [`MAX_ATTEMPTS`] comes next; `None` while no connection can be made, which goes
-    /// on until one can.
+    /// Which of `attempts` comes next; `None` while no connection can be made, which goes on
+    /// until one can.
     pub attempt: Option<u32>,
+    pub attempts: u32,
 }
 
-/// Whether the user sees the response as it arrives. A response that was seen in part is not
+/// What the user sees of the response as it arrives. A response that was seen in part is not
 /// asked for again, since the new one would start over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
     Shown,
+    /// All but the reasoning, of which the user learns only that there is some.
+    WithoutReasoning,
     Hidden,
 }
+
+/// The client and the provider a request goes to, asked for before each attempt: a wait can be
+/// long, and its cause a setting the user corrects meanwhile.
+pub type Route<'a> = dyn Fn() -> (reqwest::Client, ProviderConfig) + Send + Sync + 'a;
 
 /// [`stream_chat`](super::stream_chat) that sends a request that failed for a passing reason
 /// again, after a [`StreamEvent::Retrying`] and the wait it names. `cancel` ends the wait at once.
 pub async fn stream_chat_retrying<E: Borrow<AiEntry>>(
-    http: &reqwest::Client,
-    provider: &ProviderConfig,
+    route: &Route<'_>,
     req: &ChatRequest<'_, E>,
     output: Output,
     cancel: &CancellationToken,
@@ -56,14 +67,15 @@ pub async fn stream_chat_retrying<E: Borrow<AiEntry>>(
     loop {
         let mut seen = false;
         let mut forward = |event: StreamEvent| {
-            seen |= output == Output::Shown
-                && matches!(
-                    event,
-                    StreamEvent::Text(_) | StreamEvent::Reasoning(_) | StreamEvent::ToolCall(_)
-                );
+            seen |= match event {
+                StreamEvent::Text(_) | StreamEvent::ToolCall(_) => output != Output::Hidden,
+                StreamEvent::Reasoning(_) => output == Output::Shown,
+                _ => false,
+            };
             on_event(event);
         };
-        let failure = match stream_once(http, provider, req, 0, cancel, &mut forward).await {
+        let (http, provider) = route();
+        let failure = match stream_once(&http, &provider, req, 0, cancel, &mut forward).await {
             Ok(entry) => return Ok(entry),
             Err(failure) => failure,
         };
@@ -71,7 +83,7 @@ pub async fn stream_chat_retrying<E: Borrow<AiEntry>>(
             return Err(failure);
         };
         tracing::info!(
-            status = ?next.status,
+            status = ?next.error.status(),
             cause = ?next.cause,
             attempt = ?next.attempt,
             wait = ?next.wait,
@@ -90,6 +102,7 @@ pub async fn stream_chat_retrying<E: Borrow<AiEntry>>(
 #[derive(Default)]
 struct Backoff {
     failed: u32,
+    stalled: u32,
     /// Failures to connect in a row, which use up no attempt.
     offline: u32,
 }
@@ -99,9 +112,10 @@ impl Backoff {
     fn next(&mut self, failure: &ChatError) -> Option<Retrying> {
         let retrying = |wait, attempt| Retrying {
             cause: failure.cause,
-            status: failure.error.status(),
+            error: failure.error.clone(),
             wait,
             attempt,
+            attempts: MAX_ATTEMPTS,
         };
         if matches!(failure.error, AiError::Connect(_)) {
             let wait = doubled(self.offline);
@@ -115,12 +129,23 @@ impl Backoff {
         if !passing || self.failed >= MAX_ATTEMPTS {
             return None;
         }
+        let mut attempts = MAX_ATTEMPTS;
+        if matches!(&failure.error, AiError::Network(message) if message == net::STALLED) {
+            self.stalled += 1;
+            if self.stalled > MAX_STALL_RETRIES {
+                return None;
+            }
+            attempts = attempts.min(self.failed + 1 + MAX_STALL_RETRIES - self.stalled);
+        }
         let wait = match failure.retry_after {
             Some(asked) if asked > LONGEST_RETRY_AFTER => return None,
             Some(asked) if asked > Duration::ZERO => asked.max(FIRST_WAIT),
             _ => jittered(doubled(self.failed - 1)),
         };
-        Some(retrying(wait, Some(self.failed + 1)))
+        Some(Retrying {
+            attempts,
+            ..retrying(wait, Some(self.failed + 1))
+        })
     }
 }
 

@@ -75,7 +75,14 @@ describe("reduceTurnEvent", () => {
   });
 
   it("starts the reply over when its request goes again, until something of it comes", () => {
-    const retry = { cause: "provider", status: 529, wait_ms: 8000, attempt: 2, attempts: 10 } as const;
+    const retry = {
+      cause: "provider",
+      status: 529,
+      message: "Overloaded",
+      wait_ms: 8000,
+      attempt: 2,
+      attempts: 10,
+    } as const;
     const s = run([{ kind: "request_started" }, { kind: "thinking" }, { kind: "retrying", retry }]);
     expect(s.turn?.live?.thinking).toBe(false);
     expect(s.turn?.retry).toMatchObject(retry);

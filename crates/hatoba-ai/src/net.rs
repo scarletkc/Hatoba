@@ -380,7 +380,7 @@ pub(crate) fn network_error(err: &reqwest::Error) -> AiError {
         source = cause.source();
     }
     let what = if err.is_timeout() {
-        "the request timed out"
+        STALLED
     } else if err.is_connect() {
         "could not connect to the server"
     } else if err.is_body() || err.is_decode() {
@@ -403,10 +403,21 @@ pub(crate) fn network_error(err: &reqwest::Error) -> AiError {
     }
 }
 
+/// In an [`AiError::Network`]: the server sent nothing for as long as the client waits.
+pub(crate) const STALLED: &str = "the request timed out";
+
 /// hyper-util's error for a proxy that answered the `CONNECT` with a refusal, such as a 502 while
-/// it cannot reach the server. Its type is private, and so is the one of [`PROXY_SIGN_IN`].
+/// it cannot reach the server. Its type is private, and so are those of [`PROXY_REFUSALS`].
 const TUNNEL_REFUSED: &str = "tunnel error: unsuccessful";
-const PROXY_SIGN_IN: &str = "tunnel error: proxy authorization required";
+
+/// hyper-util's errors for a proxy that wants another sign-in or forbids the connection.
+const PROXY_REFUSALS: [&str; 5] = [
+    "tunnel error: proxy authorization required",
+    "SOCKS error: credentials not accepted",
+    "SOCKS error: server does not support user/pass authentication",
+    "SOCKS error: server implements authentication incorrectly",
+    "SOCKS error: connection not allowed",
+];
 
 /// The TLS error is wrapped in `io::Error`s, whose `source()` skips what they wrap.
 fn is_setup(cause: &(dyn std::error::Error + 'static)) -> bool {
@@ -415,7 +426,7 @@ fn is_setup(cause: &(dyn std::error::Error + 'static)) -> bool {
         .and_then(io::Error::get_ref)
     {
         Some(inner) => is_setup(inner),
-        None => cause.is::<rustls::Error>() || cause.to_string() == PROXY_SIGN_IN,
+        None => cause.is::<rustls::Error>() || PROXY_REFUSALS.contains(&cause.to_string().as_str()),
     }
 }
 

@@ -6,9 +6,23 @@ import s from "./Messages.module.css";
 
 /** Counts down to a failed request's next attempt. Without one, and once it is on its way, shows `children`. */
 export function RetryLine({ retry, children }: { retry: RetryWait | null | undefined; children: ReactNode }) {
-  const t = useT();
   const left = useSecondsLeft(retry?.until ?? 0);
-  if (!retry || left === 0) return children;
+  if (!retry) return children;
+  const line = left === 0 ? children : <Countdown retry={retry} left={left} />;
+  // Attempts run out and leave a banner with the error, but a wait for a connection may never end.
+  if (retry.attempt !== null) return line;
+  return (
+    <div>
+      {line}
+      <div className={cx(s.bannerDetail, s.retryDetail, left === 0 && s.retryDetailPast, "selectable")}>
+        {retry.message}
+      </div>
+    </div>
+  );
+}
+
+function Countdown({ retry, left }: { retry: RetryWait; left: number }) {
+  const t = useT();
   const total = String(Math.ceil(retry.wait_ms / 1000));
   const line = (seconds: string) =>
     [

@@ -4,7 +4,7 @@ Settings are in `references/ai-settings.md`, the panel in `references/ai-panel.m
 
 ## The provider returned an error
 
-When a request fails for a passing reason (the provider is overloaded or limits the rate, or the connection breaks), Hatoba sends it again by itself, up to 10 times. Meanwhile the panel shows why and when, such as "Overloaded (HTTP 529) · retrying in 8 s · attempt 2/10". With no connection to the provider at all it keeps trying, soon once a minute, with no attempt number. **Stop** or Esc ends the wait.
+When a request fails for a passing reason (the provider is overloaded or limits the rate, or the connection breaks), Hatoba sends it again by itself, up to 10 times in all (3 when the provider goes silent for five minutes each time). Meanwhile the panel shows why and when, such as "Overloaded (HTTP 529) · retrying in 8 s · attempt 2/10". With no connection to the provider at all it keeps trying, soon once a minute, with no attempt number, and shows what went wrong under the countdown. If this computer is online, check the **Base URL**, that a local model server runs, and the proxy; the next attempt uses the corrected settings. **Stop** or Esc ends the wait; the message stays, so send another or use **Edit and Resend** to go on.
 
 Any other failure, and one that lasts, ends the turn with a banner in the panel and a **Retry** button. The banner names the cause when the provider's answer tells it, or else says "The request failed" or "The provider returned an error (HTTP N)". The provider's own message follows, untranslated.
 
@@ -12,14 +12,14 @@ Any other failure, and one that lasts, ends the turn with a banner in the panel 
 |---|---|
 | "The provider refused the API key or sign-in" (401, 403): the key is wrong, expired or lacks access; for the Anthropic protocol, the wrong **Auth Header** | **Open Settings → AI** opens the provider: **Replace** the key; try the other **Auth Header** |
 | "The provider doesn’t offer this model" | **Choose Model** opens the model picker; check the model ID with **Fetch Models** |
-| "The conversation no longer fits the model’s context window" | **Compact Conversation**, then **Retry**, or start a **New Conversation**; set the right **Context** value for the model |
+| "The conversation no longer fits the model’s context window" | **Compact Conversation**, then **Retry**, or start a **New Conversation**; set the right **Context** value for the model. With "Request too large … tokens per min", the account's rate limit is below the size of the request: a higher usage tier or another model helps too |
 | "The account’s quota is used up" | Add credit at the provider or wait for the quota to reset, or switch to another provider's model |
 | "The provider’s rate limit was reached", "The provider is having trouble" | **Retry** later, or **Choose Model** |
 | "The connection to the provider failed" | Check the network, the proxy and the **Base URL**, then **Retry** |
 | Any other error with 404 | The **Base URL** is usually wrong (a missing `/v1` for Chat Completions or Responses) |
 | Any other error with 400 | The provider rejected the request: the model does not support tool calls or a parameter. Choose a model that supports tools; check **Max Output** |
 
-A reply that breaks off halfway keeps its text, and none of its tool calls runs. **Retry** asks for the reply again and replaces that part.
+A reply that breaks off halfway keeps its text, and none of its tool calls runs. **Retry** asks for the reply again; that part stays until the new reply takes its place.
 
 Other labels: **Stop**.
 

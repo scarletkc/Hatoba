@@ -37,7 +37,7 @@ export interface Slot {
   mode: AiPermissionMode;
   turn: TurnState | null;
   outcome: TurnOutcome | null;
-  /** Rust runs a turn of this conversation that an earlier page started, so its events do not reach us. */
+  /** Rust runs a turn or a compaction that an earlier page started, so its events do not reach us. */
   remoteRunning: boolean;
   draft: string;
   extras: PendingAttachment[];

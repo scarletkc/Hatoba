@@ -30,6 +30,24 @@ use crate::error::{AppError, AppResult};
 use crate::mcp::Offer;
 
 impl AiManager {
+    /// Where a request goes, by the settings as they are now: a wait for a connection ends with
+    /// what the user corrects meanwhile. A provider that is gone, or whose protocol is no longer
+    /// the one the request was built for, stays as it was.
+    pub(super) fn route(
+        &self,
+        vault: &SharedVault,
+        request: &Request,
+    ) -> (reqwest::Client, ProviderConfig) {
+        let provider = resolve_model(&lock(vault), &request.provider_id, &request.model.id)
+            .ok()
+            .map(|(provider, _)| provider)
+            .filter(|provider| provider.protocol == request.provider.protocol);
+        (
+            self.http(),
+            provider.unwrap_or_else(|| request.provider.clone()),
+        )
+    }
+
     pub(super) fn prepare(
         &self,
         vault: &SharedVault,

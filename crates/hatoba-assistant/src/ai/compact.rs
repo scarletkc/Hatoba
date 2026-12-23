@@ -63,7 +63,7 @@ impl AiManager {
             )?
         };
         let summary = match self
-            .summarize(conversation_id, compact, &op.cancel, on_retry)
+            .summarize(vault, conversation_id, compact, &op.cancel, on_retry)
             .await
         {
             Ok(summary) => summary,
@@ -138,6 +138,7 @@ impl AiManager {
     /// without tools, and their text is then only what comes before them.
     async fn summarize(
         &self,
+        vault: &SharedVault,
         conversation_id: &str,
         compact: SideRequest,
         cancel: &CancellationToken,
@@ -147,7 +148,6 @@ impl AiManager {
             mut request,
             plain_system,
         } = compact;
-        let http = self.http();
         let last_entry_id = request.last_entry_id.clone();
         let raw_ignored = std::sync::atomic::AtomicBool::new(false);
         let mut on_event = |event: StreamEvent| match event {
@@ -159,8 +159,7 @@ impl AiManager {
             _ => {}
         };
         let response = stream_chat_retrying(
-            &http,
-            &request.provider,
+            &|| self.route(vault, &request),
             &request.chat(),
             Output::Hidden,
             cancel,
@@ -178,8 +177,7 @@ impl AiManager {
         );
         without_tools(&mut request, plain_system, &raw_ignored);
         let response = stream_chat_retrying(
-            &http,
-            &request.provider,
+            &|| self.route(vault, &request),
             &request.chat(),
             Output::Hidden,
             cancel,
@@ -256,7 +254,7 @@ impl AiManager {
         tracing::info!(conversation_id, "AI context nearly full; compacting");
         let on_retry = |retry| turn.emit(AiTurnEvent::Retrying { retry });
         let summary = match self
-            .summarize(conversation_id, compact, &turn.cancel, &on_retry)
+            .summarize(vault, conversation_id, compact, &turn.cancel, &on_retry)
             .await
         {
             Ok(summary) => summary,
@@ -359,6 +357,9 @@ impl AiManager {
             memory::note(v, place.as_ref())
         );
         let entry = Arc::new(AiEntry::summary(now_ms(), text));
+        if let Some(turn) = turn {
+            turn.replace_cut_off(v, conversation_id)?;
+        }
         let before = v.ai_entries_stamp();
         let entry_id = append(v, conversation_id, &entry)?;
         let after = v.ai_entries_stamp();
