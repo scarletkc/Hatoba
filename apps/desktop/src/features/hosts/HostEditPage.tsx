@@ -209,7 +209,7 @@ export function HostEditPage({
     if (Object.values(e).some(Boolean) || envBlocked) return showErrors(e);
     await persist(
       () => api.host_save(toInput()),
-      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors, target),
+      (err) => handleHostSaveError(t, err, BACKEND_FIELDS, showErrors),
     );
   };
 

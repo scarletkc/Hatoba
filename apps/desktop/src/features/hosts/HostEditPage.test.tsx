@@ -1,4 +1,4 @@
-import { act } from "react";
+import { act, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HostView, TestResult } from "@/ipc/types";
@@ -31,6 +31,7 @@ const { t } = await import("@/i18n");
 const { appError } = await import("@/ipc/api");
 const { useVaultData } = await import("@/app/data");
 const { useApp } = await import("@/app/store");
+const { useHostsUi } = await import("./ui");
 const { ConfirmHost, ToastHost } = await import("@hatoba/ui");
 const { HostEditPage } = await import("./HostEditPage");
 
@@ -69,19 +70,23 @@ function mount(hostId: string | null = HOST.id, back: string | null = "g-1") {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
-  act(() =>
-    root.render(
-      <>
-        <HostEditPage hostId={hostId} groupId={null} back={back} />
-        <ConfirmHost />
-        <ToastHost />
-      </>,
-    ),
-  );
+  const render = (shown: boolean) =>
+    act(() =>
+      root.render(
+        <StrictMode>
+          {shown && <HostEditPage hostId={hostId} groupId={null} back={back} />}
+          <ConfirmHost />
+          <ToastHost />
+        </StrictMode>,
+      ),
+    );
+  render(true);
   unmount = () => {
     root.unmount();
     container.remove();
   };
+  /** As a page or a terminal tab in front of it does: the toasts stay. */
+  return { hideEditor: () => render(false) };
 }
 
 beforeEach(() => {
@@ -185,6 +190,7 @@ describe("HostEditPage", () => {
     await act(async () => {
       button(t("btn.save"))!.click();
     });
+    expect(document.querySelector("[role=status]")!.textContent).not.toContain(t("err.invalid_input"));
     expect(document.body.textContent).toContain(t("err.invalid_input"));
     expect(document.activeElement?.id).toBe("host-name");
 
@@ -199,6 +205,66 @@ describe("HostEditPage", () => {
       button(t("btn.save"))!.click();
     });
     expect(document.body.textContent).toContain(t("err.io"));
+  });
+
+  describe("when a save or a delete is slow", () => {
+    const KEYS = { kind: "keys" } as const;
+    beforeEach(() => useHostsUi.setState({ selection: ["h-2"] }));
+
+    /** Saves the host and returns how the save ends. */
+    function startSave() {
+      let resolve!: (host: HostView) => void;
+      let reject!: (err: unknown) => void;
+      mockApi.host_save.mockReturnValueOnce(
+        new Promise<HostView>((res, rej) => {
+          resolve = res;
+          reject = rej;
+        }),
+      );
+      act(() => button(t("btn.save"))!.click());
+      return { done: () => act(async () => resolve(HOST)), fail: (err: unknown) => act(async () => reject(err)) };
+    }
+
+    it("leaves the user on the page they went to, with the list read again", async () => {
+      const { hideEditor } = mount();
+      const { done } = startSave();
+      act(() => useApp.getState().navigate(KEYS));
+      hideEditor();
+      await done();
+      expect(mockApi.workspace_snapshot).toHaveBeenCalledTimes(1);
+      expect(useApp.getState().page).toEqual(KEYS);
+      expect(useHostsUi.getState().selection).toEqual(["h-2"]);
+    });
+
+    it("leaves the editor behind a terminal tab, so Home shows the saved host", async () => {
+      const { hideEditor } = mount();
+      const { done } = startSave();
+      hideEditor();
+      await done();
+      expect(useApp.getState().page).toEqual({ kind: "hosts", group: "g-1" });
+      expect(useHostsUi.getState().selection).toEqual([HOST.id]);
+    });
+
+    it("says in a toast that the host was not saved once its editor is gone", async () => {
+      const { hideEditor } = mount();
+      const { fail } = startSave();
+      hideEditor();
+      await fail(appError("invalid_input", "bad name", { field: "name" }));
+      expect(document.body.textContent).toContain(t("hosts.err.notSaved", { reason: t("err.invalid_input") }));
+    });
+
+    it("leaves the user on the page they went to after a delete", async () => {
+      const { hideEditor } = mount();
+      let resolve!: () => void;
+      mockApi.host_delete.mockReturnValueOnce(new Promise<void>((r) => (resolve = r)));
+      act(() => button(t("hosts.delete"))!.click());
+      await flush();
+      await act(async () => button(t("btn.delete"))!.click());
+      act(() => useApp.getState().navigate(KEYS));
+      hideEditor();
+      await act(async () => resolve());
+      expect(useApp.getState().page).toEqual(KEYS);
+    });
   });
 
   describe("while a connection test runs", () => {

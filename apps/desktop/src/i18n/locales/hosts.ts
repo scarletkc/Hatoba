@@ -269,6 +269,7 @@ export default defineMessages({
     "hosts.env.err.valueTooLong": "值最多 {max} 个字符。",
     "hosts.env.err.tooLarge": "环境变量的名称和值合计不能超过 {max}。",
     "hosts.err.tooLarge": "这台主机的数据太大，无法同步。请缩短备注或环境变量。",
+    "hosts.err.notSaved": "主机没有保存。{reason}",
   },
   en: {
     "hosts.editHost": "Edit Host",
@@ -558,6 +559,7 @@ export default defineMessages({
     "hosts.env.err.valueTooLong": "Values can be at most {max} characters.",
     "hosts.env.err.tooLarge": "Names and values can take at most {max} together.",
     "hosts.err.tooLarge": "This host is too large to sync. Shorten its notes or environment variables.",
+    "hosts.err.notSaved": "The host was not saved. {reason}",
   },
   ja: {
     "hosts.editHost": "ホストを編集",
@@ -848,6 +850,7 @@ export default defineMessages({
     "hosts.env.err.valueTooLong": "値は {max} 文字以内にしてください。",
     "hosts.env.err.tooLarge": "名前と値は合計 {max} 以内にしてください。",
     "hosts.err.tooLarge": "このホストはデータが大きすぎて同期できません。メモや環境変数を短くしてください。",
+    "hosts.err.notSaved": "ホストは保存されませんでした。{reason}",
   },
   "zh-TW": {
     "hosts.editHost": "編輯主機",
@@ -1118,5 +1121,6 @@ export default defineMessages({
     "hosts.env.err.valueTooLong": "值最多 {max} 個字元。",
     "hosts.env.err.tooLarge": "環境變數的名稱和值合計不能超過 {max}。",
     "hosts.err.tooLarge": "這台主機的資料太大，無法同步。請縮短備註或環境變數。",
+    "hosts.err.notSaved": "主機沒有儲存。{reason}",
   },
 });
