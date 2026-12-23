@@ -85,7 +85,8 @@ pub async fn deploy_start(
         accounts = info.accounts.len(),
         "deploy: token checked"
     );
-    Ok(started(state.deploy.start(deployment), info, &bundle))
+    let handle = state.deploy.start(deployment, || state.check_unlocked())?;
+    Ok(started(handle, info, &bundle))
 }
 
 fn started(handle: String, info: TokenInfo, bundle: &WorkerBundle) -> DeployStart {
