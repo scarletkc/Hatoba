@@ -100,7 +100,8 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
     baseUrl: "https://api.moonshot.cn/v1",
     keyUrl: "https://platform.kimi.com/console/api-keys",
   },
-  // Model Studio also gives each workspace an address of its own, which a template can't know. These two work for all.
+  // Model Studio's keys work only in the region they are from: these addresses and key pages are Singapore's and
+  // Beijing's. Alibaba recommends each workspace's own address, which a template can't know.
   {
     label: "Alibaba Cloud",
     group: "api",

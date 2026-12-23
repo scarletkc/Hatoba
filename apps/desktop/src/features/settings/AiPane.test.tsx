@@ -194,6 +194,36 @@ describe("AiPane", () => {
     await until(() => useApp.getState().prefs.ai_permission_mode === "auto");
   });
 
+  it("names the second site of a vendor by its region, so the model menus tell the two apart", async () => {
+    render();
+    const nameFor = async (region: "international" | "china") => {
+      const button = await until(() =>
+        [...document.querySelectorAll("button")].find((b) => b.textContent === t("aiSettings.providers.templates")),
+      );
+      pick(button, `Kimi Code${t(`aiSettings.providers.templates.${region}`)}`);
+      const name = await until(() => document.querySelector<HTMLInputElement>("[role=dialog] input"));
+      return name.value;
+    };
+    expect(await nameFor("international")).toBe("Kimi Code");
+    act(() => unmount?.());
+
+    const saved = await act(() =>
+      api.ai_provider_save({
+        id: null,
+        name: "Kimi Code",
+        protocol: "chat_completions",
+        base_url: "https://api.kimi.ai/coding/v1",
+        api_key: null,
+        auth_header: "x-api-key",
+        models: [],
+      }),
+    );
+    render();
+    await until(() => document.body.textContent?.includes("api.kimi.ai"));
+    expect(await nameFor("china")).toBe(`Kimi Code ${t("aiSettings.providers.templates.china")}`);
+    await act(() => api.ai_provider_delete(saved.id));
+  });
+
   it("picks the judge among every provider's models, tests it, and clears it", async () => {
     await act(() => api.ai_settings_save({ judge_model: null }));
     render();

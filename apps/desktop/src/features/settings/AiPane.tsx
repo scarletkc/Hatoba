@@ -157,6 +157,15 @@ export function AiPane() {
   const loaded = data !== null;
   const providers = data?.providers ?? [];
 
+  const addFromTemplate = (template: ProviderTemplate) => {
+    let { label } = template;
+    // The model menus tell providers apart by name alone, so the second site of a vendor gets its region.
+    if (template.region && providers.some((p) => p.name === label)) {
+      label += ` ${t(`aiSettings.providers.templates.${template.region}`)}`;
+    }
+    setDialog({ provider: null, template: { ...template, label } });
+  };
+
   return (
     <Pane>
       <section className={layoutStyles.section}>
@@ -167,7 +176,7 @@ export function AiPane() {
               <Button size="sm" onClick={() => setSigningIn(true)}>
                 {t("aiSettings.chatgpt.continue")}
               </Button>
-              <TemplateButton size="sm" onPick={(template) => setDialog({ provider: null, template })} />
+              <TemplateButton size="sm" onPick={addFromTemplate} />
               <Button size="sm" icon="plus" onClick={() => setDialog({ provider: null })}>
                 {t("aiSettings.providers.add")}
               </Button>
@@ -194,7 +203,7 @@ export function AiPane() {
               <Button variant="primary" icon="plus" onClick={() => setDialog({ provider: null })}>
                 {t("aiSettings.providers.add")}
               </Button>
-              <TemplateButton onPick={(template) => setDialog({ provider: null, template })} />
+              <TemplateButton onPick={addFromTemplate} />
               <Button onClick={() => setSigningIn(true)}>{t("aiSettings.chatgpt.continue")}</Button>
             </EmptyBlock>
           )}
