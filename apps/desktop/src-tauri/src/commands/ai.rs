@@ -834,7 +834,7 @@ pub async fn ai_conversation_rename(
     let view = state
         .with_unlocked_blocking(move |v| rename_conversation(v, &id, &title))
         .await?;
-    sync::local_change(&app);
+    sync::local_ai_change(&app);
     Ok(view)
 }
 
@@ -849,7 +849,7 @@ pub async fn ai_conversation_pin(
     let view = state
         .with_unlocked_blocking(move |v| update_conversation(v, &id, |c| c.pinned = pinned))
         .await?;
-    sync::local_change(&app);
+    sync::local_ai_change(&app);
     Ok(view)
 }
 

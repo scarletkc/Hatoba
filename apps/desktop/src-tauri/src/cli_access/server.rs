@@ -329,7 +329,7 @@ async fn run_memory(ctx: &Ctx<'_>, host: String, args: MemoryArgs) -> End {
     match ran {
         Ok(Ok(out)) => {
             if action != MemoryAction::Read {
-                crate::sync::local_change(ctx.app);
+                crate::sync::local_ai_change(ctx.app);
             }
             let _ = ctx
                 .tx

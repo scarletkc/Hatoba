@@ -411,8 +411,9 @@ pub fn local_change(app: &AppHandle) {
     trigger(app, Trigger::LocalChange);
 }
 
-/// A write by the assistant to its own items. The UI reads only those again, so a turn that
-/// stores each entry as it comes does not make every list read the vault again.
+/// A write to the assistant's own items, by the assistant or by the user. The UI reads only those
+/// again, so a turn that stores each entry as it comes does not make every list read the vault
+/// again.
 pub fn local_ai_change(app: &AppHandle) {
     data_changed(app, ChangeScope::Ai);
     trigger(app, Trigger::LocalChange);
