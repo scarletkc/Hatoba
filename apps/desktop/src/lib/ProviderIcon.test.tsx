@@ -30,6 +30,8 @@ describe("providerBrand", () => {
     ["https://openrouter.ai/api/v1", "openrouter"],
     ["https://api.deepseek.com/anthropic", "deepseek"],
     ["https://generativelanguage.googleapis.com/v1beta/openai", "googlegemini"],
+    ["https://api.grok.com/v1", "spacexsi"],
+    ["https://api.x.ai/v1", "spacexsi"],
     ["https://api.moonshot.cn/v1", "moonshotai"],
     ["https://api.kimi.ai/coding/v1", "kimi"],
     ["https://api.z.ai/api/paas/v4", "zdotai"],

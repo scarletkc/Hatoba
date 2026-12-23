@@ -10,6 +10,7 @@ export type ProviderBrand =
   | "openrouter"
   | "deepseek"
   | "googlegemini"
+  | "spacexsi"
   | "mistralai"
   | "moonshotai"
   | "kimi"
@@ -31,6 +32,8 @@ const DOMAINS: [string, ProviderBrand][] = [
   ["openrouter.ai", "openrouter"],
   ["deepseek.com", "deepseek"],
   ["generativelanguage.googleapis.com", "googlegemini"],
+  ["grok.com", "spacexsi"],
+  ["x.ai", "spacexsi"],
   ["mistral.ai", "mistralai"],
   ["moonshot.ai", "moonshotai"],
   ["moonshot.cn", "moonshotai"],

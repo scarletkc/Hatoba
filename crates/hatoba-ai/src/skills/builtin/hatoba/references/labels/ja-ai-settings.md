@@ -43,6 +43,8 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Add Provider | プロバイダーを追加 |
 | Add from Template | テンプレートから追加 |
+| International | 国際版 |
+| China | 中国版 |
 | Get an API Key | API キーを取得 |
 | Name | 名前 |
 | Protocol | プロトコル |

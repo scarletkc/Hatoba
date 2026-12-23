@@ -5,8 +5,8 @@ export interface ProviderTemplate {
   label: string;
   /** The menu separates the groups with a line. */
   group: "api" | "subscription" | "local";
-  /** Tells apart the sites of a vendor whose accounts and keys work on one of them only. */
-  site?: string;
+  /** For a vendor with a site for China and one for elsewhere, whose accounts and keys work on their own site only. */
+  region?: "international" | "china";
   protocol: AiProtocol;
   baseUrl: string;
   /** Where the vendor's keys are created; a local server needs none. */
@@ -41,10 +41,10 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
     keyUrl: "https://aistudio.google.com/apikey",
   },
   {
-    label: "xAI",
+    label: "SpaceXSI",
     group: "api",
     protocol: "responses",
-    baseUrl: "https://api.x.ai/v1",
+    baseUrl: "https://api.grok.com/v1",
     keyUrl: "https://console.x.ai/team/default/api-keys",
   },
   {
@@ -71,6 +71,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Z.ai",
     group: "api",
+    region: "international",
     protocol: "chat_completions",
     baseUrl: "https://api.z.ai/api/paas/v4",
     keyUrl: "https://z.ai/manage-apikey/apikey-list",
@@ -78,6 +79,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Zhipu AI",
     group: "api",
+    region: "china",
     protocol: "chat_completions",
     baseUrl: "https://open.bigmodel.cn/api/paas/v4",
     keyUrl: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
@@ -85,7 +87,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Moonshot AI",
     group: "api",
-    site: "moonshot.ai",
+    region: "international",
     protocol: "chat_completions",
     baseUrl: "https://api.moonshot.ai/v1",
     keyUrl: "https://platform.kimi.ai/console/api-keys",
@@ -93,33 +95,16 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Moonshot AI",
     group: "api",
-    site: "moonshot.cn",
+    region: "china",
     protocol: "chat_completions",
     baseUrl: "https://api.moonshot.cn/v1",
     keyUrl: "https://platform.kimi.com/console/api-keys",
-  },
-  // MiniMax recommends its Anthropic format for agents. Keys of its subscription work at the same address.
-  {
-    label: "MiniMax",
-    group: "api",
-    site: "minimax.io",
-    protocol: "anthropic",
-    baseUrl: "https://api.minimax.io/anthropic",
-    keyUrl: "https://platform.minimax.io/console/keys",
-  },
-  {
-    label: "MiniMax",
-    group: "api",
-    site: "minimax.cn",
-    protocol: "anthropic",
-    baseUrl: "https://api.minimax.cn/anthropic",
-    keyUrl: "https://platform.minimax.cn/console/keys",
   },
   // Model Studio also gives each workspace an address of its own, which a template can't know. These two work for all.
   {
     label: "Alibaba Cloud",
     group: "api",
-    site: "alibabacloud.com",
+    region: "international",
     protocol: "chat_completions",
     baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
     keyUrl: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
@@ -127,7 +112,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Alibaba Cloud",
     group: "api",
-    site: "aliyun.com",
+    region: "china",
     protocol: "chat_completions",
     baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
     keyUrl: "https://bailian.console.aliyun.com/cn-beijing/settings/api-key",
@@ -135,7 +120,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Kimi Code",
     group: "subscription",
-    site: "kimi.ai",
+    region: "international",
     protocol: "chat_completions",
     baseUrl: "https://api.kimi.ai/coding/v1",
     keyUrl: "https://www.kimi.ai/code/console",
@@ -143,7 +128,7 @@ export const PROVIDER_TEMPLATES: readonly ProviderTemplate[] = [
   {
     label: "Kimi Code",
     group: "subscription",
-    site: "kimi.com",
+    region: "china",
     protocol: "chat_completions",
     baseUrl: "https://api.kimi.com/coding/v1",
     keyUrl: "https://www.kimi.com/code/console",

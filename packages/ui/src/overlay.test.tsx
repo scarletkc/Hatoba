@@ -655,6 +655,29 @@ describe("Menu", () => {
     }
   });
 
+  it("scrolls on the side of its button with more room when it fits on neither", () => {
+    const rect = menuSize(200, 700);
+    const place = () => {
+      const { top, maxHeight } = (document.querySelector("[role=menu]") as HTMLElement).style;
+      return { top, maxHeight };
+    };
+    const open = (anchor: { y: number; above: number }) => {
+      render(
+        <Menu anchor={{ x: 0, ...anchor }} onClose={() => {}} entries={[{ label: "Item", onSelect: () => {} }]} />,
+      );
+    };
+    try {
+      expect(window.innerHeight).toBe(768);
+      open({ y: 428, above: 392 });
+      expect(place()).toEqual({ top: "8px", maxHeight: "384px" });
+      act(() => unmount?.());
+      open({ y: 228, above: 192 });
+      expect(place()).toEqual({ top: "228px", maxHeight: "532px" });
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
   it("stays inside the painted window surface, not its transparent margin, while floating", () => {
     const rect = menuSize(200, 120);
     const root = document.documentElement;

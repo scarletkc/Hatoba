@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { normalizeBaseUrl, parseBaseUrl } from "./aiLogic";
 import { PROVIDER_TEMPLATES } from "./providerTemplates";
 
-const title = (x: (typeof PROVIDER_TEMPLATES)[number]) => [x.label, x.site].filter(Boolean).join(" ");
+const title = (x: (typeof PROVIDER_TEMPLATES)[number]) => [x.label, x.region].filter(Boolean).join(" ");
 
 describe("provider templates", () => {
   it("can be told apart in the menu, and each fills in its own address", () => {
@@ -10,11 +10,10 @@ describe("provider templates", () => {
     expect(new Set(PROVIDER_TEMPLATES.map((x) => x.baseUrl)).size).toBe(PROVIDER_TEMPLATES.length);
   });
 
-  it("name the site exactly where a vendor has more than one", () => {
-    for (const x of PROVIDER_TEMPLATES) {
-      const sites = PROVIDER_TEMPLATES.filter((y) => y.label === x.label).length;
-      expect(!!x.site, title(x)).toBe(sites > 1);
-    }
+  it("have an entry for China beside each international one", () => {
+    const labels = (region: string) => PROVIDER_TEMPLATES.filter((x) => x.region === region).map((x) => x.label);
+    expect(labels("international")).toEqual(["Z.ai", "Moonshot AI", "Alibaba Cloud", "Kimi Code"]);
+    expect(labels("china")).toEqual(["Zhipu AI", "Moonshot AI", "Alibaba Cloud", "Kimi Code"]);
   });
 
   it("fill in an address as the form saves it", () => {

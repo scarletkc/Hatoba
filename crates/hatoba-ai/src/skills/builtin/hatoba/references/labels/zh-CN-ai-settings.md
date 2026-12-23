@@ -43,6 +43,8 @@ The labels that these files name in English, as the interface shows them in Simp
 |---|---|
 | Add Provider | 添加服务商 |
 | Add from Template | 从模板添加 |
+| International | 国际版 |
+| China | 中国版 |
 | Get an API Key | 获取 API 密钥 |
 | Name | 名称 |
 | Protocol | 协议 |

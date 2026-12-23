@@ -92,7 +92,7 @@ describe("ProviderDialog", () => {
 
   it("opens on the key of a template's service and saves what the template filled in", async () => {
     let saved: AiProviderView | null = null;
-    render(null, (view) => (saved = view), template("MiniMax"));
+    render(null, (view) => (saved = view), template("Anthropic"));
     const key = document.activeElement as HTMLInputElement;
     expect(key.type).toBe("password");
     expect(key.placeholder).toBe("");
@@ -102,9 +102,9 @@ describe("ProviderDialog", () => {
     act(() => button(t("btn.save"))?.click());
     await until(() => saved !== null);
     expect(saved).toMatchObject({
-      name: "MiniMax",
+      name: "Anthropic",
       protocol: "anthropic",
-      base_url: "https://api.minimax.io/anthropic",
+      base_url: "https://api.anthropic.com",
       has_api_key: true,
       auth_header: "x-api-key",
       models: [],

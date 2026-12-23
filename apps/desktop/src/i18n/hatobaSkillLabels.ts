@@ -1419,6 +1419,8 @@ export const AREAS: Area[] = [
         Providers: [
           "aiSettings.providers.add",
           "aiSettings.providers.templates",
+          "aiSettings.providers.templates.international",
+          "aiSettings.providers.templates.china",
           "aiSettings.f.apiKeyGet",
           "settings.proxy.f.name",
           "aiSettings.f.protocol",

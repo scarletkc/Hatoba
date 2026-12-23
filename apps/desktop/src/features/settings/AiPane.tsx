@@ -345,8 +345,7 @@ function TemplateButton({ size, onPick }: { size?: "sm"; onPick: (template: Prov
             const row: MenuEntry = {
               label: template.label,
               icon: <ProviderIcon provider={{ base_url: template.baseUrl }} />,
-              hint: template.site,
-              monoHint: true,
+              hint: template.region && t(`aiSettings.providers.templates.${template.region}`),
               onSelect: () => onPick(template),
             };
             const above = PROVIDER_TEMPLATES[i - 1];
