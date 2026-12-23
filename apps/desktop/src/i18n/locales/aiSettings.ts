@@ -8,6 +8,9 @@ export default defineMessages({
 
     "aiSettings.providers": "服务商",
     "aiSettings.providers.add": "添加服务商",
+    "aiSettings.providers.templates": "从模板添加",
+    "aiSettings.providers.templates.international": "国际版",
+    "aiSettings.providers.templates.china": "中国版",
     "aiSettings.providers.empty.title": "还没有服务商",
     "aiSettings.providers.empty.body":
       "添加 OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages 服务商，或者使用 ChatGPT 账户登录以使用你的 ChatGPT 套餐，就能使用 AI 助手。Ollama、LM Studio 等本地服务器也可以。",
@@ -65,6 +68,7 @@ export default defineMessages({
       "支持 TypeSafe、OpenRouter 和 Cloudflare Workers AI，例如 https://api.typesafe.ai/v1。",
     "aiSettings.f.apiKey": "API 密钥",
     "aiSettings.f.apiKeyPlaceholder": "不需要密钥的本地服务器可以留空",
+    "aiSettings.f.apiKeyGet": "获取 API 密钥",
     "aiSettings.f.apiKeyNewPlaceholder": "输入新的 API 密钥",
     "aiSettings.f.apiKeySaved": "已保存",
     "aiSettings.f.apiKeyReplace": "替换",
@@ -489,6 +493,9 @@ export default defineMessages({
 
     "aiSettings.providers": "Providers",
     "aiSettings.providers.add": "Add Provider",
+    "aiSettings.providers.templates": "Add from Template",
+    "aiSettings.providers.templates.international": "International",
+    "aiSettings.providers.templates.china": "China",
     "aiSettings.providers.empty.title": "No providers yet",
     "aiSettings.providers.empty.body":
       "Add an OpenAI Chat Completions, OpenAI Responses or Anthropic Messages provider, or continue with ChatGPT to use your ChatGPT plan. Local servers such as Ollama and LM Studio work too.",
@@ -552,6 +559,7 @@ export default defineMessages({
       "Works with TypeSafe, OpenRouter and Cloudflare Workers AI, such as https://api.typesafe.ai/v1.",
     "aiSettings.f.apiKey": "API Key",
     "aiSettings.f.apiKeyPlaceholder": "Leave empty if the server needs none",
+    "aiSettings.f.apiKeyGet": "Get an API Key",
     "aiSettings.f.apiKeyNewPlaceholder": "Enter new API key",
     "aiSettings.f.apiKeySaved": "Saved",
     "aiSettings.f.apiKeyReplace": "Replace",
@@ -993,6 +1001,9 @@ export default defineMessages({
 
     "aiSettings.providers": "プロバイダー",
     "aiSettings.providers.add": "プロバイダーを追加",
+    "aiSettings.providers.templates": "テンプレートから追加",
+    "aiSettings.providers.templates.international": "国際版",
+    "aiSettings.providers.templates.china": "中国版",
     "aiSettings.providers.empty.title": "プロバイダーはまだありません",
     "aiSettings.providers.empty.body":
       "OpenAI Chat Completions、OpenAI Responses、Anthropic Messages のいずれかのプロバイダーを追加するか、ChatGPT で続行して ChatGPT プランを使うと、アシスタントを使えます。Ollama や LM Studio などのローカルサーバーも使えます。",
@@ -1054,6 +1065,7 @@ export default defineMessages({
       "TypeSafe、OpenRouter、Cloudflare Workers AI に対応しています。例: https://api.typesafe.ai/v1",
     "aiSettings.f.apiKey": "API キー",
     "aiSettings.f.apiKeyPlaceholder": "キー不要のサーバーなら空のままにできます",
+    "aiSettings.f.apiKeyGet": "API キーを取得",
     "aiSettings.f.apiKeyNewPlaceholder": "新しい API キーを入力",
     "aiSettings.f.apiKeySaved": "保存済み",
     "aiSettings.f.apiKeyReplace": "置き換え",
@@ -1494,6 +1506,9 @@ export default defineMessages({
 
     "aiSettings.providers": "供應商",
     "aiSettings.providers.add": "新增供應商",
+    "aiSettings.providers.templates": "從範本新增",
+    "aiSettings.providers.templates.international": "國際版",
+    "aiSettings.providers.templates.china": "中國版",
     "aiSettings.providers.empty.title": "還沒有供應商",
     "aiSettings.providers.empty.body":
       "新增 OpenAI Chat Completions、OpenAI Responses 或 Anthropic Messages 供應商，或者使用 ChatGPT 帳戶登入以使用你的 ChatGPT 方案，就能使用 AI 助理。Ollama、LM Studio 等本機伺服器也可以。",
@@ -1551,6 +1566,7 @@ export default defineMessages({
       "支援 TypeSafe、OpenRouter 和 Cloudflare Workers AI，例如 https://api.typesafe.ai/v1。",
     "aiSettings.f.apiKey": "API 金鑰",
     "aiSettings.f.apiKeyPlaceholder": "不需要金鑰的本機伺服器可以留空",
+    "aiSettings.f.apiKeyGet": "取得 API 金鑰",
     "aiSettings.f.apiKeyNewPlaceholder": "輸入新的 API 金鑰",
     "aiSettings.f.apiKeySaved": "已儲存",
     "aiSettings.f.apiKeyReplace": "取代",

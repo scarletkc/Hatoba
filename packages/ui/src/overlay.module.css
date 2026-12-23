@@ -29,8 +29,10 @@
   position: fixed;
   z-index: 1000;
   min-width: 180px;
-  max-height: 60vh;
+  /* The fixed height is for small windows, where 60% would hide the last rows beside free space. */
+  max-height: max(60vh, 480px);
   overflow-y: auto;
+  scroll-padding-block: 5px;
   padding: 5px;
   border-radius: var(--radius-md);
   background: var(--sheet);
@@ -114,6 +116,23 @@
   font-size: var(--icon-14);
   color: var(--fg2);
   flex: none;
+}
+
+.menuLogo {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Whatever size it has elsewhere, a logo is as large as the icons of the other rows. */
+.menuItem .menuLogo > * {
+  width: var(--icon-14);
+  height: var(--icon-14);
+  font-size: var(--icon-14);
+  line-height: 1;
+}
+
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuLogo > * {
+  color: var(--fg-on-accent);
 }
 
 .menuDot {

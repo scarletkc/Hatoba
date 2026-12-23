@@ -33,6 +33,7 @@
   /* AI provider logos in their brand colors; a black or white logo takes --fg instead */
   --provider-deepseek: #5786fe;
   --provider-googlegemini: #8e75b2;
+  --provider-spacexsi: #000; /* its guidelines allow only their black and white files */
   --provider-mistralai: #fa520f;
   --provider-alibabacloud: #ff6a00;
   --provider-perplexity: #1fb8cd;
@@ -73,6 +74,7 @@
   --os-windows: #3395f4;
   --chart-tx: oklch(0.63 0.15 315);
   --provider-googlegemini: #a690c8;
+  --provider-spacexsi: #fff;
   --provider-baidu: #6a71ff;
   --provider-poe: #8584f0;
   --code-comment: #868b94;

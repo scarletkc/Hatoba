@@ -33,10 +33,11 @@
   mask-image: url("./providers/anthropic.svg");
 }
 
+/* Inline as the smaller logos are by themselves, or its place stays empty while it loads. */
 .ollama {
   color: var(--fg);
-  -webkit-mask-image: url("./providers/ollama.svg");
-  mask-image: url("./providers/ollama.svg");
+  -webkit-mask-image: url("./providers/ollama.svg?inline");
+  mask-image: url("./providers/ollama.svg?inline");
 }
 
 .lmstudio {
@@ -61,6 +62,18 @@
   color: var(--provider-googlegemini);
   -webkit-mask-image: url("./providers/googlegemini.svg");
   mask-image: url("./providers/googlegemini.svg");
+}
+
+/* The official file has a wide clear space, more of it on the left. It must stay as it is, so the size and position
+   here fit the symbol itself to the box. */
+.spacexsi {
+  color: var(--provider-spacexsi);
+  -webkit-mask-image: url("./providers/spacexsi.svg");
+  mask-image: url("./providers/spacexsi.svg");
+  -webkit-mask-size: 160%;
+  mask-size: 160%;
+  -webkit-mask-position: 96% 75%;
+  mask-position: 96% 75%;
 }
 
 .mistralai {

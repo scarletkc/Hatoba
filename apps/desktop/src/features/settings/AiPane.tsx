@@ -59,6 +59,7 @@ import { useFreshReads } from "./freshReads";
 import { McpSection } from "./McpSection";
 import { MemorySection } from "./MemorySection";
 import { ProviderDialog } from "./ProviderDialog";
+import { PROVIDER_TEMPLATES, type ProviderTemplate } from "./providerTemplates";
 import { SearchSection } from "./SearchSection";
 import { SkillsSection } from "./SkillsSection";
 import { EmptyBlock, LoadStatus } from "./sectionParts";
@@ -79,7 +80,7 @@ export function AiPane() {
   const t = useT();
   const [data, setData] = useState<Data | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
-  const [dialog, setDialog] = useState<{ provider: AiProviderView | null } | null>(null);
+  const [dialog, setDialog] = useState<{ provider: AiProviderView | null; template?: ProviderTemplate } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const dataRef = useRef<Data | null>(null);
   const live = useRef(true);
@@ -156,6 +157,15 @@ export function AiPane() {
   const loaded = data !== null;
   const providers = data?.providers ?? [];
 
+  const addFromTemplate = (template: ProviderTemplate) => {
+    let { label } = template;
+    // The model menus tell providers apart by name alone, so the second site of a vendor gets its region.
+    if (template.region && providers.some((p) => p.name === label)) {
+      label += ` ${t(`aiSettings.providers.templates.${template.region}`)}`;
+    }
+    setDialog({ provider: null, template: { ...template, label } });
+  };
+
   return (
     <Pane>
       <section className={layoutStyles.section}>
@@ -166,6 +176,7 @@ export function AiPane() {
               <Button size="sm" onClick={() => setSigningIn(true)}>
                 {t("aiSettings.chatgpt.continue")}
               </Button>
+              <TemplateButton size="sm" onPick={addFromTemplate} />
               <Button size="sm" icon="plus" onClick={() => setDialog({ provider: null })}>
                 {t("aiSettings.providers.add")}
               </Button>
@@ -192,6 +203,7 @@ export function AiPane() {
               <Button variant="primary" icon="plus" onClick={() => setDialog({ provider: null })}>
                 {t("aiSettings.providers.add")}
               </Button>
+              <TemplateButton onPick={addFromTemplate} />
               <Button onClick={() => setSigningIn(true)}>{t("aiSettings.chatgpt.continue")}</Button>
             </EmptyBlock>
           )}
@@ -305,6 +317,7 @@ export function AiPane() {
       {dialog && (
         <ProviderDialog
           provider={dialog.provider}
+          template={dialog.template}
           onClose={() => setDialog(null)}
           onSaved={(saved) => setProviders(upsert(dataRef.current?.providers ?? [], saved))}
         />
@@ -316,6 +329,40 @@ export function AiPane() {
         />
       )}
     </Pane>
+  );
+}
+
+function TemplateButton({ size, onPick }: { size?: "sm"; onPick: (template: ProviderTemplate) => void }) {
+  const t = useT();
+  const menu = useMenu();
+  return (
+    <>
+      <Button
+        size={size}
+        icon="squares-four"
+        aria-haspopup="menu"
+        aria-expanded={!!menu.anchor}
+        onClick={(e) => menu.openBelow(e.currentTarget, true)}
+      >
+        {t("aiSettings.providers.templates")}
+      </Button>
+      {menu.anchor && (
+        <Menu
+          anchor={menu.anchor}
+          onClose={menu.close}
+          entries={PROVIDER_TEMPLATES.flatMap((template, i): MenuEntry[] => {
+            const row: MenuEntry = {
+              label: template.label,
+              icon: <ProviderIcon provider={{ base_url: template.baseUrl }} />,
+              hint: template.region && t(`aiSettings.providers.templates.${template.region}`),
+              onSelect: () => onPick(template),
+            };
+            const above = PROVIDER_TEMPLATES[i - 1];
+            return above && above.group !== template.group ? [{ kind: "separator" }, row] : [row];
+          })}
+        />
+      )}
+    </>
   );
 }
 

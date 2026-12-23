@@ -53,7 +53,7 @@ impl NativeSearch {
                     .unwrap_or_default();
                 Some(match host.trim_end_matches('.') {
                     "api.openai.com" => Self::OpenAi,
-                    "api.x.ai" => Self::Xai,
+                    "api.grok.com" | "api.x.ai" => Self::Xai,
                     "generativelanguage.googleapis.com" => Self::Gemini,
                     "openrouter.ai" => Self::OpenRouter,
                     host if host.ends_with(".openrouter.ai") => Self::OpenRouter,
@@ -602,6 +602,7 @@ mod tests {
             Some(N::OpenAi)
         );
         assert_eq!(of(ChatCompletions, "https://api.x.ai/v1"), Some(N::Xai));
+        assert_eq!(of(ChatCompletions, "https://api.grok.com/v1"), Some(N::Xai));
         assert_eq!(
             of(
                 ChatCompletions,

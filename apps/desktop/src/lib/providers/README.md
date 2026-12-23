@@ -1,6 +1,6 @@
 # AI provider logos
 
-Settings → AI shows these logos for the brand of each provider, found from its base URL. The files are unchanged from [Simple Icons](https://simpleicons.org) 16.36.0 and are all CC0-1.0; `ProviderIcon.module.css` uses them as masks and paints them in each brand's color.
+Settings → AI shows these logos for the brand of each provider, found from its base URL. Except for `spacexsi.svg`, the files are unchanged from [Simple Icons](https://simpleicons.org) 16.36.0 and are all CC0-1.0; `ProviderIcon.module.css` uses them as masks and paints them in each brand's color.
 
 | File | Logo |
 |---|---|
@@ -10,6 +10,7 @@ Settings → AI shows these logos for the brand of each provider, found from its
 | `openrouter.svg` | OpenRouter |
 | `deepseek.svg` | DeepSeek |
 | `googlegemini.svg` | Google Gemini |
+| `spacexsi.svg` | SpaceXSI, formerly xAI |
 | `mistralai.svg` | Mistral AI |
 | `moonshotai.svg` | Moonshot AI |
 | `kimi.svg` | Kimi |
@@ -22,6 +23,8 @@ Settings → AI shows these logos for the brand of each provider, found from its
 | `baidu.svg` | Baidu, shown for Qianfan |
 | `vercel.svg` | Vercel, shown for AI Gateway |
 | `poe.svg` | Poe |
+
+`spacexsi.svg` is `spacex-symbol-black.svg` from the [SpaceXSI brand guidelines](https://spacexsi.com/legal/brand-guidelines), which allow the logo for referring to the service as long as the file is used unaltered.
 
 OpenAI uses Phosphor's `open-ai-logo` (MIT), because Simple Icons doesn't ship OpenAI's logo.
 

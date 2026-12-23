@@ -362,6 +362,16 @@ describe("Menu", () => {
     );
   }
 
+  it("shows a logo in place of an icon", () => {
+    const logo = <svg data-logo="" />;
+    render(
+      <Menu anchor={{ x: 0, y: 0 }} onClose={() => {}} entries={[{ label: "Vendor", icon: logo, onSelect() {} }]} />,
+    );
+    const item = document.querySelector("[role=menuitem]");
+    expect(item?.querySelector("[aria-hidden=true] > [data-logo]")).not.toBeNull();
+    expect(item?.textContent).toBe("Vendor");
+  });
+
   it("picks an option of a choice row without closing", () => {
     const onClose = vi.fn();
     const onSelect = vi.fn();
@@ -640,6 +650,29 @@ describe("Menu", () => {
         />,
       );
       expect((document.querySelector("[role=menu]") as HTMLElement).style.top).toBe("480px");
+    } finally {
+      rect.mockRestore();
+    }
+  });
+
+  it("scrolls on the side of its button with more room when it fits on neither", () => {
+    const rect = menuSize(200, 700);
+    const place = () => {
+      const { top, maxHeight } = (document.querySelector("[role=menu]") as HTMLElement).style;
+      return { top, maxHeight };
+    };
+    const open = (anchor: { y: number; above: number }) => {
+      render(
+        <Menu anchor={{ x: 0, ...anchor }} onClose={() => {}} entries={[{ label: "Item", onSelect: () => {} }]} />,
+      );
+    };
+    try {
+      expect(window.innerHeight).toBe(768);
+      open({ y: 428, above: 392 });
+      expect(place()).toEqual({ top: "8px", maxHeight: "384px" });
+      act(() => unmount?.());
+      open({ y: 228, above: 192 });
+      expect(place()).toEqual({ top: "228px", maxHeight: "532px" });
     } finally {
       rect.mockRestore();
     }

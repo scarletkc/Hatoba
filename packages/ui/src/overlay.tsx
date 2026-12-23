@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -36,7 +37,8 @@ export function setOverlaysLocked(locked: boolean) {
 type MenuItem = {
   kind?: "item";
   label: string;
-  icon?: string;
+  /** A Phosphor name, or an element such as a brand's logo. */
+  icon?: string | ReactElement;
   /** The color of a dot before the label, such as a tag's. */
   dot?: string;
   checked?: boolean;
@@ -102,32 +104,57 @@ export interface MenuAnchor {
   trigger?: HTMLElement;
 }
 
+interface MenuPlace {
+  left: number;
+  top: number;
+  transformOrigin: string;
+  maxHeight?: number;
+}
+
 /**
  * Where a menu opened at `anchor` goes: inside the window, and above the point where it would run off
- * the bottom. It is placed again whenever one of `measure` changes.
+ * the bottom. It is placed again whenever one of `measure` changes. One that `scrolls` gets a height
+ * limit where neither side of its button has room for all of it, so that it doesn't cover the button.
  */
 export function useMenuPlace(
   ref: RefObject<HTMLElement | null>,
   anchor: MenuAnchor,
   measure: readonly unknown[] = [],
-): { left: number; top: number; transformOrigin: string } {
+  scrolls = false,
+): MenuPlace {
   // Measured first at the window's left edge, before any paint: at an anchor near the right edge the
   // menu would be squeezed, wrap and measure taller than it ends up, and sit that much too high.
-  const [pos, setPos] = useState({ left: 0, top: anchor.y, transformOrigin: "left top" });
+  const [pos, setPos] = useState<MenuPlace>({ left: 0, top: anchor.y, transformOrigin: "left top" });
   const { x, y, alignRight, above } = anchor;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    const b = windowSurface();
+    // The limit of an earlier placement would hide how tall it wants to be. Put back, since React writes
+    // the style only when the limit changes.
+    const limit = el.style.maxHeight;
+    el.style.maxHeight = "";
     // Its layout size: the bounding box would take in the opening animation's scale.
     const r = { width: el.offsetWidth, height: el.offsetHeight };
-    const b = windowSurface();
+    el.style.maxHeight = limit;
     const left = Math.max(b.left + 8, Math.min(alignRight ? x - r.width : x, b.right - r.width - 8));
-    let top = y;
-    const flipped = top + r.height > b.bottom - 8;
-    if (flipped) top = Math.max(b.top + 8, (above ?? y - 8) - r.height);
-    setPos({ left, top, transformOrigin: `${alignRight ? "right" : "left"} ${flipped ? "bottom" : "top"}` });
+    const roomBelow = b.bottom - 8 - y;
+    const roomAbove = (above ?? y - 8) - (b.top + 8);
+    let flipped = r.height > roomBelow;
+    let maxHeight: number | undefined;
+    if (scrolls && above !== undefined && r.height > Math.max(roomBelow, roomAbove)) {
+      flipped = roomAbove > roomBelow;
+      maxHeight = Math.max(roomBelow, roomAbove);
+    }
+    const top = flipped ? b.top + 8 + Math.max(0, roomAbove - r.height) : y;
+    setPos({
+      left,
+      top,
+      transformOrigin: `${alignRight ? "right" : "left"} ${flipped ? "bottom" : "top"}`,
+      maxHeight,
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `measure` is the caller's list of size inputs
-  }, [ref, x, y, alignRight, above, ...measure]);
+  }, [ref, x, y, alignRight, above, scrolls, ...measure]);
   return pos;
 }
 
@@ -182,7 +209,7 @@ export function Menu({
   const id = useId();
   // Captured while rendering, before the menu takes the focus.
   const [opener] = useState(() => focusOwner(document.activeElement) as HTMLElement | null);
-  const pos = useMenuPlace(ref, anchor);
+  const pos = useMenuPlace(ref, anchor, [], true);
   const [focus, setFocus] = useState(-1);
   const items = entries.flatMap((e, i) =>
     e.kind === "separator" || e.kind === "header" || (isItem(e) && e.disabled) ? [] : [i],
@@ -598,7 +625,15 @@ function MenuRowView({
       onClick={() => onSelect(e)}
     >
       {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
-      {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+      {typeof e.icon === "string" ? (
+        <Icon name={e.icon} className={o.menuIcon} />
+      ) : (
+        e.icon && (
+          <span className={o.menuLogo} aria-hidden="true">
+            {e.icon}
+          </span>
+        )
+      )}
       {e.dot && (
         <span className={o.menuDot} aria-hidden="true">
           <span className={controlStyles.tagDot} style={{ background: e.dot }} />

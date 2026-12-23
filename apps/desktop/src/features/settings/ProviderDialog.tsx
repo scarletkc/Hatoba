@@ -68,6 +68,7 @@ import {
   type TestState,
 } from "./aiShared";
 import { CHATGPT_USAGE_URL } from "./ChatgptSignIn";
+import type { ProviderTemplate } from "./providerTemplates";
 import s from "./ProviderDialog.module.css";
 
 interface Form {
@@ -96,12 +97,12 @@ const PLACEHOLDER_URL: Record<AiProtocol, string> = {
   system_one: "https://api.typesafe.ai/v1",
 };
 
-function initialForm(p: AiProviderView | null): Form {
+function initialForm(p: AiProviderView | null, template: ProviderTemplate | null): Form {
   return {
-    name: p?.name ?? "",
-    protocol: p?.protocol ?? "chat_completions",
-    protocolChosen: !!p,
-    baseUrl: p?.base_url ?? "",
+    name: p?.name ?? template?.label ?? "",
+    protocol: p?.protocol ?? template?.protocol ?? "chat_completions",
+    protocolChosen: !!(p ?? template),
+    baseUrl: p?.base_url ?? template?.baseUrl ?? "",
     authHeader: p?.auth_header ?? "x-api-key",
     key: { mode: "keep", value: "" },
     models: p?.models.map(toDraft) ?? [],
@@ -110,16 +111,18 @@ function initialForm(p: AiProviderView | null): Form {
 
 export function ProviderDialog({
   provider,
+  template = null,
   onClose,
   onSaved,
 }: {
   provider: AiProviderView | null;
+  template?: ProviderTemplate | null;
   onClose: () => void;
   onSaved: (saved: AiProviderView) => void;
 }) {
   const t = useT();
   const ids = { name: useId(), url: useId(), key: useId() };
-  const [form, setForm] = useState<Form>(() => initialForm(provider));
+  const [form, setForm] = useState<Form>(() => initialForm(provider, template));
   const [errors, setErrors] = useState<Errors>({});
   const [adding, setAdding] = useState("");
   const [saving, setSaving] = useState(false);
@@ -129,6 +132,7 @@ export function ProviderDialog({
   const generation = useRef(0);
 
   const hasSavedKey = !!provider?.has_api_key;
+  const keyUrl = template?.keyUrl;
   const [account, setAccount] = useState<AiChatgptView | null>(provider?.chatgpt ?? null);
   const [accountBusy, setAccountBusy] = useState<"sign_in" | "sign_out" | null>(null);
   const { link, setLink, clear: clearLink } = useSignInLink();
@@ -364,7 +368,7 @@ export function ProviderDialog({
         <FormRow label={t("aiSettings.f.name")} htmlFor={ids.name} error={errors.name}>
           <TextField
             id={ids.name}
-            autoFocus
+            autoFocus={!template}
             value={form.name}
             invalid={!!errors.name}
             placeholder={t("aiSettings.f.namePlaceholder")}
@@ -409,14 +413,24 @@ export function ProviderDialog({
                 <HintText>{t(`aiSettings.f.baseUrl.${form.protocol}` as MessageKey)}</HintText>
               </div>
             </FormRow>
-            <FormRow label={t("aiSettings.f.apiKey")} htmlFor={ids.key}>
-              <SavedKeyField
-                id={ids.key}
-                hasSaved={hasSavedKey}
-                draft={form.key}
-                placeholder={t("aiSettings.f.apiKeyPlaceholder")}
-                onChange={(key) => patchConnection({ key })}
-              />
+            <FormRow label={t("aiSettings.f.apiKey")} htmlFor={ids.key} top={!!keyUrl}>
+              <div className={s.stack}>
+                <SavedKeyField
+                  id={ids.key}
+                  autoFocus={!!keyUrl}
+                  hasSaved={hasSavedKey}
+                  draft={form.key}
+                  placeholder={keyUrl ? "" : t("aiSettings.f.apiKeyPlaceholder")}
+                  onChange={(key) => patchConnection({ key })}
+                />
+                {keyUrl && (
+                  <HintText>
+                    <LinkButton icon="arrow-up-right" onClick={() => void openExternal(keyUrl)}>
+                      {t("aiSettings.f.apiKeyGet")}
+                    </LinkButton>
+                  </HintText>
+                )}
+              </div>
             </FormRow>
             {form.protocol === "anthropic" && (
               <FormRow label={t("aiSettings.f.authHeader")} top>
@@ -444,6 +458,8 @@ export function ProviderDialog({
           <Button
             size="sm"
             icon="cloud-arrow-down"
+            // A local server's template leaves nothing to type.
+            autoFocus={!!template && !keyUrl}
             busy={fetched.state === "loading"}
             onClick={() => void fetchModels()}
           >
