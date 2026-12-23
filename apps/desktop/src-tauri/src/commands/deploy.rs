@@ -73,7 +73,7 @@ pub async fn deploy_start(
     account_id: Option<String>,
 ) -> AppResult<DeployStart> {
     let api_token = Zeroizing::new(api_token);
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let bundle = bundle()?;
     let deployment = Deployment::new(&api_token, Arc::clone(&bundle)).map_err(deploy_error)?;
     let info = deployment
@@ -146,7 +146,7 @@ pub async fn deploy_sign_in(
 ) -> AppResult<DeployStart> {
     // Registered before the check, so a lock either fails the check or cancels the sign-in.
     let cancel = state.deploy.sign_in_started();
-    drop(state.require_unlocked()?);
+    state.check_unlocked()?;
     let bundle = bundle()?;
     let grant = sign_in(&app, &cancel, &page, &link).await?;
     let mut deployment = Deployment::signed_in(grant, Arc::clone(&bundle)).map_err(deploy_error)?;

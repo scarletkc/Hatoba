@@ -604,7 +604,7 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
     let Some(conn) = st.sync.connection() else {
         return Ok(());
     };
-    if !st.vault().is_unlocked() {
+    if !st.is_unlocked() {
         return Ok(());
     }
     let _guard = st.sync.round.lock().await;

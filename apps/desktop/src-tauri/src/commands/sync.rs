@@ -233,7 +233,7 @@ pub(crate) async fn joined_remote(
     if rekeyed {
         crate::commands::vault::forget_stored_pin(state);
     }
-    if !state.vault().is_unlocked() {
+    if !state.is_unlocked() {
         crate::lock::lock_vault(app, LockReason::Manual).await;
         let _ = VaultLockedEvent {
             reason: LockReason::Manual,

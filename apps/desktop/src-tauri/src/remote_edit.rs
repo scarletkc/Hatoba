@@ -324,7 +324,7 @@ pub async fn open(
         Err(e) => Err(e.into()),
     };
     let content = match content {
-        Ok(content) if state.vault().is_unlocked() => content,
+        Ok(content) if state.is_unlocked() => content,
         Ok(_) => {
             let _ = tokio::fs::remove_dir_all(&dir).await;
             return Err(AppError::locked());
@@ -658,7 +658,7 @@ impl Worker {
     async fn upload(&mut self, overwrite: bool) -> (Flow, AppResult<()>) {
         // Nothing uploads behind the lock screen, also before the lock's command arrives: a save
         // made there asks after the unlock.
-        if let Err(err) = app_state(&self.app).require_unlocked().map(drop) {
+        if let Err(err) = app_state(&self.app).check_unlocked() {
             self.locked = true;
             return (Flow::Go, Err(err));
         }

@@ -216,7 +216,7 @@ impl Ctx<'_> {
     fn stop_message(&self, what: &str) -> String {
         if !self.epoch.is_cancelled() {
             format!("the hatoba command ended, which stopped {what}.")
-        } else if state(self.app).vault().is_unlocked() {
+        } else if state(self.app).is_unlocked() {
             // Turning off the command itself, the switch above, ends it too.
             format!(
                 "\"{SWITCH}\" or the hatoba command was turned off in Hatoba, which stopped {what}."

@@ -215,7 +215,7 @@ async fn handle(
     let state = state(app);
     // Taken before the vault is checked, so a lock that comes in between still stops what follows.
     let epoch = state.cli.epoch();
-    if !state.vault().is_unlocked() {
+    if !state.is_unlocked() {
         return End::error(LOCKED);
     }
     let prompt = match &request.op {
