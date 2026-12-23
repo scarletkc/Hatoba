@@ -159,7 +159,7 @@ export function SuggestionList({
     "data-index": i,
     role: "option",
     "aria-selected": i === active,
-    className: cx(s.row, i === active && s.active),
+    className: cx(s.row, i === active && overlayStyles.completionActive),
     onMouseMove: () => setMoved(i),
   });
 
