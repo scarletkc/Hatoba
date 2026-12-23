@@ -190,7 +190,7 @@ export default defineMessages({
     "sync.count.groups": "{n} 个分组",
     "sync.count.sep": "、",
     "sync.token.sub":
-      "Cloudflare 不接受这个 Token，或者它缺少“Account · D1 · Edit”权限。在 Cloudflare 中改好后，选择“立即同步”。要换一个 Token，请断开云同步后重新设置。",
+      "Cloudflare 不接受这个 Token，或者它缺少“Account · D1 · Edit”权限。在 Cloudflare 中改好后，选择“立即同步”。如果这台设备上已经没有这个 Token，或者要换一个，请断开云同步后重新设置。",
     "sync.auth.sub": "请重新输入主密码。如果它已在其他设备上更改，请输入新的主密码。",
     "sync.auth.password": "主密码",
     "sync.auth.login": "重新登录",
@@ -516,7 +516,7 @@ export default defineMessages({
     "sync.count.groups_one": "1 group",
     "sync.count.sep": ", ",
     "sync.token.sub":
-      "Cloudflare refuses the token, or it lacks “Account · D1 · Edit”. Fix it in Cloudflare, then choose Sync Now. To use another token, disconnect Cloud Sync and set it up again.",
+      "Cloudflare refuses the token, or it lacks “Account · D1 · Edit”. Fix it in Cloudflare, then choose Sync Now. If it’s gone or you want another, disconnect and set up sync again.",
     "sync.auth.sub": "Enter your master password again. If it was changed on another device, enter the new one.",
     "sync.auth.password": "Master Password",
     "sync.auth.login": "Sign In Again",
@@ -845,7 +845,7 @@ export default defineMessages({
     "sync.count.groups": "グループ {n} 個",
     "sync.count.sep": "、",
     "sync.token.sub":
-      "Cloudflare がこのトークンを受け付けないか、「Account · D1 · Edit」の権限がありません。Cloudflare で修正してから「今すぐ同期」を選んでください。別のトークンを使うには、クラウド同期を解除して設定し直してください。",
+      "Cloudflare がこのトークンを受け付けないか、「Account · D1 · Edit」の権限がありません。Cloudflare で修正してから「今すぐ同期」を選んでください。このデバイスにトークンが残っていない場合や、別のトークンを使う場合は、クラウド同期を解除して設定し直してください。",
     "sync.auth.sub":
       "マスターパスワードを再入力してください。別のデバイスで変更した場合は、新しいパスワードを入力してください。",
     "sync.auth.password": "マスターパスワード",
@@ -1155,7 +1155,7 @@ export default defineMessages({
     "sync.count.groups": "{n} 個群組",
     "sync.count.sep": "、",
     "sync.token.sub":
-      "Cloudflare 不接受這個權杖，或者它缺少「Account · D1 · Edit」權限。在 Cloudflare 中改好後，選擇「立即同步」。要換一個權杖，請中斷雲端同步後重新設定。",
+      "Cloudflare 不接受這個權杖，或者它缺少「Account · D1 · Edit」權限。在 Cloudflare 中改好後，選擇「立即同步」。如果這台裝置上已經沒有這個權杖，或者要換一個，請中斷雲端同步後重新設定。",
     "sync.auth.sub": "請重新輸入主密碼。如果它已在其他裝置上變更，請輸入新的主密碼。",
     "sync.auth.password": "主密碼",
     "sync.auth.login": "重新登入",

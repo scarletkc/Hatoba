@@ -15,7 +15,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Will retry automatically | 将自动重试 |
 | Signed out | 认证失效 |
 | Enter your master password again | 请重新输入主密码 |
-| API token refused | API Token 无法使用 |
+| Can’t use the API token | API Token 无法使用 |
 | Sync error | 同步出错 |
 | Worker update required | 需要更新 Worker |
 | Server update required | 需要更新服务器 |
@@ -222,7 +222,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Will retry automatically | 将自动重试 |
 | Signed out | 认证失效 |
 | Enter your master password again | 请重新输入主密码 |
-| API token refused | API Token 无法使用 |
+| Can’t use the API token | API Token 无法使用 |
 | Sync error | 同步出错 |
 | Worker update required | 需要更新 Worker |
 | Server update required | 需要更新服务器 |

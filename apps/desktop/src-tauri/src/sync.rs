@@ -245,12 +245,13 @@ impl SyncController {
 
     /// Takes over what a password or recovery change outside a round learned about the sign-in, so
     /// that the page its error names already asks for the password. Returns whether the change
-    /// went through while this device counted as signed out, which a new round clears.
+    /// went through although the sign-in or the API token had failed, which a new round clears.
     fn note_key_change<T>(&self, conn: &Connection, result: &AppResult<T>) -> bool {
         match result {
             Ok(_) => {
                 let inner = self.inner();
-                inner.generation == conn.generation && inner.state == SyncState::AuthFailed
+                inner.generation == conn.generation
+                    && matches!(inner.state, SyncState::AuthFailed | SyncState::TokenFailed)
             }
             Err(e) => {
                 if e.code == ErrorCode::SyncAuth {
@@ -259,6 +260,11 @@ impl SyncController {
                 false
             }
         }
+    }
+
+    pub fn lacks_token(&self) -> bool {
+        let inner = self.inner();
+        inner.backend.is_none() && inner.state == SyncState::TokenFailed
     }
 
     pub fn set_auto(&self, auto: bool) {
@@ -377,7 +383,10 @@ pub fn backend_for(
             database_id,
         } => {
             let token = secrets.get(secret_keys::D1_API_TOKEN)?.ok_or_else(|| {
-                AppError::new(ErrorCode::SyncAuth, "the Cloudflare API token is missing")
+                AppError::new(
+                    ErrorCode::CloudflareToken,
+                    "the Cloudflare API token is missing",
+                )
             })?;
             Arc::new(D1Backend::new(account_id, database_id, &token)?)
         }
@@ -396,10 +405,14 @@ pub fn on_unlock(app: &AppHandle) {
                 None
             }
         });
-    let configured = config.is_some();
     st.sync.set_backend(backend);
-    if configured && st.sync.backend().is_none() {
-        st.sync.inner().state = SyncState::AuthFailed;
+    if let Some(config) = config
+        && st.sync.backend().is_none()
+    {
+        st.sync.inner().state = match config {
+            SyncConfig::Worker { .. } => SyncState::AuthFailed,
+            SyncConfig::D1 { .. } => SyncState::TokenFailed,
+        };
     }
     emit_status(app);
     trigger(app, Trigger::Unlock);
@@ -710,7 +723,7 @@ fn state_after(failure: ErrorCode) -> SyncState {
     match failure {
         ErrorCode::SyncOffline => SyncState::Offline,
         ErrorCode::SyncAuth => SyncState::AuthFailed,
-        ErrorCode::CloudflareToken | ErrorCode::CloudflarePermission => SyncState::TokenRefused,
+        ErrorCode::CloudflareToken | ErrorCode::CloudflarePermission => SyncState::TokenFailed,
         ErrorCode::Locked => SyncState::Idle,
         _ => SyncState::Error,
     }
@@ -774,7 +787,7 @@ pub fn spawn_scheduler(app: AppHandle) {
                 continue;
             }
             let state = st.sync.inner().state;
-            if matches!(state, SyncState::AuthFailed | SyncState::TokenRefused) && !manual {
+            if matches!(state, SyncState::AuthFailed | SyncState::TokenFailed) && !manual {
                 continue; // needs the user first
             }
             match run_round(&app).await {
@@ -916,6 +929,8 @@ mod tests {
         assert!(!sync.note_key_change::<()>(&conn, &refused()));
         assert_eq!(sync.inner().state, SyncState::AuthFailed);
         assert!(sync.note_key_change(&conn, &Ok(())));
+        assert!(sync.set_state_for(&conn, SyncState::TokenFailed, None));
+        assert!(sync.note_key_change(&conn, &Ok(())));
 
         sync.set_backend(Some(signed_in(&server)));
         assert!(!sync.note_key_change::<()>(&conn, &refused()));
@@ -923,7 +938,7 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_api_token_does_not_ask_for_the_master_password() {
+    fn a_failed_api_token_does_not_ask_for_the_master_password() {
         let after = |e: hatoba_core::Error| state_after(AppError::from(e).code);
         assert_eq!(
             after(hatoba_core::Error::Unauthorized),
@@ -931,11 +946,11 @@ mod tests {
         );
         assert_eq!(
             after(hatoba_core::Error::CloudflareToken),
-            SyncState::TokenRefused
+            SyncState::TokenFailed
         );
         assert_eq!(
             after(hatoba_core::Error::D1Permission),
-            SyncState::TokenRefused
+            SyncState::TokenFailed
         );
     }
 

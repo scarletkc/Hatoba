@@ -40,12 +40,12 @@ On a new device's first launch choose **Restore from Cloud**: pick the method (*
 
 ## The status page
 
-The header shows the state ("Synced", "Syncing…", "Offline", "Signed out", "API token refused", "Sync error", or a paused state) with the last sync time and counts of hosts, keys and groups, and the **Sync Now** button.
+The header shows the state ("Synced", "Syncing…", "Offline", "Signed out", "Can’t use the API token", "Sync error", or a paused state) with the last sync time and counts of hosts, keys and groups, and the **Sync Now** button.
 
 - **Connection** lists the **Method**, **Endpoint** (the Worker or server URL), **Worker Version** (**Server Version** for a self-hosted server) and **Database**, and the **Sync automatically** switch. With it off, sync runs only on **Sync Now**.
 - **Offline**: the network or the service is unreachable. Local changes are kept and uploaded automatically later. See `references/troubleshooting-sync.md`.
 - **Signed out**: the session expired or was revoked, or the master password or the recovery code was changed on another device. A master password field with **Sign In Again** appears on the page; it takes the current master password, so the new one if it was changed. Local work goes on and uploads after signing in.
-- **API token refused** (direct D1 only): Cloudflare refuses the API token, or it lacks the D1 permission. See `references/troubleshooting-sync.md`.
+- **Can’t use the API token** (direct D1 only): Cloudflare refuses the API token, it lacks the D1 permission, or this device no longer has it. See `references/troubleshooting-sync.md`.
 - A paused state (**Worker update required**, **Server update required** or **Hatoba update required**) means the Worker or server and the app versions no longer match; see `references/sync-worker.md`.
 - A notice that a host or the settings are too large to sync means that item can't upload until it is shortened; see `references/troubleshooting-sync.md`.
 - **Devices** lists the signed-in devices (**This Device** marks this one) with the platform and the last seen time. A device not seen for 14 days or more is flagged "Not seen in 14+ days". **Remove** next to another device (then **Remove Device**) revokes its sign-in. It needs the master password again to sync, and no data is deleted.

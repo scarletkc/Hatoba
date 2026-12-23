@@ -253,7 +253,11 @@ pub(crate) async fn joined_remote(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn sync_now(app: AppHandle) -> AppResult<()> {
+pub async fn sync_now(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    // The credential store gave no API token at the unlock, but it may by now.
+    if state.is_unlocked() && state.sync.lacks_token() {
+        sync::on_unlock(&app);
+    }
     sync::run_round(&app).await
 }
 

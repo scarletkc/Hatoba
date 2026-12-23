@@ -17,9 +17,9 @@ pub enum SyncState {
     Syncing,
     Offline,
     AuthFailed,
-    /// Direct D1 mode: Cloudflare refuses the API token, or it lacks the D1 permission. The master
-    /// password cannot help.
-    TokenRefused,
+    /// Direct D1 mode: Cloudflare refuses the API token, it lacks the D1 permission, or this device
+    /// no longer has it. The master password cannot help.
+    TokenFailed,
     Error,
     /// The Worker's version stops sync until it or the app is updated; `worker.update` says which.
     Paused,
