@@ -84,8 +84,10 @@ async fn run_through(
         events.push(event);
     };
     let waits = async {
-        for n in 1.. {
+        let mut n = 0;
+        loop {
             let wait = rx.recv().await.unwrap();
+            n += 1;
             on_wait(n);
             skip(wait).await;
         }
