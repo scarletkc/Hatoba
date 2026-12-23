@@ -111,7 +111,7 @@ describe("the suggested next message in the input box", () => {
     press("Tab", { shiftKey: true });
     expect(getSlot(TAB).draft).toBe("");
     press("Tab");
-    expect(getSlot(TAB)).toMatchObject({ draft: "and the load?", suggestion: null });
+    expect(getSlot(TAB).draft).toBe("and the load?");
     expect(box.placeholder).not.toBe("and the load?");
   });
 
@@ -120,12 +120,20 @@ describe("the suggested next message in the input box", () => {
     expect(getSlot(TAB).draft).toBe("and the load?");
   });
 
-  it("goes once the box has text, and stops a request on its way", () => {
+  it("shows again once the text is deleted, typed or put in with Tab", () => {
     act(() => patchSlot(TAB, { draft: "w" }));
-    expect(getSlot(TAB).suggestion).toBeNull();
-    expect(ipc.stop).not.toHaveBeenCalled();
+    expect(box.placeholder).not.toBe("and the load?");
+    act(() => patchSlot(TAB, { draft: "" }));
+    expect(box.placeholder).toBe("and the load?");
 
-    act(() => patchSlot(TAB, { draft: "", suggestion: { id: 2, conversationId: conv.id, reply: "e2", text: null } }));
+    press("Tab");
+    act(() => patchSlot(TAB, { draft: "" }));
+    expect(box.placeholder).toBe("and the load?");
+    expect(ipc.stop).not.toHaveBeenCalled();
+  });
+
+  it("stops a request on its way once the box has text", () => {
+    act(() => patchSlot(TAB, { suggestion: { id: 2, conversationId: conv.id, reply: "e2", text: null } }));
     act(() => patchSlot(TAB, { draft: "w" }));
     expect(getSlot(TAB).suggestion).toBeNull();
     expect(ipc.stop).toHaveBeenCalledWith(conv.id);
@@ -139,11 +147,12 @@ describe("the suggested next message in the input box", () => {
     expect(ipc.stop).toHaveBeenCalledWith(conv.id);
   });
 
-  it("goes once a long paste becomes an attachment, and Tab moves on", () => {
+  it("hides while a long paste is attached, and Tab moves on", () => {
     act(() => patchSlot(TAB, { extras: [{ id: "x1", attachment: { kind: "paste", text: "a long log", lines: 30 } }] }));
-    expect(getSlot(TAB).suggestion).toBeNull();
     expect(box.placeholder).not.toBe("and the load?");
     press("Tab");
     expect(getSlot(TAB).draft).toBe("");
+    act(() => patchSlot(TAB, { extras: [] }));
+    expect(box.placeholder).toBe("and the load?");
   });
 });

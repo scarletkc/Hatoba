@@ -22,7 +22,6 @@ const {
   dismissSuggestion,
   shownSuggestion,
   suggestNext: suggestAfter,
-  takeSuggestion,
 } = await import("./suggestions");
 const { blankSlot, getSlot, HOME_SLOT, patchSlot, useAi } = await import("../store");
 const { reloadSlot } = await import("./slots");
@@ -170,7 +169,6 @@ describe("the suggested next message", () => {
     ];
     patchSlot(HOME_SLOT, { entries: synced });
     expect(shown()).toBeNull();
-    expect(takeSuggestion(HOME_SLOT)).toBeNull();
 
     const request = pending();
     suggestNext(HOME_SLOT);
@@ -209,6 +207,12 @@ describe("the suggested next message", () => {
     expect(shown()).toBeNull();
     patchSlot(HOME_SLOT, { compacting: false });
     expect(shown()).toBe("and the load?");
+    patchSlot(HOME_SLOT, { draft: "what about" });
+    expect(shown()).toBeNull();
+    patchSlot(HOME_SLOT, { draft: "", extras: [{ id: "x1", attachment: paste }] });
+    expect(shown()).toBeNull();
+    patchSlot(HOME_SLOT, { extras: [] });
+    expect(shown()).toBe("and the load?");
   });
 
   it("is dropped when it arrives after the input area got text or an attachment", async () => {
@@ -242,12 +246,6 @@ describe("the suggested next message", () => {
     expect(getSlot(HOME_SLOT).suggestion).toBeNull();
     expect(getSlot("tab-1").suggestion).toBeNull();
     expect(ipc.stop).toHaveBeenCalledExactlyOnceWith("c2");
-  });
-
-  it("goes into the box once", async () => {
-    await suggested("and the load?");
-    expect(takeSuggestion(HOME_SLOT)).toBe("and the load?");
-    expect(takeSuggestion(HOME_SLOT)).toBeNull();
   });
 
   it("stops its request when dismissed on its way", async () => {
