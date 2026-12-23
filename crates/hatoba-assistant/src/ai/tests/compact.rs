@@ -82,12 +82,6 @@ async fn a_compact_request_is_the_next_request_with_the_instruction_after_it() {
     let requests = f.requests().await;
     assert_eq!(requests.len(), 3);
     let (last_turn, compact) = (&requests[1], &requests[2]);
-    let names = tool_names(compact);
-    assert!(names.contains(&"mcp__files__echo".to_owned()), "{names:?}");
-    assert!(
-        !names.iter().any(|n| n.starts_with("mcp__other__")),
-        "{names:?}"
-    );
     assert!(compact.get("tool_choice").is_none());
     assert_eq!(without_messages(compact), without_messages(last_turn));
     let (before, after) = messages(compact).split_at(messages(last_turn).len());

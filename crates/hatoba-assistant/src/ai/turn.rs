@@ -13,12 +13,9 @@ use hatoba_core::sync::SharedVault;
 use super::blocks::{HOST_CHANGE, note_attr};
 use super::compact::{
     COMPACT_MID_TURN_INSTRUCTION, CompactFailure, compaction_before, compaction_due,
-    deferred_saving, offers_deferred,
 };
 use super::entries::{CachedEntries, Entries, append, find_conversation, title_of};
-use super::notes::{
-    mcp_change_note, mcp_deferred, mcp_note, notes_before, pending_reverts, with_place_memories,
-};
+use super::notes::{mcp_note, notes_before, pending_reverts, with_place_memories};
 use super::places::{
     Place, conversation_memory_place, conversation_place_name, entry_place, host_target,
     memory_place, moved_from, moves_to, names_server, place_name, tab_local, tab_shell, tab_target,
@@ -67,7 +64,7 @@ struct OpenedTurn {
 const MAX_CONSECUTIVE_DUPLICATE_CALL_RESPONSES: u8 = 3;
 
 enum AfterOffer {
-    Compact { opened: OpenedTurn, defers: bool },
+    Compact { opened: OpenedTurn },
     Committed { started: AiSendStarted },
 }
 
@@ -156,9 +153,9 @@ impl AiManager {
             });
         }
 
-        // The servers the message's requests use start, and list their tools again after
-        // `tools/list_changed`, before the message is stored, which decides whether it defers them
-        // and lists them. A server that fails offers no tools, as for any request.
+        // The servers whose tools the message's requests use start, and list them again after
+        // `tools/list_changed`, before the message is stored, which lists them. A server that
+        // fails has no tools, as for any request.
         let offer = self
             .0
             .mcp
@@ -172,13 +169,13 @@ impl AiManager {
         // same vault guard without re-reading the conversation.
         let started = match self.prepare_or_commit(vault, env.as_ref(), opened, &offer, &text) {
             Ok(AfterOffer::Committed { started }) => started,
-            Ok(AfterOffer::Compact { opened, defers }) => {
+            Ok(AfterOffer::Compact { opened }) => {
                 // The summary is stored before the message, so the message stays in the
                 // context. A failed compaction is logged and the message goes anyway: the
                 // request may still fit, and if it does not, the provider's error says so. A
                 // stop meanwhile is checked below.
                 if let Err(CompactFailure::Failed { .. }) = self
-                    .compact_before(vault, env.as_ref(), &id, &turn, defers, Some(&offer))
+                    .compact_before(vault, env.as_ref(), &id, &turn, None)
                     .await
                 {
                     tracing::warn!(conversation_id = %id, "AI message sent without compaction");
@@ -448,34 +445,25 @@ impl AiManager {
         let from = cached
             .entries
             .context_from(conversation.context_start.as_deref());
-        let listed = mcp_note(&v, &opened.turn.context, &cached.entries.list, from, offer);
-        let changed_note = mcp_change_note(&cached.entries.list, offer, &listed);
-        // The message that defers the MCP tools takes their definitions out of its
-        // requests, which the last response's usage counts, and out of its Compact request.
-        let defers = !listed.is_empty() && !mcp_deferred(&cached.entries.list);
-        let saved = if defers {
-            deferred_saving(&v, &opened.turn.context, &self.0.mcp.latest(&id))
-        } else {
-            0
-        };
+        let entries = &cached.entries.list[from..];
+        let listed = mcp_note(&v, &opened.turn.context, entries, offer);
         let compact = compaction_before(
             &v,
             &opened.turn.context,
-            &cached.entries.list[from..],
-            &format!("{}{listed}{changed_note}{text}", opened.plan.notes),
-            saved,
+            entries,
+            &format!("{}{listed}{text}", opened.plan.notes),
         );
         if compact {
             // The compaction reads them through the turn, and the message takes them back.
             opened.turn.seed_entries(cached);
-            return Ok(AfterOffer::Compact { opened, defers });
+            return Ok(AfterOffer::Compact { opened });
         }
         let started = self.commit_user_message_locked(
             &mut v,
             opened,
             offer,
             text,
-            Some((conversation, cached, listed, changed_note)),
+            Some((conversation, cached, listed)),
         )?;
         *changed = true;
         Ok(AfterOffer::Committed { started })
@@ -509,7 +497,7 @@ impl AiManager {
         opened: OpenedTurn,
         offer: &Arc<Offer>,
         text: &str,
-        preloaded: Option<(AiConversation, CachedEntries, String, String)>,
+        preloaded: Option<(AiConversation, CachedEntries, String)>,
     ) -> AppResult<AiSendStarted> {
         let OpenedTurn {
             turn,
@@ -525,10 +513,8 @@ impl AiManager {
             mut cached,
         } = opened;
         let is_new = created.is_some();
-        let (mut conversation, mut cached, pre_mcp) = match preloaded {
-            Some((conversation, cached, listed, changed_note)) => {
-                (conversation, cached, Some((listed, changed_note)))
-            }
+        let (mut conversation, mut cached, listed) = match preloaded {
+            Some((conversation, cached, listed)) => (conversation, cached, Some(listed)),
             None => {
                 let conversation = match created {
                     Some(conversation) => {
@@ -551,11 +537,10 @@ impl AiManager {
                 (conversation, cached, None)
             }
         };
-        // The list of deferred MCP tools, when the model has not seen it, read after a
-        // compaction, whose summary leaves it out; or the servers whose tools came or went.
-        // Also the memories of where the message is, which a summary of where the conversation
-        // was can leave out too.
-        let (listed, changed_note, notes) = {
+        // The list of MCP tools, when the context does not show it, read after a compaction,
+        // whose summary leaves it out. Also the memories of where the message is, which a summary
+        // of where the conversation was can leave out too.
+        let (listed, notes) = {
             let place = match &moved_to {
                 Some(to) => memory_place(
                     v,
@@ -566,35 +551,20 @@ impl AiManager {
                 None => conversation_memory_place(v, &conversation),
             };
             let notes = with_place_memories(v, &cached.entries.list, &notes, place.as_ref());
-            let (listed, changed_note) = match pre_mcp {
-                Some(pair) => pair,
-                None => {
-                    let from = cached
-                        .entries
-                        .context_from(conversation.context_start.as_deref());
-                    let listed = mcp_note(v, &turn.context, &cached.entries.list, from, offer);
-                    let changed_note = mcp_change_note(&cached.entries.list, offer, &listed);
-                    (listed, changed_note)
-                }
-            };
-            let deferred = mcp_deferred(&cached.entries.list);
-            if !listed.is_empty() && !deferred {
-                tracing::info!(
-                    conversation_id = %id,
-                    tools = offer.listed().len(),
-                    "AI conversation's MCP tools deferred"
-                );
-            }
-            // Once deferred, names resolve through the tools the model was told of, which this
-            // message lists (or listed before, unchanged), until a search finds others; the
-            // turn's requests change them no more.
-            if deferred || !listed.is_empty() {
-                self.0.mcp.record_offer(&id, Arc::clone(offer));
-            }
-            (listed, changed_note, notes)
+            let listed = listed.unwrap_or_else(|| {
+                let from = cached
+                    .entries
+                    .context_from(conversation.context_start.as_deref());
+                mcp_note(v, &turn.context, &cached.entries.list[from..], offer)
+            });
+            // Names resolve through the tools the model was told of, which this message lists (or
+            // an earlier one, unchanged), until a search finds others; the turn's requests change
+            // them no more.
+            self.0.mcp.record_offer(&id, Arc::clone(offer));
+            (listed, notes)
         };
         // Hatoba's notes come before what the panel sent.
-        let text = format!("{notes}{listed}{changed_note}{text}");
+        let text = format!("{notes}{listed}{text}");
         let entry = match came_from {
             Some(came_from) => AiEntry::user_from(now_ms(), text, came_from),
             None => AiEntry::user(now_ms(), text),
@@ -688,7 +658,7 @@ impl AiManager {
             )?;
             *stored = true;
         }
-        let compact = compaction_before(&v, &context, &entries.list[from..], "", 0);
+        let compact = compaction_before(&v, &context, &entries.list[from..], "");
         let cached = CachedEntries::from_parts(entries, v.ai_entries_stamp());
         let turn = self.register(conversation_id, context, server_id, sink, Some(cached));
         for entry in cancelled {
@@ -708,8 +678,13 @@ impl AiManager {
         let manager = self.clone();
         Box::pin(async move {
             let compacted = if compact {
+                let offer = manager
+                    .0
+                    .mcp
+                    .offer(&vault, &turn.context, &turn.cancel)
+                    .await;
                 manager
-                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, false, None)
+                    .compact_before(&vault, env.as_ref(), &conversation_id, &turn, Some(&offer))
                     .await
             } else {
                 Ok(())
@@ -746,7 +721,7 @@ impl AiManager {
         let mut duplicate_call_responses: u8 = 0;
         loop {
             let offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
-            let request = match self.prepare(vault, env, conversation_id, turn, &offer) {
+            let request = match self.prepare(vault, env, conversation_id, turn) {
                 Ok(request) => request,
                 Err(halt) => return halted(turn, conversation_id, halt),
             };
@@ -755,29 +730,22 @@ impl AiManager {
             self.forget_verdicts(conversation_id);
             if compaction_due(&request) {
                 match self
-                    .try_mid_turn_compact(vault, env, conversation_id, turn, request)
+                    .try_mid_turn_compact(vault, env, conversation_id, turn, request, &offer)
                     .await
                 {
                     Ok(()) => continue,
                     Err(reason) => return reason,
                 }
             }
-            // Calls of this response map back through the names this request offered, or, once the
-            // conversation's MCP tools are deferred, through the names the model was told of: by
-            // the newest message's list or the latest search, which record their own, so a name the
-            // model read keeps meaning that tool when servers change mid-turn. A retry after a
-            // restart or the lock, which forget them, records this request's, so names never
-            // resolve through every server running on the device.
-            let deferred = offers_deferred(&request.tools);
-            // The next message is noted when it has other servers' tools.
-            let mcp_servers = (!deferred).then(|| offer.server_names());
-            if !deferred || !self.0.mcp.has_offer(conversation_id) {
+            // Calls map back through the names the model was told of: by the newest message's list
+            // or the latest search, which record their own, so a name the model read keeps meaning
+            // that tool when servers change mid-turn. A retry after a restart or the lock, which
+            // forget them, records these, so names never resolve through every server running on
+            // the device.
+            if !self.0.mcp.has_offer(conversation_id) {
                 self.0.mcp.record_offer(conversation_id, offer);
             }
-            let response = match self
-                .stream_request(conversation_id, turn, &request, mcp_servers.clone())
-                .await
-            {
+            let response = match self.stream_request(conversation_id, turn, &request).await {
                 Ok(response) => response,
                 Err(reason) => return reason,
             };
@@ -787,10 +755,6 @@ impl AiManager {
             let wants_results = finish == Finish::ToolCalls && !response.tool_calls.is_empty();
             // Neither text nor calls, such as a reply of reasoning only: no answer.
             let empty = response.text.trim().is_empty() && response.tool_calls.is_empty();
-            let response = AssistantEntry {
-                mcp_servers,
-                ..response
-            };
             let (entry_id, all_duplicate) =
                 match self.store_response(vault, env, conversation_id, turn, response) {
                     Ok(stored) => stored,
@@ -826,6 +790,7 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         request: Request,
+        offer: &Arc<Offer>,
     ) -> Result<(), AiTurnEndReason> {
         let compact = {
             let v = lock(vault);
@@ -835,7 +800,7 @@ impl AiManager {
             SideRequest::compact(&v, &turn.context, request, COMPACT_MID_TURN_INSTRUCTION)
         };
         match self
-            .auto_compact(vault, env, conversation_id, turn, compact)
+            .auto_compact(vault, env, conversation_id, turn, compact, Some(offer))
             .await
         {
             Ok(()) => Ok(()),
@@ -852,7 +817,6 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         request: &Request,
-        mcp_servers: Option<Vec<String>>,
     ) -> Result<AssistantEntry, AiTurnEndReason> {
         turn.emit(AiTurnEvent::RequestStarted);
         let http = self.http();
@@ -862,7 +826,6 @@ impl AiManager {
             text: String::new(),
             tool_calls: Vec::new(),
             shell: tab_shell(&turn.context),
-            mcp_servers,
         });
         let result = {
             let mut forward = |event: StreamEvent| {

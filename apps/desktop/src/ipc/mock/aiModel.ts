@@ -50,7 +50,7 @@ export function createAiModel(ctx: AiMockCtx) {
   }
 
   /** A tool that asks is preferred, to show the approval card. */
-  async function mcpCall(turn: Turn, words: string): Promise<AiToolCall> {
+  async function mcpCall(turn: Turn, words: string): Promise<{ tool: string; arguments: unknown }> {
     const args = { query: "nginx 502 bad gateway", limit: 5 };
     const mcp = deps.mcp;
     if (mcp) {
@@ -63,13 +63,13 @@ export function createAiModel(ctx: AiMockCtx) {
           let status = await mcp.status(s.id);
           if (status.state === "stopped") status = await mcp.start(s.id);
           const tool = status.tools.find((x) => !x.always_allow) ?? status.tools[0];
-          if (status.state === "running" && tool) return call(tool.name, args);
+          if (status.state === "running" && tool) return { tool: tool.name, arguments: args };
         }
       } catch {
         // fall through to a tool no server offers
       }
     }
-    return call("mcp__github__list_issues", { repo: "scarletkc/Hatoba", state: "open" });
+    return { tool: "mcp__github__list_issues", arguments: { repo: "scarletkc/Hatoba", state: "open" } };
   }
 
   /** It is written in Japanese too, since the website's Japanese screenshots show it. */
@@ -500,11 +500,8 @@ export function createAiModel(ctx: AiMockCtx) {
           }),
         );
       if (review("mcp")) {
-        const mcp = await mcpCall(turn, words);
-        if (want("deferred")) {
-          calls.push(call("search_tools", { query: "issues" }));
-          calls.push(call("call_mcp_tool", { tool: mcp.name, arguments: JSON.parse(mcp.arguments) as unknown }));
-        } else calls.push(mcp);
+        calls.push(call("search_tools", { query: "issues" }));
+        calls.push(call("call_mcp_tool", await mcpCall(turn, words)));
       }
       if (review("unknown")) calls.push(call("delete_everything", { confirm: true }));
       if (diagnostics && calls.length === 0)

@@ -112,7 +112,7 @@ impl BuiltinTool {
         }
     }
 
-    /// `None` for tools the judge never sees (read-only tools and deferred-MCP wrappers).
+    /// `None` for tools the judge never sees (read-only tools and the wrappers of MCP tools).
     #[must_use]
     pub(crate) const fn judge_description(self) -> Option<&'static str> {
         Some(match self {
@@ -153,7 +153,7 @@ impl BuiltinTool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::defs::{ToolPlace, ToolSet, builtin_tools, deferred_mcp_tools};
+    use super::super::defs::{ToolPlace, ToolSet, builtin_tools};
     use super::*;
 
     #[test]
@@ -171,7 +171,7 @@ mod tests {
                 memory: true,
                 place,
             });
-            for def in defs.into_iter().chain(deferred_mcp_tools()) {
+            for def in defs {
                 let parsed = BuiltinTool::from_name(&def.name)
                     .unwrap_or_else(|| panic!("missing BuiltinTool for {}", def.name));
                 assert_eq!(parsed.name(), def.name);

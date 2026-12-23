@@ -1,8 +1,8 @@
 use hatoba_ai::tools::{
     DeviceLink, LocalPrompt, MemoryEntry, PermissionMode, PromptContext, PromptModel, PromptTools,
-    ToolPlace, ToolSet, builtin_tools, deferred_mcp_tools, file_revert_block, host_change_block,
-    interrupted_block, memory_block, model_change_block, permission_mode_block, shell_change_block,
-    system_prompt, terminal_change_block, terminal_state_block,
+    ToolPlace, ToolSet, builtin_tools, file_revert_block, host_change_block, interrupted_block,
+    memory_block, model_change_block, permission_mode_block, shell_change_block, system_prompt,
+    terminal_change_block, terminal_state_block,
 };
 use insta::{assert_json_snapshot, assert_snapshot};
 
@@ -76,8 +76,6 @@ fn builtin_tools_snapshots() {
         };
         assert_json_snapshot!(format!("builtin_tools_{label}_all"), builtin_tools(&all));
     }
-
-    assert_json_snapshot!("deferred_mcp_tools", deferred_mcp_tools());
 }
 
 fn base_prompt_context<'a>(skills: &'a [(String, String)]) -> PromptContext<'a> {

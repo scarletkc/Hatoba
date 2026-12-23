@@ -1226,10 +1226,8 @@ export const AREAS: Area[] = [
           "ai.tools.starting",
           "ai.tools.failed",
           "ai.status.mcpStarting",
-          "ai.note.mcpAvailable",
-          "ai.note.mcpUnavailable",
-          "ai.note.mcpChange",
           "ai.note.mcpTools",
+          "ai.note.mcpToolsNone",
         ],
       },
       "references/ai-tools.md": {

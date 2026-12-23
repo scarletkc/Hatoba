@@ -550,10 +550,6 @@ async fn requests_start_servers_lazily_and_offer_their_tools() {
     );
     assert!(events.states(&other).is_empty());
 
-    let defs = offer.tool_defs(hatoba_ai::provider::Protocol::Anthropic);
-    assert_eq!(defs[0].description, "Looks things up");
-    assert!(defs[0].input_schema.get("$schema").is_none());
-
     let device = DeviceState::load(&vault.lock().unwrap());
     let status = mcp.status(&device, &files);
     assert_eq!(status.state, McpServerState::Running);

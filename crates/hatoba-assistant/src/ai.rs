@@ -253,7 +253,6 @@ struct Streamed {
     /// Calls whose arguments are complete; a call still streaming has sent nothing yet.
     tool_calls: Vec<ToolCall>,
     shell: Option<String>,
-    mcp_servers: Option<Vec<String>>,
 }
 
 impl Streamed {
@@ -275,7 +274,6 @@ impl Streamed {
             tool_calls: self.tool_calls,
             terminal: Some(terminal),
             shell: self.shell,
-            mcp_servers: self.mcp_servers,
             interrupted: true,
             ..AssistantEntry::default()
         })

@@ -1,8 +1,7 @@
-//! Once a conversation's MCP tool definitions come to a tenth of the model's context window, or
-//! its requests would offer more than 128 tools, its requests offer
-//! [`SEARCH_TOOLS`](crate::tools::SEARCH_TOOLS) and [`CALL_MCP_TOOL`](crate::tools::CALL_MCP_TOOL)
-//! in their place, so the tool definitions and the system prompt never change with the servers and
-//! the provider's prompt cache keeps serving them.
+//! Requests offer [`SEARCH_TOOLS`](crate::tools::SEARCH_TOOLS) and
+//! [`CALL_MCP_TOOL`](crate::tools::CALL_MCP_TOOL) in place of the MCP tools' own definitions, so the
+//! tool definitions and the system prompt never change with the servers and the provider's prompt
+//! cache keeps serving them.
 //!
 //! Everything here is deterministic: the same tools and query give the same text.
 
@@ -14,11 +13,8 @@ use super::McpTool;
 pub use super::check::{check_arguments, mismatch_result};
 use crate::tools::{CALL_MCP_TOOL, MAX_RESULT_CHARS, SEARCH_TOOLS, escape_closing_tag, one_line};
 
-pub const DEFER_PERCENT: u64 = 10;
 pub const LIST_PERCENT: u64 = 2;
-/// OpenAI's Chat Completions API takes at most 128 tools a request and refuses more with a 400.
-pub const MAX_TOOLS: usize = 128;
-/// Smaller than most, since deferring too early only costs a search.
+/// Smaller than most, since a server listed by its count alone only costs a search.
 pub const UNKNOWN_WINDOW: u64 = 32_000;
 pub const DEFAULT_MATCHES: usize = 5;
 pub const MAX_MATCHES: usize = 20;
@@ -31,20 +27,9 @@ pub fn estimate_tokens(text: &str) -> u64 {
 }
 
 #[must_use]
-pub fn window(context_window: Option<u64>) -> u64 {
-    context_window.filter(|w| *w > 0).unwrap_or(UNKNOWN_WINDOW)
-}
-
-/// The count does not read the window.
-#[must_use]
-pub fn defer_due(tokens: u64, context_window: Option<u64>, tools: usize) -> bool {
-    tools > MAX_TOOLS
-        || tokens.saturating_mul(100) >= window(context_window).saturating_mul(DEFER_PERCENT)
-}
-
-#[must_use]
 pub fn list_budget(context_window: Option<u64>) -> u64 {
-    window(context_window).saturating_mul(LIST_PERCENT) / 100
+    let window = context_window.filter(|w| *w > 0).unwrap_or(UNKNOWN_WINDOW);
+    window.saturating_mul(LIST_PERCENT) / 100
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -511,17 +496,10 @@ mod tests {
     }
 
     #[test]
-    fn thresholds_read_the_window_or_32k() {
-        assert!(!defer_due(19_999, Some(200_000), 30));
-        assert!(defer_due(20_000, Some(200_000), 30));
-        assert!(defer_due(3_200, None, 30));
-        assert!(!defer_due(3_199, None, 30));
-        assert!(defer_due(3_200, Some(0), 30));
-        assert!(!defer_due(1_000, Some(400_000), 128));
-        assert!(defer_due(1_000, Some(400_000), 129));
-        assert!(defer_due(1_000, None, 129));
+    fn the_list_may_take_2_percent_of_the_window_or_of_32k() {
         assert_eq!(list_budget(Some(200_000)), 4_000);
         assert_eq!(list_budget(None), 640);
+        assert_eq!(list_budget(Some(0)), 640);
     }
 
     #[test]

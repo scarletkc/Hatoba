@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use hatoba_ai::AiError;
-use hatoba_ai::chat::{StreamEvent, ToolDef, stream_chat};
+use hatoba_ai::chat::{StreamEvent, stream_chat};
 use hatoba_ai::entry::{AiEntry, AssistantEntry, EntryBody};
 use hatoba_ai::provider::ModelSpec;
 use hatoba_ai::tools::{self, escape_closing_tag};
@@ -12,7 +12,7 @@ use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
 use super::entries::{Entries, append, cancel_open_calls, find_conversation};
-use super::notes::noted_permission;
+use super::notes::{mcp_note, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
@@ -40,8 +40,6 @@ impl AiManager {
             env.changed();
         }
         let op = prepared?;
-        // The MCP tools the next request offers, so the Compact request offers them too.
-        let offer = self.0.mcp.offer(vault, context, &op.cancel).await;
         let server_id = turn_server_id(env, context);
         let compact = {
             let v = unlocked(vault)?;
@@ -57,9 +55,7 @@ impl AiManager {
                 None,
                 context,
                 server_id.as_deref(),
-                &offer,
                 &compact_instruction(instructions),
-                false,
             )?
         };
         let summary = match self.summarize(conversation_id, compact, &op.cancel).await {
@@ -88,7 +84,7 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            let view = self.store_summary(&mut v, conversation_id, None, &summary)?;
+            let view = self.store_summary(&mut v, conversation_id, None, "", &summary)?;
             // The summary no longer holds the files the model read or prior stale raw blocks.
             self.0.seen.forget(conversation_id);
             self.forget_no_raw(conversation_id);
@@ -190,25 +186,16 @@ impl AiManager {
     }
 
     /// The conversation counts as compacting from the start, which refuses a side question.
-    /// `existing_offer` reuses the offer `start_turn` already resolved when present.
+    /// `offer`: as in [`Self::auto_compact`].
     pub(super) async fn compact_before(
         &self,
         vault: &SharedVault,
         env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
-        defers: bool,
-        existing_offer: Option<&Offer>,
+        offer: Option<&Arc<Offer>>,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
-        let owned_offer;
-        let offer = match existing_offer {
-            Some(offer) => offer,
-            None => {
-                owned_offer = self.0.mcp.offer(vault, &turn.context, &turn.cancel).await;
-                &owned_offer
-            }
-        };
         let compact = {
             let v = lock(vault);
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
@@ -220,21 +207,20 @@ impl AiManager {
                 Some(turn),
                 &turn.context,
                 turn.server_id.as_deref(),
-                offer,
                 COMPACT_INSTRUCTION,
-                defers,
             )
             .map_err(|e| CompactFailure::Failed {
                 status: None,
                 message: e.detail,
             })?
         };
-        self.auto_compact(vault, env, conversation_id, turn, compact)
+        self.auto_compact(vault, env, conversation_id, turn, compact, offer)
             .await
     }
 
     /// The conversation counts as compacting until the summary is stored, which refuses a side
-    /// question.
+    /// question. `offer`: the MCP tools of a turn that goes on from the summary alone, which
+    /// lists them then; `None` before a message, which lists them itself.
     pub(super) async fn auto_compact(
         &self,
         vault: &SharedVault,
@@ -242,6 +228,7 @@ impl AiManager {
         conversation_id: &str,
         turn: &Turn,
         compact: SideRequest,
+        offer: Option<&Arc<Offer>>,
     ) -> Result<(), CompactFailure> {
         let _compaction = self.start_compaction(conversation_id);
         tracing::info!(conversation_id, "AI context nearly full; compacting");
@@ -276,8 +263,13 @@ impl AiManager {
             if turn.cancel.is_cancelled() || !v.is_unlocked() {
                 return Err(CompactFailure::Stopped);
             }
-            match self.store_summary(&mut v, conversation_id, Some(turn), &summary) {
+            let listed =
+                offer.map_or_else(String::new, |offer| mcp_note(&v, &turn.context, &[], offer));
+            match self.store_summary(&mut v, conversation_id, Some(turn), &listed, &summary) {
                 Ok(view) => {
+                    if let Some(offer) = offer {
+                        self.0.mcp.record_offer(conversation_id, Arc::clone(offer));
+                    }
                     self.0.seen.forget(conversation_id);
                     self.forget_no_raw(conversation_id);
                     turn.emit(AiTurnEvent::Entry { entry: view });
@@ -296,12 +288,7 @@ impl AiManager {
         Ok(())
     }
 
-    /// `defers`: the message it comes before defers the MCP tools, which its stored entries do
-    /// not say yet. `turn`: the turn it compacts in, if any.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the pieces of compact, read under one vault lock"
-    )]
+    /// `turn`: the turn it compacts in, if any.
     fn compact_request(
         &self,
         v: &Vault,
@@ -309,12 +296,9 @@ impl AiManager {
         turn: Option<&Turn>,
         context: &AiTurnContext,
         server_id: Option<&str>,
-        offer: &Offer,
         instruction: &str,
-        defers: bool,
     ) -> AppResult<SideRequest> {
-        let next =
-            self.context_request(v, conversation_id, turn, context, server_id, offer, defers)?;
+        let next = self.context_request(v, conversation_id, turn, context, server_id)?;
         if !compactable(&next.entries) {
             return Err(AppError::invalid("conversation_id", "nothing to compact"));
         }
@@ -325,12 +309,14 @@ impl AiManager {
     /// note of the mode the model was told of, which the request puts before the summary's
     /// block: the mode stays that one, also for the rest of a turn compacted between tool
     /// calls. A conversation whose messages never named one gets no note, and its next message
-    /// names the mode. The `memory` note follows it, with the memories as they are now.
+    /// names the mode. The `memory` note follows it, with the memories as they are now, then
+    /// `listed`, the lists a turn that goes on from the summary alone needs.
     fn store_summary(
         &self,
         v: &mut Vault,
         conversation_id: &str,
         turn: Option<&Turn>,
+        listed: &str,
         summary: &str,
     ) -> AppResult<AiEntryView> {
         let mut conversation = find_conversation(v, conversation_id)?;
@@ -339,7 +325,7 @@ impl AiManager {
         })?;
         let place = conversation_memory_place(v, &conversation);
         let text = format!(
-            "{}{}{summary}",
+            "{}{}{listed}{summary}",
             noted.map(tools::permission_mode_block).unwrap_or_default(),
             memory::note(v, place.as_ref())
         );
@@ -361,9 +347,9 @@ impl AiManager {
 }
 
 /// The request offers the conversation's tools, so it first asks for text only. The summary
-/// leaves out what the assistant can use: every request states that in its system prompt,
-/// and a summary written by the fallback without tools would otherwise tell the requests
-/// after it that there are none. It leaves out the memories too: the summary is stored with
+/// leaves out what the assistant can use: every request offers its tools and states the rest
+/// in its system prompt or in a note after the summary, and a summary written by the fallback
+/// without tools would otherwise tell the requests after it that there are none. It leaves out the memories too: the summary is stored with
 /// them as they are then, and a copy in the summary would outlive an edit of one.
 pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Summarize the conversation so far so that the summary can replace it as the context of the \
@@ -371,8 +357,8 @@ pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not cal
      the hosts and systems involved, the commands that were run and their outcomes, files and \
      settings that were changed, decisions made, and open problems and next steps. Leave out what \
      no longer matters, and leave out what the assistant can use, such as its tools, skills and \
-     terminal connection: every request states that in its system prompt, and it can change \
-     between requests. The memories in a <memory> note are stored with the summary as they are \
+     terminal connection: the assistant is told that anew, and it can change between requests. \
+     The memories in a <memory> note are stored with the summary as they are \
      then, so leave out what the note says. Write the summary in the user's language and reply \
      with the summary only.";
 
@@ -385,8 +371,7 @@ pub(super) const COMPACT_MID_TURN_INSTRUCTION: &str = "Respond with text only. D
      what the latest tool results showed, the commands that were run and their outcomes, files \
      and settings that were changed, decisions made, and the next step. Leave out what no longer \
      matters, and leave out what the assistant can use, such as its tools, skills and terminal \
-     connection: every request states that in its system prompt, and it can change between \
-     requests. The memories in a <memory> note are stored with the summary as they are then, so \
+     connection: the assistant is told that anew, and it can change between requests. The memories in a <memory> note are stored with the summary as they are then, so \
      leave out what the note says. Write the summary in the user's language and reply with the \
      summary only.";
 
@@ -453,7 +438,6 @@ pub(super) fn compaction_before(
     context: &AiTurnContext,
     list: &[Arc<AiEntry>],
     text: &str,
-    saved: u64,
 ) -> bool {
     let Ok((_, model)) = resolve_model(v, &context.provider_id, &context.model_id) else {
         return false;
@@ -469,28 +453,10 @@ pub(super) fn compaction_before(
     {
         return false;
     }
-    let mut tokens = context_tokens(list).saturating_add(estimate_tokens(text));
-    // `saved`: tool definitions the last response's usage counts and the message's requests
-    // leave out. Without a usage, the estimate counted no tool definitions.
-    if list
-        .iter()
-        .any(|e| matches!(&e.body, EntryBody::Assistant(a) if a.usage.is_some()))
-    {
-        tokens = tokens.saturating_sub(saved);
-    }
-    over_threshold(tokens, window)
-}
-
-pub(super) fn deferred_saving(v: &Vault, context: &AiTurnContext, last: &Offer) -> u64 {
-    let Ok((provider, _)) = resolve_model(v, &context.provider_id, &context.model_id) else {
-        return 0;
-    };
-    let size = |defs: &[ToolDef]| estimate_tokens(&serde_json::to_string(defs).unwrap_or_default());
-    size(&last.tool_defs(provider.protocol)).saturating_sub(size(&tools::deferred_mcp_tools()))
-}
-
-pub(super) fn offers_deferred(tools: &[ToolDef]) -> bool {
-    tools.iter().any(|t| t.name == tools::CALL_MCP_TOOL)
+    over_threshold(
+        context_tokens(list).saturating_add(estimate_tokens(text)),
+        window,
+    )
 }
 
 fn over_threshold(tokens: u64, window: u64) -> bool {

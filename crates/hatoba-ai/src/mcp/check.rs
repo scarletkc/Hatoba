@@ -2,8 +2,6 @@ use std::cell::Cell;
 
 use serde_json::{Map, Value};
 
-use super::schema::local_target;
-
 const MAX_PROBLEMS: usize = 10;
 const MAX_DEPTH: usize = 32;
 /// Schemas [`check_arguments`] checks a value against at most, the forms of every combination it
@@ -53,6 +51,35 @@ fn place(path: &str) -> String {
     } else {
         format!("`{path}`")
     }
+}
+
+fn local_target<'v>(root: &'v Value, reference: &str) -> Option<&'v Value> {
+    let fragment = reference.strip_prefix('#')?;
+    root.pointer(&decode_pointer(fragment))
+}
+
+fn decode_pointer(fragment: &str) -> String {
+    if !fragment.contains('%') {
+        return fragment.to_owned();
+    }
+    let bytes = fragment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && let Some(hex) = bytes.get(i + 1..i + 3)
+            && let Some(byte) = std::str::from_utf8(hex)
+                .ok()
+                .and_then(|hex| u8::from_str_radix(hex, 16).ok())
+        {
+            out.push(byte);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| fragment.to_owned())
 }
 
 fn kind_of(value: &Value) -> &'static str {
@@ -327,14 +354,14 @@ mod tests {
                 "count": {"type": "integer"},
                 "state": {"enum": ["open", "closed"]},
                 "labels": {"type": "array", "items": {"type": "string"}},
-                "where": {"$ref": "#/$defs/place"},
+                "where": {"$ref": "#/$defs/a%20place"},
                 "id": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
                 "mode": {"const": "fast"},
                 "maybe": {"type": ["string", "null"]}
             },
             "required": ["repo"],
             "additionalProperties": false,
-            "$defs": {"place": {"type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}}
+            "$defs": {"a place": {"type": "object", "properties": {"x": {"type": "number"}}, "required": ["x"]}}
         });
         let ok = object(json!({
             "repo": "a/b", "count": 3.0, "state": "open", "labels": ["x"],

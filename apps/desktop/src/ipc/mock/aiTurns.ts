@@ -41,7 +41,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     compacting,
     replyTerminal,
     replyShell,
-    replyServers,
     cameFrom,
     interrupted,
     verdicts,
@@ -102,7 +101,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       };
       replyTerminal.set(entry.entry_id, turn.context.tab);
       recordShell(entry.entry_id, turn.context);
-      if (part.servers) replyServers.set(entry.entry_id, part.servers);
       interrupted.add(entry.entry_id);
       store(c, entry);
       stored.push(entry);
@@ -212,14 +210,12 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       return;
     }
     const p = await plan(c, turn);
-    const servers = deferredIn(c.entries) ? null : await offeredServers(turn.context);
     if (turn.ended) return;
     const part = (turn.streamed = {
       provider_id: turn.context.provider_id,
       model_id: turn.context.model_id,
       text: "",
       calls: [] as AiToolCall[],
-      servers,
     });
     // Like Rust, a thinking block says the model thinks before any reasoning text comes.
     const silent = flags.has("updates");
@@ -259,11 +255,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       finish: p.finish,
       usage,
     };
-    // Like Rust's `AssistantEntry.terminal`, `shell` and `mcp_servers`, which the view does not
-    // carry.
+    // Like Rust's `AssistantEntry.terminal` and `shell`, which the view does not carry.
     replyTerminal.set(entry.entry_id, turn.context.tab);
     recordShell(entry.entry_id, turn.context);
-    if (servers) replyServers.set(entry.entry_id, servers);
     turn.streamed = null;
     store(c, entry);
     turn.emit({ kind: "done", finish: p.finish });
@@ -318,12 +312,15 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   async function storeMessage(
     c: Conv,
     turn: Turn,
-    text: string,
+    notes: string,
+    typed: string,
     context: AiTurnContext,
     move: Move | null,
     recorded: Recorded | null,
   ): Promise<AiEntryView> {
-    if (!(await compactBefore(c, turn, text))) {
+    const go = await compactBefore(c, turn, notes + typed);
+    const text = notes + (await mcpNote(c, context)) + typed;
+    if (!go || turn.ended) {
       if (turns.get(c.view.id) === turn) turns.delete(c.view.id);
       fail("cancelled", "the message was stopped before it was sent");
     }
@@ -418,12 +415,9 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return note ? `${noteBlock(note)}\n\n` : "";
   }
 
-  /**
-   * For the demo, as Rust does once a conversation's MCP tools take a tenth of the context
-   * window.
-   */
-  async function deferredList(context: AiTurnContext, text: string): Promise<string> {
-    if (!text.toLowerCase().includes("deferred") || !deps.mcp) return "";
+  /** Like Rust's `mcp_note`. */
+  async function mcpNote(c: Conv, context: AiTurnContext): Promise<string> {
+    if (!deps.mcp) return "";
     const lines: string[] = [];
     let tools = 0;
     for (const s of (await deps.mcp.servers()).filter(
@@ -436,66 +430,16 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
         `- ${s.name} (${status.tools.length === 1 ? "1 tool" : `${status.tools.length} tools`}): ${status.tools.map((x) => x.name).join(", ")}`,
       );
     }
+    const none = "No MCP tools are available from this message on.";
     const body =
       tools === 0
-        ? "No MCP tools are available from this message on."
+        ? none
         : `The MCP tools you can call with call_mcp_tool from this message on, by server. This list replaces any earlier one. search_tools returns a tool's description and input schema, and finds the tools of a server that is listed by count only.\n${lines.join("\n")}`;
+    const shown = contextOf(c)
+      .flatMap((e) => (e.role === "user" ? parseMessage(e.text).notes : []))
+      .findLast((n) => n.kind === "mcp_tools");
+    if (body === (shown?.kind === "mcp_tools" ? shown.body : none)) return "";
     return `${noteBlock({ kind: "mcp_tools", servers: lines.length, tools, body })}\n\n`;
-  }
-
-  /** Like Rust's `mcp_deferred`. */
-  function deferredIn(entries: AiEntryView[]): boolean {
-    return entries.some((e) => e.role === "user" && parseMessage(e.text).notes.some((n) => n.kind === "mcp_tools"));
-  }
-
-  /** Like Rust's `Offer::server_names`. */
-  async function offeredServers(context: AiTurnContext): Promise<string[]> {
-    if (!deps.mcp) return [];
-    const names: string[] = [];
-    const servers = (await deps.mcp.servers())
-      .filter((x) => x.enabled && !context.disabled_mcp_servers.includes(x.id))
-      .sort((a, b) => a.name.localeCompare(b.name));
-    for (const s of servers) {
-      const status = await deps.mcp.status(s.id);
-      if (status.state === "running" && status.tools.length > 0 && !names.includes(s.name)) names.push(s.name);
-    }
-    return names;
-  }
-
-  /** Like Rust's `mcp_change_note`. */
-  async function mcpChange(earlier: AiEntryView[], context: AiTurnContext, listed: string): Promise<string> {
-    if (listed || deferredIn(earlier)) return "";
-    const before = mcpServersBefore(earlier);
-    if (!before) return "";
-    const now = await offeredServers(context);
-    const available = now.filter((n) => !before.includes(n));
-    const unavailable = before.filter((n) => !now.includes(n));
-    if (available.length === 0 && unavailable.length === 0) return "";
-    return `${noteBlock({ kind: "mcp_change", available, unavailable })}\n\n`;
-  }
-
-  /** Like Rust's `mcp_servers_before`. */
-  function mcpServersBefore(earlier: AiEntryView[]): string[] | undefined {
-    const notes: { available: string[]; unavailable: string[] }[] = [];
-    for (const e of [...earlier].reverse()) {
-      if (e.role === "assistant") {
-        const recorded = replyServers.get(e.entry_id);
-        if (!recorded) return undefined;
-        return notes
-          .reverse()
-          .reduce(
-            (servers, n) => [
-              ...servers.filter((x) => !n.unavailable.includes(x)),
-              ...n.available.filter((x) => !servers.includes(x)),
-            ],
-            recorded,
-          );
-      }
-      if (e.role !== "user") continue;
-      const note = parseMessage(e.text).notes.find((n) => n.kind === "mcp_change");
-      if (note?.kind === "mcp_change") notes.push(note);
-    }
-    return undefined;
   }
 
   /** Like Rust's `tab_shell`. */
@@ -606,8 +550,6 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     startTurn,
     storeMessage,
     notesBefore,
-    deferredList,
-    mcpChange,
     moveOf,
     namesServer,
     storeResult,

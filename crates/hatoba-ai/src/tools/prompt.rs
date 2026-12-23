@@ -126,10 +126,6 @@ const ATTACHMENTS: &str = "<attachments>\n\
      - <terminal_state host=\"…\" alternate_screen=\"…\" lines=\"…\">: the attached terminal's \
      screen when the user sent this message: its last lines, or the whole screen while a \
      full-screen program such as vim or less runs (alternate_screen=\"true\").\n\
-     - <mcp_change available=\"…\" unavailable=\"…\">: with this message the MCP servers whose \
-     tools you can call changed, as its Now available and No longer available lists say. Replies \
-     before it had the tools offered then, so what they said they could or could not do was true \
-     at the time.\n\
      Then come the blocks the user attached:\n\
      - <terminal_selection host=\"…\" lines=\"…\">: text selected in the terminal. \
      truncated=\"true\" means its middle was left out.\n\
@@ -272,9 +268,9 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
         PromptTools::NoTerminal => {
             "No terminal is attached to this conversation, so you cannot read a screen, run \
              commands, read or edit files or type into a shell. You can use the tools this \
-             request offers: fetching pages, and searching the web, reading skills and MCP tools \
-             when they are offered. Ask the user to open or reconnect a session when an answer \
-             needs the host.\n"
+             request offers: fetching pages, searching the web and reading skills when they are \
+             offered, and calling MCP tools when there are any. Ask the user to open or \
+             reconnect a session when an answer needs the host.\n"
         }
         // Only the fallback of Compact: the conversation's other requests have tools, and a
         // summary that said otherwise would mislead the requests after it.
@@ -559,7 +555,6 @@ mod tests {
             "<model_change from=",
             "<file_revert path=",
             "<terminal_state host=",
-            "<mcp_change available=",
             "<memory entries=",
             "<file name=",
             // A revert does not undo a reload, so changes are tested before one.
@@ -961,7 +956,6 @@ A user message can start with blocks before the text the user typed. First come 
 - <memory entries="…" conversation_host="…">: your memories as they were when the note was added, each in an <entry name="…" scope="…" updated="…"> block, or, for a memory with a description, an empty <entry name="…" scope="…" updated="…" description="…"/> that says what it holds without its content. The entry's scope says whose memory it is: scope="global" shows in every conversation, scope="host" host="…" only on that host or computer. conversation_host is the host the conversation was on. updated is the day the memory was last saved. While memory is on and you have memories, a conversation's first message has one, so does the message that continues a compacted conversation, and so does a message on a host whose memories no note showed yet, with just those.
 - <file_revert path="…" tool_call_id="…">: the user reverted the change that your call tool_call_id made to the file at path, one block for each reverted call. The file holds what it held before the call again, or was deleted if the call created it. Nothing else was undone: commands run since stay, and a service that loaded the change keeps it until it reloads. Read the file again before you change it.
 - <terminal_state host="…" alternate_screen="…" lines="…">: the attached terminal's screen when the user sent this message: its last lines, or the whole screen while a full-screen program such as vim or less runs (alternate_screen="true").
-- <mcp_change available="…" unavailable="…">: with this message the MCP servers whose tools you can call changed, as its Now available and No longer available lists say. Replies before it had the tools offered then, so what they said they could or could not do was true at the time.
 Then come the blocks the user attached:
 - <terminal_selection host="…" lines="…">: text selected in the terminal. truncated="true" means its middle was left out.
 - <connection_diagnostics host="…">: the report of a connection that failed.

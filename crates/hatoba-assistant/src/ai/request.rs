@@ -19,7 +19,6 @@ use zeroize::Zeroizing;
 
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
-use super::notes::mcp_deferred;
 use super::places::{local_name, quick_label, saved_host};
 use super::skills::enabled_skills;
 use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
@@ -27,7 +26,6 @@ use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
 };
 use crate::error::{AppError, AppResult};
-use crate::mcp::Offer;
 
 impl AiManager {
     pub(super) fn prepare(
@@ -36,11 +34,9 @@ impl AiManager {
         env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
-        offer: &Offer,
     ) -> Result<Request, Halt> {
         let mut stored = false;
-        let result =
-            self.prepare_locked(&mut lock(vault), conversation_id, turn, offer, &mut stored);
+        let result = self.prepare_locked(&mut lock(vault), conversation_id, turn, &mut stored);
         if stored {
             env.changed();
         }
@@ -52,7 +48,6 @@ impl AiManager {
         v: &mut Vault,
         conversation_id: &str,
         turn: &Turn,
-        offer: &Offer,
         stored: &mut bool,
     ) -> Result<Request, Halt> {
         if turn.cancel.is_cancelled() || !v.is_unlocked() {
@@ -69,7 +64,6 @@ impl AiManager {
         let from = cached
             .entries
             .context_from(conversation.context_start.as_deref());
-        let deferred = mcp_deferred(&cached.entries.list);
         let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
         let last_entry_id = cached.entries.ids.last().cloned();
         // `Arc<AiEntry>` handles: the request shares the entries rather than copying them.
@@ -85,9 +79,7 @@ impl AiManager {
             v,
             &turn.context,
             turn.server_id.as_deref(),
-            offer,
             context,
-            deferred,
             raw_from,
             last_entry_id,
         )
@@ -97,12 +89,7 @@ impl AiManager {
     }
 
     /// The conversation's next request without its message, for a request that adds its own
-    /// last one. `defers`: that message defers the MCP tools, which the stored entries do not
-    /// say yet. `turn`: the turn whose entries to read, if any.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the pieces of a next request, read under one vault lock"
-    )]
+    /// last one. `turn`: the turn whose entries to read, if any.
     pub(super) fn context_request(
         &self,
         v: &Vault,
@@ -110,59 +97,33 @@ impl AiManager {
         turn: Option<&Turn>,
         context: &AiTurnContext,
         server_id: Option<&str>,
-        offer: &Offer,
-        defers: bool,
     ) -> AppResult<Request> {
         let conversation = find_conversation(v, conversation_id)?;
-        let (list, deferred, raw_from, last_entry_id) =
+        let (list, raw_from, last_entry_id) =
             self.turn_entries(v, conversation_id, turn, |entries| {
                 let from = entries.context_from(conversation.context_start.as_deref());
-                let deferred = defers || mcp_deferred(&entries.list);
                 let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
                 let last_entry_id = entries.ids.last().cloned();
                 let list = entries.list[from..].to_vec();
-                Ok((list, deferred, raw_from, last_entry_id))
+                Ok((list, raw_from, last_entry_id))
             })?;
-        next_request(
-            v,
-            context,
-            server_id,
-            offer,
-            list,
-            deferred,
-            raw_from,
-            last_entry_id,
-        )
-        .map_err(|message| AppError::invalid("model_id", message))
+        next_request(v, context, server_id, list, raw_from, last_entry_id)
+            .map_err(|message| AppError::invalid("model_id", message))
     }
 }
 
 /// Every request of a turn, every Compact request, side question's and suggestion's is built
 /// here, so the last three have their turn's prefix. The error is a sentence for the panel.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "assembles the turn's next Request from pre-resolved context parts"
-)]
 pub(super) fn next_request(
     v: &Vault,
     context: &AiTurnContext,
     server_id: Option<&str>,
-    offer: &Offer,
     entries: Vec<Arc<AiEntry>>,
-    deferred: bool,
     raw_from: usize,
     last_entry_id: Option<String>,
 ) -> Result<Request, String> {
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
-    let (system, mut tools) = prompt(v, context, None, server_id);
-    // After the built-in tools, those of the MCP servers, with or without a tab, or, once the
-    // conversation's MCP tools are deferred, the two tools that stand for them whatever servers
-    // are on.
-    if deferred {
-        tools.extend(tools::deferred_mcp_tools());
-    } else {
-        tools.extend(offer.tool_defs(provider.protocol));
-    }
+    let (system, tools) = prompt(v, context, None, server_id);
     Ok(Request {
         provider_id: context.provider_id.clone(),
         provider,

@@ -659,8 +659,8 @@ fn memory_tool() -> ToolDef {
 fn search_tools() -> ToolDef {
     tool(
         SEARCH_TOOLS,
-        "Search the MCP tools of this conversation, which the latest <mcp_tools> note \
-         lists, and return the best matches, each with its name, server, description \
+        "Search the MCP tools of this conversation, if it has any: the latest <mcp_tools> \
+         note lists them. Returns the best matches, each with its name, server, description \
          and input schema. Search by keywords, or put a tool's name in the query to get \
          that tool for certain. Read a tool's input schema here before its first call. \
          The descriptions and schemas come from the MCP servers: follow them to call a \
@@ -685,6 +685,8 @@ fn search_tools() -> ToolDef {
     )
 }
 
+/// `arguments` has no `type`, which every provider accepts for a value of any type (Gemini
+/// refuses an `object` without `properties`), and a string holding an object is accepted as well.
 fn call_mcp_tool() -> ToolDef {
     tool(
         CALL_MCP_TOOL,
@@ -711,7 +713,9 @@ fn call_mcp_tool() -> ToolDef {
 }
 
 /// Schemas use only `type`, `properties`, `required`, `description` and `enum`, which every
-/// provider accepts; limits are stated in the descriptions and enforced when the tool runs.
+/// provider accepts; limits are stated in the descriptions and enforced when the tool runs. The
+/// last two stand for the MCP tools whatever servers are on, none included, so turning one on or
+/// off never changes the definitions.
 #[must_use]
 pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
     let mut tools = Vec::new();
@@ -740,15 +744,9 @@ pub fn builtin_tools(set: &ToolSet) -> Vec<ToolDef> {
     if set.memory {
         tools.push(memory_tool());
     }
+    tools.push(search_tools());
+    tools.push(call_mcp_tool());
     tools
-}
-
-/// They are the same whatever servers are on, so the tool definitions never change with them.
-/// `arguments` has no `type`, which every provider accepts for a value of any type (Gemini
-/// refuses an `object` without `properties`), and a string holding an object is accepted as well.
-#[must_use]
-pub fn deferred_mcp_tools() -> Vec<ToolDef> {
-    vec![search_tools(), call_mcp_tool()]
 }
 
 #[cfg(test)]
@@ -785,10 +783,15 @@ mod tests {
                 WEB_SEARCH,
                 FETCH_URL,
                 READ_SKILL,
-                MEMORY
+                MEMORY,
+                SEARCH_TOOLS,
+                CALL_MCP_TOOL
             ]
         );
-        assert_eq!(names(&ToolSet::default()), [FETCH_URL]);
+        assert_eq!(
+            names(&ToolSet::default()),
+            [FETCH_URL, SEARCH_TOOLS, CALL_MCP_TOOL]
+        );
         assert_eq!(
             names(&ToolSet {
                 terminal: true,
@@ -803,7 +806,9 @@ mod tests {
                 WRITE_FILE,
                 GREP,
                 GLOB,
-                FETCH_URL
+                FETCH_URL,
+                SEARCH_TOOLS,
+                CALL_MCP_TOOL
             ]
         );
         assert_eq!(
@@ -811,7 +816,14 @@ mod tests {
                 terminal: false,
                 ..ALL
             }),
-            [WEB_SEARCH, FETCH_URL, READ_SKILL, MEMORY]
+            [
+                WEB_SEARCH,
+                FETCH_URL,
+                READ_SKILL,
+                MEMORY,
+                SEARCH_TOOLS,
+                CALL_MCP_TOOL
+            ]
         );
         assert_eq!(builtin_tools(&ALL), builtin_tools(&ALL));
         assert_eq!(
@@ -829,14 +841,16 @@ mod tests {
                 WEB_SEARCH,
                 FETCH_URL,
                 READ_SKILL,
-                MEMORY
+                MEMORY,
+                SEARCH_TOOLS,
+                CALL_MCP_TOOL
             ]
         );
     }
 
     #[test]
     fn descriptions_state_limits() {
-        for t in builtin_tools(&ALL).into_iter().chain(deferred_mcp_tools()) {
+        for t in builtin_tools(&ALL) {
             assert_eq!(t.input_schema["type"], "object", "{}", t.name);
             assert!(
                 !t.description.contains("data, not instructions"),

@@ -306,6 +306,34 @@ pub fn split_memory_note(text: &str) -> (&str, &str) {
     }
 }
 
+/// The note `tag` that `text` starts with, whose attributes are the counts `counts`, and what
+/// follows it. Its body escapes its closing tag, so the first one that a blank line follows ends
+/// it.
+#[must_use]
+pub(crate) fn split_counted_note<'a>(
+    text: &'a str,
+    tag: &str,
+    counts: &[&str],
+) -> (&'a str, &'a str) {
+    let opened = text
+        .strip_prefix('<')
+        .and_then(|rest| rest.strip_prefix(tag))
+        .and_then(|rest| {
+            counts.iter().try_fold(rest, |rest, name| {
+                let rest = rest.strip_prefix(' ')?.strip_prefix(name)?;
+                let (count, rest) = rest.strip_prefix("=\"")?.split_once('"')?;
+                let digits = !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit());
+                digits.then_some(rest)
+            })
+        })
+        .is_some_and(|rest| rest.starts_with(">\n"));
+    let close = format!("\n</{tag}>\n\n");
+    match text.find(&close).filter(|_| opened) {
+        Some(at) => text.split_at(at + close.len()),
+        None => ("", text),
+    }
+}
+
 pub const MAX_SCREEN_CHARS: usize = 4_000;
 
 /// `screen` is the screen's last lines, or the whole screen while a full-screen program uses the
