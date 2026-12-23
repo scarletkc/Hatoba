@@ -75,8 +75,8 @@ struct Inner {
 }
 
 #[derive(Clone)]
-struct Connection {
-    backend: Arc<dyn SyncBackend>,
+pub struct Connection {
+    pub backend: Arc<dyn SyncBackend>,
     generation: u64,
     cancel: CancelToken,
 }
@@ -128,7 +128,7 @@ impl SyncController {
             .ok_or_else(|| AppError::new(crate::error::ErrorCode::Sync, "sync is not configured"))
     }
 
-    fn connection(&self) -> Option<Connection> {
+    pub fn connection(&self) -> Option<Connection> {
         let inner = self.inner();
         inner.backend.as_ref().map(|backend| Connection {
             backend: Arc::clone(backend),
@@ -241,6 +241,24 @@ impl SyncController {
             inner.state = state;
             inner.message = message;
         })
+    }
+
+    /// Takes over what a password or recovery change outside a round learned about the sign-in, so
+    /// that the page its error names already asks for the password. Returns whether the change
+    /// went through while this device counted as signed out, which a new round clears.
+    fn note_key_change<T>(&self, conn: &Connection, result: &AppResult<T>) -> bool {
+        match result {
+            Ok(_) => {
+                let inner = self.inner();
+                inner.generation == conn.generation && inner.state == SyncState::AuthFailed
+            }
+            Err(e) => {
+                if e.code == crate::error::ErrorCode::SyncAuth {
+                    self.set_state_for(conn, SyncState::AuthFailed, Some(e.detail.clone()));
+                }
+                false
+            }
+        }
     }
 
     pub fn set_auto(&self, auto: bool) {
@@ -423,6 +441,13 @@ pub fn local_ai_change(app: &AppHandle) {
 /// round that brings nothing new makes the UI read nothing again.
 pub fn data_changed(app: &AppHandle, scope: ChangeScope) {
     let _ = VaultChangedEvent { scope }.emit(app);
+}
+
+pub fn key_change_finished<T>(app: &AppHandle, conn: &Connection, result: &AppResult<T>) {
+    if state(app).sync.note_key_change(conn, result) {
+        trigger(app, Trigger::Manual);
+    }
+    emit_status(app);
 }
 
 pub fn trigger(app: &AppHandle, trigger: Trigger) {
@@ -676,7 +701,9 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
             let err: AppError = e.into();
             let state = match err.code {
                 crate::error::ErrorCode::SyncOffline => SyncState::Offline,
-                crate::error::ErrorCode::SyncAuth => SyncState::AuthFailed,
+                crate::error::ErrorCode::SyncAuth
+                | crate::error::ErrorCode::CloudflareToken
+                | crate::error::ErrorCode::CloudflarePermission => SyncState::AuthFailed,
                 crate::error::ErrorCode::Locked => SyncState::Idle,
                 _ => SyncState::Error,
             };
@@ -803,6 +830,7 @@ mod tests {
         too_large_items,
     };
     use crate::dto::{ChangeScope, ItemType, SyncState};
+    use crate::error::{AppError, ErrorCode};
 
     async fn worker() -> MockServer {
         let server = MockServer::start().await;
@@ -876,6 +904,27 @@ mod tests {
         let current = sync.connection().unwrap();
         assert!(sync.set_state_for(&current, SyncState::Syncing, None));
         assert_eq!(sync.inner().state, SyncState::Syncing);
+    }
+
+    #[tokio::test]
+    async fn a_refused_password_change_shows_as_signed_out_until_one_goes_through() {
+        let server = worker().await;
+        let sync = SyncController::default();
+        sync.set_backend(Some(signed_in(&server)));
+        let conn = sync.connection().unwrap();
+        let offline = AppError::new(ErrorCode::SyncOffline, "offline");
+        assert!(!sync.note_key_change::<()>(&conn, &Err(offline)));
+        assert!(!sync.note_key_change(&conn, &Ok(())));
+        assert_eq!(sync.inner().state, SyncState::Idle);
+
+        let refused = || Err(hatoba_core::Error::Unauthorized.into());
+        assert!(!sync.note_key_change::<()>(&conn, &refused()));
+        assert_eq!(sync.inner().state, SyncState::AuthFailed);
+        assert!(sync.note_key_change(&conn, &Ok(())));
+
+        sync.set_backend(Some(signed_in(&server)));
+        assert!(!sync.note_key_change::<()>(&conn, &refused()));
+        assert_eq!(sync.inner().state, SyncState::Idle);
     }
 
     #[tokio::test]

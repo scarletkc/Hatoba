@@ -84,7 +84,7 @@ export const commands = {
 	vaultVerifyPassword: (password: string) => __TAURI_INVOKE<boolean>("vault_verify_password", { password }),
 	/**
 	 *  Re-wraps only the vault key (no item is re-encrypted); with sync, the server copy is updated
-	 *  atomically and other devices' sessions are revoked.
+	 *  atomically and other devices are signed out.
 	 */
 	vaultChangePassword: (current: string, next: string) => __TAURI_INVOKE<null>("vault_change_password", { current, next }),
 	/**  Works offline when sync is off. */
@@ -1621,12 +1621,16 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
 /**  The serial port went away during a session. */
 "serial_gone" | 
 /**  Any other serial port failure, such as a setting the adapter does not take. */
-"serial" | "sync" | "sync_auth" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
+"serial" | "sync" | 
+/**  This device is no longer signed in to sync; the master password signs it in again. */
+"sync_auth" | 
+/**  The sync server did not accept the Setup Token. */
+"setup_token" | "sync_offline" | "remote_initialized" | "remote_not_initialized" | 
 /**  Another sync setup (flow A or C, §6.6) is still running. */
 "sync_setup_busy" | 
 /**  Sync is already set up on this device, so it cannot join a cloud vault (flow C). */
 "sync_already_configured" | 
-/**  In-app deployment (§6.7): Cloudflare rejected the API token. */
+/**  Cloudflare rejected the API token. */
 "cloudflare_token" | 
 /**  The API token lacks the permission in `permission`. */
 "cloudflare_permission" | 

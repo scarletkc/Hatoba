@@ -38,7 +38,10 @@ pub enum ErrorCode {
     /// Any other serial port failure, such as a setting the adapter does not take.
     Serial,
     Sync,
+    /// This device is no longer signed in to sync; the master password signs it in again.
     SyncAuth,
+    /// The sync server did not accept the Setup Token.
+    SetupToken,
     SyncOffline,
     RemoteInitialized,
     RemoteNotInitialized,
@@ -46,7 +49,7 @@ pub enum ErrorCode {
     SyncSetupBusy,
     /// Sync is already set up on this device, so it cannot join a cloud vault (flow C).
     SyncAlreadyConfigured,
-    /// In-app deployment (§6.7): Cloudflare rejected the API token.
+    /// Cloudflare rejected the API token.
     CloudflareToken,
     /// The API token lacks the permission in `permission`.
     CloudflarePermission,
@@ -253,9 +256,12 @@ impl From<hatoba_core::Error> for AppError {
             E::EmptyPassword => Self::invalid("password", detail),
             E::Io(_) => Self::new(ErrorCode::Io, detail),
             E::Offline | E::RateLimited { .. } => Self::new(ErrorCode::SyncOffline, detail),
-            E::Unauthorized | E::InvalidSetupToken | E::D1Permission => {
-                Self::new(ErrorCode::SyncAuth, detail)
-            }
+            E::Unauthorized => Self::new(ErrorCode::SyncAuth, detail),
+            E::InvalidSetupToken => Self::new(ErrorCode::SetupToken, detail),
+            E::D1Permission => Self {
+                permission: Some(CloudflarePermission::D1),
+                ..Self::new(ErrorCode::CloudflarePermission, detail)
+            },
             E::RemoteNotInitialized => Self::new(ErrorCode::RemoteNotInitialized, detail),
             E::RemoteInitialized => Self::new(ErrorCode::RemoteInitialized, detail),
             E::SyncAlreadyConfigured => Self::new(ErrorCode::SyncAlreadyConfigured, detail),
@@ -359,5 +365,22 @@ impl From<hatoba_ssh::KeyError> for AppError {
             K::Invalid(_) => KeyParseErrorKind::Invalid,
         };
         Self::key(kind, e.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_ended_sign_in_asks_to_sign_in_again() {
+        use hatoba_core::Error as E;
+        let code = |e: E| AppError::from(e).code;
+        assert_eq!(code(E::Unauthorized), ErrorCode::SyncAuth);
+        assert_eq!(code(E::InvalidSetupToken), ErrorCode::SetupToken);
+        assert_eq!(code(E::CloudflareToken), ErrorCode::CloudflareToken);
+        let missing = AppError::from(E::D1Permission);
+        assert_eq!(missing.code, ErrorCode::CloudflarePermission);
+        assert_eq!(missing.permission, Some(CloudflarePermission::D1));
     }
 }

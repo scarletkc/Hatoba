@@ -240,7 +240,8 @@ The labels that these files name in English, as the interface shows them in Trad
 |---|---|
 | Sync failed. | 同步失敗。 |
 | Can’t reach the sync service. Check your network. | 無法連線到同步服務，請檢查網路。 |
-| Cloud Sync signed out. Enter your master password again. | 雲端同步驗證失效，請重新輸入主密碼。 |
+| This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page. | 這台裝置的雲端同步已登出，請到雲端同步頁面重新登入。 |
+| Incorrect Setup Token. Check it and try again. | Setup Token 不正確，請檢查後重試。 |
 | The cloud already holds a vault. Go back and connect again to join it. | 雲端已經有一個保險庫。返回上一步重新連線，即可加入它。 |
 | The cloud has no vault yet. Turn on Cloud Sync on a device that has your data first. | 雲端還沒有保險庫。請先在已有資料的裝置上開啟雲端同步。 |
 | Another Cloud Sync setup is still running. Try again when it finishes. | 另一項雲端同步設定還在進行，請等它完成後再試。 |

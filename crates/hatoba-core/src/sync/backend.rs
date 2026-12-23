@@ -137,9 +137,18 @@ pub struct RecoveryUpdate {
     pub recovery_auth: Key32,
 }
 
+/// The credential that entitles the caller to replace the metadata. A Worker goes by the session
+/// instead, which it revoked if another device replaced the metadata first. Direct D1 mode has no
+/// sessions, so there the write applies only while the remote still holds this credential's hash.
+pub enum MetaProof {
+    Password(Key32),
+    Recovery(Key32),
+}
+
 /// `PUT /v1/vault/password`: atomically replaces the password-derived metadata (and optionally
 /// the recovery material); the server revokes all other sessions.
 pub struct VaultMetaUpdate {
+    pub proof: MetaProof,
     pub kdf_salt: String,
     pub kdf_params: String,
     pub auth_key: Key32,
@@ -193,7 +202,14 @@ pub trait SyncBackend: Send + Sync {
     fn max_push_chunk(&self) -> (usize, usize) {
         (MAX_CHANGES_PER_PUSH, usize::MAX)
     }
+    /// [`Error::Unauthorized`](crate::Error::Unauthorized) when another device replaced the
+    /// password first: nothing changed, and this device has to sign in again.
     async fn update_vault_meta(&self, update: VaultMetaUpdate) -> Result<()>;
+    /// Whether the server ends the other devices' sessions when the password or the recovery code
+    /// changes. Without that, each round compares the remote's metadata with the local copy.
+    fn revokes_sessions(&self) -> bool {
+        true
+    }
     async fn devices(&self) -> Result<Vec<RemoteDevice>>;
     async fn revoke_device(&self, device_id: &str) -> Result<()>;
     fn set_session(&self, session: Option<Session>);

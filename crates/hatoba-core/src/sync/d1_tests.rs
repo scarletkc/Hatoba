@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use rusqlite::types::{Value as SqlValue, ValueRef};
 use serde_json::{Value, json};
@@ -25,6 +26,7 @@ const ACCOUNT: &str = "0123456789abcdef0123456789abcdef";
 const DATABASE: &str = "11111111-2222-3333-4444-555555555555";
 const TOKEN: &str = "cf-api-token-for-tests";
 const PW: &str = "d1-test-password";
+const KEY_UPDATE: &str = "UPDATE meta SET kdf_salt";
 
 struct FakeD1 {
     db: Mutex<rusqlite::Connection>,
@@ -32,6 +34,10 @@ struct FakeD1 {
     requests: AtomicUsize,
     /// When set, fails that 1-based HTTP request with HTTP 429.
     fail_request_at: AtomicUsize,
+    /// Runs the next change of the password or recovery metadata, then answers with HTTP 502.
+    lose_next_key_response: AtomicBool,
+    /// Holds back the answer to a change of the password or recovery metadata that already ran.
+    delay_key_responses: AtomicBool,
     /// Holds back the `meta.seq` catch-up at the end of each batch, as if it had not run yet.
     hold_meta_catch_up: AtomicBool,
 }
@@ -43,6 +49,8 @@ impl FakeD1 {
             statements: Mutex::new(Vec::new()),
             requests: AtomicUsize::new(0),
             fail_request_at: AtomicUsize::new(0),
+            lose_next_key_response: AtomicBool::new(false),
+            delay_key_responses: AtomicBool::new(false),
             hold_meta_catch_up: AtomicBool::new(false),
         })
     }
@@ -233,7 +241,17 @@ impl Respond for Responder {
             return cf_error(401, 10001, "Unable to authenticate request");
         }
         let (status, json_body) = self.0.execute_query(&request.body);
-        ResponseTemplate::new(status).set_body_json(json_body)
+        let response = ResponseTemplate::new(status).set_body_json(json_body);
+        if !String::from_utf8_lossy(&request.body).contains(KEY_UPDATE) {
+            return response;
+        }
+        if self.0.lose_next_key_response.swap(false, Ordering::SeqCst) {
+            return cf_error(502, 0, "bad gateway");
+        }
+        if self.0.delay_key_responses.load(Ordering::SeqCst) {
+            return response.set_delay(Duration::from_millis(300));
+        }
+        response
     }
 }
 
@@ -643,15 +661,17 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
     b.setup(init(&auth, &recovery)).await.unwrap();
 
     let new_auth = random_key().unwrap();
-    b.update_vault_meta(VaultMetaUpdate {
+    let update = |proof: MetaProof, recovery: Option<RecoveryUpdate>| VaultMetaUpdate {
+        proof,
         kdf_salt: "bmV3c2FsdG5ld3NhbHQ=".into(),
         kdf_params: KdfParams::for_tests().to_json(),
         auth_key: new_auth.clone(),
         protected_vault_key: "new-protected".into(),
-        recovery: None,
-    })
-    .await
-    .unwrap();
+        recovery,
+    };
+    b.update_vault_meta(update(MetaProof::Password(auth.clone()), None))
+        .await
+        .unwrap();
     assert!(matches!(
         b.login(&auth, &login_info()).await,
         Err(Error::WrongPassword)
@@ -668,16 +688,13 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
     );
 
     let new_recovery = random_key().unwrap();
-    b.update_vault_meta(VaultMetaUpdate {
-        kdf_salt: "bmV3c2FsdG5ld3NhbHQ=".into(),
-        kdf_params: KdfParams::for_tests().to_json(),
-        auth_key: new_auth.clone(),
-        protected_vault_key: "new-protected".into(),
-        recovery: Some(RecoveryUpdate {
+    b.update_vault_meta(update(
+        MetaProof::Password(new_auth.clone()),
+        Some(RecoveryUpdate {
             recovery_vault_key: "new-recovery".into(),
             recovery_auth: new_recovery.clone(),
         }),
-    })
+    ))
     .await
     .unwrap();
     assert!(matches!(
@@ -691,6 +708,36 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
             .recovery_vault_key,
         "new-recovery"
     );
+
+    let before = fake.all_text();
+    assert!(matches!(
+        b.update_vault_meta(update(MetaProof::Password(auth), None))
+            .await,
+        Err(Error::Unauthorized)
+    ));
+    assert!(matches!(
+        b.update_vault_meta(update(MetaProof::Recovery(recovery), None))
+            .await,
+        Err(Error::WrongRecoveryCode)
+    ));
+    assert_eq!(fake.all_text(), before);
+    fake.db
+        .lock()
+        .unwrap()
+        .execute("DELETE FROM meta", [])
+        .unwrap();
+    assert!(matches!(
+        b.update_vault_meta(update(MetaProof::Password(new_auth.clone()), None))
+            .await,
+        Err(Error::RemoteNotInitialized)
+    ));
+    let (empty, _fake) = start().await;
+    assert!(matches!(
+        backend(&empty)
+            .update_vault_meta(update(MetaProof::Password(new_auth.clone()), None))
+            .await,
+        Err(Error::RemoteNotInitialized)
+    ));
 }
 
 #[tokio::test]
@@ -740,7 +787,7 @@ async fn token_and_permission_errors_are_mapped() {
         "wrong-token",
     )
     .unwrap();
-    assert!(matches!(b.health().await, Err(Error::Unauthorized)));
+    assert!(matches!(b.health().await, Err(Error::CloudflareToken)));
 
     // A valid token without D1 permission → 403 / code 10000.
     let denied = MockServer::start().await;
@@ -921,7 +968,7 @@ async fn verify_token_tries_user_then_account_endpoint() {
     assert_eq!((acct.id.as_str(), acct.is_active()), ("tok2", false));
     assert!(matches!(
         verify_token_at(&base, ACCOUNT, "garbage").await,
-        Err(Error::Unauthorized)
+        Err(Error::CloudflareToken)
     ));
 }
 
@@ -1085,6 +1132,225 @@ async fn two_devices_sync_through_d1_direct_mode() {
         fake.scalar("SELECT seq FROM meta"),
         fake.scalar("SELECT MAX(seq) FROM items")
     );
+}
+
+/// Two devices that sync one vault through the same database, and the vault's recovery code.
+async fn two_devices(
+    server: &MockServer,
+) -> ((SharedVault, D1Backend), (SharedVault, D1Backend), String) {
+    let clock = Arc::new(ManualClock::new(1_700_000_000_000));
+    let (vault, code) = unlocked_vault_on(&clock, PW);
+    let (a, a_backend) = (share(vault), backend(server));
+    let (b, b_backend) = device(server, &clock, false);
+    enable_sync(&a, &a_backend, PW, None, info("a"))
+        .await
+        .unwrap();
+    a.lock().unwrap().set_sync_config(Some(&config())).unwrap();
+    restore_from_cloud(&b, &b_backend, PW, info("b"), &config())
+        .await
+        .unwrap();
+    round(&b, &b_backend).await.unwrap();
+    ((a, a_backend), (b, b_backend), code.to_string())
+}
+
+async fn round(vault: &SharedVault, backend: &D1Backend) -> Result<SyncReport> {
+    engine::sync_round(vault, backend, &SyncOptions::default()).await
+}
+
+fn add_host(vault: &SharedVault, name: &str) {
+    let host = Host {
+        name: name.into(),
+        ..Host::default()
+    };
+    vault.lock().unwrap().put(None, Item::Host(host)).unwrap();
+}
+
+fn opens_with(vault: &SharedVault, password: &str) -> bool {
+    vault.lock().unwrap().verify_password(password).unwrap()
+}
+
+#[tokio::test]
+async fn a_password_changed_elsewhere_signs_this_device_out_and_it_cannot_undo_the_change() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), (b, b_backend), _) = two_devices(&server).await;
+    change_password_remote(&a, &a_backend, PW, "new-password")
+        .await
+        .unwrap();
+    round(&a, &a_backend).await.unwrap();
+
+    add_host(&b, "added-meanwhile");
+    let remote = fake.all_text();
+    let local = b.lock().unwrap().local_meta().unwrap();
+    assert!(matches!(
+        round(&b, &b_backend).await,
+        Err(Error::Unauthorized)
+    ));
+    assert!(matches!(
+        change_password_remote(&b, &b_backend, PW, "stale-password").await,
+        Err(Error::Unauthorized)
+    ));
+    assert!(matches!(
+        rotate_recovery_remote(&b, &b_backend, PW).await,
+        Err(Error::Unauthorized)
+    ));
+    assert_eq!(fake.all_text(), remote);
+    assert_eq!(b.lock().unwrap().local_meta().unwrap(), local);
+    assert!(opens_with(&b, PW));
+
+    assert!(matches!(
+        sign_in(&b, &b_backend, PW, info("b")).await,
+        Err(Error::WrongPassword)
+    ));
+    sign_in(&b, &b_backend, "new-password", info("b"))
+        .await
+        .unwrap();
+    assert!(opens_with(&b, "new-password"));
+    round(&b, &b_backend).await.unwrap();
+    round(&a, &a_backend).await.unwrap();
+    assert_eq!(names(&a), ["added-meanwhile"]);
+}
+
+#[tokio::test]
+async fn a_recovery_code_replaced_elsewhere_reaches_this_device() {
+    let (server, _fake) = start().await;
+    let ((a, a_backend), (b, b_backend), old_code) = two_devices(&server).await;
+    let code = rotate_recovery_remote(&a, &a_backend, PW)
+        .await
+        .unwrap()
+        .to_string();
+    round(&a, &a_backend).await.unwrap();
+
+    assert!(matches!(
+        round(&b, &b_backend).await,
+        Err(Error::Unauthorized)
+    ));
+    sign_in(&b, &b_backend, PW, info("b")).await.unwrap();
+    round(&b, &b_backend).await.unwrap();
+    let mut b = b.lock().unwrap();
+    assert!(matches!(
+        b.recover(&old_code, "x"),
+        Err(Error::WrongRecoveryCode)
+    ));
+    b.recover(&code, "x").unwrap();
+}
+
+#[tokio::test]
+async fn recovering_signs_the_other_devices_out() {
+    let (server, _fake) = start().await;
+    let ((a, a_backend), (b, b_backend), _) = two_devices(&server).await;
+    let code = rotate_recovery_remote(&a, &a_backend, PW)
+        .await
+        .unwrap()
+        .to_string();
+    b.lock().unwrap().lock();
+    // B never saw the new code, and its own first round after it must not sign it out.
+    recover_remote(&b, &b_backend, &code, "recovered", info("b"))
+        .await
+        .unwrap();
+    round(&b, &b_backend).await.unwrap();
+
+    assert!(matches!(
+        round(&a, &a_backend).await,
+        Err(Error::Unauthorized)
+    ));
+    sign_in(&a, &a_backend, "recovered", info("a"))
+        .await
+        .unwrap();
+    round(&a, &a_backend).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_change_whose_response_was_lost_can_be_repeated() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), _, _) = two_devices(&server).await;
+
+    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    rotate_recovery_remote(&a, &a_backend, PW)
+        .await
+        .unwrap_err();
+    let code = rotate_recovery_remote(&a, &a_backend, PW).await.unwrap();
+    round(&a, &a_backend).await.unwrap();
+
+    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    change_password_remote(&a, &a_backend, PW, "second")
+        .await
+        .unwrap_err();
+    assert!(opens_with(&a, PW));
+    assert!(matches!(
+        change_password_remote(&a, &a_backend, PW, "third").await,
+        Err(Error::Unauthorized)
+    ));
+    change_password_remote(&a, &a_backend, PW, "second")
+        .await
+        .unwrap();
+    assert!(opens_with(&a, "second"));
+    round(&a, &a_backend).await.unwrap();
+    assert!(
+        a.lock().unwrap().recovery_auth().is_ok(),
+        "the recovery code did not change"
+    );
+
+    // Not repeated, as when the app quit before the answer came.
+    fake.lose_next_key_response.store(true, Ordering::SeqCst);
+    change_password_remote(&a, &a_backend, "second", "fourth")
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        round(&a, &a_backend).await,
+        Err(Error::Unauthorized)
+    ));
+    sign_in(&a, &a_backend, "fourth", info("a")).await.unwrap();
+    round(&a, &a_backend).await.unwrap();
+    a.lock().unwrap().recover(&code.to_string(), "x").unwrap();
+}
+
+#[tokio::test]
+async fn a_round_during_this_devices_own_change_does_not_sign_it_out() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), _, _) = two_devices(&server).await;
+    fake.delay_key_responses.store(true, Ordering::SeqCst);
+    let key_updates = || {
+        let statements = fake.statements.lock().unwrap();
+        statements
+            .iter()
+            .filter(|sql| sql.starts_with(KEY_UPDATE))
+            .count()
+    };
+    let during = async |updates: usize| {
+        while key_updates() < updates {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        round(&a, &a_backend).await
+    };
+
+    let (changed, synced) = tokio::join!(
+        change_password_remote(&a, &a_backend, PW, "new-password"),
+        during(1)
+    );
+    changed.unwrap();
+    synced.unwrap();
+    let (rotated, synced) = tokio::join!(
+        rotate_recovery_remote(&a, &a_backend, "new-password"),
+        during(2)
+    );
+    let code = rotated.unwrap().to_string();
+    synced.unwrap();
+    let (recovered, synced) = tokio::join!(
+        recover_remote(&a, &a_backend, &code, "recovered", info("a")),
+        during(3)
+    );
+    recovered.unwrap();
+    synced.unwrap();
+}
+
+#[tokio::test]
+async fn a_quiet_round_reads_the_metadata_and_pulls_once() {
+    let (server, fake) = start().await;
+    let ((a, a_backend), _, _) = two_devices(&server).await;
+    round(&a, &a_backend).await.unwrap();
+    fake.requests.store(0, Ordering::SeqCst);
+    round(&a, &a_backend).await.unwrap();
+    assert_eq!(fake.requests.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -1335,9 +1601,9 @@ async fn d1_round_keeps_committed_chunks_when_a_later_chunk_is_rate_limited() {
             .unwrap();
         }
     }
-    // Reset request counter: request 1 is pull, request 2 is push chunk 1, request 3 is chunk 2.
+    // Request 1 reads the metadata, 2 pulls, 3 pushes the first chunk and 4 the second.
     fake.requests.store(0, Ordering::SeqCst);
-    fake.fail_request_at.store(3, Ordering::SeqCst);
+    fake.fail_request_at.store(4, Ordering::SeqCst);
 
     let mut report = SyncReport::default();
     let err = SyncEngine::new(a.clone(), Arc::new(backend(&server)))

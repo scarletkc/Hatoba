@@ -6,6 +6,9 @@
 //!
 //! * **Login** fetches `auth_hash` and compares it with `SHA-256(auth_key)` in constant time.
 //!   The "session" is a placeholder: the API token is the real credential.
+//! * **Password and recovery changes** cannot revoke anybody, so an `UPDATE` applies only while
+//!   the hash its caller proved is still stored, and each round compares the metadata instead
+//!   ([`revokes_sessions`](SyncBackend::revokes_sessions)).
 //! * **Push** sends batches of item writes plus a trailing `meta.seq` catch-up in one D1 `/query`
 //!   batch call: `INSERT … ON CONFLICT(id) DO NOTHING RETURNING revision, seq` for new items,
 //!   `UPDATE … WHERE id = ? AND revision = ? RETURNING revision, seq` otherwise; an empty
@@ -37,7 +40,7 @@ use zeroize::Zeroizing;
 use crate::crypto::auth_hash;
 use crate::error::{Error, Result};
 use crate::sync::backend::{
-    Change, DeviceLogin, KdfInfo, MAX_ENVELOPE_BYTES, PullPage, PushResult, Recovered,
+    Change, DeviceLogin, KdfInfo, MAX_ENVELOPE_BYTES, MetaProof, PullPage, PushResult, Recovered,
     RemoteDevice, RemoteItem, ServerInfo, Session, SyncBackend, VaultInit, VaultMeta,
     VaultMetaUpdate,
 };
@@ -169,7 +172,8 @@ fn map_cf_errors(
         return Error::D1Permission;
     }
     match status {
-        StatusCode::UNAUTHORIZED => Error::Unauthorized,
+        // Not `Unauthorized`, which asks for the master password.
+        StatusCode::UNAUTHORIZED => Error::CloudflareToken,
         StatusCode::TOO_MANY_REQUESTS => Error::RateLimited {
             retry_after_secs: retry,
         },
@@ -465,7 +469,7 @@ pub async fn verify_token_at(base: &str, account_id: &str, token: &str) -> Resul
     {
         Ok(w) => w,
         // Account-owned tokens are not valid on the user endpoint.
-        Err(Error::Unauthorized | Error::D1Permission) => api
+        Err(Error::CloudflareToken | Error::D1Permission) => api
             .call(
                 Method::GET,
                 &format!("/accounts/{account_id}/tokens/verify"),
@@ -689,12 +693,29 @@ impl SyncBackend for D1Backend {
             params.push(json!(recovery.recovery_vault_key));
             params.push(json!(auth_hash(&recovery.recovery_auth)));
         }
-        sql.push_str(" WHERE id = 1");
-        let result = self.query_or_empty(&sql, params).await?;
-        if result.changes == 0 {
-            return Err(Error::RemoteNotInitialized);
+        let (column, credential, outdated) = match &update.proof {
+            MetaProof::Password(key) => ("auth_hash", key, Error::Unauthorized),
+            MetaProof::Recovery(key) => ("recovery_auth_hash", key, Error::WrongRecoveryCode),
+        };
+        sql.push_str(&format!(" WHERE id = 1 AND {column} = ? RETURNING id"));
+        params.push(json!(auth_hash(credential)));
+        let batch = vec![
+            json!({ "sql": "SELECT id FROM meta WHERE id = 1", "params": [] }),
+            json!({ "sql": sql, "params": params }),
+        ];
+        let results = match self.query_batch(batch).await {
+            Err(Error::Server(m)) if m == NO_SUCH_TABLE => return Err(Error::RemoteNotInitialized),
+            other => other?,
+        };
+        match results.as_slice() {
+            [_, written] if written.first().is_some() => Ok(()),
+            [present, _] if present.first().is_some() => Err(outdated),
+            _ => Err(Error::RemoteNotInitialized),
         }
-        Ok(())
+    }
+
+    fn revokes_sessions(&self) -> bool {
+        false
     }
 
     async fn devices(&self) -> Result<Vec<RemoteDevice>> {

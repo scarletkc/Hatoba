@@ -202,6 +202,8 @@ The sync engine talks to either backend through the `SyncBackend` trait.
 
 **D1 direct mode**: the user enters an Account ID and an API token and picks one of the account's D1 databases, and the client runs SQL through `POST https://api.cloudflare.com/client/v4/accounts/{account_id}/d1/database/{database_id}/query`. The schema is the same as in Worker mode, without the `sessions` table, and concurrent writes are detected by running `UPDATE ... WHERE revision = ?` and checking whether the statement returned the row. Such a token usually has edit access to every D1 database in the account, which the setup says, and it is stored only in the device's credential store.
 
+D1 has no sessions to revoke, so direct mode gives a password or recovery change the effect of `PUT /v1/vault/password` in another way. The change applies only while the remote still holds the hash of the password or recovery code that the client proved, so a device that missed an earlier change cannot undo it. Every round first compares the remote's salt, KDF parameters, and wrapped vault keys with the local ones, and when they differ the device has to sign in again, as after a revoked session: a round never takes over new metadata by itself, because without the password nothing shows that it wraps this vault's key (§4.4).
+
 ### 6.2 Worker API
 
 All endpoints live under `/v1`. Requests and responses are JSON (`Content-Type: application/json`, anything else gets `415`). Endpoints that need a session take `Authorization: Bearer <session_token>`. Within one `api` number (§6.7), changes are additive, so a newer Worker keeps serving older apps.

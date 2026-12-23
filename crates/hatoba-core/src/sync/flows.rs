@@ -23,7 +23,8 @@ use crate::model::{SETTINGS_ID, new_id};
 use crate::platform::DeviceInfo;
 use crate::recovery::RecoveryCode;
 use crate::sync::backend::{
-    DeviceLogin, RecoveryUpdate, Session, SyncBackend, VaultInit, VaultMeta, VaultMetaUpdate,
+    DeviceLogin, MetaProof, RecoveryUpdate, Session, SyncBackend, VaultInit, VaultMeta,
+    VaultMetaUpdate,
 };
 use crate::sync::engine::{SyncOptions, find_remote_item, sync_round};
 use crate::sync::{SharedVault, SyncConfig, lock_vault};
@@ -38,6 +39,12 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'sta
 fn with_vault<T>(vault: &SharedVault, f: impl FnOnce(&mut Vault) -> Result<T>) -> Result<T> {
     let mut guard = lock_vault(vault)?;
     f(&mut guard)
+}
+
+/// See [`Vault::remote_keys`].
+async fn lock_remote_keys(vault: &SharedVault) -> Result<tokio::sync::OwnedMutexGuard<()>> {
+    let keys = with_vault(vault, |v| Ok(Arc::clone(&v.remote_keys)))?;
+    Ok(keys.lock_owned().await)
 }
 
 fn seal_device(key: &[u8; 32], device_id: &str, info: &DeviceInfo) -> Result<String> {
@@ -292,6 +299,7 @@ pub async fn sign_in(
     password: &str,
     device: DeviceInfo,
 ) -> Result<Session> {
+    let _keys = lock_remote_keys(vault).await?;
     let (device_id, config) = with_vault(vault, |v| {
         if v.is_initialized()? {
             Ok((v.device_id()?, v.sync_config()?))
@@ -351,8 +359,9 @@ fn local_view(remote: &VaultMeta) -> crate::vault::LocalMeta {
     }
 }
 
-fn meta_update(change: &PasswordChange) -> VaultMetaUpdate {
+fn meta_update(change: &PasswordChange, proof: MetaProof) -> VaultMetaUpdate {
     VaultMetaUpdate {
+        proof,
         kdf_salt: change.kdf_salt_b64.clone(),
         kdf_params: change.kdf_params_json.clone(),
         auth_key: change.auth_key.clone(),
@@ -361,8 +370,8 @@ fn meta_update(change: &PasswordChange) -> VaultMetaUpdate {
     }
 }
 
-/// The remote is updated first, so a failure leaves both sides on the old password. Other devices'
-/// sessions are revoked by the server and must sign in again with the new password.
+/// The remote is updated first, so a failure leaves both sides on the old password. Other devices
+/// must sign in again with the new password.
 pub async fn change_password_remote(
     vault: &SharedVault,
     backend: &dyn SyncBackend,
@@ -373,10 +382,45 @@ pub async fn change_password_remote(
         Zeroizing::new(current.to_owned()),
         Zeroizing::new(new.to_owned()),
     );
+    let _keys = lock_remote_keys(vault).await?;
+    let (shared, next) = (Arc::clone(vault), new.clone());
+    let (change, auth_key) =
+        blocking(move || lock_vault(&shared)?.stage_password_change(&cur, &next)).await?;
+    let update = meta_update(&change, MetaProof::Password(auth_key));
+    match backend.update_vault_meta(update).await {
+        Err(Error::Unauthorized) if !backend.revokes_sessions() => {
+            adopt_if_changed_to(vault, backend, new).await
+        }
+        Err(e) => Err(e),
+        Ok(()) => with_vault(vault, |v| v.commit_password_change(&change)),
+    }
+}
+
+/// The remote no longer has the password this device proved. If it already has `new`, an earlier
+/// attempt went through and only its response was lost, or the user made the same change on
+/// another device: the change is done, and this device takes it over.
+async fn adopt_if_changed_to(
+    vault: &SharedVault,
+    backend: &dyn SyncBackend,
+    new: Zeroizing<String>,
+) -> Result<()> {
+    let remote = backend.fetch_vault().await?;
+    let params = KdfParams::from_json(&remote.kdf_params)?;
+    let salt = decode_salt(&remote.kdf_salt)?;
     let shared = Arc::clone(vault);
-    let change = blocking(move || lock_vault(&shared)?.stage_password_change(&cur, &new)).await?;
-    backend.update_vault_meta(meta_update(&change)).await?;
-    with_vault(vault, |v| v.commit_password_change(&change))
+    blocking(move || {
+        let keys = MasterKeys::from_password(&new, &salt, &params);
+        let key = match unwrap_key(&keys.enc_key, &Aad::VAULT_KEY, &remote.protected_vault_key) {
+            Err(Error::Decrypt) => return Err(Error::Unauthorized),
+            other => other?,
+        };
+        let mut v = lock_vault(&shared)?;
+        if !v.verify_vault_key(&key)? {
+            return Err(Error::VaultMismatch);
+        }
+        v.adopt_remote_meta(&remote)
+    })
+    .await
 }
 
 pub async fn rotate_recovery_remote(
@@ -385,6 +429,7 @@ pub async fn rotate_recovery_remote(
     password: &str,
 ) -> Result<RecoveryCode> {
     let pw = Zeroizing::new(password.to_owned());
+    let _keys = lock_remote_keys(vault).await?;
     let shared = Arc::clone(vault);
     let (staged, meta) = blocking(move || {
         let guard = lock_vault(&shared)?;
@@ -394,6 +439,7 @@ pub async fn rotate_recovery_remote(
     .await?;
     backend
         .update_vault_meta(VaultMetaUpdate {
+            proof: MetaProof::Password(staged.auth_key.clone()),
             kdf_salt: meta.kdf_salt,
             kdf_params: meta.kdf_params,
             auth_key: staged.auth_key.clone(),
@@ -432,6 +478,7 @@ pub async fn recover_remote(
     // The vault key is unknown until the recovery blob is unwrapped, so seal the name
     // provisionally.
     let provisional = device_login(&recovery_key, &device_id, &device)?;
+    let keys = lock_remote_keys(vault).await?;
     let recovered = backend.recover(&recovery_auth, &provisional).await?;
 
     let params = KdfParams::from_json(&recovered.kdf.kdf_params)?;
@@ -450,11 +497,17 @@ pub async fn recover_remote(
 
     let (vk, pw) = (vault_key.clone(), Zeroizing::new(new_password.to_owned()));
     let change = blocking(move || Vault::derive_password_change(&vk, &pw, &params)).await?;
-    backend.update_vault_meta(meta_update(&change)).await?;
+    let update = meta_update(&change, MetaProof::Recovery(recovery_auth.clone()));
+    backend.update_vault_meta(update).await?;
 
     with_vault(vault, |v| {
         if existing {
-            v.apply_recovered_password(&change, vault_key.clone(), &recovery_auth)
+            v.apply_recovered_password(
+                &change,
+                vault_key.clone(),
+                &recovered.recovery_vault_key,
+                &recovery_auth,
+            )
         } else {
             let meta = VaultMeta {
                 schema_version: crate::store::SCHEMA_VERSION,
@@ -469,6 +522,7 @@ pub async fn recover_remote(
             v.install_remote_vault(&meta, vault_key.clone(), &device_id, None, None)
         }
     })?;
+    drop(keys);
 
     // The server revoked every session, including the restricted one: log in with the new password.
     let login = device_login(&vault_key, &device_id, &device)?;

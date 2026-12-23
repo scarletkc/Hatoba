@@ -1118,6 +1118,7 @@ export const AREAS: Area[] = [
           "err.sync",
           "err.sync_offline",
           "err.sync_auth",
+          "err.setup_token",
           "err.remote_initialized",
           "err.remote_not_initialized",
           "err.sync_setup_busy",

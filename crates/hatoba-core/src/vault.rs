@@ -146,6 +146,9 @@ pub struct Vault {
     pub(crate) unlocked_flag: Arc<AtomicBool>,
     /// Kept across [`Vault::lock`] and never written to the database.
     pub(crate) pin_wrapped: Option<Zeroizing<String>>,
+    /// Held while the remote's key metadata is read or replaced together with the local copy, so
+    /// that a sync round never sees this device's own password change on one side only.
+    pub(crate) remote_keys: Arc<tokio::sync::Mutex<()>>,
     #[cfg(any(test, feature = "test-util"))]
     pub(crate) ai_parts_read: std::sync::atomic::AtomicUsize,
 }
@@ -166,6 +169,7 @@ impl Vault {
             unlocked: None,
             unlocked_flag: Arc::new(AtomicBool::new(false)),
             pin_wrapped: None,
+            remote_keys: Arc::default(),
             #[cfg(any(test, feature = "test-util"))]
             ai_parts_read: std::sync::atomic::AtomicUsize::new(0),
         }
