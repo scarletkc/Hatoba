@@ -362,6 +362,16 @@ describe("Menu", () => {
     );
   }
 
+  it("shows a logo in place of an icon", () => {
+    const logo = <svg data-logo="" />;
+    render(
+      <Menu anchor={{ x: 0, y: 0 }} onClose={() => {}} entries={[{ label: "Vendor", icon: logo, onSelect() {} }]} />,
+    );
+    const item = document.querySelector("[role=menuitem]");
+    expect(item?.querySelector("[aria-hidden=true] > [data-logo]")).not.toBeNull();
+    expect(item?.textContent).toBe("Vendor");
+  });
+
   it("picks an option of a choice row without closing", () => {
     const onClose = vi.fn();
     const onSelect = vi.fn();

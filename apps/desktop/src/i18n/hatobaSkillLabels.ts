@@ -1418,6 +1418,8 @@ export const AREAS: Area[] = [
         ],
         Providers: [
           "aiSettings.providers.add",
+          "aiSettings.providers.templates",
+          "aiSettings.f.apiKeyGet",
           "settings.proxy.f.name",
           "aiSettings.f.protocol",
           "aiSettings.protocol.chat_completions",

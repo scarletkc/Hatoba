@@ -52,6 +52,7 @@ import {
   toast,
   useMenu,
 } from "@hatoba/ui";
+import { ProviderIcon } from "@/lib/ProviderIcon";
 import { applyPrefs, useApp } from "./store";
 import g from "./Gallery.module.css";
 
@@ -549,6 +550,11 @@ function Overlays() {
               { label: "Connect", icon: "terminal-window", shortcut: "Enter", onSelect: () => {} },
               { label: "Favorite", icon: "star", checked: true, onSelect: () => {} },
               { label: "Import", icon: "download-simple", hint: "~/.ssh/config", monoHint: true, onSelect: () => {} },
+              {
+                label: "Anthropic",
+                icon: <ProviderIcon provider={{ base_url: "https://api.anthropic.com" }} />,
+                onSelect: () => {},
+              },
               { label: "Unavailable", icon: "prohibit", shortcut: "Ctrl+U", disabled: true, onSelect: () => {} },
               { label: "Auto", icon: "lightning", hint: "Needs a judge", disabled: true, onSelect: () => {} },
               { kind: "separator" },

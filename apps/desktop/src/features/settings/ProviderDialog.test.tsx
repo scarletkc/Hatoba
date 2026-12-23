@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AiProviderView } from "@/ipc/types";
+import type { ProviderTemplate } from "./providerTemplates";
 
 // The app store follows the system theme from its first import; jsdom has no matchMedia.
 vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
@@ -10,6 +11,7 @@ history.replaceState(null, "", "/?ai=chatgptelsewhere");
 
 const { t } = await import("@/i18n");
 const { ProviderDialog } = await import("./ProviderDialog");
+const { PROVIDER_TEMPLATES } = await import("./providerTemplates");
 // The dialog's first call loads the mock backend, which a busy test run can take seconds to transform.
 await import("@/ipc/mock");
 
@@ -21,11 +23,17 @@ afterEach(() => {
   unmount = null;
 });
 
-function render(provider: AiProviderView | null, onSaved: (saved: AiProviderView) => void = () => {}) {
+function render(
+  provider: AiProviderView | null,
+  onSaved: (saved: AiProviderView) => void = () => {},
+  template?: ProviderTemplate,
+) {
   const host = document.createElement("div");
   document.body.appendChild(host);
   const root = createRoot(host);
-  act(() => root.render(<ProviderDialog provider={provider} onClose={() => {}} onSaved={onSaved} />));
+  act(() =>
+    root.render(<ProviderDialog provider={provider} template={template} onClose={() => {}} onSaved={onSaved} />),
+  );
   unmount = () => {
     root.unmount();
     host.remove();
@@ -78,6 +86,35 @@ describe("ProviderDialog", () => {
     pickProtocol(t("aiSettings.protocol.system_one"));
     type(url, "https://api.openai.com/v1");
     expect(protocol()).toBe(t("aiSettings.protocol.system_one"));
+  });
+
+  const template = (label: string) => PROVIDER_TEMPLATES.find((x) => x.label === label)!;
+
+  it("opens on the key of a template's service and saves what the template filled in", async () => {
+    let saved: AiProviderView | null = null;
+    render(null, (view) => (saved = view), template("MiniMax"));
+    const key = document.activeElement as HTMLInputElement;
+    expect(key.type).toBe("password");
+    expect(key.placeholder).toBe("");
+    expect(button(t("aiSettings.f.apiKeyGet"))).toBeDefined();
+
+    type(key, "test-key");
+    act(() => button(t("btn.save"))?.click());
+    await until(() => saved !== null);
+    expect(saved).toMatchObject({
+      name: "MiniMax",
+      protocol: "anthropic",
+      base_url: "https://api.minimax.io/anthropic",
+      has_api_key: true,
+      auth_header: "x-api-key",
+      models: [],
+    });
+  }, 30_000);
+
+  it("opens a local server's template on Fetch Models, without a key to get", () => {
+    render(null, undefined, template("Ollama"));
+    expect(document.activeElement).toBe(button(t("aiSettings.models.fetch")));
+    expect(button(t("aiSettings.f.apiKeyGet"))).toBeUndefined();
   });
 
   it("hides what a decision model does not have, and saves its models without it", async () => {

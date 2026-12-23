@@ -42,6 +42,8 @@ The labels that these files name in English, as the interface shows them in Trad
 | en | zh-TW |
 |---|---|
 | Add Provider | 新增供應商 |
+| Add from Template | 從範本新增 |
+| Get an API Key | 取得 API 金鑰 |
 | Name | 名稱 |
 | Protocol | 協定 |
 | OpenAI Chat Completions | OpenAI Chat Completions |

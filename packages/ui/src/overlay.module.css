@@ -116,6 +116,23 @@
   flex: none;
 }
 
+.menuLogo {
+  display: inline-flex;
+  flex: none;
+}
+
+/* Whatever size it has elsewhere, a logo is as large as the icons of the other rows. */
+.menuItem .menuLogo > * {
+  width: var(--icon-14);
+  height: var(--icon-14);
+  font-size: var(--icon-14);
+  line-height: 1;
+}
+
+:root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuLogo > * {
+  color: var(--fg-on-accent);
+}
+
 .menuDot {
   display: inline-flex;
   justify-content: center;

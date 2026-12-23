@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
+  type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -36,7 +37,8 @@ export function setOverlaysLocked(locked: boolean) {
 type MenuItem = {
   kind?: "item";
   label: string;
-  icon?: string;
+  /** A Phosphor name, or an element such as a brand's logo. */
+  icon?: string | ReactElement;
   /** The color of a dot before the label, such as a tag's. */
   dot?: string;
   checked?: boolean;
@@ -598,7 +600,15 @@ function MenuRowView({
       onClick={() => onSelect(e)}
     >
       {hasCheck && <span className={o.menuCheck}>{e.checked && <Icon name="check" />}</span>}
-      {e.icon && <Icon name={e.icon} className={o.menuIcon} />}
+      {typeof e.icon === "string" ? (
+        <Icon name={e.icon} className={o.menuIcon} />
+      ) : (
+        e.icon && (
+          <span className={o.menuLogo} aria-hidden="true">
+            {e.icon}
+          </span>
+        )
+      )}
       {e.dot && (
         <span className={o.menuDot} aria-hidden="true">
           <span className={controlStyles.tagDot} style={{ background: e.dot }} />

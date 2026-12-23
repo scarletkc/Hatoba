@@ -42,6 +42,8 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Add Provider | 添加服务商 |
+| Add from Template | 从模板添加 |
+| Get an API Key | 获取 API 密钥 |
 | Name | 名称 |
 | Protocol | 协议 |
 | OpenAI Chat Completions | OpenAI Chat Completions |
