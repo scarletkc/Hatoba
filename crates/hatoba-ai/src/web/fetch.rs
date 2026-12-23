@@ -46,6 +46,9 @@ const MAX_CONVERSIONS: usize = 4;
 /// How long a page waits for a conversion slot before it converts on its own thread anyway, so
 /// conversions that never end slow the next pages down but never stop them.
 const CONVERT_SLOT_WAIT: Duration = Duration::from_secs(5);
+/// A page at the size limit converts within a few seconds. One built to be slow, such as a million
+/// lines inside hundreds of nested lists, can take an hour.
+const CONVERT_TIMEOUT: Duration = Duration::from_secs(20);
 const CACHE_CAPACITY: usize = 8;
 const CACHE_TTL: Duration = Duration::from_secs(300);
 const ACCEPT_VALUE: &str = "text/html, application/xhtml+xml, text/markdown, text/plain, \
@@ -640,10 +643,14 @@ async fn html_to_markdown(html: String, url: Url, full_page: bool) -> Converted 
             let _ = tx.send(convert_html(&input, &url, full_page));
         });
     let converted = match spawned {
-        Ok(_) => rx.await.ok(),
+        Ok(_) => tokio::time::timeout(CONVERT_TIMEOUT, rx)
+            .await
+            .ok()
+            .and_then(Result::ok),
         Err(_) => None,
     };
-    // The thread could not start, or the converter panicked: plain text still serves the model.
+    // The thread could not start, the converter panicked, or the page takes too long: plain text
+    // still serves the model.
     converted.unwrap_or_else(|| Converted {
         markdown: document_text(&html),
         title: None,

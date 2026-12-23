@@ -505,6 +505,17 @@ async fn downloads_are_capped_and_charsets_decoded() {
     assert_eq!(meta.content, "naïve");
 }
 
+/// The paused clock runs out while the page converts, however short that takes.
+#[tokio::test(start_paused = true)]
+async fn html_that_takes_too_long_to_convert_falls_back_to_text() {
+    let html = "<p>One <b>bold</b> word</p>".repeat(20_000);
+    let url = Url::parse("https://example.test/").unwrap();
+    let converted = html_to_markdown(html.clone(), url, true).await;
+    assert_eq!(converted.markdown, document_text(&html));
+    assert!(converted.markdown.starts_with("One bold word\n"));
+    assert_eq!(converted.part, PagePart::Whole);
+}
+
 #[tokio::test]
 async fn deeply_nested_html_falls_back_to_text() {
     let server = MockServer::start().await;

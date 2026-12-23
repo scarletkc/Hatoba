@@ -41,9 +41,11 @@ pub(crate) fn decode_entities(s: &str) -> String {
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         rest = &rest[amp..];
+        // Looks no further than an entity is long, or a page full of `&` would take minutes.
         let decoded = rest[1..]
-            .find(';')
-            .filter(|&end| end <= 10)
+            .bytes()
+            .take(11)
+            .position(|b| b == b';')
             .and_then(|end| {
                 let name = &rest[1..=end];
                 let c = match name {
@@ -159,6 +161,14 @@ mod tests {
         );
         assert_eq!(decode_entities("&#128512;"), "😀");
         assert_eq!(decode_entities("&#xD800;"), "&#xD800;");
+    }
+
+    #[test]
+    fn text_full_of_ampersands_decodes_at_once() {
+        let text = "&a".repeat(500_000);
+        let started = std::time::Instant::now();
+        assert_eq!(decode_entities(&text), text);
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
     }
 
     #[test]
