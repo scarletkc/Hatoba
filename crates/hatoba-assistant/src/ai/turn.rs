@@ -811,7 +811,7 @@ impl AiManager {
             let empty = response.text.trim().is_empty() && response.tool_calls.is_empty();
             // The part a retry asked for again stays: no answer is nothing to put in its place.
             if empty && turn.shows_cut_off() {
-                return AiTurnEndReason::Empty;
+                return end_reason(finish, empty);
             }
             let response = AssistantEntry {
                 mcp_servers,

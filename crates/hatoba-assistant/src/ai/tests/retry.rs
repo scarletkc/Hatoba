@@ -249,7 +249,11 @@ async fn a_retry_that_gets_nothing_keeps_the_part_that_was_there() {
 
 #[tokio::test]
 async fn a_retry_that_brings_no_answer_keeps_the_part_that_was_there() {
-    for finish in ["stop", "length"] {
+    for (finish, reason) in [
+        ("stop", AiTurnEndReason::Empty),
+        ("length", AiTurnEndReason::Length),
+        ("content_filter", AiTurnEndReason::Refused),
+    ] {
         let f = Fixture::new(vec![
             sse(&[
                 json!({"choices": [{"index": 0, "delta": {"reasoning_content": "Hm"}}]}),
@@ -262,7 +266,7 @@ async fn a_retry_that_brings_no_answer_keeps_the_part_that_was_there() {
         let conv = cut_off_conversation(&f);
         let kept = f.stored(&conv);
         let sink = f.retry(&conv, f.context()).unwrap();
-        assert_eq!(sink.ended().await, AiTurnEndReason::Empty);
+        assert_eq!(sink.ended().await, reason);
         f.idle(&conv).await;
         assert_eq!(
             kinds(&sink.events()),
