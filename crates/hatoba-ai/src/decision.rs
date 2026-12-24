@@ -254,7 +254,7 @@ fn system_one_target(base: &Url, model_id: &str) -> (Url, String) {
 
 /// A Workers AI base URL cut after its `/ai/run`, so that one pasted with a model after it
 /// (`…/ai/run/@cf/cloudflare/clef-flash`) runs the provider's model; `None` for other URLs.
-fn workers_ai_run(base: &Url) -> Option<Url> {
+pub(crate) fn workers_ai_run(base: &Url) -> Option<Url> {
     const RUN: &str = "/ai/run";
     let path = base.path();
     let end = path
@@ -374,7 +374,7 @@ fn plain(value: Value) -> Ordered {
     Ordered::Value(value)
 }
 
-/// Only keywords every Chat Completions server accepts (see `mcp::schema`).
+/// Only keywords every Chat Completions server accepts.
 fn answer_schema(questions: &BTreeMap<String, Question>) -> Ordered {
     let mut properties = vec![(
         RESERVED_ID.to_owned(),

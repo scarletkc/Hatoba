@@ -35,12 +35,8 @@ export function noteLabel(t: Tr, note: Note, device = ""): string {
       return t("ai.note.screen", { n: note.lines });
     case "mcp_tools":
       return note.tools === 0 ? t("ai.note.mcpToolsNone") : t("ai.note.mcpTools", { n: note.tools });
-    case "mcp_change": {
-      const names = (list: string[]) => list.join(t("ai.note.mcpChange.separator"));
-      if (note.unavailable.length === 0) return t("ai.note.mcpAvailable", { names: names(note.available) });
-      if (note.available.length === 0) return t("ai.note.mcpUnavailable", { names: names(note.unavailable) });
-      return t("ai.note.mcpChange", { available: names(note.available), unavailable: names(note.unavailable) });
-    }
+    case "skills":
+      return note.count === 0 ? t("ai.note.skillsNone") : t("ai.note.skills", { n: note.count });
   }
 }
 

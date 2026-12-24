@@ -110,6 +110,7 @@ describe("useHostsKeyboard", () => {
       remove: vi.fn(),
       connect: vi.fn(),
       connectAll: vi.fn(),
+      openMenu: vi.fn(),
       ...overrides,
     };
   }

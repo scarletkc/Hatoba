@@ -82,9 +82,9 @@ export default defineMessages({
     "settings.cli.offPath": "~/.local/bin 还不在 PATH 中。重新登录，或在 shell 配置文件中加入它。",
     "settings.cli.taken": "{location} 已存在，且不是 Hatoba 的。移走或重命名后再打开。",
     "settings.cli.missing": "找不到 {path}。重新安装 Hatoba 后再打开。",
-    "settings.cliAccess": "允许其他程序使用已保存的主机",
+    "settings.cliAccess": "允许编程 agent 和脚本使用已保存的主机",
     "settings.cliAccess.hint":
-      "Claude Code、Codex 等编程 agent 和脚本可以用 hatoba exec 在主机上运行命令，用 hatoba cp 复制文件，密码和密钥留在 Hatoba 中。运行 hatoba --help 查看用法。",
+      "Claude Code、Codex 等可以用 hatoba exec 在主机上运行命令，用 hatoba cp 复制文件，密码和密钥留在 Hatoba 中。运行 hatoba --help 查看用法。",
     "settings.cliAccess.skill": "编程 agent 技能",
     "settings.cliAccess.skill.hint": "教 Claude Code、Codex 等编程 agent 使用你保存的主机。用这条命令安装：",
     "settings.cliAccess.skill.outdated": "技能有新版本。",
@@ -92,7 +92,8 @@ export default defineMessages({
     "settings.cliAccess.activity": "最近使用",
     "settings.cliAccess.activity.hint": "共 {n} 条，锁定时清空。",
     "settings.cliAccess.activity.details": "详情",
-    "settings.cliAccess.activity.empty": "其他程序用 hatoba 命令运行的命令和复制的文件会显示在这里，锁定时清空。",
+    "settings.cliAccess.activity.empty":
+      "编程 agent 和脚本用 hatoba 命令运行的命令和复制的文件会显示在这里，锁定时清空。",
     "settings.cliAccess.running": "运行中",
     "settings.cliAccess.exit": "退出码 {status}",
     "settings.cliAccess.copied": "已复制",
@@ -330,9 +331,9 @@ export default defineMessages({
       "~/.local/bin isn’t on your PATH yet. Sign out and back in, or add it to your shell profile.",
     "settings.cli.taken": "{location} already exists and isn’t Hatoba’s. Move or rename it, then turn this on again.",
     "settings.cli.missing": "{path} is missing. Reinstall Hatoba, then turn this on again.",
-    "settings.cliAccess": "Let other programs use saved hosts",
+    "settings.cliAccess": "Let coding agents and scripts use saved hosts",
     "settings.cliAccess.hint":
-      "Coding agents such as Claude Code and Codex, and scripts, can run commands on your hosts with hatoba exec and copy files with hatoba cp. Passwords and keys stay in Hatoba. Run hatoba --help to see how.",
+      "Claude Code and Codex, for example, can run commands on your hosts with hatoba exec and copy files with hatoba cp. Passwords and keys stay in Hatoba. Run hatoba --help to see how.",
     "settings.cliAccess.skill": "Skill for coding agents",
     "settings.cliAccess.skill.hint":
       "Teaches Claude Code, Codex and other coding agents to use your saved hosts. Install it with this command:",
@@ -342,7 +343,7 @@ export default defineMessages({
     "settings.cliAccess.activity.hint": "{n} so far, cleared when Hatoba locks.",
     "settings.cliAccess.activity.details": "Details",
     "settings.cliAccess.activity.empty":
-      "Commands and copies that other programs run through the hatoba command show here until Hatoba locks.",
+      "Commands and copies that coding agents and scripts run through the hatoba command show here until Hatoba locks.",
     "settings.cliAccess.running": "Running",
     "settings.cliAccess.exit": "Exit status {status}",
     "settings.cliAccess.copied": "Copied",
@@ -588,9 +589,9 @@ export default defineMessages({
     "settings.cli.taken":
       "{location} は既に存在し、Hatoba のものではありません。移動するか名前を変えてから、もう一度オンにしてください。",
     "settings.cli.missing": "{path} が見つかりません。Hatoba を再インストールしてから、もう一度オンにしてください。",
-    "settings.cliAccess": "他のプログラムに保存済みのホストを使わせる",
+    "settings.cliAccess": "コーディングエージェントやスクリプトに保存済みのホストを使わせる",
     "settings.cliAccess.hint":
-      "Claude Code や Codex などのコーディングエージェントやスクリプトが、hatoba exec でホストのコマンドを実行し、hatoba cp でファイルをコピーできます。パスワードと鍵は Hatoba から出ません。使い方は hatoba --help で確認できます。",
+      "Claude Code や Codex などが、hatoba exec でホストのコマンドを実行し、hatoba cp でファイルをコピーできます。パスワードと鍵は Hatoba から出ません。使い方は hatoba --help で確認できます。",
     "settings.cliAccess.skill": "コーディングエージェント用スキル",
     "settings.cliAccess.skill.hint":
       "Claude Code や Codex などのコーディングエージェントに、保存済みのホストの使い方を教えます。次のコマンドでインストールします：",
@@ -600,7 +601,7 @@ export default defineMessages({
     "settings.cliAccess.activity.hint": "{n} 件。ロックすると消去されます。",
     "settings.cliAccess.activity.details": "詳細",
     "settings.cliAccess.activity.empty":
-      "他のプログラムが hatoba コマンドで実行したコマンドとコピーしたファイルがここに表示されます。ロックすると消去されます。",
+      "コーディングエージェントやスクリプトが hatoba コマンドで実行したコマンドとコピーしたファイルがここに表示されます。ロックすると消去されます。",
     "settings.cliAccess.running": "実行中",
     "settings.cliAccess.exit": "終了ステータス {status}",
     "settings.cliAccess.copied": "コピー済み",
@@ -843,9 +844,9 @@ export default defineMessages({
     "settings.cli.offPath": "~/.local/bin 還不在 PATH 中。重新登入，或在 shell 設定檔中加入它。",
     "settings.cli.taken": "{location} 已存在，且不是 Hatoba 的。移走或重新命名後再開啟。",
     "settings.cli.missing": "找不到 {path}。重新安裝 Hatoba 後再開啟。",
-    "settings.cliAccess": "允許其他程式使用已儲存的主機",
+    "settings.cliAccess": "允許程式設計 agent 和指令碼使用已儲存的主機",
     "settings.cliAccess.hint":
-      "Claude Code、Codex 等程式設計 agent 和指令碼可以用 hatoba exec 在主機上執行命令，用 hatoba cp 複製檔案，密碼和金鑰留在 Hatoba 中。執行 hatoba --help 檢視用法。",
+      "Claude Code、Codex 等可以用 hatoba exec 在主機上執行命令，用 hatoba cp 複製檔案，密碼和金鑰留在 Hatoba 中。執行 hatoba --help 檢視用法。",
     "settings.cliAccess.skill": "程式設計 agent 技能",
     "settings.cliAccess.skill.hint": "教 Claude Code、Codex 等程式設計 agent 使用你儲存的主機。用這條命令安裝：",
     "settings.cliAccess.skill.outdated": "技能有新版本。",
@@ -853,7 +854,8 @@ export default defineMessages({
     "settings.cliAccess.activity": "最近使用",
     "settings.cliAccess.activity.hint": "共 {n} 筆，鎖定時清空。",
     "settings.cliAccess.activity.details": "詳細資訊",
-    "settings.cliAccess.activity.empty": "其他程式用 hatoba 命令執行的命令和複製的檔案會顯示在這裡，鎖定時清空。",
+    "settings.cliAccess.activity.empty":
+      "程式設計 agent 和指令碼用 hatoba 命令執行的命令和複製的檔案會顯示在這裡，鎖定時清空。",
     "settings.cliAccess.running": "執行中",
     "settings.cliAccess.exit": "結束代碼 {status}",
     "settings.cliAccess.copied": "已複製",

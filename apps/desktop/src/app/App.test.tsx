@@ -19,6 +19,8 @@ const seen = vi.hoisted(() => ({
   vault: "locked" as VaultStatus["state"],
   prefs: {} as Partial<LocalPrefs>,
   failReload: false,
+  edits: [] as unknown[],
+  failEdits: false,
   calls: [] as string[],
 }));
 
@@ -50,6 +52,12 @@ vi.mock("@/ipc/api", async (importActual) => ({
             return seen.syncStatus;
           }
           if (name === "window_floating") return false;
+          if (name === "sftp_edit_list") {
+            if (seen.failEdits) throw new Error("not listed");
+            return seen.edits;
+          }
+          if (name === "sftp_edit_changed") return !seen.calls.includes("sftp_edit_stop");
+          if (name === "sftp_edit_stop") return true;
           return null;
         },
     },
@@ -140,6 +148,7 @@ async function modules() {
   const retry = () => [...host.querySelectorAll("button")].find((b) => b.textContent === t("btn.retry"));
   return {
     act,
+    t,
     boot,
     enterUnlocked,
     workspace,
@@ -173,6 +182,8 @@ beforeEach(() => {
     vault: "locked",
     prefs: {},
     failReload: false,
+    edits: [],
+    failEdits: false,
     calls: [],
   });
 });
@@ -218,6 +229,51 @@ describe("a start that fails after the prefs are read", () => {
     expect(m.useApp.getState().phase).toBe("locked");
     expect(document.documentElement.dataset.density).toBe("compact");
     expect(document.documentElement.dataset.motion).toBe("reduce");
+  });
+});
+
+// The backend stays open until the window answers.
+describe("quitting while a reload left a file in editing", () => {
+  const discardAndQuit = async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    await m.act(async () => seen.listeners["app://quit"]({ conversations: [] }));
+    const discard = () =>
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === m.t("sftp.edit.discard"));
+    const button = await vi.waitUntil(discard);
+    expect(seen.calls).not.toContain("app_quit_confirmed");
+    await m.act(async () => button.click());
+    await vi.waitUntil(() => seen.calls.includes("app_quit_confirmed"));
+    expect(m.part("workspace")).toBeNull();
+  };
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    seen.edits = [{ edit_id: "e1", tab_id: "tab-1", host: "web-01", session: "kept", name: "a", state: "failed" }];
+  });
+
+  it("asks over the lock screen, without the workspace's code", async () => {
+    await discardAndQuit();
+    expect(seen.workspaceImports).toBe(0);
+  });
+
+  it("asks when the workspace's code can't load", async () => {
+    seen.vault = "unlocked";
+    seen.failWarm = Infinity;
+    await discardAndQuit();
+  });
+
+  it("asks after a start that failed", async () => {
+    seen.vault = "unlocked";
+    seen.failWarm = Infinity;
+    seen.failReload = true;
+    await discardAndQuit();
+  });
+
+  it("asks when the files can't be listed", async () => {
+    seen.failEdits = true;
+    await discardAndQuit();
   });
 });
 

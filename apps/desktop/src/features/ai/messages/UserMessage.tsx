@@ -15,7 +15,8 @@ import s from "./Messages.module.css";
  * Copy takes what was typed, without the attachments. The notes Hatoba stored before a message are dividers
  * above it, not part of the bubble; an edit shows them while it is sent, and Rust works them out again for
  * the new message. The conversation's `first` message shows no permission mode divider: its note only tells
- * the model the mode the conversation started in, which is no switch.
+ * the model the mode the conversation started in, which is no switch. Nor does a message show a list that its
+ * context starts with (`startsLists`).
  */
 export const UserMessage = memo(function UserMessage({
   entryId,
@@ -23,6 +24,7 @@ export const UserMessage = memo(function UserMessage({
   at,
   pending,
   first,
+  startsLists,
   onResend,
   onFork,
   untracked,
@@ -32,6 +34,7 @@ export const UserMessage = memo(function UserMessage({
   at: number;
   pending: boolean;
   first: boolean;
+  startsLists: boolean;
   onResend?: (entryId: string, text: string) => Promise<boolean>;
   onFork?: (entryId: string) => void;
   untracked: (entryId: string) => number;
@@ -42,7 +45,11 @@ export const UserMessage = memo(function UserMessage({
   // The memories a conversation starts with are the assistant's context, not a change to show.
   const notes = parts.notes
     .filter(
-      (note) => note.kind !== "terminal_state" && note.kind !== "memory" && !(first && note.kind === "permission_mode"),
+      (note) =>
+        note.kind !== "terminal_state" &&
+        note.kind !== "memory" &&
+        !(first && note.kind === "permission_mode") &&
+        !(startsLists && (note.kind === "mcp_tools" || note.kind === "skills")),
     )
     .map((note, i) => <NoteDivider key={i} note={note} />);
   const screen = parts.notes.find((note) => note.kind === "terminal_state");
@@ -97,7 +104,7 @@ const NOTE_ICONS = {
   file_revert: "arrow-counter-clockwise",
   terminal_state: "terminal-window",
   mcp_tools: "plug",
-  mcp_change: "plug",
+  skills: "book-open-text",
   memory: "brain",
 } as const;
 

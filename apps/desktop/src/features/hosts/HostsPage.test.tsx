@@ -152,6 +152,19 @@ describe("HostsPage selection", () => {
     expect(selected()).toEqual([]);
   });
 
+  it("finds a host by the IPv6 address and port its row shows", async () => {
+    const { hosts } = useVaultData.getState();
+    act(() => useVaultData.setState({ hosts: hosts.map((h, i) => (i === 0 ? { ...h, address: "fe80::1" } : h)) }));
+    const search = document.querySelector<HTMLInputElement>("input")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "[fe80::1]:22");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await until(() => ids().length === 1 || null);
+    expect(ids()).toEqual([hosts[0].id]);
+    expect(row(0).textContent).toContain("[fe80::1]:22");
+  });
+
   it("offers what applies to all of several selected hosts, and the full menu for one", () => {
     const all = ids();
     click(row(0));

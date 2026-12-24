@@ -170,6 +170,9 @@ pub(crate) async fn sync_round_into(
             Err(Error::Locked)
         }
     })?;
+    if !backend.revokes_sessions() {
+        check_remote_keys(vault, backend, cancel).await?;
+    }
     let pulled_changes = pull_all(vault, backend, options, report).await?;
     // Message parts of conversations deleted on either side, so their tombstones go out with
     // this round's push (§13.7). A failure here leaves the parts until a round that pulls
@@ -209,6 +212,29 @@ pub(crate) async fn sync_round_into(
         "sync round finished"
     );
     Ok(())
+}
+
+/// Stops the round as an ended session does when the password or the recovery code changed on
+/// another device. The new metadata is not adopted here: without the password nothing shows that
+/// it wraps this vault's key (§4.4).
+async fn check_remote_keys(
+    vault: &SharedVault,
+    backend: &dyn SyncBackend,
+    cancel: &CancelToken,
+) -> Result<()> {
+    let keys = with_vault(vault, cancel, |v| Ok(Arc::clone(&v.remote_keys)))?;
+    let current = cancel
+        .guard(async {
+            let _keys = keys.lock().await;
+            let remote = backend.fetch_vault().await?;
+            with_vault(vault, cancel, |v| v.has_keys_of(&remote))
+        })
+        .await?;
+    if current {
+        Ok(())
+    } else {
+        Err(Error::Unauthorized)
+    }
 }
 
 async fn pull_all(

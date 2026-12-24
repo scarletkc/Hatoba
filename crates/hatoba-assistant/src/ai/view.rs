@@ -147,6 +147,7 @@ pub fn error_kind(e: &AiError) -> &'static str {
         AiError::UnsupportedContentType(_) => "content_type",
         AiError::SignIn(_) => "sign_in",
         AiError::Outdated(_) => "outdated",
+        AiError::NoModelList => "no_model_list",
         AiError::Cancelled => "cancelled",
     }
 }

@@ -447,11 +447,17 @@ impl Vault {
         })
     }
 
-    /// Used by the remote flow, which must update the server first.
-    pub(crate) fn stage_password_change(&self, current: &str, new: &str) -> Result<PasswordChange> {
-        let (_keys, vault_key) = self.unwrap_with_password(current)?;
+    /// Used by the remote flow, which must update the server first and prove the current password
+    /// with the `auth_key` returned next to the change.
+    pub(crate) fn stage_password_change(
+        &self,
+        current: &str,
+        new: &str,
+    ) -> Result<(PasswordChange, Key32)> {
+        let (keys, vault_key) = self.unwrap_with_password(current)?;
         let (_salt, params) = self.load_kdf()?;
-        Self::derive_password_change(&vault_key, new, &params)
+        let change = Self::derive_password_change(&vault_key, new, &params)?;
+        Ok((change, keys.auth_key))
     }
 
     pub(crate) fn commit_password_change(&mut self, change: &PasswordChange) -> Result<()> {
@@ -465,7 +471,7 @@ impl Vault {
     /// Items are not re-encrypted. Works whether or not the vault is unlocked and does not change
     /// the lock state.
     pub fn change_password(&mut self, current: &str, new: &str) -> Result<PasswordChange> {
-        let change = self.stage_password_change(current, new)?;
+        let (change, _) = self.stage_password_change(current, new)?;
         self.commit_password_change(&change)?;
         Ok(change)
     }
@@ -488,14 +494,17 @@ impl Vault {
         };
         let (_salt, params) = self.load_kdf()?;
         let change = Self::derive_password_change(&vault_key, new_password, &params)?;
-        self.apply_recovered_password(&change, vault_key, &code.recovery_auth())?;
+        self.apply_recovered_password(&change, vault_key, &wrapped, &code.recovery_auth())?;
         Ok(change)
     }
 
+    /// `recovery_vault_key` is the wrapper the code opened, which on the remote can belong to a
+    /// newer code than the one stored here.
     pub(crate) fn apply_recovered_password(
         &mut self,
         change: &PasswordChange,
         vault_key: Key32,
+        recovery_vault_key: &str,
         recovery_auth: &[u8; 32],
     ) -> Result<()> {
         let sealed = seal_recovery_auth(&vault_key, recovery_auth)?;
@@ -503,6 +512,7 @@ impl Vault {
             tx.set_meta(meta::KDF_SALT, &change.kdf_salt_b64)?;
             tx.set_meta(meta::KDF_PARAMS, &change.kdf_params_json)?;
             tx.set_meta(meta::PROTECTED_VAULT_KEY, &change.protected_vault_key_json)?;
+            tx.set_meta(meta::RECOVERY_VAULT_KEY, recovery_vault_key)?;
             tx.set_meta(meta::RECOVERY_AUTH_SEALED, &sealed)?;
             tx.delete_meta(meta::UNLOCK_FAILURES)?;
             tx.delete_meta(meta::UNLOCK_LAST_FAILURE_AT)

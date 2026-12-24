@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 use crate::auth::{self, AuthContext};
 use crate::error::{SshError, SshErrorKind};
-use crate::forward::{self, DynamicForward, ForwardHandle, LocalForward, RemoteForward};
+use crate::forward::{self, DynamicForward, ForwardHandle, LocalForward, RemoteForward, host_port};
 use crate::handler::{Banners, ClientHandler, CloseReason, SessionShared};
 use crate::hostkey::HostKeyVerifier;
 use crate::interactive::KeyboardInteractive;
@@ -268,8 +268,8 @@ async fn connect_hop(
                     .await
                     .map_err(|e| {
                         SshError::from(e).with_context(&format!(
-                            "jump host could not open a tunnel to {}:{}",
-                            spec.host, spec.port
+                            "jump host could not open a tunnel to {}",
+                            host_port(spec.host, spec.port)
                         ))
                     })?;
                 clock.set_phase(Phase::Handshake);
@@ -370,11 +370,10 @@ pub async fn connect(
         let hop = hop.map_err(|e| {
             if total > 1 {
                 e.with_context(&format!(
-                    "hop {}/{} ({}:{})",
+                    "hop {}/{} ({})",
                     i + 1,
                     total,
-                    spec.host,
-                    spec.port
+                    host_port(spec.host, spec.port)
                 ))
             } else {
                 e
@@ -385,7 +384,7 @@ pub async fn connect(
         }
         if i + 1 < total {
             jumps.push(JumpConn {
-                label: format!("{}:{}", spec.host, spec.port),
+                label: host_port(spec.host, spec.port),
                 handle: Arc::new(hop.handle),
                 shared: hop.shared,
             });

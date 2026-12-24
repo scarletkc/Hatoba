@@ -87,7 +87,9 @@ async fn a_tool_call_waits_for_its_result_and_the_next_request_carries_it() {
             "glob",
             "fetch_url",
             "read_skill",
-            "memory"
+            "memory",
+            "search_tools",
+            "call_mcp_tool"
         ]
     );
     assert_eq!(
@@ -275,6 +277,7 @@ async fn stopping_ends_the_wait_of_results_for_earlier_calls() {
         ("call_3", "read_terminal", json!({})),
     ])])
     .await;
+    f.set_builtin_skill(true);
     let (started, sink) = f.send(None, "look around").await;
     let conv = started.conversation.id;
     sink.done_with(AiFinish::ToolCalls).await;
@@ -360,7 +363,13 @@ async fn a_call_left_without_a_result_is_cancelled_before_the_next_request() {
     assert_eq!(requests.len(), 1);
     assert_eq!(
         tool_names(&requests[0]),
-        ["fetch_url", "read_skill", "memory"]
+        [
+            "fetch_url",
+            "read_skill",
+            "memory",
+            "search_tools",
+            "call_mcp_tool"
+        ]
     );
     let system = messages(&requests[0])[0]["content"].as_str().unwrap();
     assert!(system.contains("No terminal is attached"), "{system}");
@@ -464,6 +473,7 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
         answer("All done."),
     ])
     .await;
+    f.set_builtin_skill(true);
     f.add_skill(
         "nginx",
         "Debug nginx",
@@ -490,11 +500,11 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
             "glob",
             "fetch_url",
             "read_skill",
-            "memory"
+            "memory",
+            "search_tools",
+            "call_mcp_tool"
         ]
     );
-    let system = messages(&requests[0])[0]["content"].as_str().unwrap();
-    assert!(system.contains("nginx: Debug nginx"), "{system}");
 
     // No live session, so the command does not run; the edit is still reported.
     let edited = r#"{"command":"ls /"}"#;
@@ -512,7 +522,7 @@ async fn tools_that_run_in_rust_report_failures_as_error_results() {
     );
     let c2 = f.run(&conv, "c2", None, None).await.unwrap();
     assert_eq!(view_content(&c2).1, AiToolStatus::Error);
-    assert!(view_content(&c2).2.contains("There is no MCP tool named"));
+    assert!(view_content(&c2).2.contains("has no MCP tool named"));
     let c3 = f.run(&conv, "c3", None, None).await.unwrap();
     assert_eq!(view_content(&c3).1, AiToolStatus::Error);
     assert!(view_content(&c3).2.contains("No search provider"));
@@ -571,6 +581,7 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
         answer("Done."),
     ])
     .await;
+    f.set_builtin_skill(true);
     let search = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path("/search"))
@@ -620,17 +631,12 @@ async fn without_a_tab_every_tool_but_the_terminal_ones_is_offered_and_runs() {
             "fetch_url",
             "read_skill",
             "memory",
-            "mcp__files__echo",
-            "mcp__files__fail",
-            "mcp__files__notify",
-            "mcp__files__pid",
-            "mcp__files__env"
+            "search_tools",
+            "call_mcp_tool"
         ]
     );
     let system = messages(&requests[0])[0]["content"].as_str().unwrap();
     assert!(system.contains("No terminal is attached"), "{system}");
-    assert!(system.contains("- nginx: Debug nginx"), "{system}");
-    assert!(system.contains("- hatoba: "), "{system}");
     assert!(!system.contains("run_command"), "{system}");
 
     let c1 = f.run(&conv, "c1", None, None).await.unwrap();
@@ -809,7 +815,7 @@ async fn a_provider_that_turns_native_search_away_is_not_asked_again() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
+async fn a_turn_runs_the_calls_of_its_servers_tools() {
     use crate::dto::McpServerState;
     use crate::mcp::tests::{
         http_mock, http_server, missing_server, put_server, set_enabled, stdio_server,
@@ -851,21 +857,10 @@ async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
             "fetch_url",
             "read_skill",
             "memory",
-            "mcp__files__echo",
-            "mcp__files__fail",
-            "mcp__files__notify",
-            "mcp__files__pid",
-            "mcp__files__env",
-            "mcp__web__lookup"
+            "search_tools",
+            "call_mcp_tool"
         ]
     );
-    let echo = requests[0]["tools"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|t| t["function"]["name"] == "mcp__files__echo")
-        .unwrap();
-    assert_eq!(echo["function"]["description"], "Echoes text");
     assert_eq!(
         f.mcp_events.states(&broken),
         [McpServerState::Starting, McpServerState::Failed]
@@ -906,12 +901,11 @@ async fn a_turn_offers_mcp_tools_and_runs_their_calls() {
     assert_eq!(view_content(&c4), ("c4", AiToolStatus::Ok, "notified"));
     let c5 = f.run(&conv, "c5", None, None).await.unwrap();
     assert_eq!(view_content(&c5).1, AiToolStatus::Error);
-    assert!(view_content(&c5).2.contains("There is no MCP tool named"));
+    assert!(view_content(&c5).2.contains("has no MCP tool named"));
 
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     let requests = f.requests().await;
     assert_eq!(requests.len(), 2);
-    assert!(tool_names(&requests[1]).contains(&"mcp__files__added".to_owned()));
     assert_eq!(tool_message(&requests[1], "c1")["content"], "hi");
 
     lock(&f.vault).lock();

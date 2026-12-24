@@ -182,6 +182,22 @@ describe("AiPane", () => {
     expect(stored.find((p) => p.id === second.id)?.base_url).toBe("http://127.0.0.1:8002");
   });
 
+  it("shows no answer to a search test that was still running at Save", async () => {
+    render();
+    const search = await until(() => byLabel<HTMLButtonElement>(t("aiSettings.search.row")));
+    pick(search, t("aiSettings.search.brave"));
+    type(document.querySelector<HTMLInputElement>("#ai-search-key")!, "brave-test");
+    const row = document.querySelector("#ai-search-key")!.closest("section")!;
+    const button = (label: string) => [...row.querySelectorAll("button")].find((b) => b.textContent === label)!;
+    act(() => button(t("aiSettings.test")).click());
+    act(() => button(t("btn.save")).click());
+    await until(() => row.textContent?.includes(t("aiSettings.f.apiKeySaved")));
+    expect(button(t("aiSettings.test")).disabled).toBe(false);
+    // The mock answers a later test after the one started before Save.
+    await act(() => api.search_provider_test({ id: null, kind: "brave", base_url: null, api_key: "brave-test" }));
+    expect(row.textContent).not.toContain(t("aiSettings.search.test.ok"));
+  });
+
   it("offers Auto as the default mode once a judge is chosen", async () => {
     await act(() => api.ai_settings_save({ judge_model: null }));
     render();
@@ -294,5 +310,59 @@ describe("AiPane", () => {
     expect(document.body.textContent).not.toContain(t("aiSettings.judge.test.summary", { n: 26, total: 27 }));
     expect(document.body.textContent).toContain(t("aiSettings.mode.hintNoJudge"));
     expect(test()?.disabled).toBe(true);
+  });
+
+  // Last, since it deletes the sample providers.
+  it("asks for a provider whose models can chat when the only models judge", async () => {
+    await act(async () => {
+      for (const p of await api.ai_providers_list()) await api.ai_provider_delete(p.id);
+    });
+    render();
+    await until(() => byLabel(t("aiSettings.default.row")));
+    const text = () => document.body.textContent ?? "";
+    const count = (hint: string) => text().split(hint).length - 1;
+    expect(count(t("aiSettings.default.empty"))).toBe(2);
+    expect(text()).not.toContain(t("aiSettings.default.noChatModel"));
+
+    await act(() =>
+      api.ai_provider_save({
+        id: null,
+        name: "TypeSafe",
+        protocol: "system_one",
+        base_url: "https://api.typesafe.ai/v1",
+        api_key: "key",
+        auth_header: "x-api-key",
+        models: [
+          {
+            id: "jev-latest",
+            name: "Jev",
+            context_window: null,
+            max_output_tokens: null,
+            efforts: [],
+            adaptive_thinking: null,
+          },
+        ],
+      }),
+    );
+    act(() => useApp.getState().refreshSynced());
+    await until(() => text().includes(t("aiSettings.default.noChatModel")));
+    expect(text()).toContain(t("aiSettings.judge.rowHint"));
+    expect(text()).not.toContain(t("aiSettings.default.empty"));
+
+    // This one can chat, so what it lacks is a model.
+    await act(() =>
+      api.ai_provider_save({
+        id: null,
+        name: "OpenAI",
+        protocol: "responses",
+        base_url: "https://api.openai.com/v1",
+        api_key: "key",
+        auth_header: "x-api-key",
+        models: [],
+      }),
+    );
+    act(() => useApp.getState().refreshSynced());
+    await until(() => text().includes(t("aiSettings.default.empty")));
+    expect(text()).not.toContain(t("aiSettings.default.noChatModel"));
   });
 });

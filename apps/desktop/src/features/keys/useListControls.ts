@@ -1,13 +1,14 @@
 import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
-import { useMenu, type MenuEntry } from "@hatoba/ui";
+import { useMenu, type MenuAnchor, type MenuEntry } from "@hatoba/ui";
 import { useApp } from "@/app/store";
+import { openItemMenuByKey } from "@/lib/itemMenuKey";
 import { isMac } from "@/lib/platform";
 
 /**
- * Selection, keys and the right-click menu of a page list, as the hosts list has them: the focus
- * stays on the list, Up and Down move the selection, also from the search box, Delete removes, and
- * typing in the list starts a search. `selectsFirst` is for a page that shows the selected item beside
- * the list.
+ * Selection, keys and the item menu of a page list, as the hosts list has them: the focus
+ * stays on the list, Up and Down move the selection, also from the search box, Shift+F10 and the
+ * Menu key open the selected item's menu, Delete removes, and typing in the list starts a search.
+ * `selectsFirst` is for a page that shows the selected item beside the list.
  */
 export function useListControls<T>(
   visible: readonly T[],
@@ -34,10 +35,17 @@ export function useListControls<T>(
     );
   };
 
+  const openMenu = (id: string, at: MenuAnchor) => {
+    setSelectedId(id);
+    setMenuId(id);
+    menu.openAt(at);
+  };
+
   const handleKeys = (onDelete: (item: T) => void) => (e: KeyboardEvent) => {
     const inSearch = e.target === searchRef.current;
     const onList = e.target === listRef.current;
     if (!inSearch && !onList) return;
+    if (openItemMenuByKey(e, listRef.current, selected && idOf(selected), openMenu)) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       move(e.key === "ArrowDown" ? 1 : -1);
@@ -52,7 +60,7 @@ export function useListControls<T>(
 
   return {
     selected,
-    /** The props of the right-click menu while it is open, with `entries` for its row. */
+    /** The props of the item menu while it is open, with `entries` for its row. */
     rowMenu: (entries: (item: T) => MenuEntry[]) =>
       menu.anchor && menuItem ? { anchor: menu.anchor, onClose: menu.close, entries: entries(menuItem) } : null,
     searchRef,
@@ -80,9 +88,7 @@ export function useListControls<T>(
       onClick: () => setSelectedId(idOf(item)),
       onContextMenu: (e: MouseEvent) => {
         e.preventDefault();
-        setSelectedId(idOf(item));
-        setMenuId(idOf(item));
-        menu.openAt({ x: e.clientX, y: e.clientY });
+        openMenu(idOf(item), { x: e.clientX, y: e.clientY });
       },
     }),
   };

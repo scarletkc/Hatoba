@@ -1,6 +1,7 @@
 import type { MessageKey, Params } from "@/i18n";
 import { toAppError } from "@/ipc/api";
 import type { AppError } from "@/ipc/types";
+import { bracketHost } from "@/lib/address";
 
 type T = (key: MessageKey, params?: Params) => string;
 type Context = { host?: string; port?: number; timeoutSec?: number; biometric?: string };
@@ -46,5 +47,8 @@ export function sshErrorMessage(
   ctx: { host?: string; port?: number; timeoutSec?: number } = {},
 ): string {
   const kind = err.ssh_kind ?? "other";
-  return t(`ssh.err.${kind}` as MessageKey, { host: ctx.host ?? "", port: ctx.port ?? 22, s: ctx.timeoutSec ?? 15 });
+  const address = ctx.host ?? "";
+  // The other messages that name the host have the port after it.
+  const host = kind === "dns" || kind === "unreachable" ? address : bracketHost(address);
+  return t(`ssh.err.${kind}` as MessageKey, { host, port: ctx.port ?? 22, s: ctx.timeoutSec ?? 15 });
 }

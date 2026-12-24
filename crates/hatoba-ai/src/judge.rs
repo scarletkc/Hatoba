@@ -723,7 +723,9 @@ impl JudgeFailure {
             | AiError::Config(_)
             | AiError::SignIn(_)
             | AiError::Outdated(_) => Self::Refused,
-            AiError::Protocol(_) | AiError::UnsupportedContentType(_) => Self::Malformed,
+            AiError::Protocol(_) | AiError::UnsupportedContentType(_) | AiError::NoModelList => {
+                Self::Malformed
+            }
         }
     }
 }

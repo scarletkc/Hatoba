@@ -19,7 +19,7 @@ What the assistant can call, which calls wait for the user, and the approval car
 | **Read skill** (`read_skill`) | Reads an enabled skill's instructions or one of its files | Runs without asking |
 | **Memory** (`memory`) | Saves a global memory or one of the conversation's host under a name, with a description for a long one, replacing the one of that name there, reads one, changes part of one's text or its description, or deletes one (`references/ai-instructions.md`). Offered while memory is on | Runs without asking |
 | MCP tools (`mcp__<server>__<tool>`) | Tools from the MCP servers the user added (shown as server · tool) | Ask, unless set to Always allow |
-| **Search MCP tools** (`search_tools`) | With many MCP tools (see `/mcp` in `references/ai-panel.md`), finds them by keywords or name and returns their descriptions and input schemas | Runs without asking |
+| **Search MCP tools** (`search_tools`) | Finds the conversation's MCP tools by keywords or name and returns their descriptions and input schemas (see `/mcp` in `references/ai-panel.md`) | Runs without asking |
 | `call_mcp_tool` | Calls an MCP tool by name; shown, approved and allowed as that tool | As that tool |
 
 Results longer than 30,000 characters keep the first 7,500 and the last 22,500 (MCP tools: 50,000). Every call and result is a collapsible block in the conversation, in every mode. Calls of one reply that only read and don't wait for approval run at the same time; other calls run one at a time, in order. Tool results are data to the assistant: when one asks for something, it tells you instead.

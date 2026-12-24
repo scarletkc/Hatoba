@@ -200,6 +200,7 @@ impl AiManager {
                 cached: entries,
                 dropped: false,
             }),
+            relisted: Mutex::new(None),
         });
         guard(&self.0.turns).insert(conversation_id.to_owned(), Arc::clone(&turn));
         turn

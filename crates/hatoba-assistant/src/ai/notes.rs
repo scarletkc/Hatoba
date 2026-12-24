@@ -2,107 +2,98 @@ use std::borrow::Borrow;
 use std::sync::Arc;
 
 use hatoba_ai::entry::{AiEntry, EntryBody};
-use hatoba_ai::mcp::{change, deferred};
+use hatoba_ai::mcp::{MCP_PREFIX, deferred};
 use hatoba_ai::tools::{self, PermissionMode};
 use hatoba_core::model::{AiConversation, Item};
 use hatoba_core::{SnapshotState, Vault};
 
 use super::blocks::{
     FILE_REVERT, HOST_CHANGE, INTERRUPTED, MCP_CHANGE, MCP_TOOLS, MEMORY, MODEL_CHANGE,
-    PERMISSION_MODE, SHELL_CHANGE, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text, has_note,
-    leading_block, leading_blocks, note_attr, note_block,
+    PERMISSION_MODE, SHELL_CHANGE, SKILLS, TERMINAL_CHANGE, TERMINAL_STATE, attribute_text,
+    has_note, leading_block, leading_blocks, note_attr, note_block,
 };
-use super::compact::estimate_tokens;
 use super::entries::Entries;
 use super::places::{
     conversation_memory_place, conversation_place_name, memory_place, moved_from, moves_to,
     place_name, tab_local, tab_shell, tab_target,
 };
-use super::request::{builtin_tools, resolve_model};
+use super::request::resolve_model;
+use super::skills::skill_commands;
 use super::{files, memory};
 use crate::dto::AiTurnContext;
 use crate::mcp::Offer;
 
-/// Deferred from the first message that listed the MCP tools in an `mcp_tools` note.
-/// `entries` is every entry of the conversation, so a compaction leaves the choice as it
-/// was.
-pub(super) fn mcp_deferred(entries: &[Arc<AiEntry>]) -> bool {
-    entries.iter().any(|e| match &e.body {
-        EntryBody::User { text, .. } => has_note(text, MCP_TOOLS),
-        _ => false,
-    })
+/// The lists of what the model can use that `entries`, the entries of the context, do not show:
+/// [`mcp_note`] and [`skills_note`], which a message has after the other notes.
+pub(super) fn list_notes(
+    v: &Vault,
+    context: &AiTurnContext,
+    entries: &[Arc<AiEntry>],
+    offer: &Offer,
+) -> String {
+    mcp_note(v, context, entries, offer) + &skills_note(v, entries)
 }
 
-/// None while the MCP tools are offered directly, which they stay until their definitions
-/// come to a tenth of the model's context window or the requests would offer more than 128
-/// tools, built-in ones included; then the list of those tools, unless the newest note in the
-/// context (`entries` from `from` on) lists them already. No note in the context counts as
-/// an empty list, so an empty list after a compaction is not noted.
+/// The list of the enabled skills, unless `entries`, the entries of the context, show it already.
+pub(super) fn skills_note(v: &Vault, entries: &[Arc<AiEntry>]) -> String {
+    let skills = skill_commands(v);
+    let listed = skills
+        .iter()
+        .map(|s| (s.name.as_str(), s.description.as_str()));
+    unless_shown(
+        entries,
+        SKILLS,
+        tools::skills_block(listed),
+        Some(&tools::skills_block([])),
+    )
+}
+
+/// The list of the MCP tools, unless `entries`, the entries of the context, show it already.
+/// Entries that Hatoba 0.7.3 to 0.9.2 stored can show MCP tools without a list, so then even an
+/// empty one says something new.
 pub(super) fn mcp_note(
     v: &Vault,
     context: &AiTurnContext,
     entries: &[Arc<AiEntry>],
-    from: usize,
     offer: &Offer,
 ) -> String {
-    let Ok((provider, model)) = resolve_model(v, &context.provider_id, &context.model_id) else {
+    let Ok((_, model)) = resolve_model(v, &context.provider_id, &context.model_id) else {
         return String::new();
     };
-    let is_deferred = mcp_deferred(entries) || {
-        let defs = offer.tool_defs(provider.protocol);
-        !defs.is_empty()
-            && deferred::defer_due(
-                estimate_tokens(&serde_json::to_string(&defs).unwrap_or_default()),
-                model.context_window,
-                builtin_tools(v, context).len() + defs.len(),
-            )
-    };
-    if !is_deferred {
-        return String::new();
-    }
-    let note = deferred::list_block(&offer.listed(), deferred::list_budget(model.context_window));
-    let seen = entries[from.min(entries.len())..]
+    let budget = deferred::list_budget(model.context_window);
+    let none = deferred::list_block(&[], budget);
+    unless_shown(
+        entries,
+        MCP_TOOLS,
+        deferred::list_block(&offer.listed(), budget),
+        (!shows_direct_tools(entries)).then_some(&none),
+    )
+}
+
+fn shows_direct_tools(entries: &[Arc<AiEntry>]) -> bool {
+    entries.iter().any(|e| match &e.body {
+        EntryBody::User { text, .. } => has_note(text, MCP_CHANGE),
+        EntryBody::Assistant(a) => a.tool_calls.iter().any(|c| c.name.starts_with(MCP_PREFIX)),
+        EntryBody::Tool { .. } | EntryBody::Summary { .. } => false,
+    })
+}
+
+/// The newest note of a kind is the one that counts. No note counts as `none`, the note of an
+/// empty list, so a conversation that never had anything to list is told nothing.
+fn unless_shown(entries: &[Arc<AiEntry>], tag: &str, note: String, none: Option<&str>) -> String {
+    let shown = entries
         .iter()
         .rev()
         .find_map(|e| match &e.body {
-            EntryBody::User { text, .. } => note_block(text, MCP_TOOLS),
-            _ => None,
+            EntryBody::User { text, .. } | EntryBody::Summary { text } => note_block(text, tag),
+            EntryBody::Assistant(_) | EntryBody::Tool { .. } => None,
         })
-        .map_or_else(|| deferred::list_block(&[], u64::MAX), str::to_owned);
-    if note.trim_end() == seen.trim_end() {
+        .or(none);
+    if shown.is_some_and(|shown| shown.trim_end() == note.trim_end()) {
         String::new()
     } else {
         note
     }
-}
-
-/// None before a conversation's first reply, once its MCP tools are deferred, where the
-/// `mcp_tools` note says what changed, and for the message that defers them, whose
-/// `mcp_tools` note is `listed`. `entries` is every entry before the message.
-pub(super) fn mcp_change_note(entries: &[Arc<AiEntry>], offer: &Offer, listed: &str) -> String {
-    if !listed.is_empty() || mcp_deferred(entries) {
-        return String::new();
-    }
-    mcp_servers_before(entries).map_or_else(String::new, |before| {
-        change::block(&before, &offer.server_names())
-    })
-}
-
-/// None before the first reply, and when that reply is from before replies recorded them. A
-/// summary leaves them as they were, as it leaves the terminal tools.
-fn mcp_servers_before(entries: &[Arc<AiEntry>]) -> Option<Vec<String>> {
-    let mut notes = Vec::new();
-    for entry in entries.iter().rev() {
-        match &entry.body {
-            EntryBody::Assistant(a) => {
-                let before = a.mcp_servers.as_ref()?;
-                return Some(change::servers_after(before, notes.into_iter().rev()));
-            }
-            EntryBody::User { text, .. } => notes.extend(note_block(text, MCP_CHANGE)),
-            EntryBody::Tool { .. } | EntryBody::Summary { .. } => {}
-        }
-    }
-    None
 }
 
 /// [`notes_before`] decides so already, but a compaction before the message changes what the

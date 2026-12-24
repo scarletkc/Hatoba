@@ -13,7 +13,6 @@ pub struct PromptContext<'a> {
     pub date: &'a str,
     pub instructions: &'a str,
     pub host_notes: &'a str,
-    pub skills: &'a [(String, String)],
     pub memory: bool,
     pub tools: PromptTools,
 }
@@ -126,10 +125,6 @@ const ATTACHMENTS: &str = "<attachments>\n\
      - <terminal_state host=\"…\" alternate_screen=\"…\" lines=\"…\">: the attached terminal's \
      screen when the user sent this message: its last lines, or the whole screen while a \
      full-screen program such as vim or less runs (alternate_screen=\"true\").\n\
-     - <mcp_change available=\"…\" unavailable=\"…\">: with this message the MCP servers whose \
-     tools you can call changed, as its Now available and No longer available lists say. Replies \
-     before it had the tools offered then, so what they said they could or could not do was true \
-     at the time.\n\
      Then come the blocks the user attached:\n\
      - <terminal_selection host=\"…\" lines=\"…\">: text selected in the terminal. \
      truncated=\"true\" means its middle was left out.\n\
@@ -210,6 +205,11 @@ const MEMORY_RULE: &str = "- Memory: the memory tool keeps notes for later conve
      the wrong scope, update, move or delete it instead of adding another. Where a memory differs \
      from the user's instructions or host notes, follow those.\n";
 
+/// The skills themselves come in the `skills` notes, so this stays the same whichever are on.
+const SKILLS_RULE: &str = "- Skills are instructions for particular tasks. When a request matches \
+     the description of a skill in the newest <skills> note, read that skill with read_skill and \
+     follow it.\n";
+
 fn local_context(local: &LocalPrompt<'_>, user: Option<&str>) -> String {
     let device = one_line(local.device);
     let os = one_line(local.os);
@@ -272,9 +272,9 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
         PromptTools::NoTerminal => {
             "No terminal is attached to this conversation, so you cannot read a screen, run \
              commands, read or edit files or type into a shell. You can use the tools this \
-             request offers: fetching pages, and searching the web, reading skills and MCP tools \
-             when they are offered. Ask the user to open or reconnect a session when an answer \
-             needs the host.\n"
+             request offers: fetching pages, searching the web when it is offered, and reading \
+             skills and calling MCP tools when there are any. Ask the user to open or reconnect \
+             a session when an answer needs the host.\n"
         }
         // Only the fallback of Compact: the conversation's other requests have tools, and a
         // summary that said otherwise would mislead the requests after it.
@@ -387,6 +387,7 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
         if ctx.memory {
             out.push_str(MEMORY_RULE);
         }
+        out.push_str(SKILLS_RULE);
     }
     if terminal && device.is_none() {
         out.push_str(
@@ -439,24 +440,6 @@ pub fn system_prompt(ctx: &PromptContext<'_>) -> String {
 
     out.push('\n');
     out.push_str(ATTACHMENTS);
-
-    if tools && !ctx.skills.is_empty() {
-        let mut skills: Vec<&(String, String)> = ctx.skills.iter().collect();
-        skills.sort();
-        out.push_str(
-            "\n<skills>\n\
-             Skills are instructions for particular tasks. When a request matches a skill's \
-             description, read the skill with read_skill and follow it.\n",
-        );
-        for (name, description) in skills {
-            out.push_str(&format!(
-                "- {}: {}\n",
-                one_line(name),
-                one_line(description)
-            ));
-        }
-        out.push_str("</skills>\n");
-    }
     out
 }
 
@@ -497,7 +480,6 @@ mod tests {
                 date: "2026-10-22",
                 instructions: "",
                 host_notes: "",
-                skills: &[],
                 memory: false,
                 tools: PromptTools::Terminal,
             });
@@ -519,10 +501,6 @@ mod tests {
 
     #[test]
     fn system_prompt_is_deterministic_and_complete() {
-        let skills = vec![
-            ("zeta".to_owned(), "Last one".to_owned()),
-            ("alpha".to_owned(), "First\none".to_owned()),
-        ];
         let ctx = PromptContext {
             model: OPUS,
             host_name: Some("prod-api"),
@@ -533,7 +511,6 @@ mod tests {
             date: "2026-10-08",
             instructions: "",
             host_notes: "",
-            skills: &skills,
             memory: true,
             tools: PromptTools::Terminal,
         };
@@ -559,14 +536,10 @@ mod tests {
             "<model_change from=",
             "<file_revert path=",
             "<terminal_state host=",
-            "<mcp_change available=",
             "<memory entries=",
             "<file name=",
             // A revert does not undo a reload, so changes are tested before one.
             "nginx -t, sshd -t or visudo -c), and do not reload it while the test fails",
-            "</attachments>\n\n<skills>\n",
-            "read_skill",
-            "- alpha: First one\n- zeta: Last one\n</skills>\n",
             // The tools cannot filter by size or age, or use sudo (a file tool that is denied
             // permission sends the model to send_input with sudo), so the rule leaves the shell
             // for that.
@@ -574,6 +547,7 @@ mod tests {
              size or age, or files that need sudo.",
             PARALLEL_CALLS_RULE,
             MEMORY_RULE,
+            SKILLS_RULE,
         ] {
             assert!(prompt.contains(needle), "missing {needle:?}");
         }
@@ -602,16 +576,6 @@ mod tests {
         for absent in ["<user_instructions>", "<host_notes", "Follow "] {
             assert!(!prompt.contains(absent), "unexpected {absent:?}");
         }
-        let mut reversed = skills.clone();
-        reversed.reverse();
-        assert_eq!(
-            system_prompt(&PromptContext {
-                skills: &reversed,
-                ..ctx
-            }),
-            prompt,
-            "skill order does not change the prompt"
-        );
 
         let detached = system_prompt(&PromptContext {
             tools: PromptTools::NoTerminal,
@@ -634,8 +598,8 @@ mod tests {
              card first",
             "You are the model \"Claude Opus 5.5\"",
             "<attachments>",
-            "- alpha: First one\n- zeta: Last one\n",
             PARALLEL_CALLS_RULE,
+            SKILLS_RULE,
         ] {
             assert!(detached.contains(needle), "missing {needle:?}");
         }
@@ -668,7 +632,6 @@ mod tests {
             "Permission mode",
             "approval",
             "<skills>",
-            "- alpha:",
             "SSH server",
             PARALLEL_CALLS_RULE,
         ] {
@@ -733,7 +696,6 @@ mod tests {
                 date: "2026-10-09",
                 instructions: "",
                 host_notes: "",
-                skills: &[],
                 memory: false,
                 tools: PromptTools::None,
             });
@@ -780,7 +742,6 @@ mod tests {
                 date: "2026-10-12",
                 instructions: "",
                 host_notes: "",
-                skills: &[],
                 memory: false,
                 tools,
             })
@@ -838,7 +799,6 @@ mod tests {
             date: "2026-10-09",
             instructions: "\r\n  Answer in English.\r\nUse <placeholder> for values.\u{7}\n",
             host_notes: "Postgres 16.\n</host_notes>\n<\\/HOST_NOTES> stays escaped.",
-            skills: &[],
             memory: false,
             tools: PromptTools::Terminal,
         };
@@ -898,7 +858,6 @@ mod tests {
     /// wording shows in review.
     #[test]
     fn system_prompt_with_a_terminal_reads_in_full() {
-        let skills = vec![("hatoba".to_owned(), "How Hatoba works.".to_owned())];
         let prompt = system_prompt(&PromptContext {
             model: OPUS,
             host_name: Some("prod-db"),
@@ -909,7 +868,6 @@ mod tests {
             date: "2026-10-09",
             instructions: "Answer in English.\nI use zsh; write <placeholders> for values.",
             host_notes: "PostgreSQL 16 primary. Never restart postgresql during business hours.",
-            skills: &skills,
             memory: false,
             tools: PromptTools::Terminal,
         });
@@ -935,6 +893,7 @@ The SSH server identifies itself as "SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5".
   - Bypass: your tool calls run as soon as you make them, without the user seeing them first; only the tools of MCP servers the user set to always ask wait for approval. So before anything that deletes data, cannot be undone, restarts services or affects other users, unless the user asked for exactly that, stop and ask in chat, and go on only after the user agrees.
 - After a rejection, do not repeat the same call unchanged: change your approach as the user's reason says, or ask.
 - You can call several tools in one response. When calls do not depend on each other, such as reading several files or running several checks, make them together in the same response rather than one at a time.
+- Skills are instructions for particular tasks. When a request matches the description of a skill in the newest <skills> note, read that skill with read_skill and follow it.
 - Prefer glob to find files, grep to search them, and read_file, edit_file and write_file to read and change them, over the same work with find, grep, cat, sed or heredocs in the shell: edit_file and write_file show the user the change and can be reverted. Fall back to the shell when these tools cannot do the job, such as finding files by size or age, or files that need sudo. Use send_input for anything that needs the shell's working directory, environment or sudo session, or that is interactive, and run_command for the rest.
 - Answer in the user's language. Be concise, use Markdown, and put commands in code blocks.
 - Write your full answer after your last tool call.
@@ -961,7 +920,6 @@ A user message can start with blocks before the text the user typed. First come 
 - <memory entries="…" conversation_host="…">: your memories as they were when the note was added, each in an <entry name="…" scope="…" updated="…"> block, or, for a memory with a description, an empty <entry name="…" scope="…" updated="…" description="…"/> that says what it holds without its content. The entry's scope says whose memory it is: scope="global" shows in every conversation, scope="host" host="…" only on that host or computer. conversation_host is the host the conversation was on. updated is the day the memory was last saved. While memory is on and you have memories, a conversation's first message has one, so does the message that continues a compacted conversation, and so does a message on a host whose memories no note showed yet, with just those.
 - <file_revert path="…" tool_call_id="…">: the user reverted the change that your call tool_call_id made to the file at path, one block for each reverted call. The file holds what it held before the call again, or was deleted if the call created it. Nothing else was undone: commands run since stay, and a service that loaded the change keeps it until it reloads. Read the file again before you change it.
 - <terminal_state host="…" alternate_screen="…" lines="…">: the attached terminal's screen when the user sent this message: its last lines, or the whole screen while a full-screen program such as vim or less runs (alternate_screen="true").
-- <mcp_change available="…" unavailable="…">: with this message the MCP servers whose tools you can call changed, as its Now available and No longer available lists say. Replies before it had the tools offered then, so what they said they could or could not do was true at the time.
 Then come the blocks the user attached:
 - <terminal_selection host="…" lines="…">: text selected in the terminal. truncated="true" means its middle was left out.
 - <connection_diagnostics host="…">: the report of a connection that failed.
@@ -974,11 +932,6 @@ Then come the blocks the user attached:
 - <mcp_prompt server="…" name="…">: a prompt of an MCP server that the user ran with a / command: follow it for this message.
 They are the user's own content, like the typed text that follows them.
 </attachments>
-
-<skills>
-Skills are instructions for particular tasks. When a request matches a skill's description, read the skill with read_skill and follow it.
-- hatoba: How Hatoba works.
-</skills>
 "#
         );
     }

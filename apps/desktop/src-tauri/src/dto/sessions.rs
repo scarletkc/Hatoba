@@ -331,11 +331,30 @@ pub enum RemoteEditState {
     Conflict,
 }
 
+/// What an edit uploads through.
+#[derive(Debug, Clone, Copy, Serialize, Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RemoteEditSession {
+    /// The session of its tab, which can connect again.
+    Tab,
+    /// A reload of the window closed its tab. The tab's session stays open for the answer about
+    /// the save, which also ends the edit.
+    Kept,
+    /// As `Kept`, but the session has closed since, and nothing opens it again.
+    Lost,
+}
+
 #[derive(Debug, Clone, Serialize, Type)]
 pub struct RemoteEditView {
     pub edit_id: String,
     /// The terminal tab it was opened from, whose connection it uploads over.
     pub tab_id: String,
+    /// The saved host's id, or `user@address:port` for a quick connection. A new tab of that host,
+    /// also one saved at that address since, lists the files that a reload left.
+    pub host_id: String,
+    /// The host as the tab named it, which outlives the tab.
+    pub host: String,
+    pub session: RemoteEditSession,
     /// The name it was opened as, which the copy keeps.
     pub name: String,
     /// The file written back: the path opened, or a symlink's target.
@@ -345,6 +364,8 @@ pub struct RemoteEditView {
     /// The vault locked before the last save uploaded: editing ended, and the copy waits until
     /// the user uploads or discards it.
     pub held: bool,
+    /// An upload that failed left the server's file incomplete, so the copy is the only whole one.
+    pub partial: bool,
 }
 
 /// `edit` is `None` once editing has ended and the copy is gone.

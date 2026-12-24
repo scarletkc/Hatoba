@@ -505,6 +505,70 @@ async fn downloads_are_capped_and_charsets_decoded() {
     assert_eq!(meta.content, "naïve");
 }
 
+/// The paused clock runs out while the page converts, however short that takes.
+#[tokio::test(start_paused = true)]
+async fn html_that_takes_too_long_to_convert_falls_back_to_text() {
+    let html = "<p>One <b>bold</b> word</p>".repeat(20_000);
+    let url = Url::parse("https://example.test/").unwrap();
+    let converted = html_to_markdown(html.clone(), url, true).await;
+    assert_eq!(converted.markdown, document_text(&html));
+    assert!(converted.markdown.starts_with("One bold word\n"));
+    assert_eq!(converted.part, PagePart::Whole);
+}
+
+/// Every paragraph reopens each `<b>` before it, which makes a million of them.
+#[test]
+fn html_that_multiplies_when_parsed_falls_back_to_text() {
+    let html: String = (0..1_500).map(|i| format!("<p><b id={i}>x")).collect();
+    let url = Url::parse("https://example.test/").unwrap();
+    let converted = convert_html(&html, &url, true);
+    assert_eq!(converted.markdown, document_text(&html));
+    assert_eq!(converted.part, PagePart::Whole);
+}
+
+#[test]
+fn html_with_many_lines_in_hundreds_of_lists_or_quotes_falls_back_to_text() {
+    let url = Url::parse("https://example.test/").unwrap();
+    for html in [
+        format!("{}{}", "<ul><li>".repeat(300), "a<br>".repeat(1_000)),
+        format!("{}<pre>{}", "<blockquote>".repeat(600), "a\n".repeat(2_000)),
+    ] {
+        assert_eq!(
+            convert_html(&html, &url, true).markdown,
+            document_text(&html)
+        );
+    }
+}
+
+#[test]
+fn nested_lists_and_quotes_become_markdown() {
+    let html = "<ul><li>one<ul><li>two<blockquote>said<blockquote>before</blockquote>\
+                </blockquote></li></ul></li></ul>";
+    let url = Url::parse("https://example.test/").unwrap();
+    assert_eq!(
+        convert_html(html, &url, true).markdown,
+        "*   one\n    *   two\n\n        > said\n        >\n        > > before"
+    );
+
+    let comment = "<li><div><b><a href='/u/1'>Name</a></b></div>\n<div><p>A comment of ordinary \
+                   length, with a sentence or two.</p></div>\n<ul>";
+    let thread = format!("{}{}", comment.repeat(10), "</ul></li>".repeat(10));
+    let page = format!(
+        "<ul>{}</ul>",
+        thread.repeat(MAX_DOWNLOAD_BYTES / thread.len())
+    );
+    assert!(dom_size(&parse_html(&page).unwrap()).is_convertible());
+}
+
+#[test]
+fn a_page_at_the_download_limit_becomes_markdown() {
+    let paragraph = "<p>One <b>bold</b> word</p>";
+    let html = paragraph.repeat(MAX_DOWNLOAD_BYTES / paragraph.len());
+    let url = Url::parse("https://example.test/").unwrap();
+    let converted = convert_html(&html, &url, false);
+    assert!(converted.markdown.starts_with("One **bold** word\n\nOne"));
+}
+
 #[tokio::test]
 async fn deeply_nested_html_falls_back_to_text() {
     let server = MockServer::start().await;
@@ -607,8 +671,9 @@ fn content_types_and_charsets_parse() {
 
 #[test]
 fn dom_size_is_measured_without_recursion() {
-    let tree = parse_html("<html><body><div><p>x</p></div></body></html>");
-    assert_eq!(dom_size(&tree), (6, 5));
+    let tree = parse_html("<html><body><div><p>x</p></div></body></html>").unwrap();
+    let size = dom_size(&tree);
+    assert_eq!((size.depth, size.elements), (6, 5));
 }
 
 #[test]
@@ -842,6 +907,99 @@ fn links_resolve_against_the_base_element() {
     assert_eq!(converted.title, None);
 }
 
+#[test]
+fn tables_become_markdown() {
+    let html = "<table><caption>Ports</caption>\
+                <thead><tr><th>Service</th><th>Port</th><th>Note</th></tr></thead>\
+                <tr><td>ssh</td><td>22</td><td>a|b<br>two</td></tr>\
+                <tr><td>http</td><td>80</td></tr>\
+                <tr><td colspan=2>other</td><td><table><tr><th>in</th></tr></table></td></tr>\
+                </table><table><tr><td>no</td><td>header</td></tr></table>";
+    let url = Url::parse("https://example.test/").unwrap();
+    assert_eq!(
+        convert_html(html, &url, true).markdown,
+        "Ports\n\n| Service | Port | Note |\n| --- | --- | --- |\n| ssh | 22 | a\\|b   two |\n\
+         | http | 80 |\n| other |  | in |\n\nno\n\nheader"
+    );
+}
+
+#[test]
+fn a_table_that_names_its_rows_keeps_every_cell() {
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = |html: &str| convert_html(html, &url, true).markdown;
+    assert_eq!(
+        markdown("<table><tr><th>Port<td>22<tr><th>User<td>root</table>"),
+        "|  |  |\n| --- | --- |\n| Port | 22 |\n| User | root |"
+    );
+    assert_eq!(
+        markdown("<table><tr><td><th>Mon<th>Tue<tr><th>Open<td>9<td>10</table>"),
+        "|  | Mon | Tue |\n| --- | --- | --- |\n| Open | 9 | 10 |"
+    );
+    assert_eq!(
+        markdown(
+            "<table><thead><tr><th>Memory<th>Disk<tr><th>GB<th>TB</thead><tr><td>16<td>2</table>"
+        ),
+        "| Memory | Disk |\n| --- | --- |\n| GB | TB |\n| 16 | 2 |"
+    );
+}
+
+#[test]
+fn the_cells_next_to_merged_ones_keep_their_columns() {
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = |html: &str| convert_html(html, &url, true).markdown;
+    assert_eq!(
+        markdown(
+            "<table><thead><tr><th rowspan=2>OS<th colspan=2>Port<th rowspan=2>Note\
+             <tr><th>in<th>out</thead>\
+             <tr><td rowspan=2>Linux<td>22<td>80<td rowspan=2>both\
+             <tr><td>2222<td>8080<tr><td>macOS<td>22<td>443<td>new</table>"
+        ),
+        "| OS | Port |  | Note |\n| --- | --- | --- | --- |\n|  | in | out |\n\
+         | Linux | 22 | 80 | both |\n|  | 2222 | 8080 |\n| macOS | 22 | 443 | new |"
+    );
+    assert_eq!(
+        markdown("<table><tr><th>a<th>b<tr><td rowspan=0>1<td>2<tr><td>3<tr><td>4</table>"),
+        "| a | b |\n| --- | --- |\n| 1 | 2 |\n|  | 3 |\n|  | 4 |"
+    );
+}
+
+#[test]
+fn merged_cells_do_not_multiply() {
+    let wide = "<td rowspan=0 colspan=99999>x".repeat(1_000);
+    let html = format!("<table><tr><th>a<tr>{wide}{}", "<tr><td>y".repeat(5_000));
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = convert_html(&html, &url, true).markdown;
+    assert!(markdown.contains("| y |"));
+    assert!(markdown.len() < 2_000_000, "{}", markdown.len());
+}
+
+#[test]
+fn a_long_cell_does_not_widen_every_row() {
+    let html = format!(
+        "<table><tr><th>{}{}",
+        "w".repeat(20_000),
+        "<tr><td>y".repeat(2_000)
+    );
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = convert_html(&html, &url, true).markdown;
+    assert!(markdown.starts_with("| www"));
+    assert!(markdown.len() < html.len());
+}
+
+#[test]
+fn links_stay_relative_once_a_long_base_has_made_them_too_long() {
+    let base = format!("https://example.test/{}/", "b".repeat(32_000));
+    let html = format!(
+        "<html><head><base href='{base}'></head><body>{}",
+        "<a href=x>y</a> ".repeat(2_000)
+    );
+    let url = Url::parse("https://example.test/").unwrap();
+    let markdown = convert_html(&html, &url, true).markdown;
+    assert!(markdown.starts_with(&format!("[y]({base}x) [y]({base}x)")));
+    assert!(markdown.ends_with("[y](x) [y](x)"));
+    assert!(markdown.len() < MAX_LINK_BYTES + html.len());
+}
+
 /// Pins what htmd writes for links, tables and escapes, so an upgrade shows its changes here.
 #[test]
 fn links_keep_their_urls_as_the_page_has_them() {
@@ -861,7 +1019,9 @@ fn links_keep_their_urls_as_the_page_has_them() {
 <p># not a heading</p>
 <p><img src="https://x.example/i(1).png?a=1&amp;b=2" alt="An [alt] text" title="Img title">
 <img src="https://x.example/i 2.png" alt="spaced"> <img src="data:image/png;base64,AAAA" alt="inline"></p>"##;
-    let markdown = markdown_converter().convert(parse_html(html)).unwrap();
+    let markdown = markdown_converter()
+        .convert(parse_html(html).unwrap())
+        .unwrap();
     assert_eq!(
         markdown,
         r##"## Install [\#](#install)
@@ -874,8 +1034,8 @@ Nested [**bold** and `code`](https://x.example/n), padded [Edit this page](https
 
 [Card Description](https://x.example/card)
 
-| Key  | Value                                    |
-| ---- | ---------------------------------------- |
+| Key | Value |
+| --- | --- |
 | a\|b | [cell link](https://x.example/t?a=1&b=2) |
 
 Edit \~/.bashrc, press Ctrl\+C, mail \<me@x.example> or use \*k\* and snake\_case.

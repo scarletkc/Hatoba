@@ -92,7 +92,6 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     compacting,
     replyTerminal,
     replyShell,
-    replyServers,
     cameFrom,
     interrupted,
     sides,
@@ -118,8 +117,6 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
     startTurn,
     storeMessage,
     notesBefore,
-    deferredList,
-    mcpChange,
     moveOf,
     namesServer,
     storeResult,
@@ -193,8 +190,6 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
         if (terminal !== undefined) replyTerminal.set(entry_id, terminal);
         const shell = replyShell.get(e.entry_id);
         if (shell !== undefined) replyShell.set(entry_id, shell);
-        const servers = replyServers.get(e.entry_id);
-        if (servers) replyServers.set(entry_id, servers);
         if (interrupted.has(e.entry_id)) interrupted.add(entry_id);
         const recorded = cameFrom.get(e.entry_id);
         if (recorded) cameFrom.set(entry_id, recorded);
@@ -283,15 +278,11 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       convs.set(c.view.id, c);
       const earlier = [...c.entries];
       const move = await moveOf(c, input.context);
-      const listed = await deferredList(input.context, input.text);
-      const notes =
-        (await notesBefore(c, earlier, move, move?.from ?? null, input.context)) +
-        listed +
-        (await mcpChange(earlier, input.context, listed));
+      const notes = await notesBefore(c, earlier, move, move?.from ?? null, input.context);
       const recorded = input.conversation_id
         ? placeOf(c.view)
         : { host_id: null, quick_target: null, origin: null, local: null };
-      const user_entry = await storeMessage(c, turn, notes + input.text, input.context, move, recorded);
+      const user_entry = await storeMessage(c, turn, notes, input.text, input.context, move, recorded);
       return { conversation: view(c), user_entry };
     },
     ai_retry: async (id, context, onEvent) => {
@@ -331,7 +322,7 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       stopTurn(id);
       compacting.delete(id);
     },
-    ai_compact: async (id, _context, _instructions, onRetry) => {
+    ai_compact: async (id, context, _instructions, onRetry) => {
       const c = need(id);
       if (turns.has(id)) fail("invalid_input", "a turn is running");
       compacting.add(id);
@@ -340,22 +331,19 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
         for (let left = retry.wait_ms; left > 0 && compacting.has(id); left -= 100) await delay(100);
       }
       if (compacting.has(id)) await delay(1500);
+      const text = await summaryText(
+        c,
+        context,
+        sayZh(
+          `**Summary of the earlier conversation**: ${c.entries.length} entries. The user and the assistant went over this host’s state and finished the checks.`,
+          `**之前的对话摘要**：共 ${c.entries.length} 条记录。用户和助手讨论了这台主机的状态，并完成了相关检查。`,
+          `**之前的對話摘要**：共 ${c.entries.length} 條記錄。使用者和助理討論了這台主機的狀態，並完成了相關檢查。`,
+        ),
+      );
       if (!compacting.delete(id)) fail("cancelled", "compaction was stopped");
       // The summary no longer holds the files the model read.
       files.forgetSeen(id);
-      const entry: AiEntryView = {
-        role: "summary",
-        entry_id: newId(),
-        created_at: Date.now(),
-        text: summaryText(
-          c,
-          sayZh(
-            `**Summary of the earlier conversation**: ${c.entries.length} entries. The user and the assistant went over this host’s state and finished the checks.`,
-            `**之前的对话摘要**：共 ${c.entries.length} 条记录。用户和助手讨论了这台主机的状态，并完成了相关检查。`,
-            `**之前的對話摘要**：共 ${c.entries.length} 條記錄。使用者和助理討論了這台主機的狀態，並完成了相關檢查。`,
-          ),
-        ),
-      };
+      const entry: AiEntryView = { role: "summary", entry_id: newId(), created_at: Date.now(), text };
       c.entries.push(entry);
       c.view = { ...c.view, context_start: entry.entry_id, updated_at: Date.now() };
       return entry;
@@ -437,11 +425,11 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       await delay(200);
       const q = query.trim().toLowerCase();
       if (!q) return [];
-      // Like Rust, without the screen a message showed, whose text is the host's, or the permission
-      // mode note (§13.5).
+      // Like Rust, without the screen a message showed, whose text is the host's, or the notes the
+      // panel doesn't show.
       const withoutNotes = (text: string) =>
         parseMessage(text)
-          .notes.filter((n) => n.kind === "terminal_state" || n.kind === "permission_mode")
+          .notes.filter((n) => ["terminal_state", "permission_mode", "mcp_tools", "skills"].includes(n.kind))
           .reduce((t, n) => t.replace(`${noteBlock(n)}\n\n`, ""), text);
       const textOf = (e: AiEntryView) =>
         e.role === "user"
@@ -493,12 +481,8 @@ export function createAiMock(deps: AiMockDeps): AiApi & { unfinished(): string[]
       // Like Rust: the kept move is dropped when its note names the server the message goes from under another name.
       if (noted !== null && (await namesServer(c, move, noted))) noted = null;
       else if (noted === null) noted = move?.from ?? null;
-      const listed = await deferredList(context, text);
-      const notes =
-        (await notesBefore(c, [...c.entries], move, noted, context)) +
-        listed +
-        (await mcpChange([...c.entries], context, listed));
-      const user_entry = await storeMessage(c, turn, notes + text, context, move, recorded);
+      const notes = await notesBefore(c, [...c.entries], move, noted, context);
+      const user_entry = await storeMessage(c, turn, notes, text, context, move, recorded);
       return { conversation: view(c), user_entry };
     },
     // The browser reads dropped files itself (File API); there are no paths to read here.

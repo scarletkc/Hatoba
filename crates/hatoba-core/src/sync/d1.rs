@@ -6,6 +6,9 @@
 //!
 //! * **Login** fetches `auth_hash` and compares it with `SHA-256(auth_key)` in constant time.
 //!   The "session" is a placeholder: the API token is the real credential.
+//! * **Password and recovery changes** cannot revoke a direct device, so an `UPDATE` applies only
+//!   while the hash its caller proved is still stored, and each round compares the metadata instead
+//!   ([`revokes_sessions`](SyncBackend::revokes_sessions)).
 //! * **Push** sends batches of item writes plus a trailing `meta.seq` catch-up in one D1 `/query`
 //!   batch call: `INSERT … ON CONFLICT(id) DO NOTHING RETURNING revision, seq` for new items,
 //!   `UPDATE … WHERE id = ? AND revision = ? RETURNING revision, seq` otherwise; an empty
@@ -37,7 +40,7 @@ use zeroize::Zeroizing;
 use crate::crypto::auth_hash;
 use crate::error::{Error, Result};
 use crate::sync::backend::{
-    Change, DeviceLogin, KdfInfo, MAX_ENVELOPE_BYTES, PullPage, PushResult, Recovered,
+    Change, DeviceLogin, KdfInfo, MAX_ENVELOPE_BYTES, MetaProof, PullPage, PushResult, Recovered,
     RemoteDevice, RemoteItem, ServerInfo, Session, SyncBackend, VaultInit, VaultMeta,
     VaultMetaUpdate,
 };
@@ -169,7 +172,8 @@ fn map_cf_errors(
         return Error::D1Permission;
     }
     match status {
-        StatusCode::UNAUTHORIZED => Error::Unauthorized,
+        // Not `Unauthorized`, which asks for the master password.
+        StatusCode::UNAUTHORIZED => Error::CloudflareToken,
         StatusCode::TOO_MANY_REQUESTS => Error::RateLimited {
             retry_after_secs: retry,
         },
@@ -293,6 +297,14 @@ impl D1Backend {
             }),
             other => other,
         }
+    }
+
+    /// The user picks the database, so another app may keep its own `sessions` in it.
+    async fn has_worker_sessions(&self) -> Result<bool> {
+        let sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sessions' \
+                   AND sql LIKE '%token_hash%' AND sql LIKE '%device_id%' \
+                   AND sql LIKE '%device_name%'";
+        Ok(self.query(sql, vec![]).await?.first().is_some())
     }
 
     fn dummy_session(&self) -> Session {
@@ -465,7 +477,7 @@ pub async fn verify_token_at(base: &str, account_id: &str, token: &str) -> Resul
     {
         Ok(w) => w,
         // Account-owned tokens are not valid on the user endpoint.
-        Err(Error::Unauthorized | Error::D1Permission) => api
+        Err(Error::CloudflareToken | Error::D1Permission) => api
             .call(
                 Method::GET,
                 &format!("/accounts/{account_id}/tokens/verify"),
@@ -689,12 +701,55 @@ impl SyncBackend for D1Backend {
             params.push(json!(recovery.recovery_vault_key));
             params.push(json!(auth_hash(&recovery.recovery_auth)));
         }
-        sql.push_str(" WHERE id = 1");
-        let result = self.query_or_empty(&sql, params).await?;
-        if result.changes == 0 {
-            return Err(Error::RemoteNotInitialized);
+        let outdated = match &update.proof {
+            MetaProof::Password {
+                auth_key,
+                recovery_vault_key,
+            } => {
+                sql.push_str(" WHERE id = 1 AND auth_hash = ? AND recovery_vault_key = ?");
+                params.push(json!(auth_hash(auth_key)));
+                params.push(json!(recovery_vault_key));
+                Error::Unauthorized
+            }
+            MetaProof::Recovery(recovery_auth) => {
+                sql.push_str(" WHERE id = 1 AND recovery_auth_hash = ?");
+                params.push(json!(auth_hash(recovery_auth)));
+                Error::WrongRecoveryCode
+            }
+        };
+        sql.push_str(" RETURNING id");
+        let mut batch = vec![
+            json!({ "sql": "SELECT id FROM meta WHERE id = 1", "params": [] }),
+            json!({ "sql": sql, "params": params }),
+        ];
+        // A Worker can serve the same database, and goes by its sessions: one that outlived the
+        // change would let its device replace the password again with the old one. The key in the
+        // condition is there only if the update applied: a new recovery code leaves the password's
+        // key as it was.
+        if self.has_worker_sessions().await? {
+            let (column, new_key) = match update.recovery {
+                Some(recovery) => ("recovery_vault_key", recovery.recovery_vault_key),
+                None => ("protected_vault_key", update.protected_vault_key),
+            };
+            batch.push(json!({
+                "sql": format!("DELETE FROM sessions WHERE EXISTS \
+                                (SELECT 1 FROM meta WHERE id = 1 AND {column} = ?)"),
+                "params": [new_key],
+            }));
         }
-        Ok(())
+        let results = match self.query_batch(batch).await {
+            Err(Error::Server(m)) if m == NO_SUCH_TABLE => return Err(Error::RemoteNotInitialized),
+            other => other?,
+        };
+        match results.as_slice() {
+            [_, written, ..] if written.first().is_some() => Ok(()),
+            [present, ..] if present.first().is_some() => Err(outdated),
+            _ => Err(Error::RemoteNotInitialized),
+        }
+    }
+
+    fn revokes_sessions(&self) -> bool {
+        false
     }
 
     async fn devices(&self) -> Result<Vec<RemoteDevice>> {

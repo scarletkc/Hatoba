@@ -11,7 +11,7 @@ use hatoba_assistant::mcp::McpManager;
 use hatoba_core::vault::{Clock, SystemClock, Vault};
 use hatoba_serial::SerialSession;
 use hatoba_telnet::TelnetSession;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, Runtime};
 
 use crate::app_proxy::AppProxy;
 use crate::cli_access::CliAccess;
@@ -212,7 +212,7 @@ impl<T: ?Sized> MutexExt<T> for Mutex<T> {
     }
 }
 
-pub fn state(app: &AppHandle) -> tauri::State<'_, AppState> {
+pub fn state<R: Runtime>(app: &AppHandle<R>) -> tauri::State<'_, AppState> {
     app.state::<AppState>()
 }
 

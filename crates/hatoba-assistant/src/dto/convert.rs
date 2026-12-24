@@ -102,5 +102,6 @@ mirror_enum!(
     Network,
     UnknownModel,
     InvalidUrl,
+    NoModelList,
     Other,
 );

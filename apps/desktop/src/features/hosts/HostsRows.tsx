@@ -1,5 +1,5 @@
 import { memo, type MouseEvent } from "react";
-import { Button, Icon, IconButton, Tag } from "@hatoba/ui";
+import { Button, Icon, IconButton, Tag, overlayStyles } from "@hatoba/ui";
 import type { TabStatus } from "@/app/tabs";
 import { useT } from "@/i18n";
 import { isSerialHost, isSshHost, type AnyHostView, type QuickTarget } from "@/ipc/types";
@@ -81,7 +81,7 @@ export const HostRow = memo(function HostRow({
         {isSshHost(host) ? (
           <span className={s.addr}>
             {host.username && <span className={s.dim}>{host.username}@</span>}
-            {host.address}
+            {bracketHost(host.address)}
             <span className={s.dim}>:{host.port}</span>
           </span>
         ) : isSerialHost(host) ? (
@@ -267,7 +267,11 @@ export function RecentSuggestions({
             id={`${SUGGESTIONS_ID}-${i}`}
             role="option"
             aria-selected={i === active}
-            className={cx(s.suggestItem, i === active && s.suggestItemActive)}
+            className={cx(
+              s.suggestItem,
+              i === active && s.suggestItemActive,
+              i === active && overlayStyles.completionActive,
+            )}
             onMouseEnter={() => onHover(i)}
             onClick={() => onConnect(target)}
           >

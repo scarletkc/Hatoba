@@ -6,7 +6,6 @@ use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::error::AiError;
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
-use hatoba_ai::skills::{BUILTIN_NAME, builtin_description};
 use hatoba_ai::tools::{
     self, LocalPrompt, PromptContext, PromptModel, PromptTools, ToolPlace, ToolSet,
 };
@@ -20,15 +19,12 @@ use zeroize::Zeroizing;
 
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
-use super::notes::mcp_deferred;
 use super::places::{local_name, quick_label, saved_host};
-use super::skills::enabled_skills;
-use super::{AiEnv, AiManager, Halt, Request, Turn, chatgpt, lock, memory};
+use super::{AiEnv, AiManager, Halt, Relisted, Request, Turn, chatgpt, guard, lock, memory};
 use crate::dto::{
     AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
 };
 use crate::error::{AppError, AppResult};
-use crate::mcp::Offer;
 
 impl AiManager {
     /// Where a request goes, by the settings as they are now: a wait for a connection ends with
@@ -57,11 +53,9 @@ impl AiManager {
         env: &dyn AiEnv,
         conversation_id: &str,
         turn: &Turn,
-        offer: &Offer,
     ) -> Result<Request, Halt> {
         let mut stored = false;
-        let result =
-            self.prepare_locked(&mut lock(vault), conversation_id, turn, offer, &mut stored);
+        let result = self.prepare_locked(&mut lock(vault), conversation_id, turn, &mut stored);
         if stored {
             env.changed();
         }
@@ -73,7 +67,6 @@ impl AiManager {
         v: &mut Vault,
         conversation_id: &str,
         turn: &Turn,
-        offer: &Offer,
         stored: &mut bool,
     ) -> Result<Request, Halt> {
         if turn.cancel.is_cancelled() || !v.is_unlocked() {
@@ -90,11 +83,11 @@ impl AiManager {
         let from = cached
             .entries
             .context_from(conversation.context_start.as_deref());
-        let deferred = mcp_deferred(&cached.entries.list);
-        let raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
+        let mut raw_from = self.raw_from(conversation_id, &cached.entries.ids[from..]);
         let last_entry_id = cached.entries.ids.last().cloned();
         // `Arc<AiEntry>` handles: the request shares the entries rather than copying them.
-        let context = cached.entries.list[from..].to_vec();
+        let mut context = cached.entries.list[from..].to_vec();
+        turn.add_relisted(&cached.entries.ids[from..], &mut context, &mut raw_from);
         turn.seed_entries(cached);
         for entry in cancelled {
             turn.emit(AiTurnEvent::Entry { entry });
@@ -106,9 +99,7 @@ impl AiManager {
             v,
             &turn.context,
             turn.server_id.as_deref(),
-            offer,
             context,
-            deferred,
             raw_from,
             last_entry_id,
         )
@@ -118,12 +109,7 @@ impl AiManager {
     }
 
     /// The conversation's next request without its message, for a request that adds its own
-    /// last one. `defers`: that message defers the MCP tools, which the stored entries do not
-    /// say yet. `turn`: the turn whose entries to read, if any.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the pieces of a next request, read under one vault lock"
-    )]
+    /// last one. `turn`: the turn whose entries to read, if any.
     pub(super) fn context_request(
         &self,
         v: &Vault,
@@ -131,59 +117,59 @@ impl AiManager {
         turn: Option<&Turn>,
         context: &AiTurnContext,
         server_id: Option<&str>,
-        offer: &Offer,
-        defers: bool,
     ) -> AppResult<Request> {
         let conversation = find_conversation(v, conversation_id)?;
-        let (list, deferred, raw_from, last_entry_id) =
+        let (list, raw_from, last_entry_id) =
             self.turn_entries(v, conversation_id, turn, |entries| {
                 let from = entries.context_from(conversation.context_start.as_deref());
-                let deferred = defers || mcp_deferred(&entries.list);
-                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let mut raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
                 let last_entry_id = entries.ids.last().cloned();
-                let list = entries.list[from..].to_vec();
-                Ok((list, deferred, raw_from, last_entry_id))
+                let mut list = entries.list[from..].to_vec();
+                if let Some(turn) = turn {
+                    turn.add_relisted(&entries.ids[from..], &mut list, &mut raw_from);
+                }
+                Ok((list, raw_from, last_entry_id))
             })?;
-        next_request(
-            v,
-            context,
-            server_id,
-            offer,
-            list,
-            deferred,
-            raw_from,
-            last_entry_id,
-        )
-        .map_err(|message| AppError::invalid("model_id", message))
+        next_request(v, context, server_id, list, raw_from, last_entry_id)
+            .map_err(|message| AppError::invalid("model_id", message))
+    }
+}
+
+impl Turn {
+    /// `ids` are those of the entries in `context`. A summary stored since replaces what the lists
+    /// follow, and starts with the lists itself.
+    pub(super) fn add_relisted(
+        &self,
+        ids: &[String],
+        context: &mut Vec<Arc<AiEntry>>,
+        raw_from: &mut usize,
+    ) {
+        let relisted = guard(&self.relisted);
+        let Some(Relisted { after, lists }) = relisted.as_ref() else {
+            return;
+        };
+        let Some(at) = ids.iter().rposition(|id| id == after) else {
+            return;
+        };
+        context.insert(at + 1, Arc::clone(lists));
+        if *raw_from > at + 1 {
+            *raw_from += 1;
+        }
     }
 }
 
 /// Every request of a turn, every Compact request, side question's and suggestion's is built
 /// here, so the last three have their turn's prefix. The error is a sentence for the panel.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "assembles the turn's next Request from pre-resolved context parts"
-)]
 pub(super) fn next_request(
     v: &Vault,
     context: &AiTurnContext,
     server_id: Option<&str>,
-    offer: &Offer,
     entries: Vec<Arc<AiEntry>>,
-    deferred: bool,
     raw_from: usize,
     last_entry_id: Option<String>,
 ) -> Result<Request, String> {
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
-    let (system, mut tools) = prompt(v, context, None, server_id);
-    // After the built-in tools, those of the MCP servers, with or without a tab, or, once the
-    // conversation's MCP tools are deferred, the two tools that stand for them whatever servers
-    // are on.
-    if deferred {
-        tools.extend(tools::deferred_mcp_tools());
-    } else {
-        tools.extend(offer.tool_defs(provider.protocol));
-    }
+    let (system, tools) = prompt(v, context, None, server_id);
     Ok(Request {
         provider_id: context.provider_id.clone(),
         provider,
@@ -245,13 +231,6 @@ pub(super) fn prompt(
         .and_then(|p| p.models.iter().find(|m| m.id == context.model_id))
         .map_or("", |m| m.name.as_str());
     let settings = v.settings();
-    let mut skills: Vec<(String, String)> = enabled_skills(v)
-        .into_iter()
-        .map(|(_, s)| (s.name, s.description))
-        .collect();
-    if settings.ai.builtin_skill_enabled {
-        skills.push((BUILTIN_NAME.to_owned(), builtin_description()));
-    }
     let date = chrono::Local::now().format("%Y-%m-%d").to_string();
     let offered = match (fallback, context.tab) {
         (Some(plain), _) => plain,
@@ -283,7 +262,6 @@ pub(super) fn prompt(
             MAX_CUSTOM_INSTRUCTIONS_BYTES,
         ),
         host_notes: host.map_or("", |h| bytes_prefix(h.ai_notes, MAX_HOST_AI_NOTES_BYTES)),
-        skills: &skills,
         memory: settings.ai.memory,
         tools: offered,
     });
@@ -299,7 +277,6 @@ pub(super) fn builtin_tools(v: &Vault, context: &AiTurnContext) -> Vec<ToolDef> 
     tools::builtin_tools(&ToolSet {
         terminal: context.tab,
         web_search: web_search_for(v, &context.provider_id, &context.model_id).is_some(),
-        read_skill: !enabled_skills(v).is_empty() || v.settings().ai.builtin_skill_enabled,
         memory: memory::on(v),
         place: tool_place(context),
     })

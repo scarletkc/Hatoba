@@ -9,7 +9,18 @@ import {
   useState,
   type MouseEvent,
 } from "react";
-import { Button, EmptyState, LinkButton, Menu, PageHeader, confirm, layoutStyles, toast, useMenu } from "@hatoba/ui";
+import {
+  Button,
+  EmptyState,
+  LinkButton,
+  Menu,
+  PageHeader,
+  confirm,
+  layoutStyles,
+  toast,
+  useMenu,
+  type MenuAnchor,
+} from "@hatoba/ui";
 import { listHosts, useAllHosts, useVaultData } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
@@ -71,7 +82,7 @@ import {
   buildTagsMenuEntries,
 } from "./menus";
 import { applyFilter, moveHosts, orderHosts } from "./order";
-import { buildHostIndex, searchHosts } from "./search";
+import { buildHostIndex, searchHosts, targetForms } from "./search";
 import { isListSort, useHostsUi, type HostSort, type ListSort } from "./ui";
 import { useHostProbe } from "./useHostProbe";
 import { useHostsKeyboard } from "./useHostsKeyboard";
@@ -191,7 +202,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     const q = searchText.trim().toLowerCase();
     if (q)
       for (const r of unsavedRecents)
-        if (!(parsed?.ok && sameTarget(r, parsed.target)) && formatTarget(r).toLowerCase().includes(q))
+        if (!(parsed?.ok && sameTarget(r, parsed.target)) && targetForms(r).some((form) => form.includes(q)))
           rows.push({ id: `quick:recent:${formatTarget(r)}`, target: r, recent: r });
     return rows;
   }, [telnetTyped, parsed, exact, unsavedRecents, searchText]);
@@ -372,20 +383,27 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     for (const host of list) await hostApi(host).connect();
   };
 
-  const onContext = useCallback(
-    (e: MouseEvent, host: AnyHostView) => {
-      e.preventDefault();
+  /** The menu of the whole selection when the host is one of several selected, otherwise of the host alone. */
+  const openHostMenu = useCallback(
+    (hostId: string, at: MenuAnchor) => {
       const { hostIds, selected } = latest.current;
-      if (selected.length > 1 && selected.includes(host.id)) {
+      if (selected.length > 1 && selected.includes(hostId)) {
         const picked = new Set(selected);
         setCtxIds(hostIds.filter((id) => picked.has(id)));
       } else {
-        pick(host.id);
-        setCtxIds([host.id]);
+        pick(hostId);
+        setCtxIds([hostId]);
       }
-      openRowMenu({ x: e.clientX, y: e.clientY });
+      openRowMenu(at);
     },
     [pick, openRowMenu],
+  );
+  const onContext = useCallback(
+    (e: MouseEvent, host: AnyHostView) => {
+      e.preventDefault();
+      openHostMenu(host.id, { x: e.clientX, y: e.clientY });
+    },
+    [openHostMenu],
   );
 
   // Rows and cards get the text that depends on the clock rather than the clock itself, so a tick renders
@@ -575,6 +593,7 @@ export function HostsPage({ group: requested }: { group: string | null }) {
     remove: (list) => void remove(list),
     connect,
     connectAll: (list) => void connectAll(list),
+    openMenu: openHostMenu,
   });
 
   const newControls = <NewHostSplitButton onNewHost={newHost} onNewGroup={() => setEditingGroup("new")} />;

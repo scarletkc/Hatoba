@@ -4,8 +4,8 @@
 //! for a server while it used `http` does not hold once another device makes it a `stdio`
 //! server; a changed command line of a `stdio` server keeps the choice.
 //!
-//! A conversation keeps the offer of its latest request, or of its latest `search_tools`
-//! call, so a call maps back to the server and tool that request or search named.
+//! A conversation keeps the offer of its newest message, retry or `search_tools` call, so a
+//! call maps back to the server and tool that one named.
 //!
 //! Locks: the vault mutex comes before the manager's own locks, never after; the servers
 //! map before a server's state, and one server's state at a time. Status events read the
@@ -27,12 +27,14 @@ pub use device::{
 #[cfg(test)]
 use offer::MAX_FETCH_BYTES;
 use offer::{
-    FETCH_TIMEOUT, ServerTools, Wanted, fits_message, list_extras, prompt_view, resource_view,
+    FETCH_TIMEOUT, ToolList, Wanted, fits_message, list_extras, prompt_view, resource_view,
+    tool_list,
 };
 pub use offer::{Offer, OfferedTool, tool_view};
 use std::collections::HashMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
 use futures::future::join_all;
@@ -73,6 +75,34 @@ fn spawn(task: impl Future<Output = ()> + Send + 'static) {
     }
 }
 
+/// Waits for a server's session to end and fails the server then, unless it was stopped or
+/// restarted. The manager owns the connection, so a strong reference here would keep both alive.
+async fn fail_once_closed(
+    manager: Weak<Inner>,
+    vault: SharedVault,
+    id: String,
+    generation: u64,
+    closed: impl Future<Output = ()>,
+) {
+    closed.await;
+    let Some(manager) = manager.upgrade().map(McpManager) else {
+        return;
+    };
+    let Some(server) = manager.existing(&id) else {
+        return;
+    };
+    let (current, phase) = {
+        let s = guard(&server.state);
+        (s.generation == generation, s.phase)
+    };
+    match phase {
+        McpServerState::Running if current => manager.lost(&vault, &id, generation),
+        // A call found it first, maybe before the last lines of stderr were read.
+        McpServerState::Failed if current => manager.emit(&vault, &id),
+        _ => {}
+    }
+}
+
 pub trait McpEvents: Send + Sync + 'static {
     fn status(&self, status: McpServerStatus);
 }
@@ -105,8 +135,15 @@ struct Halted {
     start_ended: Option<CancellationToken>,
 }
 
+/// Never the same twice, also across the servers map being emptied: what a session that a lock
+/// stopped still reports does not reach the server started after the unlock.
+fn next_generation() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 struct ServerState {
-    /// Bumped by every start and stop, so that a start that was overtaken drops its result.
+    /// A new one for every start and stop, so that a start that was overtaken drops its result.
     generation: u64,
     phase: McpServerState,
     name: String,
@@ -117,7 +154,7 @@ struct ServerState {
     error: Option<String>,
     /// Kept in memory only.
     stderr: StderrTail,
-    tools: ServerTools,
+    tools: ToolList,
     prompts: Vec<McpPrompt>,
     resources: Vec<McpResource>,
     listing: bool,
@@ -134,7 +171,7 @@ impl Default for ServerState {
             start: None,
             error: None,
             stderr: StderrTail::new(),
-            tools: ServerTools::default(),
+            tools: ToolList::default(),
             prompts: Vec::new(),
             resources: Vec::new(),
             listing: false,
@@ -144,7 +181,7 @@ impl Default for ServerState {
 
 impl ServerState {
     fn begin(&mut self, name: &str, config: &McpTransportConfig) -> Begun {
-        self.generation += 1;
+        self.generation = next_generation();
         self.phase = McpServerState::Starting;
         name.clone_into(&mut self.name);
         self.config = Some(config.clone());
@@ -170,7 +207,7 @@ impl ServerState {
     }
 
     fn halt(&mut self) -> Halted {
-        self.generation += 1;
+        self.generation = next_generation();
         self.phase = McpServerState::Stopped;
         self.config = None;
         self.error = None;
@@ -196,7 +233,7 @@ impl ServerState {
     }
 
     fn clear_lists(&mut self) {
-        self.tools.clear();
+        self.tools = ToolList::default();
         self.prompts.clear();
         self.resources.clear();
         self.listing = false;
@@ -278,7 +315,7 @@ impl McpManager {
             .iter()
             .map(|(id, s)| (id.clone(), Arc::clone(s)))
             .collect();
-        let mut running: Vec<(String, String, ServerTools)> = servers
+        let mut running: Vec<(String, String, ToolList)> = servers
             .into_iter()
             .filter_map(|(id, server)| {
                 let s = guard(&server.state);
@@ -366,7 +403,7 @@ impl McpManager {
                 .map(|(id, name, config)| self.ensure_running(vault, id, name, config, cancel)),
         )
         .await;
-        let servers: Vec<(String, String, ServerTools)> = wanted
+        let servers: Vec<(String, String, ToolList)> = wanted
             .into_iter()
             .zip(lists)
             .filter_map(|((id, name, _), tools)| tools.map(|tools| (id, name, tools)))
@@ -374,29 +411,26 @@ impl McpManager {
         Arc::new(Offer::new(&servers))
     }
 
-    /// Those [`Self::offer`] would offer, but only of the servers that run now with their
-    /// configuration. Starts, restarts and relists nothing, since no tool runs from a side
-    /// question; a server that is not running was left out of the conversation's latest request
-    /// too, or stopped since. Reads the vault `v` it is called under.
-    pub fn running_offer(&self, v: &Vault, context: &AiTurnContext) -> Arc<Offer> {
-        if !v.is_unlocked() {
-            return Arc::default();
+    /// What [`Self::offer`] would offer, for a side question, which runs no tool and so starts,
+    /// restarts and relists no server. `None` while a server has yet to start: which tools it has
+    /// is not known then. Reads the vault `v` it is called under.
+    pub fn settled_offer(&self, v: &Vault, context: &AiTurnContext) -> Option<Offer> {
+        let mut servers: Vec<(String, String, ToolList)> = Vec::new();
+        for (id, name, config) in Wanted::read(v, &context.disabled_mcp_servers).wanted {
+            let server = self.existing(&id)?;
+            let s = guard(&server.state);
+            if s.config.as_ref() != Some(&config) {
+                return None;
+            }
+            match s.phase {
+                McpServerState::Running if s.conn.as_ref().is_some_and(|c| !c.is_closed()) => {
+                    servers.push((id, name, s.tools.clone()));
+                }
+                McpServerState::Running | McpServerState::Failed => {}
+                McpServerState::Starting | McpServerState::Stopped => return None,
+            }
         }
-        let servers: Vec<(String, String, ServerTools)> =
-            Wanted::read(v, &context.disabled_mcp_servers)
-                .wanted
-                .into_iter()
-                .filter_map(|(id, name, config)| {
-                    let server = self.existing(&id)?;
-                    let s = guard(&server.state);
-                    let running = s.phase == McpServerState::Running
-                        && s.config.as_ref() == Some(&config)
-                        && s.conn.as_ref().is_some_and(|conn| !conn.is_closed());
-                    let tools = running.then(|| s.tools.clone());
-                    tools.map(|tools| (id, name, tools))
-                })
-                .collect();
-        Arc::new(Offer::new(&servers))
+        Some(Offer::new(&servers))
     }
 
     fn prune(&self, vault: &SharedVault, live: &[String]) {
@@ -457,9 +491,9 @@ impl McpManager {
         name: &str,
         config: &McpTransportConfig,
         cancel: &CancellationToken,
-    ) -> Option<ServerTools> {
+    ) -> Option<ToolList> {
         enum Next {
-            Ready(ServerTools),
+            Ready(ToolList),
             Wait,
             Relist(McpConnection, u64),
             Start(Begun),
@@ -576,7 +610,7 @@ impl McpManager {
                     .await
                 {
                     Ok(conn) => match conn.list_tools().await {
-                        Ok(tools) => Ok((conn, ServerTools::new(tools))),
+                        Ok(tools) => Ok((conn, tool_list(tools))),
                         Err(e) => {
                             conn.shutdown().await;
                             Err(e)
@@ -591,6 +625,7 @@ impl McpManager {
                 started = start => started,
             };
             drop(config);
+            let closed = started.as_ref().ok().map(|(conn, _)| conn.ended());
             let unlocked = guard(&vault).is_unlocked();
             let (current, stale) = {
                 let mut s = guard(&server.state);
@@ -629,6 +664,15 @@ impl McpManager {
             }
             server.settled.notify_waiters();
             drop(ended);
+            if let Some(closed) = closed {
+                spawn(fail_once_closed(
+                    Arc::downgrade(&manager.0),
+                    Arc::clone(&vault),
+                    id.clone(),
+                    generation,
+                    closed,
+                ));
+            }
             // The prompts and resources follow: the tools, which requests wait for, do not wait for
             // them.
             if current {
@@ -647,7 +691,7 @@ impl McpManager {
         conn: &McpConnection,
         generation: u64,
     ) {
-        let result = conn.list_tools().await.map(ServerTools::new);
+        let result = conn.list_tools().await.map(tool_list);
         let dead = {
             let mut s = guard(&server.state);
             if s.generation != generation {
@@ -853,9 +897,8 @@ impl McpManager {
             .and_then(|text| fits_message(text, &name, "resource"))
     }
 
-    /// Keeps the offer a conversation's calls map back to: that of its latest request, or, once
-    /// its MCP tools are deferred, that of its newest message or latest `search_tools` call,
-    /// whose names the model was told.
+    /// Keeps the offer a conversation's calls map back to: that of its newest message,
+    /// retry or `search_tools` call, whose names the model was told.
     pub fn record_offer(&self, conversation_id: &str, offer: Arc<Offer>) {
         guard(&self.0.offers).insert(conversation_id.to_owned(), offer);
     }
@@ -864,8 +907,8 @@ impl McpManager {
         guard(&self.0.offers).remove(conversation_id);
     }
 
-    /// None after a start of the app or the lock until its next request, message or
-    /// `search_tools` call.
+    /// None after a start of the app or the lock until its next message, retry or `search_tools`
+    /// call.
     pub fn has_offer(&self, conversation_id: &str) -> bool {
         guard(&self.0.offers).contains_key(conversation_id)
     }
@@ -1015,7 +1058,8 @@ impl McpManager {
         }
     }
 
-    /// A call found the session closed: the server fails, unless it was restarted meanwhile.
+    /// The session was found closed: the server fails, unless it was stopped or restarted
+    /// meanwhile.
     fn lost(&self, vault: &SharedVault, id: &str, generation: u64) {
         let Some(server) = self.existing(id) else {
             return;

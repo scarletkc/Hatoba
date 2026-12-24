@@ -166,6 +166,48 @@ async fn http_session_lists_calls_and_closes() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_http_session_outlives_the_event_stream_its_server_closes() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/mcp"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_raw("retry: 10\ndata:\n\n".as_bytes(), "text/event-stream"),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(path("/mcp"))
+        .respond_with(respond)
+        .mount(&server)
+        .await;
+    let conn = McpConnection::connect(&config(&server), &http_client(), CONNECT)
+        .await
+        .unwrap();
+    let ended = tokio::spawn(conn.ended());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let requests = server.received_requests().await.unwrap();
+        if requests.iter().any(|r| r.method.as_str() == "GET") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the client opens no event stream"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!ended.is_finished() && !conn.is_closed());
+    assert_eq!(
+        call(&conn, "echo", json!({"text": "hi"})).await.content,
+        "hi"
+    );
+
+    conn.shutdown().await;
+    ended.await.unwrap();
+}
+
 async fn unauthorized(challenge: bool, token: bool) -> String {
     let server = MockServer::start().await;
     let mut reply = ResponseTemplate::new(401).set_body_string("invalid token");

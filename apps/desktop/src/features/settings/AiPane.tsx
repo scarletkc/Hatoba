@@ -28,7 +28,7 @@ import { InstructionsField } from "@/features/ai/InstructionsField";
 import { MODE_ICON, toolLabel } from "@/features/ai/tools";
 import { EFFORTS, effortKey } from "@/lib/ai/effort";
 import { byteCount, INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
-import { judgeChosen } from "@/lib/ai/models";
+import { chats, judgeChosen } from "@/lib/ai/models";
 import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
 import type {
@@ -231,10 +231,7 @@ export function AiPane() {
           <section className={layoutStyles.section}>
             <div className={layoutStyles.sectionTitle}>{t("aiSettings.default")}</div>
             <Group>
-              <SettingRow
-                label={t("aiSettings.default.row")}
-                hint={modelChoices(providers).length === 0 ? t("aiSettings.default.empty") : undefined}
-              >
+              <SettingRow label={t("aiSettings.default.row")} hint={defaultModelHint(t, providers)}>
                 <ModelSelect
                   choices={modelChoices(providers)}
                   value={data.settings.default_model}
@@ -610,6 +607,13 @@ function JudgeSection({
       <HintText className={s.sectionHint}>{t("aiSettings.judge.hint")}</HintText>
     </section>
   );
+}
+
+function defaultModelHint(t: ReturnType<typeof useT>, providers: AiProviderView[]): string | undefined {
+  if (modelChoices(providers).length > 0) return undefined;
+  // System One models only judge: a provider of them is not enough, however many models it has.
+  const onlyJudges = providers.length > 0 && !providers.some(chats);
+  return t(onlyJudges ? "aiSettings.default.noChatModel" : "aiSettings.default.empty");
 }
 
 /**

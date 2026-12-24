@@ -1,7 +1,7 @@
 use super::*;
 use crate::ai::entries::CachedEntries;
 
-fn bare_turn(f: &Fixture) -> Turn {
+pub(super) fn bare_turn(f: &Fixture) -> Turn {
     Turn {
         cancel: CancellationToken::new(),
         sink: Arc::new(Sink::default()),
@@ -14,6 +14,7 @@ fn bare_turn(f: &Fixture) -> Turn {
         cut_off: Mutex::new(None),
         response: Mutex::new(None),
         entries: Mutex::default(),
+        relisted: Mutex::default(),
     }
 }
 

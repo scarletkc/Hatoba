@@ -11,7 +11,8 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 | State | What it means | What to do |
 |---|---|---|
 | Offline | The Worker, the self-hosted server or Cloudflare can't be reached | Check the network and the Worker or server URL (**Endpoint** on the status page). For a self-hosted server, check that it runs and that its HTTPS reverse proxy answers. A network that needs a proxy needs it in **Proxy for Hatoba** (Settings → Proxies). It retries by itself; **Sync Now** retries at once |
-| Signed out | The session expired or was revoked (another device pressed **Remove** on this one, or the master password changed) | Enter the master password under **Sign In Again** on the status page |
+| Signed out | The session expired or was revoked (another device pressed **Remove** on this one, or changed the master password or the recovery code) | Enter the master password under **Sign In Again** on the status page; if it was changed, the new one |
+| Can’t use the API token | Direct D1 mode: Cloudflare refuses the API token, it lacks "Account · D1 · Edit", or this device no longer has it (its credential store was reset, or the data came from another computer) | Fix the token in Cloudflare, then **Sync Now**. If the token is gone, or to use another one, disconnect Cloud Sync and set it up again with the new one; the data stays on the device and in the database |
 | Sync error | A sync round failed; the page shows the message | Read the message below; it retries automatically |
 | Worker update required | The Worker is too old for this Hatoba | **Update Worker**; see `references/sync-worker.md` |
 | Server update required | The self-hosted server is too old for this Hatoba | Update it by the **Upgrade steps** in the self-hosting guide; see `references/sync-worker.md` |
@@ -22,7 +23,9 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 
 - "Sync failed."
 - "Can’t reach the sync service. Check your network."
-- "Cloud Sync signed out. Enter your master password again."
+- "This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page."
+- "Incorrect Setup Token. Check it and try again."
+- "This vault needs a new recovery code before it can sync. Choose “Generate New Code” in Settings → Security, then try again."
 - "The cloud already holds a vault. Go back and connect again to join it."
 - "The cloud has no vault yet. Turn on Cloud Sync on a device that has your data first."
 - "Another Cloud Sync setup is still running. Try again when it finishes."
@@ -35,6 +38,9 @@ Other labels: **Will retry automatically**, **Enter your master password again**
 
 - "The cloud already holds a vault…" appears when the Worker, server or database got a vault after step 2 checked it (for example another device set it up at the same moment). Go back to step 2 and connect again: it then offers to join that vault (`references/sync.md`, "Join a cloud vault").
 - "The cloud has no vault yet…" appears when restoring from a Worker, server or database that was never set up. Set sync up first on the device that has the data.
+- "This device is signed out of Cloud Sync…" appears when changing the master password or creating a new recovery code after another device changed either one. Nothing changed here. Sign in on the Cloud Sync page, then make the change again if it is still needed.
+- "Incorrect Setup Token…" appears under **Setup Token** in step 2, where the wizard returns when the Worker or server refuses the token after **Finish Setup**. Enter the `SETUP_TOKEN` the Worker or server has now, then continue.
+- "This vault needs a new recovery code…" appears when turning sync on from a device that does not hold the recovery secret, for example because the vault's recovery code was made on another device. The new code replaces the old one, so save it.
 - "Another Cloud Sync setup is still running…" appears when a setup or join started earlier has not finished, for example one left running in the background by closing the wizard. Only one runs at a time. Wait for it; the status page then shows the result.
 - "Cloud Sync is already on for this device…" appears when joining a cloud vault while this device already syncs, for example because an earlier setup finished in the meantime. To move the device to another cloud vault, use **Disconnect** on the status page first, then join.
 - "Incorrect master password." during setup or restore: enter the master password of the vault that was uploaded, not a new one. If it changed on another device, use the new one. When joining a cloud vault, it is the cloud vault's master password, not this device's.
@@ -74,7 +80,7 @@ These come from **Deploy a Worker from Hatoba** and from direct D1 mode:
 - Sign-in didn't finish: Cloudflare reported an error, or nothing came back from the browser within 15 minutes. Choose **Sign In to Cloudflare** again. Refusing the request in the browser only returns to the start.
 - Sign-in expired: a sign-in ends after about an hour. **Sign in again** next to the message continues the same deployment.
 - The Cloudflare user can't change Workers or D1: the user who signed in has no such right in the chosen account, as a member with a read-only role. Choose another account on the review page, or sign in as a user who can edit Workers and D1 in it.
-- Token rejected: the token is incomplete, expired, disabled, or an account-owned token without the **Account ID**. Create a new one with **Create a token in Cloudflare**; the link fills in both permissions.
+- Token rejected: the token is incomplete, expired, disabled, or an account-owned token without the **Account ID**. Create a new one with **Create a token in Cloudflare**; the link fills in both permissions. If direct D1 mode was already syncing with the token, see "Can’t use the API token" above.
 - Missing permission: the message names the dashboard permission, "Account · Workers Scripts · Edit" or "Account · D1 · Edit" (direct D1 mode needs only D1). Edit the token in Cloudflare (**Edit token in Cloudflare**), add it, and retry.
 - Cloudflare error (code N): Cloudflare returned an error; the code is shown. Wait and **Retry**; check Cloudflare's status page if it persists.
 - The workers.dev subdomain: choose one when the account has none; if it is taken, choose another. A new subdomain can take a few minutes to answer; the page waits with **Check again**.

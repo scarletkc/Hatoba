@@ -64,13 +64,25 @@
 
 /* One highlight, from the pointer or the arrow keys alike (Menu's focus), never one of each. Windows' and Linux's own
    menus mark it with a neutral fill, macOS's with the accent color. */
-.menuItemFocused:not(:disabled) {
+.menuItemFocused:not(:disabled),
+.completionActive {
   background: var(--fill);
 }
 
-:root[data-platform="macos"] .menuItemFocused:not(:disabled) {
+:root[data-platform="macos"] .menuItemFocused:not(:disabled),
+:root[data-platform="macos"] .completionActive {
   background: var(--accent);
   color: var(--fg-on-accent);
+}
+
+/* The highlighted row of a list that completes what is typed, on the feature's own row: whatever it holds, such as a
+   description or a Chip, takes its colors from here. White text reads better on a darker accent than a lighter one, so
+   that is the fill of a chip or a hovered button. */
+:root[data-platform="macos"] .completionActive {
+  --fg: var(--fg-on-accent);
+  --fg2: var(--fg-on-accent);
+  --fg3: var(--fg-on-accent);
+  --fill: var(--accent-hover);
 }
 
 :root[data-platform="macos"] .menuItemFocused:not(:disabled) .menuHint,

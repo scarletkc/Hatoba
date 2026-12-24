@@ -1,10 +1,11 @@
 use std::borrow::Cow;
 
 use hatoba_ai::entry::EntryBody;
-use hatoba_ai::tools;
 use hatoba_core::sync::SharedVault;
 
-use super::blocks::{MEMORY, PERMISSION_MODE, TERMINAL_STATE, note_block};
+use super::blocks::{
+    MCP_CHANGE, MCP_TOOLS, MEMORY, PERMISSION_MODE, SKILLS, TERMINAL_STATE, note_block,
+};
 use super::entries::Entries;
 use super::unlocked;
 use crate::dto::AiSearchHit;
@@ -40,24 +41,7 @@ pub fn search(vault: &SharedVault, query: &str) -> AppResult<Vec<AiSearchHit>> {
         };
         let in_entries = entries.ids.iter().zip(&entries.list).find_map(|(id, e)| {
             let text = match &e.body {
-                // The screen a message showed is the host's text, not the conversation's, and the
-                // permission mode and memory notes are Hatoba's.
-                EntryBody::User { text, .. } => {
-                    let mut text = Cow::Borrowed(text.as_str());
-                    for tag in [PERMISSION_MODE, MEMORY, TERMINAL_STATE] {
-                        if let Some(block) = note_block(&text, tag) {
-                            text = Cow::Owned(text.replacen(block, "", 1));
-                        }
-                    }
-                    text
-                }
-                EntryBody::Summary { text } => {
-                    let summary = tools::split_permission_note(text).1;
-                    match note_block(summary, MEMORY) {
-                        Some(block) => Cow::Borrowed(&summary[block.len()..]),
-                        None => Cow::Borrowed(summary),
-                    }
-                }
+                EntryBody::User { text, .. } | EntryBody::Summary { text } => searched(text),
                 EntryBody::Assistant(a) => Cow::Borrowed(a.text.as_str()),
                 EntryBody::Tool { .. } => return None,
             };
@@ -74,6 +58,25 @@ pub fn search(vault: &SharedVault, query: &str) -> AppResult<Vec<AiSearchHit>> {
         }
     }
     Ok(hits)
+}
+
+/// The screen a message showed is the host's text, not the conversation's, and the other notes left
+/// out are Hatoba's, whose memories and lists the panel doesn't show.
+fn searched(text: &str) -> Cow<'_, str> {
+    let mut text = Cow::Borrowed(text);
+    for tag in [
+        PERMISSION_MODE,
+        MEMORY,
+        TERMINAL_STATE,
+        MCP_TOOLS,
+        MCP_CHANGE,
+        SKILLS,
+    ] {
+        if let Some(block) = note_block(&text, tag) {
+            text = Cow::Owned(text.replacen(block, "", 1));
+        }
+    }
+    text
 }
 
 fn fold(text: &str) -> Vec<char> {

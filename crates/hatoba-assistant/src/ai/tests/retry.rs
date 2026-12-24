@@ -344,6 +344,40 @@ async fn a_message_sent_during_a_retry_finds_only_the_newer_part() {
 }
 
 #[tokio::test]
+async fn a_retry_of_a_part_lists_the_skills_that_changed_since() {
+    let f = Fixture::new(vec![answer("Whole.")]).await;
+    let conv = cut_off_conversation(&f);
+    f.add_skill("nginx", "Debug nginx", &[]);
+    let sink = f.retry(&conv, f.context()).unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
+    let sent = user_messages(&f.requests().await[0]);
+    let lists = hatoba_ai::tools::skills_block([("nginx", "Debug nginx")]);
+    assert_eq!(sent.last().unwrap(), lists.trim_end());
+    assert_eq!(sent.len(), 2);
+    assert_eq!(
+        f.requests().await[0]["messages"].as_array().unwrap().len(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn a_compact_after_a_part_starts_its_summary_with_the_lists() {
+    let f = Fixture::new(vec![answer("SUMMARY.")]).await;
+    let conv = cut_off_conversation(&f);
+    f.add_skill("nginx", "Debug nginx", &[]);
+    f.manager
+        .compact(&f.vault, f.env.as_ref(), &conv, &f.context(), None, &|_| {})
+        .await
+        .unwrap();
+    let lists = hatoba_ai::tools::skills_block([("nginx", "Debug nginx")]);
+    let entries = f.entries(&conv);
+    let EntryBody::Summary { text } = &entries.last().unwrap().body else {
+        panic!("{entries:?}");
+    };
+    assert!(text.ends_with(&format!("{lists}SUMMARY.")), "{text}");
+}
+
+#[tokio::test]
 async fn a_summary_takes_the_place_of_a_part_before_its_retry() {
     let f = Fixture::new(vec![
         broken_off("The disk is 4"),

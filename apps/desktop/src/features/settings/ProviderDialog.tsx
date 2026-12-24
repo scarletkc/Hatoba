@@ -128,8 +128,9 @@ export function ProviderDialog({
   const [saving, setSaving] = useState(false);
   const [test, setTest] = useState<TestState>(IDLE);
   const [fetched, setFetched] = useState<Fetched>({ state: "idle" });
-  /** Bumped when the connection settings change, so an answer to the old ones is dropped. */
-  const generation = useRef(0);
+  /** Each bumped by a newer request and when the settings it was made with change, so an older answer is dropped. */
+  const testRun = useRef(0);
+  const fetchRun = useRef(0);
 
   const hasSavedKey = !!provider?.has_api_key;
   const keyUrl = template?.keyUrl;
@@ -157,11 +158,18 @@ export function ProviderDialog({
     setForm((f) => ({ ...f, ...p }));
     if (field) setErrors((e) => (e[field] || e.general ? { ...e, [field]: undefined, general: undefined } : e));
   };
-  /** A change to what a request is made with: the test and the fetched list describe the old settings. */
-  const patchConnection = (p: Partial<Form>, field?: keyof Errors) => {
-    generation.current++;
+  const dropTest = () => {
+    testRun.current++;
     setTest(IDLE);
+  };
+  /** What a request is made with changed: the test and the fetched list describe the old settings. */
+  const dropAnswers = () => {
+    dropTest();
+    fetchRun.current++;
     setFetched((f) => (f.state === "idle" ? f : { state: "idle" }));
+  };
+  const patchConnection = (p: Partial<Form>, field?: keyof Errors) => {
+    dropAnswers();
     patch(p, field);
   };
 
@@ -230,18 +238,18 @@ export function ProviderDialog({
   const fetchModels = async () => {
     const url = urlError();
     if (url) return showErrors({ baseUrl: url });
-    const mine = ++generation.current;
+    const mine = ++fetchRun.current;
     setFetched({ state: "loading" });
     try {
       const list = await api.ai_provider_models(toInput(form.models));
-      if (mine !== generation.current) return;
+      if (mine !== fetchRun.current) return;
       setFetched({ state: "ok", list, filter: "" });
       setForm((f) => {
         const models = withListedCapabilities(f.models, list);
         return models === f.models ? f : { ...f, models };
       });
     } catch (err) {
-      if (mine !== generation.current) return;
+      if (mine !== fetchRun.current) return;
       const { status, message } = aiErrorDetail(t, err);
       const text = status || message ? [status, message].filter(Boolean).join(" · ") : aiErrorMessage(t, err);
       setFetched({ state: "error", text });
@@ -261,7 +269,7 @@ export function ProviderDialog({
       onSaved(latest.current);
       if (!live.current) return;
       setAccount(result.provider.chatgpt ?? null);
-      setTest(IDLE);
+      dropAnswers();
       if (models !== provider.models) setForm((f) => ({ ...f, models: addModels(f.models, models) }));
       toast(
         result.provider.chatgpt?.status === "plan_disabled"
@@ -290,7 +298,7 @@ export function ProviderDialog({
       onSaved(latest.current);
       if (!live.current) return;
       setAccount(next);
-      setTest(IDLE);
+      dropAnswers();
       toast(
         revoked ? t("aiSettings.chatgpt.signedOut") : t("aiSettings.chatgpt.signedOutUnconfirmed"),
         revoked ? "info" : "error",
@@ -308,13 +316,13 @@ export function ProviderDialog({
     if (url) return showErrors({ baseUrl: url });
     const rows = commitPending();
     const input = toInput(rows);
-    const mine = ++generation.current;
+    const mine = ++testRun.current;
     setTest({ state: "running" });
     try {
       const result = await api.ai_provider_test(input);
-      if (mine === generation.current) setTest({ state: "done", result, model: input.models[0]?.id ?? null });
+      if (mine === testRun.current) setTest({ state: "done", result, model: input.models[0]?.id ?? null });
     } catch (err) {
-      if (mine === generation.current) setTest(testFailed(t, err));
+      if (mine === testRun.current) setTest(testFailed(t, err));
     }
   };
 
@@ -322,7 +330,7 @@ export function ProviderDialog({
     patchModels(form.models.map((d, j) => (j === i ? { ...d, ...p } : d)));
   const patchModels = (models: ModelDraft[]) => {
     // The test uses the first model, so changing the list can change what it would say.
-    setTest(IDLE);
+    dropTest();
     patch({ models });
   };
 

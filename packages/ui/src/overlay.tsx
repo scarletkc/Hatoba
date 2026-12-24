@@ -971,6 +971,9 @@ export function Modal({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (modalStack[modalStack.length - 1] !== seq) return;
+      // React closes this modal before the browser calls the next listener, which after an unlock can be
+      // that of the modal below, by then the one on top.
+      e.preventDefault();
       e.stopPropagation();
       closeRef.current?.();
     };

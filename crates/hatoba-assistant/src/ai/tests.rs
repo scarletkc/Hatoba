@@ -249,10 +249,11 @@ impl Fixture {
         vault
             .create_with_params(PW, KdfParams::for_tests())
             .unwrap();
-        // Native Search off, so requests offer only the tools under test; the web_search tests turn
-        // it on.
+        // Native Search and the built-in skill off, so requests offer only the tools under test and
+        // messages list only the skills under test; the tests of these turn them on.
         let mut settings = vault.settings();
         settings.ai.native_search = false;
+        settings.ai.builtin_skill_enabled = false;
         vault
             .put(Some(SETTINGS_ID), Item::Settings(settings))
             .unwrap();
@@ -304,6 +305,13 @@ impl Fixture {
 
     fn env(&self) -> Arc<dyn AiEnv> {
         self.env.clone()
+    }
+
+    fn set_builtin_skill(&self, enabled: bool) {
+        let mut v = lock(&self.vault);
+        let mut settings = v.settings();
+        settings.ai.builtin_skill_enabled = enabled;
+        v.put(Some(SETTINGS_ID), Item::Settings(settings)).unwrap();
     }
 
     fn add_skill(&self, name: &str, description: &str, files: &[(&str, &str)]) -> String {

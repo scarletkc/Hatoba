@@ -450,6 +450,13 @@ impl Vault {
         self.finish_unlock(vault_key)
     }
 
+    /// Whether `remote` still has the password and the recovery code this vault was last signed in
+    /// with. Each change of either one makes a new wrapped key, so equal metadata means neither
+    /// changed. The rest of [`VaultMeta`] says nothing about them.
+    pub(crate) fn has_keys_of(&self, remote: &VaultMeta) -> Result<bool> {
+        Ok(KeyMeta::read(&self.store)? == remote_key_meta(remote))
+    }
+
     /// After verifying it wraps the same vault key (the password was changed on another device).
     pub(crate) fn adopt_remote_meta(&mut self, remote: &VaultMeta) -> Result<()> {
         self.store.transaction(|tx| {

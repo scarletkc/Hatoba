@@ -53,11 +53,13 @@ Errors of a provider that signs in with a ChatGPT account (usage limits, an ende
 - "The provider rejected the API key. Check the key, and for the Anthropic protocol the auth header."
 - "Couldn’t reach the server. Check the base URL and your network."
 - "The base URL can’t be used. Check it, and leave out any username or password."
+- "There’s no model to test with. Add one first."
 - "The provider returned an error."
 - "Enter a full address that starts with https:// or http://."
 - "The base URL can’t contain a username or password."
 - "Enter an API key."
 - "Couldn’t load the model list. You can still type model IDs."
+- "Cloudflare’s documentation lists the model IDs of Workers AI."
 - "Enter a number of tokens, such as 200000 or 200K."
 - "A model ID can’t be empty."
 
@@ -100,7 +102,7 @@ Other labels: **This skill can’t be imported**, **Skipped Files**.
 
 ## MCP servers
 
-- "It failed to start or to answer."
+- "It didn’t start, didn’t answer, or stopped by itself."
 - "Enter the command."
 - "The URL can’t contain a username or password."
 - "This looks like a whole command line. Put only the program here, and each argument on its own row."
@@ -109,7 +111,7 @@ Other labels: **This skill can’t be imported**, **Skipped Files**.
 
 Other labels: **Last lines of stderr**, **Start**.
 
-- A server that fails to start shows **Failed** with the error and the last lines of stderr, in Settings → AI → **MCP Servers** (click its row) and in the panel's **MCP Tools** (+ menu) or `/mcp`; while a server the conversation uses has failed, a red line above the input box names it. Its tool calls return errors meanwhile. Read the stderr, fix the command or the environment, then **Restart**.
+- A server that fails to start, or a Command server that exits by itself, shows **Failed** with the error and the last lines of stderr, in Settings → AI → **MCP Servers** (click its row) and in the panel's **MCP Tools** (+ menu) or `/mcp`; while a server the conversation uses has failed, a red line above the input box names it. Its tool calls return errors meanwhile. Read the stderr, fix the command or the environment, then **Restart**.
 - Command servers are started like a shell would: `npx` finds `npx.cmd` on Windows. Put only the program in **Command** and each argument on its own row; if the whole command line was pasted, use **Split Into Arguments**. A missing program or a wrong `PATH` is the usual cause of a failed start.
 - Servers that need OAuth sign-in are not supported; use a token in **Headers** if the service allows it. When a server with an `Authorization` header fails with "the token is invalid or has expired (HTTP 401)", **Replace** the header's value with a valid token; a token pasted without a scheme is saved with `Bearer ` in front of it.
 - Servers start when a conversation first needs their tools and stop on quit or lock; after unlocking they start again when needed. Opening the panel's `/` or `@` menu starts them too, for their prompts and resources. A server switched off for this device, or for the conversation in **MCP Tools** or `/mcp`, offers no tools, prompts or resources.

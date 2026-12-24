@@ -122,8 +122,10 @@ export default defineMessages({
     "sync.footer.offline": "离线",
     "sync.footer.offline_sub": "{n} 项更改待上传",
     "sync.footer.offline_sub_none": "将自动重试",
-    "sync.footer.auth": "认证失效",
+    "sync.footer.auth": "已登出",
     "sync.footer.auth_sub": "请重新输入主密码",
+    "sync.footer.token": "API Token 无法使用",
+    "sync.footer.token_sub": "Token 可用后才会继续同步",
     "sync.footer.error": "同步出错",
     "sync.footer.error_sub": "将自动重试",
     "sync.footer.workerUpdate": "需要更新 Worker",
@@ -142,6 +144,8 @@ export default defineMessages({
     "time.todayAt": "今天 {time}",
     "time.yesterdayAt": "昨天 {time}",
     "time.never": "从未",
+
+    "list.sep": "、",
 
     "err.locked": "保险库已锁定。",
     "err.not_initialized": "尚未创建保险库。",
@@ -164,7 +168,10 @@ export default defineMessages({
     "err.serial_gone": "串口适配器已断开。",
     "err.sftp": "文件操作失败。",
     "err.sync": "同步失败。",
-    "err.sync_auth": "云同步认证失效，请重新输入主密码。",
+    "err.sync_auth": "这台设备的云同步已登出，请到云同步页面重新登录。",
+    "err.setup_token": "Setup Token 不正确，请检查后重试。",
+    "err.recovery_material_missing":
+      "需要先换一个新的恢复码才能同步。请在“设置 → 安全”中选择“生成新的恢复码”，然后重试。",
     "err.sync_offline": "无法连接到同步服务，请检查网络。",
     "err.remote_initialized": "云端已经有一个保险库。返回上一步重新连接，即可加入它。",
     "err.remote_not_initialized": "云端还没有保险库。请先在已有数据的设备上开启云同步。",
@@ -193,6 +200,7 @@ export default defineMessages({
     "err.no_worker_bundle": "这个版本的 Hatoba 没有内置同步 Worker，无法一键部署。请改用其他部署方式。",
     "err.ai": "AI 请求失败：{detail}",
     "err.ai_status": "服务商返回了 HTTP {status}：{detail}",
+    "err.ai_no_model_list": "Workers AI 的模型 ID 可以在 Cloudflare 的文档中查到。",
     "err.update_signature": "下载的更新没有 Hatoba 的有效签名，已拒绝安装。",
     "err.editor": "无法在编辑器中打开这个文件。",
     "err.login_item_blocked": "macOS 阻止了登录时启动。请在系统设置的“登录项”中允许 Hatoba，然后重试。",
@@ -353,6 +361,8 @@ export default defineMessages({
     "sync.footer.offline_sub_none": "Will retry automatically",
     "sync.footer.auth": "Signed out",
     "sync.footer.auth_sub": "Enter your master password again",
+    "sync.footer.token": "Can’t use the API token",
+    "sync.footer.token_sub": "Sync resumes once the token works",
     "sync.footer.error": "Sync error",
     "sync.footer.error_sub": "Will retry automatically",
     "sync.footer.workerUpdate": "Worker update required",
@@ -372,6 +382,8 @@ export default defineMessages({
     "time.todayAt": "Today {time}",
     "time.yesterdayAt": "Yesterday {time}",
     "time.never": "Never",
+
+    "list.sep": ", ",
 
     "err.locked": "The vault is locked.",
     "err.not_initialized": "No vault has been created yet.",
@@ -395,7 +407,10 @@ export default defineMessages({
     "err.serial_gone": "The serial adapter was disconnected.",
     "err.sftp": "The file operation failed.",
     "err.sync": "Sync failed.",
-    "err.sync_auth": "Cloud Sync signed out. Enter your master password again.",
+    "err.sync_auth": "This device is signed out of Cloud Sync. Sign in again on the Cloud Sync page.",
+    "err.setup_token": "Incorrect Setup Token. Check it and try again.",
+    "err.recovery_material_missing":
+      "This vault needs a new recovery code before it can sync. Choose “Generate New Code” in Settings → Security, then try again.",
     "err.sync_offline": "Can’t reach the sync service. Check your network.",
     "err.remote_initialized": "The cloud already holds a vault. Go back and connect again to join it.",
     "err.remote_not_initialized":
@@ -431,6 +446,7 @@ export default defineMessages({
       "This build of Hatoba doesn’t include the sync Worker, so it can’t deploy it. Use another way to deploy.",
     "err.ai": "The AI request failed: {detail}",
     "err.ai_status": "The provider returned HTTP {status}: {detail}",
+    "err.ai_no_model_list": "Cloudflare’s documentation lists the model IDs of Workers AI.",
     "err.update_signature": "The downloaded update isn’t signed by Hatoba, so it wasn’t installed.",
     "err.editor": "Couldn’t open the file in an editor.",
     "err.login_item_blocked":
@@ -595,8 +611,10 @@ export default defineMessages({
     "sync.footer.offline": "オフライン",
     "sync.footer.offline_sub": "{n} 件の変更が未送信",
     "sync.footer.offline_sub_none": "自動的に再試行します",
-    "sync.footer.auth": "認証切れ",
+    "sync.footer.auth": "ログアウト済み",
     "sync.footer.auth_sub": "マスターパスワードを再入力してください",
+    "sync.footer.token": "API トークンを使えません",
+    "sync.footer.token_sub": "トークンが使えるようになると同期を再開します",
     "sync.footer.error": "同期エラー",
     "sync.footer.error_sub": "自動的に再試行します",
     "sync.footer.workerUpdate": "Worker の更新が必要",
@@ -615,6 +633,8 @@ export default defineMessages({
     "time.todayAt": "今日 {time}",
     "time.yesterdayAt": "昨日 {time}",
     "time.never": "なし",
+
+    "list.sep": "、",
 
     "err.locked": "保管庫はロックされています。",
     "err.not_initialized": "保管庫がまだ作成されていません。",
@@ -638,7 +658,11 @@ export default defineMessages({
     "err.serial_gone": "シリアルアダプターが取り外されました。",
     "err.sftp": "ファイル操作に失敗しました。",
     "err.sync": "同期に失敗しました。",
-    "err.sync_auth": "クラウド同期の認証が切れました。マスターパスワードを再入力してください。",
+    "err.sync_auth":
+      "このデバイスはクラウド同期からログアウトしています。「クラウド同期」のページで再ログインしてください。",
+    "err.setup_token": "Setup Token が正しくありません。確認してもう一度お試しください。",
+    "err.recovery_material_missing":
+      "同期するには、先に新しいリカバリーコードが必要です。「設定 → セキュリティ」で「新しいコードを生成」を選んでから、もう一度お試しください。",
     "err.sync_offline": "同期サービスに接続できません。ネットワークを確認してください。",
     "err.remote_initialized":
       "クラウドにはすでに保管庫があります。前の手順に戻ってもう一度接続すると、その保管庫に参加できます。",
@@ -676,6 +700,7 @@ export default defineMessages({
       "このビルドの Hatoba には同期 Worker が含まれていないため、デプロイできません。別の方法でデプロイしてください。",
     "err.ai": "AI リクエストに失敗しました: {detail}",
     "err.ai_status": "プロバイダーが HTTP {status} を返しました: {detail}",
+    "err.ai_no_model_list": "Workers AI のモデル ID は Cloudflare のドキュメントで確認できます。",
     "err.update_signature":
       "ダウンロードしたアップデートに Hatoba の有効な署名がないため、インストールしませんでした。",
     "err.editor": "ファイルをエディターで開けませんでした。",
@@ -839,8 +864,10 @@ export default defineMessages({
     "sync.footer.offline": "離線",
     "sync.footer.offline_sub": "{n} 項變更待上傳",
     "sync.footer.offline_sub_none": "將自動重試",
-    "sync.footer.auth": "驗證失效",
+    "sync.footer.auth": "已登出",
     "sync.footer.auth_sub": "請重新輸入主密碼",
+    "sync.footer.token": "API 權杖無法使用",
+    "sync.footer.token_sub": "權杖可用後才會繼續同步",
     "sync.footer.error": "同步錯誤",
     "sync.footer.error_sub": "將自動重試",
     "sync.footer.workerUpdate": "需要更新 Worker",
@@ -859,6 +886,8 @@ export default defineMessages({
     "time.todayAt": "今天 {time}",
     "time.yesterdayAt": "昨天 {time}",
     "time.never": "從未",
+
+    "list.sep": "、",
 
     "err.locked": "保險庫已鎖定。",
     "err.not_initialized": "尚未建立保險庫。",
@@ -881,7 +910,10 @@ export default defineMessages({
     "err.serial_gone": "序列埠轉接器已中斷連線。",
     "err.sftp": "檔案操作失敗。",
     "err.sync": "同步失敗。",
-    "err.sync_auth": "雲端同步驗證失效，請重新輸入主密碼。",
+    "err.sync_auth": "這台裝置的雲端同步已登出，請到雲端同步頁面重新登入。",
+    "err.setup_token": "Setup Token 不正確，請檢查後重試。",
+    "err.recovery_material_missing":
+      "需要先換一個新的復原碼才能同步。請在「設定 → 安全性」中選擇「產生新的復原碼」，然後重試。",
     "err.sync_offline": "無法連線到同步服務，請檢查網路。",
     "err.remote_initialized": "雲端已經有一個保險庫。返回上一步重新連線，即可加入它。",
     "err.remote_not_initialized": "雲端還沒有保險庫。請先在已有資料的裝置上開啟雲端同步。",
@@ -910,6 +942,7 @@ export default defineMessages({
     "err.no_worker_bundle": "這個版本的 Hatoba 沒有內建同步 Worker，無法一鍵部署。請改用其他部署方式。",
     "err.ai": "AI 請求失敗：{detail}",
     "err.ai_status": "供應商傳回了 HTTP {status}：{detail}",
+    "err.ai_no_model_list": "Workers AI 的模型 ID 可以在 Cloudflare 的文件中查到。",
     "err.update_signature": "下載的更新沒有 Hatoba 的有效簽章，已拒絕安裝。",
     "err.editor": "無法在編輯器中開啟這個檔案。",
     "err.login_item_blocked": "macOS 封鎖了登入時自動啟動。請在系統設定的「登入項目」中允許 Hatoba，然後重試。",

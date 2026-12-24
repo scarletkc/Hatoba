@@ -44,6 +44,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
     app_quit: async () => void backend.calls.push("quit"),
     app_quit_confirmed: async () => void backend.calls.push("quit confirmed"),
     tray_set_menu: async (menu: TrayMenuInput) => void backend.menus.push(menu),
+    sftp_edit_list: async () => [],
     ai_conversations_list: async () => backend.conversations,
   },
 }));

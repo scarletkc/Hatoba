@@ -228,6 +228,16 @@ struct Turn {
     /// stay in memory no longer than the turn. No `AiManager` map lock is held while it is
     /// locked, so code holding it may take them.
     entries: Mutex<TurnEntries>,
+    /// Set when a retry starts and its context shows other MCP tools or skills than there are now.
+    relisted: Mutex<Option<Relisted>>,
+}
+
+/// The lists of MCP tools and skills that a retried turn's requests have, as an entry of their own
+/// that is never stored, right after the entry the retry went on from. A retry stores no message,
+/// and the conversation's next one has them if they still hold.
+struct Relisted {
+    after: String,
+    lists: Arc<AiEntry>,
 }
 
 struct CutOff {
@@ -263,7 +273,6 @@ struct Streamed {
     /// Calls whose arguments are complete; a call still streaming has sent nothing yet.
     tool_calls: Vec<ToolCall>,
     shell: Option<String>,
-    mcp_servers: Option<Vec<String>>,
 }
 
 impl Streamed {
@@ -289,7 +298,6 @@ impl Streamed {
             tool_calls: self.tool_calls,
             terminal: Some(terminal),
             shell: self.shell,
-            mcp_servers: self.mcp_servers,
             interrupted: true,
             ..AssistantEntry::default()
         })

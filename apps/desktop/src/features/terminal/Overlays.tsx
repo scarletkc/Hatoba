@@ -4,6 +4,7 @@ import { errorMessage } from "@/app/errors";
 import { useT } from "@/i18n";
 import { appError } from "@/ipc/api";
 import type { AppError, HostView, QuickTarget } from "@/ipc/types";
+import { bracketHost } from "@/lib/address";
 import { writeClipboard } from "@/lib/clipboard";
 import { clockTime, diagnosticsText, errorCode } from "./diagnostics";
 import s from "./Overlays.module.css";
@@ -107,7 +108,7 @@ export function DeviceErrorCard({
   const body = !error
     ? ""
     : error.ssh_kind === "refused"
-      ? t("terminal.telnet.refused", { host: where.host ?? "", port: where.port ?? 23 })
+      ? t("terminal.telnet.refused", { host: bracketHost(where.host ?? ""), port: where.port ?? 23 })
       : errorMessage(t, error, where);
   return (
     <FailureCard icon="plugs" title={t("terminal.err.title", { name })}>

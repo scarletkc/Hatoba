@@ -62,6 +62,7 @@ These tests start a throwaway local `sshd` and need the OpenSSH server installed
 
 ```sh
 HATOBA_SSH_IT=1 cargo test -p hatoba-ssh
+HATOBA_SSH_IT=1 cargo test -p hatoba-desktop reload_tests   # Files still edited when the window reloads
 ```
 
 ### Sync Worker

@@ -12,13 +12,12 @@ use tokio_util::sync::CancellationToken;
 use super::blocks::leading_blocks;
 use super::compact::compact_output_tokens;
 use super::entries::find_conversation;
-use super::notes::{mcp_change_note, mcp_deferred, next_message_notes};
+use super::notes::{mcp_note, next_message_notes, skills_note};
 use super::request::{next_request, prompt, turn_server_id};
 use super::view::{error_kind, retry_view};
 use super::{AiEnv, AiManager, Request, unlocked};
 use crate::dto::{AiSideAnswer, AiSideEvent, AiSideQuestionInput, AiTurnContext};
 use crate::error::{AppError, AppResult, ErrorCode};
-use crate::mcp::Offer;
 use crate::now_ms;
 
 impl AiManager {
@@ -65,18 +64,8 @@ impl AiManager {
                 ),
                 None => (&next_context, next_server_id.as_deref(), SideTiming::Idle),
             };
-            // The MCP tools that request offers, of the servers that run now; none starts for a
-            // side question.
-            let offer = self.0.mcp.running_offer(&v, context);
-            let request = self.side_request(
-                &v,
-                &conversation_id,
-                context,
-                server_id,
-                &offer,
-                timing,
-                &text,
-            )?;
+            let request =
+                self.side_request(&v, &conversation_id, context, server_id, timing, &text)?;
             (side, request)
         };
         let cancel = side.token().clone();
@@ -192,17 +181,12 @@ impl AiManager {
     /// Its last user message is laid out like a message's: what `timing` adds (the notes), the
     /// attachment blocks the input area put before the question, then the instruction and the
     /// typed question. Nothing of it is stored.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the pieces of side_question, read under one vault lock"
-    )]
     fn side_request(
         &self,
         v: &Vault,
         conversation_id: &str,
         context: &AiTurnContext,
         server_id: Option<&str>,
-        offer: &Offer,
         timing: SideTiming<'_>,
         question: &str,
     ) -> AppResult<SideRequest> {
@@ -212,36 +196,37 @@ impl AiManager {
             return Err(AppError::invalid("text", "The question is empty."));
         }
         let conversation = find_conversation(v, conversation_id)?;
-        let (notes, deferred, mut list, raw_from, last_entry_id) =
+        let (notes, mut list, raw_from, last_entry_id) =
             self.sync_entries(v, conversation_id, |entries| {
                 let from = entries.context_from(conversation.context_start.as_deref());
                 let notes = match timing {
                     SideTiming::Idle => {
+                        let listed = self
+                            .0
+                            .mcp
+                            .settled_offer(v, context)
+                            .map_or_else(String::new, |offer| {
+                                mcp_note(v, context, &entries.list[from..], &offer)
+                            });
                         next_message_notes(v, conversation_id, &conversation, entries, context)
-                            + &mcp_change_note(&entries.list, offer, "")
+                            + &listed
+                            + &skills_note(v, &entries.list[from..])
                     }
                     SideTiming::DuringTurn { .. } => String::new(),
                 };
-                let deferred = mcp_deferred(&entries.list);
-                let raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
+                let mut raw_from = self.raw_from(conversation_id, &entries.ids[from..]);
                 let last_entry_id = entries.ids.last().cloned();
-                let list = entries.list[from..].to_vec();
-                Ok((notes, deferred, list, raw_from, last_entry_id))
+                let mut list = entries.list[from..].to_vec();
+                if let Some(turn) = self.running(conversation_id) {
+                    turn.add_relisted(&entries.ids[from..], &mut list, &mut raw_from);
+                }
+                Ok((notes, list, raw_from, last_entry_id))
             })?;
         if let SideTiming::DuringTurn { approval } = timing {
             side_results(&mut list, approval);
         }
-        let next = next_request(
-            v,
-            context,
-            server_id,
-            offer,
-            list,
-            deferred,
-            raw_from,
-            last_entry_id,
-        )
-        .map_err(|message| AppError::invalid("model_id", message))?;
+        let next = next_request(v, context, server_id, list, raw_from, last_entry_id)
+            .map_err(|message| AppError::invalid("model_id", message))?;
         let attachments = attachments.trim_end_matches('\n');
         let attachments = if attachments.is_empty() {
             String::new()

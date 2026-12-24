@@ -24,7 +24,7 @@ use rmcp::transport::streamable_http_client::{
 use rmcp::transport::{StreamableHttpClientTransport, Transport};
 use rmcp::{ClientHandler, Peer, RoleClient, ServiceError};
 use serde_json::{Map, Value};
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use zeroize::Zeroizing;
 
 use super::stdio::{self, ChildGuard, StderrTail};
@@ -38,6 +38,8 @@ use crate::tools::{BoundedText, MAX_MCP_RESULT_CHARS};
 
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 const EXIT_STATUS_WAIT: Duration = Duration::from_millis(500);
+/// A process that a dead server left behind can hold its stderr open.
+const LAST_STDERR_WAIT: Duration = Duration::from_millis(500);
 const CANCEL_NOTICE_WAIT: Duration = Duration::from_secs(1);
 /// A server that pages forever is refused.
 const MAX_TOOL_PAGES: usize = 100;
@@ -83,9 +85,12 @@ struct ListChanges {
 /// of their own, so one could set the flag only after the answer that followed the notification
 /// was returned, and the next request would miss the change. Messages are read in order,
 /// so here the flag is set before that answer is.
+///
+/// The SDK drops it when the session ends, whichever side ended it, which fires `_ended`.
 struct Watched<T> {
     inner: T,
     changes: Arc<ListChanges>,
+    _ended: DropGuard,
 }
 
 impl<T: Transport<RoleClient>> Transport<RoleClient> for Watched<T> {
@@ -136,6 +141,12 @@ enum Kind {
     },
 }
 
+/// Tokens that fire when the session is over, and when all of a stdio server's stderr is read.
+struct Ended {
+    session: CancellationToken,
+    stderr: Option<CancellationToken>,
+}
+
 struct Inner {
     kind: Kind,
     /// Sends requests; cloned out of the service so calls need no lock.
@@ -144,6 +155,7 @@ struct Inner {
     child: tokio::sync::Mutex<Option<ChildGuard>>,
     changes: Arc<ListChanges>,
     stderr: StderrTail,
+    ended: Ended,
     closed: AtomicBool,
     list_timeout: Duration,
 }
@@ -203,6 +215,7 @@ impl McpConnection {
         child: Option<ChildGuard>,
         changes: Arc<ListChanges>,
         stderr: StderrTail,
+        ended: Ended,
         list_timeout: Duration,
     ) -> Self {
         let conn = Self {
@@ -213,6 +226,7 @@ impl McpConnection {
                 child: tokio::sync::Mutex::new(child),
                 changes,
                 stderr,
+                ended,
                 closed: AtomicBool::new(false),
                 list_timeout,
             }),
@@ -544,6 +558,22 @@ impl McpConnection {
         self.inner.closed.load(Ordering::SeqCst) || self.inner.peer.is_transport_closed()
     }
 
+    /// Completes when the session is over: a stdio server closed its output, as by exiting, or the
+    /// connection was shut down or dropped. The last lines of stderr are in [`Self::stderr_tail`]
+    /// by then. An `http` session outlives its event streams, so it ends only from this side.
+    ///
+    /// It holds no reference to the connection, so waiting for it does not keep the server alive.
+    pub fn ended(&self) -> impl Future<Output = ()> + Send + use<> {
+        let session = self.inner.ended.session.clone();
+        let stderr = self.inner.ended.stderr.clone();
+        async move {
+            session.cancelled().await;
+            if let Some(stderr) = stderr {
+                let _ = tokio::time::timeout(LAST_STDERR_WAIT, stderr.cancelled()).await;
+            }
+        }
+    }
+
     pub async fn shutdown(&self) {
         self.inner.closed.store(true, Ordering::SeqCst);
         let service = self.inner.service.lock().await.take();
@@ -571,13 +601,15 @@ async fn connect_stdio(
         stdout,
         stderr: child_stderr,
     } = stdio::spawn(&program, args, env)?;
-    if let Some(pipe) = child_stderr {
-        stdio::capture_stderr(pipe, stderr.clone());
-    }
+    let ended = Ended {
+        session: CancellationToken::new(),
+        stderr: child_stderr.map(|pipe| stdio::capture_stderr(pipe, stderr.clone())),
+    };
     let changes = Arc::new(ListChanges::default());
     let transport = Watched {
         inner: AsyncRwTransport::new_client(stdout, stdin),
         changes: changes.clone(),
+        _ended: ended.session.clone().drop_guard(),
     };
     let started = tokio::time::timeout(timeout, rmcp::serve_client(Handler, transport)).await;
     match started {
@@ -587,6 +619,7 @@ async fn connect_stdio(
             Some(child),
             changes,
             stderr,
+            ended,
             timeout,
         )),
         Ok(Err(err)) => {
@@ -652,9 +685,14 @@ async fn connect_http(
         StreamableHttpClientTransportConfig::with_uri(url.as_str()).custom_headers(headers);
     let transport = StreamableHttpClientTransport::with_client(http.clone(), config);
     let changes = Arc::new(ListChanges::default());
+    let ended = Ended {
+        session: CancellationToken::new(),
+        stderr: None,
+    };
     let transport = Watched {
         inner: transport,
         changes: changes.clone(),
+        _ended: ended.session.clone().drop_guard(),
     };
     match tokio::time::timeout(timeout, rmcp::serve_client(Handler, transport)).await {
         Ok(Ok(service)) => Ok(McpConnection::new(
@@ -663,6 +701,7 @@ async fn connect_http(
             None,
             changes,
             StderrTail::new(),
+            ended,
             timeout,
         )),
         Ok(Err(err)) => Err(init_error(&err, token)),

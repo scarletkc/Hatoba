@@ -260,7 +260,10 @@ The labels that these files name in English, as the interface shows them in Japa
 | Discard Changes | 変更を破棄 |
 | Their last saves haven’t uploaded to {host} yet. Discarding also deletes the temporary local copies, so the changes are lost. | 最後の保存が {host} にまだアップロードされていません。破棄すると、ローカルの一時コピーも削除され、変更は失われます。 |
 | Their last saves haven’t uploaded to {host}, and the session isn’t connected. Reconnect to upload them. Discarding also deletes the temporary local copies, so the changes are lost. | 最後の保存が {host} にまだアップロードされておらず、このセッションは接続されていません。アップロードするには再接続してください。破棄すると、ローカルの一時コピーも削除され、変更は失われます。 |
-| Their last saves haven’t uploaded yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either. | 最後の保存はまだアップロードされていません。Hatoba のロック中は何もアップロードされません。破棄した変更は、ローカルにも残りません。 |
+| Their last saves haven’t uploaded to {host} yet. Nothing uploads while Hatoba is locked. Discarded changes aren’t kept on this computer either. | 最後の保存が {host} にまだアップロードされていません。Hatoba のロック中は何もアップロードされません。破棄した変更は、ローカルにも残りません。 |
+| Uploads stopped partway and left incomplete files on the server. Discarding loses the only complete copies. | アップロードが途中で止まり、サーバーに不完全なファイルが残っています。破棄すると、唯一の完全なコピーが失われます。 |
+| Can’t upload the changes to “{name}” | 「{name}」の変更をアップロードできません |
+| The session with {host} has ended. To keep the changes, open the files in the editor and save them somewhere else. Discarding deletes the temporary local copies, so the changes are lost. | {host} とのセッションは終了しました。変更を残すには、エディターで開いて別の場所に保存してください。破棄すると、ローカルの一時コピーは削除され、変更は失われます。 |
 | Couldn’t open “{name}” in an editor. You can choose one in Settings → Terminal. | 「{name}」をエディターで開けませんでした。設定 → ターミナルでエディターを選べます。 |
 | {n} files didn’t upload. | {n} 個のファイルがアップロードされませんでした。 |
 

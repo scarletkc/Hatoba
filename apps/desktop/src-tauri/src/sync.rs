@@ -24,7 +24,7 @@ use crate::dto::{
     ChangeScope, SyncCounts, SyncKind, SyncState, SyncStatus, TooLargeItem, VaultChangedEvent,
     WorkerStatus, WorkerUpdate, WorkerUpdateKind,
 };
-use crate::error::{AppError, AppResult};
+use crate::error::{AppError, AppResult, ErrorCode};
 use crate::state::{AppState, MutexExt, state};
 
 const INTERVAL: Duration = Duration::from_secs(60);
@@ -75,8 +75,8 @@ struct Inner {
 }
 
 #[derive(Clone)]
-struct Connection {
-    backend: Arc<dyn SyncBackend>,
+pub struct Connection {
+    pub backend: Arc<dyn SyncBackend>,
     generation: u64,
     cancel: CancelToken,
 }
@@ -125,10 +125,10 @@ impl SyncController {
 
     pub fn require_backend(&self) -> AppResult<Arc<dyn SyncBackend>> {
         self.backend()
-            .ok_or_else(|| AppError::new(crate::error::ErrorCode::Sync, "sync is not configured"))
+            .ok_or_else(|| AppError::new(ErrorCode::Sync, "sync is not configured"))
     }
 
-    fn connection(&self) -> Option<Connection> {
+    pub fn connection(&self) -> Option<Connection> {
         let inner = self.inner();
         inner.backend.as_ref().map(|backend| Connection {
             backend: Arc::clone(backend),
@@ -163,7 +163,7 @@ impl SyncController {
     pub fn begin_setup(&self) -> AppResult<tokio::sync::MutexGuard<'_, ()>> {
         self.setup.try_lock().map_err(|_| {
             AppError::new(
-                crate::error::ErrorCode::SyncSetupBusy,
+                ErrorCode::SyncSetupBusy,
                 "another sync setup is still running",
             )
         })
@@ -241,6 +241,30 @@ impl SyncController {
             inner.state = state;
             inner.message = message;
         })
+    }
+
+    /// Takes over what a password or recovery change outside a round learned about the sign-in, so
+    /// that the page its error names already asks for the password. Returns whether the change
+    /// went through although the sign-in or the API token had failed, which a new round clears.
+    fn note_key_change<T>(&self, conn: &Connection, result: &AppResult<T>) -> bool {
+        match result {
+            Ok(_) => {
+                let inner = self.inner();
+                inner.generation == conn.generation
+                    && matches!(inner.state, SyncState::AuthFailed | SyncState::TokenFailed)
+            }
+            Err(e) => {
+                if e.code == ErrorCode::SyncAuth {
+                    self.set_state_for(conn, SyncState::AuthFailed, Some(e.detail.clone()));
+                }
+                false
+            }
+        }
+    }
+
+    pub fn lacks_token(&self) -> bool {
+        let inner = self.inner();
+        inner.backend.is_none() && inner.state == SyncState::TokenFailed
     }
 
     pub fn set_auto(&self, auto: bool) {
@@ -360,7 +384,7 @@ pub fn backend_for(
         } => {
             let token = secrets.get(secret_keys::D1_API_TOKEN)?.ok_or_else(|| {
                 AppError::new(
-                    crate::error::ErrorCode::SyncAuth,
+                    ErrorCode::CloudflareToken,
                     "the Cloudflare API token is missing",
                 )
             })?;
@@ -381,10 +405,14 @@ pub fn on_unlock(app: &AppHandle) {
                 None
             }
         });
-    let configured = config.is_some();
     st.sync.set_backend(backend);
-    if configured && st.sync.backend().is_none() {
-        st.sync.inner().state = SyncState::AuthFailed;
+    if let Some(config) = config
+        && st.sync.backend().is_none()
+    {
+        st.sync.inner().state = match config {
+            SyncConfig::Worker { .. } => SyncState::AuthFailed,
+            SyncConfig::D1 { .. } => SyncState::TokenFailed,
+        };
     }
     emit_status(app);
     trigger(app, Trigger::Unlock);
@@ -411,8 +439,9 @@ pub fn local_change(app: &AppHandle) {
     trigger(app, Trigger::LocalChange);
 }
 
-/// A write by the assistant to its own items. The UI reads only those again, so a turn that
-/// stores each entry as it comes does not make every list read the vault again.
+/// A write to the assistant's own items, by the assistant or by the user. The UI reads only those
+/// again, so a turn that stores each entry as it comes does not make every list read the vault
+/// again.
 pub fn local_ai_change(app: &AppHandle) {
     data_changed(app, ChangeScope::Ai);
     trigger(app, Trigger::LocalChange);
@@ -422,6 +451,13 @@ pub fn local_ai_change(app: &AppHandle) {
 /// round that brings nothing new makes the UI read nothing again.
 pub fn data_changed(app: &AppHandle, scope: ChangeScope) {
     let _ = VaultChangedEvent { scope }.emit(app);
+}
+
+pub fn key_change_finished<T>(app: &AppHandle, conn: &Connection, result: &AppResult<T>) {
+    if state(app).sync.note_key_change(conn, result) {
+        trigger(app, Trigger::Manual);
+    }
+    emit_status(app);
 }
 
 pub fn trigger(app: &AppHandle, trigger: Trigger) {
@@ -603,7 +639,7 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
     let Some(conn) = st.sync.connection() else {
         return Ok(());
     };
-    if !st.vault().is_unlocked() {
+    if !st.is_unlocked() {
         return Ok(());
     }
     let _guard = st.sync.round.lock().await;
@@ -673,20 +709,24 @@ pub async fn run_round(app: &AppHandle) -> AppResult<()> {
         }
         Err(e) => {
             let err: AppError = e.into();
-            let state = match err.code {
-                crate::error::ErrorCode::SyncOffline => SyncState::Offline,
-                crate::error::ErrorCode::SyncAuth => SyncState::AuthFailed,
-                crate::error::ErrorCode::Locked => SyncState::Idle,
-                _ => SyncState::Error,
-            };
             tracing::warn!("sync round failed: {}", err.detail);
             st.sync
-                .set_state_for(&conn, state, Some(err.detail.clone()));
+                .set_state_for(&conn, state_after(err.code), Some(err.detail.clone()));
             Err(err)
         }
     };
     emit_status(app);
     outcome
+}
+
+fn state_after(failure: ErrorCode) -> SyncState {
+    match failure {
+        ErrorCode::SyncOffline => SyncState::Offline,
+        ErrorCode::SyncAuth => SyncState::AuthFailed,
+        ErrorCode::CloudflareToken | ErrorCode::CloudflarePermission => SyncState::TokenFailed,
+        ErrorCode::Locked => SyncState::Idle,
+        _ => SyncState::Error,
+    }
 }
 
 /// The prefs move that waits for sync (`settings::adopt_legacy_prefs`). The round has just
@@ -746,20 +786,16 @@ pub fn spawn_scheduler(app: AppHandle) {
             if !due || st.sync.backend().is_none() || !(st.sync.auto() || manual) {
                 continue;
             }
-            if st.sync.inner().state == SyncState::AuthFailed && !manual {
-                continue; // needs the user to sign in again
+            let state = st.sync.inner().state;
+            if matches!(state, SyncState::AuthFailed | SyncState::TokenFailed) && !manual {
+                continue; // needs the user first
             }
             match run_round(&app).await {
                 Ok(()) => {
                     backoff.reset();
                     retry_at = None;
                 }
-                Err(e)
-                    if matches!(
-                        e.code,
-                        crate::error::ErrorCode::SyncOffline | crate::error::ErrorCode::Sync
-                    ) =>
-                {
+                Err(e) if matches!(e.code, ErrorCode::SyncOffline | ErrorCode::Sync) => {
                     retry_at = Some(tokio::time::Instant::now() + backoff.next_delay());
                 }
                 Err(_) => retry_at = None,
@@ -799,9 +835,10 @@ mod tests {
 
     use super::{
         SyncController, Trigger, debounce_local_change, merge_trigger, pull_change_scope,
-        too_large_items,
+        state_after, too_large_items,
     };
     use crate::dto::{ChangeScope, ItemType, SyncState};
+    use crate::error::{AppError, ErrorCode};
 
     async fn worker() -> MockServer {
         let server = MockServer::start().await;
@@ -829,7 +866,7 @@ mod tests {
         let sync = SyncController::default();
         let first = sync.begin_setup().unwrap();
         let refused = sync.begin_setup().unwrap_err();
-        assert_eq!(refused.code, crate::error::ErrorCode::SyncSetupBusy);
+        assert_eq!(refused.code, ErrorCode::SyncSetupBusy);
         drop(first);
         assert!(sync.begin_setup().is_ok());
     }
@@ -875,6 +912,46 @@ mod tests {
         let current = sync.connection().unwrap();
         assert!(sync.set_state_for(&current, SyncState::Syncing, None));
         assert_eq!(sync.inner().state, SyncState::Syncing);
+    }
+
+    #[tokio::test]
+    async fn a_refused_password_change_shows_as_signed_out_until_one_goes_through() {
+        let server = worker().await;
+        let sync = SyncController::default();
+        sync.set_backend(Some(signed_in(&server)));
+        let conn = sync.connection().unwrap();
+        let offline = AppError::new(ErrorCode::SyncOffline, "offline");
+        assert!(!sync.note_key_change::<()>(&conn, &Err(offline)));
+        assert!(!sync.note_key_change(&conn, &Ok(())));
+        assert_eq!(sync.inner().state, SyncState::Idle);
+
+        let refused = || Err(hatoba_core::Error::Unauthorized.into());
+        assert!(!sync.note_key_change::<()>(&conn, &refused()));
+        assert_eq!(sync.inner().state, SyncState::AuthFailed);
+        assert!(sync.note_key_change(&conn, &Ok(())));
+        assert!(sync.set_state_for(&conn, SyncState::TokenFailed, None));
+        assert!(sync.note_key_change(&conn, &Ok(())));
+
+        sync.set_backend(Some(signed_in(&server)));
+        assert!(!sync.note_key_change::<()>(&conn, &refused()));
+        assert_eq!(sync.inner().state, SyncState::Idle);
+    }
+
+    #[test]
+    fn a_failed_api_token_does_not_ask_for_the_master_password() {
+        let after = |e: hatoba_core::Error| state_after(AppError::from(e).code);
+        assert_eq!(
+            after(hatoba_core::Error::Unauthorized),
+            SyncState::AuthFailed
+        );
+        assert_eq!(
+            after(hatoba_core::Error::CloudflareToken),
+            SyncState::TokenFailed
+        );
+        assert_eq!(
+            after(hatoba_core::Error::D1Permission),
+            SyncState::TokenFailed
+        );
     }
 
     #[tokio::test]

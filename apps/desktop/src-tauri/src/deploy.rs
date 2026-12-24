@@ -1,6 +1,6 @@
 //! Tokens live in Rust memory only; the WebView names the deployment by an opaque handle.
 
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use hatoba_core::sync::deploy::{Deployment, WorkerBundle};
 use tokio_util::sync::CancellationToken;
@@ -43,6 +43,19 @@ fn retire(current: Current) {
     });
 }
 
+fn replace(mut current: MutexGuard<'_, Option<Current>>, deployment: Deployment) -> String {
+    let handle = uuid::Uuid::now_v7().to_string();
+    let replaced = current.replace(Current {
+        handle: handle.clone(),
+        deployment: Arc::new(tokio::sync::Mutex::new(deployment)),
+    });
+    drop(current);
+    if let Some(replaced) = replaced {
+        retire(replaced);
+    }
+    handle
+}
+
 #[derive(Default)]
 pub struct Deployments {
     current: Mutex<Option<Current>>,
@@ -51,20 +64,20 @@ pub struct Deployments {
 }
 
 impl Deployments {
-    fn current(&self) -> std::sync::MutexGuard<'_, Option<Current>> {
+    fn current(&self) -> MutexGuard<'_, Option<Current>> {
         self.current.lock_unpoisoned()
     }
 
-    pub fn start(&self, deployment: Deployment) -> String {
-        let handle = uuid::Uuid::now_v7().to_string();
-        let replaced = self.current().replace(Current {
-            handle: handle.clone(),
-            deployment: Arc::new(tokio::sync::Mutex::new(deployment)),
-        });
-        if let Some(replaced) = replaced {
-            retire(replaced);
-        }
-        handle
+    pub fn start(
+        &self,
+        deployment: Deployment,
+        check_unlocked: impl FnOnce() -> AppResult<()>,
+    ) -> AppResult<String> {
+        let current = self.current();
+        // Under the lock that `clear` takes after the vault locked, so a vault lock either sees
+        // this deployment or stops it here.
+        check_unlocked()?;
+        Ok(replace(current, deployment))
     }
 
     /// Starts the deployment of a sign-in, unless `cancel` ended the sign-in first: then the
@@ -74,22 +87,13 @@ impl Deployments {
         deployment: Deployment,
         cancel: &CancellationToken,
     ) -> Result<String, Box<Deployment>> {
-        let mut current = self.current();
+        let current = self.current();
         // Under the lock that `clear` takes after it cancels, so a vault lock either sees this
         // deployment or stops it here.
         if cancel.is_cancelled() {
             return Err(Box::new(deployment));
         }
-        let handle = uuid::Uuid::now_v7().to_string();
-        let replaced = current.replace(Current {
-            handle: handle.clone(),
-            deployment: Arc::new(tokio::sync::Mutex::new(deployment)),
-        });
-        drop(current);
-        if let Some(replaced) = replaced {
-            retire(replaced);
-        }
-        Ok(handle)
+        Ok(replace(current, deployment))
     }
 
     /// A new sign-in replaces one that still waits for the browser.
@@ -154,13 +158,22 @@ mod tests {
     #[test]
     fn a_vault_lock_ends_the_deployment_and_the_waiting_sign_in() {
         let deployments = Deployments::default();
-        let handle = deployments.start(deployment());
+        let handle = deployments.start(deployment(), || Ok(())).unwrap();
         let waiting = deployments.sign_in_started();
 
         deployments.clear();
 
         assert!(waiting.is_cancelled());
         assert!(deployments.get(&handle).is_err());
+    }
+
+    #[test]
+    fn a_token_whose_check_ends_after_a_vault_lock_starts_no_deployment() {
+        let deployments = Deployments::default();
+        deployments.clear();
+
+        let started = deployments.start(deployment(), || Err(AppError::locked()));
+        assert!(started.is_err() && deployments.current().is_none());
     }
 
     #[test]

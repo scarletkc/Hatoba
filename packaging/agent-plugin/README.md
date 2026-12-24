@@ -8,8 +8,8 @@ stable Hatoba release publishes this package with the skill of that release.
 ## Requirements
 
 - [Hatoba](https://hatoba.fog.moe/download/), open and unlocked.
-- In Hatoba's **Settings → General**, **Use the hatoba command in terminals** and **Let other programs use saved
-  hosts** turned on.
+- In Hatoba's **Settings → General**, **Use the hatoba command in terminals** and **Let coding agents and
+  scripts use saved hosts** turned on.
 
 ## Claude Code
 
