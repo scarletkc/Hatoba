@@ -77,7 +77,7 @@ async fn a_reply_without_an_answer_ends_the_turn_as_empty_and_retry_leaves_it_ou
             .iter()
             .map(|m| m["role"].as_str().unwrap())
             .collect();
-        assert_eq!(roles, ["system", "user"]);
+        assert_eq!(roles, ["system", "user", "user"]);
     }
 }
 

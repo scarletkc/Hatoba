@@ -3,6 +3,7 @@
 //! unchanged prefix.
 
 mod args;
+pub mod blocks;
 mod defs;
 mod names;
 mod notes;

@@ -122,30 +122,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
     );
 }
 
-#[test]
-fn leading_blocks_read_the_shared_cases_as_the_panel_does() {
-    #[derive(serde::Deserialize)]
-    struct Case {
-        name: String,
-        text: String,
-        blocks: usize,
-        typed: String,
-    }
-    let cases: Vec<Case> = serde_json::from_str(include_str!(
-        "../../../../../apps/desktop/src/features/ai/blocks.fixtures.json"
-    ))
-    .unwrap();
-    for case in cases {
-        let (blocks, typed) = leading_blocks(&case.text);
-        assert_eq!(
-            (blocks.len(), typed),
-            (case.blocks, case.typed.as_str()),
-            "{}",
-            case.name
-        );
-    }
-}
-
 #[tokio::test]
 async fn a_message_with_a_selection_keeps_the_block_and_is_titled_after_the_typed_text() {
     let f = Fixture::new(vec![answer("It failed to compile.")]).await;
@@ -156,11 +132,7 @@ async fn a_message_with_a_selection_keeps_the_block_and_is_titled_after_the_type
     assert_eq!(sink.ended().await, AiTurnEndReason::Completed);
     // The block is meant for the model: the request carries the message as stored.
     let requests = f.requests().await;
-    let user = messages(&requests[0])
-        .iter()
-        .find(|m| m["role"] == "user")
-        .unwrap();
-    assert_eq!(user["content"], manual(text));
+    assert_eq!(last_user_message(&requests[0]), manual(text));
 }
 
 #[tokio::test]
@@ -191,11 +163,7 @@ async fn a_message_with_attachments_as_large_as_the_panel_allows_is_stored_whole
     assert_eq!(stored, manual(&text));
     // The model receives the message as stored.
     let requests = f.requests().await;
-    let user = messages(&requests[0])
-        .iter()
-        .find(|m| m["role"] == "user")
-        .unwrap();
-    assert_eq!(user["content"], stored);
+    assert_eq!(last_user_message(&requests[0]), stored);
 }
 
 #[test]

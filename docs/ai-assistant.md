@@ -180,11 +180,12 @@ A conversation is an `ai_conversation` item and its entries, stored in `ai_messa
 
 | Entry | Chat Completions | Anthropic Messages | Responses |
 |---|---|---|---|
-| `user` | A `user` message | A `user` message | A `user` message item |
+| `user` | A `user` message with Hatoba's notes and one with the attachments and typed text | A `user` message with Hatoba's notes in one `text` block and the attachments and typed text in the next | A `user` message item with Hatoba's notes and one with the attachments and typed text |
 | `assistant` | `raw`, or an `assistant` message with `content` and `tool_calls` | `raw`, or `text` and `tool_use` blocks | `raw`'s items, or an `assistant` message item and `function_call` items |
 | `tool` | A `tool` message with `tool_call_id` | A `tool_result` block, `is_error` for every status but `ok`; consecutive results in one `user` message | A `function_call_output` item with `call_id` |
 | `summary` | A `user` message with the summary in a `<summary>` block, which says the assistant wrote it to replace the earlier conversation and that the request's system prompt and tools win where it differs | The same | The same |
 
+- Hatoba's notes go apart from what the user sent, to keep the boundary between them clear, as Codex does and Anthropic recommends. The notes stay in the `user` role: they hold text from elsewhere, such as the terminal screen, which should not carry the authority of a `system` or `developer` message, and not every model or compatible service takes those in the middle of a conversation.
 - An assistant entry with neither text nor tool calls is left out of requests: no protocol accepts an empty assistant message.
 - An entry's JSON is split across as many `ai_message` items as it takes to keep each item's plaintext at most 40 KB, so every envelope stays under the 64 KB limit (§6.2).
 - Deleting a conversation deletes its item and all of its `ai_message` items, which leave tombstones (§6.5). `ai_message` items whose conversation is a tombstone are deleted after each pull, as when another device deleted the conversation while this one added entries; those of a conversation that has not arrived yet are kept.

@@ -1,25 +1,32 @@
-use hatoba_ai::mcp::deferred;
-use hatoba_ai::tools;
+//! The blocks a stored user message starts with, before the text the user typed (spec §13.3,
+//! "Attachment blocks"): the notes Hatoba wrote, then what the user attached.
 
-pub(super) const INTERRUPTED: &str = tools::INTERRUPTED_TAG;
-pub(super) const HOST_CHANGE: &str = tools::HOST_CHANGE_TAG;
-pub(super) const TERMINAL_CHANGE: &str = tools::TERMINAL_CHANGE_TAG;
-pub(super) const SHELL_CHANGE: &str = tools::SHELL_CHANGE_TAG;
-pub(super) const MODEL_CHANGE: &str = tools::MODEL_CHANGE_TAG;
-pub(super) const PERMISSION_MODE: &str = tools::PERMISSION_MODE_TAG;
-pub(super) const FILE_REVERT: &str = tools::FILE_REVERT_TAG;
-pub(super) const MCP_TOOLS: &str = deferred::LIST_TAG;
+use super::{
+    FILE_REVERT_TAG, HOST_CHANGE_TAG, INTERRUPTED_TAG, MEMORY_NOTE_HOST, MEMORY_TAG,
+    MODEL_CHANGE_TAG, PERMISSION_MODE_TAG, SHELL_CHANGE_TAG, SKILLS_TAG, TERMINAL_CHANGE_TAG,
+    TERMINAL_STATE_TAG,
+};
+use crate::mcp::deferred::LIST_TAG;
+
+pub const INTERRUPTED: &str = INTERRUPTED_TAG;
+pub const HOST_CHANGE: &str = HOST_CHANGE_TAG;
+pub const TERMINAL_CHANGE: &str = TERMINAL_CHANGE_TAG;
+pub const SHELL_CHANGE: &str = SHELL_CHANGE_TAG;
+pub const MODEL_CHANGE: &str = MODEL_CHANGE_TAG;
+pub const PERMISSION_MODE: &str = PERMISSION_MODE_TAG;
+pub const FILE_REVERT: &str = FILE_REVERT_TAG;
+pub const MCP_TOOLS: &str = LIST_TAG;
 /// Hatoba 0.7.3 to 0.9.2 wrote it; it is only read.
-pub(super) const MCP_CHANGE: &str = "mcp_change";
-pub(super) const TERMINAL_STATE: &str = tools::TERMINAL_STATE_TAG;
-pub(super) const MEMORY: &str = tools::MEMORY_TAG;
-pub(super) const SKILLS: &str = tools::SKILLS_TAG;
+pub const MCP_CHANGE: &str = "mcp_change";
+pub const TERMINAL_STATE: &str = TERMINAL_STATE_TAG;
+pub const MEMORY: &str = MEMORY_TAG;
+pub const SKILLS: &str = SKILLS_TAG;
 
-pub(super) struct AttachmentKind {
-    pub(super) tag: &'static str,
-    pub(super) note: bool,
-    pub(super) title: fn(&[(&str, &str)]) -> String,
-    pub(super) placeholder: fn(&[(&str, &str)]) -> String,
+pub struct AttachmentKind {
+    pub tag: &'static str,
+    pub note: bool,
+    pub title: fn(&[(&str, &str)]) -> String,
+    pub placeholder: fn(&[(&str, &str)]) -> String,
     attributes: fn(&[(&str, &str)]) -> bool,
 }
 
@@ -52,7 +59,8 @@ fn lines_of(attrs: &[(&str, &str)]) -> String {
     }
 }
 
-pub(super) fn attribute_text(value: &str) -> String {
+#[must_use]
+pub fn attribute_text(value: &str) -> String {
     value
         .replace("&quot;", "\"")
         .replace("&lt;", "<")
@@ -83,7 +91,7 @@ const ATTACHMENTS: &[AttachmentKind] = &[
         [("entries", entries)] => is_count(entries),
         // Notes stored before the attribute had its own name call it `host`.
         [("entries", entries), (host, _)] => {
-            is_count(entries) && (*host == tools::MEMORY_NOTE_HOST || *host == "host")
+            is_count(entries) && (*host == MEMORY_NOTE_HOST || *host == "host")
         }
         _ => false,
     }),
@@ -252,9 +260,9 @@ const ATTACHMENTS: &[AttachmentKind] = &[
     },
 ];
 
-pub(super) struct Block<'a> {
-    pub(super) kind: &'static AttachmentKind,
-    pub(super) attrs: Vec<(&'a str, &'a str)>,
+pub struct Block<'a> {
+    pub kind: &'static AttachmentKind,
+    pub attrs: Vec<(&'a str, &'a str)>,
 }
 
 const SINGLE_ATTACHMENTS: [&str; 2] = ["terminal_selection", "connection_diagnostics"];
@@ -262,7 +270,8 @@ const SINGLE_ATTACHMENTS: [&str; 2] = ["terminal_selection", "connection_diagnos
 /// Notes come first, at most one of each kind but `file_revert`, which comes once for each
 /// reverted call: a note after an attachment, or a second one of another kind, is typed
 /// text, and so is a second selection or diagnostics block.
-pub(super) fn leading_blocks(text: &str) -> (Vec<Block<'_>>, &str) {
+#[must_use]
+pub fn leading_blocks(text: &str) -> (Vec<Block<'_>>, &str) {
     let mut blocks: Vec<Block<'_>> = Vec::new();
     let mut rest = text;
     while let Some((block, after)) = leading_block(rest) {
@@ -281,7 +290,8 @@ pub(super) fn leading_blocks(text: &str) -> (Vec<Block<'_>>, &str) {
     (blocks, rest)
 }
 
-pub(super) fn note_attr(text: &str, tag: &str, name: &str) -> Option<String> {
+#[must_use]
+pub fn note_attr(text: &str, tag: &str, name: &str) -> Option<String> {
     leading_blocks(text)
         .0
         .iter()
@@ -291,7 +301,8 @@ pub(super) fn note_attr(text: &str, tag: &str, name: &str) -> Option<String> {
         .map(|(_, value)| attribute_text(value))
 }
 
-pub(super) fn has_note(text: &str, tag: &str) -> bool {
+#[must_use]
+pub fn has_note(text: &str, tag: &str) -> bool {
     leading_blocks(text)
         .0
         .iter()
@@ -299,7 +310,8 @@ pub(super) fn has_note(text: &str, tag: &str) -> bool {
         .any(|b| b.kind.tag == tag)
 }
 
-pub(super) fn note_block<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
+#[must_use]
+pub fn note_block<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     let (blocks, _) = leading_blocks(text);
     let mut rest = text;
     for block in blocks.iter().take_while(|b| b.kind.note) {
@@ -312,9 +324,23 @@ pub(super) fn note_block<'a>(text: &'a str, tag: &str) -> Option<&'a str> {
     None
 }
 
+/// The notes a message starts with, and what the user sent: the attachments and the typed text.
+#[must_use]
+pub fn split_notes(text: &str) -> (&str, &str) {
+    let (blocks, _) = leading_blocks(text);
+    let sent = blocks
+        .iter()
+        .take_while(|b| b.kind.note)
+        .fold(text, |rest, _| {
+            leading_block(rest).map_or(rest, |(_, after)| after)
+        });
+    text.split_at(text.len() - sent.len())
+}
+
 /// The body ends at the first closing tag that a blank line, a line break or the end
 /// follows; its writer escapes closing tags inside it.
-pub(super) fn leading_block(text: &str) -> Option<(Block<'_>, &str)> {
+#[must_use]
+pub fn leading_block(text: &str) -> Option<(Block<'_>, &str)> {
     let rest = text.strip_prefix('<')?;
     let kind = ATTACHMENTS.iter().find(|k| {
         rest.strip_prefix(k.tag)
@@ -351,4 +377,38 @@ pub(super) fn leading_block(text: &str) -> Option<(Block<'_>, &str)> {
         from += at + 1;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leading_blocks_read_the_shared_cases_as_the_panel_does() {
+        #[derive(serde::Deserialize)]
+        struct Case {
+            name: String,
+            text: String,
+            blocks: usize,
+            typed: String,
+        }
+        let cases: Vec<Case> = serde_json::from_str(include_str!(
+            "../../../../apps/desktop/src/features/ai/blocks.fixtures.json"
+        ))
+        .unwrap();
+        for case in cases {
+            let (blocks, typed) = leading_blocks(&case.text);
+            assert_eq!(
+                (blocks.len(), typed),
+                (case.blocks, case.typed.as_str()),
+                "{}",
+                case.name
+            );
+            let (notes, sent) = split_notes(&case.text);
+            assert_eq!(format!("{notes}{sent}"), case.text, "{}", case.name);
+            let noted = blocks.iter().take_while(|b| b.kind.note).count();
+            let (blocks, rest) = leading_blocks(notes);
+            assert_eq!((blocks.len(), rest), (noted, ""), "{}", case.name);
+        }
+    }
 }
