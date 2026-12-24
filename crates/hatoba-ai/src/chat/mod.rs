@@ -424,8 +424,8 @@ pub(crate) fn rejects_replayed_raw(err: &AiError) -> bool {
 }
 
 /// Names none of the request's thinking options, so the replayed blocks alone were refused and the
-/// retry without `raw` keeps the display and the level. The refusal of thinking whose prefix changed
-/// goes on to name a beta header the request could send, so it is told by its own words.
+/// retry without `raw` keeps the display and the level. The refusal of thinking whose prefix
+/// changed goes on to name a beta header the request could send, so it is told by its own words.
 pub(crate) fn rejects_only_replayed_raw(err: &AiError) -> bool {
     let AiError::Http { message, .. } = err else {
         return false;
