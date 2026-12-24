@@ -7,7 +7,11 @@ The labels that these files name in English, as the interface shows them in Simp
 | en | zh-CN |
 |---|---|
 | Custom Instructions | 自定义指令 |
+| Custom instructions updated | 自定义指令已更新 |
+| Custom instructions cleared | 自定义指令已清空 |
 | AI Notes | AI 备注 |
+| AI notes of {host} updated | {host} 的 AI 备注已更新 |
+| AI notes of the host cleared | 主机的 AI 备注已清空 |
 | Memory | 记忆 |
 | Remember across conversations | 跨对话记忆 |
 | Add Memory | 添加记忆 |
