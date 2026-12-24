@@ -76,6 +76,7 @@ use crate::net;
 use crate::provider::{
     CHATGPT_503_RETRIES, Effort, ModelSpec, Protocol, ProviderConfig, validate_base_url,
 };
+use crate::tokens::tokens_of_bytes;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ToolDef {
@@ -282,7 +283,7 @@ async fn run_adapter<P: ProtocolAdapter, E: Borrow<AiEntry>>(
         let request_id = adapter.request_id(provider, response.headers());
         let result = consume(response, adapter.stream(&built), cancel, on_event).await;
         let assembled = adapter.finish_stream(&built, result, request_id, on_event)?;
-        return Ok(into_entry(req, assembled, built.request_chars, on_event));
+        return Ok(into_entry(req, assembled, built.request_bytes, on_event));
     }
 }
 
@@ -621,27 +622,23 @@ async fn consume<A: Assembler>(
     Ok(assembler.finish(on_event)?)
 }
 
-fn estimate_tokens(chars: usize) -> u64 {
-    u64::try_from(chars.div_ceil(4)).unwrap_or(u64::MAX)
-}
-
 fn into_entry<E>(
     req: &ChatRequest<'_, E>,
     assembled: Assembled,
-    request_chars: usize,
+    request_bytes: usize,
     on_event: &mut Emit<'_>,
 ) -> AssistantEntry {
     let usage = assembled.usage.unwrap_or_else(|| {
-        let output_chars = assembled.text.chars().count()
-            + assembled.reasoning.chars().count()
+        let output_bytes = assembled.text.len()
+            + assembled.reasoning.len()
             + assembled
                 .tool_calls
                 .iter()
-                .map(|c| c.name.chars().count() + c.arguments.chars().count())
+                .map(|c| c.name.len() + c.arguments.len())
                 .sum::<usize>();
         Usage {
-            input_tokens: estimate_tokens(request_chars),
-            output_tokens: estimate_tokens(output_chars),
+            input_tokens: tokens_of_bytes(request_bytes),
+            output_tokens: tokens_of_bytes(output_bytes),
             estimated: true,
             ..Usage::default()
         }

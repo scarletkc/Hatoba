@@ -81,7 +81,7 @@ pub(crate) const MAX_TOKENS_CAP: u64 = 128_000;
 pub(crate) struct Built {
     /// `None` when the request could not be encoded, which sending it reports.
     pub json: Option<Bytes>,
-    pub request_chars: usize,
+    pub request_bytes: usize,
     #[cfg(test)]
     pub body: Value,
     pub used_raw: bool,
@@ -100,7 +100,7 @@ fn encode_built<T: Serialize>(
     beta: Option<&'static str>,
 ) -> Built {
     let encoded = serde_json::to_string(payload).ok();
-    let request_chars = encoded.as_deref().map_or(0, |json| json.chars().count());
+    let request_bytes = encoded.as_deref().map_or(0, str::len);
     #[cfg(test)]
     let body = encoded
         .as_deref()
@@ -108,7 +108,7 @@ fn encode_built<T: Serialize>(
         .unwrap_or(Value::Null);
     Built {
         json: encoded.map(Bytes::from),
-        request_chars,
+        request_bytes,
         #[cfg(test)]
         body,
         used_raw,

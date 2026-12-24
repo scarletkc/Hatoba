@@ -1,4 +1,5 @@
-import { byteCount, INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
+import { INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
+import { byteCount } from "@/lib/bytes";
 import { AI_TEXT_SIZE_DEFAULT, AI_TEXT_SIZE_MAX, AI_TEXT_SIZE_MIN } from "@/lib/ai/textSize";
 import { appError, type HatobaApi } from "../api";
 import { applyPatch } from "./patch";

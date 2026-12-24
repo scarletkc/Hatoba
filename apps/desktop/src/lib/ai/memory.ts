@@ -5,7 +5,8 @@
  */
 
 import type { AiMemoryView } from "@/ipc/types";
-import { byteCount, charCount } from "./instructions";
+import { byteCount } from "../bytes";
+import { charCount } from "./instructions";
 
 export const MEMORY_MAX_BYTES = 16 * 1024;
 /** For the text of a memory with a description, which doesn't count toward {@link MEMORY_MAX_BYTES}. */

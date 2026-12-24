@@ -53,8 +53,8 @@ import s from "./Composer.module.css";
 
 const EMPTY_ENTRIES: AiEntryView[] = [];
 const EMPTY_STRINGS: string[] = [];
-/** Quantize streamed text length (~100 tokens) so Composer does not re-render on every token delta. */
-const LIVE_CHAR_STEP = 400;
+/** Quantize the streamed size (~100 tokens) so Composer does not re-render on every token delta. */
+const LIVE_BYTE_STEP = 400;
 
 export function isPlainPasteKey(e: KeyboardEvent): boolean {
   return e.key.toLowerCase() === "v" && e.shiftKey && !e.altKey && (e.ctrlKey || e.metaKey);
@@ -105,7 +105,6 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   const slot = useAi(
     useShallow((st) => {
       const cur = st.slots[slotId];
-      const liveChars = cur?.turn?.live ? cur.turn.live.text.length + cur.turn.live.reasoning.length : 0;
       return {
         conversationId: cur?.conversationId ?? null,
         conversation: cur?.conversation ?? null,
@@ -123,7 +122,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         suggestion: cur ? shownSuggestion(cur) : null,
         dropsSuggestion: cur ? suggestionOutdated(cur) : false,
         hasTurn: !!cur?.turn,
-        pendingChars: liveChars > 0 ? Math.ceil(liveChars / LIVE_CHAR_STEP) * LIVE_CHAR_STEP : 0,
+        pendingBytes: Math.ceil((cur?.turn?.live?.bytes ?? 0) / LIVE_BYTE_STEP) * LIVE_BYTE_STEP,
       };
     }),
   );
@@ -169,9 +168,9 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         contextStart: slot.conversation?.context_start ?? null,
         model,
         contextWindow: ctxWindow,
-        pendingChars: slot.pendingChars,
+        pendingBytes: slot.pendingBytes,
       }),
-    [slot.entries, slot.conversation?.context_start, model, ctxWindow, slot.pendingChars],
+    [slot.entries, slot.conversation?.context_start, model, ctxWindow, slot.pendingBytes],
   );
   const cache = useMemo(() => cacheHits(slot.entries), [slot.entries]);
   const pending = usePendingAttachments(slotId);

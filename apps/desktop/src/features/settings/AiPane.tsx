@@ -27,7 +27,7 @@ import { answersText, verdictText } from "@/features/ai/rules/autoText";
 import { InstructionsField } from "@/features/ai/InstructionsField";
 import { MODE_ICON, toolLabel } from "@/features/ai/tools";
 import { EFFORTS, effortKey } from "@/lib/ai/effort";
-import { byteCount, INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
+import { INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
 import { chats, judgeChosen } from "@/lib/ai/models";
 import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
@@ -42,6 +42,7 @@ import type {
   AiSettingsView,
   SearchProviderView,
 } from "@/ipc/types";
+import { byteCount } from "@/lib/bytes";
 import { cx } from "@/lib/cx";
 import { ProviderIcon } from "@/lib/ProviderIcon";
 import {
