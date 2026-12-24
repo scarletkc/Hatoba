@@ -368,7 +368,7 @@ async fn a_suggestion_tells_what_changed_since_the_reply() {
         .unwrap();
     let requests = f.requests().await;
     assert_eq!(
-        *sent(&requests[1]).last().unwrap(),
+        last_sent(&requests[1]),
         format!(
             "{}{SUGGEST_INSTRUCTION}",
             user_instructions_block("Be brief.")
@@ -395,7 +395,7 @@ async fn a_retry_after_a_reconnect_says_that_the_session_is_back() {
 
     let requests = f.requests().await;
     let back = connected_to("prod-db");
-    assert_eq!(sent(&requests[1])[1], back.trim_end());
+    assert_eq!(sent(&requests[1])[1..], ["status?", back.trim_end()]);
     assert_eq!(
         without_messages(&requests[0]),
         without_messages(&requests[1])

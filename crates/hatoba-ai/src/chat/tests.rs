@@ -118,9 +118,7 @@ fn cached_usage(input_tokens: u64, output_tokens: u64, read: u64, write: u64) ->
 /// The tools of an attached terminal tab. A request with a history of tool calls and results
 /// offers some; with none, the history is sent as text (see the flattening tests).
 fn terminal_tools() -> Vec<ToolDef> {
-    builtin_tools(&ToolSet {
-        ..ToolSet::default()
-    })
+    builtin_tools(&ToolSet::default())
 }
 
 fn assemble<A: Assembler>(
@@ -161,9 +159,7 @@ async fn chat_completions_streams_text_and_sends_the_expected_request() {
         .mount(&server)
         .await;
     let model = ModelSpec::new("gpt-4.1");
-    let tools = builtin_tools(&ToolSet {
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "How full is the disk?")];
     let (result, events) = run(
         &provider(&server, Protocol::ChatCompletions),
@@ -3042,9 +3038,7 @@ async fn anthropic_progress_updates_stream_as_answer_text() {
         .mount(&server)
         .await;
     let model = ModelSpec::new("claude-opus-5-5");
-    let tools = builtin_tools(&ToolSet {
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "Why is the disk full?")];
     let (result, events) = run(
         &provider(&server, Protocol::Anthropic),
@@ -3125,9 +3119,7 @@ async fn anthropic_falls_back_to_summarized_when_updates_are_refused() {
     // hands a dropped mock server's port to the next one: a Vertex-style `@` suffix keeps these
     // refusal tests' models apart from every other test's.
     let model = ModelSpec::new("claude-opus-5-5@falls-back");
-    let tools = builtin_tools(&ToolSet {
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "hi")];
     let req = with_effort(request(&model, &entries, &tools), Some(High));
     let (result, events) = run(&p, &req).await;
@@ -3250,9 +3242,7 @@ async fn an_unrelated_refusal_keeps_progress_updates() {
         .await;
     let p = provider(&server, Protocol::Anthropic);
     let model = ModelSpec::new("claude-opus-5-5@unrelated");
-    let tools = builtin_tools(&ToolSet {
-        ..ToolSet::default()
-    });
+    let tools = builtin_tools(&ToolSet::default());
     let entries = vec![AiEntry::user(1, "hi")];
     let req = request(&model, &entries, &tools);
     let (result, _) = run(&p, &req).await;
