@@ -7,11 +7,14 @@ import type {
   AiUsage,
   McpToolInfo,
 } from "@/ipc/types";
+import { byteCount } from "@/lib/bytes";
 import type { HardRule } from "./rules/autoRules";
 
 export interface LiveResponse {
   text: string;
   reasoning: string;
+  /** Of `text` and `reasoning`, added up as they stream: counting them again on every event would be slow. */
+  bytes: number;
   thinking: boolean;
   toolCalls: AiToolCall[];
   usage: AiUsage | null;
@@ -59,7 +62,14 @@ export function approvalOf(turn: TurnState | null | undefined): CallInfo | null 
   return turn?.calls.find((c) => c.state === "approval") ?? null;
 }
 
-const emptyLive = (): LiveResponse => ({ text: "", reasoning: "", thinking: false, toolCalls: [], usage: null });
+const emptyLive = (): LiveResponse => ({
+  text: "",
+  reasoning: "",
+  bytes: 0,
+  thinking: false,
+  toolCalls: [],
+  usage: null,
+});
 
 export const LOCAL_ENTRY = "~local";
 
@@ -110,9 +120,9 @@ export function reduceTurnEvent(s: TurnSnapshot, ev: AiTurnEvent): TurnSnapshot 
       const live = turn.live ?? emptyLive();
       const next: LiveResponse =
         ev.kind === "text"
-          ? { ...live, text: live.text + ev.delta }
+          ? { ...live, text: live.text + ev.delta, bytes: live.bytes + byteCount(ev.delta) }
           : ev.kind === "reasoning"
-            ? { ...live, reasoning: live.reasoning + ev.delta }
+            ? { ...live, reasoning: live.reasoning + ev.delta, bytes: live.bytes + byteCount(ev.delta) }
             : ev.kind === "tool_call"
               ? { ...live, toolCalls: [...live.toolCalls, { id: ev.id, name: ev.name, arguments: ev.arguments }] }
               : {

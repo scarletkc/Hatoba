@@ -1,4 +1,5 @@
-import { byteCount, HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
+import { HOST_NOTES_MAX_BYTES } from "@/lib/ai/instructions";
+import { byteCount } from "@/lib/bytes";
 import { appError } from "../api";
 import type {
   AppError,

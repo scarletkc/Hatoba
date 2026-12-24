@@ -308,6 +308,7 @@ describe("AiPanel composer isolation and message memoization", () => {
           live: {
             text: "Start\n\n```sh\necho ok\n```\n\n",
             reasoning: "",
+            bytes: 0,
             thinking: false,
             toolCalls: [],
             usage: null,
@@ -328,6 +329,7 @@ describe("AiPanel composer isolation and message memoization", () => {
                 live: {
                   text: `Start\n\n\`\`\`sh\necho ok\n\`\`\`\n\nchunk ${i}`,
                   reasoning: "",
+                  bytes: 0,
                   thinking: false,
                   toolCalls: [],
                   usage: null,

@@ -1,13 +1,19 @@
 import type { AiEntryView, AiModelRef, AiUsage } from "@/ipc/types";
+import { byteCount } from "../bytes";
 
-export const CHARS_PER_TOKEN = 4;
+/** The same as `crates/hatoba-ai/src/tokens.rs`, which automatic compaction goes by. */
+const BYTES_PER_TOKEN = 4;
 
 export const WARN_RATIO = 0.8;
 
 export const AUTO_COMPACT_RATIO = 0.9;
 
+export function tokensOfBytes(bytes: number): number {
+  return Math.ceil(bytes / BYTES_PER_TOKEN);
+}
+
 export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / CHARS_PER_TOKEN);
+  return tokensOfBytes(byteCount(text));
 }
 
 export function entryText(e: AiEntryView): string {
@@ -33,8 +39,7 @@ export interface MeterInput {
   contextStart: string | null;
   model: AiModelRef | null;
   contextWindow: number | null;
-  pending?: string;
-  pendingChars?: number;
+  pendingBytes?: number;
 }
 
 export interface MeterState {
@@ -50,8 +55,7 @@ export function contextUsage({
   contextStart,
   model,
   contextWindow,
-  pending = "",
-  pendingChars,
+  pendingBytes = 0,
 }: MeterInput): MeterState {
   let start = 0;
   if (contextStart) {
@@ -73,7 +77,7 @@ export function contextUsage({
     }
   }
   if (!hasUsage && entries.length > start) estimated = true;
-  let added = pendingChars !== undefined ? Math.ceil(pendingChars / CHARS_PER_TOKEN) : estimateTokens(pending);
+  let added = tokensOfBytes(pendingBytes);
   for (let i = from; i < entries.length; i++) added += estimateTokens(entryText(entries[i]));
 
   if (model) {

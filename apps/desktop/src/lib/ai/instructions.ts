@@ -6,7 +6,8 @@
  * crates/hatoba-core/src/model/host.rs).
  */
 
-import { estimateTokens } from "./meter";
+import { byteCount } from "../bytes";
+import { tokensOfBytes } from "./meter";
 
 export const INSTRUCTIONS_MAX_BYTES = 32 * 1024;
 export const HOST_NOTES_MAX_BYTES = 16 * 1024;
@@ -14,10 +15,6 @@ export const HOST_NOTES_MAX_BYTES = 16 * 1024;
 /** Characters as Rust counts them (Unicode code points), so an emoji counts once, not twice. */
 export function charCount(text: string): number {
   return [...text].length;
-}
-
-export function byteCount(text: string): number {
-  return new TextEncoder().encode(text).length;
 }
 
 export interface TextSize {
@@ -28,5 +25,5 @@ export interface TextSize {
 
 export function textSize(text: string, max: number): TextSize {
   const bytes = byteCount(text);
-  return { bytes, tokens: estimateTokens(text), over: bytes > max };
+  return { bytes, tokens: tokensOfBytes(bytes), over: bytes > max };
 }

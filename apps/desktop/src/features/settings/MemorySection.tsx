@@ -20,7 +20,7 @@ import {
 import { useAllHosts } from "@/app/data";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
-import { byteCount } from "@/lib/ai/instructions";
+import { byteCount } from "@/lib/bytes";
 import {
   cleanMemoryContent,
   cleanMemoryName,
