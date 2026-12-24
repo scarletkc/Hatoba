@@ -36,20 +36,18 @@ merge, not the bots.
    Rust (macOS) isn't one, because GitHub's macOS runners often keep it queued: don't wait for it,
    but fix it first if it has already failed. A pull request that changes only Markdown can merge
    right away: add `--admin` to the command below to skip the checks.
-2. Once they pass, read the pull request's comments (`gh pr view <n> --comments`), where the owner
-   posts reviews, and its open review conversations. A push can bring a new review while the checks
-   run, so a look from before then doesn't count. A review must cover the pull request's latest
-   changes. When none does, ask Codex or Devin for a large or risky change, and review a small one
-   yourself.
+2. Right before you merge, read the pull request's comments (`gh pr view <n> --comments`), where the
+   owner posts reviews, and its open review conversations. Each push can bring a new review, so an
+   earlier look doesn't count. A review must cover the pull request's latest changes. When none
+   does, ask Codex or Devin for a large or risky change, and review a small one yourself.
 3. Run `gh pr merge --repo scarletkc/Hatoba <n> --squash`. The ruleset requires those checks and
    every review conversation resolved, but no approval. If GitHub refuses because the branch is
    behind `main`, read what reached `main` since the branch left it
-   (`git log --stat HEAD..origin/main`). Add `--admin` only when the
-   required checks passed on the branch, no review finding is open, and those commits touch neither
-   the files the pull request changes nor anything its changes rely on: the push to `main` then
-   reruns every check. Otherwise, as when they change a function the branch calls or the
-   dependencies, run `gh pr update-branch --repo scarletkc/Hatoba <n>`, wait for CI again, and
-   retry.
+   (`git log --stat HEAD..origin/main`). Add `--admin` only when the required checks passed on the
+   branch, no review finding is open, and those commits touch neither the files the pull request
+   changes nor anything its changes rely on: the push to `main` then reruns every check. Otherwise,
+   as when they change a function the branch calls or the dependencies, run
+   `gh pr update-branch --repo scarletkc/Hatoba <n>`, wait for CI again, and retry.
 4. Fast-forward the local `main` of the main checkout, the first one `git worktree list` shows:
    `git -C <path> pull --ff-only origin main` when it has `main` checked out, otherwise
    `git fetch origin main:main`. If git refuses, leave it and say so.
