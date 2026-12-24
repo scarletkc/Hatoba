@@ -4,6 +4,7 @@ import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
 import { useT } from "@/i18n";
 import type { LocalPrefs, SettingsView, TerminalSettings } from "@/ipc/types";
+import { cx } from "@/lib/cx";
 import s from "./shared.module.css";
 
 export interface PaneProps {
@@ -35,7 +36,7 @@ export function SettingRow({
   top?: boolean;
 }) {
   return (
-    <div className={top ? `${s.row} ${s.rowTop}` : s.row}>
+    <div className={cx(s.row, top && s.rowTop)}>
       <div className={s.text}>
         <span className={s.label}>{label}</span>
         {hint && <HintText>{hint}</HintText>}

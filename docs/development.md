@@ -244,6 +244,8 @@ pnpm duplicates     # jscpd: fails on copied code in Rust, TypeScript and JavaSc
 
 Move copied code into one shared function or component. Where two copies must stay apart, such as two formats that change separately, wrap one in `jscpd:ignore-start` and `jscpd:ignore-end` comments and say why next to them.
 
+ESLint also reports a raw control where `@hatoba/ui` has one, and a file dialog, clipboard or link call outside the shared function for it. The raw controls that were there before the rule are counted per file in `apps/desktop/eslint-suppressions.json`. After you replace one, run `pnpm --filter @hatoba/desktop lint --prune-suppressions`. Don't raise a count for new code.
+
 ## Troubleshooting
 
 - When you add a dependency in `workers/sync`, npm 10 may fail with `Cannot read properties of null (reading 'edgesOut')`. This is a known npm 10.x issue with resolving the optional peer dependencies of vitest. Upgrade to npm 11 or use pnpm. A plain `npm install` or `npm ci` from the existing `package-lock.json` is not affected.

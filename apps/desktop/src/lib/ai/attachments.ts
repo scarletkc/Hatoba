@@ -22,6 +22,7 @@
  */
 
 import type { AiEntryView, AiPermissionMode, DroppedFile } from "@/ipc/types";
+import { baseName } from "../fileName";
 import { estimateTokens } from "./meter";
 
 /**
@@ -157,10 +158,6 @@ export function isLongPaste(text: string): boolean {
 export function makePaste(text: string): PasteAttachment | null {
   const clean = text.replace(/\r\n?/g, "\n");
   return clean.trim() ? { kind: "paste", lines: lineCount(clean), text: clean } : null;
-}
-
-export function baseName(name: string): string {
-  return name.split(/[\\/]/).pop() || name;
 }
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|ico|svg|heic|heif|avif|tiff?)$/i;
