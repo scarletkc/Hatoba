@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { ErrorText, HintText, Sheet, SheetActions, SheetHeader, TextField } from "@hatoba/ui";
+import { useState } from "react";
+import { ErrorText, FormSheet, HintText, TextField } from "@hatoba/ui";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
 import { workspace } from "@/app/parts";
@@ -27,8 +27,7 @@ export function RecoverSheet({ onClose }: { onClose: () => void }) {
   const codeOk = code.replace(/-/g, "").length >= 16;
   const canSubmit = codeOk && pw.valid && !busy;
 
-  const submit = async (e?: FormEvent) => {
-    e?.preventDefault();
+  const submit = async () => {
     if (!canSubmit) return;
     setBusy(true);
     setCodeError(null);
@@ -49,52 +48,46 @@ export function RecoverSheet({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Sheet
-      onClose={busy ? undefined : onClose}
+    <FormSheet
+      title={t("vault.recover.title")}
+      subtitle={t("vault.recover.subtitle")}
+      busy={busy}
+      disabled={!canSubmit}
+      submitLabel={t("vault.recover.submit")}
       closeOnBackdrop={false}
       // Opened from the lock screen, where every other dialog stays hidden.
       whileLocked
-      footer={
-        <SheetActions
-          label={t("vault.recover.submit")}
-          busy={busy}
-          disabled={!canSubmit}
-          onAction={() => void submit()}
-          onCancel={onClose}
-        />
-      }
+      className={s.form}
+      onSubmit={() => void submit()}
+      onClose={onClose}
     >
-      <SheetHeader title={t("vault.recover.title")} subtitle={t("vault.recover.subtitle")} />
-      <form className={s.form} onSubmit={(e) => void submit(e)}>
-        <div className={s.field}>
-          <label className={s.label} htmlFor="recovery-code">
-            {t("vault.recover.code")}
-          </label>
-          <TextField
-            id="recovery-code"
-            large
-            mono
-            autoFocus
-            autoComplete="off"
-            invalid={!!codeError}
-            placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
-            value={code}
-            onChange={(e) => {
-              setCode(formatCode(e.target.value));
-              setCodeError(null);
-            }}
-          />
-          {codeError ? <ErrorText>{codeError}</ErrorText> : <HintText>{t("vault.recover.codeHint")}</HintText>}
-        </div>
-        <NewPasswordFields
-          state={pw}
-          disabled={busy}
-          passwordLabel={t("vault.recover.newPassword")}
-          confirmLabel={t("vault.field.confirm")}
+      <div className={s.field}>
+        <label className={s.label} htmlFor="recovery-code">
+          {t("vault.recover.code")}
+        </label>
+        <TextField
+          id="recovery-code"
+          large
+          mono
+          autoFocus
+          autoComplete="off"
+          invalid={!!codeError}
+          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+          value={code}
+          onChange={(e) => {
+            setCode(formatCode(e.target.value));
+            setCodeError(null);
+          }}
         />
-        {error && <ErrorText>{error}</ErrorText>}
-        <button type="submit" hidden />
-      </form>
-    </Sheet>
+        {codeError ? <ErrorText>{codeError}</ErrorText> : <HintText>{t("vault.recover.codeHint")}</HintText>}
+      </div>
+      <NewPasswordFields
+        state={pw}
+        disabled={busy}
+        passwordLabel={t("vault.recover.newPassword")}
+        confirmLabel={t("vault.field.confirm")}
+      />
+      {error && <ErrorText>{error}</ErrorText>}
+    </FormSheet>
   );
 }

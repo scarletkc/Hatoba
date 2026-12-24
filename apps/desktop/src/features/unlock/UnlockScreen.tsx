@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Button, Icon, LinkButton, Spinner, Tooltip } from "@hatoba/ui";
+import { Button, IconButton, LinkButton } from "@hatoba/ui";
 import { AppLogo } from "@/app/AppLogo";
 import { enterUnlocked } from "@/app/boot";
 import { errorMessage } from "@/app/errors";
@@ -204,6 +204,7 @@ export function UnlockScreen() {
             className={cx(s.field, message && s.fieldError, shake && s.shake, revealed && s.fieldRevealed)}
             onAnimationEnd={() => setShake(false)}
           >
+            {/* eslint-disable-next-line no-restricted-syntax -- the field holds the unlock button too, and shakes at a wrong password */}
             <input
               ref={input}
               type={revealed ? "text" : "password"}
@@ -223,25 +224,24 @@ export function UnlockScreen() {
               }}
             />
             {/* Keeps the focus in the field, so typing and Enter go on from where they were. */}
-            <Tooltip label={revealed ? t("field.hide") : t("field.show")} whileLocked>
-              <button
-                type="button"
-                className={s.reveal}
-                disabled={throttled}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setRevealed((v) => !v)}
-              >
-                <Icon name={revealed ? "eye-slash" : "eye"} />
-              </button>
-            </Tooltip>
-            <button
+            <IconButton
+              icon={revealed ? "eye-slash" : "eye"}
+              label={revealed ? t("field.hide") : t("field.show")}
+              whileLocked
+              className={s.reveal}
+              disabled={throttled}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setRevealed((v) => !v)}
+            />
+            <IconButton
               type="submit"
+              icon={busy ? "circle-notch" : "arrow-right"}
+              spin={busy}
+              label={t("vault.unlock.submit")}
+              whileLocked
               className={s.go}
-              aria-label={t("vault.unlock.submit")}
               disabled={!password || busy || throttled}
-            >
-              {busy ? <Spinner size={14} /> : <Icon name="arrow-right" />}
-            </button>
+            />
           </div>
           <div className={s.message} role="alert" aria-live="assertive">
             {message}

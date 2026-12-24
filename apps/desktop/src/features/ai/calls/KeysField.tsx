@@ -1,5 +1,5 @@
 import { Fragment, useRef, useState } from "react";
-import { Icon, isImeEvent } from "@hatoba/ui";
+import { IconButton, isImeEvent } from "@hatoba/ui";
 import { useT, type MessageKey } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { parseSendKey } from "../terminal/sendKeys";
@@ -108,10 +108,13 @@ export function KeysField({ id, keys, onChange }: { id: string; keys: string[]; 
           style={{ order: i < at ? 0 : 2 }}
         >
           {keyLabel(t, key)}
-          <button
-            type="button"
+          <IconButton
+            icon="x"
+            size={10}
+            small
+            label={t("ai.approval.removeKey", { key: keyLabel(t, key) })}
+            className={s.keyRemove}
             tabIndex={-1}
-            aria-label={t("ai.approval.removeKey", { key: keyLabel(t, key) })}
             onMouseDown={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -121,11 +124,10 @@ export function KeysField({ id, keys, onChange }: { id: string; keys: string[]; 
               remove(next, next !== keys && i >= at ? i + 1 : i);
               input.current?.focus();
             }}
-          >
-            <Icon name="x" />
-          </button>
+          />
         </span>
       ))}
+      {/* eslint-disable-next-line no-restricted-syntax -- the caret between the keys: the box around them all is the field */}
       <input
         ref={input}
         id={id}

@@ -1,6 +1,6 @@
 use hatoba_ai::tools::{
-    DeviceLink, Environment, LocalSession, LocalSystem, MemoryEntry, PermissionMode, PromptContext,
-    PromptModel, PromptTools, Session, SessionKind, ToolSet, builtin_tools, environment_block,
+    DeviceLink, Environment, LocalSession, LocalSystem, MemoryEntry, Model, PermissionMode,
+    PromptContext, PromptTools, Session, SessionKind, ToolSet, builtin_tools, environment_block,
     file_revert_block, host_change_block, host_notes_block, interrupted_block, memory_block,
     model_change_block, permission_mode_block, shell_change_block, system_prompt,
     terminal_change_block, terminal_state_block, user_instructions_block,
@@ -18,15 +18,7 @@ fn builtin_tools_snapshots() {
 }
 
 fn prompt(tools: PromptTools, memory: bool) -> String {
-    system_prompt(&PromptContext {
-        model: PromptModel {
-            id: "claude-opus-5-5",
-            name: "Claude Opus 5.5",
-            provider: "Anthropic",
-        },
-        memory,
-        tools,
-    })
+    system_prompt(&PromptContext { memory, tools })
 }
 
 #[test]
@@ -94,6 +86,11 @@ fn environment_block_snapshots() {
             format!("block_environment_{label}"),
             environment_block(&Environment {
                 date: "2026-12-24",
+                model: Model {
+                    id: "claude-opus-5-5",
+                    name: "Claude Opus 5.5",
+                    provider: "Anthropic",
+                },
                 host_name: Some("prod-db"),
                 host_user: Some("ops"),
                 session,

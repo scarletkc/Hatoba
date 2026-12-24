@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
-import { Icon, Menu, Tooltip, type MenuEntry } from "@hatoba/ui";
+import { Icon, IconButton, Menu, Tooltip, type MenuEntry } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import { cx } from "@/lib/cx";
 import { motion } from "@/lib/motion";
@@ -154,20 +154,19 @@ export function SessionList({
     <div className={s.sessions}>
       <div className={s.header}>
         <span className={s.heading}>{t("sidebar.sessions")}</span>
-        <Tooltip label={t("sidebar.newSession")}>
-          <button
-            type="button"
-            className={s.add}
-            aria-haspopup="menu"
-            aria-expanded={menuOpen("add")}
-            onClick={openMenu("add")}
-          >
-            <Icon name="plus" />
-          </button>
-        </Tooltip>
+        <IconButton
+          icon="plus"
+          label={t("sidebar.newSession")}
+          active={menuOpen("add")}
+          className={s.add}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen("add")}
+          onClick={openMenu("add")}
+        />
       </div>
       <div ref={scroller} className={s.scroller}>
         {tabs.length === 0 ? (
+          // eslint-disable-next-line no-restricted-syntax -- a row of the list, in the place of the first session's
           <button
             type="button"
             className={s.empty}
@@ -191,6 +190,7 @@ export function SessionList({
               const selected = active === tab.id;
               const number = numbers.get(tab.id);
               return (
+                // eslint-disable-next-line no-restricted-syntax -- a row of the list, as a tab
                 <button
                   key={tab.id}
                   type="button"

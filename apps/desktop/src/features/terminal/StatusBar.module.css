@@ -87,33 +87,17 @@
 
 /* Resource usage readout: fixed-width figures so the bar does not jitter each reading. */
 .stats {
-  display: flex;
-  align-items: center;
   gap: var(--space-6);
-  height: 26px;
+  width: auto;
   padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--fg2);
   font-size: var(--text-sm);
-  flex: none;
-}
-
-.stats:hover {
-  background: var(--fill);
-}
-
-.statsOpen,
-.statsOpen:hover {
-  background: var(--fill2);
 }
 
 .stats i {
   color: var(--fg);
 }
 
-.stats .statsFailed {
+.statsFailed i {
   color: var(--red);
 }
 

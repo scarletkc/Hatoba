@@ -338,21 +338,12 @@
 }
 
 .hostRow {
-  display: flex;
-  align-items: center;
   gap: var(--space-8);
   height: 22px;
   margin: 0 -6px;
   padding: 0 6px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: none;
+  color: var(--fg);
   font-size: var(--text-sm);
-  text-align: left;
-}
-
-.hostRow:hover {
-  background: var(--fill);
 }
 
 .hostName {

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ErrorText, Icon, LinkButton, Spinner, overlayStyles, type MenuAnchor } from "@hatoba/ui";
+import { ErrorText, Icon, LinkButton, PopoverItem, Spinner, overlayStyles, type MenuAnchor } from "@hatoba/ui";
 import { errorMessage } from "@/app/errors";
 import { formatBytes, useT } from "@/i18n";
 import { cx } from "@/lib/cx";
@@ -101,17 +101,15 @@ export function StatsPopover({
       </div>
       {body}
       <div className={s.separator} />
-      <button
-        type="button"
-        className={s.hide}
+      <PopoverItem
+        icon="eye-slash"
         onClick={() => {
           onClose(true);
           onHide();
         }}
       >
-        <Icon name="eye-slash" />
         {t("terminal.stats.hide")}
-      </button>
+      </PopoverItem>
     </div>,
     document.body,
   );

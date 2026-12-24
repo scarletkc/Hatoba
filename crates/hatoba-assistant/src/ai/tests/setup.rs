@@ -1,16 +1,23 @@
 use hatoba_ai::tools::blocks::{ENVIRONMENT, HOST_NOTES, USER_INSTRUCTIONS, note_block};
 use hatoba_ai::tools::{
-    Environment, Session, SessionKind, environment_block, host_change_block, host_notes_block,
-    terminal_change_block, user_instructions_block,
+    Environment, Model, Session, SessionKind, environment_block, host_change_block,
+    host_notes_block, model_change_block, terminal_change_block, user_instructions_block,
 };
 
 use super::*;
 
 const TAGS: [&str; 3] = [ENVIRONMENT, USER_INSTRUCTIONS, HOST_NOTES];
 
+const MODEL: Model<'static> = Model {
+    id: "m1",
+    name: "Model 1",
+    provider: "Mock",
+};
+
 fn environment(host: &str, session: Option<Session<'_>>) -> String {
     environment_block(&Environment {
         date: &chrono::Local::now().format("%Y-%m-%d").to_string(),
+        model: MODEL,
         host_name: Some(host),
         host_user: Some("ops"),
         session,
@@ -108,11 +115,13 @@ async fn a_first_message_ends_its_notes_with_the_environment_the_instructions_an
         assert!(hits.is_empty(), "{hits:?}");
     }
     let system = system_of(&f.requests().await[0]);
-    assert!(system.contains(
-        "You are the model \"Model 1\" (m1), which this request asks for through the provider \
-         \"Mock\".\n</context>"
-    ));
-    for told in ["prod-db", SERVER_ID, "Answer in English.", "restarting>"] {
+    for told in [
+        "Model 1",
+        "prod-db",
+        SERVER_ID,
+        "Answer in English.",
+        "restarting>",
+    ] {
         assert!(!system.contains(told), "{told:?} in {system}");
     }
 }
@@ -191,6 +200,39 @@ async fn what_changes_in_a_conversation_only_adds_the_note_that_says_so() {
         assert_eq!(before[..], messages(&pair[1])[..before.len()]);
     }
     assert!(tool_names(&requests[2]).contains(&"run_command".to_owned()));
+}
+
+/// Newer Claude models refuse the signed thinking of a conversation whose system prompt or tools
+/// changed, also after a switch to one that can read it.
+#[tokio::test]
+async fn a_model_switch_only_adds_the_notes_that_say_so() {
+    let f = Fixture::new((0..3).map(|i| answer(&format!("Answer {i}."))).collect()).await;
+    f.add_model("m2", "Model 2");
+    let to = |model: &str| AiTurnContext {
+        model_id: model.into(),
+        ..f.context()
+    };
+    let (conv, _) = f.exchange(None, "one", to("m1")).await;
+    f.exchange(Some(&conv), "two", to("m2")).await;
+    f.exchange(Some(&conv), "three", to("m2")).await;
+
+    let requests = f.requests().await;
+    let told = |i: usize| shown(&requests[i])[0].unwrap();
+    assert!(told(0).contains("You are the model \"Model 1\" (m1)"));
+    let switched = [
+        model_change_block("Model 1 (m1)", "Model 2 (m2)"),
+        told(0).replace("\"Model 1\" (m1)", "\"Model 2\" (m2)"),
+    ];
+    assert_eq!(
+        f.raw_user_texts(&conv)[1..],
+        [format!("{}\n\ntwo", switched.concat()), "three".to_owned()]
+    );
+    for pair in requests.windows(2) {
+        assert_eq!(system_of(&pair[0]), system_of(&pair[1]));
+        assert_eq!(pair[0]["tools"], pair[1]["tools"]);
+        let before = messages(&pair[0]);
+        assert_eq!(before[..], messages(&pair[1])[..before.len()]);
+    }
 }
 
 /// So a conversation that moves between them keeps the prompt cache and Claude's signed thinking.
