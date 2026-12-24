@@ -22,7 +22,6 @@ use wiremock::matchers::{body_partial_json, method, path, query_param};
 use wiremock::{Mock, MockServer, Request, Respond, ResponseTemplate};
 use zeroize::Zeroizing;
 
-use super::blocks::leading_blocks;
 use super::calls::EDIT_NOTE;
 use super::calls::open_call;
 use super::compact::{COMPACT_INSTRUCTION, COMPACT_MID_TURN_INSTRUCTION};

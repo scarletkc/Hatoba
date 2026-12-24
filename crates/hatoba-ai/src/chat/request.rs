@@ -14,6 +14,10 @@
 //!   servers that parse assistant tool-call arguments (vLLM does) refuse every later request that
 //!   carries it. A `raw` message holding such arguments is not replayed, and a rebuilt call sends
 //!   `{}` for them ([`chat_arguments`]).
+//! - A user entry's notes, which Hatoba wrote, go apart from what the user sent: in a text block of
+//!   their own to Anthropic, in a `user` message of their own to Responses. Chat Completions gets
+//!   the entry as one message, because the chat templates of some models refuse two `user` messages
+//!   in a row.
 //! - An assistant entry with blank text and no tool calls is skipped: no protocol accepts an empty
 //!   assistant message, and it carries nothing the model needs.
 //! - **A request that offers no tools has no structured tool blocks.** The history may hold calls
@@ -68,6 +72,7 @@ use super::ChatRequest;
 use crate::entry::{AiEntry, AssistantEntry, EntryBody, ToolCall, ToolStatus, pair_results};
 use crate::mcp::deferred::LIST_TAG;
 use crate::provider::{Effort, ModelSpec, Protocol};
+use crate::tools::blocks::split_notes;
 use crate::tools::{
     SKILLS_TAG, escape_closing_tag, permission_mode_block, split_counted_note, split_memory_note,
     split_permission_note,
@@ -319,7 +324,14 @@ fn plan<'a, E: Borrow<AiEntry>>(
     let mut used_raw = false;
     for (i, entry) in entries.iter().enumerate() {
         match &entry.borrow().body {
-            EntryBody::User { text, .. } => turns.push(Turn::User(Cow::Borrowed(text.as_str()))),
+            EntryBody::User { text, .. } if protocol == Protocol::ChatCompletions => {
+                turns.push(Turn::User(Cow::Borrowed(text.as_str())));
+            }
+            EntryBody::User { text, .. } => {
+                // The adapters send no blank part.
+                let (notes, sent) = split_notes(text);
+                turns.extend([notes, sent].map(|part| Turn::User(Cow::Borrowed(part))));
+            }
             EntryBody::Summary { text } => turns.push(Turn::User(Cow::Owned(summary_text(text)))),
             EntryBody::Tool { .. } => {}
             EntryBody::Assistant(a) => {

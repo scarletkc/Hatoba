@@ -122,30 +122,6 @@ fn titles_skip_the_attachment_blocks_a_message_starts_with() {
     );
 }
 
-#[test]
-fn leading_blocks_read_the_shared_cases_as_the_panel_does() {
-    #[derive(serde::Deserialize)]
-    struct Case {
-        name: String,
-        text: String,
-        blocks: usize,
-        typed: String,
-    }
-    let cases: Vec<Case> = serde_json::from_str(include_str!(
-        "../../../../../apps/desktop/src/features/ai/blocks.fixtures.json"
-    ))
-    .unwrap();
-    for case in cases {
-        let (blocks, typed) = leading_blocks(&case.text);
-        assert_eq!(
-            (blocks.len(), typed),
-            (case.blocks, case.typed.as_str()),
-            "{}",
-            case.name
-        );
-    }
-}
-
 #[tokio::test]
 async fn a_message_with_a_selection_keeps_the_block_and_is_titled_after_the_typed_text() {
     let f = Fixture::new(vec![answer("It failed to compile.")]).await;

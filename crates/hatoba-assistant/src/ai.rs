@@ -517,7 +517,6 @@ fn parse<T: DeserializeOwned>(arguments: &str) -> Result<T, String> {
     serde_json::from_str(arguments).map_err(|e| format!("The arguments are not valid: {e}."))
 }
 
-mod blocks;
 mod calls;
 mod changes;
 pub mod chatgpt;
