@@ -376,7 +376,7 @@ export function createAiSettingsMock(): AiSettingsApi {
         if (chatgpt.status !== "signed_in") throw notSignedIn();
         return chatgptModels();
       }
-      if (!hasModelList(input)) throw appError("ai_no_model_list", "Workers AI has no model list");
+      if (!hasModelList(input)) throw appError("ai_no_model_list", "no model list at this base URL");
       return modelsFor(input).map(copyModel);
     },
     ai_provider_test: async (input) => {

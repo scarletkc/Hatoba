@@ -66,7 +66,7 @@ async function until(done: () => boolean) {
 }
 
 describe("ProviderDialog", () => {
-  it("names the models to type for Workers AI, which has no model list to fetch or test with", async () => {
+  it("says where the model IDs of Workers AI are, and asks for a model to test with", async () => {
     render(null);
     const url = document.querySelector<HTMLInputElement>('input[placeholder="https://api.openai.com/v1"]')!;
     type(url, "https://api.cloudflare.com/client/v4/accounts/abc123/ai/run");

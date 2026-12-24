@@ -1651,7 +1651,7 @@ export type ErrorCode = "locked" | "not_initialized" | "already_initialized" | "
  *  message.
  */
 "ai" | 
-/**  Asked for a Workers AI provider's models, which Workers AI does not list for System One. */
+/**  Asked for a Workers AI provider's models, which its base URL does not list. */
 "ai_no_model_list" | 
 /**  A downloaded update does not carry a valid signature from the release key. */
 "update_signature" | 

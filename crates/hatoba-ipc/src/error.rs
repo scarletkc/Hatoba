@@ -70,7 +70,7 @@ pub enum ErrorCode {
     /// `http_status` has the status it answered with, when it answered; `detail` is its own
     /// message.
     Ai,
-    /// Asked for a Workers AI provider's models, which Workers AI does not list for System One.
+    /// Asked for a Workers AI provider's models, which its base URL does not list.
     AiNoModelList,
     /// A downloaded update does not carry a valid signature from the release key.
     UpdateSignature,

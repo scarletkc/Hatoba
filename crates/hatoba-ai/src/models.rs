@@ -195,8 +195,8 @@ fn chatgpt_model(item: &Value) -> Option<ModelInfo> {
 /// Fetches the provider's model list: `GET {base}/models` (`data[]`) for Chat Completions and
 /// Responses, `GET {base}/v1/models` for Anthropic, following `has_more`/`last_id` pages with
 /// `after_id`, or `GET {base}/models` (TypeSafe's `models[].name`, or `data[].id`) for System One,
-/// next to the `/systemone` endpoint when the base URL names it. Workers AI has no list for
-/// System One, so there it is [`AiError::NoModelList`]. A ChatGPT provider gets its
+/// next to the `/systemone` endpoint when the base URL names it. A Workers AI base URL has no list,
+/// so there it is [`AiError::NoModelList`]. A ChatGPT provider gets its
 /// account's list, of which the entries shown in pickers are kept. Duplicate ids are dropped; the
 /// provider's order is kept.
 ///

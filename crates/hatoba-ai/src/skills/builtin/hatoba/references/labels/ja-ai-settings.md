@@ -252,8 +252,8 @@ The labels that these files name in English, as the interface shows them in Japa
 | The provider rejected the API key. Check the key, and for the Anthropic protocol the auth header. | プロバイダーが API キーを拒否しました。キーを確認してください。Anthropic プロトコルでは認証ヘッダーも確認してください。 |
 | Couldn’t reach the server. Check the base URL and your network. | サーバーに接続できません。ベース URL とネットワークを確認してください。 |
 | The base URL can’t be used. Check it, and leave out any username or password. | ベース URL は使えません。URL を確認し、ユーザー名やパスワードを含めないでください。 |
-| There’s no model to test with, and Workers AI has no model list. Add @cf/cloudflare/clef or @cf/cloudflare/clef-flash first. | テストするモデルがありません。Workers AI にはモデル一覧がないため、先に @cf/cloudflare/clef または @cf/cloudflare/clef-flash を追加してください。 |
-| Workers AI doesn’t list these models. Their IDs are @cf/cloudflare/clef and @cf/cloudflare/clef-flash. | Workers AI はこの種類のモデルの一覧を提供していません。モデル ID は @cf/cloudflare/clef と @cf/cloudflare/clef-flash です。 |
+| There’s no model to test with. Add one first. | テストするモデルがありません。先にモデルを追加してください。 |
+| Cloudflare’s documentation lists the model IDs of Workers AI. | Workers AI のモデル ID は Cloudflare のドキュメントで確認できます。 |
 | The provider returned an error. | プロバイダーがエラーを返しました。 |
 | Enter a full address that starts with https:// or http://. | https:// または http:// で始まる完全なアドレスを入力してください。 |
 | The base URL can’t contain a username or password. | ベース URL にユーザー名やパスワードは含められません。 |

@@ -193,8 +193,7 @@ export default defineMessages({
     "err.no_worker_bundle": "这个版本的 Hatoba 没有内置同步 Worker，无法一键部署。请改用其他部署方式。",
     "err.ai": "AI 请求失败：{detail}",
     "err.ai_status": "服务商返回了 HTTP {status}：{detail}",
-    "err.ai_no_model_list":
-      "Workers AI 不提供这类模型的列表。模型 ID 是 @cf/cloudflare/clef 和 @cf/cloudflare/clef-flash。",
+    "err.ai_no_model_list": "Workers AI 的模型 ID 可以在 Cloudflare 的文档中查到。",
     "err.update_signature": "下载的更新没有 Hatoba 的有效签名，已拒绝安装。",
     "err.editor": "无法在编辑器中打开这个文件。",
     "err.login_item_blocked": "macOS 阻止了登录时启动。请在系统设置的“登录项”中允许 Hatoba，然后重试。",
@@ -433,8 +432,7 @@ export default defineMessages({
       "This build of Hatoba doesn’t include the sync Worker, so it can’t deploy it. Use another way to deploy.",
     "err.ai": "The AI request failed: {detail}",
     "err.ai_status": "The provider returned HTTP {status}: {detail}",
-    "err.ai_no_model_list":
-      "Workers AI doesn’t list these models. Their IDs are @cf/cloudflare/clef and @cf/cloudflare/clef-flash.",
+    "err.ai_no_model_list": "Cloudflare’s documentation lists the model IDs of Workers AI.",
     "err.update_signature": "The downloaded update isn’t signed by Hatoba, so it wasn’t installed.",
     "err.editor": "Couldn’t open the file in an editor.",
     "err.login_item_blocked":
@@ -680,8 +678,7 @@ export default defineMessages({
       "このビルドの Hatoba には同期 Worker が含まれていないため、デプロイできません。別の方法でデプロイしてください。",
     "err.ai": "AI リクエストに失敗しました: {detail}",
     "err.ai_status": "プロバイダーが HTTP {status} を返しました: {detail}",
-    "err.ai_no_model_list":
-      "Workers AI はこの種類のモデルの一覧を提供していません。モデル ID は @cf/cloudflare/clef と @cf/cloudflare/clef-flash です。",
+    "err.ai_no_model_list": "Workers AI のモデル ID は Cloudflare のドキュメントで確認できます。",
     "err.update_signature":
       "ダウンロードしたアップデートに Hatoba の有効な署名がないため、インストールしませんでした。",
     "err.editor": "ファイルをエディターで開けませんでした。",
@@ -916,8 +913,7 @@ export default defineMessages({
     "err.no_worker_bundle": "這個版本的 Hatoba 沒有內建同步 Worker，無法一鍵部署。請改用其他部署方式。",
     "err.ai": "AI 請求失敗：{detail}",
     "err.ai_status": "供應商傳回了 HTTP {status}：{detail}",
-    "err.ai_no_model_list":
-      "Workers AI 不提供這類模型的清單。模型 ID 是 @cf/cloudflare/clef 和 @cf/cloudflare/clef-flash。",
+    "err.ai_no_model_list": "Workers AI 的模型 ID 可以在 Cloudflare 的文件中查到。",
     "err.update_signature": "下載的更新沒有 Hatoba 的有效簽章，已拒絕安裝。",
     "err.editor": "無法在編輯器中開啟這個檔案。",
     "err.login_item_blocked": "macOS 封鎖了登入時自動啟動。請在系統設定的「登入項目」中允許 Hatoba，然後重試。",

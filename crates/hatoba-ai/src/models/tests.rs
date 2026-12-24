@@ -657,7 +657,7 @@ async fn system_one_lists_typesafe_and_openai_shaped_models() {
 }
 
 #[tokio::test]
-async fn workers_ai_is_not_asked_for_a_model_list_it_does_not_have() {
+async fn workers_ai_is_not_asked_to_run_a_model_named_models() {
     let server = MockServer::start().await;
     // What `…/ai/run/models` does: it runs a model named `models`.
     Mock::given(wiremock::matchers::any())
