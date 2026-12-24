@@ -43,6 +43,8 @@ export function appError(
     retry_at: null,
     field: null,
     ssh_kind: null,
+    host: null,
+    port: null,
     key_kind: null,
     permission: null,
     cf_code: null,

@@ -46,8 +46,8 @@ fn host_view_with_local(
     local: Option<&LocalItemState>,
     vault: &Vault,
 ) -> HostView {
-    let (auth_kind, has_password, key_id) = match &host.auth {
-        HostAuth::Password { password } => (AuthKind::Password, !password.is_empty(), None),
+    let (auth_kind, has_password, key_id) = match host.auth.effective() {
+        HostAuth::Password { .. } => (AuthKind::Password, true, None),
         HostAuth::Key { key_id } => (AuthKind::Key, false, Some(key_id.clone())),
         HostAuth::Agent => (AuthKind::Agent, false, None),
         HostAuth::Ask => (AuthKind::Ask, false, None),

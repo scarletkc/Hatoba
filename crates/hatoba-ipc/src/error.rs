@@ -114,6 +114,24 @@ pub enum SshErrorKind {
     Proxy,
     /// The host or the device default names a proxy that was deleted.
     ProxyMissing,
+    /// The jump host did not open the connection to the next hop.
+    JumpTunnel,
+    /// `host` asks for its password, and none was given.
+    PasswordMissing,
+    /// The jump host `host` asks for its password, which only the host itself can do.
+    JumpPasswordMissing,
+    /// `host` names a jump host that was deleted.
+    JumpMissing,
+    /// The jump hosts of `host` loop, or are too many.
+    JumpLoop,
+    /// `host` names a key that was deleted.
+    KeyMissing,
+    /// Something on this computer already listens where a port forward should.
+    PortInUse,
+    /// This computer cannot listen where a port forward should.
+    Listen,
+    /// The server did not listen for a remote forward.
+    RemoteListen,
     Other,
 }
 
@@ -189,6 +207,12 @@ pub struct AppError {
     pub field: Option<String>,
     /// `ssh`: the classified SSH failure.
     pub ssh_kind: Option<SshErrorKind>,
+    /// `ssh`: what the failure is about: the address that could not be reached or signed in to,
+    /// the one a port forward could not listen on, or the name of the saved host whose settings
+    /// keep Hatoba from connecting.
+    pub host: Option<String>,
+    /// The port of an address in `host`.
+    pub port: Option<u16>,
     /// `key_parse`: why the private key could not be read.
     pub key_kind: Option<KeyParseErrorKind>,
     /// `cloudflare_permission`: the permission the API token lacks. `cloudflare_access`: what the
@@ -214,6 +238,8 @@ impl AppError {
             retry_at: None,
             field: None,
             ssh_kind: None,
+            host: None,
+            port: None,
             key_kind: None,
             permission: None,
             cf_code: None,
@@ -397,15 +423,22 @@ impl From<hatoba_ssh::SshError> for AppError {
             K::ProxyUnreachable => SshErrorKind::ProxyUnreachable,
             K::ProxyAuth => SshErrorKind::ProxyAuth,
             K::Proxy => SshErrorKind::Proxy,
-            _ => SshErrorKind::Other,
+            K::JumpTunnel => SshErrorKind::JumpTunnel,
+            K::PortInUse => SshErrorKind::PortInUse,
+            K::Listen => SshErrorKind::Listen,
+            K::RemoteListen => SshErrorKind::RemoteListen,
+            K::Other => SshErrorKind::Other,
         };
         let code = match kind {
             SshErrorKind::Sftp => ErrorCode::Sftp,
             SshErrorKind::Cancelled => ErrorCode::Cancelled,
             _ => ErrorCode::Ssh,
         };
+        let (host, port) = e.at.unzip();
         Self {
             ssh_kind: Some(kind),
+            host,
+            port,
             ..Self::new(code, e.message)
         }
     }

@@ -381,7 +381,7 @@ async fn output_retained_when_the_server_goes_away_arrives_before_the_end() {
     .expect("the retained output arrives");
     assert_eq!(received, TOTAL + END_MARKER.len(), "then {end:?}");
     assert!(
-        matches!(end, ShellEvent::Closed { .. } | ShellEvent::Error(_)),
+        matches!(end, ShellEvent::Closed(_) | ShellEvent::Error(_)),
         "{end:?}"
     );
     assert!(rx.recv().await.is_none());

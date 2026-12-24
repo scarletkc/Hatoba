@@ -43,7 +43,12 @@ impl From<HandlerError> for SshError {
 #[derive(Debug, Clone)]
 pub(crate) enum CloseReason {
     Local,
-    Remote(String),
+    Remote {
+        /// The server's own text, often empty.
+        message: String,
+        /// The same as a technical sentence.
+        detail: String,
+    },
     Error(SshError),
 }
 
@@ -216,7 +221,7 @@ impl SessionShared {
     }
 }
 
-fn sanitize(text: &str) -> String {
+pub(crate) fn sanitize(text: &str) -> String {
     text.chars().filter(|c| !c.is_control()).take(200).collect()
 }
 
@@ -387,12 +392,13 @@ impl client::Handler for ClientHandler {
         match reason {
             DisconnectReason::ReceivedDisconnect(info) => {
                 let message = sanitize(&info.message);
+                let detail = if message.is_empty() {
+                    format!("server closed the connection ({:?})", info.reason_code)
+                } else {
+                    format!("server closed the connection: {message}")
+                };
                 self.shared
-                    .mark_closed(CloseReason::Remote(if message.is_empty() {
-                        format!("server closed the connection ({:?})", info.reason_code)
-                    } else {
-                        format!("server closed the connection: {message}")
-                    }));
+                    .mark_closed(CloseReason::Remote { message, detail });
                 Ok(())
             }
             DisconnectReason::Error(e) => {
@@ -403,6 +409,7 @@ impl client::Handler for ClientHandler {
                         "server host key was not accepted",
                     ),
                 };
+                let err = err.at(&self.host, self.port);
                 self.shared.mark_closed(CloseReason::Error(err));
                 Err(e)
             }
@@ -513,12 +520,15 @@ mod tests {
     fn dropping_handler_preserves_prior_close_reason() {
         let shared = SessionShared::new();
         let handler = test_handler(&shared);
-        shared.mark_closed(CloseReason::Remote("maintenance".to_owned()));
+        shared.mark_closed(CloseReason::Remote {
+            message: "maintenance".to_owned(),
+            detail: String::new(),
+        });
         drop(handler);
-        let Some(CloseReason::Remote(msg)) = shared.reason() else {
+        let Some(CloseReason::Remote { message, .. }) = shared.reason() else {
             panic!("expected remote disconnect reason");
         };
-        assert_eq!(msg, "maintenance");
+        assert_eq!(message, "maintenance");
 
         let local = SessionShared::new();
         let handler = test_handler(&local);

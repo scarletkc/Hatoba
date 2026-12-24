@@ -31,7 +31,7 @@ use zeroize::Zeroizing;
 use crate::dto::{
     CliActivity, CliActivityEvent, CliActivityKind, CliActivityState, HostKeyPromptKind,
 };
-use crate::error::{AppError, AppResult, ErrorCode};
+use crate::error::{AppError, AppResult, ErrorCode, SshErrorKind};
 use crate::ssh::{self, Asking, OnAsk, OnBanner, Overrides, Unattended};
 use crate::state::{MutexExt, now_ms, state};
 
@@ -386,14 +386,11 @@ impl Ctx<'_> {
         }
         let saved = state(self.app)
             .with_unlocked(|v| {
-                Ok(
-                    match v.get(&target.id).and_then(Item::as_host).map(|h| &h.auth) {
-                        Some(HostAuth::Password { password }) if !password.is_empty() => {
-                            Some(password.clone())
-                        }
-                        _ => None,
-                    },
-                )
+                let host = v.get(&target.id).and_then(Item::as_host);
+                Ok(match host.map(|h| h.auth.effective()) {
+                    Some(HostAuth::Password { password }) => Some(password.clone()),
+                    _ => None,
+                })
             })
             .map_err(|_| LOCKED.to_owned())?;
         if let Some(password) = saved.filter(|p| kept.as_ref() != Some(p))
@@ -467,9 +464,9 @@ fn detail(sudo: bool, text: String) -> String {
 }
 
 fn config_error(e: &AppError, name: &str) -> String {
-    match (&e.code, e.field.as_deref()) {
+    match (&e.code, e.ssh_kind) {
         (ErrorCode::Locked, _) => LOCKED.to_owned(),
-        (_, Some("password")) => format!(
+        (_, Some(SshErrorKind::PasswordMissing)) => format!(
             "{name} has no saved password. Run the command without --no-prompt to enter it in \
              Hatoba."
         ),

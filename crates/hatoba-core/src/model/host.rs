@@ -28,6 +28,15 @@ impl HostAuth {
             password: Zeroizing::new(password.into()),
         }
     }
+
+    /// What signing in follows: a blank saved password is none, so the host asks for it.
+    #[must_use]
+    pub fn effective(&self) -> &Self {
+        match self {
+            Self::Password { password } if password.is_empty() => &Self::Ask,
+            auth => auth,
+        }
+    }
 }
 
 impl fmt::Debug for HostAuth {

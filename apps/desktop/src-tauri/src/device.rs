@@ -11,7 +11,7 @@ use tauri::AppHandle;
 use tauri::ipc::Channel;
 use tokio::sync::mpsc;
 
-use crate::dto::SessionState;
+use crate::dto::{SessionEnd, SessionState};
 use crate::error::{AppError, AppResult};
 use crate::state::{AppState, now_ms};
 use crate::terminal::{
@@ -186,7 +186,7 @@ fn pump<S: DeviceSession, E: Into<DeviceEvent> + Send + 'static>(
 ) {
     tauri::async_runtime::spawn(async move {
         while let Some(event) = events.recv().await {
-            let (error, shown) = match event.into() {
+            let (error, end, shown) = match event.into() {
                 DeviceEvent::Data(bytes) => {
                     if live.credits.acquire(bytes.len()).await {
                         if channel.send(TermFrame::new(FRAME_DATA, &bytes)).is_ok() {
@@ -195,11 +195,18 @@ fn pump<S: DeviceSession, E: Into<DeviceEvent> + Send + 'static>(
                         // The WebView went away (window closed): the connection goes too.
                         break;
                     }
-                    (None, None)
+                    (None, None, None)
                 }
-                // A connection Hatoba closed, on lock or quit, ended without an error.
-                DeviceEvent::Closed { .. } if live.closed.load(Ordering::Relaxed) => (None, None),
-                DeviceEvent::Closed { error, shown } => (error, shown),
+                // A connection Hatoba closed, on lock or quit, ended without a reason.
+                DeviceEvent::Closed { .. } if live.closed.load(Ordering::Relaxed) => {
+                    (None, None, None)
+                }
+                DeviceEvent::Closed { error, shown } => {
+                    let end = error.is_none().then(|| SessionEnd::Server {
+                        message: String::new(),
+                    });
+                    (error, end, shown)
+                }
             };
             let _ = match shown {
                 Some(message) => channel.send(TermFrame::new(FRAME_ERROR, message.as_bytes())),
@@ -210,7 +217,7 @@ fn pump<S: DeviceSession, E: Into<DeviceEvent> + Send + 'static>(
                 &session_id,
                 live.host_id.as_deref(),
                 SessionState::Disconnected,
-                |e| e.error = error,
+                |e| (e.error, e.end) = (error, end),
             );
             break;
         }
