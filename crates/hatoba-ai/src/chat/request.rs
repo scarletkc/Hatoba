@@ -5,6 +5,10 @@
 //! - An assistant entry is sent as its `raw` message when its provider and model are the
 //!   request's; otherwise it is rebuilt from `text` and `tool_calls`, which leaves out whatever
 //!   only `raw` held (reasoning, signatures).
+//! - Another model's `raw` goes too while the request asks for reasoning, if its reasoning is
+//!   signed or encrypted ([`reasoning_is_sealed`]). Anthropic and OpenAI want the whole history
+//!   back after a model switch: they leave out what the new model cannot read, and it keeps the
+//!   rest. Chat Completions has no such reasoning, only fields that differ from vendor to vendor.
 //! - Responses requests are stateless (`store: false`), so a replayed `raw` item array goes back
 //!   without the items' `id`s, which would name items the provider never stored, and without
 //!   reasoning items that have neither `encrypted_content` nor reasoning text to stand for
@@ -83,16 +87,24 @@ pub(crate) struct Built {
     pub request_bytes: usize,
     #[cfg(test)]
     pub body: Value,
-    pub used_raw: bool,
+    pub replayed: Replayed,
     pub sent_effort: bool,
     pub sent_summary: bool,
     pub effort: Option<Effort>,
     pub beta: Option<&'static str>,
 }
 
+/// What the `raw` messages in a request hold that the provider can refuse.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Replayed {
+    pub raw: bool,
+    pub reasoning: bool,
+    pub other_models: bool,
+}
+
 fn encode_built<T: Serialize>(
     payload: &T,
-    used_raw: bool,
+    replayed: Replayed,
     sent_effort: bool,
     sent_summary: bool,
     effort: Option<Effort>,
@@ -110,7 +122,7 @@ fn encode_built<T: Serialize>(
         request_bytes,
         #[cfg(test)]
         body,
-        used_raw,
+        replayed,
         sent_effort,
         sent_summary,
         effort,
@@ -305,17 +317,44 @@ fn raw_has_tool_blocks(protocol: Protocol, raw: &Value) -> bool {
     }
 }
 
+fn is_reasoning(item: &Value) -> bool {
+    matches!(
+        item_type(item),
+        "thinking" | "redacted_thinking" | "reasoning"
+    )
+}
+
+/// Whether only the provider can read the reasoning in `raw`, so that it can tell which model the
+/// reasoning is for. Reasoning in plain text, as gpt-oss returns it, is its own model's format.
+fn reasoning_is_sealed(raw: &Value) -> bool {
+    let filled = |item: &Value, key: &str| {
+        item.get(key)
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.is_empty())
+    };
+    raw.as_array()
+        .into_iter()
+        .flatten()
+        .all(|item| match item_type(item) {
+            "thinking" => filled(item, "signature"),
+            "reasoning" => filled(item, "encrypted_content"),
+            _ => true,
+        })
+}
+
+/// `other_models`: whether another model's `raw` may go too (see the module docs).
 fn plan<'a, E: Borrow<AiEntry>>(
     req: &ChatRequest<'a, E>,
     protocol: Protocol,
     raw_from: usize,
-) -> (Vec<Turn<'a>>, bool) {
+    other_models: bool,
+) -> (Vec<Turn<'a>>, Replayed) {
     let entries: &'a [E] = req.entries;
     let pairs = pair_results(entries);
     // Without tools the history carries no tool blocks (see the module docs).
     let tools_offered = !req.tools.is_empty();
     let mut turns = Vec::new();
-    let mut used_raw = false;
+    let mut replayed = Replayed::default();
     for (i, entry) in entries.iter().enumerate() {
         match &entry.borrow().body {
             EntryBody::User { text, .. } => {
@@ -330,11 +369,19 @@ fn plan<'a, E: Borrow<AiEntry>>(
                     continue;
                 }
                 if tools_offered || a.tool_calls.is_empty() {
+                    let own = a.model_id == req.model.id;
                     let raw = i >= raw_from
                         && a.provider_id == req.provider_id
-                        && a.model_id == req.model.id
+                        && (own || other_models && reasoning_is_sealed(&a.raw))
                         && raw_usable(protocol, &a.raw, tools_offered);
-                    used_raw |= raw;
+                    if raw {
+                        replayed.raw = true;
+                        replayed.other_models |= !own;
+                        replayed.reasoning |= a
+                            .raw
+                            .as_array()
+                            .is_some_and(|items| items.iter().any(is_reasoning));
+                    }
                     turns.push(Turn::Assistant { entry: a, raw });
                 } else {
                     turns.push(Turn::AssistantText(flattened_assistant_text(a)));
@@ -360,7 +407,7 @@ fn plan<'a, E: Borrow<AiEntry>>(
             }
         }
     }
-    (turns, used_raw)
+    (turns, replayed)
 }
 
 /// In a `<summary>` block that the summary cannot close. It says who wrote the summary and what
@@ -577,7 +624,7 @@ pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
     stream_options: bool,
     with_effort: bool,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::ChatCompletions, 0);
+    let (turns, replayed) = plan(req, Protocol::ChatCompletions, 0, false);
     let mut messages = Vec::with_capacity(turns.len() + 1);
     if !req.system.is_empty() {
         messages.push(CcMessage::Plain {
@@ -660,7 +707,7 @@ pub(crate) fn chat_completions<E: Borrow<AiEntry>>(
         }),
         tools,
     };
-    encode_built(&payload, used_raw, effort.is_some(), false, effort, None)
+    encode_built(&payload, replayed, effort.is_some(), false, effort, None)
 }
 
 /// Serializes a replayed Responses item without its `"id"` field, without cloning the item.
@@ -787,7 +834,13 @@ pub(crate) fn responses<E: Borrow<AiEntry>>(
     with_summary: bool,
     namespace: Option<&str>,
 ) -> Built {
-    let (turns, used_raw) = plan(req, Protocol::Responses, 0);
+    let effort = if with_effort {
+        req.model.effort_for(req.effort)
+    } else {
+        None
+    };
+    let reasoning = with_effort && (effort.is_some() || reasons_by_default(req.model));
+    let (turns, replayed) = plan(req, Protocol::Responses, req.raw_from, reasoning);
     let mut input = Vec::with_capacity(turns.len());
     for turn in turns {
         match turn {
@@ -837,12 +890,6 @@ pub(crate) fn responses<E: Borrow<AiEntry>>(
             }),
         }
     }
-    let effort = if with_effort {
-        req.model.effort_for(req.effort)
-    } else {
-        None
-    };
-    let reasoning = with_effort && (effort.is_some() || reasons_by_default(req.model));
     let tools = (!req.tools.is_empty()).then(|| {
         let defs: Vec<ResponsesTool<'_>> = req
             .tools
@@ -884,7 +931,7 @@ pub(crate) fn responses<E: Borrow<AiEntry>>(
     };
     encode_built(
         &payload,
-        used_raw,
+        replayed,
         reasoning,
         reasoning && with_summary,
         effort,
@@ -994,8 +1041,16 @@ pub(crate) fn anthropic<E: Borrow<AiEntry>>(
     with_effort: bool,
     with_updates: bool,
 ) -> Built {
+    let effort = if with_effort {
+        req.model.effort_for(req.effort)
+    } else {
+        None
+    };
+    let thinking = with_effort
+        && adaptive_thinking(req.model)
+        && (effort.is_some() || thinks_by_default(req.model));
     let raw_from = if allow_raw { req.raw_from } else { usize::MAX };
-    let (turns, used_raw) = plan(req, Protocol::Anthropic, raw_from);
+    let (turns, replayed) = plan(req, Protocol::Anthropic, raw_from, thinking);
     let mut messages: Vec<(Role, Vec<AnthropicBlock<'_>>)> = Vec::new();
     for turn in turns {
         match turn {
@@ -1082,14 +1137,6 @@ pub(crate) fn anthropic<E: Borrow<AiEntry>>(
         })
         .collect();
 
-    let effort = if with_effort {
-        req.model.effort_for(req.effort)
-    } else {
-        None
-    };
-    let thinking = with_effort
-        && adaptive_thinking(req.model)
-        && (effort.is_some() || thinks_by_default(req.model));
     let updates = thinking && with_updates && writes_progress_updates(&req.model.id);
     let tools = (!req.tools.is_empty()).then(|| {
         req.tools
@@ -1120,7 +1167,7 @@ pub(crate) fn anthropic<E: Borrow<AiEntry>>(
     };
     encode_built(
         &payload,
-        used_raw,
+        replayed,
         thinking || effort.is_some(),
         false,
         effort,
