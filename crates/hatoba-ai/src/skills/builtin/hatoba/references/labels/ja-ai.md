@@ -141,6 +141,10 @@ The labels that these files name in English, as the interface shows them in Japa
 
 | en | ja |
 |---|---|
+| Quick Model | 高速モデル |
+| Default Model | 既定のモデル |
+| Generate conversation titles | 会話のタイトルを自動生成 |
+| This Device | このデバイス |
 | Search conversations | 会話を検索 |
 | Open | 開く |
 | Fork | 分岐 |

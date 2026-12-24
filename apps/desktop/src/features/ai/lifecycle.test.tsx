@@ -42,6 +42,7 @@ const aiSettings: AiSettingsView = {
   custom_instructions: "",
   send_terminal_screen: true,
   judge_model: null,
+  quick_model: null,
   memory: true,
   text_size: 13,
   auto_compact_limit: null,
