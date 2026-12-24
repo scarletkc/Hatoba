@@ -196,6 +196,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Compact Conversation | 压缩对话 |
 | Everything above is outside the context | 以上内容不在上下文中 |
 | Context | 上下文窗口 |
+| Auto-Compact Limit | 自动压缩上限 |
 | Stop | 停止 |
 
 ## `references/ai-file-changes.md`

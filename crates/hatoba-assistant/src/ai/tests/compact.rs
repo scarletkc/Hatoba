@@ -353,6 +353,26 @@ async fn a_new_message_that_would_fill_the_context_is_sent_after_a_compaction() 
 }
 
 #[tokio::test]
+async fn the_auto_compact_limit_applies_to_a_larger_and_to_an_unknown_window() {
+    for window in [Some(1_000_000), None] {
+        let f = Fixture::new(vec![
+            answer("First answer."),
+            answer("SUMMARY: the user asked a first question."),
+            answer("Second answer."),
+        ])
+        .await;
+        if let Some(window) = window {
+            f.set_context_window(window);
+        }
+        let (conv, _) = f.exchange(None, "first question", f.context()).await;
+        f.set_auto_compact_limit(1_000);
+        f.exchange(Some(&conv), &"disk ".repeat(720), f.context())
+            .await;
+        assert!(f.context_start(&conv).is_some(), "window {window:?}");
+    }
+}
+
+#[tokio::test]
 async fn a_full_context_between_tool_calls_is_compacted_once() {
     let long_summary = format!("SUMMARY-2 {}", "y".repeat(4_000));
     let f = Fixture::new(vec![

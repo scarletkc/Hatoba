@@ -44,6 +44,7 @@ const aiSettings: AiSettingsView = {
   judge_model: null,
   memory: true,
   text_size: 13,
+  auto_compact_limit: null,
 };
 
 const conversationDetail: AiConversationDetail = {

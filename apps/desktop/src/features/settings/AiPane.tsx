@@ -27,6 +27,7 @@ import { InstructionsField } from "@/features/ai/InstructionsField";
 import { MODE_ICON, toolLabel } from "@/features/ai/tools";
 import { EFFORTS, effortKey } from "@/lib/ai/effort";
 import { INSTRUCTIONS_MAX_BYTES } from "@/lib/ai/instructions";
+import { AUTO_COMPACT_LIMIT_AUTO } from "@/lib/ai/meter";
 import { chats, judgeChosen } from "@/lib/ai/models";
 import { useT, type MessageKey } from "@/i18n";
 import { api } from "@/ipc/api";
@@ -46,6 +47,7 @@ import { cx } from "@/lib/cx";
 import { ProviderIcon } from "@/lib/ProviderIcon";
 import {
   changedSettings,
+  formatTokenCount,
   judgeChoices,
   modelChoices,
   parseBaseUrl,
@@ -64,8 +66,11 @@ import { PROVIDER_TEMPLATES, type ProviderTemplate } from "./providerTemplates";
 import { SearchSection } from "./SearchSection";
 import { SkillsSection } from "./SkillsSection";
 import { EmptyBlock, LoadStatus } from "./sectionParts";
-import { Pane, SettingRow, usePrefs } from "./shared";
+import { Pane, Section, SettingRow, usePrefs, withCurrent } from "./shared";
 import s from "./AiPane.module.css";
+
+/** In tokens, beside Auto. */
+const COMPACT_LIMITS = [100_000, 200_000, 300_000, 500_000, 1_000_000];
 
 interface Data {
   providers: AiProviderView[];
@@ -167,6 +172,8 @@ export function AiPane() {
     setDialog({ provider: null, template: { ...template, label } });
   };
 
+  const compactLimit = data?.settings.auto_compact_limit ?? null;
+
   return (
     <Pane>
       <section className={layoutStyles.section}>
@@ -242,6 +249,27 @@ export function AiPane() {
               </SettingRow>
             </Group>
           </section>
+
+          <Section title={t("aiSettings.context")}>
+            <SettingRow label={t("aiSettings.context.limit")} hint={t("aiSettings.context.limitHint")}>
+              <PopupSelect<number | null>
+                ariaLabel={t("aiSettings.context.limit")}
+                value={compactLimit}
+                options={[
+                  {
+                    value: null,
+                    label: t("aiSettings.context.auto", { size: formatTokenCount(AUTO_COMPACT_LIMIT_AUTO) }),
+                  },
+                  ...(compactLimit === null ? COMPACT_LIMITS : withCurrent(COMPACT_LIMITS, compactLimit)).map((n) => ({
+                    value: n,
+                    label: formatTokenCount(n),
+                  })),
+                ]}
+                onChange={(auto_compact_limit) => void saveSettings({ auto_compact_limit })}
+                minWidth={160}
+              />
+            </SettingRow>
+          </Section>
 
           <SearchSection
             providers={data.search}

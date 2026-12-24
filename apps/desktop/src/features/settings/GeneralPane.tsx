@@ -22,7 +22,7 @@ import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
 import { dateStamp } from "@/lib/fileName";
 import { pickSavePath } from "@/lib/native";
-import { Pane, Section, SettingRow, usePrefs } from "./shared";
+import { Pane, Section, SettingRow, usePrefs, withCurrent } from "./shared";
 import s from "./shared.module.css";
 
 const INTERVALS = [1, 2, 3, 5, 10, 30, 60];
@@ -32,11 +32,6 @@ const ALERTS = [
   ["dashboard_mem_alert", "dashboard.settings.memAlert"],
   ["dashboard_disk_alert", "dashboard.settings.diskAlert"],
 ] as const;
-
-/** The choices, with a stored value that is not one of them (set by another build) kept in its place. */
-function withCurrent(choices: number[], current: number): number[] {
-  return choices.includes(current) ? choices : [...choices, current].sort((a, b) => a - b);
-}
 
 export function GeneralPane() {
   const t = useT();

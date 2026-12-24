@@ -34,7 +34,7 @@ describe("context meter", () => {
       assistant("2", { input_tokens: 900, output_tokens: 100, estimated: false }),
       tool("3", "x".repeat(400)),
     ];
-    const m = contextUsage({ entries, contextStart: null, model: M1, contextWindow: 2000 });
+    const m = contextUsage({ entries, contextStart: null, model: M1, contextWindow: 2000, compactLimit: null });
     expect(m.tokens).toBe(1100);
     expect(m.ratio).toBeCloseTo(0.55);
     expect(m.estimated).toBe(false);
@@ -43,17 +43,26 @@ describe("context meter", () => {
 
   it("counts streamed text and warns at 80%", () => {
     const entries = [user("1", "hi"), assistant("2", { input_tokens: 1500, output_tokens: 100, estimated: false })];
-    const m = contextUsage({ entries, contextStart: null, model: M1, contextWindow: 2000, pendingBytes: 40 });
+    const m = contextUsage({
+      entries,
+      contextStart: null,
+      model: M1,
+      contextWindow: 2000,
+      compactLimit: null,
+      pendingBytes: 40,
+    });
     expect(m.tokens).toBe(1610);
     expect(m.warn).toBe(true);
   });
 
   it("marks estimates: server-estimated usage, no usage yet, and after a model switch", () => {
     const est = [user("1", "hi"), assistant("2", { input_tokens: 10, output_tokens: 5, estimated: true })];
-    expect(contextUsage({ entries: est, contextStart: null, model: M1, contextWindow: null }).estimated).toBe(true);
+    expect(
+      contextUsage({ entries: est, contextStart: null, model: M1, contextWindow: null, compactLimit: null }).estimated,
+    ).toBe(true);
 
     const fresh = [user("1", "x".repeat(8))];
-    const m = contextUsage({ entries: fresh, contextStart: null, model: M1, contextWindow: null });
+    const m = contextUsage({ entries: fresh, contextStart: null, model: M1, contextWindow: null, compactLimit: null });
     expect(m).toMatchObject({ tokens: 2, estimated: true, ratio: null, window: null, warn: false });
 
     const switched = [
@@ -68,6 +77,7 @@ describe("context meter", () => {
         contextStart: null,
         model: { provider_id: "p", model_id: "m2" },
         contextWindow: 100,
+        compactLimit: null,
       }).estimated,
     ).toBe(true);
     expect(
@@ -76,6 +86,7 @@ describe("context meter", () => {
         contextStart: null,
         model: M1,
         contextWindow: 100,
+        compactLimit: null,
       }).estimated,
     ).toBe(false);
   });
@@ -87,13 +98,25 @@ describe("context meter", () => {
       summary("3", "s".repeat(40)),
       user("4", "q".repeat(8)),
     ];
-    const m = contextUsage({ entries, contextStart: "3", model: M1, contextWindow: 1000 });
+    const m = contextUsage({ entries, contextStart: "3", model: M1, contextWindow: 1000, compactLimit: null });
     expect(m.tokens).toBe(12);
     expect(m.estimated).toBe(true);
   });
 
+  it("measures against the auto-compact limit when the model's window is larger", () => {
+    const entries = [user("1", "hi"), assistant("2", { input_tokens: 170_000, output_tokens: 0, estimated: false })];
+    const at = (contextWindow: number | null, compactLimit: number | null) =>
+      contextUsage({ entries, contextStart: null, model: M1, contextWindow, compactLimit });
+    expect(at(1_000_000, 200_000)).toMatchObject({ window: 200_000, ratio: 0.85, warn: true });
+    expect(at(1_000_000, null)).toMatchObject({ window: 400_000, ratio: 0.425, warn: false });
+    expect(at(200_000, 500_000)).toMatchObject({ window: 200_000, warn: true });
+    expect(at(null, 200_000)).toMatchObject({ window: null, ratio: null, warn: false });
+  });
+
   it("is empty for an empty conversation", () => {
-    expect(contextUsage({ entries: [], contextStart: null, model: null, contextWindow: 1000 })).toMatchObject({
+    expect(
+      contextUsage({ entries: [], contextStart: null, model: null, contextWindow: 1000, compactLimit: null }),
+    ).toMatchObject({
       tokens: 0,
       estimated: false,
       ratio: 0,
@@ -122,6 +145,7 @@ describe("how the next message fits", () => {
   const state = (tokens: number, window: number | null) => ({
     tokens,
     window,
+    modelWindow: window,
     ratio: window ? tokens / window : null,
     estimated: false,
     warn: false,
@@ -141,6 +165,12 @@ describe("how the next message fits", () => {
     });
     // Past the window together, but compaction can make room: still a warning.
     expect(messageFit(state(90_000, 100_000), 50_000)).toMatchObject({ level: "warn", tokens: 140_000 });
+  });
+
+  it("only warns about a message that passes the auto-compact limit but fits the model", () => {
+    const limited = { ...state(0, 100_000), modelWindow: 1_000_000 };
+    expect(messageFit(limited, 150_000)).toMatchObject({ level: "warn", window: 100_000 });
+    expect(messageFit(limited, 1_000_001)).toMatchObject({ level: "over", window: 1_000_000 });
   });
 
   it("blocks a message larger than the whole window", () => {

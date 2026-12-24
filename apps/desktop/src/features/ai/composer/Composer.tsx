@@ -158,6 +158,7 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
   }, [slot.draft, textSize]);
 
   const ctxWindow = findModel(providers, model)?.model.context_window ?? null;
+  const compactLimit = settings?.auto_compact_limit ?? null;
   const meter: MeterState = useMemo(
     () =>
       contextUsage({
@@ -165,9 +166,10 @@ export const Composer = memo(function Composer({ slotId, tools }: { slotId: stri
         contextStart: slot.conversation?.context_start ?? null,
         model,
         contextWindow: ctxWindow,
+        compactLimit,
         pendingBytes: slot.pendingBytes,
       }),
-    [slot.entries, slot.conversation?.context_start, model, ctxWindow, slot.pendingBytes],
+    [slot.entries, slot.conversation?.context_start, model, ctxWindow, compactLimit, slot.pendingBytes],
   );
   const pending = usePendingAttachments(slotId);
   // The queued message goes with what the box holds, which leaves a chip of a kind it has, or alone while the
