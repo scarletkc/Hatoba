@@ -94,6 +94,11 @@ impl FakeServer {
         self.st().lose_next_push_response = true;
     }
 
+    /// Takes back [`Self::lose_next_push_response`] when no push came.
+    pub(crate) fn answer_pushes(&self) {
+        self.st().lose_next_push_response = false;
+    }
+
     /// Makes the next call to `op` (`"setup"`, `"login"` or `"pull"`) fail with
     /// [`Error::Offline`]. A failed `setup` has still been applied: its response is lost.
     pub(crate) fn fail_next(&self, op: &'static str) {
