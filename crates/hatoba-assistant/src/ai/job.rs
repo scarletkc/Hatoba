@@ -267,11 +267,10 @@ fn resolve_mcp(
     check_server(v, &tool)?;
     let problems = deferred::check_arguments(&tool.tool.input_schema, &call.arguments);
     if !problems.is_empty() {
-        return Err(tools::truncate_result(&deferred::mismatch_result(
-            &tool.name,
-            &problems,
-            &tool.tool.input_schema,
-        )));
+        return Err(tools::truncate_result_to(
+            &deferred::mismatch_result(&tool.name, &problems, &tool.tool.input_schema),
+            tools::MAX_MCP_RESULT_CHARS,
+        ));
     }
     Ok((tool, call.arguments))
 }

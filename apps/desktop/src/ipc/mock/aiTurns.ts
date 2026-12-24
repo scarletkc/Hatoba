@@ -155,25 +155,27 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
    */
   async function compactBefore(c: Conv, turn: Turn, text: string): Promise<boolean> {
     if (!(await compactionDue(c, turn, Math.ceil(text.length / 4)))) return !turn.ended;
-    return compactNow(c, turn);
+    return compactNow(c, turn, false);
   }
 
   async function autoCompact(c: Conv, turn: Turn): Promise<boolean> {
     if (!(await compactionDue(c, turn))) return true;
-    return compactNow(c, turn);
+    return compactNow(c, turn, true);
   }
 
-  function summaryText(c: Conv, summary: string): string {
+  function summaryText(c: Conv, summary: string, lists = ""): string {
     const mode = notedPermission(c.entries);
-    return mode ? `${noteBlock({ kind: "permission_mode", mode })}\n\n${summary}` : summary;
+    return (mode ? `${noteBlock({ kind: "permission_mode", mode })}\n\n` : "") + lists + summary;
   }
 
-  async function compactNow(c: Conv, turn: Turn): Promise<boolean> {
+  /** `goesOn`: the turn goes on from the summary alone, which then starts with the lists, as in Rust. */
+  async function compactNow(c: Conv, turn: Turn, goesOn: boolean): Promise<boolean> {
     turn.compacted = true;
     compacting.add(c.view.id);
     const slept = await sleep(turn, 1400);
+    const lists = slept && goesOn ? await listNotes([], turn.context) : "";
     compacting.delete(c.view.id);
-    if (!slept) return false;
+    if (!slept || turn.ended) return false;
     const entry: AiEntryView = {
       role: "summary",
       entry_id: newId(),
@@ -185,6 +187,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
           `**之前的对话摘要（自动压缩）**：共 ${c.entries.length} 条记录。用户和助手讨论了这台主机的状态；用户最新的请求是：“${lastUser(c).text}”`,
           `**之前的對話摘要（自動壓縮）**：共 ${c.entries.length} 條記錄。使用者和助理討論了這台主機的狀態；使用者最新的請求是：「${lastUser(c).text}」`,
         ),
+        lists,
       ),
     };
     c.view = { ...c.view, context_start: entry.entry_id, updated_at: Date.now() };
@@ -319,7 +322,7 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     recorded: Recorded | null,
   ): Promise<AiEntryView> {
     const go = await compactBefore(c, turn, notes + typed);
-    const text = notes + (await mcpNote(c, context)) + (await skillsNote(c)) + typed;
+    const text = notes + (await listNotes(contextOf(c), context)) + typed;
     if (!go || turn.ended) {
       if (turns.get(c.view.id) === turn) turns.delete(c.view.id);
       fail("cancelled", "the message was stopped before it was sent");
@@ -415,15 +418,26 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
     return note ? `${noteBlock(note)}\n\n` : "";
   }
 
-  /** Like Rust's `mcp_note`. */
-  async function mcpNote(c: Conv, context: AiTurnContext): Promise<string> {
-    if (!deps.mcp) return "";
+  /** Like Rust's `list_notes`. */
+  async function listNotes(entries: AiEntryView[], context: AiTurnContext): Promise<string> {
+    return (await mcpNote(entries, context)) + (await skillsNote(entries));
+  }
+
+  /** Like Rust's `mcp_note`, with the servers started first, as `offer` does. */
+  async function mcpNote(entries: AiEntryView[], context: AiTurnContext): Promise<string> {
+    const mcp = deps.mcp;
+    if (!mcp) return "";
     const lines: string[] = [];
     let tools = 0;
-    for (const s of (await deps.mcp.servers()).filter(
-      (x) => x.enabled && !context.disabled_mcp_servers.includes(x.id),
-    )) {
-      const status = await deps.mcp.status(s.id);
+    const servers = (await mcp.servers()).filter((x) => x.enabled && !context.disabled_mcp_servers.includes(x.id));
+    const statuses = await Promise.all(
+      servers.map(async (s) => {
+        const status = await mcp.status(s.id);
+        return status.state === "stopped" ? mcp.start(s.id) : status;
+      }),
+    );
+    for (const [i, s] of servers.entries()) {
+      const status = statuses[i];
       if (status.state !== "running" || status.tools.length === 0) continue;
       tools += status.tools.length;
       lines.push(
@@ -435,11 +449,11 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       tools === 0
         ? none
         : `The MCP tools you can call with call_mcp_tool from this message on, by server. This list replaces any earlier one. search_tools returns a tool's description and input schema, and finds the tools of a server that is listed by count only.\n${lines.join("\n")}`;
-    return unlessShown(c, { kind: "mcp_tools", servers: lines.length, tools, body }, none);
+    return unlessShown(entries, { kind: "mcp_tools", servers: lines.length, tools, body }, none);
   }
 
   /** Like Rust's `skills_note`. */
-  async function skillsNote(c: Conv): Promise<string> {
+  async function skillsNote(entries: AiEntryView[]): Promise<string> {
     const list = (await deps.skills?.()) ?? [];
     const none = "No skills are available from this message on.";
     const lines = list.map((x) => `\n- ${x.name}: ${x.description}`);
@@ -447,13 +461,17 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
       list.length === 0
         ? none
         : `The skills you can read with read_skill from this message on. This list replaces any earlier one.${lines.join("")}`;
-    return unlessShown(c, { kind: "skills", count: list.length, body }, none);
+    return unlessShown(entries, { kind: "skills", count: list.length, body }, none);
   }
 
   /** Like Rust's `unless_shown`. */
-  function unlessShown(c: Conv, note: Extract<Note, { kind: "mcp_tools" | "skills" }>, none: string): string {
-    const shown = contextOf(c)
-      .flatMap((e) => (e.role === "user" ? parseMessage(e.text).notes : []))
+  function unlessShown(
+    entries: AiEntryView[],
+    note: Extract<Note, { kind: "mcp_tools" | "skills" }>,
+    none: string,
+  ): string {
+    const shown = entries
+      .flatMap((e) => (e.role === "user" || e.role === "summary" ? parseMessage(e.text).notes : []))
       .findLast((n) => n.kind === note.kind);
     if (note.body === (shown && "body" in shown ? shown.body : none)) return "";
     return `${noteBlock(note)}\n\n`;

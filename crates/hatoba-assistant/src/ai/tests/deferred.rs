@@ -510,6 +510,47 @@ async fn deferred_mcp_tools_are_searched_and_called_through_fixed_tools() {
     f.mcp.shutdown().await;
 }
 
+/// No request has the tool's definition, so a search and a refused call are all that show it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_long_input_schema_reaches_the_model_whole() {
+    let schema = json!({
+        "type": "object",
+        "properties": {
+            "body": {"type": "string", "description": "x".repeat(20_000)},
+            "kind": {"type": "string", "enum": ["page", "database"]},
+            "parent": {"type": "string", "description": "y".repeat(20_000)}
+        },
+        "required": ["kind"]
+    });
+    let shown = serde_json::to_string(&schema).unwrap();
+    let tool = json!({"name": "create", "description": "Creates a page.", "inputSchema": schema});
+    let mock = http_mcp("big", vec![tool], "big").await;
+    let f = Fixture::new(vec![
+        calls_of(&[
+            (
+                "c1".into(),
+                "search_tools".into(),
+                json!({"query": "mcp__big__create"}),
+            ),
+            call_proxy("c2", "mcp__big__create", json!({})),
+        ]),
+        answer("Done."),
+    ])
+    .await;
+    f.set_context_window(200_000);
+    put_server(&f.vault, big_server(&mock));
+
+    let (started, sink) = f.send(None, "create a page").await;
+    let conv = started.conversation.id;
+    sink.tool_calls_done(1).await;
+    for id in ["c1", "c2"] {
+        let result = f.run(&conv, id, None, None).await.unwrap();
+        assert!(view_content(&result).2.contains(&shown), "{id}");
+    }
+    sink.ended().await;
+    f.mcp.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_deferred_conversation_keeps_its_tools_when_servers_go() {
     let f = Fixture::new(vec![
