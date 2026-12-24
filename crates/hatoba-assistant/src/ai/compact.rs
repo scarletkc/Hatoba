@@ -459,7 +459,8 @@ fn summary_of(response: &AssistantEntry) -> Option<String> {
 
 /// Leaves out about a fifth of what a Compact request summarizes, oldest first: replies with their
 /// tool results, and only once none is left what the user sent, which says what the work is for.
-/// `false` when only the newest message and the instruction are left.
+/// The newest message stays, and so does a reply after it: a turn that lost its last results would
+/// ask for them again, and fill the context again. `false` when nothing else is left.
 fn leave_out_oldest(request: &mut Request) -> bool {
     let entries = &request.entries;
     let is_reply =
@@ -469,20 +470,19 @@ fn leave_out_oldest(request: &mut Request) -> bool {
     };
     let tokens = |e: &Arc<AiEntry>| estimate_tokens(&entry_text(e));
     let enough = (summarized.iter().map(tokens).sum::<u64>() / 5).max(1);
-    let replies = summarized.iter().any(is_reply);
+    let newest = |wanted: &dyn Fn(&Arc<AiEntry>) -> bool| summarized.iter().rposition(wanted);
+    let message = newest(&|e| !is_reply(e)).unwrap_or(0);
+    let reply = newest(&|e| matches!(e.body, EntryBody::Assistant(_))).unwrap_or(0);
+    let older = &summarized[..message.max(reply)];
+    let replies = older.iter().any(is_reply);
     let mut kept = vec![true; entries.len()];
     let mut left_out = 0;
-    for (i, entry) in summarized.iter().enumerate() {
+    for (i, entry) in older.iter().enumerate() {
         // A result goes with its call.
         if left_out >= enough && !matches!(entry.body, EntryBody::Tool { .. }) {
             break;
         }
-        let goes = if replies {
-            is_reply(entry)
-        } else {
-            i + 1 < summarized.len()
-        };
-        if goes {
+        if i != message && is_reply(entry) == replies {
             kept[i] = false;
             left_out += tokens(entry);
         }

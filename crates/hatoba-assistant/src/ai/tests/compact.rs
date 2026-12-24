@@ -258,14 +258,15 @@ async fn a_compact_answer_without_a_summary_is_asked_again_without_tools() {
     assert!(matches!(&entries[2].body, EntryBody::Summary { .. }));
 }
 
+fn too_long() -> ResponseTemplate {
+    ResponseTemplate::new(400).set_body_json(json!({"error": {
+        "message": "Your input exceeds the context window of this model.",
+        "code": "context_length_exceeded",
+    }}))
+}
+
 #[tokio::test]
 async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part() {
-    let too_long = || {
-        ResponseTemplate::new(400).set_body_json(json!({"error": {
-            "message": "Your input exceeds the context window of this model.",
-            "code": "context_length_exceeded",
-        }}))
-    };
     let f = Fixture::new(vec![
         calls(&[("c1", "read_terminal", json!({}))]),
         answer("The disk is fine."),
@@ -314,8 +315,8 @@ async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part
             [true, true, true, true, true, true],
             // The call goes with its result, so nothing answers a call that was left out.
             [true, false, true, true, true, true],
-            [true, false, false, true, false, true],
-            [false, false, false, true, false, true],
+            [true, false, false, true, true, true],
+            [false, false, false, true, true, true],
         ]
     );
     assert!(!requests[4].to_string().contains("\"c1\""));
@@ -333,6 +334,44 @@ async fn a_conversation_too_long_to_compact_is_compacted_without_its_oldest_part
     );
     // The panel keeps what the summary was written without.
     assert_eq!(f.entries(&conv).len(), 7);
+}
+
+#[tokio::test]
+async fn a_turn_is_not_compacted_without_its_last_results() {
+    let f = Fixture::new(vec![
+        calls(&[("c1", "read_terminal", json!({}))]),
+        calls(&[("c2", "read_terminal", json!({}))]),
+        too_long(),
+        too_long(),
+        // The model would call the same tools again, and fill the context again.
+        answer("SUMMARY"),
+    ])
+    .await;
+    f.set_context_window(1_000);
+    let (started, sink) = f.send(None, "look at the screen").await;
+    let conv = started.conversation.id;
+    sink.done_with(AiFinish::ToolCalls).await;
+    f.result(&conv, "c1", AiToolStatus::Ok, "an old screen", None)
+        .await
+        .unwrap();
+    sink.until("the second call", |e| {
+        let done = |e: &&AiTurnEvent| matches!(e, AiTurnEvent::Done { .. });
+        e.iter().filter(done).count() == 2
+    })
+    .await;
+    f.result(&conv, "c2", AiToolStatus::Ok, &"z".repeat(4_000), None)
+        .await
+        .unwrap();
+    assert_eq!(sink.ended().await, AiTurnEndReason::Error);
+    let requests = f.requests().await;
+    let sent = |body: &Value| {
+        ["look at the screen", "an old screen", "zzzz"].map(|text| body.to_string().contains(text))
+    };
+    assert_eq!(
+        requests[2..].iter().map(sent).collect::<Vec<_>>(),
+        [[true, true, true], [true, false, true]]
+    );
+    assert!(summaries(&sink).is_empty());
 }
 
 #[test]
