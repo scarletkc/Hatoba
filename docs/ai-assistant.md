@@ -83,7 +83,7 @@ What does this error mean?
 
 | Block | Written by | Attributes, in this order | Body |
 |---|---|---|---|
-| `interrupted` | Hatoba | None | That the user stopped the reply to the message before, and what it was still writing was not kept |
+| `interrupted` | Hatoba | None | That the user stopped the reply to their previous message, and what it was still writing was not kept |
 | `host_change` | Hatoba | `from`, `to`: a host's display name (empty for a deleted host), a quick-connect target as `user@host:port` with the address in lowercase, or a local computer's name followed by ` (local terminal)` | That the conversation moved, and which host the earlier screens and output came from |
 | `terminal_change` | Hatoba | `to`: `attached` or `detached` | That a terminal is attached, or no longer is, from this message on |
 | `shell_change` | Hatoba | `from`, `to`: shells as the system prompt names them | That the conversation moved to a local terminal of the same computer with another shell. None with a `host_change` note |
