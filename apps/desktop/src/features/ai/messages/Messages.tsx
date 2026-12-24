@@ -231,8 +231,7 @@ export const MessageList = memo(function MessageList({
                 at={entry.created_at}
                 pending={pending}
                 first={entry.entry_id === firstUser}
-                startsMcpTools={starting.mcp_tools.has(entry.entry_id)}
-                startsSkills={starting.skills.has(entry.entry_id)}
+                startsLists={starting.has(entry.entry_id)}
                 onResend={canEdit && !pending ? handleResend : undefined}
                 onFork={canFork && forkable.has(entry.entry_id) ? handleFork : undefined}
                 untracked={untrackedFor}
