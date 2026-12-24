@@ -76,6 +76,8 @@ pub enum ErrorCode {
     /// `http_status` has the status it answered with, when it answered; `detail` is its own
     /// message.
     Ai,
+    /// Asked for a Workers AI provider's models, which its base URL does not list.
+    AiNoModelList,
     /// A downloaded update does not carry a valid signature from the release key.
     UpdateSignature,
     /// No editor opened the copy of a remote file.
@@ -309,6 +311,7 @@ impl From<hatoba_ai::AiError> for AppError {
         match e {
             E::Cancelled => Self::new(ErrorCode::Cancelled, "cancelled"),
             E::InvalidUrl(message) => Self::invalid("base_url", message),
+            E::NoModelList => Self::new(ErrorCode::AiNoModelList, e.to_string()),
             E::Http { status, message } => Self {
                 http_status: Some(status),
                 ..Self::new(ErrorCode::Ai, message)
