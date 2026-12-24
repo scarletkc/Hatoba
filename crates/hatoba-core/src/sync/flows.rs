@@ -384,9 +384,18 @@ pub async fn change_password_remote(
     );
     let _keys = lock_remote_keys(vault).await?;
     let (shared, next) = (Arc::clone(vault), new.clone());
-    let (change, auth_key) =
-        blocking(move || lock_vault(&shared)?.stage_password_change(&cur, &next)).await?;
-    let update = meta_update(&change, MetaProof::Password(auth_key));
+    let (change, proof) = blocking(move || {
+        let guard = lock_vault(&shared)?;
+        let (change, auth_key) = guard.stage_password_change(&cur, &next)?;
+        let recovery_vault_key = guard.local_meta()?.recovery_vault_key;
+        let proof = MetaProof::Password {
+            auth_key,
+            recovery_vault_key,
+        };
+        Ok((change, proof))
+    })
+    .await?;
+    let update = meta_update(&change, proof);
     match replace_remote_keys(backend, update).await {
         Err(Error::Unauthorized) if !backend.revokes_sessions() => {
             adopt_if_changed_to(vault, backend, new).await
@@ -463,7 +472,10 @@ pub async fn rotate_recovery_remote(
     })
     .await?;
     let update = VaultMetaUpdate {
-        proof: MetaProof::Password(staged.auth_key.clone()),
+        proof: MetaProof::Password {
+            auth_key: staged.auth_key.clone(),
+            recovery_vault_key: meta.recovery_vault_key,
+        },
         kdf_salt: meta.kdf_salt,
         kdf_params: meta.kdf_params,
         auth_key: staged.auth_key.clone(),

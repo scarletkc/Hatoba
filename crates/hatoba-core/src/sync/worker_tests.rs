@@ -563,7 +563,10 @@ async fn password_update_sends_the_recovery_pair_only_when_rotating() {
         .await;
     let b = signed_in(&server);
     let update = |recovery: Option<RecoveryUpdate>| VaultMetaUpdate {
-        proof: MetaProof::Password(Zeroizing::new([1; 32])),
+        proof: MetaProof::Password {
+            auth_key: Zeroizing::new([1; 32]),
+            recovery_vault_key: "RVK".into(),
+        },
         kdf_salt: SALT.into(),
         kdf_params: PARAMS.into(),
         auth_key: Zeroizing::new([9; 32]),

@@ -701,12 +701,23 @@ impl SyncBackend for D1Backend {
             params.push(json!(recovery.recovery_vault_key));
             params.push(json!(auth_hash(&recovery.recovery_auth)));
         }
-        let (column, credential, outdated) = match &update.proof {
-            MetaProof::Password(key) => ("auth_hash", key, Error::Unauthorized),
-            MetaProof::Recovery(key) => ("recovery_auth_hash", key, Error::WrongRecoveryCode),
+        let outdated = match &update.proof {
+            MetaProof::Password {
+                auth_key,
+                recovery_vault_key,
+            } => {
+                sql.push_str(" WHERE id = 1 AND auth_hash = ? AND recovery_vault_key = ?");
+                params.push(json!(auth_hash(auth_key)));
+                params.push(json!(recovery_vault_key));
+                Error::Unauthorized
+            }
+            MetaProof::Recovery(recovery_auth) => {
+                sql.push_str(" WHERE id = 1 AND recovery_auth_hash = ?");
+                params.push(json!(auth_hash(recovery_auth)));
+                Error::WrongRecoveryCode
+            }
         };
-        sql.push_str(&format!(" WHERE id = 1 AND {column} = ? RETURNING id"));
-        params.push(json!(auth_hash(credential)));
+        sql.push_str(" RETURNING id");
         let mut batch = vec![
             json!({ "sql": "SELECT id FROM meta WHERE id = 1", "params": [] }),
             json!({ "sql": sql, "params": params }),

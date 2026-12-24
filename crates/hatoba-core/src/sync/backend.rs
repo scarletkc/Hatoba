@@ -141,7 +141,12 @@ pub struct RecoveryUpdate {
 /// instead, which it revoked if another device replaced the metadata first. Direct D1 mode has no
 /// sessions, so there the write applies only while the remote still holds this credential's hash.
 pub enum MetaProof {
-    Password(Key32),
+    /// The password stays the same when another device replaces the recovery code, so the wrapped
+    /// key that this device has for that code must also be the remote's.
+    Password {
+        auth_key: Key32,
+        recovery_vault_key: String,
+    },
     Recovery(Key32),
 }
 

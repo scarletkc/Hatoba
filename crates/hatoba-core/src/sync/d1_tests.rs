@@ -15,7 +15,7 @@ use super::d1::{
     D1Backend, MAX_PUSH_BATCH_BYTES, MAX_PUSH_BATCH_ITEMS, list_databases_at, verify_token_at,
 };
 use super::*;
-use crate::crypto::{KdfParams, auth_hash, random_key};
+use crate::crypto::{KdfParams, Key32, auth_hash, random_key};
 use crate::error::Error;
 use crate::model::{Host, Item};
 use crate::platform::DeviceInfo;
@@ -677,6 +677,11 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
     b.setup(init(&auth, &recovery)).await.unwrap();
 
     let new_auth = random_key().unwrap();
+    let password = |auth_key: &Key32, recovery_vault_key: &str| MetaProof::Password {
+        auth_key: auth_key.clone(),
+        recovery_vault_key: recovery_vault_key.into(),
+    };
+    let first_recovery = init(&auth, &recovery).recovery_vault_key;
     let update = |proof: MetaProof, recovery: Option<RecoveryUpdate>| VaultMetaUpdate {
         proof,
         kdf_salt: "bmV3c2FsdG5ld3NhbHQ=".into(),
@@ -685,7 +690,7 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
         protected_vault_key: "new-protected".into(),
         recovery,
     };
-    b.update_vault_meta(update(MetaProof::Password(auth.clone()), None))
+    b.update_vault_meta(update(password(&auth, &first_recovery), None))
         .await
         .unwrap();
     assert!(matches!(
@@ -705,7 +710,7 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
 
     let new_recovery = random_key().unwrap();
     b.update_vault_meta(update(
-        MetaProof::Password(new_auth.clone()),
+        password(&new_auth, &first_recovery),
         Some(RecoveryUpdate {
             recovery_vault_key: "new-recovery".into(),
             recovery_auth: new_recovery.clone(),
@@ -727,7 +732,12 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
 
     let before = fake.all_text();
     assert!(matches!(
-        b.update_vault_meta(update(MetaProof::Password(auth), None))
+        b.update_vault_meta(update(password(&auth, "new-recovery"), None))
+            .await,
+        Err(Error::Unauthorized)
+    ));
+    assert!(matches!(
+        b.update_vault_meta(update(password(&new_auth, &first_recovery), None))
             .await,
         Err(Error::Unauthorized)
     ));
@@ -743,14 +753,14 @@ async fn password_change_replaces_hashes_and_optionally_recovery() {
         .execute("DELETE FROM meta", [])
         .unwrap();
     assert!(matches!(
-        b.update_vault_meta(update(MetaProof::Password(new_auth.clone()), None))
+        b.update_vault_meta(update(password(&new_auth, "new-recovery"), None))
             .await,
         Err(Error::RemoteNotInitialized)
     ));
     let (empty, _fake) = start().await;
     assert!(matches!(
         backend(&empty)
-            .update_vault_meta(update(MetaProof::Password(new_auth.clone()), None))
+            .update_vault_meta(update(password(&new_auth, "new-recovery"), None))
             .await,
         Err(Error::RemoteNotInitialized)
     ));
@@ -1227,8 +1237,8 @@ async fn a_password_changed_elsewhere_signs_this_device_out_and_it_cannot_undo_t
 }
 
 #[tokio::test]
-async fn a_recovery_code_replaced_elsewhere_reaches_this_device() {
-    let (server, _fake) = start().await;
+async fn a_recovery_code_replaced_elsewhere_reaches_this_device_which_cannot_replace_it_first() {
+    let (server, fake) = start().await;
     let ((a, a_backend), (b, b_backend), old_code) = two_devices(&server).await;
     let code = rotate_recovery_remote(&a, &a_backend, PW)
         .await
@@ -1240,6 +1250,18 @@ async fn a_recovery_code_replaced_elsewhere_reaches_this_device() {
         round(&b, &b_backend).await,
         Err(Error::Unauthorized)
     ));
+    let remote = fake.all_text();
+    assert!(matches!(
+        rotate_recovery_remote(&b, &b_backend, PW).await,
+        Err(Error::Unauthorized)
+    ));
+    assert!(matches!(
+        change_password_remote(&b, &b_backend, PW, "new-password").await,
+        Err(Error::Unauthorized)
+    ));
+    assert_eq!(fake.all_text(), remote);
+    assert!(opens_with(&b, PW));
+
     sign_in(&b, &b_backend, PW, info("b")).await.unwrap();
     round(&b, &b_backend).await.unwrap();
     let mut b = b.lock().unwrap();
@@ -1327,6 +1349,12 @@ async fn a_change_that_nobody_could_confirm_can_be_repeated() {
     rotate_recovery_remote(&a, &a_backend, PW)
         .await
         .unwrap_err();
+    // Nothing tells it from a code that another device made, so this one signs in first.
+    assert!(matches!(
+        rotate_recovery_remote(&a, &a_backend, PW).await,
+        Err(Error::Unauthorized)
+    ));
+    sign_in(&a, &a_backend, PW, info("a")).await.unwrap();
     let code = rotate_recovery_remote(&a, &a_backend, PW).await.unwrap();
     round(&a, &a_backend).await.unwrap();
 
