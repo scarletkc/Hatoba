@@ -590,6 +590,8 @@ impl ProtocolAdapter for ResponsesAdapter {
                 || built.replayed.other_models && may_refuse_a_part(err))
         {
             self.allow_raw = false;
+            // Refused without the summary too, so an answer now does not say it was refused.
+            self.confirming_summary = false;
             return true;
         }
         if built.sent_effort && rejects_reasoning(err) {

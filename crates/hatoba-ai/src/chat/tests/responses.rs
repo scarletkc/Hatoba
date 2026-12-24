@@ -859,6 +859,29 @@ async fn responses_accepts_a_non_streamed_reply() {
 }
 
 #[tokio::test]
+async fn refused_earlier_reasoning_does_not_count_against_summaries() {
+    let p = Protocol::Responses;
+    let server = refusing(p, sealed_part(p), 400, "Invalid 'input[1].summary'.").await;
+    let provider = provider(&server, p);
+    let model = ModelSpec::new("gpt-5.6@input-summary");
+    let entries = sealed_history(p, "gpt-5.1");
+    for _ in 0..2 {
+        let (result, events) = run(&provider, &request(&model, &entries, &[])).await;
+        result.unwrap();
+        assert!(events.contains(&StreamEvent::RawIgnored));
+    }
+    run(&provider, &request(&model, &entries[..1], &[]))
+        .await
+        .0
+        .unwrap();
+    let sent = bodies(&server).await;
+    assert_eq!(
+        sent.last().unwrap()["reasoning"],
+        json!({"summary": "auto"})
+    );
+}
+
+#[tokio::test]
 async fn responses_remembers_refused_summary_after_strikes() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
