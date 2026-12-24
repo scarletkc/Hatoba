@@ -2,9 +2,10 @@
 //! "Attachment blocks"): the notes Hatoba wrote, then what the user attached.
 
 use super::{
-    FILE_REVERT_TAG, HOST_CHANGE_TAG, INTERRUPTED_TAG, MEMORY_NOTE_HOST, MEMORY_TAG,
-    MODEL_CHANGE_TAG, PERMISSION_MODE_TAG, SHELL_CHANGE_TAG, SKILLS_TAG, TERMINAL_CHANGE_TAG,
-    TERMINAL_STATE_TAG,
+    ENVIRONMENT_TAG, FILE_REVERT_TAG, HOST_CHANGE_TAG, HOST_NOTES_TAG, INTERRUPTED_TAG,
+    MEMORY_NOTE_HOST, MEMORY_TAG, MODEL_CHANGE_TAG, PERMISSION_MODE_TAG, SHELL_CHANGE_TAG,
+    SKILLS_TAG, TERMINAL_CHANGE_TAG, TERMINAL_STATE_TAG, USER_INSTRUCTIONS_TAG,
+    split_permission_note,
 };
 use crate::mcp::deferred::LIST_TAG;
 
@@ -21,6 +22,9 @@ pub const MCP_CHANGE: &str = "mcp_change";
 pub const TERMINAL_STATE: &str = TERMINAL_STATE_TAG;
 pub const MEMORY: &str = MEMORY_TAG;
 pub const SKILLS: &str = SKILLS_TAG;
+pub const ENVIRONMENT: &str = ENVIRONMENT_TAG;
+pub const USER_INSTRUCTIONS: &str = USER_INSTRUCTIONS_TAG;
+pub const HOST_NOTES: &str = HOST_NOTES_TAG;
 
 pub struct AttachmentKind {
     pub tag: &'static str,
@@ -110,6 +114,9 @@ const ATTACHMENTS: &[AttachmentKind] = &[
         SKILLS,
         |attrs| matches!(attrs, [("count", count)] if is_count(count)),
     ),
+    AttachmentKind::note(ENVIRONMENT, |attrs| attrs.is_empty()),
+    AttachmentKind::note(USER_INSTRUCTIONS, |attrs| attrs.is_empty()),
+    AttachmentKind::note(HOST_NOTES, |attrs| matches!(attrs, [] | [("host", _)])),
     AttachmentKind::note(MCP_CHANGE, |attrs| {
         matches!(attrs, [("available", available), ("unavailable", unavailable)]
                 if is_count(available) && is_count(unavailable))
@@ -335,6 +342,31 @@ pub fn split_notes(text: &str) -> (&str, &str) {
             leading_block(rest).map_or(rest, |(_, after)| after)
         });
     text.split_at(text.len() - sent.len())
+}
+
+/// The notes Hatoba stores before a summary, after the `permission_mode` note, in their order.
+const SUMMARY_NOTES: [&str; 6] = [
+    MEMORY,
+    MCP_TOOLS,
+    SKILLS,
+    ENVIRONMENT,
+    USER_INSTRUCTIONS,
+    HOST_NOTES,
+];
+
+/// The notes a stored summary starts with, and the summary. Any of them can be missing. What the
+/// model wrote starts at the first block that is not the next of them.
+#[must_use]
+pub fn split_summary(stored: &str) -> (&str, &str) {
+    let (_, mut summary) = split_permission_note(stored);
+    for tag in SUMMARY_NOTES {
+        if let Some((block, after)) = leading_block(summary)
+            && block.kind.tag == tag
+        {
+            summary = after;
+        }
+    }
+    stored.split_at(stored.len() - summary.len())
 }
 
 /// The body ends at the first closing tag that a blank line, a line break or the end

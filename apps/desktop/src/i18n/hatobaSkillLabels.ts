@@ -1227,6 +1227,7 @@ export const AREAS: Area[] = [
           "ai.continueHere",
           "ai.connectTo",
           "ai.note.hostChange",
+          "ai.added.view",
         ],
         "`/` commands and `@` mentions": ["ai.cmd.menu", "ai.mention.menu", "ai.mention.local"],
         "MCP servers: **MCP Tools** and `/mcp`": [
@@ -1385,6 +1386,7 @@ export const AREAS: Area[] = [
           "aiSettings.screen.row",
           "ai.note.screen",
         ],
+        "What Hatoba adds": ["ai.added.view"],
         "Does it fit the model?": ["ai.fit.blocked", "aiSettings.models.col.context"],
         "After sending": ["ai.edit", "ai.history.export"],
       },
@@ -1401,7 +1403,11 @@ export const AREAS: Area[] = [
       "references/ai-instructions.md": {
         "": [
           "aiSettings.instructions",
+          "ai.note.instructions",
+          "ai.note.instructionsNone",
           "hosts.edit.sec.ai",
+          "ai.note.hostNotes",
+          "ai.note.hostNotesNone",
           "ai.tool.memory",
           "aiSettings.memory.row",
           "aiSettings.memory.add",

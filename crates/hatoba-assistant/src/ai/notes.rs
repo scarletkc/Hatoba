@@ -18,20 +18,25 @@ use super::places::{
     place_name, tab_local, tab_shell, tab_target,
 };
 use super::request::resolve_model;
+use super::setup::setup_notes;
 use super::skills::skill_commands;
 use super::{files, memory};
 use crate::dto::AiTurnContext;
 use crate::mcp::Offer;
 
-/// The lists of what the model can use that `entries`, the entries of the context, do not show:
-/// [`mcp_note`] and [`skills_note`], which a message has after the other notes.
-pub(super) fn list_notes(
+/// The notes that hold until a newer one of their kind, but those that `entries`, the entries of
+/// the context, show as they are now: [`mcp_note`], [`skills_note`] and [`setup_notes`], which a
+/// message has after the other notes.
+pub(super) fn current_notes(
     v: &Vault,
     context: &AiTurnContext,
+    server_id: Option<&str>,
     entries: &[Arc<AiEntry>],
     offer: &Offer,
 ) -> String {
-    mcp_note(v, context, entries, offer) + &skills_note(v, entries)
+    mcp_note(v, context, entries, offer)
+        + &skills_note(v, entries)
+        + &setup_notes(v, context, server_id, entries)
 }
 
 /// The list of the enabled skills, unless `entries`, the entries of the context, show it already.
@@ -78,9 +83,14 @@ fn shows_direct_tools(entries: &[Arc<AiEntry>]) -> bool {
     })
 }
 
-/// The newest note of a kind is the one that counts. No note counts as `none`, the note of an
-/// empty list, so a conversation that never had anything to list is told nothing.
-fn unless_shown(entries: &[Arc<AiEntry>], tag: &str, note: String, none: Option<&str>) -> String {
+/// The newest note of a kind is the one that counts. No note counts as `none`, the note that says
+/// there is nothing, so a conversation that never had anything of the kind is told nothing.
+pub(super) fn unless_shown(
+    entries: &[Arc<AiEntry>],
+    tag: &str,
+    note: String,
+    none: Option<&str>,
+) -> String {
     let shown = entries
         .iter()
         .rev()
@@ -208,13 +218,13 @@ fn stored_model_label(v: &Vault, provider_id: &str, model_id: &str) -> String {
 ///   quick-connect target they came from, and is `None` when the conversation did not move.
 ///   `host_now` is the display name of the host (or the target) the conversation is on now,
 ///   and `place` the host or computer whose host memories it shows ([`memory_place`]).
-/// - `terminal_change` when the message's requests offer the terminal tools and, as far as
-///   `earlier` tells the model, there was none before, or the other way round
-///   ([`terminal_before`]).
-/// - `shell_change` when the message's requests offer the terminal tools of a local tab whose
-///   shell is not the one the model was last told of ([`shell_before`]), and the message
-///   notes no move to another host or computer, which says where the earlier output came
-///   from.
+/// - `terminal_change` when the message has a connected terminal and, as far as `earlier` tells
+///   the model, there was none before, or the other way round ([`terminal_before`]). The
+///   `environment` note says what works now; this one tells what came before it apart, and the
+///   panel shows it.
+/// - `shell_change` when the message is on a local tab whose shell is not the one the model was
+///   last told of ([`shell_before`]), and the message notes no move to another host or
+///   computer, which says where the earlier output came from.
 /// - `model_change` when the message goes to another model ID than the newest reply in
 ///   `earlier` (the entries before the message) came from. A switch an earlier message noted
 ///   already, which got no reply (a failed request, say), is not noted again.
@@ -264,8 +274,8 @@ pub(super) fn notes_before(
     if let (true, Some(from), Some(to)) = (moved, came_from, host_now) {
         notes.push_str(&tools::host_change_block(from, to));
     }
-    if terminal_before(earlier) == Some(!context.tab) {
-        notes.push_str(&tools::terminal_change_block(context.tab));
+    if terminal_before(earlier) == Some(!context.connected()) {
+        notes.push_str(&tools::terminal_change_block(context.connected()));
     }
     if let (false, Some(from), Some(to)) = (moved, shell_before(earlier), tab_shell(context))
         && from != to
@@ -419,17 +429,17 @@ pub(super) fn response_with_call(entries: &[Arc<AiEntry>], tool_call_id: &str) -
 }
 
 /// The local shell the model was last told the terminal runs, as far as `earlier` (the
-/// entries before a new message) tells it: what the newest reply whose request offered the
-/// terminal tools recorded, or what a `shell_change` note says on a newer message that got no
-/// reply. `None` when that terminal was a host's, the reply is from before replies recorded
-/// it, or a `host_change` note or a summary came after it.
+/// entries before a new message) tells it: what the newest reply with a terminal recorded, or
+/// what a `shell_change` note says on a newer message that got no reply. `None` when that
+/// terminal was a host's, the reply is from before replies recorded it, or a `host_change` note
+/// or a summary came after it.
 fn shell_before(earlier: &[Arc<AiEntry>]) -> Option<String> {
     for entry in earlier.iter().rev() {
         match &entry.body {
-            EntryBody::Assistant(a) => match a.terminal {
-                Some(true) => return a.shell.clone(),
-                Some(false) => {}
-                None => return None,
+            EntryBody::Assistant(a) => match (a.terminal, &a.shell) {
+                (Some(_), Some(shell)) => return Some(shell.clone()),
+                (Some(false), None) => {}
+                (Some(true) | None, None) | (None, Some(_)) => return None,
             },
             EntryBody::User { text, .. } => {
                 if let Some(to) = note_attr(text, SHELL_CHANGE, "to") {
@@ -446,10 +456,10 @@ fn shell_before(earlier: &[Arc<AiEntry>]) -> Option<String> {
     None
 }
 
-/// As far as `earlier` (the entries before a new message) tells the model: what the newest
-/// reply's request offered, or what a `terminal_change` note says on a newer message that got
-/// no reply. `None` when the newest reply is from before replies recorded it, or when there
-/// is no reply.
+/// Whether there was a connected terminal, as far as `earlier` (the entries before a new message)
+/// tells the model: what the newest reply recorded, or what a `terminal_change` note says on a
+/// newer message that got no reply. `None` when the newest reply is from before replies recorded
+/// it, or when there is no reply.
 fn terminal_before(earlier: &[Arc<AiEntry>]) -> Option<bool> {
     for entry in earlier.iter().rev() {
         match &entry.body {

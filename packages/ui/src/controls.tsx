@@ -144,10 +144,27 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   spin?: boolean;
   small?: boolean;
   danger?: boolean;
+  /** Shown after the icon, such as a count or a word. */
+  children?: ReactNode;
 }
 
 export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, shortcut, hint, active, size, fill, spin, small, danger, className, type = "button", ...rest },
+  {
+    icon,
+    label,
+    shortcut,
+    hint,
+    active,
+    size,
+    fill,
+    spin,
+    small,
+    danger,
+    className,
+    type = "button",
+    children,
+    ...rest
+  },
   ref,
 ) {
   return (
@@ -167,8 +184,45 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         {...rest}
       >
         <Icon name={icon} size={size} fill={fill} spin={spin} />
+        {children}
       </button>
     </Tooltip>
+  );
+});
+
+export interface PopupButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children"> {
+  /** Whether its menu is open. */
+  open: boolean;
+  icon?: string;
+  /** What is chosen now. */
+  label?: ReactNode;
+  /** Shown in place of the label while nothing is chosen. */
+  placeholder?: ReactNode;
+  hint?: ReactNode;
+  monoHint?: boolean;
+}
+
+/** The button of `PopupSelect`, for a menu that holds more than one plain list of choices. */
+export const PopupButton = forwardRef<HTMLButtonElement, PopupButtonProps>(function PopupButton(
+  { open, icon, label, placeholder, hint, monoHint, className, ...rest },
+  ref,
+) {
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-haspopup="menu"
+      aria-expanded={open}
+      className={cx(s.popup, className)}
+      {...rest}
+    >
+      {icon && <Icon name={icon} className={s.popupIcon} />}
+      <span className={s.popupLabel} style={label ? undefined : { color: "var(--fg2)" }}>
+        {label ?? placeholder}
+      </span>
+      {hint && <span className={cx(s.popupHint, monoHint && s.popupHintMono)}>{hint}</span>}
+      <Icon name="caret-up-down" className={s.popupCaret} />
+    </button>
   );
 });
 

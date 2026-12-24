@@ -5,13 +5,10 @@ use hatoba_ai::chat::ToolDef;
 use hatoba_ai::entry::{AiEntry, EntryBody};
 use hatoba_ai::models::known_model;
 use hatoba_ai::provider::{AuthHeader, Effort, ModelSpec, Protocol, ProviderConfig};
-use hatoba_ai::tools::{
-    self, LocalPrompt, PromptContext, PromptModel, PromptTools, ToolPlace, ToolSet,
-};
+use hatoba_ai::tools::{self, PromptContext, PromptModel, PromptTools, ToolSet};
 use hatoba_core::Vault;
 use hatoba_core::model::{
     AiEffort as CoreEffort, AiModel as CoreModel, AiProtocol as CoreProtocol, AiProvider, Item,
-    MAX_CUSTOM_INSTRUCTIONS_BYTES, MAX_HOST_AI_NOTES_BYTES,
 };
 use hatoba_core::sync::SharedVault;
 use zeroize::Zeroizing;
@@ -19,11 +16,8 @@ use zeroize::Zeroizing;
 use super::compact::usable_window;
 use super::entries::{cancel_open_calls, find_conversation};
 use super::job::web_search_for;
-use super::places::{local_name, quick_label, saved_host};
 use super::{AiEnv, AiManager, Halt, Relisted, Request, Turn, chatgpt, guard, lock, memory};
-use crate::dto::{
-    AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent, LocalShellKind,
-};
+use crate::dto::{AiAuthHeader, AiEffort, AiLocalTab, AiProtocol, AiTurnContext, AiTurnEvent};
 use crate::error::{AppError, AppResult};
 
 impl AiManager {
@@ -75,15 +69,8 @@ impl AiManager {
         if nothing_to_send(&context) {
             return Err(Halt::Idle);
         }
-        let request = next_request(
-            v,
-            &turn.context,
-            turn.server_id.as_deref(),
-            context,
-            raw_from,
-            last_entry_id,
-        )
-        .map_err(Halt::Failed)?;
+        let request = next_request(v, &turn.context, context, raw_from, last_entry_id)
+            .map_err(Halt::Failed)?;
         self.note_answered_by(v, conversation_id, &turn.context.provider_id);
         Ok(request)
     }
@@ -96,7 +83,6 @@ impl AiManager {
         conversation_id: &str,
         turn: Option<&Turn>,
         context: &AiTurnContext,
-        server_id: Option<&str>,
     ) -> AppResult<Request> {
         let conversation = find_conversation(v, conversation_id)?;
         let (list, raw_from, last_entry_id) =
@@ -110,14 +96,14 @@ impl AiManager {
                 }
                 Ok((list, raw_from, last_entry_id))
             })?;
-        next_request(v, context, server_id, list, raw_from, last_entry_id)
+        next_request(v, context, list, raw_from, last_entry_id)
             .map_err(|message| AppError::invalid("model_id", message))
     }
 }
 
 impl Turn {
-    /// `ids` are those of the entries in `context`. A summary stored since replaces what the lists
-    /// follow, and starts with the lists itself.
+    /// `ids` are those of the entries in `context`. A summary stored since replaces what the notes
+    /// follow, and starts with such notes itself.
     pub(super) fn add_relisted(
         &self,
         ids: &[String],
@@ -125,13 +111,13 @@ impl Turn {
         raw_from: &mut usize,
     ) {
         let relisted = guard(&self.relisted);
-        let Some(Relisted { after, lists }) = relisted.as_ref() else {
+        let Some(Relisted { after, notes }) = relisted.as_ref() else {
             return;
         };
         let Some(at) = ids.iter().rposition(|id| id == after) else {
             return;
         };
-        context.insert(at + 1, Arc::clone(lists));
+        context.insert(at + 1, Arc::clone(notes));
         if *raw_from > at + 1 {
             *raw_from += 1;
         }
@@ -143,13 +129,12 @@ impl Turn {
 pub(super) fn next_request(
     v: &Vault,
     context: &AiTurnContext,
-    server_id: Option<&str>,
     entries: Vec<Arc<AiEntry>>,
     raw_from: usize,
     last_entry_id: Option<String>,
 ) -> Result<Request, String> {
     let (provider, model) = resolve_model(v, &context.provider_id, &context.model_id)?;
-    let (system, tools) = prompt(v, context, None, server_id);
+    let (system, tools) = prompt(v, context, None);
     Ok(Request {
         usable_window: usable_window(v, &model),
         provider_id: context.provider_id.clone(),
@@ -180,71 +165,24 @@ pub(super) fn nothing_to_send(entries: &[Arc<AiEntry>]) -> bool {
 }
 
 /// `fallback` is `None` but for the request without tools that a Compact request or a side
-/// question falls back to, whose `PromptTools` says what it asks for. `server_id` is the
-/// tab's SSH server's identification string.
+/// question falls back to, whose `PromptTools` says what it asks for.
 pub(super) fn prompt(
     v: &Vault,
     context: &AiTurnContext,
     fallback: Option<PromptTools>,
-    server_id: Option<&str>,
 ) -> (String, Vec<ToolDef>) {
-    let host = context.host_id.as_deref().and_then(|id| saved_host(v, id));
-    let target = context.target.as_ref().map(quick_label);
-    // A local tab's computer, named like a host, and its shell.
-    let local = local_tab(context);
-    let local_named = local.map(|l| local_name(&l.device));
-    // A WSL distribution's user is its own, which Windows does not know.
-    let local_user = local
-        .filter(|l| l.kind != Some(LocalShellKind::Wsl))
-        .map(|_| hatoba_local::system::default_user());
-    let os = hatoba_local::system::os_label();
-    let local_prompt = local.and_then(|l| {
-        Some(LocalPrompt {
-            device: &l.device,
-            os: &os,
-            shell: l.shell.as_deref()?,
-            place: tool_place(context),
-            wsl: l.kind == Some(LocalShellKind::Wsl),
-        })
-    });
     let provider = v.get(&context.provider_id).and_then(Item::as_ai_provider);
     let model_name = provider
         .and_then(|p| p.models.iter().find(|m| m.id == context.model_id))
         .map_or("", |m| m.name.as_str());
-    let settings = v.settings();
-    let date = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let offered = match (fallback, context.tab) {
-        (Some(plain), _) => plain,
-        (None, false) => PromptTools::NoTerminal,
-        (None, true) => PromptTools::Terminal,
-    };
     let system = tools::system_prompt(&PromptContext {
         model: PromptModel {
             id: &context.model_id,
             name: model_name,
             provider: provider.map_or("", |p| p.name.as_str()),
         },
-        host_name: host
-            .as_ref()
-            .map(|h| h.name)
-            .or(target.as_deref())
-            .or(local_named.as_deref()),
-        host_user: host
-            .as_ref()
-            .map(|h| h.username)
-            .or(context.target.as_ref().map(|t| t.username.as_str()))
-            .or(local_user.as_deref()),
-        server_id,
-        local: local_prompt,
-        device: context.device.map(Into::into),
-        date: &date,
-        instructions: bytes_prefix(
-            &settings.ai.custom_instructions,
-            MAX_CUSTOM_INSTRUCTIONS_BYTES,
-        ),
-        host_notes: host.map_or("", |h| bytes_prefix(h.ai_notes, MAX_HOST_AI_NOTES_BYTES)),
-        memory: settings.ai.memory,
-        tools: offered,
+        memory: memory::on(v),
+        tools: fallback.unwrap_or(PromptTools::All),
     });
     let defs = if fallback.is_none() {
         builtin_tools(v, context)
@@ -256,31 +194,16 @@ pub(super) fn prompt(
 
 pub(super) fn builtin_tools(v: &Vault, context: &AiTurnContext) -> Vec<ToolDef> {
     tools::builtin_tools(&ToolSet {
-        terminal: context.tab,
         web_search: web_search_for(v, &context.provider_id, &context.model_id).is_some(),
         memory: memory::on(v),
-        place: tool_place(context),
     })
 }
 
-fn local_tab(context: &AiTurnContext) -> Option<&AiLocalTab> {
+pub(super) fn local_tab(context: &AiTurnContext) -> Option<&AiLocalTab> {
     context
         .local
         .as_ref()
         .filter(|_| context.host_id.is_none() && context.target.is_none())
-}
-
-fn tool_place(context: &AiTurnContext) -> ToolPlace {
-    if context.device.is_some() {
-        return ToolPlace::Device;
-    }
-    match local_tab(context).and_then(|l| l.kind) {
-        None => ToolPlace::Ssh,
-        Some(LocalShellKind::Unix | LocalShellKind::Wsl) => ToolPlace::Local,
-        Some(LocalShellKind::Powershell | LocalShellKind::Cmd | LocalShellKind::GitBash) => {
-            ToolPlace::LocalWindows
-        }
-    }
 }
 
 /// At most the first `max` bytes of `s`, cut at a character. Saving refuses longer text; text
@@ -293,8 +216,7 @@ pub(super) fn bytes_prefix(s: &str, max: usize) -> &str {
     &s[..end]
 }
 
-/// Read once when a turn starts, so every request of the turn has the same system prompt.
-/// Only with a connected tab.
+/// The tab's SSH server's identification string, which the `environment` note states.
 pub(super) fn turn_server_id(env: &dyn AiEnv, context: &AiTurnContext) -> Option<String> {
     if !context.tab {
         return None;

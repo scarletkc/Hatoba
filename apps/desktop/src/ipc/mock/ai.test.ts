@@ -126,6 +126,16 @@ describe("the lists of MCP tools and skills", () => {
       await vi.advanceTimersByTimeAsync(60_000);
       const { user_entry } = await next;
       expect(user_entry.role === "user" && user_entry.text).toBe("again");
+      const off = { ...CONTEXT, session_id: null };
+      const last = mock.ai_send({ conversation_id: id, text: "still there?", context: off }, () => {});
+      await vi.advanceTimersByTimeAsync(60_000);
+      const stored = (await last).user_entry;
+      const text = stored.role === "user" ? stored.text : "";
+      expect(parseMessage(text).notes).toEqual([
+        { kind: "terminal_change", to: "detached" },
+        { kind: "environment", body: expect.stringContaining("is not connected now") },
+      ]);
+      expect(parseMessage(text).typed).toBe("still there?");
     } finally {
       vi.useRealTimers();
     }

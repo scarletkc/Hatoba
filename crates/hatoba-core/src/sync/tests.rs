@@ -17,6 +17,8 @@ use crate::sync::engine::{SyncOptions, sync_round, sync_round_into};
 use crate::test_support::{T0, host_item as host, key_item as key, unlocked_vault_on, vault_on};
 use crate::vault::{ManualClock, Vault};
 
+mod sequences;
+
 const PW: &str = "sync-test-password";
 
 struct Dev {
@@ -1802,6 +1804,72 @@ async fn lost_push_response_converges_without_a_phantom_conflict() {
         b.name_of(&seed).as_deref(),
         Some("applied-but-unacknowledged")
     );
+}
+
+#[tokio::test]
+async fn what_changed_after_a_lost_push_response_replaces_it_without_a_conflict() {
+    let (server, clock, a, b) = two_devices().await;
+    let deleted = a.find("seed-host").unwrap();
+    let edited = a.put(key("deploy", "PRIVATE-KEY-BODY"));
+    a.sync().await;
+    clock.advance(1000);
+    a.rename(&deleted, "sent");
+    a.rename(&edited, "sent-key");
+    let added = a.put(host("sent-as-new"));
+    server.lose_next_push_response();
+    assert!(matches!(a.try_sync().await, Err(Error::Offline)));
+
+    clock.advance(1000);
+    a.v().delete(&deleted).unwrap();
+    a.v().delete(&added).unwrap();
+    a.rename(&edited, "renamed-since");
+    converge(&a, &b).await;
+    assert_eq!(b.names(), ["renamed-since"]);
+    assert!(a.v().conflicts(false).unwrap().is_empty());
+    assert!(b.v().conflicts(false).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_push_that_reaches_the_server_after_the_next_pull_does_not_undo_a_deletion() {
+    let (server, clock, a, b) = two_devices().await;
+    let seed = a.find("seed-host").unwrap();
+    clock.advance(1000);
+    a.rename(&seed, "arrives-late");
+    let offline = server.clone();
+    a.backend.on_next_pull(move || offline.set_offline(true));
+    assert!(matches!(a.try_sync().await, Err(Error::Offline)));
+    server.set_offline(false);
+
+    let late = a.v().item_row(&seed).unwrap().unwrap();
+    clock.advance(1000);
+    a.v().delete(&seed).unwrap();
+    let (srv, id) = (server.clone(), seed.clone());
+    a.backend.on_next_pull(move || {
+        srv.inject_item(&id, late.envelope.as_deref(), false, late.updated_at);
+    });
+    converge(&a, &b).await;
+    assert!(b.names().is_empty(), "{:?}", b.names());
+    assert!(a.v().conflicts(false).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_same_version_uploaded_again_later_is_not_the_lost_answer() {
+    let (server, clock, a, b) = two_devices().await;
+    let seed = a.find("seed-host").unwrap();
+    clock.advance(1000);
+    a.rename(&seed, "sent");
+    server.lose_next_push_response();
+    assert!(matches!(a.try_sync().await, Err(Error::Offline)));
+    let sent = a.v().item_row(&seed).unwrap().unwrap();
+    clock.advance(1000);
+    a.v().delete(&seed).unwrap();
+
+    // Deleted elsewhere, then brought back by a device restored from a backup.
+    server.inject_item(&seed, None, true, sent.updated_at);
+    server.inject_item(&seed, sent.envelope.as_deref(), false, sent.updated_at);
+    converge(&a, &b).await;
+    assert_eq!(a.names(), ["sent"]);
+    assert_eq!(a.v().conflicts(false).unwrap().len(), 1);
 }
 
 #[tokio::test]

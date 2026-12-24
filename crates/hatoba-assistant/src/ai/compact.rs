@@ -13,7 +13,7 @@ use hatoba_core::sync::SharedVault;
 use tokio_util::sync::CancellationToken;
 
 use super::entries::{Entries, append, cancel_open_calls, find_conversation};
-use super::notes::{list_notes, noted_permission};
+use super::notes::{current_notes, noted_permission};
 use super::places::conversation_memory_place;
 use super::request::{resolve_model, turn_server_id};
 use super::side::{COMPACT, SideRequest, log_side_request_usage, without_tools};
@@ -88,8 +88,14 @@ impl AiManager {
                     "compaction was stopped",
                 ));
             }
-            let view =
-                self.store_summary(&mut v, conversation_id, None, context, &offer, &summary)?;
+            let view = self.store_summary(
+                &mut v,
+                conversation_id,
+                None,
+                (context, server_id.as_deref()),
+                &offer,
+                &summary,
+            )?;
             // The summary no longer holds the files the model read or prior stale raw blocks.
             self.0.seen.forget(conversation_id);
             self.forget_no_raw(conversation_id);
@@ -270,7 +276,7 @@ impl AiManager {
                 &mut v,
                 conversation_id,
                 Some(turn),
-                &turn.context,
+                (&turn.context, turn.server_id.as_deref()),
                 offer,
                 &summary,
             ) {
@@ -303,11 +309,17 @@ impl AiManager {
         server_id: Option<&str>,
         instruction: &str,
     ) -> AppResult<SideRequest> {
-        let next = self.context_request(v, conversation_id, turn, context, server_id)?;
+        let next = self.context_request(v, conversation_id, turn, context)?;
         if !compactable(&next.entries) {
             return Err(AppError::invalid("conversation_id", "nothing to compact"));
         }
-        Ok(SideRequest::compact(v, context, next, instruction))
+        Ok(SideRequest::compact(
+            v,
+            context,
+            server_id,
+            next,
+            instruction,
+        ))
     }
 
     /// The model sees nothing before a summary, so the summary starts with the `permission_mode`
@@ -315,14 +327,14 @@ impl AiManager {
     /// block: the mode stays that one, also for the rest of a turn compacted between tool
     /// calls. A conversation whose messages never named one gets no note, and its next message
     /// names the mode. The `memory` note follows it, with the memories as they are now, then the
-    /// lists of the MCP tools in `offer` and of the skills. They are always there, also when a
-    /// message follows, so that they have one place: that message lists only what changed since.
+    /// [`current_notes`]. They are always there, also when a message follows, so that they have one
+    /// place: that message has only what changed since.
     fn store_summary(
         &self,
         v: &mut Vault,
         conversation_id: &str,
         turn: Option<&Turn>,
-        context: &AiTurnContext,
+        (context, server_id): (&AiTurnContext, Option<&str>),
         offer: &Arc<Offer>,
         summary: &str,
     ) -> AppResult<AiEntryView> {
@@ -331,9 +343,9 @@ impl AiManager {
             Ok(noted_permission(&entries.list))
         })?;
         let place = conversation_memory_place(v, &conversation);
-        let listed = list_notes(v, context, &[], offer);
+        let current = current_notes(v, context, server_id, &[], offer);
         let text = format!(
-            "{}{}{listed}{summary}",
+            "{}{}{current}{summary}",
             noted.map(tools::permission_mode_block).unwrap_or_default(),
             memory::note(v, place.as_ref())
         );
@@ -356,11 +368,11 @@ impl AiManager {
 }
 
 /// The request offers the conversation's tools, so it first asks for text only. The summary
-/// leaves out what the assistant can use: every request offers its tools and states the rest
-/// in its system prompt or in a note, and a summary written by the fallback without tools would
-/// otherwise tell the requests after it that there are none. It leaves out the memories too: the
-/// summary is stored with them as they are then, and a copy in the summary would outlive an edit
-/// of one.
+/// leaves out what the assistant can use: every request offers its tools and a note says the
+/// rest, and a summary written by the fallback without tools would otherwise tell the requests
+/// after it that there are none. It leaves out what the notes of the memories, the environment,
+/// the instructions and the host say too: the summary is stored with them as they are then, and
+/// a copy in the summary would outlive a change of one.
 pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not call any tools.\n\n\
      Summarize the conversation so far so that the summary can replace it as the context of the \
      rest of this conversation. Keep everything later work needs: the user's goals and requests, \
@@ -368,8 +380,9 @@ pub(super) const COMPACT_INSTRUCTION: &str = "Respond with text only. Do not cal
      settings that were changed, decisions made, and open problems and next steps. Leave out what \
      no longer matters, and leave out what the assistant can use, such as its tools, skills and \
      terminal connection: the assistant is told that anew, and it can change between requests. \
-     The memories in a <memory> note are stored with the summary as they are then, so leave out \
-     what the note says. Write the summary in the user's language and reply with the summary only.";
+     The <memory>, <environment>, <user_instructions> and <host_notes> notes are stored with the \
+     summary as they are then, so leave out what they say. Write the summary in the user's \
+     language and reply with the summary only.";
 
 /// The turn goes on from the summary alone after this one, so it asks for the task in
 /// progress and its next step as well.
@@ -382,8 +395,9 @@ pub(super) const COMPACT_MID_TURN_INSTRUCTION: &str = "Respond with text only. D
      and settings that were changed, decisions made, and the next step. Leave out what no longer \
      matters, and leave out what the assistant can use, such as its tools, skills and terminal \
      connection: the assistant is told that anew, and it can change between requests. The \
-     memories in a <memory> note are stored with the summary as they are then, so leave out what \
-     the note says. Write the summary in the user's language and reply with the summary only.";
+     <memory>, <environment>, <user_instructions> and <host_notes> notes are stored with the \
+     summary as they are then, so leave out what they say. Write the summary in the user's \
+     language and reply with the summary only.";
 
 const COMPACT_MAX_TOKENS: u64 = 16_000;
 
@@ -436,6 +450,21 @@ pub(super) fn compact_output_tokens(model: &ModelSpec) -> u64 {
         tokens = tokens.min(window.saturating_mul(COMPACT_OUTPUT_PERCENT) / 100);
     }
     tokens.max(1)
+}
+
+/// `instruction` as the last message of a request that asks for [`compact_output_tokens`], after
+/// `notes` unless they would push it past the context window. The user's instructions and a host's
+/// notes can be 48 KB, and a refused Compact request would leave a full conversation without a way
+/// to shrink. The summary is stored with the notes either way.
+pub(super) fn with_notes_that_fit(request: &Request, notes: &str, instruction: &str) -> String {
+    let message = format!("{notes}{instruction}");
+    let tokens = context_tokens(&request.entries)
+        .saturating_add(estimate_tokens(&message))
+        .saturating_add(compact_output_tokens(&request.model));
+    match request.model.context_window {
+        Some(window) if window > 0 && tokens > window => instruction.to_owned(),
+        _ => message,
+    }
 }
 
 /// Never when the context is empty or ends with a summary (it was just compacted, and no

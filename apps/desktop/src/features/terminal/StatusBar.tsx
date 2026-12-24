@@ -1,4 +1,4 @@
-import { Icon, IconButton, StatusDot, Tooltip, controlStyles } from "@hatoba/ui";
+import { Icon, IconButton, StatusDot, Tooltip } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { TabStatus } from "@/app/tabs";
 import { cx } from "@/lib/cx";
@@ -70,6 +70,7 @@ export function StatusBar({
 }: Props) {
   const t = useT();
   const connected = status === "connected";
+  const running = t("terminal.fwd.running", { n: forwardCount });
   return (
     <div className={s.bar}>
       <span className={s.state} role="status">
@@ -110,46 +111,35 @@ export function StatusBar({
         onClick={onFind}
       />
       {forwards && (
-        <Tooltip
-          label={
-            forwardCount > 0
-              ? `${t("terminal.fwd")} · ${t("terminal.fwd.running", { n: forwardCount })}`
-              : t("terminal.fwd")
-          }
+        <IconButton
+          icon="arrows-left-right"
+          label={forwardCount > 0 ? `${t("terminal.fwd")} (${running})` : t("terminal.fwd")}
+          hint={forwardCount > 0 ? `${t("terminal.fwd")} · ${running}` : undefined}
+          className={s.fwd}
+          disabled={!connected}
+          active={forwardsOpen}
+          data-forwards-trigger=""
+          aria-haspopup="dialog"
+          aria-expanded={forwardsOpen}
+          onClick={(e) => onForwards(e.currentTarget)}
         >
-          <button
-            type="button"
-            className={cx(controlStyles.iconButton, forwardsOpen && controlStyles.iconButtonActive, s.fwd)}
-            disabled={!connected}
-            data-forwards-trigger=""
-            aria-haspopup="dialog"
-            aria-expanded={forwardsOpen}
-            aria-label={
-              forwardCount > 0
-                ? `${t("terminal.fwd")} (${t("terminal.fwd.running", { n: forwardCount })})`
-                : t("terminal.fwd")
-            }
-            onClick={(e) => onForwards(e.currentTarget)}
-          >
-            <Icon name="arrows-left-right" />
-            {forwardCount > 0 && <span className={s.fwdCount}>{forwardCount}</span>}
-          </button>
-        </Tooltip>
+          {forwardCount > 0 && <span className={s.fwdCount}>{forwardCount}</span>}
+        </IconButton>
       )}
       {ssh && (
-        <Tooltip label={t("terminal.sftpToggle")}>
-          <button
-            type="button"
-            className={cx(controlStyles.iconButton, sftpOpen && connected && controlStyles.iconButtonActive, s.sftp)}
-            disabled={!connected}
-            aria-label={t("terminal.sftp")}
-            aria-pressed={sftpOpen && connected}
-            onClick={onToggleSftp}
-          >
-            <Icon name="folder-simple" size={14} />
-            <span className={s.sftpLabel}>{t("terminal.sftp")}</span>
-          </button>
-        </Tooltip>
+        <IconButton
+          icon="folder-simple"
+          size={14}
+          label={t("terminal.sftp")}
+          hint={t("terminal.sftpToggle")}
+          className={s.sftp}
+          disabled={!connected}
+          active={sftpOpen && connected}
+          aria-pressed={sftpOpen && connected}
+          onClick={onToggleSftp}
+        >
+          <span className={s.sftpLabel}>{t("terminal.sftp")}</span>
+        </IconButton>
       )}
       <IconButton
         icon="dots-three"

@@ -27,13 +27,15 @@ import { reuseByKey } from "@/app/data";
 import { textFieldOf } from "@/app/editEntries";
 import { errorMessage } from "@/app/errors";
 import { useApp } from "@/app/store";
-import { formatBytes, formatDate, useT } from "@/i18n";
+import { formatBytes, formatDate, nameCollator, useT } from "@/i18n";
 import { api } from "@/ipc/api";
 import type { AppError, FileEntry } from "@/ipc/types";
 import { writeClipboard } from "@/lib/clipboard";
 import { cx } from "@/lib/cx";
+import { baseName } from "@/lib/fileName";
 import { openItemMenuByKey } from "@/lib/itemMenuKey";
 import { boxDrag, focusListOnPress, useListPointer, type DragFor } from "@/lib/listPointer";
+import { pickOpenPath, pickOpenPaths, pickSavePath } from "@/lib/native";
 import { PanelResizer, usePanelWidth } from "@/lib/PanelResizer";
 import { isMac } from "@/lib/platform";
 import { ALONE, nextSelection, type PickKeys } from "@/lib/selection";
@@ -41,14 +43,13 @@ import { editFile } from "@/session/edits";
 import { browseDirectory } from "./directory";
 import { EditList } from "./EditList";
 import { fileIcon } from "./fileIcon";
-import { pickDownloadFolder, pickSavePath, pickUploadFiles } from "./native";
 import { FileDrag, type FileSite } from "./fileDrag";
-import { baseName, joinPath, parentPath } from "./paths";
+import { joinPath, parentPath } from "./paths";
 import { TransferList } from "./TransferList";
 import { useFileDrop } from "./useFileDrop";
 import s from "./SftpPanel.module.css";
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const collator = nameCollator();
 
 function sortEntries(list: FileEntry[]): FileEntry[] {
   return [...list].sort((a, b) => Number(b.is_dir) - Number(a.is_dir) || collator.compare(a.name, b.name));
@@ -271,7 +272,7 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
   };
 
   const downloadInto = async (files: FileEntry[]) => {
-    const dir = await pickDownloadFolder();
+    const dir = await pickOpenPath({ directory: true, demo: "Downloads" });
     if (!dir) return;
     failOnAny(await Promise.allSettled(files.map((f) => api.sftp_download_into(sessionId, f.path, dir))));
   };
@@ -353,7 +354,7 @@ export function SftpPanel({ tabId, sessionId, hostId, hostName, active }: Props)
     }
   };
 
-  const pickAndUpload = async () => upload(await pickUploadFiles());
+  const pickAndUpload = async () => upload(await pickOpenPaths());
 
   const { dragging, html5 } = useFileDrop(rootRef, active && unlocked && !!cwd, (paths) => void upload(paths));
 

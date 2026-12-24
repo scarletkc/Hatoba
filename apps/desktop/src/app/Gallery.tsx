@@ -26,6 +26,7 @@ import {
   OptionCard,
   OptionCards,
   PageHeader,
+  PopupButton,
   PopupSelect,
   Row,
   RowValue,
@@ -286,6 +287,11 @@ function Choices() {
           ]}
         />
         <PopupSelect value="a" onChange={() => {}} disabled options={[{ value: "a", label: "Disabled" }]} />
+      </Line>
+      <Line label="PopupButton">
+        <PopupButton open={false} icon="translate" label="English" />
+        <PopupButton open label="Its menu is open" hint="Hint" />
+        <PopupButton open={false} placeholder="Nothing chosen" />
       </Line>
       <Line label="ComboField">
         <ComboField

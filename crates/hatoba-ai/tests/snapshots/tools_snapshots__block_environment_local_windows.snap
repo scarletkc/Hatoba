@@ -1,0 +1,9 @@
+---
+source: crates/hatoba-ai/tests/tools_snapshots.rs
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", host_name: Some(\"prod-db\"), host_user: Some(\"ops\"),\n    session,\n})"
+---
+<environment>
+Today's date is 2026-12-24.
+A session is open in a local terminal on the user's own computer "workstation" (Windows), which runs PowerShell as the user "ops".
+This computer is the session's host. run_command runs commands with PowerShell, without its profile. The file and search tools take Windows paths, such as C:/Users/name/notes.txt, with / or \. When a tool is denied permission, use send_input in the terminal instead, or ask the user.
+</environment>
