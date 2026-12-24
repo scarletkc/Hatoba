@@ -1299,6 +1299,10 @@ export const AREAS: Area[] = [
       },
       "references/ai-history.md": {
         "History, search, export": [
+          "aiSettings.quick",
+          "aiSettings.default",
+          "aiSettings.titles",
+          "aiSettings.device",
           "ai.search",
           "ai.history.open",
           "ai.history.fork",
@@ -1467,6 +1471,8 @@ export const AREAS: Area[] = [
         "Default Model and Web Search": [
           "aiSettings.default.row",
           "aiSettings.default.effort",
+          "aiSettings.quick",
+          "aiSettings.quick.same",
           "aiSettings.search.row",
           "aiSettings.search.native",
           "aiSettings.search.brave",
@@ -1518,6 +1524,7 @@ export const AREAS: Area[] = [
           "ai.mode.auto",
           "ai.mode.bypass",
           "aiSettings.bypass.confirm",
+          "aiSettings.titles",
           "aiSettings.suggest",
           "aiSettings.experimental",
           "aiSettings.allowances",

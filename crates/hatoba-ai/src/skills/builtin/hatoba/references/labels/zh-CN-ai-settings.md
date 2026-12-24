@@ -82,6 +82,8 @@ The labels that these files name in English, as the interface shows them in Simp
 |---|---|
 | Model for new conversations | 新对话使用的模型 |
 | Thinking level for new conversations | 新对话的思考程度 |
+| Quick Model | 快速模型 |
+| Same as conversation | 与对话相同 |
 | Search provider | 搜索服务 |
 | Native Search | 原生搜索 |
 | Brave Search API | Brave Search API |
@@ -152,6 +154,7 @@ The labels that these files name in English, as the interface shows them in Simp
 | Auto | 自动批准 |
 | Bypass | 绕过批准 |
 | Turn On Bypass | 开启绕过模式 |
+| Generate conversation titles | 自动生成对话标题 |
 | Suggest next message | 预测下一条消息 |
 | Experimental | 实验性 |
 | Saved Approvals | 已保存的批准 |

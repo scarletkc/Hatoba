@@ -32,7 +32,7 @@ fn ai_prefs_default_to_manual_and_unknown_values_fall_back() {
     let prefs = LocalPrefs::from_stored(r#"{"language":"ja"}"#);
     assert_eq!(prefs.ai_permission_mode, AiPermissionMode::Manual);
     assert!(!prefs.ai_bypass_confirmed && !prefs.ai_panel_open);
-    assert!(prefs.ai_notifications && !prefs.ai_prompt_suggestions);
+    assert!(prefs.ai_notifications && !prefs.ai_prompt_suggestions && prefs.ai_generate_titles);
     assert_eq!(prefs.ai_panel_width, 380);
     assert_eq!(prefs.sidebar_width, 200);
     assert!(!prefs.sidebar_collapsed);
@@ -41,11 +41,11 @@ fn ai_prefs_default_to_manual_and_unknown_values_fall_back() {
     let prefs = LocalPrefs::from_stored(
         r#"{"ai_permission_mode":"bypass","ai_bypass_confirmed":true,"ai_tool_call_limit":40,
             "ai_panel_open":true,"ai_panel_width":520,"ai_notifications":false,
-            "ai_prompt_suggestions":true}"#,
+            "ai_prompt_suggestions":true,"ai_generate_titles":false}"#,
     );
     assert_eq!(prefs.ai_permission_mode, AiPermissionMode::Bypass);
     assert!(prefs.ai_bypass_confirmed && prefs.ai_panel_open);
-    assert!(!prefs.ai_notifications && prefs.ai_prompt_suggestions);
+    assert!(!prefs.ai_notifications && prefs.ai_prompt_suggestions && !prefs.ai_generate_titles);
     assert_eq!(prefs.ai_panel_width, 520);
 
     let prefs = LocalPrefs::from_stored(r#"{"ai_permission_mode":"auto"}"#);

@@ -170,8 +170,9 @@ pub(super) fn suggestion(reply: &str) -> Option<String> {
     Some(text.to_owned())
 }
 
-/// A message wrapped whole in one pair of quotes, which the input box should not get.
-fn unquoted(text: &str) -> &str {
+/// Without the pair of quotes that wraps the whole text, as models quote what they were asked
+/// to write.
+pub(super) fn unquoted(text: &str) -> &str {
     for (open, close) in [('"', '"'), ('“', '”'), ('「', '」'), ('『', '』')] {
         if let Some(inner) = text.strip_prefix(open).and_then(|t| t.strip_suffix(close))
             && !inner.contains([open, close])

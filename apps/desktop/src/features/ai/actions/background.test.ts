@@ -38,6 +38,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
   ...(await importActual<typeof import("@/ipc/api")>()),
   api: {
     ai_send: ipc.send,
+    ai_conversation_generate_title: () => Promise.resolve(null),
     ai_stop: ipc.stop,
     ai_conversation_get: ipc.get,
     ai_tool_run: ipc.run,

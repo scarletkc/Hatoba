@@ -229,6 +229,9 @@ pub struct AiSettingsView {
     /// The judge of Auto mode: a model of a System One provider or of a provider that chats.
     /// Auto is unavailable until one is chosen.
     pub judge_model: Option<AiModelRef>,
+    /// The model of small tasks such as naming a conversation, one of a provider that chats;
+    /// `None` is the conversation's model.
+    pub quick_model: Option<AiModelRef>,
     /// Conversations start with the memories, and the assistant saves them.
     pub memory: bool,
     /// The AI panel's conversation and input text size in px, 11 to 24.
@@ -238,8 +241,8 @@ pub struct AiSettingsView {
 }
 
 /// A field left out keeps its stored value. `null` clears the default model, the search
-/// provider and the judge, sets the default thinking level to Default and the auto-compact limit
-/// to Auto.
+/// provider and the judge, sets the quick model to the conversation's model, the default thinking
+/// level to Default and the auto-compact limit to Auto.
 #[derive(Debug, Clone, Default, Deserialize, Type)]
 #[serde(default)]
 pub struct AiSettingsPatch {
@@ -255,6 +258,8 @@ pub struct AiSettingsPatch {
     pub send_terminal_screen: Option<bool>,
     #[specta(type = Option<AiModelRef>)]
     pub judge_model: Clearable<AiModelRef>,
+    #[specta(type = Option<AiModelRef>)]
+    pub quick_model: Clearable<AiModelRef>,
     pub memory: Option<bool>,
     /// Kept within 11 to 24.
     pub text_size: Option<u32>,

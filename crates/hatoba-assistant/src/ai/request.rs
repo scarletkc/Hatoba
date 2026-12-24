@@ -270,6 +270,31 @@ pub(super) fn resolve_model(
     ))
 }
 
+pub(super) struct QuickModel {
+    pub(super) provider_id: String,
+    pub(super) provider: ProviderConfig,
+    pub(super) model: ModelSpec,
+}
+
+/// The model of Hatoba's own small requests: `Settings.ai.quick_model`, or the one of `context`
+/// while none is chosen, or the chosen one is gone or cannot chat.
+pub(super) fn quick_model(v: &Vault, context: &AiTurnContext) -> Result<QuickModel, String> {
+    let resolved = |provider_id: &str, model_id: &str| {
+        let (provider, model) = resolve_model(v, provider_id, model_id)?;
+        Ok(QuickModel {
+            provider_id: provider_id.to_owned(),
+            provider,
+            model,
+        })
+    };
+    v.settings()
+        .ai
+        .quick_model
+        .and_then(|m| resolved(&m.provider_id, &m.model_id).ok())
+        .filter(|m: &QuickModel| m.provider.protocol != Protocol::SystemOne)
+        .map_or_else(|| resolved(&context.provider_id, &context.model_id), Ok)
+}
+
 /// What the row leaves unknown comes from models.dev for the provider's protocol, so a model
 /// saved before models.dev knew it, or typed in, gets the same as one fetched now.
 pub fn model_spec(provider: &AiProvider, model: &CoreModel) -> ModelSpec {

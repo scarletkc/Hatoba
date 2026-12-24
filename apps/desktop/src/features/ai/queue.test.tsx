@@ -29,6 +29,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
     ai_conversation_get: ipc.get,
     ai_compact: ipc.compact,
     ai_retry: ipc.retry,
+    ai_conversation_generate_title: () => Promise.resolve(null),
     ai_edit_resend: ipc.edit,
     ai_file_changes: () => Promise.resolve([]),
     notification_show: () => Promise.resolve(),

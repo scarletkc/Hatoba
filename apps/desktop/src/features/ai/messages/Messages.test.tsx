@@ -655,6 +655,7 @@ describe("following the bottom", () => {
             text_size: 16,
             auto_compact_limit: null,
             judge_model: null,
+            quick_model: null,
           },
         },
       })),

@@ -611,5 +611,6 @@ mod skills;
 mod suggest;
 #[cfg(test)]
 mod tests;
+mod title;
 mod turn;
 mod view;

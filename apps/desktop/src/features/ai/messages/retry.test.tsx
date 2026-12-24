@@ -17,6 +17,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
     ai_conversation_get: ipc.get,
     ai_stop: ipc.stop,
     ai_retry: ipc.retry,
+    ai_conversation_generate_title: () => Promise.resolve(null),
     ai_allowances_list: () => Promise.resolve([]),
   },
 }));

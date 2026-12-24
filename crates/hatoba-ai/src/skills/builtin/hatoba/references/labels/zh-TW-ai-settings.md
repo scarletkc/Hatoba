@@ -82,6 +82,8 @@ The labels that these files name in English, as the interface shows them in Trad
 |---|---|
 | Model for new conversations | 新對話使用的模型 |
 | Thinking level for new conversations | 新對話的思考程度 |
+| Quick Model | 快速模型 |
+| Same as conversation | 與對話相同 |
 | Search provider | 搜尋服務 |
 | Native Search | 原生搜尋 |
 | Brave Search API | Brave Search API |
@@ -152,6 +154,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Auto | 自動核准 |
 | Bypass | 繞過核准 |
 | Turn On Bypass | 開啟繞過模式 |
+| Generate conversation titles | 自動產生對話標題 |
 | Suggest next message | 預測下一則訊息 |
 | Experimental | 實驗性 |
 | Saved Approvals | 已儲存的核准 |

@@ -82,6 +82,8 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Model for new conversations | 新しい会話で使うモデル |
 | Thinking level for new conversations | 新しい会話の思考レベル |
+| Quick Model | 高速モデル |
+| Same as conversation | 会話と同じ |
 | Search provider | 検索プロバイダー |
 | Native Search | ネイティブ検索 |
 | Brave Search API | Brave Search API |
@@ -152,6 +154,7 @@ The labels that these files name in English, as the interface shows them in Japa
 | Auto | 自動承認 |
 | Bypass | 承認をバイパス |
 | Turn On Bypass | バイパスをオンにする |
+| Generate conversation titles | 会話のタイトルを自動生成 |
 | Suggest next message | 次のメッセージを予測 |
 | Experimental | 試験運用 |
 | Saved Approvals | 保存済みの許可 |
