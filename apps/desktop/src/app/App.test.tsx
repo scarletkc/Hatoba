@@ -10,6 +10,8 @@ const seen = vi.hoisted(() => ({
   warmGate: null as Promise<void> | null,
   syncGate: null as Promise<void> | null,
   vaultGate: null as Promise<void> | null,
+  /** Holds the answer to a lock back, as MCP servers that are slow to stop do. */
+  lockGate: null as Promise<void> | null,
   syncQueue: [] as Array<Promise<SyncStatus | null>>,
   vaultQueue: [] as Array<Promise<VaultStatus["state"]>>,
   syncStatus: null as SyncStatus | null,
@@ -51,6 +53,7 @@ vi.mock("@/ipc/api", async (importActual) => ({
             await seen.syncGate;
             return seen.syncStatus;
           }
+          if (name === "vault_lock") return await seen.lockGate;
           if (name === "window_floating") return false;
           if (name === "sftp_edit_list") {
             if (seen.failEdits) throw new Error("not listed");
@@ -173,6 +176,7 @@ beforeEach(() => {
     warmGate: null,
     syncGate: null,
     vaultGate: null,
+    lockGate: null,
     syncQueue: [],
     vaultQueue: [],
     syncStatus: null,
@@ -457,6 +461,26 @@ describe("entering the workspace", () => {
       expect(m.useApp.getState().vault?.state).toBe("unlocked");
     });
     expect(m.useApp.getState().phase).toBe("unlocked");
+  });
+});
+
+describe("a manual lock", () => {
+  it("does not lock again once its command returns, after the user unlocked", async () => {
+    const m = await modules();
+    await m.boot();
+    await m.render();
+    seen.vault = "unlocked";
+    await m.act(() => m.enterUnlocked());
+    const stopped = deferred();
+    seen.lockGate = stopped.promise;
+    const locking = m.useApp.getState().lock();
+    m.act(() => seen.listeners["vault://locked"]!({ reason: "manual" }));
+    expect(m.part("unlock")).not.toBeNull();
+    await m.act(() => m.enterUnlocked());
+    stopped.resolve();
+    await m.act(() => locking);
+    expect(m.useApp.getState().phase).toBe("unlocked");
+    expect(m.part("unlock")).toBeNull();
   });
 });
 
