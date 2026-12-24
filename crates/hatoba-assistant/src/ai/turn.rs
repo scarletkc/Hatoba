@@ -539,8 +539,8 @@ impl AiManager {
             }
         };
         // The lists of MCP tools and skills, when the context does not show them, read after a
-        // compaction, whose summary leaves them out. Also the memories of where the message is,
-        // which a summary of where the conversation was can leave out too.
+        // compaction, whose summary starts with them. Also the memories of where the message is,
+        // which a summary of where the conversation was can leave out.
         let (listed, notes) = {
             let place = match &moved_to {
                 Some(to) => memory_place(
