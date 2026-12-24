@@ -198,6 +198,7 @@ describe("Markdown export", () => {
       conversationMarkdown({ conversation, entries: [asked, stopped(text)], host: null }, { t, time });
     expect(out("The disk is 4")).toMatch(/## Assistant · m\n\nThe disk is 4\n\n\*Stopped\*\n$/);
     expect(out("")).toMatch(/## You\n\ndf\?\n\n\*Stopped\*\n$/);
+    expect(out("Run:\n\n```sh\ndf -h")).toMatch(/```sh\ndf -h\n```\n\n\*Stopped\*\n$/);
   });
 
   it("names a deleted host and an untitled conversation", () => {
