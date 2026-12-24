@@ -365,7 +365,8 @@ When the caller's session no longer exists by the time the transaction runs, for
 1. Default rule: decrypt both versions and keep the one with the newer `updated_at` in the plaintext (last writer wins).
 2. **Key items (`type = "key"`) are never dropped silently.** The losing version is saved as a new item, with a localized conflict-copy suffix added to its name.
 3. When one side deletes an item and the other modifies it, the modification wins (the item comes back), to avoid accidental deletion. A copy that was only queued again when sync was set up (§6.6) is not a modification, so a deletion made in the cloud vault stands. A tombstone that a device uploaded as one (revision 1) is not such a deletion: nothing shows that it is newer than the copy.
-4. Every automatic resolution is written to the local conflict log, and the sync status page lets the user review each one: keep the automatic result, or restore the other version.
+4. A pull can return the very version this device sent in a push whose answer never arrived. That is no conflict: what was edited or deleted here since then replaces it. Until that pull, though, the version counts as an unpushed modification, so if another device has pulled it and deleted it meanwhile, rule 3 brings the item back.
+5. Every automatic resolution is written to the local conflict log, and the sync status page lets the user review each one: keep the automatic result, or restore the other version.
 
 The settings item resolves as a whole, so an edit to it saves only the fields it changes over the stored settings, and values a sync pull brought in meanwhile stay.
 

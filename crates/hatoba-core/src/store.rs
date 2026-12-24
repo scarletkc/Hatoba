@@ -7,6 +7,7 @@ use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 
+use crate::crypto::sha256_hex;
 use crate::error::{Error, Result};
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -190,12 +191,16 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE items (
 /// `items.requeued`: 1 on a row that is dirty only because a sync setup queued it again
 /// ([`StoreOps::mark_all_dirty_for_upload`]), not because this device changed it. Writing the row
 /// again or pushing it clears it.
+///
+/// `items.sent_hash`: SHA-256 of the envelope this device last sent for the row, kept while the
+/// server's answer is outstanding ([`StoreOps::mark_sent`]).
 const LOCAL_COLUMNS: &[(&str, &str, &str)] = &[
     ("local_state", "os", "TEXT"),
     ("local_state", "show_stats", "INTEGER"),
     ("local_state", "dashboard_off", "INTEGER"),
     ("local_state", "serial_port", "TEXT"),
     ("items", "requeued", "INTEGER"),
+    ("items", "sent_hash", "TEXT"),
 ];
 
 /// Device-local tables added after the schema shipped, created if missing for the same reason as
@@ -549,13 +554,17 @@ pub trait StoreOps {
     /// A tombstone also deletes the item's command history and device-local state. Every deletion,
     /// made on this device or pulled by sync, writes its tombstone here, so a deleted host's local
     /// data goes in the same transaction.
+    ///
+    /// An edit or deletion on this device, which leaves the row dirty, keeps `sent_hash`: it builds
+    /// on the version that was sent.
     fn upsert_item_row(&self, row: &ItemRow) -> Result<()> {
         self.conn().execute(
             "INSERT INTO items (id, envelope, revision, deleted, dirty, updated_at) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6) \
              ON CONFLICT(id) DO UPDATE SET envelope = excluded.envelope, revision = excluded.revision, \
                deleted = excluded.deleted, dirty = excluded.dirty, updated_at = excluded.updated_at, \
-               requeued = NULL",
+               requeued = NULL, \
+               sent_hash = CASE WHEN excluded.dirty = 1 THEN items.sent_hash END",
             params![row.id, row.envelope, to_i64(row.revision), row.deleted, row.dirty, row.updated_at],
         )?;
         if row.deleted {
@@ -570,7 +579,7 @@ pub trait StoreOps {
     fn mark_pushed(&self, id: &str, revision: u64, pushed_envelope: Option<&str>) -> Result<bool> {
         self.conn().execute(
             "UPDATE items SET revision = ?2, dirty = CASE WHEN envelope IS ?3 THEN 0 ELSE dirty END, \
-               requeued = NULL \
+               requeued = NULL, sent_hash = NULL \
              WHERE id = ?1",
             params![id, to_i64(revision), pushed_envelope],
         )?;
@@ -579,6 +588,31 @@ pub trait StoreOps {
             .query_row("SELECT dirty FROM items WHERE id = ?1", [id], |r| r.get(0))
             .optional()?;
         Ok(dirty == Some(0))
+    }
+
+    /// Records what is about to be sent for each row, before the request leaves: its answer may
+    /// never arrive.
+    fn mark_sent(&self, rows: &[ItemRow]) -> Result<()> {
+        let mut stmt = self
+            .conn()
+            .prepare("UPDATE items SET sent_hash = ?2 WHERE id = ?1")?;
+        for row in rows {
+            let hash = row.envelope.as_deref().map(|e| sha256_hex(e.as_bytes()));
+            stmt.execute(params![row.id, hash])?;
+        }
+        Ok(())
+    }
+
+    /// Whether `envelope` is what this device last sent for the row. Every envelope is sealed with
+    /// a fresh nonce, so no other device can have made the same one.
+    fn was_sent(&self, id: &str, envelope: &str) -> Result<bool> {
+        let sent: Option<Option<String>> = self
+            .conn()
+            .query_row("SELECT sent_hash FROM items WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        Ok(sent.flatten() == Some(sha256_hex(envelope.as_bytes())))
     }
 
     fn set_row_revision(&self, id: &str, revision: u64) -> Result<()> {
@@ -1293,6 +1327,34 @@ mod tests {
         assert!(!store.mark_pushed("t", 3, Some("resurrected")).unwrap());
         store.upsert_item_row(&row("u", None, 1, true)).unwrap();
         assert!(!store.mark_pushed("u", 2, Some("old")).unwrap());
+    }
+
+    #[test]
+    fn a_sent_envelope_is_known_until_it_is_answered_or_replaced() {
+        let store = Store::open_in_memory().unwrap();
+        let sent = |envelope: &str| {
+            let row = row("a", Some(envelope), 1, true);
+            store.upsert_item_row(&row).unwrap();
+            store.mark_sent(&[row]).unwrap();
+        };
+        let known = |envelope: &str| store.was_sent("a", envelope).unwrap();
+        assert!(!known("v1"));
+
+        sent("v1");
+        assert!(known("v1") && !known("v2"));
+        store
+            .upsert_item_row(&row("a", Some("v2"), 1, true))
+            .unwrap();
+        store.upsert_item_row(&row("a", None, 1, true)).unwrap();
+        assert!(known("v1"), "an edit and a deletion build on what was sent");
+        store.mark_pushed("a", 2, Some("v1")).unwrap();
+        assert!(!known("v1"), "answered");
+
+        sent("v3");
+        store
+            .upsert_item_row(&row("a", Some("remote"), 3, false))
+            .unwrap();
+        assert!(!known("v3"), "replaced by the server's version");
     }
 
     #[test]

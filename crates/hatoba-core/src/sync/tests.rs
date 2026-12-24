@@ -17,6 +17,8 @@ use crate::sync::engine::{SyncOptions, sync_round, sync_round_into};
 use crate::test_support::{T0, host_item as host, key_item as key, unlocked_vault_on, vault_on};
 use crate::vault::{ManualClock, Vault};
 
+mod sequences;
+
 const PW: &str = "sync-test-password";
 
 struct Dev {
@@ -1802,6 +1804,29 @@ async fn lost_push_response_converges_without_a_phantom_conflict() {
         b.name_of(&seed).as_deref(),
         Some("applied-but-unacknowledged")
     );
+}
+
+#[tokio::test]
+async fn what_changed_after_a_lost_push_response_replaces_it_without_a_conflict() {
+    let (server, clock, a, b) = two_devices().await;
+    let deleted = a.find("seed-host").unwrap();
+    let edited = a.put(key("deploy", "PRIVATE-KEY-BODY"));
+    a.sync().await;
+    clock.advance(1000);
+    a.rename(&deleted, "sent");
+    a.rename(&edited, "sent-key");
+    let added = a.put(host("sent-as-new"));
+    server.lose_next_push_response();
+    assert!(matches!(a.try_sync().await, Err(Error::Offline)));
+
+    clock.advance(1000);
+    a.v().delete(&deleted).unwrap();
+    a.v().delete(&added).unwrap();
+    a.rename(&edited, "renamed-since");
+    converge(&a, &b).await;
+    assert_eq!(b.names(), ["renamed-since"]);
+    assert!(a.v().conflicts(false).unwrap().is_empty());
+    assert!(b.v().conflicts(false).unwrap().is_empty());
 }
 
 #[tokio::test]
