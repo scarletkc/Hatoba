@@ -666,10 +666,10 @@ export class LiveSession {
     this.setStatus("failed");
   }
 
-  private markDisconnected(reason: string | null, weak = false) {
+  private markDisconnected(reason: string | null) {
     if (this.status === "disconnected") {
-      // A later state event may know better than the bare "closed" frame.
-      if (reason && !weak) patchInfo(this.tabId, { reason });
+      // The state event may come after the "closed" frame, which has no reason.
+      if (reason) patchInfo(this.tabId, { reason });
       return;
     }
     if (this.status !== "connected") return;
@@ -689,7 +689,8 @@ export class LiveSession {
     if (ev.state === "disconnected" || ev.state === "failed") {
       // A shell that exits cleanly closes its tab, as in other terminals; one that fails stays open with its
       // status, to read what it printed and restart it.
-      if (this.local && ev.exit_status === 0 && !ev.error && this.lastSessionId === ev.session_id) {
+      const exitedCleanly = ev.end?.kind === "exited" && ev.end.status === 0;
+      if (this.local && exitedCleanly && this.lastSessionId === ev.session_id) {
         useTabs.getState().closeTab(this.tabId);
         void this.dispose();
         return;
@@ -701,9 +702,19 @@ export class LiveSession {
   private reasonFrom(ev: SessionStateEvent): string | null {
     const clean = (s: string) => s.replace(/[。.]\s*$/, "");
     if (ev.error) return ev.error.ssh_kind === "disconnected" ? null : clean(errorMessage(t, ev.error));
-    if (ev.exit_status === 0) return t("terminal.sessionEnded");
-    if (ev.exit_status != null) return t("terminal.exitStatus", { code: ev.exit_status });
-    return null;
+    const { end } = ev;
+    switch (end?.kind) {
+      case "exited":
+        return end.status === 0 ? t("terminal.sessionEnded") : t("terminal.exitStatus", { code: end.status });
+      case "signal":
+        return t("terminal.exitSignal", { signal: end.name });
+      case "server":
+        return end.message
+          ? t("terminal.serverEndedSaying", { message: clean(end.message) })
+          : t("terminal.serverEnded");
+      default:
+        return null;
+    }
   }
 
   private onFrame(frame: Uint8Array, gen: number, credits: OutputCreditTracker) {
@@ -742,7 +753,7 @@ export class LiveSession {
           }
           break;
         case FRAME_CLOSED:
-          this.markDisconnected(decoder.decode(frame.subarray(1)).trim() || null, true);
+          this.markDisconnected(null);
           break;
         case FRAME_ERROR:
           this.term.write(`\r\n\x1b[31m${decoder.decode(frame.subarray(1))}\x1b[0m\r\n`);

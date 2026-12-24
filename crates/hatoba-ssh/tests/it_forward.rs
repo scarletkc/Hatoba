@@ -170,7 +170,7 @@ async fn forward_bind_errors_and_fixed_ports() {
         .await
         .err()
         .expect("address in use");
-    assert_eq!(err.kind, SshErrorKind::Io, "{err}");
+    assert_eq!(err.kind, SshErrorKind::PortInUse, "{err}");
     let port = free_port();
     let second = session
         .local_forward(LocalForward {
@@ -392,7 +392,7 @@ async fn remote_forward_on_a_taken_port_fails() {
         .await
         .err()
         .expect("the port is in use on the server");
-    assert_eq!(err.kind, SshErrorKind::Channel, "{err}");
+    assert_eq!(err.kind, SshErrorKind::RemoteListen, "{err}");
     assert!(err.message.contains("did not listen"), "{err}");
     assert_eq!(session.exec("echo fine", None).await.unwrap().1, b"fine\n");
 }
@@ -616,7 +616,7 @@ async fn proxy_jump_through_one_hop() {
     assert!(session.is_closed());
     let mut saw_terminal = false;
     while let Ok(Some(ev)) = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
-        saw_terminal |= matches!(ev, ShellEvent::Error(_) | ShellEvent::Closed { .. });
+        saw_terminal |= matches!(ev, ShellEvent::Error(_) | ShellEvent::Closed(_));
     }
     assert!(saw_terminal);
 }
@@ -667,7 +667,8 @@ async fn proxy_jump_failures_name_the_failing_hop() {
     );
     cfg.jump = vec![hop(&server, "127.0.0.1", server.port)];
     let err = connect(cfg, Verifier::accepting()).await.unwrap_err();
-    assert_eq!(err.kind, SshErrorKind::Channel, "{err}");
+    assert_eq!(err.kind, SshErrorKind::JumpTunnel, "{err}");
+    assert_eq!(err.at, Some(("127.0.0.1".to_owned(), dead)));
     assert!(err.message.contains("hop 2/2"), "{err}");
     assert!(err.message.contains(&format!("127.0.0.1:{dead}")), "{err}");
 

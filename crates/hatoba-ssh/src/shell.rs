@@ -5,13 +5,13 @@ use std::time::Duration;
 
 use bytes::{Bytes, BytesMut};
 use russh::client::Msg;
-use russh::{Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Pty};
+use russh::{Channel, ChannelMsg, ChannelReadHalf, ChannelWriteHalf, Pty, Sig};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::error::SshError;
-use crate::handler::CloseReason;
+use crate::handler::{CloseReason, sanitize};
 use crate::session::{SshSession, wait_request_reply};
 use crate::sleep_until;
 
@@ -73,12 +73,20 @@ pub enum ShellEvent {
     /// after it starts where a terminal's parser is back in its ground state.
     Skipped(u64),
     /// Sent exactly once, last.
-    Closed {
-        reason: String,
-        exit_status: Option<u32>,
-    },
+    Closed(ShellEnd),
     /// Sent exactly once, last, instead of `Closed`.
     Error(SshError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ShellEnd {
+    /// This side closed the shell or the connection.
+    Local,
+    Exited(u32),
+    /// The signal's name without `SIG`, such as `TERM`.
+    Signal(String),
+    /// The server closed the shell or the connection, with its own text, often empty.
+    Server(String),
 }
 
 struct ShellInner {
@@ -507,7 +515,10 @@ async fn pump(
                 }
                 Some(ChannelMsg::ExitStatus { exit_status: s }) => exit_status = Some(s),
                 Some(ChannelMsg::ExitSignal { signal_name, .. }) => {
-                    exit_signal = Some(format!("terminated by signal {signal_name:?}"));
+                    exit_signal = Some(match signal_name {
+                        Sig::Custom(name) => sanitize(&name),
+                        name => format!("{name:?}"),
+                    });
                 }
                 Some(ChannelMsg::Close) => {
                     channel_closed = true;
@@ -550,31 +561,20 @@ async fn pump(
     }
 
     let event = if local_close {
-        ShellEvent::Closed {
-            reason: "closed by the client".to_owned(),
-            exit_status,
-        }
-    } else if channel_closed || exit_status.is_some() || exit_signal.is_some() {
-        let reason = match (&exit_signal, exit_status) {
-            (Some(s), _) => s.clone(),
-            (None, Some(code)) => format!("the shell exited with status {code}"),
-            (None, None) => "the server closed the channel".to_owned(),
-        };
-        ShellEvent::Closed {
-            reason,
-            exit_status,
-        }
+        ShellEvent::Closed(ShellEnd::Local)
+    } else if let Some(name) = exit_signal {
+        ShellEvent::Closed(ShellEnd::Signal(name))
+    } else if let Some(status) = exit_status {
+        ShellEvent::Closed(ShellEnd::Exited(status))
+    } else if channel_closed {
+        ShellEvent::Closed(ShellEnd::Server(String::new()))
     } else {
         // The channel vanished without a close: the transport is gone.
         match session.shared().reason() {
-            Some(CloseReason::Local) => ShellEvent::Closed {
-                reason: "disconnected by the client".to_owned(),
-                exit_status: None,
-            },
-            Some(CloseReason::Remote(reason)) => ShellEvent::Closed {
-                reason,
-                exit_status: None,
-            },
+            Some(CloseReason::Local) => ShellEvent::Closed(ShellEnd::Local),
+            Some(CloseReason::Remote { message, .. }) => {
+                ShellEvent::Closed(ShellEnd::Server(message))
+            }
             Some(CloseReason::Error(e)) => ShellEvent::Error(e),
             None => ShellEvent::Error(SshError::disconnected("connection lost")),
         }

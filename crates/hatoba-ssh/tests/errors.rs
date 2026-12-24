@@ -25,9 +25,15 @@ async fn fails(cfg: ConnectConfig) -> SshError {
 
 #[tokio::test]
 async fn connection_refused() {
-    let err = fails(cfg("127.0.0.1", free_port())).await;
+    let port = free_port();
+    let err = fails(cfg("127.0.0.1", port)).await;
     assert_eq!(err.kind, SshErrorKind::Refused, "{err}");
     assert!(err.message.contains("127.0.0.1"), "{err}");
+    // What the app's message names, for a Telnet connection too.
+    let at = Some(("127.0.0.1".to_owned(), port));
+    assert_eq!(err.at, at);
+    let dialled = hatoba_ssh::dial(None, "127.0.0.1", port, Duration::from_secs(3)).await;
+    assert_eq!(dialled.unwrap_err().at, at);
 }
 
 #[tokio::test]
@@ -167,6 +173,10 @@ fn errors_serialize_as_snake_case_kinds() {
         (SshErrorKind::Channel, "channel"),
         (SshErrorKind::Sftp, "sftp"),
         (SshErrorKind::Cancelled, "cancelled"),
+        (SshErrorKind::JumpTunnel, "jump_tunnel"),
+        (SshErrorKind::PortInUse, "port_in_use"),
+        (SshErrorKind::Listen, "listen"),
+        (SshErrorKind::RemoteListen, "remote_listen"),
         (SshErrorKind::Other, "other"),
     ] {
         assert_eq!(serde_json::to_value(kind).unwrap(), name);

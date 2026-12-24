@@ -6,7 +6,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, State};
 use tokio::sync::mpsc;
 
-use crate::dto::{LocalOpenOptions, LocalShellKind, LocalShellView, SessionState};
+use crate::dto::{LocalOpenOptions, LocalShellKind, LocalShellView, SessionEnd, SessionState};
 use crate::error::{AppError, AppResult};
 use crate::local::{LocalLive, shell_env, tools_env};
 use crate::state::AppState;
@@ -140,7 +140,7 @@ fn pump(
                     let exit_status = exit_status.filter(|_| !live.is_closed());
                     let _ = channel.send(TermFrame::new(FRAME_CLOSED, b""));
                     emit_state(&app, &session_id, None, SessionState::Disconnected, |e| {
-                        e.exit_status = exit_status
+                        e.end = exit_status.map(|status| SessionEnd::Exited { status });
                     });
                     break;
                 }

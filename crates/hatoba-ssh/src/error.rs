@@ -24,6 +24,14 @@ pub enum SshErrorKind {
     ProxyUnreachable,
     ProxyAuth,
     Proxy,
+    /// The jump host did not open the connection to the next hop.
+    JumpTunnel,
+    /// Something on this computer already listens where a port forward should.
+    PortInUse,
+    /// This computer cannot listen where a port forward should.
+    Listen,
+    /// The server did not listen for a remote forward.
+    RemoteListen,
     Other,
 }
 
@@ -46,6 +54,10 @@ impl SshErrorKind {
             Self::ProxyUnreachable => "proxy_unreachable",
             Self::ProxyAuth => "proxy_auth",
             Self::Proxy => "proxy",
+            Self::JumpTunnel => "jump_tunnel",
+            Self::PortInUse => "port_in_use",
+            Self::Listen => "listen",
+            Self::RemoteListen => "remote_listen",
             Self::Other => "other",
         }
     }
@@ -68,6 +80,10 @@ impl SshErrorKind {
             Self::ProxyUnreachable => "proxy unreachable",
             Self::ProxyAuth => "proxy authentication failed",
             Self::Proxy => "proxy error",
+            Self::JumpTunnel => "jump host tunnel error",
+            Self::PortInUse => "port already in use",
+            Self::Listen => "cannot listen",
+            Self::RemoteListen => "the server refused to listen",
             Self::Other => "error",
         }
     }
@@ -85,6 +101,9 @@ pub struct SshError {
     pub kind: SshErrorKind,
     /// Secret-free.
     pub message: String,
+    /// The host and port it is about: the hop that could not be reached or signed in to, or where a
+    /// port forward could not listen.
+    pub at: Option<(String, u16)>,
 }
 
 impl SshError {
@@ -92,7 +111,14 @@ impl SshError {
         Self {
             kind,
             message: message.into(),
+            at: None,
         }
+    }
+
+    #[must_use]
+    pub fn at(mut self, host: &str, port: u16) -> Self {
+        self.at = Some((host.to_owned(), port));
+        self
     }
 
     pub(crate) fn other(message: impl Into<String>) -> Self {

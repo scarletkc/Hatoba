@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use hatoba_core::model::{Host, HostAuth, Item};
+use hatoba_core::model::Item;
 use hatoba_core::vault::Vault;
 use hatoba_ssh::{ConnectConfig, ProxyConfig, SshSession};
 use tauri::AppHandle;
@@ -608,14 +608,6 @@ impl Dashboard {
     }
 }
 
-fn asks_password(host: &Host) -> bool {
-    match &host.auth {
-        HostAuth::Ask => true,
-        HostAuth::Password { password } => password.is_empty(),
-        HostAuth::Key { .. } | HostAuth::Agent => false,
-    }
-}
-
 #[derive(Debug, Clone)]
 struct ProbeTarget {
     host: String,
@@ -650,11 +642,11 @@ fn plan(vault: &Vault, host_id: &str) -> Option<Plan> {
     let host = vault.get(host_id).and_then(Item::as_host)?;
     let versions = Versions::of(vault, host);
     let hops = hops(vault, host);
-    let connect = if hops.iter().any(|h| asks_password(h)) {
-        Err(Stop::Hold(DashboardHold::Password))
-    } else {
-        build_config(vault, host, Some(host_id), None).map_err(Stop::Failed)
-    };
+    let connect =
+        build_config(vault, host, Some(host_id), None).map_err(|error| match error.ssh_kind {
+            Some(SshErrorKind::PasswordMissing) => Stop::Hold(DashboardHold::Password),
+            _ => Stop::Failed(error),
+        });
     let first = hops.last().copied().unwrap_or(host);
     let probe = crate::ssh::resolve_proxy(vault, &first.proxy).map(|proxy| ProbeTarget {
         host: first.address.clone(),
@@ -1042,7 +1034,7 @@ async fn read_step(
 #[cfg(test)]
 mod tests {
     use hatoba_core::KdfParams;
-    use hatoba_core::model::HostProxy;
+    use hatoba_core::model::{Host, HostAuth, HostProxy};
 
     use super::*;
 
@@ -1078,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn a_password_asked_on_any_hop_holds_the_host_before_connecting() {
+    fn a_host_that_asks_is_held_and_one_behind_a_jump_host_that_asks_fails() {
         let mut v = vault();
         let saved = v.put(None, host("db", password("pw"), None)).unwrap();
         let plan = plan(&v, &saved).unwrap();
@@ -1101,10 +1093,12 @@ mod tests {
             .put(None, host("app", password("pw"), Some(&bastion)))
             .unwrap();
         let plan = plan_of(&v, &behind);
-        assert!(matches!(
-            plan.connect,
-            Err(Stop::Hold(DashboardHold::Password))
-        ));
+        // As connecting in a tab does: no prompt can answer for a jump host.
+        let Err(Stop::Failed(error)) = plan.connect else {
+            panic!("the jump host needs a saved password or key");
+        };
+        assert_eq!(error.ssh_kind, Some(SshErrorKind::JumpPasswordMissing));
+        assert_eq!(error.host.as_deref(), Some("bastion"));
         assert_eq!(plan.probe.unwrap().host, "bastion");
         assert!(super::plan(&v, "missing").is_none());
     }

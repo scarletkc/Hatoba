@@ -22,6 +22,8 @@ import {
   fail,
   frame,
   sessionStates,
+  signInMethod,
+  signInRefusal,
   type MockDeps,
   type SessionStates,
 } from "./shared";
@@ -166,7 +168,9 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
         c.failed.set(
           f.id,
           appError("ssh", `cannot listen on ${f.bind_address}:${f.bind_port}: address already in use`, {
-            ssh_kind: "io",
+            ssh_kind: "port_in_use",
+            host: f.bind_address,
+            port: f.bind_port,
           }),
         );
       } else runForward(c, f);
@@ -184,7 +188,7 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
             state: "disconnected",
             latency_ms: null,
             error: appError("ssh", "keepalive timeout: no reply from the server", { ssh_kind: "disconnected" }),
-            exit_status: null,
+            end: null,
           });
         }
         if (c.forwards.size > 0) {
@@ -235,8 +239,8 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       shell.start();
     }, 0);
     shell.onExit = () => {
-      onFrame(frame(FRAME_CLOSED, new TextEncoder().encode("exit")));
-      stateEvt("disconnected", { exit_status: 0 });
+      onFrame(frame(FRAME_CLOSED, new Uint8Array()));
+      stateEvt("disconnected", { end: { kind: "exited", status: 0 } });
       shells.delete(sid);
       closed?.();
       stopStats(sid);
@@ -254,13 +258,19 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
         connectionsChanged();
       }
     },
-    ssh_connect: async (hostId, _options, onFrame: FrameHandler) => {
+    ssh_connect: async (hostId, options, onFrame: FrameHandler) => {
       const h = state.hosts.find((x) => x.id === hostId);
       if (!h) fail("not_found");
       const sid = id("s");
       onFrame(frame(FRAME_SESSION, new TextEncoder().encode(sid)));
       const stateEvt = sessionStates(emit, sid, hostId);
       setTimeout(() => stateEvt("connecting"), 0);
+      const shared = connections.get(hostId);
+      const refusal = shared ? null : signInRefusal(state.hosts, h, options.password);
+      if (refusal) {
+        setTimeout(() => stateEvt("failed", { error: refusal }), 0);
+        throw refusal;
+      }
       if (D.FAILING_HOSTS.has(hostId) || sshDemo) {
         const enc = new TextEncoder();
         for (let i = 1; i <= 3; i++) {
@@ -272,11 +282,10 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
         await delay(400);
         const kind = sshDemo && sshDemo in SSH_DEMO_DETAIL ? (sshDemo as SshErrorKind) : "timeout";
         const detail = (SSH_DEMO_DETAIL[kind] ?? SSH_DEMO_DETAIL.timeout)(h.address, h.port);
-        const error = appError("ssh", detail, { ssh_kind: kind });
+        const error = appError("ssh", detail, { ssh_kind: kind, host: h.address, port: h.port });
         setTimeout(() => stateEvt("failed", { error }), 0);
         throw error;
       }
-      const shared = connections.get(hostId);
       if (!shared && !(await trustHostKey(sid, h.address, h.port))) {
         const error = appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" });
         setTimeout(() => stateEvt("failed", { error }), 0);
@@ -304,7 +313,13 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       setTimeout(() => stateEvt("connecting"), 0);
       await delay(400);
       if (target.address.includes("timeout"))
-        failWith(appError("ssh", SSH_DEMO_DETAIL.timeout(target.address, target.port), { ssh_kind: "timeout" }));
+        failWith(
+          appError("ssh", SSH_DEMO_DETAIL.timeout(target.address, target.port), {
+            ssh_kind: "timeout",
+            host: target.address,
+            port: target.port,
+          }),
+        );
       if (!(await trustHostKey(sid, target.address, target.port)))
         failWith(appError("ssh", "host key rejected", { ssh_kind: "host_key_rejected" }));
       const host = target.address.includes(":") ? `[${target.address}]` : target.address;
@@ -433,14 +448,18 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       if (shell.os === "freebsd" || shell.os === "windows") return null;
       return { history: D.SERVER_HISTORY, commands: D.SERVER_COMMANDS };
     },
-    ssh_test: async (input) => {
+    ssh_test: async (input, options) => {
+      needUnlocked();
+      const existing = state.hosts.find((x) => x.id === input.id);
+      const refusal = signInRefusal(state.hosts, { ...input, ...signInMethod(input, existing) }, options.password);
+      if (refusal) throw refusal;
       await delay(800);
       if (input.address === "172.31.40.8")
         return {
           ok: false,
           latency_ms: null,
           host_key_verified: false,
-          error: appError("ssh", "timed out", { ssh_kind: "timeout" }),
+          error: appError("ssh", "timed out", { ssh_kind: "timeout", host: input.address, port: input.port }),
         };
       return { ok: true, latency_ms: 38, host_key_verified: true, error: null };
     },
@@ -491,8 +510,8 @@ export function createSshMock(ctx: SshMockDeps): SshApi & { onHostDeleted(hostId
       const f = forwards.find((x) => x.id === fid && x.host_id === hostId) ?? fail("not_found", "forward not found");
       let c = connections.get(hostId);
       if (!c) {
-        if (h.auth_kind === "ask" && !options.password)
-          fail("invalid_input", "a password is required for this host", { field: "password" });
+        const refusal = signInRefusal(state.hosts, h, options.password);
+        if (refusal) throw refusal;
         await delay(600);
         c = openConnection(hostId, h.name);
       }

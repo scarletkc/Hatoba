@@ -4,7 +4,7 @@ import type { AppError } from "@/ipc/types";
 import { bracketHost } from "@/lib/address";
 
 type T = (key: MessageKey, params?: Params) => string;
-type Context = { host?: string; port?: number; timeoutSec?: number; biometric?: string };
+type Context = { biometric?: string };
 
 export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
   const err: AppError = toAppError(e);
@@ -16,7 +16,7 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
     case "wrong_pin":
       return err.attempts_left ? t("err.wrong_pin", { n: err.attempts_left }) : t("err.pin_locked");
     case "ssh":
-      return sshErrorMessage(t, err, ctx);
+      return sshErrorMessage(t, err);
     case "key_parse":
       return err.key_kind ? t(`key.err.${err.key_kind}` as MessageKey) : t("err.key_parse");
     case "key_exists":
@@ -43,14 +43,10 @@ export function errorMessage(t: T, e: unknown, ctx: Context = {}): string {
   }
 }
 
-export function sshErrorMessage(
-  t: T,
-  err: AppError,
-  ctx: { host?: string; port?: number; timeoutSec?: number } = {},
-): string {
+function sshErrorMessage(t: T, err: AppError): string {
   const kind = err.ssh_kind ?? "other";
-  const address = ctx.host ?? "";
-  // The other messages that name the host have the port after it.
-  const host = kind === "dns" || kind === "unreachable" ? address : bracketHost(address);
-  return t(`ssh.err.${kind}` as MessageKey, { host, port: ctx.port ?? 22, s: ctx.timeoutSec ?? 15 });
+  const host = err.host ?? "";
+  // A saved host's name comes without a port, and these two messages have none after the address.
+  const alone = err.port === null || kind === "dns" || kind === "unreachable";
+  return t(`ssh.err.${kind}` as MessageKey, { host: alone ? host : bracketHost(host), port: err.port ?? "", s: 15 });
 }

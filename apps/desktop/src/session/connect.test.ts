@@ -3,7 +3,15 @@ import { useVaultData } from "@/app/data";
 import { useApp } from "@/app/store";
 import { useTabs } from "@/app/tabs";
 import { appError } from "@/ipc/api";
-import { FRAME_SESSION, type HostView, type SerialHostView, type TelnetHostView } from "@/ipc/types";
+import { t } from "@/i18n";
+import {
+  FRAME_CLOSED,
+  FRAME_SESSION,
+  type HostView,
+  type SerialHostView,
+  type SessionEnd,
+  type TelnetHostView,
+} from "@/ipc/types";
 
 vi.hoisted(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -305,10 +313,10 @@ describe("LiveSession connect and reconnect", () => {
     expect(local.status).toBe("connected");
   });
 
-  it("retries SSH password lazily for ask-every-time hosts and fails if cancelled", async () => {
-    const askHost = makeHost({ id: "h-ask", auth_kind: "ask", has_password: false });
+  it("asks for the password the backend lacks, whatever the host's view says, and fails if cancelled", async () => {
+    const askHost = makeHost({ id: "h-ask", auth_kind: "password", has_password: true });
     useVaultData.setState({ hosts: [askHost] });
-    const pwErr = appError("invalid_input", "password required", { field: "password" });
+    const pwErr = appError("ssh", "password required", { ssh_kind: "password_missing" });
 
     mockedApi.ssh_connect.mockRejectedValueOnce(pwErr).mockResolvedValueOnce("ssh-pw");
     askPassword.mockResolvedValueOnce("secret-pw");
@@ -331,7 +339,7 @@ describe("LiveSession connect and reconnect", () => {
     s2.attach(container);
     await flush();
     expect(s2.status).toBe("failed");
-    expect(getInfo("tab-pw-cancel").error?.code).toBe("invalid_input");
+    expect(getInfo("tab-pw-cancel").error?.ssh_kind).toBe("password_missing");
   });
 
   it("retries key passphrase prompts with wrong flag up to three rounds", async () => {
@@ -403,7 +411,7 @@ describe("LiveSession connect and reconnect", () => {
       host_id: "h1",
       state: "connected",
       latency_ms: 42,
-      exit_status: null,
+      end: null,
       error: null,
     });
     routeStateEvent({
@@ -411,7 +419,7 @@ describe("LiveSession connect and reconnect", () => {
       host_id: "h1",
       state: "disconnected",
       latency_ms: null,
-      exit_status: 1,
+      end: { kind: "exited", status: 1 },
       error: null,
     });
 
@@ -420,6 +428,36 @@ describe("LiveSession connect and reconnect", () => {
 
     expect(getInfo("tab-early").latencyMs).toBe(42);
     expect(s.status).toBe("disconnected");
+  });
+
+  it.each<[SessionEnd | null, string | null]>([
+    [{ kind: "exited", status: 0 }, t("terminal.sessionEnded")],
+    [{ kind: "exited", status: 130 }, t("terminal.exitStatus", { code: 130 })],
+    [{ kind: "signal", name: "KILL" }, t("terminal.exitSignal", { signal: "KILL" })],
+    [{ kind: "server", message: "" }, t("terminal.serverEnded")],
+    [{ kind: "server", message: "Maintenance." }, t("terminal.serverEndedSaying", { message: "Maintenance" })],
+    [null, null],
+  ])("says why a session ended (%j), and nothing when Hatoba closed it", async (end, reason) => {
+    let frameHandler: ((frame: Uint8Array) => void) | null = null;
+    mockedApi.ssh_connect.mockImplementationOnce(async (_id, _opts, onFrame) => {
+      frameHandler = onFrame;
+      return "sid-end";
+    });
+    const s = track(new LiveSession("tab-end", { hostId: "h1", target: null }));
+    s.attach(container);
+    await flush();
+
+    frameHandler!(new Uint8Array([FRAME_CLOSED]));
+    routeStateEvent({
+      session_id: "sid-end",
+      host_id: "h1",
+      state: "disconnected",
+      latency_ms: null,
+      end,
+      error: null,
+    });
+    expect(s.status).toBe("disconnected");
+    expect(getInfo("tab-end").reason).toBe(reason);
   });
 
   it("closes orphaned sessions when connect resolves after disposal", async () => {

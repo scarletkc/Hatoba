@@ -337,7 +337,7 @@ export function DeployKeyDialog({
       toast(t("keys.deploy.done", { host: host.name }), "success");
       onClose();
     } catch (e) {
-      setError(errorMessage(t, e, { host: host.address, port: host.port }));
+      setError(errorMessage(t, e));
       setBusy(false);
     }
   };

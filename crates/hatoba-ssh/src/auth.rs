@@ -256,8 +256,8 @@ fn fail_if_disconnected(ctx: &AuthContext<'_>, remaining: &MethodSet) -> Result<
 fn connection_lost(ctx: &AuthContext<'_>) -> SshError {
     match ctx.shared.reason() {
         Some(CloseReason::Error(e)) => e.with_context("connection lost during authentication"),
-        Some(CloseReason::Remote(msg)) => {
-            SshError::disconnected(format!("{msg} (during authentication)"))
+        Some(CloseReason::Remote { detail, .. }) => {
+            SshError::disconnected(format!("{detail} (during authentication)"))
         }
         _ => SshError::disconnected("the server closed the connection during authentication"),
     }

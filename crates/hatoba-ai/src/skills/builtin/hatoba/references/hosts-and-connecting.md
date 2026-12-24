@@ -61,11 +61,11 @@ Other labels: **Select All**, **Select None**.
 
 Other labels: **Username**, **Organization & Network**.
 
-- **Test Connection** connects with the form's values, authenticates, checks the host key (you may be asked to trust it), shows the latency, and disconnects, without saving the host.
+- **Test Connection** connects with the form's values without saving them: it signs in (asking for a password it lacks), checks the host key, shows the latency, and disconnects.
 - **Delete Host** is at the bottom of a saved host's editor.
 - **Notes** are for you only. **AI Notes** go to the AI assistant in every request of a conversation on the host; see `references/ai-instructions.md`.
 - A host's port forwards are on the **Port Forwarding** page: `references/port-forwarding.md`.
-- **Environment Variables** are sent to the server when a terminal opens; see Environment variables below.
+- **Environment Variables** are sent to the server when a terminal opens (see below).
 
 ## Authentication methods
 
@@ -73,9 +73,9 @@ Other labels: **Username**, **Organization & Network**.
 
 - **Password**: stored encrypted in the vault. After saving, the field shows **Saved** and the password can be replaced (**Replace**, **Keep Saved Password**) but never viewed.
 - **Key**: choose a key from the Keys page (**Choose a key…**; **Manage Keys** opens the Keys page). RSA, Ed25519, ECDSA and ML-DSA hybrid keys work. A passphrase saved with the key is used; otherwise Hatoba asks for it when connecting (**Enter the key passphrase**) and does not save it.
-- **Ask Each Time**: Hatoba asks for the password at every connection and never saves it.
+- **Ask Each Time**, or **Password** with none saved: Hatoba asks at every connection and never saves the password.
 - **SSH Agent**: uses the keys in an SSH agent. On Windows: the OpenSSH Authentication Agent service (it must be running), or Bitwarden's or 1Password's agent in its place. On macOS and Linux: the agent `ssh` uses, named by `IdentityAgent` in `~/.ssh/config` or by `SSH_AUTH_SOCK`, also when only `~/.zshrc` or `~/.bashrc` exports it. Pageant is not supported.
-- Servers that ask for a second factor (keyboard-interactive, such as a one-time code) show a dialog titled **Additional verification required** with a **Verify** button. This needs no setting.
+- Servers that ask for a second factor (keyboard-interactive, such as a one-time code) show a dialog titled **Additional verification required** with a **Verify** button.
 - Deleting a key switches the hosts that used it to **Ask Each Time**.
 
 ## Jump host

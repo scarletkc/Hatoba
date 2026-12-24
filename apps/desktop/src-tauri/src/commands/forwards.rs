@@ -1,9 +1,8 @@
 use hatoba_core::model::{ForwardKind, Item, PortForward};
 use tauri::{AppHandle, State};
-use zeroize::Zeroizing;
 
 use super::hosts::{MAX_NAME_CHARS, checked_address};
-use crate::dto::{ConnectionsEvent, ForwardInput, ForwardOptions, ForwardView};
+use crate::dto::{ConnectionsEvent, ForwardInput, ForwardView, SignInOptions};
 use crate::error::{AppError, AppResult};
 use crate::ssh::Overrides;
 use crate::state::{AppState, blocking};
@@ -137,19 +136,9 @@ pub async fn forward_start(
     app: AppHandle,
     host_id: String,
     forward_id: String,
-    options: ForwardOptions,
+    options: SignInOptions,
 ) -> AppResult<u16> {
-    let overrides = Overrides {
-        password: options
-            .password
-            .filter(|p| !p.is_empty())
-            .map(Zeroizing::new),
-        passphrase: options
-            .passphrase
-            .filter(|p| !p.is_empty())
-            .map(Zeroizing::new),
-        ask_password: false,
-    };
+    let overrides = Overrides::entered(options.password, options.passphrase);
     connection::start(&app, &host_id, &forward_id, &overrides).await
 }
 

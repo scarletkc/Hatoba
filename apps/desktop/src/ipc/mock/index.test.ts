@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { commands } from "../bindings";
-import type { EventMap, SerialHostInput, SignInLink, SignInPageInput } from "../types";
+import type { AuthKind, EventMap, SerialHostInput, SignInLink, SignInPageInput } from "../types";
 import { createMockApi } from "./index";
 
 const SIGN_IN_PAGE: SignInPageInput = {
@@ -390,6 +390,40 @@ describe("createMockApi", () => {
     });
     expect(inspected.worker).toBeDefined();
   }, 10_000);
+
+  it("asks for a password that isn't saved wherever a connection starts, but never for a jump host's", async () => {
+    const mock = createMockApi();
+    const [sample] = await mock.hosts_list();
+    const save = (name: string, auth_kind: AuthKind, jump_host_id: string | null) =>
+      mock.host_save({ ...sample, id: null, name, auth_kind, password: null, jump_host_id });
+    const blank = await save("blank", "password", null);
+    expect(blank).toMatchObject({ auth_kind: "ask", has_password: false });
+    const behind = await save("behind", "agent", blank.id);
+    const none = { password: null, passphrase: null };
+
+    for (const [host, ssh_kind] of [
+      [blank, "password_missing"],
+      [behind, "jump_password_missing"],
+    ] as const) {
+      const refusal = { code: "ssh", ssh_kind, host: "blank" };
+      const forward = await mock.forward_save({
+        id: null,
+        host_id: host.id,
+        name: "",
+        kind: "local",
+        bind_address: "127.0.0.1",
+        bind_port: 8080,
+        dest_host: "127.0.0.1",
+        dest_port: 80,
+        auto_start: false,
+      });
+      await expect(mock.ssh_connect(host.id, { cols: 80, rows: 24, ...none }, () => {})).rejects.toMatchObject(refusal);
+      await expect(mock.forward_start(host.id, forward.id, none)).rejects.toMatchObject(refusal);
+      await expect(mock.ssh_test({ ...host, password: null }, none)).rejects.toMatchObject(refusal);
+    }
+    const entered = { password: "pw", passphrase: null };
+    await expect(mock.ssh_test({ ...blank, password: null }, entered)).resolves.toMatchObject({ ok: true });
+  });
 
   it("asks to trust a server whose key isn't in the known hosts, and saves the key there", async () => {
     const mock = createMockApi();
