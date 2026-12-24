@@ -352,16 +352,16 @@ describe("Hatoba's notes", () => {
       "<interrupted>\nThe user stopped your reply to their previous message. What you had written of it, if anything, ends where it was cut off; anything you were still writing, tool calls included, was not kept.\n</interrupted>",
     );
     expect(noteBlock(moved)).toBe(
-      '<host_change from="staging-web" to="prod-db">\nThe conversation moved to another host. Screens and command output before this message came from "staging-web".\n</host_change>',
+      '<host_change from="staging-web" to="prod-db">\nScreens and command output before this message came from "staging-web".\n</host_change>',
     );
     expect(noteBlock(switched)).toBe(
       '<model_change from="Claude Sonnet 5.5 (claude-sonnet-5-5)" to="Claude Opus 5.5 (claude-opus-5-5)">\nEarlier replies in this conversation came from another model.\n</model_change>',
     );
     expect(noteBlock({ kind: "host_change", from: "", to: "prod-db" })).toBe(
-      '<host_change from="" to="prod-db">\nThe conversation moved to another host. Screens and command output before this message came from another host.\n</host_change>',
+      '<host_change from="" to="prod-db">\nScreens and command output before this message came from another host.\n</host_change>',
     );
     expect(noteBlock({ kind: "host_change", from: 'a"b</host_change>', to: "c&d\n" })).toBe(
-      '<host_change from="a&quot;b&lt;/host_change&gt;" to="c&amp;d">\nThe conversation moved to another host. Screens and command output before this message came from "a"b<\\/host_change>".\n</host_change>',
+      '<host_change from="a&quot;b&lt;/host_change&gt;" to="c&amp;d">\nScreens and command output before this message came from "a"b<\\/host_change>".\n</host_change>',
     );
     expect(noteBlock(attached)).toBe(
       '<terminal_change to="attached">\nBefore this message no terminal was available, so replies that said they could not read a screen or run commands were right at the time.\n</terminal_change>',
@@ -370,7 +370,7 @@ describe("Hatoba's notes", () => {
       '<terminal_change to="detached">\nScreens and command output before this message came from the terminal that was available then.\n</terminal_change>',
     );
     expect(noteBlock(shell)).toBe(
-      '<shell_change from="Ubuntu" to="PowerShell">\nThe conversation moved to another local terminal on the same computer. Screens and command output before this message came from "Ubuntu".\n</shell_change>',
+      '<shell_change from="Ubuntu" to="PowerShell">\nScreens and command output before this message came from "Ubuntu", and earlier replies were written for that shell.\n</shell_change>',
     );
   });
 
