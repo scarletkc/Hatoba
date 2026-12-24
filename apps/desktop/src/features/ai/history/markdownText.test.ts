@@ -16,10 +16,8 @@ describe("fenced blocks", () => {
   it.each([
     ["Run:\n\n```sh\ndf -h", "\n```"],
     ["~~~~\n```\n~~~", "\n~~~~"],
-    ["1. Run:\n   ```sh\n   df", "\n   ```"],
-    ["- ```sh\n  df", "\n  ```"],
-    ["> ```\n> df", "\n> ```"],
     ["```sh\ndf -h\n```\n\nThen:\n\n```sh", "\n```"],
+    ["```markdown\n> ```sh\n> df\n> ```", "\n```"],
   ])("closes the block that %j leaves open", (text, closing) => {
     expect(closedFence(text)).toBe(text + closing);
   });
@@ -27,10 +25,13 @@ describe("fenced blocks", () => {
   it.each([
     "The disk is 4",
     "```sh\ndf -h\n```",
-    "- ```sh\n  df\n  ```\n\nDone",
     "````\n```\n````",
     "```df -h``` prints",
-  ])("leaves %j as it is", (text) => {
+    "```markdown\n> ```sh\n> df\n> ```\n```",
+    "- ```sh\n  df\n  ```\n\nDone",
+    "1. Run:\n   ```sh\n   df",
+    "> ```\n> df",
+  ])("leaves %j as it is, since nothing after it reads as code", (text) => {
     expect(closedFence(text)).toBe(text);
   });
 });

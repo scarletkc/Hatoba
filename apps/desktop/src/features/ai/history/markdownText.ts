@@ -1,3 +1,5 @@
+import { fromMarkdown } from "mdast-util-from-markdown";
+
 /** The fence is longer than any run of backticks in `text`, so the text cannot close it. */
 export function fenced(text: string, lang = ""): string {
   let longest = 0;
@@ -15,19 +17,11 @@ export function quoted(text: string): string {
 
 /**
  * A reply cut off inside a code block leaves the block open, and it would take in all that follows.
- * The closing fence keeps the list item or quote of the opening one, or it would open a new block.
+ * A block in a list item or a quote ends with it, so only one at the top level needs closing.
  */
 export function closedFence(text: string): string {
-  let open: { prefix: string; fence: string } | null = null;
-  for (const line of text.split("\n")) {
-    const m = /^((?:\s|>|[-*+]\s|\d+[.)]\s)*)(`{3,}|~{3,})(.*)$/.exec(line);
-    if (!m) continue;
-    const [, prefix, fence, rest] = m;
-    if (!open) {
-      if (fence[0] === "~" || !rest.includes("`")) open = { prefix, fence };
-    } else if (fence[0] === open.fence[0] && fence.length >= open.fence.length && !rest.trim()) {
-      open = null;
-    }
-  }
-  return open ? `${text}\n${open.prefix.replace(/[^>\s]/g, " ")}${open.fence}` : text;
+  const last = fromMarkdown(`${text}\n\nx`).children.at(-1);
+  if (last?.type !== "code") return text;
+  const fence = /^(`+|~+)/.exec(text.slice(last.position?.start.offset))?.[0];
+  return fence ? `${text}\n${fence}` : text;
 }
