@@ -315,6 +315,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: null,
+      quick_model: null,
     };
     expect(sanitizeSettings(settings, providers, search)).toEqual(settings);
   });
@@ -334,6 +335,7 @@ describe("default model", () => {
           text_size: 13,
           auto_compact_limit: null,
           judge_model: null,
+          quick_model: null,
         },
         providers,
         search,
@@ -350,6 +352,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: null,
+      quick_model: null,
     });
     expect(
       sanitizeSettings(
@@ -365,6 +368,7 @@ describe("default model", () => {
           text_size: 13,
           auto_compact_limit: null,
           judge_model: null,
+          quick_model: null,
         },
         providers,
         search,
@@ -385,6 +389,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: null,
+      quick_model: null,
     };
     expect(changedSettings(base, { ...base })).toBeNull();
     expect(changedSettings(base, { ...base, default_effort: "high" })).toEqual({ default_effort: "high" });
@@ -404,6 +409,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: null,
+      quick_model: null,
     };
     expect(sanitizeSettings(base, providers, search).custom_instructions).toBe("Answer in English.");
     expect(changedSettings(base, { ...base, custom_instructions: "Answer in English. " })).toEqual({
@@ -424,6 +430,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: null,
+      quick_model: null,
     };
     expect(sanitizeSettings(base, providers, search).send_terminal_screen).toBe(false);
     expect(changedSettings(base, { ...base, send_terminal_screen: true })).toEqual({ send_terminal_screen: true });
@@ -445,6 +452,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: judge,
+      quick_model: null,
     };
     expect(sanitizeSettings(base, providers, search).judge_model).toEqual(judge);
     expect(
@@ -454,6 +462,29 @@ describe("default model", () => {
       judge_model: null,
     });
     expect(changedSettings(base, { ...base, judge_model: { ...judge } })).toBeNull();
+  });
+
+  it("keeps a quick model that exists, drops one that is gone, and compares it", () => {
+    const quick = { provider_id: "a", model_id: "a2" };
+    const base = {
+      default_model: null,
+      default_effort: null,
+      search_provider_id: null,
+      native_search: true,
+      builtin_skill_enabled: true,
+      custom_instructions: "",
+      send_terminal_screen: true,
+      memory: true,
+      text_size: 13,
+      auto_compact_limit: null,
+      judge_model: null,
+      quick_model: quick,
+    };
+    expect(sanitizeSettings(base, providers, search).quick_model).toEqual(quick);
+    expect(changedSettings(base, sanitizeSettings(base, [provider("c", [model("c1")])], search))).toEqual({
+      quick_model: null,
+    });
+    expect(changedSettings(base, { ...base, quick_model: { ...quick } })).toBeNull();
   });
 
   it("offers System One models only as the judge, and drops a default model on one", () => {
@@ -482,6 +513,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: onJev,
+      quick_model: null,
     };
     const clean = sanitizeSettings(base, all, search);
     expect(clean.default_model).toBeNull();
@@ -504,6 +536,7 @@ describe("default model", () => {
       text_size: 13,
       auto_compact_limit: null,
       judge_model: null,
+      quick_model: null,
     };
     expect(changedSettings(base, resolveSettings(base, providers, search))).toEqual({
       default_model: { provider_id: "a", model_id: "a1" },
