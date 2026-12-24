@@ -52,6 +52,7 @@ then asks for.
 | The part of a row that opens it, beside the row's own buttons and switches | `RowButton` |
 | A new name for something, typed in its own row | `NameField` |
 | A task that needs a form | `FormSheet`, or `Sheet` with `SheetHeader` and `SheetActions` |
+| A field or two that need no sheet, such as a new name or the master password | `FormDialog` |
 | A question before a step that can't be undone | `confirm()` |
 | A dialog with its own actions | `Dialog`, with a `DialogList` of the things it is about |
 | Progress or the result of a step on the screen | `StatusLine` |

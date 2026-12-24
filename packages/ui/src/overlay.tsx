@@ -1053,7 +1053,7 @@ export function SheetHeader({ title, subtitle }: { title: ReactNode; subtitle?: 
 export const FooterSpacer = () => <div className={o.sheetFooterSpacer} />;
 
 /**
- * Cancel and the primary action, at the end of a sheet's footer. Cancel is off while the action is busy. The action
+ * Cancel and the primary action, at the end of a sheet's footer or a dialog's. Cancel is off while the action is busy. The action
  * submits the form that `form` names, else runs `onAction`.
  */
 export function SheetActions({
@@ -1092,23 +1092,8 @@ export function SheetActions({
   );
 }
 
-/** A sheet that is one form, saved by its footer's action or by Enter. It can't be closed while `busy`. */
-export function FormSheet({
-  title,
-  subtitle,
-  width,
-  busy,
-  disabled,
-  submitLabel,
-  closeOnBackdrop,
-  whileLocked,
-  className,
-  onSubmit,
-  onClose,
-  children,
-}: {
-  title: ReactNode;
-  subtitle?: ReactNode;
+interface FormModalProps {
+  title: string;
   width?: number;
   busy?: boolean;
   /** Not filled in yet, so neither its action nor Enter submits it. */
@@ -1121,28 +1106,50 @@ export function FormSheet({
   onSubmit: () => void;
   onClose: () => void;
   children: ReactNode;
-}) {
+}
+
+/** The parts of a sheet or a dialog that is one form, saved by its action or by Enter. It can't be closed while `busy`. */
+function useFormModal(props: FormModalProps, formClass?: string) {
+  const { width, busy, closeOnBackdrop, whileLocked, onSubmit, onClose } = props;
   const formId = useId();
-  return (
-    <Sheet
-      width={width}
-      onClose={busy ? undefined : onClose}
-      closeOnBackdrop={closeOnBackdrop}
-      whileLocked={whileLocked}
-      footer={<SheetActions label={submitLabel} busy={busy} disabled={disabled} form={formId} onCancel={onClose} />}
-    >
-      <SheetHeader title={title} subtitle={subtitle} />
+  return {
+    modal: { width, closeOnBackdrop, whileLocked, onClose: busy ? undefined : onClose },
+    actions: (
+      <SheetActions label={props.submitLabel} busy={busy} disabled={props.disabled} form={formId} onCancel={onClose} />
+    ),
+    form: (
       <form
         id={formId}
-        className={className}
+        className={cx(formClass, props.className)}
         onSubmit={(e) => {
           e.preventDefault();
           onSubmit();
         }}
       >
-        {children}
+        {props.children}
       </form>
+    ),
+  };
+}
+
+/** A sheet that is one form. */
+export function FormSheet({ subtitle, ...props }: FormModalProps & { subtitle?: ReactNode }) {
+  const { modal, actions, form } = useFormModal(props);
+  return (
+    <Sheet {...modal} footer={actions}>
+      <SheetHeader title={props.title} subtitle={subtitle} />
+      {form}
     </Sheet>
+  );
+}
+
+/** A dialog that is one form, for a field or two. */
+export function FormDialog({ body, icon, ...props }: FormModalProps & { body?: ReactNode; icon?: string }) {
+  const { modal, actions, form } = useFormModal(props, o.dialogForm);
+  return (
+    <Dialog {...modal} title={props.title} body={body} icon={icon} actions={actions}>
+      {form}
+    </Dialog>
   );
 }
 

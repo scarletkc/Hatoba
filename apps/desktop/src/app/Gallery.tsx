@@ -17,6 +17,7 @@ import {
   ErrorText,
   FilterButton,
   FormRow,
+  FormDialog,
   FormSheet,
   Group,
   HintText,
@@ -620,7 +621,7 @@ function Patterns() {
 function Overlays() {
   const menu = useMenu();
   const rowMenu = useMenu();
-  const [open, setOpen] = useState<"sheet" | "form" | "dialog" | null>(null);
+  const [open, setOpen] = useState<"sheet" | "form" | "dialog" | "formDialog" | null>(null);
   return (
     <Block title="Overlays">
       <Line label="Menu">
@@ -666,10 +667,11 @@ function Overlays() {
           ]}
         />
       </Line>
-      <Line label="Sheet · FormSheet · Dialog · DialogList · confirm">
+      <Line label="Sheet · FormSheet · Dialog · FormDialog · DialogList · confirm">
         <Button onClick={() => setOpen("sheet")}>Open sheet</Button>
         <Button onClick={() => setOpen("form")}>Open form sheet</Button>
         <Button onClick={() => setOpen("dialog")}>Open dialog</Button>
+        <Button onClick={() => setOpen("formDialog")}>Open form dialog</Button>
         <Button
           variant="danger"
           onClick={() =>
@@ -718,6 +720,17 @@ function Overlays() {
             <TextField id="gallery-rename" defaultValue="prod-api-tokyo" />
           </FormRow>
         </FormSheet>
+      )}
+      {open === "formDialog" && (
+        <FormDialog
+          title="Rename Group"
+          icon="folder-simple"
+          submitLabel="Save"
+          onSubmit={() => setOpen(null)}
+          onClose={() => setOpen(null)}
+        >
+          <TextField large autoFocus defaultValue="Tokyo" aria-label="Group name" />
+        </FormDialog>
       )}
       {open === "dialog" && (
         <Dialog
