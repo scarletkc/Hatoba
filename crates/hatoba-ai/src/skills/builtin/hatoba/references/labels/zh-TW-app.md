@@ -280,11 +280,11 @@ The labels that these files name in English, as the interface shows them in Trad
 |---|---|
 | Use the hatoba command in terminals | 在終端機中使用 hatoba 命令 |
 
-### Other programs
+### Coding agents and scripts
 
 | en | zh-TW |
 |---|---|
-| Let other programs use saved hosts | 允許其他程式使用已儲存的主機 |
+| Let coding agents and scripts use saved hosts | 允許程式設計 agent 和指令碼使用已儲存的主機 |
 | Skill for coding agents | 程式設計 agent 技能 |
 | Copy Command | 複製命令 |
 | Recent use | 最近使用 |

@@ -158,7 +158,7 @@ The labels that these files name in English, as the interface shows them in Trad
 | Quit Anyway | 仍要結束 |
 | Notify when the AI assistant finishes or needs approval | AI 助理完成或需要確認時通知 |
 | Use the hatoba command in terminals | 在終端機中使用 hatoba 命令 |
-| Let other programs use saved hosts | 允許其他程式使用已儲存的主機 |
+| Let coding agents and scripts use saved hosts | 允許程式設計 agent 和指令碼使用已儲存的主機 |
 | Recent use | 最近使用 |
 | Details | 詳細資訊 |
 | Refresh interval | 重新整理間隔 |

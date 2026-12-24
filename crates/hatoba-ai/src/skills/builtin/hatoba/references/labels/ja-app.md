@@ -280,11 +280,11 @@ The labels that these files name in English, as the interface shows them in Japa
 |---|---|
 | Use the hatoba command in terminals | ターミナルで hatoba コマンドを使う |
 
-### Other programs
+### Coding agents and scripts
 
 | en | ja |
 |---|---|
-| Let other programs use saved hosts | 他のプログラムに保存済みのホストを使わせる |
+| Let coding agents and scripts use saved hosts | コーディングエージェントやスクリプトに保存済みのホストを使わせる |
 | Skill for coding agents | コーディングエージェント用スキル |
 | Copy Command | コマンドをコピー |
 | Recent use | 最近の利用 |
