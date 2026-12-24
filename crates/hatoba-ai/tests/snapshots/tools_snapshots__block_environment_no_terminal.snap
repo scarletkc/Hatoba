@@ -1,9 +1,10 @@
 ---
 source: crates/hatoba-ai/tests/tools_snapshots.rs
-expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", host_name: Some(\"prod-db\"), host_user: Some(\"ops\"),\n    session,\n})"
+expression: "environment_block(&Environment\n{\n    date: \"2026-12-24\", model: Model\n    {\n        id: \"claude-opus-5-5\", name: \"Claude Opus 5.5\", provider: \"Anthropic\",\n    }, host_name: Some(\"prod-db\"), host_user: Some(\"ops\"), session,\n})"
 ---
 <environment>
 Today's date is 2026-12-24.
+You are the model "Claude Opus 5.5" (claude-opus-5-5), which Hatoba asks for through the provider "Anthropic".
 This conversation is about the host "prod-db".
 No session is open in this conversation, so read_terminal, send_input, run_command, read_file, edit_file, write_file, grep and glob fail. Ask the user to open a session when an answer needs one of them.
 </environment>

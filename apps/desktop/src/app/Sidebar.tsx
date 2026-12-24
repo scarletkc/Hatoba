@@ -70,6 +70,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
   const selected = (key: Key) => onPages && current === key;
 
   const pageRow = (key: Key, icon: string, label: string, target: Page) => (
+    // eslint-disable-next-line no-restricted-syntax -- a row of the list of pages
     <button
       type="button"
       className={cx(st.row, selected(key) && st.selected)}
@@ -103,6 +104,7 @@ export function Sidebar({ onNewTab }: { onNewTab: () => void }) {
       <SessionList onNewTab={onNewTab} onContentBelow={setContentBelow} />
       <div className={cx(st.foot, contentBelow && st.footLifted)}>
         <Tooltip label={`${status.title}\n${status.sub}`}>
+          {/* eslint-disable-next-line no-restricted-syntax -- a row like the pages above it */}
           <button
             type="button"
             className={cx(st.sync, selected("sync") && st.selected)}

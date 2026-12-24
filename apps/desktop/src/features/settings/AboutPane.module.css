@@ -21,19 +21,10 @@
 .version {
   margin-top: 2px;
   padding: 1px 6px;
-  border: 0;
-  border-radius: var(--radius-xs);
-  background: none;
-  color: var(--fg2);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
   -webkit-user-select: text;
   user-select: text;
-}
-
-.version:hover {
-  background: var(--fill);
-  color: var(--fg);
 }
 
 .links {

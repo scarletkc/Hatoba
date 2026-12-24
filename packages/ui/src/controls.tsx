@@ -1,5 +1,6 @@
 import {
   forwardRef,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { cx } from "./cx";
+import { isImeEvent } from "./ime";
 import s from "./controls.module.css";
 import { useUiStrings } from "./strings";
 import { Tooltip } from "./tooltip";
@@ -45,6 +47,31 @@ export function Icon({
 export function DisclosureCaret({ open, size, className }: { open: boolean; size?: number; className?: string }) {
   return (
     <Icon name="caret-right" size={size} className={cx(s.disclosureCaret, open && s.disclosureCaretOpen, className)} />
+  );
+}
+
+/** The header of something it shows and hides: its caret turns as that opens. */
+export function DisclosureButton({
+  open,
+  icon,
+  caretFirst,
+  className,
+  children,
+  ...rest
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  open: boolean;
+  icon?: string;
+  /** The caret leads the label, as in a form, rather than following it. */
+  caretFirst?: boolean;
+}) {
+  const caret = <DisclosureCaret open={open} size={12} />;
+  return (
+    <button type="button" aria-expanded={open} className={cx(s.disclosure, className)} {...rest}>
+      {caretFirst && caret}
+      {icon && <Icon name={icon} size={14} />}
+      {children}
+      {!caretFirst && caret}
+    </button>
   );
 }
 
@@ -108,6 +135,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   );
 });
 
+/** `plain` keeps the font of the text it sits in, for text that also does something, such as a breadcrumb. */
+type LinkTone = "accent" | "danger" | "muted" | "plain";
+
 export function LinkButton({
   icon,
   spin,
@@ -116,11 +146,17 @@ export function LinkButton({
   children,
   type = "button",
   ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string; spin?: boolean; tone?: "accent" | "danger" | "muted" }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: string; spin?: boolean; tone?: LinkTone }) {
   return (
     <button
       type={type}
-      className={cx(s.link, tone === "danger" && s.linkDanger, tone === "muted" && s.linkMuted, className)}
+      className={cx(
+        s.link,
+        tone === "danger" && s.linkDanger,
+        tone === "muted" && s.linkMuted,
+        tone === "plain" && s.linkPlain,
+        className,
+      )}
       {...rest}
     >
       {icon && <Icon name={icon} size={14} spin={spin} />}
@@ -144,6 +180,8 @@ export interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
   spin?: boolean;
   small?: boolean;
   danger?: boolean;
+  /** Its tooltip also shows over the lock screen: only for a button on it. */
+  whileLocked?: boolean;
   /** Shown after the icon, such as a count or a word. */
   children?: ReactNode;
 }
@@ -160,6 +198,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     spin,
     small,
     danger,
+    whileLocked,
     className,
     type = "button",
     children,
@@ -168,7 +207,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
   ref,
 ) {
   return (
-    <Tooltip label={hint ?? label} shortcut={shortcut}>
+    <Tooltip label={hint ?? label} shortcut={shortcut} whileLocked={whileLocked}>
       <button
         ref={ref}
         type={type}
@@ -222,6 +261,37 @@ export const PopupButton = forwardRef<HTMLButtonElement, PopupButtonProps>(funct
       </span>
       {hint && <span className={cx(s.popupHint, monoHint && s.popupHintMono)}>{hint}</span>}
       <Icon name="caret-up-down" className={s.popupCaret} />
+    </button>
+  );
+});
+
+export interface FilterButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  icon: string;
+  /** Whether it filters the list now. */
+  on: boolean;
+  /** For a filter with a menu of choices: whether that menu is open. Without it, a press turns the filter on or off. */
+  open?: boolean;
+}
+
+/** A filter above a list. */
+export const FilterButton = forwardRef<HTMLButtonElement, FilterButtonProps>(function FilterButton(
+  { icon, on, open, className, children, ...rest },
+  ref,
+) {
+  const menu = open !== undefined;
+  return (
+    <button
+      ref={ref}
+      type="button"
+      aria-pressed={menu ? undefined : on}
+      aria-haspopup={menu ? "menu" : undefined}
+      aria-expanded={open}
+      className={cx(s.filter, on && s.filterOn, className)}
+      {...rest}
+    >
+      <Icon name={icon} fill={!menu && on} />
+      {children}
+      {menu && <Icon name="caret-down" className={s.filterCaret} />}
     </button>
   );
 });
@@ -283,6 +353,78 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
 ) {
   return <textarea ref={ref} spellCheck={false} className={cx(s.textarea, className)} {...rest} />;
 });
+
+/**
+ * Names something in its own row: Enter or leaving the field saves, Escape cancels. The row under it gets none of its
+ * keys and clicks.
+ */
+export function NameField({
+  initial,
+  label,
+  selectTo = initial.length,
+  maxLength,
+  className,
+  onSave,
+  onCancel,
+  returnFocus,
+}: {
+  initial: string;
+  label: string;
+  /** Selects only this much from the start, such as a file's name without its extension. */
+  selectTo?: number;
+  maxLength?: number;
+  className?: string;
+  /** `byKey` when Enter saves it, rather than the focus leaving it. */
+  onSave: (value: string, byKey: boolean) => void;
+  onCancel: () => void;
+  /** Takes the focus when Enter or Escape closes the field, which would otherwise drop it to the page. */
+  returnFocus: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const done = useRef(false);
+  const [value, setValue] = useState(initial);
+  const select = useRef(selectTo);
+  useEffect(() => {
+    ref.current?.focus();
+    ref.current?.setSelectionRange(0, select.current);
+  }, []);
+
+  const finish = (save: boolean, byKey: boolean) => {
+    if (done.current) return;
+    done.current = true;
+    if (save) onSave(value, byKey);
+    else onCancel();
+    // After `done` is set, so the blur this causes doesn't save what Escape cancelled.
+    if (byKey) returnFocus();
+  };
+
+  return (
+    <input
+      ref={ref}
+      className={cx(s.nameField, className)}
+      value={value}
+      maxLength={maxLength}
+      aria-label={label}
+      spellCheck={false}
+      autoComplete="off"
+      onChange={(e) => setValue(e.target.value)}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onBlur={() => finish(true, false)}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          if (isImeEvent(e)) return;
+          e.preventDefault();
+          finish(true, true);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false, true);
+        }
+      }}
+    />
+  );
+}
 
 export interface SegmentOption<V extends string> {
   value: V;
@@ -434,6 +576,7 @@ export function Checkbox({
   onChange,
   disabled,
   describedBy,
+  className,
   children,
 }: {
   checked: boolean;
@@ -441,6 +584,7 @@ export function Checkbox({
   disabled?: boolean;
   /** Ids of what tells this choice apart from others with the same label. */
   describedBy?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
@@ -450,13 +594,36 @@ export function Checkbox({
       aria-checked={checked}
       aria-describedby={describedBy}
       disabled={disabled}
-      className={cx(s.checkbox, checked && s.checkboxOn)}
+      className={cx(s.checkbox, checked && s.checkboxOn, className)}
       onClick={() => onChange(!checked)}
     >
       <span className={s.checkboxBox}>
         <Icon name="check" />
       </span>
       <span>{children}</span>
+    </button>
+  );
+}
+
+/** The mark of `Radio` and `OptionCard`. */
+export function RadioMark({ checked }: { checked: boolean }) {
+  return <span className={cx(s.radioMark, checked && s.radioMarkOn)} />;
+}
+
+/** One of a few choices, in a group with the role `radiogroup`. */
+export function Radio({
+  checked,
+  onSelect,
+  children,
+}: {
+  checked: boolean;
+  onSelect: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button type="button" role="radio" aria-checked={checked} className={s.radio} onClick={onSelect}>
+      <RadioMark checked={checked} />
+      {children}
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { Icon, IconButton, StatusDot, Tooltip } from "@hatoba/ui";
+import { Icon, IconButton, StatusDot } from "@hatoba/ui";
 import { useT } from "@/i18n";
 import type { TabStatus } from "@/app/tabs";
 import { cx } from "@/lib/cx";
@@ -184,38 +184,34 @@ function StatsReadout({
       ].join(", ")
     : undefined;
   return (
-    <Tooltip label={t("terminal.stats")}>
-      <button
-        type="button"
-        aria-label={name && `${t("terminal.stats")}: ${name}`}
-        className={cx(s.stats, open && s.statsOpen)}
-        data-stats-trigger=""
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={(e) => onClick(e.currentTarget)}
-      >
-        <Icon
-          name={kind === "failed" ? "warning-circle" : "gauge"}
-          size={14}
-          className={cx(kind === "failed" && s.statsFailed)}
-        />
-        {readings && (
-          <span className={s.statsText}>
-            <span>
-              {t("terminal.stats.cpu")} <b className={s.pct}>{value(latest?.cpu_percent, formatPercent)}</b>
-            </span>
-            <span>
-              {t("terminal.stats.mem")} <b className={s.pct}>{value(mem, formatPercent)}</b>
-            </span>
-            {net && (
-              <span className={s.statsNet}>
-                ↓ <b className={s.rate}>{value(net.net_rx_rate, formatRate)}</b> ↑{" "}
-                <b className={s.rate}>{value(net.net_tx_rate, formatRate)}</b>
-              </span>
-            )}
+    <IconButton
+      icon={kind === "failed" ? "warning-circle" : "gauge"}
+      size={14}
+      label={t("terminal.stats")}
+      active={open}
+      className={cx(s.stats, kind === "failed" && s.statsFailed)}
+      aria-label={name && `${t("terminal.stats")}: ${name}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      data-stats-trigger=""
+      onClick={(e) => onClick(e.currentTarget)}
+    >
+      {readings && (
+        <span className={s.statsText}>
+          <span>
+            {t("terminal.stats.cpu")} <b className={s.pct}>{value(latest?.cpu_percent, formatPercent)}</b>
           </span>
-        )}
-      </button>
-    </Tooltip>
+          <span>
+            {t("terminal.stats.mem")} <b className={s.pct}>{value(mem, formatPercent)}</b>
+          </span>
+          {net && (
+            <span className={s.statsNet}>
+              ↓ <b className={s.rate}>{value(net.net_rx_rate, formatRate)}</b> ↑{" "}
+              <b className={s.rate}>{value(net.net_tx_rate, formatRate)}</b>
+            </span>
+          )}
+        </span>
+      )}
+    </IconButton>
   );
 }

@@ -99,6 +99,7 @@ export function SettingsWindow({ onClose }: { onClose: () => void }) {
           </div>
           <div className={s.tabs} role="tablist" aria-label={t("settings.title")} onKeyDown={onTabKey}>
             {TABS.map((x) => (
+              // eslint-disable-next-line no-restricted-syntax -- a page's tab, its icon above its name
               <button
                 key={x.id}
                 id={`settings-tab-${x.id}`}

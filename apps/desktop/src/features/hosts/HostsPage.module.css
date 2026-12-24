@@ -71,19 +71,9 @@
 }
 
 .crumb {
-  border: 0;
   padding: 0 4px;
   margin-left: -4px;
-  border-radius: var(--radius-sm);
-  background: none;
-  color: var(--fg2);
-  font: inherit;
   font-weight: 500;
-}
-
-.crumb:hover {
-  background: var(--fill);
-  color: var(--fg);
 }
 
 .crumbSep {
@@ -134,48 +124,6 @@
 
 .toolbarGap {
   flex: 1;
-}
-
-/* Favorites and Tags: a filter that is on stands out in the accent color. */
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  height: 26px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: var(--fill);
-  color: var(--fg);
-  font-size: var(--text-sm);
-}
-
-.toggle:hover,
-.toggle[aria-expanded="true"] {
-  background: var(--fill2);
-}
-
-.toggle i {
-  font-size: var(--icon-14);
-  color: var(--fg2);
-}
-
-.toggleOn {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-}
-
-.toggleOn:hover,
-.toggleOn[aria-expanded="true"] {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-}
-
-.toggleOn i {
-  color: var(--accent);
-}
-
-.toggle .toggleCaret {
-  font-size: var(--icon-12);
 }
 
 .statsSwitch {

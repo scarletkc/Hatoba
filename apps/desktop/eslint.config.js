@@ -70,7 +70,6 @@ export default defineConfig(
     },
   }),
   {
-    // The raw controls from before this rule are counted in eslint-suppressions.json.
     files: ["src/**/*.{ts,tsx}"],
     ignores: [TESTS],
     rules: { "no-restricted-syntax": ["error", ...REUSE] },

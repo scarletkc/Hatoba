@@ -63,20 +63,13 @@
 }
 
 .chipRemove {
-  flex: none;
   width: 22px;
   height: 100%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 0;
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-  background: transparent;
   color: var(--fg3);
 }
 
-.chipRemove:hover {
+.chipRemove:hover:not(:disabled) {
   color: var(--fg);
   background: var(--fill2);
 }

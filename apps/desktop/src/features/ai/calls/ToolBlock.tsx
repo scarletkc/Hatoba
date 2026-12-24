@@ -106,6 +106,7 @@ export const ToolBlock = memo(function ToolBlock({
   return (
     <div className={cx(s.tool, flash && s.flash)} data-reveal={reveal}>
       <div className={s.toolHeadRow}>
+        {/* eslint-disable-next-line no-restricted-syntax -- the block's own header: a click anywhere on it opens the block */}
         <button
           type="button"
           className={s.toolHead}

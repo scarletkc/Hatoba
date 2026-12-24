@@ -441,7 +441,12 @@ export function createAiTurns(ctx: AiMockCtx, { plan, pendingReverts }: AiTurnsD
   async function setupNotes(entries: AiEntryView[], context: AiTurnContext): Promise<string> {
     const host = ((await deps.hosts?.()) ?? []).find((h) => h.id === context.host_id);
     const name = host?.name ?? (context.target ? formatTarget(context.target) : (context.local?.device ?? null));
-    const lines = [`Today's date is ${new Date().toLocaleDateString("sv")}.`];
+    const provider = (await deps.providers()).find((p) => p.id === context.provider_id);
+    const model = provider?.models.find((m) => m.id === context.model_id);
+    const lines = [
+      `Today's date is ${new Date().toLocaleDateString("sv")}.`,
+      `You are the model "${model?.name || context.model_id}" (${context.model_id}), which Hatoba asks for through the provider "${provider?.name ?? ""}".`,
+    ];
     if (!context.tab)
       lines.push(
         ...(name ? [`This conversation is about the host "${name}".`] : []),
